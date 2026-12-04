@@ -36,8 +36,10 @@ const ROW_ACTIONS: NameMatchRowActions = {
   runtimeDownloadContext: null
 }
 
-type TextOutcome = 'live' | 'capped' | 'too-long' | 'timeout-local' | 'timeout-paired'
+type TextOutcome = 'live' | 'capped' | 'too-long' | 'timeout-local' | 'timeout-paired' | 'error'
 const PENDING_MS = 700
+const LONG_ERROR_DETAIL =
+  "Error invoking remote method 'fs:search': ripgrep exited with code 2 (permission denied while scanning /workspace/packages/core/private/secrets)"
 
 /** Drives the real field, row model, keyboard model and list over an in-memory repo; no IPC. */
 export function CombinedSearchHarness({
@@ -132,6 +134,7 @@ export function CombinedSearchHarness({
   const unavailable = textUnavailable ? t('fileSearch.unavailable', 'Not available here') : null
   const notice = textOutcome === 'too-long' ? getTextSearchTooLongMessage() : null
   const timedOut = textOutcome === 'timeout-paired'
+  const failed = textOutcome === 'error'
   const settled = textActive && !pending
   const model = useMemo(
     () =>
@@ -144,14 +147,19 @@ export function CombinedSearchHarness({
         nameQuerySkipped,
         textIntent: textActive,
         canSearchText,
-        textResult: settled && !cappedNames && !notice && !timedOut && !unavailable ? text : null,
+        textResult:
+          settled && !cappedNames && !notice && !timedOut && !failed && !unavailable ? text : null,
         textRows:
-          settled && !notice && !timedOut && !unavailable ? buildSearchRows(text, collapsed) : [],
+          settled && !notice && !timedOut && !failed && !unavailable
+            ? buildSearchRows(text, collapsed)
+            : [],
         textPending: textActive && pending,
         textError: settled
           ? timedOut
             ? { kind: 'deadline', message: getTextSearchTimeoutMessage() }
-            : unavailable && { kind: 'unavailable', message: unavailable }
+            : failed
+              ? LONG_ERROR_DETAIL
+              : unavailable && { kind: 'unavailable', message: unavailable }
           : null,
         textNotice: settled ? notice : null
       }),
@@ -159,6 +167,7 @@ export function CombinedSearchHarness({
       canSearchText,
       cappedNames,
       collapsed,
+      failed,
       nameQuerySkipped,
       names,
       notice,

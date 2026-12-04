@@ -26453,7 +26453,17 @@
       "textMatchCount_few": "{{count}} совпадения в тексте",
       "textMatchCount_many": "{{count}} совпадений в тексте",
       "textMatchCount_other": "{{count}} совпадения в тексте",
-      "searchTextFor": "Искать «{{query}}» в тексте"
+      "searchTextFor": "Искать «{{query}}» в тексте",
+      "searchFailed": "Ошибка поиска",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} совпадение, свёрнуто",
+      "fileOptionCollapsed_few": "{{name}}, {{count}} совпадения, свёрнуто",
+      "fileOptionCollapsed_many": "{{name}}, {{count}} совпадений, свёрнуто",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} совпадения, свёрнуто",
+      "fileOptionExpanded_one": "{{name}}, {{count}} совпадение, развёрнуто",
+      "fileOptionExpanded_few": "{{name}}, {{count}} совпадения, развёрнуто",
+      "fileOptionExpanded_many": "{{name}}, {{count}} совпадений, развёрнуто",
+      "fileOptionExpanded_other": "{{name}}, {{count}} совпадения, развёрнуто",
+      "matchOption": "Строка {{line}}: {{preview}}"
     }
   },
   "sparsePreset": {

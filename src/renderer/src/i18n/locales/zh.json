@@ -25179,7 +25179,11 @@
       "noMatches": "无匹配项",
       "textMatchCountTruncated": "{{count}}+ 个文本匹配项",
       "textMatchCount_other": "{{count}} 个文本匹配项",
-      "searchTextFor": "在文本中搜索“{{query}}”"
+      "searchTextFor": "在文本中搜索“{{query}}”",
+      "searchFailed": "搜索失败",
+      "fileOptionCollapsed_other": "{{name}}，{{count}} 个匹配项，已折叠",
+      "fileOptionExpanded_other": "{{name}}，{{count}} 个匹配项，已展开",
+      "matchOption": "第 {{line}} 行：{{preview}}"
     }
   },
   "sparsePreset": {

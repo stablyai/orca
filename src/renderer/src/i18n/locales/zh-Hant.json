@@ -25240,7 +25240,11 @@
       "noMatches": "沒有相符項目",
       "textMatchCountTruncated": "{{count}}+ 個文字相符項目",
       "textMatchCount_other": "{{count}} 個文字相符項目",
-      "searchTextFor": "在文字中搜尋「{{query}}」"
+      "searchTextFor": "在文字中搜尋「{{query}}」",
+      "searchFailed": "搜尋失敗",
+      "fileOptionCollapsed_other": "{{name}}，{{count}} 個相符項目，已摺疊",
+      "fileOptionExpanded_other": "{{name}}，{{count}} 個相符項目，已展開",
+      "matchOption": "第 {{line}} 行：{{preview}}"
     }
   },
   "sparsePreset": {

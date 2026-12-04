@@ -25373,7 +25373,13 @@
       "textMatchCountTruncated": "텍스트 일치 {{count}}+개",
       "textMatchCount_one": "텍스트 일치 {{count}}개",
       "textMatchCount_other": "텍스트 일치 {{count}}개",
-      "searchTextFor": "텍스트에서 “{{query}}” 검색"
+      "searchTextFor": "텍스트에서 “{{query}}” 검색",
+      "searchFailed": "검색에 실패했습니다",
+      "fileOptionCollapsed_one": "{{name}}, 일치 {{count}}개, 접힘",
+      "fileOptionCollapsed_other": "{{name}}, 일치 {{count}}개, 접힘",
+      "fileOptionExpanded_one": "{{name}}, 일치 {{count}}개, 펼쳐짐",
+      "fileOptionExpanded_other": "{{name}}, 일치 {{count}}개, 펼쳐짐",
+      "matchOption": "{{line}}번째 줄: {{preview}}"
     }
   },
   "sparsePreset": {

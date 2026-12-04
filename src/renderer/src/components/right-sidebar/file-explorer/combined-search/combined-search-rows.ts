@@ -1,5 +1,8 @@
 import type { FileSearchError } from '@/store/slices/editor/types/file-search-worktree-state'
-import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
+import type {
+  SearchFileResult,
+  SearchResult
+} from '../../../../../../shared/file-search/code-search-types'
 import type { SearchRow } from '../content-search/search-rows'
 import type { NameMatch, NameMatchResults } from './name-match-results'
 
@@ -43,6 +46,33 @@ export function formatTextMatchCount(
     return `${TEXT_MATCH_COUNT_CAP}+`
   }
   return result.truncated ? `${result.totalMatches}+` : String(result.totalMatches)
+}
+
+const fileMaxLineDigitsCache = new WeakMap<SearchFileResult, number>()
+
+export function formatScopeHeadingPath(scopePath: string): string {
+  const segments = scopePath.split(/[\\/]+/).filter(Boolean)
+  if (segments.length <= 2) {
+    return scopePath
+  }
+  const sep = scopePath.includes('\\') && !scopePath.includes('/') ? '\\' : '/'
+  return `…${sep}${segments.slice(-2).join(sep)}`
+}
+
+export function getFileLineNumberDigits(fileResult: SearchFileResult): number {
+  const cached = fileMaxLineDigitsCache.get(fileResult)
+  if (cached !== undefined) {
+    return cached
+  }
+  let maxLine = 0
+  for (const match of fileResult.matches) {
+    if (match.line > maxLine) {
+      maxLine = match.line
+    }
+  }
+  const digits = Math.max(1, String(maxLine).length)
+  fileMaxLineDigitsCache.set(fileResult, digits)
+  return digits
 }
 
 /** Names lead; text rows stay in their own array so a keystroke never copies thousands of match rows. */

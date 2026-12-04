@@ -148,6 +148,20 @@ export const scopedText = defineFixture({
   width: 300,
   render: () => <CombinedSearchHarness initialQuery="cart" initialLatched scopeLabel="src/cart" />
 })
+export const scopedDeepNarrow = defineFixture({
+  width: 220,
+  render: () => (
+    <CombinedSearchHarness
+      initialQuery="cart"
+      initialLatched
+      scopeLabel="packages/web/src/features/checkout/components/shopping-cart/hooks"
+    />
+  )
+})
+export const textErrorNarrow = defineFixture({
+  width: 220,
+  render: () => <CombinedSearchHarness initialQuery="cart" initialLatched textOutcome="error" />
+})
 export const sparseNotice = defineFixture({
   width: 300,
   render: () => (

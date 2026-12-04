@@ -30,6 +30,14 @@ const CORPUS: [string, string[]][] = [
     'src/billing/reconciliation/monthly-ledger-reconciliation-report-generator.ts',
     ['export function generateReconciliationReport(ledger: Ledger) {']
   ],
+  [
+    'packages/web/src/features/checkout/components/shopping-cart/hooks/useCartItems.ts',
+    ['export function useCartItems() {']
+  ],
+  [
+    'packages/web/src/features/checkout/components/shopping-cart/hooks/useCartTotals.ts',
+    ['export function useCartTotals() {']
+  ],
   ['src/checkout/subtotal.ts', ['export const subtotal = (items: Item[]) => items.length']],
   ['package.json', ['  "name": "lumen-shop",']],
   ['README.md', ['# Lumen shop']]

@@ -17,7 +17,12 @@ import { FileExplorerRowContextMenu } from '../panel/file-explorer-row-context-m
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { NameMatch } from './name-match-results'
-import { getCombinedSearchOptionId, type CombinedSearchRow } from './combined-search-rows'
+import {
+  formatScopeHeadingPath,
+  getCombinedSearchOptionId,
+  getFileLineNumberDigits,
+  type CombinedSearchRow
+} from './combined-search-rows'
 
 export type ActivateRow = (index: number, permanent: boolean) => void
 export type ToNode = (match: NameMatch) => TreeNode | null
@@ -115,29 +120,36 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
     onClick: () => onActivate(index, false)
   }
   switch (row.type) {
-    case 'section':
+    case 'section': {
+      const heading =
+        row.section === 'text'
+          ? scopeLabel
+            ? t('fileExplorer.combinedSearch.textInWorkspace', 'Text in workspace')
+            : t('fileExplorer.combinedSearch.text', 'Text')
+          : scopeLabel
+            ? t('fileExplorer.combinedSearch.filesIn', 'Files in {{path}}', {
+                path: formatScopeHeadingPath(scopeLabel)
+              })
+            : t('fileExplorer.combinedSearch.files', 'Files')
+      const fullHeading =
+        row.section === 'files' && scopeLabel
+          ? t('fileExplorer.combinedSearch.filesIn', 'Files in {{path}}', { path: scopeLabel })
+          : undefined
       return (
         <div
           role="presentation"
           className={cn(
-            'flex h-6 select-none items-center justify-between px-2 text-2xs font-medium text-muted-foreground',
+            'flex h-6 select-none items-center justify-between gap-2 px-2 text-2xs font-medium text-muted-foreground',
             row.section === 'text' && index > 0 && 'mt-1.5'
           )}
         >
-          <span>
-            {row.section === 'text'
-              ? scopeLabel
-                ? t('fileExplorer.combinedSearch.textInWorkspace', 'Text in workspace')
-                : t('fileExplorer.combinedSearch.text', 'Text')
-              : scopeLabel
-                ? t('fileExplorer.combinedSearch.filesIn', 'Files in {{path}}', {
-                    path: scopeLabel
-                  })
-                : t('fileExplorer.combinedSearch.files', 'Files')}
+          <span className="min-w-0 truncate" title={fullHeading}>
+            {heading}
           </span>
-          <span className="tabular-nums">{row.count}</span>
+          <span className="shrink-0 tabular-nums">{row.count}</span>
         </div>
       )
+    }
     case 'name': {
       const node = toNode(row.match)
       const content = (
@@ -220,14 +232,18 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
           role={row.section === 'files' ? 'status' : undefined}
           className="flex h-6 items-center px-2 text-xs text-muted-foreground"
         >
-          <span className="truncate">{row.message}</span>
+          <span className="min-w-0 truncate" title={row.message}>
+            {row.message}
+          </span>
         </div>
       ) : (
         <div
           role={row.section === 'files' ? 'alert' : undefined}
-          className="whitespace-pre-wrap break-words px-2 py-1 text-xs text-destructive"
+          className="flex h-6 items-center px-2 text-xs text-destructive"
         >
-          {row.message}
+          <span className="min-w-0 truncate" title={row.message}>
+            {t('fileExplorer.combinedSearch.searchFailed', 'Search failed')}
+          </span>
         </div>
       )
     case 'refine':
@@ -299,13 +315,34 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         </div>
       )
     case 'file': {
+      const fileName = basename(row.fileResult.relativePath)
       const parentDir = dirname(row.fileResult.relativePath)
+      const matchCount = normalizeSearchFileMatchCount(row.fileResult)
+      const fileAriaLabel = row.collapsed
+        ? t(
+            'fileExplorer.combinedSearch.fileOptionCollapsed',
+            '{{name}}, {{count}} matches, collapsed',
+            {
+              name: fileName,
+              count: matchCount,
+              defaultValue_one: '{{name}}, {{count}} match, collapsed'
+            }
+          )
+        : t(
+            'fileExplorer.combinedSearch.fileOptionExpanded',
+            '{{name}}, {{count}} matches, expanded',
+            {
+              name: fileName,
+              count: matchCount,
+              defaultValue_one: '{{name}}, {{count}} match, expanded'
+            }
+          )
       return (
         <div className="pt-1">
           <CopyPathMenu copyValue={row.fileResult.relativePath} label={copyPathLabel}>
             <div
               {...optionProps}
-              aria-expanded={!row.collapsed}
+              aria-label={fileAriaLabel}
               title={row.fileResult.relativePath}
               className={cn(optionClassName(active), 'h-6 gap-1.5')}
             >
@@ -313,14 +350,12 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
                 filePath={row.fileResult.relativePath}
                 className="size-3.5 shrink-0 text-muted-foreground"
               />
-              <span className="min-w-0 shrink truncate text-foreground">
-                {basename(row.fileResult.relativePath)}
-              </span>
+              <span className="min-w-0 shrink truncate text-foreground">{fileName}</span>
               <span className="min-w-0 flex-1 basis-0 truncate text-2xs text-muted-foreground">
                 {parentDir === '.' ? '' : parentDir}
               </span>
               <span className="shrink-0 pl-1.5 text-2xs tabular-nums text-muted-foreground">
-                {normalizeSearchFileMatchCount(row.fileResult)}
+                {matchCount}
               </span>
             </div>
           </CopyPathMenu>
@@ -329,6 +364,16 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
     }
     case 'match': {
       const parts = getSearchMatchPreviewParts(row.match)
+      const lineDigits = getFileLineNumberDigits(row.fileResult)
+      const preview = `${parts.before}${parts.match}${parts.after}`.trim()
+      const matchAriaLabel = t(
+        'fileExplorer.combinedSearch.matchOption',
+        'Line {{line}}: {{preview}}',
+        {
+          line: row.match.line,
+          preview
+        }
+      )
       return (
         <CopyPathMenu
           copyValue={`${row.fileResult.relativePath}#L${row.match.line}`}
@@ -336,10 +381,14 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
         >
           <div
             {...optionProps}
+            aria-label={matchAriaLabel}
             className={cn(optionClassName(active), 'h-5 gap-1 pl-7')}
             title={`${row.fileResult.relativePath}:${row.match.line}`}
           >
-            <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
+            <span
+              className="shrink-0 text-right text-2xs tabular-nums text-muted-foreground"
+              style={{ minWidth: `${lineDigits}ch` }}
+            >
               {row.match.line}
             </span>
             <span className="flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-pre">

@@ -25026,7 +25026,15 @@
       "textMatchCount_one": "{{count}} coincidencia de texto",
       "textMatchCount_many": "{{count}} coincidencias de texto",
       "textMatchCount_other": "{{count}} coincidencias de texto",
-      "searchTextFor": "Buscar texto «{{query}}»"
+      "searchTextFor": "Buscar texto «{{query}}»",
+      "searchFailed": "Error en la búsqueda",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} coincidencia, contraído",
+      "fileOptionCollapsed_many": "{{name}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} coincidencias, contraído",
+      "fileOptionExpanded_one": "{{name}}, {{count}} coincidencia, expandido",
+      "fileOptionExpanded_many": "{{name}}, {{count}} coincidencias, expandido",
+      "fileOptionExpanded_other": "{{name}}, {{count}} coincidencias, expandido",
+      "matchOption": "Línea {{line}}: {{preview}}"
     }
   },
   "sparsePreset": {

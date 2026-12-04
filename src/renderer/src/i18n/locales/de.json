@@ -25595,7 +25595,13 @@
       "textMatchCountTruncated": "{{count}}+ Texttreffer",
       "textMatchCount_one": "{{count}} Texttreffer",
       "textMatchCount_other": "{{count}} Texttreffer",
-      "searchTextFor": "Text nach „{{query}}“ durchsuchen"
+      "searchTextFor": "Text nach „{{query}}“ durchsuchen",
+      "searchFailed": "Suche fehlgeschlagen",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} Treffer, eingeklappt",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} Treffer, eingeklappt",
+      "fileOptionExpanded_one": "{{name}}, {{count}} Treffer, ausgeklappt",
+      "fileOptionExpanded_other": "{{name}}, {{count}} Treffer, ausgeklappt",
+      "matchOption": "Zeile {{line}}: {{preview}}"
     }
   },
   "sparsePreset": {

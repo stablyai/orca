@@ -8,7 +8,9 @@ import { buildSearchRows } from '../content-search/search-rows'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
 import { getCombinedSearchAnnouncement } from './combined-search-announcement'
 import { createCombinedSearchRows, type CombinedSearchRowModel } from './combined-search-rows'
+import { CombinedSearchRowView } from './CombinedSearchRowView'
 import { TextSearchAnnouncer } from './CombinedSearchResults'
+import type { NameMatchRowActions } from './use-name-match-row-actions'
 import { findNameMatches } from './name-match-results'
 import { useCombinedSearchNavigation } from './use-combined-search-navigation'
 
@@ -247,5 +249,181 @@ describe('Reveal leaves search', () => {
     act(() => useAppStore.getState().revealInExplorer('wt-reveal', '/repo/a.ts'))
     expect(retireLatch).toHaveBeenCalledTimes(1)
     expect(clearQuery).not.toHaveBeenCalled()
+  })
+})
+
+const ROW_ACTIONS_STUB: NameMatchRowActions = {
+  open: () => undefined,
+  copyPaths: () => undefined,
+  startNew: () => undefined,
+  startRename: () => undefined,
+  duplicate: () => undefined,
+  requestDelete: () => undefined,
+  dragStart: () => undefined,
+  canOpenInOrcaBrowser: () => false,
+  deleteShortcutLabel: '⌘⌫',
+  connectionId: null,
+  runtimeDownloadContext: null
+}
+
+describe('combined search row presentation and accessibility', () => {
+  it('truncates deep scoped folder headings while preserving the tail, full title, and count', () => {
+    const deepScope = 'packages/web/src/features/checkout/components/shopping-cart/hooks'
+    const { container, rerender } = render(
+      <CombinedSearchRowView
+        row={{ type: 'section', section: 'files', count: '2' }}
+        index={0}
+        active={false}
+        onActivate={() => undefined}
+        scopeLabel={deepScope}
+        query="cart"
+        rowActions={ROW_ACTIONS_STUB}
+        toNode={() => null}
+        workspaceId={null}
+        onMenuClosed={() => undefined}
+      />
+    )
+    const rowEl = container.firstElementChild
+    const labelEl = rowEl?.children[0]
+    const countEl = rowEl?.children[1]
+    expect(rowEl?.className).toContain('gap-2')
+    expect(labelEl?.className).toContain('min-w-0')
+    expect(labelEl?.className).toContain('truncate')
+    expect(labelEl?.textContent).toBe('Files in …/shopping-cart/hooks')
+    expect(labelEl?.getAttribute('title')).toBe(`Files in ${deepScope}`)
+    expect(countEl?.className).toContain('shrink-0')
+    expect(countEl?.textContent).toBe('2')
+
+    rerender(
+      <CombinedSearchRowView
+        row={{ type: 'section', section: 'files', count: '5' }}
+        index={0}
+        active={false}
+        onActivate={() => undefined}
+        scopeLabel="src/cart"
+        query="cart"
+        rowActions={ROW_ACTIONS_STUB}
+        toNode={() => null}
+        workspaceId={null}
+        onMenuClosed={() => undefined}
+      />
+    )
+    const shortLabel = container.firstElementChild?.children[0]
+    expect(shortLabel?.textContent).toBe('Files in src/cart')
+    expect(shortLabel?.getAttribute('title')).toBe('Files in src/cart')
+  })
+
+  it('keeps non-muted error rows on one truncated line with raw detail only in title', () => {
+    const rawDetail =
+      "Error invoking remote method 'fs:search': ripgrep exited with code 2\npermission denied while scanning /workspace/private"
+    const { container } = render(
+      <CombinedSearchRowView
+        row={{ type: 'error', section: 'text', message: rawDetail }}
+        index={1}
+        active={false}
+        onActivate={() => undefined}
+        query="cart"
+        rowActions={ROW_ACTIONS_STUB}
+        toNode={() => null}
+        workspaceId={null}
+        onMenuClosed={() => undefined}
+      />
+    )
+    const rowEl = container.firstElementChild
+    const labelEl = rowEl?.firstElementChild
+    expect(rowEl?.className).toContain('h-6')
+    expect(rowEl?.className).not.toContain('whitespace-pre-wrap')
+    expect(rowEl?.className).not.toContain('break-words')
+    expect(labelEl?.className).toContain('truncate')
+    expect(labelEl?.textContent).toBe('Search failed')
+    expect(labelEl?.getAttribute('title')).toBe(rawDetail)
+  })
+
+  it('conveys file expansion state in the option accessible name without aria-expanded', () => {
+    const fileResult = {
+      filePath: '/repo/src/cart/CartDrawer.tsx',
+      relativePath: 'src/cart/CartDrawer.tsx',
+      matches: [
+        { line: 9, column: 1, matchLength: 4, lineContent: 'const cart = 1' },
+        { line: 10, column: 1, matchLength: 4, lineContent: 'const cart2 = 2' },
+        { line: 120, column: 3, matchLength: 4, lineContent: '  return cart' }
+      ]
+    }
+    const { container, rerender } = render(
+      <CombinedSearchRowView
+        row={{ type: 'file', fileResult, collapsed: false }}
+        index={2}
+        active={false}
+        onActivate={() => undefined}
+        query="cart"
+        rowActions={ROW_ACTIONS_STUB}
+        toNode={() => null}
+        workspaceId={null}
+        onMenuClosed={() => undefined}
+      />
+    )
+    const expandedOption = container.querySelector('[role="option"]')
+    expect(expandedOption?.getAttribute('aria-expanded')).toBeNull()
+    expect(expandedOption?.getAttribute('aria-label')).toBe('CartDrawer.tsx, 3 matches, expanded')
+
+    rerender(
+      <CombinedSearchRowView
+        row={{ type: 'file', fileResult, collapsed: true }}
+        index={2}
+        active={false}
+        onActivate={() => undefined}
+        query="cart"
+        rowActions={ROW_ACTIONS_STUB}
+        toNode={() => null}
+        workspaceId={null}
+        onMenuClosed={() => undefined}
+      />
+    )
+    const collapsedOption = container.querySelector('[role="option"]')
+    expect(collapsedOption?.getAttribute('aria-expanded')).toBeNull()
+    expect(collapsedOption?.getAttribute('aria-label')).toBe('CartDrawer.tsx, 3 matches, collapsed')
+  })
+
+  it('aligns match line numbers to the file max digit width and exposes accessible match labels', () => {
+    const fileResult = {
+      filePath: '/repo/src/cart/CartDrawer.tsx',
+      relativePath: 'src/cart/CartDrawer.tsx',
+      matches: [
+        { line: 9, column: 7, matchLength: 4, lineContent: 'const cart = 1' },
+        { line: 10, column: 7, matchLength: 4, lineContent: 'const cart2 = 2' },
+        { line: 120, column: 10, matchLength: 4, lineContent: '  return cart.total' }
+      ]
+    }
+    const { container } = render(
+      <>
+        {fileResult.matches.map((match, matchIndex) => (
+          <CombinedSearchRowView
+            key={match.line}
+            row={{ type: 'match', fileResult, match, matchIndex }}
+            index={matchIndex}
+            active={false}
+            onActivate={() => undefined}
+            query="cart"
+            rowActions={ROW_ACTIONS_STUB}
+            toNode={() => null}
+            workspaceId={null}
+            onMenuClosed={() => undefined}
+          />
+        ))}
+      </>
+    )
+    const options = Array.from(container.querySelectorAll<HTMLElement>('[role="option"]'))
+    expect(options).toHaveLength(3)
+    for (const option of options) {
+      const lineSpan = option.firstElementChild
+      expect(lineSpan).toBeInstanceOf(HTMLElement)
+      if (lineSpan instanceof HTMLElement) {
+        expect(lineSpan.style.minWidth).toBe('3ch')
+      }
+      expect(lineSpan?.className).toContain('text-right')
+      expect(lineSpan?.className).toContain('tabular-nums')
+    }
+    expect(options[0].getAttribute('aria-label')).toBe('Line 9: const cart = 1')
+    expect(options[2].getAttribute('aria-label')).toBe('Line 120: return cart.total')
   })
 })

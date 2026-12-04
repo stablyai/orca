@@ -26276,7 +26276,13 @@
       "textMatchCountTruncated": "{{count}}+ text matches",
       "textMatchCount_one": "{{count}} text match",
       "textMatchCount_other": "{{count}} text matches",
-      "searchTextFor": "Search text for \"{{query}}\""
+      "searchTextFor": "Search text for \"{{query}}\"",
+      "searchFailed": "Search failed",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} match, collapsed",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} matches, collapsed",
+      "fileOptionExpanded_one": "{{name}}, {{count}} match, expanded",
+      "fileOptionExpanded_other": "{{name}}, {{count}} matches, expanded",
+      "matchOption": "Line {{line}}: {{preview}}"
     }
   },
   "sparsePreset": {

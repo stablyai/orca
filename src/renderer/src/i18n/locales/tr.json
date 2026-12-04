@@ -25595,7 +25595,13 @@
       "textMatchCountTruncated": "{{count}}+ metin eşleşmesi",
       "textMatchCount_one": "{{count}} metin eşleşmesi",
       "textMatchCount_other": "{{count}} metin eşleşmesi",
-      "searchTextFor": "Metinde “{{query}}” ara"
+      "searchTextFor": "Metinde “{{query}}” ara",
+      "searchFailed": "Arama başarısız oldu",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} eşleşme, daraltıldı",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} eşleşme, daraltıldı",
+      "fileOptionExpanded_one": "{{name}}, {{count}} eşleşme, genişletildi",
+      "fileOptionExpanded_other": "{{name}}, {{count}} eşleşme, genişletildi",
+      "matchOption": "Satır {{line}}: {{preview}}"
     }
   },
   "sparsePreset": {

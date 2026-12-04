@@ -26024,7 +26024,15 @@
       "textMatchCount_one": "{{count}} correspondência de texto",
       "textMatchCount_many": "{{count}} correspondências de texto",
       "textMatchCount_other": "{{count}} correspondências de texto",
-      "searchTextFor": "Buscar texto “{{query}}”"
+      "searchTextFor": "Buscar texto “{{query}}”",
+      "searchFailed": "Falha na pesquisa",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} correspondência, recolhido",
+      "fileOptionCollapsed_many": "{{name}}, {{count}} correspondências, recolhido",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} correspondências, recolhido",
+      "fileOptionExpanded_one": "{{name}}, {{count}} correspondência, expandido",
+      "fileOptionExpanded_many": "{{name}}, {{count}} correspondências, expandido",
+      "fileOptionExpanded_other": "{{name}}, {{count}} correspondências, expandido",
+      "matchOption": "Linha {{line}}: {{preview}}"
     }
   },
   "sparsePreset": {
