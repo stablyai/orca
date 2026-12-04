@@ -29,11 +29,12 @@ import type { SessionRestoredBannerPaneReasons } from '../session-restore/sessio
 
 function restoredNotice(reasons: SessionRestoredBannerPaneReasons, paneId: number): string | null {
   const reason = reasons.get(paneId)
-  return !reason
-    ? null
-    : reason === 'resume-unavailable'
-      ? SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
-      : SESSION_RESTORED_BANNER_TEXT
+  if (!reason) {
+    return null
+  }
+  return reason === 'resume-unavailable'
+    ? SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
+    : SESSION_RESTORED_BANNER_TEXT
 }
 
 type TerminalPaneHeaderOverlayProps = {
@@ -48,7 +49,7 @@ type TerminalPaneHeaderOverlayProps = {
   /** Two or more panes showing (not one expanded): every pane gets a reserved header with its derived title. */
   isSplit: boolean
   activePaneId: number | null | undefined
-  chatPaneHeader?: { paneId: number; surface: 'light' | 'dark'; useChatCanvasBg: boolean } | null
+  chatPaneHeader?: { paneId: number; surface: 'light' | 'dark'; titleBg?: string } | null
   panes: readonly ManagedPane[]
   paneTitles: Readonly<Record<number, string>>
   /** Split headers cover the pane's restore banner, so they carry its notice instead. */
@@ -182,9 +183,7 @@ export default function TerminalPaneHeaderOverlay({
           left: overlayRect.left,
           top: overlayRect.top,
           width: overlayRect.width,
-          ...(chatHeader?.useChatCanvasBg && {
-            ['--orca-pane-title-bg' as string]: 'var(--chat-canvas)'
-          })
+          ['--orca-pane-title-bg' as string]: chatHeader?.titleBg
         }}
       >
         {isEditing ? (

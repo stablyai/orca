@@ -131,7 +131,7 @@ export function TerminalPaneSurface({
           surface: (chatMatchesTerminal ? titleUsesLightSurface : !documentDark)
             ? ('light' as const)
             : ('dark' as const),
-          useChatCanvasBg: !chatMatchesTerminal
+          titleBg: chatMatchesTerminal ? undefined : 'var(--chat-canvas)'
         }
       : null
   const [hasOpenedSearch, setHasOpenedSearch] = useState(searchOpen)

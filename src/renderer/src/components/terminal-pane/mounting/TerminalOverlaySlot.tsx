@@ -21,8 +21,6 @@ type TerminalOverlaySlotProps = {
   isActive: boolean
   /** Hover prewarm of a hidden reveal target. */
   hiddenPrewarm?: HiddenTerminalPrewarm | null
-  /** Its group is a framed card. */
-  framed?: boolean
   /** Its group is one of several and not the focused one. */
   unfocusedSplitGroup?: boolean
   activityTerminalPortal: ActivityTerminalPortalTarget | null
@@ -43,7 +41,6 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
   isVisible,
   isActive,
   hiddenPrewarm = null,
-  framed = false,
   unfocusedSplitGroup = false,
   activityTerminalPortal,
   onFocusOwningGroup,
@@ -108,11 +105,11 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
 
   return (
     <RetainedPaneHost
+      worktreeId={worktreeId}
       groupId={groupId}
       isVisible={isVisible}
       measureWhileHidden={shouldMeasureHiddenStartup || prewarm !== null}
       fitTerminal
-      framed={framed}
       unfocusedSplitGroup={unfocusedSplitGroup}
       data-terminal-overlay-tab-id={terminalTabId}
       onFocusOwningGroup={onFocusOwningGroup}

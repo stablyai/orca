@@ -3,7 +3,6 @@ import { useShallow } from 'zustand/react/shallow'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
-import { isFramedTabGroupWorkspace } from '../../../tab-group/panel/tab-group-frame'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
@@ -67,9 +66,9 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
   }
   return (
     <RetainedPaneHost
+      worktreeId={tab.worktreeId}
       groupId={groupId}
       isVisible={isActive}
-      framed={isFramedTabGroupWorkspace(tab.worktreeId, hasSplitGroups)}
       unfocusedSplitGroup={hasSplitGroups && !isFocusedGroup}
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={onFocusOwningGroup}
@@ -121,9 +120,9 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
 }): React.JSX.Element {
   return (
     <RetainedPaneHost
+      worktreeId={tab.worktreeId}
       groupId={tab.groupId}
       isVisible={isActive}
-      framed={isFramedTabGroupWorkspace(tab.worktreeId, hasSplitGroups)}
       unfocusedSplitGroup={hasSplitGroups && !isFocusedGroup}
       data-room-overlay-tab-id={tab.id}
       onFocusOwningGroup={onFocusOwningGroup}
