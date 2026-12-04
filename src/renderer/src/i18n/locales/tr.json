@@ -15291,7 +15291,8 @@
           "keyPlaceholder": "DeepSeek API anahtarınızı yapıştırın (sk-...)",
           "usingEnv": "Ortamdan DEEPSEEK_API_KEY kullanılıyor",
           "notConfiguredHelp": "Aşağıda bir DeepSeek API anahtarı kaydedin veya ortamınızda DEEPSEEK_API_KEY değişkenini ayarlayın.",
-          "usingEnvHelp": "Orca, DEEPSEEK_API_KEY değişkenini bu bilgisayarın ortamından okur. Bunun yerine aşağıda kaydedeceğiniz anahtarı kullanabilirsiniz."
+          "usingEnvHelp": "Orca, DEEPSEEK_API_KEY değişkenini bu bilgisayarın ortamından okur. Bunun yerine aşağıda kaydedeceğiniz anahtarı kullanabilirsiniz.",
+          "keySaveFailed": "DeepSeek API anahtarı güncellenemedi."
         }
       },
       "right": {

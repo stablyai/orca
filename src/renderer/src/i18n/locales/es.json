@@ -14707,7 +14707,8 @@
           "keyPlaceholder": "Pega tu clave API de DeepSeek (sk-...)",
           "usingEnv": "Se usa la variable de entorno DEEPSEEK_API_KEY",
           "notConfiguredHelp": "Guarda una clave API de DeepSeek a continuación o define DEEPSEEK_API_KEY en tu entorno.",
-          "usingEnvHelp": "Orca lee DEEPSEEK_API_KEY del entorno de este equipo. Guarda una clave a continuación para usarla en su lugar."
+          "usingEnvHelp": "Orca lee DEEPSEEK_API_KEY del entorno de este equipo. Guarda una clave a continuación para usarla en su lugar.",
+          "keySaveFailed": "No se pudo actualizar la clave de API de DeepSeek."
         }
       },
       "right": {
