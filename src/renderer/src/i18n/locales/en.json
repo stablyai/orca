@@ -2733,7 +2733,9 @@
     "taskCreate": "Create workspace",
     "taskSearchLoading": "Searching tasks…",
     "taskSearchFailed": "Some task sources could not be searched",
-    "taskSearchRetry": "Retry"
+    "taskSearchRetry": "Retry",
+    "noMatches": "No matches",
+    "loadingResults": "Loading search results"
   },
   "auto": {
     "App": {
@@ -5145,15 +5147,11 @@
         "52404f8096": "Current Tab",
         "739bda980c": "primary",
         "556e7232ca": "Current",
-        "684e8d7bc2": "Gathering your recent worktrees and open tabs.",
-        "ff908adfe9": "Loading jump targets",
         "4ee378034d": "Jump to...",
         "f7fda8d562": "Create a worktree or open a tab in Orca to get started.",
         "1628fd7dfa": "No active worktrees, settings, actions, or open tabs",
         "b781ae05e3": "Type to search worktrees, settings, tabs, and actions.",
         "f60f8730be": "No other worktrees to switch to",
-        "c4afa68159": "Try a worktree, project, setting, action, tab title, agent prompt, URL, PR, or port.",
-        "dbd9d87eec": "No results match your search",
         "2c38630a01": "Workspace no longer exists",
         "7726ce9970": "Mobile emulator tab no longer exists",
         "d7d496a451": "Browser page no longer exists",
@@ -5173,7 +5171,6 @@
         "repoGroupBadge": "Repo group",
         "pluginCommandFailed": "Could not run the plugin command.",
         "recentChatsTerminalsHeader": "Recent Chats & Terminals",
-        "27f10cca63": "Search chats, terminals, workspaces, tasks, settings, and actions...",
         "2770f02910": "Search chats, terminals, workspaces, tasks, settings, and actions",
         "lastActiveTime": "Last active {{value0}} ago",
         "resultsFound_one": "{{count}} result found.",
@@ -31229,7 +31226,6 @@
       "section": "Bots",
       "upNext_one": "{{count}} new suggestion",
       "upNext_other": "{{count}} new suggestions",
-      "placeholder": "Search bots, chats, terminals, workspaces, tasks, settings, and actions...",
       "description": "Search bots, chats, terminals, workspaces, tasks, settings, and actions",
       "scopedPlaceholder": "Search bots...",
       "scopedLabel": "Search bots",
