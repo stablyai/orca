@@ -36,6 +36,7 @@ export const BROWSER_SCREENCAST_METHODS = [
   defineStreamingMethod({
     name: 'browser.screencast',
     permission: 'workspace',
+    share: 'not-shared',
     params: Screencast,
     handler: async (
       params,
@@ -66,6 +67,7 @@ export const BROWSER_SCREENCAST_METHODS = [
   defineMethod({
     name: 'browser.pagePromptAnswer',
     permission: 'workspace',
+    share: 'not-shared',
     params: PagePromptAnswer,
     // Like an ack, the answer names what it answers; only a device streaming the asking page is heard.
     handler: async (params, { pairedDeviceId }) => ({
@@ -75,6 +77,7 @@ export const BROWSER_SCREENCAST_METHODS = [
   defineMethod({
     name: 'browser.fileChooserAnswer',
     permission: 'workspace',
+    share: 'not-shared',
     params: FileChooserAnswer,
     // Only the device the picker was handed to is heard.
     handler: async (params, { pairedDeviceId }) => ({
@@ -84,6 +87,7 @@ export const BROWSER_SCREENCAST_METHODS = [
   defineMethod({
     name: 'browser.readPrintPdf',
     permission: 'workspace',
+    share: 'not-shared',
     params: ReadPrintPdf,
     // Only the device the print was handed to can read it.
     handler: async (params, { pairedDeviceId }) => readBrowserPrintPdf(pairedDeviceId, params)
@@ -91,12 +95,14 @@ export const BROWSER_SCREENCAST_METHODS = [
   defineMethod({
     name: 'browser.releasePrintPdf',
     permission: 'workspace',
+    share: 'not-shared',
     params: ReleasePrintPdf,
     handler: async (params, { pairedDeviceId }) => releaseBrowserPrintPdf(pairedDeviceId, params)
   }),
   defineStreamingMethod({
     name: 'browser.downloadCopyStream',
     permission: 'workspace',
+    share: 'not-shared',
     params: DownloadCopyStream,
     // Only the device the copy was offered to, and never an agent acting through it.
     handler: async (params, context, emit) => {
@@ -124,6 +130,7 @@ export const BROWSER_SCREENCAST_METHODS = [
   defineMethod({
     name: 'browser.releaseDownloadCopy',
     permission: 'workspace',
+    share: 'not-shared',
     params: ReleaseDownloadCopy,
     handler: async (params, context) => {
       ownerOnly(context, DOWNLOAD_COPY_OWNER_ONLY)
@@ -133,6 +140,7 @@ export const BROWSER_SCREENCAST_METHODS = [
   defineMethod({
     name: 'browser.screencast.reclaimForDesktop',
     permission: 'workspace',
+    share: 'not-shared',
     params: ScreencastReclaimForDesktop,
     // A desktop viewer's Take back, as on the host's own window; ends the phone's streams of the page.
     handler: async (params, context) => {
@@ -150,13 +158,22 @@ export const BROWSER_SCREENCAST_METHODS = [
   defineMethod({
     name: 'browser.screencast.unsubscribe',
     permission: 'workspace',
+    share: 'not-shared',
     params: ScreencastUnsubscribe,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, callerScope, connectionId }) => {
       if (!runtimeBrowserCommandsFactoryIsAvailable()) {
         throw new BrowserError(
           BROWSER_UNAVAILABLE_ERROR_CODE,
           'Browser automation is unavailable on this host.'
         )
+      }
+      // A teammate ends only their own connection's subscriptions, never the owner's live ones.
+      if (callerScope?.kind === 'bot-share') {
+        return {
+          unsubscribed:
+            connectionId !== undefined &&
+            runtime.cleanupSubscriptionIfOwnedByConnection(params.subscriptionId, connectionId)
+        }
       }
       runtime.cleanupSubscription(params.subscriptionId)
       return { unsubscribed: true }
@@ -165,6 +182,7 @@ export const BROWSER_SCREENCAST_METHODS = [
   defineMethod({
     name: 'browser.screencast.ack',
     permission: 'workspace',
+    share: 'not-shared',
     params: ScreencastAck,
     // Late acks for an ended stream are normal; report them instead of failing the request.
     handler: async (params, { pairedDeviceId }) => ({
