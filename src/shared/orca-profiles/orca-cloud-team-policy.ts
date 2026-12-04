@@ -3,7 +3,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { validRange } from 'semver'
 import { pluginMarketplaceGitSourceSchema } from '../plugins/catalog/plugin-marketplace'
 import { isQualifiedPluginKey } from '../plugins/manifest/plugin-manifest'
-import { isValidAppVersion } from '../app-lifecycle/identity/app-version'
+import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity/app-version'
 import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 import type { OrcaProfileAuthStatus } from './orca-profiles'
 
@@ -72,6 +72,26 @@ const requiredPluginRuleSchema = lazyZodSchema(() =>
 )
 export type RequiredPluginRule = z.infer<typeof requiredPluginRuleSchema>
 
+/**
+ * Whether the team's disableUpdates veto applies to this client. Mirrors the main
+ * process's isTeamUpdatesDisabled: a client below the policy's minimumVersion must
+ * still be able to check for and take the required update.
+ */
+export function teamDisablesUpdatesFor(
+  policy: Pick<OrcaCloudTeamPolicy, 'disableUpdates' | 'minimumVersion'> | undefined,
+  currentVersion: string | null
+): boolean {
+  if (policy?.disableUpdates !== true) {
+    return false
+  }
+  return !(
+    policy.minimumVersion !== undefined &&
+    currentVersion !== null &&
+    isValidAppVersion(currentVersion) &&
+    compareAppVersions(currentVersion, policy.minimumVersion) < 0
+  )
+}
+
 export const orcaCloudTeamPolicySchema = lazyZodSchema(() =>
   z.object({
     orgIds: z.array(z.string().min(1)).min(1),
@@ -88,10 +108,12 @@ export const orcaCloudTeamPolicySchema = lazyZodSchema(() =>
     updateChannel: z.enum(['stable', 'rc']).optional(),
     updateDelayDays: z.number().int().min(0).max(90).optional(),
     minimumVersion: z.string().max(64).refine(isValidAppVersion).optional(),
+    disableUpdates: z.boolean().optional(),
     forceUpdates: z.boolean().optional(),
     forceUpdateDelayDays: z.number().int().min(0).max(30).optional(),
     forceUsesMemberDelay: z.boolean().optional(),
-    restartDeadlineHours: z.number().int().min(1).max(168).optional()
+    restartDeadlineHours: z.number().int().min(1).max(168).optional(),
+    disableTelemetry: z.boolean().optional()
   })
 )
 

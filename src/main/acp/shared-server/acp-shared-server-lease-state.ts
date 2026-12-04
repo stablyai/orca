@@ -1,0 +1,303 @@
+// Per-lease pending call cancellation, exit notification, FIFO paused queue with byte budget, and sessionId binding.
+import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
+import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
+import {
+  dispatchAcpSessionNotification,
+  handleAcpSessionRequest
+} from '../protocol/acp-session-call'
+import type { AcpSessionEvent } from '../protocol/acp-session-events'
+import { AcpConnectionClosedError } from '../transport/acp-errors'
+import type { AcpRequestContext } from '../transport/acp-json-rpc-peer'
+import type { AcpSharedServerLease } from './acp-shared-server-lease'
+import type { AcpSharedServerHost } from './acp-shared-server-types'
+
+export const MAX_PAUSED_QUEUE_ENTRIES = 2_048
+export const MAX_PAUSED_QUEUE_BYTES = 4 * 1024 * 1024
+
+export function diagnoseLease(
+  onDiagnostic: AcpAgentConnectionOptions['onDiagnostic'],
+  message: string
+): void {
+  try {
+    onDiagnostic?.(message)
+  } catch {
+    /* Diagnostics cannot break delivery. */
+  }
+}
+
+function estimatePayloadBytes(value: unknown, depth = 0): number {
+  if (value instanceof Error) {
+    let bytes =
+      Buffer.byteLength(value.message, 'utf8') + Buffer.byteLength(value.stack ?? '', 'utf8') + 64
+    if (depth < 2) {
+      if ('data' in value && value.data !== undefined) {
+        bytes += estimatePayloadBytes(value.data, depth + 1)
+      }
+      if ('issues' in value && value.issues !== undefined) {
+        bytes += estimatePayloadBytes(value.issues, depth + 1)
+      }
+      if (value.cause !== undefined) {
+        bytes += estimatePayloadBytes(value.cause, depth + 1)
+      }
+    }
+    return bytes
+  }
+  try {
+    const serialized = JSON.stringify(value)
+    return (serialized ? Buffer.byteLength(serialized, 'utf8') : 0) + 64
+  } catch {
+    return 1_024
+  }
+}
+
+export type LeaseExitListener = (
+  exit: ProviderProcessExit,
+  requested?: boolean,
+  lost?: Error
+) => void
+
+export type TrackedLeaseRequest = {
+  id: number
+  onLateReply?: (result: unknown, hasResult: boolean) => void
+}
+
+export class AcpLeasePendingCalls {
+  private readonly rejectors = new Set<(error: Error) => void>()
+  private readonly requests = new Map<number, TrackedLeaseRequest>()
+
+  trackId(id: number, onLateReply?: (result: unknown, hasResult: boolean) => void): () => void {
+    this.requests.set(id, { id, ...(onLateReply ? { onLateReply } : {}) })
+    return () => {
+      this.requests.delete(id)
+    }
+  }
+
+  track<T>(promise: Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const abort = (error: Error): void => {
+        this.rejectors.delete(abort)
+        reject(error)
+      }
+      this.rejectors.add(abort)
+      promise.then(
+        (value) => {
+          if (this.rejectors.delete(abort)) {
+            resolve(value)
+          }
+        },
+        (error: unknown) => {
+          if (this.rejectors.delete(abort)) {
+            reject(error)
+          }
+        }
+      )
+    })
+  }
+
+  takeRequests(): TrackedLeaseRequest[] {
+    const entries = Array.from(this.requests.values())
+    this.requests.clear()
+    return entries
+  }
+
+  rejectAll(error: Error): void {
+    const list = Array.from(this.rejectors)
+    this.rejectors.clear()
+    for (const reject of list) {
+      reject(error)
+    }
+  }
+}
+
+export class AcpLeaseExitState {
+  exited = false
+  status: ProviderProcessExit | null = null
+  private readonly listeners = new Set<LeaseExitListener>()
+
+  onExit(listener: LeaseExitListener, requested: boolean, lost: Error | undefined): void {
+    if (this.exited && this.status) {
+      listener(this.status, requested, lost)
+      return
+    }
+    this.listeners.add(listener)
+  }
+
+  finish(
+    error: Error,
+    expected: boolean,
+    exit: ProviderProcessExit,
+    requested: boolean,
+    lost: Error | undefined,
+    onExitOption: AcpAgentConnectionOptions['onExit'],
+    diagnose: (message: string) => void
+  ): void {
+    if (this.exited) {
+      return
+    }
+    this.exited = true
+    this.status = exit
+    const listeners = Array.from(this.listeners)
+    this.listeners.clear()
+    try {
+      onExitOption?.(error, { expected, exit })
+    } catch (failure) {
+      diagnose(String(failure))
+    }
+    for (const listener of listeners) {
+      try {
+        listener(exit, requested, lost)
+      } catch (failure) {
+        diagnose(String(failure))
+      }
+    }
+  }
+}
+
+type PausedDelivery =
+  | { kind: 'notification'; method: string; params: unknown; bytes: number }
+  | { kind: 'settlement'; run: () => void; bytes: number }
+
+export class AcpLeaseEventDispatcher {
+  private readonly listeners = new Set<(event: AcpSessionEvent) => void>()
+  private readonly pausedQueue: PausedDelivery[] = []
+  private pausedBytes = 0
+  private paused = false
+  private reportedUpdateAnomaly = false
+  registeredSessionId: string | null = null
+
+  constructor(
+    private readonly options: AcpAgentConnectionOptions,
+    private readonly diagnose: (message: string) => void
+  ) {}
+
+  subscribe(listener: (event: AcpSessionEvent) => void): () => void {
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
+  }
+
+  clear(): void {
+    this.paused = false
+    this.pausedQueue.length = 0
+    this.pausedBytes = 0
+    this.listeners.clear()
+  }
+
+  pause(): void {
+    this.paused = true
+  }
+
+  resume(isClosed: () => boolean): void {
+    this.paused = false
+    while (!this.paused && !isClosed() && this.pausedQueue.length > 0) {
+      const next = this.pausedQueue.shift()!
+      this.pausedBytes = Math.max(0, this.pausedBytes - next.bytes)
+      if (next.kind === 'notification') {
+        this.dispatch(next.method, next.params)
+      } else {
+        next.run()
+      }
+    }
+  }
+
+  /** Runs a lease RPC settlement in FIFO order behind any paused notifications for this lease. */
+  deliverSettlement(
+    run: () => void,
+    payload: unknown,
+    isClosed: () => boolean,
+    onOverflow: (err: Error) => void
+  ): void {
+    if (isClosed()) {
+      return
+    }
+    if (!this.paused && this.pausedQueue.length === 0) {
+      run()
+      return
+    }
+    this.enqueue({ kind: 'settlement', run, bytes: estimatePayloadBytes(payload) }, onOverflow)
+  }
+
+  bind(host: AcpSharedServerHost, lease: AcpSharedServerLease, sessionId: string): void {
+    const previous = this.registeredSessionId
+    // Register before unbinding any previous id so a conflict leaves existing routes intact.
+    const buffered = host.registerSession(sessionId, lease)
+    if (previous && previous !== sessionId) {
+      host.unregisterSession(previous, lease)
+    }
+    this.registeredSessionId = sessionId
+    for (const entry of buffered) {
+      lease.deliverNotification(entry.method, entry.params)
+    }
+  }
+
+  unbind(host: AcpSharedServerHost, lease: AcpSharedServerLease): void {
+    if (this.registeredSessionId) {
+      host.unregisterSession(this.registeredSessionId, lease)
+      this.registeredSessionId = null
+    }
+  }
+
+  deliverNotification(
+    closed: boolean,
+    method: string,
+    params: unknown,
+    onOverflow: (err: Error) => void
+  ): void {
+    if (closed) {
+      return
+    }
+    if (this.paused || this.pausedQueue.length > 0) {
+      this.enqueue(
+        { kind: 'notification', method, params, bytes: estimatePayloadBytes(params) },
+        onOverflow
+      )
+      return
+    }
+    this.dispatch(method, params)
+  }
+
+  private enqueue(item: PausedDelivery, onOverflow: (err: Error) => void): void {
+    if (
+      this.pausedQueue.length >= MAX_PAUSED_QUEUE_ENTRIES ||
+      this.pausedBytes + item.bytes > MAX_PAUSED_QUEUE_BYTES
+    ) {
+      onOverflow(new Error('ACP shared-server lease paused notification buffer exceeded'))
+      return
+    }
+    this.pausedQueue.push(item)
+    this.pausedBytes += item.bytes
+  }
+
+  private dispatch(method: string, params: unknown): void {
+    dispatchAcpSessionNotification(
+      method,
+      params,
+      this.listeners,
+      this.options.onExtensionNotification,
+      this.diagnose,
+      () => !this.reportedUpdateAnomaly && ((this.reportedUpdateAnomaly = true), true)
+    )
+  }
+
+  handleRequest(
+    closed: boolean,
+    startedSessionId: string | undefined,
+    method: string,
+    params: unknown,
+    context: AcpRequestContext
+  ): unknown {
+    if (closed) {
+      if (method === 'session/request_permission') {
+        return { outcome: { outcome: 'cancelled' } }
+      }
+      throw new AcpConnectionClosedError()
+    }
+    return handleAcpSessionRequest(
+      method,
+      params,
+      context,
+      startedSessionId,
+      this.options,
+      this.diagnose
+    )
+  }
+}

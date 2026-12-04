@@ -15,7 +15,7 @@ let selfExtractingPowerShellScriptLoadFailure: unknown
 
 // Antivirus heuristics delete the chunk holding the decompress-and-run bootstrap; a static import would take startup down with it (#52293).
 // Load eagerly, not on first use: it settles within microtasks, before any SSH command can be built.
-void import('./ssh-remote-powershell-self-extracting-script').then(
+void import('./ssh-remote-powershell-self-extracting-script.js').then(
   (loaded) => {
     selfExtractingPowerShellScript = loaded.selfExtractingPowerShellScript
   },

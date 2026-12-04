@@ -81,5 +81,9 @@ export async function keptAcpLaunchPermission(
   const permission = acquire.permissionMode
   return kept === null || kept === launch.fullAccess
     ? acpLaunchPermission(spec, launch.fullAccess, permission)
-    : acpLaunchPermission(spec, kept, kept ? 'full-access' : permission)
+    : acpLaunchPermission(
+        spec,
+        kept,
+        kept ? 'full-access' : permission === 'own' ? 'ask' : permission
+      )
 }

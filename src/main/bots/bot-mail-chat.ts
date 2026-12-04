@@ -1,5 +1,6 @@
-// Where a bot's mail meant for one of its chats lands: that chat while it takes mail, else Home Chat,
-// including the reports of workers a room member started once that member's chat closes.
+// Where an agent's mail meant for one of its chats lands: that chat while it takes mail, else the Home
+// Chat of the person it was for, including the reports of workers a room member started once that
+// member's chat closes.
 import type { Bot } from '../../shared/bot-types'
 import type { BotGroupMember } from '../../shared/bots/bot-group'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
@@ -8,21 +9,30 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { botChatTakingMail, botChatTakingMailNow } from '../runtime/rpc/methods/bots-chats'
 import { runtimeBotChats } from './bot-chat-session'
+import { botHomeOfChat } from './bot-conversation-acts-for'
+import { botHome } from '../../shared/bots/bot-home-of'
 
-/** The session mail for `chatId` reaches; Home Chat once that chat takes none (a room deleted or
- *  left, a chat closed), so item changes and worker reports are never left without a reader. */
+/** The session mail for `chatId` reaches; its person's Home Chat once that chat takes none (a room
+ *  deleted or left, a chat closed), so item changes and worker reports are never left without a reader. */
 export async function botMailSession(
   runtime: OrcaRuntimeService,
   bot: Bot,
   chatId: string
 ): Promise<string> {
   const original = await botChatTakingMail(runtime, bot, chatId)
-  return original ? original.sessionId : botHomeMailSession(runtime, bot)
+  if (original) {
+    return original.sessionId
+  }
+  return botHomeMailSession(runtime, bot, botHomeOfChat(runtime, bot, chatId))
 }
 
 /** The Home Chat session that takes the bot's mail now. */
-export async function botHomeMailSession(runtime: OrcaRuntimeService, bot: Bot): Promise<string> {
-  const home = await runtimeBotChats(runtime).ensure(bot.id)
+export async function botHomeMailSession(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  homeOf: ReturnType<typeof botHomeOfChat> = 'owner'
+): Promise<string> {
+  const home = await runtimeBotChats(runtime).ensure(bot.id, homeOf)
   return botChatTakingMailNow(runtime, bot, home)?.sessionId ?? home
 }
 
@@ -37,9 +47,9 @@ export function botMailSessionStillCurrent(
   if (!bot) {
     return false
   }
+  const home = botHome(bot, botHomeOfChat(runtime, bot, chatId))
   const recipient =
-    botChatTakingMailNow(runtime, bot, chatId) ??
-    (bot.chatSessionId && botChatTakingMailNow(runtime, bot, bot.chatSessionId))
+    botChatTakingMailNow(runtime, bot, chatId) ?? (home && botChatTakingMailNow(runtime, bot, home))
   // The saved Home id can still name a retired chat while a reset creates its successor.
   return !!recipient && recipient.sessionId === sessionId
 }

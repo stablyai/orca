@@ -70,7 +70,8 @@ export function NewWorktreeForm(props: {
   onClose: () => void
   onOpenExternalUrl: (url: string) => void
   onOpenProject: () => void
-  onOpenRunTarget: () => void
+  /** Absent while a project group is picked: the group fixes where it runs. */
+  onOpenRunTarget: (() => void) | undefined
   onOpenSource: () => void
   onClearError: () => void
   onConnect: () => void
@@ -182,7 +183,7 @@ export function NewWorktreeForm(props: {
               key="agent"
               title={agentLabel}
               leading={<MobileAgentIcon agentId={props.selectedAgent.id} size={20} />}
-              navigates
+              picker
               disabled={gated}
               onPress={props.onOpenAgent}
               accessibilityLabel={`${t('components.newWorktreeFormSheet.agent', 'Agent')}, ${agentLabel}`}

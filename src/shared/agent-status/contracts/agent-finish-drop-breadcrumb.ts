@@ -6,6 +6,7 @@ export type AgentFinishDropCause =
   | 'superseded-snapshot'
   | 'muted-workspace'
   | 'coordinator-only-news'
+  | 'bot-spawned-news'
   | 'no-live-session'
   | 'unknown-surface'
   | 'superseded-surface'

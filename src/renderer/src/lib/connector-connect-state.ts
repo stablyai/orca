@@ -1,4 +1,4 @@
-// One "Connect Linear" / "Connect GitHub" trip per host and source, as every setup surface sees it.
+// One "Connect Linear" / "Connect GitHub" / Sign in with Slack trip per host and source, as every setup surface sees it.
 // The host runs the trip as its own Orca account; this window opens its page where the host's
 // return reaches (a server's own page in Orca's browser) and waits on the host for its end.
 import { useEffect, useSyncExternalStore } from 'react'
@@ -6,19 +6,16 @@ import { useAppStore } from '@/store'
 import { signedInOrcaAccount } from './signed-in-orca-account'
 import { refreshBotGitHub } from './bot-github-state'
 import { refreshBotLinear } from './bot-linear-state'
+import { refreshConnectorLinks } from './connector-links-state'
 import { connectorTripCalls } from './bot-connector-host-calls'
-import { openBotHostPage } from './bot-host-page'
-import { CONNECT_NOT_ROUTED } from '@/components/bots/bot-host-copy'
+import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
+import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/components/bots/bot-host-copy'
 import type { BotRef } from './bot-hosts'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
-import {
-  BOT_SLACK_DESKTOP_ERRORS,
-  type BotSlackResult
-} from '../../../shared/connector-bot-slack-contract'
-import {
-  CONNECTOR_CONNECT_SOURCES,
-  type ConnectorConnectSource
-} from '../../../shared/connectors/connector-cloud-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
+import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
+import { CONNECTOR_CONNECT_SOURCES } from '../../../shared/connectors/connector-cloud-contract'
+import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -78,11 +75,11 @@ function set(trip: Trip, next: ConnectorConnectView): void {
   listeners.forEach((listener) => listener())
 }
 
-// What a trip's link changes on the host. A Slack sign-in only adds a link, which no host state shows.
+// What a trip's link changes on the host: its linked accounts, and Linear's or GitHub's own state.
 const REFRESH: Record<ConnectorConnectSource, (hostId: ExecutionHostId) => Promise<unknown>> = {
-  linear: refreshBotLinear,
-  github: refreshBotGitHub,
-  slack: () => Promise.resolve()
+  linear: (hostId) => Promise.all([refreshBotLinear(hostId), refreshConnectorLinks(hostId)]),
+  github: (hostId) => Promise.all([refreshBotGitHub(hostId), refreshConnectorLinks(hostId)]),
+  slack: refreshConnectorLinks
 }
 
 async function settle(
@@ -173,7 +170,9 @@ export async function startConnectorConnect(
   })
   if (opened === 'unrouted') {
     void calls.cancel()
-    await settle(hostId, source, request, { ok: false, error: CONNECT_NOT_ROUTED })
+    // The host's last bot may have gone mid-trip: then no reconnect helps, a bot does.
+    const error = botHostHasPageBot(hostId) ? CONNECT_NOT_ROUTED : CONNECT_NO_BOT
+    await settle(hostId, source, request, { ok: false, error })
     return
   }
   options.onOpened?.(opened)

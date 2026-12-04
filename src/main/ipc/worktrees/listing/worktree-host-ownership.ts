@@ -1,5 +1,6 @@
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { getRepoKind } from '../../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
@@ -95,6 +96,7 @@ export function isCapturedRepoCurrent(
   return (
     current !== undefined &&
     current.path === repo.path &&
+    getRepoKind(current) === getRepoKind(repo) &&
     (current.connectionId ?? null) === (repo.connectionId ?? null) &&
     (current.executionHostId ?? null) === (repo.executionHostId ?? null)
   )

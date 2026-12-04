@@ -19,6 +19,7 @@ import { collectLeafIds } from '../../../../../../shared/workspace-layout/termin
 import { buildPaneIdentityEnv, getWorkspacePath } from './detached-pane-restart-spawn-context'
 import { restartPaneOwner } from '../pane-ownership/codex-restart-main-pane'
 import { hasFreeDetachedRestartSlot, holdDetachedRestartSlot } from './detached-pane-restart-slots'
+import { restartsDetachedPaneInMain } from './detached-pane-restart-through-main'
 import {
   killReplacedCodexPanePty,
   reapUnboundCodexPty,
@@ -28,6 +29,7 @@ import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-
 import type { LocatedCodexPane } from './located-codex-pane'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 
 const inFlightPtyIds = new Set<string>()
 
@@ -100,7 +102,7 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
 }
 
 function locateCodexPane(state: AppState, ptyId: string): LocatedCodexPane | null {
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.tabsByWorktree)) {
     for (const tab of tabs) {
       if (tab.ptyId !== ptyId && !(state.ptyIdsByTabId[tab.id] ?? []).includes(ptyId)) {
         continue
@@ -185,6 +187,14 @@ async function executeDetachedCodexPaneRestart(
   if (paneOwner === 'missing') {
     // A pane main's layout lacks has no tab to start into; a graft would invent one (L197).
     reopenCurrentCodexRestartPrompt(located, ptyId)
+    return
+  }
+  // A pane main starts restarts in main, as its mounted Restart does; the window spawns none.
+  const reopen = () => reopenCurrentCodexRestartPrompt(located, ptyId)
+  if (
+    paneOwner === 'held' &&
+    (await restartsDetachedPaneInMain(currentState, tab, leafId, ptyId, reopen))
+  ) {
     return
   }
 

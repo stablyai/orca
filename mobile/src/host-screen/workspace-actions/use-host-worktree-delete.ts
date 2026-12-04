@@ -3,7 +3,7 @@ import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace
 import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '../../../../src/shared/worktree/removal/archive-hook-removal-gate'
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { persistOrcaHookTrustApproval } from '../../new-workspace/creation/setup-hook-trust'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { requestWorktreeRemove } from './worktree-remove-request'
 import { removeWorktreeRow } from '../../worktree/row-presentation/worktree-host-row-identity'
@@ -96,7 +96,6 @@ export function useHostWorktreeDelete(args: {
           chatRemovalTarget(item)
         )
         if (result.accepted) {
-          triggerSuccess()
           return
         }
         triggerError()
@@ -189,6 +188,7 @@ export function useHostWorktreeDelete(args: {
     async (item: Worktree) => {
       const rowClient = clientForRow(item)
       if (client && rowClient) {
+        triggerMediumImpact()
         const clients = { rowClient, desktopClient: client }
         if (chatRemovalTarget(item)) {
           await removeWorktree(item, clients, { runHooks: false })
