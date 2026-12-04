@@ -148,3 +148,57 @@ it('keeps a slow read that the worker confirms is still active', async () => {
     await rm(fixture, { recursive: true, force: true })
   }
 })
+
+it('bounds watcher setup and releases cancelled reads waiting behind a stalled checkout', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'orca-stat-start-'))
+  const worktrees = join(fixture, 'worktrees')
+  await mkdir(worktrees)
+  const directory = await stat(worktrees)
+  const entered = Promise.withResolvers<void>()
+  const blocked = Promise.withResolvers<Stats>()
+  delayedStats.set(worktrees, () => {
+    entered.resolve()
+    return blocked.promise
+  })
+  const dispatch = createWorktreeStatDispatcher()
+  const worker = inProcessWorker(async (message: WorktreeStatMessage) => {
+    return (await dispatch(message)) ?? new Promise(() => {})
+  })
+  installWorktreeStatWorker(worker.factory)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const setup = startGitCommonPolling(fixture, () => {}, 2_000, {
+      isWindowVisible: () => true,
+      onWindowBecameVisible: () => () => {}
+    })
+    await entered.promise
+    await vi.advanceTimersByTimeAsync(5_000)
+    const poll = await setup
+    await poll.unsubscribe()
+
+    for (let id = 100; id < 120; id++) {
+      const read = dispatch({
+        type: 'git-common',
+        id,
+        owner: id,
+        commonDirPath: fixture,
+        forceFullScan: true,
+        includePrimary: false,
+        reconcile: false,
+        statusRefPaths: []
+      })
+      await dispatch({ type: 'cancel', id })
+      expect(await read).toMatchObject({ id, ok: false })
+    }
+    expect(await dispatch({ type: 'directory', id: 120, path: fixture })).toMatchObject({
+      id: 120,
+      ok: true,
+      result: { type: 'directory', exists: true }
+    })
+  } finally {
+    blocked.resolve(directory)
+    delayedStats.delete(worktrees)
+    vi.useRealTimers()
+    await rm(fixture, { recursive: true, force: true })
+  }
+})

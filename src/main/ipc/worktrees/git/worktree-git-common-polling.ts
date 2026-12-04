@@ -59,7 +59,12 @@ export async function startGitCommonPolling(
   let rootWasMissing = false
   const stop = new AbortController()
   const { owner, forget } = createWorktreeStatOwner()
-  const read = async (forceFullScan: boolean, reconcile: boolean, cursor?: number) => {
+  const read = async (
+    forceFullScan: boolean,
+    reconcile: boolean,
+    cursor?: number,
+    bootstrap = false
+  ) => {
     const result = await readWorktreeStats(
       {
         type: 'git-common',
@@ -72,14 +77,15 @@ export async function startGitCommonPolling(
         reconcile,
         pokeCursor: cursor
       },
-      stop.signal
+      stop.signal,
+      bootstrap
     )
     if (result.type !== 'git-common') {
       throw new Error('Unexpected Git common stat reply')
     }
     return result
   }
-  const initial = await read(false, false).catch(() => undefined)
+  const initial = await read(false, false, undefined, true).catch(() => undefined)
   if (initial) {
     revision = initial.revision
     rootIdentity = initial.rootIdentity

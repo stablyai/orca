@@ -154,8 +154,22 @@ export function installWorktreeStatWorker(factory: WorkerThreadFactory): void {
 
 export async function readWorktreeStats(
   query: WorktreeStatQuery,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  bootstrap = false
 ): Promise<WorktreeStatResult> {
+  if (bootstrap) {
+    const deadline = new AbortController()
+    const timeout = setTimeout(() => deadline.abort(), 5_000)
+    timeout.unref?.()
+    try {
+      return await readWorktreeStats(
+        query,
+        signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal
+      )
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
   if (!client) {
     // Node hosts and test callers have no Electron utility host installed.
     localQueries ??= import('./worktree-stat-queries').then(

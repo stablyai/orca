@@ -62,7 +62,8 @@ export class WorktreeStatQueries {
             onNextCursor: (nextCursor) => {
               pokeCursor = nextCursor
             }
-          }
+          },
+      signal
     )
     signal?.throwIfAborted()
     this.gitCommon.set(query.owner, { revision, snapshot: next })
@@ -128,7 +129,8 @@ export class WorktreeStatQueries {
         const snapshot = await snapshotPrimaryCheckoutMetadata(
           query.commonDirPath,
           query.statusRefPaths,
-          query.includePrimary
+          query.includePrimary,
+          signal
         )
         signal?.throwIfAborted()
         this.gitPrimary.set(query.owner, { revision, snapshot })

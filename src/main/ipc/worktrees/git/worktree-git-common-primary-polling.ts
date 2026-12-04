@@ -26,7 +26,7 @@ export async function startGitCommonPrimaryPolling(
   let revision: number | undefined
   const stop = new AbortController()
   const { owner, forget } = createWorktreeStatOwner()
-  const read = async () => {
+  const read = async (bootstrap = false) => {
     const result = await readWorktreeStats(
       {
         type: 'git-primary',
@@ -36,14 +36,15 @@ export async function startGitCommonPrimaryPolling(
         statusRefPaths: getStatusRefPaths(),
         includePrimary
       },
-      stop.signal
+      stop.signal,
+      bootstrap
     )
     if (result.type !== 'git-primary') {
       throw new Error('Unexpected Git primary stat reply')
     }
     return result
   }
-  revision = (await read().catch(() => undefined))?.revision
+  revision = (await read(true).catch(() => undefined))?.revision
   let timer: ReturnType<typeof setTimeout> | null = null
   let parkedWhileHidden = false
 

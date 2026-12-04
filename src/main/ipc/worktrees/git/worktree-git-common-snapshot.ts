@@ -32,11 +32,12 @@ export type RotatingPokeSlice = {
 }
 
 async function snapshotStatusRefSignatures(
-  paths: ReadonlySet<string>
+  paths: ReadonlySet<string>,
+  signal?: AbortSignal
 ): Promise<Map<string, string>> {
   const signatures = new Map<string, string>()
   for (const path of paths) {
-    const signature = await gitCommonFileSignature(path)
+    const signature = await gitCommonFileSignature(path, signal)
     if (signature !== null) {
       signatures.set(path, signature)
     }
@@ -45,11 +46,12 @@ async function snapshotStatusRefSignatures(
 }
 
 async function snapshotPrimaryCheckoutSignatures(
-  commonDirPath: string
+  commonDirPath: string,
+  signal?: AbortSignal
 ): Promise<Map<string, string>> {
   const signatures = new Map<string, string>()
   for (const name of PRIMARY_CHECKOUT_METADATA_FILES) {
-    const signature = await gitCommonFileSignature(join(commonDirPath, name))
+    const signature = await gitCommonFileSignature(join(commonDirPath, name), signal)
     if (signature !== null) {
       signatures.set(name, signature)
     }
@@ -66,7 +68,8 @@ export async function snapshotGitCommon(
   statInPlaceLeaves = false,
   onDirGateMiss?: () => void,
   onRootMissing?: () => void,
-  pokeSlice?: RotatingPokeSlice
+  pokeSlice?: RotatingPokeSlice,
+  signal?: AbortSignal
 ): Promise<GitCommonSnapshot> {
   const worktreesDir = join(commonDirPath, 'worktrees')
   const { worktreesDirSignature, primarySignatures, statusRefSignatures, entryPaths } =
@@ -75,14 +78,16 @@ export async function snapshotGitCommon(
         const worktreesDirSignature = await gitCommonDirectorySignature(
           worktreesDir,
           previous?.worktreesDirSignature,
-          onRootMissing
+          onRootMissing,
+          signal
         )
         const primarySignatures = includePrimary
-          ? await snapshotPrimaryCheckoutSignatures(commonDirPath)
+          ? await snapshotPrimaryCheckoutSignatures(commonDirPath, signal)
           : new Map<string, string>()
-        const statusRefSignatures = await snapshotStatusRefSignatures(statusRefPaths)
+        const statusRefSignatures = await snapshotStatusRefSignatures(statusRefPaths, signal)
         // List every tick: coarse directory signatures can miss add/remove changes before the backstop.
         let entryPaths: string[]
+        signal?.throwIfAborted()
         try {
           const entries = await readdir(worktreesDir, { withFileTypes: true })
           entryPaths = entries
@@ -96,7 +101,7 @@ export async function snapshotGitCommon(
         }
         return { worktreesDirSignature, primarySignatures, statusRefSignatures, entryPaths }
       },
-      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath }
+      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath, signal }
     )
 
   const entries = new Map<string, GitCommonEntrySnapshot>()
@@ -137,7 +142,8 @@ export async function snapshotGitCommon(
         previousEntry,
         forceFullScan,
         statInPlaceLeaves,
-        onDirGateMiss
+        onDirGateMiss,
+        signal
       )
     )
   })

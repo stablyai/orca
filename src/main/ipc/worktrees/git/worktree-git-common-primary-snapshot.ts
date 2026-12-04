@@ -15,7 +15,8 @@ export type PrimaryMetadataSnapshot = {
 export async function snapshotPrimaryCheckoutMetadata(
   commonDirPath: string,
   refPaths: readonly string[],
-  includePrimary: boolean
+  includePrimary: boolean,
+  signal?: AbortSignal
 ): Promise<PrimaryMetadataSnapshot> {
   const signatures = new Map<string, string>()
   const statusRefPaths = new Set(refPaths)
@@ -28,13 +29,13 @@ export async function snapshotPrimaryCheckoutMetadata(
   await withBackgroundWorktreeFsSlot(
     async () => {
       for (const filePath of paths) {
-        const signature = await gitCommonFileSignature(filePath)
+        const signature = await gitCommonFileSignature(filePath, signal)
         if (signature !== null) {
           signatures.set(filePath, signature)
         }
       }
     },
-    { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath }
+    { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath, signal }
   )
   return { signatures, statusRefPaths }
 }
