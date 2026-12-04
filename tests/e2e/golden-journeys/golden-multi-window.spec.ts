@@ -25,6 +25,8 @@ import {
 } from './helpers/multi-window-golden-assertions'
 import {
   activateBrowserTabInWorkspace,
+  activateSimulatorTabInWorkspace,
+  activateTerminalTabInWorkspace,
   evalInBrowserGuest,
   readShellPidInTerminal,
   startMoveFixtureServer,
@@ -461,25 +463,31 @@ test('@golden multi-window pane move: browser (D6 session), emulator pane, and t
     const terminal = await ensureTerminalAndTypeMarker(mainPage, wt1, 'mw-move-sb1', '-ok')
     const initialShellPid = await readShellPidInTerminal(mainPage, terminal.ptyId, 'MW_PID_MAIN')
 
-    // 2. Live emulator pane in wt1 (enabled in settings so its overlay mounts and transfers).
-    const simulatorTabId = await mainPage.evaluate((wt) => {
-      const store = window.__store!
-      store.setState((state) => ({
-        settings: {
-          ...state.settings!,
-          mobileEmulatorEnabled: true
-        }
-      }))
-      const refreshed = store.getState()
-      refreshed.setActiveView('terminal')
-      refreshed.setActiveWorktree(wt)
-      const tab = refreshed.createUnifiedTab(wt, 'simulator', {
-        label: 'Mobile Emulator',
-        recordInteraction: false
-      })
-      refreshed.activateTab(tab.id)
-      return tab.id
+    // 2. Live emulator pane in wt1 (opened through the real tab-bar create menu so main's layout owns it).
+    await mainPage.evaluate(async (wt) => {
+      const store = window.__store!.getState()
+      await store.updateSettings({ mobileEmulatorEnabled: true })
+      store.setActiveView('terminal')
+      store.setActiveWorktree(wt)
     }, wt1)
+    await mainPage
+      .locator('button[data-contextual-tour-target="tab-create-menu"]:visible')
+      .first()
+      .click()
+    await mainPage.locator('[data-create-row-item="mobile-emulator"]:visible').first().click()
+    let simulatorTabId: string | null = null
+    await expect
+      .poll(
+        async () => {
+          simulatorTabId = await mainPage.evaluate((wt) => {
+            const tabs = window.__store?.getState().unifiedTabsByWorktree[wt] ?? []
+            return tabs.find((tab) => tab.contentType === 'simulator')?.id ?? null
+          }, wt1)
+          return simulatorTabId
+        },
+        { timeout: 20_000, message: 'Simulator tab did not appear in main layout after menu click' }
+      )
+      .not.toBeNull()
     const mainEmulatorPane = mainPage.locator('[data-emulator-pane]:visible').first()
     await expect(mainEmulatorPane).toBeVisible({ timeout: 20_000 })
     const mainEmulatorBox = await mainEmulatorPane.boundingBox()
@@ -610,15 +618,7 @@ test('@golden multi-window pane move: browser (D6 session), emulator pane, and t
     })
 
     // 6. Verify emulator pane in pop-out (survives > 1.5 s past main's unmount grace window).
-    await popoutPage.evaluate(
-      ({ wt, tabId }) => {
-        const store = window.__store!.getState()
-        store.setActiveView('terminal')
-        store.setActiveWorktree(wt)
-        store.activateTab(tabId)
-      },
-      { wt: wt1, tabId: simulatorTabId }
-    )
+    await activateSimulatorTabInWorkspace(popoutPage, wt1, simulatorTabId!)
     const popoutEmulatorPane = popoutPage.locator('[data-emulator-pane]:visible').first()
     await expect(popoutEmulatorPane).toBeVisible({ timeout: 20_000 })
     const popoutEmulatorBox = await popoutEmulatorPane.boundingBox()
@@ -626,15 +626,7 @@ test('@golden multi-window pane move: browser (D6 session), emulator pane, and t
     expect(popoutEmulatorBox?.height ?? 0).toBeGreaterThan(100)
 
     // 7. Verify terminal in pop-out keeps the exact same PTY, live shell PID, and scrollback.
-    await popoutPage.evaluate(
-      ({ wt, tabId }) => {
-        const store = window.__store!.getState()
-        store.setActiveView('terminal')
-        store.setActiveWorktree(wt)
-        store.setActiveTab(tabId)
-      },
-      { wt: wt1, tabId: terminal.tabId }
-    )
+    await activateTerminalTabInWorkspace(popoutPage, wt1, terminal.tabId)
     await waitForActiveTerminalManager(popoutPage, 30_000)
     const popoutPtyId = await waitForActivePanePtyId(popoutPage, 30_000)
     expect(popoutPtyId).toBe(terminal.ptyId)
@@ -684,15 +676,7 @@ test('@golden multi-window pane move: browser (D6 session), emulator pane, and t
     expect(returnedBrowserState.lsPopout).toBe('from_popout')
 
     // 10. Verify emulator pane back in main.
-    await mainPage.evaluate(
-      ({ wt, tabId }) => {
-        const store = window.__store!.getState()
-        store.setActiveView('terminal')
-        store.setActiveWorktree(wt)
-        store.activateTab(tabId)
-      },
-      { wt: wt1, tabId: simulatorTabId }
-    )
+    await activateSimulatorTabInWorkspace(mainPage, wt1, simulatorTabId!)
     const returnedEmulatorPane = mainPage.locator('[data-emulator-pane]:visible').first()
     await expect(returnedEmulatorPane).toBeVisible({ timeout: 20_000 })
     const returnedEmulatorBox = await returnedEmulatorPane.boundingBox()
@@ -700,15 +684,7 @@ test('@golden multi-window pane move: browser (D6 session), emulator pane, and t
     expect(returnedEmulatorBox?.height ?? 0).toBeGreaterThan(100)
 
     // 11. Verify terminal back in main: same PTY, same shell PID, both scrollback markers intact.
-    await mainPage.evaluate(
-      ({ wt, tabId }) => {
-        const store = window.__store!.getState()
-        store.setActiveView('terminal')
-        store.setActiveWorktree(wt)
-        store.setActiveTab(tabId)
-      },
-      { wt: wt1, tabId: terminal.tabId }
-    )
+    await activateTerminalTabInWorkspace(mainPage, wt1, terminal.tabId)
     await waitForActiveTerminalManager(mainPage, 30_000)
     const returnedPtyId = await waitForActivePanePtyId(mainPage, 30_000)
     expect(returnedPtyId).toBe(terminal.ptyId)

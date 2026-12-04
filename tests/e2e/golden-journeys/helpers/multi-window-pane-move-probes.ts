@@ -81,11 +81,81 @@ export async function activateBrowserTabInWorkspace(
               return false
             }
             store.activateTab(unified.id)
+            store.focusGroup(wt, unified.groupId)
             return true
           },
           { wt: worktreeId, tabId: browserTabId }
         ),
       { timeout: 20_000, message: `Browser tab "${browserTabId}" missing from "${worktreeId}"` }
+    )
+    .toBe(true)
+}
+
+export async function activateSimulatorTabInWorkspace(
+  page: Page,
+  worktreeId: string,
+  simulatorTabId: string
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          ({ wt, tabId }) => {
+            const store = window.__store?.getState()
+            if (!store) {
+              return false
+            }
+            store.setActiveView('terminal')
+            store.setActiveWorktree(wt)
+            const unified = (store.unifiedTabsByWorktree[wt] ?? []).find(
+              (tab) => tab.contentType === 'simulator' && tab.id === tabId
+            )
+            if (!unified) {
+              return false
+            }
+            store.activateTab(unified.id)
+            store.focusGroup(wt, unified.groupId)
+            store.setActiveTabType('simulator', wt)
+            return true
+          },
+          { wt: worktreeId, tabId: simulatorTabId }
+        ),
+      { timeout: 20_000, message: `Simulator tab "${simulatorTabId}" missing from "${worktreeId}"` }
+    )
+    .toBe(true)
+}
+
+export async function activateTerminalTabInWorkspace(
+  page: Page,
+  worktreeId: string,
+  terminalTabId: string
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          ({ wt, tabId }) => {
+            const store = window.__store?.getState()
+            if (!store) {
+              return false
+            }
+            store.setActiveView('terminal')
+            store.setActiveWorktree(wt)
+            const unified = (store.unifiedTabsByWorktree[wt] ?? []).find(
+              (tab) => tab.contentType === 'terminal' && tab.entityId === tabId
+            )
+            if (!unified) {
+              return false
+            }
+            store.activateTab(unified.id)
+            store.setActiveTab(tabId)
+            store.focusGroup(wt, unified.groupId)
+            store.setActiveTabType('terminal', wt)
+            return true
+          },
+          { wt: worktreeId, tabId: terminalTabId }
+        ),
+      { timeout: 20_000, message: `Terminal tab "${terminalTabId}" missing from "${worktreeId}"` }
     )
     .toBe(true)
 }
