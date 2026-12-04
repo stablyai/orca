@@ -20,6 +20,7 @@ import {
   type PaneStartStatuses
 } from '../surface/pane-start-statuses'
 import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 
 type Spawn = NonNullable<RuntimePtyController['spawn']>
@@ -199,13 +200,19 @@ export async function spawnInAdmittedPane(
     admitted: TerminalPaneAdmissionOutcome | undefined
   ): Promise<Awaited<ReturnType<Spawn>>> => {
     if (admitted !== undefined && admitted !== 'admitted' && admitted !== 'exists') {
-      throw new Error(admissionRefusal(admitted, args.placement?.kind === 'split'))
+      throw new Error(
+        ORCA_LAYOUT_OWNER_IS_MAIN
+          ? admissionRefusal(admitted, args.placement?.kind === 'split')
+          : admitted === 'tab_closed'
+            ? 'tab_not_found'
+            : 'terminal_split_source_not_found'
+      )
     }
     admittedAs = admitted
-    const looked = afterAdmission ? await afterAdmission() : {}
+    const looked = ORCA_LAYOUT_OWNER_IS_MAIN && afterAdmission ? await afterAdmission() : undefined
     noteCallerOpenedTerminal(spawnArgs.preAllocatedHandle)
     // SAFETY: Callers require spawn; a lost capability during admission keeps the original failure.
-    return controller.spawn!({ ...spawnArgs, ...looked })
+    return controller.spawn!(looked ? { ...spawnArgs, ...looked } : spawnArgs)
   }
   try {
     // A reconnect into its own pane skips admission: the pane is already written.
@@ -227,7 +234,10 @@ export async function spawnInAdmittedPane(
     ) {
       args.paneSpawnOperation.acquisition.surfaceWithdrawn = true
     }
-    const shown = startStatus?.failureShown ? startStatus.failureShown(error) : error
+    const shown =
+      ORCA_LAYOUT_OWNER_IS_MAIN && startStatus?.failureShown
+        ? startStatus.failureShown(error)
+        : error
     // Retained panes show failure; user-closed panes stay gone and contended panes attach to the winner.
     if (
       startStatus &&

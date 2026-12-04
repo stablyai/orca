@@ -37,9 +37,7 @@ export const newUserHidesOptInOnlyExperiments = defineFixture({
 const optedInSettings = {
   ...getDefaultSettings('/home/test'),
   experimentalAgentDashboardPopout: true,
-  experimentalTerminalAttention: true,
-  worktreeCardStyleInSettings: true,
-  experimentalWorktreeCardV2: false
+  experimentalTerminalAttention: true
 }
 
 /** A user who already turned both on keeps both rows. */
