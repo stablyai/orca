@@ -172,9 +172,15 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
     expect(existsSync(liveChild.path)).toBe(true)
     expect((await runtime.showManagedWorktree(`id:${liveChild.id}`)).parentWorktreeId).toBeNull()
 
+    const sshHost = 'ssh:admitted' as const
+    const sshMeta = store.setWorktreeMeta(
+      hostWorktreeTarget({ id: settledParent.id, hostId: sshHost }),
+      { instanceId: 'ssh-admitted-parent' }
+    )
     const sshParent = {
       ...(await runtime.showManagedWorktree(`id:${settledParent.id}`)),
-      hostId: 'ssh:admitted' as const
+      hostId: sshHost,
+      instanceId: sshMeta.instanceId
     }
     const startingTask = db.createTask({ runId: 'run_legacy_local', spec: 'SSH worker start' })
     const starting = db.createStartingWorkerDispatch({
