@@ -39,4 +39,6 @@ async function sampleCpuBusyRatio(): Promise<{ busyRatio: number | null; sampleM
   return { busyRatio, sampleMs: Math.round(performance.now() - startedAt) }
 }
 
-const readCoreTimes = (): CpuCoreTimes[] => os.cpus().map((core) => core.times)
+// On Windows `sys` already holds interrupt time, so adding `irq` would count it twice.
+const readCoreTimes = (): CpuCoreTimes[] =>
+  os.cpus().map(({ times }) => (os.platform() === 'win32' ? { ...times, irq: 0 } : times))
