@@ -84,7 +84,13 @@ export class CodexJournalItems {
   }
 
   handle(
-    event: { threadId: string; method: string; params: unknown; observedAt?: number },
+    event: {
+      threadId: string
+      method: string
+      params: unknown
+      observedAt?: number
+      dispatchSequenceAtReceipt?: number
+    },
     source: 'live' | 'history' = 'live'
   ): CodexItemTranslation {
     const params =
@@ -95,14 +101,20 @@ export class CodexJournalItems {
     if (!item) {
       return { handled: false }
     }
-    const turnId = readCodexTurnId(event.params) ?? this.activeTurn(event.threadId)
+    const notifiedTurnId = readCodexTurnId(event.params)
+    const turnId = notifiedTurnId ?? this.activeTurn(event.threadId)
     // A running tool keeps the row it streams to (a seeded one's own, even once out of the cache).
     const tracked = this.activeItems.get(codexStructuredItemKey(event.threadId, item.id))?.identity
     const identity =
       tracked?.provider === 'orca' ? tracked : this.identityFor(event.threadId, turnId, item)
     // Count echoes for stable resume ordinals, but user bubbles come from submissions.
     if (source === 'live' && item.type === 'userMessage') {
-      const echo = readCodexDispatchEcho(item, identity, this.deps.dispatchEchoes)
+      const echo = readCodexDispatchEcho(
+        item,
+        identity,
+        notifiedTurnId ? this.deps.dispatchEchoes : undefined,
+        event.dispatchSequenceAtReceipt
+      )
       return {
         handled: true,
         admission: CODEX_JOURNAL_ADMITTED,

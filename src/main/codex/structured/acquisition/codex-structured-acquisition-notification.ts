@@ -27,7 +27,9 @@ export function codexAcquisitionNotificationHandler(input: {
   return (method, params) => {
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
     const dispatchSequenceAtReceipt =
-      method === 'turn/started' ? input.dispatchEchoes.latestSequence() : undefined
+      method === 'turn/started' || method === 'item/started' || method === 'item/completed'
+        ? input.dispatchEchoes.latestSequence()
+        : undefined
     // Stamp status on receipt so buffering cannot reorder it relative to replies.
     const threadId = readCodexThreadId(params)
     if (method === 'thread/status/changed' && threadId && threadId === input.primaryThreadId()) {
