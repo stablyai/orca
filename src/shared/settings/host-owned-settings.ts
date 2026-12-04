@@ -18,9 +18,10 @@ export const AutomaticAccountSwitchingSchema = lazyZodSchema(() =>
   z.strictObject({ acceptedAt: z.number().int().positive() }).nullable()
 )
 export type AutomaticAccountSwitching = z.output<typeof AutomaticAccountSwitchingSchema>
+export type AutomaticAccountSwitchProvider = OrderedAccountProvider | 'antigravity'
 export type AutomaticAccountSwitchHistory = Partial<
   Record<
-    OrderedAccountProvider,
+    AutomaticAccountSwitchProvider,
     { through: number; advances: (AccountOrderAdvance & { exhaustedAt: number })[] }
   >
 >
@@ -36,7 +37,7 @@ export function automaticAccountSwitchAcceptedAt(settings?: AutomaticAccountSwit
 }
 export function automaticAccountSwitchAfter(
   settings: AutomaticAccountSwitchSettings,
-  provider: OrderedAccountProvider
+  provider: AutomaticAccountSwitchProvider
 ): number {
   if (settings.experimentalAccountSwitching !== true) {
     return Infinity

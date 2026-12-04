@@ -6,7 +6,7 @@ import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/termi
 
 type NoticeAgent = 'codex' | 'claude'
 
-export function paneKeyTabId(paneKey: string): string {
+function paneKeyTabId(paneKey: string): string {
   const separator = paneKey.indexOf(':')
   return separator === -1 ? paneKey : paneKey.slice(0, separator)
 }

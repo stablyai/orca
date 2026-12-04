@@ -14,7 +14,7 @@ afterEach(() => {
   useAppStore.setState({ settingsSearchQuery: '' })
 })
 
-it.each(['Claude', 'Codex'])(
+it.each(['Claude', 'Codex', 'Antigravity'])(
   'shows %s reorder controls only with automatic switching on',
   async (provider) => {
     const accounts = ['first', 'second'].map((id) => ({
@@ -44,7 +44,29 @@ it.each(['Claude', 'Codex'])(
           activeAccountId: null
         })
       },
-      codexConfigSync: { status: async () => ({ state: 'idle' }) }
+      codexConfigSync: { status: async () => ({ state: 'idle' }) },
+      runtime: {
+        call: async ({ method }: { method: string }) => {
+          if (method !== 'accounts.antigravityList') {
+            throw new Error(`Unexpected runtime call: ${method}`)
+          }
+          return {
+            ok: true,
+            result: {
+              accounts: accounts.toReversed().map((account) => ({
+                ...account,
+                authMethod: 'consumer',
+                subject: account.id
+              })),
+              activeAccountId: null,
+              selectedAccountId: null,
+              currentAccount: null,
+              agyInstalled: false
+            }
+          }
+        },
+        subscribe: async () => ({ unsubscribe: () => {} })
+      }
     })
     const settings: GlobalSettings = {
       ...getDefaultSettings('/fixture'),
