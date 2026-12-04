@@ -12,7 +12,7 @@ import type { AgentSessionJournal } from '../agent-session-journal/journal-store
 import type { JournalContinuationContext } from '../agent-session-journal/journal-reads'
 import { writeContinuationContext } from './recovery/structured-agent-session-continuation-context'
 import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
-import { portableRewindContextId } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { portableRewindOfContext } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 
 export function replacementOwingCatchUp(record: AgentSessionRecord | null | undefined) {
   const chain = record?.providerHandleChain
@@ -43,14 +43,12 @@ export function owedHistoryCatchUp(
   if (!record) {
     return undefined
   }
-  // A later /clear or harness switch mints a newer context, which owes nothing or brings its own.
+  // Owed by the context itself: a later /clear or harness switch replaces it, a refused rewind does not.
   const context = record.providerContextBoundary?.operationId
   const announce = formatAgentTypeLabel(record.provider)
-  const rewind = record.rewind
-  if (rewind?.phase === 'completed' && rewind.portable) {
-    return context === portableRewindContextId(rewind.operationId)
-      ? { linkId: `rewind-${rewind.operationId}`, announce }
-      : undefined
+  const rewound = portableRewindOfContext(context)
+  if (rewound) {
+    return { linkId: `rewind-${rewound}`, announce }
   }
   return record.forkedFrom?.portable && context === undefined
     ? { linkId: `fork-${record.sessionId}`, announce }
@@ -84,7 +82,7 @@ function failureKey(sessionId: string, clientMessageId: string): string {
   return `${sessionId}:${clientMessageId}`
 }
 
-// Catch-ups an accepted send carried; accepted is final, so their receipts need no further reads.
+// Catch-ups whose carrier settled (accepted, or refused after a write); both are final, so no more reads.
 const deliveredCatchUps = new BoundedMap<string, true>({ maxEntries: MAX_TRACKED_FAILED_LINKS })
 
 /** Leaves out messages sent after the one carrying the history: each reaches the agent itself. */
@@ -94,7 +92,7 @@ function withoutLaterSends(context: JournalContinuationContext): JournalContinua
       .filter((submission) => submission.dispatchState === 'pending')
       .map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
   )
-  if (later.size === 0) {
+  if (later.size === 0 || !context.items.some((item) => later.has(item.itemId))) {
     return context
   }
   const indexes = new Map<number, number>()
@@ -149,7 +147,11 @@ export async function readReplacementCatchUp(
       }
       if (!previous || !refusedBeforeWrite(previous)) {
         failedAttempts.delete(key)
-        if (!previous || previous.dispatchState === 'accepted') {
+        if (
+          !previous ||
+          previous.dispatchState === 'accepted' ||
+          previous.dispatchState === 'rejected'
+        ) {
           deliveredCatchUps.set(key, true)
         }
         return null

@@ -74,6 +74,10 @@ export async function readStructuredRewindRecovery(
   if (rewind?.phase !== 'provider-succeeded' && rewind?.phase !== 'prepared') {
     return null
   }
+  // A portable rewind needs no provider evidence.
+  if (rewind.portable) {
+    return { rewind }
+  }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
   const { cut } = await rewindJournalCut(record, journal, rewind)
   if (
@@ -118,7 +122,7 @@ export async function applyStructuredRewindRecovery(
     throw new Error('agent_session_rewind:stale-evidence')
   }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
-  if (target?.provider === 'claude' && !rewind.providerFork) {
+  if (target?.provider === 'claude' && !rewind.providerFork && !rewind.portable) {
     await settleUnranRewind(deps, sessionId, fence, rewind, 'unsupported')
     return
   }

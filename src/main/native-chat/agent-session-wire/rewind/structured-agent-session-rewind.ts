@@ -27,6 +27,7 @@ import {
   structuredRewindCut
 } from './structured-rewind-cut'
 import { recoverStructuredRewind } from './structured-rewind-recovery'
+import { keptRunningProviderRelayPid } from '../../../provider-relay/provider-relay-launch-inventory'
 import { persistRewindRecord } from './structured-rewind-record'
 
 import {
@@ -278,7 +279,9 @@ export async function rewindStructuredAgentSession(
     operation,
     run,
     {
-      needsAgent: () => !rewindsByFork,
+      // An agent the terminal host kept still holds the dropped turns: attach it so the stop ends it.
+      needsAgent: () =>
+        !rewindsByFork || (portable && keptRunningProviderRelayPid(sessionId) !== null),
       beforeAgent: () => rewindRefusalBehindClear(context.sessions.get(sessionId)?.journal, params)
     }
   )

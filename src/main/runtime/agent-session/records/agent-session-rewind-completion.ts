@@ -82,9 +82,11 @@ export function commitAgentSessionRewindCompletion(
     ...(childBoundary && record.forkedFrom
       ? { forkedFrom: { ...record.forkedFrom, childBoundary } }
       : {}),
-    // A fresh session, as after /clear: no saved handle, a client's included, reopens the old one.
+    // A fresh session, as after /clear: no saved handle, a client's included, reopens the old one,
+    // and the kept history it is handed replaces any harness-switch handoff still owed.
     ...(rewind.portable
       ? {
+          providerHandoff: undefined,
           providerContextBoundary: {
             operationId: portableRewindContextId(rewind.operationId),
             afterFence: fence,
