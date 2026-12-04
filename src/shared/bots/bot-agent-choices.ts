@@ -196,8 +196,8 @@ export function botAgentsNotRunnable(
 
 /** An existing bot's Settings rows: the host's, plus a chat row for the bot's own agent when the host
  *  offers it none (turned off, or no chat here), so the picker still shows what the bot is set to.
- *  That agent can't run here as it is, so its row is not ready: it sorts after the agents that run
- *  here and never counts as one (`botAgentUnavailableHere` says why). */
+ *  The row claims no install: the picker places that agent after the ones that run here and says
+ *  why it can't run (`botAgentUnavailableHere`). */
 export function rowsKeepingBotAgent(
   rows: readonly NewTabAgentMenuRow[],
   agent: BotAgent,
@@ -205,7 +205,7 @@ export function rowsKeepingBotAgent(
 ): readonly NewTabAgentMenuRow[] {
   return rows.some((row) => row.agent === agent && agentMenuRowSupportsChat(row))
     ? rows
-    : [...rows, { kind: 'chat', agent, setup: true, executionHostId }]
+    : [...rows, { kind: 'chat', agent, executionHostId }]
 }
 
 /** Why the bot's own agent can't run here as it is now: turned off in Agent settings, or its agent
