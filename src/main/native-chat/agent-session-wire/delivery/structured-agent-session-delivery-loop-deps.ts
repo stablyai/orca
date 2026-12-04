@@ -85,7 +85,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   captureTurnBaseline?: (
     sessionId: string,
     clientMessageId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    skipSnapshot?: boolean
   ) => Promise<void>
 }
 

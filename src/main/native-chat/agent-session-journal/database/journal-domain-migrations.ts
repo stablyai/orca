@@ -6,7 +6,7 @@ import { ensureJournalRetirePending } from './journal-retire-pending'
 import { ensureJournalTextTailTable } from './journal-text-tail-schema'
 import { ensureJournalLookupIndexes } from './journal-submission-window-indexes'
 import { ensureJournalPromptEligibility } from './journal-prompt-eligibility'
-import { ensureRewindCheckpointsTable } from '../../checkpoints/rewind-checkpoint-storage'
+import { ensureRewindCheckpointsTable } from '../../checkpoints/rewind-checkpoint-sqlite'
 
 export const JOURNAL_DOMAIN_SCHEMA_VERSION = 2
 

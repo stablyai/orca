@@ -140,16 +140,15 @@ export async function beginSubmissionHandover(
   }
   let baselineCaptured = false
   const captureBaselineOnce = async (): Promise<void> => {
-    if (
-      baselineCaptured ||
-      body.origin === 'automation-run' ||
-      isSignalAborted(attempt?.signal) ||
-      !ownsChild()
-    ) {
+    if (baselineCaptured || isSignalAborted(attempt?.signal) || !ownsChild()) {
       return
     }
     baselineCaptured = true
-    await ctx.captureTurnBaseline?.(clientMessageId, attempt?.signal)
+    await ctx.captureTurnBaseline?.(
+      clientMessageId,
+      attempt?.signal,
+      body.origin === 'automation-run'
+    )
   }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence

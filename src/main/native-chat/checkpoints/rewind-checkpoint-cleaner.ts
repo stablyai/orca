@@ -154,7 +154,8 @@ export class RewindCheckpointCleaner {
             kind: 'mark-deleting',
             sessionId,
             itemIds: group.itemIds,
-            capturedAt: this.now()
+            capturedAt: this.now(),
+            ...(options.onlyDeleting ? { onlyDeleting: true } : {})
           })
           .catch(() => {})
         continue
@@ -174,10 +175,12 @@ export class RewindCheckpointCleaner {
             }
             let refsToDelete = group.refs
             if (options.onlyDeleting) {
-              // Revalidate under the workspace lock so a re-captured row is never deleted.
-              const stillDeleting = await this.storage
-                .read({ kind: 'filter-deleting', sessionId, itemIds: group.itemIds })
-                .catch(() => group.itemIds)
+              // Revalidate under the workspace lock; if revalidation fails, abort delete rather than trusting stale IDs.
+              const stillDeleting = await this.storage.read({
+                kind: 'filter-deleting',
+                sessionId,
+                itemIds: group.itemIds
+              })
               activeItemIds = stillDeleting
               refsToDelete = stillDeleting
                 .map((itemId) => rowsByItemId.get(itemId))
@@ -234,13 +237,14 @@ export class RewindCheckpointCleaner {
           this.noteRetryBackoff(sessionId)
           this.noteRetryBackoff(wsKey)
         }
-        // Push failing/skipped rows to the back of the queue so healthy rows behind them still drain.
+        // Push failing/skipped rows to the back of the queue without demoting newly recaptured rows.
         await this.storage
           .write({
             kind: 'mark-deleting',
             sessionId,
             itemIds: activeItemIds,
-            capturedAt: this.now()
+            capturedAt: this.now(),
+            ...(options.onlyDeleting ? { onlyDeleting: true } : {})
           })
           .catch(() => {})
       }

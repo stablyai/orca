@@ -87,8 +87,11 @@ export async function beginStructuredAgentSessionInputHandover(
         : {}),
       ...(deps.captureTurnBaseline
         ? {
-            captureTurnBaseline: (clientMessageId: string, signal?: AbortSignal) =>
-              deps.captureTurnBaseline!(sessionId, clientMessageId, signal)
+            captureTurnBaseline: (
+              clientMessageId: string,
+              signal?: AbortSignal,
+              skipSnapshot?: boolean
+            ) => deps.captureTurnBaseline!(sessionId, clientMessageId, signal, skipSnapshot)
           }
         : {}),
 

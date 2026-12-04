@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto'
-import { lstat, readdir, readlink, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
@@ -64,60 +63,6 @@ export async function listPopulatedSubmodules(target: CheckpointGitTarget): Prom
     }
   }
   return paths
-}
-
-export async function pathStatFingerprint(hostPath: string): Promise<string> {
-  try {
-    const info = await lstat(hostPath)
-    return `${info.mode}:${info.size}:${info.mtimeMs}:${info.ino}`
-  } catch {
-    return 'absent'
-  }
-}
-
-/** Hash a disk file off Electron main using Git (matching restore's attributes), or hash a small symlink target directly. */
-export async function hashDiskAsGitBlob(
-  input: { baseDir: string; relPath: string; hostPath: string; wslDistro?: string | null },
-  oidLength: number
-): Promise<string | null> {
-  try {
-    const info = await lstat(input.hostPath)
-    if (info.isSymbolicLink()) {
-      const bytes = Buffer.from(await readlink(input.hostPath), 'utf8')
-      const algorithm = oidLength === 64 ? 'sha256' : 'sha1'
-      return createHash(algorithm).update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
-    }
-    if (!info.isFile()) {
-      return null
-    }
-    const hashed = await runCheckpointGit(
-      { cwd: input.baseDir, wslDistro: input.wslDistro },
-      ['hash-object', '--no-filters', '--', input.relPath],
-      { allowNonZeroExit: true }
-    )
-    const oid = hashed.exitCode === 0 ? hashed.stdout.trim() : ''
-    return /^[0-9a-f]{40,64}$/.test(oid) ? oid : null
-  } catch {
-    return null
-  }
-}
-
-export async function isEmptyDirectoryTree(hostPath: string): Promise<boolean> {
-  try {
-    const info = await lstat(hostPath)
-    if (!info.isDirectory()) {
-      return false
-    }
-    const entries = await readdir(hostPath)
-    for (const entry of entries) {
-      if (!(await isEmptyDirectoryTree(path.join(hostPath, entry)))) {
-        return false
-      }
-    }
-    return true
-  } catch {
-    return false
-  }
 }
 
 /** Stream-check whether `commitOid` contains at least one file under `target.cwd` (never unioning live `.git/index`). */

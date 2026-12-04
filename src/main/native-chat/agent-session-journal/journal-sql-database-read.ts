@@ -4,11 +4,11 @@ import {
   type PRWatchRead,
   type PRWatchReadValues
 } from '../../github/pr-watch/pr-watch-storage'
-import {
-  readRewindCheckpointStorage,
-  type RewindCheckpointRead,
-  type RewindCheckpointReadValues
-} from '../checkpoints/rewind-checkpoint-storage'
+import type {
+  RewindCheckpointRead,
+  RewindCheckpointReadValues
+} from '../checkpoints/rewind-checkpoint-schema'
+import { readRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import { loadAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
 import type { LoadedAgentSessionStoreState } from '../../runtime/agent-session/records/agent-session-store-state'
 import {

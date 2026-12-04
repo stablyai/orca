@@ -95,6 +95,40 @@ export function combineCheckpointSignals(
 
 export class WorkspaceLockMap {
   private readonly locks = new Map<string, Promise<unknown>>()
+  private readonly activeRestores = new Map<string, number>()
+
+  hasActiveRestore(): boolean {
+    return this.activeRestores.size > 0
+  }
+
+  async waitForActiveRestore(
+    cwd: string,
+    wslDistro: string | null,
+    signal?: AbortSignal
+  ): Promise<void> {
+    if (this.activeRestores.size === 0 || signal?.aborted) {
+      return
+    }
+    if (!this.activeRestores.has(workspaceLockKey(cwd, wslDistro))) {
+      return
+    }
+    await this.run(cwd, wslDistro, async () => {}, signal).catch(() => {})
+  }
+
+  async runRestore<T>(cwd: string, wslDistro: string | null, task: () => Promise<T>): Promise<T> {
+    const key = workspaceLockKey(cwd, wslDistro)
+    this.activeRestores.set(key, (this.activeRestores.get(key) ?? 0) + 1)
+    try {
+      return await this.run(cwd, wslDistro, task)
+    } finally {
+      const remaining = (this.activeRestores.get(key) ?? 1) - 1
+      if (remaining <= 0) {
+        this.activeRestores.delete(key)
+      } else {
+        this.activeRestores.set(key, remaining)
+      }
+    }
+  }
 
   run<T>(
     cwd: string,

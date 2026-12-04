@@ -33,10 +33,10 @@ async function resolveSameDeviceBackupRoot(row: RewindCheckpointRow): Promise<st
     (candidate): candidate is string => typeof candidate === 'string' && candidate.length > 0
   )
   try {
-    const cwdDev = (await stat(hostCwd)).dev
+    const cwdDev = (await stat(hostCwd, { bigint: true })).dev
     for (const candidate of candidates) {
       try {
-        if ((await stat(candidate)).dev === cwdDev) {
+        if ((await stat(candidate, { bigint: true })).dev === cwdDev) {
           return candidate
         }
       } catch {

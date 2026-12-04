@@ -1,4 +1,4 @@
-import { readFile, readlink, stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   buildCheckpointEnv,
@@ -148,7 +148,6 @@ export async function isCaptureIndexUnchanged(input: {
     )
     let head: string | undefined
     const added: string[] = []
-    const deleted: string[] = []
     for (const record of status.stdout.split('\0')) {
       if (record === '') {
         continue
@@ -180,55 +179,20 @@ export async function isCaptureIndexUnchanged(input: {
       if (state[1] !== '.') {
         return false
       }
-      if (state[0] !== 'A' && state[0] !== 'D') {
-        continue
-      }
-      if (entryPath.includes('\uFFFD')) {
+      // Treat staged deletions as a cache miss so validation never spans two distinct workspace states.
+      if (state[0] === 'D') {
         return false
       }
-      if (state[0] === 'D') {
-        deleted.push(entryPath)
+      if (state[0] !== 'A') {
         continue
       }
-      if (indexMode === '160000') {
+      if (entryPath.includes('\uFFFD') || indexMode === '160000') {
         return false
       }
       added.push(entryPath)
     }
     if (head !== input.head) {
       return false
-    }
-    if (deleted.length > 0) {
-      const queue = [...deleted]
-      let anyRestored = false
-      const workers = Math.min(16, queue.length)
-      await Promise.all(
-        Array.from({ length: workers }, async () => {
-          while (!anyRestored && queue.length > 0 && !input.target.signal?.aborted) {
-            const entryPath = queue.pop()
-            if (!entryPath) {
-              break
-            }
-            const file = path.join(input.topLevel, entryPath)
-            try {
-              await stat(file)
-              anyRestored = true
-              return
-            } catch {
-              try {
-                await readlink(file)
-                anyRestored = true
-                return
-              } catch {
-                // Still absent on disk.
-              }
-            }
-          }
-        })
-      )
-      if (anyRestored || input.target.signal?.aborted) {
-        return false
-      }
     }
     if (added.length === 0) {
       return true

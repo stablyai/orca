@@ -367,7 +367,7 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
   clearProviderHandoff?: () => Promise<void>
   /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
-  captureTurnBaseline?: (clientMessageId: string, signal?: AbortSignal) => Promise<void>
+  captureTurnBaseline?: (id: string, signal?: AbortSignal, skip?: boolean) => Promise<void>
 }
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<

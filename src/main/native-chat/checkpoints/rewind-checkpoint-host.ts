@@ -15,7 +15,8 @@ export type StructuredAgentSessionRewindCheckpoints = {
   captureTurnBaseline: (
     sessionId: string,
     clientMessageId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    skipSnapshot?: boolean
   ) => Promise<void>
   checkRewindCheckpoint: (
     sessionId: string,
@@ -46,31 +47,15 @@ function pathContains(parent: string, child: string): boolean {
   )
 }
 
-const MAX_NORMALIZED_PATH_CACHE = 4_096
-const normalizedPathCache = new Map<string, string>()
-
 async function resolveNormalizedPath(target: string, wslDistro: string | null): Promise<string> {
   if (wslDistro) {
     return target.replace(/\/+$/, '') || '/'
   }
-  const cached = normalizedPathCache.get(target)
-  if (cached !== undefined) {
-    return cached
-  }
-  let resolved: string
   try {
-    resolved = await realpath(target)
+    return await realpath(target)
   } catch {
-    resolved = path.resolve(target)
+    return path.resolve(target)
   }
-  if (normalizedPathCache.size >= MAX_NORMALIZED_PATH_CACHE) {
-    const oldest = normalizedPathCache.keys().next().value
-    if (oldest !== undefined) {
-      normalizedPathCache.delete(oldest)
-    }
-  }
-  normalizedPathCache.set(target, resolved)
-  return resolved
 }
 
 export function createStructuredAgentSessionRewindCheckpoints(
@@ -78,7 +63,10 @@ export function createStructuredAgentSessionRewindCheckpoints(
     deps: StructuredAgentSessionHostDeps
     sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
     conversationDelivery?: { loop: { isRunning: (id: string) => boolean } }
-    runtimeState: { hasDeliveryWork: (id: string) => boolean }
+    runtimeState: {
+      hasDeliveryWork: (id: string) => boolean
+      startFlights?: { has: (id: string) => boolean; startingSessionIds: () => string[] }
+    }
     clientDelivery: { childWorkOpen: (id: string) => boolean }
     now: () => number
   }
@@ -132,7 +120,11 @@ export function createStructuredAgentSessionRewindCheckpoints(
     const targetRecord = deps.store.getRecord(excludingSessionId)
     const targetWorkspaceId = targetRecord?.location.workspaceId
     let targetNormalized: string | null = null
-    for (const [otherId] of sessions) {
+    const candidateSessionIds = new Set<string>([
+      ...sessions.keys(),
+      ...(runtimeState.startFlights?.startingSessionIds() ?? [])
+    ])
+    for (const otherId of candidateSessionIds) {
       if (signal?.aborted) {
         return false
       }
@@ -168,6 +160,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
         continue
       }
       const active =
+        (runtimeState.startFlights?.has(otherId) ?? false) ||
         (conversationDelivery?.loop.isRunning(otherId) ?? false) ||
         runtimeState.hasDeliveryWork(otherId) ||
         clientDelivery.childWorkOpen(otherId) ||
@@ -186,10 +179,19 @@ export function createStructuredAgentSessionRewindCheckpoints(
   }
 
   return {
-    captureTurnBaseline: async (sessionId, clientMessageId, signal) => {
+    captureTurnBaseline: async (sessionId, clientMessageId, signal, skipSnapshot) => {
       const { deps } = readHost()
       const record = deps.store.getRecord(sessionId)
-      if (!record || !deps.agents.registration(record.provider)?.definition.capabilities.rewind) {
+      const shouldCapture =
+        skipSnapshot !== true &&
+        Boolean(record && deps.agents.registration(record.provider)?.definition.capabilities.rewind)
+      if (!shouldCapture) {
+        if (service?.hasActiveRestore()) {
+          const dir = await resolveSessionDirectory(sessionId)
+          if (dir) {
+            await service.waitForWorkspaceRestore(dir.cwd, dir.wslDistro, signal)
+          }
+        }
         return
       }
       const dir = await resolveSessionDirectory(sessionId)

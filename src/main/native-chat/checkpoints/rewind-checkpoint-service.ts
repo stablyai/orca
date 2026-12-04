@@ -263,6 +263,11 @@ export class RewindCheckpointService {
     return availability.reason === 'workspace-busy' ? 'workspace-busy' : 'checkpoint-unavailable'
   }
 
+  hasActiveRestore = () => this.workspaceLocks.hasActiveRestore()
+
+  waitForWorkspaceRestore = (cwd: string, wslDistro: string | null, signal?: AbortSignal) =>
+    this.workspaceLocks.waitForActiveRestore(cwd, wslDistro, signal)
+
   /** Restore disk to `itemId`'s checkpoint under the workspace lock, rolling back on error. */
   async restoreForRewind(input: {
     sessionId: string
@@ -279,7 +284,7 @@ export class RewindCheckpointService {
     if (!row || row.status !== 'ready') {
       return { ok: false, reason: 'checkpoint-unavailable' }
     }
-    return this.workspaceLocks.run(row.cwd, row.wslDistro, () =>
+    return this.workspaceLocks.runRestore(row.cwd, row.wslDistro, () =>
       executeRewindCheckpointRestore({ ...input, row, logger: this.logger })
     )
   }

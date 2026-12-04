@@ -76,8 +76,14 @@ export async function copyGitCheckpointRefIfUnchanged(
     return false
   }
   if (includeSubmodules) {
+    let hasGitmodules = false
     try {
       await stat(path.join(topLevel, '.gitmodules'))
+      hasGitmodules = true
+    } catch {
+      hasGitmodules = false
+    }
+    if (hasGitmodules) {
       for (const subCwd of await listPopulatedSubmodules(target)) {
         const subCopied = await copyGitCheckpointRefIfUnchanged(
           { ...target, cwd: subCwd },
@@ -89,8 +95,6 @@ export async function copyGitCheckpointRefIfUnchanged(
           return false
         }
       }
-    } catch {
-      // No submodules.
     }
   }
   await runCheckpointGit(target, ['update-ref', toCheckpointRef, commit])

@@ -41,7 +41,7 @@ import {
   type JournalDomainImportDiscard
 } from './journal-domain-import-discard'
 import { discardForgottenJournalChatPage } from './journal-forgotten-chats'
-import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-storage'
+import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import { installAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
 import { storedAgentSessionBackground } from '../../runtime/agent-session/records/agent-session-tab-table'
 import type { JournalSqlStoredRecords } from './journal-sql-database-read'

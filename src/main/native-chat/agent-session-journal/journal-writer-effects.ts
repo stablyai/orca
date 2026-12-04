@@ -10,11 +10,11 @@ import {
   type PRWatchEffect,
   type PRWatchEffectValues
 } from '../../github/pr-watch/pr-watch-storage'
-import {
-  applyRewindCheckpointStorage,
-  type RewindCheckpointEffect,
-  type RewindCheckpointEffectValues
-} from '../checkpoints/rewind-checkpoint-storage'
+import type {
+  RewindCheckpointEffect,
+  RewindCheckpointEffectValues
+} from '../checkpoints/rewind-checkpoint-schema'
+import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import type { AgentSessionStoreRowWrites } from './journal-writer-store-row-changes'
 import type { AgentSessionStoreMutation } from '../../runtime/agent-session/records/agent-session-store-mutation'
 import type { AgentSessionRuntimeFacts } from '../../runtime/agent-session/records/agent-session-runtime-attribution'

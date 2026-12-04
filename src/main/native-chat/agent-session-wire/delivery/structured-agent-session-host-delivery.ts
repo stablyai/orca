@@ -104,7 +104,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   captureTurnBaseline?: (
     sessionId: string,
     clientMessageId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    skipSnapshot?: boolean
   ) => Promise<void>
 }): StructuredAgentSessionConversationDelivery {
   const { deps, sessions, runtimeState } = input

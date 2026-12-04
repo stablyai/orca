@@ -1,0 +1,293 @@
+import { constants as fsConstants } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises'
+import path from 'node:path'
+import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
+import { checkpointWslDistro, runCheckpointGit } from './git-checkpoint-env'
+
+const CHUNK_BYTES = 64 * 1024
+
+function toHostFsPath(filePath: string, wslDistro: string | undefined): string {
+  return wslDistro && process.platform === 'win32'
+    ? toWindowsWslUncPath(filePath, wslDistro)
+    : filePath
+}
+
+/** Resolve `relPath` under `baseDir` with strict lexical workspace containment across POSIX, Windows, and WSL. */
+export function resolveContainedHostTarget(
+  baseDir: string,
+  relPath: string,
+  wslDistro?: string | null
+): { hostBaseDir: string; hostPath: string } | null {
+  const cleanRel = relPath.replace(/\/+$/, '')
+  if (!cleanRel || cleanRel === '.') {
+    return null
+  }
+  const parsedWsl = parseWslUncPath(baseDir)
+  if (parsedWsl) {
+    const joined = path.posix.resolve(parsedWsl.linuxPath, cleanRel)
+    const rel = path.posix.relative(parsedWsl.linuxPath, joined)
+    if (!rel || rel === '..' || rel.startsWith('../') || path.posix.isAbsolute(rel)) {
+      return null
+    }
+    return {
+      hostBaseDir: toHostFsPath(parsedWsl.linuxPath, parsedWsl.distro),
+      hostPath: toHostFsPath(joined, parsedWsl.distro)
+    }
+  }
+  const distro = checkpointWslDistro(baseDir, wslDistro)
+  if (distro && baseDir.startsWith('/')) {
+    const rootPosix = path.posix.resolve(baseDir)
+    const joined = path.posix.resolve(rootPosix, cleanRel)
+    const rel = path.posix.relative(rootPosix, joined)
+    if (!rel || rel === '..' || rel.startsWith('../') || path.posix.isAbsolute(rel)) {
+      return null
+    }
+    return {
+      hostBaseDir: toHostFsPath(rootPosix, distro),
+      hostPath: toHostFsPath(joined, distro)
+    }
+  }
+  const rootAbs = path.resolve(baseDir)
+  const targetAbs = path.resolve(rootAbs, cleanRel)
+  const rel = path.relative(rootAbs, targetAbs)
+  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    return null
+  }
+  return { hostBaseDir: rootAbs, hostPath: targetAbs }
+}
+
+/** Lossless bigint stat tuple (`dev:ino:mode:size:mtimeNs:ctimeNs`) for file-identity checks. */
+export async function pathStatFingerprint(hostPath: string): Promise<string> {
+  try {
+    const info = await lstat(hostPath, { bigint: true })
+    return `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
+  } catch {
+    return 'absent'
+  }
+}
+
+/** Verify `targetPath`'s parent directory resolves inside `rootDir` (rejecting symlink escapes). */
+export async function assertParentContainedInRoot(
+  rootDir: string,
+  targetPath: string
+): Promise<void> {
+  const realRoot = await realpath(rootDir)
+  let current = path.dirname(targetPath)
+  for (let depth = 0; depth < 64; depth++) {
+    try {
+      const realParent = await realpath(current)
+      const rel = path.relative(realRoot, realParent)
+      if (
+        rel === '' ||
+        (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`))
+      ) {
+        return
+      }
+      throw new Error(`Path escapes workspace root: ${targetPath}`)
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ) {
+        const next = path.dirname(current)
+        if (next === current) {
+          throw new Error(`Parent directory outside workspace root: ${targetPath}`)
+        }
+        current = next
+        continue
+      }
+      throw error
+    }
+  }
+  throw new Error(`Parent directory depth exceeded for ${targetPath}`)
+}
+
+/** Copy a regular file using O_NOFOLLOW so a late symlink substitution cannot read outside the workspace. */
+export async function copyFileNoFollow(sourcePath: string, destPath: string): Promise<void> {
+  const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
+  const src = await open(sourcePath, flags)
+  try {
+    const info = await src.stat({ bigint: true })
+    if (!info.isFile()) {
+      throw new Error(`Expected regular file during backup: ${sourcePath}`)
+    }
+    const dst = await open(
+      destPath,
+      fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC,
+      0o600
+    )
+    try {
+      const buf = Buffer.allocUnsafe(CHUNK_BYTES)
+      for (;;) {
+        const { bytesRead } = await src.read(buf, 0, CHUNK_BYTES, null)
+        if (bytesRead === 0) {
+          break
+        }
+        await dst.write(buf, 0, bytesRead)
+      }
+    } finally {
+      await dst.close()
+    }
+  } finally {
+    await src.close()
+  }
+}
+
+/** Compare two regular files in bounded 64 KiB chunks (opening `livePath` with O_NOFOLLOW). */
+export async function filesHaveSameBytes(livePath: string, backupPath: string): Promise<boolean> {
+  const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
+  let live: Awaited<ReturnType<typeof open>> | null = null
+  let backup: Awaited<ReturnType<typeof open>> | null = null
+  try {
+    live = await open(livePath, flags)
+    backup = await open(backupPath, fsConstants.O_RDONLY)
+    const [liveStat, backupStat] = await Promise.all([
+      live.stat({ bigint: true }),
+      backup.stat({ bigint: true })
+    ])
+    if (!liveStat.isFile() || !backupStat.isFile() || liveStat.size !== backupStat.size) {
+      return false
+    }
+    const bufA = Buffer.allocUnsafe(CHUNK_BYTES)
+    const bufB = Buffer.allocUnsafe(CHUNK_BYTES)
+    for (;;) {
+      const [readA, readB] = await Promise.all([
+        live.read(bufA, 0, CHUNK_BYTES, null),
+        backup.read(bufB, 0, CHUNK_BYTES, null)
+      ])
+      if (readA.bytesRead !== readB.bytesRead) {
+        return false
+      }
+      if (readA.bytesRead === 0) {
+        return true
+      }
+      if (!bufA.subarray(0, readA.bytesRead).equals(bufB.subarray(0, readB.bytesRead))) {
+        return false
+      }
+    }
+  } catch {
+    return false
+  } finally {
+    await Promise.all([live?.close().catch(() => {}), backup?.close().catch(() => {})])
+  }
+}
+
+/** Stream-hash a regular file on disk in 64 KiB chunks using O_NOFOLLOW (never allocates full file in heap). */
+async function streamFileSha256(hostPath: string): Promise<string | null> {
+  const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
+  let handle: Awaited<ReturnType<typeof open>> | null = null
+  try {
+    handle = await open(hostPath, flags)
+    const info = await handle.stat({ bigint: true })
+    if (!info.isFile()) {
+      return null
+    }
+    const hash = createHash('sha256')
+    const buf = Buffer.allocUnsafe(CHUNK_BYTES)
+    for (;;) {
+      const { bytesRead } = await handle.read(buf, 0, CHUNK_BYTES, null)
+      if (bytesRead === 0) {
+        break
+      }
+      hash.update(buf.subarray(0, bytesRead))
+    }
+    return hash.digest('hex')
+  } catch {
+    return null
+  } finally {
+    await handle?.close().catch(() => {})
+  }
+}
+
+/** Hash a disk file off Electron main using raw `--no-filters` Git hashing, or hash a small symlink target directly. */
+export async function hashDiskAsGitBlob(
+  input: { baseDir: string; relPath: string; hostPath: string; wslDistro?: string | null },
+  oidLength: number
+): Promise<string | null> {
+  try {
+    const info = await lstat(input.hostPath)
+    if (info.isSymbolicLink()) {
+      const bytes = Buffer.from(await readlink(input.hostPath), 'utf8')
+      const algorithm = oidLength === 64 ? 'sha256' : 'sha1'
+      return createHash(algorithm).update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
+    }
+    if (!info.isFile()) {
+      return null
+    }
+    const hashed = await runCheckpointGit(
+      { cwd: input.baseDir, wslDistro: input.wslDistro },
+      ['hash-object', '--no-filters', '--', input.relPath],
+      { allowNonZeroExit: true }
+    )
+    const oid = hashed.exitCode === 0 ? hashed.stdout.trim() : ''
+    return /^[0-9a-f]{40,64}$/.test(oid) ? oid : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Failure-path fallback for `.gitattributes` (`eol=crlf`, `text=auto`, smudge): compare disk bytes
+ * against the exact checkout bytes `git cat-file --filters <commitOid>:<relPath>` produces.
+ */
+export async function matchesExpectedCheckoutBytes(input: {
+  baseDir: string
+  relPath: string
+  hostPath: string
+  commitOid: string
+  wslDistro?: string | null
+}): Promise<boolean> {
+  try {
+    const diskHash = await streamFileSha256(input.hostPath)
+    if (!diskHash) {
+      return false
+    }
+    const wslDistro = checkpointWslDistro(input.baseDir, input.wslDistro)
+    const expectedHash = createHash('sha256')
+    await gitStreamStdout(
+      [
+        '-c',
+        'core.autocrlf=false',
+        '-c',
+        'core.safecrlf=false',
+        'cat-file',
+        '--filters',
+        `${input.commitOid}:${input.relPath}`
+      ],
+      {
+        cwd: input.baseDir,
+        ...(wslDistro ? { wslDistro } : {}),
+        admissionTier: 'interactive',
+        onStdout: (chunk) => {
+          expectedHash.update(chunk)
+          return undefined
+        }
+      }
+    )
+    return diskHash === expectedHash.digest('hex')
+  } catch {
+    return false
+  }
+}
+
+export async function isEmptyDirectoryTree(hostPath: string): Promise<boolean> {
+  try {
+    const info = await lstat(hostPath)
+    if (!info.isDirectory()) {
+      return false
+    }
+    const entries = await readdir(hostPath)
+    for (const entry of entries) {
+      if (!(await isEmptyDirectoryTree(path.join(hostPath, entry)))) {
+        return false
+      }
+    }
+    return true
+  } catch {
+    return false
+  }
+}

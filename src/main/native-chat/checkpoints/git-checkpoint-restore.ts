@@ -114,11 +114,8 @@ export async function restoreGitCheckpoint(
     ? `/tmp/orca-restore-index-${token}`
     : path.join(localCommonDir ?? target.cwd, `orca-restore-index-${token}`)
   const scratchEnv = buildCheckpointEnv({ GIT_INDEX_FILE: tempIndex })
-  const recreateWorkspace = async () => {
-    if (!wslDistro) {
-      await mkdir(target.cwd, { recursive: true })
-    }
-  }
+  const recreateWorkspace = async () =>
+    wslDistro ? undefined : mkdir(target.cwd, { recursive: true })
   try {
     const topLevelResult = await runCheckpointGit(target, ['rev-parse', '--show-toplevel'])
     const topLevel = topLevelResult.stdout.replace(/\r?\n$/, '') || target.cwd
@@ -174,6 +171,11 @@ export async function restoreGitCheckpoint(
         ],
         { env: scratchEnv, allowNonZeroExit: true }
       )
+      if (diffRaw.exitCode !== 0) {
+        throw new Error(
+          diffRaw.stderr.trim() || 'Could not inspect the workspace for checkpoint restore.'
+        )
+      }
       const diffEntries = parseDiffFilesRaw(diffRaw.stdout)
       if (options.backup) {
         for (const entry of diffEntries) {
@@ -181,7 +183,8 @@ export async function restoreGitCheckpoint(
             topLevel,
             entry.relFromTop,
             target.wslDistro,
-            entry.expectedBlobOid
+            entry.expectedBlobOid,
+            commitOid
           )
         }
         await options.backup.verifyPreRestoreUnchanged()
@@ -224,7 +227,13 @@ export async function restoreGitCheckpoint(
               manual
             )
             for (const entry of manual) {
-              await options.backup.capturePath(topLevel, entry, target.wslDistro, oids.get(entry))
+              await options.backup.capturePath(
+                topLevel,
+                entry,
+                target.wslDistro,
+                oids.get(entry),
+                commitOid
+              )
             }
             await options.backup.verifyPreRestoreUnchanged()
           }
