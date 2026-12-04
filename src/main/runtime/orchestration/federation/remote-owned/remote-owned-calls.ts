@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { OrchestrationMethodAccessDeclaration } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
 import { OrchestrationError } from '../../orchestration-error'
 import { environmentStoreWriteCount } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { RuntimeRequestGuard } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -13,25 +12,6 @@ import {
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
 import { pairedRuntimeConnectionIdentity } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-
-/** This Orca's caller, Run, server and local question fields mean nothing there: the server names the caller itself. */
-export function paramsForServer(
-  access: OrchestrationMethodAccessDeclaration,
-  values: Record<string, unknown>
-): Record<string, unknown> {
-  const local = new Set<string>(
-    [
-      access.caller,
-      access.callerPane,
-      access.server,
-      'forQuestion',
-      ...Object.entries(access.targets)
-        .filter(([, kind]) => kind === 'run')
-        .map(([field]) => field)
-    ].filter((field): field is string => field !== undefined)
-  )
-  return Object.fromEntries(Object.entries(values).filter(([field]) => !local.has(field)))
-}
 
 export type RemoteOwnedRuntime = Pick<
   OrcaRuntimeService,
