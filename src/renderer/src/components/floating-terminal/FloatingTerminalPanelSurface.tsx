@@ -56,7 +56,10 @@ export function renderFloatingTerminalPanelSurface(
   needsGuestPaint = false
 ): React.JSX.Element {
   const panelControls = (
-    <>
+    <div
+      className={`flex shrink-0 items-stretch ${hasVisibleFloatingTabs ? '' : 'flex-1'}`}
+      data-floating-terminal-window-chrome
+    >
       {/* Keep a grab area even when the tab strip overflows. */}
       <div
         className={`w-16 shrink-0 cursor-grab select-none active:cursor-grabbing ${hasVisibleFloatingTabs ? '' : 'flex-1'}`}
@@ -68,7 +71,7 @@ export function renderFloatingTerminalPanelSurface(
         onToggleMaximized={toggleMaximized}
         onMinimize={() => onOpenChange(false)}
       />
-    </>
+    </div>
   )
 
   return (

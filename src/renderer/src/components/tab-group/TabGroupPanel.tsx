@@ -154,9 +154,19 @@ export default function TabGroupPanel({
   const reserveClosedExplorerToggleSpace = touchesTopRight && hostChrome.kind === 'main-window'
   const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
 
-  const focusGroup = useCallback(() => {
-    useAppStore.getState().focusGroup(worktreeId, groupId)
-  }, [groupId, worktreeId])
+  const focusGroup = useCallback(
+    (event: React.SyntheticEvent) => {
+      if (
+        hostChrome.kind === 'floating-panel' &&
+        event.target instanceof Element &&
+        event.target.closest('[data-floating-terminal-window-chrome]')
+      ) {
+        return
+      }
+      useAppStore.getState().focusGroup(worktreeId, groupId)
+    },
+    [groupId, hostChrome.kind, worktreeId]
+  )
 
   const closeGroup = useCallback(() => {
     const whenEmptied = captureWorkspaceEmptiedReaction(worktreeId)
