@@ -185,6 +185,19 @@ describe('a driven page keeps its mark across the guests that show it', () => {
     expect(launches()).toBe(2)
   })
 
+  it('asks on a runtime-opened tab whose new webview registers before the old one goes', () => {
+    expect(expectBrowserPageDrive(AGENT, PAGE)).toBe(PAGE)
+    const first = mountGuest()
+    // The page's next guest takes it over while the old one is still registered.
+    const second = mountGuest()
+    first.destroy()
+    loadAsks(second)
+    expect(launches()).toBe(0)
+    desktopClick(second)
+    loadAsks(second)
+    expect(launches()).toBe(1)
+  })
+
   it('asks on a page a raw CDP client or an agent reached, after its webview is recreated', async () => {
     const cdpDriven = mountGuest()
     noteCdpProxyPageCommand(cdpDriven)
