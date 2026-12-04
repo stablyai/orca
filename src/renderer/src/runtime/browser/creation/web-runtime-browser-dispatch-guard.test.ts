@@ -21,10 +21,6 @@ vi.mock('./web-runtime-browser-tab-staging', () => ({
   resolveStagedWebRuntimeBrowserTabGroupId: () => undefined,
   StagedWebRuntimeBrowserTabCancelledError: class extends Error {}
 }))
-vi.mock('@/runtime/browser/creation/staged-browser-frame-handover', () => ({
-  forgetStagedBrowserTabHandover: () => {},
-  wasStagedBrowserTabHandedToFrames: () => false
-}))
 vi.mock('./web-runtime-browser-materialization', () => ({
   hasMaterializedWebRuntimeBrowserPage: () => true
 }))
@@ -50,7 +46,16 @@ vi.mock('./web-runtime-browser-creation-context', () => ({
   restageWebRuntimeBrowserCreation: () => {},
   completeWebRuntimeBrowserCreation: () => {},
   rehomeWebRuntimeBrowserCreation: () => {},
-  resolveWebRuntimeBrowserClientTargetGroupId: () => undefined
+  resolveWebRuntimeBrowserClientTargetGroupId: () => undefined,
+  finishMaterialized: (
+    args: { onMaterialized?: (pageId: string) => void },
+    pageId?: string
+  ): true => {
+    if (pageId) {
+      args.onMaterialized?.(pageId)
+    }
+    return true
+  }
 }))
 vi.mock('./web-runtime-browser-creation-failure', () => ({
   prepareWebRuntimeBrowserCreationFailure: (context: { createdPageId: string | null }) => {

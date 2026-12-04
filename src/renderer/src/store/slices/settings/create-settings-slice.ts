@@ -42,10 +42,6 @@ import {
   saveWorktreeVisibilityDefaults
 } from './worktree-visibility-settings-write'
 import { getSettingsFocusedExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  applyArrivedLinkFields,
-  withCurrentLinkFields
-} from '@/lib/links/preferences/link-preference-publication'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 export type SettingsSlice = SettingsSearchState & {
@@ -280,7 +276,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       const nextSettings = await window.api.settings.setActiveRuntimeEnvironmentPreference({
         environmentId: nextId
       })
-      applyArrivedLinkFields(set, nextSettings)
+      ownerHydration.applyArrivedLinkFields(set, nextSettings)
       bumpProviderRuntimeSessionGeneration()
       // Why: this is a focus change, so keep other host state while hydrating only the new owner's default.
       const focusedSettings =
@@ -293,7 +289,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
           return true
         }
         set((state) => ({
-          settings: withCurrentLinkFields(hydrated.settings, state.settings),
+          settings: ownerHydration.withCurrentLinkFields(hydrated.settings, state.settings),
           worktreeVisibilityDefaultsByHost: ownerHydration.mergeHydratedOwnerDefaults(
             state.worktreeVisibilityDefaultsByHost,
             atStart,
