@@ -103,8 +103,8 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
     return input
   }
   // Exact values Orca handed to a program first: no pattern below knows their shape. A credential
-  // overlapping one goes whole here, or the value's redaction would split it past matching.
-  // A value inside a longer credential gets a mark the detectors below still match across.
+  // overlapping or touching one goes whole here, or the value's redaction would split it past
+  // matching. A value inside a longer credential gets a mark the detectors below still match across.
   let out = redactKnownSecretValues(input, credentialsAroundKnownValues, KNOWN_VALUE_MARK)
 
   // Assignment rewrites can otherwise erase the markers identifying whole credentials.

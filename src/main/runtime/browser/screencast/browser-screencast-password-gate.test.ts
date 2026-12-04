@@ -7,7 +7,13 @@ vi.mock('electron', () => ({
 }))
 
 import {
+  BrowserScreencastOpcode,
+  encodeBrowserScreencastFrame,
+  readBrowserScreencastFrameSeq
+} from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import {
   BROWSER_PASSWORD_FILLED_PAGE_CODE,
+  browserPasswordAgentPageBlocked,
   markBrowserPasswordAgentFilled,
   resetBrowserPasswordAgentPageGuardsForTests
 } from '../../../browser-passwords/browser-password-agent-page-guard'
@@ -26,7 +32,7 @@ function tab(id: number): EventEmitter {
 }
 
 function viewer(
-  withholdFrames: (() => boolean) | undefined,
+  withholdFrames: ((frame: Uint8Array) => boolean) | undefined,
   send: () => boolean | 'backlogged' = () => true
 ): { subscriber: ActiveBrowserScreencastSubscriber; sent: number[] } {
   const sent: number[] = []
@@ -35,7 +41,7 @@ function viewer(
     sendBinary: (bytes: Uint8Array) => {
       const result = send()
       if (result === true) {
-        sent.push(bytes[0]!)
+        sent.push(readBrowserScreencastFrameSeq(bytes)!)
       }
       return result
     },
@@ -49,7 +55,27 @@ function viewer(
   return { subscriber, sent }
 }
 
-const frame = (n: number): Uint8Array => Uint8Array.of(n, 0, 0, 0)
+/** Frame `n`, with the clean mark of a capture asked for after `cleanMark` was handed out. */
+const frame = (n: number, cleanMark?: number): Uint8Array =>
+  encodeBrowserScreencastFrame({
+    opcode: BrowserScreencastOpcode.Frame,
+    seq: n,
+    format: 'jpeg',
+    metadata: cleanMark === undefined ? {} : { cleanMark },
+    image: Uint8Array.of(n)
+  })
+
+/** Hands out clean marks the way the runtime does, counting the captures asked for. */
+function cleanFrames(): { request: () => number; asked: number[] } {
+  const asked: number[] = []
+  return {
+    asked,
+    request: () => {
+      asked.push(asked.length + 1)
+      return asked.length
+    }
+  }
+}
 
 describe("an agent's screencast of a page with a filled password", () => {
   beforeEach(() => {
@@ -62,15 +88,17 @@ describe("an agent's screencast of a page with a filled password", () => {
   it('cannot start while the fill blocks the page; a person can still watch', () => {
     tab(7)
     markBrowserPasswordAgentFilled(7, FILLED)
-    expect(() => browserScreencastPasswordGate(7, true)).toThrow(
+    const clean = cleanFrames()
+    expect(() => browserScreencastPasswordGate(7, true, clean.request)).toThrow(
       expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
     )
-    expect(browserScreencastPasswordGate(7, false)).toBeUndefined()
+    expect(browserScreencastPasswordGate(7, false, clean.request)).toBeUndefined()
   })
 
   it('gets no frame while a fill blocks the page, and frames again after it loads another', async () => {
     const page = tab(8)
-    const withhold = browserScreencastPasswordGate(8, true)
+    const clean = cleanFrames()
+    const withhold = browserScreencastPasswordGate(8, true, clean.request)
     const { subscriber, sent } = viewer(withhold)
     deliverScreencastSubscriberFrame(subscriber, frame(1))
     markBrowserPasswordAgentFilled(8, FILLED)
@@ -78,15 +106,45 @@ describe("an agent's screencast of a page with a filled password", () => {
     deliverScreencastSubscriberFrame(subscriber, frame(3))
     expect(subscriber.pendingFrame).toBeNull()
     page.emit('did-navigate')
-    await vi.waitFor(() => expect(withhold?.()).toBe(false))
+    await vi.waitFor(() => expect(browserPasswordAgentPageBlocked(8)).toBe(false))
+    // The first frame after the block asks for a clean capture and waits for it.
     deliverScreencastSubscriberFrame(subscriber, frame(4))
-    expect(sent).toEqual([1, 4])
+    expect(clean.asked).toEqual([1])
+    deliverScreencastSubscriberFrame(subscriber, frame(5, 1))
+    deliverScreencastSubscriberFrame(subscriber, frame(6, 1))
+    expect(sent).toEqual([1, 5, 6])
+  })
+
+  it('withholds a frame the pacer held from the filled page until a capture after the block', async () => {
+    vi.useFakeTimers()
+    const page = tab(11)
+    const clean = cleanFrames()
+    const { subscriber, sent } = viewer(browserScreencastPasswordGate(11, true, clean.request))
+    deliverScreencastSubscriberFrame(subscriber, frame(1))
+    // No frame reaches the gate during the block: the pacer held the one the filled page drew.
+    markBrowserPasswordAgentFilled(11, FILLED)
+    page.emit('did-navigate')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(browserPasswordAgentPageBlocked(11)).toBe(false)
+    deliverScreencastSubscriberFrame(subscriber, frame(2))
+    // A capture asked for before the block does not count either.
+    deliverScreencastSubscriberFrame(subscriber, frame(3, 0))
+    expect(sent).toEqual([1])
+    expect(clean.asked).toEqual([1])
+    // A capture that never lands is asked for again, and only the newest one counts.
+    await vi.advanceTimersByTimeAsync(1000)
+    deliverScreencastSubscriberFrame(subscriber, frame(4))
+    expect(clean.asked).toEqual([1, 2])
+    deliverScreencastSubscriberFrame(subscriber, frame(5, 1))
+    deliverScreencastSubscriberFrame(subscriber, frame(6, 2))
+    expect(sent).toEqual([1, 6])
   })
 
   it('drops a frame held for a busy socket once a fill blocks the page, instead of sending it later', async () => {
     vi.useFakeTimers()
     const page = tab(9)
-    const withhold = browserScreencastPasswordGate(9, true)
+    const clean = cleanFrames()
+    const withhold = browserScreencastPasswordGate(9, true, clean.request)
     let socket: 'busy' | 'free' = 'busy'
     const { subscriber, sent } = viewer(withhold, () => (socket === 'busy' ? 'backlogged' : true))
     deliverScreencastSubscriberFrame(subscriber, frame(1))
@@ -97,16 +155,19 @@ describe("an agent's screencast of a page with a filled password", () => {
     expect(subscriber.pendingFrame).toBeNull()
     page.emit('did-navigate')
     await vi.advanceTimersByTimeAsync(50)
-    expect(withhold?.()).toBe(false)
+    expect(browserPasswordAgentPageBlocked(9)).toBe(false)
     expect(sent).toEqual([])
     deliverScreencastSubscriberFrame(subscriber, frame(2))
-    expect(sent).toEqual([2])
+    deliverScreencastSubscriberFrame(subscriber, frame(3, clean.asked.at(-1)))
+    expect(sent).toEqual([3])
   })
 
   it("leaves a person's viewer alone", () => {
     tab(10)
     markBrowserPasswordAgentFilled(10, FILLED)
-    const { subscriber, sent } = viewer(browserScreencastPasswordGate(10, false))
+    const { subscriber, sent } = viewer(
+      browserScreencastPasswordGate(10, false, cleanFrames().request)
+    )
     deliverScreencastSubscriberFrame(subscriber, frame(1))
     expect(sent).toEqual([1])
   })
