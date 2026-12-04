@@ -181,7 +181,6 @@ const rowNodes = () =>
   root().findAll(
     (node) => isPressable(node) && node.props.accessibilityActions?.[0]?.name === 'longpress'
   )
-const mountedRows = () => rowNodes().length
 const spokenLabels = () => rowNodes().map((node) => String(node.props.accessibilityLabel))
 
 it('hands the list 55 rows, 25 more per tap, and redraws no row on clock ticks', () => {
@@ -190,13 +189,13 @@ it('hands the list 55 rows, 25 more per tap, and redraws no row on clock ticks',
   act(() => {
     renderer = create(tab(homeData(LARGE_LIST_NOW)))
   })
-  expect(mountedRows()).toBe(55)
+  expect(rowNodes().length).toBe(55)
 
   const showMoreDone = root().find(
     (node) => isPressable(node) && node.props.accessibilityLabel === 'Show 25 more, 734 remaining'
   )
   act(() => showMoreDone.props.onPress())
-  expect(mountedRows()).toBe(80)
+  expect(rowNodes().length).toBe(80)
 
   const rowRenders = vi.mocked(agentListPreview).mock.calls.length
   const spokenBefore = spokenLabels()
