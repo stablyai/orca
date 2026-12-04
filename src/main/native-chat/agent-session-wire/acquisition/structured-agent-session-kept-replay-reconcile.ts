@@ -5,6 +5,7 @@ import {
   type JournalWriterSettled
 } from '../../agent-session-journal/journal-sql-failure'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
+import { structuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import type { DeferredStructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
@@ -134,7 +135,16 @@ export function reconcileKeptReplaySubmissions(
         ) {
           return
         }
-        const held = context.deps.adapter.heldSends?.(sessionId) ?? new Set<string>()
+        const adapterHeld = context.deps.adapter.heldSends
+          ? context.deps.adapter.heldSends(sessionId)
+          : new Set<string>()
+        if (adapterHeld === undefined) {
+          return
+        }
+        const held = new Set([
+          ...adapterHeld,
+          ...structuredAgentSessionHandingOver(session.journal).keys()
+        ])
         const commit = await session.journal.write(
           {
             kind: 'pending-unknown',

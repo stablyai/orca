@@ -20,6 +20,7 @@ import {
   reconcileKeptReplaySubmissions,
   StructuredAgentSessionKeptReplayReconciles
 } from '../../acquisition/structured-agent-session-kept-replay-reconcile'
+import { beginStructuredAgentSessionHandover } from '../../delivery/structured-agent-session-handing-over'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { HOST_TEST_SESSION } from './structured-agent-session-host-test-data.test-fixture'
@@ -515,6 +516,55 @@ it('excludes kept submissions still held by the adapter (ACP owesPrompt guard)',
     expect((await ctx.rig.submission(ctx.preId))?.dispatchState).toBe('pending')
   } finally {
     await ctx.cleanup()
+  }
+})
+
+it('skips pending-unknown when heldSends returns undefined and excludes live handing-over sends', async () => {
+  const replayUndefined = Promise.withResolvers<void>()
+  const ctxUndefined = await setupKeptReattachHost({
+    awaitKeptReplaySettled: () => replayUndefined.promise,
+    heldSends: () => undefined
+  })
+  try {
+    await ctxUndefined.reattach()
+    await ctxUndefined.eventually(() =>
+      expect(
+        ctxUndefined.rig.host.collaboratorsForTests().sessions.get(ctxUndefined.sessionId)?.child
+          ?.phase
+      ).toBe('ready')
+    )
+    replayUndefined.resolve()
+    await ctxUndefined.rig.host.collaboratorsForTests().tasks.drainAttaches()
+    expect((await ctxUndefined.rig.submission(ctxUndefined.preId))?.dispatchState).toBe('pending')
+  } finally {
+    await ctxUndefined.cleanup()
+  }
+
+  const replayHandover = Promise.withResolvers<void>()
+  const ctxHandover = await setupKeptReattachHost({
+    awaitKeptReplaySettled: () => replayHandover.promise
+  })
+  try {
+    await ctxHandover.reattach()
+    await ctxHandover.eventually(() =>
+      expect(
+        ctxHandover.rig.host.collaboratorsForTests().sessions.get(ctxHandover.sessionId)?.child
+          ?.phase
+      ).toBe('ready')
+    )
+    const journal = ctxHandover.rig.host
+      .collaboratorsForTests()
+      .sessions.get(ctxHandover.sessionId)!.journal
+    const release = beginStructuredAgentSessionHandover(journal, ctxHandover.preId)
+    try {
+      replayHandover.resolve()
+      await ctxHandover.rig.host.collaboratorsForTests().tasks.drainAttaches()
+      expect((await ctxHandover.rig.submission(ctxHandover.preId))?.dispatchState).toBe('pending')
+    } finally {
+      release()
+    }
+  } finally {
+    await ctxHandover.cleanup()
   }
 })
 
