@@ -146,8 +146,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     hostPlatform: hostStatus.hostPlatform,
     hostArch: hostStatus.remoteUpdateSupport?.hostArch,
     installMode: hostStatus.remoteUpdateSupport?.installMode,
-    releaseArtifact: hostStatus.remoteUpdateSupport?.releaseArtifact,
-    desktopWindowStatus: hostStatus.desktopWindowStatus
+    releaseArtifact: hostStatus.remoteUpdateSupport?.releaseArtifact
   }
 
   if (method === 'updater.install') {

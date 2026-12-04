@@ -106,7 +106,7 @@ describe('remote server updater invariants', () => {
         hostPlatform: 'linux',
         hostArch: 'x64',
         installMode: 'supervised-headless-serve',
-        desktopWindowStatus: 'openable'
+        releaseArtifact: 'electron'
       })
     ).resolves.toEqual({ readiness: 'not-ready', daemonProtocolVersion: null })
     await expect(
@@ -114,7 +114,7 @@ describe('remote server updater invariants', () => {
         hostPlatform: 'linux',
         hostArch: 'arm64',
         installMode: 'supervised-headless-serve',
-        desktopWindowStatus: 'openable'
+        releaseArtifact: 'electron'
       })
     ).resolves.toEqual({ readiness: 'ready', daemonProtocolVersion: null })
     mockAssetResponses({ 'latest-linux.yml': 302, 'latest-linux-arm64.yml': 503 })
@@ -137,8 +137,7 @@ describe('remote server updater invariants', () => {
         hostPlatform: 'linux',
         hostArch: 'x64',
         installMode: 'supervised-headless-serve',
-        releaseArtifact: 'electron',
-        desktopWindowStatus: 'openable'
+        releaseArtifact: 'electron'
       })
     ).toBe('latest-linux.yml')
     expect(
@@ -214,8 +213,7 @@ describe('remote server updater invariants', () => {
           hostPlatform: 'linux',
           hostArch: 'x64',
           installMode: 'supervised-headless-serve',
-          releaseArtifact: 'electron',
-          desktopWindowStatus: 'openable'
+          releaseArtifact: 'electron'
         },
         {},
         {

@@ -266,41 +266,39 @@ describe('resolveRemoteServerReleaseTarget', () => {
         }
       )
 
-    // Explicit orcad-server artifact and legacy blocked-window orcad hosts require headless checksums.
+    // Explicit orcad-server and legacy supervised hosts without releaseArtifact require headless checksums.
     await expect(
       run({
         currentVersion: '2.0.0',
         hostPlatform: 'linux',
         installMode: 'supervised-headless-serve',
-        releaseArtifact: 'orcad-server',
-        desktopWindowStatus: 'blocked'
+        releaseArtifact: 'orcad-server'
       })
     ).resolves.toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
     await expect(
       run({
         currentVersion: '2.0.0',
         hostPlatform: 'linux',
-        installMode: 'supervised-headless-serve',
-        desktopWindowStatus: 'blocked'
+        installMode: 'supervised-headless-serve'
       })
     ).resolves.toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
 
-    // Supervised Linux Electron hosts (even with blocked desktop activation) use Electron manifests.
+    // Supervised Linux Electron hosts use Electron manifests (arch-narrowed when hostArch is reported).
     await expect(
       run({
         currentVersion: '2.0.0',
         hostPlatform: 'linux',
         installMode: 'supervised-headless-serve',
-        releaseArtifact: 'electron',
-        desktopWindowStatus: 'blocked'
+        releaseArtifact: 'electron'
       })
     ).resolves.toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
     await expect(
       run({
         currentVersion: '2.0.0',
         hostPlatform: 'linux',
+        hostArch: 'x64',
         installMode: 'supervised-headless-serve',
-        desktopWindowStatus: 'openable'
+        releaseArtifact: 'electron'
       })
     ).resolves.toEqual({ kind: 'target', targetTag: 'v2.1.0', delayedUpdate: null })
 
@@ -308,20 +306,20 @@ describe('resolveRemoteServerReleaseTarget', () => {
       ORCA_SERVER_SHA256SUMS_ASSET,
       ORCA_SERVER_SHA256SUMS_ASSET,
       undefined,
-      undefined
+      'latest-linux.yml'
     ])
     expect(
       isLinuxHeadlessServerTarget({
         hostPlatform: 'linux',
-        installMode: 'supervised-headless-serve'
+        installMode: 'supervised-headless-serve',
+        releaseArtifact: 'electron'
       })
     ).toBe(false)
     expect(
       isLinuxHeadlessServerTarget({
         hostPlatform: 'darwin',
         installMode: 'supervised-headless-serve',
-        releaseArtifact: 'orcad-server',
-        desktopWindowStatus: 'blocked'
+        releaseArtifact: 'orcad-server'
       })
     ).toBe(false)
   })
@@ -333,8 +331,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
           currentVersion: '2.0.0',
           hostPlatform: 'linux',
           installMode: 'supervised-headless-serve',
-          releaseArtifact: 'orcad-server',
-          desktopWindowStatus: 'blocked'
+          releaseArtifact: 'orcad-server'
         },
         {},
         { emergencyFloor: null, memberChannel: null, getUpdateDelayDays: () => 0 },
@@ -485,8 +482,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
           currentVersion: '2.0.0',
           hostPlatform: 'linux',
           installMode: 'supervised-headless-serve',
-          releaseArtifact: 'orcad-server',
-          desktopWindowStatus: 'blocked'
+          releaseArtifact: 'orcad-server'
         },
         {},
         { emergencyFloor: null, memberChannel: null, getUpdateDelayDays: () => 0 }

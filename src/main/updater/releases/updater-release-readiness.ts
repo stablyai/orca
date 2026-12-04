@@ -9,7 +9,6 @@ import type {
   RemoteServerUpdateInstallMode,
   RemoteServerUpdateReleaseArtifact
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RuntimeDesktopWindowStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { isWindowsArm64 } from '../../windows-arm64'
@@ -183,7 +182,6 @@ export type RemoteServerReadinessTarget = {
   hostArch?: NodeJS.Architecture
   installMode?: RemoteServerUpdateInstallMode
   releaseArtifact?: RemoteServerUpdateReleaseArtifact
-  desktopWindowStatus?: RuntimeDesktopWindowStatus
 }
 
 export function isLinuxHeadlessServerTarget(target: RemoteServerReadinessTarget): boolean {
@@ -193,10 +191,8 @@ export function isLinuxHeadlessServerTarget(target: RemoteServerReadinessTarget)
   if (target.releaseArtifact !== undefined) {
     return target.releaseArtifact === 'orcad-server'
   }
-  // Older orcad hosts omit releaseArtifact; plain-Node hosts always report desktopWindowStatus='blocked'.
-  return (
-    target.installMode === 'supervised-headless-serve' && target.desktopWindowStatus === 'blocked'
-  )
+  // Legacy hosts omit releaseArtifact; keep supervised-headless-serve on checksum probing until upgraded.
+  return target.installMode === 'supervised-headless-serve'
 }
 
 export function getRemoteServerRequiredAsset(
