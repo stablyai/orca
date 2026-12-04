@@ -61,7 +61,8 @@ type Scenario = {
   fill?: BrowserPasswordAgentFillOutcome | 'no-reply'
   submitted?: boolean
   verdict?: BrowserPasswordLoginOutcome
-  challengeAfter?: boolean
+  /** What the page says when asked for a code or CAPTCHA screen after the submit. */
+  challengeAfter?: boolean | 'no-reply'
   duringDecision?: (frame: { origin: string }) => void
   /** The agent login record cannot be written (a full disk, no secure storage). */
   unwritable?: boolean
@@ -117,6 +118,9 @@ function setup(scenario: Scenario = {}) {
         listener?.(scenario.verdict)
       }
       return { requestId: req.requestId, outcome, submitted }
+    }
+    if (scenario.challengeAfter === 'no-reply') {
+      return null
     }
     return { requestId: req.requestId, challenge: scenario.challengeAfter === true }
   })
@@ -454,22 +458,27 @@ describe('loginWithBrowserPasswordForAgent', () => {
       return fillFirst(...args)
     }
     const firstLogin = loginWithBrowserPasswordForAgent(first.input(), first.deps)
-    await vi.waitFor(() => expect(first.vault.getPassword).toHaveBeenCalled())
+    // Why finally: a failed check must still end the first login, or its tab stays busy for the
+    // tests after this one.
+    try {
+      await vi.waitFor(() => expect(first.vault.getPassword).toHaveBeenCalled())
 
-    const sameTab = setup({ verdict: 'succeeded' })
-    await expect(loginWithBrowserPasswordForAgent(sameTab.input(), sameTab.deps)).rejects.toThrow(
-      expect.objectContaining({ code: BROWSER_PASSWORD_AGENT_BUSY_CODE })
-    )
-    expect(sameTab.decide).not.toHaveBeenCalled()
-    expect(sameTab.vault.getPassword).not.toHaveBeenCalled()
-    expect(sameTab.audits).toMatchObject([{ result: 'error' }])
+      const sameTab = setup({ verdict: 'succeeded' })
+      await expect(loginWithBrowserPasswordForAgent(sameTab.input(), sameTab.deps)).rejects.toThrow(
+        expect.objectContaining({ code: BROWSER_PASSWORD_AGENT_BUSY_CODE })
+      )
+      expect(sameTab.decide).not.toHaveBeenCalled()
+      expect(sameTab.vault.getPassword).not.toHaveBeenCalled()
+      expect(sameTab.audits).toMatchObject([{ result: 'error' }])
 
-    const otherTab = setup({ verdict: 'succeeded', guestId: GUEST_ID + 1 })
-    expect((await loginWithBrowserPasswordForAgent(otherTab.input(), otherTab.deps)).status).toBe(
-      'signed_in'
-    )
-
-    answerFirst()
+      const otherTab = setup({ verdict: 'succeeded', guestId: GUEST_ID + 1 })
+      expect((await loginWithBrowserPasswordForAgent(otherTab.input(), otherTab.deps)).status).toBe(
+        'signed_in'
+      )
+    } finally {
+      answerFirst()
+      await firstLogin.catch(() => {})
+    }
     expect(await firstLogin).toEqual({ status: 'signed_in', entryId: 'e1' })
     const after = setup({ verdict: 'succeeded' })
     expect((await loginWithBrowserPasswordForAgent(after.input(), after.deps)).status).toBe(
@@ -502,6 +511,19 @@ describe('loginWithBrowserPasswordForAgent', () => {
   it('needs_human when a code or passkey screen follows the submit', async () => {
     const t = setup({ verdict: 'succeeded', challengeAfter: true })
     expect((await loginWithBrowserPasswordForAgent(t.input(), t.deps)).status).toBe('needs_human')
+  })
+
+  it('is not signed_in when the page does not answer the check for a code screen', async () => {
+    const t = setup({ verdict: 'succeeded', challengeAfter: 'no-reply' })
+    expect(await loginWithBrowserPasswordForAgent(t.input(), t.deps)).toEqual({
+      status: 'timeout',
+      entryId: 'e1',
+      detail: expect.stringContaining('did not answer')
+    })
+    const failed = setup({ verdict: 'failed', challengeAfter: 'no-reply' })
+    expect((await loginWithBrowserPasswordForAgent(failed.input(), failed.deps)).status).toBe(
+      'failed'
+    )
   })
 
   it('without --submit returns filled', async () => {
