@@ -9,6 +9,7 @@ vi.mock('electron', () => ({
 import {
   BROWSER_PASSWORD_FILLED_PAGE_CODE,
   assertBrowserPasswordAgentMayGet,
+  assertBrowserPasswordAgentMayMatch,
   assertBrowserPasswordAgentMayRead,
   browserPasswordAgentTaint,
   claimBrowserPasswordAgentScript,
@@ -63,6 +64,44 @@ describe('browser password agent page guard', () => {
     }
     for (const what of ['title', 'url', 'count', 'box']) {
       expect(() => assertBrowserPasswordAgentMayGet(7, what)).not.toThrow()
+    }
+  })
+
+  it('after a fill, a selector that can test a value or text is refused, in get count, is and wait', () => {
+    tab(7)
+    const filled = expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+    // One character at a time: React mirrors the typed value into the value attribute.
+    const probe = 'input[type=password][value^="a"]'
+    expect(() => assertBrowserPasswordAgentMayGet(7, 'count', probe)).not.toThrow()
+    markBrowserPasswordAgentFilled(7)
+    for (const selector of [
+      probe,
+      'form:has(input[value^="a"])',
+      '[data-value*=a]',
+      'text=made-up',
+      '"made-up"',
+      'xpath=//input[starts-with(@value,"a")]',
+      '//input',
+      'input:has-text("a")'
+    ]) {
+      expect(() => assertBrowserPasswordAgentMayGet(7, 'count', selector)).toThrow(filled)
+      expect(() => assertBrowserPasswordAgentMayGet(7, 'box', selector)).toThrow(filled)
+      expect(() => assertBrowserPasswordAgentMayMatch(7, '`is visible`', selector)).toThrow(filled)
+      expect(() => assertBrowserPasswordAgentMayMatch(7, '`wait`', selector)).toThrow(filled)
+    }
+    for (const selector of [
+      '@e3',
+      'e12',
+      'ref=e4',
+      'input',
+      '#password',
+      'form.login > button.primary',
+      'li:nth-child(2n+1), li:first-child',
+      'input:checked',
+      undefined
+    ]) {
+      expect(() => assertBrowserPasswordAgentMayGet(7, 'count', selector)).not.toThrow()
+      expect(() => assertBrowserPasswordAgentMayMatch(7, '`wait`', selector)).not.toThrow()
     }
   })
 

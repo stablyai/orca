@@ -19,6 +19,8 @@ import type {
 } from '../../shared/browser/passwords/browser-password-agent-access'
 import type { BrowserPasswordAgentDecision } from './browser-password-agent-approval'
 import {
+  BROWSER_PASSWORD_AGENT_BUSY_CODE,
+  BROWSER_PASSWORD_AGENT_CHANGED_DETAIL,
   BROWSER_PASSWORD_AGENT_NOT_RECORDED_DETAIL,
   loginWithBrowserPasswordForAgent,
   listBrowserPasswordLoginsForAgent,
@@ -39,6 +41,8 @@ import { LOCAL_CLI_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity
 
 // Made up for this test; it must never show up in a result.
 const SECRET = 'Zq-made-up-test-secret-7731'
+/** Each saved login has its own made-up password, so a test can tell which login filled. */
+const passwordOf = (id: string): string => (id === 'e1' ? SECRET : `${SECRET}-for-${id}`)
 const ORIGIN = 'https://login.example.test'
 const GUEST_ID = 41
 
@@ -58,6 +62,8 @@ type Scenario = {
   duringDecision?: (frame: { origin: string }) => void
   /** The agent login record cannot be written (a full disk, no secure storage). */
   unwritable?: boolean
+  /** Another tab than GUEST_ID. */
+  guestId?: number
 }
 
 function isFillRequest(request: { requestId: string }): request is BrowserPasswordAgentFillRequest {
@@ -66,7 +72,8 @@ function isFillRequest(request: { requestId: string }): request is BrowserPasswo
 
 function setup(scenario: Scenario = {}) {
   const frame = { origin: scenario.origin ?? ORIGIN, isDestroyed: () => false, detached: false }
-  const guest = { id: GUEST_ID, isDestroyed: () => false, mainFrame: frame }
+  const guestId = scenario.guestId ?? GUEST_ID
+  const guest = { id: guestId, isDestroyed: () => false, mainFrame: frame }
   const fillRequests: BrowserPasswordAgentFillRequest[] = []
   // The record's results as each fill went out.
   const recordedAtFill: string[][] = []
@@ -81,9 +88,9 @@ function setup(scenario: Scenario = {}) {
         lastUsedAt: null
       }))
     })),
-    getPassword: vi.fn((_id: string): BrowserPasswordStoreResult<string> => ({
+    getPassword: vi.fn((id: string): BrowserPasswordStoreResult<string> => ({
       ok: true,
-      value: SECRET
+      value: passwordOf(id)
     })),
     markUsed: vi.fn()
   }
@@ -139,15 +146,18 @@ function setup(scenario: Scenario = {}) {
   const input = (
     over: Partial<BrowserPasswordAgentLoginInput> = {}
   ): BrowserPasswordAgentLoginInput => ({
-    guestWebContentsId: GUEST_ID,
+    guestWebContentsId: guestId,
     submit: true,
     caller: LOCAL_CLI_RPC_CALLER,
     agentSessionId: undefined,
     bot: { kind: 'owner' },
     networkTaint: () => null,
+    inPageTurn: (work) => work(),
     ...over
   })
-  return { deps, input, vault, decide, request, fillRequests, recordedAtFill, frame, audits }
+  /** The tracker tells the login how its submit ended. */
+  const hear = (outcome: BrowserPasswordLoginOutcome): void => listener?.(outcome)
+  return { deps, input, vault, decide, request, fillRequests, recordedAtFill, frame, audits, hear }
 }
 
 describe('loginWithBrowserPasswordForAgent', () => {
@@ -228,6 +238,24 @@ describe('loginWithBrowserPasswordForAgent', () => {
     ).toBe('no_vault_item')
   })
 
+  it('--entry fills that login, its username with its own password', async () => {
+    const t = setup({
+      entries: [
+        { id: 'e1', origin: ORIGIN, username: 'alice' },
+        { id: 'e2', origin: ORIGIN, username: 'bob' }
+      ],
+      verdict: 'succeeded'
+    })
+    const result = await loginWithBrowserPasswordForAgent(t.input({ entryId: 'e2' }), t.deps)
+    expect(result).toEqual({ status: 'signed_in', entryId: 'e2' })
+    expect(t.vault.getPassword).toHaveBeenCalledWith('e2')
+    expect(t.fillRequests).toEqual([
+      expect.objectContaining({ username: 'bob', password: passwordOf('e2') })
+    ])
+    expect(t.vault.markUsed).toHaveBeenCalledWith('e2')
+    expect(JSON.stringify(result)).not.toContain(SECRET)
+  })
+
   it('several logins: ambiguous with candidates, no prompt', async () => {
     const t = setup({
       entries: [
@@ -294,6 +322,78 @@ describe('loginWithBrowserPasswordForAgent', () => {
     expect(t.fillRequests).toEqual([])
   })
 
+  it.each([
+    ['renamed', (entries: NonNullable<Scenario['entries']>) => (entries[0].username = 'alice.new')],
+    ['deleted', (entries: NonNullable<Scenario['entries']>) => entries.splice(0)],
+    [
+      'moved to another site',
+      (entries: NonNullable<Scenario['entries']>) =>
+        (entries[0].origin = 'https://other.example.test')
+    ]
+  ])('fills nothing when the login was %s while the user was confirming', async (_label, edit) => {
+    const entries: NonNullable<Scenario['entries']> = [
+      { id: 'e1', origin: ORIGIN, username: 'alice' }
+    ]
+    const t = setup({ entries, duringDecision: () => edit(entries) })
+    expect(await loginWithBrowserPasswordForAgent(t.input(), t.deps)).toEqual({
+      status: 'needs_human',
+      entryId: 'e1',
+      detail: BROWSER_PASSWORD_AGENT_CHANGED_DETAIL
+    })
+    expect(t.vault.getPassword).not.toHaveBeenCalled()
+    expect(t.fillRequests).toEqual([])
+    expect(() => claimBrowserPasswordAgentScript(GUEST_ID, 'eval')).not.toThrow()
+  })
+
+  it('checks for capture again in the page turn, after the commands queued before the login', async () => {
+    let capturing = false
+    const t = setup({ verdict: 'succeeded' })
+    const result = await loginWithBrowserPasswordForAgent(
+      t.input({
+        networkTaint: () => (capturing ? 'Network capture is on for this tab.' : null),
+        // A `capture start` queued before the login ends before the login's turn.
+        inPageTurn: async (work) => {
+          capturing = true
+          return work()
+        }
+      }),
+      t.deps
+    )
+    expect(result).toEqual({
+      status: 'page_tainted',
+      entryId: 'e1',
+      detail: 'Network capture is on for this tab.'
+    })
+    expect(t.vault.getPassword).not.toHaveBeenCalled()
+    expect(t.fillRequests).toEqual([])
+  })
+
+  it("fills in the page's turn and waits for the verdict after it", async () => {
+    const t = setup()
+    const steps: string[] = []
+    const send = t.deps.request
+    t.deps.request = async (...args) => {
+      steps.push('fill')
+      return send(...args)
+    }
+    const login = loginWithBrowserPasswordForAgent(
+      t.input({
+        inPageTurn: async (work) => {
+          steps.push('turn')
+          try {
+            return await work()
+          } finally {
+            steps.push('turn over')
+          }
+        }
+      }),
+      t.deps
+    )
+    await vi.waitFor(() => expect(steps).toEqual(['turn', 'fill', 'turn over']))
+    t.hear('succeeded')
+    expect(await login).toEqual({ status: 'signed_in', entryId: 'e1' })
+  })
+
   it('fills nothing when the page changed origin during the prompt', async () => {
     const t = setup({ duringDecision: (frame) => (frame.origin = 'https://evil.example.test') })
     expect((await loginWithBrowserPasswordForAgent(t.input(), t.deps)).status).toBe('no_login_form')
@@ -335,27 +435,38 @@ describe('loginWithBrowserPasswordForAgent', () => {
     expect(() => assertBrowserPasswordAgentMayRead(GUEST_ID, '`get value`')).toThrow()
   })
 
-  it("keeps an overlapping login's password protected when the other login wrote none", async () => {
-    // The first login's fill answers only after a second login on the same tab has filled.
-    const first = setup({ fill: 'challenge' })
+  it('refuses a second login on a tab while one runs there, and lets another tab sign in', async () => {
+    // The first login's fill answers only once the other calls are made.
+    const first = setup({ verdict: 'succeeded' })
     let answerFirst: () => void = () => {}
     const firstAnswered = new Promise<void>((resolve) => (answerFirst = resolve))
-    first.deps.request = async (_guest, _channel, req) => {
+    const fillFirst = first.deps.request
+    first.deps.request = async (...args) => {
       await firstAnswered
-      return { requestId: req.requestId, outcome: 'challenge', submitted: false }
+      return fillFirst(...args)
     }
-    const firstLogin = loginWithBrowserPasswordForAgent(first.input({ submit: false }), first.deps)
+    const firstLogin = loginWithBrowserPasswordForAgent(first.input(), first.deps)
     await vi.waitFor(() => expect(first.vault.getPassword).toHaveBeenCalled())
-    const second = setup()
-    expect(
-      (await loginWithBrowserPasswordForAgent(second.input({ submit: false }), second.deps)).status
-    ).toBe('filled')
-    answerFirst()
-    expect((await firstLogin).status).toBe('needs_human')
-    expect(() => claimBrowserPasswordAgentScript(GUEST_ID, 'eval')).toThrow(
-      expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+
+    const sameTab = setup({ verdict: 'succeeded' })
+    await expect(loginWithBrowserPasswordForAgent(sameTab.input(), sameTab.deps)).rejects.toThrow(
+      expect.objectContaining({ code: BROWSER_PASSWORD_AGENT_BUSY_CODE })
     )
-    expect(() => assertBrowserPasswordAgentMayRead(GUEST_ID, '`get value`')).toThrow()
+    expect(sameTab.decide).not.toHaveBeenCalled()
+    expect(sameTab.vault.getPassword).not.toHaveBeenCalled()
+    expect(sameTab.audits).toMatchObject([{ result: 'error' }])
+
+    const otherTab = setup({ verdict: 'succeeded', guestId: GUEST_ID + 1 })
+    expect((await loginWithBrowserPasswordForAgent(otherTab.input(), otherTab.deps)).status).toBe(
+      'signed_in'
+    )
+
+    answerFirst()
+    expect(await firstLogin).toEqual({ status: 'signed_in', entryId: 'e1' })
+    const after = setup({ verdict: 'succeeded' })
+    expect((await loginWithBrowserPasswordForAgent(after.input(), after.deps)).status).toBe(
+      'signed_in'
+    )
   })
 
   it('frees the page once its document check says no, after a login there that wrote nothing', async () => {
@@ -369,6 +480,11 @@ describe('loginWithBrowserPasswordForAgent', () => {
     browserPasswordAgentDocumentChanged(GUEST_ID)
     const t = setup({ fill: 'challenge' })
     expect((await loginWithBrowserPasswordForAgent(t.input(), t.deps)).status).toBe('needs_human')
+    // Not before the check answers: the new document may still be the filled one.
+    expect(() => claimBrowserPasswordAgentScript(GUEST_ID, 'eval')).toThrow(
+      expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+    )
+    expect(() => assertBrowserPasswordAgentMayRead(GUEST_ID, '`get value`')).toThrow()
     answerCheck(false)
     await vi.waitFor(() =>
       expect(() => claimBrowserPasswordAgentScript(GUEST_ID, 'eval')).not.toThrow()
@@ -504,6 +620,10 @@ describe('agent access and the agent login record', () => {
     ])
     const result = await loginWithBrowserPasswordForAgent(t.input(), t.deps)
     expect(result).toEqual({ status: 'signed_in', entryId: 'e2' })
+    expect(t.fillRequests).toEqual([
+      expect.objectContaining({ username: 'bob', password: passwordOf('e2') })
+    ])
+    expect(t.vault.markUsed).toHaveBeenCalledWith('e2')
   })
 
   it('writes one line per call, whatever the result, after a started line when approved', async () => {
