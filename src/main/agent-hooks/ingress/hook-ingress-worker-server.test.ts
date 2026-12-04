@@ -180,7 +180,7 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
     })
     await Promise.allSettled(open)
   }
-}, 12_000)
+})
 
 it('keeps the full permission reply window after waiting for relay credit', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
