@@ -11,7 +11,6 @@ import {
 } from '../document-parts/profile-state-document-parts-reader'
 import {
   hashProfileStatePayload,
-  isRecord,
   ProfileStateDocumentCorruptionError,
   type ProfileStateDocument,
   type ProfileStateParsedDocument,
@@ -19,8 +18,18 @@ import {
 } from './profile-state-document-validation'
 import {
   readProfileSlackMirrorWrites,
-  recoverProfileSlackMirrors
+  recoverProfileSlackMirrors,
+  SLACK_MIRROR_WRITE_PREFIX
 } from './profile-state-slack-mirror'
+
+const SLACK_MIRROR_WRITES_COLUMN = `,
+  CASE WHEN domain='folderWorkspaces' THEN (
+    SELECT json_group_array(json(value)) FROM (
+      SELECT value FROM profile_state_meta
+      WHERE key GLOB '${SLACK_MIRROR_WRITE_PREFIX}*' AND json_valid(value)
+      ORDER BY rowid
+    )
+  ) END AS mirror_writes`
 
 export type ReadProfileStateDocumentsOptions = {
   /** Reuse the surrounding snapshot's revision. */
@@ -55,7 +64,9 @@ export function readProfileStateDocuments(
         : readProfileStateAutomationRunsDocument(db, profileRevision)
   const rows = db
     .prepare(
-      `SELECT ${PROFILE_STATE_DOCUMENT_ROW_COLUMNS}
+      `SELECT ${PROFILE_STATE_DOCUMENT_ROW_COLUMNS}${
+        options.representation === 'validated' ? '' : SLACK_MIRROR_WRITES_COLUMN
+      }
        FROM profile_state_documents ORDER BY rowid`
     )
     .iterate()
@@ -65,10 +76,7 @@ export function readProfileStateDocuments(
     | ProfileStateValidatedDocument
   )[] = []
   for (const row of rows) {
-    const mirrorWrites =
-      options.representation !== 'validated' && isRecord(row) && row.domain === 'folderWorkspaces'
-        ? readProfileSlackMirrorWrites(db, row.revision)
-        : []
+    const mirrorWrites = readProfileSlackMirrorWrites(row)
     const document = readProfileStateDocumentRow(
       db,
       row,
@@ -88,7 +96,7 @@ export function readProfileStateDocuments(
     if (options.representation === 'validated') {
       continue
     }
-    const restored = recoverProfileSlackMirrors(mirrorWrites, document.value)
+    const restored = recoverProfileSlackMirrors(mirrorWrites, document.revision, document.value)
     if (options.representation === 'parsed') {
       const { payload: _payload, ...parsedDocument } = document
       documents.push({ ...parsedDocument, value: document.value })

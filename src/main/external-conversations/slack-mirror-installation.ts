@@ -33,7 +33,7 @@ export function createSlackMirror(
       const botId = link.bot?.botId
       if (scope?.type === 'folder' && botId && store.writeSlackMirror) {
         const folderId = scope.folderWorkspaceId
-        const saved = await store.writeSlackMirror(folderId, () => {
+        const saved = await store.writeSlackMirror(scope, () => {
           // A queued profile save may have captured newer link state before this operation ran.
           const current = findLinksForSession(store, link.sessionId).find(
             (entry) =>

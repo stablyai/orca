@@ -1,7 +1,7 @@
-import type Database from '../../../sqlite/sync-database'
-import { withProfileStateWriteTransaction } from '../database/profile-state-write-transaction'
-import { readProfileStateRevision } from '../database/profile-state-revision'
-import { isRecord, ProfileStateRevisionConflictError } from './profile-state-document-validation'
+import { isRecord } from './profile-state-document-validation'
+
+export const SLACK_MIRROR_WRITE_PREFIX = 'slack-mirror:'
+export const CLEAR_SLACK_MIRROR_WRITES_SQL = `DELETE FROM profile_state_meta WHERE key GLOB '${SLACK_MIRROR_WRITE_PREFIX}*';`
 
 export type ProfileSlackMirrorWrite = {
   folderId: string
@@ -13,64 +13,30 @@ export type ProfileSlackMirrorWrite = {
   payload: string
 }
 
-function hasCheckpoints(db: Database.Database): boolean {
-  return !!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='profile_slack_mirror_writes'").get()
+type SlackMirrorCheckpoint = Omit<ProfileSlackMirrorWrite, 'payload'> & {
+  folderRevision: number
+  payload: Record<string, unknown>
 }
 
-/** The old folder document stays readable. These rows protect Slack calls between profile saves. */
-export function writeProfileSlackMirror(
-  db: Database.Database,
-  expectedRevision: number,
-  write: ProfileSlackMirrorWrite
-): void {
-  withProfileStateWriteTransaction(db, () => {
-    const actualRevision = readProfileStateRevision(db)
-    if (actualRevision !== expectedRevision) {
-      throw new ProfileStateRevisionConflictError(expectedRevision, actualRevision)
-    }
-    db.exec(`CREATE TABLE IF NOT EXISTS profile_slack_mirror_writes (
-      ordinal INTEGER PRIMARY KEY,
-      folder_id TEXT NOT NULL, external_id TEXT NOT NULL, session_id TEXT NOT NULL,
-      bot_id TEXT NOT NULL, first_key TEXT NOT NULL, previous_key TEXT NOT NULL,
-      folder_revision INTEGER NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload)),
-      UNIQUE (folder_id, external_id, session_id, bot_id, first_key)
-    )`)
-    const key = [write.folderId, write.externalId, write.sessionId, write.botId, write.firstKey]
-    const result = db
-      .prepare(`INSERT OR REPLACE INTO profile_slack_mirror_writes
-      (folder_id, external_id, session_id, bot_id, first_key, previous_key, folder_revision, payload)
-      SELECT ?, ?, ?, ?, ?, COALESCE((SELECT previous_key FROM profile_slack_mirror_writes
-        WHERE folder_id=? AND external_id=? AND session_id=? AND bot_id=? AND first_key=?
-          AND folder_revision=folder.revision), ?), folder.revision, ?
-      FROM profile_state_documents AS folder WHERE folder.domain='folderWorkspaces'`)
-      .run(...key, ...key, write.previousKey, write.payload)
-    if (!result.changes) {
-      throw new Error('Slack mirror has no saved folder catalog')
-    }
-  })
-}
-
-/** The regular writer folds the live link state into the folder document in this transaction. */
-export function clearProfileSlackMirrorWrites(
-  db: Database.Database,
-  replacements?: readonly { domain: string }[]
-): void {
-  if (
-    (!replacements || replacements.some(({ domain }) => domain === 'folderWorkspaces')) &&
-    hasCheckpoints(db)
-  ) {
-    db.exec('DELETE FROM profile_slack_mirror_writes')
+export function readProfileSlackMirrorWrites(row: unknown): SlackMirrorCheckpoint[] {
+  if (!isRecord(row) || typeof row.mirror_writes !== 'string' || typeof row.revision !== 'number') {
+    return []
   }
-}
-
-export function readProfileSlackMirrorWrites(db: Database.Database, folderRevision: unknown) {
-  return typeof folderRevision === 'number' && hasCheckpoints(db)
-    ? db
-        .prepare(`SELECT folder_id, external_id, session_id, bot_id, first_key, previous_key,
-        payload, folder_revision=? AS current FROM profile_slack_mirror_writes
-        WHERE folder_revision<=? ORDER BY ordinal`)
-        .all(folderRevision, folderRevision)
-    : []
+  const revision = row.revision
+  const writes: unknown[] = JSON.parse(row.mirror_writes)
+  return writes.filter(
+    (write): write is SlackMirrorCheckpoint =>
+      isRecord(write) &&
+      typeof write.folderId === 'string' &&
+      typeof write.externalId === 'string' &&
+      typeof write.sessionId === 'string' &&
+      typeof write.botId === 'string' &&
+      typeof write.firstKey === 'string' &&
+      typeof write.previousKey === 'string' &&
+      typeof write.folderRevision === 'number' &&
+      write.folderRevision <= revision &&
+      isRecord(write.payload)
+  )
 }
 
 function threadKey(externalId: unknown, sessionId: unknown, botId: unknown): string {
@@ -78,21 +44,21 @@ function threadKey(externalId: unknown, sessionId: unknown, botId: unknown): str
 }
 
 export function recoverProfileSlackMirrors(
-  rows: ReturnType<typeof readProfileSlackMirrorWrites>,
+  rows: readonly SlackMirrorCheckpoint[],
+  folderRevision: number,
   folders: unknown
 ): boolean {
   if (!Array.isArray(folders) || !rows.length) {
     return false
   }
-  const byFolder = new Map<string, Map<string, typeof rows>>()
+  const byFolder = new Map<string, Map<string, SlackMirrorCheckpoint[]>>()
   for (const row of rows) {
-    const folderId = String(row.folder_id)
-    const links = byFolder.get(folderId) ?? new Map<string, typeof rows>()
-    const key = threadKey(row.external_id, row.session_id, row.bot_id)
+    const links = byFolder.get(row.folderId) ?? new Map<string, SlackMirrorCheckpoint[]>()
+    const key = threadKey(row.externalId, row.sessionId, row.botId)
     const writes = links.get(key) ?? []
     writes.push(row)
     links.set(key, writes)
-    byFolder.set(folderId, links)
+    byFolder.set(row.folderId, links)
   }
   let restored = false
   const folderRows: unknown[] = folders
@@ -118,8 +84,8 @@ export function recoverProfileSlackMirrors(
       }
       byThread.delete(key)
       const last = writes.at(-1)!
-      const snapshot: unknown = JSON.parse(String(last.payload))
-      if (last.current && isRecord(snapshot) && isRecord(snapshot.link)) {
+      const snapshot = last.payload
+      if (last.folderRevision === folderRevision && isRecord(snapshot.link)) {
         restored = true
         return {
           ...link,
@@ -128,31 +94,22 @@ export function recoverProfileSlackMirrors(
         }
       }
       let recovered = link
-      for (const { payload, first_key, previous_key } of writes) {
-        const checkpoint: unknown = JSON.parse(String(payload))
-        if (isRecord(checkpoint)) {
-          recovered = recoverReplacementAfterLegacyWrite(
-            recovered,
-            checkpoint,
-            String(first_key),
-            String(previous_key)
-          )
-        }
+      for (const { payload, firstKey, previousKey } of writes) {
+        recovered = recoverReplacementAfterLegacyWrite(recovered, payload, firstKey, previousKey)
       }
       restored ||= recovered !== link
       return recovered
     })
     for (const writes of byThread.values()) {
       const last = writes.at(-1)!
-      const snapshot: unknown = JSON.parse(String(last.payload))
+      const snapshot = last.payload
       if (
-        last.current &&
-        isRecord(snapshot) &&
+        last.folderRevision === folderRevision &&
         isRecord(snapshot.link) &&
         !currentLinks.some(
           (entry) =>
             isRecord(entry) &&
-            (entry.externalId === last.external_id || entry.sessionId === last.session_id)
+            (entry.externalId === last.externalId || entry.sessionId === last.sessionId)
         )
       ) {
         nextLinks.push(snapshot.link)

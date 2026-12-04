@@ -41,7 +41,7 @@ afterEach(() => {
 it('keeps a reply added while the Slack checkpoint waits behind a routine profile save', async () => {
   appDir = mkdtempSync(join(tmpdir(), 'orca-slack-capture-'))
   installFakeAppEnvironment({ getPath: () => appDir! })
-  const { store, authority, readState } = await fixture()
+  const { store, authority, readState, path } = await fixture()
   const group = store.createProjectGroup({
     name: 'Fixture',
     parentPath: appDir,
@@ -69,18 +69,21 @@ it('keeps a reply added while the Slack checkpoint waits behind a routine profil
   const prior = store.flushPendingOrThrowAsync({ trackedOnly: true, profileOnly: true })
   await blocked.started.promise
   const routine = store.flushPendingOrThrowAsync({ trackedOnly: true, profileOnly: true })
-  const checkpoint = store.writeSlackMirror(folder.id, () => ({
-    folderId: folder.id,
-    externalId: link.externalId,
-    sessionId: link.sessionId,
-    botId: 'bot',
-    firstKey: key,
-    previousKey: key,
-    payload: JSON.stringify({
-      link: store.getFolderWorkspace(folder.id)?.externalConversations?.[0],
-      postKey: key
+  const checkpoint = store.writeSlackMirror(
+    { type: 'folder', folderWorkspaceId: folder.id },
+    () => ({
+      folderId: folder.id,
+      externalId: link.externalId,
+      sessionId: link.sessionId,
+      botId: 'bot',
+      firstKey: key,
+      previousKey: key,
+      payload: JSON.stringify({
+        link: store.getFolderWorkspace(folder.id)?.externalConversations?.[0],
+        postKey: key
+      })
     })
-  }))
+  )
   const held = [
     { event: { kind: 'turn-ended', lastAssistantMessage: 'The work finished' }, waiting: [key] }
   ]
@@ -91,6 +94,24 @@ it('keeps a reply added while the Slack checkpoint waits behind a routine profil
   await Promise.all([prior, routine])
   const saved = readState().folderWorkspaces.find((entry: { id: string }) => entry.id === folder.id)
   expect(saved.externalConversations[0].mirrorHeld).toEqual(held)
+  store.updateFolderWorkspace(folder.id, { comment: 'Fold the saved reply into the folder' })
+  await store.flushPendingOrThrowAsync({ trackedOnly: true, profileOnly: true })
+  const legacy = openWritableProfileStateDatabase(path, 'coordination-test')
+  try {
+    const pending = legacy.db
+      .prepare("SELECT key FROM profile_state_meta WHERE key GLOB 'slack-mirror:*'")
+      .all()
+    expect(pending).toEqual([])
+    const row = legacy.db
+      .prepare("SELECT payload FROM profile_state_documents WHERE domain='folderWorkspaces'")
+      .get()
+    const folderInLegacyFormat = JSON.parse(String(row?.payload)).find(
+      (entry: { id: string }) => entry.id === folder.id
+    )
+    expect(folderInLegacyFormat.externalConversations[0].mirrorHeld).toEqual(held)
+  } finally {
+    legacy.db.close()
+  }
 })
 
 it.each([100, 1_000])(

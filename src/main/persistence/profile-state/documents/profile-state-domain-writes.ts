@@ -34,7 +34,7 @@ import type {
   ProfileStateDomainPatching
 } from './profile-state-split-domain-writes'
 import { isProfileStateSplitDomain } from '../document-parts/profile-state-document-parts'
-import { clearProfileSlackMirrorWrites } from './profile-state-slack-mirror'
+import { CLEAR_SLACK_MIRROR_WRITES_SQL } from './profile-state-slack-mirror'
 import {
   prepareProfileStateDomainPatches,
   type ProfileStateDomainPatch
@@ -224,12 +224,8 @@ export function writeProfileStateDomains(
       updates
     )
 
-    clearProfileSlackMirrorWrites(db, prepared)
-    if (updates.length === 0 && partsUpdates.length === 0) {
-      return { changed: false, revision: actualRevision, changedDomains: [] }
-    }
-
-    const nextRevision = actualRevision + 1
+    const changed = updates.length > 0 || partsUpdates.length > 0
+    const nextRevision = actualRevision + Number(changed)
     for (const patch of partsUpdates) {
       committed.set(patch.domain, patching!.writePatch(db, patch, nextRevision))
     }
@@ -308,12 +304,22 @@ export function writeProfileStateDomains(
         }
       }
     }
-    db.prepare(
-      `INSERT INTO profile_state_meta (key, value) VALUES (?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-    ).run(PROFILE_STATE_META_REVISION, String(nextRevision))
+    const retireMirrorWrites = prepared.some(({ domain }) => domain === 'folderWorkspaces')
+    if (changed || retireMirrorWrites) {
+      // A legacy writer only advances its revision, leaving our recovery evidence in place.
+      db.exec(`
+        ${retireMirrorWrites ? CLEAR_SLACK_MIRROR_WRITES_SQL : ''}
+        ${
+          changed
+            ? `INSERT INTO profile_state_meta (key, value)
+          VALUES ('${PROFILE_STATE_META_REVISION}', '${nextRevision}')
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value;`
+            : ''
+        }
+      `)
+    }
     return {
-      changed: true,
+      changed,
       revision: nextRevision,
       changedDomains: [...updates, ...partsUpdates].map(({ domain }) => domain)
     }

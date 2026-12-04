@@ -20,6 +20,7 @@ import { Store } from '../store'
 import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { profileStateWriterPatching } from '../../profile-state/documents/profile-state-patched-domains'
 import type { ProfileSlackMirrorWrite } from '../../profile-state/documents/profile-state-slack-mirror'
+import { writeProfileSlackMirror } from '../../profile-state/writer/profile-state-slack-mirror-writer'
 
 export function deferred<T>() {
   let resolve!: (value: T) => void
@@ -67,7 +68,10 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
   }
   async writeSlackMirror(write: ProfileSlackMirrorWrite) {
     this.slackCaptures.push(write)
-    await this.dispatch(() => this.inner.writeSlackMirror(write), true)
+    await this.dispatch(
+      () => writeProfileSlackMirror(this.inner.openDatabase, this.inner.revision, write),
+      true
+    )
   }
   async writeSerializedState(payload: Buffer) {
     const captured = Buffer.from(payload)
