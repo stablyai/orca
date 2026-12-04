@@ -380,6 +380,7 @@ export function AccountsPane({
       usageCredentialHost,
       usageHostSettings,
       miniMaxRateLimits,
+      ownerUsage,
       deepSeekRateLimits: isRemoteAccountScope
         ? scopeEnvironmentId && ownerUsage?.environmentId === scopeEnvironmentId
           ? (ownerUsage.rateLimits?.deepseek ?? null)

@@ -2,6 +2,7 @@ import type { BrowserWindow } from 'electron'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
+import { hasCommandCodeUsageCredential } from '../../command-code/command-code-cli-credentials'
 import { hasDeepSeekApiKey } from '../../deepseek/deepseek-api-key-store'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import {
@@ -82,6 +83,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
   ): void {
     this.miniMaxConfigResolver = resolver
+  }
+
+  setCommandCodeApiKeyResolver(resolver: () => string | null | Promise<string | null>): void {
+    this.commandCodeApiKeyResolver = resolver
   }
 
   setZcodePlanConfigResolver(
@@ -282,11 +287,13 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       minimaxCookieConfigured,
       minimaxApiKeyConfigured,
       zcodePlanApiKeyConfigured,
+      commandCodeApiKeyConfigured,
       deepseekApiKeyConfigured
     ] = await Promise.all([
       hasMiniMaxSessionCookie(),
       hasMiniMaxApiKey(),
       hasZcodePlanApiKey(),
+      hasCommandCodeUsageCredential(),
       hasDeepSeekApiKey()
     ])
     this.pruneInactiveClaudeState()
@@ -299,6 +306,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         minimaxCookieConfigured,
         minimaxApiKeyConfigured,
         zcodePlanApiKeyConfigured,
+        commandCodeApiKeyConfigured,
         deepseekApiKeyConfigured,
         opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
         grokAuthConfigured: this.grokAuthConfigured,

@@ -47,6 +47,9 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 }))
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
+vi.mock('../../command-code/command-code-cli-credentials', () => ({
+  hasCommandCodeUsageCredential: async () => false
+}))
 vi.mock('../../deepseek/deepseek-api-key-store', () => ({ hasDeepSeekApiKey: async () => false }))
 
 const HOST: RateLimitRuntimeTarget = { runtime: 'host', wslDistro: null }

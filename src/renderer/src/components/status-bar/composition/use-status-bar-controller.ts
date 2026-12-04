@@ -102,6 +102,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     copilot,
     zcode,
     muse,
+    commandCode,
     deepseek
   } = rateLimits
   // Use owner-specific durable setup flags; viewer credentials cannot establish remote configuration.
@@ -114,6 +115,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     cursorAuthConfigured: rateLimits.cursorAuthConfigured,
     copilotAuthConfigured: rateLimits.copilotAuthConfigured,
     zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
+    commandCodeApiKeyConfigured: rateLimits.commandCodeApiKeyConfigured,
     deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured
   }
   const visibleClaude = getVisibleUsageProvider('claude', claude, usageSettings)
@@ -126,6 +128,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleCopilot = getVisibleUsageProvider('copilot', copilot, usageSettings)
   const visibleZcode = getVisibleUsageProvider('zcode', zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', muse, usageSettings)
+  const visibleCommandCode = getVisibleUsageProvider('command-code', commandCode, usageSettings)
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', deepseek, usageSettings)
   const showCliProvider = (
     id: 'claude' | 'codex' | 'kimi' | 'grok' | 'muse',
@@ -161,6 +164,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   // OpenCode Go usage can use web credentials independently of CLI detection.
   const visibleOpencodeGo = getVisibleUsageProvider('opencode-go', opencodeGo, usageSettings)
   const showOpencodeGo = visibleOpencodeGo !== null && statusBarItems.includes('opencode-go')
+  // Default-on, but hidden until a key is saved or a reading exists.
+  const showCommandCode = visibleCommandCode !== null && statusBarItems.includes('command-code')
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
@@ -180,6 +185,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showCopilot ? visibleCopilot : null,
     showZcode ? visibleZcode : null,
     showMuse ? visibleMuse : null,
+    showCommandCode ? visibleCommandCode : null,
     showDeepSeek ? visibleDeepSeek : null
   ]
     .filter((p): p is ProviderRateLimits => p !== null)

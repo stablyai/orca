@@ -68,6 +68,7 @@ export type StatusBarItem =
   | 'copilot'
   | 'zcode'
   | 'muse'
+  | 'command-code'
   | 'deepseek'
   | 'ssh'
   | 'resource-usage'

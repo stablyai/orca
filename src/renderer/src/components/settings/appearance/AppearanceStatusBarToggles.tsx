@@ -27,6 +27,7 @@ function recordStatusBarToggleInteraction(
     id === 'codex' ||
     id === 'antigravity' ||
     id === 'opencode-go' ||
+    id === 'command-code' ||
     id === 'kimi' ||
     id === 'minimax' ||
     id === 'grok' ||

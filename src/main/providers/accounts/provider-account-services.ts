@@ -187,6 +187,11 @@ export function createProviderAccountServices(
     async () =>
       (await import('../../opencode/accounts/opencode-go-api-key-store')).readOpenCodeGoApiKey()
   )
+  rateLimits.setCommandCodeApiKeyResolver(async () =>
+    (
+      await import('../../command-code/command-code-cli-credentials')
+    ).resolveCommandCodeUsageApiKey()
+  )
   rateLimits.setMiniMaxConfigResolver(async () => {
     const settings = store.getSettings()
     const { readMiniMaxApiKey } = await import('../../minimax/minimax-api-key-store')

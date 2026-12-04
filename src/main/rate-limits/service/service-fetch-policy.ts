@@ -84,6 +84,18 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     return this.providerUsageGate.isEnabled(provider, this.usageViewers > 0)
   }
 
+  invalidateCommandCodeCredentialState(): void {
+    this.providerUsageGate.clearSuspendedReading('command-code')
+    this.commandCodeFetchGeneration += 1
+    // Clear before an old-key fetch can return.
+    this.updateState({
+      ...this.state,
+      commandCode: this.isProviderUsageEnabled('command-code')
+        ? this.withFetchingStatus(null, 'command-code')
+        : providerDisabledUsageSnapshot('command-code')
+    })
+  }
+
   protected isProviderActiveForPolling(provider: ActiveRateLimitProvider): boolean {
     return this.providerUsageGate.isActiveForPolling(provider, this.usageViewers > 0)
   }

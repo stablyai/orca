@@ -5,14 +5,18 @@ import { getAccountsCopilotSearchEntries } from './accounts-copilot-search'
 import {
   getAccountsCursorSearchEntries,
   getAccountsDeepSeekSearchEntries,
-  getAccountsMiniMaxSearchEntries,
-  getAccountsZcodePlanSearchEntries
+  getAccountsMiniMaxSearchEntries
 } from './accounts-search'
+import { getAccountsZcodePlanSearchEntries } from './accounts-zcode-plan-search'
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
+import {
+  renderCommandCodeAccountsSection,
+  type OwnerUsageSnapshot
+} from './usage/CommandCodeAccountsSection'
 import type { UsageCredentialHost } from './usage/usage-credential-host'
 import type { UsageHostSettingsModel } from './usage/use-usage-host-settings'
 
@@ -25,6 +29,7 @@ export function renderAccountsUsageSections(options: {
   usageHostSettings: UsageHostSettingsModel
   miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
+  ownerUsage: OwnerUsageSnapshot
   recordFeatureInteraction: (feature: FeatureInteractionId) => void
 }): (React.JSX.Element | null)[] {
   const {
@@ -36,6 +41,7 @@ export function renderAccountsUsageSections(options: {
     usageHostSettings,
     miniMaxRateLimits,
     deepSeekRateLimits,
+    ownerUsage,
     recordFeatureInteraction
   } = options
 
@@ -69,6 +75,7 @@ export function renderAccountsUsageSections(options: {
         host={usageCredentialHost}
         deepseekRateLimits={deepSeekRateLimits}
       />
-    ) : null
+    ) : null,
+    renderCommandCodeAccountsSection(searchQuery, accountOwnerKey, usageCredentialHost, ownerUsage)
   ]
 }
