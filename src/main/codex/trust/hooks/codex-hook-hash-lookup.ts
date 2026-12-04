@@ -35,6 +35,7 @@ type KnownAnswer = {
   fingerprint: string
   command: string
   answer: CodexHookAnswer
+  token: object
   retryAt?: number
 }
 
@@ -139,35 +140,42 @@ async function askCodexForHookHashes(
   }
   if (answer.kind === 'pending') {
     // Throttle repeated failures while allowing boot-time PATH issues to recover.
-    remember(
-      codexPath,
-      { fingerprint, command, answer, retryAt: Date.now() + PENDING_RETRY_MS },
-      token
-    )
-    onAnswer(answer)
-    return answer
+    const published = remember(codexPath, {
+      fingerprint,
+      command,
+      answer,
+      token,
+      retryAt: Date.now() + PENDING_RETRY_MS
+    })
+    onAnswer(published)
+    return published
   }
   if (answer.kind === 'refused') {
     // Publish refusals before memo persistence so a slow memo write cannot make launch install stopgap hashes.
-    remember(codexPath, { fingerprint, command, answer }, token)
-    onAnswer(answer)
+    const published = remember(codexPath, { fingerprint, command, answer, token })
+    onAnswer(published)
     await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
-    return answer
+    return published
   }
   // Persist hashes before exposing them so a crash after install never strands unrecognized approvals.
   await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
-  remember(codexPath, { fingerprint, command, answer }, token)
-  onAnswer(answer)
-  return answer
+  const published = remember(codexPath, { fingerprint, command, answer, token })
+  onAnswer(published)
+  return published
 }
 
-function remember(codexPath: string, known: KnownAnswer, token: object): CodexHookAnswer {
+function remember(codexPath: string, known: KnownAnswer): CodexHookAnswer {
   const key = codexBinaryKey(codexPath)
-  // Never let an older derivation overwrite a newer binary's remembered answer at the same path.
-  if (latestRunByPath.get(key) === token) {
+  const latestToken = latestRunByPath.get(key)
+  // Never let a superseded derivation overwrite or publish stale hashes over a newer binary's run.
+  if (latestToken === known.token) {
     answers.set(key, known)
+    return known.answer
   }
-  return known.answer
+  const current = answers.get(key)
+  return current && current.token === latestToken && current.command === known.command
+    ? current.answer
+    : CODEX_ANSWER_AWAITED
 }
 
 /** The Codex on the same hydrated PATH that panes use; off the event loop on Windows. */

@@ -464,6 +464,7 @@ it('does not let an older hash derivation overwrite a newer binary refusal at th
   const staleStatPaused = Promise.withResolvers<void>()
   const allowStaleCaller = Promise.withResolvers<void>()
   const derivationA = resolveCodexHookAnswer(codexBin)
+  const launchWaiterA = resolveCodexHookAnswer(codexBin, false, false)
   let staleCaller: Promise<unknown> | undefined
   let derivationB: Promise<unknown> | undefined
   let allowWriteB: PromiseWithResolvers<void> | undefined
@@ -510,7 +511,9 @@ it('does not let an older hash derivation overwrite a newer binary refusal at th
       }
     }
     allowWriteA.resolve()
-    await derivationA
+    // Superseded derivation A and its launch waiter must receive B's refusal, never A's obsolete hashes.
+    expect(await derivationA).toEqual(refusalB)
+    expect(await launchWaiterA).toEqual(refusalB)
     await writeBPaused.promise
 
     // A's completion must NOT have overwritten B's remembered refusal in memory.
@@ -522,6 +525,7 @@ it('does not let an older hash derivation overwrite a newer binary refusal at th
     allowWriteA.resolve()
     allowWriteB?.resolve()
     await derivationA.catch(() => undefined)
+    await launchWaiterA.catch(() => undefined)
     await staleCaller?.catch(() => undefined)
     await derivationB?.catch(() => undefined)
     await _internals.drainDerivationsForTesting()
