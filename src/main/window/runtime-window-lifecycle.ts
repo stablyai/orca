@@ -13,6 +13,7 @@ import type { TerminalTabCreateReply } from '../../shared/workspace-layout/termi
 import { runWorktreeChangeInvalidators } from '../ipc/worktrees/listing/worktree-change-invalidators'
 import { agentLaunchWindowNotices } from './renderer-relays/agent-launch-tab-publish-relay'
 import { requestAgentPaneActivityFromRenderer } from './renderer-relays/agent-pane-activity-relay'
+import { requestArchiveHookApprovalFromRenderer } from './renderer-relays/archive-hook-approval-relay'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerRendererDocumentNavigation } from './security/renderer-document-navigation'
 import { createRuntimeRendererNotificationSender } from './renderer-relays/runtime-renderer-notification-sender'
@@ -236,6 +237,8 @@ export function registerRuntimeWindowLifecycle(
     sleepingMailChanged: (change) => send('ui:sleepingMailChanged', change),
     resumeSleepingAgents: (...wake) => resumeSleepingAgentsInWindow(mainWindow, send, ...wake),
     applyAgentPaneActivity: (change) => requestAgentPaneActivityFromRenderer(mainWindow, change),
+    requestArchiveHookApproval: (request, signal) =>
+      requestArchiveHookApprovalFromRenderer(mainWindow, request, signal),
     terminalFitOverrideChanged: (ptyId, mode, cols, rows) =>
       send('runtime:terminalFitOverrideChanged', { ptyId, mode, cols, rows }),
     terminalDriverChanged: (ptyId, driver) =>

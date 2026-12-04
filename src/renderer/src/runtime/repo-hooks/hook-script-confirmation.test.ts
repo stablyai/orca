@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AppState } from '@/store/types'
-import { isDesktopHookRepoTrusted } from './hook-script-confirmation'
+import { approvalWithoutPrompt, isDesktopHookRepoTrusted } from './hook-script-confirmation'
+import { hashOrcaHookScript } from './orca-hook-trust'
 
 function stateWith(kind: 'git' | 'folder', trust: AppState['trustedOrcaHooks']): AppState {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the trust check reads only repos, projectGroups and trustedOrcaHooks.
@@ -25,5 +26,27 @@ describe('isDesktopHookRepoTrusted', () => {
     expect(isDesktopHookRepoTrusted(stateWith('folder', all), 'r1', 'workspace', 'archive')).toBe(
       true
     )
+  })
+
+  it('a folder archive approval without prompt requires matching archive content or Always trust', async () => {
+    const setupOnly = await approvalWithoutPrompt(
+      stateWith('folder', setupApproved),
+      'r1',
+      'archive',
+      'echo archived'
+    )
+    expect(setupOnly.approval).toBeUndefined()
+
+    const contentHash = await hashOrcaHookScript('echo archived')
+    const state = stateWith('folder', {
+      r1: { ...setupApproved.r1, archive: { contentHash, approvedAt: 1 } }
+    })
+    await expect(
+      approvalWithoutPrompt(state, 'r1', 'archive', 'echo archived')
+    ).resolves.toMatchObject({
+      approval: { decision: 'run', approvedContentHash: contentHash }
+    })
+    const changed = await approvalWithoutPrompt(state, 'r1', 'archive', 'echo changed')
+    expect(changed.approval).toBeUndefined()
   })
 })
