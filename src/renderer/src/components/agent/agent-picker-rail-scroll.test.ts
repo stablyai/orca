@@ -51,7 +51,7 @@ function railFixture() {
     rail.dispatchEvent(new Event('scroll'))
     settle()
   }
-  return { rail, tabs, unbind, userScroll, resize }
+  return { rail, tabs, unbind, userScroll, resize, box }
 }
 
 afterEach(() => {
@@ -83,5 +83,41 @@ it('reveals a newly selected agent after a wheel that moved nothing', async () =
   tabs[8].setAttribute('aria-selected', 'true')
   await new Promise((resolve) => setTimeout(resolve))
   expect(rail.scrollTop).toBe(190)
+  unbind?.()
+})
+
+it('keeps the user offset when a wheel past the end lands before a reveal scroll', () => {
+  const { rail, tabs, unbind, userScroll } = railFixture()
+  userScroll(40)
+  tabs[9].dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+  rail.scrollTop = 200
+  rail.dispatchEvent(new WheelEvent('wheel', { deltaY: 10 }))
+  rail.dispatchEvent(new Event('scroll'))
+  settle()
+  expect(rail.scrollTop).toBe(40)
+  unbind?.()
+})
+
+it('records the first scroll after a resize that moved nothing', () => {
+  const { rail, unbind, userScroll, box } = railFixture()
+  box.height = 120
+  settle()
+  userScroll(30)
+  box.height = 100
+  settle()
+  expect(rail.scrollTop).toBe(30)
+  unbind?.()
+})
+
+it('keeps recording a scrollbar drag across a layout settle', () => {
+  const { rail, unbind } = railFixture()
+  rail.dispatchEvent(new Event('pointerdown'))
+  rail.scrollTop = 40
+  rail.dispatchEvent(new Event('scroll'))
+  settle()
+  rail.scrollTop = 90
+  rail.dispatchEvent(new Event('scroll'))
+  settle()
+  expect(rail.scrollTop).toBe(90)
   unbind?.()
 })

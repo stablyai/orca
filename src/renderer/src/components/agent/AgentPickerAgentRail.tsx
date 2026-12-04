@@ -76,14 +76,21 @@ export const bindAgentRailScroll = (rail: HTMLElement | null) => {
   }
   // A press on an agent picks it rather than scrolling; only the rail itself (its scrollbar) counts.
   const onUserScroll = (event: Event) => {
-    if (event.type !== 'pointerdown' || event.target === rail) {
+    // A wheel pushing past the rail's end moves nothing, so it starts no gesture.
+    const stuck =
+      event instanceof WheelEvent &&
+      (event.deltaY < 0
+        ? rail.scrollTop <= 0
+        : rail.scrollTop + rail.clientHeight >= rail.scrollHeight - 1)
+    if (!stuck && (event.type !== 'pointerdown' || event.target === rail)) {
       inputAt = event.timeStamp
       dragging ||= event.type === 'pointerdown'
     }
   }
   const settle = () => {
-    // Why: a layout change ends the gesture, so its reveal or restore isn't read back as the user's.
-    endGesture()
+    // Why: a layout change ends a wheel or touch, so its reveal or restore isn't read back as the user's.
+    inputAt = Number.NEGATIVE_INFINITY
+    height = rail.clientHeight
     // A keyboard-focused agent always stays in view; the browsed one only until the user scrolls.
     const focused = rail.querySelector<HTMLElement>('[role="tab"]:focus')
     const target =
