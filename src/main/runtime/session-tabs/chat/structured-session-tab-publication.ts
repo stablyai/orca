@@ -158,7 +158,9 @@ export function projectStructuredSessionTab(
     runtime.resolveLocalStructuredSessionSnapshotWorktreeId?.(input.workspaceId) ??
     input.workspaceId
   // Hydrate persisted terminals/editors before seeding a first chat snapshot on a windowless host.
+  // A teammate's own list (`rowId`) hydrates through PersonChatTabs before projecting.
   if (
+    !input.rowId &&
     input.eligible?.() !== false &&
     !runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)?.tabs.length
   ) {

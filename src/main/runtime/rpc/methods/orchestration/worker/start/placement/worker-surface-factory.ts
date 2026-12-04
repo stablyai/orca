@@ -43,15 +43,10 @@ export function workerSurfaceFactory(
       effects: args.effects
     })
   }
-  const personOf = (worktreeId: string) =>
-    workerTabPerson(
-      args.runtime.bots.list(),
-      args.db.getDispatchContextById(args.dispatchId),
-      worktreeId
-    )
   return {
     createStructuredSession: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
+      const dispatch = args.db.getDispatchContextById(args.dispatchId)
       const session = await createStructuredWorkerSessionForWorktree({
         runtime: args.runtime,
         worktreeId,
@@ -60,7 +55,7 @@ export function workerSurfaceFactory(
         parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects,
-        person: personOf(worktreeId)
+        person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })
       onStructuredSession(session)
       return {
@@ -71,6 +66,7 @@ export function workerSurfaceFactory(
     },
     createTerminalAgent: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
+      const dispatch = args.db.getDispatchContextById(args.dispatchId)
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
@@ -80,7 +76,7 @@ export function workerSurfaceFactory(
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         taskId: args.taskId,
         effects: args.effects,
-        person: personOf(worktreeId)
+        person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })
       onTerminalCreation(terminal)
       return {
