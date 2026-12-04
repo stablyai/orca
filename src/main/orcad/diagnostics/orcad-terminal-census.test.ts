@@ -1,6 +1,7 @@
 import '../../daemon/pty-subprocess/testing/mock-descendant-sweep'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { rename } from 'node:fs/promises'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import { ProviderRelay } from '../../daemon/provider-relay/provider-relay'
 import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
@@ -31,6 +32,11 @@ import { emptyOrcadActivationRecord } from '../../managed-server/activation/orca
 import { rollbackRecountRefusal } from '../../managed-server/lifecycle/orcad-rollback-admission'
 import { countOrcadTerminals } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { retireOrcadDaemonIfIdle } from '../daemon/orcad-daemon-retirement'
+import { assertWorkspaceAcceptsNewPty } from '../../ipc/pty/host-env/spawn-cwd'
+import {
+  loadWslMoveFence,
+  WslMoveProjectFencedError
+} from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
 
 const cleanups: (() => Promise<void>)[] = []
@@ -470,7 +476,8 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
   })
 
   it('queries one named session or the full inventory through listLiveDaemonPtyIds', async () => {
-    const current = await (await daemon(PROTOCOL_VERSION, stubSubprocess)).start()
+    const fixture = await daemon(PROTOCOL_VERSION, stubSubprocess)
+    const current = await fixture.start()
     replaceDaemonProvider(current.adapter)
     await current.client.request('createOrAttach', { sessionId: 'pty-a', cols: 80, rows: 24 })
     await current.client.request('createOrAttach', { sessionId: 'pty-b', cols: 80, rows: 24 })
@@ -482,7 +489,34 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     expect((await listLiveDaemonPtyIds())?.sort()).toEqual(['pty-a', 'pty-b'])
     expect(listProcesses).toHaveBeenLastCalledWith(undefined)
 
-    await disconnectDaemon()
-    await expect(listLiveDaemonPtyIds(['pty-a'])).resolves.toBeNull()
+    // The WSL move fence routes through the same targeted liveness helper.
+    const fencedUserData = join(fixture.dir, 'fenced-wsl')
+    await mkdir(join(fencedUserData, 'orcad-migration-cutovers-wsl'), { recursive: true })
+    await writeFile(join(fencedUserData, 'orcad-migration-cutovers-wsl', 'corrupt.json'), '{')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    loadWslMoveFence(fencedUserData)
+    try {
+      const fencedCwd = '\\\\wsl$\\Ubuntu\\proj'
+      await expect(
+        assertWorkspaceAcceptsNewPty(undefined, undefined, 'pty-a', fencedCwd)
+      ).resolves.toBeUndefined()
+      expect(listProcesses).toHaveBeenLastCalledWith({ ptyIds: ['pty-a'], targetOwnerOnly: true })
+      await expect(
+        assertWorkspaceAcceptsNewPty(undefined, undefined, 'dead', fencedCwd)
+      ).rejects.toBeInstanceOf(WslMoveProjectFencedError)
+      const callsBefore = listProcesses.mock.calls.length
+      await expect(
+        assertWorkspaceAcceptsNewPty(undefined, undefined, undefined, fencedCwd)
+      ).rejects.toBeInstanceOf(WslMoveProjectFencedError)
+      expect(listProcesses).toHaveBeenCalledTimes(callsBefore)
+
+      await disconnectDaemon()
+      await expect(listLiveDaemonPtyIds(['pty-a'])).resolves.toBeNull()
+      await expect(
+        assertWorkspaceAcceptsNewPty(undefined, undefined, 'pty-a', fencedCwd)
+      ).rejects.toBeInstanceOf(WslMoveProjectFencedError)
+    } finally {
+      loadWslMoveFence(fixture.dir)
+    }
   })
 })

@@ -30,6 +30,15 @@ async function listLiveDaemonSessionIds(sessionIds: readonly string[]): Promise<
   return listLiveDaemonPtyIds(sessionIds)
 }
 
+/** Whether the daemon vouches that `sessionId` is live; silent or absent sessions are refused. */
+export async function isDaemonSessionProvenLive(
+  sessionId: string | undefined,
+  listLiveSessionIds: ListLiveSessionIds = listLiveDaemonSessionIds
+): Promise<boolean> {
+  const live = sessionId ? await listLiveSessionIds([sessionId]).catch(() => null) : null
+  return Boolean(sessionId && live?.includes(sessionId))
+}
+
 export class TerminalUpdateAdmission {
   private closedUntilMs = 0
   private fenceId: string | undefined
@@ -117,10 +126,7 @@ export class TerminalUpdateAdmission {
       return { release, attachOnly: false }
     }
     // An unanswered daemon never vouches a session alive, so that reattach is refused too.
-    const live = reattachSessionId
-      ? await this.listLiveSessionIds([reattachSessionId]).catch(() => null)
-      : null
-    if (!reattachSessionId || !live?.includes(reattachSessionId)) {
+    if (!(await isDaemonSessionProvenLive(reattachSessionId, this.listLiveSessionIds))) {
       release()
       throw new TerminalUpdateAdmissionClosedError()
     }
