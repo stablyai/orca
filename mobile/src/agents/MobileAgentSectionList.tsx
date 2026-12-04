@@ -32,6 +32,7 @@ import {
 import { MobileAgentListRow, WORKER_INDENT, type AgentListRowHandlers } from './MobileAgentListRows'
 
 const sameNow = (now: number) => now
+type ItemInfo = SectionListRenderItemInfo<AgentListWindowItem, AgentListWindowSection>
 
 export type AgentSectionListActions = Readonly<{
   /** Flips a coordinator's workers. */
@@ -70,11 +71,7 @@ export function MobileAgentSectionList(props: {
   const searching = results?.section.kind === 'search'
 
   const renderItem = useCallback(
-    ({
-      item,
-      index,
-      section
-    }: SectionListRenderItemInfo<AgentListWindowItem, AgentListWindowSection>) => {
+    ({ item, index, section }: ItemInfo) => {
       const edges = [
         styles.cell,
         index === 0 && styles.cellFirst,
@@ -110,20 +107,18 @@ export function MobileAgentSectionList(props: {
   )
 
   const renderSectionHeader = useCallback(
-    ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) => {
-      return (
-        <View style={styles.inset}>
-          <AgentSectionHeading
-            entry={section}
-            host={section.section.hostId ? (hostById.get(section.section.hostId) ?? null) : null}
-            nameDesktop={props.nameDesktop}
-            first={section.key === listWindow.sections[0]?.key}
-            onToggle={section.toggleKey ? () => actions.onToggleSection(section) : undefined}
-            onClear={section.section.kind === 'done' ? props.onClearDone : undefined}
-          />
-        </View>
-      )
-    },
+    ({ section }: { section: SectionListData<AgentListWindowItem, AgentListWindowSection> }) => (
+      <View style={styles.inset}>
+        <AgentSectionHeading
+          entry={section}
+          host={section.section.hostId ? (hostById.get(section.section.hostId) ?? null) : null}
+          nameDesktop={props.nameDesktop}
+          first={section.key === listWindow.sections[0]?.key}
+          onToggle={section.toggleKey ? () => actions.onToggleSection(section) : undefined}
+          onClear={section.section.kind === 'done' ? props.onClearDone : undefined}
+        />
+      </View>
+    ),
     [actions, hostById, listWindow.sections, props.nameDesktop, props.onClearDone, styles]
   )
 
@@ -146,6 +141,21 @@ export function MobileAgentSectionList(props: {
   const groupsShown = Math.min(GROUPS_PER_PAGE, listWindow.groupsRemaining)
   const count = { count: groupsShown }
   const one = groupsShown === 1
+  const groupsLabel = {
+    status: undefined,
+    workspace: one
+      ? t('agents.list.showMoreWorkspaces_one', 'Show {{count}} more workspace', count)
+      : t('agents.list.showMoreWorkspaces_other', 'Show {{count}} more workspaces', count),
+    project: one
+      ? t('agents.list.showMoreProjects_one', 'Show {{count}} more project', count)
+      : t('agents.list.showMoreProjects_other', 'Show {{count}} more projects', count),
+    agent: one
+      ? t('agents.list.showMoreAgents_one', 'Show {{count}} more agent', count)
+      : t('agents.list.showMoreAgents_other', 'Show {{count}} more agents', count),
+    desktop: one
+      ? t('agents.list.showMoreComputers_one', 'Show {{count}} more computer', count)
+      : t('agents.list.showMoreComputers_other', 'Show {{count}} more computers', count)
+  }[props.groupBy]
   const groupsMore =
     listWindow.groupsRemaining > 0 ? (
       <View style={[styles.cell, styles.cellFirst, styles.cellLast, styles.groupsMore]}>
@@ -153,27 +163,7 @@ export function MobileAgentSectionList(props: {
           shown={groupsShown}
           remaining={listWindow.groupsRemaining}
           inset={HOME_ROW_TEXT_INSET}
-          label={
-            {
-              status: undefined,
-              workspace: one
-                ? t('agents.list.showMoreWorkspaces_one', 'Show {{count}} more workspace', count)
-                : t(
-                    'agents.list.showMoreWorkspaces_other',
-                    'Show {{count}} more workspaces',
-                    count
-                  ),
-              project: one
-                ? t('agents.list.showMoreProjects_one', 'Show {{count}} more project', count)
-                : t('agents.list.showMoreProjects_other', 'Show {{count}} more projects', count),
-              agent: one
-                ? t('agents.list.showMoreAgents_one', 'Show {{count}} more agent', count)
-                : t('agents.list.showMoreAgents_other', 'Show {{count}} more agents', count),
-              desktop: one
-                ? t('agents.list.showMoreComputers_one', 'Show {{count}} more computer', count)
-                : t('agents.list.showMoreComputers_other', 'Show {{count}} more computers', count)
-            }[props.groupBy]
-          }
+          label={groupsLabel}
           onPress={actions.onShowMoreGroups}
         />
       </View>
@@ -214,16 +204,11 @@ export function MobileAgentSectionList(props: {
 function AgentSeparator(props: { trailingItem?: AgentListWindowItem }) {
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const styles = useThemedStyles(stylesSheet)
-  const next = props.trailingItem
-  const depth = next?.kind === 'row' ? next.row.depth : 1
+  const depth = props.trailingItem?.kind === 'row' ? props.trailingItem.row.depth : 1
+  const inset = { marginLeft: HOME_ROW_TEXT_INSET + depth * WORKER_INDENT }
   return (
     <View style={styles.cell}>
-      <View
-        style={[
-          homeListStyles.separator,
-          { marginLeft: HOME_ROW_TEXT_INSET + depth * WORKER_INDENT }
-        ]}
-      />
+      <View style={[homeListStyles.separator, inset]} />
     </View>
   )
 }
@@ -277,6 +262,10 @@ function AgentSectionHeading(props: {
   // Only a last-seen computer's header names an age, so only it ticks with the clock.
   const now = useSharedNowSnapshot(30_000, sameNow, section.lastSeen?.at !== undefined)
   const desktop = useHostDisplay(props.host).title
+  const needYou =
+    entry.needsYou === 1
+      ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
+      : t('agents.sections.needYouCount_other', '{{count}} need you', { count: entry.needsYou })
   const titles: Partial<Record<AgentListWindowSection['section']['kind'], string>> = {
     'needs-you': t('agents.sections.needsYou', 'Needs you'),
     failed: t('agents.sections.failed', 'Failed'),
@@ -309,19 +298,7 @@ function AgentSectionHeading(props: {
       aside={props.onClear ? t('agents.sections.clear', 'Clear') : aside}
       asideIcon={seen?.offline ? WifiOff : undefined}
       onAsidePress={props.onClear}
-      badge={
-        entry.needsYou > 0
-          ? {
-              count: entry.needsYou,
-              label:
-                entry.needsYou === 1
-                  ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
-                  : t('agents.sections.needYouCount_other', '{{count}} need you', {
-                      count: entry.needsYou
-                    })
-            }
-          : undefined
-      }
+      badge={entry.needsYou > 0 ? { count: entry.needsYou, label: needYou } : undefined}
       expanded={props.onToggle ? entry.open : undefined}
       onToggle={props.onToggle}
       first={props.first}

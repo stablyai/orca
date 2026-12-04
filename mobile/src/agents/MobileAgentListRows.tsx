@@ -4,7 +4,7 @@ import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-nam
 import { Fragment, memo, useCallback, useState } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
-import { AgentRelativeTime } from './presentation/AgentRelativeTime'
+import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
 import { AgentSpinner, type AgentSpinnerStatus } from './presentation/AgentSpinner'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
@@ -12,18 +12,13 @@ import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useSharedNowSnapshot } from '../hooks/use-now'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
-import {
-  agentStateLabel,
-  formatTimeAgo,
-  type AgentDotState
-} from '../worktree/agent-lineage/agent-row-display'
+import { agentStateLabel, type AgentDotState } from '../worktree/agent-lineage/agent-row-display'
 import {
   isDisclosureOpen,
   toggleDisclosure
@@ -50,7 +45,6 @@ const GLYPH_STATUS: Record<AgentDotState, AgentSpinnerStatus> = {
 }
 
 export const WORKER_INDENT = 22
-const sameNow = (now: number) => now
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
 
 const workersKey = (row: AgentListRow) => agentWorkersDisclosureKey(row.key)
@@ -154,9 +148,6 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   ]
     .filter(Boolean)
     .join(' · ')
-  // The spoken age reads the shared clock without subscribing to it; the drawn age is its own leaf.
-  const now = useSharedNowSnapshot(30_000, sameNow, false)
-  const time = row.timeAt > 0 ? formatTimeAgo(row.timeAt, now, t) : ''
   const workerCount = row.workers.length
   const workersLabel =
     workerCount === 1
@@ -218,19 +209,23 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
       }
     >
       {(guardPress) => (
-        <Pressable
+        // The spoken and drawn ages tick in their own leaves, so the clock never redraws the row.
+        <AgentAgedPressable
           accessibilityRole="button"
-          accessibilityLabel={[
-            row.forked ? mobileForkAccessibleName(title, t) : title,
-            unread ? t('agents.list.unread', 'Unread') : null,
-            spokenState || null,
-            preview || null,
-            place,
-            time,
-            workersAction ? workersLabel : null
-          ]
-            .filter(Boolean)
-            .join(', ')}
+          at={row.timeAt}
+          spokenLabel={(age) =>
+            [
+              row.forked ? mobileForkAccessibleName(title, t) : title,
+              unread ? t('agents.list.unread', 'Unread') : null,
+              spokenState || null,
+              preview || null,
+              place,
+              age,
+              workersAction ? workersLabel : null
+            ]
+              .filter(Boolean)
+              .join(', ')
+          }
           accessibilityState={
             props.workersOpen === undefined ? undefined : { expanded: props.workersOpen }
           }
@@ -327,7 +322,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               </View>
             </View>
           </View>
-        </Pressable>
+        </AgentAgedPressable>
       )}
     </SwipeRowActions>
   )

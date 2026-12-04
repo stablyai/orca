@@ -1,6 +1,7 @@
 // Perf contract for the Agents tab's load order (#57198): the tab used to mount every row it
 // held, 3,070 at owner scale, and re-render each one on the 30 s clock. Reverting the tab to mapping every
 // row fails the 55 and 80 counts; handing rows `now` again fails the tick count.
+// A spoken age frozen at mount fails the label check.
 import { createElement, type ReactElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -176,12 +177,14 @@ function root() {
 const isPressable = (node: ReactTestInstance) => String(node.type) === 'PressableHost'
 
 // Each agent row is one pressable carrying its long-press action.
-const mountedRows = () =>
+const rowNodes = () =>
   root().findAll(
     (node) => isPressable(node) && node.props.accessibilityActions?.[0]?.name === 'longpress'
-  ).length
+  )
+const mountedRows = () => rowNodes().length
+const spokenLabels = () => rowNodes().map((node) => String(node.props.accessibilityLabel))
 
-it('hands the list 55 rows, 25 more per tap, and redraws no row on a clock tick', () => {
+it('hands the list 55 rows, 25 more per tap, and redraws no row on clock ticks', () => {
   vi.useFakeTimers()
   vi.setSystemTime(LARGE_LIST_NOW)
   act(() => {
@@ -196,9 +199,12 @@ it('hands the list 55 rows, 25 more per tap, and redraws no row on a clock tick'
   expect(mountedRows()).toBe(80)
 
   const rowRenders = vi.mocked(agentListPreview).mock.calls.length
+  const spokenBefore = spokenLabels()
   act(() => {
-    vi.advanceTimersByTime(30_000)
-    renderer?.update(tab(homeData(LARGE_LIST_NOW + 30_000)))
+    vi.advanceTimersByTime(60_000)
+    renderer?.update(tab(homeData(LARGE_LIST_NOW + 60_000)))
   })
   expect(vi.mocked(agentListPreview).mock.calls.length - rowRenders).toBe(0)
+  // Yet the spoken ages move on: each newest row's age reads a minute more.
+  expect(spokenLabels()).not.toEqual(spokenBefore)
 })

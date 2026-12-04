@@ -151,10 +151,10 @@ export function MobileHomeAgentsTab(props: {
         groupsShown: paging.groupsShown,
         workersShown: paging.workersShown,
         openByDefault: paging.openByDefault ?? NO_GROUPS,
-        // The disclosure cache is read here; every toggle replaces `paging`, so this recomputes.
+        // Read here: a toggle here replaces `paging`, and one made on Feed shows on return (`active`).
         toggled: isDisclosureOpen
       }),
-    [list.sections, view.groupBy, searching, paging]
+    [list.sections, view.groupBy, searching, paging, props.active]
   )
   // Stable, so a live update or clock tick hands every row the same props.
   const sectionActions = useMemo<AgentSectionListActions>(
