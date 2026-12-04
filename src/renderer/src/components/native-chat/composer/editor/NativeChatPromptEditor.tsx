@@ -35,6 +35,8 @@ import {
   promptTextPosition
 } from './native-chat-prompt-document'
 import { openingPromptContent, promptTextContent } from './native-chat-prompt-document-text'
+import { serializePromptDocument } from './serialize-native-chat-prompt-document'
+import { appendPromptQuote } from './append-native-chat-prompt-quote'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import type {
   NativeChatComposerInput,
@@ -44,8 +46,7 @@ import { NativeChatImageRowProvider } from './NativeChatImageReferencePill'
 import {
   pillLeadingSideChatCommand,
   sideChatEnabled,
-  syncSideChatPill,
-  withSideChatPillsAsText
+  syncSideChatPill
 } from './native-chat-side-chat-node'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
@@ -76,6 +77,7 @@ function NativePromptEditor({
   sideChat = false,
   onChange,
   onSelect,
+  onKeyDownCapture,
   className,
   ...events
 }: NativeChatPromptEditorProps): React.JSX.Element {
@@ -171,7 +173,7 @@ function NativePromptEditor({
         writeNativeChatDraftDocument(
           scopeKey,
           promptText(current.state.doc),
-          withSideChatPillsAsText(current.getJSON()),
+          serializePromptDocument(current.getJSON()),
           pastedTextFiles
         )
       }
@@ -253,6 +255,7 @@ function NativePromptEditor({
             trackTextPosition: (offset, changed) =>
               textPositions.track(editor.state.doc, offset, changed),
             insertAgentReferences: (references) => insertAgentReferences(editor, references),
+            appendQuote: (token) => appendPromptQuote(editor, token),
             insertText: (text) => {
               const content = editor.schema.nodeFromJSON(promptTextContent(text))
               editor.view.dispatch(
@@ -400,6 +403,11 @@ function NativePromptEditor({
         <EditorContent
           editor={editor}
           {...events}
+          onKeyDownCapture={(event) => {
+            if (event.target === mountedEditorView(editor)?.dom) {
+              onKeyDownCapture?.(event)
+            }
+          }}
           onCompositionStartCapture={claimSelection}
           data-disabled={disabled || undefined}
           className="data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"

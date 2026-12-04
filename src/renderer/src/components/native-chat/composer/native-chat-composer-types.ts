@@ -124,6 +124,7 @@ export type NativeChatComposerHandle = {
   acceptsText: () => boolean
   /** Append text after a blank line and place the caret at its end; repeated additions stay separate; `glow` flashes the box once. */
   appendText: (text: string, options?: { glow?: boolean }) => void
+  appendQuote: (text: string) => void
   /** Routes pane-level paste events back to the composer field. */
   handlePasteEvent: (event: {
     clipboardData: DataTransfer | null
