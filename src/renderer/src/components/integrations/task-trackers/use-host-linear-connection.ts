@@ -152,6 +152,8 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     )
   }
 
+  // Read once per host shown; afterwards only Re-check reads again.
+  const opened = useRef<string | null>(null)
   useLayoutEffect(() => {
     const leaving = new AbortController()
     left.current = leaving
@@ -161,10 +163,10 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     return () => {
       visit.current += 1
       leaving.abort()
+      // A remount of the same host (React re-running effects) must read again: its first read is dropped.
+      opened.current = null
     }
   }, [hostKey, available])
-  // Read once per host shown; afterwards only Re-check reads again.
-  const opened = useRef<string | null>(null)
   useEffect(() => {
     if (available && opened.current !== hostKey) {
       opened.current = hostKey
@@ -261,7 +263,13 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
         linearTestConnectionForTarget(target, workspaceId, admission.pin),
         (result, status) =>
           result.ok
-            ? linearStatusWithAccess(status, result)
+            ? linearStatusWithAccess(
+                // A legacy entry is re-filed under its real workspace id; the old row is gone.
+                result.workspace && result.workspace.id !== workspaceId
+                  ? withoutLinearAccountWorkspaces(status, [workspaceId])
+                  : status,
+                result
+              )
             : looksLikeAuthError(result.error)
               ? withoutLinearAccountWorkspaces(status, [workspaceId])
               : status

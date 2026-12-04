@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStore } from '@/store'
@@ -188,6 +189,38 @@ it('shows each change from its own reply and reads the host only once', async ()
   })
   expect(card.result.current.status.connected).toBe(false)
   expect(sent('host-a', 'linear.status')).toBe(1)
+})
+
+it('reads the host when React mounts the card twice', async () => {
+  const card = renderHook(
+    () =>
+      useHostLinearConnection({
+        target: { kind: 'environment', environmentId: 'host-a' },
+        available: true
+      }),
+    { wrapper: StrictMode }
+  )
+  await flush()
+  expect(card.result.current.checking).toBe(false)
+  expect(card.result.current.status.connected).toBe(true)
+})
+
+it('replaces a legacy entry with the workspace a passing test files it under', async () => {
+  const legacy = { ...workspace, id: 'legacy' }
+  hostCall.mockImplementation(async ({ method }: HostCall) => ({
+    ok: true,
+    result:
+      method === 'settings.get'
+        ? { settings: { hostSettingWrites: ['linear'] } }
+        : method === 'linear.status'
+          ? { connected: true, viewer: legacy, workspaces: [legacy] }
+          : { ok: true, viewer: workspace, workspace }
+  }))
+  const card = await renderCard('host-a')
+  await act(async () => {
+    await card.result.current.test('legacy')
+  })
+  expect(card.result.current.status.workspaces).toEqual([workspace])
 })
 
 it('drops a reply that arrives after the card has left its host', async () => {
