@@ -15,6 +15,7 @@ import { antigravityChildUpdate } from './antigravity-child-sessions'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
+  isAntigravityMissingPlanModelError,
   isAntigravityPlaceholderModel,
   isAntigravityProviderFailureNotice,
   isAntigravityUnknownModelIdError,
@@ -247,13 +248,16 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     return (
       detail === `Session not found: ${sessionId}` ||
       detail?.startsWith(REBUILD_FAILED) === true ||
+      isAntigravityMissingPlanModelError(error.message) ||
+      isAntigravityMissingPlanModelError(detail) ||
       isPoisonedModelError(error) ||
       isCorruptedThoughtSignatureError(error)
     )
   },
-  // A rebuild or poisoned-model error arrives as a reply notice, and the prompt then ends normally.
+  // agy can report session loss as a reply notice and then end the prompt normally.
   sessionLostNotice: (notice) =>
     notice.includes(REBUILD_FAILED) ||
+    isAntigravityMissingPlanModelError(notice) ||
     isAntigravityUnknownPlaceholderModelError(notice) ||
     isCorruptedThoughtSignature(notice),
   replacesPoisonedSession: (error) =>

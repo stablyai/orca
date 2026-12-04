@@ -142,3 +142,22 @@ export function scheduleDeferredMaintenance(
     })
   }
 }
+
+export function startDeferredProviderSync(
+  providerMaintenanceReady: Promise<void>,
+  registerCleanup: (cleanup: () => void) => void
+): void {
+  void providerMaintenanceReady.then(async () => {
+    const [
+      { startCodexStateDbBackfillRecoveryInBackground },
+      { getOrcaManagedCodexHomePath },
+      { startMcpAgentFileSync }
+    ] = await Promise.all([
+      import('../codex/history/index/codex-state-db-backfill-recovery'),
+      import('../codex/configuration/homes/codex-home-paths'),
+      import('../mcp-servers/agent-files/mcp-agent-file-sync')
+    ])
+    startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
+    registerCleanup(startMcpAgentFileSync())
+  })
+}

@@ -101,14 +101,19 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main wakes a slept pane it owns', () 
     slept.db.close()
   })
 
-  it('tells a phone its open wakes the slept agent when the window is closed', async () => {
-    const slept = await agentSleptPane({}, { keepSleepRow: true })
+  it('tells a phone its open wakes a running slept agent and keeps a done one asleep when the window is closed', async () => {
+    const slept = await agentSleptPane({ state: 'working' }, { keepSleepRow: true })
     recordStarts(slept.runtime)
     slept.runtime.markGraphUnavailable(1)
 
     await expect(
       slept.runtime.activateManagedWorktree(`id:${WORKTREE_ID}`, { clientKind: 'mobile' })
     ).resolves.toMatchObject({ sleepingAgentWake: 'requested' })
+
+    persistSleepRecord(slept.runtime, { terminalHandle: slept.handle, state: 'done' })
+    await expect(
+      slept.runtime.activateManagedWorktree(`id:${WORKTREE_ID}`, { clientKind: 'mobile' })
+    ).resolves.toMatchObject({ sleepingAgentWake: 'not-applicable' })
     slept.db.close()
   })
 

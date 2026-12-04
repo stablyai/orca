@@ -1,7 +1,9 @@
-// What each window and paired client last reported it shows of the workspaces main owns (in memory only).
-// Precedence per workspace: the workspace's owning window (when known) else the latest live host window's
-// report; a paired client's report only when no host window is attached or none has reported that workspace.
+// What each client last reported it shows of the workspaces main owns (in memory only). Precedence per
+// workspace: the host window's report; another client's only when the host has no window or the window
+// has not reported that workspace. Among those, a live report outranks a reconnect refresh, then the later wins.
 
+import { KeyedChangeJournal } from '../../../shared/collections/keyed-change-journal'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import type {
   ReportedWorkspaceView,
   WindowWorkspaceView
@@ -9,7 +11,11 @@ import type {
 
 type ClientReport = { view: ReportedWorkspaceView; tier: 'live' | 'refresh'; order: number }
 
-type WindowViewEntry = { windowId: number; view: WindowWorkspaceView; order: number }
+type WindowViewEntry = {
+  windowId: number
+  view: WindowWorkspaceView
+  order: number
+}
 
 type WindowReportState = {
   generation: string | null
@@ -32,6 +38,15 @@ export class WorkspaceViewReports {
   /** Paired desktop connection id → workspace key → its report. */
   private readonly fromClients = new Map<string, Map<string, ClientReport>>()
   private order = 0
+  private readonly changes = new KeyedChangeJournal()
+
+  get changeCursor(): number {
+    return this.changes.cursor()
+  }
+
+  changedWorkspacesSince(cursor: number): ReadonlySet<string> | null {
+    return this.changes.since(cursor)
+  }
 
   /** One window's changed workspaces, each whole; a new generation resets only that window's views. */
   recordWindow(
@@ -39,6 +54,9 @@ export class WorkspaceViewReports {
     generation: string | null,
     views: Readonly<Record<string, WindowWorkspaceView>> | undefined
   ): { reset: boolean; changedWorkspaces: string[] } {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return { reset: false, changedWorkspaces: [] }
+    }
     let state = this.byWindow.get(windowId)
     const changed = new Set<string>()
     let reset = false
@@ -61,11 +79,17 @@ export class WorkspaceViewReports {
       this.upsertWindowWorkspace(workspace, entry)
       changed.add(workspace)
     }
+    if (changed.size > 0) {
+      this.changes.publish(changed)
+    }
     return { reset, changedWorkspaces: [...changed] }
   }
 
   /** Forgets a closed or failed window's reports; returns the workspaces whose view may have changed. */
   dropWindow(windowId: number): string[] {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return []
+    }
     const state = this.byWindow.get(windowId)
     if (!state) {
       return []
@@ -76,15 +100,24 @@ export class WorkspaceViewReports {
       this.removeWindowWorkspace(workspace, windowId)
       affected.push(workspace)
     }
+    if (affected.length > 0) {
+      this.changes.publish(new Set(affected))
+    }
     return affected
   }
 
   /** Clears every desktop window's reports (when transitioning to headless / windowless). */
   clearWindows(): string[] {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return []
+    }
     const affected = [...this.latestByWorkspace.keys()]
     this.byWindow.clear()
     this.latestByWorkspace.clear()
     this.overflowByWorkspace.clear()
+    if (affected.length > 0) {
+      this.changes.publish(new Set(affected))
+    }
     return affected
   }
 
@@ -96,6 +129,9 @@ export class WorkspaceViewReports {
     viewByWorkspace: Readonly<Record<string, ReportedWorkspaceView>> | undefined,
     refresh = false
   ): boolean {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return false
+    }
     const known = this.fromClients.get(connectionId)
     const reports = known ?? new Map<string, ClientReport>()
     this.fromClients.set(connectionId, reports)
@@ -119,23 +155,38 @@ export class WorkspaceViewReports {
           : { view, tier: refresh ? 'refresh' : 'live', order: ++this.order }
       )
     }
+    if (workspaces.size > 0) {
+      this.changes.publish(workspaces)
+    }
     return known === undefined
   }
 
   /** The generation held for a specific window, or null before that window reported. */
   generationOf(windowId: number | null): string | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
     return windowId !== null ? (this.byWindow.get(windowId)?.generation ?? null) : null
   }
 
   /** The window id currently supplying a desktop view for `workspace`, or null. */
   windowIdFor(workspace: string): number | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
     return this.latestByWorkspace.get(workspace)?.windowId ?? null
   }
 
   /** Forgets a closed connection's reports; returns the workspaces it had reported. */
   dropClient(connectionId: string): string[] {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return []
+    }
     const reported = [...(this.fromClients.get(connectionId)?.keys() ?? [])]
     this.fromClients.delete(connectionId)
+    if (reported.length > 0) {
+      this.changes.publish(new Set(reported))
+    }
     return reported
   }
 
@@ -145,6 +196,9 @@ export class WorkspaceViewReports {
     windowAttached: boolean,
     ownerWindowId?: number | null
   ): WorkspaceViewReport | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
     if (windowAttached) {
       if (ownerWindowId != null) {
         const owned = this.byWindow.get(ownerWindowId)?.views.get(workspace)
@@ -174,6 +228,9 @@ export class WorkspaceViewReports {
     savedGroupId: () => string | null | undefined,
     ownerWindowId?: number | null
   ): string | undefined {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return savedGroupId() ?? undefined
+    }
     const reported = this.viewOf(workspace, windowAttached, ownerWindowId)
     const groupId = reported ? reported.view.activeGroupId : savedGroupId()
     return groupId ?? undefined

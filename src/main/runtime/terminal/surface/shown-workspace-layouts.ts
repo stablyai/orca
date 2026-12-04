@@ -86,8 +86,14 @@ export function updateShownLayouts(
   {
     liveRefs,
     reprojected,
-    recheckAll
-  }: { liveRefs: ReadonlySet<string>; reprojected: boolean; recheckAll: boolean }
+    recheckAll,
+    changedKeys
+  }: {
+    liveRefs: ReadonlySet<string>
+    reprojected: boolean
+    recheckAll: boolean
+    changedKeys?: ReadonlySet<string> | null
+  }
 ): { removed: string[]; changed: Map<string, { previous?: ShownLayout; current: ShownLayout }> } {
   const titled = new Set<string>()
   for (const ref of liveRefs) {
@@ -111,7 +117,19 @@ export function updateShownLayouts(
       previous.projected = projected
     }
   }
-  if (reprojected || recheckAll) {
+  if (reprojected && !recheckAll && changedKeys != null) {
+    const candidates = titled.size > 0 ? new Set([...changedKeys, ...titled]) : changedKeys
+    for (const key of candidates) {
+      const projected = next.get(key)
+      if (!projected) {
+        if (shown.has(key)) {
+          removed.push(key)
+        }
+      } else if (shown.get(key)?.projected !== projected || titled.has(key)) {
+        recheck(key, projected)
+      }
+    }
+  } else if (reprojected || recheckAll) {
     for (const key of shown.keys()) {
       if (!next.has(key)) {
         removed.push(key)
@@ -154,7 +172,7 @@ export function shownRecordsOf(shown: ShownLayout): IndexedLayoutRecords | null 
   return shown.records
 }
 
-export function buildRecordsWorkspaceChanges(
+export function diffShownWorkspaceChanges(
   removed: readonly string[],
   changed: ReadonlyMap<string, { previous?: ShownLayout; current: ShownLayout }>
 ): WorkspaceLayoutRecordChange[] {

@@ -93,6 +93,7 @@ function planRows(args: {
     sortBy: 'manual',
     worktrees: args.worktrees,
     repoMap,
+    repos: args.repos,
     prGroupOf: () => 'in-progress',
     workspaceStatuses: [
       { id: 'in-progress', label: 'In progress', color: '#3b82f6', icon: 'circle' },

@@ -119,11 +119,14 @@ jobs:
         env:
           ORCA_E2E_BUILD: '1'
         run: |
+          # Only a build made with ORCA_LAYOUT_OWNER=main can take the new path; each leg's launch picks its own.
+          export ORCA_LAYOUT_OWNER=main
+          echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER"
           # The server bundle needs a phone web page; these specs never load it.
           node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
           pnpm build:orcad-prebuilds
           pnpm build:orcad-prebuilds --require-slots linux-x64-glibc
-          node config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets linux-x64-glibc
+          node config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets linux-x64-glibc --dark-test-template
           mv out/orcad-template "$RUNNER_TEMP/orcad-convert-template"
       # Reuse the window leg's build as soon as it is uploaded, without waiting for its tests.
       - name: Wait for the window leg's build

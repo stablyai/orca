@@ -13,6 +13,10 @@ const REFUSED_CODE = 'browser_tab_not_found'
  * main's reply names already shows it; a refused open answers an error and starts nothing.
  */
 export function replyOnceInLayout(requestId: string, pendingId: string, browserPageId: string) {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    window.api.ui.replyTabCreate({ requestId, browserPageId })
+    return
+  }
   afterPendingTab(pendingId, (outcome) =>
     window.api.ui.replyTabCreate(
       outcome === null ? { requestId, error: REFUSED_CODE } : { requestId, browserPageId }
@@ -51,6 +55,15 @@ export function closeAndReply(
   workspaceId: string,
   pageId?: string
 ): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    if (pageId) {
+      state.closeBrowserPage(pageId)
+    } else {
+      state.closeBrowserTab(workspaceId)
+    }
+    window.api.ui.replyTabClose({ requestId })
+    return
+  }
   const tabBarId = Object.values(state.unifiedTabsByWorktree)
     .flat()
     .find((tab) => tab.contentType === 'browser' && tab.entityId === workspaceId)?.id

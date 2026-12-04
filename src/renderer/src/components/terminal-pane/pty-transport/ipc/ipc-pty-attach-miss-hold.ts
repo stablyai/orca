@@ -1,3 +1,4 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { PtyTransport } from '../pty-transport-types'
 
 type PtyConnectOptions = Parameters<PtyTransport['connect']>[0]
@@ -11,6 +12,9 @@ export function watchAttachMiss(options: PtyConnectOptions): {
   options: PtyConnectOptions
   awaitsReattach: () => boolean
 } {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return { options, awaitsReattach: () => false }
+  }
   const attachPane = options.attachPane
   let awaitsReattach = false
   return {

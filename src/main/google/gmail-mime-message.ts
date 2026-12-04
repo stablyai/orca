@@ -2,7 +2,7 @@
 // threading headers that keep a reply in its conversation. Gmail fills in From and Date.
 import { randomBytes } from 'node:crypto'
 import { filePreviewForPath } from '../../shared/file-preview/file-preview-kind'
-import { mailboxAddress } from '../../shared/google/email-address-list'
+import { mailboxAddress, withoutAddressComments } from '../../shared/google/email-address-list'
 import { GoogleToolError } from './google-api-client'
 
 export type MimeAttachment = { name: string; type?: string; data: Buffer }
@@ -49,14 +49,17 @@ const EMAIL = /^[^\s@<>(),;:"[\]]+@[^\s@<>(),;:"[\]]+\.[^\s@<>(),;:"[\]]+$/
 /** "Sam Lee <sam@x.com>" or "sam@x.com" as one header address, the name encoded when needed. */
 export function formatAddress(entry: string): string {
   const text = oneLine(entry)
-  const named = /^(.*)<([^<>]+)>$/.exec(text)
-  const email = (named?.[2] ?? text).trim()
+  const clean = text.endsWith('>') ? text : withoutAddressComments(text).trim()
+  const named = /^(.*)<([^<>]+)>$/.exec(clean)
+  const email = (named?.[2] ?? clean).trim()
   if (!EMAIL.test(email)) {
     throw new GoogleToolError(
       `"${text.slice(0, 80)}" isn't an email address. \`orca contacts find <name>\` looks one up.`
     )
   }
-  const name = named?.[1]?.trim().replace(/^"(.*)"$/, '$1')
+  const name = named?.[1]
+    ?.trim()
+    .replace(/^"(.*)"$/, (_quoted, inner: string) => inner.replace(/\\(.)/g, '$1'))
   if (!name) {
     return email
   }
@@ -93,6 +96,23 @@ function mimeTypeOf(attachment: MimeAttachment): string {
   )
 }
 
+/** Fold at existing whitespace without splitting encoded words, addresses, or message IDs.
+ * A token wider than the 76-byte target folds only when it would pass the 998-byte hard limit. */
+function foldHeader(header: string): string {
+  let result = ''
+  let width = 0
+  for (const [part] of header.matchAll(/[ \t]*[^ \t]+|[ \t]+$/g)) {
+    const size = Buffer.byteLength(part)
+    if (width + size > (size <= 76 ? 76 : 998)) {
+      result += '\r\n'
+      width = 0
+    }
+    result += part
+    width += size
+  }
+  return result
+}
+
 export function buildMimeMessage(
   draft: MimeDraft,
   boundary = randomBytes(12).toString('hex')
@@ -105,7 +125,7 @@ export function buildMimeMessage(
     ...(draft.inReplyTo ? [`In-Reply-To: ${oneLine(draft.inReplyTo)}`] : []),
     ...(draft.references ? [`References: ${oneLine(draft.references)}`] : []),
     'MIME-Version: 1.0'
-  ]
+  ].map(foldHeader)
   const text = [
     'Content-Type: text/plain; charset="UTF-8"',
     'Content-Transfer-Encoding: base64',

@@ -1,13 +1,13 @@
 import { Notification } from 'electron'
-import type {
-  NotificationDispatchRequest,
-  NotificationDispatchResult,
-  NotificationSettings
+import {
+  getEffectiveNotificationSoundId,
+  type NotificationDispatchRequest,
+  type NotificationDispatchResult,
+  type NotificationSettings
 } from '../../../shared/notifications/notification-settings-types'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { buildNotificationOptions } from './notification-options'
-import { getEffectiveNotificationSoundId } from './notification-sound-selection'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {
   activeNotificationsById,
