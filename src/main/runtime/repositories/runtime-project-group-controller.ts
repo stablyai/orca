@@ -75,7 +75,10 @@ export class RuntimeProjectGroupController {
     return resolveFolderArchiveTarget(this.deps, folderWorkspaceId)
   }
 
-  async checkGroupHooks(groupId: string, options: { background?: boolean } = {}) {
+  async checkGroupHooks(
+    groupId: string,
+    options: { background?: boolean; signal?: AbortSignal } = {}
+  ) {
     const group = this.listGroups().find((entry) => entry.id === groupId)
     const owner = group && projectGroupHookOwner(group)
     if (!owner) {

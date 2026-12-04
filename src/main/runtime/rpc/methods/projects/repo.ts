@@ -252,10 +252,11 @@ export const REPO_METHODS = [
     name: 'repo.hooksCheck',
     permission: 'workspace',
     params: RepoHooksCheck,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime, signal }) =>
       runtime.checkRepoHooks(params.repo, {
         background: repoHooksCheckIsBackground(params),
-        createSource: params.createSource
+        createSource: params.createSource,
+        signal
       })
   }),
   defineMethod({

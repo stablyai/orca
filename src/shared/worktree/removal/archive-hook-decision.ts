@@ -29,6 +29,9 @@ export type ArchiveHookReport = {
   ran: boolean | null
 }
 
+/** Outer deadline for desktop approval checks; both main and renderer retire stale inspections at this bound. */
+export const ARCHIVE_HOOK_APPROVAL_TIMEOUT_MS = 20_000
+
 /** Refused before anything is deleted: the default needs the desktop's answer and could not get one. */
 export const ARCHIVE_HOOK_UNDECIDED_CODE = 'worktree_archive_hook_undecided'
 

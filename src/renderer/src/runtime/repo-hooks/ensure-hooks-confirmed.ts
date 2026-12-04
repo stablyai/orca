@@ -16,7 +16,6 @@ import {
   type IssueCommandReadResult
 } from '@/runtime/repo-hooks/runtime-hooks-client'
 import {
-  approvalWithoutPrompt,
   confirmScriptContent,
   isDesktopHookRepoTrusted,
   SKIP,
@@ -208,66 +207,24 @@ export async function ensureHooksApproved(
   })
 }
 
-/** The answer ensureHooksApproved gives without prompting; `needs-approval` is where it would ask. */
-export type HookDecisionWithoutPrompt =
-  | { kind: 'run'; approvedContentHash?: string }
-  | { kind: 'needs-approval' }
-  | { kind: 'unreadable' }
-
-export async function decideHooksWithoutPrompt(
-  state: AppState,
-  repoId: string,
-  scriptKind: OrcaHookTrustKind,
-  hostId?: ExecutionHostId,
-  runtimeOwnerEnvironmentId?: string | null
-): Promise<HookDecisionWithoutPrompt> {
-  const subject = await readHookTrustSubject(
-    state,
-    repoId,
-    scriptKind,
-    hostId,
-    runtimeOwnerEnvironmentId
-  )
-  if (subject.kind === 'unreadable') {
-    return subject
-  }
-  if (subject.kind === 'run') {
-    // Trust covers any script; otherwise pin "nothing needed approval" so the host refuses a script added since.
-    return isDesktopHookRepoTrusted(state, repoId, 'workspace', scriptKind, hostId)
-      ? { kind: 'run' }
-      : { kind: 'run', approvedContentHash: await hashOrcaHookScript('') }
-  }
-  const { approval } = await approvalWithoutPrompt(
-    state,
-    repoId,
-    scriptKind,
-    subject.scriptContent,
-    hostId
-  )
-  return approval
-    ? {
-        kind: 'run',
-        ...(approval.approvedContentHash
-          ? { approvedContentHash: approval.approvedContentHash }
-          : {})
-      }
-    : { kind: 'needs-approval' }
-}
-
 type HookTrustSubject =
   | { kind: 'run' }
   | { kind: 'unreadable' }
   | { kind: 'script'; scriptContent: string }
 
-async function readHookTrustSubject(
+export async function readHookTrustSubject(
   state: AppState,
   repoId: string,
   scriptKind: OrcaHookTrustKind,
   hostId: ExecutionHostId | undefined,
   runtimeOwnerEnvironmentId: string | null | undefined,
   createSource?: SetupHooksCreateSource,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  inspection: { signal?: AbortSignal; inspectionToken?: string } = {}
 ): Promise<HookTrustSubject> {
+  if (inspection.signal?.aborted) {
+    return { kind: 'unreadable' }
+  }
   if (isDesktopHookRepoTrusted(state, repoId, context, scriptKind, hostId)) {
     return { kind: 'run' }
   }
@@ -301,13 +258,13 @@ async function readHookTrustSubject(
     }
     const group = state.projectGroups.find((entry) => projectGroupHookTrustKey(entry) === repoId)
     const result = group
-      ? await checkRuntimeGroupHooks(getRepoExecutionHostId(group), group.id)
+      ? await checkRuntimeGroupHooks(getRepoExecutionHostId(group), group.id, inspection)
       : await checkRuntimeHooks(
           hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
           repoId,
-          scriptKind === 'setup' && createSource ? { createSource } : {}
+          { ...inspection, ...(scriptKind === 'setup' && createSource ? { createSource } : {}) }
         )
-    if (result.status === 'error') {
+    if (inspection.signal?.aborted || result.status === 'error') {
       return { kind: 'unreadable' }
     }
     const yamlHooks = (result.hooks as OrcaHooks | null) ?? null

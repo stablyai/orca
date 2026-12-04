@@ -6,7 +6,9 @@ import type {
 
 export type ArchiveHookApprovalUiApi = {
   onArchiveHookApprovalRequest: (
-    callback: (data: ArchiveHookApprovalRequest & { requestId: string }) => void
+    callback: (
+      data: ArchiveHookApprovalRequest & { requestId: string; inspectionToken?: string }
+    ) => void
   ) => () => void
   replyArchiveHookApproval: (reply: ArchiveHookApproval & { requestId: string }) => void
 }
@@ -15,7 +17,7 @@ export const archiveHookApprovalUiApi = {
   onArchiveHookApprovalRequest: (callback) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: ArchiveHookApprovalRequest & { requestId: string }
+      data: ArchiveHookApprovalRequest & { requestId: string; inspectionToken?: string }
     ) => callback(data)
     ipcRenderer.on('ui:archiveHookApprovalRequest', listener)
     return () => ipcRenderer.removeListener('ui:archiveHookApprovalRequest', listener)

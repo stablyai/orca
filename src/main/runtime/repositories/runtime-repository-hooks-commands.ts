@@ -110,7 +110,11 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
 
   async checkRepoHooks(
     repoSelector: string,
-    options: { background?: boolean; createSource?: SetupHooksCreateSource } = {}
+    options: {
+      background?: boolean
+      createSource?: SetupHooksCreateSource
+      signal?: AbortSignal
+    } = {}
   ) {
     const repo = await this.deps.resolveRepo(repoSelector)
     if (isFolderRepo(repo) && !isRepoOnCatalogHost(repo)) {
@@ -131,7 +135,7 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
         }
       }
     }
-    return inspectWorkspaceHooks(repo, options.background)
+    return inspectWorkspaceHooks(repo, options.background, options.signal)
   }
 
   async inspectRepoSetupScriptImports(repoSelector: string) {

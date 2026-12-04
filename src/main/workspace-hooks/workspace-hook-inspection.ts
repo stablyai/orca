@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
@@ -33,6 +34,63 @@ function hasUnrecognizedOrcaYamlKeys(content: string): boolean {
 
 // Settings checks multiple repos at once. Keep libuv workers free for unrelated I/O.
 const hookInspectionSlots = new PrioritySemaphore(2)
+const activeInspectionScopes = new Map<string, AbortController>()
+
+export const ABORTED_HOOK_INSPECTION = {
+  status: 'error' as const,
+  hasHooks: false,
+  hooks: null,
+  mayNeedUpdate: false
+}
+
+/** Ties nested IPC hook checks to an outer request so timeout/abort evicts queued waiters before disk I/O. */
+export function beginHookInspectionScope(outerSignal?: AbortSignal): {
+  token: string
+  signal: AbortSignal
+  dispose: () => void
+} {
+  const token = randomUUID()
+  const controller = new AbortController()
+  const onOuterAbort = (): void => {
+    controller.abort(outerSignal?.reason)
+  }
+  if (outerSignal?.aborted) {
+    controller.abort(outerSignal.reason)
+  } else if (outerSignal) {
+    outerSignal.addEventListener('abort', onOuterAbort, { once: true })
+  }
+  activeInspectionScopes.set(token, controller)
+  let disposed = false
+  return {
+    token,
+    signal: controller.signal,
+    dispose: () => {
+      if (disposed) {
+        return
+      }
+      disposed = true
+      outerSignal?.removeEventListener('abort', onOuterAbort)
+      activeInspectionScopes.delete(token)
+      controller.abort()
+    }
+  }
+}
+
+/** Returns `'expired'` when a scoped token's outer request already settled, so callers skip semaphore admission. */
+export function resolveHookInspectionSignal(token?: string): AbortSignal | 'expired' | undefined {
+  if (!token) {
+    return undefined
+  }
+  const controller = activeInspectionScopes.get(token)
+  if (!controller || controller.signal.aborted) {
+    return 'expired'
+  }
+  return controller.signal
+}
+
+export function getHookInspectionQueueStats(): { pending: number; activeScopes: number } {
+  return { pending: hookInspectionSlots.pendingCount, activeScopes: activeInspectionScopes.size }
+}
 
 export async function readWorkspaceHookText(
   repoPath: string,
@@ -56,12 +114,27 @@ async function readOrcaYamlText(yamlPath: string, signal?: AbortSignal): Promise
 
 export async function inspectWorkspaceHooks(
   repo: Pick<WorkspaceHookOwner, 'path' | 'kind'>,
-  background?: boolean
+  background?: boolean,
+  signal?: AbortSignal
 ) {
-  const release = await hookInspectionSlots.acquire(background ? 1 : 0)
+  if (signal?.aborted) {
+    return ABORTED_HOOK_INSPECTION
+  }
+  let release: () => void
   try {
+    release = await hookInspectionSlots.acquire(background ? 1 : 0, signal)
+  } catch {
+    return ABORTED_HOOK_INSPECTION
+  }
+  try {
+    if (signal?.aborted) {
+      return ABORTED_HOOK_INSPECTION
+    }
     // A distro can stop while this inspection waits for a slot.
     const blocked = background ? await blockedWslDistroForPath(repo.path) : null
+    if (signal?.aborted) {
+      return ABORTED_HOOK_INSPECTION
+    }
     if (blocked) {
       return {
         status: 'error' as const,
@@ -74,27 +147,36 @@ export async function inspectWorkspaceHooks(
             : ('wsl-distro-unverifiable' as const)
       }
     }
-    return { status: 'ok' as const, ...(await readWorkspaceHookConfig(repo)) }
+    const read = await readWorkspaceHookConfig(repo, signal)
+    return read ? { status: 'ok' as const, ...read } : ABORTED_HOOK_INSPECTION
   } finally {
     release()
   }
 }
 
-async function readWorkspaceHookConfig(repo: Pick<WorkspaceHookOwner, 'path' | 'kind'>) {
+async function readWorkspaceHookConfig(
+  repo: Pick<WorkspaceHookOwner, 'path' | 'kind'>,
+  signal?: AbortSignal
+) {
   const yamlPath = orcaYamlPath(repo.path)
   let content: string
   try {
-    content = await readOrcaYamlText(yamlPath)
+    content = await readOrcaYamlText(yamlPath, signal)
   } catch (error) {
+    if (signal?.aborted) {
+      return null
+    }
     const hasHooks =
       !isDefinitiveAbsence(error) &&
       (await access(yamlPath).then(
         () => true,
         () => false
       ))
-    return { hasHooks, hooks: null, mayNeedUpdate: false }
+    return signal?.aborted ? null : { hasHooks, hooks: null, mayNeedUpdate: false }
   }
-
+  if (signal?.aborted) {
+    return null
+  }
   const hooks = scopeHooksToRepoKind(repo, parseOrcaYaml(content))
   return {
     hasHooks: true,

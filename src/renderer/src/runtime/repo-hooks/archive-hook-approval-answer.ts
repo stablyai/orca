@@ -10,14 +10,20 @@ import type {
   ArchiveHookApproval,
   ArchiveHookApprovalRequest
 } from '../../../../shared/worktree/removal/archive-hook-decision'
-import { decideHooksWithoutPrompt } from './ensure-hooks-confirmed'
+import { readHookTrustSubject } from './ensure-hooks-confirmed'
+import { approvalWithoutPrompt, isDesktopHookRepoTrusted } from './hook-script-confirmation'
+import { hashOrcaHookScript } from './orca-hook-trust'
 import { findHookRepo } from './hook-owner-resolution'
 
 /** Answers for another client what this window's Delete would do with the archive hook, never prompting. */
 export async function answerArchiveHookApproval(
   state: AppState,
-  request: ArchiveHookApprovalRequest
+  request: ArchiveHookApprovalRequest,
+  options: { signal?: AbortSignal; inspectionToken?: string } = {}
 ): Promise<ArchiveHookApproval> {
+  if (options.signal?.aborted) {
+    return { decision: 'undecided' }
+  }
   const hostId = normalizeExecutionHostId(request.hostId)
   if (!hostId) {
     return { decision: 'undecided' }
@@ -41,12 +47,40 @@ export async function answerArchiveHookApproval(
       return { decision: 'undecided' }
     }
   }
-  const decided = await decideHooksWithoutPrompt(state, trustKey, 'archive', hostId)
-  if (decided.kind === 'run') {
+  const subject = await readHookTrustSubject(
+    state,
+    trustKey,
+    'archive',
+    hostId,
+    undefined,
+    undefined,
+    'workspace',
+    options
+  )
+  if (options.signal?.aborted || subject.kind === 'unreadable') {
+    return { decision: 'undecided' }
+  }
+  if (subject.kind === 'run') {
+    // Trust covers any script; otherwise pin "nothing needed approval" so the host refuses a script added since.
+    return isDesktopHookRepoTrusted(state, trustKey, 'workspace', 'archive', hostId)
+      ? { decision: 'run' }
+      : { decision: 'run', approvedArchiveHash: await hashOrcaHookScript('') }
+  }
+  const { approval } = await approvalWithoutPrompt(
+    state,
+    trustKey,
+    'archive',
+    subject.scriptContent,
+    hostId
+  )
+  if (options.signal?.aborted) {
+    return { decision: 'undecided' }
+  }
+  if (approval) {
     return {
       decision: 'run',
-      ...(decided.approvedContentHash ? { approvedArchiveHash: decided.approvedContentHash } : {})
+      ...(approval.approvedContentHash ? { approvedArchiveHash: approval.approvedContentHash } : {})
     }
   }
-  return { decision: decided.kind === 'needs-approval' ? 'needs-approval' : 'undecided' }
+  return { decision: 'needs-approval' }
 }

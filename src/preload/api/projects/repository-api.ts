@@ -134,7 +134,11 @@ export type ProjectsApi = {
 }
 
 export type ProjectGroupsApi = {
-  checkHooks: (args: { groupId: string; background?: boolean }) => Promise<GroupHookCheckResult>
+  checkHooks: (args: {
+    groupId: string
+    background?: boolean
+    inspectionToken?: string
+  }) => Promise<GroupHookCheckResult>
   list: () => Promise<ProjectGroup[]>
   create: (args: {
     name: string

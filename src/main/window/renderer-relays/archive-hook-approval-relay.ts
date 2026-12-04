@@ -1,26 +1,26 @@
 import type { BrowserWindow } from 'electron'
 
-import type {
-  ArchiveHookApproval,
-  ArchiveHookApprovalRequest
+import {
+  ARCHIVE_HOOK_APPROVAL_TIMEOUT_MS,
+  type ArchiveHookApproval,
+  type ArchiveHookApprovalRequest
 } from '../../../shared/worktree/removal/archive-hook-decision'
+import { beginHookInspectionScope } from '../../workspace-hooks/workspace-hook-inspection'
 import { requestRendererReply } from './renderer-reply-request'
-
-// Reading orca.yaml on an SSH or paired host can take a few seconds; stay under the CLI's call timeout.
-const ARCHIVE_HOOK_APPROVAL_TIMEOUT_MS = 20_000
 
 export async function requestArchiveHookApprovalFromRenderer(
   mainWindow: BrowserWindow,
   request: ArchiveHookApprovalRequest,
   signal?: AbortSignal
 ): Promise<ArchiveHookApproval> {
+  const scope = beginHookInspectionScope(signal)
   try {
     const { requestId: _requestId, ...approval } = await requestRendererReply<
       ArchiveHookApproval & { requestId: string }
     >(mainWindow, {
       requestChannel: 'ui:archiveHookApprovalRequest',
       replyChannel: 'ui:archiveHookApprovalReply',
-      payload: request,
+      payload: { ...request, inspectionToken: scope.token },
       timeoutMs: ARCHIVE_HOOK_APPROVAL_TIMEOUT_MS,
       timeoutError: 'archive_hook_approval_timeout',
       signal
@@ -28,5 +28,7 @@ export async function requestArchiveHookApprovalFromRenderer(
     return approval
   } catch {
     return { decision: 'undecided' }
+  } finally {
+    scope.dispose()
   }
 }
