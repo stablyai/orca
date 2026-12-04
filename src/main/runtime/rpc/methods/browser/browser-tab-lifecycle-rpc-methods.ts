@@ -1,4 +1,5 @@
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { TabClose } from '../../../../../shared/rpc-contract/browser/browser-params'
 import {
@@ -11,9 +12,14 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
     name: 'browser.tabCreate',
     permission: 'workspace',
     params: BrowserTabCreateParams,
-    handler: async (params, { runtime, pairedDeviceId, clientKind, signal }) =>
+    handler: async (params, { runtime, caller, pairedDeviceId, clientKind, signal }) =>
       pairedDeviceId
-        ? runtime.browserTabCreate(params, { pairedDeviceId, clientKind, signal })
+        ? runtime.browserTabCreate(params, {
+            pairedDeviceId,
+            clientKind,
+            ...(isAgentRpcCaller(caller) ? { agent: true as const } : {}),
+            signal
+          })
         : runtime.browserTabCreate(params, { clientKind, signal })
   }),
   defineLayoutWriteMethod({

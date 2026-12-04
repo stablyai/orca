@@ -147,6 +147,13 @@ export function resolveAnchoredTabOrder(
   const rawUnifiedTabs = existingTerminalTab
     ? existingUnifiedTabs
     : [...existingUnifiedTabs, unifiedTab]
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return {
+      nextGroupOrder: dedupeTabOrder([...cleanedGroupOrder, unifiedTab.id]),
+      nextUnifiedTabs: rawUnifiedTabs,
+      resolvedAnchorId: undefined
+    }
+  }
   const anchor = requestedAfterTabId
     ? existingUnifiedTabs.find(
         (entry) =>
