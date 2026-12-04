@@ -14,6 +14,9 @@ export async function readWorkers(
   /** Filled with each read Dispatch's lineage (its newest Dispatch and resource). */
   lineageOf?: Map<string, WorkerLineage>
 ): Promise<Map<string, BotWorkWorker | null>> {
+  if (dispatchIds.length === 0) {
+    return new Map()
+  }
   // One batched read on the reader thread: a bot's open work can span thousands of Dispatches.
   const { lineages, latest: prefetched } = await orchestrationReader().read(
     runtime.getOrchestrationDb(),
