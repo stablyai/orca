@@ -223,8 +223,9 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
             signal: abort.signal
           },
           (response) => {
+            response.once('end', () => resolve(response.statusCode))
+            response.once('error', reject)
             response.resume()
-            resolve(response.statusCode)
           }
         )
         req.once('error', reject)
@@ -266,14 +267,14 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
   } finally {
     const settled = Promise.allSettled(open)
     abort.abort()
+    await settled
+    vi.useRealTimers()
     const closed = once(port1, 'close', { signal: AbortSignal.timeout(2_000) })
     send({ type: 'shutdown' })
     await closed.finally(() => {
       port1.close()
       port2.close()
-      vi.useRealTimers()
     })
-    await settled
   }
 })
 
