@@ -11,7 +11,8 @@ const ARCHIVE_HOOK_APPROVAL_TIMEOUT_MS = 20_000
 
 export async function requestArchiveHookApprovalFromRenderer(
   mainWindow: BrowserWindow,
-  request: ArchiveHookApprovalRequest
+  request: ArchiveHookApprovalRequest,
+  signal?: AbortSignal
 ): Promise<ArchiveHookApproval> {
   try {
     const { requestId: _requestId, ...approval } = await requestRendererReply<
@@ -21,7 +22,8 @@ export async function requestArchiveHookApprovalFromRenderer(
       replyChannel: 'ui:archiveHookApprovalReply',
       payload: request,
       timeoutMs: ARCHIVE_HOOK_APPROVAL_TIMEOUT_MS,
-      timeoutError: 'archive_hook_approval_timeout'
+      timeoutError: 'archive_hook_approval_timeout',
+      signal
     })
     return approval
   } catch {

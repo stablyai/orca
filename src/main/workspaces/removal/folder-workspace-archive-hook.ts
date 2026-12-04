@@ -1,4 +1,5 @@
 import { archiveHookRanFrom } from '../../../shared/worktree/removal/archive-hook-decision'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -23,16 +24,21 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
   allowFailure: boolean
   /** The approved archive version; refused before running if orca.yaml now differs. */
   approvedArchiveHash?: string
+  shutdownSignal?: AbortSignal
   runtimeTarget: () => HookRuntimeTarget | undefined
 }): Promise<{ ran: boolean | null; override?: ArchiveHookOverride }> {
   const { repo } = args
   if (!args.runArchive || !isRepoOnCatalogHost(repo)) {
     return { ran: false }
   }
-  const hooks = await loadArchiveHooksForRemoval(repo, {
-    runHooks: true,
-    approvedArchiveHash: args.approvedArchiveHash
-  })
+  const { hooks } = await waitForPromiseWithSignal(
+    loadArchiveHooksForRemoval(
+      repo,
+      { runHooks: true, approvedArchiveHash: args.approvedArchiveHash },
+      args.shutdownSignal
+    ),
+    args.shutdownSignal
+  )
   if (!hooks?.scripts.archive) {
     return { ran: false }
   }
@@ -42,12 +48,14 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
       displayName: args.displayName,
       ...(args.workspacePath !== undefined ? { workspacePath: args.workspacePath } : {})
     },
-    hooks
+    hooks,
+    signal: args.shutdownSignal
   })
   const override = gateWorktreeRemovalOnArchiveHook({
     worktreePath: repo.path,
     result,
-    allowFailure: args.allowFailure
+    allowFailure: args.allowFailure,
+    shutdownSignal: args.shutdownSignal
   })
   return { ran: archiveHookRanFrom(result), ...(override ? { override } : {}) }
 }

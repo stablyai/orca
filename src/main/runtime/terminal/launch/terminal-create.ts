@@ -34,7 +34,7 @@ import {
 import { agentLaunchTokenFor, withAgentLaunchToken } from '../../../agent-launch/agent-launch-token'
 import { seedPtyLaunchTitle } from './pty-launch-title'
 import { migratedPaneRestoreHint } from '../recovery/migrated-pane-restore-cwd'
-import { paneSize, resolvePtyFirstSize } from '../../../ipc/pty/delivery/pty-first-size'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import * as dependenciesOwner1 from '../../../../shared/workspace-layout/stable-pane-id'
 
 export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTerminalCreateDeduplication {
@@ -71,16 +71,19 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         launchOpts.targetGroupId ??
         this.mobileSessionTabsByWorktree.get(workspace.id)?.activeGroupId ??
         session?.activeGroupIdByWorktree?.[workspace.id]
-      // Unshown workspaces have no measured group; a single group can use the common workspace geometry.
-      const singleGroup =
-        (session?.tabGroups?.[workspace.id]?.length ?? 0) <= 1
-          ? this.singleGroupWorkspaceGridSize
-          : undefined
-      const group = groupId ? this.terminalGroupGridSizes?.[groupId] : undefined
-      const initialSize = resolvePtyFirstSize({ pane: paneSize(session, opts), group, singleGroup })
-      let preAllocatedHandle =
-        launchOpts.preAllocatedHandle ?? this.createPreAllocatedTerminalHandle()
+      const initialSize = this.firstPaneSize({
+        workspaceId: workspace.id,
+        tabId: opts.tabId,
+        leafId: opts.leafId,
+        groupId,
+        initialSize: opts.initialSize
+      })
       let { tabId, leafId, paneKey } = allocateTerminalPaneIdentity(launchOpts)
+      let preAllocatedHandle =
+        launchOpts.preAllocatedHandle ??
+        (ORCA_LAYOUT_OWNER_IS_MAIN
+          ? this.handleForPaneSpawn(paneKey)
+          : this.createPreAllocatedTerminalHandle())
       const hint = migratedPaneRestoreHint(this.store, workspace, paneKey)
       const commit = createIdempotentCallback(hint.consumeThen(launchOpts.onPtySpawnCommitted))
       // Claimed before any await, so a concurrent create of this pane cannot slip in between.
@@ -238,20 +241,16 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         const pty = this.getOrCreatePtyWorktreeRecord(result.id)
         if (pty) {
           pty.runtimeSessionOwned = true
+          const id = this.terminalIdentity
+          const launched = recordTerminalLaunchMetadata(pty, result, launch, launchOpts.command, id)
           if (!launch.adoptedStablePane) {
             seedPtyLaunchTitle(pty, launch.effectiveTitle, launchTitleAt, (title, at) =>
               this.setPtyManagementTitleFromObservedTitle(pty, title, at)
             )
-          }
-          this.watchLaunchedAgent(
-            pty,
-            recordTerminalLaunchMetadata(pty, result, launch, launchOpts.command)
-          )
-          if (!launch.adoptedStablePane) {
             this.rememberSavedTerminalLaunchResult(result.id, result)
           }
-          const standing = spawnSurfaceClaimSequence(this.graphSequence)
-          recordPtySurface(this.terminalIdentity, pty, tabId, paneKey, standing)
+          this.watchLaunchedAgent(pty, launched)
+          recordPtySurface(id, pty, tabId, paneKey, spawnSurfaceClaimSequence(this.graphSequence))
         }
         const handle = pty ? this.issuePtyHandle(pty) : preAllocatedHandle
         if (pty && !launch.adoptedStablePane && launchOpts.deferMobileSessionPublish !== true) {

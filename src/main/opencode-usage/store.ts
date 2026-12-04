@@ -1,4 +1,4 @@
-import { codexOpenCodeTokenSessions } from '../usage/reporting/token-usage/agent-token-usage'
+import { codexOpenCodeTokenDays } from '../usage/reporting/token-usage/agent-token-usage'
 import { join } from 'node:path'
 import type {
   OpenCodeUsageBreakdownKind,
@@ -16,7 +16,6 @@ import type {
   OpenCodeUsagePersistedState,
   OpenCodeUsageSession
 } from './types'
-import { openCodeUsageProvider } from './opencode-usage-provider'
 import { getDefaultState, normalizePersistedState } from './persisted-state-normalization'
 import {
   filterDailyAggregatesByScopeAndRange,
@@ -29,7 +28,10 @@ import {
   buildOpenCodeUsageSummary
 } from './snapshot-rollups'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
-import { splitUsageCacheFileViaWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
+import {
+  scanOpenCodeUsageDatabasesViaWorker,
+  splitUsageCacheFileViaWorker
+} from '../usage/scan-worker/usage-scan-worker-spawn'
 
 export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
   'processedDatabases',
@@ -40,7 +42,7 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     super(host, {
       tokenUsage: {
         provider: 'opencode',
-        selectSessions: (state) => codexOpenCodeTokenSessions(state.sessions)
+        selectDays: (state) => codexOpenCodeTokenDays(state.dailyAggregates)
       },
       logTag: '[opencode-usage]',
       resolveCacheFile: () => join(host.userDataPath, 'orca-opencode-usage.json'),
@@ -48,7 +50,11 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
       normalizeState: normalizePersistedState,
       sourceKey: 'processedDatabases',
       dataPresenceKey: 'hasAnyOpenCodeData',
-      scan: openCodeUsageProvider.scan,
+      scan: async (worktrees, sourceCache) => {
+        const accountDataDirs = await host.openCodeAccountDataDirs()
+        host.signal.throwIfAborted()
+        return scanOpenCodeUsageDatabasesViaWorker(worktrees, sourceCache, accountDataDirs)
+      },
       splitCacheFile: splitUsageCacheFileViaWorker
     })
   }

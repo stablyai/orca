@@ -2,30 +2,42 @@ import {
   getRepoDialableSshTargetId,
   isRepoOnCatalogHost
 } from '../../shared/execution-host/execution-host'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { scopeHooksToRepoKind } from '../../shared/folder-workspaces/folder-workspace-hooks'
+import { isFolderRepo } from '../../shared/repository/repo-kind'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { OrcaHooks } from '../../shared/workspace-setup/orca-yaml-hook-types'
 import { ARCHIVE_HOOK_CHANGED_CODE } from '../../shared/worktree/removal/archive-hook-decision'
 import { hashOrcaHookTrustContent } from './created-worktree-setup-trust'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
-import { readFile } from 'node:fs/promises'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
-import { orcaYamlPath } from './hooks'
+import { readWorkspaceHookText } from './workspace-hook-inspection'
+
+export function archiveUsesLocalSettings(repo: WorkspaceHookOwner): boolean {
+  const localArchive = repo.hookSettings?.scripts.archive?.trim()
+  return (
+    resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
+      hasLocalScript: Boolean(localArchive)
+    }) === 'local-only'
+  )
+}
 
 /** As the desktop's archive prompt: only a shared orca.yaml script needs trust; null means none does. */
 export function archiveTrust(
   repo: WorkspaceHookOwner,
   sharedHooks: OrcaHooks | null
-): { contentHash: string; scriptContent: string } | null {
-  const localArchive = repo.hookSettings?.scripts.archive?.trim()
-  const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
-    hasLocalScript: Boolean(localArchive)
-  })
+): { contentHash: string; scriptContent: string; sharedFolder?: string } | null {
   const sharedArchive = sharedHooks?.scripts.archive?.trim()
-  return policy === 'local-only' || !sharedArchive
-    ? null
-    : { contentHash: hashOrcaHookTrustContent(sharedArchive), scriptContent: sharedArchive }
+  if (!sharedArchive || archiveUsesLocalSettings(repo)) {
+    return null
+  }
+  const trust = {
+    contentHash: hashOrcaHookTrustContent(sharedArchive),
+    scriptContent: sharedArchive
+  }
+  // Clients ask for a folder's archive on its own: it runs in the folder every workspace shares.
+  return isFolderRepo(repo) ? { ...trust, sharedFolder: repo.path } : trust
 }
 
 export class ArchiveHookChangedError extends Error {
@@ -37,12 +49,18 @@ export class ArchiveHookChangedError extends Error {
   }
 }
 
-/** orca.yaml's hooks, or null when missing or unreadable; reads without blocking main. */
-export async function readOrcaYamlHooks(repoPath: string): Promise<OrcaHooks | null> {
+/** Only a missing file proves that there is no config to inspect. */
+export async function readOrcaYamlHooks(
+  repoPath: string,
+  signal?: AbortSignal
+): Promise<OrcaHooks | null> {
   try {
-    return parseOrcaYaml(await readFile(orcaYamlPath(repoPath), 'utf-8'))
-  } catch {
-    return null
+    return parseOrcaYaml(await readWorkspaceHookText(repoPath, signal))
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
   }
 }
 
@@ -58,18 +76,28 @@ export function archiveTrustHash(owner: WorkspaceHookOwner, yamlHooks: OrcaHooks
  */
 export async function loadArchiveHooksForRemoval(
   owner: WorkspaceHookOwner,
-  request: { runHooks?: boolean; approvedArchiveHash?: string }
-): Promise<OrcaHooks | null> {
-  const yamlHooks = await readOrcaYamlHooks(owner.path)
-  if (
+  request: { runHooks?: boolean; approvedArchiveHash?: string },
+  signal?: AbortSignal
+): Promise<{ hooks: OrcaHooks | null; sharedDirectories: readonly string[] }> {
+  const checksPin =
     request.runHooks === true &&
     request.approvedArchiveHash !== undefined &&
     // Only the host holding the files can read them; elsewhere the runner on that host decides.
     !getRepoDialableSshTargetId(owner) &&
-    isRepoOnCatalogHost(owner) &&
-    archiveTrustHash(owner, yamlHooks) !== request.approvedArchiveHash
-  ) {
+    isRepoOnCatalogHost(owner)
+  const yamlHooks = await readOrcaYamlHooks(owner.path, signal).catch(() => {
+    signal?.throwIfAborted()
+    if (checksPin && !archiveUsesLocalSettings(owner)) {
+      throw new ArchiveHookChangedError(owner.path)
+    }
+    // Explicit removal has always tolerated unreadable shared config.
+    return null
+  })
+  if (checksPin && archiveTrustHash(owner, yamlHooks) !== request.approvedArchiveHash) {
     throw new ArchiveHookChangedError(owner.path)
   }
-  return getEffectiveHooksFromConfig(owner, yamlHooks)
+  return {
+    hooks: getEffectiveHooksFromConfig(owner, yamlHooks),
+    sharedDirectories: yamlHooks?.worktree?.sharedDirectories ?? []
+  }
 }

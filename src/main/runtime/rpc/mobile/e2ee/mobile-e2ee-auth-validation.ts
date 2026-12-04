@@ -13,11 +13,21 @@ export type ClassifiedE2EEAuth =
 
 const V2_TOKEN_KEYS = 'deviceToken,transcriptHashB64,type,v'
 const V2_DEVICE_KEY_KEYS = new Set(['clientCapabilities', 'deviceId', 'deviceProofB64'])
+// Bound unauthenticated bearer candidates before registry lookup (tokens are 48-128 hex chars).
+const MAX_E2EE_AUTH_DEVICE_TOKEN_LENGTH = 512
+
+function isValidAuthDeviceToken(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_E2EE_AUTH_DEVICE_TOKEN_LENGTH
+  )
+}
 
 /** The one parser for e2ee_auth: every accepted shape, nothing mixed. */
 export function classifyE2EEAuth(
   plaintext: string,
-  v2Session: DesktopMobileE2EEV2Session | null,
+  v2Session: Pick<DesktopMobileE2EEV2Session, 'transcriptHashB64'> | null,
   // Direct sockets only: Relay token auth stays the exact mobile shape.
   v2TokenCapabilities = false
 ): ClassifiedE2EEAuth {
@@ -36,8 +46,7 @@ export function classifyE2EEAuth(
   }
   if (!v2Session) {
     // Why: legacy framing keeps today's token shape; key auth exists only inside a v2 transcript.
-    return typeof auth.deviceToken === 'string' &&
-      auth.deviceToken &&
+    return isValidAuthDeviceToken(auth.deviceToken) &&
       auth.v === undefined &&
       auth.transcriptHashB64 === undefined &&
       auth.deviceId === undefined &&
@@ -57,7 +66,7 @@ export function classifyE2EEAuth(
   const tokenKeys = keys
     .filter((key) => !(v2TokenCapabilities && key === 'clientCapabilities'))
     .join(',')
-  if (tokenKeys === V2_TOKEN_KEYS && typeof auth.deviceToken === 'string' && auth.deviceToken) {
+  if (tokenKeys === V2_TOKEN_KEYS && isValidAuthDeviceToken(auth.deviceToken)) {
     return {
       kind: 'token',
       deviceToken: auth.deviceToken,

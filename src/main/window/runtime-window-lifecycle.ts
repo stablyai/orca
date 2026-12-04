@@ -1,3 +1,7 @@
+import {
+  registerSleepingMailAvailability,
+  resumeSleepingAgentsInWindow
+} from './renderer-relays/sleeping-mail-window-relay'
 import { randomUUID } from 'node:crypto'
 
 import { ipcMain, type BrowserWindow } from 'electron'
@@ -7,7 +11,7 @@ import type { WorktreeStartupLaunch } from '../../shared/worktree/creation/launc
 import type { RuntimeMobileSessionTabMove } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TerminalTabCreateReply } from '../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import { runWorktreeChangeInvalidators } from '../ipc/worktrees/listing/worktree-change-invalidators'
-import { requestAgentLaunchTabPublishFromRenderer } from './renderer-relays/agent-launch-tab-publish-relay'
+import { agentLaunchWindowNotices } from './renderer-relays/agent-launch-tab-publish-relay'
 import { requestAgentPaneActivityFromRenderer } from './renderer-relays/agent-pane-activity-relay'
 import { requestArchiveHookApprovalFromRenderer } from './renderer-relays/archive-hook-approval-relay'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -18,7 +22,7 @@ import { requestTerminalPaneMoveFromRenderer } from './renderer-relays/terminal-
 import { revealTerminalPaneInWindow } from './renderer-relays/terminal-pane-reveal-relay'
 import { requestTerminalTabCloseFromRenderer } from './renderer-relays/terminal-tab-close-request-relay'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import type { AgentListPublication } from '../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
 import { addFanoutListener } from '../runtime/events/event-listener-fanout'
 
 let runtimeNotifierTokenCounter = 0
@@ -56,6 +60,8 @@ export function registerRuntimeWindowLifecycle(
     botsChanged: (scope) => send('bots:changed', scope),
     orchestrationSessionWorkersChanged: (sessionId) =>
       send('runtime:orchestrationSessionWorkersChanged', { sessionId }),
+    peerMailReturned: () => send('runtime:peerMailReturned'),
+    mcpServersChanged: () => send('runtime:mcpServersChanged'),
     workspaceCleanupRunFinished: (run) => send('workspaceCleanup:runFinished', run),
     activateWorktree: (
       repoId,
@@ -64,7 +70,7 @@ export function registerRuntimeWindowLifecycle(
       startup?: WorktreeStartupLaunch,
       defaultTabs?: CreateWorktreeResult['defaultTabs'],
       providesInitialSurface?: boolean
-    ) => {
+    ) =>
       send('ui:activateWorktree', {
         repoId,
         worktreeId,
@@ -72,8 +78,7 @@ export function registerRuntimeWindowLifecycle(
         ...(startup ? { startup } : {}),
         ...(defaultTabs ? { defaultTabs } : {}),
         ...(providesInitialSurface ? { providesInitialSurface } : {})
-      })
-    },
+      }),
     createTerminal: (worktreeId, opts) =>
       send('ui:createTerminal', {
         worktreeId,
@@ -161,10 +166,8 @@ export function registerRuntimeWindowLifecycle(
           reject(new Error('runtime_unavailable'))
         }
       }),
-    publishAgentLaunchTab: (request) =>
-      requestAgentLaunchTabPublishFromRenderer(mainWindow, request),
-    agentLaunchPaneVerdict: (event) => send('ui:agentLaunchPaneVerdict', event),
-    rememberLaunchRecipe: (recipe) => send('ui:launchRecipe', recipe),
+    ...agentLaunchWindowNotices(mainWindow, send),
+    restartOffersChanged: () => send('agentStatus:restartOffersChanged', {}),
     resolveLegacyWorkerTerminalRecovery: (paneKey, resolution, ptyId) =>
       send('agentStatus:legacyWorkerTerminalRecovery', {
         paneKey,
@@ -231,10 +234,11 @@ export function registerRuntimeWindowLifecycle(
     closeTerminalTab: (tabId, options) =>
       requestTerminalTabCloseFromRenderer(mainWindow, tabId, options),
     workspaceSleepChanged: (notice) => send('ui:workspaceSleep', notice),
-    resumeSleepingAgents: (worktreeId) => send('ui:resumeSleepingAgents', { worktreeId }),
+    sleepingMailChanged: (change) => send('ui:sleepingMailChanged', change),
+    resumeSleepingAgents: (...wake) => resumeSleepingAgentsInWindow(mainWindow, send, ...wake),
     applyAgentPaneActivity: (change) => requestAgentPaneActivityFromRenderer(mainWindow, change),
-    requestArchiveHookApproval: (request) =>
-      requestArchiveHookApprovalFromRenderer(mainWindow, request),
+    requestArchiveHookApproval: (request, signal) =>
+      requestArchiveHookApprovalFromRenderer(mainWindow, request, signal),
     terminalFitOverrideChanged: (ptyId, mode, cols, rows) =>
       send('runtime:terminalFitOverrideChanged', { ptyId, mode, cols, rows }),
     terminalDriverChanged: (ptyId, driver) =>
@@ -247,7 +251,7 @@ export function registerRuntimeWindowLifecycle(
       send('runtime:browserRemoteViewersChanged', { browserPageId, hasRemoteViewers }),
     clientHostedBrowserRowsChanged: (event) =>
       send('runtime:clientHostedBrowserRowsChanged', event),
-    claudeAccountSelected: (change) => send('claudeAccounts:selectedElsewhere', change)
+    accountSelectedElsewhere: (agent, change) => send(`${agent}Accounts:selectedElsewhere`, change)
   })
   const detachClientNotices = runtime.onClientEvent(
     (event) => {
@@ -263,29 +267,29 @@ export function registerRuntimeWindowLifecycle(
   const releaseAgentListVerdicts = addFanoutListener(
     ipcMain,
     'agentStatus:listVerdicts',
-    (event: Electron.IpcMainEvent, publication: AgentListPublication | null) => {
+    (event: Electron.IpcMainEvent, update: AgentListVerdictUpdate | null) => {
       if (event.sender === mainWebContents && event.senderFrame === mainWebContents.mainFrame) {
-        runtime.setAgentListPublication(publication)
+        runtime.applyAgentListUpdate(update)
       }
     }
   )
+  const releaseSleepingMailAvailability = registerSleepingMailAvailability(mainWindow, runtime)
   registerRendererDocumentNavigation(mainWebContents, () => {
     rendererNotifications.onMainFrameReloadStarted()
-    const agentListBeforeReload = runtime.readAgentListPublication()
-    runtime.setAgentListPublication(null)
+    runtime.withholdAgentList()
     const fence = runtime.markRendererReloading(mainWindow.id)
     return () => {
       if (fence && runtime.markRendererReloadCancelled(mainWindow.id, fence)) {
         rendererNotifications.onMainFrameReloadCancelled()
       }
       // The surviving document only re-sends on change.
-      if (runtime.readAgentListPublication() === null) {
-        runtime.setAgentListPublication(agentListBeforeReload)
-      }
+      runtime.restoreAgentList()
     }
   })
   mainWebContents.on('did-finish-load', () => {
     rendererNotifications.onMainFrameLoadFinished()
+    // Sleeping-mail changes sent while the page loaded were dropped.
+    runtime.resendSleepingMailWorktrees()
   })
   mainWebContents.on('render-process-gone', () => {
     rendererNotifications.onRendererProcessGone()
@@ -294,6 +298,7 @@ export function registerRuntimeWindowLifecycle(
   mainWindow.on('closed', () => {
     detachClientNotices()
     releaseAgentListVerdicts()
+    releaseSleepingMailAvailability()
     runtime.setAgentListPublication(null)
     rendererNotifications.close()
     runtime.markGraphUnavailable(mainWindow.id)

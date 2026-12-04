@@ -7,7 +7,8 @@ import {
 } from '../../tool-input-preview'
 import { readFirstString } from '../../interactive-tool'
 import { readLastAssistantFromTranscript } from '../../transcript-lines'
-import { isAntigravityStopStillBusy } from './antigravity-event-rules'
+import { prefetchedAntigravityStopReply } from './antigravity-transcript-prefetch-scope'
+import { isAntigravityStopFailed, isAntigravityStopStillBusy } from './antigravity-event-rules'
 
 export function readAntigravityToolCall(hookPayload: Record<string, unknown>): {
   toolName?: string
@@ -43,9 +44,15 @@ export function extractAntigravityToolFields(
     if (isAntigravityStopStillBusy(hookPayload)) {
       return {}
     }
+    const transcriptPath = hookPayload.transcriptPath ?? hookPayload.transcript_path
+    const prefetchedReply = prefetchedAntigravityStopReply(transcriptPath)
+    // A failed turn's last words are the error, not the progress update before it.
     const message =
+      (isAntigravityStopFailed(hookPayload) ? readString(hookPayload, 'error') : undefined) ??
       readString(hookPayload, 'last_assistant_message') ??
-      readLastAssistantFromTranscript(hookPayload.transcriptPath ?? hookPayload.transcript_path)
+      (prefetchedReply !== undefined
+        ? prefetchedReply.reply
+        : readLastAssistantFromTranscript(transcriptPath))
     if (message) {
       return { lastAssistantMessage: message }
     }

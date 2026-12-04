@@ -1,7 +1,5 @@
-import type {
-  ArchiveHookApproval,
-  ArchiveHookApprovalRequest
-} from '../../../shared/worktree/removal/archive-hook-decision'
+import { archiveHookApprovalUiApi } from './ui-archive-hook-approval-api'
+import { sleepingMailUiApi } from './ui-sleeping-mail-api'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
 import {
@@ -15,6 +13,10 @@ import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/ses
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
+import type {
+  ClipboardPasteContent,
+  ReadClipboardPasteContentOptions
+} from '../../../shared/clipboard/clipboard-paste-content'
 import type {
   AgentPaneActivityReply,
   AgentPaneActivityRequest
@@ -87,12 +89,7 @@ export const uiClipboardAndWindowControlsApi = {
   respondProjectMovePause: (response) => {
     ipcRenderer.send('ui:projectMovePauseResponse', response)
   },
-  onResumeSleepingAgents: (callback: (data: { worktreeId: string }) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: { worktreeId: string }) =>
-      callback(data)
-    ipcRenderer.on('ui:resumeSleepingAgents', listener)
-    return () => ipcRenderer.removeListener('ui:resumeSleepingAgents', listener)
-  },
+  ...sleepingMailUiApi,
   onApplyAgentPaneActivity: (callback: (data: AgentPaneActivityRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentPaneActivityRequest) =>
       callback(data)
@@ -102,19 +99,7 @@ export const uiClipboardAndWindowControlsApi = {
   replyAgentPaneActivity: (reply: AgentPaneActivityReply): void => {
     ipcRenderer.send('ui:agentPaneActivityReply', reply)
   },
-  onArchiveHookApprovalRequest: (
-    callback: (data: ArchiveHookApprovalRequest & { requestId: string }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: ArchiveHookApprovalRequest & { requestId: string }
-    ) => callback(data)
-    ipcRenderer.on('ui:archiveHookApprovalRequest', listener)
-    return () => ipcRenderer.removeListener('ui:archiveHookApprovalRequest', listener)
-  },
-  replyArchiveHookApproval: (reply: ArchiveHookApproval & { requestId: string }): void => {
-    ipcRenderer.send('ui:archiveHookApprovalReply', reply)
-  },
+  ...archiveHookApprovalUiApi,
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, direction: 'in' | 'out' | 'reset') =>
       callback(direction)
@@ -123,7 +108,9 @@ export const uiClipboardAndWindowControlsApi = {
   },
   readClipboardText: (options?: ReadClipboardTextOptions): Promise<string> =>
     ipcRenderer.invoke('clipboard:readText', options),
-  readClipboardLinkHtml: (): Promise<string> => ipcRenderer.invoke('clipboard:readLinkHtml'),
+  readClipboardPasteContent: (
+    options?: ReadClipboardPasteContentOptions
+  ): Promise<ClipboardPasteContent> => ipcRenderer.invoke('clipboard:readPasteContent', options),
   readSelectionClipboardText: (options?: ReadClipboardTextOptions): Promise<string> =>
     ipcRenderer.invoke('clipboard:readSelectionText', options),
   saveClipboardImageAsTempFile: (args?: {
@@ -139,7 +126,6 @@ export const uiClipboardAndWindowControlsApi = {
     agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
   }): Promise<string> => ipcRenderer.invoke('clipboard:savePastedTextAsFile', args),
   clipboardHasImage: (): Promise<boolean> => ipcRenderer.invoke('clipboard:hasImage'),
-  readClipboardFilePaths: (): Promise<string[]> => ipcRenderer.invoke('clipboard:readFilePaths'),
   restoreNativeChatPastes: (
     paths: string[]
   ): Promise<{ path: string; kept: boolean; exists: boolean }[]> =>

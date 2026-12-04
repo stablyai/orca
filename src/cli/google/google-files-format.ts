@@ -13,8 +13,9 @@ import type {
 } from '../../shared/google/google-files-types'
 import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
+import { formatFileSize } from '../../shared/text/format-bytes'
 import { capToolOutput } from '../../shared/tool-output-limits'
-import { formatWhen } from './google-read-format'
+import { accountFlag, formatWhen } from './google-read-format'
 
 const KINDS: Record<string, string> = {
   'application/vnd.google-apps.document': 'Doc',
@@ -26,16 +27,13 @@ const KINDS: Record<string, string> = {
 
 const kind = (mimeType: string) => KINDS[mimeType] ?? mimeType.replace(/^application\/(vnd\.)?/, '')
 
-const size = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`
-
 function fileLine(file: DriveFileSummary): string {
   return [
     file.id,
     inlineUntrusted(file.name, 120),
     kind(file.mimeType),
     ...(file.modifiedAt !== undefined ? [`modified ${formatWhen(file.modifiedAt)}`] : []),
-    ...(file.size !== undefined ? [size(file.size)] : []),
+    ...(file.size !== undefined ? [formatFileSize(file.size)] : []),
     ...(file.owner ? [`owner ${inlineUntrusted(file.owner, 120)}`] : [])
   ].join(' · ')
 }
@@ -48,8 +46,14 @@ const orcaFileLine = (file: DriveFileSummary) =>
 const names = (lines: string[]) => untrustedContent('names as Google has them', lines.join('\n'))
 
 export function formatDriveList(view: DriveListView, more: string): string {
+  const incomplete = view.incompleteSearch
+    ? ['[Orca: Google did not search every drive; some files may be missing.]']
+    : []
   if (view.files.length === 0) {
-    return `No files${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}.`
+    return [
+      `No files${view.folder ? ` in folder ${view.folder.id}` : ''} for ${view.account}.`,
+      ...incomplete
+    ].join('\n')
   }
   return [
     capToolOutput(
@@ -59,7 +63,10 @@ export function formatDriveList(view: DriveListView, more: string): string {
       ].join('\n'),
       'Pass --limit for fewer.'
     ),
-    ...(view.nextPageToken ? [`Next page: ${more} --page ${view.nextPageToken}`] : [])
+    ...incomplete,
+    ...(view.nextPageToken
+      ? [`Next page: ${more} --page ${view.nextPageToken}${accountFlag(view.account)}`]
+      : [])
   ].join('\n')
 }
 
@@ -82,7 +89,9 @@ export function formatDriveRead(view: DriveReadView): string {
     ),
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
-      ? [`More: orca drive read ${view.file.id} --offset ${view.nextOffset}`]
+      ? [
+          `More: orca drive read ${view.file.id} --offset ${view.nextOffset}${accountFlag(view.account)}`
+        ]
       : [])
   ].join('\n')
 }
@@ -109,15 +118,18 @@ function commentBlock(comment: DocsComment, index: number): string {
 
 export function formatDocsRead(view: DocsReadView): string {
   const hidden = view.part && view.part.from > 0 ? 0 : view.openComments - view.comments.length
+  const atLeast = view.moreComments ? '+' : ''
   const commentLines =
     view.part && view.part.from > 0
       ? []
-      : view.openComments === 0
+      : view.openComments === 0 && !view.moreComments
         ? ['[Orca: no open comments]']
         : [
-            `[Orca: ${view.openComments} open comment${view.openComments === 1 ? '' : 's'}]`,
+            `[Orca: ${view.openComments}${atLeast} open comment${view.openComments === 1 && !atLeast ? '' : 's'}]`,
             ...view.comments.map(commentBlock),
-            ...(hidden > 0 ? [`[Orca: ${hidden} more not shown; they are in the doc]`] : [])
+            ...(hidden > 0
+              ? [`[Orca: ${hidden}${atLeast} more not shown; they are in the doc]`]
+              : [])
           ]
   return [
     capToolOutput(
@@ -136,7 +148,7 @@ export function formatDocsRead(view: DocsReadView): string {
     ),
     ...partLine(view.part),
     ...(view.nextOffset !== undefined
-      ? [`More: orca docs read ${view.id} --offset ${view.nextOffset}`]
+      ? [`More: orca docs read ${view.id} --offset ${view.nextOffset}${accountFlag(view.account)}`]
       : [])
   ].join('\n')
 }
@@ -172,7 +184,7 @@ export function formatSheetsRead(view: SheetsReadView): string {
     ),
     ...(view.nextRange
       ? [
-          `More rows: orca sheets read ${view.id}${tab ? ` --tab ${JSON.stringify(inlineUntrusted(tab, 100))}` : ''} --range ${view.nextRange}`
+          `More rows: orca sheets read ${view.id}${tab ? ` --tab ${JSON.stringify(tab)}` : ''} --range ${view.nextRange}${accountFlag(view.account)}`
         ]
       : [])
   ].join('\n')

@@ -1,12 +1,13 @@
 import { getPresentStringFlag } from '../arguments/flags'
 import { printHookWarning } from './worktree-removal-warnings'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
+import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   ARCHIVE_HOOK_UNDECIDED_CODE,
   type ArchiveHookApproval,
-  type ArchiveHookApprovalRequest,
+  type ArchiveHookApprovalQuery,
   type ArchiveHookChoice,
   type ArchiveHookReport
 } from '../../shared/worktree/removal/archive-hook-decision'
@@ -43,7 +44,7 @@ export type ArchiveHookRequest = {
 export async function resolveArchiveHookRequest(
   client: RuntimeClient,
   choice: ArchiveHookChoice,
-  target: () => Promise<ArchiveHookApprovalRequest>
+  target: () => Promise<ArchiveHookApprovalQuery>
 ): Promise<ArchiveHookRequest> {
   if (choice !== 'inherit') {
     return { runHooks: choice === 'run', report: { decision: choice, reason: 'requested' } }
@@ -75,7 +76,10 @@ export async function resolveArchiveHookRequest(
       report: { decision: 'run', reason: 'approved' }
     }
   }
-  if (approval.decision === 'needs-approval') {
+  if (approval.decision === 'no-hook') {
+    return { runHooks: false, report: { decision: 'run', reason: 'approved' } }
+  }
+  if (approval.decision === 'needs-approval' && !client.remoteSelected) {
     return { runHooks: false, report: { decision: 'skip', reason: 'not-approved' } }
   }
   throw new RuntimeClientError(
@@ -89,18 +93,26 @@ export async function resolveArchiveHookRequest(
 /** An older host's repo has no archive script at all, so deleting skips nothing its own Delete would run. */
 async function hasNoArchiveHook(
   client: RuntimeClient,
-  request: ArchiveHookApprovalRequest
+  request: ArchiveHookApprovalQuery
 ): Promise<boolean> {
   if (!('worktreeId' in request)) {
     return false
   }
   try {
-    const { hooks } = (
-      await client.call<{ hooks: { scripts?: { archive?: string } } | null }>('repo.hooks', {
+    const { hooks, hasHooksFile, source } = (
+      await client.call<{
+        hooks: { scripts?: { archive?: string } } | null
+        hasHooksFile?: boolean
+        source?: 'orca.yaml' | 'legacy' | null
+      }>('repo.hooks', {
         repo: `id:${getRepoIdFromWorktreeId(request.worktreeId)}`
       })
     ).result
-    return hooks !== null && !hooks.scripts?.archive?.trim()
+    return hooks === null
+      ? hasHooksFile === false &&
+          source === null &&
+          parseExecutionHostId(request.hostId)?.kind === 'local'
+      : !hooks.scripts?.archive?.trim()
   } catch {
     return false
   }

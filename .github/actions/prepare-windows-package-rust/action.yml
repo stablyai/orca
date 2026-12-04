@@ -40,6 +40,13 @@ runs:
       shell: bash
       run: node config/scripts/native-build/windows/build-windows-agent-hook.mjs
 
+    # The hook decides which process Orca treats as the agent; its walk tests must run where it compiles.
+    - name: Test the Windows agent hook
+      shell: bash
+      env:
+        ORCA_HOOK_BUILD_VERSION: 0.0.0
+      run: cargo test --locked --manifest-path native/windows-agent-hook/Cargo.toml
+
     - name: Build the Windows CLI launcher
       shell: bash
       run: node config/scripts/native-build/windows/build-windows-cli-launcher.mjs

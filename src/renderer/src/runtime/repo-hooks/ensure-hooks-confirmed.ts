@@ -42,10 +42,6 @@ function enqueueTrustPrompt<T>(task: () => Promise<T>): Promise<T> {
   return next
 }
 
-export function __resetTrustPromptChainForTests(): void {
-  trustPromptChain = Promise.resolve()
-}
-
 async function confirmIssueCommandReadResult(
   state: AppState,
   repoId: string,
@@ -237,11 +233,17 @@ export async function decideHooksWithoutPrompt(
   }
   if (subject.kind === 'run') {
     // Trust covers any script; otherwise pin "nothing needed approval" so the host refuses a script added since.
-    return isDesktopHookRepoTrusted(state, repoId, 'workspace')
+    return isDesktopHookRepoTrusted(state, repoId, 'workspace', scriptKind, hostId)
       ? { kind: 'run' }
       : { kind: 'run', approvedContentHash: await hashOrcaHookScript('') }
   }
-  const { approval } = await approvalWithoutPrompt(state, repoId, scriptKind, subject.scriptContent)
+  const { approval } = await approvalWithoutPrompt(
+    state,
+    repoId,
+    scriptKind,
+    subject.scriptContent,
+    hostId
+  )
   return approval
     ? {
         kind: 'run',
@@ -266,7 +268,7 @@ async function readHookTrustSubject(
   createSource?: SetupHooksCreateSource,
   context: HookTrustContext = 'workspace'
 ): Promise<HookTrustSubject> {
-  if (isDesktopHookRepoTrusted(state, repoId, context)) {
+  if (isDesktopHookRepoTrusted(state, repoId, context, scriptKind, hostId)) {
     return { kind: 'run' }
   }
   try {

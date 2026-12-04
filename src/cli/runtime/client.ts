@@ -13,14 +13,15 @@ import {
 } from '../../shared/orchestration/orchestration-rpc-contract'
 import type { PairedRuntimeConnection } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { openLocalOrca } from './app-launch/open-local-orca'
-import { getDefaultUserDataPath, readMetadata } from './profile/metadata'
+import { getDefaultUserDataPath } from './profile/metadata'
 import { getCliStatus, getOfflineRuntimeAdmission } from './status/status'
 import type { OfflineRuntimeAdmission } from './status/status'
 import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
-import { sendRequest } from './connection/transport'
-import { attachMutationRecovery, isRequestUnsent } from './connection/client-error-recovery'
+import { RuntimeRestartWait } from './connection/runtime-restart-wait'
+import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
+import { attachMutationRecovery } from './connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
-import type { RuntimeCallOptions } from './connection/types'
+import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   attachDurableMutationRecovery,
@@ -34,10 +35,8 @@ import {
   type RuntimeSourceFence
 } from './connection/runtime-source-fence'
 import { resolveRemoteConnection } from './pairing/runtime-remote-pairing'
-import {
-  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_CONTRACT_VERSION
-} from '../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/orchestration/orchestration-runtime-capabilities'
+import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelope'
 import { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import * as requestTimeout from './connection/runtime-request-timeout'
@@ -65,9 +64,10 @@ export class RuntimeClient {
   readonly environmentSelector: string | null
   private readonly originalArgs: readonly string[] | undefined
   private readonly remoteCompat: RemoteRuntimeCompatGate
-  private orchestrationContractCheck: Promise<void> | null = null
+  private orchestrationContractCheck: Promise<OrchestrationContractProbe> | null = null
   private readonly requestEvidence = new OrchestrationRequestEvidence(process.env)
   private readonly runtimeSourceFence: RuntimeSourceFence
+  private readonly restartWait: RuntimeRestartWait
 
   // Browser session cold starts can take 15–30 seconds; allow time for initialization.
   constructor(
@@ -86,6 +86,7 @@ export class RuntimeClient {
       await resolveRemoteConnection(userDataPath, remotePairingCode, environmentSelector)
     this.remoteCompat = new RemoteRuntimeCompatGate(userDataPath, environmentSelector)
     this.runtimeSourceFence = createRuntimeSourceFence(process.env, userDataPath, requestTimeoutMs)
+    this.restartWait = new RuntimeRestartWait(userDataPath)
   }
 
   get isRemote(): boolean {
@@ -140,14 +141,12 @@ export class RuntimeClient {
       mutation: orchestrationMutation,
       requestId: orchestrationRequestId
     })
-    const envelope = {
-      orchestrationCapability: options?.orchestrationCapability,
-      orchestrationContractVersion: method.startsWith('orchestration.')
-        ? ORCHESTRATION_CONTRACT_VERSION
-        : undefined,
+    const envelope = buildRuntimeRequestEnvelope(
+      method,
+      options,
       orchestrationRequestId,
-      ...compatibilityEnvelope
-    }
+      compatibilityEnvelope
+    )
     if (this.remoteSelected) {
       const transport = await loadWebSocketTransport()
       let response
@@ -158,6 +157,7 @@ export class RuntimeClient {
           method,
           params,
           timeoutMs: effectiveTimeoutMs,
+          signal: options?.signal,
           envelope,
           requestSelection: options?.requestSelection
         })
@@ -174,24 +174,18 @@ export class RuntimeClient {
       }
       return response
     }
-    const metadata = readMetadata(this.userDataPath)
-    // Refusal precedes sending, so there is no request to recover.
-    const expectedRuntimeSource = await this.runtimeSourceFence.check(metadata, method)
-    let response
-    try {
-      response = await sendRequest<TResult>(
-        metadata,
-        method,
-        params,
-        effectiveTimeoutMs,
-        envelope,
-        expectedRuntimeSource,
-        options?.requestSelection ? { requestSelection: options.requestSelection } : undefined
-      )
-    } catch (error) {
-      // A pre-send refusal has no outcome to recover; retry advice would resend the same bytes.
-      throw isRequestUnsent(error) ? error : recover(error, metadata.runtimeId ?? null)
-    }
+    const { metadata, response } = await sendLocalRuntimeRequest<TResult>({
+      userDataPath: this.userDataPath,
+      fence: this.runtimeSourceFence,
+      restartWait: this.restartWait,
+      method,
+      params,
+      timeoutMs: effectiveTimeoutMs,
+      envelope,
+      requestSelection: options?.requestSelection,
+      pinnedRuntimeId: options?.preflightRuntimeId ?? options?.terminalPromptPreflight?.runtimeId,
+      recover
+    })
     if (response.ok === false) {
       throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
     }
@@ -225,7 +219,11 @@ export class RuntimeClient {
         return Math.max(inner + LONG_POLL_CLIENT_GRACE_MS, this.requestTimeoutMs)
       }
     }
-    return Math.max(requestTimeout.artifactMethodTimeoutMs(method), this.requestTimeoutMs)
+    return Math.max(
+      requestTimeout.artifactMethodTimeoutMs(method),
+      requestTimeout.workspaceMutationTimeoutMs(method, params),
+      this.requestTimeoutMs
+    )
   }
 
   async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {
@@ -279,31 +277,31 @@ export class RuntimeClient {
     return getOfflineRuntimeAdmission(this.userDataPath)
   }
 
-  private async ensureOrchestrationContractCompatible(timeoutMs: number): Promise<void> {
+  async ensureOrchestrationContractCompatible(ms = 15_000): Promise<OrchestrationContractProbe> {
     if (!this.orchestrationContractCheck) {
-      this.orchestrationContractCheck = this.checkOrchestrationContractCompatibility(
-        timeoutMs
-      ).catch((error: unknown) => {
+      this.orchestrationContractCheck = this.checkOrchestrationContract(ms).catch((err) => {
         // Failed probes must be retried after transient outages.
         this.orchestrationContractCheck = null
-        throw error
+        throw err
       })
     }
-    await this.orchestrationContractCheck
+    return this.orchestrationContractCheck
   }
 
-  private async checkOrchestrationContractCompatibility(timeoutMs: number): Promise<void> {
+  private async checkOrchestrationContract(timeoutMs: number): Promise<OrchestrationContractProbe> {
     const response = await this.call<RuntimeStatus>('status.get', undefined, { timeoutMs })
     if (this.remoteSelected) {
       this.remoteCompat.noteVerifiedStatus(response.result)
     }
-    if (!response.result.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
+    const capabilities = response.result.capabilities ?? []
+    if (!capabilities.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
       throw new RuntimeClientError(
         'orchestration_migration_required',
         'The connected Orca runtime does not support the current orchestration contract. No effects were applied.',
         orchestrationMigrationData('runtime_capability_missing')
       )
     }
+    return { capabilities, runtimeId: response._meta?.runtimeId }
   }
 
   async openOrca(timeoutMs = 15_000): Promise<RuntimeRpcSuccess<CliStatusResult>> {

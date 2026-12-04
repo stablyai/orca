@@ -7,6 +7,7 @@ import type {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorktreeTeardownRuntime } from './worktree-teardown'
+import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
 import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
   isRepoOnCatalogHost,
@@ -24,7 +25,7 @@ import {
 import { invalidateAuthorizedRootsCache } from '../../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
-import { killAllProcessesForWorktree } from './worktree-teardown'
+import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { teardownStops } from './owned-session-teardown-policy'
 
@@ -137,6 +138,7 @@ export async function removeOrphanOrFolderWorktree({
       runArchive: archive.runHooks === true,
       allowFailure: archive.allowFailedArchiveHook === true,
       approvedArchiveHash: archive.approvedArchiveHash,
+      shutdownSignal: worktreeRemovalLifetime.signal,
       runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
     })
   // Without --run-hooks, look at the folder only to warn, and never start its stopped WSL distro for that.

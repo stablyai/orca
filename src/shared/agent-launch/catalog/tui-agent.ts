@@ -12,7 +12,6 @@ export type TuiAgent =
   | 'omp' // OMP (omp.sh)
   | 'qoder'
   | 'qoder-cn' // Qoder CLI China
-  | 'gemini'
   | 'antigravity'
   | 'aider'
   | 'goose'
@@ -43,4 +42,5 @@ export type TuiAgent =
   | 'zcode' // ZCode (Z.ai `zcode` CLI)
   | 'prime-agent' // Prime Agent (Prime Intellect)
   | 'dsh' // DeepSeek Harness (`dsh`, launched through its `dsh-tui` terminal profile)
+  | 'reasonix' // Reasonix (DeepSeek-native, `reasonix` CLI)
   | 'jcode'

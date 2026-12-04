@@ -1,3 +1,5 @@
+import type { ObservedBrowserGuestGesture } from '../input/browser-guest-input-gesture'
+
 export type NewBrowserTabPopupRequest = {
   url: string
   frameName: string
@@ -11,6 +13,33 @@ export function isNewBrowserTabPopupIntent(details: NewBrowserTabPopupRequest): 
     isBrowserTabPopupRequest(details) &&
     !isBlankBrowserPopupUrl(details.url) &&
     !isOAuthAuthorizationUrl(details.url)
+  )
+}
+
+// Preload reports trusted Shift+Cmd/Ctrl clicks; main still requires its own desktop-user mouse gesture.
+export function isSystemBrowserChordPopupRequest(
+  details: Pick<NewBrowserTabPopupRequest, 'disposition' | 'postBody'>,
+  observed: ObservedBrowserGuestGesture | null
+): boolean {
+  return (
+    !details.postBody &&
+    observed?.byAgent === false &&
+    observed.systemBrowserChord &&
+    details.disposition === 'foreground-tab'
+  )
+}
+
+// A link and a featureless `window.open(url, '_blank')` arrive alike; only the created child's opener tells them apart.
+// A paired viewer can't see this desktop's child windows, so its opens stay tabs, as do unclicked opens, background tabs (no child) and file links.
+export function waitsForPopupOpener(
+  details: NewBrowserTabPopupRequest,
+  observed: ObservedBrowserGuestGesture | null
+): boolean {
+  return (
+    observed?.fromThisDesktop === true &&
+    details.disposition === 'foreground-tab' &&
+    isNewBrowserTabPopupIntent(details) &&
+    normalizeBrowserPopupUrl(details.url) !== null
   )
 }
 

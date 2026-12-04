@@ -140,14 +140,14 @@ export function useFileExplorerNodeCommands({
   )
   const handleFindInFolder = useCallback(
     (node: TreeNode) => {
-      if (!activeWorktreeId || !node.isDirectory) {
+      if (!activeWorktreeId || !worktreePath || !node.isDirectory) {
         return
       }
       showRightSidebarSearch({
-        includePattern: folderRelativePathToIncludeGlob(node.relativePath)
+        includePattern: folderRelativePathToIncludeGlob(node.relativePath, worktreePath)
       })
     },
-    [activeWorktreeId, showRightSidebarSearch]
+    [activeWorktreeId, showRightSidebarSearch, worktreePath]
   )
 
   const handleAddFolderAsProject = useCallback(

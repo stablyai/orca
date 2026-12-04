@@ -41,14 +41,18 @@ export function getConfiguredWorktreeSharedDirectories(repoPath: string): readon
   return configured
 }
 
-export function clearConfiguredWorktreeSharedDirectoriesCacheForTests(): void {
-  configuredSharedDirectoriesByRepoPath.clear()
+/** Configured link candidates; pair with findExistingWorktreeSymlinkPaths to preserve user-owned regular files. */
+export function mergeWorktreeSharedLinkPaths(
+  repoSymlinkPaths: readonly string[] | undefined,
+  configuredSharedDirectories: readonly string[]
+): string[] {
+  return Array.from(new Set([...(repoSymlinkPaths ?? []), ...configuredSharedDirectories]))
 }
 
-/** Configured link candidates; pair with findExistingWorktreeSymlinkPaths to preserve user-owned regular files. */
 export function getWorktreeSharedLinkPaths(repo: Pick<Repo, 'path' | 'symlinkPaths'>): string[] {
-  return Array.from(
-    new Set([...(repo.symlinkPaths ?? []), ...getConfiguredWorktreeSharedDirectories(repo.path)])
+  return mergeWorktreeSharedLinkPaths(
+    repo.symlinkPaths,
+    getConfiguredWorktreeSharedDirectories(repo.path)
   )
 }
 

@@ -59,7 +59,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['worktree', 'activate'],
-    summary: 'Open a worktree on its host, waking a sleeping recipe VM behind it',
+    summary: 'Ask its host to open a worktree, waking a sleeping recipe VM behind it',
     usage: 'orca worktree activate --worktree <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
@@ -102,8 +102,9 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Needs an explicit workspace: --worktree current and active are refused, and the error names the selector they resolve to right now, as `git worktree remove` needs a path. For a non-root folder workspace, removes its Orca entry and stops its sessions without deleting the folder or touching Git. The folder project root cannot be removed with this command. For a group folder workspace (folder:<id>, or a path:/name: selector that matches one), Orca forgets it and the folder stays on disk; --delete-branch is refused; its group Archive script follows --archive the same way, on supported hosts.',
       'Use --worktree "id:<full-instance-id>" with the full id from orca worktree list --json to select one folder workspace; several entries can share the same path.',
-      '--archive inherit (the default) asks the Orca app what deleting the workspace there would do, and runs the archive hook when it would run without asking: a script from the project settings, an approved orca.yaml script, or a repository you chose to always trust. An unapproved orca.yaml script is skipped with a warning. When the app cannot answer (it is not running, this is a server it is not paired with, or the host runs an older Orca) and the hook might need approval, nothing is deleted and the command exits with worktree_archive_hook_undecided; pass --archive run or --archive skip. If the approved script changed before it ran, nothing is deleted (worktree_archive_hook_changed). --run-hooks is kept as an alias for --archive run. result.archiveHook reports decision, reason and ran (true, false, or null when the hook started but no exit was seen, or the host did not say).',
+      '--archive inherit (the default) runs scripts the Orca app would run without asking. A shared folder archive requires approval for that exact content or Always trust. If the local app says a script needs approval, the command skips it with a warning. If the script needs approval with --environment, or Orca cannot determine whether it may run, the command keeps the workspace and returns worktree_archive_hook_undecided. Pass --archive run or --archive skip to choose explicitly. If the approved script changes before execution, the workspace is kept (worktree_archive_hook_changed). --run-hooks is an alias for --archive run. result.archiveHook reports the decision, reason, and whether the script ran.',
       'When the hook runs, a failure blocks the removal: nothing is stopped, deleted or deregistered, and the command exits non-zero with error code worktree_archive_hook_failed. --force does not waive this.',
+      'If Orca quits during a running archive hook, removal is interrupted and the workspace is kept.',
       'Pass --allow-failed-archive-hook to delete anyway after the hook has run and failed; the waived failure is reported back on result.archiveHookOverride. It is rejected with --archive skip, because with no hook running there is no failure to waive.',
       'On newer hosts with branch-choice support, Git worktree removal keeps the local branch, including with --force. Pass --delete-branch to attempt safe branch deletion, including branches that predated the worktree. Branches whose changes Orca cannot prove are already merged are retained. Older hosts keep their existing branch policy and print a warning; keep-by-default and --delete-branch do not apply there. A removal result without branch evidence does not confirm branch deletion.'
     ]
@@ -183,11 +184,12 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'create'],
     summary: 'Create a terminal session in the current worktree',
     usage:
-      'orca terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'command', 'shell', 'title', 'focus'],
+      'orca terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--focus] [--keep-open] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'command', 'shell', 'title', 'focus', 'keep-open'],
     notes: [
       'Creates a visible terminal tab without switching focus when possible; falls back to a background handle if the UI cannot adopt it. Pass --focus to switch to it.',
       'This creates a terminal and runs --command in it. To start an agent, use `orca agent launch` (or `orca worktree create --agent` for a new checkout), which follows your Chat | CLI choice.',
+      'Run from an orchestration worker, the terminal closes when that worker closes; pass --keep-open to keep it.',
       '--shell picks the shell the terminal IS on a Windows host (cmd.exe, powershell.exe, pwsh.exe, wsl.exe, bash.exe, git-bash); --command is typed into whatever shell the host started, so `--command cmd.exe` leaves a cmd running INSIDE the default shell and exiting it drops back to that shell.',
       'A host that cannot apply --shell refuses the create rather than quietly spawning its default shell: macOS and Linux execution hosts spawn the login shell, terminals routed over SSH resolve their shell on the SSH host, a --shell that contradicts the project execution runtime (WSL vs Windows host) is refused, and an Orca host older than --shell is refused by the CLI.'
     ],
@@ -203,12 +205,12 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'switch'],
     // Preserve the legacy focus verb.
     aliases: [['terminal', 'focus']],
-    summary: 'Switch to a terminal tab in the UI',
+    summary: 'Ask Orca to show a terminal tab',
     usage: 'orca terminal switch [--terminal <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
     notes: [
-      'It changes the terminal the user is looking at; agents should run it only when the user asked to switch.',
-      "With --environment, the desktop app on this machine switches to that server's terminal; a server has no window of its own."
+      'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
+      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming."
     ],
     examples: ['orca terminal switch --terminal term_abc123']
   },
@@ -229,9 +231,10 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'split'],
     summary: 'Split an existing terminal pane',
     usage:
-      'orca terminal split [--terminal <handle>] [--direction horizontal|vertical] [--command <text>] [--retry-split <leafId>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'direction', 'command', 'retry-split'],
+      'orca terminal split [--terminal <handle>] [--direction horizontal|vertical] [--command <text>] [--retry-split <leafId>] [--keep-open] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'direction', 'command', 'retry-split', 'keep-open'],
     notes: [
+      'Run from an orchestration worker, the new pane closes when that worker closes; pass --keep-open to keep it.',
       'A timeout does not mean the split failed: the pane may still open and run --command. Re-run the same command with --retry-split <leafId> from the error to wait for that pane instead of splitting again.'
     ],
     examples: [

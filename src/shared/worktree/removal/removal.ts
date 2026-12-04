@@ -7,12 +7,29 @@ export function unregisteredFolderRefusal(worktreePath: string): Error {
   )
 }
 
+/** The folder at the path is not provably the accepted checkout; refuses further deletion. */
+export class CheckoutIdentityRefusal extends Error {}
+
+export function differentCheckoutAtPathError(worktreePath: string): Error {
+  return new CheckoutIdentityRefusal(
+    `A different checkout is now at ${worktreePath}; Orca left it in place. Delete it again to remove it.`
+  )
+}
+
+export function unconfirmedCheckoutAtPathError(worktreePath: string): Error {
+  return new CheckoutIdentityRefusal(
+    `Orca cannot confirm the checkout at ${worktreePath}, so it left the folder in place. Inspect the folder before removing it.`
+  )
+}
+
 export const LOCKED_WORKTREE_REMOVAL_PREFIX = 'Worktree is locked by Git.'
 
 export const UNSTOPPED_PTY_REMOVAL_PREFIX = 'Failed to physically stop every PTY for worktree:'
 
 // Keep force hints and classifiers together so recommended actions remain visible (#11960).
-export const WORKTREE_TEARDOWN_FORCE_HINT = 'Retry with force delete (--force) to remove it anyway.'
+// Name the non-destructive remedy first: force also skips the uncommitted-changes check (#16526).
+export const WORKTREE_TEARDOWN_FORCE_HINT =
+  "Close this worktree's terminals and agent sessions, then retry. Force delete (--force) removes it anyway and also discards uncommitted and untracked files and unpushed submodule work."
 
 export type WorktreeForceDeleteReason =
   | 'dirty'
@@ -30,6 +47,10 @@ export const STILL_LIVE_DETAIL_PREFIX = 'still live:'
 
 // Sweep timeouts need their own force matcher even without a per-PTY verdict (#11960).
 export const WORKTREE_TEARDOWN_TIMEOUT_PREFIX = 'Timed out waiting for physical PTY teardown:'
+
+// Removing a folder workspace purges its session, the only copy of its unsaved editor text.
+export const UNSAVED_DRAFTS_REMOVAL_REFUSAL =
+  'Unsaved editor changes. Save or close them in Orca, then delete again.'
 
 // Running agent sessions also block removal; classify this prefix to expose the force waiver (#11960).
 export const RUNNING_AGENT_SESSION_REMOVAL_PREFIX =

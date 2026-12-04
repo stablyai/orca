@@ -64,7 +64,15 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     if (pinRefusal) {
       throw Object.assign(new Error(pinRefusal), { code: 'capability_unsupported' })
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && (await this.setMainTabProps(worktreeId, hostTabId, args))) {
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN &&
+      (await this.setMainTabProps(worktreeId, hostTabId, {
+        color: args.color,
+        isPinned: args.isPinned,
+        viewMode: args.viewMode,
+        customTitle: args.customTitle
+      }))
+    ) {
       return { updated: true }
     }
     const authoritativeWindow = this.hasAuthoritativeWindow()
@@ -220,7 +228,10 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     }
     const nextSnapshot: RuntimeMobileSessionTabsSnapshot = {
       ...snapshot,
-      publicationEpoch: `headless:${Date.now().toString(36)}`,
+      // A new epoch retires the publisher, so an attached window keeps its own.
+      publicationEpoch: this.hasAuthoritativeWindow()
+        ? snapshot.publicationEpoch
+        : `headless:${Date.now().toString(36)}`,
       snapshotVersion: snapshot.snapshotVersion + 1,
       tabs
     }

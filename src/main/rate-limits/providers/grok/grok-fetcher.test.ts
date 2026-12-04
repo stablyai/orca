@@ -1,65 +1,85 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { setMainHttpClient } from '../../../network/http-client'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { fetchGrokRateLimits } from './grok-fetcher'
 
-const PERIOD_START = '2026-11-13T03:02:56.191+00:00'
-const PERIOD_END = '2026-11-20T03:02:56.191+00:00'
-const WEEKLY_PERIOD = {
-  currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY', start: PERIOD_START, end: PERIOD_END },
-  prepaidBalance: { val: 0 },
-  billingPeriodStart: PERIOD_START,
-  billingPeriodEnd: PERIOD_END
-}
-const ZERO_DEFAULT_VIEW = { monthlyLimit: { val: 0 }, used: { val: 0 }, onDemandCap: { val: 0 } }
-const UNAVAILABLE = {
-  status: 'unavailable',
-  error: 'Grok did not report a usage percentage for this account',
-  weekly: null
+const fetchMock = vi.hoisted(() => vi.fn())
+
+vi.mock('../../../network/http-client', () => ({
+  getMainHttpClient: () => ({ fetch: fetchMock })
+}))
+
+let grokHome: string
+const originalGrokHome = process.env.GROK_HOME
+
+function writeAuth(entries: Record<string, unknown>): void {
+  writeFileSync(join(grokHome, 'auth.json'), JSON.stringify(entries))
 }
 
-afterEach(() => setMainHttpClient(null))
+const NOW = Date.UTC(2026, 11, 1, 12)
+const expiry = (offsetMs: number): string => new Date(NOW + offsetMs).toISOString()
+const cursorSession = {
+  key: 'cursor-token',
+  oidc_issuer: 'https://cursor.com',
+  expires_at: expiry(86_400_000)
+}
 
-it.each([
-  {
-    name: 'default view confirms a zero cap and no spend (#44412)',
-    credits: WEEKLY_PERIOD,
-    defaultView: ZERO_DEFAULT_VIEW,
-    expected: {
-      status: 'ok',
-      error: null,
-      weekly: { usedPercent: 0, resetsAt: Date.parse(PERIOD_END) }
-    }
-  },
-  {
-    name: 'credits used 0 does not hide default-view used 37.5',
-    credits: { ...WEEKLY_PERIOD, used: { val: 0 } },
-    defaultView: { ...ZERO_DEFAULT_VIEW, used: { val: 37.5 } },
-    expected: UNAVAILABLE
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+  grokHome = mkdtempSync(join(tmpdir(), 'orca-grok-auth-'))
+  process.env.GROK_HOME = grokHome
+  fetchMock.mockReset()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  rmSync(grokHome, { recursive: true, force: true })
+  if (originalGrokHome === undefined) {
+    delete process.env.GROK_HOME
+  } else {
+    process.env.GROK_HOME = originalGrokHome
   }
-])(
-  'maps a percent-free weekly credits view when the $name',
-  async ({ credits, defaultView, expected }) => {
-    setMainHttpClient({
-      fetch: vi.fn(async (url: string) =>
-        Response.json({ config: url.endsWith('format=credits') ? credits : defaultView })
-      ),
-      proxySession: () => null
-    })
+})
 
-    const result = await fetchGrokRateLimits({
-      authReadResult: {
-        status: 'ok',
-        session: {
-          accessToken: 'synthetic-grok-token',
-          userId: 'user-1',
-          email: null,
-          teamId: null,
-          expiresAtMs: null,
-          oidcClientId: null
-        }
-      }
-    })
+it('reports a Cursor-only sign-in as unsupported without calling billing', async () => {
+  writeAuth({ 'cursor::session': cursorSession })
 
-    expect(result).toMatchObject(expected)
-  }
-)
+  const result = await fetchGrokRateLimits()
+
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(result.status).toBe('unavailable')
+  expect(formatRateLimitUserFacingError(result.error, (key) => key)).toBe(
+    'auto.lib.rateLimits.errors.grokBuild2UsageUnsupported'
+  )
+})
+
+it('reads a fresh alternate issuer listed after the Cursor session', async () => {
+  writeAuth({
+    'cursor::session': cursorSession,
+    'https://sso.example.test::client': { key: 'sso-token', expires_at: expiry(86_400_000) }
+  })
+  fetchMock.mockResolvedValue(
+    new Response(JSON.stringify({ creditUsagePercent: 25 }), { status: 200 })
+  )
+
+  const result = await fetchGrokRateLimits()
+
+  expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer sso-token')
+  expect(result.weekly?.usedPercent).toBe(25)
+})
+
+it('keeps the expired-sign-in guidance when an xAI entry sits beside the Cursor session', async () => {
+  writeAuth({
+    'https://auth.x.ai::client': { key: 'xai-token', expires_at: expiry(-60_000) },
+    'cursor::session': cursorSession
+  })
+
+  const result = await fetchGrokRateLimits()
+
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(result.status).toBe('error')
+  expect(result.usageMetadata?.failureKind).toBe('delegated-refresh-required')
+})

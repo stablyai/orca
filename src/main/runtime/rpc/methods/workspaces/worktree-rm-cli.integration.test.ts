@@ -6,17 +6,12 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../../orca-runtime'
-import {
-  partialRuntimeStore,
-  storeRepo,
-  storeWorktreeMeta
-} from '../../../construction/test-context/runtime-store-partial-fixture'
+import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { HostWorktreeTarget } from '../../../../../shared/worktree/host-qualified-identity'
 
 import * as appEnvironment from '../../../../../shared/app-lifecycle/app-environment'
-import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 
 import { getRuntimeMetadataPath } from '../../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 
@@ -24,6 +19,7 @@ import { UnixSocketTransport } from '../../transports/unix-socket-transport'
 import { RpcDispatcher } from '../../dispatcher'
 import { WORKTREE_METHODS } from './worktree'
 import { STATUS_METHODS } from '../host-management/status'
+import { REPO_METHODS } from '../projects/repo'
 import { hashOrcaHookContent } from '../../../../../shared/hashing/orca-hook-content-hash'
 import type {
   ArchiveHookApproval,
@@ -34,8 +30,7 @@ import { WorkspaceLifecycleQueue } from '../../../workspaces/lifecycle/workspace
 import { installRealWorkerThreadChildProcesses } from '../../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../../shared/file-write/windows-transient-lock-removal'
 import {
-  _resetPendingWorktreeRemovalsForTests,
-  _settlePendingWorktreeRemovalsForTests,
+  drainBackgroundWorktreeRemovals,
   loadWorktreeRemovalRecords
 } from '../../../../workspaces/removal/worktree-background-removal'
 
@@ -50,15 +45,10 @@ let directory = ''
 let repoPath = ''
 let checkout = ''
 let id = ''
-let repo: Repo
-let folderRepo: Repo
-let repos: Repo[]
-let sshTargets: SshTarget[]
 let meta: Record<string, WorktreeMeta>
 let socket: UnixSocketTransport
 let runtime: RemovalRuntime
-let dispatcher: RpcDispatcher
-const stopped = vi.fn(async () => {})
+let approvalSupported: boolean
 const git = async (...args: string[]) => (await exec('git', args, { cwd: repoPath })).stdout.trim()
 class RemovalRuntime extends OrcaRuntimeService {
   override readonly workspaceLifecycle = new WorkspaceLifecycleQueue()
@@ -76,6 +66,7 @@ async function discover(endpoint: string) {
   )
 }
 beforeEach(async () => {
+  approvalSupported = true
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
   directory = await realpath(await mkdtemp(join(tmpdir(), 'orca-cli-rm-')))
@@ -83,11 +74,14 @@ beforeEach(async () => {
   repoPath = join(directory, 'repo')
   checkout = join(directory, 'checkout')
   id = `repo::${checkout}`
-  stopped.mockClear()
   vi.stubEnv('ORCA_USER_DATA_PATH', directory)
   vi.stubEnv('ORCA_PAIRING_CODE', '')
   vi.stubEnv('ORCA_REMOTE_PAIRING', '')
   vi.stubEnv('ORCA_ENVIRONMENT', '')
+  vi.stubEnv('ORCA_SHARED_TOOL_PROCESS_PROVIDER', '')
+  vi.stubEnv('ORCA_AGENT_SESSION_TOOL_TOKEN', '')
+  vi.stubEnv('ORCA_STRUCTURED_SESSION', '')
+  vi.stubEnv('ORCA_TERMINAL_HANDLE', '')
   await mkdir(repoPath)
   await git('init', '-q')
   await git('checkout', '-qb', 'main')
@@ -99,14 +93,7 @@ beforeEach(async () => {
   await git('add', '.')
   await git('commit', '-qm', 'seed')
   await git('worktree', 'add', '-qb', 'task', checkout)
-  await writeFile(join(checkout, 'file'), 'task change')
-  await git('-C', checkout, 'commit', '-qam', 'task')
-  await git('merge', '--squash', 'task')
-  await git('commit', '-qm', 'squashed task')
-  repo = storeRepo({ id: 'repo', path: repoPath })
-  folderRepo = storeRepo({ id: 'folder-repo', path: directory, kind: 'folder' })
-  repos = [repo, folderRepo]
-  sshTargets = []
+  const repo: Repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
   vi.spyOn(appEnvironment, 'getAppEnvironment').mockReturnValue({
     getPath: () => directory,
     getAppPath: () => directory,
@@ -116,15 +103,29 @@ beforeEach(async () => {
     exit: () => {},
     getAppMetrics: () => []
   })
-  meta = { [id]: storeWorktreeMeta({ displayName: 'task', instanceId: 'task', hostId: 'local' }) }
+  const taskMeta: WorktreeMeta = {
+    displayName: 'task',
+    instanceId: 'task',
+    hostId: 'local',
+    comment: '',
+    linkedIssue: null,
+    linkedPR: null,
+    linkedLinearIssue: null,
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0
+  }
+  meta = { [id]: taskMeta }
   const store = partialRuntimeStore({
-    getRepos: () => repos,
-    getSshTargets: () => sshTargets,
-    getRepo: (repoId) => repos.find((r) => r.id === repoId),
+    getRepos: () => [repo],
+    getSshTargets: () => [],
+    getRepo: (repoId) => (repoId === repo.id ? repo : undefined),
     getAllWorktreeMeta: () => meta,
     getWorktreeMeta: (key) => meta[key],
     setWorktreeMeta: ({ id: key }: HostWorktreeTarget, value: Partial<WorktreeMeta>) =>
-      (meta[key] = { ...storeWorktreeMeta(), ...meta[key], ...value }),
+      (meta[key] = { ...taskMeta, ...meta[key], ...value }),
     removeWorktreeMeta: ({ id: key }: HostWorktreeTarget) => {
       delete meta[key]
     },
@@ -141,9 +142,14 @@ beforeEach(async () => {
   vi.spyOn(runtime, 'machineNameReady').mockResolvedValue(undefined)
   vi.spyOn(runtime, 'acquireFileWatcherRemoval').mockResolvedValue({ finish: async () => {} })
   vi.spyOn(runtime, 'closeFileWatchersForRemoval').mockResolvedValue(undefined)
-  vi.spyOn(runtime, 'stopPtysForDestructiveWorktreeRemoval').mockImplementation(stopped)
+  vi.spyOn(runtime, 'stopPtysForDestructiveWorktreeRemoval').mockResolvedValue(undefined)
   vi.spyOn(runtime, 'notifyWorktreesChanged').mockImplementation(() => {})
-  dispatcher = new RpcDispatcher({ runtime, methods: [...STATUS_METHODS, ...WORKTREE_METHODS] })
+  const methods = [...STATUS_METHODS, ...REPO_METHODS, ...WORKTREE_METHODS]
+  const dispatcher = new RpcDispatcher({ runtime, methods })
+  const legacyDispatcher = new RpcDispatcher({
+    runtime,
+    methods: methods.filter(({ name }) => name !== 'worktree.archiveHookApproval')
+  })
   const kind = process.platform === 'win32' ? 'named-pipe' : 'unix'
   const endpoint =
     process.platform === 'win32'
@@ -152,73 +158,19 @@ beforeEach(async () => {
   socket = new UnixSocketTransport({ kind, endpoint })
   socket.onMessage((message, reply) => {
     const request: RpcRequest = JSON.parse(message)
-    void dispatcher.dispatch(request).then((response) => reply(JSON.stringify(response)))
+    const selected = approvalSupported ? dispatcher : legacyDispatcher
+    void selected.dispatch(request).then((response) => reply(JSON.stringify(response)))
   })
   await socket.start()
   await discover(endpoint)
 })
 afterEach(async () => {
-  await _settlePendingWorktreeRemovalsForTests()
-  _resetPendingWorktreeRemovalsForTests()
+  await drainBackgroundWorktreeRemovals()
   await socket?.stop()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   process.exitCode = 0
   await removeTree(directory)
-})
-
-it.each<{ flags: string[]; deleted: boolean }>([
-  { flags: [], deleted: false },
-  { flags: ['--force'], deleted: false },
-  { flags: ['--delete-branch'], deleted: true }
-])(
-  'runs CLI $flags through actual RPC/runtime/background Git, deleted=$deleted',
-  async ({ flags, deleted }) => {
-    // Existing branches have preservation metadata; explicit opt-in must override it.
-    meta[id].preserveBranchOnDelete = flags.includes('--delete-branch')
-    const head = await git('rev-parse', 'task')
-    // A shared worker keeps another test's exit code (Bun ignores resetting it to undefined).
-    process.exitCode = 0
-    const output: string[] = []
-    const capture = (chunk: string | Uint8Array) => (output.push(String(chunk)), true)
-    vi.spyOn(process.stdout, 'write').mockImplementation(capture)
-    vi.spyOn(process.stderr, 'write').mockImplementation(capture)
-    await main(['worktree', 'rm', '--worktree', `id:${id}`, ...flags, '--json'], repoPath)
-    vi.mocked(process.stdout.write).mockRestore()
-    vi.mocked(process.stderr.write).mockRestore()
-    const reply = vi.mocked(console.log).mock.calls.at(-1)?.[0]
-    expect(process.exitCode, `${output.join('')}${String(reply)}`).not.toBe(1)
-    await _settlePendingWorktreeRemovalsForTests()
-    expect(existsSync(checkout)).toBe(false)
-    expect(await git('for-each-ref', '--format=%(refname:short)', 'refs/heads/task')).toBe(
-      deleted ? '' : 'task'
-    )
-    if (!deleted) {
-      expect(await git('rev-parse', 'task')).toBe(head)
-    }
-  }
-)
-
-function warnings() {
-  return vi
-    .mocked(console.error)
-    .mock.calls.filter(([value]) => String(value).includes('host is older'))
-}
-
-it('reports actual safe branch preservation when forced checkout removal cannot delete the branch', async () => {
-  await writeFile(join(checkout, 'unmerged'), 'only on task')
-  await git('-C', checkout, 'add', 'unmerged')
-  await git('-C', checkout, 'commit', '-qm', 'unmerged')
-  const head = await git('rev-parse', 'task')
-  await main(['worktree', 'rm', '--worktree', `id:${id}`, '--delete-branch', '--force'], repoPath)
-  expect(process.exitCode).not.toBe(1)
-  expect(existsSync(checkout)).toBe(false)
-  expect(await git('rev-parse', 'task')).toBe(head)
-  expect(vi.mocked(console.log)).toHaveBeenCalledWith('removed: true\narchiveHook: none ran')
-  expect(vi.mocked(console.error)).toHaveBeenCalledWith(
-    'warning: local branch "task" was kept because Git could not safely delete it'
-  )
-  expect(warnings()).toHaveLength(0)
 })
 
 it.each<{
@@ -258,7 +210,6 @@ it.each<{
   process.exitCode = 0
   vi.mocked(console.log).mockClear()
   await main(['worktree', 'rm', '--worktree', `id:${id}`, '--force', '--json'], repoPath)
-  await _settlePendingWorktreeRemovalsForTests()
   const reply = JSON.parse(String(vi.mocked(console.log).mock.calls.at(-1)?.[0]))
   if (testCase.refusal) {
     expect(reply.error.code).toBe(testCase.refusal)
@@ -273,3 +224,40 @@ it.each<{
 function archiveMarker(): string {
   return join(directory, 'archived')
 }
+
+it('removes a checkout with no archive script on an older host', async () => {
+  approvalSupported = false
+  await main(['worktree', 'rm', '--worktree', `id:${id}`, '--json'], repoPath)
+
+  const reply = JSON.parse(String(vi.mocked(console.log).mock.calls.at(-1)?.[0]))
+  expect(reply.result.removed).toBe(true)
+  expect(existsSync(checkout)).toBe(false)
+})
+
+it.each([
+  { kind: 'lock', message: /locked/i, prepare: () => git('worktree', 'lock', checkout) },
+  {
+    kind: 'dirty file',
+    message: /uncommitted|modified|untracked/i,
+    prepare: () => writeFile(join(checkout, 'dirty.txt'), 'unsaved work')
+  }
+])(
+  'refuses a checkout with a $kind before running its approved archive',
+  async ({ message, prepare }) => {
+    await writeFile(join(repoPath, 'orca.yaml'), `scripts:\n  archive: |\n    ${ARCHIVE_SCRIPT}\n`)
+    await prepare()
+    const answer: ArchiveHookApproval = {
+      decision: 'run',
+      approvedArchiveHash: hashOrcaHookContent(ARCHIVE_SCRIPT)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removal only asks the notifier about approval.
+    runtime.setNotifier({ requestArchiveHookApproval: async () => answer } as never)
+
+    await main(['worktree', 'rm', '--worktree', `id:${id}`, '--json'], repoPath)
+
+    const reply = JSON.parse(String(vi.mocked(console.log).mock.calls.at(-1)?.[0]))
+    expect(reply.error.message).toMatch(message)
+    expect(existsSync(checkout)).toBe(true)
+    expect(existsSync(archiveMarker())).toBe(false)
+  }
+)

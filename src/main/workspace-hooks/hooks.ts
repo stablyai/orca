@@ -1,4 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
@@ -6,7 +7,6 @@ import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
 import { getSetupEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
 import { applyHostHookOrcaCliEnv, wslHookOrcaCliEnv } from './hook-orca-cli-env'
-import { iterateLfScriptLines } from './setup-runner-script-text'
 import { promptGuardShellEnv } from '../git/command-runner/git-environment/git-process-env'
 import { dropIncoherentCondaActivationEnv } from '../pty/shell-startup/conda-activation-env'
 import { toLinuxPath } from '../../shared/file-access/wsl-paths'
@@ -22,11 +22,16 @@ import {
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 
 const HOOK_TIMEOUT = 120_000
 
 // started:false marks a spawn that never ran, so removal can report the hook did not run.
 type HookProcessOutcome = { success: boolean; output: string; exitCode?: number; started?: false }
+const interruptedHook: HookProcessOutcome = {
+  success: false,
+  output: 'Orca shut down while the hook was running.'
+}
 
 /** Timed-out hooks cannot prove completion, even if their SIGTERM handler exits 0 (#19334). */
 function classifyHookProcessResult(
@@ -91,12 +96,15 @@ function hookSpawnFailure(
   return { success: false, output: message }
 }
 
-function getHookShell(): string | undefined {
+async function getHookShell(): Promise<string> {
   if (process.platform === 'win32') {
     return process.env.ComSpec || 'cmd.exe'
   }
-
-  return '/bin/bash'
+  // Why: keep /bin/bash wherever it exists; non-FHS Linux (NixOS) has bash only on PATH.
+  return access('/bin/bash').then(
+    () => '/bin/bash',
+    () => 'bash'
+  )
 }
 
 // A UNC drive-mount repo's file opens only through its drive path.
@@ -120,32 +128,6 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
 
 export function hasHooksFile(repoPath: string): boolean {
   return existsSync(orcaYamlPath(repoPath))
-}
-
-// Unknown keys suggest a newer config format; let the UI offer an update.
-const RECOGNIZED_ORCA_YAML_KEYS = new Set([
-  'scripts',
-  'setupAgentStartupPolicy',
-  'issueCommand',
-  'defaultTabs',
-  'environmentRecipes',
-  'worktree'
-])
-
-export function hasUnrecognizedOrcaYamlKeys(repoPath: string): boolean {
-  try {
-    const content = readFileSync(orcaYamlPath(repoPath), 'utf-8')
-    for (const line of iterateLfScriptLines(content)) {
-      // A bare key: is valid YAML when its block value follows on the next line.
-      const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):(\s|$)/)
-      if (m != null && !RECOGNIZED_ORCA_YAML_KEYS.has(m[1])) {
-        return true
-      }
-    }
-    return false
-  } catch {
-    return false
-  }
 }
 
 export function getEffectiveHooks(
@@ -190,10 +172,19 @@ export function runHook(
   repo: WorkspaceHookOwner,
   hooksPath?: string,
   projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
-  options: { identity?: HookWorkspaceIdentity; timeoutMs?: number; hooks?: OrcaHooks } = {}
+  options: {
+    identity?: HookWorkspaceIdentity
+    timeoutMs?: number
+    hooks?: OrcaHooks
+    signal?: AbortSignal
+  } = {}
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
 ): Promise<HookProcessOutcome> {
   const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
+  const signal = options.signal
+  if (signal?.aborted) {
+    return Promise.resolve({ ...interruptedHook, started: false })
+  }
   // A caller that already resolved the hooks passes them, so orca.yaml is read once.
   const hooks = options.hooks ?? getEffectiveHooks(repo, hooksPath)
   const script = hooks?.scripts[hookName]
@@ -222,18 +213,24 @@ export function runHook(
       }
     }
 
-    return runWslProcess({
-      distro: wslInfo.distro ?? undefined,
-      loginPath: 'preferred',
-      script: `${wslCli.scriptPrefix}${script}`,
-      // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
-      shell: 'bash',
-      cwd: wslInfo.linuxPath,
-      env: guestEnv,
-      timeoutMs
-    })
+    return waitForPromiseWithSignal(
+      runWslProcess({
+        distro: wslInfo.distro ?? undefined,
+        loginPath: 'preferred',
+        script: `${wslCli.scriptPrefix}${script}`,
+        // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
+        shell: 'bash',
+        cwd: wslInfo.linuxPath,
+        env: guestEnv,
+        timeoutMs,
+        signal
+      }),
+      signal
+    )
       .then((result) => classifyHookProcessResult(result, { hookName, cwd, timeoutMs }))
-      .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
+      .catch((error: unknown) =>
+        signal?.aborted ? interruptedHook : hookSpawnFailure(error, { hookName, cwd })
+      )
   }
 
   const shellHookEnv: NodeJS.ProcessEnv = { ...process.env }
@@ -241,72 +238,88 @@ export function runHook(
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
 
-  return new Promise<HookProcessOutcome>((resolve) => {
-    // Settle at the deadline even if the hook traps SIGTERM or keeps running (#19334).
-    let settled = false
-    let deadline: NodeJS.Timeout | undefined
-    const settle = (result: HookProcessOutcome): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      if (deadline) {
-        clearTimeout(deadline)
-      }
-      resolve(result)
-    }
-    // exec ignores detached; spawn creates the process group needed for tree termination.
-    const child = spawn(script, {
-      cwd,
-      shell: getHookShell(),
-      // Unattended hooks must suppress interactive Git prompts while retaining cached auth (#7652).
-      env: promptGuardShellEnv(shellHookEnv),
-      stdio: ['ignore', 'pipe', 'pipe'],
-      // Hide Windows hook consoles to prevent flashes and focus theft.
-      windowsHide: true,
-      // POSIX groups let signals reach descendants; Windows detached would create a new console.
-      ...(process.platform === 'win32' ? {} : { detached: true })
-    })
-    const stdout = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
-    const stderr = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
-    child.stdout?.on('data', (chunk: Buffer | string) => stdout.write(chunk))
-    child.stderr?.on('data', (chunk: Buffer | string) => stderr.write(chunk))
-    // Unhandled stream errors crash main; retain exit reporting even when output fails.
-    for (const stream of [child.stdin, child.stdout, child.stderr]) {
-      stream?.on('error', () => {})
-    }
-    child.on('error', (error) => {
-      const outcome = hookProcessError(error, readSink(stdout), readSink(stderr), { hookName, cwd })
-      settle(child.pid === undefined ? { ...outcome, started: false } : outcome)
-    })
-    child.on('close', (code, signal) => {
-      settle(
-        classifyHookProcessResult(
-          {
-            code: signal ? null : code,
-            stdout: readSink(stdout),
-            stderr: readSink(stderr),
-            timedOut: false
-          },
-          { hookName, cwd, timeoutMs }
-        )
-      )
-    })
-    // Arming after settlement could later signal a reused PID.
-    if (!settled) {
-      deadline = setTimeout(() => {
-        settle(
-          classifyHookProcessResult(
-            { code: null, stdout: readSink(stdout), stderr: readSink(stderr), timedOut: true },
-            { hookName, cwd, timeoutMs }
+  return getHookShell().then(
+    (shell) =>
+      new Promise<HookProcessOutcome>((resolve) => {
+        if (signal?.aborted) {
+          resolve({ ...interruptedHook, started: false })
+          return
+        }
+        // Settle at the deadline even if the hook traps SIGTERM or keeps running (#19334).
+        let settled = false
+        let deadline: NodeJS.Timeout | undefined
+        const settle = (result: HookProcessOutcome): void => {
+          if (settled) {
+            return
+          }
+          settled = true
+          signal?.removeEventListener('abort', onAbort)
+          if (deadline) {
+            clearTimeout(deadline)
+          }
+          resolve(result)
+        }
+        // exec ignores detached; spawn creates the process group needed for tree termination.
+        const child = spawn(script, {
+          cwd,
+          shell,
+          // Unattended hooks must suppress interactive Git prompts while retaining cached auth (#7652).
+          env: promptGuardShellEnv(shellHookEnv),
+          stdio: ['ignore', 'pipe', 'pipe'],
+          // Hide Windows hook consoles to prevent flashes and focus theft.
+          windowsHide: true,
+          // POSIX groups let signals reach descendants; Windows detached would create a new console.
+          ...(process.platform === 'win32' ? {} : { detached: true })
+        })
+        const onAbort = (): void => {
+          void forceTerminateProcessTree(child).catch(() => {})
+          settle(interruptedHook)
+        }
+        signal?.addEventListener('abort', onAbort, { once: true })
+        const stdout = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
+        const stderr = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
+        child.stdout?.on('data', (chunk: Buffer | string) => stdout.write(chunk))
+        child.stderr?.on('data', (chunk: Buffer | string) => stderr.write(chunk))
+        // Unhandled stream errors crash main; retain exit reporting even when output fails.
+        for (const stream of [child.stdin, child.stdout, child.stderr]) {
+          stream?.on('error', () => {})
+        }
+        child.on('error', (error) => {
+          const outcome = hookProcessError(error, readSink(stdout), readSink(stderr), {
+            hookName,
+            cwd
+          })
+          settle(child.pid === undefined ? { ...outcome, started: false } : outcome)
+        })
+        child.on('close', (code, closeSignal) => {
+          settle(
+            classifyHookProcessResult(
+              {
+                code: closeSignal ? null : code,
+                stdout: readSink(stdout),
+                stderr: readSink(stderr),
+                timedOut: false
+              },
+              { hookName, cwd, timeoutMs }
+            )
           )
-        )
-        // Terminate descendants too, with a SIGTERM grace period for cooperative hooks to clean up.
-        void signalProcessTree(child, 'SIGTERM')
-        setTimeout(() => {
-          void forceTerminateProcessTree(child)
-        }, SIGTERM_GRACE_MS).unref?.()
-      }, timeoutMs)
-    }
-  })
+        })
+        // Arming after settlement could later signal a reused PID.
+        if (!settled) {
+          deadline = setTimeout(() => {
+            settle(
+              classifyHookProcessResult(
+                { code: null, stdout: readSink(stdout), stderr: readSink(stderr), timedOut: true },
+                { hookName, cwd, timeoutMs }
+              )
+            )
+            // Terminate descendants too, with a SIGTERM grace period for cooperative hooks to clean up.
+            void signalProcessTree(child, 'SIGTERM')
+            setTimeout(() => {
+              void forceTerminateProcessTree(child)
+            }, SIGTERM_GRACE_MS).unref?.()
+          }, timeoutMs)
+        }
+      })
+  )
 }

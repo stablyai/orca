@@ -4,14 +4,9 @@ import {
   formatArchiveHookLine,
   getArchiveHookChoice,
   printRemovalHookWarnings,
-  resolveArchiveHookRequest,
-  type ArchiveHookRequest
+  resolveArchiveHookRequest
 } from './worktree-archive-hook-choice'
-import type {
-  ArchiveHookApprovalRequest,
-  ArchiveHookChoice,
-  ArchiveHookReport
-} from '../../shared/worktree/removal/archive-hook-decision'
+import type { ArchiveHookReport } from '../../shared/worktree/removal/archive-hook-decision'
 import type {
   RuntimeWorktreeRecord,
   RuntimeWorktreeRemoveResult,
@@ -29,13 +24,13 @@ import {
 } from '../../shared/workspace/identity/workspace-scope'
 import { formatWorktreeShow } from './workspace-format'
 import { requireArchiveHookPin } from './worktree-removal-request'
-import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
 import { printResult } from '../output/command-result-output'
 import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
+import { refuseRemovalFromOwnTerminal } from './worktree-removal-caller-terminal-refusal'
 
 type Flags = Map<string, string | boolean>
 
@@ -112,7 +107,14 @@ async function setFolderWorkspace(
       `does not apply to a folder workspace. Link it with orca reference add <url> --worktree ${key}.`
     ])
   ])
-  const displayName = getOptionalStringFlag(flags, 'display-name')
+  const displayName = getOptionalStringFlagAllowingEmpty(flags, 'display-name')
+  // A folder workspace has no automatic name, so a blank name would be a silent no-op.
+  if (displayName !== undefined && displayName.trim() === '') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--display-name cannot be blank for a folder workspace: it has no automatic name to return to. Pass the name to show.'
+    )
+  }
   const comment = getOptionalStringFlagAllowingEmpty(flags, 'comment')
   const workspaceStatus = getOptionalStringFlag(flags, 'workspace-status')
   const { isUnread } = getWorktreeReadFlags(flags)
@@ -147,7 +149,7 @@ export async function removeIfFolderWorkspace(
   if (folderId === undefined) {
     return false
   }
-  const result = await removeFolderWorkspace(client, flags, selector, folderId)
+  const result = await removeFolderWorkspace(client, flags, folderId)
   printRemovalHookWarnings(result.result, result.result.archiveHook, json)
   printResult(result, json, (value) =>
     [
@@ -161,7 +163,6 @@ export async function removeIfFolderWorkspace(
 async function removeFolderWorkspace(
   client: RuntimeClient,
   flags: Flags,
-  selector: string,
   folderId: string
 ): Promise<RuntimeRpcSuccess<RuntimeWorktreeRemoveResult & { archiveHook: ArchiveHookReport }>> {
   refuseFolderFlags(flags, [['delete-branch', 'does not apply: a folder workspace has no branch.']])
@@ -175,17 +176,20 @@ async function removeFolderWorkspace(
       'Update Orca on the computer that owns this folder workspace to run its Archive script. Nothing was changed.'
     )
   }
+  await refuseRemovalFromOwnTerminal(client, { id: folderWorkspaceKey(folderId) })
   // A host without folder Archive support never runs it, as the app's Delete doesn't there.
   const archive =
     archiveChoice === 'inherit' && !supported
       ? { runHooks: false, report: { decision: 'skip' as const, reason: 'older-host' as const } }
-      : await folderArchiveHookRequest(client, archiveChoice, selector, folderId)
+      : await resolveArchiveHookRequest(client, archiveChoice, async () => ({
+          folderWorkspaceId: folderId
+        }))
   const params = {
     folderWorkspaceId: folderId,
     requireUniqueId: true,
+    runHooks: archive.runHooks,
     ...(archive.runHooks
       ? {
-          runHooks: true,
           allowFailedArchiveHook,
           ...(archive.approvedArchiveHash
             ? { approvedArchiveHash: archive.approvedArchiveHash }
@@ -215,37 +219,6 @@ async function removeFolderWorkspace(
       archiveHook: archiveHookReport(archive, removal.result)
     }
   }
-}
-
-async function folderArchiveHookRequest(
-  client: RuntimeClient,
-  archiveChoice: ArchiveHookChoice,
-  selector: string,
-  folderId: string
-): Promise<ArchiveHookRequest> {
-  const target = async (): Promise<ArchiveHookApprovalRequest> => ({
-    folderWorkspaceId: folderId,
-    hostId: (await folderWorkspaceHostId(client, selector)) ?? 'local'
-  })
-  if (archiveChoice !== 'inherit') {
-    return resolveArchiveHookRequest(client, archiveChoice, target)
-  }
-  const request = await target()
-  // The app runs no scripts for a folder on an SSH host, so its Delete has nothing to run.
-  if (parseExecutionHostId(request.hostId)?.kind === 'ssh') {
-    return { runHooks: false, report: { decision: 'run', reason: 'approved' } }
-  }
-  return resolveArchiveHookRequest(client, archiveChoice, async () => request)
-}
-
-async function folderWorkspaceHostId(
-  client: RuntimeClient,
-  selector: string
-): Promise<string | undefined> {
-  const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
-    worktree: selector
-  })
-  return shown.result.worktree.hostId ?? undefined
 }
 
 export function refuseFolderWorkspaceActivation(folderId: string): never {

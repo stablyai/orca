@@ -27,6 +27,7 @@ type ReadContext = {
   isCurrent: () => boolean
   request: () => Promise<AgentSessionOptionsResult>
   accepted?: () => void
+  accountRecoveryEnabled?: boolean
 }
 
 type ReadSnapshot = {
@@ -108,11 +109,21 @@ export function createStructuredAgentSessionOptionsReadOwner(
           isCurrentRead() &&
           support &&
           same(support.owner, attached.owner) &&
-          support.result.canSwitchAccount === true
+          (support.result.accountRecovery ||
+            support.result.canSwitchAccount === true ||
+            support.result.canSwitchAntigravityAccount === true)
         ) {
           snapshot = {
             ...snapshot,
-            support: { ...support, result: { ...support.result, canSwitchAccount: false } }
+            support: {
+              ...support,
+              result: {
+                ...support.result,
+                accountRecovery: undefined,
+                canSwitchAccount: false,
+                canSwitchAntigravityAccount: false
+              }
+            }
           }
           notify()
         }
@@ -131,6 +142,9 @@ export function createStructuredAgentSessionOptionsReadOwner(
       }
       if (!isCurrentRead()) {
         return
+      }
+      if (attached.accountRecoveryEnabled === false && result.accountRecovery) {
+        result = { ...result, accountRecovery: undefined }
       }
       retries = 0
       cancelRetry()
@@ -158,11 +172,23 @@ export function createStructuredAgentSessionOptionsReadOwner(
       }
     }).catch(() => undefined)
   }
-  const invalidate = () => {
+  const invalidate = (options?: { accountRecoveryOwner: readonly unknown[] }) => {
     cancelRetry()
     retries = 0
     version++
     dirty = true
+    const { support } = snapshot
+    if (
+      options &&
+      support?.result.accountRecovery &&
+      same(support.owner, options.accountRecoveryOwner)
+    ) {
+      snapshot = {
+        ...snapshot,
+        support: { ...support, result: { ...support.result, accountRecovery: undefined } }
+      }
+      notify()
+    }
     schedule()
   }
   return {
@@ -229,10 +255,12 @@ export function createStructuredAgentSessionOptionsReadOwner(
         }
         notify()
       }
+      const accountRecoveryChanged =
+        previous?.accountRecoveryEnabled !== context.accountRecoveryEnabled
       previous = context
       const attached = { ...context, key: String(++leases) }
       lease = attached
-      invalidate()
+      invalidate(accountRecoveryChanged ? { accountRecoveryOwner: context.owner } : undefined)
       return () => {
         if (lease === attached) {
           cancelRetry()

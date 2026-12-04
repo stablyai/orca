@@ -8,17 +8,16 @@ import {
 import {
   getRepoDialableSshTargetId,
   isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { scopeHooksToRepoKind } from '../../../../../shared/folder-workspaces/folder-workspace-hooks'
-import {
-  projectGroupHookOwner,
-  type WorkspaceHookOwner
-} from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import type { WorkspaceHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getLocalWorktreeCatalogVersion } from '../../../../workspaces/catalog/local-worktree-scan-generation'
 import { resolveWorktreeRemovalRepoOwner } from '../../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   archiveTrust,
+  archiveUsesLocalSettings,
   readOrcaYamlHooks
 } from '../../../../workspace-hooks/archive-hook-trust-content'
 import { hashOrcaHookTrustContent } from '../../../../workspace-hooks/created-worktree-setup-trust'
@@ -81,7 +80,7 @@ export const WORKTREE_REMOVE_METHOD = defineMethod({
       }
     )
     return {
-      removed: result.removing !== true,
+      removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
       ...result,
       ...(repoId ? { catalogVersion: getLocalWorktreeCatalogVersion(repoId) } : {})
     }
@@ -93,41 +92,65 @@ export const WORKTREE_ARCHIVE_HOOK_APPROVAL_METHOD = defineMethod({
   name: 'worktree.archiveHookApproval',
   permission: 'workspace',
   params: ArchiveHookApprovalParams,
-  handler: async (params, { runtime }) => {
-    const answer = await runtime.requestArchiveHookApproval(params)
-    return answer.decision === 'undecided' ? approvalWithoutDesktop(runtime, params) : answer
+  handler: (params, { runtime, signal }) => {
+    if ('folderWorkspaceId' in params) {
+      const target = runtime.getFolderArchiveTarget(params.folderWorkspaceId)
+      if (!target) {
+        return { decision: 'undecided' } as const
+      }
+      if (target.hostId !== LOCAL_EXECUTION_HOST_ID) {
+        return { decision: 'no-hook' } as const
+      }
+      const owner = target.owner
+      return owner
+        ? requestArchiveApproval(runtime, { ...params, hostId: target.hostId }, () => owner, signal)
+        : approveNoSharedArchive()
+    }
+    return requestArchiveApproval(
+      runtime,
+      params,
+      () => resolveWorktreeHookOwner(runtime, params.worktreeId, params.hostId),
+      signal
+    )
   }
 })
 
+async function requestArchiveApproval(
+  runtime: OrcaRuntimeService,
+  request: ArchiveHookApprovalRequest,
+  resolveOwner: () => WorkspaceHookOwner | undefined,
+  signal?: AbortSignal
+): Promise<ArchiveHookApproval> {
+  const answer = await runtime.requestArchiveHookApproval(request, signal)
+  signal?.throwIfAborted()
+  return answer.decision === 'undecided' ? approvalWithoutDesktop(resolveOwner, signal) : answer
+}
+
+function approveNoSharedArchive(): ArchiveHookApproval {
+  return { decision: 'run', approvedArchiveHash: hashOrcaHookTrustContent('') }
+}
+
 /** Without the window's approvals, only a hook that needs none can be decided: absent, or local-only. */
 async function approvalWithoutDesktop(
-  runtime: OrcaRuntimeService,
-  params: ArchiveHookApprovalRequest
+  resolveOwner: () => WorkspaceHookOwner | undefined,
+  signal?: AbortSignal
 ): Promise<ArchiveHookApproval> {
-  let owner: WorkspaceHookOwner | null | undefined
   try {
-    if ('folderWorkspaceId' in params) {
-      const workspace = runtime
-        .listVisibleFolderWorkspaces()
-        .find((entry) => entry.id === params.folderWorkspaceId)
-      const group = runtime
-        .listVisibleProjectGroups()
-        .find((entry) => entry.id === workspace?.projectGroupId)
-      owner = group && projectGroupHookOwner(group)
-    } else {
-      owner = resolveWorktreeHookOwner(runtime, params.worktreeId, params.hostId)
+    const owner = resolveOwner()
+    if (!owner || getRepoDialableSshTargetId(owner) || !isRepoOnCatalogHost(owner)) {
+      return { decision: 'undecided' }
     }
+    const shared = archiveUsesLocalSettings(owner)
+      ? null
+      : scopeHooksToRepoKind(owner, await readOrcaYamlHooks(owner.path, signal))
+    // Pin "nothing needed approval" so a script added before the delete is refused, not run.
+    return archiveTrust(owner, shared) === null
+      ? approveNoSharedArchive()
+      : { decision: 'undecided' }
   } catch {
-    owner = undefined
-  }
-  if (!owner || getRepoDialableSshTargetId(owner) || !isRepoOnCatalogHost(owner)) {
+    signal?.throwIfAborted()
     return { decision: 'undecided' }
   }
-  const shared = scopeHooksToRepoKind(owner, await readOrcaYamlHooks(owner.path))
-  // Pin "nothing needed approval" so a script added before the delete is refused, not run.
-  return archiveTrust(owner, shared) === null
-    ? { decision: 'run', approvedArchiveHash: hashOrcaHookTrustContent('') }
-    : { decision: 'undecided' }
 }
 
 function resolveWorktreeHookOwner(

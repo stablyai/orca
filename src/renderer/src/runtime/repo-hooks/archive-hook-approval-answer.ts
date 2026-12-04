@@ -11,6 +11,7 @@ import type {
   ArchiveHookApprovalRequest
 } from '../../../../shared/worktree/removal/archive-hook-decision'
 import { decideHooksWithoutPrompt } from './ensure-hooks-confirmed'
+import { findHookRepo } from './hook-owner-resolution'
 
 /** Answers for another client what this window's Delete would do with the archive hook, never prompting. */
 export async function answerArchiveHookApproval(
@@ -36,6 +37,9 @@ export async function answerArchiveHookApproval(
     trustKey = owner.id
   } else {
     trustKey = getRepoIdFromWorktreeId(request.worktreeId)
+    if (!findHookRepo(state, trustKey, hostId)) {
+      return { decision: 'undecided' }
+    }
   }
   const decided = await decideHooksWithoutPrompt(state, trustKey, 'archive', hostId)
   if (decided.kind === 'run') {

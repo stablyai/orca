@@ -3,9 +3,12 @@ import { z } from 'zod'
 /** Workspace whose archive hook the desktop is asked about; `folderWorkspaceId` selects a group folder workspace. */
 export const ArchiveHookApprovalParams = z.union([
   z.object({ worktreeId: z.string().min(1), hostId: z.string().min(1) }),
-  z.object({ folderWorkspaceId: z.string().min(1), hostId: z.string().min(1) })
+  z.object({ folderWorkspaceId: z.string().min(1), hostId: z.string().min(1).optional() })
 ])
-export type ArchiveHookApprovalRequest = z.infer<typeof ArchiveHookApprovalParams>
+export type ArchiveHookApprovalQuery = z.infer<typeof ArchiveHookApprovalParams>
+export type ArchiveHookApprovalRequest =
+  | { worktreeId: string; hostId: string }
+  | { folderWorkspaceId: string; hostId: string }
 
 /**
  * What the desktop's Delete would do without prompting. `approvedArchiveHash` pins what was decided
@@ -13,6 +16,7 @@ export type ArchiveHookApprovalRequest = z.infer<typeof ArchiveHookApprovalParam
  */
 export type ArchiveHookApproval =
   | { decision: 'run'; approvedArchiveHash?: string }
+  | { decision: 'no-hook' }
   | { decision: 'needs-approval' }
   | { decision: 'undecided' }
 
