@@ -1,4 +1,4 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { CopyX, ExternalLink, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -16,6 +16,7 @@ import type { NativeChatTabSession } from '../session-actions/tab-session-histor
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
+import { useGoToTabWorkspace } from './use-go-to-tab-workspace'
 
 const TAB_COLORS = [
   {
@@ -160,6 +161,7 @@ export function SortableTabContextMenu({
     worktreeId: tab.worktreeId,
     sessionId: nativeChat?.sessionId
   })
+  const onGoToWorkspace = useGoToTabWorkspace({ open, worktreeId: tab.worktreeId, unifiedTabId })
 
   return (
     <ContextMenuContent
@@ -197,6 +199,18 @@ export function SortableTabContextMenu({
           leadingSeparator={!showTerminalViewSwitch}
           onComplete={onSessionSwitchComplete}
         />
+      ) : null}
+      {onGoToWorkspace ? (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={onGoToWorkspace}>
+            <ExternalLink className="size-3.5 shrink-0" />
+            {t(
+              'auto.components.activity.ActivityThreadContextMenu.goToWorkspace',
+              'Go to Workspace'
+            )}
+          </ContextMenuItem>
+        </>
       ) : null}
       <ContextMenuSeparator />
       {closable && (canPin || isPinned) ? (
