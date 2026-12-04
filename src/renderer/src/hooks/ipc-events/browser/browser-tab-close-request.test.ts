@@ -7,9 +7,11 @@ import type {
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { RuntimeLayoutStreamStatus } from '@/runtime/workspace-layout/frames/runtime-layout-client'
 
-// Main stands behind its two boundaries here: the RPC that takes each layout intent, and the
-// layout stream that delivers its frames. Everything this window does with them is production
-// code. Main frees a driven tab's id only on this window's "closed" or "not found"
+// Stand-ins, and only these: main's side of two boundaries, the RPC that takes each layout intent
+// and the layout stream that delivers its frames; the layout-owner switch, turned on; a test store
+// for the app store; and a window with its events, timers, and a preload that records the replies
+// main reads. The bridge, the close and create handlers, the pending tabs, and the frame sync are
+// production code. Main frees a driven tab's id only on this window's "closed" or "not found"
 // (browser-tab-renderer-create.test.ts), so neither may come while the tab could still appear.
 
 type Deferred = { resolve: (value: unknown) => void; reject: (reason: unknown) => void }
@@ -60,7 +62,7 @@ const { openWorkspaceLayoutFrameSync } =
   await import('@/runtime/workspace-layout/frames/workspace-layout-frame-sync')
 const { _resetLayoutFramePositionForTests } =
   await import('@/runtime/workspace-layout/frames/layout-frame-position')
-const { _resetPendingTabsForTests } =
+const { _resetPendingTabsForTests, retirePendingWorkspaceTabs } =
   await import('@/runtime/workspace-layout/intents/layout-owner-pending-tabs')
 const { registerBrowserRequestIpcBridge } = await import('./browser-request-ipc-bridge')
 
@@ -164,8 +166,8 @@ function sendFrame(browserTabIds: string[], epoch = EPOCH): number {
   return seq
 }
 
-/** Main opens an agent's tab, gives up waiting on it, and asks this window to close it. */
-async function openThenCancel(): Promise<LayoutRpc> {
+/** Main asks this window to open an agent's tab; the layout intent it sends main is returned. */
+async function open(): Promise<LayoutRpc> {
   fromMain('onRequestTabCreate', {
     requestId: 'create-1',
     url: URL,
@@ -174,13 +176,24 @@ async function openThenCancel(): Promise<LayoutRpc> {
     activate: false
   })
   await settle()
-  const open = layoutRpc('openBrowserTab')
-  expect(open.command).toMatchObject({ tabId: pageId, pageId })
-  fromMain('onRequestTabClose', { requestId: 'cancel-1', tabId: pageId })
+  const rpc = layoutRpc('openBrowserTab')
+  expect(rpc.command).toMatchObject({ tabId: pageId, pageId })
+  return rpc
+}
+
+/** Main gave up waiting on the open and asks this window to close the tab. */
+async function cancel(): Promise<void> {
+  fromMain('onRequestTabClose', { requestId: 'cancel-1', tabId: pageId, cancelsOpen: true })
   await settle()
+}
+
+/** Main opens an agent's tab and cancels it before the open settles. */
+async function openThenCancel(): Promise<LayoutRpc> {
+  const rpc = await open()
+  await cancel()
   // "Not found" now would free the page's mark while main can still draw the tab.
   expect(closeReplies).toEqual([])
-  return open
+  return rpc
 }
 
 const isDrawn = (): boolean =>
@@ -192,7 +205,13 @@ function expectUnconfirmedAnswer(): void {
   expect(closeReplies).toEqual([{ requestId: 'cancel-1', error: 'browser_tab_close_unconfirmed' }])
 }
 
-describe("cancelling a runtime tab main's layout is still opening", () => {
+function expectNotFoundAnswer(): void {
+  expect(closeReplies).toEqual([
+    expect.objectContaining({ requestId: 'cancel-1', code: 'browser_tab_not_found' })
+  ])
+}
+
+describe("cancelling a runtime tab main's layout opens", () => {
   const unsubs: (() => void)[] = []
   let sync: ReturnType<typeof openWorkspaceLayoutFrameSync> | null = null
 
@@ -296,5 +315,83 @@ describe("cancelling a runtime tab main's layout is still opening", () => {
     expect(createReplies).toEqual([
       { requestId: 'create-1', error: 'browser_tab_create_unconfirmed' }
     ])
+  })
+
+  describe('when the open settled before the cancel came', () => {
+    it('closes the tab main drew through main', async () => {
+      const rpc = await open()
+      rpc.reply.resolve({ ok: true, result: { tabId: pageId }, frameSeq: sendFrame([pageId]) })
+      await settle()
+      expect(isDrawn()).toBe(true)
+      await cancel()
+      const close = layoutRpc('closeTabs')
+      expect(close.command.tabIds).toEqual([pageId])
+      expect(closeReplies).toEqual([])
+      close.reply.resolve({ ok: true, result: {}, frameSeq: sendFrame([]) })
+      await settle()
+      expect(isDrawn()).toBe(false)
+      expect(closeReplies).toEqual([{ requestId: 'cancel-1' }])
+    })
+
+    it('answers not found after main refused the open', async () => {
+      const rpc = await open()
+      rpc.reply.resolve({ ok: false, code: 'group_not_found' })
+      await settle()
+      await cancel()
+      expectNotFoundAnswer()
+      expect(main.rpcs.map((entry) => entry.command.type)).toEqual(['openBrowserTab'])
+    })
+
+    it('answers not found after the workspace was deleted under the open', async () => {
+      await open()
+      retirePendingWorkspaceTabs(new Set([WT]), new Set())
+      await settle()
+      await cancel()
+      expectNotFoundAnswer()
+    })
+
+    it('never answers not found after the stream ended before the open’s frame', async () => {
+      const rpc = await open()
+      rpc.reply.resolve({ ok: true, result: { tabId: pageId }, frameSeq: seq + 1 })
+      await settle()
+      main.stream!.onStatus({ state: 'lost' })
+      await settle()
+      expect(createReplies).toEqual([{ requestId: 'create-1', browserPageId: pageId }])
+      await cancel()
+      expect(isDrawn()).toBe(false)
+      expectUnconfirmedAnswer()
+    })
+
+    it('never answers not found after main restarted before the open’s frame', async () => {
+      const rpc = await open()
+      rpc.reply.resolve({ ok: true, result: { tabId: pageId }, frameSeq: seq + 1 })
+      await settle()
+      sendFrame([], 'epoch-2')
+      await settle()
+      await cancel()
+      expectUnconfirmedAnswer()
+    })
+
+    it('never answers not found after the call to main failed', async () => {
+      const rpc = await open()
+      rpc.reply.reject(new Error('connection reset'))
+      await settle()
+      expect(createReplies).toEqual([
+        { requestId: 'create-1', error: 'browser_tab_create_unconfirmed' }
+      ])
+      await cancel()
+      expectUnconfirmedAnswer()
+    })
+
+    it('takes main’s refusal once: a repeated cancel cannot be sure', async () => {
+      const rpc = await open()
+      rpc.reply.resolve({ ok: false, code: 'group_not_found' })
+      await settle()
+      await cancel()
+      expectNotFoundAnswer()
+      closeReplies.length = 0
+      await cancel()
+      expectUnconfirmedAnswer()
+    })
   })
 })

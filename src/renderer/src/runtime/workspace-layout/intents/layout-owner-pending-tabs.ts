@@ -18,6 +18,27 @@ type PendingTab = {
 const pending = new Map<string, PendingTab>()
 const byEntity = new Map<string, Map<string, Set<string>>>()
 let revision = 0
+// Tab ids whose open main did not apply: it refused the open, or the workspace was deleted. Kept
+// until a cancel takes the id or it opens again. Past the cap the oldest go, which only makes a
+// later cancel answer "unconfirmed": main then keeps the page's mark, failing closed.
+export const MAX_REFUSED_OPENS = 512
+const refusedOpenIds = new Set<string>()
+
+function noteRefusedOpen(tabId: string): void {
+  refusedOpenIds.delete(tabId)
+  refusedOpenIds.add(tabId)
+  if (refusedOpenIds.size > MAX_REFUSED_OPENS) {
+    const oldest = refusedOpenIds.values().next().value
+    if (oldest !== undefined) {
+      refusedOpenIds.delete(oldest)
+    }
+  }
+}
+
+/** Whether main did not apply this tab's open, so no tab will appear under it; true only once. */
+export function takeRefusedTabOpen(tabId: string): boolean {
+  return refusedOpenIds.delete(tabId)
+}
 
 function forgetPendingTab(tabId: string, entry: PendingTab): void {
   pending.delete(tabId)
@@ -41,6 +62,7 @@ export function beginPendingTab(
   ask: PendingAsk
 ): (outcome: Outcome, unconfirmed?: boolean) => void {
   const entry: PendingTab = { worktreeId, entityId, ask, waiters: [] }
+  refusedOpenIds.delete(tabId)
   const replaced = pending.get(tabId)
   if (replaced) {
     forgetPendingTab(tabId, replaced)
@@ -57,6 +79,9 @@ export function beginPendingTab(
       return
     }
     forgetPendingTab(tabId, entry)
+    if (outcome === null && !unconfirmed && entry.ask.kind === 'open') {
+      noteRefusedOpen(tabId)
+    }
     for (const run of entry.waiters) {
       try {
         run(outcome, unconfirmed)
@@ -172,6 +197,7 @@ export function afterPendingTabs(
 
 export function _resetPendingTabsForTests(): void {
   pending.clear()
+  refusedOpenIds.clear()
   revision++
   byEntity.clear()
 }
@@ -184,6 +210,9 @@ export function retirePendingWorkspaceTabs(
   for (const [id, entry] of pending) {
     if (workspaceIds.has(entry.worktreeId) || entityIds.has(entry.entityId)) {
       forgetPendingTab(id, entry)
+      if (entry.ask.kind === 'open') {
+        noteRefusedOpen(id)
+      }
       queueMicrotask(() => {
         for (const waiter of entry.waiters) {
           waiter(null, false)

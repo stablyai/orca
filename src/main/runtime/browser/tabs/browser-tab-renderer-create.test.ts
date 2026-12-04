@@ -11,7 +11,7 @@ import { createDrivenBrowserTabInRenderer } from './browser-tab-renderer-create'
 
 type RendererRequest = {
   channel: string
-  payload: { browserPageId?: string; tabId?: string | null }
+  payload: { browserPageId?: string; tabId?: string | null; cancelsOpen?: boolean }
   timeoutMessage: string
 }
 
@@ -21,6 +21,8 @@ type FakeRenderer = {
   // What it does with the next tab it is asked to open, and whether it answers a close.
   create: 'open' | 'refuse' | 'unconfirmed' | 'open-unanswered' | 'drop' | 'gone'
   answersClose: boolean
+  // The close requests it received, as sent.
+  closes: RendererRequest['payload'][]
 }
 
 /**
@@ -29,7 +31,13 @@ type FakeRenderer = {
  * arrives is covered against the real renderer in browser-tab-close-request.test.ts.
  */
 const renderer = vi.hoisted(() => {
-  const state: FakeRenderer = { live: true, pages: new Set(), create: 'open', answersClose: true }
+  const state: FakeRenderer = {
+    live: true,
+    pages: new Set(),
+    create: 'open',
+    answersClose: true,
+    closes: []
+  }
   return state
 })
 
@@ -37,6 +45,7 @@ async function handle(request: RendererRequest): Promise<unknown> {
   const timedOut = (): Error => new Error(request.timeoutMessage)
   if (request.channel === 'browser:requestTabClose') {
     const pageId = request.payload.tabId ?? ''
+    renderer.closes.push(request.payload)
     if (!renderer.answersClose) {
       throw timedOut()
     }
@@ -111,6 +120,7 @@ describe('a runtime-created tab', () => {
   afterEach(() => {
     Object.assign(renderer, { live: true, create: 'open', answersClose: true })
     renderer.pages.clear()
+    renderer.closes.length = 0
     clearBrowserPageDrives()
   })
 
@@ -141,6 +151,9 @@ describe('a runtime-created tab', () => {
     await expect(open('late')).rejects.toThrow('timed out')
     await settle()
     expect(renderer.pages.has('late')).toBe(false)
+    // Marked as a cancel: with main owning the layout, the renderer answers it "not found" only
+    // once main refused the open.
+    expect(renderer.closes).toEqual([expect.objectContaining({ tabId: 'late', cancelsOpen: true })])
     renderer.create = 'drop'
     await expect(open('never')).rejects.toThrow('timed out')
     await settle()

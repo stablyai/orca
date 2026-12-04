@@ -74,14 +74,14 @@ export async function createDrivenBrowserTabInRenderer(
 /**
  * The caller was told this tab failed, yet the renderer may still have opened it: it is closed,
  * and its id freed only on the renderer's "closed" or "not found", so no late guest registers
- * unmarked. With main owning the layout, the renderer holds a close until the open before it
- * settles. It then closes a tab main's frame drew, answers "not found" only after main refused
- * the open, and answers an error when the outcome is unknown (the call failed, or the frame never
- * came). Any error or timeout keeps the id held.
+ * unmarked. With main owning the layout, the renderer waits for an open still pending, closes a
+ * tab main's frame drew, and answers this cancel "not found" only when main refused the open or
+ * its workspace was deleted; otherwise, as when the open's outcome is unknown, it answers an
+ * error. Any error or timeout keeps the id held.
  */
 async function cancelUnsettledBrowserTab(windowId: number, browserPageId: string): Promise<void> {
   try {
-    await closeBrowserTabInRenderer(windowId, browserPageId, undefined)
+    await closeBrowserTabInRenderer(windowId, browserPageId, undefined, { cancelsOpen: true })
   } catch (error) {
     if (!(error instanceof BrowserError && error.code === 'browser_tab_not_found')) {
       // Unconfirmed: the id stays held until the tab registers or closes, or the window does.

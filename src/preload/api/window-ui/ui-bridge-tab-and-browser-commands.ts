@@ -44,6 +44,7 @@ export const uiTabAndBrowserCommandsApi = {
       tabId: string | null
       worktreeId?: string
       allowClientHosted?: boolean
+      cancelsOpen?: boolean
     }) => void
   ): (() => void) => {
     const listener = (
@@ -53,6 +54,7 @@ export const uiTabAndBrowserCommandsApi = {
         tabId: string | null
         worktreeId?: string
         allowClientHosted?: boolean
+        cancelsOpen?: boolean
       }
     ) => callback(data)
     ipcRenderer.on('browser:requestTabClose', listener)
