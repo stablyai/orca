@@ -80,3 +80,45 @@ it('keeps a claimed pick on the card a restart returns its send to', async () =>
     })
   })
 })
+
+it("lets another agent's message past a waiting pick and a person's later card", async () => {
+  let dispatchOpen = true
+  rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    hostDeps: {
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome: async () => codexHome,
+      hasOpenDispatch: () => dispatchOpen
+    }
+  })
+  const current = rig
+  const first = await current.workingSend()
+  await current.settleAccepted(first, 'first')
+  const before = current.dispatch.mock.calls.length
+
+  for (const [text, options] of [
+    ['On Codex', { targetSelection: { agent: 'codex' } }],
+    ['A person, later', {}],
+    [
+      'Result from a worker',
+      {
+        internal: true as const,
+        from: { kind: 'agent' as const, senders: [], orchestration: null }
+      }
+    ]
+  ] as const) {
+    expect(await current.send(text, 'queue-if-active', options).result).toMatchObject({ ok: true })
+  }
+  // The worker's message reaches Claude; the pick and the person's later card wait.
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(JSON.stringify(current.dispatch.mock.calls[before]![0])).toContain('Result from a worker')
+  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+  await current.settleAccepted(current.dispatch.mock.calls[before]![0].clientMessageId, 'mail')
+
+  dispatchOpen = false
+  current.host.collaboratorsForTests().clientDelivery.publishGenerationEnded(SESSION)
+  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 2))
+  expect(JSON.stringify(current.dispatch.mock.calls[before + 1]![0])).toContain('On Codex')
+})

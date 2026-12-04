@@ -36,7 +36,7 @@ type JournalDomainQueueSelection = {
   /** False keeps mail out of a running turn, as for a person's card queued without steering. */
   mailJoinsTurn?: boolean
   /** The agent the chat runs while it owes work: a card picked for another agent waits unclaimed,
-   *  and only agent mail, which that work may need, goes past it. */
+   *  and only other agents' cards, which that work may need, go past it. */
   picksWaitFor?: string
 }
 
@@ -118,8 +118,10 @@ export function nextJournalDomainQueueCard(
         pastWaitingPick = true
         continue
       }
-      if (pastWaitingPick && !mail) {
-        return { kind: 'selected', card: null }
+      // Past a waiting pick, a person's cards wait behind it; other agents' cards (mail, a task's
+      // own preamble) may go, since the work the pick waits on can need them.
+      if (pastWaitingPick && card.body.from?.kind !== 'agent') {
+        continue
       }
       const joins = card.deliveryMode === 'steer' || (mail && selection.mailJoinsTurn !== false)
       if (steer && (card.body.command || !joins)) {
