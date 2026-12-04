@@ -271,12 +271,11 @@ function CommandList({
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
 
-  // Mount-scoped so cmdk's per-render composeRefs never rebuilds the observer or re-writes on keystrokes.
+  // Mount-scoped (variant is static per instance) so cmdk's per-render composeRefs never rebuilds the observer.
   React.useLayoutEffect(() => {
     const el = variant === 'palette' ? internalRef.current : null
     return el ? (observeCommandPaletteScrollbarGutter(el) ?? undefined) : undefined
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- mount-scoped; CommandList variant is static per instance.
-  }, [])
+  }, [variant])
 
   const mergedRef = React.useCallback(
     (node: HTMLDivElement | null) => {
