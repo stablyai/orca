@@ -162,19 +162,28 @@ describe('openOfficeSession', () => {
     expect(mocks.activate).not.toHaveBeenCalled()
     expect(mocks.state.activeView).toBe('office')
   })
-  it('brings the office back when the terminal closes while the workspace wakes', async () => {
-    setState({ 'repo-ssh': [row('repo-ssh', 'ssh:box')] }, ['term-tab'])
-    activationThatLosesTheTab()
-    const opened = await openOfficeSession(
-      session({
-        sessionId: 'terminal:term-tab',
-        terminalTabId: 'term-tab',
-        executionHostId: 'ssh:box'
-      })
-    )
-    expect(opened).toBe(false)
-    expect(mocks.state.openOffice).toHaveBeenCalledWith('office-1')
-  })
+  it.each([
+    ['was the last tab', ['term-tab'], null],
+    ['was in front, so the close selects its neighbor', ['term-tab', 'neighbor'], 'neighbor'],
+    ['was behind another tab', ['neighbor', 'term-tab'], 'neighbor']
+  ])(
+    'brings the office back when the terminal closes while the workspace wakes and it %s',
+    async (_case, tabIds, frontAfterClose) => {
+      setState({ 'repo-ssh': [row('repo-ssh', 'ssh:box')] }, tabIds)
+      activationThatLosesTheTab()
+      const opened = await openOfficeSession(
+        session({
+          sessionId: 'terminal:term-tab',
+          terminalTabId: 'term-tab',
+          executionHostId: 'ssh:box'
+        })
+      )
+      expect(opened).toBe(false)
+      expect(openTabIds[0] ?? null).toBe(frontAfterClose)
+      expect(mocks.state.openOffice).toHaveBeenCalledWith('office-1')
+      expect(mocks.listeners.size).toBe(0)
+    }
+  )
 
   it('leaves a tab picked in the workspace alone when the terminal closes while it wakes', async () => {
     setState({ 'repo-ssh': [row('repo-ssh', 'ssh:box')] }, ['term-tab', 'neighbor', 'other-tab'])
