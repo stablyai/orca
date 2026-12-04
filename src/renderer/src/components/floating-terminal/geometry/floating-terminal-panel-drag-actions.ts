@@ -1,11 +1,22 @@
 import type { MouseEvent, PointerEvent } from 'react'
-import { isFloatingTerminalDragTarget } from './floating-terminal-titlebar-drag-target'
+import { isFloatingTerminalDragTarget } from './floating-terminal-panel-drag-target'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 import type { FloatingTerminalPanelFocusReclaim } from '../focus/use-floating-terminal-panel-focus-reclaim'
 import type { FloatingTerminalPanelMaximize } from './use-floating-terminal-panel-maximize'
 import type { useFloatingTerminalPanelGeometry } from './use-floating-terminal-panel-geometry'
 
 const FLOATING_PANEL_DRAG_SURFACE = '[data-tab-group-strip-id],[data-floating-terminal-drag-handle]'
+
+function getFloatingPanelDragSurface(target: EventTarget): Element | null {
+  if (
+    !(target instanceof Element) ||
+    target.closest('[data-tab-id],[data-client-hosted-browser-row-id]') ||
+    !isFloatingTerminalDragTarget(target.closest('svg')?.parentElement ?? target)
+  ) {
+    return null
+  }
+  return target.closest(FLOATING_PANEL_DRAG_SURFACE)
+}
 
 type FloatingTerminalPanelDragActionsInput = Pick<
   FloatingTerminalPanelLocalState,
@@ -28,14 +39,8 @@ export function createFloatingTerminalPanelDragActions({
   toggleMaximized
 }: FloatingTerminalPanelDragActionsInput) {
   const handleDragStart = (event: PointerEvent<HTMLDivElement>): void => {
-    const surface =
-      event.target instanceof Element ? event.target.closest(FLOATING_PANEL_DRAG_SURFACE) : null
-    if (
-      maximized ||
-      event.button !== 0 ||
-      !surface ||
-      !isFloatingTerminalDragTarget(event.target)
-    ) {
+    const surface = getFloatingPanelDragSurface(event.target)
+    if (maximized || event.button !== 0 || !surface) {
       return
     }
     focusPanelForShortcuts()
@@ -77,12 +82,7 @@ export function createFloatingTerminalPanelDragActions({
     dragRef.current = null
   }
   const handleTitlebarDoubleClick = (event: MouseEvent<HTMLDivElement>): void => {
-    if (
-      event.button !== 0 ||
-      !(event.target instanceof Element) ||
-      !event.target.closest(FLOATING_PANEL_DRAG_SURFACE) ||
-      !isFloatingTerminalDragTarget(event.target)
-    ) {
+    if (event.button !== 0 || !getFloatingPanelDragSurface(event.target)) {
       return
     }
     event.preventDefault()
