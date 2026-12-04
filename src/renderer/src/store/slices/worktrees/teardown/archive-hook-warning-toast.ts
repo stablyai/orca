@@ -125,7 +125,7 @@ export function resolveArchiveHookWarningCopy(
       return {
         message: translate(
           'worktree.archiveWarning.unapproved',
-          "Archive script didn't run: orca.yaml wasn't approved."
+          "Archive script didn't run: orca.yaml hasn't been approved."
         ),
         description: reviewHowToRun()
       }

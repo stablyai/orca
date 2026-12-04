@@ -26676,7 +26676,7 @@
       "checkoutMissingHowToRun": "Run the archive script manually from the repository if cleanup is still needed.",
       "hostUnsupported": "Archive script didn't run: the workspace host needs an update to run archive scripts.",
       "hostUnsupportedHowToRun": "Update Orca on the workspace host, or run the archive script manually from the repository.",
-      "unapproved": "Archive script didn't run: orca.yaml wasn't approved.",
+      "unapproved": "Archive script didn't run: orca.yaml hasn't been approved.",
       "reviewHowToRun": "Review it in Project Settings › Hooks, or run the archive script manually from the repository.",
       "trustCheckFailed": "Archive script didn't run: Orca couldn't verify orca.yaml trust before deletion.",
       "undecided": "Archive script didn't run: hook approval wasn't finished before deletion.",

@@ -202,7 +202,7 @@ describe('removeWorktree archive hook warning', () => {
     expect(removeSpy).toHaveBeenCalledWith(expect.objectContaining({ skipArchive: true }))
     expect(toastWarningSpy).toHaveBeenCalledTimes(1)
     expect(toastWarningSpy).toHaveBeenCalledWith(
-      "Archive script didn't run: orca.yaml wasn't approved.",
+      "Archive script didn't run: orca.yaml hasn't been approved.",
       expect.objectContaining({
         duration: 15_000,
         description:
