@@ -22,7 +22,6 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import type { NativeChatLoadedFindIndex } from './native-chat-loaded-find-rows'
 
 // Keep open state/query with the retained chat so reopen preserves its last search.
 export type NativeChatFind = {
@@ -45,7 +44,6 @@ export type NativeChatFind = {
   revealMatch: (match: Range) => void
   /** Brings a loaded message's row into the drawn window, so its matches can be stepped to. */
   revealRow: NativeChatMessageListHandle['revealFindRow']
-  getLoadedFindIndex?: () => NativeChatLoadedFindIndex | undefined
 }
 
 function ownsEscape(target: EventTarget | null): boolean {
@@ -67,7 +65,7 @@ export function useNativeChatFind(
   composerRef: RefObject<Pick<NativeChatComposerHandle, 'focus'> | null>,
   messageListRef: RefObject<
     | (Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
-        Partial<Pick<NativeChatMessageListHandle, 'revealFindRow' | 'loadedFindIndex'>>)
+        Partial<Pick<NativeChatMessageListHandle, 'revealFindRow'>>)
     | null
   >,
   scopeKey?: string
@@ -233,10 +231,6 @@ export function useNativeChatFind(
     },
     [messageListRef]
   )
-  const getLoadedFindIndex = useCallback(
-    () => messageListRef.current?.loadedFindIndex,
-    [messageListRef]
-  )
 
   return {
     isOpen,
@@ -251,7 +245,6 @@ export function useNativeChatFind(
     takeOpenFocus,
     isOpenedHere,
     revealMatch,
-    revealRow,
-    getLoadedFindIndex
+    revealRow
   }
 }

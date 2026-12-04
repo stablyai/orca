@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { workerActivityBadgeLabel } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { cn } from '@/lib/class-names'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
   NativeChatEventDetails,
@@ -142,7 +143,8 @@ export function NativeChatAgentMessageRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const disclosure = useNativeChatDisclosure(disclosureKey, false)
-  const { findActive } = useContext(NativeChatToolRunWindowContext)
+  const findWindow = useContext(NativeChatToolRunWindowContext)
+  const findActive = useContext(NativeChatBotFindUnfoldedContext) ?? findWindow.findActive
   const time = useNativeChatMessageTimeLabel(timestamp)
   const detailsId = useId()
   const rowRef = useRef<HTMLDivElement | null>(null)

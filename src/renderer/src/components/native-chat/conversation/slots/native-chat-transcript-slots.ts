@@ -219,7 +219,7 @@ export function buildNativeChatTranscript(
     }
   }
   for (const [index, message] of messages.entries()) {
-    if (quiet.rows.has(index)) {
+    if (!input.unfoldBotUpdates && quiet.rows.has(index)) {
       continue
     }
     pushHeadsBefore(message)
@@ -237,7 +237,7 @@ export function buildNativeChatTranscript(
     const turnDiff = endsTurn ? turnDiffs.get(turnKey) : undefined
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
     // An undrawn answer draws only its bar, as a folded row does.
-    const folded = foldedRows.has(index) || undrawn.rows.has(index)
+    const folded = !input.unfoldBotUpdates && (foldedRows.has(index) || undrawn.rows.has(index))
     // Exclude nondrawing folded rows so virtualized estimates cannot leave empty gaps.
     const drawsRow =
       receipt !== undefined ||
@@ -256,7 +256,7 @@ export function buildNativeChatTranscript(
         receipt,
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,
-        ...(leaving.rows.has(index)
+        ...(!input.unfoldBotUpdates && leaving.rows.has(index)
           ? { leaving: 'row' as const }
           : status !== undefined && leaving.turns.has(turnKey!) && { leaving: 'bar' as const }),
         folded,

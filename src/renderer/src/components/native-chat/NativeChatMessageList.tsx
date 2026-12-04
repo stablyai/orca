@@ -45,7 +45,7 @@ import {
 } from './viewport/navigation/use-native-chat-transcript-navigation'
 import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
-import { NATIVE_CHAT_FIND_READER_SCROLL } from './viewport/find/native-chat-find-query'
+import { NativeChatBotFindUnfoldedContext } from './viewport/find/native-chat-find-query'
 
 import { useNativeChatTurnDiffs } from './tools/diffs/use-native-chat-turn-diffs'
 import { useNativeChatTurnOpenedPullRequests } from './tools/pull-requests/use-native-chat-turn-opened-pull-requests'
@@ -153,7 +153,6 @@ export function NativeChatMessageList({
     liveLine,
     forkPoint,
     botChat,
-    searchesLoadedRows,
     unfoldedForFind
   } = useNativeChatTranscriptSlots({
     timedRows,
@@ -232,13 +231,12 @@ export function NativeChatMessageList({
   const { showJump, onScroll, scrollToBottom, readerAtEnd, scrollMessageToTop, readerLeavesEnd } =
     transcriptScroll
   const toolRunScroll = useToolRunScroll(scrollRef, isVisible, transcriptWindow, transcriptScroll)
-  const { resumeAutoLoad, ...olderHistory } = useNativeChatOlderHistoryAutoload({
+  const olderHistory = useNativeChatOlderHistoryAutoload({
     scrollRef,
     historyKey: `${session.agent}:${session.sessionId ?? ''}:${session.olderHistoryGeneration}`,
     isVisible,
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
-    pauseWhileFinding: botChat,
     onManualLoad: readerLeavesEnd,
     loadingEarlier: paging,
     loadEarlier
@@ -276,12 +274,8 @@ export function NativeChatMessageList({
   const railRef = useRef<HTMLDivElement | null>(null)
   const onReaderScroll = useCallback(() => {
     navigation.beginNavigation()
-    if (searchesLoadedRows) {
-      scrollRef.current?.dispatchEvent(new Event(NATIVE_CHAT_FIND_READER_SCROLL, { bubbles: true }))
-    }
     transcriptScroll.recordReaderScroll()
-    resumeAutoLoad()
-  }, [navigation, searchesLoadedRows, transcriptScroll, resumeAutoLoad])
+  }, [navigation, transcriptScroll])
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
     onTakeScroll: transcriptWindow.cancelAlign,
@@ -295,8 +289,6 @@ export function NativeChatMessageList({
     scrollToBottom,
     onSent: newRows.dismiss,
     revealFindMatch: readerInput.revealFindMatch,
-    findSlots: searchesLoadedRows && isVisible ? slots : undefined,
-    findSlotsUnfolded: unfoldedForFind,
     slots: allSlots
   })
 
@@ -354,25 +346,30 @@ export function NativeChatMessageList({
               <NativeChatOlderHistoryRow olderHistory={olderHistory} loadingEarlier={paging} />
             )}
             <div className={nativeChatTranscriptOuterClass(rail.visible, scope.inSheet)}>
-              <NativeChatTranscriptColumn ref={measureContent}>
-                {scope.lead}
-                <NativeChatTranscriptItems
-                  transcriptKey={transcriptKey}
-                  navigationRequest={navigationRequest}
-                  slots={slots}
-                  timedRows={timedRows}
-                  loadedMessageIds={loadedMessageIds}
-                  context={rowContext}
-                  window={transcriptWindow}
-                  isFollowingEnd={transcriptScroll.isFollowingEnd}
-                  newRowsMarker={newRows.marker}
-                />
-                {liveLine ? (
-                  <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
-                ) : tailRow === 'awaiting-input' ? (
-                  <NativeChatAwaitingInputRow subject={null} pending />
-                ) : null}
-                <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
+              <NativeChatTranscriptColumn
+                ref={measureContent}
+                botFindUnfolded={botChat ? unfoldedForFind : undefined}
+              >
+                <NativeChatBotFindUnfoldedContext value={botChat ? unfoldedForFind : undefined}>
+                  {scope.lead}
+                  <NativeChatTranscriptItems
+                    transcriptKey={transcriptKey}
+                    navigationRequest={navigationRequest}
+                    slots={slots}
+                    timedRows={timedRows}
+                    loadedMessageIds={loadedMessageIds}
+                    context={rowContext}
+                    window={transcriptWindow}
+                    isFollowingEnd={transcriptScroll.isFollowingEnd}
+                    newRowsMarker={newRows.marker}
+                  />
+                  {liveLine ? (
+                    <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
+                  ) : tailRow === 'awaiting-input' ? (
+                    <NativeChatAwaitingInputRow subject={null} pending />
+                  ) : null}
+                  <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
+                </NativeChatBotFindUnfoldedContext>
               </NativeChatTranscriptColumn>
             </div>
           </NativeChatTranscriptViewport>

@@ -60,7 +60,6 @@ export function useNativeChatTranscriptSlots({
   forkPoint: NativeChatSideChatForkPoint | null
   liveLine: NativeChatLiveLine | null
   botChat: boolean
-  searchesLoadedRows: boolean
   unfoldedForFind: boolean
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
@@ -136,10 +135,8 @@ export function useNativeChatTranscriptSlots({
   const workers = useNativeChatWorkers()
   const botChat = useNativeChatInBotChat()
   const botAnswers = useContext(NativeChatBotAnswerContext) || botChat
-  const { findActive, findOpen } = useContext(NativeChatToolRunWindowContext)
-  const shouldUnfold = botChat && findActive
-  const deferredUnfold = useDeferredValue(shouldUnfold)
-  const unfoldedForFind = shouldUnfold && deferredUnfold
+  const { findActive } = useContext(NativeChatToolRunWindowContext)
+  const unfoldedForFind = useDeferredValue(botChat && findActive, false)
   const imageSources = visualOwner
     ? nativeChatVisualMarkdownImageSources
     : nativeChatMarkdownImageSources
@@ -282,7 +279,6 @@ export function useNativeChatTranscriptSlots({
     forkPoint,
     liveLine,
     botChat,
-    searchesLoadedRows: botChat && findOpen,
     unfoldedForFind
   }
 }

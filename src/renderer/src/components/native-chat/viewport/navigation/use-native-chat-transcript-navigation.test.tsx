@@ -10,9 +10,7 @@ import {
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatMessageSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatVisualFrame } from '../../media/visuals/NativeChatVisualFrame'
-import { NativeChatToolRunWindowProvider } from '../../tools/runs/native-chat-tool-run-window-context'
 import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
-import { useNativeChatOlderHistoryAutoload } from '../history/use-native-chat-older-history-autoload'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
 import { useNativeChatReaderScrollInput } from '../scroll/native-chat-reader-scroll-input'
 import {
@@ -69,7 +67,6 @@ type ChatState = {
   historyLoaded: boolean
   transcript: string
   visible: boolean
-  findOpen: boolean
 }
 
 function mountNavigation(withVisual = false) {
@@ -107,20 +104,8 @@ function mountNavigation(withVisual = false) {
       readerAtEnd: () => true,
       scrollToBottom
     })
-    const history = useNativeChatOlderHistoryAutoload({
-      scrollRef,
-      historyKey: transcript,
-      pauseWhileFinding: true,
-      isVisible: visible,
-      hasMore: withVisual,
-      loadingEarlier: false,
-      loadEarlier
-    })
     const reader = useNativeChatReaderScrollInput(scrollRef, {
-      onReaderScroll: () => {
-        navigation.beginNavigation()
-        history.resumeAutoLoad()
-      },
+      onReaderScroll: navigation.beginNavigation,
       onLeaveEnd: noop,
       onScrollGesture: noop
     })
@@ -135,12 +120,7 @@ function mountNavigation(withVisual = false) {
         <button type="button" onClick={navigation.jumpToLatest}>
           Jump to Latest
         </button>
-        <div
-          ref={scrollRef}
-          data-reveal-index={request.revealIndex}
-          data-history-auto-load={history.isAutoLoadEnabled}
-          {...reader.scrollerProps}
-        >
+        <div ref={scrollRef} data-reveal-index={request.revealIndex} {...reader.scrollerProps}>
           {withVisual ? (
             <NativeChatVisualFrame
               document={visual}
@@ -168,17 +148,9 @@ function mountNavigation(withVisual = false) {
     memberMounted: false,
     historyLoaded: false,
     transcript: 'bot-home',
-    visible: true,
-    findOpen: withVisual
+    visible: true
   }
-  const tree = () => (
-    <NativeChatToolRunWindowProvider
-      isVisible={state.visible}
-      find={{ isOpen: state.findOpen, query: '' }}
-    >
-      <Chat {...state} />
-    </NativeChatToolRunWindowProvider>
-  )
+  const tree = () => <Chat {...state} />
   const view = render(tree())
   const change = (next: Partial<ChatState>) => {
     state = { ...state, ...next }
@@ -257,9 +229,8 @@ it('abandons the pending fold as soon as an item link starts paging', async () =
   await waitFor(() => expect(chat.activate).toHaveBeenCalledExactlyOnceWith(older.id))
 })
 
-it('keeps the folded jump and paging hold when the visual consumes the wheel', async () => {
+it('keeps the folded jump when the visual consumes the wheel', async () => {
   const chat = mountNavigation(true)
-  chat.change({ findOpen: false })
   fireEvent.click(chat.view.getByRole('button', { name: 'Folded update' }))
   const frame = chat.view.getByTitle('Inline visual')
   if (!(frame instanceof HTMLIFrameElement) || !frame.contentWindow || !frame.contentDocument) {
@@ -301,19 +272,16 @@ it('keeps the folded jump and paging hold when the visual consumes the wheel', a
   inner.scrollTop = 40
   await wheel()
   expect(transcript.getAttribute('data-reveal-index')).toBe('0')
-  expect(transcript.getAttribute('data-history-auto-load')).toBe('false')
   expect(chat.loadEarlier).not.toHaveBeenCalled()
 
   inner.scrollTop = 200
   inner.style.overscrollBehaviorY = 'contain'
   await wheel()
   expect(transcript.getAttribute('data-reveal-index')).toBe('0')
-  expect(transcript.getAttribute('data-history-auto-load')).toBe('false')
 
   inner.style.overscrollBehaviorY = 'auto'
   await wheel()
   expect(transcript.getAttribute('data-reveal-index')).toBe('-1')
-  expect(transcript.getAttribute('data-history-auto-load')).toBe('true')
 })
 
 it.each(['Jump to Latest', 'transcript wheel'])('cancels a pending fold on %s', async (action) => {

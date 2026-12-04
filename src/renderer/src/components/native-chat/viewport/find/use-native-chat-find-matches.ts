@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNativeChatViewRef } from '../../pane/ownership/native-chat-view-memory'
-import { keptMatchIndex, keptMatchOf, type KeptMatch } from './native-chat-find-kept-match'
+import {
+  anchorOf,
+  keptMatchIndex,
+  keptMatchOf,
+  survivingMatchIndex,
+  type KeptMatch,
+  type MatchAnchor
+} from './native-chat-find-kept-match'
 import {
   createDomTextSearchHighlights,
   findDomTextSearchRanges,
@@ -8,7 +15,11 @@ import {
   type DomTextSearchScope
 } from '@/lib/text-search/dom-text-search-highlights'
 import { nativeChatFindGeometry } from './native-chat-find-visibility'
-import { NATIVE_CHAT_FIND_FOLD_ATTRIBUTE, nativeChatFindQuery } from './native-chat-find-query'
+import {
+  NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE,
+  NATIVE_CHAT_FIND_FOLD_ATTRIBUTE,
+  nativeChatFindQuery
+} from './native-chat-find-query'
 
 // Must match the ::highlight() selectors in native-chat-find.css.
 const chatFindHighlights = createDomTextSearchHighlights({
@@ -61,11 +72,6 @@ function visibleTextScope(reuse: Range[]): DomTextSearchScope {
   }
 }
 
-type MatchAnchor = { node: Node; offset: number }
-function anchorOf(range: Range | undefined): MatchAnchor | null {
-  return range ? { node: range.startContainer, offset: range.startOffset } : null
-}
-
 function firstVisibleMatch(
   matches: readonly Range[],
   scroller: Element | null,
@@ -93,21 +99,6 @@ function firstVisibleMatch(
     }
   }
   return { index: below === -1 ? matches.length - 1 : below, inView: false }
-}
-
-function survivingMatchIndex(matches: readonly Range[], anchor: MatchAnchor): number {
-  const exact = matches.findIndex(
-    (match) => match.startContainer === anchor.node && match.startOffset === anchor.offset
-  )
-  if (exact !== -1) {
-    return exact
-  }
-  const point = document.createRange()
-  point.setStart(anchor.node, Math.min(anchor.offset, anchor.node.textContent?.length ?? 0))
-  const after = matches.findIndex(
-    (match) => match.compareBoundaryPoints(Range.START_TO_START, point) >= 0
-  )
-  return after === -1 ? matches.length - 1 : after
 }
 
 export type NativeChatFindMatches = {
@@ -282,7 +273,13 @@ export function useNativeChatFindMatches({
       characterData: true,
       attributes: true,
       // Disclosures; row positioning writes `style` on every scroll and is not a content change.
-      attributeFilter: ['hidden', 'open', 'data-state', NATIVE_CHAT_FIND_FOLD_ATTRIBUTE]
+      attributeFilter: [
+        'hidden',
+        'open',
+        'data-state',
+        NATIVE_CHAT_FIND_FOLD_ATTRIBUTE,
+        NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE
+      ]
     })
     return () => {
       observer.disconnect()

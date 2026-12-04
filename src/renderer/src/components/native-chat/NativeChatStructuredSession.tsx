@@ -23,7 +23,6 @@ import {
 import { useNativeChatFileLinkContext } from './links/actions/use-native-chat-file-link-context'
 import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-native-chat-file-link-existence'
 import { useBotChatOwner } from '../bots/use-bot-chat-identity'
-import { useNativeChatInBotChat } from './messages/rows/native-chat-bot-answer-context'
 import {
   NativeChatSlackMirrorContext,
   useNativeChatSlackMirror
@@ -74,7 +73,6 @@ import {
 
 export function NativeChatStructuredSession(props: Omit<NativeChatStructuredViewProps, 'mode'>) {
   const { ownerWorktreeId, turnBot, bot: chatBot } = useBotChatOwner(props)
-  const botChat = useNativeChatInBotChat()
   const slackMirror = useNativeChatSlackMirror(chatBot, props.sessionId)
   const fileLinkContext = useNativeChatFileLinkContext(props.tabId)
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, props.sessionId)
@@ -266,7 +264,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 <NativeChatContextClearFade
                   clearing={controller.contextClear.clearing && viewState.kind !== 'error'}
                   overlay={
-                    <NativeChatHostFindContext value={botChat ? null : hostFind}>
+                    <NativeChatHostFindContext value={hostFind}>
                       <NativeChatSurfaceFindBar surface={surface} isVisible={props.isVisible} />
                     </NativeChatHostFindContext>
                   }

@@ -1,7 +1,6 @@
 // Reobserve the prefetch sentinel after each page/reset to keep loading until prepends move it out; the virtualizer preserves position.
 
-import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { NativeChatOlderPageResult } from './native-chat-pagination'
 
 export const NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX = 600
@@ -10,7 +9,6 @@ export type NativeChatOlderHistoryAutoload = {
   sentinelRef: (node: HTMLElement | null) => void
   /** Offer manual loading after failure/no progress or without IntersectionObserver. */
   isAutoLoadEnabled: boolean
-  resumeAutoLoad: () => void
   /** The last read of this history failed (not merely empty), so the row offers a retry. */
   loadFailed: boolean
   /** Manual load: clears a failure so auto-load resumes if it succeeds. */
@@ -25,7 +23,6 @@ export function useNativeChatOlderHistoryAutoload({
   isVisible,
   hasMore,
   autoLoad = true,
-  pauseWhileFinding = false,
   onManualLoad,
   loadingEarlier,
   loadEarlier
@@ -36,25 +33,12 @@ export function useNativeChatOlderHistoryAutoload({
   isVisible: boolean
   hasMore: boolean
   autoLoad?: boolean
-  pauseWhileFinding?: boolean
   onManualLoad?: () => void
   loadingEarlier: boolean
   /** Joins the page already in flight, if any. */
   loadEarlier: () => Promise<NativeChatOlderPageResult>
 }): NativeChatOlderHistoryAutoload {
-  const findWindow = useContext(NativeChatToolRunWindowContext)
-  const findOpen = pauseWhileFinding && findWindow.findOpen
   const [sentinel, setSentinel] = useState<HTMLElement | null>(null)
-  const [findHeldHistoryKey, setFindHeldHistoryKey] = useState<string | null>(null)
-  if (findOpen && findHeldHistoryKey !== historyKey) {
-    setFindHeldHistoryKey(historyKey)
-  }
-  // Refolding on close can put the sentinel back in range without a reader gesture.
-  const resumeAutoLoad = useCallback(() => {
-    if (!findOpen) {
-      setFindHeldHistoryKey(null)
-    }
-  }, [findOpen])
   // A swapped transcript must not inherit another history’s failure.
   const [failedHistoryKey, setFailedHistoryKey] = useState<string | null>(null)
   const [readFailedHistoryKey, setReadFailedHistoryKey] = useState<string | null>(null)
@@ -73,12 +57,7 @@ export function useNativeChatOlderHistoryAutoload({
   }
 
   const canObserve = typeof IntersectionObserver !== 'undefined'
-  const isAutoLoadEnabled =
-    autoLoad &&
-    canObserve &&
-    !findOpen &&
-    (!pauseWhileFinding || findHeldHistoryKey !== historyKey) &&
-    failedHistoryKey !== historyKey
+  const isAutoLoadEnabled = autoLoad && canObserve && failedHistoryKey !== historyKey
   const shouldObserve = isAutoLoadEnabled && isVisible && hasMore && !loadingEarlier
 
   // Let the lane own in-flight state so abandoned reads cannot strand a latch; stop on no progress to prevent endless observer reloads.
@@ -109,7 +88,6 @@ export function useNativeChatOlderHistoryAutoload({
 
   const loadEarlierManually = (): void => {
     onManualLoad?.()
-    resumeAutoLoad()
     setFailedHistoryKey(null)
     setReadFailedHistoryKey(null)
     loadPage()
@@ -140,7 +118,6 @@ export function useNativeChatOlderHistoryAutoload({
   return {
     sentinelRef: setSentinel,
     isAutoLoadEnabled,
-    resumeAutoLoad,
     loadFailed: readFailedHistoryKey === historyKey,
     loadEarlierManually,
     loadEarlier: loadRecorded

@@ -17,9 +17,11 @@ import {
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { NATIVE_CHAT_FIND_FOLD_ATTRIBUTE } from './native-chat-find-query'
+import {
+  NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE,
+  NATIVE_CHAT_FIND_FOLD_ATTRIBUTE
+} from './native-chat-find-query'
 import type { NativeChatFind } from './use-native-chat-find'
-import { useNativeChatLoadedFind } from './use-native-chat-loaded-find'
 import {
   useNativeChatFindMatches,
   type NativeChatFindMatches
@@ -58,26 +60,17 @@ type SearchAnswer = {
  *  and reasoning text, and a hit outside the drawn rows is brought in before it is selected. */
 export function useNativeChatHostFind({
   host,
-  getLoadedFindIndex,
   revealRow,
   ...drawnArgs
 }: Parameters<typeof useNativeChatFindMatches>[0] & {
   host: NativeChatHostFind | null
-} & Pick<NativeChatFind, 'getLoadedFindIndex' | 'revealRow'>): Pick<
+} & Pick<NativeChatFind, 'revealRow'>): Pick<
   NativeChatFindMatches,
   'matchCount' | 'activeIndex' | 'step'
 > & {
   incomplete: boolean
 } {
   const { query, isVisible, rootRef, restoredQuery } = drawnArgs
-  const loaded = useNativeChatLoadedFind({
-    rootRef,
-    query,
-    isVisible,
-    restoredQuery,
-    getLoadedFindIndex: host ? undefined : getLoadedFindIndex,
-    revealRow
-  })
   // A hidden window asks the host nothing, as a hidden pane doesn't.
   const windowShown = useSyncExternalStore(subscribeWindowParkVisibility, getWindowParkVisible)
   const search = host?.search
@@ -138,8 +131,16 @@ export function useNativeChatHostFind({
       return
     }
     if (itemOf.has(landing.itemId)) {
+      if (rootRef.current?.querySelector(`[${NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE}="false"]`)) {
+        return
+      }
       landing.step = 'revealing'
-      revealRow(landing.itemId)
+      revealRow(landing.itemId, () => {
+        if (landingRef.current === landing) {
+          // Keep the host position so Next can move past an unavailable row.
+          dropLanding()
+        }
+      })
     } else if (host.liveItems.some((item) => item.itemId === landing.itemId)) {
       host.returnToLive()
     } else if (landing.step === 'start') {
@@ -158,7 +159,6 @@ export function useNativeChatHostFind({
   const allMatchesRef = useRef<readonly Range[]>([])
   const onSearched = (matches: readonly Range[], allMatches: readonly Range[]): void => {
     if (!host) {
-      loaded.update(matches, allMatches, drawn)
       return
     }
     const column = rootRef.current?.querySelector(TRANSCRIPT_COLUMN_SELECTOR)
@@ -311,5 +311,5 @@ export function useNativeChatHostFind({
 
   return merge
     ? { matchCount: merge.total, activeIndex: activePlace, step, incomplete }
-    : (loaded.navigation(drawn) ?? { ...drawn, incomplete })
+    : { ...drawn, incomplete }
 }
