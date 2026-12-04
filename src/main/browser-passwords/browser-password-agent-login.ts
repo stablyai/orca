@@ -65,6 +65,15 @@ export const BROWSER_PASSWORD_AGENT_UNAVAILABLE_CODE = 'browser_password_unavail
 export const BROWSER_PASSWORD_AGENT_NOT_RECORDED_DETAIL =
   'Orca could not record this use, so it did not fill the password. Ask the user to check that Orca can write to its data folder.'
 
+export const BROWSER_PASSWORD_AGENT_BUSY_CODE = 'browser_password_busy'
+
+export const BROWSER_PASSWORD_AGENT_CHANGED_DETAIL =
+  'This saved login was edited or removed while the user was confirming. Nothing was filled; tell the user, and run login again only if they ask.'
+
+// Why one at a time per tab: its login tracker hears one next submit, so two logins there at once
+// could each get the other's verdict, and two prompts for one page confuse the person answering.
+const loginsRunning = new Set<number>()
+
 const FILL_REPLY_TIMEOUT_MS = 5000
 
 export type BrowserPasswordAgentLoginInput = {
@@ -144,10 +153,22 @@ export async function loginWithBrowserPasswordForAgent(
   const trail = newBrowserPasswordAgentAuditTrail()
   const caller = browserPasswordAgentAuditCaller(input.caller, input.agentSessionId, input.bot)
   let result: BrowserPasswordAgentLoginResult | null = null
+  const tab = input.guestWebContentsId
+  const busy = loginsRunning.has(tab)
   try {
+    if (busy) {
+      throw new BrowserError(
+        BROWSER_PASSWORD_AGENT_BUSY_CODE,
+        'Another login is already running in this tab. Nothing was filled; wait for it to finish, then run login again.'
+      )
+    }
+    loginsRunning.add(tab)
     result = await signIn(input, deps, trail, caller)
     return result
   } finally {
+    if (!busy) {
+      loginsRunning.delete(tab)
+    }
     await deps.audit(browserPasswordAgentAuditRecord(trail, caller, result, Date.now()))
   }
 }
@@ -242,9 +263,18 @@ async function fillApproved(
   if (taintAfter) {
     return { status: 'page_tainted', entryId: entry.id, detail: taintAfter }
   }
-  // Why again: the user can turn agent use off for this login while the prompt is up.
-  if (exactEntries(vault, origin).some((now) => now.id === entry.id && isAgentUseOff(now))) {
+  // Why again: the user can turn agent use off for this login, or edit it, while the prompt is up.
+  const now = exactEntries(vault, origin).find((listed) => listed.id === entry.id)
+  if (now && isAgentUseOff(now)) {
     return { status: 'denied', entryId: entry.id, detail: BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL }
+  }
+  // The fill sends this username with the password read below; both must come from the same login.
+  if (!now || now.username !== entry.username) {
+    return {
+      status: 'needs_human',
+      entryId: entry.id,
+      detail: BROWSER_PASSWORD_AGENT_CHANGED_DETAIL
+    }
   }
   const password = vault.getPassword(entry.id)
   if (!password.ok) {
