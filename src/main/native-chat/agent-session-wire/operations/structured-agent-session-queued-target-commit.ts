@@ -41,7 +41,7 @@ export async function stageQueuedStructuredAgentSessionTarget(
         now: context.now()
       })
       // A kept agent narrows now too, as a pick in the permission menu does, before this card runs.
-      applyStructuredAgentSessionPermissionPick(context, {
+      await applyStructuredAgentSessionPermissionPick(context, {
         sessionId,
         fence,
         publish: () => context.publishWorkChanged(sessionId),

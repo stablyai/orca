@@ -161,11 +161,13 @@ it.each([
   expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe(model)
 })
 
-it('narrows a running agent live when a queued pick of it asks for less', async () => {
+it('narrows a running agent live before a queued pick of it asks for less runs', async () => {
   const current = await rigOn('full-access')
   const applied: string[] = []
-  current.adapter.applyPermissionMode = async ({ mode }) => {
+  let answer = () => {}
+  current.adapter.applyPermissionMode = ({ mode }) => {
     applied.push(mode)
+    return new Promise<void>((resolve) => (answer = resolve))
   }
   const running = await current.workingSend()
   const sent = current.send('Ask first', 'queue-if-active', {
@@ -173,6 +175,11 @@ it('narrows a running agent live when a queued pick of it asks for less', async 
   })
   expect(await sent.result).toMatchObject({ ok: true })
   await current.settleAccepted(running, 'running')
+  await eventually(() => expect(applied).toEqual(['ask']))
+  // ast-grep-ignore: test-no-real-time-wait -- proving no send happens needs a window for one to.
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  expect(current.dispatch.mock.calls).toHaveLength(1)
+  answer()
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
   expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
   expect(applied).toEqual(['ask'])

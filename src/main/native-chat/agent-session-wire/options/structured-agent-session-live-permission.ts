@@ -4,13 +4,14 @@ import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/
 import { structuredAgentSessionImmediatePermission } from './structured-agent-session-launch-permission'
 
 /** Hands the chat's saved mode to its running agent; one that cannot switch takes it with the next
- *  send. `unless`: the mode the agent already runs (a child just ready gets only a newer pick). */
+ *  send. `unless`: the mode the agent already runs (a child just ready gets only a newer pick).
+ *  Returns the live handoff, settled either way, for a caller that must not send before it. */
 export function applyStructuredAgentSessionPermissionPick(
   context: Pick<StructuredAgentSessionMutationContext, 'deps' | 'sessions'> &
     Partial<Pick<StructuredAgentSessionMutationContext, 'trackProviderOperation'>>,
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'fence' | 'publish' | 'logger'>,
   unless?: AgentChatPermissionChoice
-): void {
+): Promise<void> | undefined {
   const { sessionId, fence } = ctx
   const { adapter, store } = context.deps
   const child = context.sessions.get(sessionId)?.child
@@ -41,4 +42,5 @@ export function applyStructuredAgentSessionPermissionPick(
       })
   )
   context.trackProviderOperation?.(applying)
+  return applying
 }
