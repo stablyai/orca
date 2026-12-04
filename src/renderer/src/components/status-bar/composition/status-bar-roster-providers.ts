@@ -6,7 +6,11 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { isOwnerNotSetUpPlaceholder } from '../usage/owner-usage-rate-limits'
-import { isAntigravityStatusBarItemAvailable, isStatusBarItemAvailable, isZcodeStatusBarItemAvailable } from './status-bar-agent-gating'
+import {
+  isAntigravityStatusBarItemAvailable,
+  isStatusBarItemAvailable,
+  isZcodeStatusBarItemAvailable
+} from './status-bar-agent-gating'
 import {
   getVisibleUsageProvider,
   type UsageProviderSettings
