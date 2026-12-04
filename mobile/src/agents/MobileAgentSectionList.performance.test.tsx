@@ -2,7 +2,7 @@
 // held, 3,070 at owner scale, and re-render each one on the 30 s clock. Reverting the tab to mapping every
 // row fails the 55 and 80 counts; handing rows `now` again fails the tick count.
 import { createElement, type ReactElement, type ReactNode } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as RowText from './agent-list-row-text'
 import { agentListPreview } from './agent-list-row-text'
@@ -145,6 +145,7 @@ const handlers: AgentListRowHandlers = {
 
 function homeData(now: number): MobileHomeData {
   const agentList = { ...largeAgentListInput(), now }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tab reads only these fields of Home's data.
   return {
     sortedHosts: agentList.hosts.map((host) => ({ id: host.id, name: host.id })),
     hostStates: agentList.hostStates,
@@ -171,11 +172,13 @@ function root() {
   return renderer.root
 }
 
+// The stand-in Pressable's host element; a component's type never prints as this name.
+const isPressable = (node: ReactTestInstance) => String(node.type) === 'PressableHost'
+
 // Each agent row is one pressable carrying its long-press action.
 const mountedRows = () =>
   root().findAll(
-    (node) =>
-      node.type === 'PressableHost' && node.props.accessibilityActions?.[0]?.name === 'longpress'
+    (node) => isPressable(node) && node.props.accessibilityActions?.[0]?.name === 'longpress'
   ).length
 
 it('hands the list 55 rows, 25 more per tap, and redraws no row on a clock tick', () => {
@@ -187,9 +190,7 @@ it('hands the list 55 rows, 25 more per tap, and redraws no row on a clock tick'
   expect(mountedRows()).toBe(55)
 
   const showMoreDone = root().find(
-    (node) =>
-      node.type === 'PressableHost' &&
-      node.props.accessibilityLabel === 'Show 25 more, 734 remaining'
+    (node) => isPressable(node) && node.props.accessibilityLabel === 'Show 25 more, 734 remaining'
   )
   act(() => showMoreDone.props.onPress())
   expect(mountedRows()).toBe(80)
