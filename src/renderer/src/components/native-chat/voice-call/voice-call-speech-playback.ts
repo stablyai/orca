@@ -71,12 +71,15 @@ export function speakText(
     return { done: Promise.resolve(), cancel: () => {} }
   }
   let cancelled = false
+  // Chromium can drop an utterance nothing references, and then never fires its end event.
+  let current: SpeechSynthesisUtterance | null = null
   let finish: () => void = () => {}
   const done = new Promise<void>((resolve) => {
     finish = resolve
   })
   const speakFrom = (index: number): void => {
     if (cancelled || index >= chunks.length) {
+      current = null
       finish()
       return
     }
@@ -88,14 +91,19 @@ export function speakText(
     utterance.rate = rate
     utterance.onend = () => speakFrom(index + 1)
     utterance.onerror = () => speakFrom(index + 1)
-    engine.speak(utterance)
+    current = utterance
+    engine.speak(current)
   }
-  engine.cancel()
+  // Cancel only what is queued: on macOS a cancel just before speak can silence the next utterance.
+  if (engine.speaking || engine.pending) {
+    engine.cancel()
+  }
   speakFrom(0)
   return {
     done,
     cancel: () => {
       cancelled = true
+      current = null
       engine.cancel()
       finish()
     }

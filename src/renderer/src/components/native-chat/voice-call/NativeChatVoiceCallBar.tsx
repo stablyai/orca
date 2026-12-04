@@ -1,10 +1,10 @@
-import { AudioLines, Mic, MicOff, PhoneOff, SkipForward } from 'lucide-react'
+import { AudioLines, Mic, MicOff, SkipForward } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotVoiceCall } from './use-bot-voice-call'
 
-/** The live call's row above the composer: what the call is doing, and mute, skip and hang up. */
+/** The live call's row above the composer: what the call is doing, with mute and skip. The call button ends it. */
 export function NativeChatVoiceCallBar({ call }: { call: BotVoiceCall }): React.JSX.Element | null {
   const t = useTranslate()
   if (call.phase === 'off') {
@@ -54,10 +54,6 @@ export function NativeChatVoiceCallBar({ call }: { call: BotVoiceCall }): React.
         onClick={call.toggleMute}
       >
         {call.muted ? <MicOff className="size-3.5" /> : <Mic className="size-3.5" />}
-      </Button>
-      <Button type="button" variant="destructive" size="xs" onClick={call.end}>
-        <PhoneOff className="size-3.5" />
-        {t('components.native-chat.voiceCall.end', 'End')}
       </Button>
     </div>
   )

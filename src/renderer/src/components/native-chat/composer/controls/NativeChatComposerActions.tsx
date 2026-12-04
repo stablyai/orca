@@ -291,7 +291,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           }
         ]
       : []),
-    ...(voiceCall && voiceCall.phase === 'off'
+    ...(voiceCall
       ? [
           {
             id: 'voice-call',
