@@ -20,6 +20,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { useAppStore } from '../../../store/index'
 import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
+import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
 import type { OwnerUsageState } from './owner-usage-rate-limits'
 import { wslOwnerRateLimits, type WslProviderState } from './wsl-owner-rate-limits'
 
@@ -177,6 +178,8 @@ export function useWslOwnerUsage(
   }, [distro, local, claudeLive, codexLive, claudeEntry, codexEntry, ownerLabel, t])
 
   const { claudeTarget, codexTarget } = local
+  // Why: the GLM chip shows this desktop's saved-plan reading; a disabled one stays unfetched.
+  const refreshGlm = local.zcodePlanApiKeyConfigured === true && isProviderConfigured(local.zcode)
   const refresh = useCallback(
     async (displayedAccounts: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']) => {
       if (!distro) {
@@ -197,7 +200,8 @@ export function useWslOwnerUsage(
         claudeLive && showClaude
           ? window.api.rateLimits.refreshClaudeForTarget(claudeTarget)
           : null,
-        codexLive && showCodex ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null
+        codexLive && showCodex ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null,
+        refreshGlm ? window.api.rateLimits.refreshZcode() : null
       ])
     },
     [
@@ -209,7 +213,8 @@ export function useWslOwnerUsage(
       claudeLive,
       codexLive,
       claudeTarget,
-      codexTarget
+      codexTarget,
+      refreshGlm
     ]
   )
 

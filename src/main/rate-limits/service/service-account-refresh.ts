@@ -1,6 +1,6 @@
 import { RateLimitServiceInactiveAccounts } from './service-inactive-accounts'
-import { hasUsageWindows } from './service-result-policy'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import {
   normalizeCodexAccountSelectionTarget,
   type CodexAccountSelectionTarget
@@ -54,6 +54,18 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       : current
   }
 
+  /** Account recovery uses only attributed data already in memory. */
+  cachedAccountUsage(provider: 'claude' | 'codex') {
+    if (!this.isProviderUsageEnabled(provider)) {
+      return indexAccountUsageObservations<ProviderRateLimits>(null, [])
+    }
+    const inactive = provider === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
+    return indexAccountUsageObservations(
+      this.usageReading(provider),
+      [...inactive].map(([accountId, rateLimits]) => ({ accountId, rateLimits }))
+    )
+  }
+
   /** When an automatic read of each provider was last admitted, and which account's reading
    *  source the service held then; it counts only for that account. */
   private readonly automaticReadingAt: Partial<
@@ -74,11 +86,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
       return false
     }
-    const current = this.state[provider]
-    const limits =
-      current === providerDisabledUsageSnapshot(provider)
-        ? this.providerUsageGate.peekSuspendedReading(provider)
-        : current
+    const limits = this.usageReading(provider)
     const now = Date.now()
     if (this.isFetching || this.isRetryAfterActive(limits)) {
       return false
@@ -111,30 +119,23 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return true
   }
 
-  async refreshGrok(): Promise<RateLimitState> {
-    await this.fetchGrokOnly({ force: true })
+  private async refreshAndRead(fetch: Promise<void>): Promise<RateLimitState> {
+    await fetch
     return this.getState()
   }
 
-  async refreshCursor(): Promise<RateLimitState> {
-    await this.fetchCursorOnly({ force: true })
-    return this.getState()
-  }
-
-  async refreshOpenCodeGo(): Promise<RateLimitState> {
-    await this.fetchOpenCodeGoOnly({ force: true })
-    return this.getState()
-  }
-
-  async refreshZcode(): Promise<RateLimitState> {
-    await this.fetchZcodeOnly({ force: true })
-    return this.getState()
-  }
-
-  async refreshAntigravity(): Promise<RateLimitState> {
-    await this.fetchAntigravityOnly({ force: true, allowDisabled: true })
-    return this.getState()
-  }
+  refreshGrok = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchGrokOnly({ force: true }))
+  refreshCursor = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchCursorOnly({ force: true }))
+  refreshCopilot = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchCopilotOnly({ force: true }))
+  refreshOpenCodeGo = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchOpenCodeGoOnly({ force: true }))
+  refreshZcode = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchZcodeOnly({ force: true }))
+  refreshAntigravity = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchAntigravityOnly({ force: true, allowDisabled: true }))
 
   invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
     this.providerUsageGate.clearConfiguredOnlySkipped('opencode-go')
@@ -187,7 +188,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     if (
       outgoingAccountId &&
       this.state.codex &&
-      hasUsageWindows(this.state.codex) &&
+      this.hasOutgoingAccountUsage('codex', outgoingAccountId) &&
       this.isSameCodexTarget(this.codexFetchTarget, nextTarget)
     ) {
       this.inactiveCodexCache.set(outgoingAccountId, this.state.codex)
@@ -282,7 +283,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     if (
       outgoingAccountId &&
       this.state.claude &&
-      hasUsageWindows(this.state.claude) &&
+      this.hasOutgoingAccountUsage('claude', outgoingAccountId) &&
       this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
     ) {
       this.inactiveClaudeCache.set(outgoingAccountId, this.state.claude)

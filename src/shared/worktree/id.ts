@@ -1,4 +1,7 @@
-import { normalizeRuntimePathForComparison } from '../file-access/cross-platform-path'
+import {
+  normalizeRuntimePathForComparison,
+  normalizeRuntimePathForLocalPlatform
+} from '../file-access/cross-platform-path'
 import { WORKTREE_ID_SEPARATOR } from '../terminal/pty/lifecycle/pty-session-id-format'
 import type { Repo } from '../repository/repo-types'
 import { isFolderRepo } from '../repository/repo-kind'
@@ -28,20 +31,48 @@ export function getRepoIdFromWorktreeId(worktreeId: string): string {
   return separatorIdx === -1 ? worktreeId : worktreeId.slice(0, separatorIdx)
 }
 
-/** Comparison only; never persist/return the key. Keep repo IDs exact, fold only path spelling as path: selectors do, and leave malformed IDs unchanged (#16243). */
+function splitFolderWorkspaceSuffix(worktreePath: string): { path: string; suffix: string } {
+  const suffixAt = worktreePath.lastIndexOf(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)
+  const instanceId = worktreePath.slice(suffixAt + FOLDER_WORKSPACE_INSTANCE_SEPARATOR.length)
+  if (suffixAt > 0 && /^[0-9a-f-]{36}$/.test(instanceId)) {
+    return { path: worktreePath.slice(0, suffixAt), suffix: worktreePath.slice(suffixAt) }
+  }
+  return { path: worktreePath, suffix: '' }
+}
+
+/** Comparison only; never persist/return the key. Keep repo IDs and folder instance suffixes exact, fold only path spelling as path: selectors do (#16243). */
 export function worktreeIdentityKey(worktreeId: string): string {
   const parsed = splitWorktreeId(worktreeId)
   if (!parsed || !parsed.repoId || !parsed.worktreePath) {
     return worktreeId
   }
-  return `${parsed.repoId}${WORKTREE_ID_SEPARATOR}${normalizeRuntimePathForComparison(
-    parsed.worktreePath
-  )}`
+  const { path, suffix } = splitFolderWorkspaceSuffix(parsed.worktreePath)
+  return `${parsed.repoId}${WORKTREE_ID_SEPARATOR}${normalizeRuntimePathForComparison(path)}${suffix}`
 }
 
 /** Preserve folder-workspace instance suffixes: several sessions share one directory and must not steal sibling PTYs. Normalize path spelling only. */
 export function worktreeIdsEqual(left: string, right: string): boolean {
   return worktreeIdentityKey(left) === worktreeIdentityKey(right)
+}
+
+/** Whether two local worktree IDs name the same checkout on `platform` (macOS NFC, Windows/WSL path syntax, Linux byte-exact). */
+export function namesSameLocalWorktreePath(
+  leftId: string,
+  rightId: string,
+  platform: NodeJS.Platform
+): boolean {
+  if (leftId === rightId) {
+    return true
+  }
+  const keyOf = (worktreeId: string): string => {
+    const parsed = splitWorktreeId(worktreeId)
+    if (!parsed || !parsed.repoId || !parsed.worktreePath) {
+      return worktreeId
+    }
+    const { path, suffix } = splitFolderWorkspaceSuffix(parsed.worktreePath)
+    return `${parsed.repoId}${WORKTREE_ID_SEPARATOR}${normalizeRuntimePathForLocalPlatform(path, platform)}${suffix}`
+  }
+  return keyOf(leftId) === keyOf(rightId)
 }
 
 export function splitWorktreeId(worktreeId: string): ParsedWorktreeId | null {
@@ -64,13 +95,7 @@ export function rewriteWorktreeIdPath(
   if (!parsed || !parsed.repoId || !parsed.worktreePath) {
     return worktreeId
   }
-  const suffixAt = parsed.worktreePath.lastIndexOf(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)
-  const instanceId = parsed.worktreePath.slice(
-    suffixAt + FOLDER_WORKSPACE_INSTANCE_SEPARATOR.length
-  )
-  const suffix =
-    suffixAt > 0 && /^[0-9a-f-]{36}$/.test(instanceId) ? parsed.worktreePath.slice(suffixAt) : ''
-  const path = parsed.worktreePath.slice(0, parsed.worktreePath.length - suffix.length)
+  const { path, suffix } = splitFolderWorkspaceSuffix(parsed.worktreePath)
   const mapped = mapPath(path)
   return mapped === path ? worktreeId : `${parsed.repoId}${WORKTREE_ID_SEPARATOR}${mapped}${suffix}`
 }
