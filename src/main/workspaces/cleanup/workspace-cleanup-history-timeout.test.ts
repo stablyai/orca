@@ -79,11 +79,12 @@ it('releases the hourly cleanup schedule when a Codex fork check never replies',
       return 0
     }
   })
-  const answeringWorker = Object.assign(new EventEmitter(), {
+  const answered = new EventEmitter()
+  const answeringWorker = Object.assign(answered, {
     postMessage(request: CodexRolloutReferencesRequest) {
       if (request.op !== 'abort') {
         // The next worker cannot verify the fork index, so the rollout remains protected.
-        this.emit('message', {
+        answered.emit('message', {
           id: request.id,
           ok: true,
           value: request.op === 'getIncompleteReasons' ? ['readError'] : false
