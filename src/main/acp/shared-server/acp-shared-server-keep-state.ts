@@ -18,7 +18,7 @@ const TRACKED_UPDATES = new Set([
 const keptPromptSchema = lazyZodSchema(() =>
   z.object({
     requestId: z.int().positive(),
-    clientMessageId: z.string().min(1),
+    clientMessageId: z.string(),
     commandTurnId: z.string().min(1).optional(),
     sentAtSeq: z.int().nonnegative(),
     settledAtSeq: z.int().nonnegative().optional()
