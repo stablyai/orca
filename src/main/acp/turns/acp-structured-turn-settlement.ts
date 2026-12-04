@@ -2,7 +2,7 @@ import type { SubmissionRejectionFact } from '../../../shared/agent-session/fail
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
-import { AcpAuthRequiredError, type AcpAgentError } from '../transport/acp-errors'
+import { AcpAgentError, AcpAuthRequiredError } from '../transport/acp-errors'
 import { acpCompactPrompt } from './acp-compaction-turn'
 import { settleAcpAgentPromptError } from './acp-agent-prompt-error'
 import { acpPromptErrorDetail, acpPromptRejection } from './acp-prompt-failure'
@@ -184,6 +184,13 @@ export function settleAcpEndedTurns(
     const { send } = entry
     if (!opened && entry.settled?.ok) {
       sink.accept(send.clientMessageId)
+    } else if (
+      !opened &&
+      entry.settled &&
+      !entry.settled.ok &&
+      entry.settled.error instanceof AcpAgentError
+    ) {
+      rejectAcpPreOpenSend(deps, sink, send.clientMessageId, entry.settled.error)
     } else if (cause instanceof AcpAuthRequiredError) {
       if (opened) {
         settleAcpActiveAgentFailure(deps, sink, send, cause)

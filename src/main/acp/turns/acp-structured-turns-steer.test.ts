@@ -680,5 +680,32 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     auth.agent.reply(auth.prompts[0], { stopReason: 'end_turn' })
     await tick()
     expect(auth.turns.running).toBe(false)
+
+    // 3. Teardown before promotion preserves the buffered quota detail instead of unknown/auth.
+    for (const cause of [undefined, new AcpAuthRequiredError('sign in again')]) {
+      const torn = await createHarness({ promptSteers: true })
+      torn.send('m1', 'first')
+      torn.send('m2', 'quota steer before close')
+      await tick()
+
+      torn.agent.fail(torn.prompts[1], -32603, 'Internal error', {
+        details:
+          'Cloud Code Assist API error (429): {"error":{"code":429,"message":"Individual quota reached. Resets in 1h.","status":"RESOURCE_EXHAUSTED"}}'
+      })
+      await tick()
+      torn.turns.end('connection lost', cause)
+
+      expect(torn.settlements).toContainEqual(
+        expect.objectContaining({
+          clientMessageId: 'm2',
+          state: 'rejected',
+          rejection: expect.objectContaining({
+            kind: 'providerRejected',
+            detail: expect.objectContaining({ text: 'Individual quota reached. Resets in 1h.' })
+          })
+        })
+      )
+      expect(torn.turns.running).toBe(false)
+    }
   })
 })
