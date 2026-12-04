@@ -1,5 +1,4 @@
-import { realpath } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import {
   laterAccountReset,
   nextAccountInOrder,
@@ -26,7 +25,7 @@ import { memoizeStringResult } from '../../../shared/collections/string-result-c
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
+import { canonicalPath, readRecoveryHistory } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
@@ -57,37 +56,6 @@ type RecoveryDeps = {
   now: number
 }
 
-type RecoveryHistory = 'blocked' | 'reachable' | { projects: string }
-
-const canonicalPath = (path: string) =>
-  realpath(path).then(normalizeRuntimePathForComparison, () => null)
-
-async function readRecoveryHistory(
-  provider: OrderedAccountProvider,
-  chats: readonly Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>[]
-): Promise<RecoveryHistory> {
-  let projects: string | undefined
-  for (const { record, transcriptPath } of chats) {
-    if (record.provider !== provider || record.location.wslDistro !== null || !transcriptPath) {
-      return 'blocked'
-    }
-    if (provider === 'claude') {
-      const home = agentSessionAccountHomePath(record.accountHome)
-      const root = home && (await canonicalPath(join(home, 'projects')))
-      if (!root || (projects !== undefined && root !== projects)) {
-        return 'blocked'
-      }
-      projects = root
-    } else {
-      const rollout = await realpath(transcriptPath).catch(() => null)
-      if (!rollout || !codexDatedRolloutRelativePath(resolve(rollout, '../../../..'), rollout)) {
-        return 'blocked'
-      }
-    }
-  }
-  return projects ? { projects } : 'reachable'
-}
-
 function freshAccountReading(
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
   accountId: string | null,
@@ -115,9 +83,19 @@ async function readAccountCandidates(input: {
   chats: readonly Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>[]
   modelWindow: ReturnType<typeof recoveryModelWindow>
   holds?: ReadonlyMap<string | null, number | null>
+  assertCurrent?: () => void
   signal?: AbortSignal
 }) {
-  const { provider, launchEnv, settings, observations, now, currentHome, currentId } = input
+  const {
+    provider,
+    launchEnv,
+    settings,
+    observations,
+    now,
+    currentHome,
+    currentId,
+    assertCurrent
+  } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   let validUntil = now + STALE_THRESHOLD_MS
@@ -129,7 +107,9 @@ async function readAccountCandidates(input: {
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
-  const history = roster.length ? await readRecoveryHistory(provider, input.chats) : 'reachable'
+  const history = roster.length
+    ? await readRecoveryHistory(provider, input.chats, assertCurrent)
+    : 'reachable'
   const accounts: AccountRecoveryCandidate[] = []
   const names = settings.managedAccountDisplayNames
   let current: Pick<AccountRecoveryCandidate, 'id' | 'label' | 'spentUntil'> | undefined
@@ -138,6 +118,7 @@ async function readAccountCandidates(input: {
     settings.providerAccountOrder?.[provider]
   )) {
     input.signal?.throwIfAborted()
+    assertCurrent?.()
     const runtime =
       'managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime
     const label = getManagedAccountDisplayName(names, provider, account.id) ?? account.email
@@ -184,6 +165,11 @@ async function readAccountCandidates(input: {
       current ??= { id: account.id, label, spentUntil }
       continue
     }
+    const included = reading?.session ?? reading?.weekly ?? reading?.monthly
+    const paid = reading?.extraUsage?.enabled
+    if (assertCurrent && (reading?.status !== 'ok' || paid || !included)) {
+      continue
+    }
     const failure = reading?.usageMetadata?.failureKind
     const needsSignIn = failure === 'missing-credentials' || failure === 'stale-token'
     const signedIn = !needsSignIn && (await checkLogin?.()) === true
@@ -193,13 +179,8 @@ async function readAccountCandidates(input: {
         (typeof history === 'object' &&
           history.projects === (await resolveHome(join(home, 'projects')))))
     accounts.push({ id: account.id, label, signedIn, canOpen, spentUntil, quotaId })
-    if (
-      signedIn &&
-      (history === 'blocked' ||
-        (canOpen &&
-          spentUntil === undefined &&
-          !input.holds?.has(quotaId === null ? null : account.id)))
-    ) {
+    const held = input.holds?.has(covered ? null : account.id)
+    if (signedIn && (history === 'blocked' || (canOpen && spentUntil === undefined && !held))) {
       break
     }
   }
@@ -263,9 +244,10 @@ export async function resolveNextAccountForHost(
     activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
     affectedChats: readonly Pick<AccountRecoveryRead, 'record' | 'transcriptPath'>[]
     advances: readonly AccountOrderAdvance[]
+    assertCurrent?: () => void
   },
   deps: RecoveryDeps
-): Promise<HostNextAccount | undefined> {
+): Promise<(HostNextAccount & { destinationQuotaId?: string | null }) | undefined> {
   const { provider, launchEnv, affectedChats, advances, activeAccount } = input
   const settings = deps.settings()
   if (settings.experimentalAccountSwitching !== true) {
@@ -298,16 +280,19 @@ export async function resolveNextAccountForHost(
     currentId: id,
     chats: affectedChats,
     modelWindow,
-    holds
+    holds,
+    assertCurrent: input.assertCurrent
   })
   const latest = deps.rateLimits?.cachedAccountUsage(provider)
   if (deps.settings() !== settings || freshAccountReading(latest, usageId, deps.now) !== reading) {
     return undefined
   }
-  const label = current?.label
-  const result = nextAccountInOrder({ accounts, current: { id, label, spentUntil }, holds })
+  const exhausted = { id, label: current?.label, spentUntil }
+  const result = nextAccountInOrder({ accounts, current: exhausted, holds })
   // The switch owner records this only when it applies the selected account.
-  return result.kind === 'account'
-    ? { ...result, advance: { accountId: usageId, spentUntil } }
-    : result
+  if (result.kind === 'account') {
+    const destinationQuotaId = accounts.find((account) => account.id === result.id)?.quotaId
+    return { ...result, advance: { accountId: usageId, spentUntil }, destinationQuotaId }
+  }
+  return result
 }

@@ -8,6 +8,7 @@ import { requestClientIdleRetirement } from '../routing/daemon-legacy-idle-retir
 import type { DaemonIdleRetirementResult } from './daemon-pty-runtime-state'
 import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
 import { readDaemonWslQuitCwds } from '../wsl/daemon-wsl-sleep-cwd'
+import { settleRetiredProviderRelayStart } from '../../../provider-relay/provider-relay-ownership'
 
 export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInventory {
   private retiredInstance: string | undefined
@@ -167,6 +168,9 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     const result = await requestClientIdleRetirement(this.client)
     if (result.state === 'retiring') {
       this.retiredInstance = instance
+      if (instance) {
+        settleRetiredProviderRelayStart(instance)
+      }
       this.idleRetirementState = 'retiring'
       return this.hasRetiredForIdle() ? { state: 'retiring' } : { state: 'unverifiable' }
     }
