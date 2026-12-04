@@ -19,6 +19,7 @@ import type {
   BrowserClientPageCommandExecutorDependencies
 } from './browser-client-page-command-executor-dependencies'
 import type { BrowserClientPageInitializations } from './browser-client-page-initializations'
+import { noteRemotelyDrivenBrowserPage } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 
 /** The executor state a page command reads; the executor owns every map and lifecycle in it. */
 export type BrowserClientPageCommandRoute = {
@@ -45,6 +46,9 @@ export function routeBrowserClientPageCommand(
   signal: AbortSignal
 ): Promise<unknown> {
   const { dependencies, pages, initializers } = route
+  if (event.command.type === 'navigate' || event.command.type === 'automation') {
+    noteRemotelyDrivenBrowserPage(pages.get(event.browserPageId)?.registration.webContentsId)
+  }
   switch (event.command.type) {
     case 'switchProfile':
       return switchBrowserClientPageProfile({

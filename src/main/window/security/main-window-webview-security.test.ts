@@ -12,6 +12,7 @@ import { browserRouteSessionRegistry } from '../../browser/routing/sessions/brow
 import { PROXY_PROBE_URL } from '../../network/proxy-policy-resolution'
 import { applyProxySettingsToSession } from '../../network/proxy-settings'
 import { installMainWindowWebviewSecurity } from './main-window-webview-security'
+import { browserGuestDrive } from '../../browser/guest-lifecycle/prompts/browser-external-app-guest-state'
 
 type FakeSession = Electron.Session & {
   partition: string
@@ -426,6 +427,12 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     expect(routeGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
     expect(docPreviewGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
     expect(unknownGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
+    // A paired server's page starts marked before it registers or loads, so it never opens apps unasked.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drive map reads only id, isDestroyed and once.
+    const contents = (guest: unknown): Electron.WebContents => guest as Electron.WebContents
+    expect(browserGuestDrive(contents(routeGuest))).toEqual({ agentOpened: true, cdpProxy: false })
+    expect(browserGuestDrive(contents(docPreviewGuest))).toBeNull()
+    expect(browserGuestDrive(contents(unknownGuest))).toBeNull()
   })
 
   it('enforces per-origin proxy resolution under selective OS PAC, redirects, subframes, and non-http(s) URLs', async () => {

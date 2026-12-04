@@ -4,7 +4,7 @@ import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
 } from '../../../../shared/browser/navigation/browser-url'
-import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
+import { createDrivenBrowserTabInRenderer } from './browser-tab-renderer-create'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { BrowserPageCreationPlacement } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
@@ -17,7 +17,6 @@ import { browserSessionRegistry } from '../../../browser/sessions/profiles/brows
 import { BrowserError } from '../../../browser/browser-error'
 import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
-import { expectBrowserPageDrive } from '../../../browser/guest-lifecycle/prompts/browser-page-drive-expectations'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 import {
   createBrowserClientPage,
@@ -163,16 +162,16 @@ export class RuntimeBrowserTabCreation {
       }
       return createOffscreen()
     }
-    const { browserPageId } = await createBrowserTabInRenderer(
+    // Runtime-created tabs (agents, paired devices) load before any command leads them, so they
+    // start marked and ask until the desktop user's own input.
+    const { browserPageId } = await createDrivenBrowserTabInRenderer(
       this.host,
       redactKagiSessionToken(url),
       worktreeId,
       params.profileId,
       params.profileId ? sessionPartition : undefined,
       focus.focusesHost,
-      // Runtime-created tabs (agents, paired devices) load before any command leads them, so they
-      // start marked and ask until the desktop user's own input.
-      expectBrowserPageDrive({ agentOpened: true, cdpProxy: false }, params.page),
+      params.page,
       undefined,
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,

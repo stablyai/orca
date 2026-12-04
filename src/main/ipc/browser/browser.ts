@@ -7,6 +7,7 @@ import {
 import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
 import { isWorkspaceDocPageId } from '../../browser/document-preview/doc-preview-guest-policy'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+import { forgetExpectedBrowserPageDrive } from '../../browser/guest-lifecycle/prompts/browser-page-drive-expectations'
 import {
   isLiveBrowserWebContentsId,
   resolveTabRegistrationWaiters
@@ -55,7 +56,7 @@ export function registerBrowserHandlers(
 ): void {
   resetLazyGrabModeState()
   ipcMain.removeHandler('browser:registerGuest')
-  ipcMain.removeHandler('browser:adoptOpenedPageDrive')
+  ipcMain.removeHandler('browser:releaseExpectedPageDrive')
   ipcMain.removeHandler('browser:isGuestRegistered')
   ipcMain.removeHandler('browser:getGuestMetadata')
   ipcMain.removeHandler('browser:repairGuestRegistration')
@@ -112,19 +113,12 @@ export function registerBrowserHandlers(
   ipcMain.handle('browser:registerGuest', (event, args: BrowserGuestArgs) =>
     registerGuest(event, args, false)
   )
-  ipcMain.handle(
-    'browser:adoptOpenedPageDrive',
-    (event, args: { expectedPageId?: unknown; browserPageId?: unknown }) => {
-      const { expectedPageId, browserPageId } = args ?? {}
-      if (
-        isTrustedBrowserRenderer(event.sender) &&
-        typeof expectedPageId === 'string' &&
-        typeof browserPageId === 'string'
-      ) {
-        browserManager.adoptOpenedPageDrive(expectedPageId, browserPageId)
-      }
+  ipcMain.handle('browser:releaseExpectedPageDrive', (event, args: { browserPageId?: unknown }) => {
+    const browserPageId = args?.browserPageId
+    if (isTrustedBrowserRenderer(event.sender) && typeof browserPageId === 'string') {
+      forgetExpectedBrowserPageDrive(browserPageId)
     }
-  )
+  })
 
   ipcMain.handle(
     'browser:getGuestMetadata',

@@ -5,7 +5,7 @@ import type { BrowserClientPageOpeningHost } from '../client-pages/browser-clien
 import { cloneBrowserClientPage } from '../client-pages/browser-client-page-clone'
 import type { RuntimeBrowserTabCatalog } from '../tabs/browser-tab-catalog'
 import type { RuntimeBrowserTabCreation } from '../tabs/browser-tab-creation'
-import { createBrowserTabInRenderer } from '../tabs/browser-tab-renderer-create'
+import { createDrivenBrowserTabInRenderer } from '../tabs/browser-tab-renderer-create'
 import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
 import type {
   BrowserCommandTargetParams,
@@ -74,7 +74,8 @@ async function createBesideEnginePage(
   if (!browserSessionRegistry.getProfile(profile.id)) {
     throw new BrowserError('invalid_argument', `Browser profile ${profile.id} was not found`)
   }
-  const created = await createBrowserTabInRenderer(
+  // A runtime command opens it, so it starts marked like any runtime-created tab.
+  const created = await createDrivenBrowserTabInRenderer(
     host,
     sourceTab.url,
     worktreeId,

@@ -5,6 +5,7 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import {
   expectBrowserPageDrive,
+  resolveBrowserGuestDriveContentsWith,
   type BrowserGuestDrive
 } from '../prompts/browser-external-app-guest-state'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
@@ -22,23 +23,30 @@ export class BrowserManager extends BrowserManagerEventForwarding {
   ): boolean {
     const agentOpened = drive?.agentOpened === true
     const renderer = this.resolveRendererForBrowserTab(browserTabId)
-    const open: OpenLinkInTab | null = renderer
-      ? // The renderer owns Orca's tab model; forward the validated URL for materialization.
-        (url, activateTab) =>
-          renderer.send('browser:open-link-in-orca-tab', {
-            browserPageId: browserTabId,
-            // The new tab registers under this id, so its guest starts marked before it can ask.
-            ...(drive ? { newPageId: expectBrowserPageDrive(drive) } : {}),
-            url,
-            // An agent's link must not move the desktop user's view.
-            ...(activateTab && !agentOpened ? {} : { activate: false })
-          })
-      : this.resolveOffscreenTabOpener(browserTabId)
-    if (!open) {
-      return false
-    }
     const normalizedUrl = normalizeBrowserNavigationUrl(rawUrl)
     if (!normalizedUrl || normalizedUrl === ORCA_BROWSER_BLANK_URL) {
+      return false
+    }
+    let open: OpenLinkInTab | null
+    if (renderer) {
+      // The new tab registers under this id, so its guest starts marked before it can ask.
+      const newPageId = drive ? expectBrowserPageDrive(drive) : undefined
+      if (newPageId === null) {
+        return false
+      }
+      // The renderer owns Orca's tab model; forward the validated URL for materialization.
+      open = (url, activateTab) =>
+        renderer.send('browser:open-link-in-orca-tab', {
+          browserPageId: browserTabId,
+          ...(newPageId ? { newPageId } : {}),
+          url,
+          // An agent's link must not move the desktop user's view.
+          ...(activateTab && !agentOpened ? {} : { activate: false })
+        })
+    } else {
+      open = this.resolveOffscreenTabOpener(browserTabId)
+    }
+    if (!open) {
       return false
     }
     open(normalizedUrl, activate !== false)
@@ -68,6 +76,8 @@ export class BrowserManager extends BrowserManagerEventForwarding {
 }
 
 export const browserManager = new BrowserManager()
+// A route popup's mark lives on its opener, so the opener's destruction must be observable.
+resolveBrowserGuestDriveContentsWith((webContentsId) => webContents.fromId(webContentsId) ?? null)
 export const browserCertificateTrustController = new BrowserCertificateTrustController({
   resolveManagedGuestContext: (webContentsId) =>
     browserManager.getManagedBrowserGuestContext(webContentsId),

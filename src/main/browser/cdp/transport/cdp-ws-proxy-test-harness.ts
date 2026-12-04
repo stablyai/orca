@@ -46,6 +46,8 @@ export function createMockWebContents(): MockWebContents {
   const listeners = new Map<string, DebuggerListener[]>()
   let debuggerAttached = false
   let destroyed = false
+  // The page's own one-shot events, such as 'destroyed', apart from its debugger's.
+  const onceListeners = new Map<string, (() => void)[]>()
 
   const debuggerObj = {
     isAttached: vi.fn(() => debuggerAttached),
@@ -79,7 +81,9 @@ export function createMockWebContents(): MockWebContents {
       isDestroyed: () => destroyed,
       isCrashed: () => false,
       // Callers that outlive the page watch for its destruction, as on a real WebContents.
-      once: vi.fn(),
+      once: vi.fn((event: string, listener: () => void) => {
+        onceListeners.set(event, [...(onceListeners.get(event) ?? []), listener])
+      }),
       focus: vi.fn(),
       getType: vi.fn(() => 'window'),
       sendInputEvent: vi.fn(),
@@ -92,7 +96,15 @@ export function createMockWebContents(): MockWebContents {
     },
     listeners,
     destroy() {
+      if (destroyed) {
+        return
+      }
       destroyed = true
+      const destroyedListeners = onceListeners.get('destroyed') ?? []
+      onceListeners.delete('destroyed')
+      for (const listener of destroyedListeners) {
+        listener()
+      }
     },
     emit(event: string, ...args: unknown[]) {
       for (const handler of listeners.get(event) ?? []) {

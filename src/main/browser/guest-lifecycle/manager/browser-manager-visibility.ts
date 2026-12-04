@@ -105,13 +105,10 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
   }
 
   /** A popup opened from a page the agent leads, or a CDP proxy client reached, starts marked too. */
-  protected inheritAgentLead(openerWebContentsId: number, popupWebContentsId: number): void {
-    inheritBrowserGuestDrive(openerWebContentsId, popupWebContentsId)
-    if (
-      this.agentLedGuestIds.has(openerWebContentsId) &&
-      this.policyAttachedGuestIds.has(popupWebContentsId)
-    ) {
-      this.leadAgent(popupWebContentsId)
+  protected inheritAgentLead(opener: Electron.WebContents, popup: Electron.WebContents): void {
+    inheritBrowserGuestDrive(opener, popup)
+    if (this.agentLedGuestIds.has(opener.id) && this.policyAttachedGuestIds.has(popup.id)) {
+      this.leadAgent(popup.id)
     }
   }
 
