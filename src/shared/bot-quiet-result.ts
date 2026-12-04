@@ -14,7 +14,7 @@ export function isQuietBotResult(message: string): boolean {
   return ONLY_MARKER.test(message.trim())
 }
 
-const INLINE_MARKER_START = /^NO_REPLY[ \t]+/
+const INLINE_MARKER_START = new RegExp(`^${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]+`, 'u')
 const INLINE_MARKER_END = /[.!?][ \t]+([`*_]*N\S*)$/
 const LEADING_MARKER_LINES = new RegExp(
   `^(?:[ \\t]*[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]*\\r?\\n(?:[ \\t]*\\r?\\n)*)+`,
