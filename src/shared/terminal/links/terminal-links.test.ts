@@ -101,6 +101,12 @@ describe('terminal path helpers', () => {
       expect(location('Makefile:12: *** missing separator.  Stop.')).toEqual([
         { pathText: 'Makefile', line: 12, column: null, displayText: 'Makefile:12' }
       ])
+      expect(location('pkg/mod.py:1:0: C0114: Missing module docstring')).toEqual([
+        { pathText: 'pkg/mod.py', line: 1, column: null, displayText: 'pkg/mod.py:1:0' }
+      ])
+      expect(location('src/a.ts:0:0: Parsing error')).toEqual([
+        { pathText: 'src/a.ts', line: null, column: null, displayText: 'src/a.ts:0:0' }
+      ])
     })
   })
 
