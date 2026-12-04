@@ -183,12 +183,13 @@ describe('orchestration db perf contracts', () => {
 
     const call = captureSelectPlans(db, () =>
       readPresentationCompletions(db, now)
-        .map((row) => row.id)
+        .rows.map((row) => row.id)
         .sort()
     )
     expect(call.result).toEqual(['ctx_recent_iso', 'ctx_recent_offset', 'ctx_recent_sqlite'])
     const rebuildQuery = call.queries.find((q) => q.sql.includes('julianday(completed_at)'))
     expect(rebuildQuery).toBeDefined()
+    expect(rebuildQuery!.sql).not.toContain('brief_context')
     expect(
       rebuildQuery!.plan.some((line) => line.includes('USING INDEX idx_dispatch_crew_recent'))
     ).toBe(true)

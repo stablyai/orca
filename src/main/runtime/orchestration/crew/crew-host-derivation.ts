@@ -9,6 +9,7 @@ import { createCrewPartyRegistry, type Party } from './crew-parties'
 import { readCrewAssignmentIds, readCrewAssignments, type CrewAssignmentRow } from './crew-query'
 import { createCrewSourceInputs } from './crew-source-inputs'
 import type { CrewReadDependencies } from './crew-read-dependencies'
+import { presentationCompletionRevision } from './orchestration-projection-facts'
 
 export function createCrewHostDerivation(deps: CrewReadDependencies, capacity?: () => number) {
   const { statuses, ...sources } = captureCrewIdentityInputs(deps)
@@ -166,6 +167,7 @@ export function createCrewHostDerivation(deps: CrewReadDependencies, capacity?: 
       expiresAt,
       relations,
       assignmentsById,
+      completionRevision: deps.db ? presentationCompletionRevision(deps.db) : 0,
       workersById: new Map(workers.map((worker) => [worker.dispatchId, worker]))
     },
     statuses

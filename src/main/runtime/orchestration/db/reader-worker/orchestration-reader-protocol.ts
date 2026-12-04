@@ -1,5 +1,9 @@
 // Electron-free: shared by the orchestration reader thread and its client.
-import type { PresentationDispatchCandidate } from '../dispatch-context/presentation-completion-source'
+import type {
+  CompletionRows,
+  CompletionTime,
+  PresentationDispatchCandidate
+} from '../dispatch-context/presentation-completion-source'
 import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import type {
   WorkerTerminalListPageReadArgs,
@@ -12,7 +16,11 @@ import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/wor
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
   presentationCompletions: {
-    args: { now: number }
+    args: { now: number; timeZone: string }
+    value: CompletionRows
+  }
+  presentationLocalCompletions: {
+    args: { times: readonly CompletionTime[] }
     value: PresentationDispatchCandidate[]
   }
   connectorWorkerCandidates: {

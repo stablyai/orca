@@ -12,25 +12,20 @@ import {
 import { acknowledgeProjectionDebt, readProjectionDebt } from './orchestration-projection-debt'
 import { PresentationDispatchIndex } from './presentation-dispatch-index'
 import {
+  isRecentPresentationDispatch,
   readActivePresentationDispatches,
   readPresentationCompletions,
   type PresentationDispatchCandidate
 } from '../db/dispatch-context/presentation-completion-source'
-import {
-  orchestrationDbFile,
-  orchestrationReader
-} from '../db/reader-worker/orchestration-reader-client'
+import { orchestrationDbFile } from '../db/reader-worker/orchestration-reader-client'
+import { readFilePresentationCompletions } from '../db/reader-worker/presentation-completion-read'
 
 const COMPLETION_RETRY_MS = 1_000
 const COMPLETION_QUEUE_DEADLINE_MS = 12_000
 
-type CompletionRead = {
-  version: unknown
-  revision: unknown
-  acknowledgedRevision: unknown
-  zone: string
-  now: number
-}
+type CompletionRead = { version: unknown; zone: string; now: number }
+type PendingRead = CompletionRead & { keys: Set<string>; replayOverflow: boolean; capacity: number }
+type CompletionSnapshot = PendingRead & { rows: PresentationDispatchCandidate[] }
 
 const timeZone = () => `${process.env.TZ ?? ''}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`
 type Fact = { value: unknown; dependencies: readonly string[]; owners: Set<string> }
@@ -46,13 +41,15 @@ export class OrchestrationProjectionFacts {
   private readonly owned = new Map<string, Set<string>>()
   private owner: string | undefined
   private version: unknown
-  private acknowledgedRevision: unknown
   private zone: string | undefined
   private readonly readerLifetime: AbortController | undefined
-  private reading = false
-  private activeSeeded = false
-  private ready: (CompletionRead & { rows: PresentationDispatchCandidate[] }) | undefined
-  private retry: ReturnType<typeof setTimeout> | undefined
+  private tracking = false
+  private completionNeeded = false
+  private pending: PendingRead | undefined
+  private ready: CompletionSnapshot | undefined
+  private lastCompleted: CompletionRead | undefined
+  private retryAfter = -Infinity
+  completionRevision = 0
   private cold = true
   private previousNow = -Infinity
   /** Counts refreshes that consumed a change, so a reader sees one another reader drained. */
@@ -68,17 +65,13 @@ export class OrchestrationProjectionFacts {
         this.withDispatch(owner, () => this.memo(key, dependencies, read)),
       (id) => this.release(id)
     )
-    if (!transient) {
-      installProjectionInvalidations(db)
-      if (orchestrationDbFile(db)) {
-        const lifetime = new AbortController()
-        this.readerLifetime = lifetime
-        db.onClose(() => {
-          clearTimeout(this.retry)
-          this.ready = undefined
-          lifetime.abort()
-        })
-      }
+    if (!transient && orchestrationDbFile(db)) {
+      const lifetime = new AbortController()
+      this.readerLifetime = lifetime
+      db.onClose(() => {
+        this.ready = this.lastCompleted = undefined
+        lifetime.abort()
+      })
     }
     // This facade is used only by projection readers; mutations and admission retain the real DB.
     this.view = Object.create(db, {
@@ -145,10 +138,9 @@ export class OrchestrationProjectionFacts {
   }
 
   refresh(now: number): void {
-    if (this.transient) {
-      this.candidates.seed(readActivePresentationDispatches(this.db), now)
-      this.candidates.seed(readPresentationCompletions(this.db, now), now)
-      return
+    if (!this.tracking) {
+      installProjectionInvalidations(this.db)
+      this.tracking = true
     }
     const raw = this.db.db
     raw.exec('SAVEPOINT orchestration_projection_refresh')
@@ -158,75 +150,110 @@ export class OrchestrationProjectionFacts {
     } catch (error) {
       raw.exec('ROLLBACK TO orchestration_projection_refresh')
       raw.exec('RELEASE orchestration_projection_refresh')
-      // A retry discards partial indexes before consuming the still-unacknowledged obligation.
       this.cold = true
-      this.activeSeeded = false
       throw error
     }
   }
 
+  insideTransaction(now: number): OrchestrationProjectionFacts {
+    const transient = this.transient ? this : new OrchestrationProjectionFacts(this.db, true)
+    if (this.readerLifetime) {
+      const version = this.db.db.pragma('data_version', { simple: true })
+      const published = this.ready ?? this.lastCompleted
+      if (
+        !published ||
+        published.version !== version ||
+        published.zone !== timeZone() ||
+        now < published.now
+      ) {
+        if (!this.ready || !this.tracking) {
+          this.requestCompletionRead({ version, zone: timeZone(), now })
+        }
+      }
+      const rows = this.ready?.rows ?? [...this.candidates.rows()]
+      transient.candidates.seed(
+        rows.filter((row) => isRecentPresentationDispatch(row, now)),
+        now
+      )
+      if (this.tracking) {
+        transient.candidates.refresh(now, projectionDirtyKeys(this.db))
+      }
+    } else {
+      transient.candidates.seed(readPresentationCompletions(this.db, now).rows, now)
+    }
+    transient.candidates.replaceActive(readActivePresentationDispatches(this.db), now)
+    return transient
+  }
+
   private refreshSnapshot(now: number): void {
-    const { version, revision, queued, rebuild } = readProjectionDebt(this.db)
-    const ready = this.ready
-    this.ready = undefined
+    const { version, queued, rebuild } = readProjectionDebt(this.db)
     const zone = timeZone()
-    const cold =
+    const cold = this.cold
+    const changed =
       this.cold ||
+      rebuild ||
       version !== this.version ||
       zone !== this.zone ||
-      now < this.previousNow ||
-      rebuild
+      now < this.previousNow
+    const dirty = queued ? projectionDirtyKeys(this.db) : []
     const previousSize = this.candidates.size
-    let dirty: string[] = []
-    if (cold) {
-      // Replay local commits when their keys are still tracked. Another connection or an overflow
-      // can change rows without leaving enough keys to repair a worker snapshot.
-      const replay = ready && ready.revision !== revision
-      if (
-        this.readerLifetime &&
-        (!ready ||
-          ready.version !== version ||
-          (replay && (rebuild || ready.acknowledgedRevision !== this.acknowledgedRevision)) ||
-          ready.zone !== zone ||
-          now < ready.now)
-      ) {
-        if (!this.activeSeeded) {
-          this.reset()
-          this.candidates.seed(readActivePresentationDispatches(this.db), now)
-          this.activeSeeded = true
+    const pending = this.pending ?? this.ready
+    if (pending) {
+      // Record keyed writes before retiring the live projection's debt. Overflow needs a second
+      // snapshot, but the successful read still advances presentation while that read is pending.
+      pending.replayOverflow ||= rebuild
+      for (const key of dirty) {
+        if (!pending.replayOverflow && key.startsWith('candidate:')) {
+          pending.keys.add(key)
+          pending.replayOverflow = pending.keys.size > pending.capacity
         }
-        if (ready) {
-          this.scheduleCompletionRetry()
-        } else {
-          this.requestCompletionRead(
-            { version, revision, acknowledgedRevision: this.acknowledgedRevision, zone, now },
-            this.readerLifetime.signal
-          )
-        }
-        this.candidates.refresh(now, [])
-        return
       }
-      this.reset()
-      this.candidates.seed(readActivePresentationDispatches(this.db), now)
-      this.candidates.seed(ready?.rows ?? readPresentationCompletions(this.db, now), now)
-      this.activeSeeded = true
-      if (replay) {
-        dirty = projectionDirtyKeys(this.db)
-      }
-    } else if (queued) {
-      dirty = projectionDirtyKeys(this.db)
+    }
+    const ready = this.ready
+    this.ready = undefined
+    const usable = ready && ready.zone === zone && ready.now <= now
+    if (changed || usable) {
+      this.clearFacts()
+    } else {
       this.releaseDirtyFacts(dirty)
     }
-    this.candidates.refresh(now, dirty)
-    if (cold || dirty.length > 0 || this.candidates.size !== previousSize) {
-      acknowledgeProjectionDebt(this.db, this.candidates.size)
-      this.acknowledgedRevision = revision
+    if (usable) {
+      this.candidates.clear()
+      this.candidates.seed(ready.rows, now)
+      this.lastCompleted = { version: ready.version, now: ready.now, zone: ready.zone }
+    } else if (changed && !this.readerLifetime) {
+      this.candidates.clear()
+      this.candidates.seed(readPresentationCompletions(this.db, now).rows, now)
     }
-    this.changes += cold || dirty.length > 0 ? 1 : 0
+    if (changed || usable) {
+      this.candidates.replaceActive(readActivePresentationDispatches(this.db), now)
+    }
+    this.candidates.refresh(now, usable ? new Set([...ready.keys, ...dirty]) : dirty)
+    if (changed || usable || dirty.length > 0 || this.candidates.size !== previousSize) {
+      acknowledgeProjectionDebt(this.db, this.candidates.size)
+    }
+    this.changes += changed || usable || dirty.length > 0 ? 1 : 0
     this.cold = false
     this.version = version
     this.zone = zone
     this.previousNow = now
+    if (this.readerLifetime) {
+      const completed = this.lastCompleted
+      this.completionNeeded =
+        (!usable && (this.completionNeeded || cold)) ||
+        !completed ||
+        completed.version !== version ||
+        completed.zone !== zone ||
+        now < completed.now ||
+        rebuild ||
+        Boolean(usable && ready.replayOverflow)
+      if (this.completionNeeded) {
+        if (ready) {
+          this.retryAfter = performance.now() + COMPLETION_RETRY_MS
+        }
+        this.requestCompletionRead({ version, zone, now })
+      }
+    }
   }
 
   private releaseDirtyFacts(dirty: readonly string[]): void {
@@ -243,47 +270,51 @@ export class OrchestrationProjectionFacts {
     }
   }
 
-  private requestCompletionRead(read: CompletionRead, lifetime: AbortSignal): void {
-    if (this.reading || this.retry || lifetime.aborted) {
+  private requestCompletionRead(read: CompletionRead): void {
+    const lifetime = this.readerLifetime?.signal
+    if (!lifetime || lifetime.aborted || this.pending || performance.now() < this.retryAfter) {
       return
     }
-    this.reading = true
+    const pending = {
+      ...read,
+      keys: new Set<string>(),
+      replayOverflow: false,
+      capacity: Math.max(64, this.candidates.size)
+    }
+    this.pending = pending
     const signal = AbortSignal.any([lifetime, AbortSignal.timeout(COMPLETION_QUEUE_DEADLINE_MS)])
-    void orchestrationReader()
-      .read(this.db, 'presentationCompletions', { now: read.now }, signal)
-      .then(
-        (rows) => {
-          this.reading = false
-          if (!lifetime.aborted) {
-            this.ready = { ...read, rows }
-            this.changes++
-            this.db.crewChanges.notify()
-          }
-        },
-        () => {
-          this.reading = false
-          if (!lifetime.aborted) {
-            this.scheduleCompletionRetry()
-          }
+    void readFilePresentationCompletions(this.db, read.now, signal).then(
+      (rows) => {
+        this.pending = undefined
+        if (!lifetime.aborted) {
+          this.ready = { ...pending, rows }
+          this.changes++
+          this.completionRevision++
         }
-      )
+      },
+      () => {
+        this.pending = undefined
+        if (!lifetime.aborted) {
+          this.retryAfter = performance.now() + COMPLETION_RETRY_MS
+        }
+      }
+    )
   }
 
-  private scheduleCompletionRetry(): void {
-    this.retry = setTimeout(() => {
-      this.retry = undefined
-      this.db.crewChanges.notify()
-    }, COMPLETION_RETRY_MS)
-    this.retry.unref?.()
-  }
-
-  /** Unread invalidations, or another connection's commit, that the next refresh would consume. */
+  /** Unread commits or a worker result the next projection will consume. */
   hasUnreadChanges(): boolean {
-    if (this.reading || this.retry) {
-      return false
+    if (!this.tracking) {
+      return true
     }
     const debt = readProjectionDebt(this.db)
-    return this.cold || debt.queued || debt.rebuild || debt.version !== this.version
+    return (
+      this.cold ||
+      Boolean(this.ready) ||
+      debt.queued ||
+      debt.rebuild ||
+      debt.version !== this.version ||
+      (this.completionNeeded && !this.pending && performance.now() >= this.retryAfter)
+    )
   }
 
   rows(): ReturnType<PresentationDispatchIndex['rows']> {
@@ -392,16 +423,14 @@ export class OrchestrationProjectionFacts {
     this.owned.delete(id)
   }
 
-  private reset(): void {
+  private clearFacts(): void {
     if (!this.transient) {
       // Rollback can restore SQL memberships after a failed refresh cleared the JS owners.
       this.db.db.prepare('DELETE FROM temp.orchestration_projection_tracked').run()
     }
     this.facts.clear()
     this.dependencies.clear()
-    this.candidates.clear()
     this.owned.clear()
-    this.cold = true
   }
 }
 
@@ -413,25 +442,28 @@ export function orchestrationProjectionFacts(
   if (view) {
     return view
   }
+  const inTransaction = db.db.isTransaction
   let source = sources.get(db)
-  if (db.db.isTransaction) {
-    if (orchestrationDbFile(db)) {
-      return source
-    }
-    source = undefined
-  }
   if (!source) {
     // An uncached probe also sees raw/local and external inserts after an empty read.
     if (!db.db.prepare('SELECT 1 FROM dispatch_contexts LIMIT 1').get()) {
       return undefined
     }
-    source = new OrchestrationProjectionFacts(db, db.db.isTransaction)
-    if (!db.db.isTransaction) {
-      sources.set(db, source)
+    if (inTransaction && !orchestrationDbFile(db)) {
+      return new OrchestrationProjectionFacts(db, true).insideTransaction(now)
     }
+    source = new OrchestrationProjectionFacts(db)
+    sources.set(db, source)
+  }
+  if (inTransaction) {
+    return source.insideTransaction(now)
   }
   source.refresh(now)
   return source
+}
+
+export function presentationCompletionRevision(db: OrchestrationDb): number {
+  return sources.get(db)?.completionRevision ?? 0
 }
 
 /** One cheap read: whether the projection's persisted facts moved since the caller saw `generation`. */

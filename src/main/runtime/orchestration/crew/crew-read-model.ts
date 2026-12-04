@@ -3,6 +3,7 @@ import { buildCrewSnapshot } from './crew-party-snapshot'
 import { admitCrewWake, crewIdentityMoved, type CrewWakeSkips } from './crew-wake-admission'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 import { CrewStatusPanes } from './crew-status-panes'
+import { presentationCompletionRevision } from './orchestration-projection-facts'
 import type { OrchestrationCrewSnapshot } from '../../../../shared/orchestration/orchestration-crew'
 import type { CrewHostDerivation } from './crew-host-derivation'
 import {
@@ -277,6 +278,10 @@ export class CrewReadModel {
     }
     const now = Date.now()
     const dirty = new Set(this.dirty)
+    const db = this.host?.deps.db
+    if (db && this.host?.completionRevision !== presentationCompletionRevision(db)) {
+      dirty.add('topology')
+    }
     const renamed = new Set(this.renamed)
     const trafficAddresses = this.broadTraffic ? undefined : new Set(this.trafficAddresses)
     this.dirty.clear()

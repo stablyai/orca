@@ -31,12 +31,24 @@ export class PresentationDispatchIndex {
   seed(rows: readonly Candidate[], now: number): void {
     for (const row of rows) {
       if (active(row) || isRecentPresentationDispatch(row, now)) {
+        if (this.candidates.has(row.id)) {
+          this.remove(row.id)
+        }
         this.put(row)
       }
     }
   }
 
-  refresh(now: number, dirty: readonly string[]): void {
+  replaceActive(rows: readonly Candidate[], now: number): void {
+    for (const row of this.candidates.values()) {
+      if (active(row)) {
+        this.remove(row.id)
+      }
+    }
+    this.seed(rows, now)
+  }
+
+  refresh(now: number, dirty: Iterable<string>): void {
     for (const key of dirty) {
       if (!key.startsWith('candidate:')) {
         continue
