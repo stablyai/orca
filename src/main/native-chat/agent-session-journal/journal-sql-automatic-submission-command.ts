@@ -93,7 +93,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
       kind: 'needs-admission',
       messageId: card.messageId,
       fingerprint: card.fingerprint,
-      body: card.body
+      body: card.body,
+      ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
     })
   }
   const restoreRequestEvents = checkpointJournalRequestEvents(db)
@@ -135,7 +136,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         messageId: card.messageId,
         clientMessageId: operation.clientMessageId,
         body: card.body,
-        steer: steer === true
+        steer: steer === true,
+        ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
       } satisfies JournalAutomaticSubmissionResult,
       journalSqlInputCoordinates(target.epoch, result.coordinates),
       result.items.map((item) => item.itemId)

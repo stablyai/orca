@@ -1,4 +1,6 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { ChatAccountRecovery } from '../../../../shared/agent-accounts/next-account-in-order'
+import type { AccountRecoveryRead } from '../../../providers/accounts/next-account-resolution'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
   AgentModelCatalogSource,
@@ -198,6 +200,13 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchEnv?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
+  /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
+  resolveSwitchAccountHome?: (
+    agent: StructuredAgentId,
+    record: AgentSessionRecord
+  ) => Promise<AgentSessionAccountHome>
+  /** Release gate for send-bound agent selections; production uses the shared gate. */
+  isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
@@ -208,6 +217,7 @@ export type StructuredAgentSessionHostDeps = {
     isEnabled: () => boolean
     subscribe: (changed: () => void) => () => void
     isWorkspaceAsleep: (workspaceId: string) => boolean
+    readAccountRecovery?: (input: AccountRecoveryRead) => Promise<ChatAccountRecovery | undefined>
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],

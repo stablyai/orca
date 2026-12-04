@@ -129,6 +129,7 @@ export type PersistedState = {
   botOrder?: string[]
   /** Legacy forced 'ask' defaults have been removed; preserve later explicit overrides. */
   botsPermissionDefaultMigrated?: true
+  botOfferDrafts?: Record<string, Bot>
   /** Catalogs an orcad imported, so a retried commit returns the same receipt. */
   orcadMigrationImportReceipts?: OrcadMigrationImportReceipt[]
   /** Commits whose full receipt aged out of the list above; still answered as committed. */

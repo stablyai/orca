@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
-import { PDF_MIME_TYPE, type MobileFileMedia } from './mobile-file-media'
+import { isOfficeDocumentMime, PDF_MIME_TYPE, type MobileFileMedia } from './mobile-file-media'
 import {
   downloadMobileFileMedia,
   MobileMediaHostOutdatedError,
@@ -11,7 +11,7 @@ import {
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { createMobileMediaSink } from './mobile-media-preview-cache'
 import { MobileMediaPlayback } from './MobileMediaPlayback'
-import { MobilePdfPreview } from './MobilePdfPreview'
+import { MobileDocumentPreview } from './MobileDocumentPreview'
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
@@ -31,7 +31,9 @@ export function MobileFileMediaPreview(props: Props) {
   const { worktreeId, relativePath, mimeType } = props.media
   const key = JSON.stringify([worktreeId, relativePath, mimeType])
   return mimeType === PDF_MIME_TYPE ? (
-    <MobilePdfPreview key={key} media={props.media} />
+    <MobileDocumentPreview key={key} media={props.media} kind="pdf" />
+  ) : isOfficeDocumentMime(mimeType) ? (
+    <MobileDocumentPreview key={key} media={props.media} kind="office" />
   ) : (
     <MediaDownload key={key} {...props} />
   )

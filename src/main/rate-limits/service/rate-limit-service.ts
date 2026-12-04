@@ -37,6 +37,7 @@ import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-a
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { UsageHistoryRecorder } from '../usage-history/usage-history-recorder'
+import type { AccountStreamUsage } from './service-publication'
 
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
@@ -179,6 +180,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.detachWindowListeners?.()
     this.mainWindow = mainWindow
     const refreshOnResume = (): void => {
+      this.flushDesktopUsage()
       void this.refreshIfWatched()
     }
     // Replacing windows must also detach the old closed listener.
@@ -195,6 +197,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       }
       if (this.mainWindow === mainWindow) {
         this.mainWindow = null
+        this.usagePublication.clearDesktop()
       }
     }
     mainWindow.on('focus', refreshOnResume)
@@ -260,6 +263,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   stop(): void {
     this.publicationStopped = true
+    this.usagePublication.clear()
     this.abortActiveFetchCycle()
     this.clearQueuedFetches()
     this.inactiveClaudeFetching.clear()
@@ -274,6 +278,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   async getState(): Promise<RateLimitState> {
+    return (await this.getStateForAccountStream()).rateLimits
+  }
+
+  async getStateForAccountStream(): Promise<AccountStreamUsage> {
     const [
       minimaxCookieConfigured,
       minimaxApiKeyConfigured,
@@ -288,29 +296,32 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.pruneInactiveClaudeState()
     this.pruneInactiveCodexState()
     return {
-      ...this.state,
-      // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
-      minimaxCookieConfigured,
-      minimaxApiKeyConfigured,
-      zcodePlanApiKeyConfigured,
-      deepseekApiKeyConfigured,
-      opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
-      grokAuthConfigured: this.grokAuthConfigured,
-      cursorAuthConfigured: this.cursorAuthConfigured,
-      copilotAuthConfigured: this.copilotAuthConfigured,
-      claudeTarget: this.claudeFetchTarget,
-      codexTarget: this.codexFetchTarget,
-      antigravityTarget: this.antigravityFetchTarget,
-      inactiveClaudeAccounts: this.buildInactiveArray(
-        this.inactiveClaudeCache,
-        this.inactiveClaudeFetching
-      ),
-      inactiveCodexAccounts: this.buildInactiveArray(
-        this.inactiveCodexCache,
-        this.inactiveCodexFetching
-      ),
-      antigravityAccounts: this.antigravityAccounts,
-      usageHistory: this.usageHistory?.snapshot()
+      usageRevision: this.usagePublication.revision,
+      rateLimits: {
+        ...this.state,
+        // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
+        minimaxCookieConfigured,
+        minimaxApiKeyConfigured,
+        zcodePlanApiKeyConfigured,
+        deepseekApiKeyConfigured,
+        opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,
+        grokAuthConfigured: this.grokAuthConfigured,
+        cursorAuthConfigured: this.cursorAuthConfigured,
+        copilotAuthConfigured: this.copilotAuthConfigured,
+        claudeTarget: this.claudeFetchTarget,
+        codexTarget: this.codexFetchTarget,
+        antigravityTarget: this.antigravityFetchTarget,
+        inactiveClaudeAccounts: this.buildInactiveArray(
+          this.inactiveClaudeCache,
+          this.inactiveClaudeFetching
+        ),
+        inactiveCodexAccounts: this.buildInactiveArray(
+          this.inactiveCodexCache,
+          this.inactiveCodexFetching
+        ),
+        antigravityAccounts: this.antigravityAccounts,
+        usageHistory: this.usageHistory?.snapshot()
+      }
     }
   }
 }

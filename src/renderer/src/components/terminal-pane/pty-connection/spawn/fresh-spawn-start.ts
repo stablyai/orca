@@ -24,6 +24,7 @@ import { findTerminalTabForPane } from '../terminal-tab-id'
 import { releaseDeferredCwdFence } from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   const startFreshSpawn = (
@@ -31,7 +32,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     options: FreshSpawnOptions = {}
   ): Promise<string | null> => {
     const effectiveStartup = startupOverride === undefined ? session.paneStartup : startupOverride
-    if (mainRunsPaneStart(session.cacheKey)) {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainRunsPaneStart(session.cacheKey)) {
       // Unreachable: a pane main starts only attaches. A start here would run its startup twice.
       console.error('[terminal] refused a window start of a pane main starts', session.cacheKey)
       return Promise.resolve(null)
@@ -80,7 +81,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     let paneClosed = false
     const outputCallbacks = session.captureTransportOutputCallbacks(
       (message: string) => {
-        if (isClosedPaneRefusal(message)) {
+        if (ORCA_LAYOUT_OWNER_IS_MAIN && isClosedPaneRefusal(message)) {
           paneClosed = true
           return
         }
@@ -270,7 +271,9 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       })
       .catch(async (error: unknown) => {
         const message = error instanceof Error ? error.message : String(error)
-        if (!ownerRefused && (isPaneOwnerRefusal(message) || isClosedPaneRefusal(message))) {
+        const refused =
+          isPaneOwnerRefusal(message) || (ORCA_LAYOUT_OWNER_IS_MAIN && isClosedPaneRefusal(message))
+        if (!ownerRefused && refused) {
           outputCallbacks.callbacks.onError(message)
         }
         releaseDeferredCwdFence(session)
