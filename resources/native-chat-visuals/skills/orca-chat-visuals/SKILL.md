@@ -45,6 +45,11 @@ then follow it together with the rules below:
 - Orca fits the frame to your content's height. Don't size anything to the viewport height
   (`100vh`, `height:100%` on `html`/`body`), don't use `position:fixed`, and don't make the page
   scroll inside itself. Don't paint a page background on `html` or `body`: Orca's matches the chat.
+- The page is as wide as your reply, and its left edge lines up with your text. Don't add side
+  padding, a max-width or centering to `html`, `body` or the outermost element, and don't wrap the
+  page in an outer card or border.
+- If a box needs its own background (a mock of a screen, a panel that must stand apart), give it at
+  least 16px of padding and `var(--radius)` corners.
 
 ## Looking native
 
@@ -69,7 +74,7 @@ then follow it together with the rules below:
   smaller than 11px. Two weights: 400 and 500 (600 for at most a heading). Sentence case. No
   emoji as icons; use inline SVG.
 - Flat surfaces: 1px `--border` lines, `calc(var(--radius) * .8)` corners, no gradients, glows
-  or heavy shadows. One card at most around the whole visual; often none.
+  or heavy shadows.
 
 ## Desktop and phone
 
