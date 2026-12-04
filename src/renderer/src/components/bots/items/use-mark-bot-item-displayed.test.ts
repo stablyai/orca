@@ -82,3 +82,17 @@ it('leaves an Unread of the version it already read, and reads the next version'
   view.rerender({ read: landed({ othersLastEventId: 'e11' }), of: bot })
   expect(marks()).toEqual({ [KEY]: { seen: 11 } })
 })
+
+it.each([
+  ['closes', landed({ othersLastEventId: 'e10', status: 'done' })],
+  ['is gone', null]
+])('drops a version waiting for the window once the item %s', (_label, after) => {
+  focused = false
+  const view = render(landed({ othersLastEventId: 'e9' }))
+  view.rerender({ read: after, of: bot })
+  focused = true
+  act(() => {
+    window.dispatchEvent(new Event('focus'))
+  })
+  expect(marks()).toEqual({})
+})

@@ -86,6 +86,10 @@ export function usePhoneBotItemView({
           setFailure(null)
         } else {
           setFailure({ hostKey, uid, notFound: page.notFound })
+          if (page.notFound) {
+            // Gone: nothing of it is on screen to be read.
+            setFreshRead(null)
+          }
         }
         return
       }
@@ -98,6 +102,9 @@ export function usePhoneBotItemView({
         if (page.kind !== 'read') {
           if (live) {
             setFailure({ hostKey, uid, notFound: page.notFound })
+            if (page.notFound) {
+              setFreshRead(null)
+            }
           }
           return
         }

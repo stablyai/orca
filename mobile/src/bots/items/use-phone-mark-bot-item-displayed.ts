@@ -10,7 +10,7 @@ import {
   readBotItemMarkPatch
 } from '../../../../src/shared/bots/bot-item-read-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { readHostBotsEntry } from '../host-bot-store'
+import { readHostBotsEntry, useHostBotsEntry } from '../host-bot-store'
 import type { PhoneBotItemFreshRead } from './use-phone-bot-item-view'
 import {
   phoneBotTakesItemMarks,
@@ -30,6 +30,10 @@ export function usePhoneMarkBotItemDisplayed(
   /** Per item, the newest version this page handled: a later Unread of it is never read over again here. */
   const observed = useRef(new Map<string, number>())
   const deferred = useRef<{ key: string; read: PhoneBotItemFreshRead } | null>(null)
+  // The owning bot's record may land after the item (a group page lists its members later): the read waits for it.
+  const ownerId = freshRead?.item.owner.botId
+  const ownerListed =
+    useHostBotsEntry(hostKey)?.bots.some((candidate) => candidate.id === ownerId) ?? false
 
   useEffect(() => {
     if (!client) {
@@ -67,6 +71,10 @@ export function usePhoneMarkBotItemDisplayed(
         read.item.uid !== uid ||
         read.item.status !== 'needs_you'
       ) {
+        // The item gone (no read) or no longer live: a version waiting for the app is no longer the item.
+        if (read === null || (read.hostKey === hostKey && read.uid === uid)) {
+          deferred.current = null
+        }
         return
       }
       if (AppState.currentState === 'active') {
@@ -85,7 +93,7 @@ export function usePhoneMarkBotItemDisplayed(
       }
     })
     return () => subscription.remove()
-  }, [client, hostKey, uid, key, freshRead])
+  }, [client, hostKey, uid, key, freshRead, ownerListed])
 
   // Another item or host, or the page gone: a version waiting for the app is no longer on screen.
   useEffect(

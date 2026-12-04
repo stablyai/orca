@@ -75,6 +75,10 @@ export function useMarkBotItemDisplayed(
         // Live items only: a snoozed or stale one still needs you, a closed one doesn't.
         read.item.status !== 'needs_you'
       ) {
+        // The item gone (no read) or no longer live: a version waiting for the window is no longer the item.
+        if (read === null || read.key === key) {
+          deferred.current = null
+        }
         return
       }
       if (attended()) {
