@@ -5218,7 +5218,12 @@
             "rateLimitResetsAvailable_one": "{{count}} redefinição de limite de taxa disponível",
             "rateLimitResetsAvailable_other": "{{count}} redefinições de limite de taxa disponíveis",
             "rateLimitResetsAvailable_many": "{{count}} redefinições de limite de taxa disponíveis",
-            "unsupportedOwner": "Uso indisponível para {{server}}"
+            "unsupportedOwner": "Uso indisponível para {{server}}",
+            "deepseek": {
+              "expired": {
+                "apiKey": "A chave de API do DeepSeek foi rejeitada. Substitua-a em Configurações."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "Host SSH"
