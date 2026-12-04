@@ -18,7 +18,11 @@ import { apiKeyEnvName } from '../../shared/api-keys/api-key-validation'
 import { apiKeyUsesToday } from '../../shared/api-keys/api-key-use-limits'
 import type { BrowserPasswordAgentAuditCaller } from '../../shared/browser/passwords/browser-password-agent-access'
 import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
-import type { AgentSecretDecision, AgentSecretPrompt } from '../agent-secrets/agent-secret-caller'
+import type {
+  AgentSecretDecision,
+  AgentSecretPrompt,
+  AgentSecretTranslate
+} from '../agent-secrets/agent-secret-caller'
 import {
   SEALED_AUDIT_STARTED,
   newSealedAuditUseId,
@@ -39,6 +43,8 @@ export type ApiKeyAgentDeps = {
   /** True once the line is on disk; a use waits for its `started` line to be. */
   audit: { append: (record: ApiKeyAuditRecord) => Promise<boolean> }
   decide: (prompt: AgentSecretPrompt) => Promise<AgentSecretDecision>
+  /** The catalog lookup for the person's prompt (translateMain in the app). */
+  translate: AgentSecretTranslate
   fetch: typeof fetch
   now: () => number
   /** E2E builds only: plain http to a loopback test server on a key's list. */
