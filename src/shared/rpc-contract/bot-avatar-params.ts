@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isSettableBotAvatar, MAX_BOT_AVATAR_BYTES } from '../bot-avatar'
+import { AttachmentUploadIdParams } from './structured-agent-session/agent-session-attachment-params'
 import { requiredString } from './rpc-param-primitives'
 
 /** A mascot, an emoji or null; an upload is set with bots.avatar.upload. */
@@ -12,7 +13,7 @@ export const SettableBotAvatar = lazyZodSchema(() =>
 )
 
 /** A square PNG, base64, that becomes the bot's picture. */
-export const BotAvatarUpload = lazyZodSchema(() =>
+const BotPictureUpload = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
     png: z
@@ -24,6 +25,13 @@ export const BotAvatarUpload = lazyZodSchema(() =>
     expectedAvatarRevision: z.number().int().nonnegative().optional(),
     expectedAvatarEpoch: z.uuid().optional()
   })
+)
+
+export const BotAvatarUpload = lazyZodSchema(() =>
+  z.union([
+    BotPictureUpload,
+    AttachmentUploadIdParams.extend({ botToken: z.string().min(1).max(200) })
+  ])
 )
 
 export const BotAvatarRead = lazyZodSchema(() =>
@@ -45,7 +53,7 @@ export const BotSlackIconWanted = lazyZodSchema(() =>
 
 /** A window's 512 px drawing of the bot's mascot in `look`, for its Slack icon. */
 export const BotSlackIconUpload = lazyZodSchema(() =>
-  BotSlackIconWanted.extend({ png: BotAvatarUpload.shape.png })
+  BotSlackIconWanted.extend({ png: BotPictureUpload.shape.png })
 )
 
 export type BotAvatarUploadParams = z.infer<typeof BotAvatarUpload>

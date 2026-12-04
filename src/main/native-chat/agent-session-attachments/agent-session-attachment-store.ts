@@ -1,28 +1,23 @@
 // Per-upload directories preserve original filenames without collisions; atomic commit hides partial bytes.
 
+import { readAttachmentImagePreview } from './agent-session-attachment-image-preview'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
 import type { AttachmentTextRequest } from '../../../shared/attachment-text/attachment-text-source'
 import { createHash, randomUUID } from 'node:crypto'
 import { appendFile, rm, writeFile } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { join } from 'node:path'
 import {
   sanitizeAgentSessionAttachmentName,
   type AgentSessionAttachmentUploadCommitResult
 } from '../../../shared/agent-session/agent-session-attachments'
+import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
-import { readAuthorizedDocPreviewFile } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import {
   createUploadFolder,
   removeOwnedUpload,
   writeContent
 } from './agent-session-attachment-folder-ownership'
-import { IMAGE_FILE_MIME_TYPES } from '../../../shared/file-preview/image-mime-types'
-import {
-  LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
-  assertPreviewWithinTransportBudget,
-  previewableBinaryByteLimit
-} from '../../runtime/files/file-preview-budget'
 import { ChunkedUploadRegistry, nextChunkedUploadLength } from './chunked-upload-registry'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
@@ -32,14 +27,9 @@ import {
 const UPLOAD_MAX_CONCURRENT = 8
 const UPLOAD_IDLE_TTL_MS = 5 * 60 * 1000
 const NOT_FOUND = 'Attachment upload was not found'
-const NOT_AN_IMAGE = 'Not an attachment image'
-const PREVIEW_TOO_LARGE = 'file_too_large'
-
-function isTooLarge(error: unknown): boolean {
-  return error instanceof Error && error.message === PREVIEW_TOO_LARGE
-}
 
 type InFlightUpload = {
+  sessionId?: string
   callerKey: string
   uploadDir: string
   name: string
@@ -91,12 +81,14 @@ export class AgentSessionAttachmentStore {
   /** Only after the caller has verified the destination on this host. */
   async stageUpload(args: {
     callerKey: string
+    sessionId?: string
     name: string
     byteLength: number
   }): Promise<{ uploadId: string }> {
     const name = sanitizeAgentSessionAttachmentName(args.name)
     const uploadId = this.uploads.create((id) => ({
       callerKey: args.callerKey,
+      sessionId: args.sessionId,
       uploadDir: join(this.rootDir, id),
       name,
       expectedLength: args.byteLength,
@@ -147,6 +139,38 @@ export class AgentSessionAttachmentStore {
       throw failure.error
     }
     return { receivedBytes: upload.receivedLength }
+  }
+
+  /** Consume a complete upload without keeping a chat attachment. Only its caller and session may use it. */
+  async takeUploadBytes(
+    callerKey: string,
+    sessionId: string,
+    uploadId: string,
+    maxBytes: number
+  ): Promise<Buffer> {
+    const upload = this.requireOwned(uploadId, callerKey)
+    if (
+      upload.sessionId !== sessionId ||
+      this.uploads.isWorking(uploadId) ||
+      upload.receivedLength !== upload.expectedLength ||
+      upload.expectedLength > maxBytes
+    ) {
+      throw new Error('Expected a complete upload from this chat within the file size limit.')
+    }
+    this.uploads.begin(uploadId)
+    let bytes: Buffer
+    try {
+      const part = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
+      bytes = (await readNodeFileWithinLimit(part, maxBytes, { regularFileOnly: true })).buffer
+    } catch (error) {
+      return this.settleFailed(uploadId, upload, error)
+    }
+    const aborted = this.uploads.settle(uploadId, 'done')
+    await removeOwnedUpload(upload)
+    if (aborted) {
+      throw new Error(NOT_FOUND)
+    }
+    return bytes
   }
 
   async commitUpload(args: {
@@ -262,37 +286,11 @@ export class AgentSessionAttachmentStore {
     return readAttachmentTextChunk(this.rootDir, request, maxContentBytes)
   }
 
-  async readPreview(filePath: string, maxContentBytes?: number): Promise<RuntimeFilePreviewResult> {
-    if (
-      !IMAGE_FILE_MIME_TYPES[extname(filePath).toLowerCase()] ||
-      !parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
-    ) {
-      throw new Error(NOT_AN_IMAGE)
-    }
-    await this.whenWritten(filePath)
-    let read: Awaited<ReturnType<typeof readAuthorizedDocPreviewFile>>
-    try {
-      read = await readAuthorizedDocPreviewFile({
-        boundaryPath: this.rootDir,
-        entryPath: filePath,
-        implicitRootPath: null,
-        authorizedRootPaths: [],
-        targetPath: filePath,
-        maxTextBytes: 0,
-        maxBinaryBytes:
-          maxContentBytes === undefined
-            ? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES
-            : previewableBinaryByteLimit(maxContentBytes)
-      })
-    } catch (error) {
-      // Uniform failures reveal nothing about unrelated server files.
-      throw new Error(isTooLarge(error) ? PREVIEW_TOO_LARGE : NOT_AN_IMAGE)
-    }
-    if (!read.isBinary || !read.mimeType?.startsWith('image/')) {
-      throw new Error(NOT_AN_IMAGE)
-    }
-    return assertPreviewWithinTransportBudget(
-      { content: read.content, isBinary: true, isImage: true, mimeType: read.mimeType },
+  readPreview(filePath: string, maxContentBytes?: number): Promise<RuntimeFilePreviewResult> {
+    return readAttachmentImagePreview(
+      this.rootDir,
+      filePath,
+      () => this.whenWritten(filePath),
       maxContentBytes
     )
   }
