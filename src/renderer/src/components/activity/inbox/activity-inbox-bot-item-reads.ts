@@ -197,12 +197,14 @@ export function markBotItemEntriesRead(
 
 /**
  * Mark all read over the rows on screen: per bot, one `readAll` up to its newest unread row when its host takes
- * one, else the rows' own marks. `recompute(bot)`: the newest event among that bot's rows unread now.
+ * one, else the rows' own marks. `recompute(bot)`: the newest event among that bot's rows unread now; `retry`:
+ * Mark all read again over the inbox as it is then, a failure toast's "Try again".
  */
 export function readAllBotItemEntries(
   rows: readonly ItemEntry[],
   itemsByBot: BotItemsByBot,
-  recompute: (bot: Bot) => number | null
+  recompute: (bot: Bot) => number | null,
+  retry: () => void
 ): void {
   const byBot = new Map<string, ItemEntry[]>()
   for (const row of rows) {
@@ -222,7 +224,7 @@ export function readAllBotItemEntries(
     const bot = botRows[0].bot
     const through = Math.max(...botRows.map((row) => botItemOthersLast(row.item)))
     const fallback = (): void => markBotItemEntriesRead(botRows, itemsByBot)
-    if (!readAllBotItems(bot, through, { recompute: () => recompute(bot), fallback })) {
+    if (!readAllBotItems(bot, through, { recompute: () => recompute(bot), fallback, retry })) {
       legacy.push(...botRows)
     }
   }

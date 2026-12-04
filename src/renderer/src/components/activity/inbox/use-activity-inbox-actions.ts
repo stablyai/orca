@@ -132,7 +132,7 @@ export function useActivityInboxActions(inputs: Inputs) {
     [markRead, markUnread]
   )
 
-  const markAllRead = useCallback(() => {
+  const markAllRead = useCallback(function markAllReadNow(): void {
     const { threadActions, unreadItemRows, itemsByBot, entries, keepListed } = ref.current
     // Only rows this reads: a gone row or a to-do would come back under Unreads still unread.
     keepListed(
@@ -158,7 +158,8 @@ export function useActivityInboxActions(inputs: Inputs) {
         ? Math.max(...unread.map((entry) => botItemOthersLast(entry.item)))
         : null
     }
-    readAllBotItemEntries(unreadItemRows, itemsByBot, recompute)
+    // Try again re-reads the inbox as it is then: only what is still unread goes.
+    readAllBotItemEntries(unreadItemRows, itemsByBot, recompute, markAllReadNow)
   }, [])
 
   const pickedEntries = (): ActivityInboxEntry[] => {

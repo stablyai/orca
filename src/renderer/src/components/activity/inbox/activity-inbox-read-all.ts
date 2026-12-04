@@ -2,6 +2,7 @@
 // `readAll` up to the newest event on screen instead of a mark per row. Until the host answers, the bot's rows up
 // to that event read as read here, and nothing is written: the reply's marks and cursor are adopted whole.
 import { toast } from 'sonner'
+import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import { translate } from '@/i18n/i18n'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import {
@@ -124,6 +125,38 @@ export type BotItemReadAllHooks = {
   recompute: () => number | null
   /** Marks this click's rows read the older way: the host changed before the call could go. */
   fallback: () => void
+  /** Mark all read again over the inbox as it is then: a failure toast's "Try again". */
+  retry: () => void
+}
+
+type BotItemReadAllFailure = 'changed' | 'failed' | 'unconfirmed'
+
+/** One toast per kind of failure, however many bots one click failed on: a later one replaces it. */
+function showBotItemReadAllFailure(kind: BotItemReadAllFailure, retry: () => void): void {
+  const id = `activity-inbox-mark-all-read-${kind}`
+  const tryAgain = {
+    // A short outcome with its action beside it, not wrapped under the copy.
+    classNames: INLINE_ACTION_CLASS_NAMES,
+    action: {
+      label: translate('activityInbox.markAllReadTryAgain', 'Try again'),
+      // The toast closes itself once its action runs.
+      onClick: () => retry()
+    }
+  }
+  if (kind === 'changed') {
+    toast.error(translate('activityInbox.markAllReadChanged', 'Items changed'), { id, ...tryAgain })
+  } else if (kind === 'failed') {
+    toast.error(translate('activityInbox.markAllReadFailed', "Couldn't mark all read"), {
+      id,
+      ...tryAgain
+    })
+  } else {
+    // Whether it applied is unknown: the host's next list says, so there is nothing to try again.
+    toast.error(
+      translate('activityInbox.markAllReadUnconfirmed', "Couldn't confirm mark all read"),
+      { id }
+    )
+  }
 }
 
 class BotItemReadAllRefused extends Error {}
@@ -174,6 +207,8 @@ async function runReadAll(
     }
   })
   const timer = setTimeout(() => abortWith('timeout'), BOT_ITEM_READ_ALL_TIMEOUT_MS)
+  // Set when the rows stay read here past this call, until the host's next list says whether it applied.
+  let heldUntilRefresh = false
   try {
     for (let attempt = 0; ; attempt += 1) {
       let sent = false
@@ -215,11 +250,11 @@ async function runReadAll(
         }
         return
       } catch (error) {
-        clearProvisional(botKey, token)
         if (control.signal.aborted) {
           return
         }
         if (!sent) {
+          clearProvisional(botKey, token)
           // Nothing reached the host: this click's rows are marked read the older way.
           if (botStillListed(bot)) {
             hooks.fallback()
@@ -227,13 +262,9 @@ async function runReadAll(
           return
         }
         if (error instanceof RuntimeRpcCallError && error.code === 'item_changed') {
+          clearProvisional(botKey, token)
           if (attempt > 0 || !control.mayResend() || !control.isCurrent()) {
-            toast.error(
-              translate(
-                'activityInbox.markAllReadChanged',
-                'Items changed; try Mark all read again'
-              )
-            )
+            showBotItemReadAllFailure('changed', hooks.retry)
             return
           }
           // Recomputed from what the inbox holds now: nothing left unread is caught up, with no toast.
@@ -247,16 +278,20 @@ async function runReadAll(
           continue
         }
         if (error instanceof RuntimeRpcCallError) {
-          toast.error(translate('activityInbox.markAllReadFailed', "Couldn't mark all read"))
+          clearProvisional(botKey, token)
+          showBotItemReadAllFailure('failed', hooks.retry)
           return
         }
-        // Timed out or lost on the way: the host may still have applied it. The next list read says.
+        // Timed out or lost on the way: the host may still have applied it. The next list read says, so the rows
+        // stay read here until it lands rather than flicking unread and back.
         if (botStillListed(bot)) {
-          toast.error(
-            translate('activityInbox.markAllReadUnconfirmed', "Couldn't confirm Mark all read")
-          )
+          showBotItemReadAllFailure('unconfirmed', hooks.retry)
         }
+        heldUntilRefresh = true
+        const held = token
         void refreshBotHost(bot.hostId)
+          .catch(() => {})
+          .finally(() => clearProvisional(botKey, held))
         return
       }
     }
@@ -264,7 +299,9 @@ async function runReadAll(
     clearTimeout(timer)
     stopWatch()
     control.signal.removeEventListener('abort', onStop)
-    clearProvisional(botKey, token)
+    if (!heldUntilRefresh) {
+      clearProvisional(botKey, token)
+    }
   }
 }
 
