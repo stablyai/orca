@@ -7,7 +7,8 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { AppFontFamilyControl } from './AppFontFamilyControl'
 
-const SUGGESTIONS = [DEFAULT_APP_FONT_FAMILY, 'Inter', 'Menlo', 'Monaco']
+// The default font is not first, so committing the first option is distinguishable from the fallback.
+const SUGGESTIONS = ['Inter', 'Monaco', 'Menlo', DEFAULT_APP_FONT_FAMILY]
 
 beforeAll(() => {
   Element.prototype.scrollIntoView ??= () => {}
@@ -51,6 +52,12 @@ function renderControl(initialValue: string): {
 
 function clickClear(): void {
   fireEvent.click(screen.getByRole('button', { name: 'Clear font selection' }))
+}
+
+function highlightedOptionName(input: HTMLInputElement): string | null {
+  const id = input.getAttribute('aria-activedescendant')
+  const option = id ? document.getElementById(id) : null
+  return option?.getAttribute('aria-selected') === 'true' ? option.textContent : null
 }
 
 function optionNames(): string[] {
@@ -134,17 +141,61 @@ describe('AppFontFamilyControl', () => {
     expect(input.value).toBe(DEFAULT_APP_FONT_FAMILY)
   })
 
-  it('commits the font chosen with the arrow keys after clearing', () => {
+  it('highlights the first option on the first ArrowDown after clearing', () => {
+    const { input, onUpdate } = renderControl('Menlo')
+
+    clickClear()
+    expect(highlightedOptionName(input)).toBeNull()
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(highlightedOptionName(input)).toBe('Inter')
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(onUpdate).toHaveBeenCalledWith({ appFontFamily: 'Inter' })
+    expect(input.value).toBe('Inter')
+  })
+
+  it('highlights the first option when ArrowDown reopens a closed menu over a cleared field', () => {
+    const { input, onUpdate } = renderControl('Menlo')
+
+    clickClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle font suggestions' }))
+    expect(screen.queryAllByRole('option')).toEqual([])
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(highlightedOptionName(input)).toBe('Inter')
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onUpdate).toHaveBeenCalledTimes(1)
+    expect(onUpdate).toHaveBeenCalledWith({ appFontFamily: 'Inter' })
+  })
+
+  it('moves to the second option on a second ArrowDown after clearing', () => {
     const { input, onUpdate } = renderControl('Menlo')
 
     clickClear()
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'ArrowDown' })
-    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(highlightedOptionName(input)).toBe('Monaco')
 
+    fireEvent.keyDown(input, { key: 'Enter' })
     expect(onUpdate).toHaveBeenCalledTimes(1)
-    expect(onUpdate).toHaveBeenCalledWith({ appFontFamily: 'Inter' })
-    expect(input.value).toBe('Inter')
+    expect(onUpdate).toHaveBeenCalledWith({ appFontFamily: 'Monaco' })
+    expect(input.value).toBe('Monaco')
+  })
+
+  it('reopening a cleared field without an arrow key leaves Enter on the fallback', () => {
+    const { input, onUpdate } = renderControl('Menlo')
+
+    clickClear()
+    const toggle = screen.getByRole('button', { name: 'Toggle font suggestions' })
+    fireEvent.click(toggle)
+    fireEvent.click(toggle)
+    expect(highlightedOptionName(input)).toBeNull()
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onUpdate).toHaveBeenCalledWith({ appFontFamily: DEFAULT_APP_FONT_FAMILY })
   })
 
   it('commits the first match on Enter while searching', () => {

@@ -147,9 +147,14 @@ export function FontAutocomplete({
     setPrevVisibleSuggestions(visibleSuggestions)
     setPrevOpen(open)
     setPrevHighlightedValue(value)
-    // Why: an empty blur-mode draft has no pick yet, so Enter must commit the draft rather than the saved font.
-    if (!open || visibleSuggestions.length === 0 || (commitMode === 'blur' && !query.trim())) {
+    if (!open || visibleSuggestions.length === 0) {
       setHighlightedIndex(-1)
+    } else if (commitMode === 'blur' && !query.trim()) {
+      // Why: an empty blur-mode draft has no pick yet, so Enter commits the draft rather than the saved font.
+      // Opening alone keeps the index: closing resets it to -1, so only an arrow key that opened the menu set one.
+      if (visibleSuggestions !== prevVisibleSuggestions || value !== prevHighlightedValue) {
+        setHighlightedIndex(-1)
+      }
     } else {
       const selectedIndex = visibleSuggestions.indexOf(value)
       setHighlightedIndex(Math.max(selectedIndex, 0))
