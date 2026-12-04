@@ -19853,9 +19853,6 @@
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Abrir espaço de trabalho existente",
         "createMultiple": "Criar mais",
-        "cbb47ee0dc": "Disponível apenas para projetos Git locais.",
-        "d861de981b": "Checkout esparso",
-        "090cfedeb4": "Escreva uma nota",
         "f8728aa4f9": "Nota",
         "0ee17638fe": "Nome do espaço de trabalho",
         "2688050e4b": "Nome",
@@ -19895,8 +19892,6 @@
         "chooseRunTarget": "Escolher destino",
         "noRunTargets": "Nenhum destino de execução está pronto para este projeto.",
         "perWorkspaceEnvHint": "Provisione um ambiente sob demanda a partir de uma receita",
-        "branchName": "Nome da branch",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "A conexão excedeu o tempo limite. Ela pode ainda estar conectando em segundo plano.",
         "connectingHost": "Conectando…",
         "connectHost": "Conectar",
@@ -21736,9 +21731,6 @@
         "passingSummary": "{{value0}} de {{value1}} verificações aprovadas"
       },
       "ComposerParentWorktreePicker": {
-        "label": "Worktree pai",
-        "noParent": "Nenhum pai",
-        "description": "Aninha este espaço de trabalho sob outro na barra lateral. Não altera a branch base.",
         "searchPlaceholder": "Buscar espaços de trabalho...",
         "noMatches": "Nenhuma correspondência."
       },

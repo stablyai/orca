@@ -4108,9 +4108,6 @@
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Mevcut çalışma alanını aç",
         "createMultiple": "Daha fazla oluştur",
-        "cbb47ee0dc": "Yalnızca yerel Git projeleri için kullanılabilir.",
-        "d861de981b": "Sparse checkout",
-        "090cfedeb4": "Bir not yazın",
         "f8728aa4f9": "Not",
         "0ee17638fe": "Çalışma alanı adı",
         "2688050e4b": "Ad",
@@ -4150,8 +4147,6 @@
         "chooseRunTarget": "Hedef seçin",
         "noRunTargets": "Bu proje için hazır çalıştırma hedefi yok.",
         "perWorkspaceEnvHint": "Bir tarifle isteğe bağlı bir ortam sağlayın",
-        "branchName": "Branch adı",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "Bağlantı zaman aşımına uğradı. Arka planda hâlâ bağlanıyor olabilir.",
         "connectingHost": "Bağlanıyor…",
         "connectHost": "Bağlan",
@@ -20660,9 +20655,6 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "Üst worktree",
-        "noParent": "Üst yok",
-        "description": "Bu çalışma alanını kenar çubuğunda başka bir çalışma alanının altına yerleştirir. Temel branch'i değiştirmez.",
         "searchPlaceholder": "Çalışma alanlarını ara...",
         "noMatches": "Eşleşme yok."
       },

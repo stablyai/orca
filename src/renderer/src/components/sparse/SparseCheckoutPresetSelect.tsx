@@ -22,6 +22,7 @@ type SparseCheckoutPresetSelectProps = {
   onSelectPreset: (preset: SparsePreset | null) => void
   disabled?: boolean
   onEditingChange?: (editing: boolean) => void
+  compact?: boolean
 }
 
 export default function SparseCheckoutPresetSelect({
@@ -30,7 +31,8 @@ export default function SparseCheckoutPresetSelect({
   selectedPresetId,
   onSelectPreset,
   disabled = false,
-  onEditingChange
+  onEditingChange,
+  compact = false
 }: SparseCheckoutPresetSelectProps): React.JSX.Element {
   const t = useTranslate()
   const repo = useAppStore((s) => s.repos.find((entry) => entry.id === repoId))
@@ -222,7 +224,9 @@ export default function SparseCheckoutPresetSelect({
         ? t('auto.components.sparse.SparseCheckoutPresetSelect.16223dde6a', 'Load presets')
         : selectedPreset
           ? selectedPreset.name
-          : t('sparsePreset.fullCheckout', 'Full checkout')
+          : compact
+            ? t('sparsePreset.fullShort', 'Full')
+            : t('sparsePreset.fullCheckout', 'Full checkout')
 
   return (
     <>
@@ -240,38 +244,74 @@ export default function SparseCheckoutPresetSelect({
           setOpen(nextOpen)
         }}
       >
-        <PopoverTrigger asChild>
-          <Button
-            ref={triggerRef}
-            type="button"
-            variant="outline"
-            role="combobox"
-            aria-label={t('sparsePreset.checkoutPreset', 'Checkout preset')}
-            aria-expanded={open}
-            aria-busy={isLoadingPresets}
-            aria-disabled={Boolean(draft) || undefined}
-            disabled={disabled || isLoadingPresets}
-            className="w-full justify-between"
-          >
-            <span className="truncate">{triggerLabel}</span>
-            {isLoadingPresets ? (
-              <LoaderCircle className="size-3.5 animate-spin opacity-60" />
-            ) : hasPresetLoadError || !presetsLoaded ? (
-              <RefreshCcw className="size-3.5 opacity-60" />
-            ) : (
-              <ChevronsUpDown className="size-3.5 opacity-50" />
-            )}
-          </Button>
+        <PopoverTrigger asChild aria-haspopup="listbox">
+          {compact ? (
+            <button
+              ref={triggerRef}
+              type="button"
+              role="combobox"
+              aria-haspopup="listbox"
+              aria-label={t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
+              aria-expanded={open}
+              aria-busy={isLoadingPresets}
+              aria-disabled={Boolean(draft) || undefined}
+              disabled={disabled || isLoadingPresets}
+              className={`-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50 ${!selectedPreset ? 'text-muted-foreground' : 'text-foreground'}`}
+            >
+              <span className="truncate">{triggerLabel}</span>
+              {isLoadingPresets ? (
+                <LoaderCircle className="size-3.5 shrink-0 animate-spin opacity-60" />
+              ) : hasPresetLoadError || !presetsLoaded ? (
+                <RefreshCcw className="size-3.5 shrink-0 opacity-60" />
+              ) : (
+                <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+              )}
+            </button>
+          ) : (
+            <Button
+              ref={triggerRef}
+              type="button"
+              variant="outline"
+              role="combobox"
+              aria-haspopup="listbox"
+              aria-label={t('sparsePreset.checkoutPreset', 'Checkout preset')}
+              aria-expanded={open}
+              aria-busy={isLoadingPresets}
+              aria-disabled={Boolean(draft) || undefined}
+              disabled={disabled || isLoadingPresets}
+              className="w-full justify-between"
+            >
+              <span className="truncate">{triggerLabel}</span>
+              {isLoadingPresets ? (
+                <LoaderCircle className="size-3.5 shrink-0 animate-spin opacity-60" />
+              ) : hasPresetLoadError || !presetsLoaded ? (
+                <RefreshCcw className="size-3.5 shrink-0 opacity-60" />
+              ) : (
+                <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+              )}
+            </Button>
+          )}
         </PopoverTrigger>
         <PopoverContent
-          align="start"
-          sideOffset={0}
+          align="end"
+          sideOffset={4}
+          collisionPadding={24}
           wheelScroll
-          className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-2rem)]"
+          className="w-[min(17rem,calc(100vw-3rem))] max-w-[calc(100vw-3rem)]"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            const content = event.currentTarget
+            if (content instanceof HTMLElement) {
+              content.querySelector<HTMLInputElement>('[data-slot="command-input"]')?.focus()
+            }
+          }}
           onCloseAutoFocus={(event) => {
             if (draft) {
               event.preventDefault()
+              return
             }
+            event.preventDefault()
+            triggerRef.current?.focus()
           }}
         >
           {!presetsLoaded ? (
@@ -308,6 +348,7 @@ export default function SparseCheckoutPresetSelect({
               onSelectFull={handleSelectOff}
               onEdit={startEditPreset}
               onNew={startNewPreset}
+              compact={compact}
             />
           )}
         </PopoverContent>

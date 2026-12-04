@@ -3364,9 +3364,6 @@
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "기존 워크스페이스 열기",
-        "cbb47ee0dc": "로컬 Git 프로젝트에만 사용할 수 있습니다.",
-        "d861de981b": "스파스 체크아웃",
-        "090cfedeb4": "메모 쓰기",
         "f8728aa4f9": "메모",
         "0ee17638fe": "워크스페이스 이름",
         "2688050e4b": "이름",
@@ -3406,8 +3403,6 @@
         "chooseRunTarget": "대상 선택",
         "noRunTargets": "이 프로젝트에는 실행 대상이 준비되어 있지 않습니다.",
         "perWorkspaceEnvHint": "레시피에서 온디맨드 환경 프로비저닝",
-        "branchName": "브랜치 이름",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "연결 시간이 초과되었습니다. 백그라운드에서 여전히 연결 중일 수 있습니다.",
         "connectingHost": "연결 중…",
         "connectHost": "연결",
@@ -19855,9 +19850,6 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "상위 워크트리",
-        "noParent": "상위 워크트리 없음",
-        "description": "이 워크스페이스를 사이드바의 다른 워크스페이스 아래에 중첩합니다. 기준 브랜치는 변경되지 않습니다.",
         "searchPlaceholder": "워크스페이스 검색...",
         "noMatches": "일치하는 항목이 없습니다."
       },

@@ -23,6 +23,7 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'onToggleAdvanced'
 > & {
   advancedLocked?: boolean
+  setupFailed?: boolean
   visibleQuickAgents: React.ComponentProps<typeof AgentCombobox>['agents']
   defaultTuiAgent: React.ComponentProps<typeof AgentCombobox>['defaultAgent']
   handleSetDefaultAgent: (
@@ -41,6 +42,7 @@ export function NewWorkspaceComposerAgentSection({
   onCreate,
   advancedOpen,
   advancedLocked = false,
+  setupFailed = false,
   onToggleAdvanced,
   defaultTuiAgent,
   handleSetDefaultAgent
@@ -90,7 +92,7 @@ export function NewWorkspaceComposerAgentSection({
         />
       </div>
 
-      <div className="!mb-2">
+      <div className="!mb-2 flex items-center gap-2">
         <Button
           type="button"
           variant="disclosure"
@@ -105,6 +107,16 @@ export function NewWorkspaceComposerAgentSection({
             className={cn('size-4 transition-transform', advancedOpen && 'rotate-180')}
           />
         </Button>
+        {!advancedOpen && setupFailed ? (
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-destructive">
+            <span
+              data-testid="advanced-collapsed-failed-dot"
+              className="size-1.5 shrink-0 rounded-full bg-destructive"
+              aria-hidden="true"
+            />
+            {t('auto.components.NewWorkspaceComposerCard.setupFailedShort', 'Failed')}
+          </span>
+        ) : null}
       </div>
     </>
   )

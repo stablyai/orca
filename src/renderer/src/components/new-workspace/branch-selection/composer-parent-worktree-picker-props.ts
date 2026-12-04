@@ -10,11 +10,13 @@ export type ComposerParentWorktreePickerProps = {
   disabled?: boolean
   /** When the active workspace is a folder, restrict candidates to that folder's subtree. */
   activeFolderWorkspaceId?: string | null
+  /** Render inline inside a compact property row without a standalone label or helper paragraph. */
+  compact?: boolean
 }
 
 export type ParentWorktreeCandidateListProps = Omit<
   ComposerParentWorktreePickerProps,
-  'onChange' | 'disabled' | 'activeFolderWorkspaceId'
+  'onChange' | 'disabled' | 'activeFolderWorkspaceId' | 'compact'
 > & {
   activeFolderWorkspaceId: string | null
   onSelect: (id: string | null) => void

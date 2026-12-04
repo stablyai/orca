@@ -336,6 +336,7 @@ export default function NewWorkspaceComposerCard(
           {...props}
           createDisabled={props.createDisabled || sparseEditing}
           advancedLocked={sparseEditing}
+          setupFailed={Boolean(setupControlsEnabled && setupConfig && props.setupFailure)}
           visibleQuickAgents={visibleQuickAgents}
           defaultTuiAgent={defaultTuiAgent}
           handleSetDefaultAgent={handleSetDefaultAgent}
@@ -354,7 +355,7 @@ export default function NewWorkspaceComposerCard(
         />
       </div>
       {!sparseEditing ? (
-        <div className="shrink-0 space-y-1">
+        <div className="shrink-0 space-y-1 border-t border-border pt-2.5">
           <NewWorkspaceComposerFooter
             {...props}
             submitShortcutModifierLabel={getScreenSubmitModifierLabel()}
