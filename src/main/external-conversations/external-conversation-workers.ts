@@ -17,7 +17,7 @@ import {
   CONVERSATION_WORKERS_MAX_RUNNING_MS,
   CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS,
   CONVERSATION_WORKERS_POLL_MS,
-  ConversationWorkerTimers
+  createWorkerTimerQueue
 } from './external-conversation-worker-timers'
 
 export type { ConversationWorkersHost } from './external-conversation-worker-watches'
@@ -86,16 +86,17 @@ export class ConversationWorkers {
   private pending = new Map<string, Pending>()
   private reading = false
   private readonly watches: WorkerWatchIndex
-  private readonly timers: ConversationWorkerTimers
+  private readonly deadlines
+  private readonly stalenesses
 
   constructor(private readonly deps: ConversationWorkersDeps) {
-    this.timers = new ConversationWorkerTimers(deps)
+    this.deadlines = createWorkerTimerQueue(deps, () => this.expire())
+    this.stalenesses = createWorkerTimerQueue(deps, () => this.recheckStale())
     this.watches = new WorkerWatchIndex(deps.watchSurface, this.wake)
   }
 
-  private readonly wake = (key: WatchKey): void => {
+  private readonly wake = (key: WatchKey) =>
     this.watches.panes(key)?.forEach((pane) => this.enqueue(pane, 'event'))
-  }
 
   start = () => this.deps.subscribe?.(this.wake) ?? (() => {})
 
@@ -228,12 +229,12 @@ export class ConversationWorkers {
         : new Set([...entry.base, ...answer.watches])
     const attached = this.watches.update(pane, entry.watches, watches)
     entry.watches = watches
-    const expires =
-      unread || answer.needsRemotePoll ? now + CONVERSATION_WORKERS_POLL_MS : answer.statusExpiresAt
-    this.timers.setPane(
+    const staleAt = unread ? undefined : (answer.statusExpiresAt ?? undefined)
+    const retry = unread || answer.needsRemotePoll || (staleAt ?? Infinity) <= now
+    this.deadlines.set(pane, entry.open ? deadline : undefined)
+    this.stalenesses.set(
       pane,
-      entry.open ? deadline : undefined,
-      entry.open && expires !== null && expires > now ? expires : undefined
+      entry.open ? (retry ? now + CONVERSATION_WORKERS_POLL_MS : staleAt) : undefined
     )
     const running = entry.open && (unread ? entry.running : answer.activity !== 'idle')
     if (!attached && running !== undefined) {
@@ -265,7 +266,8 @@ export class ConversationWorkers {
     this.tracked.delete(pane)
     this.pending.delete(pane)
     this.watches.update(pane, entry.watches, new Set())
-    this.timers.setPane(pane)
+    this.deadlines.set(pane, undefined)
+    this.stalenesses.set(pane, undefined)
     if (entry.running) {
       this.publish(entry, false)
     }
@@ -293,17 +295,18 @@ export class ConversationWorkers {
     this.tracked.clear()
     this.pending.clear()
     this.watches.clear()
-    this.timers.clear()
+    this.deadlines.clear()
+    this.stalenesses.clear()
   }
 
   private readonly expire = (): void => {
-    for (const pane of this.timers.deadlines.takeDue(this.deps.now())) {
+    for (const pane of this.deadlines.takeDue(this.deps.now())) {
       const entry = this.tracked.get(pane)
       if (entry?.open) {
         entry.open = false
         this.watches.update(pane, entry.watches, entry.base)
         entry.watches = entry.base
-        this.timers.setPane(pane)
+        this.stalenesses.set(pane, undefined)
         this.publish(entry, false)
       }
     }
@@ -311,13 +314,12 @@ export class ConversationWorkers {
   }
 
   private readonly recheckStale = (): void => {
-    for (const pane of this.timers.stalenesses.takeDue(this.deps.now())) {
-      this.enqueue(pane, 'event')
-    }
+    this.stalenesses.takeDue(this.deps.now()).forEach((pane) => this.enqueue(pane, 'event'))
     this.syncTimers()
   }
 
   private syncTimers(): void {
-    this.timers.syncDeadlines(this.expire, this.recheckStale)
+    this.deadlines.sync()
+    this.stalenesses.sync()
   }
 }

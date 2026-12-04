@@ -10,6 +10,7 @@ import type { ConversationWorkersHost } from './external-conversation-worker-wat
 export function runtimeConversationWorkersHost(
   runtime: OrcaRuntimeService
 ): ConversationWorkersHost {
+  const hosts = new Map<string, (() => void) | undefined>()
   return {
     read: async (sessionIds) => {
       const { readConnectorWorkerActivity } =
@@ -42,13 +43,28 @@ export function runtimeConversationWorkersHost(
         { consumesTerminalSideEffects: false }
       )
       const verified = runtime.onOrchestrationEnvironmentVerified((id) => {
-        invalidateFederatedFleetEnvironment(runtime.getOrchestrationDb(), id)
-        wake(`host:${id}`)
+        if (hosts.has(id)) {
+          hosts.set(
+            id,
+            invalidateFederatedFleetEnvironment(runtime.getExistingOrchestrationDb(), id)
+          )
+          wake(`host:${id}`)
+        }
       })
-      return () => [client, verified].forEach((release) => release())
+      return () => {
+        ;[client, verified, ...hosts.values()].forEach((release) => release?.())
+        hosts.clear()
+      }
     },
     watchSurface: (surface, wake) => {
       const id = surface.slice(surface.indexOf(':') + 1)
+      if (surface.startsWith('host:')) {
+        hosts.set(id, undefined)
+        return () => {
+          hosts.get(id)?.()
+          hosts.delete(id)
+        }
+      }
       if (surface.startsWith('pty:')) {
         const exit = runtime.subscribeToPtyExit(id, wake, true)
         const lost = subscribeToPtyEndpointLoss(id, wake)

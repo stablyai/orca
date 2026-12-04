@@ -301,6 +301,42 @@ it('publishes the next worker state to the current Home chat thread', async () =
   r.dispose()
 })
 
+it('rechecks status that expired during a slow paired read, with a bounded retry on failure', async () => {
+  const r = rig([link(owner), link('paired')])
+  r.set(local)
+  r.set({ ...local, remoteHostId: 'paired-host' }, 'paired')
+  r.watch()
+  await r.advance()
+  const released = Promise.withResolvers<void>()
+  r.read.mockClear().mockImplementationOnce(async () => {
+    await released.promise
+    return new Map([
+      [owner, [{ ...local, statusExpiresAt: 2_000 }]],
+      ['paired', [{ ...local, remoteHostId: 'paired-host' }]]
+    ])
+  })
+  r.notice(`session:${owner}`)
+  r.notice('session:paired')
+  await r.advance()
+  expect(r.read).toHaveBeenCalledExactlyOnceWith([owner, 'paired'])
+  await r.advance(3_000)
+  released.resolve()
+  await r.advance()
+  expect(r.workers.runningOf(owner)).toBe(true)
+  r.read.mockRejectedValueOnce(new Error('temporary read failure'))
+  await r.advance(9_999)
+  expect(r.read).toHaveBeenCalledTimes(1)
+  await r.advance(1)
+  expect(r.read).toHaveBeenCalledTimes(2)
+  await r.advance()
+  expect(r.read).toHaveBeenCalledTimes(2)
+  r.set({ ...local, activity: 'waiting' })
+  await r.advance(10_000)
+  expect(r.read.mock.calls.at(-1)).toEqual([[owner]])
+  expect(r.workers.runningOf(owner)).toBe(false)
+  r.dispose()
+})
+
 it('ignores durable progress and heartbeat writes and routes reset after deletion', async () => {
   const runtime = new OrcaRuntimeService(null)
   const db = new OrchestrationDb(':memory:')

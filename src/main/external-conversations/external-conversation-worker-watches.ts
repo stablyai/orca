@@ -6,7 +6,7 @@ import type { SessionWorkerActivityFacts as WorkerFact } from '../runtime/rpc/me
 
 export type ConversationWorkerActivity = 'working' | 'unverifiable' | 'idle' | 'none'
 export type WorkerSignal = `session:${string}` | `bot:${string}` | `host:${string}`
-export type WorkerSurface = `chat:${string}` | `pane:${string}` | `pty:${string}`
+export type WorkerSurface = `chat:${string}` | `pane:${string}` | `pty:${string}` | `host:${string}`
 
 export type WorkerSubscriptions = {
   subscribe?: (wake: (key: WorkerSignal) => void) => () => void
@@ -73,42 +73,35 @@ export class WorkerWatchIndex {
 
   update(pane: string, before: ReadonlySet<Watch>, after: ReadonlySet<Watch>): boolean {
     let addedSurface = false
-    for (const key of before) {
-      if (!after.has(key)) {
-        const entry = this.byKey.get(key)
-        if (entry && entry.panes.delete(pane) && !entry.panes.size) {
-          this.byKey.delete(key)
-          entry.stop?.()
-        }
+    for (const key of before.difference(after)) {
+      const entry = this.byKey.get(key)
+      if (entry?.panes.delete(pane) && !entry.panes.size) {
+        this.byKey.delete(key)
+        entry.stop?.()
       }
     }
-    for (const key of after) {
-      if (before.has(key)) {
-        continue
-      }
-      addedSurface ||= isSurface(key)
+    for (const key of after.difference(before)) {
+      const surface = isSurface(key)
+      addedSurface ||= surface
       const entry = this.byKey.get(key)
       if (entry) {
         entry.panes.add(pane)
         continue
       }
-      const next: { panes: Set<string>; stop?: () => void } = { panes: new Set([pane]) }
-      this.byKey.set(key, next)
-      if (isSurface(key)) {
-        next.stop = this.subscribe?.(key, () => this.wake(key))
-      }
+      this.byKey.set(key, {
+        panes: new Set([pane]),
+        ...(surface ? { stop: this.subscribe?.(key, () => this.wake(key)) } : {})
+      })
     }
     return addedSurface
   }
 
   clear(): void {
-    for (const { stop } of this.byKey.values()) {
-      stop?.()
-    }
+    this.byKey.forEach(({ stop }) => stop?.())
     this.byKey.clear()
   }
 }
 
 function isSurface(key: Watch): key is WorkerSurface {
-  return key.startsWith('chat:') || key.startsWith('pane:') || key.startsWith('pty:')
+  return !key.startsWith('session:') && !key.startsWith('bot:')
 }

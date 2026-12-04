@@ -41,7 +41,7 @@ type HostLane = {
 
 type Cache = {
   entries: Map<string, Entry>
-  verifiedAt: Map<string, number>
+  verifiedAt: Map<string, { at: number }>
   expiry: KeyedDeadlines
   lanes: Map<string, HostLane>
   /** Reads in flight across every server, at most FLEET_HOST_CONCURRENCY. */
@@ -69,23 +69,25 @@ function cacheOf(db: OrchestrationDb): Cache {
   return cache
 }
 
-export function invalidateFederatedFleetEnvironment(db: OrchestrationDb, id: string): void {
-  const at = Date.now()
-  const cache = caches.get(db)
-  cache?.verifiedAt.set(id, at)
-  cache?.expiry.set(`env:${id}`, at + FEDERATED_OBSERVATION_FRESH_MS)
+export function invalidateFederatedFleetEnvironment(
+  db: OrchestrationDb | null,
+  id: string
+): (() => void) | undefined {
+  const marks = db && caches.get(db)?.verifiedAt
+  if (!marks) {
+    return
+  }
+  const marker = { at: Date.now() }
+  marks.set(id, marker)
+  return () => {
+    if (marks.get(id) === marker) {
+      marks.delete(id)
+    }
+  }
 }
 
 function laneKey(row: FederatedDispatchRow): string {
   return `${row.environment_id}\u0000${row.peer_fingerprint}`
-}
-
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void
-  const promise = new Promise<void>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
 }
 
 /** Queues these ids on their servers' lanes; resolves once each has been asked. */
@@ -122,7 +124,7 @@ function ask(
       continue
     }
     lane.queued.set(row.dispatch_id, row)
-    lane.queuedDone ??= deferred()
+    lane.queuedDone ??= Promise.withResolvers<void>()
     waits.add(lane.queuedDone.promise)
     if (!lane.asking && !cache.waiting.includes(key)) {
       cache.waiting.push(key)
@@ -255,7 +257,7 @@ function remember(
       homeAutoReleaseAt: snapshots.homeAutoReleases.get(id)
     }
     cache.entries.set(id, next)
-    cache.expiry.set(`row:${id}`, at + FORGET_AFTER_MS)
+    cache.expiry.set(id, at + FORGET_AFTER_MS)
     if (before && entryKey(before) !== entryKey(next)) {
       changed.push(id)
     }
@@ -321,10 +323,7 @@ export async function readCachedFederatedFleetSnapshots(args: {
   }
   const cache = cacheOf(db)
   const now = Date.now()
-  for (const key of cache.expiry.takeDue(now + 1)) {
-    const entries = key.startsWith('env:') ? cache.verifiedAt : cache.entries
-    entries.delete(key.slice(4))
-  }
+  cache.expiry.takeDue(now + 1).forEach((id) => cache.entries.delete(id))
   const open = rows.filter((row) => args.isOpen(row.dispatch_id))
   const unknown = open.filter((row) => !cache.entries.has(row.dispatch_id))
   const stale = open.filter((row) => {
@@ -332,7 +331,7 @@ export async function readCachedFederatedFleetSnapshots(args: {
     return (
       entry !== undefined &&
       (now - entry.at >= FEDERATED_OBSERVATION_FRESH_MS ||
-        entry.at <= (cache.verifiedAt.get(row.environment_id) ?? -Infinity))
+        entry.at <= (cache.verifiedAt.get(row.environment_id)?.at ?? -Infinity))
     )
   })
   if (stale.length > 0) {
