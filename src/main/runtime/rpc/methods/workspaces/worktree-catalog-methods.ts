@@ -14,6 +14,11 @@ import {
 } from '../../workspace-client-views/worktree-removal-marker-projection'
 import { snapshotPendingWorktreeRemovals } from '../../../../workspaces/removal/worktree-removal-listing'
 import {
+  listWorkspaceStatuses,
+  readBoardStatusesForLabels,
+  withWorkspaceStatusLabel
+} from '../../../../../shared/workspace/status/workspace-status-listing'
+import {
   WorktreeDetectedListParams,
   WorktreeListParams,
   WorktreePsParams
@@ -28,7 +33,7 @@ export const WORKTREE_CATALOG_METHODS = [
     params: WorktreePsParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
-      const result = markWorktreePsOtherClientRows(
+      const marked = markWorktreePsOtherClientRows(
         projectWorktreePsRemovals(
           await context.runtime.getWorktreePs(
             params.limit,
@@ -43,6 +48,13 @@ export const WORKTREE_CATALOG_METHODS = [
         ),
         context
       )
+      const statuses = readBoardStatusesForLabels(
+        () => context.runtime.getUIState().workspaceStatuses
+      )
+      const result = {
+        ...marked,
+        worktrees: marked.worktrees.map((row) => withWorkspaceStatusLabel(row, statuses))
+      }
       // Why: legacy callers keep exact activity; only snapshot pollers are coarsened.
       if (params.afterSnapshotId === undefined && params.acceptRowDelta !== true) {
         // One-shot reads (CLI) backfill uncached linked PRs for the next read; snapshot pollers don't.
@@ -66,6 +78,14 @@ export const WORKTREE_CATALOG_METHODS = [
         worktreePsRowHashes
       )
     }
+  }),
+  defineMethod({
+    name: 'worktree.statuses',
+    permission: 'workspace',
+    params: null,
+    handler: async (_params, { runtime }) => ({
+      statuses: listWorkspaceStatuses(runtime.getUIState().workspaceStatuses)
+    })
   }),
   defineMethod({
     name: 'worktree.list',

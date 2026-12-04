@@ -104,6 +104,8 @@ export type RuntimeWorktreePsSummary = {
   workspaceLineage?: WorkspaceLineageEdge | null
   displayName: string
   workspaceStatus: string
+  /** The board column name for workspaceStatus; absent from older hosts and for an id with no column. */
+  workspaceStatusLabel?: string
   sortOrder: number
   manualOrder?: number
   lastActivityAt?: number
@@ -220,6 +222,8 @@ export type RuntimeWorktreeRecord = Worktree & {
   /** A parent in another Orca store (worktree.show); older hosts omit it. */
   crossStoreLineage?: CrossStoreWorkspaceLineage | null
   git: GitWorktreeInfo
+  /** The board column name for workspaceStatus; absent from older hosts and for an id with no column. */
+  workspaceStatusLabel?: string
 }
 
 export type RuntimeWorktreeCreateResult = {

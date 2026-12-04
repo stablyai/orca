@@ -58,6 +58,17 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
+    path: ['worktree', 'statuses'],
+    summary: 'List the workspace board statuses: id, name, colour and order',
+    usage: 'orca worktree statuses [--json]',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      'Each status id is a valid `worktree set --workspace-status` value. `order` is the board column position, from 0 on the left.',
+      'Custom statuses have generated ids such as status-5; use this list to find the id for a column name.'
+    ],
+    examples: ['orca worktree statuses --json']
+  },
+  {
     path: ['worktree', 'activate'],
     summary: 'Ask its host to open a worktree, waking a sleeping recipe VM behind it',
     usage: 'orca worktree activate --worktree <selector> [--json]',
