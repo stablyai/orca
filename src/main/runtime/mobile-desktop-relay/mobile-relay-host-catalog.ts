@@ -14,7 +14,10 @@ import { stampDesktopSidebarView, stampRecipeEnvironment } from './mobile-relay-
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
-import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
+import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
+import { PairedWorktreeIndex } from './paired-worktree-index'
+import { SERVER_FETCH_TIMEOUT_MS, withinFetchBound } from './server-worktree-fetch'
+import { resolvePairedWorktreeId, type PairedWorktreeResolution } from './paired-worktree-lookup'
 import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import type {
   MobileDesktopRelayHosts,
@@ -59,6 +62,8 @@ export type ServerWorktreeRows = {
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
 export type PairedWorkspaceContext = {
   worktreeId: string
+  /** Path-free host-qualified identity, present when the row carries an instance id. */
+  identityKey?: string
   path: string
   branch: string
   displayName: string
@@ -85,6 +90,34 @@ export class MobileRelayHostCatalog {
   ) {}
 
   private readonly contextMissFetchedAt = new Map<string, number>()
+  /** Rows the plugin git relay forwards to, keyed by the instance id their identity was built from. */
+  private readonly worktreeIndex = new PairedWorktreeIndex()
+
+  /**
+   * `pairedWorktreeId` for a caller that cannot wait for an earlier row read — a plugin Git call
+   * can arrive before any workspace context was resolved. Only rows a bounded refresh of this call
+   * confirmed can answer; a miss is throttled, and only a host the server really does not list
+   * answers null.
+   */
+  async pairedWorktreeIdResolved(
+    hostId: ExecutionHostId,
+    instanceId: string
+  ): Promise<PairedWorktreeResolution | null> {
+    const parsed = parseExecutionHostId(hostId)
+    return parsed?.kind === 'runtime'
+      ? await resolvePairedWorktreeId(
+          {
+            hosts: this.options.hosts,
+            serverRows: this.options.serverRows,
+            worktreeIndex: this.worktreeIndex,
+            missFetchedAt: this.contextMissFetchedAt,
+            ...(this.options.now ? { now: this.options.now } : {})
+          },
+          parsed.environmentId,
+          instanceId
+        )
+      : null
+  }
 
   /**
    * The focused workspace on a paired server, from the rows the desktop already holds. Only a
@@ -144,9 +177,10 @@ export class MobileRelayHostCatalog {
     const rows = current
       ? this.options.serverRows.rows(environmentId, relayHostFence(current))
       : null
-    if (!rows) {
+    if (!current || !rows) {
       return undefined
     }
+    this.worktreeIndex.note(environmentId, relayHostFence(current), rows)
     const key = worktreeIdentityKey(worktreeId)
     const pending = this.options.pendingVmCheckouts?.()
     for (const raw of rows) {
@@ -158,6 +192,16 @@ export class MobileRelayHostCatalog {
         const displayName = [row.displayName, row.path].find((label) => label.trim().length > 0)
         return {
           worktreeId: row.worktreeId,
+          // The server names its own host `local`; the client-side identity names this pairing.
+          ...(row.instanceId
+            ? {
+                identityKey: canonicalWorktreeIdentity({
+                  worktreeId: row.worktreeId,
+                  executionHostId: hostId,
+                  instanceId: row.instanceId
+                })
+              }
+            : {}),
           path: row.path,
           branch: row.branch,
           displayName: displayName?.trim() ?? ''
@@ -302,18 +346,5 @@ export class MobileRelayHostCatalog {
           )
         )
     }
-  }
-}
-
-/** Bound waiting even while the call sits in the desktop queue, before its own timeout starts. */
-async function withinFetchBound<T>(refresh: Promise<T>, timeoutMs: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const bound = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), timeoutMs)
-  })
-  try {
-    return await Promise.race([refresh, bound])
-  } finally {
-    clearTimeout(timer)
   }
 }

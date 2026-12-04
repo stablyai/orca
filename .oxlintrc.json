@@ -419,6 +419,7 @@
     "src/main/acp/generated/acp-protocol.generated.ts",
     "src/shared/rpc-contract/rpc-params-catalog.generated.ts",
     "src/cli/skills/bundled-skill-guides.ts",
+    "resources/plugins/types/orca-host.d.ts",
     "resources/plugins/declarative/*.mjs",
     "**/node_modules",
     "**/dist",

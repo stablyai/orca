@@ -18,6 +18,7 @@ import {
   WorktreeListParams,
   WorktreePsParams
 } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
+import { WORKTREE_SCAN_REPOS_METHOD } from './worktree-scan-repos-method'
 
 const worktreePsRowHashes = new WorktreeCatalogRowHashes()
 
@@ -107,5 +108,6 @@ export const WORKTREE_CATALOG_METHODS = [
         pendingAtScan
       )
     }
-  })
+  }),
+  WORKTREE_SCAN_REPOS_METHOD
 ]
