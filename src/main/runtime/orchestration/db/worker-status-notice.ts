@@ -15,13 +15,17 @@ export type DispatchRowChange = 'inserted' | 'written' | 'progress' | 'deleted'
  */
 export function installWorkerStatusNotice(
   db: Database.Database,
-  notice: (dispatchId: string | null, change: DispatchRowChange, deletedCreator?: string) => void
+  notice: (
+    dispatchId: string | null,
+    change: DispatchRowChange | 'question',
+    deletedCreator?: string
+  ) => void
 ): void {
   const emit = (dispatchId: unknown, change: unknown, deletedCreator?: unknown): null => {
     try {
       notice(
         typeof dispatchId === 'string' ? dispatchId : null,
-        change === 'inserted' || change === 'deleted' ? change : 'written',
+        change === 'inserted' || change === 'deleted' || change === 'question' ? change : 'written',
         typeof deletedCreator === 'string' ? deletedCreator : undefined
       )
     } catch (error) {
@@ -82,13 +86,18 @@ export function installWorkerStatusNotice(
       WHERE rd.task_id = NEW.id;
     END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_question_insert_notice
-    AFTER INSERT ON main.question_threads
-    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
+    AFTER INSERT ON main.question_threads WHEN NEW.status = 'pending'
+    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'question'); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_question_update_notice
     AFTER UPDATE ON main.question_threads
-    BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
+    BEGIN
+      SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'question')
+        WHERE OLD.status = 'pending' AND (NEW.status <> 'pending' OR OLD.dispatch_id <> NEW.dispatch_id);
+      SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'question')
+        WHERE NEW.status = 'pending' AND (OLD.status <> 'pending' OR OLD.dispatch_id <> NEW.dispatch_id);
+    END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_question_delete_notice
-    AFTER DELETE ON main.question_threads
-    BEGIN SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'written'); END;
+    AFTER DELETE ON main.question_threads WHEN OLD.status = 'pending'
+    BEGIN SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'question'); END;
   `)
 }

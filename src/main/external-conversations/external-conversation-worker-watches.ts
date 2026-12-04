@@ -9,7 +9,7 @@ export type WorkerSignal = `session:${string}` | `bot:${string}` | `host:${strin
 export type WorkerSurface = `chat:${string}` | `pane:${string}` | `pty:${string}`
 
 export type WorkerSubscriptions = {
-  subscribe?: (wake: (key: WorkerSignal | 'bots') => void) => () => void
+  subscribe?: (wake: (key: WorkerSignal) => void) => () => void
   watchSurface?: (surface: WorkerSurface, wake: () => void) => () => void
 }
 
@@ -57,9 +57,8 @@ export function workerReadingOf(workers: readonly WorkerFact[]): WorkerReading {
   }
 }
 
-type Watch = WorkerSignal | WorkerSurface | 'bots'
+type Watch = WorkerSignal | WorkerSurface
 
-/** Only the first owner of a surface installs its listener. */
 export class WorkerWatchIndex {
   private readonly byKey = new Map<Watch, { panes: Set<string>; stop?: () => void }>()
 

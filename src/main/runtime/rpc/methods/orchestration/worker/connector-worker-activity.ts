@@ -7,7 +7,6 @@ import {
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { latestLiveAgentStatusRowsByPaneKey } from '../../../../../../shared/agent-status/live-agent-status-rows'
-import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { mintAgentStatusFleetEvidence } from '../../../../../ipc/agent-hooks/agent-status-ipc-boundary'
 import { prefetchedSessionParties } from '../../../../orchestration/addressing/session-party-reader'
@@ -38,7 +37,6 @@ import {
 } from './session-workers-method'
 import { sessionWorkerState } from './session-worker-state'
 
-/** What a connector conversation's activity and event routing need of each worker that may still run. */
 export type SessionWorkerActivityFacts = Pick<
   OrchestrationSessionWorker,
   'state' | 'activity' | 'pendingQuestion'
@@ -59,6 +57,7 @@ export type ConnectorWorkerActivityRuntime = SessionWorkersRuntime &
     | 'getAgentStatusTerminalHandleForPaneKey'
     | 'getTerminalProcessIncarnation'
     | 'getTerminalPtyIdForHandle'
+    | 'getTerminalPaneKey'
     | 'getPtyLivenessVerdict'
     | 'resolveTerminalPane'
   >
@@ -93,19 +92,18 @@ export async function readConnectorWorkerActivity(
     candidates.map(({ row }) => row)
   )
   const resolveLineage = createLineageRunningSessionResolver(readAgentSessionRecordStore())
-  const targets = new Map(
-    candidates.map(({ row }) => {
-      const base = workerChatSessionId(db, row.dispatchId, row.agentTerminalHandle)
-      const current = base ? resolveLineage(base) : null
-      return [row.dispatchId, current?.kind === 'here' ? current.sessionId : base]
-    })
-  )
+  const targets = new Map<string, { chat: string | null; pane: string | null }>()
   const panes = new Set<string>()
   for (const { row } of candidates) {
-    if (row.paneKey) {
-      panes.add(row.paneKey)
+    const handle = row.agentTerminalHandle
+    const base = workerChatSessionId(db, row.dispatchId, handle)
+    const current = base ? resolveLineage(base) : null
+    const chat = current?.kind === 'here' ? current.sessionId : base
+    const pane = row.paneKey ?? (handle && !chat ? runtime.getTerminalPaneKey(handle) : null)
+    targets.set(row.dispatchId, { chat, pane })
+    if (pane) {
+      panes.add(pane)
     }
-    const chat = targets.get(row.dispatchId)
     if (chat) {
       panes.add(chatPaneKey(chat))
     }
@@ -146,8 +144,9 @@ export async function readConnectorWorkerActivity(
       }
       const worker = await withStructuredLiveness(runtime, db, projected, durable)
       const isFederated = federatedIds.has(projected.dispatchId)
-      const chatSessionId = isFederated ? null : targets.get(worker.dispatchId)
-      const paneKey = !isFederated && !chatSessionId ? durable.paneKey : null
+      const target = isFederated ? undefined : targets.get(worker.dispatchId)
+      const chatSessionId = target?.chat
+      const paneKey = chatSessionId ? null : target?.pane
       const ptyId = !isFederated && !chatSessionId ? resolveWorkerPtyId(runtime, durable) : null
       const pty = ptyId ? runtime.getPtyLivenessVerdict(ptyId) : null
       const observedState = sessionWorkerState(worker, durable)
@@ -160,8 +159,6 @@ export async function readConnectorWorkerActivity(
               pty.incarnationId
             ? 'stopped'
             : observedState
-      const sshId = ptyId && parseAppSshPtyId(ptyId)?.connectionId
-      const remoteHostId = sshId || (worker.host.kind === 'remote' ? worker.host.id : null)
       const statusExpiresAt =
         sessionWorkerIsRunning({ state }) &&
         !isFederated &&
@@ -172,7 +169,6 @@ export async function readConnectorWorkerActivity(
           : null
       facts.push({
         state,
-        // Only a live worker's activity is read, and only its chat's row needs the structured identity.
         activity:
           state === 'working'
             ? sessionWorkerActivity(
@@ -184,7 +180,7 @@ export async function readConnectorWorkerActivity(
               )
             : 'unknown',
         pendingQuestion: hasPendingQuestion(worker),
-        remoteHostId,
+        remoteHostId: isFederated && worker.host.kind === 'remote' ? worker.host.id : null,
         needsRemotePoll: isFederated,
         paneKey,
         ptyId,
@@ -251,7 +247,6 @@ function workerChatSessionId(
   dispatchId: string,
   handle: string | null
 ): string | null {
-  // The listed row already carries the handle the Dispatch lookup would find; its identity is in memory.
   if (!handle) {
     return resolveStructuredWorkerForDispatch(db, dispatchId)?.sessionId ?? null
   }

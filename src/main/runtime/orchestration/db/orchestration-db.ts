@@ -219,13 +219,15 @@ class OrchestrationDbCore {
       if (this.workerStatusNoticeSuppressedDepth > 0) {
         return
       }
-      const effectiveChange: DispatchRowChange =
+      const effectiveChange =
         change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
-      if (dispatchId) {
-        revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
+      if (effectiveChange !== 'question') {
+        if (dispatchId) {
+          revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
+        }
+        this.workerStatusListener?.(dispatchId, effectiveChange)
+        this.crewDispatchNotice?.(dispatchId, effectiveChange)
       }
-      this.workerStatusListener?.(dispatchId, effectiveChange)
-      this.crewDispatchNotice?.(dispatchId, effectiveChange)
       if (dispatchId) {
         this.noteWorkerChanged(dispatchId, effectiveChange === 'progress', deletedCreator)
       }

@@ -2,6 +2,7 @@
 // notice: each Dispatch's last answer is kept, so a read waits on its host only the first time, and
 // each paired server is asked one batch at a time however many views read at once.
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { KeyedDeadlines } from '../../../../shared/collections/keyed-deadlines'
 import type { FederatedDispatchRow } from '../db/orchestration-records'
 import {
   FLEET_HOST_CONCURRENCY,
@@ -41,6 +42,7 @@ type HostLane = {
 type Cache = {
   entries: Map<string, Entry>
   verifiedAt: Map<string, number>
+  expiry: KeyedDeadlines
   lanes: Map<string, HostLane>
   /** Reads in flight across every server, at most FLEET_HOST_CONCURRENCY. */
   active: number
@@ -54,14 +56,24 @@ const caches = new WeakMap<OrchestrationDb, Cache>()
 function cacheOf(db: OrchestrationDb): Cache {
   let cache = caches.get(db)
   if (!cache) {
-    cache = { entries: new Map(), verifiedAt: new Map(), lanes: new Map(), active: 0, waiting: [] }
+    cache = {
+      entries: new Map(),
+      verifiedAt: new Map(),
+      expiry: new KeyedDeadlines(),
+      lanes: new Map(),
+      active: 0,
+      waiting: []
+    }
     caches.set(db, cache)
   }
   return cache
 }
 
 export function invalidateFederatedFleetEnvironment(db: OrchestrationDb, id: string): void {
-  caches.get(db)?.verifiedAt.set(id, Date.now())
+  const at = Date.now()
+  const cache = caches.get(db)
+  cache?.verifiedAt.set(id, at)
+  cache?.expiry.set(`env:${id}`, at + FEDERATED_OBSERVATION_FRESH_MS)
 }
 
 function laneKey(row: FederatedDispatchRow): string {
@@ -243,25 +255,13 @@ function remember(
       homeAutoReleaseAt: snapshots.homeAutoReleases.get(id)
     }
     cache.entries.set(id, next)
+    cache.expiry.set(`row:${id}`, at + FORGET_AFTER_MS)
     if (before && entryKey(before) !== entryKey(next)) {
       changed.push(id)
     }
   }
   if (changed.length > 0) {
     db.federatedWorkersListener?.(changed)
-  }
-}
-
-function forgetOld(cache: Cache, now: number): void {
-  for (const [id, entry] of cache.entries) {
-    if (now - entry.at >= FORGET_AFTER_MS) {
-      cache.entries.delete(id)
-    }
-  }
-  for (const [id, at] of cache.verifiedAt) {
-    if (now - at >= FEDERATED_OBSERVATION_FRESH_MS) {
-      cache.verifiedAt.delete(id)
-    }
   }
 }
 
@@ -321,7 +321,10 @@ export async function readCachedFederatedFleetSnapshots(args: {
   }
   const cache = cacheOf(db)
   const now = Date.now()
-  forgetOld(cache, now)
+  for (const key of cache.expiry.takeDue(now + 1)) {
+    const entries = key.startsWith('env:') ? cache.verifiedAt : cache.entries
+    entries.delete(key.slice(4))
+  }
   const open = rows.filter((row) => args.isOpen(row.dispatch_id))
   const unknown = open.filter((row) => !cache.entries.has(row.dispatch_id))
   const stale = open.filter((row) => {

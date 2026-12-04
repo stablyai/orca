@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../shared/agent-status/contracts/agent-status-freshness'
+import { toAppSshPtyId } from '../../shared/remote-runtime/ssh/ssh-pty-id'
 import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { PANE } from '../agent-hooks/server/testing/server.test-fixtures'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -38,7 +39,7 @@ function rig(entries: LinkedConversation[] = [link(owner)]) {
   const facts = new Map<string, readonly Fact[]>()
   const surfaces = new Map<WorkerSurface, () => void>()
   let paused = false
-  let listener: ((key: WorkerSignal | 'bots') => void) | undefined
+  let listener: ((key: WorkerSignal) => void) | undefined
   let now = 1_000
   const bots: ConversationBots = {
     refusal: () => (paused ? 'bot_paused' : null),
@@ -79,7 +80,7 @@ function rig(entries: LinkedConversation[] = [link(owner)]) {
     watch: () =>
       workers.watched(entries.map(({ link }) => ({ paneKey: link.paneKey, activeAt: now }))),
     unlink: (pane: string) => byPane.delete(pane),
-    notice: (key: WorkerSignal | 'bots') => listener?.(key),
+    notice: (key: WorkerSignal) => listener?.(key),
     pause: () => {
       paused = true
       listener?.('bot:bot-1')
@@ -282,6 +283,24 @@ it('publishes the final clear when the connector unlinks a running worker', asyn
   r.dispose()
 })
 
+it('publishes the next worker state to the current Home chat thread', async () => {
+  const linked = link(owner)
+  const r = rig([linked])
+  r.set(local)
+  await r.workers.check(owner, 'turn-ended')
+  linked.link.externalId = 'new-thread'
+  r.set({ ...local, activity: 'waiting' })
+  r.notice(`session:${owner}`)
+  await r.advance()
+  expect(r.emit).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      conversation: { source: 'slack', externalId: 'new-thread' },
+      running: false
+    })
+  )
+  r.dispose()
+})
+
 it('ignores durable progress and heartbeat writes and routes reset after deletion', async () => {
   const runtime = new OrcaRuntimeService(null)
   const db = new OrchestrationDb(':memory:')
@@ -351,6 +370,49 @@ it('ignores durable progress and heartbeat writes and routes reset after deletio
   }
 })
 
+it('reads the waiting phase for a worker stored with only a terminal handle', async () => {
+  const server = new AgentHookServer()
+  const handle = 'worker-handle'
+  const incarnation = 'worker-incarnation'
+  const runtime = new OrcaRuntimeService(null, undefined, {
+    getAgentStatusSnapshotForPane: (pane) => server.getStatusSnapshotForPane(pane)
+  })
+  vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(PANE)
+  vi.spyOn(runtime, 'getAgentStatusTerminalHandleForPaneKey').mockReturnValue(handle)
+  vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockReturnValue(incarnation)
+  const db = new OrchestrationDb(':memory:')
+  runtime.setOrchestrationDb(db)
+  try {
+    const run = db.createRun({
+      objective: 'run',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    db.createDispatchContext({
+      taskId: db.createTask({ runId: run.id, spec: 'worker' }).id,
+      assigneeHandle: handle,
+      creator: {
+        kind: 'session',
+        orcaSessionId: createOrcaSessionId(() => owner),
+        turnSource: 'connector'
+      },
+      maxDepth: 2
+    })
+    server.ingestTerminalStatus({
+      paneKey: PANE,
+      payload: { state: 'waiting', agentType: 'codex', prompt: 'Choose an option' }
+    })
+    const read = await runtimeConversationWorkersHost(runtime).read([owner])
+    expect(read.get(owner)).toMatchObject([
+      { paneKey: PANE, state: 'working', activity: 'waiting' }
+    ])
+  } finally {
+    server.stop()
+    await vi.advanceTimersByTimeAsync(0)
+    db.close()
+  }
+})
+
 it('reports freshness recovery and status removal for the affected pane', () => {
   const server = new AgentHookServer()
   const runtime = new OrcaRuntimeService(null, undefined, {
@@ -396,6 +458,65 @@ it('keeps the PTY observation across unknown endings and removes it on release',
   release?.()
   await runtime.onPtyExit('pty-1', 0)
   expect(wake).toHaveBeenCalledTimes(2)
+})
+
+it('observes SSH liveness when inventory finishes after reconnect', async () => {
+  const runtime = new OrcaRuntimeService(null)
+  const ptyId = toAppSshPtyId('host', 'worker')
+  const host = runtimeConversationWorkersHost(runtime)
+  let now = 1_000
+  const tracked = new ConversationWorkers({
+    ...host,
+    now: () => now,
+    setTimer: timer,
+    linkedFor: () => link(owner),
+    workerActivities: (links) =>
+      conversationWorkerActivities(
+        {
+          workers: {
+            read: async () =>
+              new Map([
+                [
+                  owner,
+                  [
+                    {
+                      ...local,
+                      ptyId,
+                      state:
+                        runtime.getPtyLivenessVerdict(ptyId)?.status === 'live'
+                          ? 'working'
+                          : 'unverifiable'
+                    }
+                  ]
+                ]
+              ])
+          }
+        },
+        links
+      ),
+    emit: () => {}
+  })
+  runtime.markPtyLivenessUnverifiable(ptyId, 'relay gone')
+  const stop = tracked.start()
+  try {
+    await tracked.check(owner, 'turn-ended')
+    runtime.notifySshStateChanged('host', {
+      targetId: 'host',
+      status: 'connected',
+      error: null,
+      reconnectAttempt: 0
+    })
+    now += 1_000
+    await vi.advanceTimersByTimeAsync(1_000)
+    runtime.markPtyLivenessLive(ptyId)
+    await vi.advanceTimersByTimeAsync(0)
+    now += CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
+    await vi.advanceTimersByTimeAsync(CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS)
+    expect(tracked.runningOf(owner)).toBe(true)
+  } finally {
+    stop()
+    tracked.clear()
+  }
 })
 
 it('starts and rebinds without enumerating saved chats', async () => {

@@ -123,12 +123,16 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
 
   protected rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void {
     // Retain certified exits against weak observations; only host-delivered exit evidence may establish exited (docs/reference/ssh-execution-boundary.md).
+    const previous = this.getPtyLivenessVerdict(ptyId)
     this.ptyLivenessVerdictByPtyId.delete(ptyId)
     this.ptyLivenessObservationSequence += 1
     this.ptyLivenessVerdictByPtyId.set(ptyId, {
       verdict,
       observedAt: this.ptyLivenessObservationSequence
     })
+    if (verdict.status !== 'exited' && verdict.status !== previous?.status) {
+      this.notifyPtyExitListeners(ptyId, true)
+    }
     while (this.ptyLivenessVerdictByPtyId.size > MAX_TRACKED_PTY_LIVENESS_VERDICTS) {
       let oldestOrphaned: string | null = null
       for (const candidate of this.ptyLivenessVerdictByPtyId.keys()) {

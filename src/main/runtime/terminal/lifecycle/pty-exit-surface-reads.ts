@@ -53,13 +53,15 @@ export abstract class RuntimePtyExitSurfaceReads extends OrcaRuntimeWithOnClient
     )
   }
 
-  protected notifyPtyExitListeners(ptyId: string): void {
-    const listeners = this.ptyExitListenersByPtyId.get(ptyId)
+  protected notifyPtyExitListeners(ptyId: string, observersOnly = false): void {
+    const listeners = observersOnly ? undefined : this.ptyExitListenersByPtyId.get(ptyId)
     const observers = this.ptyExitObserversByPtyId.get(ptyId)
     if (!listeners && !observers) {
       return
     }
-    this.ptyExitListenersByPtyId.delete(ptyId)
+    if (listeners) {
+      this.ptyExitListenersByPtyId.delete(ptyId)
+    }
     for (const listener of observers ? [...(listeners ?? []), ...observers] : (listeners ?? [])) {
       try {
         listener()

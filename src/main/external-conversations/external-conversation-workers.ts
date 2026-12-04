@@ -56,7 +56,7 @@ export async function conversationWorkerActivities(
   )
 }
 
-type WatchKey = WorkerSignal | WorkerSurface | 'bots'
+type WatchKey = WorkerSignal | WorkerSurface
 type Reason = 'turn-ended' | 'watch' | 'event'
 type Pending = { entry: Tracked; turnEnded: boolean }
 type Tracked = {
@@ -76,7 +76,7 @@ export type ConversationWorkersDeps = Pick<ConversationEventsDeps, 'setTimer' | 
   WorkerSubscriptions & {
     workerActivities: (
       links: readonly ExternalConversationLink[]
-    ) => Promise<ReadonlyMap<string, ConversationWorkerAnswer> | null>
+    ) => ReturnType<typeof conversationWorkerActivities>
     linkedFor: (paneKey: string) => LinkedConversation | null
     emit: (event: ConversationEvent) => void
   }
@@ -126,7 +126,6 @@ export class ConversationWorkers {
       const base = new Set<WatchKey>([`session:${link.sessionId}`])
       if (link.bot) {
         base.add(`bot:${link.bot.botId}`)
-        base.add('bots')
       }
       entry = {
         pane: conversationPane(link, workspace.worktreeId),
@@ -159,9 +158,7 @@ export class ConversationWorkers {
         await this.read(batch)
       } catch (error) {
         console.warn('[connector] could not apply conversations’ workers', error)
-        for (const { entry } of batch.values()) {
-          this.finish(entry)
-        }
+        batch.forEach(({ entry }) => this.finish(entry))
       }
       this.syncTimers()
     }
@@ -219,11 +216,11 @@ export class ConversationWorkers {
     }
     entry.unverifiableSince =
       unread || answer.activity === 'unverifiable' ? (entry.unverifiableSince ?? now) : null
-    const withinCap =
-      now < entry.since + CONVERSATION_WORKERS_MAX_RUNNING_MS &&
-      (entry.unverifiableSince === null ||
-        now < entry.unverifiableSince + CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS)
-    entry.open = withinCap && (unread || answer.activity !== 'none')
+    const deadline = Math.min(
+      entry.since + CONVERSATION_WORKERS_MAX_RUNNING_MS,
+      (entry.unverifiableSince ?? Infinity) + CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
+    )
+    entry.open = now < deadline && (unread || answer.activity !== 'none')
     const watches = !entry.open
       ? entry.base
       : unread
@@ -235,8 +232,8 @@ export class ConversationWorkers {
       unread || answer.needsRemotePoll ? now + CONVERSATION_WORKERS_POLL_MS : answer.statusExpiresAt
     this.timers.setPane(
       pane,
-      entry,
-      entry.open && expires !== null && expires > now ? expires : null
+      entry.open ? deadline : undefined,
+      entry.open && expires !== null && expires > now ? expires : undefined
     )
     const running = entry.open && (unread ? entry.running : answer.activity !== 'idle')
     if (!attached && running !== undefined) {
@@ -250,6 +247,10 @@ export class ConversationWorkers {
     entry.running = running
     entry.initialWatch = false
     if (prior !== running) {
+      const linked = this.deps.linkedFor(entry.pane.paneKey)
+      if (linked?.link.sessionId === entry.session) {
+        entry.pane = conversationPane(linked.link, linked.workspace.worktreeId)
+      }
       this.deps.emit({ kind: 'workers', ...entry.pane, running })
     }
   }
@@ -264,7 +265,7 @@ export class ConversationWorkers {
     this.tracked.delete(pane)
     this.pending.delete(pane)
     this.watches.update(pane, entry.watches, new Set())
-    this.timers.setPane(pane, null)
+    this.timers.setPane(pane)
     if (entry.running) {
       this.publish(entry, false)
     }
@@ -302,7 +303,7 @@ export class ConversationWorkers {
         entry.open = false
         this.watches.update(pane, entry.watches, entry.base)
         entry.watches = entry.base
-        this.timers.setPane(pane, null)
+        this.timers.setPane(pane)
         this.publish(entry, false)
       }
     }

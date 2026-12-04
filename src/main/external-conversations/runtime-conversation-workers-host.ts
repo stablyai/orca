@@ -1,5 +1,5 @@
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
-import { botChangeBotIds, botChangeConcerns } from '../../shared/bots/bot-change-scope'
+import { botChangeConcerns } from '../../shared/bots/bot-change-scope'
 import { onStructuredAgentSessionHostChanged } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { paneSignature, paneStatuses } from '../runtime/orchestration/dock/worker-dock-activity'
@@ -17,24 +17,26 @@ export function runtimeConversationWorkersHost(
       return readConnectorWorkerActivity(runtime, sessionIds)
     },
     subscribe: (wake) => {
-      const sshConnected = new Map<string, boolean>()
+      const acceptingBots = () =>
+        new Set(
+          runtime.bots.enabled()
+            ? runtime.bots
+                .list()
+                .filter((bot) => !bot.paused)
+                .map((bot) => bot.id)
+            : []
+        )
+      let accepting = acceptingBots()
       const client = runtime.onClientEvent(
         (event) => {
           if (event.type === 'orchestrationSessionWorkersChanged' && !event.progressOnly) {
             wake(`session:${event.sessionId}`)
           } else if (event.type === 'botsChanged' && botChangeConcerns(event, { kinds: ['bot'] })) {
-            const ids = botChangeBotIds(event, ['bot'])
-            if (ids) {
-              ids.forEach((id) => wake(`bot:${id}`))
-            } else {
-              wake('bots')
+            const next = acceptingBots()
+            for (const id of accepting.symmetricDifference(next)) {
+              wake(`bot:${id}`)
             }
-          } else if (event.type === 'sshStateChanged') {
-            const up = event.state.status === 'connected'
-            if (sshConnected.get(event.targetId) !== up) {
-              sshConnected.set(event.targetId, up)
-              wake(`host:${event.targetId}`)
-            }
+            accepting = next
           }
         },
         { consumesTerminalSideEffects: false }
@@ -48,7 +50,6 @@ export function runtimeConversationWorkersHost(
     watchSurface: (surface, wake) => {
       const id = surface.slice(surface.indexOf(':') + 1)
       if (surface.startsWith('pty:')) {
-        // A host can lose contact and reattach this PTY before a certified exit.
         const exit = runtime.subscribeToPtyExit(id, wake, true)
         const lost = subscribeToPtyEndpointLoss(id, wake)
         return () => {
@@ -58,7 +59,6 @@ export function runtimeConversationWorkersHost(
       }
       const chat = surface.startsWith('chat:')
       const pane = chat ? chatPaneKey(id) : id
-      // The hook store holds just this chat's published status and removes it on exit.
       let seen = paneStatuses(runtime, pane)
       const phase = runtime.subscribeAgentStatusPaneChanges(pane, () => {
         const now = Date.now()
