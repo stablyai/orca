@@ -1,21 +1,18 @@
-export const MAX_UNBROKEN_RUN = 1_024
-export const MAX_CONTAINER_CHARS = 16_000
-export const MAX_CONTAINER_DELIMITERS = 256
+const RUN = 1_024
+const CHARS = 16_000
+const DELIMS = 256
+export { RUN as MAX_UNBROKEN_RUN, CHARS as MAX_CONTAINER_CHARS, DELIMS as MAX_CONTAINER_DELIMITERS }
 export type LinkDestinationScan =
-  | { status: 'none' }
-  | { status: 'exhausted' }
+  | { status: 'none' | 'exhausted' }
   | { status: 'matched'; end: number; safeExempt: boolean; delims: number }
 export type HtmlTagScan =
-  | { status: 'none' }
-  | { status: 'exhausted' }
-  | { status: 'matched'; end: number }
+  | { status: 'none' | 'exhausted' }
+  | { status: 'matched'; end: number; cost: number }
 type ScanBudget = { remaining: number }
-const MAX_RUN = MAX_UNBROKEN_RUN
-const MAX_CHARS = MAX_CONTAINER_CHARS
-const MAX_DELIMS = MAX_CONTAINER_DELIMITERS
 const INLINE_DELIMS = new Set([42, 95, 126, 96, 91, 93, 60, 36, 38, 64])
 const SAFE_URL = /^(?:https?:\/\/|mailto:|file:\/\/|\/|#|\.\.?\/)/i
-const DATA_IMG = /^data:image\/[a-z0-9.+-]{1,50};base64,/i
+const DATA_IMG = /^data:image\/[a-z0-9.+-]{1,50}(?:;[a-z0-9._=-]{1,40})*;base64,/i
+const HTML_ENTITY = /^&(?:#[0-9]{1,5}|#x[0-9a-f]{1,4}|[a-z]{2,8});/i
 const WS_RE = /[ \t\r\n]*/y
 const HTML_OPEN = /<[A-Za-z][A-Za-z0-9-]*/y
 const HTML_CLOSE = /[ \t\r\n]*\/?>/y
@@ -32,15 +29,15 @@ export const isInlineDelimiter = (code: number): boolean => INLINE_DELIMS.has(co
 export const isMarkdownWhitespace = (code: number): boolean =>
   code === 32 || code === 9 || code === 10 || code === 13
 export function findClosingBacktickRun(text: string, from: number, ticks: number): number {
-  for (let i = text.indexOf('`', from); i !== -1; i = text.indexOf('`', i)) {
+  for (let i = text.indexOf('`', from); i !== -1;) {
     let end = i + 1
-    while (end < text.length && text.charCodeAt(end) === 96) {
+    while (text.charCodeAt(end) === 96) {
       end++
     }
     if (end - i === ticks) {
       return i
     }
-    i = end
+    i = text.indexOf('`', end)
   }
   return -1
 }
@@ -53,32 +50,34 @@ function skipWs(text: string, pos: number, limit: number, b: ScanBudget): number
   const end = Math.min(limit + 1, pos + (m ? m[0].length : 0))
   return (b.remaining -= end - pos) < 0 ? -1 : end
 }
-function scanBase64DataImage(text: string, start: number, limit: number): number {
+function scanBase64DataImage(text: string, start: number, limit: number, entities = false): number {
   const m =
-    (text.charCodeAt(start) | 32) === 100 ? DATA_IMG.exec(text.slice(start, start + 70)) : null
-  if (!m) {
-    return -1
-  }
-  let i = start + m[0].length
+    (text.charCodeAt(start) | 32) === 100 ? DATA_IMG.exec(text.slice(start, start + 160)) : null
+  let i = m ? start + m[0].length : -1
   const dataStart = i
-  while (i <= limit && isBase64(text.charCodeAt(i))) {
-    i++
+  while (m && i <= limit) {
+    const c = text.charCodeAt(i)
+    const em = !isBase64(c) && entities && c === 38 ? HTML_ENTITY.exec(text.slice(i, i + 12)) : null
+    if (!isBase64(c) && !em) {
+      break
+    }
+    i += em ? em[0].length : 1
   }
   return i > dataStart ? i : -1
 }
-// Skips valid CommonMark inline HTML open tags so attribute brackets never open link labels and <img src="data:image/..."> stays intact.
 export function scanInlineHtmlTag(text: string, lt: number, b: ScanBudget): HtmlTagScan {
   const open = execAt(HTML_OPEN, text, lt)
   if (!open) {
     return { status: 'none' }
   }
   const isImg = open[0].slice(1).toLowerCase() === 'img'
+  let cost = 2
   for (let i = lt + open[0].length; ;) {
     const close = execAt(HTML_CLOSE, text, i)
     if (close) {
       return (b.remaining -= close[0].length) < 0
         ? { status: 'exhausted' }
-        : { status: 'matched', end: i + close[0].length }
+        : { status: 'matched', end: i + close[0].length, cost }
     }
     const attr = execAt(HTML_ATTR, text, i)
     if (!attr || (b.remaining -= attr[0].length) < 0) {
@@ -87,9 +86,10 @@ export function scanInlineHtmlTag(text: string, lt: number, b: ScanBudget): Html
     const name = attr[1].toLowerCase()
     i += attr[0].length
     if (attr[2]) {
-      const dataEnd = isImg && name === 'src' ? scanBase64DataImage(text, i, text.length - 1) : -1
-      if (dataEnd !== -1 && text.charCodeAt(dataEnd) === attr[2].charCodeAt(0)) {
-        i = dataEnd + 1
+      const dEnd =
+        isImg && name === 'src' ? scanBase64DataImage(text, i, text.length - 1, true) : -1
+      if (dEnd !== -1 && text.charCodeAt(dEnd) === attr[2].charCodeAt(0)) {
+        i = dEnd + 1
         continue
       }
       const end = text.indexOf(attr[2], i)
@@ -97,16 +97,12 @@ export function scanInlineHtmlTag(text: string, lt: number, b: ScanBudget): Html
       if ((b.remaining -= len) < 0 || end === -1) {
         return { status: b.remaining < 0 ? 'exhausted' : 'none' }
       }
-      const okUrl =
-        (name === 'src' || name === 'href') &&
-        len <= MAX_CHARS &&
-        SAFE_URL.test(text.slice(i, i + 8))
-      if (len > MAX_RUN && !okUrl) {
-        return { status: 'none' }
-      }
+      const isUrl =
+        (name === 'src' || name === 'href') && len <= CHARS && SAFE_URL.test(text.slice(i, i + 8))
+      cost += isUrl ? 0 : len
       i = end + 1
-    } else if (attr[3] && attr[3].length > MAX_RUN) {
-      return { status: 'none' }
+    } else if (attr[3]) {
+      cost += attr[3].length
     }
   }
 }
@@ -121,12 +117,12 @@ function scanLinkTail(
     return i === -1 ? 'exhausted' : { end: i + 1, delims: 0 }
   }
   const re = i > from && i <= maxEnd ? TITLE_RE[text.charCodeAt(i)] : undefined
-  const win = re ? text.slice(i, Math.min(maxEnd + 1, i + MAX_UNBROKEN_RUN + 3)) : ''
+  const win = re ? text.slice(i, Math.min(maxEnd + 1, i + RUN + 3)) : ''
   const m = re ? re.exec(win) : null
   if (re && (b.remaining -= m ? m[0].length : win.length) < 0) {
     return 'exhausted'
   }
-  if (!m || m[0].length - 2 > MAX_UNBROKEN_RUN) {
+  if (!m || m[0].length - 2 > RUN) {
     return null
   }
   let delims = 0
@@ -140,7 +136,6 @@ function scanLinkTail(
       ? { end: i + 1, delims }
       : null
 }
-// Validates CommonMark link destination (bare or <...>) + optional title and checks safe content.
 export function scanCompleteLinkDestination(
   text: string,
   openParen: number,
@@ -153,11 +148,12 @@ export function scanCompleteLinkDestination(
   }
   const pointed = text.charCodeAt(pos) === 60
   const destStart = pointed ? pos + 1 : pos
-  const dataEnd = scanBase64DataImage(text, destStart, maxEnd)
-  if (dataEnd !== -1) {
-    const c = dataEnd <= maxEnd ? text.charCodeAt(dataEnd) : -1
-    const ok = pointed ? c === 62 : c === 41 || isMarkdownWhitespace(c)
-    const tail = ok ? scanLinkTail(text, dataEnd + (pointed ? 1 : 0), maxEnd, b) : null
+  const dEnd = scanBase64DataImage(text, destStart, maxEnd)
+  if (dEnd !== -1) {
+    const c = dEnd <= maxEnd ? text.charCodeAt(dEnd) : -1
+    const tail = (pointed ? c === 62 : c === 41 || isMarkdownWhitespace(c))
+      ? scanLinkTail(text, dEnd + (pointed ? 1 : 0), maxEnd, b)
+      : null
     if (tail && tail !== 'exhausted') {
       return {
         status: 'matched',
@@ -166,7 +162,7 @@ export function scanCompleteLinkDestination(
         delims: (pointed ? 1 : 0) + tail.delims
       }
     }
-    if (tail === 'exhausted' || (b.remaining -= dataEnd - destStart) < 0) {
+    if (tail === 'exhausted' || (b.remaining -= dEnd - destStart) < 0) {
       return { status: 'exhausted' }
     }
   }
@@ -213,8 +209,7 @@ export function scanCompleteLinkDestination(
   }
   const delims = destDelims + tail.delims
   const len = destEnd - destStart
-  const okUrl =
-    len <= MAX_CHARS && !hasNonAscii && SAFE_URL.test(text.slice(destStart, destStart + 8))
-  const safeExempt = delims <= MAX_DELIMS && destDots <= MAX_DELIMS && (len <= MAX_RUN || okUrl)
+  const okUrl = len <= CHARS && !hasNonAscii && SAFE_URL.test(text.slice(destStart, destStart + 8))
+  const safeExempt = delims <= DELIMS && destDots <= DELIMS && (len <= RUN || okUrl)
   return { status: 'matched', end: tail.end, safeExempt, delims }
 }

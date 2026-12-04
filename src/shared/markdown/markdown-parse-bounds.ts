@@ -40,29 +40,6 @@ type RunState = {
 }
 const ZERO_POINT: M.Point = { line: 1, column: 1, offset: 0, _index: 0, _bufferIndex: -1 }
 let runState: RunState = { allowTables: true, budget: null, checkpoints: null }
-function transferEvents(events: M.Event[], src: M.Event[], text?: string): void {
-  const first = src[0]
-  const last = src.at(-1)
-  const tok: M.Token | undefined =
-    text !== undefined && first && last
-      ? {
-          type: 'markdownLiteralText',
-          start: first[1].start,
-          end: last[1].end,
-          _orcaLiteralValue: text
-        }
-      : undefined
-  if (tok && first) {
-    events.push(['enter', tok, first[2]])
-  }
-  for (const event of src) {
-    events.push(event)
-  }
-  src.length = 0
-  if (tok && last) {
-    events.push(['exit', tok, last[2]])
-  }
-}
 function installBoundsOnParser(parser: M.ParseContext): void {
   if (parser._orcaBoundsInstalled) {
     return
@@ -138,18 +115,36 @@ function installBoundsOnParser(parser: M.ParseContext): void {
           parser.constructs.text = full
         }
         writes.length = 0
+        const first = tokenizer.events[0]
         const last = tokenizer.events.at(-1)
         if (checkpoints && last) {
           checkpoints.push({ offset: last[1].end.offset, budget: { ...budget } })
         }
-        transferEvents(events, tokenizer.events, literal ? text : undefined)
+        const tok: M.Token | undefined =
+          literal && first && last
+            ? {
+                type: 'markdownLiteralText',
+                start: first[1].start,
+                end: last[1].end,
+                _orcaLiteralValue: text
+              }
+            : undefined
+        if (tok && first) {
+          events.push(['enter', tok, first[2]])
+        }
+        for (const event of tokenizer.events) {
+          events.push(event)
+        }
+        if (tok && last) {
+          events.push(['exit', tok, last[2]])
+        }
+        tokenizer.events.length = 0
         return events
       }
     }
     return wrapper
   }
 }
-/** Runs a parse carrying an earlier settled prefix's budget and records per-container checkpoints. */
 export function runWithMarkdownParseBudget<T>(
   budget: InlineParseBudget | undefined,
   run: () => T
@@ -163,7 +158,6 @@ export function runWithMarkdownParseBudget<T>(
     runState = prev
   }
 }
-// Installs bounds before line 1 parses and immediately delegates to the wrapped document constructs.
 const initConstruct: M.Construct = {
   name: INIT_NAME,
   tokenize(effects, ok, nok) {
@@ -195,7 +189,6 @@ const literalTextFromMarkdown: FromMarkdownExtension = {
     }
   }
 }
-/** Bounds runaway Markdown at micromark's real block-to-inline boundary with zero pre-scanning. */
 export function remarkMarkdownParseBounds(this: Processor): void {
   const data = this.data()
   const docInit: M.ConstructRecord = Object.fromEntries(

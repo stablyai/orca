@@ -10,9 +10,10 @@ const MAX_CHARS = scan.MAX_CONTAINER_CHARS
 const MAX_DELIMS = scan.MAX_CONTAINER_DELIMITERS
 const HTTP_URL = /^https?:\/\//i
 const CHUNK_ESCAPES: Record<number, string> = { [-5]: '\r', [-4]: '\n', [-3]: '\r\n', [-2]: '\t' }
+const isCjkBreak = (c: number): boolean =>
+  (c >= 0x3000 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xff00 && c <= 0xffef)
 export type InlineParseBudget = { delims: number; excessWork: number }
 type LabelFrame = { isImage: boolean; hasLink: boolean }
-/** Decide in O(n) whether one real parser inline container exceeds safe inline parsing bounds. */
 export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget): boolean {
   if (budget.delims > MAX_DOC_DELIMS || budget.excessWork > MAX_DOC_WORK) {
     return true
@@ -26,22 +27,21 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
   let lastCloseParen = -2
   let lastCommentClose = -2
   let unclosedComments = 0
-  let codeSpanCloseAt = -1
   let escaped = false
+  let prevEmph = -1
   const openLabels: LabelFrame[] = []
   const unclosedTicks = new Set<number>()
   const scanBudget = { remaining: MAX_DEST_SCAN }
+  const urlAt = (s: number, end: number): boolean => {
+    const u = text.charCodeAt(s) === 60 && (end < 0 || text.charCodeAt(end - 1) === 62) ? s + 1 : s
+    return HTTP_URL.test(text.slice(u, u + 8))
+  }
   const flushRun = (end: number): boolean => {
     const s = runStart
     const bad =
       s >= 0 &&
       end - s > MAX_RUN &&
-      !(
-        !runNonAscii &&
-        runDelims <= MAX_DELIMS &&
-        runDots <= MAX_DELIMS &&
-        HTTP_URL.test(text.slice(s, s + 8))
-      )
+      !(!runNonAscii && runDelims <= MAX_DELIMS && runDots <= MAX_DELIMS && urlAt(s, end))
     runStart = -1
     runDelims = runDots = 0
     runNonAscii = false
@@ -49,46 +49,56 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
   }
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i)
-    const inCode = codeSpanCloseAt !== -1
-    const wasEscaped = !inCode && escaped
-    escaped = !inCode && !wasEscaped && code === 92
+    const wasEscaped = escaped
+    escaped = !wasEscaped && code === 92
     if (code === 96 && !wasEscaped) {
       let runEnd = i + 1
-      while (runEnd < text.length && text.charCodeAt(runEnd) === 96) {
+      while (text.charCodeAt(runEnd) === 96) {
         runEnd++
       }
       const ticks = runEnd - i
-      if (inCode) {
-        codeSpanCloseAt = i === codeSpanCloseAt ? -1 : codeSpanCloseAt
-      } else if (!unclosedTicks.has(ticks)) {
-        const closeAt = scan.findClosingBacktickRun(text, runEnd, ticks)
-        codeSpanCloseAt = closeAt === -1 ? (unclosedTicks.add(ticks), -1) : closeAt
+      const closeAt = unclosedTicks.has(ticks)
+        ? -1
+        : scan.findClosingBacktickRun(text, runEnd, ticks)
+      if (closeAt !== -1) {
+        if (
+          flushRun(i) ||
+          ++delims > MAX_DELIMS ||
+          (effectiveLen += closeAt + ticks - i) > MAX_CHARS
+        ) {
+          return true
+        }
+        i = closeAt + ticks - 1
+      } else {
+        unclosedTicks.add(ticks)
+        runStart = runStart < 0 ? i : runStart
+        if ((delims += ticks) > MAX_DELIMS || (effectiveLen += ticks) > MAX_CHARS) {
+          return true
+        }
+        runDelims += ticks
+        i = runEnd - 1
       }
-      runStart = runStart < 0 ? i : runStart
-      if ((delims += ticks) > MAX_DELIMS || (effectiveLen += ticks) > MAX_CHARS) {
-        return true
-      }
-      runDelims += ticks
-      i = runEnd - 1
+      prevEmph = -1
       continue
     }
-    if (!inCode && !wasEscaped && code === 91) {
+    if (!wasEscaped && code === 91) {
       let j = i - 1
-      let isImage = false
-      if (j >= 0 && text.charCodeAt(j) === 33) {
-        while (--j >= 0 && text.charCodeAt(j) === 92) {}
-        isImage = (i - 2 - j) % 2 === 0
+      if (text.charCodeAt(j) === 33) {
+        while (text.charCodeAt(--j) === 92) {}
       }
-      openLabels.push({ isImage, hasLink: false })
-    } else if (!inCode && !wasEscaped && code === 93 && text.charCodeAt(i + 1) === 40) {
+      openLabels.push({
+        isImage: text.charCodeAt(i - 1) === 33 && (i - 2 - j) % 2 === 0,
+        hasLink: false
+      })
+    } else if (!wasEscaped && code === 93 && text.charCodeAt(i + 1) === 40) {
       const top = openLabels.at(-1)
       if (top && (top.isImage || !top.hasLink)) {
         lastCloseParen = lastCloseParen === -2 ? text.lastIndexOf(')') : lastCloseParen
         const dest = scan.scanCompleteLinkDestination(text, i + 1, lastCloseParen, scanBudget)
-        if (dest.status !== 'none') {
-          if (dest.status === 'exhausted') {
-            return true
-          }
+        if (dest.status === 'exhausted') {
+          return true
+        }
+        if (dest.status === 'matched') {
           openLabels.pop()
           if (!top.isImage) {
             for (const frame of openLabels) {
@@ -110,45 +120,50 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
               return true
             }
             i = dest.end - 1
+            prevEmph = -1
             continue
           }
         }
       }
     }
-    if (scan.isMarkdownWhitespace(code)) {
+    if (
+      scan.isMarkdownWhitespace(code) ||
+      (isCjkBreak(code) && !(runStart >= 0 && urlAt(runStart, -1)))
+    ) {
       if (flushRun(i) || ++effectiveLen > MAX_CHARS) {
         return true
       }
+      prevEmph = -1
       continue
     }
-    if (code === 60 && !inCode && !wasEscaped) {
-      if (text.startsWith('<!--', i)) {
-        lastCommentClose = lastCommentClose === -2 ? text.lastIndexOf('-->') : lastCommentClose
-        if (i > lastCommentClose && ++unclosedComments > MAX_UNCLOSED_COMMENTS) {
+    if (code === 60 && !wasEscaped && text.startsWith('<!--', i)) {
+      lastCommentClose = lastCommentClose === -2 ? text.lastIndexOf('-->') : lastCommentClose
+      if (i > lastCommentClose && ++unclosedComments > MAX_UNCLOSED_COMMENTS) {
+        return true
+      }
+    } else if (code === 60 && !wasEscaped) {
+      const tag = scan.scanInlineHtmlTag(text, i, scanBudget)
+      if (tag.status === 'exhausted') {
+        return true
+      }
+      if (tag.status === 'matched') {
+        if (flushRun(i) || ++delims > MAX_DELIMS || (effectiveLen += tag.cost) > MAX_CHARS) {
           return true
         }
-      } else {
-        const tag = scan.scanInlineHtmlTag(text, i, scanBudget)
-        if (tag.status !== 'none') {
-          if (
-            tag.status === 'exhausted' ||
-            flushRun(i) ||
-            ++delims > MAX_DELIMS ||
-            (effectiveLen += 2) > MAX_CHARS
-          ) {
-            return true
-          }
-          i = tag.end - 1
-          continue
-        }
+        i = tag.end - 1
+        prevEmph = -1
+        continue
       }
     }
     runStart = runStart < 0 ? i : runStart
     runNonAscii ||= code < 0x21 || code > 0x7e
     runDots += code === 46 ? 1 : 0
-    const d = scan.isInlineDelimiter(code) ? 1 : 0
-    runDelims += d
-    if ((delims += d) > MAX_DELIMS || ++effectiveLen > MAX_CHARS) {
+    const isDelim = scan.isInlineDelimiter(code)
+    const isEmph = code === 42 || code === 95 || code === 126
+    runDelims += isDelim ? 1 : 0
+    delims += isDelim && (!isEmph || code !== prevEmph || wasEscaped) ? 1 : 0
+    prevEmph = isEmph && !wasEscaped ? code : -1
+    if (delims > MAX_DELIMS || ++effectiveLen > MAX_CHARS) {
       return true
     }
   }
@@ -166,7 +181,6 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
   }
   return false
 }
-// Mirrors micromark's serializeChunks(chunks, false) so literal fallback is lossless.
 export function serializeMicromarkChunks(writes: readonly { chunks: Chunk[] }[]): string {
   const parts: string[] = []
   let atTab = false

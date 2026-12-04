@@ -131,14 +131,21 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
 
   it('keeps valid long URLs and images formatted while bounding invalid or hostile link destinations', () => {
     const longUrl = `https://example.com/${'x'.repeat(1_500)}`
+    const longAutolink = `<${longUrl}>`
     const longSafeDest = `https://example.com/${'a'.repeat(4_000)}`
     const pointedLongLink = `[link](<${longUrl}>)`
     const titledLongLink = `[link](${longUrl} "Title")`
     const dataImage = `![seed](data:image/png;base64,${'A'.repeat(17_000)})`
     const largeDataImage = `![screenshot](data:image/webp;base64,${'A'.repeat(700_000)})`
+    const mimeParamDataImage = `![screen](data:image/png;charset=utf-8;base64,${'A'.repeat(400_000)})`
     const inlineHtmlImage = `See <img src="data:image/png;base64,${'A'.repeat(300_000)}" alt="screen">`
+    const inlineHtmlEncodedImage = `See <img src="data:image/png;base64,${'A'.repeat(300_000)}&#x2B;AA==" alt="screen">`
     const htmlAttrBracketBypass = `<a title="[">](data:image/png;base64,${'A'.repeat(700_000)})`
+    const longHtmlAttrBracketBypass = `See <a title="${'x '.repeat(600)}[">](data:image/png;base64,${'A'.repeat(700_000)})`
     const denseBoldProse = `${`${'**word** '.repeat(30)}\n\n`.repeat(2)}See [manual](https://example.com) and **result**.`
+    const sixtyFiveBoldProse = `${'**word** '.repeat(65)}[manual](https://example.com)`
+    const japaneseProse = `${'日本語の文章です。'.repeat(130)} **要点** [資料](https://example.com)`
+    const longCodeSpan = `\`${'x'.repeat(1_100)}\``
     const tableWithDataImage = `| title | picture |\n| --- | --- |\n| hi | ![alt](data:image/png;base64,${'A'.repeat(300_000)}) |`
     const tableWithEscapedPipes = `| a | b |\n| --- | --- |\n| ${'\\|'.repeat(260)} | ok |`
     const titledDataImage = `![seed](data:image/png;base64,${'A'.repeat(17_000)} "Title")`
@@ -161,13 +168,19 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
 
     for (const valid of [
       longUrl,
+      longAutolink,
       `[link](${longSafeDest})`,
       pointedLongLink,
       titledLongLink,
       dataImage,
       largeDataImage,
+      mimeParamDataImage,
       inlineHtmlImage,
+      inlineHtmlEncodedImage,
       denseBoldProse,
+      sixtyFiveBoldProse,
+      japaneseProse,
+      longCodeSpan,
       tableWithDataImage,
       tableWithEscapedPipes,
       titledDataImage,
@@ -193,11 +206,16 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
       controlCharDest,
       smuggledTitleDest,
       htmlSmuggledDest,
-      htmlAttrBracketBypass
+      htmlAttrBracketBypass,
+      longHtmlAttrBracketBypass
     ]) {
       expect(countMdastType(mdastProcessor.parse(bounded), 'markdownLiteralText')).toBe(1)
     }
     expect(countMdastType(mdastProcessor.parse(denseBoldProse), 'strong')).toBe(61)
+    expect(countMdastType(mdastProcessor.parse(sixtyFiveBoldProse), 'strong')).toBe(65)
+    expect(countMdastType(mdastProcessor.parse(japaneseProse), 'link')).toBe(1)
+    expect(countMdastType(mdastProcessor.parse(longAutolink), 'link')).toBe(1)
+    expect(countMdastType(mdastProcessor.parse(longCodeSpan), 'inlineCode')).toBe(1)
     expect(countMdastType(mdastProcessor.parse(denseBoldProse), 'link')).toBe(1)
     expect(countMdastType(mdastProcessor.parse(tableWithDataImage), 'tableRow')).toBe(2)
     expect(countMdastType(mdastProcessor.parse(tableWithEscapedPipes), 'tableRow')).toBe(2)

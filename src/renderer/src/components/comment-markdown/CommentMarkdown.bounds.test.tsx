@@ -97,9 +97,9 @@ describe('CommentMarkdown renderer, SSR, and live splitter parse bounds', () => 
 
   it('matches reopened SSR strong and literal counts when streaming column-1, indented, and BOM delimiter-heavy paragraphs', () => {
     const cases = [
-      ['column-1', '', `${'**word** '.repeat(60)}\n\n`, 12],
-      ['indented', '', ` ${'**word** '.repeat(60)}\n\n`, 12],
-      ['leading-bom', '\uFEFF', `${'**word** '.repeat(60)}\n\n`, 12]
+      ['column-1', '', `${'*word* '.repeat(120)}\n\n`, 12],
+      ['indented', '', ` ${'*word* '.repeat(120)}\n\n`, 12],
+      ['leading-bom', '\uFEFF', `${'*word* '.repeat(120)}\n\n`, 12]
     ] as const
     for (const [, prefix, para, count] of cases) {
       let content = `${prefix}${para}`

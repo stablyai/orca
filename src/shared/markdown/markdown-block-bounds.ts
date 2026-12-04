@@ -29,16 +29,17 @@ export function hasGfmTableDelimiterHint(doc: string): boolean {
   }
   return false
 }
-// 0..10: "data:image/", 11: mime until ';', 12..18: "base64,", 19: skip base64 payload chars.
+// 0..10: "data:image/", 11: mime/params until ';', 12..18: "base64,", 19: skip base64 payload chars.
 function nextDataImgState(s: number, c: number): number {
   const lc = c | 32
   if (s < 11) {
     return lc === DATA_IMG_TAG.charCodeAt(s) ? s + 1 : lc === 100 ? 1 : 0
   }
+  const paramChar = isBase64(c) || c === 46 || c === 45 || c === 95
   if (s === 11) {
-    return c === 59 ? 12 : isBase64(c) || c === 46 || c === 45 ? 11 : 0
+    return c === 59 ? 12 : paramChar ? 11 : 0
   }
-  return s < 19 && lc === B64_TAG.charCodeAt(s - 12) ? s + 1 : 0
+  return s < 19 ? (lc === B64_TAG.charCodeAt(s - 12) ? s + 1 : paramChar ? 11 : 0) : 0
 }
 export function wrapTableConstruct(orig: Construct): Construct {
   return {
