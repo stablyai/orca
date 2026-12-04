@@ -164,7 +164,7 @@ describe('bot SQLite partial/covering index query plans', () => {
 
   it('adds the covering status indexes to a shipped bot-items file without changing its version', () => {
     const db = new SyncDatabase(':memory:')
-    for (const [step, sql] of BOT_ITEMS_MIGRATIONS.slice(0, 4).entries()) {
+    for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.entries()) {
       db.exec(sql)
       db.exec(`PRAGMA user_version = ${step + 1}`)
     }
@@ -172,8 +172,8 @@ describe('bot SQLite partial/covering index query plans', () => {
         last_event_id, last_activity_at, created_at, updated_at, others_last_event_id)
       VALUES ('u_wait', 1, 'bot-1', 'home', '{"kind":"home"}', 'Wait', 'waiting', 1, 1, 100, 50, 100, 1)`)
 
-    expect(migrateBotItems(db)).toBe(true)
-    expect(Number(db.pragma('user_version', { simple: true }))).toBe(4)
+    expect(migrateBotItems(db)).toBe('current')
+    expect(Number(db.pragma('user_version', { simple: true }))).toBe(BOT_ITEMS_MIGRATIONS.length)
 
     const store = new BotItemsStore(db, false)
     disposables.push(store)

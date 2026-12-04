@@ -19,6 +19,11 @@ import {
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
+import {
+  readActiveBotItemCleanupHolds,
+  type BotItemsCleanupHoldsQuery,
+  type BotItemsCleanupHoldsResult
+} from './bot-items-cleanup-holds-read'
 
 export type BotItemListQuery = {
   botId: string
@@ -48,6 +53,11 @@ export class BotItemsReads extends BotItemsTables {
       )
       .all(kind, JSON.stringify(refs))
       .flatMap((row) => linkRecordOf(row) ?? [])
+  }
+
+  /** Active (open or owed-mail) item links matching the requested cleanup refs, plus active file links. */
+  activeCleanupHolds(query: BotItemsCleanupHoldsQuery): BotItemsCleanupHoldsResult {
+    return readActiveBotItemCleanupHolds(this.db, query)
   }
 
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
@@ -177,6 +187,36 @@ export class BotItemsReads extends BotItemsTables {
         botId: String(row.owner_bot_id),
         lastActivityAt: Number(row.last_activity_at),
         snoozedUntil: optionalInteger(row, 'snoozed_until'),
+        othersLastEventId: Number(row.others_last_event_id)
+      }))
+  }
+
+  /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but
+   *  the owner), by the owner-and-status index; an item not listed is deleted or another bot's. */
+  markFacts(
+    botId: string,
+    uids: readonly string[]
+  ): {
+    uid: string
+    status: BotItemStatus
+    snoozedUntil: number | null
+    lastActivityAt: number
+    othersLastEventId: number
+  }[] {
+    if (uids.length === 0) {
+      return []
+    }
+    return this.db
+      .prepare(
+        `SELECT uid, status, snoozed_until, last_activity_at, others_last_event_id FROM items
+           WHERE owner_bot_id = ? AND uid IN (SELECT value FROM json_each(?))`
+      )
+      .all(botId, JSON.stringify(uids))
+      .map((row) => ({
+        uid: text(row, 'uid'),
+        status: statusOf(row.status),
+        snoozedUntil: optionalInteger(row, 'snoozed_until'),
+        lastActivityAt: Number(row.last_activity_at),
         othersLastEventId: Number(row.others_last_event_id)
       }))
   }

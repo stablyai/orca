@@ -141,41 +141,43 @@ export function useHostStatusGates(args: {
     () => (probed && hostId ? { ...probed, hostId } : probed),
     [probed, hostId]
   )
-  if (probedWithHost) {
-    return probedWithHost
-  }
-  const withHost = (gates: HostStatusGates): HostStatusGates =>
-    hostId ? { ...gates, hostId } : gates
   // Why: effects run after render, so key loaded gates by host and client to fail closed during route reuse.
   const proven = loaded && loaded.hostId === hostId && loaded.client === client ? loaded : null
-  // The seed stands only for the connection the shell proved it on; after a drop the page reads again.
-  if (!proven && seeded && !unverified && connState === 'connected' && client !== null) {
-    return withHost({ ...seeded, statusPending: false })
-  }
-  if (!proven) {
+  const connectedClient = connState === 'connected' && client !== null
+  const fallbackGates = useMemo<HostStatusGates>(() => {
+    const withHost = (gates: HostStatusGates): HostStatusGates =>
+      hostId ? { ...gates, hostId } : gates
+    // The seed stands only for the connection the shell proved it on; after a drop the page reads again.
+    if (!proven && seeded && !unverified && connectedClient) {
+      return withHost({ ...seeded, statusPending: false })
+    }
+    if (!proven) {
+      return withHost({
+        hostCapabilities: EMPTY_HOST_CAPABILITIES,
+        floatingWorkspaceEnabled: false,
+        desktopAppVersion: null,
+        compatVerdict: { kind: 'ok' },
+        hostProtocolWindow: EMPTY_HOST_PROTOCOL_WINDOW,
+        statusPending: connectedClient,
+        statusReadable: false
+      })
+    }
     return withHost({
-      hostCapabilities: EMPTY_HOST_CAPABILITIES,
-      floatingWorkspaceEnabled: false,
-      desktopAppVersion: null,
-      compatVerdict: { kind: 'ok' },
-      hostProtocolWindow: EMPTY_HOST_PROTOCOL_WINDOW,
-      statusPending: connState === 'connected' && client !== null,
-      statusReadable: false
+      hostCapabilities: proven.hostCapabilities,
+      floatingWorkspaceEnabled: proven.floatingWorkspaceEnabled,
+      desktopAppVersion: proven.desktopAppVersion,
+      compatVerdict: proven.compatVerdict,
+      hostProtocolWindow: proven.hostProtocolWindow,
+      statusReadable: proven.statusReadable,
+      statusPending: connState === 'connected' && unverified,
+      ...(proven.hostInstallationId ? { hostInstallationId: proven.hostInstallationId } : {}),
+      ...(proven.hostPlatform ? { hostPlatform: proven.hostPlatform } : {}),
+      ...(proven.hostUpdateSupport ? { hostUpdateSupport: proven.hostUpdateSupport } : {}),
+      ...(proven.agentSessionsHidden ? { agentSessionsHidden: true as const } : {})
     })
-  }
-  return withHost({
-    hostCapabilities: proven.hostCapabilities,
-    floatingWorkspaceEnabled: proven.floatingWorkspaceEnabled,
-    desktopAppVersion: proven.desktopAppVersion,
-    compatVerdict: proven.compatVerdict,
-    hostProtocolWindow: proven.hostProtocolWindow,
-    statusReadable: proven.statusReadable,
-    statusPending: connState === 'connected' && unverified,
-    ...(proven.hostInstallationId ? { hostInstallationId: proven.hostInstallationId } : {}),
-    ...(proven.hostPlatform ? { hostPlatform: proven.hostPlatform } : {}),
-    ...(proven.hostUpdateSupport ? { hostUpdateSupport: proven.hostUpdateSupport } : {}),
-    ...(proven.agentSessionsHidden ? { agentSessionsHidden: true as const } : {})
-  })
+  }, [hostId, proven, seeded, unverified, connectedClient, connState])
+
+  return probedWithHost ?? fallbackGates
 }
 
 // Settle closed on first failure while the owned probe keeps retrying; return its stop function to React.

@@ -270,8 +270,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "Abrir en {{device}}",
-      "openOn": "Abrir en otro equipo",
+      "openOnNamed": "Se muestra en {{device}}",
+      "openOn": "Se muestra en otro equipo",
       "offlineNamed": "{{device}} está sin conexión",
       "offline": "El equipo que muestra esta página está sin conexión"
     },
@@ -340,26 +340,26 @@
       "ask": {
         "camera": "Usar la cámara",
         "microphone": "Usar el micrófono",
-        "location": "Acceder a tu ubicación",
+        "location": "Consultar la ubicación del equipo",
         "notifications": "Mostrar notificaciones",
         "clipboard": "Leer el texto y las imágenes del portapapeles",
-        "midi": "Usar tus dispositivos MIDI",
-        "windowManagement": "Gestionar ventanas en todas tus pantallas",
-        "idleDetection": "Detectar cuándo estás usando este dispositivo",
-        "localNetwork": "Acceder a las apps de este dispositivo y a los dispositivos de tu red local"
+        "midi": "Usar los dispositivos MIDI conectados",
+        "windowManagement": "Gestionar las ventanas de todas las pantallas conectadas",
+        "idleDetection": "Detectar cuándo alguien está usando el equipo activamente",
+        "localNetwork": "Acceder a las aplicaciones del equipo y a los dispositivos de su red local"
       },
-      "fileTitle": "Este archivo solicita permiso para",
-      "permissionTitle": "{{site}} solicita permiso para",
+      "fileTitle": "Estos permisos del equipo anfitrión se aplican a todos los archivos locales de este navegador",
+      "permissionTitle": "En el equipo que ejecuta esta página, {{site}} quiere:",
       "block": "Bloquear",
       "allow": "Permitir",
       "signInTitle": "Iniciar sesión",
       "signInDescription": "{{origin}} solicita un nombre de usuario y una contraseña.",
-      "signInInsecure": "Tu conexión con este sitio no es privada.",
+      "signInInsecure": "La conexión del equipo que ejecuta esta página con este sitio no está cifrada.",
       "signInRetry": "Ese nombre de usuario o contraseña no funcionó.",
       "signIn": "Iniciar sesión",
-      "openLinkTitle": "¿Abrir este enlace {{scheme}}?",
-      "openLinkDescription": "{{origin}} quiere abrir otra aplicación.",
-      "openLinkAnonymous": "Una página del navegador quiere abrir otra aplicación.",
+      "openLinkTitle": "¿Abrir este enlace {{scheme}} en este dispositivo?",
+      "openLinkDescription": "{{origin}} quiere abrir otra aplicación en este dispositivo.",
+      "openLinkAnonymous": "Una página del navegador quiere abrir otra aplicación en este dispositivo.",
       "openLink": "Abrir enlace",
       "username": "Nombre de usuario",
       "password": "Contraseña"
@@ -574,9 +574,7 @@
       "pausedState": "En pausa",
       "queuedState": "En cola",
       "resume": "Reanudar",
-      "resumeSending": "Reanudar el envío de los mensajes en cola",
-      "foldedNextFrom": "{{summary}}, siguiente de {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, siguiente: {{message}}"
+      "resumeSending": "Reanudar el envío de los mensajes en cola"
     },
     "offlineQueue": {
       "failed": "No se pudo enviar: toca Enviar para reintentar",
@@ -2493,7 +2491,17 @@
       "openFailed": "No se pudo abrir este PDF",
       "opening": "Abriendo PDF…",
       "updateRequired": "Actualiza Orca Mobile para abrir archivos PDF",
-      "needsNewerOrca": "Abrir PDF requiere una versión más reciente."
+      "needsNewerOrca": "Abrir PDF requiere una versión más reciente.",
+      "noViewer": "Ninguna app de este teléfono puede abrir archivos PDF"
+    },
+    "documentPreview": {
+      "openFailed": "No se pudo abrir este documento",
+      "updateRequired": "Actualiza Orca Mobile para abrir documentos de Office",
+      "opening": "Abriendo documento…",
+      "open": "Abrir documento",
+      "needsNewerOrca": "Abrir documentos de Office requiere una versión más reciente.",
+      "noViewer": "Ninguna app de este teléfono puede abrir este documento",
+      "tooLarge": "Los archivos de más de 256 MB no se pueden abrir en el teléfono"
     },
     "unsavedEditsOffer": {
       "changedSince": "Modificado en el ordenador después de tus cambios de {{time}}",
@@ -2691,6 +2699,7 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminales",
       "upToDate": "Actualizado",
+      "alreadyCurrent": "Orca está actualizado",
       "updateComputerFirst": "Actualiza primero {{computer}}"
     },
     "updateNotice": {
@@ -3305,7 +3314,9 @@
       "pasteFromClipboard": "Pegar desde el portapapeles",
       "control": "Control",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Solo para la siguiente tecla",
+      "latchLocked": "Permanece activo"
     },
     "activeContent": {
       "creatingTab": "Creando…",
@@ -3413,7 +3424,6 @@
       "workflow": "Flujo de trabajo en segundo plano"
     },
     "browserTabActionSheet": {
-      "title": "Navegador",
       "hardReload": "Forzar recarga"
     },
     "bulkCloseSheetActions": {
@@ -3647,8 +3657,7 @@
       "sourceControl": "Control de código fuente",
       "itemsNeedYou": "Elementos, por atender: {{count}}",
       "quickCommands": "Comandos rápidos",
-      "items": "Elementos",
-      "textSize": "Tamaño del texto"
+      "items": "Elementos"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historial de agentes",
@@ -3730,6 +3739,8 @@
       "you": "Tú",
       "sendAgainHint": "Volver a enviar este mensaje",
       "steerHint": "Enviar sin interrumpir al modelo",
+      "interrupt": "Interrumpir y enviar",
+      "interruptHint": "Detener el turno actual del agente y enviar este mensaje ahora",
       "sendNow": "Enviar ahora"
     },
     "queuedMessageComposer": {
@@ -3808,8 +3819,6 @@
       "discard": "Descartar",
       "discardChanges": "Descartar cambios",
       "discardMessage": "¿Reemplazar el borrador del teléfono por la última versión del archivo del escritorio?",
-      "file": "Archivo",
-      "markdown": "Markdown",
       "markdownNote": "Nota en Markdown",
       "newTab": "Nueva pestaña",
       "notesCopied": "Notas copiadas",
@@ -3828,6 +3837,9 @@
       "allowAutoClose": "Permitir cierre automático",
       "agents": "Agentes",
       "renameTerminalFailed": "No se pudo cambiar el nombre del terminal. {{reason}}",
+      "renameChat": "Renombrar chat",
+      "chatName": "Nombre del chat",
+      "renameChatFailed": "No se pudo cambiar el nombre del chat. {{reason}}",
       "cli": "CLI",
       "cliOnly": "Solo CLI",
       "saveChangesTo": "¿Guardar los cambios de {{name}}?",
@@ -3890,7 +3902,8 @@
     },
     "useCloseActions": {
       "closeFailed": "No se pudo cerrar la pestaña. Inténtalo de nuevo.",
-      "closeFailedDesktopNotReady": "No se pudo cerrar la pestaña. Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento."
+      "closeFailedDesktopNotReady": "No se pudo cerrar la pestaña. Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento.",
+      "chatNameEmpty": "El nombre del chat no puede estar vacío"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "No se pudo ejecutar el comando del navegador",
@@ -3928,6 +3941,7 @@
       "openFailed": "No se pudo abrir en la sesión"
     },
     "useDiffReviewSendActions": {
+      "sending": "Enviando…",
       "copyFailed": "No se pudieron copiar las notas de revisión",
       "inputLocked": "La entrada de la terminal está bloqueada",
       "loadSessionsFailed": "No se pudieron cargar las sesiones de agentes",
@@ -3946,7 +3960,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "No se pudo copiar",
-      "copyPathFailed": "No se pudo copiar la ruta",
       "markdownTitle": "Markdown",
       "pathCopied": "Ruta copiada",
       "saveFailed": "No se pudo guardar",
@@ -4188,11 +4201,6 @@
       "closeFinishedTitle_other": "¿Cerrar {{count}} pestañas terminadas?"
     },
     "tabRows": {
-      "browser": "Navegador",
-      "markdown": "Nota en Markdown",
-      "file": "Archivo",
-      "chat": "Chat",
-      "terminal": "Terminal",
       "asks": "Pregunta",
       "allowTool": "¿Permitir {{tool}}?"
     },
@@ -4267,14 +4275,6 @@
       "needsYou": "Te necesita",
       "files": "Archivos",
       "otherWorkspaces": "Otros espacios de trabajo"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Texto del chat",
-      "size": "Tamaño",
-      "moreChat": "Más ajustes de texto",
-      "terminalTitle": "Texto de la terminal",
-      "pointsAndColumns": "{{points}} · {{count}} columnas",
-      "moreTerminal": "Más ajustes de la terminal"
     },
     "terminalChatContinuation": {
       "busy": "Se está abriendo otro chat o terminal. Espera y vuelve a intentarlo.",
@@ -6023,7 +6023,8 @@
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
       "chatDidNotTakeRun": "El chat del agente no aceptó esta ejecución en {{seconds}} s.",
-      "terminalDidNotStart": "La terminal del agente no se inició en {{seconds}} s."
+      "terminalDidNotStart": "La terminal del agente no se inició en {{seconds}} s.",
+      "runCancelled": "Cancelada antes de que Orca viera que terminaba."
     },
     "botTarget": {
       "fieldLabel": "Bot o proyecto",
@@ -6225,7 +6226,9 @@
           "kimiCredentialsMissingToken": "Al archivo de credenciales de Kimi le falta un token de acceso",
           "kimiQuotaWindowsMissing": "La respuesta de uso de Kimi no incluyó los períodos de cuota",
           "wslKimiHomeUnavailable": "Directorio personal de Kimi en WSL no disponible para {{distro}}",
-          "kimiSessionExpired": "La sesión de Kimi expiró — ejecuta kimi {{where}} y vuelve a consultar el uso.",
+          "kimiSessionExpiredLocal": "La sesión de Kimi caducó; ejecuta kimi en el equipo donde se ejecuta Orca y vuelve a consultar el uso.",
+          "kimiSessionExpiredWsl": "La sesión de Kimi caducó; ejecuta kimi dentro de WSL ({{distro}}) y vuelve a consultar el uso.",
+          "kimiSessionExpiredWslDefault": "La sesión de Kimi caducó; ejecuta kimi en la distribución predeterminada de WSL y vuelve a consultar el uso.",
           "kimiUsageUnauthorizedHttp": "Solicitud de uso de Kimi no autorizada (HTTP {{status}})",
           "kimiUsageFailedHttp": "La solicitud de uso de Kimi falló (HTTP {{status}})",
           "grokNotSignedIn": "No has iniciado sesión en Grok — ejecuta grok login",
@@ -6261,6 +6264,7 @@
           "kimiCredentialsUnreadable": "No se pudieron leer las credenciales de Kimi",
           "kimiUsageRequestFailed": "La solicitud de uso de Kimi falló",
           "grokUsageRequestFailed": "La solicitud de uso de Grok falló",
+          "grokBuild2UsageUnsupported": "El uso de Grok aún no está disponible para los inicios de sesión de Grok Build 2.0",
           "rpcTimeout": "Tiempo de espera de RPC agotado",
           "rpcFailed": "Error de RPC",
           "signInWithChatgpt": "Inicia sesión con ChatGPT",
@@ -6668,11 +6672,19 @@
       "never": "Aún no",
       "tidying": "Limpiando…",
       "now": "Limpiar ahora",
-      "merged": "Líneas repetidas fusionadas: {{count}}",
+      "merged_one": "{{count}} línea repetida fusionada",
+      "merged_many": "{{count}} líneas repetidas fusionadas",
+      "merged_other": "{{count}} líneas repetidas fusionadas",
       "replaced": "Marcado como reemplazado: {{fact}}",
-      "filed": "Líneas archivadas en memory/{{topic}}.md: {{count}}",
-      "moved": "Líneas antiguas movidas al archivo histórico: {{count}}",
-      "readChats": "chats leídos: {{count}}",
+      "filed_one": "{{count}} línea archivada en memory/{{topic}}.md",
+      "filed_many": "{{count}} líneas archivadas en memory/{{topic}}.md",
+      "filed_other": "{{count}} líneas archivadas en memory/{{topic}}.md",
+      "moved_one": "{{count}} línea antigua movida al archivo histórico",
+      "moved_many": "{{count}} líneas antiguas movidas al archivo histórico",
+      "moved_other": "{{count}} líneas antiguas movidas al archivo histórico",
+      "readChats_one": "{{count}} chat leído",
+      "readChats_many": "{{count}} chats leídos",
+      "readChats_other": "{{count}} chats leídos",
       "took": "tardó {{value}} min",
       "learned": "Aprendido de los chats",
       "tidied": "Cambios de la limpieza",
@@ -6841,7 +6853,8 @@
         "showMore": "Mostrar más",
         "placeOf": "{{index}} de {{total}}",
         "previous": "Elemento anterior",
-        "next": "Elemento siguiente"
+        "next": "Elemento siguiente",
+        "numberLabel": "Elemento {{number}}"
       },
       "readFailedShort": "No se pudieron cargar los elementos.",
       "lastRead": "Se muestran los últimos elementos leídos.",
@@ -6950,7 +6963,11 @@
       "connectorFix": "Inicia sesión o arréglalo",
       "questions": "{{count}} preguntas",
       "signInApps": "Inicia sesión en {{count}} apps",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "Enviado «{{answer}}»",
+      "answer": "Responder…",
+      "changed": "Cambió antes de que se enviara tu respuesta. Vuelve a revisarlo.",
+      "alreadySent": "Ya se envió."
     },
     "access": {
       "titleOne": "¿Dar a {{person}} acceso a {{name}}?",
@@ -8511,6 +8528,7 @@
     "headerValue": "Valor",
     "removeHeader": "Quitar encabezado",
     "headers": "Encabezados",
+    "reenterHeader": "Volver a introducir los encabezados",
     "headerEmpty": "Vacío",
     "addHeader": "Añadir encabezado",
     "addButton": "Añadir",
@@ -8529,6 +8547,7 @@
     "fromPlugins": "De plugins",
     "inYourAgents": "En tus agentes",
     "needsSignIn": "Necesita iniciar sesión",
+    "unreadableHttp": "No se puede acceder a las credenciales guardadas o a la clave guardada. Vuelve a iniciar sesión o introduce de nuevo los encabezados abajo.",
     "signIn": "Iniciar sesión",
     "projectsOnly": "Solo {{projects}}",
     "moreFor": "Más opciones de {{name}}",
@@ -8601,6 +8620,8 @@
     "cloningName": "Clonando {{name}}",
     "cloneRepository": "Clonar repositorio",
     "clone": "Clonar",
+    "cancelClone": "Cancelar clonación",
+    "cancelCloneUnconfirmed": "No se pudo confirmar la cancelación. Es posible que la clonación siga en curso.",
     "cloningElapsed": "Clonando… {{elapsed}}",
     "repositoryUrl": "URL del repositorio",
     "name": "Nombre",

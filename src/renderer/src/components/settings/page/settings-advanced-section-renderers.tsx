@@ -93,6 +93,8 @@ export function renderExperimentalSettingsSection(
         <ExperimentalPane
           settings={model.settings}
           updateSettings={model.updateSettings}
+          updateSettingsOrThrow={model.updateSettingsOrThrow}
+          hostScope={model.settingsHostScope}
           hiddenExperimentalUnlocked={model.hiddenExperimentalUnlocked}
           optInOnlyExperimentRows={model.optInOnlyExperimentRows}
         />

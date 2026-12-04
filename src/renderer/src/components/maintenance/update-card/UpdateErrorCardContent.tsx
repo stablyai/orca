@@ -174,12 +174,12 @@ export function UpdateErrorCardContent({
             aria-expanded={showDetails}
             aria-controls={detailId}
           >
-            <ChevronRight
-              className={`size-3.5 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
-            />
             {showDetails
               ? t('auto.components.UpdateCard.5194358929', 'Hide details')
               : t('auto.components.UpdateCard.8bc9e17d8f', 'Show details')}
+            <ChevronRight
+              className={`size-3.5 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
+            />
           </Button>
           {showDetails ? (
             <div id={detailId} className="rounded-md bg-muted/40 px-3 py-2">

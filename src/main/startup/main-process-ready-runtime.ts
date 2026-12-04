@@ -1,5 +1,8 @@
-import { app, nativeTheme, shell } from 'electron'
+import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
+import { app, nativeTheme, shell, webContents } from 'electron'
 import { performance } from 'node:perf_hooks'
+import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import { setAgentBrowserBridgeRef } from '../ipc/browser/browser'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
@@ -28,6 +31,11 @@ import {
 } from '../core-desktop/desktop-core-composition'
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+
+function liveBrowserGuest(browserPageId: string): Electron.WebContents | null {
+  const id = browserManager.getGuestWebContentsId(browserPageId)
+  return id === null ? null : (webContents.fromId(id) ?? null)
+}
 
 function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
   const activation = state.desktopActivationGate
@@ -147,6 +155,15 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
       browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
         runtime.notifyMobileSessionTabsChanged(worktreeId)
       })
+      // Main writes the rows of what it owns, so a window page's live fields reach them from here.
+      browserManager.setWindowPageRowChangedListener(
+        ORCA_LAYOUT_OWNER_IS_MAIN
+          ? (worktreeId) => runtime.windowBrowserPageChanged(worktreeId)
+          : null
+      )
+      runtime.setBrowserTabLiveRowReader((tabId, pageId) =>
+        readBrowserTabLiveRowFields(browserManager, liveBrowserGuest, tabId, pageId)
+      )
       browserManager.setOffscreenTabOpener(async (request) => {
         const { openOffscreenBrowserPageLink } =
           await import('../runtime/browser/commands/offscreen-browser-page-link')
@@ -187,12 +204,17 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   if (!store) {
     throw new Error('Store must be initialized before ready services')
   }
+  const codexRolloutReady = initializeSharedCodexServerRollout(
+    app.getVersion(),
+    store.getSettings().telemetry?.installId ?? null
+  )
   // Renderers fork from zygotes that exist already, so this must land before the first window.
   if (process.platform === 'linux') {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =
       await import('./linux-runtime/linux-realtime-scheduling-guard')
     await refuseRealtimeSchedulingUnderZeroRtTime()
   }
+  await codexRolloutReady
   await composeDesktopCore(state.core, {
     store,
     paths: {

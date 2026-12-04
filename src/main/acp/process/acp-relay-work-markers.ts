@@ -1,4 +1,5 @@
 import type { ProviderRelayWorkMarker } from '../../daemon/protocol/daemon-provider-relay-protocol'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import {
   registerReattachableProviderRelayAgent,
@@ -6,10 +7,27 @@ import {
 } from '../../provider-relay/app-provider-relays'
 import { ACP_SESSION_UPDATE_METHODS } from './acp-session-update-fields'
 
-/** A sign-in link is read from stderr as it arrives, which a relay only sends at exit, so an agent
- *  that signs in that way launches as today. */
-export function acpSpecRelays(spec: Pick<AcpLaunchSpec, 'signIn'>): boolean {
-  return !spec.signIn
+/**
+ * These launch as today: a private temp folder is the launch's own and goes at its exit; a sign-in
+ * link is read from stderr as it arrives, which a relay only sends at exit; an agent whose launches
+ * record an account must be seen to exit before an account switch writes its login; concurrent
+ * prompt steering overlaps wire prompts, which single-prompt relay floors do not adopt.
+ */
+export function acpSpecRelays(
+  spec: Pick<
+    AcpLaunchSpec,
+    'privateTempDirectory' | 'signIn' | 'launchAccount' | 'sharedServer'
+  > & {
+    dialect?: Pick<AcpDialect, 'promptSteers'>
+  }
+): boolean {
+  return (
+    !spec.privateTempDirectory &&
+    !spec.signIn &&
+    !spec.launchAccount &&
+    !spec.sharedServer &&
+    !spec.dialect?.promptSteers
+  )
 }
 
 /** Recorded with each ACP relay, per agent, so a build can stop relaying one and still end its relay. */

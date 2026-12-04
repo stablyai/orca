@@ -452,9 +452,6 @@
   "auto.components.WorktreeJumpPalette.50a1d11d5b": {
     "ko": "열린 탭"
   },
-  "auto.components.WorktreeJumpPalette.684e8d7bc2": {
-    "ko": "최근 워크트리와 열린 탭을 불러오는 중입니다."
-  },
   "auto.components.WorktreeJumpPalette.739bda980c": {
     "ko": "기본"
   },
@@ -3254,9 +3251,6 @@
   "auto.components.settings.token.source.control.integration.cards.f3f47dc7de": {
     "ko": "이 런타임에서는 아직 Azure DevOps 상태를 사용할 수 없습니다."
   },
-  "auto.components.settings.token.source.control.integration.cards.fcbe0469fd": {
-    "ko": "공개 저장소는 Git 원격에서 감지됩니다. 비공개 저장소에는"
-  },
   "auto.components.settings.useWarpThemeImport.import_failed": {
     "ko": "테마를 가져오지 못했습니다."
   },
@@ -3851,8 +3845,17 @@
   "auto.components.tab.bar.SortableTabContextMenu.8d16f9cd30": {
     "ko": "다른 탭 닫기"
   },
+  "auto.components.tab.bar.TabBarQuickCommandsButton.77ac113df0": {
+    "ko": "{{value0}} 시작: {{value1}}"
+  },
+  "auto.components.tab.bar.TabBarQuickCommandsButton.7b1c9d6ae1": {
+    "ko": "실행"
+  },
   "auto.components.tab.bar.TabBarQuickCommandsButton.b4e7f9a2c1": {
     "ko": "일치하는 명령 없음"
+  },
+  "auto.components.tab.bar.TabBarQuickCommandsButton.b82e237a4b": {
+    "ko": "빠른 명령 더 보기"
   },
   "auto.components.tab.bar.TabBarQuickCommandsButton.f3a8c2d1e7": {
     "ko": "빠른 명령 검색..."
