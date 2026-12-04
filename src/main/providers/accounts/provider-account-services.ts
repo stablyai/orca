@@ -1,4 +1,8 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { join } from 'node:path'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { UsageHistoryRecorder } from '../../rate-limits/usage-history/usage-history-recorder'
+import { UsageLastGoodStore } from '../../rate-limits/usage-last-good/usage-last-good-store'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import type { Store } from '../../persistence/loading-store/store'
@@ -44,6 +48,13 @@ export function createProviderAccountServices(
   const accountSwitchingEnabled = () => store.getSettings().experimentalAccountSwitching === true
   rateLimits.setLiveUsageAccountResolver(providerLiveUsageAccounts(() => store.getSettings()))
   rateLimits.setAccountUsageDeltasEnabled(accountSwitchingEnabled)
+  rateLimits.setUsageHistoryRecorder(
+    new UsageHistoryRecorder(
+      hasAppEnvironment()
+        ? join(getAppEnvironment().getPath('userData'), 'orca-usage-window-history.json')
+        : null
+    )
+  )
   rateLimits.setAccountSwitchingEnabled(accountSwitchingEnabled)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
@@ -105,6 +116,13 @@ export function createProviderAccountServices(
   rateLimits.setAntigravityFetchTarget(resolveLocalAccountUsageTarget(store.getSettings()))
   rateLimits.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
   rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
+  void rateLimits.setUsageLastGoodStore(
+    new UsageLastGoodStore(
+      hasAppEnvironment()
+        ? join(getAppEnvironment().getPath('userData'), 'orca-usage-last-good.json')
+        : null
+    )
+  )
   const syncAccountRuntimeTargets = createAccountRuntimeTargetSettingsSync(
     rateLimits,
     store.getSettings()

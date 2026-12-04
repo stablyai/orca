@@ -1,6 +1,12 @@
 import { RateLimitServiceExplicitProviderCycles } from './service-explicit-provider-cycles'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { MIN_REFETCH_MS } from './service-types'
+import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  MIN_REFETCH_MS,
+  type DeepSeekRateLimitConfig,
+  type MiniMaxRateLimitConfig,
+  type ZcodePlanRateLimitConfig
+} from './service-types'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 
@@ -267,5 +273,28 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       return (signal) => this.runFetchDeepSeekOnlyCycle(signal, { force: true })
     }
     return null
+  }
+
+  setMiniMaxConfigResolver(
+    resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
+  ): void {
+    this.miniMaxConfigResolver = resolver
+  }
+
+  setZcodePlanConfigResolver(
+    resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
+  ): void {
+    this.zcodePlanConfigResolver = resolver
+  }
+
+  setDeepSeekConfigResolver(
+    resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
+  ): void {
+    this.deepSeekConfigResolver = resolver
+  }
+
+  async refreshDeepSeek(): Promise<RateLimitState> {
+    await this.fetchDeepSeekOnly({ force: true })
+    return this.getState()
   }
 }
