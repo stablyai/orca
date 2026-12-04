@@ -186,6 +186,25 @@ describe('rows that continue a turn', () => {
     }
   })
 
+  it("keeps the block gap under the person's prompt when the agent answers in the same turn", () => {
+    const rows = [turn[0]!, turn[3]!]
+    const slots = buildNativeChatTranscriptSlots({
+      messages: rows,
+      turnKeys: rows.map(() => 'ask'),
+      liveTurnKey: undefined,
+      receipts: new Map(),
+      turnStatuses: { active: null, completedByTurn: {} },
+      turnDiffs: new Map(),
+      expandedTurnKeys: new Set(),
+      isWorking: false,
+      lifecycleWorking: false
+    })
+    expect(endsBlock(slots)).toEqual([
+      ['ask', true, true],
+      ['reply', false, false]
+    ])
+  })
+
   it("draws a closed turn's answer close under its bar's own gap", () => {
     expect(endsBlock(slotsIn(false))).toEqual([
       ['ask', true, true],

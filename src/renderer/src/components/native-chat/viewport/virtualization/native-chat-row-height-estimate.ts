@@ -48,7 +48,8 @@ export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
   spacingScale: 1
 }
 const PROSE_MIN_LINES = 1
-const USER_BUBBLE_CHROME_PX = 32
+/** The bubble's padding; its hover-only copy and time row takes no height where a pointer hovers. */
+const USER_BUBBLE_CHROME_PX = 20
 const USER_FOLD_TOGGLE_PX = 24
 const IMAGE_STRIP_PX = 88
 /** Header margin and vertical padding; its summary can occupy two text lines. */
@@ -60,6 +61,8 @@ const COMPACT_AGENT_MESSAGE_PX = 24
 const SUBAGENT_ROW_PX = 32
 export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
+/** A turn's "Worked for" bar (`min-h-6`). */
+const TURN_BAR_PX = 24
 const TURN_DIFF_PX = 28
 const RECEIPT_PX = 56
 /** The response's action row under its words (`h-5`). */
@@ -234,7 +237,7 @@ export function estimateNativeChatRowHeight(
     partCount = height > 0 ? 1 : 0
   }
   if (chrome.hasStatus) {
-    height += STATUS_ROW_PX * scale
+    height += TURN_BAR_PX * scale
     partCount += 1
   }
   if (chrome.hasTurnDiff) {

@@ -25,9 +25,6 @@ import { NativeChatForkContext } from '../actions/native-chat-fork-context'
 import { nativeChatSlotOffersFork } from '../actions/native-chat-side-chat-fork-point'
 import { isActionableStructuredAgentSessionPrompt } from '../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRowsMarker'
-import { useNativeChatSlackMirrorPost } from '../../slack-mirror/NativeChatSlackMirrorPost'
-import { slackMirrorPostLine } from '../../../../../../shared/connectors/slack-mirror-post-line'
-import { nativeChatRowEndsInOwnBubbleMeta } from './native-chat-own-bubble-meta'
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 
@@ -64,55 +61,14 @@ export type NativeChatTranscriptRowContext = {
 /**
  * Margins that space the "New" line evenly between what it separates: a full row gap above (16px
  * at the default size), trimmed below so the next text reads as far from the line as the block above.
- * Above the turn bar, the bar's own top padding asks for a deeper trim. Your sent bubble ends in its
- * hover-only copy and time row; that blank row counts as space above, so the line moves up into it.
+ * Above the turn bar, the bar's own top padding asks for a deeper trim.
  */
 function newRowsMarkerSpacing(
   place: NativeChatNewRowsMarkerState['place'],
-  slot: Extract<NativeChatTranscriptSlot, { kind: 'message' }>,
-  deliveryNotice: NativeChatDeliveryNotice | undefined,
-  slackPostLineDraws: boolean
-): string {
-  if (place === 'above-row') {
-    // A turn with no prompt opens on its bar, which needs the deeper trim too.
-    return slot.statusAbove && slot.status ? '-mb-2' : '-mb-0.5'
-  }
-  // Only where your bubble's hover row is the last thing drawn: no delivery or Slack post line under it.
-  const afterHoverMeta =
-    slot.drawsMessage &&
-    !slot.receipt &&
-    !slot.itemNotes &&
-    !slot.updates &&
-    deliveryNotice === undefined &&
-    !slackPostLineDraws &&
-    nativeChatRowEndsInOwnBubbleMeta(slot.message)
-  return cn('-mb-2', afterHoverMeta && '-mt-6')
-}
-
-/** Reads the row's Slack post only where the line draws, so other rows don't follow its posts. */
-function NativeChatRowNewRowsMarker({
-  marker,
-  slot,
-  deliveryNotice,
-  readerAtEnd,
-  onReveal
-}: {
-  marker: NativeChatNewRowsMarkerState
   slot: Extract<NativeChatTranscriptSlot, { kind: 'message' }>
-  deliveryNotice: NativeChatDeliveryNotice | undefined
-  readerAtEnd: () => boolean
-  onReveal: (element: HTMLElement) => void
-}): React.JSX.Element {
-  const slackPostLineDraws =
-    slackMirrorPostLine(useNativeChatSlackMirrorPost(slot.message.id)) !== null
-  return (
-    <NativeChatNewRowsMarker
-      marker={marker}
-      readerAtEnd={readerAtEnd}
-      onReveal={onReveal}
-      className={newRowsMarkerSpacing(marker.place, slot, deliveryNotice, slackPostLineDraws)}
-    />
-  )
+): string {
+  // A turn with no prompt opens on its bar, which needs the deeper trim too.
+  return place === 'above-row' && !(slot.statusAbove && slot.status) ? '-mb-0.5' : '-mb-1'
 }
 
 /** Wrap message, status and rollup for one virtualized measurement; internal spacing is the row’s, inter-row gaps the window’s. */
@@ -175,12 +131,11 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   const predecessors = context.taskListPredecessors.get(message.id)
   const expanded = turnKey ? context.expandedTurnIds.has(turnKey) : undefined
   const marker = newRowsMarker ? (
-    <NativeChatRowNewRowsMarker
+    <NativeChatNewRowsMarker
       marker={newRowsMarker}
-      slot={slot}
-      deliveryNotice={deliveryNotice}
       readerAtEnd={context.readerAtEnd}
       onReveal={context.onScrollMessageToTop}
+      className={newRowsMarkerSpacing(newRowsMarker.place, slot)}
     />
   ) : null
   // A settling quiet turn's bar fades alone, or with its whole row when nothing else draws in it.

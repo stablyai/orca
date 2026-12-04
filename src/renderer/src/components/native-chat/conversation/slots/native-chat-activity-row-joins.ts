@@ -81,8 +81,8 @@ function endsWorkAboveReply(
 }
 
 /** Marks each drawn turn row followed by another assistant/reasoning step in the same turn
- *  (`continuesTurn`), and of those the ones that still end a block (`endsBlock`): a row ending on
- *  its bar, and in an open turn (`turnIsOpen`) the work right above its reply. */
+ *  (`continuesTurn`), and of those the ones that still end a block (`endsBlock`): the person's
+ *  prompt, a row ending on its bar, and in an open turn (`turnIsOpen`) the work right above its reply. */
 export function markNativeChatTurnContinuations(
   slots: readonly NativeChatTranscriptSlot[],
   turnIsOpen: (turnKey: string) => boolean,
@@ -103,6 +103,7 @@ export function markNativeChatTurnContinuations(
     ) {
       slot.continuesTurn = true
       if (
+        slot.message.role === 'user' ||
         nativeChatSlotEndsOnBar(slot) ||
         (turnIsOpen(slot.turnKey) && endsWorkAboveReply(slot, next, typography))
       ) {
