@@ -11,11 +11,11 @@ import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 
 /** The owner scan names the stored row. Resolve the requested path on its filesystem only. */
 export async function findCheckoutAlias(
-  store: RuntimeStore,
+  store: ProjectRuntimeResolutionStore,
   repo: Repo,
   path: string,
   worktrees: readonly GitWorktreeInfo[]
