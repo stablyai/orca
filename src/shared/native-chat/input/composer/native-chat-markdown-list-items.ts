@@ -50,21 +50,31 @@ function nextMarker(item: ListItem): string {
   return `${item.indent}${marker} ${item.task ? '[ ] ' : ''}`
 }
 
-/** The list items directly above a line, nearest first, until a line that isn't one. */
+/** The list items above a line, nearest first. Blank lines and indented continuation text belong
+ *  to the list; an unindented line that is not an item ends it. */
 function* itemsAbove(text: string, line: Line): Generator<ListItem> {
   for (let start = line.start; start > 0;) {
     const above = lineAt(text, start - 1)
+    start = above.start
     const item = parseListItem(above.text)
-    if (!item) {
+    if (item) {
+      yield item
+    } else if (above.text.trim() !== '' && !/^[ \t]/.test(above.text)) {
       return
     }
-    yield item
-    start = above.start
   }
 }
 
 function parentItem(text: string, line: Line, width: number): ListItem | null {
-  return [...itemsAbove(text, line)].find((above) => above.width < width) ?? null
+  if (width === 0) {
+    return null
+  }
+  for (const above of itemsAbove(text, line)) {
+    if (above.width < width) {
+      return above
+    }
+  }
+  return null
 }
 
 /** The lines after `line` under a marker at `width` columns, down to the first non-blank line at or
@@ -135,13 +145,9 @@ function shiftChildren(
   }
   return [...linesUnder(text, line, width)].map(([below]) => {
     const space = leadingSpace(below.text)
-    let cut = 0
-    while (cut < space.length && columns(space.slice(0, cut)) < -delta) {
-      cut++
-    }
-    // A tab wider than the step leaves its remainder as spaces.
-    const kept = Math.max(columns(space.slice(0, cut)) + delta, 0)
-    return { from: below.start, to: below.start + cut, text: ' '.repeat(kept) }
+    // Spaces from here on, so a tab can't swallow or hide part of the step.
+    const kept = Math.max(columns(space) + delta, 0)
+    return { from: below.start, to: below.start + space.length, text: ' '.repeat(kept) }
   })
 }
 

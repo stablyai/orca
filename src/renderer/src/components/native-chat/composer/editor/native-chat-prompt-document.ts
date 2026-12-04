@@ -289,8 +289,7 @@ export function applyPromptTextChanges(
   { changes, selection }: MarkdownTextEdit
 ): boolean {
   const { doc } = editor.state
-  const sorted = changes.toSorted((a, b) => a.from - b.from)
-  const edges = sorted.flatMap((change) => [change.from, change.to])
+  const edges = changes.flatMap((change) => [change.from, change.to])
   const before = promptTextPositions(doc, edges, 'before')
   const after = promptTextPositions(doc, edges, 'after')
   // An offset inside a pill's token resolves to different sides of it.
@@ -299,9 +298,16 @@ export function applyPromptTextChanges(
   }
   const tr = closeHistory(editor.state.tr)
   // Last first, so the earlier positions still hold; small steps keep tracked positions mapped.
-  for (let index = sorted.length - 1; index >= 0; index--) {
-    const content = editor.schema.nodeFromJSON(promptTextContent(sorted[index].text))
-    tr.replaceRange(before[index * 2], before[index * 2 + 1], new Slice(content.content, 1, 1))
+  for (let index = changes.length - 1; index >= 0; index--) {
+    const { text } = changes[index]
+    const [from, to] = [before[index * 2], before[index * 2 + 1]]
+    // Markers, numbers and indents within a line need no slice fitting, which dominates long lists.
+    if (!text.includes('\n')) {
+      tr.insertText(text, from, to)
+    } else {
+      const content = editor.schema.nodeFromJSON(promptTextContent(text))
+      tr.replaceRange(from, to, new Slice(content.content, 1, 1))
+    }
   }
   const [start, end] = promptTextPositions(tr.doc, [selection.start, selection.end], 'before')
   // A selection made upward keeps its moving end at the top.

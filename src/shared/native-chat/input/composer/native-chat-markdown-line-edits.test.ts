@@ -35,6 +35,7 @@ describe('markdown line edits', () => {
     })
     expect(markdownReturnEdit('a', 'a\n', 1)).toBeNull()
     expect(markdownReturnEdit('- a', '- ab', 3)).toBeNull()
+    expect(markdownReturnEdit('- a\n\nz', '- a\nz', 4)).toBeNull()
   })
 
   it('keeps Enter inside a fenced code block, with the line indent', () => {
@@ -65,6 +66,7 @@ describe('markdown line edits', () => {
     expect(lineBreak('1. a|\n  ~~~\n2. text\n  ~~~')).toBe('1. a\n2. |\n  ~~~\n2. text\n  ~~~')
     expect(lineBreak('- one\n- |')).toBe('- one\n|')
     expect(lineBreak('1. a\n   - b\n   - |\n2. c')).toBe('1. a\n   - b\n2. |\n3. c')
+    expect(lineBreak('1. p\n   - a\n\n   - |')).toBe('1. p\n   - a\n\n2. |')
     expect(lineBreak('-|')).toBeNull()
     expect(lineBreak('|- one')).toBeNull()
   })
@@ -76,6 +78,7 @@ describe('markdown line edits', () => {
     expect(tab('- a\n  - b\n- c|')).toBe('- a\n  - b\n  - c|')
     expect(shiftTab('- a\n  - b|\n    - c')).toBe('- a\n- b|\n  - c')
     expect(shiftTab('- a\n  - b|\n\t- c')).toBe('- a\n- b|\n  - c')
+    expect(tab('- a\n- b|\n\t- c')).toBe('- a\n  - b|\n      - c')
     expect(shiftTab('1. p\n   1. a|\n   2. b')).toBe('1. p\n2. a|\n   1. b')
     expect(shiftTab('1. a\n   1. b|\n2. c')).toBe('1. a\n2. b|\n3. c')
     expect(tab('- first|')).toBeNull()

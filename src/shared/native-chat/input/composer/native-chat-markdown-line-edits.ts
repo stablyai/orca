@@ -43,9 +43,9 @@ function codeBlockAt(text: string, offset: number): CodeBlock | null {
 /** A new line that keeps the indent, or two blank lines ending an unclosed block close its fence. */
 function codeLineBreak(text: string, start: number, end: number, block: CodeBlock) {
   const line = lineAt(text, start)
-  if (start === end && line.start > block.open.start && text.slice(line.start).trim() === '') {
-    const above = lineAt(text, line.start - 1)
-    if (above.start > block.open.start && above.text.trim() === '') {
+  const above = line.start > block.open.start ? lineAt(text, line.start - 1) : null
+  if (start === end && above && above.start > block.open.start && above.text.trim() === '') {
+    if (text.slice(line.start).trim() === '') {
       const close = `\n${leadingSpace(block.open.text)}${block.fence}\n`
       return [{ from: above.start - 1, to: text.length, text: close }]
     }
@@ -105,10 +105,13 @@ export function markdownKeyEdit(
 
 /** Applies an edit's sorted changes to the text it was made for. */
 export function applyMarkdownTextEdit(text: string, { changes }: MarkdownTextEdit): string {
-  return changes.reduceRight(
-    (result, c) => result.slice(0, c.from) + c.text + result.slice(c.to),
-    text
-  )
+  let result = ''
+  let copied = 0
+  for (const change of changes) {
+    result += text.slice(copied, change.from) + change.text
+    copied = change.to
+  }
+  return result + text.slice(copied)
 }
 
 /** A phone field's Return: the field already holds `after`, `before` plus one newline. Returns the
@@ -119,6 +122,9 @@ export function markdownReturnEdit(
   after: string,
   caret: number
 ): { text: string; caret: number } | null {
+  if (after.length !== before.length + 1) {
+    return null
+  }
   const at = [caret, caret - 1].find(
     (offset) =>
       after[offset] === '\n' && after === `${before.slice(0, offset)}\n${before.slice(offset)}`
