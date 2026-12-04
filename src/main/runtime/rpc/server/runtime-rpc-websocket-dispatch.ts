@@ -175,12 +175,14 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       return
     }
     const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)
-    // Part reads are answered here; a request sent through `rpc.callInParts` continues as the one it wraps.
+    // Part reads are answered here; a request sent through `rpc.callInParts` continues as the one it
+    // wraps, and `raw` is that request's text.
     const admitted = this.stagedReplies.admit(request, rawMessage, device.deviceId, reply)
     if (!admitted) {
       return
     }
     request = admitted.request
+    const raw = admitted.rawMessage
     // Use authenticated scope for dispatcher permissions, never request scope.
     const transport = authenticatedSocket?.transport
     const callerScope = callerScopeOf(
@@ -192,10 +194,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
     if (device.scope === 'mobile' && MOBILE_RPC_METHOD_ALLOWLIST.has(request.method)) {
       // Forward desktop-negotiated capabilities to phone server sockets.
       if (authenticatedSocket && request.method === 'runtime.clientCapabilities.update') {
-        this.mobileDesktopRelay?.forwardClientCapabilities(
-          authenticatedSocket.connectionId,
-          admitted.rawMessage
-        )
+        this.mobileDesktopRelay?.forwardClientCapabilities(authenticatedSocket.connectionId, raw)
       }
       // A phone relayed in from another desktop already got that desktop's default host.
       if (isUntaggedTrackerCall(request) && authenticatedSocket && !device.parentDeviceId) {
@@ -203,7 +202,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       }
       const localRequest = this.relayMobileRequest(
         request,
-        admitted.rawMessage,
+        raw,
         reply,
         sendBinary,
         authenticatedSocket
