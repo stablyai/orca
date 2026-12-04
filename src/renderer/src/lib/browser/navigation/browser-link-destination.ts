@@ -5,6 +5,7 @@ import {
   redactKagiSessionToken
 } from '../../../../../shared/browser/navigation/browser-url'
 import { browserPageDocLocationsEqual } from '../../../../../shared/browser/workspaces/browser-page-doc-location'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
 import { isLiveLinkOpenGroup, liveLinkOpenGroupIds } from '../../links/placement/link-open-intent'
 import type { LinkOpenIntent } from '../../links/placement/link-open-intent'
@@ -222,10 +223,9 @@ export function selectBrowserLinkDestination(
   const workspaces = new Map(
     (state.browserTabsByWorktree[worktreeId] ?? []).map((tab) => [tab.id, tab])
   )
-  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   const tabsById = new Map<string, Tab>()
   const wrappersByWorkspace = new Map<string, Tab | null>()
-  for (const tab of tabs) {
+  for (const tab of state.unifiedTabsByWorktree[worktreeId] ?? []) {
     tabsById.set(tab.id, tab)
     if (tab.contentType === 'browser') {
       wrappersByWorkspace.set(tab.entityId, wrappersByWorkspace.has(tab.entityId) ? null : tab)
@@ -300,7 +300,8 @@ export function selectBrowserLinkDestination(
     const placement = resolveLinkOpenSidePlacement({
       layout: state.layoutByWorktree[worktreeId],
       groups,
-      sourceGroupId
+      sourceGroupId,
+      allowSplit: !isFloatingWorkspaceId(worktreeId)
     })
     return { status: 'ready', ...placement, match: null }
   }

@@ -33,7 +33,7 @@ export type HttpLinkBrowserRequestFields = Pick<
   'targetGroupId' | 'split' | 'focusOnCreate' | 'selectWorktree'
 >
 
-/** Reuse the visible browser or a neighbor; only a lone occupied group needs a split. */
+/** Reuse the visible browser or a neighbor; regular workspaces can split a lone occupied group. */
 export function resolveHttpLinkBrowserPlacement(
   state: Omit<HttpLinkBrowserTabState, 'createBrowserTab'>,
   worktreeId: string
@@ -45,7 +45,8 @@ export function resolveHttpLinkBrowserPlacement(
   const placement = resolveLinkOpenSidePlacement({
     layout: state.layoutByWorktree?.[worktreeId],
     groups: state.groupsByWorktree?.[worktreeId] ?? [],
-    sourceGroupId: state.activeGroupIdByWorktree?.[worktreeId]
+    sourceGroupId: state.activeGroupIdByWorktree?.[worktreeId],
+    allowSplit: !isFloatingWorkspaceId(worktreeId)
   })
   return placement && ('groupId' in placement ? { targetGroupId: placement.groupId } : placement)
 }
