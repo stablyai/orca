@@ -1,7 +1,6 @@
 import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-poller'
 
 export const WORKTREE_STAT_CAPACITY = 'Worktree stat worker capacity exhausted'
-
 type GitStatQuery = {
   owner: number
   commonDirPath: string

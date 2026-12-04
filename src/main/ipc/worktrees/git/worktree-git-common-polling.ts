@@ -142,7 +142,6 @@ export async function startGitCommonPolling(
       }
       const recoveringBaseline = revision === undefined || next.reset
       const rootChanged = next.reset && rootIdentity !== null && rootIdentity !== next.rootIdentity
-      // A present-to-missing edge already retires through the normal diff.
       if (next.rootStatMissing && (recoveringBaseline || rootIdentity === null)) {
         options.onRootMissing?.(recoveringBaseline)
       }
@@ -173,7 +172,6 @@ export async function startGitCommonPolling(
         onEvents(events)
       }
     } catch {
-      // Keep the last accepted revision and retry after a read or helper failure.
       failed = true
     } finally {
       ticking = false

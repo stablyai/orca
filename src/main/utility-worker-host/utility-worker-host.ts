@@ -48,8 +48,7 @@ const RESOURCE_START_FAILURES = new Set(['ERR_WORKER_OUT_OF_MEMORY', 'ERR_WORKER
  */
 export class UtilityWorkerHost {
   private host?: Host
-  /** An entry that cannot load in the host never will; a slow or dead start may recover. */
-  private readonly neverHost = new Set<string>()
+  private readonly neverHost?: Set<string>
   private retryAt = 0
   private retryMs = 0
   private nextId = 0
@@ -69,6 +68,7 @@ export class UtilityWorkerHost {
     private readonly options?: { args: string[]; retryWorkerStart?: boolean }
   ) {
     this.crashLoop = crashCap && new UtilityWorkerHostCrashLoop(serviceName, crashCap)
+    this.neverHost = options?.retryWorkerStart ? undefined : new Set()
     app.once('will-quit', () => {
       quitting = true
       if (this.host && !this.host.retired) {
@@ -79,7 +79,7 @@ export class UtilityWorkerHost {
 
   spawn(spawn: UtilityWorkerSpawn): HostedWorkerThread {
     this.crashLoop?.throwIfPaused()
-    if (this.neverHost.has(spawn.filename) || Date.now() < this.retryAt) {
+    if (this.neverHost?.has(spawn.filename) || Date.now() < this.retryAt) {
       return this.spawnInProcess(spawn)
     }
     let host: Host
@@ -145,7 +145,6 @@ export class UtilityWorkerHost {
   }
 
   readonly stop = (): void => this.host && stopChild(this.host)
-
   /** A user asked again: clear the crash history and let the next spawn start a fresh host. */
   retry(): void {
     this.crashLoop?.retry()
@@ -207,9 +206,10 @@ export class UtilityWorkerHost {
     }
   }
 
-  private backOff(): void {
+  private backOff(): number {
     this.retryMs = Math.min(Math.max(this.retryMs * 2, RETRY_FIRST_MS), RETRY_MAX_MS)
     this.retryAt = Date.now() + this.retryMs
+    return this.retryMs
   }
 
   private countLoss(host: Host): void {
@@ -230,13 +230,12 @@ export class UtilityWorkerHost {
       this.workerOutOfMemory(host, worker, error.code)
       worker.fail(error, 1)
     } else {
-      this.options?.retryWorkerStart ? this.backOff() : this.neverHost.add(worker.spawn.filename)
       recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
         serviceName: this.serviceName,
         reason: 'worker-start-failed',
         role: worker.spawn.name,
         workers: host.workers.size,
-        retryMs: this.options?.retryWorkerStart ? this.retryMs : null
+        retryMs: this.neverHost?.add(worker.spawn.filename) ? null : this.backOff()
       })
       this.adoptOrFail(worker)
     }
@@ -282,8 +281,7 @@ export class UtilityWorkerHost {
         this.retire(host)
         stopChild(host)
       }
-    }, HOST_IDLE_EXIT_MS)
-    host.idleTimer.unref?.()
+    }, HOST_IDLE_EXIT_MS).unref()
   }
 
   /** A host that never got ready never received a spawn, so its workers move in-process unrun. */
@@ -291,12 +289,11 @@ export class UtilityWorkerHost {
     if (host.retired) {
       return
     }
-    this.backOff()
     recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
       serviceName: this.serviceName,
       reason,
       workers: host.workers.size,
-      retryMs: this.retryMs
+      retryMs: this.backOff()
     })
     const workers = [...host.workers.values()]
     this.retire(host)

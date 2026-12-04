@@ -134,9 +134,7 @@ class WorktreeStatClient {
   postControl(message: { id: number; type: 'cancel' } | { owner: number; type: 'forget' }): void {
     try {
       this.host.current?.postMessage(message)
-    } catch {
-      // A closed worker already dropped its in-flight reads and checkpoints.
-    }
+    } catch {}
     if (statOwners.size === 0 && this.pending.size === 0) {
       this.host.scheduleIdleTeardown()
     }
@@ -147,6 +145,7 @@ let client: WorktreeStatClient | undefined
 let nextOwner = 0
 let localRevision = 0
 let localQueries: Promise<WorktreeStatQueries> | undefined
+
 export function createWorktreeStatOwner(): { owner: number; forget: () => void } {
   const owner = ++nextOwner
   statOwners.add(owner)
