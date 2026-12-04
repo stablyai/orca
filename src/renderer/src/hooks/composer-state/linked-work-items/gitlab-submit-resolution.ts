@@ -7,6 +7,8 @@ import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-clien
 import { requestGitLabMrStartPoint } from '@/lib/source-control/review/gitlab-mr-start-point'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import type { RefObject } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type { ComposerModel } from '../composer-model'
 import type {
   PendingSmartGitHubSubmitResolution,
@@ -61,7 +63,8 @@ export async function resolveGitLabMrSubmitStartPoint(args: {
   try {
     startPoint =
       selection?.resolved ??
-      (await requestGitLabMrStartPointOrThrow(selectedRepo, linkedWorkItem.number, selection))
+      (await (selection?.pending ??
+        requestGitLabMrStartPointOrThrow(selectedRepo, linkedWorkItem.number, selection)))
   } catch (error) {
     if (args.smartSourceSelectionRef.current === guardSelection && !selection) {
       args.smartSourceSelectionRef.current = null
@@ -92,7 +95,7 @@ export async function resolveGitLabMrSubmitStartPoint(args: {
   }
 }
 
-async function requestGitLabMrStartPointOrThrow(
+export async function requestGitLabMrStartPointOrThrow(
   repo: Repo,
   mrIid: number,
   selection: GitLabSmartSelection | null
@@ -155,15 +158,28 @@ export async function resolveAndApplyGitLabMrSubmit(
   if (!input.linkedWorkItem) {
     return null
   }
-  const resolved = await resolveGitLabMrSubmitStartPoint({
-    linkedWorkItem: input.linkedWorkItem,
-    selection,
-    selectedRepo: input.selectedRepo,
-    selectedRepoIsGit: input.selectedRepoIsGit,
-    isProjectGroupTarget: input.isProjectGroupTarget,
-    baseBranch: input.baseBranch,
-    smartSourceSelectionRef: input.smartSourceSelectionRef
-  })
+  let resolved: Awaited<ReturnType<typeof resolveGitLabMrSubmitStartPoint>>
+  try {
+    resolved = await resolveGitLabMrSubmitStartPoint({
+      linkedWorkItem: input.linkedWorkItem,
+      selection,
+      selectedRepo: input.selectedRepo,
+      selectedRepoIsGit: input.selectedRepoIsGit,
+      isProjectGroupTarget: input.isProjectGroupTarget,
+      baseBranch: input.baseBranch,
+      smartSourceSelectionRef: input.smartSourceSelectionRef
+    })
+  } catch (error) {
+    // Offline, off VPN or no glab: keep the old default-branch create, but say why.
+    toast.warning(
+      translate(
+        'auto.hooks.useComposerState.8c41e7d2a9',
+        'Could not start from the MR source branch ({{reason}}). Creating from the default branch; pick a base branch to change this.',
+        { reason: error instanceof Error ? error.message : String(error) }
+      )
+    )
+    return { kind: 'none' }
+  }
   if (!resolved) {
     return null
   }

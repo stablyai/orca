@@ -144,6 +144,7 @@ export function useGitHubProviderSelection(input: GitHubProviderSelectionInput) 
           ? { isCrossRepository: normalizedItem.isCrossRepository }
           : {})
       })
+      startPointSelection.pending = resolvePrBase
       void resolvePrBase
         .then((result) => {
           if (smartSourceSelectionRef.current !== startPointSelection) {

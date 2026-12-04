@@ -37,11 +37,10 @@ import {
 } from '../../../../../shared/new-workspace/workspace-source'
 import { getLinkedItemDisplayName } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
-import { requestGitLabMrStartPoint } from '@/lib/source-control/review/gitlab-mr-start-point'
 import { toast } from 'sonner'
 import type { SmartSourceSelection } from './source-selection-decisions'
 import { translate } from '@/i18n/i18n'
-import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { requestGitLabMrStartPointOrThrow } from './gitlab-submit-resolution'
 
 export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) {
   const {
@@ -122,26 +121,15 @@ export function useGitLabProviderSelection(input: GitLabProviderSelectionInput) 
       }
       smartSourceSelectionRef.current = startPointSelection
       // Picking an MR to create from is a user act: it may start the repo's stopped WSL distro.
-      const resolveMrBase = requestGitLabMrStartPoint({
-        repoId: runRepo.id,
-        mrIid: item.number,
-        target,
-        wakeWslDistro: true,
-        sourceBranch: item.branchName,
-        targetBranch: item.baseRefName,
-        isCrossRepository: item.isCrossRepository
-      })
+      const resolveMrBase = requestGitLabMrStartPointOrThrow(
+        runRepo,
+        item.number,
+        startPointSelection
+      )
+      startPointSelection.pending = resolveMrBase
       void resolveMrBase
         .then((result) => {
           if (smartSourceSelectionRef.current !== startPointSelection) {
-            return
-          }
-          if ('error' in result) {
-            // Surface base lookup failures and clear stale state instead of silently using repo default.
-            setBaseBranch(undefined)
-            setCompareBaseRef(undefined)
-            setPushTarget(undefined)
-            toast.error(reviewStartPointErrorText(result))
             return
           }
           startPointSelection.resolved = result
