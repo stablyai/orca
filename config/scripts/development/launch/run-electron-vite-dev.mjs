@@ -277,12 +277,13 @@ function prepareMacDevElectronApp() {
 
   // Never delete live bundle on unsigned cache miss: re-copy would remove running app mid-session; reuse its current tree.
   const rebuildProcessTable = getDevBundleProcessTable()
-  if (rebuildProcessTable === null) {
+  if (rebuildProcessTable === null && existsSync(distDir)) {
     throw new Error(
       `[orca-dev] Cannot inspect running processes; keeping ${distDir} intact. Retry once process inspection is available.`
     )
   }
   if (
+    rebuildProcessTable !== null &&
     isDevBundleInUse(distDir, rebuildProcessTable) &&
     // Reject live-looking broken bundle despite orphan crashpad PID; test required Chromium resources only, not optional swiftc helper, to avoid deleting usable app.
     existsSync(executablePath) &&
