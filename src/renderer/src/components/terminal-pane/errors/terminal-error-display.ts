@@ -10,10 +10,6 @@ import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/cli
 import { localizeTerminalSpawnHints } from './terminal-spawn-error-display'
 import { localizeWslDistroHoldText } from '../../../runtime/hosts/wsl/wsl-distro-hold-copy'
 import {
-  CODEX_WINDOWS_RESTART_UNAVAILABLE,
-  windowsCodexRestartRefusalText
-} from '@/lib/agent-session/accounts/agent-account-restart-startup'
-import {
   describeSshSignInRequiredTerminalError,
   isSshSignInRequiredTerminalError
 } from './terminal-ssh-sign-in-error'
@@ -162,9 +158,6 @@ export function humanizeTerminalError(
   }
   // Hosts send a held start as its code (older) or English sentence (newer); either reads in the user's language.
   const unwrapped = localizeWslDistroHoldText(unwrapHostRefusalIpcLines(error, t), t)
-  if (unwrapped.includes(CODEX_WINDOWS_RESTART_UNAVAILABLE)) {
-    return windowsCodexRestartRefusalText(t)
-  }
   let humanized = humanizeFolderWorkspacePathErrors(
     localizeTerminalSpawnHints(agentLaunchErrorText(unwrapped, agentId, t) ?? unwrapped, t)
   )

@@ -25,6 +25,7 @@ import { releaseDeferredCwdFence } from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { readWindowsCodexRestartRefusal } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 
 export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   const startFreshSpawn = (
@@ -86,7 +87,13 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           return
         }
         ownerRefused ||= isPaneOwnerRefusal(message)
-        session.reportError(message)
+        const restartRefusal = readWindowsCodexRestartRefusal(message)
+        if (restartRefusal) {
+          // Remounting after a refused restart would open a fresh shell in this pane.
+          paneClosed = true
+          session.settlePaneAttachAttempt('failed')
+        }
+        session.reportError(restartRefusal ?? message)
       },
       toProcessExitStartup(coldRestoreOverride ?? effectiveStartup),
       coldRestoreOverride ?? effectiveStartup
@@ -136,11 +143,15 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           clearPreSignaledSerializer()
           return null
         }
-        const resolvedPtyId =
+        const connectResult =
           spawnedPtyId && typeof spawnedPtyId === 'object' && 'id' in spawnedPtyId
-            ? spawnedPtyId.id
-            : typeof spawnedPtyId === 'string'
-              ? spawnedPtyId
+            ? spawnedPtyId
+            : null
+        const resolvedPtyId =
+          typeof spawnedPtyId === 'string'
+            ? spawnedPtyId
+            : connectResult
+              ? connectResult.id
               : session.transport.getPtyId()
         const deferral: SpawnDeferralReason | null = resolvedPtyId
           ? null
@@ -155,10 +166,6 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         }
         // Only the restart's deferred retries are the user's; a later wake is automatic again.
         session.userRestart = false
-        const connectResult =
-          spawnedPtyId && typeof spawnedPtyId === 'object' && 'id' in spawnedPtyId
-            ? spawnedPtyId
-            : null
         // Legacy replies may omit incarnationId; remote evidence remains unverifiable until a stamped attach result.
         session.remotePtyIncarnationId = connectResult?.incarnationId ?? null
         session.noteBoundProcessIncarnation(connectResult?.incarnationId)
@@ -206,20 +213,12 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           session.keepUnrunResumeHandle(startupOverride)
         }
         if (resolvedPtyId) {
-          if (
-            spawnedPtyId &&
-            typeof spawnedPtyId === 'object' &&
-            spawnedPtyId.startupCwdFallback?.kind === 'worktree'
-          ) {
+          if (connectResult?.startupCwdFallback?.kind === 'worktree') {
             writeTerminalOutput(session.pane.terminal, STARTUP_CWD_FALLBACK_NOTICE, {
               foreground: shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
             })
           }
-          if (
-            spawnedPtyId &&
-            typeof spawnedPtyId === 'object' &&
-            spawnedPtyId.agentResumeUnavailable
-          ) {
+          if (connectResult?.agentResumeUnavailable) {
             // Dropped resume argv starts a new session; do not claim the previous session was restored.
             options.onAgentResumeUnavailable?.()
           } else if (coldRestore?.hasSleepingRecord) {
@@ -235,9 +234,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         }
         if (
           resolvedPtyId &&
-          spawnedPtyId &&
-          typeof spawnedPtyId === 'object' &&
-          'id' in spawnedPtyId &&
+          connectResult &&
           session.activePanePtyBinding !== resolvedPtyId &&
           session.transport.getPtyId() === resolvedPtyId
         ) {
@@ -272,7 +269,9 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       .catch(async (error: unknown) => {
         const message = error instanceof Error ? error.message : String(error)
         const refused =
-          isPaneOwnerRefusal(message) || (ORCA_LAYOUT_OWNER_IS_MAIN && isClosedPaneRefusal(message))
+          isPaneOwnerRefusal(message) ||
+          (ORCA_LAYOUT_OWNER_IS_MAIN && isClosedPaneRefusal(message)) ||
+          readWindowsCodexRestartRefusal(message) !== null
         if (!ownerRefused && refused) {
           outputCallbacks.callbacks.onError(message)
         }

@@ -80,6 +80,10 @@ export function windowsCodexRestartRefusalText(t = translate): string {
   )
 }
 
+export function readWindowsCodexRestartRefusal(error: string): string | null {
+  return error.includes(CODEX_WINDOWS_RESTART_UNAVAILABLE) ? windowsCodexRestartRefusalText() : null
+}
+
 /**
  * The resume startup for the pane's own session, or null when it has none to name.
  * Capture it before restart clears the old pane's status.
