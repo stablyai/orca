@@ -499,6 +499,10 @@
       "defaultTitle": "視覺化",
       "openFullscreen": "以全螢幕開啟 {{title}}",
       "retryHint": "嘗試重新載入",
+      "imageNotFound": "找不到圖片",
+      "imageNotAnImage": "不是圖片檔案",
+      "imageTooLarge": "圖片太大",
+      "imageUnavailable": "圖片無法使用",
       "unavailable": "視覺化不可用"
     },
     "notice": {

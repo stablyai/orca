@@ -21287,6 +21287,10 @@
         "action": "回溯到此处"
       },
       "visualUnavailable": "可视化不可用",
+      "visualImageNotFound": "找不到图片",
+      "visualImageNotAnImage": "不是图片文件",
+      "visualImageTooLarge": "图片太大",
+      "visualImageUnavailable": "图片不可用",
       "visualLoading": "正在加载可视化",
       "visualOpenInNewTab": "在新标签页中打开",
       "promptSuggestion": {

@@ -22224,6 +22224,10 @@
         "showLess": "Daha az göster"
       },
       "visualUnavailable": "Görselleştirme kullanılamıyor",
+      "visualImageNotFound": "Görsel bulunamadı",
+      "visualImageNotAnImage": "Görsel dosyası değil",
+      "visualImageTooLarge": "Görsel çok büyük",
+      "visualImageUnavailable": "Görsel kullanılamıyor",
       "visualLoading": "Görselleştirme yükleniyor",
       "visualOpenInNewTab": "Yeni sekmede aç",
       "queuedMessages": {

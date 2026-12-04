@@ -22890,6 +22890,10 @@
         "showLess": "Show less"
       },
       "visualUnavailable": "Visualization unavailable",
+      "visualImageNotFound": "Image not found",
+      "visualImageNotAnImage": "Not an image file",
+      "visualImageTooLarge": "Image too large",
+      "visualImageUnavailable": "Image unavailable",
       "visualLoading": "Loading visualization",
       "visualOpenInNewTab": "Open in new tab",
       "promptSuggestion": {

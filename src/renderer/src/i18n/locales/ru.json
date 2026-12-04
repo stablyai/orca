@@ -22954,6 +22954,10 @@
         "showLess": "Свернуть"
       },
       "visualUnavailable": "Визуализация недоступна",
+      "visualImageNotFound": "Изображение не найдено",
+      "visualImageNotAnImage": "Это не файл изображения",
+      "visualImageTooLarge": "Изображение слишком большое",
+      "visualImageUnavailable": "Изображение недоступно",
       "visualLoading": "Загрузка визуализации",
       "visualOpenInNewTab": "Открыть в новой вкладке",
       "queuedMessages": {

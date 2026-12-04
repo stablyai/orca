@@ -22159,6 +22159,10 @@
         "confirmation": "Abandonner ce message et tout ce qui suit ? Le message revient dans le composer pour que vous puissiez le modifier et le renvoyer. Les modifications de fichiers sur le disque sont conservées."
       },
       "visualUnavailable": "Visualisation indisponible",
+      "visualImageNotFound": "Image introuvable",
+      "visualImageNotAnImage": "Ce n’est pas un fichier image",
+      "visualImageTooLarge": "Image trop volumineuse",
+      "visualImageUnavailable": "Image indisponible",
       "visualLoading": "Chargement de la visualisation",
       "visualOpenInNewTab": "Ouvrir dans un nouvel onglet",
       "resumeCommand": {

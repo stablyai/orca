@@ -21922,6 +21922,10 @@
         "showLess": "收合"
       },
       "visualUnavailable": "視覺化不可用",
+      "visualImageNotFound": "找不到圖片",
+      "visualImageNotAnImage": "不是圖片檔案",
+      "visualImageTooLarge": "圖片太大",
+      "visualImageUnavailable": "圖片無法使用",
       "visualLoading": "正在載入視覺化",
       "visualOpenInNewTab": "在新分頁中開啟",
       "queuedMessages": {

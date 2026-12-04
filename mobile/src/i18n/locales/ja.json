@@ -499,6 +499,10 @@
       "defaultTitle": "ビジュアライゼーション",
       "openFullscreen": "「{{title}}」を全画面で開く",
       "retryHint": "もう一度読み込みます。",
+      "imageNotFound": "画像が見つかりません",
+      "imageNotAnImage": "画像ファイルではありません",
+      "imageTooLarge": "画像が大きすぎます",
+      "imageUnavailable": "画像を利用できません",
       "unavailable": "ビジュアライゼーションを利用できません"
     },
     "notice": {

@@ -22226,6 +22226,10 @@
         "showLess": "Weniger anzeigen"
       },
       "visualUnavailable": "Visualisierung nicht verfügbar",
+      "visualImageNotFound": "Bild nicht gefunden",
+      "visualImageNotAnImage": "Keine Bilddatei",
+      "visualImageTooLarge": "Bild zu groß",
+      "visualImageUnavailable": "Bild nicht verfügbar",
       "visualLoading": "Visualisierung wird geladen",
       "visualOpenInNewTab": "In neuem Tab öffnen",
       "queuedMessages": {

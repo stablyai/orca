@@ -21541,6 +21541,10 @@
         "confirmation": "이 메시지와 그 이후의 모든 내용을 버릴까요? 메시지가 입력창으로 돌아와 편집하고 다시 보낼 수 있습니다. 디스크의 파일 변경 사항은 유지됩니다."
       },
       "visualUnavailable": "시각화를 사용할 수 없습니다",
+      "visualImageNotFound": "이미지를 찾을 수 없습니다",
+      "visualImageNotAnImage": "이미지 파일이 아닙니다",
+      "visualImageTooLarge": "이미지가 너무 큽니다",
+      "visualImageUnavailable": "이미지를 사용할 수 없습니다",
       "visualLoading": "시각화 로드 중",
       "visualOpenInNewTab": "새 탭에서 열기",
       "resumeCommand": {

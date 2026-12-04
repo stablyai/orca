@@ -20,7 +20,10 @@ import { NATIVE_CHAT_VISUAL_RESERVED_HEIGHT, NativeChatVisualFrame } from './Nat
 import { observeTranscriptVisibility } from '../images/native-chat-image-visibility'
 import { NativeChatForwardedGestureContext } from '../../viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
-import { peekCachedNativeChatVisual, readNativeChatVisual } from './native-chat-visual-read-client'
+import {
+  peekCachedNativeChatVisual,
+  readNativeChatVisualFile
+} from './native-chat-visual-read-client'
 import { useNativeChatVisualDocument } from './use-native-chat-visual-document'
 import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
 import type { NativeChatVisualOwner } from './native-chat-visual-owner'
@@ -65,7 +68,7 @@ async function readNativeChatVisualShareRequest(
   file: string
 ): Promise<ArtifactWriteRequest> {
   const { target, sessionId } = owner
-  const outcome = await readNativeChatVisual({ target, sessionId, file }, { fresh: true })
+  const outcome = await readNativeChatVisualFile({ target, sessionId, file })
   if (!outcome.ok) {
     throw new ArtifactPublishPreparationError('visual-unreadable')
   }
