@@ -1,4 +1,3 @@
-// Decodes a HEIC/HEIF or TIFF and re-encodes it as a JPEG agents read, off the window's thread.
 import UTIF from 'utif2'
 import {
   AGENT_IMAGE_MAX_BYTES,
@@ -12,10 +11,6 @@ import {
   isoMediaBoxesComplete,
   tiffFirstPage
 } from '../../../../../../../shared/file-content/agent-image-container-structure'
-import type {
-  AgentImageConvertRequest,
-  AgentImageConvertResponse
-} from './agent-image-convert-protocol'
 
 // A 48-megapixel phone photo decodes; past this a full-size canvas would not fit in memory.
 const DECODE_MAX_PIXELS = 64_000_000
@@ -23,6 +18,11 @@ const DECODE_MAX_PIXELS = 64_000_000
 // What utif2 decodes for scans and exports: none, CCITT, LZW, JPEG, Deflate, PackBits. It writes
 // black pixels for anything else rather than failing.
 const UTIF_COMPRESSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 32773, 32946])
+
+/** `pages`: a multi-page TIFF, which one JPEG can't carry. */
+export type AgentImageConvertResponse =
+  | { ok: true; jpeg: ArrayBuffer }
+  | { ok: false; reason: 'pages' | 'failed'; error: string }
 
 class Refused extends Error {
   constructor(readonly reason: 'pages' | 'failed') {
@@ -125,21 +125,17 @@ async function convert(bytes: ArrayBuffer): Promise<ArrayBuffer> {
   return jpeg.arrayBuffer()
 }
 
-self.onmessage = (event: MessageEvent<AgentImageConvertRequest>): void => {
-  const { id, bytes } = event.data
-  convert(bytes).then(
-    (jpeg) => {
-      const response: AgentImageConvertResponse = { id, ok: true, jpeg }
-      self.postMessage(response, { transfer: [jpeg] })
-    },
-    (error: unknown) => {
-      const response: AgentImageConvertResponse = {
-        id,
+self.onmessage = ({ data }: MessageEvent<ArrayBuffer>): void => {
+  convert(data).then(
+    (jpeg) =>
+      self.postMessage({ ok: true, jpeg } satisfies AgentImageConvertResponse, {
+        transfer: [jpeg]
+      }),
+    (error: unknown) =>
+      self.postMessage({
         ok: false,
         reason: error instanceof Refused ? error.reason : 'failed',
         error: error instanceof Error ? error.message : String(error)
-      }
-      self.postMessage(response)
-    }
+      } satisfies AgentImageConvertResponse)
   )
 }

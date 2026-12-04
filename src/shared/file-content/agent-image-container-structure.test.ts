@@ -13,29 +13,16 @@ function box(type: string, payload: Uint8Array = new Uint8Array(), declared?: nu
   return out
 }
 
-function join(...parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
-  let at = 0
-  for (const part of parts) {
-    out.set(part, at)
-    at += part.length
-  }
-  return out
-}
+const join = (...parts: Uint8Array[]) => new Uint8Array(parts.flatMap((part) => [...part]))
 
 function words(...values: [number, 2 | 4][]): Uint8Array {
-  const out = new Uint8Array(values.reduce((total, [, size]) => total + size, 0))
-  const view = new DataView(out.buffer)
-  let at = 0
-  for (const [value, size] of values) {
-    if (size === 2) {
-      view.setUint16(at, value)
-    } else {
-      view.setUint32(at, value)
-    }
-    at += size
-  }
-  return out
+  return join(
+    ...values.map(([value, size]) => {
+      const out = new Uint8Array(size)
+      new DataView(out.buffer)[size === 2 ? 'setUint16' : 'setUint32'](0, value)
+      return out
+    })
+  )
 }
 
 const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)

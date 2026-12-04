@@ -1,17 +1,17 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { base64Bytes } from './native-chat-attachment-file-read'
+import { attachmentTextBytes } from '../../../../../../shared/attachment-text/attachment-text-source'
 
 /** Save dialog on desktop, a download in the web client; chunks are bytes or base64 that decodes alone.
  *  `assertCurrent` throws once the preview closed. */
 export async function saveNativeChatAttachment(
   name: string,
-  chunks: AsyncIterable<string | Uint8Array>,
+  chunks: Iterable<string | Uint8Array> | AsyncIterable<string | Uint8Array>,
   assertCurrent: () => void = () => {}
 ): Promise<void> {
   if (isWebClientLocation()) {
     const parts: Uint8Array<ArrayBuffer>[] = []
     for await (const chunk of chunks) {
-      parts.push(typeof chunk === 'string' ? base64Bytes(chunk) : new Uint8Array(chunk))
+      parts.push(typeof chunk === 'string' ? attachmentTextBytes(chunk) : new Uint8Array(chunk))
     }
     assertCurrent()
     const url = URL.createObjectURL(new Blob(parts))

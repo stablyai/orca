@@ -12,7 +12,11 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { CsvViewer, ImageViewer, MediaViewer } from '@/components/editor/editor-lazy-views'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
-import { AttachmentOverSizeLimitError } from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
+import {
+  attachmentBase64Ranges,
+  AttachmentOverSizeLimitError
+} from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
+import { attachmentTextBytes } from '../../../../../../shared/attachment-text/attachment-text-source'
 import { formatBytesOneDecimal } from '../../../../../../shared/text/format-bytes'
 import { filePreviewForPath } from '../../../../../../shared/file-preview/file-preview-kind'
 import {
@@ -22,11 +26,7 @@ import {
 import { chatTextAttachmentName } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { nativeChatFileType } from '../../files/NativeChatFileCard'
 import { NativeChatTextAttachmentPreview } from '../text/NativeChatTextAttachmentPreview'
-import {
-  base64Bytes,
-  readStoredAttachment,
-  storedAttachmentRanges
-} from './native-chat-attachment-file-read'
+import { createChatAttachmentReader } from '../text/native-chat-text-attachment-read'
 import { saveNativeChatAttachment } from './native-chat-attachment-save'
 
 // The editor pages CSVs past this size; a larger one opens as paged text instead of a grid.
@@ -40,7 +40,6 @@ type Props = {
   onClose: () => void
 }
 
-/** A stored attachment in the viewer its type has: text, table, PDF, image, audio, video, or none. */
 export function NativeChatAttachmentPreview({ path, text, target, onClose }: Props) {
   const kind = nativeChatAttachmentPreviewKind(path)
   const [csvAsText, setCsvAsText] = useState(false)
@@ -60,6 +59,16 @@ export function NativeChatAttachmentPreview({ path, text, target, onClose }: Pro
   )
 }
 
+function storedAttachmentRanges(
+  path: string,
+  target: RuntimeClientTarget | null,
+  maxBytes: number,
+  signal: AbortSignal
+): AsyncGenerator<{ base64: string; offset: number; size: number }> {
+  const read = createChatAttachmentReader(target)
+  return attachmentBase64Ranges((request) => read(request, signal), path, maxBytes)
+}
+
 type LoadState =
   | { status: 'loading'; bytes: number; total: number }
   | {
@@ -69,7 +78,6 @@ type LoadState =
       size: number
       mediaUrl: string | null
       csv: string | null
-      /** Whole base64, for the image and PDF viewers. */
       content: string
     }
   | { status: 'error'; message: string }
@@ -88,13 +96,7 @@ function FilePreviewDialog({
   target,
   onClose,
   onTooLarge
-}: {
-  path: string
-  kind: NativeChatAttachmentPreviewKind
-  target: RuntimeClientTarget | null
-  onClose: () => void
-  onTooLarge?: () => void
-}) {
+}: Omit<Props, 'text'> & { kind: NativeChatAttachmentPreviewKind; onTooLarge?: () => void }) {
   const t = useTranslate()
   const name = chatTextAttachmentName(path)
   const mimeType = filePreviewForPath(path)?.mimeType
@@ -116,41 +118,41 @@ function FilePreviewDialog({
     }
     const controller = new AbortController()
     let mediaUrl: string | null = null
-    // Players need a Blob; each range is decoded as it arrives instead of in one pass at the end.
-    const media = kind === 'audio' || kind === 'video' ? ([] as Uint8Array<ArrayBuffer>[]) : null
+    // Players and the grid need bytes; each range is decoded as it arrives, not in one pass at the end.
+    const parts = kind === 'image' || kind === 'pdf' ? null : ([] as Uint8Array<ArrayBuffer>[])
     setState({ status: 'loading', bytes: 0, total: 0 })
-    readStoredAttachment(
-      path,
-      latest.current.target,
-      kind === 'csv' ? CSV_GRID_MAX_BYTES : AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-      controller.signal,
-      (base64, bytes, total) => {
-        media?.push(base64Bytes(base64))
+    void (async () => {
+      const ranges: string[] = []
+      let size = 0
+      for await (const range of storedAttachmentRanges(
+        path,
+        latest.current.target,
+        kind === 'csv' ? CSV_GRID_MAX_BYTES : AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+        controller.signal
+      )) {
+        ranges.push(range.base64)
+        parts?.push(attachmentTextBytes(range.base64))
+        size = range.size
         if (!controller.signal.aborted) {
-          setState({ status: 'loading', bytes, total })
+          setState({ status: 'loading', bytes: range.offset, total: size })
         }
       }
-    ).then(
-      ({ ranges, size }) => {
-        if (controller.signal.aborted) {
-          return
-        }
-        mediaUrl = media ? URL.createObjectURL(new Blob(media, { type: mimeType })) : null
-        const whole = kind === 'csv' || kind === 'image' || kind === 'pdf' ? ranges.join('') : ''
-        const csv = kind === 'csv' ? new TextDecoder().decode(base64Bytes(whole)) : null
-        setState({ status: 'ready', ranges, size, mediaUrl, csv, content: whole })
-      },
-      (error: unknown) => {
-        if (controller.signal.aborted) {
-          return
-        }
-        if (error instanceof AttachmentOverSizeLimitError && latest.current.onTooLarge) {
-          latest.current.onTooLarge()
-          return
-        }
-        setState({ status: 'error', message: loadErrorMessage(error, latest.current.t) })
+      const blob = new Blob(parts ?? [], { type: mimeType })
+      const csv = kind === 'csv' ? await blob.text() : null
+      controller.signal.throwIfAborted()
+      mediaUrl = kind === 'audio' || kind === 'video' ? URL.createObjectURL(blob) : null
+      const content = kind === 'image' || kind === 'pdf' ? ranges.join('') : ''
+      setState({ status: 'ready', ranges, size, mediaUrl, csv, content })
+    })().catch((error: unknown) => {
+      if (controller.signal.aborted) {
+        return
       }
-    )
+      if (error instanceof AttachmentOverSizeLimitError && latest.current.onTooLarge) {
+        latest.current.onTooLarge()
+        return
+      }
+      setState({ status: 'error', message: loadErrorMessage(error, latest.current.t) })
+    })
     return () => {
       controller.abort()
       if (mediaUrl) {
@@ -168,20 +170,18 @@ function FilePreviewDialog({
     try {
       await saveNativeChatAttachment(
         name,
-        loaded
-          ? (async function* () {
-              yield* loaded.ranges
-            })()
-          : (async function* () {
-              for await (const range of storedAttachmentRanges(
-                path,
-                target,
-                AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-                signal
-              )) {
-                yield range.base64
-              }
-            })(),
+        loaded?.ranges ??
+          (async function* () {
+            const ranges = storedAttachmentRanges(
+              path,
+              target,
+              AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+              signal
+            )
+            for await (const range of ranges) {
+              yield range.base64
+            }
+          })(),
         () => signal.throwIfAborted()
       )
     } catch (error) {
@@ -215,7 +215,6 @@ function FilePreviewDialog({
           <Button
             variant="outline"
             size="sm"
-            // A viewable file saves from its own read, once that is done.
             disabled={saving || (viewable && !loaded)}
             onClick={() => void save()}
           >

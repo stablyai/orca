@@ -28,7 +28,6 @@ export function BotItemCommentFiles({
           path,
           t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
         )
-        // A stored file opens chat's own preview first; link settings decide only other files.
         const preview =
           openAttachment && isChatAttachmentStorePath(path) && openAttachment.canOpen(path)
             ? openAttachment

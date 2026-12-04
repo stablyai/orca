@@ -11,6 +11,7 @@ import {
 } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { useNativeChatFileOpen } from '../../links/actions/native-chat-link-click-context'
+import type { NativeChatFileOpener } from '../../links/actions/use-native-chat-file-link-click'
 import { NativeChatAttachmentPreview } from '../files/NativeChatAttachmentPreview'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
 
@@ -36,19 +37,9 @@ export function NativeChatTextAttachmentScope({
   )
 }
 
-/** Opens `path` where Orca opens chat file links (the editor's viewers); false where this chat can't. */
-function useOpenAsChatFile(): ((path: string) => void) | null {
-  const fileOpen = useNativeChatFileOpen()
-  return useMemo(
-    () =>
-      fileOpen
-        ? (path: string) => {
-            const href = createNativeChatFileHref(path, 'literal')
-            fileOpen.open(href, { destination: fileOpen.destinationFor(href) })
-          }
-        : null,
-    [fileOpen]
-  )
+function openAsChatFile(fileOpen: NativeChatFileOpener, path: string): void {
+  const href = createNativeChatFileHref(path, 'literal')
+  fileOpen.open(href, { destination: fileOpen.destinationFor(href) })
 }
 
 function StructuredAttachmentScope({ children }: { children: ReactNode }) {
@@ -56,7 +47,7 @@ function StructuredAttachmentScope({ children }: { children: ReactNode }) {
   const context = imageOwner?.runtimeContext ?? null
   const visible = imageOwner?.isVisible ?? true
   const owner = JSON.stringify(context)
-  const openAsFile = useOpenAsChatFile()
+  const fileOpen = useNativeChatFileOpen()
   const [selection, setSelection] = useState<{
     owner: string
     path: string
@@ -72,19 +63,19 @@ function StructuredAttachmentScope({ children }: { children: ReactNode }) {
       canOpen: (path) =>
         isChatAttachmentStorePath(path)
           ? context !== null
-          : Boolean(openAsFile && isAbsoluteChatPath(path)),
+          : Boolean(fileOpen && isAbsoluteChatPath(path)),
       open: (path, text) => {
         if (!visible) {
           return
         }
         if (text !== undefined || isChatAttachmentStorePath(path)) {
           setSelection({ owner, path, text })
-        } else {
-          openAsFile?.(path)
+        } else if (fileOpen) {
+          openAsChatFile(fileOpen, path)
         }
       }
     }),
-    [context, openAsFile, owner, visible]
+    [context, fileOpen, owner, visible]
   )
   return (
     <NativeChatAttachmentOpener.Provider value={opener}>
@@ -112,7 +103,7 @@ function AttachmentButton({
   useUiLanguageRevision()
   const [open, setOpen] = useState(false)
   const opener = useContext(NativeChatAttachmentOpener)
-  const openAsFile = useOpenAsChatFile()
+  const fileOpen = useNativeChatFileOpen()
   const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
   const name = chatTextAttachmentName(
     path,
@@ -126,8 +117,8 @@ function AttachmentButton({
     ? () => opener.open(path)
     : stored
       ? () => setOpen(true)
-      : openAsFile
-        ? () => openAsFile(path)
+      : fileOpen
+        ? () => openAsChatFile(fileOpen, path)
         : null
   const previewLabel = t('components.native-chat.attachment.preview', 'Preview attachment')
   return (

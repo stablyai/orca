@@ -39,7 +39,7 @@ export type AttachmentTextWindow = {
 }
 export const ATTACHMENT_TEXT_COPY_MAX_BYTES = 16 * 1024 * 1024
 
-export function attachmentTextBytes(contentBase64: string): Uint8Array {
+export function attachmentTextBytes(contentBase64: string): Uint8Array<ArrayBuffer> {
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)) {
     throw new Error('Unreadable attachment reply. Try again.')
   }

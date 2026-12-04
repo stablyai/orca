@@ -8,7 +8,7 @@ import {
   type ConvertedImageDestination
 } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type { NativeChatReservedAttachment } from './native-chat-session-attachment-drop'
-import type { AgentImageConvertResponse } from './conversion/agent-image-convert-protocol'
+import type { AgentImageConvertResponse } from './conversion/agent-image-convert.worker'
 
 // Phone photos are a few MB; large scans stay well under this.
 const CONVERTIBLE_IMAGE_MAX_BYTES = 64 * 1024 * 1024
@@ -45,7 +45,7 @@ function convertInWorker(bytes: ArrayBuffer): Promise<ArrayBuffer> {
       clearTimeout(timer)
       reject(new Error('Image converter failed'))
     }
-    worker.postMessage({ id: 0, bytes }, [bytes])
+    worker.postMessage(bytes, [bytes])
   }).finally(() => worker.terminate())
 }
 
@@ -65,24 +65,27 @@ async function convertOne(path: string, destination: ConvertedImageDestination):
   })
 }
 
-/** HEIC/HEIF/TIFF become JPEG copies before any upload or staging; a file that can't converts attaches as is.
- *  `temporary` lists copies in temp that the caller discards once its upload or staging settled. */
-async function convertNativeChatAgentImages(
-  reserved: NativeChatReservedAttachment[],
-  destination: ConvertedImageDestination,
-  isAbandoned: () => boolean
-): Promise<{
-  converted: NativeChatReservedAttachment[]
-  temporary: string[]
-  notice: string | null
-}> {
+/** HEIC/HEIF/TIFF become JPEG copies, then attach through `attach`; one that can't converts attaches as
+ *  is. Temp copies go once their upload or staging read them. */
+export async function attachConvertingImages(
+  picked: NativeChatReservedAttachment[],
+  args: {
+    destination: ConvertedImageDestination
+    isAbandoned: () => boolean
+    attach: (
+      reserved: NativeChatReservedAttachment[],
+      setNotice: (notice: string | null) => void
+    ) => Promise<void>
+    setNotice: (notice: string | null) => void
+  }
+): Promise<void> {
   const refused = { pages: [] as string[], failed: [] as string[] }
   const converted: NativeChatReservedAttachment[] = []
   const temporary: string[] = []
-  for (const entry of reserved) {
+  for (const entry of picked) {
     // A browser-held file (web client) has no local path to read; it attaches as picked.
     if (
-      isAbandoned() ||
+      args.isAbandoned() ||
       !isAgentConvertibleImagePath(entry.path) ||
       readBrowserAttachmentFile(entry.path)
     ) {
@@ -91,18 +94,29 @@ async function convertNativeChatAgentImages(
     }
     // Checked again once the queue reaches it: a closed draft must not decode or write anything.
     const run: Promise<string | null> = conversions.then(() =>
-      isAbandoned() ? null : convertOne(entry.path, destination)
+      args.isAbandoned() ? null : convertOne(entry.path, args.destination)
     )
     conversions = run.catch(() => {})
     try {
       const path = await run
       converted.push(path ? { ...entry, path } : entry)
-      if (path && destination === 'temp') {
+      if (path && args.destination === 'temp') {
         temporary.push(path)
       }
     } catch (error) {
       refused[error instanceof PagesRefused ? 'pages' : 'failed'].push(basename(entry.path))
       converted.push(entry)
+    }
+  }
+  let noticed = false
+  try {
+    await args.attach(converted, (next) => {
+      noticed ||= next !== null
+      args.setNotice(next)
+    })
+  } finally {
+    if (temporary.length > 0) {
+      void window.api.fs.discardConvertedImages(temporary)
     }
   }
   const { pages, failed } = refused
@@ -119,38 +133,6 @@ async function convertNativeChatAgentImages(
           { files: failed.join(', ') }
         )
       : null
-  return { converted, temporary, notice }
-}
-
-/** Converts, then attaches through `attach`; temp copies go once their upload or staging read them. */
-export async function attachConvertingImages(
-  picked: NativeChatReservedAttachment[],
-  args: {
-    destination: ConvertedImageDestination
-    isAbandoned: () => boolean
-    attach: (
-      reserved: NativeChatReservedAttachment[],
-      setNotice: (notice: string | null) => void
-    ) => Promise<void>
-    setNotice: (notice: string | null) => void
-  }
-): Promise<void> {
-  const { converted, temporary, notice } = await convertNativeChatAgentImages(
-    picked,
-    args.destination,
-    args.isAbandoned
-  )
-  let noticed = false
-  try {
-    await args.attach(converted, (next) => {
-      noticed ||= next !== null
-      args.setNotice(next)
-    })
-  } finally {
-    if (temporary.length > 0) {
-      void window.api.fs.discardConvertedImages(temporary)
-    }
-  }
   // Last, since attaching clears notices; an attach failure's own notice wins.
   if (notice && !noticed) {
     args.setNotice(notice)

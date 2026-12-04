@@ -47,7 +47,6 @@ type State =
   | { status: 'ready'; uri: string; size: number }
   | { status: 'error'; error: unknown }
 
-/** A stored chat attachment opens in the viewer its type has: text pages through its own reader. */
 export function MobileChatAttachmentRoute({ params }: { params: MobileFilePreviewRouteParams }) {
   const path = params.absolutePath ?? ''
   const kind = nativeChatAttachmentPreviewKind(path)
@@ -59,7 +58,6 @@ export function MobileChatAttachmentRoute({ params }: { params: MobileFilePrevie
   )
 }
 
-/** A stored attachment the page can show itself: an image, or audio and video it plays. */
 function MobileChatAttachmentFilePreview({
   params,
   kind

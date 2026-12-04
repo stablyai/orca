@@ -1,4 +1,3 @@
-// Saves a chat image the renderer converted to JPEG where its chat keeps attachments.
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -13,7 +12,6 @@ import { getAgentSessionAttachmentStore } from '../agent-session-attachments/age
 // Temp copies an upload or staging read once; only these may be discarded.
 const temporaryCopies = new Set<string>()
 
-/** Only a JPEG within the agent limit, named after its source. */
 export async function saveConvertedAgentImage(args: {
   name: string
   bytes: Uint8Array
@@ -49,7 +47,6 @@ export async function saveConvertedAgentImage(args: {
   return filePath
 }
 
-/** Removes temp copies once their upload or staging settled. */
 export async function discardConvertedAgentImages(paths: unknown): Promise<void> {
   for (const filePath of Array.isArray(paths) ? paths : []) {
     if (typeof filePath === 'string' && temporaryCopies.delete(filePath)) {

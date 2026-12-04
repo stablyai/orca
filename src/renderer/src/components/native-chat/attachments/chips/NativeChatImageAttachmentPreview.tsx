@@ -206,12 +206,11 @@ function NativeChatImageThumbnail({
       : t('components.native-chat.composer.uploadingFile', 'Uploading {{name}}…', {
           name: attachment.pendingName
         })
-  const label =
-    isPending && !converting
-      ? (attachment.pendingName ?? pendingLabel)
-      : isPending
-        ? pendingLabel
-        : filename
+  const label = !isPending
+    ? filename
+    : converting
+      ? pendingLabel
+      : (attachment.pendingName ?? pendingLabel)
   // A dropped document uploads as a chip too, and becomes an `@` reference once stored.
   const isFile =
     attachment.pendingName !== undefined &&

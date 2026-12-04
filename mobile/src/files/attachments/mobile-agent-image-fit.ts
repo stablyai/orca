@@ -258,8 +258,7 @@ export async function agentReadablePickedFile(file: PickedMobileFile): Promise<P
   if (!isAgentConvertibleImagePath(file.name)) {
     return file
   }
-  // One JPEG would keep only a scan's first page; such a TIFF goes whole, as picked.
-  // Its directory can sit at the end of the file, so the whole file is read.
+  // One JPEG would drop a scan's later pages, so such a TIFF goes as picked; its directory may sit at the end.
   const bytes = decodeBase64Bytes(file.base64)
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (detectImageFileExtension(bytes) === 'tiff' && tiffFirstPage(view)?.severalPages !== false) {

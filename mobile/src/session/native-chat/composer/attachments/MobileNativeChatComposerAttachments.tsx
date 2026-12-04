@@ -41,6 +41,10 @@ function composerFileMeta(
   })
 }
 
+function imageLabel(path: string, t: Translate): string {
+  return path.split(/[\\/]/).at(-1) || t('chat.composerAttachments.attachedImage', 'Attached image')
+}
+
 export function MobileNativeChatComposerAttachments({
   images,
   files,
@@ -74,52 +78,49 @@ export function MobileNativeChatComposerAttachments({
       style={styles.strip}
       contentContainerStyle={styles.stripContent}
     >
-      {images.map((image, index) => {
-        const label =
-          image.path.split(/[\\/]/).at(-1) ||
-          t('chat.composerAttachments.attachedImage', 'Attached image')
-        return (
-          <View key={image.id} style={styles.thumb}>
-            {isRenderableImageUri(image.previewUri) ? (
-              <Pressable
-                disabled={!openImage}
-                accessibilityRole={openImage ? 'button' : 'image'}
-                accessibilityLabel={label}
-                onPress={() => openImage?.({ uri: image.previewUri, label })}
-              >
-                <Image
-                  source={{ uri: image.previewUri }}
-                  style={styles.thumbImage}
-                  resizeMode="cover"
-                />
-              </Pressable>
-            ) : (
-              <View style={styles.fileIcon} accessible accessibilityLabel={label}>
-                <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />
-              </View>
-            )}
-            {image.path ? null : (
-              <View
-                style={styles.uploading}
-                accessibilityLabel={t('chat.composerAttachments.uploadingImage', 'Uploading image')}
-              >
-                <ActivityIndicator size="small" color={colors.onAccent} />
-              </View>
-            )}
-            {numbered ? (
-              <View style={styles.number}>
-                <Text style={styles.numberText}>{index + 1}</Text>
-              </View>
-            ) : null}
-            {onRemoveImage ? (
-              <RemoveBadge
-                label={t('chat.composerAttachments.removeImage', 'Remove image')}
-                onPress={() => onRemoveImage(image.id)}
+      {images.map((image, index) => (
+        <View key={image.id} style={styles.thumb}>
+          {isRenderableImageUri(image.previewUri) ? (
+            <Pressable
+              disabled={!openImage}
+              accessibilityRole={openImage ? 'button' : 'image'}
+              accessibilityLabel={imageLabel(image.path, t)}
+              onPress={() =>
+                openImage?.({ uri: image.previewUri, label: imageLabel(image.path, t) })
+              }
+            >
+              <Image
+                source={{ uri: image.previewUri }}
+                style={styles.thumbImage}
+                resizeMode="cover"
               />
-            ) : null}
-          </View>
-        )
-      })}
+            </Pressable>
+          ) : (
+            <View style={styles.fileIcon} accessible accessibilityLabel={imageLabel(image.path, t)}>
+              <ImageIcon size={17} color={colors.textSecondary} strokeWidth={2} />
+            </View>
+          )}
+          {image.path ? null : (
+            <View
+              style={styles.uploading}
+              accessibilityLabel={t('chat.composerAttachments.uploadingImage', 'Uploading image')}
+            >
+              <ActivityIndicator size="small" color={colors.onAccent} />
+            </View>
+          )}
+          {numbered ? (
+            <View style={styles.number}>
+              <Text style={styles.numberText}>{index + 1}</Text>
+            </View>
+          ) : null}
+          {onRemoveImage ? (
+            <RemoveBadge
+              label={t('chat.composerAttachments.removeImage', 'Remove image')}
+              onPress={() => onRemoveImage(image.id)}
+            />
+          ) : null}
+        </View>
+      ))}
       {files.map((file) => (
         <View key={file.id} style={styles.fileCard}>
           <View style={styles.fileIcon}>
