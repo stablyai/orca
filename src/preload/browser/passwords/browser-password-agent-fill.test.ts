@@ -37,7 +37,7 @@ function layOutRows(): void {
 function agentFill(submit: boolean) {
   const scanner = createBrowserPasswordFormScanner((input) => input.value)
   scanner.notePasswordInputs(document.querySelectorAll('input'))
-  const reportSubmitted = vi.fn()
+  const reportSubmitted = vi.fn((_form: unknown, runSubmit: () => void) => runSubmit())
   const clicked: string[] = []
   /** One entry per submit event: the submitter's id, or '' for a submit with no submitter. */
   const submitters: string[] = []
