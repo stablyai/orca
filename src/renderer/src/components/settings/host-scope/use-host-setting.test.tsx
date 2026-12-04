@@ -189,6 +189,23 @@ describe('useServerSettingValue host reads', () => {
     expect(failed.result.current.setting).toEqual({ state: 'ready', value: true })
   })
 
+  it('re-reads after a failed write once a read that began before it has answered', async () => {
+    let answer: (reply: unknown) => void = () => {}
+    hostCall.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const shown = renderSetting('host-a')
+    await flush()
+    await act(() => shown.result.current.update({ agentSkillSharingEnabled: true }, true))
+    hostCall.mockImplementationOnce(async () => ({
+      ok: true,
+      result: { settings: { agentSkillSharingEnabled: false } }
+    }))
+    answer({ ok: true, result: { settings: { agentSkillSharingEnabled: true } } })
+    await flush()
+    await flush()
+    expect(sent('host-a', 'settings.get')).toBe(2)
+    expect(shown.result.current.setting).toEqual({ state: 'ready', value: false })
+  })
+
   it('reads again when contact returns, not when it is lost', async () => {
     renderSetting('host-a')
     await flush()

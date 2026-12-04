@@ -113,7 +113,8 @@ export function useServerSettingValue<T>(args: {
       return
     }
     let current = true
-    const read = readHostSettings(environmentId, attempt > 0)
+    // A read already under way may predate the failed write, so its re-read waits for a newer answer.
+    const read = readHostSettings(environmentId, attempt > 0 || rereading)
     void read.result.then(
       (result) => {
         if (current && loaded === generation.current) {
