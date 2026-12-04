@@ -8,6 +8,7 @@ import { withFileTransactionLock } from '../../../filesystem/file-transaction-lo
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { MANIFEST_VERSION, isCurrentManifest } from './codex-account-history-cleanup-manifest-shape'
 import {
+  isBeforeRecount,
   isSameFileFacts,
   isStampOfManifest,
   readCleanupStamp,
@@ -53,10 +54,7 @@ export type LeftBehindRollout = FileFacts & {
 export type CodexHistoryCleanupManifest = {
   version: typeof MANIFEST_VERSION
   storeHome: string
-  /**
-   * The first and latest fully shared pass since sharing was off. A pass is counted at most once per
-   * SHARED_PASS_INTERVAL_MS unless the record changed, so the count undercounts runs, never adds.
-   */
+  /** The first and latest counted shared pass since sharing was off; repeats within hours aren't. */
   firstSharedAt: string | null
   lastSharedAt: string | null
   sharedPasses: number
@@ -188,17 +186,7 @@ async function databasesLeftBehind(
   return databases
 }
 
-/**
- * A launch's repeat pass would rewrite a multi-megabyte manifest only to count itself. Within this
- * interval of the last shared write it is not counted: well inside the shortest window an older
- * build's cleanup allowed since `lastSharedAt` (one day), and a lower count only delays deletion.
- */
-const SHARED_PASS_INTERVAL_MS = 6 * 60 * 60 * 1000
-
-/**
- * Whether the manifest still holds exactly what a shared pass into `storeHome` wrote less than the
- * interval ago, with the same databases left behind: then a shared pass would only bump counters.
- */
+/** Whether a shared pass would only bump the counters of the manifest a recent shared pass wrote. */
 async function isSharedPassRecordedRecently(
   accountHome: string,
   storeHome: string,
@@ -211,10 +199,8 @@ async function isSharedPassRecordedRecently(
   if (!stats?.isFile() || !stamp || stamp.storeHome !== storeHome) {
     return false
   }
-  const age = Date.now() - Number(stats.mtimeNs / 1_000_000n)
   return (
-    age >= 0 &&
-    age < SHARED_PASS_INTERVAL_MS &&
+    isBeforeRecount(stamp) &&
     isStampOfManifest(stamp, stats) &&
     isSameFileFacts(stamp.databases, await databasesLeftBehind(accountHome, databasesMovedToStore))
   )
@@ -244,7 +230,7 @@ export async function recordCodexHistoryLeftBehind(args: {
     return
   }
   // Only a shared write is stamped; any other write changes the manifest and voids the stamp.
-  const stamp = async (next: CodexHistoryCleanupManifest): Promise<void> => {
+  const stampSharedWrite = async (next: CodexHistoryCleanupManifest): Promise<void> => {
     const stats = sharedNow
       ? await lstatIfPresent(join(args.accountHome, HISTORY_CLEANUP_MANIFEST))
       : undefined
@@ -275,6 +261,6 @@ export async function recordCodexHistoryLeftBehind(args: {
         updatedAt: now
       }
     },
-    stamp
+    stampSharedWrite
   )
 }

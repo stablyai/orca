@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -77,10 +78,12 @@ describe('shareCodexAccountHistory fast-path', () => {
     expect(moveSpy).not.toHaveBeenCalled()
     expect(lstatSync(manifestPath, { bigint: true }).mtimeNs).toBe(written.mtimeNs)
 
-    // Another writer (an unshare, an older build) may have reset the streak: never skipped past.
-    writeFileSync(manifestPath, readFileSync(manifestPath))
+    // Another writer (an unshare, an older build) reset the streak: the next pass counts again.
+    const reset = { ...JSON.parse(readFileSync(manifestPath, 'utf8')), sharedPasses: 0 }
+    writeFileSync(`${manifestPath}.reset`, JSON.stringify({ ...reset, lastSharedAt: null }))
+    renameSync(`${manifestPath}.reset`, manifestPath)
     expect(await f.share()).toBe('shared')
-    expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 2 })
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 1 })
   })
 
   it('falls through to heal pending merge directories, unlinked folders, and stale config.toml', async () => {
