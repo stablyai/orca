@@ -84,7 +84,8 @@ function parentItem(text: string, line: Line, width: number): ListItem | null {
 /** The lines after `line` under a marker at `width` columns, down to the first non-blank line at or
  *  left of `width`. Blank lines are skipped; fenced code bodies count as deeper than anything. */
 function* linesUnder(text: string, line: Line, width: number): Generator<[Line, number]> {
-  let fence: Fence | null = null
+  // An item whose text opens a fence owns the code below it, up to its close.
+  let fence: Fence | null = openingFence(line.text)
   for (let start = line.end + 1; start <= text.length;) {
     const below = lineAt(text, start)
     start = below.end + 1
