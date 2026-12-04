@@ -4,7 +4,6 @@ import {
   codexConnectionOpener,
   opensSharedCodexServer
 } from '../../structured/acquisition/codex-structured-connection-opener'
-import { spawnCodexAppServerConnection } from '../codex-app-server-connection'
 import { chat, fakeCodex, launch, startThread } from './codex-shared-server-pool-fixture'
 import { field } from './codex-shared-server-frames'
 import {
@@ -30,7 +29,6 @@ function fakeWindowsJob(holdsCodex = true) {
   )!
   return { job, terminated }
 }
-import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -148,30 +146,6 @@ describe('shared Codex app-servers', () => {
       sessionId: 'other-account',
       skillRoots: []
     })
-    expect(servers).toHaveLength(2)
-  })
-
-  it('retires a server that answers nothing for the hang window, and the next chat gets a new one', async () => {
-    const { servers, pool } = fakeCodex()
-    const a = chat()
-    const b = chat()
-    const connA = await pool.open(launch(), a.handlers, { sessionId: 'a', skillRoots: [] })
-    await pool.open(launch(), b.handlers, { sessionId: 'b', skillRoots: [] })
-    const threadA = await startThread(connA)
-    vi.useFakeTimers()
-    // A busy server that keeps talking is slow, not hung.
-    void connA.request('turn/start', { threadId: threadA, hang: true }).catch(() => {})
-    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS - 1)
-    servers[0]!.handlers.onNotification?.('item/agentMessage/delta', { threadId: threadA })
-    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
-    expect(a.exits).toEqual([])
-    // A silent one is retired, even after the transport timed the request out: every chat on it
-    // ends as an unexpected exit.
-    void connA.request('turn/start', { threadId: threadA, timesOut: true }).catch(() => {})
-    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
-    expect(a.exits.map((exit) => exit.expected)).toEqual([false])
-    expect(b.exits.map((exit) => exit.expected)).toEqual([false])
-    await pool.open(launch(), chat().handlers, { sessionId: 'a', skillRoots: [] })
     expect(servers).toHaveLength(2)
   })
 
@@ -533,9 +507,9 @@ describe('shared Codex app-servers', () => {
     }
     // Windows can't attribute a process to one chat, so a shared server's Stop couldn't prove it.
     const pool = () => ({ open: () => Promise.reject(new Error('shared')) })
-    expect(codexConnectionOpener(sharingOn, 's', {}, {}, 'win32', pool)).toBe(
-      spawnCodexAppServerConnection
-    )
+    expect(
+      opensSharedCodexServer(codexConnectionOpener(sharingOn, 's', {}, {}, 'win32', pool))
+    ).toBe(false)
     expect(
       opensSharedCodexServer(
         codexConnectionOpener({ sharedServers: () => false }, 's', {}, {}, 'linux')

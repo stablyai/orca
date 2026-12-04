@@ -572,9 +572,7 @@
       "pausedState": "一時停止中",
       "queuedState": "キュー待ち",
       "resume": "再開",
-      "resumeSending": "キュー内のメッセージの送信を再開",
-      "foldedNextFrom": "{{summary}}、次は {{sender}} から: {{message}}",
-      "foldedNext": "{{summary}}、次: {{message}}"
+      "resumeSending": "キュー内のメッセージの送信を再開"
     },
     "offlineQueue": {
       "failed": "送信できませんでした — 「送信」をタップして再試行",
@@ -3600,6 +3598,8 @@
       "you": "あなた",
       "sendAgainHint": "このメッセージを再送信",
       "steerHint": "モデルを中断せずに送信します",
+      "interrupt": "中断して送信",
+      "interruptHint": "Agent の現在のターンを停止し、このメッセージを今すぐ送信します",
       "sendNow": "今すぐ送信"
     },
     "queuedMessageComposer": {
@@ -6035,7 +6035,9 @@
           "kimiCredentialsMissingToken": "Kimi の認証情報ファイルにアクセストークンがありません",
           "kimiQuotaWindowsMissing": "Kimi の使用量レスポンスにクォータの期間が含まれていませんでした",
           "wslKimiHomeUnavailable": "{{distro}} の WSL Kimi ホームディレクトリを利用できません",
-          "kimiSessionExpired": "Kimi のセッションの有効期限が切れました — kimi を実行してから（{{where}}）、使用量の取得を再試行してください。",
+          "kimiSessionExpiredLocal": "Kimi のセッションの有効期限が切れました — Orca を実行しているコンピュータで kimi を実行してから、使用量の取得を再試行してください。",
+          "kimiSessionExpiredWsl": "Kimi のセッションの有効期限が切れました — WSL（{{distro}}）内で kimi を実行してから、使用量の取得を再試行してください。",
+          "kimiSessionExpiredWslDefault": "Kimi のセッションの有効期限が切れました — 既定の WSL ディストリビューションで kimi を実行してから、使用量の取得を再試行してください。",
           "kimiUsageUnauthorizedHttp": "Kimi の使用量リクエストが認証されていません（HTTP {{status}}）",
           "kimiUsageFailedHttp": "Kimi の使用量リクエストに失敗しました（HTTP {{status}}）",
           "grokNotSignedIn": "Grok にサインインしていません — grok login を実行してください",
@@ -6637,7 +6639,8 @@
         "showMore": "さらに表示",
         "placeOf": "{{total}} 件中 {{index}} 件目",
         "previous": "前の項目",
-        "next": "次の項目"
+        "next": "次の項目",
+        "numberLabel": "項目 {{number}}"
       },
       "readFailedShort": "項目を読み込めませんでした。",
       "lastRead": "最後に読み込んだ項目を表示しています。",
@@ -6740,7 +6743,11 @@
       "connectorFix": "サインインまたは修正",
       "questions": "{{count}} 件の質問",
       "signInApps": "{{count}} 個のアプリにサインイン",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "sent": "「{{answer}}」を送信しました",
+      "answer": "回答…",
+      "changed": "回答が送信される前に内容が変わりました。もう一度確認してください。",
+      "alreadySent": "すでに送信されています。"
     },
     "access": {
       "titleOne": "{{person}} に {{name}} へのアクセスを許可しますか？",
@@ -8376,6 +8383,8 @@
     "cloningName": "{{name}} をクローン中",
     "cloneRepository": "リポジトリをクローン",
     "clone": "クローン",
+    "cancelClone": "クローンをキャンセル",
+    "cancelCloneUnconfirmed": "キャンセルを確認できませんでした。クローンがまだ進行中の可能性があります。",
     "cloningElapsed": "クローン中… {{elapsed}}",
     "repositoryUrl": "リポジトリ URL",
     "name": "名前",

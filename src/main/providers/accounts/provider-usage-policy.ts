@@ -28,8 +28,8 @@ export function resolveProviderUsagePolicy(
 ): ProviderUsagePolicy {
   const statusBarVisible = ui?.statusBarVisible !== false
   const statusBarItems = ui?.statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS
-  const usageSurfaceShown =
-    context.hasPairedViewer || (statusBarVisible && statusBarItems.includes(provider))
+  const statusBarItemShown = statusBarItems.includes(provider)
+  const usageSurfaceShown = context.hasPairedViewer || (statusBarVisible && statusBarItemShown)
   if (context.nativeChatPreview && !usageSurfaceShown) {
     return 'disabled'
   }
@@ -50,14 +50,20 @@ export function resolveProviderUsagePolicy(
     case 'grok':
       return isTuiAgentEnabled('grok', disabled) ? 'enabled' : 'disabled'
     case 'antigravity':
-      return isTuiAgentEnabled('antigravity', disabled) && usageSurfaceShown
+      // Unchecking the Antigravity status item is the user's opt-out; paired viewers must not override it.
+      return isTuiAgentEnabled('antigravity', disabled) &&
+        statusBarItemShown &&
+        (context.hasPairedViewer || statusBarVisible)
         ? 'enabled'
         : 'disabled'
     case 'cursor':
       return isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
+    case 'copilot':
+      return isTuiAgentEnabled('copilot', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'muse':
       return isTuiAgentEnabled('muse', disabled) && usageSurfaceShown ? 'enabled' : 'disabled'
     case 'minimax':
+    case 'deepseek':
       return usageSurfaceShown ? 'enabled' : 'disabled'
     case 'zcode':
       if (isTuiAgentEnabled('zcode', disabled)) {

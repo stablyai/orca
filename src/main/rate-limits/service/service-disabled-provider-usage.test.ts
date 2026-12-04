@@ -13,6 +13,7 @@ import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-u
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
 import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
+import { fetchCopilotRateLimits } from '../providers/copilot/copilot-fetcher'
 import { fetchCursorRateLimits } from '../providers/cursor/cursor-fetcher'
 import { readCursorAuthSession } from '../providers/cursor/cursor-auth'
 import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
@@ -73,6 +74,9 @@ vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
 }))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
+}))
+vi.mock('../providers/copilot/copilot-fetcher', () => ({
+  fetchCopilotRateLimits: vi.fn()
 }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
@@ -167,6 +171,12 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
     vi.mocked(fetchMuseRateLimits)
       .mockReset()
       .mockImplementation(async () => okReading('muse', 99))
+    vi.mocked(fetchCopilotRateLimits)
+      .mockReset()
+      .mockImplementation(async () => ({
+        configured: true,
+        rateLimits: okReading('copilot', 10)
+      }))
   })
 
   afterEach(() => {
@@ -211,7 +221,8 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
         'opencode',
         'opencode2',
         'zcode',
-        'muse'
+        'muse',
+        'copilot'
       ],
       statusBarVisible: false
     })
@@ -232,6 +243,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(state.opencodeGo?.status).toBe('unavailable')
       expect(state.zcode?.status).toBe('unavailable')
       expect(state.muse?.status).toBe('unavailable')
+      expect(state.copilot?.status).toBe('unavailable')
       expect(state.minimax?.status).toBe('unavailable')
       // Kimi is owned separately by PR 45974 and stays untouched here.
       expect(state.kimi?.status).toBe('ok')
@@ -251,6 +263,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchCursorRateLimits).not.toHaveBeenCalled()
       expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
       expect(fetchMuseRateLimits).not.toHaveBeenCalled()
+      expect(fetchCopilotRateLimits).not.toHaveBeenCalled()
 
       // Explicit refresh with no saved credentials still sends zero network requests for all 8.
       await service.refresh()
@@ -262,6 +275,7 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchCursorRateLimits).not.toHaveBeenCalled()
       expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
       expect(fetchMuseRateLimits).not.toHaveBeenCalled()
+      expect(fetchCopilotRateLimits).not.toHaveBeenCalled()
 
       // Secondary preview/target paths skip disabled Claude/Codex without probing credentials.
       await service.fetchInactiveClaudeAccountsOnOpen()
@@ -798,9 +812,64 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(hidden.antigravity?.status).toBe('unavailable')
       expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
 
+      // Paired/remote viewers must not override an explicitly hidden Antigravity status bar item.
+      const releaseHiddenViewer = service.addUsageViewer()
+      try {
+        const watchedHidden = await service.refreshIfStale()
+        expect(watchedHidden.antigravity?.status).toBe('unavailable')
+        expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
+
+        const refreshedHidden = await service.refresh()
+        expect(refreshedHidden.antigravity?.status).toBe('unavailable')
+        expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
+      } finally {
+        releaseHiddenViewer()
+      }
+
       const explicit = await service.refreshAntigravity()
       expect(explicit.antigravity?.session?.usedPercent).toBe(15)
       expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
+
+      // With the Antigravity item still enabled, hiding the local status bar stops local polls
+      // while still serving paired/remote viewers.
+      vi.mocked(fetchAntigravityRateLimits).mockClear()
+      policyState.statusBarItems = [...DEFAULT_STATUS_BAR_ITEMS]
+      policyState.statusBarVisible = false
+      service.reconcileProviderUsage()
+      const localBarHidden = await service.refresh()
+      expect(localBarHidden.antigravity?.status).toBe('unavailable')
+      expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
+
+      const releaseVisibleViewer = service.addUsageViewer()
+      try {
+        // Past MIN_REFETCH_MS, a paired viewer refreshes Antigravity even when the local bar is hidden.
+        vi.advanceTimersByTime(5 * 60 * 1000)
+        await service.refreshIfStale()
+        await vi.waitFor(async () => {
+          expect((await service.getState()).antigravity?.session?.usedPercent).toBe(15)
+        })
+        expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
+
+        // Hiding the Antigravity item while a paired viewer is connected aborts in-flight work.
+        const started = Promise.withResolvers<AbortSignal | undefined>()
+        const pendingFetch = Promise.withResolvers<ProviderRateLimits>()
+        vi.mocked(fetchAntigravityRateLimits).mockImplementationOnce((options) => {
+          started.resolve(options?.signal)
+          return pendingFetch.promise
+        })
+        const inFlight = service.refresh()
+        const signal = await started.promise
+        policyState.statusBarItems = DEFAULT_STATUS_BAR_ITEMS.filter(
+          (item) => item !== 'antigravity'
+        )
+        service.reconcileProviderUsage()
+        expect(signal?.aborted).toBe(true)
+        pendingFetch.resolve(okReading('antigravity', 91))
+        await inFlight
+        expect((await service.getState()).antigravity?.status).toBe('unavailable')
+      } finally {
+        releaseVisibleViewer()
+      }
     } finally {
       service.stop()
     }

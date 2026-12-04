@@ -10,6 +10,8 @@ import { getRuntimeEnvironmentRevision } from '../environment-revisions/runtime-
 import { subscribeRuntimeEnvironment } from '../environment-revisions/runtime-environment-pairing-refresh'
 import { answerBrowserClientHostRequest } from '../../browser/client-hosting/browser-client-host-request-answer'
 import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence-sync'
+import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
@@ -88,6 +90,13 @@ function handleRuntimeClientEventResponse(
     if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
       void readHostPRAutoRefreshCadence(environmentId)
     }
+    if (
+      Array.isArray(message.keys) &&
+      (message.keys.includes('providerAccountOrder') ||
+        message.keys.includes('experimentalAccountSwitching'))
+    ) {
+      emitProviderAccountOrderChanged(toRuntimeExecutionHostId(environmentId))
+    }
     return
   }
   if (message.type === 'sshStateChanged') {
@@ -125,6 +134,7 @@ function isRuntimeClientEvent(
     message.type === 'botsChanged' ||
     message.type === 'orchestrationSessionWorkersChanged' ||
     message.type === 'agentOrchestrationChanged' ||
+    message.type === 'activityMarksChanged' ||
     message.type === 'peerMailReturned' ||
     message.type === 'mcpServersChanged' ||
     message.type === 'workspaceCleanupRunFinished' ||

@@ -52,7 +52,18 @@ export class AcpStructuredChildren {
   readonly starts = new ProviderAcquisitionStarts<AcpStructuredConnection>()
   // Resumed provider sessions that failed with a poisoned model key are replaced on next start.
   private readonly poisonedProviderSessions = new BoundedMap<string, true>({ maxEntries: 2_048 })
+  private readonly staleModelRetried = new BoundedMap<string, true>({ maxEntries: 2_048 })
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {}
+
+  claimStaleModelRecycle = (sessionId: string, clientMessageId: string): boolean => {
+    const key = `${sessionId}:${clientMessageId}`
+    if (this.staleModelRetried.has(key)) {
+      return false
+    }
+    this.staleModelRetried.set(key, true)
+    this.sessions.get(sessionId)?.connection.retireSharedServer?.()
+    return true
+  }
 
   isPoisonedSession = (providerSessionId: string): boolean =>
     this.poisonedProviderSessions.has(providerSessionId)
@@ -165,6 +176,7 @@ export class AcpStructuredChildren {
 
   async closeAll(tasks: (Promise<boolean | void> | undefined)[]): Promise<void> {
     this.poisonedProviderSessions.clear()
+    this.staleModelRetried.clear()
     const ids = new Set([...this.sessions.keys(), ...this.starts.failedSessionIds()])
     // The host aborts in-progress starts before this teardown.
     const results = await Promise.allSettled([
@@ -203,6 +215,8 @@ export class AcpStructuredChildren {
         .then((proven) => {
           if (proven) {
             this.finish(session, session.exitObservedAt ?? this.now())
+          } else if (session.connection.sharedHasLiveSiblings) {
+            session.releaseSpawnWindow?.()
           }
           return proven
         })
@@ -316,10 +330,6 @@ export class AcpStructuredChildren {
     void this.stopAfterFailure(session.sessionId, reason)
   }
 
-  private stopGraceMs(): number {
-    return this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
-  }
-  private now(): number {
-    return (this.deps.now ?? Date.now)()
-  }
+  private readonly stopGraceMs = (): number => this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
+  private readonly now = (): number => (this.deps.now ?? Date.now)()
 }

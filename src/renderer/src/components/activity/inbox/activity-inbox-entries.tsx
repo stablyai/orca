@@ -23,6 +23,7 @@ import {
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
 import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
+import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 
 export type ActivityInboxEntry =
@@ -32,6 +33,8 @@ export type ActivityInboxEntry =
       at: number
       thread: AgentPaneThread
       ask: boolean
+      /** Read rows stay listed, dimmed, until cleared. */
+      read: boolean
       /** Blocked on you: it stays until answered, opened or not. */
       todo?: true
       /** The bot whose workspace the agent runs in: its row is the bot's. */
@@ -44,6 +47,7 @@ export type ActivityInboxEntry =
       at: number
       bot: Bot
       item: BotItem
+      read: boolean
       /** Its host is too old to say what is new to you: it stays until it is answered. */
       todo?: true
       gone?: true
@@ -87,6 +91,9 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
     return true
   }
   if (a.kind !== b.kind || a.key !== b.key || a.at !== b.at || a.gone !== b.gone) {
+    return false
+  }
+  if (a.kind !== 'access' && b.kind !== 'access' && a.read !== b.read) {
     return false
   }
   switch (a.kind) {
@@ -169,8 +176,11 @@ function AgentEntryRow({
   const t = useTranslate()
   const { taskTitle, statusLine, workspaceLabel } = activityThreadRowCopy(thread, t)
   const where = bot ? taskTitle : workspaceLabel
+  const controls = useActivityInboxRowControls(entry)
   return (
     <ActivityInboxRow
+      rowKey={entry.key}
+      {...controls}
       avatar={bot ? botAvatar(bot) : <AgentTypeIcon agentType={thread.agentType} size={14} />}
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
@@ -218,6 +228,7 @@ function ItemEntryRow({
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
   const canOpenInBot = !(entry.gone && !botItemLastRead(bot, item.uid))
+  const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
     onClosePopover?.()
     if (!canOpenInBot) {
@@ -236,6 +247,8 @@ function ItemEntryRow({
       renderAnchor={(controlsId, anchorRef) => (
         <ActivityInboxRow
           ref={anchorRef}
+          rowKey={entry.key}
+          {...controls}
           avatar={botAvatar(bot)}
           title={bot.name}
           timestamp={item.lastActivityAt}
@@ -274,6 +287,7 @@ function AccessEntryRow({ entry, selected, onOpened }: RowProps<'access'>): Reac
   const source = request.source === 'slack' ? 'Slack' : 'Linear'
   return (
     <ActivityInboxRow
+      rowKey={entry.key}
       avatar={bot ? botAvatar(bot) : <UserPlus className="size-3.5 text-muted-foreground" />}
       title={bot?.name ?? requester}
       timestamp={request.createdAt}

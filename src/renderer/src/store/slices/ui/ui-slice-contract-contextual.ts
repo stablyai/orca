@@ -12,7 +12,7 @@ import type { SettingsNavigationTarget } from '../../../components/settings/navi
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { WslMovedProject } from '../../../../../shared/wsl-move/wsl-moved-project'
 
-export type WorktreeCardsIntroChoice = 'new' | 'classic'
+export type WorktreeCardsIntroChoice = 'classic' | 'v1' | 'v2'
 
 export type UISliceContextual = {
   openSettingsPage: () => void
@@ -135,25 +135,25 @@ export type UISliceContextual = {
   dismissStatusBarCompactChangeNotice: () => void
   usageEmptyStateDismissed: boolean
   dismissUsageEmptyState: () => void
-  pluginsAlphaNoticeDismissed: boolean
-  dismissPluginsAlphaNotice: () => void
   codexTerminalServerIsolationNoticeSeen: boolean
   markCodexTerminalServerIsolationNoticeSeen: () => void
   codexSharedSettingsNoticeSeen: boolean
   markCodexSharedSettingsNoticeSeen: () => void
-  worktreeCardsUpdateNoticeSeen: boolean
-  markWorktreeCardsUpdateNoticeSeen: () => void
   worktreeCardsIntroNoticeSeen: boolean
   markWorktreeCardsIntroNoticeSeen: () => void
-  /** Open intro note's switch position; 'new' previews the new cards without saving. Not persisted. */
+  worktreeCardsV2IntroNoticeSeen: boolean
+  markWorktreeCardsV2IntroNoticeSeen: () => void
+  worktreeCardsMinimalDisplayIntroSeen: boolean
+  markWorktreeCardsMinimalDisplayIntroSeen: () => void
+  /** Open intro note's switch position; previews the chosen card style without saving. Not persisted. */
   worktreeCardsIntroChoice: WorktreeCardsIntroChoice | null
   setWorktreeCardsIntroChoice: (choice: WorktreeCardsIntroChoice | null) => void
-  /** One transient pointer at Workspace options; a new hint replaces the previous one. */
-  workspaceOptionsHint: 'cards-kept' | 'default-branch-shown' | null
-  setWorkspaceOptionsHint: (hint: UISliceContextual['workspaceOptionsHint']) => void
-  /** One-shot default-branch visibility notice; true until hydration so it never flashes. */
-  defaultBranchHiddenNoticeSeen: boolean
-  markDefaultBranchHiddenNoticeSeen: () => void
+  /** Whether the new-user Minimal card display intro note is open. Not persisted. */
+  worktreeCardsMinimalDisplayIntroOpen: boolean
+  setWorktreeCardsMinimalDisplayIntroOpen: (open: boolean) => void
+  /** One-shot pointer at the options button after someone keeps the new cards. Not persisted. */
+  worktreeCardsIntroKeptHintOpen: boolean
+  setWorktreeCardsIntroKeptHintOpen: (open: boolean) => void
   claudeDiffPanelNoticeSeen: boolean
   markClaudeDiffPanelNoticeSeen: () => void
   wslMovedSectionCollapsed: boolean

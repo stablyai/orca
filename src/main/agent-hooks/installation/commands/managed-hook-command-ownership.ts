@@ -2,6 +2,7 @@ import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-execu
 import { isOrcaPosixCondition, unquoteSinglePosixToken } from './posix-condition-clauses'
 import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
 import {
+  POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND,
   POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND,
   POSIX_HOOK_STDIN_DRAIN_COMMAND,
   WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD,
@@ -184,6 +185,7 @@ function isOrcaPosixFallback(fallback: string): boolean {
     rest === ':' ||
     rest === 'exit 0' ||
     rest === POSIX_HOOK_STDIN_DRAIN_COMMAND ||
+    rest === POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND ||
     rest === POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND ||
     /^cat[ \t]+>\/dev\/null[ \t]+2>&1[ \t]*\|\|[ \t]*:$/.test(rest)
   )
