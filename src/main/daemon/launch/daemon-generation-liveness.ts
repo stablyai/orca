@@ -107,13 +107,15 @@ export async function classifyDaemonGeneration(
 /** Generation names in the runtime dir and its relocated socket dir; null when either is unreadable. */
 async function discoverDaemonProtocols(
   runtimeDir: string,
-  knownProtocols: readonly number[]
+  knownProtocols: readonly number[],
+  signal?: AbortSignal
 ): Promise<number[] | null> {
   // Unix sockets too long for the runtime dir live in a relocated one.
   const uid = process.getuid?.()
   const dirs = [runtimeDir, ...(uid === undefined ? [] : [shortDaemonSocketDir(runtimeDir, uid)])]
   const protocols = new Set(knownProtocols)
   for (const dir of dirs) {
+    signal?.throwIfAborted()
     const names = await readDirNames(dir)
     if (!names) {
       // An unreadable dir could hide a generation this build does not know to probe.
@@ -129,10 +131,10 @@ export type LiveDaemonGeneration = { protocolVersion: number; entryPath: string 
 /** Live generations with the bundle each was launched from; null when any one is neither identified nor proven dead. */
 export async function listLiveDaemonGenerations(
   runtimeDir: string,
-  /** Checked before each generation: a cancelled caller starts no further endpoint or process probe. */
+  /** Checked before each read and probe: a cancelled caller starts no further one. */
   signal?: AbortSignal
 ): Promise<LiveDaemonGeneration[] | null> {
-  const protocols = await discoverDaemonProtocols(runtimeDir, [])
+  const protocols = await discoverDaemonProtocols(runtimeDir, [], signal)
   if (!protocols) {
     return null
   }
@@ -140,6 +142,7 @@ export async function listLiveDaemonGenerations(
   for (const protocolVersion of protocols) {
     signal?.throwIfAborted()
     const endpoint = await probeDaemonEndpoint(getDaemonSocketPath(runtimeDir, protocolVersion))
+    signal?.throwIfAborted()
     const { status, record } = await inspectDaemonGeneration(runtimeDir, protocolVersion)
     if (status === 'live' && record) {
       live.push({ protocolVersion, entryPath: record.entryPath })

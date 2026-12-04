@@ -31,6 +31,21 @@ export type OrcadReleaseTarget = {
   expectedSha256: string
 }
 
+/** Version alone is not identity: a tag can be republished, and two releases can list one checksum. */
+export function isSameOrcadRelease(
+  staged: OrcadReleaseTarget | null,
+  checked: OrcadReleaseTarget
+): boolean {
+  return (
+    staged !== null &&
+    staged.tag === checked.tag &&
+    staged.version === checked.version &&
+    staged.assetName === checked.assetName &&
+    staged.tarballUrl === checked.tarballUrl &&
+    staged.expectedSha256 === checked.expectedSha256
+  )
+}
+
 export type OrcadReleaseResolution =
   | { available: true; release: OrcadReleaseTarget }
   | { available: false; reason: 'not-published' | 'asset-missing' | 'non-stable-latest' }

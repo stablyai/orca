@@ -14,16 +14,22 @@ const UNVERIFIABLE: OrcadTerminalCensus = {
 
 export async function collectOrcadTerminalCensus(
   activatedAt: number,
-  listSessions: () => Promise<DaemonSessionInfo[] | null> = listLiveDaemonSessionsWithProtocol,
-  countInProcess: () => Promise<number> = countInProcessTerminals
+  listSessions: (
+    signal?: AbortSignal
+  ) => Promise<DaemonSessionInfo[] | null> = listLiveDaemonSessionsWithProtocol,
+  countInProcess: () => Promise<number> = countInProcessTerminals,
+  /** A stopped caller's inventory is dropped, and a reply that still arrives is not walked. */
+  signal?: AbortSignal
 ): Promise<OrcadTerminalCensus> {
   // Count in-process fallback terminals: daemon failure does not make restart safe.
   let inventory: [DaemonSessionInfo[] | null, number]
   try {
-    inventory = await Promise.all([listSessions(), countInProcess()])
+    inventory = await Promise.all([listSessions(signal), countInProcess()])
   } catch {
+    signal?.throwIfAborted()
     return UNVERIFIABLE
   }
+  signal?.throwIfAborted()
   const [sessions, inProcess] = inventory
   if (!sessions) {
     // A daemon that never started leaves terminals in-process; a forced update must still count them.

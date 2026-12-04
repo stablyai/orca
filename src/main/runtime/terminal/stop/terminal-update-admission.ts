@@ -30,6 +30,8 @@ export class TerminalUpdateAdmission {
   private fenceId: string | undefined
   private heldUntilExit = false
   private closeLeases = 0
+  private inventoryInFlight: Promise<readonly string[] | null> | null = null
+  private inventoryQueued: Promise<readonly string[] | null> | null = null
   private spawnsInFlight = 0
   private settledWaiters: (() => void)[] = []
 
@@ -110,12 +112,42 @@ export class TerminalUpdateAdmission {
       return { release, attachOnly: false }
     }
     // An unanswered daemon never vouches a session alive, so that reattach is refused too.
-    const live = reattachSessionId ? await this.listLiveSessionIds().catch(() => null) : null
+    const live = reattachSessionId
+      ? await (this.closeLeases > 0
+          ? this.liveSessionIdsAskedFromNow()
+          : this.listLiveSessionIds().catch(() => null))
+      : null
     if (!reattachSessionId || !live?.includes(reattachSessionId)) {
       release()
       throw new TerminalUpdateAdmissionClosedError()
     }
     return { release, attachOnly: true }
+  }
+
+  /**
+   * Under an install's lease: one inventory in flight, and every reattachment arriving meanwhile
+   * shares the next one. Each caller's answer is asked after it arrived, so a session that exited
+   * before the reattachment is never vouched for by an older answer.
+   */
+  private liveSessionIdsAskedFromNow(): Promise<readonly string[] | null> {
+    const ask = (): Promise<readonly string[] | null> => {
+      const asked = (async () => this.listLiveSessionIds())().catch(() => null)
+      this.inventoryInFlight = asked
+      void asked.then(() => {
+        if (this.inventoryInFlight === asked) {
+          this.inventoryInFlight = null
+        }
+      })
+      return asked
+    }
+    if (!this.inventoryInFlight) {
+      return ask()
+    }
+    this.inventoryQueued ??= this.inventoryInFlight.then(() => {
+      this.inventoryQueued = null
+      return ask()
+    })
+    return this.inventoryQueued
   }
 
   /**

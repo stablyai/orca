@@ -334,6 +334,57 @@ describe('version pins', () => {
   })
 })
 
+describe('checking again after a download', () => {
+  const release = (version: string, expectedSha256: string) => ({
+    tag: `v${version}`,
+    version,
+    assetName: 'orca-server-linux-x64.tar.gz',
+    tarballUrl: `https://example.invalid/v${version}/orca-server-linux-x64.tar.gz`,
+    expectedSha256
+  })
+  const serverOffering = async (first: ReturnType<typeof release>) => {
+    const published = { release: first }
+    const server = await makeServer({
+      resolveRelease: async () => ({ available: true, release: published.release })
+    })
+    await server.download()
+    return { ...server, published }
+  }
+
+  it('keeps the downloaded build when the same release is found again, and installs it', async () => {
+    const server = await serverOffering(release('1.4.301', 'a'.repeat(64)))
+
+    server.updater.check('runtime')
+    await vi.waitFor(() => expect(server.state()).not.toBe('checking'))
+
+    expect(server.updater.getSnapshot('runtime').status).toEqual({
+      state: 'downloaded',
+      version: '1.4.301'
+    })
+    await expect(server.updater.install('runtime')).resolves.toMatchObject({
+      accepted: true,
+      targetVersion: '1.4.301'
+    })
+  })
+
+  it.each([
+    ['the same version republished with other bytes', release('1.4.301', 'b'.repeat(64))],
+    ['another version that lists the same checksum', release('1.4.302', 'a'.repeat(64))]
+  ])('discards the downloaded build for %s', async (_name, next) => {
+    const server = await serverOffering(release('1.4.301', 'a'.repeat(64)))
+    server.published.release = next
+
+    server.updater.check('runtime')
+    await vi.waitFor(() => expect(server.state()).not.toBe('checking'))
+
+    expect(server.updater.getSnapshot('runtime').status).toMatchObject({
+      state: 'available',
+      version: next.version
+    })
+    await expect(server.updater.install('runtime')).rejects.toThrow('remote_update_not_downloaded')
+  })
+})
+
 describe('operation ownership', () => {
   it('accepts one of two installs sent together and writes one intent', async () => {
     let writes = 0

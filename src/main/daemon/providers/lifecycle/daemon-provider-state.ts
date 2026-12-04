@@ -160,10 +160,12 @@ export async function countLiveDaemonSessionsAndRelays(): Promise<number | null>
 }
 
 /** Like listLiveDaemonSessions, with the protocol of the daemon generation owning each session. */
-export async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessionInfo[] | null> {
+export async function listLiveDaemonSessionsWithProtocol(
+  signal?: AbortSignal
+): Promise<DaemonSessionInfo[] | null> {
   return adapter
     ? listEveryDaemonGeneration(adapter, async (a) =>
-        (await a.listSessions()).map((session) => ({
+        (await a.listSessions(signal)).map((session) => ({
           ...session,
           protocolVersion: a.protocolVersion
         }))

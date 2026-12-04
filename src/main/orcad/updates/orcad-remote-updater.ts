@@ -22,7 +22,11 @@ import { ORCAD_INSTALL_MODEL } from '../../managed-server/install/remote-install
 import { isRemoteInstallComplete } from '../../managed-server/install/remote-versioned-install'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { resolveOrcadReleaseTarget, type OrcadReleaseTarget } from './orcad-release-source'
+import {
+  isSameOrcadRelease,
+  resolveOrcadReleaseTarget,
+  type OrcadReleaseTarget
+} from './orcad-release-source'
 import {
   defaultOrcadAppVersion,
   probeOrcadRemoteStoreWritable,
@@ -85,6 +89,8 @@ export async function createOrcadRemoteUpdaterController(
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
   let checkedRelease: OrcadReleaseTarget | null = null
   let stagedCandidate: StagedOrcadCandidate | null = null
+  /** The release `stagedCandidate` was downloaded and verified from. */
+  let stagedRelease: OrcadReleaseTarget | null = null
   let operation: Operation | null = null
   let intentAccepted = false
 
@@ -145,7 +151,12 @@ export async function createOrcadRemoteUpdaterController(
         return
       }
       checkedRelease = resolved.release
-      if (stagedCandidate && stagedCandidate.appVersion !== resolved.release.version) {
+      // The same published archive again: the staged build stands, so a download stages nothing twice.
+      if (stagedCandidate && isSameOrcadRelease(stagedRelease, resolved.release)) {
+        status = { state: 'downloaded', version: stagedCandidate.appVersion }
+        return
+      }
+      if (stagedCandidate) {
         stagedCandidate = null
         await collectSuperseded([])
       }
@@ -178,6 +189,7 @@ export async function createOrcadRemoteUpdaterController(
       })
       signal.throwIfAborted()
       stagedCandidate = staged
+      stagedRelease = release
       await collectSuperseded([staged.remoteDir])
       status = { state: 'downloaded', version: staged.appVersion }
     } catch (error) {

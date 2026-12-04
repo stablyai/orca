@@ -17,12 +17,14 @@ export async function assertOrcadTerminalRestartSafe(options: {
   targetVersion: string
   candidateDaemonProtocol: OrcadDaemonProtocolFacts | null
   hostDaemonProtocols?: readonly number[] | null
-  collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
+  collectTerminalCensus?: (signal?: AbortSignal) => Promise<OrcadTerminalCensus>
   /** A wedged daemon answers after its own timeout, which is longer than a host stop may take. */
   signal?: AbortSignal
 }): Promise<void> {
-  const collectCensus = options.collectTerminalCensus ?? (() => collectOrcadTerminalCensus(0))
-  const census = await untilAborted(collectCensus, options.signal)
+  const collectCensus =
+    options.collectTerminalCensus ??
+    ((signal) => collectOrcadTerminalCensus(0, undefined, undefined, signal))
+  const census = await untilAborted(() => collectCensus(options.signal), options.signal)
   const inProcess = census.inProcessSessions ?? 0
   if (inProcess > 0) {
     throw new Error(

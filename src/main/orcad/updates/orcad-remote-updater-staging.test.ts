@@ -13,6 +13,7 @@ import {
   utimes,
   writeFile
 } from 'node:fs/promises'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -322,6 +323,24 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     await expect(
       listLiveDaemonGenerations(profile.runtimeDir, AbortSignal.abort(new Error('stopping')))
     ).rejects.toThrow(/stopping/)
+  })
+
+  it('reads no daemon record once its caller is cancelled during the endpoint probe', async () => {
+    const profile = await makeProfile()
+    const stop = new AbortController()
+    const socketPath = getDaemonSocketPath(profile.runtimeDir, 9001)
+    await mkdir(dirname(socketPath), { recursive: true })
+    const endpoint = createServer(() => stop.abort(new Error('stopping')))
+    cleanups.push(async () => {
+      endpoint.close()
+      await rm(socketPath, { force: true })
+    })
+    await once(endpoint.listen(socketPath), 'listening')
+
+    // Without the cancel this one generation is inspected and the scan answers instead.
+    await expect(listLiveDaemonGenerations(profile.runtimeDir, stop.signal)).rejects.toThrow(
+      /stopping/
+    )
   })
 
   it('collects a partial slot no installer holds and leaves a locked one', async () => {
