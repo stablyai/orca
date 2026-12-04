@@ -76,3 +76,56 @@ it('holds a reply refused as invalid until the next hello, and keeps sending one
     postedNext: 1
   })
 })
+
+it('preserves full file:// paths on owner DM outbox replies while redacting non-owner DMs and channels', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-reply-owner-dm-'))
+  dirs.push(dir)
+  const prose = 'Edit [ov.conf](file:///Users/stometa/.openviking/server/ov.conf).'
+  const rows: JournalConnectorReplyRow[] = [
+    {
+      ...row,
+      deliveryId: 'owner-dm',
+      conversation: { source: 'slack', externalId: 'T0TEAM:D0OWNER:D0OWNER:U0BOT' },
+      ownerAsked: true,
+      fill: { outcome: 'answered', answerDeliveryId: 'owner-dm', prose, filledAt: 1 }
+    },
+    {
+      ...row,
+      deliveryId: 'other-dm',
+      conversation: { source: 'slack', externalId: 'T0TEAM:D0OTHER:D0OTHER:U0BOT' },
+      fill: { outcome: 'answered', answerDeliveryId: 'other-dm', prose, filledAt: 1 }
+    },
+    {
+      ...row,
+      deliveryId: 'owner-channel',
+      ownerAsked: true,
+      fill: { outcome: 'answered', answerDeliveryId: 'owner-channel', prose, filledAt: 1 }
+    }
+  ]
+  const events = new ConnectorTurnEvents(dir, 'ada', undefined, {
+    journal: () => ({
+      read: async () => rows,
+      readOwed: async (_account, after) => (after === null ? rows : []),
+      fillOutcomes: async () => false,
+      sent: async () => {}
+    }),
+    onOwed: () => {},
+    post: async () => ({ ok: true, value: {} }),
+    hostName: () => 'laptop'
+  })
+  events.useCloudFeatures(new Set([CONNECTOR_REPLIES_OUTBOX_FEATURE]))
+  events.useReplyFlush(() => {})
+  await events.drainReplies()
+  const batch = events.next(1)?.batch ?? []
+  const byId = Object.fromEntries(
+    batch
+      .filter((event) => event.kind === 'reply')
+      .map((event) => [event.answerDeliveryId, event.prose])
+  )
+  events.clear()
+  expect(byId).toEqual({
+    'owner-dm': 'Edit `/Users/stometa/.openviking/server/ov.conf`.',
+    'other-dm': 'Edit ov.conf.',
+    'owner-channel': 'Edit ov.conf.'
+  })
+})

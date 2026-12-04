@@ -16,8 +16,12 @@ import { CONNECTOR_LONG_ANSWER_BYTES } from '../../shared/connectors/connector-t
 import { SLACK_MIRROR_FEATURE } from '../../shared/connectors/connector-slack-mirror-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { capAnswer, jsonBytes, unsupported } from './connector-snapshot'
-import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
-import { isSlackConversation } from './connector-slack-text'
+import {
+  isOwnerDmReplyEvent,
+  isOwnerSlackDirectMessage,
+  isSlackConversation,
+  slackText
+} from './connector-slack-text'
 
 /** Within the per-event cap. */
 function promptEvent(event: Extract<ConnectorEvent, { kind: 'prompt' }>): ConnectorEvent {
@@ -37,7 +41,8 @@ export function toConnectorEvent(
   }
   const { paneKey } = event
   const slack = isSlackConversation(conversation)
-  const shown = (text: string): string => (slack ? redactLocalPaths(text) : text)
+  const shown = (text: string, preserveLocalPaths = false): string =>
+    slack ? slackText(text, preserveLocalPaths) : text
   switch (event.kind) {
     case 'linked':
       return {
@@ -90,7 +95,10 @@ export function toConnectorEvent(
               ? {
                   // Kept whole to the long cap: what goes is cut to the cloud it goes to.
                   lastAssistantMessage: capAnswer(
-                    shown(event.lastAssistantMessage),
+                    shown(
+                      event.lastAssistantMessage,
+                      isOwnerSlackDirectMessage({ conversation, turnFor: event.turnFor })
+                    ),
                     CONNECTOR_LONG_ANSWER_BYTES
                   )
                 }
@@ -142,13 +150,17 @@ export function answerTextFor(text: string, cloudFeatures: ReadonlySet<string>):
  */
 export function answerFor(
   event: ConnectorEvent,
-  cloudFeatures: ReadonlySet<string>
+  cloudFeatures: ReadonlySet<string>,
+  options?: { preserveLocalPaths?: boolean }
 ): ConnectorEvent {
   // One already within the cap goes as the same object: what binds to a sent event still finds it.
   if (event.kind === 'turn-ended' && event.lastAssistantMessage !== undefined) {
     // Again here: a turn end saved to disk before it was scrubbed is sent from there.
+    const preserve =
+      options?.preserveLocalPaths ??
+      isOwnerSlackDirectMessage({ conversation: event.conversation, turnFor: event.turnFor })
     const said = isSlackConversation(event.conversation)
-      ? redactLocalPaths(event.lastAssistantMessage)
+      ? slackText(event.lastAssistantMessage, preserve)
       : event.lastAssistantMessage
     const lastAssistantMessage = answerTextFor(said, cloudFeatures)
     return lastAssistantMessage === event.lastAssistantMessage
@@ -164,8 +176,9 @@ export function answerFor(
     return { ...event, outcome: 'withdrawn' }
   }
   if (event.kind === 'reply' && event.prose !== undefined) {
+    const preserve = options?.preserveLocalPaths ?? isOwnerDmReplyEvent(event)
     const said = isSlackConversation(event.conversation)
-      ? redactLocalPaths(event.prose)
+      ? slackText(event.prose, preserve)
       : event.prose
     const prose = answerTextFor(said, cloudFeatures)
     return prose === event.prose ? event : { ...event, prose }

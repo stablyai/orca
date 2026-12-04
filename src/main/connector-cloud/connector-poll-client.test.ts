@@ -772,4 +772,32 @@ describe('Slack-bound words from the client', () => {
     ).toEqual([{ v: 1, postId: 'p2', issue: 'ENG-1', text }])
     client.stop()
   })
+
+  it('preserves full file:// paths only for owner Slack DMs, still redacting channels and non-owner DMs', async () => {
+    const { client } = startClient()
+    await settle()
+    const dm = { source: 'slack', externalId: 'T1:D1:D1:UBOT' } as const
+    const text = 'Config: [ov.conf](file:///Users/stometa/.openviking/server/ov.conf)'
+    await client.reply({ replyId: 'owner-dm', conversation: dm, turnId: 7, text, turnFor: 'owner' })
+    await client.reply({
+      replyId: 'other-dm',
+      conversation: dm,
+      turnId: 7,
+      text,
+      turnFor: 'someone_else'
+    })
+    await client.reply({
+      replyId: 'owner-channel',
+      conversation,
+      turnId: 7,
+      text,
+      turnFor: 'owner'
+    })
+    expect(h.fake.replies.get('owner-dm')).toMatchObject({
+      text: 'Config: `/Users/stometa/.openviking/server/ov.conf`'
+    })
+    expect(h.fake.replies.get('other-dm')).toMatchObject({ text: 'Config: ov.conf' })
+    expect(h.fake.replies.get('owner-channel')).toMatchObject({ text: 'Config: ov.conf' })
+    client.stop()
+  })
 })

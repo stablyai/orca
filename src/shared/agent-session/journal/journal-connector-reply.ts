@@ -74,6 +74,8 @@ export type JournalConnectorReplyRow = JournalConnectorReplyKey & {
    *  marker. Absent (admitted by an older build): the marker silences the whole reply, except an
    *  owner's own DM. */
   quietRule?: 'trailing'
+  /** The bot's owner sent this delivery, recorded at admission for owner-DM path preservation. */
+  ownerAsked?: true
 }
 
 /** An empty turn's rows held for its one retry: its open rows and the rows its continuation

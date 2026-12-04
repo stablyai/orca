@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS journal_connector_replies (
   quiet_rule TEXT,
   tools_ran INTEGER,
   empty_retried INTEGER,
+  owner_asked INTEGER,
   PRIMARY KEY(account, delivery_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS journal_connector_replies_open
@@ -51,7 +52,8 @@ const ADDED_COLUMNS = [
   ['quiet_rule', 'TEXT'],
   ['tools_ran', 'INTEGER'],
   ['empty_retried', 'INTEGER'],
-  ['stop_covers_at', 'INTEGER']
+  ['stop_covers_at', 'INTEGER'],
+  ['owner_asked', 'INTEGER']
 ] as const
 
 /** Creates the table, and adds the columns a table an earlier build made lacks. */

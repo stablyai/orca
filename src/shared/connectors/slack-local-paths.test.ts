@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { redactLocalPaths } from './slack-local-paths'
+import { formatOwnerSlackLocalPaths, redactLocalPaths } from './slack-local-paths'
 
 describe('redactLocalPaths', () => {
   it('turns a local image embed into its words', () => {
@@ -465,5 +465,101 @@ describe('redactLocalPaths', () => {
 
   it('cuts a bare path at a space, leaving a fragment without the user or root', () => {
     expect(redactLocalPaths('C:\\Users\\ada\\My Docs\\deck.pdf')).toBe('My Docs\\deck.pdf')
+  })
+
+  it('redacts localhost, WSL, and percent-encoded private file URLs', () => {
+    expect(redactLocalPaths('[ov.conf](file://localhost/Users/ada/ov.conf)')).toBe('ov.conf')
+    expect(redactLocalPaths('[ov.conf](file://wsl.localhost/Ubuntu/home/ada/ov.conf)')).toBe(
+      'ov.conf'
+    )
+    expect(redactLocalPaths('[ov.conf](file:///%55sers/ada/ov.conf)')).toBe('ov.conf')
+  })
+
+  it('formats non-private file:// links as readable paths while still scrubbing private labels and titles', () => {
+    expect(redactLocalPaths('See [hosts](file:///etc/hosts).')).toBe('See `/etc/hosts`.')
+    expect(redactLocalPaths('See [system hosts](file:///etc/hosts).')).toBe(
+      'See system hosts (`/etc/hosts`).'
+    )
+    expect(redactLocalPaths('See <file:///opt/app/ov.conf|ov.conf> and <file:///opt/app/a>.')).toBe(
+      'See `/opt/app/ov.conf` and `/opt/app/a`.'
+    )
+    expect(redactLocalPaths("[/Users/ada/secret.txt](file:///etc/hosts 'at /tmp/p.txt')")).toBe(
+      'secret.txt (`/etc/hosts`)'
+    )
+    expect(redactLocalPaths('`[hosts](file:///etc/hosts)`')).toBe('`[hosts](file:///etc/hosts)`')
+  })
+})
+
+describe('formatOwnerSlackLocalPaths', () => {
+  it.each([
+    [
+      'Edit [ov.conf](file:///Users/stometa/.openviking/server/ov.conf).',
+      'Edit `/Users/stometa/.openviking/server/ov.conf`.'
+    ],
+    [
+      'Edit [`ov.conf`](file:///Users/stometa/.openviking/server/ov.conf).',
+      'Edit `/Users/stometa/.openviking/server/ov.conf`.'
+    ],
+    [
+      'See [ov.conf](file:///Users/stometa/.openviking/server/ov.conf#L10-L20).',
+      'See `/Users/stometa/.openviking/server/ov.conf#L10-L20`.'
+    ],
+    [
+      'See [OpenViking config](file:///Users/stometa/.openviking/server/ov.conf).',
+      'See OpenViking config (`/Users/stometa/.openviking/server/ov.conf`).'
+    ],
+    [
+      '[/Users/stometa/.openviking/server/ov.conf](file:///Users/stometa/.openviking/server/ov.conf)',
+      '`/Users/stometa/.openviking/server/ov.conf`'
+    ],
+    [
+      '[](file:///Users/stometa/.openviking/server/ov.conf)',
+      '`/Users/stometa/.openviking/server/ov.conf`'
+    ],
+    [
+      '[ov.conf](/Users/stometa/.openviking/server/ov.conf)',
+      '`/Users/stometa/.openviking/server/ov.conf`'
+    ],
+    [
+      '<file:///Users/stometa/.openviking/server/ov.conf|ov.conf>',
+      '`/Users/stometa/.openviking/server/ov.conf`'
+    ],
+    [
+      '<file:///Users/stometa/.openviking/server/ov.conf|server config>',
+      'server config (`/Users/stometa/.openviking/server/ov.conf`)'
+    ],
+    [
+      '<file:///Users/stometa/.openviking/server/ov.conf>',
+      '`/Users/stometa/.openviking/server/ov.conf`'
+    ],
+    ['![side by side](~/.orca/reports/side.png)', 'side by side (`~/.orca/reports/side.png`)'],
+    ['![](/Users/ada/shots/before.png)', '`/Users/ada/shots/before.png`']
+  ])('preserves full paths for file:// and local links %#', (input, expected) => {
+    expect(formatOwnerSlackLocalPaths(input)).toBe(expected)
+    expect(formatOwnerSlackLocalPaths(expected)).toBe(expected)
+  })
+
+  it('handles Windows, WSL, localhost, and percent-encoded file:// URLs', () => {
+    expect(
+      formatOwnerSlackLocalPaths('[report.pdf](file:///C:/Users/ada/My%20Docs/report.pdf)')
+    ).toBe('`C:/Users/ada/My Docs/report.pdf`')
+    expect(
+      formatOwnerSlackLocalPaths('[ov.conf](file://localhost/Users/ada/.config/ov.conf)')
+    ).toBe('`/Users/ada/.config/ov.conf`')
+    expect(
+      formatOwnerSlackLocalPaths('[ov.conf](file://wsl.localhost/Ubuntu/home/ada/ov.conf)')
+    ).toBe('`//wsl.localhost/Ubuntu/home/ada/ov.conf`')
+  })
+
+  it('keeps bare paths, code spans, fenced blocks, escapes, and http(s) links intact', () => {
+    const kept =
+      'Edit /Users/stometa/.openviking/server/ov.conf, ~/notes/plan.md, [PR](https://github.com/o/r/pull/1), ![c](https://x.dev/c.png), [README](docs/README.md), `[ov.conf](file:///Users/stometa/ov.conf)`, \\[ov.conf](file:///Users/stometa/ov.conf).\n```\n[ov.conf](file:///Users/stometa/ov.conf)\n```'
+    expect(formatOwnerSlackLocalPaths(kept)).toBe(kept)
+    expect(
+      formatOwnerSlackLocalPaths('See file:///Users/stometa/.openviking/server/ov.conf.')
+    ).toBe('See /Users/stometa/.openviking/server/ov.conf.')
+    expect(formatOwnerSlackLocalPaths('[cfg](file:///Users/ada/a`b.conf)')).toBe(
+      'cfg (/Users/ada/a`b.conf)'
+    )
   })
 })
