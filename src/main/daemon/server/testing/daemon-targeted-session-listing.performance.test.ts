@@ -100,4 +100,28 @@ describe('a read that targets named terminals', () => {
     expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-2'])
     expect(rowsSent()).toEqual([1])
   })
+
+  it('lists several named terminals in the order an untargeted read gives them', async () => {
+    const { adapter, rowsSent } = await daemonWithTerminals(4)
+
+    const targeted = await adapter.listProcesses({
+      ptyIds: ['pty-3', 'pty-1'],
+      targetOwnerOnly: true
+    })
+
+    expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-1', 'pty-3'])
+    expect(rowsSent()).toEqual([2])
+  })
+
+  it('still answers a read whose target is too long to send', async () => {
+    const { adapter, rowsSent } = await daemonWithTerminals(3)
+
+    const targeted = await adapter.listProcesses({
+      ptyIds: ['pty-0', 'x'.repeat(64 * 1024)],
+      targetOwnerOnly: true
+    })
+
+    expect(targeted.map((terminal) => terminal.id)).toEqual(['pty-0'])
+    expect(rowsSent()).toEqual([3])
+  })
 })
