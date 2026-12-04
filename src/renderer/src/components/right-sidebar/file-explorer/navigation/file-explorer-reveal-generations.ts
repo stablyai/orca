@@ -1,3 +1,8 @@
+export type RevealTimers = {
+  cancelRevealTimers: () => void
+  cancelRevealScroll: () => void
+}
+
 export type FileExplorerRevealGenerations = {
   /** Tree identity changed: worktree, workspace or display root, including a hide. */
   onContextChange: () => void

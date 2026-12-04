@@ -127,6 +127,8 @@ const STATIC_TITLE_COPY = {
   'fileExplorer.delete': () => translate('keybindings.title.fileExplorerDelete', 'Delete file'),
   'fileExplorer.toggleDotfiles': () =>
     translate('keybindings.title.fileExplorerToggleDotfiles', 'Toggle dotfiles'),
+  'fileExplorer.revealActiveFile': () =>
+    translate('keybindings.title.fileExplorerRevealActiveFile', 'Reveal Active File in Explorer'),
   'settings.search': () => translate('keybindings.title.3acf4e9eb1', 'Search settings'),
   'page.search': () => translate('keybindings.title.pageSearch', 'Search this page'),
   'terminal.copySelection': () =>

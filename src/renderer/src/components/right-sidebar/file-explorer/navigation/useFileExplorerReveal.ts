@@ -11,7 +11,7 @@ import { getRevealTarget } from './file-explorer-paths'
 import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { fileExplorerRevealDirToReadOn } from '../tree/file-explorer-dir-pages'
-import { createRevealGenerations } from './file-explorer-reveal-generations'
+import { createRevealGenerations, type RevealTimers } from './file-explorer-reveal-generations'
 
 type UseFileExplorerRevealParams = {
   onRevealOutsideRoot?: () => void
@@ -52,7 +52,7 @@ export function useFileExplorerReveal({
   setFlashingPath,
   flashTimeoutRef,
   virtualizer
-}: UseFileExplorerRevealParams): () => void {
+}: UseFileExplorerRevealParams): RevealTimers {
   const revealScrollFrameRef = useRef<number | null>(null)
   const revealScrollTimeoutRef = useRef<number | null>(null)
 
@@ -322,5 +322,5 @@ export function useFileExplorerReveal({
     displayRootPath
   ])
 
-  return cancelRevealTimers
+  return { cancelRevealTimers, cancelRevealScroll }
 }

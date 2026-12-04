@@ -7,6 +7,7 @@ export type PendingExplorerReveal = {
   filePath: string
   requestId: number
   flash?: boolean
+  source?: 'auto' | 'manual'
   inlineAction?: {
     owner: string
     run: (row: TreeNode) => void
@@ -22,7 +23,8 @@ export type ExplorerDirState = {
   revealInExplorer: (
     worktreeId: string,
     filePath: string,
-    inlineAction?: PendingExplorerReveal['inlineAction']
+    inlineAction?: PendingExplorerReveal['inlineAction'],
+    options?: { flash?: boolean }
   ) => void
   clearPendingExplorerReveal: (expected?: PendingExplorerReveal) => void
 }
@@ -69,7 +71,7 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
         return { expandedDirs: { ...s.expandedDirs, [worktreeId]: next } }
       }),
     pendingExplorerReveal: null,
-    revealInExplorer: (worktreeId, filePath, inlineAction) =>
+    revealInExplorer: (worktreeId, filePath, inlineAction, options) =>
       set((s) => ({
         rightSidebarOpen: true,
         rightSidebarTab: 'explorer',
@@ -82,8 +84,10 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
         pendingExplorerReveal: {
           worktreeId,
           filePath,
-          requestId: Date.now(),
-          ...(inlineAction ? { inlineAction } : {})
+          requestId: Math.max(Date.now(), (s.pendingExplorerReveal?.requestId ?? 0) + 1),
+          source: 'manual',
+          ...(inlineAction ? { inlineAction } : {}),
+          ...(options?.flash !== undefined ? { flash: options.flash } : {})
         }
       })),
     clearPendingExplorerReveal: (expected) =>
