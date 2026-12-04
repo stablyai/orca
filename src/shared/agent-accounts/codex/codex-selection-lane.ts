@@ -34,4 +34,3 @@ function normalizeWslDistro(wslDistro: string | null | undefined): string | null
   const trimmed = wslDistro?.trim()
   return trimmed ? trimmed : null
 }
-export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'

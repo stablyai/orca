@@ -31,6 +31,8 @@ import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
+export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_restart_unavailable'
+
 export type AgentAccountRestartStartup = {
   command: string
   startupCommandDelivery: 'shell-ready'

@@ -25,7 +25,7 @@ import {
   mainRestartsDetachedPane,
   restartsDetachedPaneInMain
 } from './detached-pane-restart-through-main'
-import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import {
   killReplacedCodexPanePty,
   reapUnboundCodexPty,

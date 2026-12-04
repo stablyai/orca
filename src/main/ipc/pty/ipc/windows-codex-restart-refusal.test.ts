@@ -9,7 +9,7 @@ import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { getLocalPtyProvider } from '../provider/registry'
 import { DaemonPtyInventoryObservation } from '../../../daemon/providers/adapter/daemon-pty-inventory-observation'
 import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
-import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../host-env/codex-resume'
 
 it.runIf(process.platform === 'win32')(
   'keeps a verified conversation running when the old writer has no lock evidence',
