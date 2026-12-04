@@ -78,6 +78,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     )
     let enabled = this.enabled()
     this.stopSettings = this.deps.host.usageLimitAutoContinue?.subscribe(() => {
+      this.deps.switchRetries?.cancelInvalidReads()
       // Other settings writes change nothing published here.
       if (this.enabled() !== enabled) {
         enabled = !enabled
@@ -221,6 +222,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
     const key = JSON.stringify([input.sessionId, identity(input)])
     this.cancelling.add(key)
+    this.deps.switchRetries?.cancelInvalidReads()
     return this.deps
       .serialize(input.sessionId, async () => {
         const cut = await this.cold.read(input.sessionId, true)

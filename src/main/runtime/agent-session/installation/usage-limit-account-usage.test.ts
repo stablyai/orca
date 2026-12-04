@@ -66,16 +66,19 @@ it('reads at the selected account cut and skips network when its latest usage ha
     })
   })
   const run = () =>
-    refreshSwitchUsage!({
-      provider: 'claude',
-      hostId,
-      cuts,
-      isCurrent: () => true,
-      commitAtCut: async (cut, read) => {
-        checkedCuts.push(cut.id)
-        return read()
-      }
-    })
+    refreshSwitchUsage!(
+      {
+        provider: 'claude',
+        hostId,
+        cuts,
+        isCurrent: () => true,
+        commitAtCut: async (cut, read) => {
+          checkedCuts.push(cut.id)
+          return read()
+        }
+      },
+      async (_cut, _current, read) => read(new AbortController().signal)
+    )
   await run()
   expect(checkedCuts).toEqual(['latest'])
   expect(requested).toEqual([['prioritized']])

@@ -150,11 +150,20 @@ function beginAccountSwitch(
           const moved = await switchAccountAfterLimit(request).catch(warn)
           if (!moved && attempt.read) {
             void auto
-              .refreshSwitchUsage?.({
-                ...request,
-                isCurrent: (candidate) =>
-                  isCurrent(candidate) && auto.automaticSwitchAfter?.(provider) === currentAfter
-              })
+              .refreshSwitchUsage?.(
+                {
+                  ...request,
+                  isCurrent: (candidate) =>
+                    isCurrent(candidate) && auto.automaticSwitchAfter?.(provider) === currentAfter
+                },
+                (trigger, current, read) =>
+                  retries.track(
+                    provider,
+                    current,
+                    () => context.acquireAborts.begin(trigger.id),
+                    read
+                  )
+              )
               .catch(warn)
           }
           if (moved && active() && isUsageLimitChatOpen(store, moved.id)) {

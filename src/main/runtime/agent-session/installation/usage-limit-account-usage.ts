@@ -193,30 +193,29 @@ export function switchUsageEvidence(deps: {
     subscribeSwitchEvidence: (changed) => {
       const stopUsage = deps.accounts.usageRateLimits()?.onSwitchUsageChanged(changed)
       const stopSettings = deps.store.onSettingsChanged?.((updates) => {
-        if (
-          'experimentalAccountSwitching' in updates ||
-          'automaticAccountSwitching' in updates ||
-          'providerAccountOrder' in updates
-        ) {
+        if ('experimentalAccountSwitching' in updates || 'automaticAccountSwitching' in updates) {
+          changed('antigravity')
           changed('claude')
           changed('codex')
-          changed('antigravity')
-        }
-        if (
-          'claudeManagedAccounts' in updates ||
-          'activeClaudeManagedAccountIdsByRuntime' in updates ||
-          'claudeOAuthUsageEnabled' in updates
-        ) {
-          changed('claude')
-        }
-        if (
-          'codexManagedAccounts' in updates ||
-          'activeCodexManagedAccountIdsByRuntime' in updates
-        ) {
-          changed('codex')
-        }
-        if ('antigravityChatAuth' in updates) {
-          changed('antigravity')
+        } else {
+          if ('antigravityChatAuth' in updates) {
+            changed('antigravity')
+          }
+          if (
+            'providerAccountOrder' in updates ||
+            'claudeManagedAccounts' in updates ||
+            'activeClaudeManagedAccountIdsByRuntime' in updates ||
+            'claudeOAuthUsageEnabled' in updates
+          ) {
+            changed('claude')
+          }
+          if (
+            'providerAccountOrder' in updates ||
+            'codexManagedAccounts' in updates ||
+            'activeCodexManagedAccountIdsByRuntime' in updates
+          ) {
+            changed('codex')
+          }
         }
       })
       return () => {
@@ -224,7 +223,10 @@ export function switchUsageEvidence(deps: {
         stopSettings?.()
       }
     },
-    refreshSwitchUsage: async ({ provider, cuts, isCurrent, agyQuotaLaunch, commitAtCut }) => {
+    refreshSwitchUsage: async (
+      { provider, cuts, isCurrent, agyQuotaLaunch, commitAtCut },
+      track
+    ) => {
       const value = deps.settings()
       const rateLimits = deps.accounts.usageRateLimits()
       if (!rateLimits || !cuts.some(isCurrent)) {
@@ -239,7 +241,9 @@ export function switchUsageEvidence(deps: {
         let read: Promise<void> | undefined
         await commitAtCut(trigger, async () => {
           if (current()) {
-            read = rateLimits.refreshSwitchUsage(provider, ids, current)
+            read = track(trigger, current, (signal) =>
+              rateLimits.refreshSwitchUsage(provider, ids, current, signal)
+            )
           }
         })
         await read

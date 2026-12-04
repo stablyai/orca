@@ -18,6 +18,32 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceInactiveAccounts {
+  /** Unselected accounts on the selected login's home (System default, legacy accounts) reuse its reading. */
+  protected claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>> {
+    const reads = new Map<string, Promise<ProviderRateLimits>>()
+    const active = this.state.claude
+    const home = this.usageReadingAccounts.claude?.home
+    // Why idle only: a running refresh keeps the old reading in state until it lands.
+    if (!this.isFetching && home && (active?.status === 'ok' || active?.status === 'error')) {
+      reads.set(home, Promise.resolve(active))
+    }
+    return reads
+  }
+
+  evictInactiveClaudeCache(accountId: string): void {
+    this.inactiveClaudeAccountsGeneration += 1
+    this.inactiveClaudeCache.delete(accountId)
+    this.inactiveClaudeFetching.delete(accountId)
+    this.pushToRenderer()
+  }
+
+  evictInactiveCodexCache(accountId: string): void {
+    // Clear one account without invalidating sibling fetches/results.
+    this.inactiveCodexCache.delete(accountId)
+    this.inactiveCodexFetching.delete(accountId)
+    this.pushToRenderer()
+  }
+
   async refresh(
     displayedAccounts: readonly RuntimeTargetUsageProvider[] = []
   ): Promise<RateLimitState> {

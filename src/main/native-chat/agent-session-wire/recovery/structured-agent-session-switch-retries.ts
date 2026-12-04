@@ -7,6 +7,10 @@ const MAX_RETRY_MS = 5 * 60_000
 
 /** Journal cuts and cancellations are durable. This only paces work on an unchanged provider. */
 export class AutomaticSwitchRetries {
+  private readonly reads = new Map<
+    AutomaticAccountSwitchProvider,
+    { current: () => boolean; abort: () => void }
+  >()
   private wakeTimer?: ReturnType<typeof setTimeout>
   private readonly seenCuts = new Map<string, string>()
   private needsDiscovery = false
@@ -27,12 +31,39 @@ export class AutomaticSwitchRetries {
   clear(provider?: AutomaticAccountSwitchProvider): void {
     if (provider) {
       this.attempts.delete(provider)
-    } else {
-      clearTimeout(this.wakeTimer)
-      this.wakeTimer = undefined
-      this.seenCuts.clear()
-      this.needsDiscovery = false
-      this.attempts.clear()
+      this.reads.get(provider)?.abort()
+      return
+    }
+    clearTimeout(this.wakeTimer)
+    this.seenCuts.clear()
+    this.attempts.clear()
+    this.reads.forEach(({ abort }) => abort())
+  }
+
+  cancelInvalidReads(): void {
+    for (const { current, abort } of this.reads.values()) {
+      if (!current()) {
+        abort()
+      }
+    }
+  }
+
+  async track(
+    provider: AutomaticAccountSwitchProvider,
+    current: () => boolean,
+    begin: () => { signal: AbortSignal; abort: () => void; end: () => void },
+    read: (signal: AbortSignal) => Promise<void>
+  ): Promise<void> {
+    if (this.reads.has(provider)) {
+      return
+    }
+    const guard = begin()
+    this.reads.set(provider, { current, abort: guard.abort })
+    try {
+      await read(guard.signal)
+    } finally {
+      this.reads.delete(provider)
+      guard.end()
     }
   }
 

@@ -91,6 +91,25 @@ it.each([100, 1_000])(
   }
 )
 
+it('blocks automatic backup reads when the rate-limit service is stopped', async () => {
+  const service = new RateLimitService()
+  const reads = vi.mocked(fetchCodexRateLimits).mockClear()
+  service.setInactiveCodexAccountsResolver(() => [
+    {
+      id: 'backup',
+      readingAccount: { accountId: 'backup', runtime: 'host', wslDistro: null },
+      resolveHome: () => ({
+        kind: 'ready',
+        managedHomePath: resolve('backup'),
+        backendUsageOnly: true
+      })
+    }
+  ])
+  service.stop()
+  await service.refreshSwitchUsage('codex', ['backup'], () => true)
+  expect(reads).not.toHaveBeenCalled()
+})
+
 vi.mock('../providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
 }))

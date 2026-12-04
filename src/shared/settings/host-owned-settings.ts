@@ -28,7 +28,6 @@ export type AutomaticAccountSwitchHistory = Partial<
     AutomaticAccountSwitchProvider,
     {
       through: number
-      cancelledThrough?: number
       advances: (AccountOrderAdvance & { exhaustedAt: number })[]
     }
   >
@@ -50,9 +49,8 @@ export function cancelAutomaticAccountSwitchCuts(
   for (const provider of providers) {
     const previous = history[provider]
     history[provider] = {
-      through: previous?.through ?? 0,
-      advances: previous?.advances ?? [],
-      cancelledThrough: Math.max(previous?.cancelledThrough ?? 0, now)
+      through: Math.max(previous?.through ?? 0, now),
+      advances: previous?.advances ?? []
     }
   }
   const patch = { automaticAccountSwitchHistory: history }
@@ -72,9 +70,7 @@ export function automaticAccountSwitchAfter(
   }
   const acceptedAt = automaticAccountSwitchAcceptedAt(settings.automaticAccountSwitching)
   const history = settings.automaticAccountSwitchHistory?.[provider]
-  return acceptedAt === undefined
-    ? Infinity
-    : Math.max(acceptedAt - 1, history?.through ?? 0, history?.cancelledThrough ?? 0)
+  return acceptedAt === undefined ? Infinity : Math.max(acceptedAt - 1, history?.through ?? 0)
 }
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */

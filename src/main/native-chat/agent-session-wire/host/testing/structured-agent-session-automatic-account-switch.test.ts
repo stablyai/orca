@@ -215,6 +215,7 @@ it.each(['new evidence', 'restart', 'Stop', 'experiment off', 'setting off'] as 
         if (outcome === 'experiment off') {
           update({ experimentalAccountSwitching: false })
           update({ experimentalAccountSwitching: true })
+          expect(settings.automaticAccountSwitchHistory?.claude?.through).toBe(now)
         } else {
           update({ automaticAccountSwitching: null })
           update({ automaticAccountSwitching: { acceptedAt: now } })
