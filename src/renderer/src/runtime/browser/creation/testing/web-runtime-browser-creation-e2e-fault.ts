@@ -72,15 +72,8 @@ function resetFault(): void {
   suppressedPageIds.clear()
 }
 
-const ENABLE_BROWSER_CREATION_E2E_FAULT =
-  import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
-
 function exposeFaultApi(): void {
-  if (
-    !ENABLE_BROWSER_CREATION_E2E_FAULT ||
-    !e2eConfig.exposeStore ||
-    typeof window === 'undefined'
-  ) {
+  if (!e2eConfig.exposeStore || typeof window === 'undefined') {
     return
   }
   const target = window as BrowserCreationFaultWindow
@@ -157,12 +150,10 @@ function exposeFaultApi(): void {
   }
 }
 
-if (ENABLE_BROWSER_CREATION_E2E_FAULT) {
-  exposeFaultApi()
-}
+exposeFaultApi()
 
 export function throwIfE2eWebRuntimeBrowserCapabilityUnavailable(): void {
-  if (!ENABLE_BROWSER_CREATION_E2E_FAULT || !e2eConfig.exposeStore || !capabilityRejectionArmed) {
+  if (!e2eConfig.exposeStore || !capabilityRejectionArmed) {
     return
   }
   capabilityRejectionArmed = false
@@ -170,7 +161,7 @@ export function throwIfE2eWebRuntimeBrowserCapabilityUnavailable(): void {
 }
 
 export async function pauseAfterE2eWebRuntimeBrowserCreate(remotePageId: string): Promise<void> {
-  if (!ENABLE_BROWSER_CREATION_E2E_FAULT || !e2eConfig.exposeStore) {
+  if (!e2eConfig.exposeStore) {
     return
   }
   // Record before checking the barrier arm so null proves no page was created even in unarmed journeys.
@@ -182,12 +173,7 @@ export async function pauseAfterE2eWebRuntimeBrowserCreate(remotePageId: string)
 }
 
 export async function pauseDuringE2eWebRuntimeBrowserClientHostPreparation(): Promise<void> {
-  if (
-    !ENABLE_BROWSER_CREATION_E2E_FAULT ||
-    !e2eConfig.exposeStore ||
-    !preparationArmed ||
-    !preparationBarrier
-  ) {
+  if (!e2eConfig.exposeStore || !preparationArmed || !preparationBarrier) {
     return
   }
   preparationReached = true
@@ -195,7 +181,7 @@ export async function pauseDuringE2eWebRuntimeBrowserClientHostPreparation(): Pr
 }
 
 export function throwIfE2eWebRuntimeBrowserReconciliationFails(): void {
-  if (!ENABLE_BROWSER_CREATION_E2E_FAULT || !e2eConfig.exposeStore || !failNextReconciliation) {
+  if (!e2eConfig.exposeStore || !failNextReconciliation) {
     return
   }
   failNextReconciliation = false
@@ -205,7 +191,7 @@ export function throwIfE2eWebRuntimeBrowserReconciliationFails(): void {
 export function suppressE2eWebRuntimeBrowserSnapshot(
   snapshot: RuntimeMobileSessionTabsResult
 ): boolean {
-  if (!ENABLE_BROWSER_CREATION_E2E_FAULT || !e2eConfig.exposeStore || !armed) {
+  if (!e2eConfig.exposeStore || !armed) {
     return false
   }
   const pageIds = snapshot.tabs.flatMap((tab) =>

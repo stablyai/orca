@@ -125,15 +125,9 @@ export function registerBrowserStateIpcBridge(
       const store = useAppStore.getState()
       store.setBrowserPageAudible(browserPageId, audible)
       // Why: main reports each newly registered guest, and a new guest (eviction, crash) starts unmuted.
-      const page = findPage(store.browserPagesByWorkspace, browserPageId)
-      const tabId = page?.workspaceId
+      const tabId = findPage(store.browserPagesByWorkspace, browserPageId)?.workspaceId
       if (tabId && store.browserAudioMutedTabIds[tabId]) {
-        void window.api.browser.setPageAudioMuted({
-          browserPageId,
-          muted: true,
-          browserTabId: tabId,
-          worktreeId: page.worktreeId
-        })
+        void window.api.browser.setPageAudioMuted({ browserPageId, muted: true })
       }
     }
   )

@@ -9,6 +9,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { createLocalGitObjectQuarantine } from '../../objects/local-git-object-quarantine'
+import { withRepositoryGitCause } from '../../repository-git-cause'
 import {
   gitExecOptions,
   type GitWorktreeExecOptions
@@ -39,17 +40,24 @@ export async function localBranchHasNoUnmergedChanges(args: {
     }
     return execOptions?.discardWrittenObjects ? quarantine.run(run) : run(undefined)
   }
-  const targetRefs = args.targetRefs ?? (await getBranchCleanupTargetRefs(runGit, branchName))
-  return withLocalGitCapabilityCacheForExecution(
-    { cwd, wslDistro: options.wslDistro, signal: options.signal },
-    (capabilities) =>
-      refreshRemoteTargets
-        ? branchHasNoUnmergedChangesWithLazyTargetRefresh(
-            runGit,
-            branchName,
-            targetRefs,
-            capabilities
-          )
-        : branchHasNoUnmergedChangesOnAnyTarget(runGit, branchName, targetRefs, capabilities)
+  return withRepositoryGitCause(
+    cwd,
+    options,
+    { family: 'refs', reason: 'branch-merged-check', cache: 'uncached' },
+    async () => {
+      const targetRefs = args.targetRefs ?? (await getBranchCleanupTargetRefs(runGit, branchName))
+      return withLocalGitCapabilityCacheForExecution(
+        { cwd, wslDistro: options.wslDistro, signal: options.signal },
+        (capabilities) =>
+          refreshRemoteTargets
+            ? branchHasNoUnmergedChangesWithLazyTargetRefresh(
+                runGit,
+                branchName,
+                targetRefs,
+                capabilities
+              )
+            : branchHasNoUnmergedChangesOnAnyTarget(runGit, branchName, targetRefs, capabilities)
+      )
+    }
   )
 }

@@ -104,10 +104,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.releaseAgentSenderHistoryIfUnobserved()
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
       this.headlessGraphFallbackAvailable = true
-      const surfaces = startedMainTerminalSurfaces(this)
-      // The window's view no longer leads: every workspace falls back to clients or the saved view.
-      surfaces?.refreshOwnedRows()
-      surfaces?.republish({ force: true })
+      startedMainTerminalSurfaces(this)?.republish({ force: true })
     }
   }
 

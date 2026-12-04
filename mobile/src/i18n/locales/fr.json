@@ -580,9 +580,7 @@
       "pausedState": "En pause",
       "queuedState": "En file d'attente",
       "resume": "Reprendre",
-      "resumeSending": "Reprendre l'envoi des messages en file d'attente",
-      "foldedNextFrom": "{{summary}}, suivant de {{sender}} : {{message}}",
-      "foldedNext": "{{summary}}, suivant : {{message}}"
+      "resumeSending": "Reprendre l'envoi des messages en file d'attente"
     },
     "offlineQueue": {
       "failed": "Échec de l'envoi — touchez Envoyer pour réessayer",

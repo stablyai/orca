@@ -46,13 +46,9 @@ export function planDuplicatePtyPaneRepair(
   const transfers: DuplicatePtyPaneTransfer[] = []
   for (const [tabId, layout] of Object.entries(session.terminalLayoutsByTabId ?? {})) {
     const repaired = normalizeTerminalLayoutPtyOwnership(layout)
-    if (!repaired.changed) {
-      continue
-    }
-    // Looked up only for a tree to repair: a scan per tab made every startup quadratic in tabs.
     const worktreeId = findWorktreeIdForTab(session, tabId)
     // Frozen trees must retain ownership too.
-    if (worktreeId && isFrozen(worktreeId)) {
+    if (!repaired.changed || (worktreeId && isFrozen(worktreeId))) {
       continue
     }
     layouts ??= { ...session.terminalLayoutsByTabId }

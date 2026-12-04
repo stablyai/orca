@@ -5,16 +5,9 @@ export function findRenamableUnifiedTab(
   unifiedTabsByWorktree: Record<string, Tab[]>,
   tabId: string
 ): Tab | undefined {
-  let agentSession: Tab | undefined
-  for (const tabs of Object.values(unifiedTabsByWorktree)) {
-    for (const entry of tabs) {
-      if (entry.contentType === 'terminal' && entry.entityId === tabId) {
-        return entry
-      }
-      if (!agentSession && entry.contentType === 'agent-session' && entry.id === tabId) {
-        agentSession = entry
-      }
-    }
-  }
-  return agentSession
+  const unified = Object.values(unifiedTabsByWorktree).flat()
+  return (
+    unified.find((entry) => entry.contentType === 'terminal' && entry.entityId === tabId) ??
+    unified.find((entry) => entry.contentType === 'agent-session' && entry.id === tabId)
+  )
 }

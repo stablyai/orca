@@ -18,7 +18,6 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { OptionsFilterCountBadge } from '@/components/sidebar/worktree-list/controls/options-filter-count-badge'
 import {
   ActivityScopeFilterMenuItems,
   useActivityScopeFilterCount
@@ -104,11 +103,10 @@ export function ActivityThreadOptionsMenu({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className="relative text-muted-foreground"
+              className="text-muted-foreground"
               aria-label={optionsLabel}
             >
               <SlidersHorizontal className="size-3.5" strokeWidth={2.25} />
-              <OptionsFilterCountBadge count={activeFilterCount} />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

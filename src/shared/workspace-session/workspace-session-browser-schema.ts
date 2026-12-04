@@ -1,5 +1,4 @@
 import { redactBrowserMetadata } from '../browser/browser-metadata-redaction'
-import { browserTabClientHostSchema } from '../browser/client-hosting/browser-tab-client-host'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { BrowserWorkspace } from '../browser/workspaces/browser-workspace-types'
@@ -42,7 +41,6 @@ export const browserWorkspaceSchema: z.ZodType<BrowserWorkspace> = lazyZodSchema
       sessionPartition: z.string().nullable().optional(),
       activePageId: z.string().nullable().optional(),
       pageIds: z.array(z.string()).optional(),
-      clientHost: browserTabClientHostSchema.optional(),
       url: z.string(),
       title: z.string(),
       loading: z.boolean(),

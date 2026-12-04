@@ -15,14 +15,11 @@ import {
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { heldLayoutLoadContext } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import {
   loadWholePartition,
   reloadWorkspaces,
   type PartitionLoad
 } from './workspace-layout-partition-reload'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
-import { verifyPartialPartitionReload } from './partition-reload-oracle'
 
 export type ProjectedLayout = { layout: PublishedWorkspaceLayout; json: string }
 
@@ -31,7 +28,7 @@ export type ProjectionStore = Pick<
   | 'getWorkspaceSession'
   | 'getWorkspaceSessionHostIds'
   | 'getPtyBindingGeneration'
-  | 'getHeldLayouts'
+  | 'getLayoutEditorViews'
 >
 
 export type DirtyPartitions = Set<ExecutionHostId> | 'all'
@@ -41,7 +38,7 @@ type StaleWorkspaces = Map<ExecutionHostId, Set<string> | 'whole'> | 'all'
 
 /** Carry binding generations on leaves and in-memory editor views on workspaces. */
 export function runtimeLayoutLoadContext(
-  store: Pick<RuntimeStore, 'getPtyBindingGeneration' | 'getHeldLayouts'> | null,
+  store: Pick<RuntimeStore, 'getPtyBindingGeneration' | 'getLayoutEditorViews'> | null,
   hostId: ExecutionHostId
 ): WorkspaceLayoutLoadContext {
   // Window-owned builds retain name-based loading without views or generations.
@@ -49,14 +46,14 @@ export function runtimeLayoutLoadContext(
     return nameBasedLoadContext()
   }
   const generationOf = store.getPtyBindingGeneration
-  const views = store.getHeldLayouts?.(hostId)
+  const views = store.getLayoutEditorViews?.(hostId)
   return {
     ...nameBasedLoadContext(),
     ...(generationOf
       ? { ptyGenerationOf: (leafId: string) => generationOf.call(store, hostId, leafId) }
       : {}),
     // No saved views still means known-empty views.
-    ...(store.getHeldLayouts ? heldLayoutLoadContext(views) : {})
+    ...(store.getLayoutEditorViews ? { editorViewsOf: (key: string) => views?.[key] } : {})
   }
 }
 
@@ -92,11 +89,6 @@ class ProjectedPartition {
       published.set(key, publish(load.loaded.layout.workspaces[key]!, this.hostId))
     }
     return new ProjectedPartition(this.hostId, load, published)
-  }
-
-  /** Already-built published map, without forcing lazy publication. */
-  cachedPublished(): ReadonlyMap<string, ProjectedLayout> | null {
-    return this.published
   }
 }
 
@@ -216,26 +208,14 @@ export class WorkspaceLayoutProjection {
     if (!cached.load || !session) {
       return null
     }
-    const context = runtimeLayoutLoadContext(store, hostId)
-    const reloaded = reloadWorkspaces(hostId, cached.load, session, written, context)
-    if (!reloaded) {
-      return null
-    }
-    const next = cached.reloaded(reloaded.load, reloaded.keys)
-    if (
-      (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-      isMainLayoutCacheOracleEnabled()
-    ) {
-      verifyPartialPartitionReload({
-        hostId,
-        session,
-        context,
-        reloaded: reloaded.load.loaded,
-        published: next.cachedPublished(),
-        written
-      })
-    }
-    return next
+    const reloaded = reloadWorkspaces(
+      hostId,
+      cached.load,
+      session,
+      written,
+      runtimeLayoutLoadContext(store, hostId)
+    )
+    return reloaded && cached.reloaded(reloaded.load, reloaded.keys)
   }
 
   /** `indexed` keeps what a later partial reload needs; one-off loads skip it. */

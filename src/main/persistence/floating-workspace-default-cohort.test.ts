@@ -150,6 +150,7 @@ describe('floating workspace default cohort', () => {
         worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen,
         worktreeCardsUpdateNoticeSeen: ui.worktreeCardsUpdateNoticeSeen,
         worktreeCardsV2IntroNoticeSeen: ui.worktreeCardsV2IntroNoticeSeen,
+        worktreeCardsMinimalDisplayIntroSeen: ui.worktreeCardsMinimalDisplayIntroSeen,
         nativeChatMarkNewMessages: settings.nativeChatMarkNewMessages,
         nativeChatResumeWorkOnRestart: settings.nativeChatResumeWorkOnRestart,
         floatingWorkspaceInSettings: settings.floatingWorkspaceInSettings,
@@ -175,6 +176,7 @@ describe('floating workspace default cohort', () => {
       worktreeCardsIntroNoticeSeen: true,
       worktreeCardsUpdateNoticeSeen: true,
       worktreeCardsV2IntroNoticeSeen: true,
+      worktreeCardsMinimalDisplayIntroSeen: false,
       nativeChatMarkNewMessages: false,
       nativeChatResumeWorkOnRestart: false,
       floatingWorkspaceInSettings: false,
@@ -346,7 +348,8 @@ describe('floating workspace default cohort', () => {
     expect(fresh.getUI()).toMatchObject({
       worktreeCardsIntroNoticeSeen: true,
       worktreeCardsUpdateNoticeSeen: true,
-      worktreeCardsV2IntroNoticeSeen: true
+      worktreeCardsV2IntroNoticeSeen: true,
+      worktreeCardsMinimalDisplayIntroSeen: false
     })
   })
 })
