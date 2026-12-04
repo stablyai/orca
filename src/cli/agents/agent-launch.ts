@@ -32,10 +32,16 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
     const capabilities = await getAgentLaunchCapabilities(client)
     if (!capabilities) {
-      if (launch.operationId) {
+      if (launch.retryOperationId) {
         throw new RuntimeClientError(
           'agent_session_operation_unknown',
           'This host cannot replay the earlier launch. Return to the original execution host; do not retry without --retry-launch.'
+        )
+      }
+      if (launch.callerOperationId) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This Orca host cannot honor a caller-chosen --operation-id. Update Orca on the execution host.'
         )
       }
       throw new RuntimeClientError(
