@@ -7,7 +7,7 @@ Retry a failed or stopped attempt on the same Task; `--spec` would create a new
 one. Placement is not inherited:
 
 ```text
-ORCA orchestration worker-start --task <task_id> --retry-of <dispatch_id> --worktree <placement> --agent <agent>
+ORCA orchestration worker-start --task <task_id> --retry-of <dispatch_id> --worktree <placement>
 ```
 
 An attempt that ran on a paired server may be retried on that server, or here
