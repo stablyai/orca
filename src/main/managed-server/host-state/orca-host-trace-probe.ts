@@ -5,10 +5,6 @@ import {
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
-import {
-  ORCA_FOLDER_NAMES,
-  ORCA_FOLDER_PARENTS
-} from '../../../shared/agent-hook-listener/configuration/orca-root-trace-read'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 
 const ABSENT = 'orca-trace:absent'
@@ -18,8 +14,8 @@ const ABSENT = 'orca-trace:absent'
  * A folder that exists is a trace, even when empty.
  */
 export function orcaHostTraceProbeCommand(): string {
-  const names = ORCA_FOLDER_NAMES
-  const parents = ORCA_FOLDER_PARENTS
+  const names = ['orca', 'Orca', 'orca-dev', 'orca-dev-wt']
+  const parents = ['.config', '.local/share', 'Library/Application Support']
   const fixed = [
     '.orca',
     RELAY_REMOTE_DIR,
