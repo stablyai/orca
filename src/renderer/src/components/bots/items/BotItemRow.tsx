@@ -42,6 +42,8 @@ type BotItemRowProps = {
   face?: Bot | null
   /** Its chat's name, when the list shows chats beyond the one it is about. */
   place?: string | null
+  /** Full subtitle for tooltip when `place` collapses a repeated chat title. */
+  placeTitle?: string | null
   /** In the Tab order: a long group keeps one row there and moves between rows with arrows. */
   tabbable?: boolean
   /** Announced as a list item itself; false when its window's slot is the item. */
@@ -128,6 +130,7 @@ function BotItemRowView({
   onAction,
   face = null,
   place = null,
+  placeTitle = null,
   tabbable = true,
   listItem = true
 }: BotItemRowProps): React.JSX.Element {
@@ -229,9 +232,12 @@ function BotItemRowView({
                   )}
                 </span>
               </span>
-              {/* A group's list names the chat a row is from on a quiet second line. */}
+              {/* A group's list names the owner and chat origin on a quiet second line. */}
               {place ? (
-                <span className="block truncate text-xs leading-4 text-muted-foreground">
+                <span
+                  title={placeTitle ?? undefined}
+                  className="block truncate text-xs leading-4 text-muted-foreground"
+                >
                   {place}
                 </span>
               ) : null}
