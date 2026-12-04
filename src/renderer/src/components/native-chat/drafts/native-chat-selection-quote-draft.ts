@@ -3,7 +3,11 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
-import { appendPromptDocumentText } from '../composer/editor/native-chat-prompt-document-text'
+import {
+  appendPromptDocumentText,
+  promptTextContent
+} from '../composer/editor/native-chat-prompt-document-text'
+import { serializePromptQuote } from '../composer/editor/serialize-native-chat-prompt-document'
 import { appendNativeChatQuote } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
 function withQuoteAppended<Draft extends { text: string; document?: JSONContent }>(
@@ -11,7 +15,26 @@ function withQuoteAppended<Draft extends { text: string; document?: JSONContent 
   quote: string
 ): Draft {
   const text = appendNativeChatQuote(draft.text, quote)
-  return { ...draft, text, document: appendPromptDocumentText(draft.document, draft.text, text) }
+  const document = appendPromptDocumentText(
+    draft.document ?? promptTextContent(draft.text),
+    draft.text,
+    text
+  )
+  if (!document?.content) {
+    return { ...draft, text, document }
+  }
+  return {
+    ...draft,
+    text,
+    document: {
+      ...document,
+      content: [
+        ...document.content.slice(0, -quote.split('\n').length),
+        { type: 'paragraph', content: [serializePromptQuote(quote.slice(0, -2))] },
+        ...document.content.slice(-2)
+      ]
+    }
+  }
 }
 
 /** Written like typed input, saved at once; the draft holds it while the chat is hidden. */
