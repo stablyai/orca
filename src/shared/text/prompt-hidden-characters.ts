@@ -83,21 +83,20 @@ function selects(previous: string | undefined, selector: string): boolean {
   return previous!.codePointAt(0)! > 0x7f
 }
 
+const ALWAYS_HIDDEN: [RegExp, HiddenCharacterKind][] = [
+  [CONTROL, 'control'],
+  [TAG, 'tag'],
+  [DIRECTION, 'direction'],
+  [ZERO_WIDTH, 'zero-width'],
+  [OTHER, 'other']
+]
+
 function hiddenKind(
   previous: string | undefined,
   character: string,
   next: string | undefined,
   isRightToLeft: () => boolean
 ): HiddenCharacterKind | null {
-  if (CONTROL.test(character)) {
-    return 'control'
-  }
-  if (TAG.test(character)) {
-    return 'tag'
-  }
-  if (DIRECTION.test(character)) {
-    return 'direction'
-  }
   if (DIRECTION_MARK.test(character)) {
     // A selector belongs to the visible character before it; any other invisible one makes a run.
     return isRightToLeft() && !(invisible(previous) && !VARIATION_SELECTOR.test(previous!))
@@ -107,13 +106,10 @@ function hiddenKind(
   if (JOINER.test(character)) {
     return joins(previous, character, next) ? null : 'zero-width'
   }
-  if (ZERO_WIDTH.test(character)) {
-    return 'zero-width'
-  }
   if (VARIATION_SELECTOR.test(character)) {
     return selects(previous, character) ? null : 'variation-selector'
   }
-  return OTHER.test(character) ? 'other' : null
+  return ALWAYS_HIDDEN.find(([pattern]) => pattern.test(character))?.[1] ?? null
 }
 
 const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff
@@ -217,17 +213,12 @@ export function stripHiddenCharactersFromEdit(
   if (end > 0 && isLowSurrogate(after.charCodeAt(after.length - end))) {
     end--
   }
-  // A flag's tags are judged whole, so swapping one flag for another is not read as loose tags.
-  for (
-    let c = characterBefore(after, start);
-    c && FLAG_PART.test(c);
-    c = characterBefore(after, start)
-  ) {
-    start -= c.length
+  // A flag (each part a surrogate pair) is judged whole, so swapping flags is not read as loose tags.
+  while (FLAG_PART.test(characterBefore(after, start) ?? '')) {
+    start -= 2
   }
-  for (let c = characterAt(after, after.length - end); end > 0 && c && FLAG_PART.test(c);) {
-    end -= c.length
-    c = characterAt(after, after.length - end)
+  while (end > 0 && FLAG_PART.test(characterAt(after, after.length - end) ?? '')) {
+    end -= 2
   }
   const inserted = after.slice(start, after.length - end)
   const { text, removed } = stripHiddenPromptCharacters(

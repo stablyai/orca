@@ -23,27 +23,21 @@ function useHiddenCharactersNotice(
 ): NativeChatComposerNotice | null {
   const removal = useNativeChatHiddenCharacters(scopeKey)
   // A draft that held text and is now empty was sent or cleared; one still loading never held any.
-  const heldText = useRef<{ scopeKey: string | undefined; held: boolean }>({
-    scopeKey,
-    held: false
-  })
+  const heldText = useRef(false)
   // Only a mounted composer shows it, so it goes when the composer does.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    heldText.current = false
+    return () => {
       if (scopeKey) {
         clearNativeChatHiddenCharacters(scopeKey)
       }
-    },
-    [scopeKey]
-  )
-  useEffect(() => {
-    if (heldText.current.scopeKey !== scopeKey) {
-      heldText.current = { scopeKey, held: false }
     }
+  }, [scopeKey])
+  useEffect(() => {
     if (draft !== '') {
-      heldText.current.held = true
-    } else if (heldText.current.held && scopeKey) {
-      heldText.current.held = false
+      heldText.current = true
+    } else if (heldText.current && scopeKey) {
+      heldText.current = false
       clearNativeChatHiddenCharacters(scopeKey)
     }
   }, [draft, scopeKey])

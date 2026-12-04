@@ -32,34 +32,10 @@ export function reportNativeChatHiddenCharacters(
 }
 
 /** Text added to a draft from outside, without hidden characters; that draft's composer says what went. */
-export function stripNativeChatAddedText(
-  scopeKey: string | undefined,
-  raw: string,
-  around?: { before?: string; after?: string }
-): string {
-  const { text, removed } = stripHiddenPromptCharacters(raw, around)
+export function stripNativeChatAddedText(scopeKey: string | undefined, raw: string): string {
+  const { text, removed } = stripHiddenPromptCharacters(raw)
   reportNativeChatHiddenCharacters(scopeKey, removed)
   return text
-}
-
-function stripSliceText(
-  fragment: Fragment,
-  removed: { total: HiddenCharacterRemoval | null; changed: boolean }
-) {
-  const nodes: ProseMirrorNode[] = []
-  fragment.forEach((node) => {
-    if (!node.isText) {
-      nodes.push(node.copy(stripSliceText(node.content, removed)))
-      return
-    }
-    const stripped = stripHiddenPromptCharacters(node.text ?? '')
-    removed.total = mergeHiddenCharacterRemovals(removed.total, stripped.removed)
-    removed.changed ||= stripped.text !== node.text
-    if (stripped.text) {
-      nodes.push(node.type.schema.text(stripped.text, node.marks))
-    }
-  })
-  return Fragment.fromArray(nodes)
 }
 
 /**
@@ -69,6 +45,21 @@ function stripSliceText(
  */
 export function nativeChatAddedSliceProps(scopeKey: string | undefined) {
   let pending: HiddenCharacterRemoval | null = null
+  const strip = (fragment: Fragment): Fragment => {
+    const nodes: ProseMirrorNode[] = []
+    fragment.forEach((node) => {
+      if (!node.isText) {
+        nodes.push(node.copy(strip(node.content)))
+        return
+      }
+      const { text, removed } = stripHiddenPromptCharacters(node.text ?? '')
+      pending = mergeHiddenCharacterRemovals(pending, removed)
+      if (text) {
+        nodes.push(node.type.schema.text(text, node.marks))
+      }
+    })
+    return Fragment.fromArray(nodes)
+  }
   const settle = (landed: boolean): false => {
     reportNativeChatHiddenCharacters(scopeKey, landed ? pending : null)
     pending = null
@@ -80,10 +71,8 @@ export function nativeChatAddedSliceProps(scopeKey: string | undefined) {
       if (view.dragging || !mayHideCharacters(slice.content.textBetween(0, slice.content.size))) {
         return slice
       }
-      const removed = { total: null as HiddenCharacterRemoval | null, changed: false }
-      const content = stripSliceText(slice.content, removed)
-      pending = removed.total
-      return removed.changed ? new Slice(content, slice.openStart, slice.openEnd) : slice
+      pending = null
+      return new Slice(strip(slice.content), slice.openStart, slice.openEnd)
     },
     handleDrop: (): false => settle(true),
     /** `sliceLands`: the paste inserts the parsed slice, not its own plain text. */

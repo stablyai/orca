@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   mergeHiddenCharacterRemovals,
   stripHiddenCharactersFromEdit,
@@ -23,28 +23,20 @@ export function useMobileNativeChatHiddenCharacters(
     removal: HiddenCharacterRemoval
   } | null>(null)
   const removal = state && state.scopeKey === scopeKey ? state.removal : null
-  const report = useCallback(
-    (removed: HiddenCharacterRemoval | null) => {
-      if (removed) {
-        setState((previous) => ({
-          scopeKey,
-          removal: mergeHiddenCharacterRemovals(
-            previous && previous.scopeKey === scopeKey ? previous.removal : null,
-            removed
-          )!
-        }))
-      }
-    },
-    [scopeKey]
-  )
-  const dismiss = useCallback(() => setState(null), [])
+  const report = (removed: HiddenCharacterRemoval | null): void => {
+    if (removed) {
+      setState((previous) => ({
+        scopeKey,
+        removal: mergeHiddenCharacterRemovals(
+          previous && previous.scopeKey === scopeKey ? previous.removal : null,
+          removed
+        )!
+      }))
+    }
+  }
   // A draft that held something and is now empty was sent or cleared.
-  const held = useRef(false)
   useEffect(() => {
-    if (holdsContent) {
-      held.current = true
-    } else if (held.current) {
-      held.current = false
+    if (!holdsContent) {
       setState(null)
     }
   }, [holdsContent])
@@ -65,5 +57,5 @@ export function useMobileNativeChatHiddenCharacters(
         attach(text)
       }
     })
-  return { removal, report, dismiss, stripEdit, stripping }
+  return { removal, dismiss: () => setState(null), stripEdit, stripping }
 }
