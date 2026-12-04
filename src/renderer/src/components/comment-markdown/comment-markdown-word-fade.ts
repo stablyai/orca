@@ -1,6 +1,7 @@
 // Only words in the fade window become elements; newly mounted ones fade in by CSS.
 
 import type { Element, ElementContent, Root } from 'hast'
+import { MARKDOWN_LITERAL_TEXT_CLASS } from '../../../../shared/markdown/markdown-parse-bounds'
 import { SPACELESS_SCRIPT_RANGES } from '../../../../shared/native-chat/transcript/row-content/native-chat-text-reveal'
 
 /** Elements whose renderers read their text, or that are faded in as a whole. */
@@ -64,7 +65,11 @@ function splitWords(node: Root | Element, fade: WordFade, cursor: { at: number }
     cursor.at = start ?? cursor.at
     if (
       !UNSPLIT_TAGS.has(child.tagName) &&
-      !(Array.isArray(child.properties.className) && child.properties.className.includes('katex'))
+      !(
+        Array.isArray(child.properties.className) &&
+        (child.properties.className.includes('katex') ||
+          child.properties.className.includes(MARKDOWN_LITERAL_TEXT_CLASS))
+      )
     ) {
       splitWords(child, fade, cursor)
     } else if (end === undefined) {

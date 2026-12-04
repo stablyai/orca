@@ -1,6 +1,7 @@
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import type { Nodes } from 'mdast'
+import { remarkMarkdownParseBounds } from './markdown-parse-bounds'
 
 const COMMENT_OPEN = '<!--'
 const ESCAPED_OPEN = '&lt;!--'
@@ -32,6 +33,7 @@ function boundProse(markdown: string, start: number, escaped: (offset: number) =
 // Find nested fences without asking the parser to rescan the unclosed inline comments.
 const fenceParser = unified()
   .use(remarkParse)
+  .use(remarkMarkdownParseBounds)
   .data('micromarkExtensions', [{ disable: { null: ['htmlText'] } }])
 
 function findCodeFences(markdown: string): [number, number][] {

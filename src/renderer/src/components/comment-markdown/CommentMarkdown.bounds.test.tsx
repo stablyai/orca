@@ -1,0 +1,96 @@
+// @vitest-environment happy-dom
+import { cleanup, render } from '@testing-library/react'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, describe, expect, it } from 'vitest'
+import CommentMarkdown from './CommentMarkdown'
+import { splitMarkdownTopLevelBlocks, type MarkdownBlockSplit } from './markdown-top-level-blocks'
+import { MARKDOWN_LITERAL_TEXT_CLASS } from '../../../../shared/markdown/markdown-parse-bounds'
+
+afterEach(cleanup)
+
+function renderSsr(content: string): string {
+  return renderToStaticMarkup(
+    createElement(CommentMarkdown, {
+      content,
+      growing: false,
+      math: true,
+      unknownHtmlAsText: true,
+      singleTildeStrikethrough: false
+    })
+  )
+}
+
+describe('CommentMarkdown renderer, SSR, and live splitter parse bounds', () => {
+  it('renders runaway unbroken replies and both nested audit bypasses as unkerned literal spans in SSR and streaming', () => {
+    const payload = '[a]('.repeat(2_000)
+    const cases = [
+      ['unbroken reply', 'AV.VVx'.repeat(500), 'AV.VVx'.repeat(500)],
+      ['tab-expanded nested list', `-\t- foo\n\n        ${payload}`, payload],
+      ['fence inside quoted list item', `- > \`\`\`\n  > \`\`\`\n  > ${payload}`, payload]
+    ] as const
+
+    for (const [, source, expectedText] of cases) {
+      const ssrHtml = renderSsr(source)
+      expect(ssrHtml).toContain(MARKDOWN_LITERAL_TEXT_CLASS)
+      expect(ssrHtml).toContain('font-kerning:none')
+      expect(ssrHtml).toContain(expectedText)
+
+      const view = render(
+        <CommentMarkdown
+          content={source}
+          growing
+          math
+          unknownHtmlAsText
+          singleTildeStrikethrough={false}
+        />
+      )
+      const literalSpan = view.container.querySelector(`.${MARKDOWN_LITERAL_TEXT_CLASS}`)
+      expect(literalSpan?.textContent).toBe(expectedText)
+      expect(literalSpan?.getAttribute('style')).toContain('font-kerning: none')
+      cleanup()
+    }
+  })
+
+  it('marks literalText blocks during incremental streaming splits on both nested audit bypasses', () => {
+    const bypasses = [
+      `-\t- foo\n\n        ${'[a]('.repeat(1_000)}`,
+      `- > \`\`\`\n  > \`\`\`\n  > ${'[a]('.repeat(1_000)}`
+    ]
+    for (const source of bypasses) {
+      let previous: MarkdownBlockSplit | null = null
+      for (let end = 257; end < source.length; end += 257) {
+        previous = splitMarkdownTopLevelBlocks(source.slice(0, end), previous, true)
+      }
+      previous = splitMarkdownTopLevelBlocks(source, previous, true)
+      expect(previous.blocks.some((block) => block.literalText)).toBe(true)
+    }
+  })
+
+  it('preserves ordinary indented code, long bold lists, long tables, and escapes hostile HTML in SSR', () => {
+    const indented = renderSsr(`    ${'x'.repeat(1_100)}`)
+    expect(indented).toContain('<pre ')
+    expect(indented).toContain('<code ')
+    expect(indented).not.toContain(MARKDOWN_LITERAL_TEXT_CLASS)
+
+    const list = renderSsr('- **Item** data\n'.repeat(129))
+    expect(list.match(/<strong>Item<\/strong>/g)?.length).toBe(129)
+    expect(list).not.toContain(MARKDOWN_LITERAL_TEXT_CLASS)
+
+    const table = renderSsr(
+      `| Col A | Col B |\n| --- | --- |\n${'| **Bold** | `code` |\n'.repeat(86)}`
+    )
+    expect(table).toContain('<table ')
+    expect(table).toContain('</table>')
+    expect(table.match(/<strong>Bold<\/strong>/g)?.length).toBe(86)
+    expect(table).not.toContain(MARKDOWN_LITERAL_TEXT_CLASS)
+
+    const hostile = `${'AV.VVx'.repeat(300)} <script>alert(1)</script><img src=x onerror=alert(1)>`
+    const escaped = renderSsr(hostile)
+    expect(escaped).toContain(MARKDOWN_LITERAL_TEXT_CLASS)
+    expect(escaped).not.toContain('<script')
+    expect(escaped).not.toContain('<img')
+    expect(escaped).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(escaped).toContain('&lt;img src=x onerror=alert(1)&gt;')
+  })
+})

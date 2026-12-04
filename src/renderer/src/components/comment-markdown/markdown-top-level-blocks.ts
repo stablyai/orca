@@ -5,6 +5,10 @@ import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { chatMathCodeFences } from '../../../../shared/markdown/chat-markdown-math-nodes'
+import {
+  hasMarkdownLiteralText,
+  remarkMarkdownParseBounds
+} from '../../../../shared/markdown/markdown-parse-bounds'
 import { unified } from 'unified'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 
@@ -15,6 +19,7 @@ export type MarkdownBlock = {
   line: number
   text: string
   literalMath?: boolean
+  literalText?: boolean
   /** Parser-owned end, excluding separators held for the next block. */
   end?: number
   /** Pristine tree in block-local coordinates, before rendering transforms. */
@@ -32,7 +37,7 @@ export type MarkdownBlockSplit = {
 /** The last block, which is still growing, and the one it may yet join. */
 const UNSETTLED_BLOCKS = 2
 
-const blockParser = unified().use(remarkParse).use(remarkGfm)
+const blockParser = unified().use(remarkParse).use(remarkGfm).use(remarkMarkdownParseBounds)
 const mathBlockParser = blockParser().use(remarkChatMath)
 
 /** Tags that cannot hold anything, so cannot hold a later block. */
@@ -65,8 +70,24 @@ function hasLiteralMath(node: Nodes | undefined): boolean {
   )
 }
 
-function wholeDocument(source: string, literalMath = false): MarkdownBlockSplit {
-  return { source, blocks: [{ start: 0, line: 1, text: source, literalMath }], whole: true }
+function wholeDocument(
+  source: string,
+  literalMath = false,
+  literalText = false
+): MarkdownBlockSplit {
+  return {
+    source,
+    blocks: [
+      {
+        start: 0,
+        line: 1,
+        text: source,
+        literalMath,
+        ...(literalText ? { literalText: true } : {})
+      }
+    ],
+    whole: true
+  }
 }
 
 export function splitMarkdownTopLevelBlocks(
@@ -80,7 +101,7 @@ export function splitMarkdownTopLevelBlocks(
   let parse = parseTree
   const grewFromPrevious = previous !== null && source.startsWith(previous.source)
   if (grewFromPrevious && previous.whole && !math) {
-    return wholeDocument(source)
+    return wholeDocument(source, false, previous.blocks[0]?.literalText)
   }
   // A sliced, indented opener must retain the original discovery context.
   const last = grewFromPrevious ? previous.blocks.at(-1) : undefined
@@ -109,7 +130,7 @@ export function splitMarkdownTopLevelBlocks(
     chatMathCodeFences(tree, tail)
   }
   if (reachesAcrossBlocks(tree, rendersAsText)) {
-    const whole = wholeDocument(source, math && hasLiteralMath(tree))
+    const whole = wholeDocument(source, math && hasLiteralMath(tree), hasMarkdownLiteralText(tree))
     return parse && base === 0 ? { ...whole, blocks: [{ ...whole.blocks[0], tree }] } : whole
   }
   // Each block runs to the next one's start, so the blank lines between stay in the source.
@@ -122,10 +143,12 @@ export function splitMarkdownTopLevelBlocks(
     const child = tree.children[index]
     const text = tail.slice(start, starts[index + 1])
     const line = index === 0 ? 1 : (points[index]?.line ?? 1)
+    const literalText = hasMarkdownLiteralText(child)
     const block: MarkdownBlock = {
       start: base + start,
       line: baseLine + line - 1,
       text,
+      ...(literalText ? { literalText: true } : {}),
       ...(math
         ? {
             literalMath: hasLiteralMath(child),
@@ -139,6 +162,7 @@ export function splitMarkdownTopLevelBlocks(
       prior.start === block.start &&
       prior.text === text &&
       prior.literalMath === block.literalMath &&
+      prior.literalText === block.literalText &&
       prior.end === block.end
     ) {
       return prior

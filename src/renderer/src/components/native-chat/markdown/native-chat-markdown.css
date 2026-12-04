@@ -91,7 +91,7 @@
     }
   }
 
-  .native-chat-markdown[data-word-fade] :is(a, :not(pre) > code),
+  .native-chat-markdown[data-word-fade] :is(a, :not(pre) > code, .markdown-literal-text),
   .native-chat-markdown[data-block-fade] > :is(pre, div, table, hr) {
     transition: opacity 300ms ease-out;
 

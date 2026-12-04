@@ -1,5 +1,6 @@
 import { defaultSchema, type Options as SanitizeSchema } from 'rehype-sanitize'
 import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../github/markdown/github-callouts'
+import { MARKDOWN_LITERAL_TEXT_CLASS } from './markdown-parse-bounds'
 
 export const commentMarkdownSanitizeSchema: SanitizeSchema = {
   ...defaultSchema,
@@ -20,7 +21,14 @@ export const commentMarkdownSanitizeSchema: SanitizeSchema = {
     ],
     span: [
       ...(defaultSchema.attributes?.span ?? []),
-      ['className', 'language-math', 'math-inline', 'math-display', 'whitespace-pre-wrap']
+      [
+        'className',
+        'language-math',
+        'math-inline',
+        'math-display',
+        'whitespace-pre-wrap',
+        MARKDOWN_LITERAL_TEXT_CLASS
+      ]
     ],
     div: [
       ...(defaultSchema.attributes?.div ?? []),

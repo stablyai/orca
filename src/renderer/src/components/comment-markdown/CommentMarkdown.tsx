@@ -38,6 +38,7 @@ import {
   unknownHtmlAsTextRemarkPlugins
 } from '../../../../shared/markdown/chat-markdown-pipeline'
 import { CommentMarkdownWords } from './CommentMarkdownWords'
+import { withMarkdownLiteralText } from './comment-markdown-literal-text'
 import {
   MemoizedMarkdown,
   useMarkdownBlocks,
@@ -177,12 +178,12 @@ const CommentMarkdown = React.memo(
         }),
       [expandImages, renderCodeBlock, variant, onLinkClick]
     )
-    const components = React.useMemo(
-      () => (extension ? { ...baseComponents, ...extension.components } : baseComponents),
-      [baseComponents, extension]
-    )
+    const components = React.useMemo(() => {
+      const merged = extension ? { ...baseComponents, ...extension.components } : baseComponents
+      return { ...merged, span: withMarkdownLiteralText(merged.span) }
+    }, [baseComponents, extension])
     const fadingComponents = React.useMemo(
-      () => ({ ...components, span: CommentMarkdownWords }),
+      () => ({ ...components, span: withMarkdownLiteralText(CommentMarkdownWords) }),
       [components]
     )
     const trackCodeFences = renderCodeBlock !== undefined && variant === 'document'
@@ -290,7 +291,10 @@ const CommentMarkdown = React.memo(
                           : commentMarkdownUrlTransform
                       }
                     >
-                      {growing && index === blocks.length - 1 && !block.literalMath
+                      {growing &&
+                      index === blocks.length - 1 &&
+                      !block.literalMath &&
+                      !block.literalText
                         ? remend(authored, {
                             linkMode: 'text-only',
                             ...(math ? { katex: false, inlineKatex: false } : {})
