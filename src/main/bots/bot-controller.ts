@@ -33,6 +33,7 @@ import {
   writeBotAvatarImage
 } from './bot-avatar-revision'
 import { allocateBotHome, makeBotsHome } from './bot-home-workspace'
+import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 
@@ -311,7 +312,7 @@ export class BotController {
     { botId, deleteFolder }: BotDeleteParams,
     includePending = false
   ): Promise<{ deleted: boolean }> {
-    return this.serialize(async () => {
+    const run = async () => {
       const store = requireBotStore(this.deps.getStore())
       const bot = requireStoredBot(store, botId, includePending)
       const folderPath = botHomeFolder(bot, this.deps.botsRoot())
@@ -342,7 +343,8 @@ export class BotController {
       this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)
       return { deleted: true }
-    })
+    }
+    return this.serialize(() => withoutBotHandover(botId, run))
   }
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {

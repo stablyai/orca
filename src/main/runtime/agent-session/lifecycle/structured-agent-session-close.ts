@@ -3,6 +3,7 @@ import type { StructuredAgentSessionHost } from '../../../native-chat/agent-sess
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { runsForBot } from '../../../bots/bot-session-tabs'
+import { prepareClosingBotSideChatHandover } from '../../../bots/bot-side-chat-handover'
 import type { StructuredAgentSessionCloseCause } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-host-lifetime'
 import {
   observeStructuredSession,
@@ -39,6 +40,8 @@ export type StructuredAgentSessionCloseOptions = {
   afterClose?: () => void
   // Last word in the session lane before Stop.
   admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
+  /** Callers that handle bot handover on their own boundary (delete, Home `/new`, member close) skip it here. */
+  skipBotHandover?: boolean
 }
 
 export async function closeStructuredAgentSessionChild(
@@ -57,6 +60,12 @@ export async function closeStructuredAgentSessionChild(
     options.surface === undefined
       ? captureStructuredSessionSurface(host, sessionId, options.runtime)
       : options.surface
+  const handOver = prepareClosingBotSideChatHandover(
+    host,
+    sessionId,
+    options.runtime,
+    options.skipBotHandover
+  )
   const admitClose = options.admitClose
   const startingOrWindingDown = () =>
     host.reads.agentStarting(sessionId) || host.reads.startWindingDown(sessionId)
@@ -94,7 +103,7 @@ export async function closeStructuredAgentSessionChild(
       stopped: false,
       closeAttempted: true,
       reason: STARTING_AGENT_STOPPING_REASON,
-      whenStartEnds: settleCancelledStart(host, sessionId, surface, options.runtime)
+      whenStartEnds: settleCancelledStart(host, sessionId, surface, options.runtime, handOver)
     }
   }
   if (!admitted || !structuredSessionCloseSettled(sessionId)) {
@@ -108,6 +117,7 @@ export async function closeStructuredAgentSessionChild(
     }
   }
   await retireCapturedStructuredSessionSurface(host, sessionId, surface, options.runtime)
+  await handOver?.()
   return {
     stopped: true,
     closeAttempted: true,
@@ -125,7 +135,8 @@ async function settleCancelledStart(
   host: StructuredAgentSessionHost,
   sessionId: string,
   surface: StructuredSessionSurface | null,
-  runtime: StructuredSessionSurfaceRuntime | undefined
+  runtime: StructuredSessionSurfaceRuntime | undefined,
+  handOver: (() => Promise<unknown>) | null
 ): Promise<boolean> {
   try {
     await host.reads.startAttemptsEnded(sessionId)
@@ -133,6 +144,7 @@ async function settleCancelledStart(
       return false
     }
     await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime)
+    await handOver?.()
     return true
   } catch (error) {
     host.deps.logger.warn('settling a cancelled start failed', {

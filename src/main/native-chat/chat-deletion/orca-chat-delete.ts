@@ -12,6 +12,7 @@ import { dropUnreadBotRequests } from '../../runtime/rpc/methods/orchestration/m
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { botOfSession } from '../../bots/bot-session-tabs'
+import { handOverBotChatToHome } from '../../bots/bot-side-chat-handover'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { DeletedChatConversation } from './deleted-chats'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
@@ -161,7 +162,10 @@ async function stopChat(
           await host.deps.adapter.prepareChatDelete?.(sessionId, rootThreadIds)
         })
       }
-      const closed = await closeStructuredAgentSessionChild(sessionId, { runtime })
+      const closed = await closeStructuredAgentSessionChild(sessionId, {
+        runtime,
+        skipBotHandover: true
+      })
       if (!closed.stopped) {
         console.warn('[chat-delete] could not stop the chat', closed.reason)
         return false
@@ -215,6 +219,8 @@ export async function deleteOrcaChat(
   if (chat.records.some((record) => record.sessionId === bot?.chatSessionId)) {
     return { outcome: 'refused', reason: 'home' }
   }
+  const chatTitle =
+    chat.records.findLast((record) => record.conversationName)?.conversationName ?? null
   // Before any stop, so a refused delete never interrupts a worker's turn.
   if (ownsOpenDispatch(host, chat.records)) {
     return { outcome: 'refused', reason: 'workers' }
@@ -234,9 +240,19 @@ export async function deleteOrcaChat(
     runtime,
     chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
   )
+  const handover = bot
+    ? await handOverBotChatToHome(runtime, bot, {
+        sessionIds: chat.records.map((r) => r.sessionId),
+        chatId: chat.root,
+        chatTitle,
+        reason: 'deleted'
+      })
+    : null
   for (const record of chat.records) {
-    // It never reads for its Runs again: their open worker asks are told now.
-    retireChatRuns(runtime, record.sessionId)
+    if (!handover?.handedOver) {
+      // It never reads for its Runs again: their open worker asks are told now.
+      retireChatRuns(runtime, record.sessionId)
+    }
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
   }
