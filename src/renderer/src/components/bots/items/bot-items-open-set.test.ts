@@ -4,7 +4,7 @@ import { loadBotItemsList } from '../../../../../shared/bots/bot-items-list-load
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import { SINGLE_CALL_OPEN_LIMIT, stampBotItemsOpenSet } from './use-bot-items'
+import { stampBotItemsOpenSet } from './use-bot-items'
 
 const open = (count: number, from = 1): BotItem[] =>
   Array.from({ length: count }, (_, index) =>
@@ -23,13 +23,31 @@ afterEach(() => {
 })
 
 describe('open-set proof', () => {
-  it('stamps a whole answer of at most one call of open items, and no more', () => {
-    expect(SINGLE_CALL_OPEN_LIMIT).toBe(100)
-    expect(stampBotItemsOpenSet(read(open(100)), 7, 'local').openSetMarkSeq).toBe(7)
-    expect(stampBotItemsOpenSet(read(open(101)), 7, 'local').openSetMarkSeq).toBeNull()
-    // Closed rows are not part of the open set.
+  it('stamps a whole answer only when its rows prove one host call read the open items', () => {
+    expect(stampBotItemsOpenSet(read(open(99)), 7, 'local').openSetMarkSeq).toBe(7)
+    // Closed rows count too: the host answers one row per record it read, open or closed.
     const closed = [makeTestBotItem(500, { status: 'done' })]
-    expect(stampBotItemsOpenSet(read([...open(100), ...closed]), 7, 'local').openSetMarkSeq).toBe(7)
+    expect(stampBotItemsOpenSet(read([...open(98), ...closed]), 7, 'local').openSetMarkSeq).toBe(7)
+    expect(
+      stampBotItemsOpenSet(read([...open(99), ...closed]), 7, 'local').openSetMarkSeq
+    ).toBeNull()
+    expect(stampBotItemsOpenSet(read(open(100)), 7, 'local').openSetMarkSeq).toBeNull()
+  })
+
+  it('never stamps a two-call answer that lost a row between the calls: 101 open read, 100 shown', () => {
+    // The host's loop, as shipped: a first page of 101 keeps 100 and reads on; the 101st closed meanwhile, so the
+    // second page is empty, and the answer holds 100 open rows from two calls, plus the closed row.
+    const first = open(101)
+    const kept = first.slice(0, 100)
+    const closedMeanwhile = { ...first[100], status: 'done' as const }
+    expect(
+      stampBotItemsOpenSet(read([...kept, closedMeanwhile]), 7, 'local').openSetMarkSeq
+    ).toBeNull()
+    // And when the closed read dedupes one of the kept rows into Closed: 99 open, 1 closed, 100 rows.
+    const movedIntoClosed = { ...kept[0], status: 'done' as const }
+    expect(
+      stampBotItemsOpenSet(read([...kept.slice(1), movedIntoClosed]), 7, 'local').openSetMarkSeq
+    ).toBeNull()
   })
 
   it('never stamps an answer from a host that judges its own marks', () => {

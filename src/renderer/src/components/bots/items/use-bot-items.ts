@@ -43,28 +43,35 @@ export const KEPT_ITEM_LISTS = 20
 /** Rows need no description, done means or close note: the opened item reads its own. */
 const SUMMARY = { summary: true }
 
-/** The most open items one host `store.list` call returns (`BOT_ITEM_LIMITS.listPageMax` in its open-items
- *  loop): an answer with more took several calls, between which an item can move and be missed. */
-export const SINGLE_CALL_OPEN_LIMIT = 100
+/**
+ * The most rows a whole answer may hold and still prove the host read its open items in one `store.list` call.
+ * Proof, from the host's list handler as shipped before it kept its own watermark (main's `allOpenItems`, and the
+ * same loop inline before #45990): the open loop asks for `listPageMax + 1` (101) and goes round again only when a
+ * page returned all 101, after keeping the first 100. So a second call means at least 100 open records were read.
+ * The answer is `views([...stillOpen, ...closedRows])` (older: `[...open, ...closedRows]`), one row per record,
+ * where `stillOpen` drops only open records that are also in `closedRows`; so it holds at least as many rows as
+ * open records read. A second call therefore means at least 100 rows; 99 or fewer means one call. Counting open
+ * rows instead proves nothing: records moved or closed between calls can leave 100 or fewer open rows after two.
+ */
+export const SINGLE_CALL_ROWS_MAX = 99
 
 /**
- * A whole open-set answer (no uids, no Closed-only page, no chat scope, the host's default whose) stamped with the mark change count as it
- * was sent, when one host call read all of its open items and the host keeps no read cursor of its own below
- * the oldest unread item (it would drop such marks itself); else null. Only such an answer proves a mark's item
- * gone.
+ * A whole open-set answer (no uids, no Closed-only page, no chat scope, the host's default whose) stamped with
+ * the mark change count as it was sent, when one host call read all of its open items (`SINGLE_CALL_ROWS_MAX`)
+ * and the host keeps no read cursor of its own below the oldest unread item (it would drop such marks itself);
+ * else null. Only such an answer proves a mark's item gone.
  */
 export function stampBotItemsOpenSet(
   answer: BotItemsRead,
   markSeqAtSend: number,
   hostId: BotRef['hostId']
 ): BotItemsRead {
-  const open = answer.items.filter(
-    (item) => item.status !== 'done' && item.status !== 'canceled'
-  ).length
   return {
     ...answer,
     openSetMarkSeq:
-      open <= SINGLE_CALL_OPEN_LIMIT && !readBotHostItemsWatermark(hostId) ? markSeqAtSend : null
+      answer.items.length <= SINGLE_CALL_ROWS_MAX && !readBotHostItemsWatermark(hostId)
+        ? markSeqAtSend
+        : null
   }
 }
 
