@@ -72,6 +72,8 @@ const makeBot = (chatSessionId: string = HOME, agent: 'codex' | 'claude' = 'code
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub providing only the runtime collaborators exercised by these invariants.
 const asRuntime = (stub: unknown) => stub as OrcaRuntimeService
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test stub providing only BotStore methods exercised by saveBotChatSession.
+const asBotStore = (stub: unknown) => stub as BotStore
 const botRecord = (sessionId: string, conversationName?: string) =>
   agentSessionConversationView(
     agentSessionRecordFixture({
@@ -89,7 +91,7 @@ function asyncItemsRemote(store: BotItemsStore): BotItemsRemote {
   return remote as unknown as BotItemsRemote
 }
 
-function messagesFor(db: OrchestrationDb, sessionId: OrcaSessionId) {
+function messagesFor(db: OrchestrationDb, sessionId: string) {
   type MsgRow = Record<'id' | 'from_handle' | 'to_handle' | 'type' | 'subject' | 'body', string> & {
     payload: string | null
     read: number
@@ -97,7 +99,7 @@ function messagesFor(db: OrchestrationDb, sessionId: OrcaSessionId) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches SQLite messages table columns queried here.
   return db.db
     .prepare('SELECT * FROM messages WHERE to_handle = ? ORDER BY sequence ASC')
-    .all(formatOrcaSessionAddress(sessionId)) as MsgRow[]
+    .all(`orca_session_id:${sessionId}`) as MsgRow[]
 }
 
 const attachRig = (
@@ -425,7 +427,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     let currentBot = bot
     const savedBots: Bot[] = []
     let flushCalls = 0
-    const botStore = {
+    const botStore = asBotStore({
       getBots: () => [currentBot],
       saveBot: (next: Bot) => {
         currentBot = next
@@ -434,7 +436,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       flushPendingOrThrowAsync: async () => {
         flushCalls++
       }
-    } as unknown as BotStore
+    })
 
     const runtime = asRuntime({
       ensureStructuredAgentSessionHost: async () => {},
@@ -459,15 +461,15 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(sideRun.id)!)).toBe(HOME)
 
     // Home /new replacement flushes new Home durably and transfers active Runs without deadlocking.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host satisfies BotChatHost methods used here.
+    const chatHost = host as unknown as Parameters<
+      typeof botChatSessions
+    >[0]['host'] extends () => Promise<infer H>
+      ? H
+      : never
     const sessions = botChatSessions({
       bots: runtime.bots,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host satisfies BotChatHost methods used here.
-      host: async () =>
-        host as unknown as Parameters<typeof botChatSessions>[0]['host'] extends () => Promise<
-          infer H
-        >
-          ? H
-          : never,
+      host: async () => chatHost,
       createChat: async (_b, nextId) => {
         records.set(nextId, botRecord(nextId))
       },
@@ -481,16 +483,16 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     const nextHome = await sessions.reset(bot.id)
     expect(flushCalls).toBe(1)
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(sideRun.id)!)).toBe(nextHome)
-    expect(messagesFor(db, nextHome as OrcaSessionId)).toHaveLength(1)
+    expect(messagesFor(db, nextHome)).toHaveLength(1)
 
     // Flush failure during Home replacement rolls back memory and re-flushes old Home.
-    const failingStore = {
+    const failingStore = asBotStore({
       ...botStore,
       flushPendingOrThrowAsync: vi
         .fn()
         .mockRejectedValueOnce(new Error('disk full'))
         .mockResolvedValueOnce(undefined)
-    } as unknown as BotStore
+    })
     await expect(saveBotChatSession(failingStore, bot.id, OTHER_CHAT)).rejects.toThrow('disk full')
     expect(currentBot.chatSessionId).toBe(nextHome)
     expect(failingStore.flushPendingOrThrowAsync).toHaveBeenCalledTimes(2)

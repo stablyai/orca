@@ -10,7 +10,6 @@ import { BOT_ITEM_OPEN_STATUSES } from '../../shared/bots/bot-items'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { runLifecycleWriteTransaction } from '../runtime/orchestration/db/lifecycle-write-transaction-runner'
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../runtime/orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { handOverCoordinatorChatRuns } from '../runtime/orchestration/db/runs/run-coordinator-handover'
@@ -87,8 +86,10 @@ function unbindFinishedRuns(
     return
   }
   const sql = `UPDATE runs SET coordinator_handle = NULL, coordinator_pane_key = NULL, coordinator_orca_session_id = NULL, coordinator_orca_session_id_generation = NULL, consumer_generation = consumer_generation + 1, updated_at = datetime('now') WHERE id ${J} AND coordinator_orca_session_id ${J} RETURNING id`
-  const changed = runLifecycleWriteTransaction(db.db, 'unbind_finished_bot_runs', () =>
-    db.db
+  let changed: string[] = []
+  db.db.exec('BEGIN IMMEDIATE')
+  try {
+    changed = db.db
       .prepare(sql)
       .all(JSON.stringify(ids), JSON.stringify(from))
       .flatMap((row) => {
@@ -96,7 +97,11 @@ function unbindFinishedRuns(
         void (id && db.fenceUnacknowledgedMailboxDeliveries(`run:${id}`))
         return id ? [`run:${id}`] : []
       })
-  )
+    db.db.exec('COMMIT')
+  } catch (e) {
+    db.db.exec('ROLLBACK')
+    throw e
+  }
   if (changed.length) {
     db.crewChanges.notify(
       Object.assign(new Set(['topology'] as const), { trafficAddresses: new Set(changed) })
@@ -104,7 +109,10 @@ function unbindFinishedRuns(
   }
 }
 
-function readSideChatRuns(db: OrchestrationDb, from: readonly OrcaSessionId[]) {
+function readSideChatRuns(
+  db: OrchestrationDb,
+  from: readonly OrcaSessionId[]
+): { runIds: string[]; finished: string[]; workers: { id: string; title: string | null }[] } {
   const bound = [
     ...new Set(
       from.flatMap((orcaSessionId) =>
@@ -115,11 +123,7 @@ function readSideChatRuns(db: OrchestrationDb, from: readonly OrcaSessionId[]) {
     )
   ]
   if (!bound.length) {
-    return {
-      runIds: [] as string[],
-      finished: [] as string[],
-      workers: [] as { id: string; title: string | null }[]
-    }
+    return { runIds: [], finished: [], workers: [] }
   }
   const rj = JSON.stringify(bound)
   const mj = JSON.stringify(bound.map((id) => `run:${id}`))
