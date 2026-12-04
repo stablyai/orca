@@ -5,6 +5,7 @@ import { printResult } from '../output/command-result-output'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
+import { isLocalEnvironmentSelector } from '../hosts/local-environment-selector'
 import {
   answerHookQuestions,
   formatGroupedHookQuestion,
@@ -156,49 +157,52 @@ const wantsAllHosts = (flags: ReadonlyMap<string, string | boolean>): boolean =>
 }
 
 /**
- * The hosts a host-wide question or answer covers: the one this command was pointed at (this computer,
- * or a paired server through --environment), or with `--hosts all` this computer and every paired server.
+ * The hosts a host-wide question or answer covers: this computer, one paired server named with
+ * --environment, or with `--hosts all` this computer and every paired server. `agent hooks` commands
+ * always get this computer's own connection, so a paired server's is opened here.
  */
-async function hookQuestionHosts(
+export async function hookQuestionHosts(
   client: RuntimeClient,
   flags: ReadonlyMap<string, string | boolean>
 ): Promise<{ hosts: HookQuestionHost[]; scope: string }> {
-  // The name as typed: the client holds the server's id, which means nothing to a person.
-  const typed = flags.get('environment')
-  const selected = typeof typed === 'string' ? typed : client.environmentSelector
-  if (client.isRemote && !selected) {
+  if (flags.has('pairing-code')) {
     // A pairing code cannot be printed back, so no answer command could name this server.
     throw new RuntimeClientError(
       'invalid_argument',
       'Save the server first with `orca environment add`, then name it with --environment.'
     )
   }
-  if (!wantsAllHosts(flags)) {
-    const selector = hookQuestionHostSelector(client.isRemote ? selected : null)
-    const name = client.isRemote && selected ? selected : 'this computer'
-    return { hosts: [{ name, selector, client }], scope: selector }
+  const environment = flags.get('environment')
+  const named =
+    typeof environment === 'string' && !isLocalEnvironmentSelector(environment) ? environment : null
+  const thisComputer: HookQuestionHost = {
+    name: 'this computer',
+    selector: hookQuestionHostSelector(null),
+    client
   }
-  if (client.isRemote) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      '`--hosts all` starts from this computer; drop --environment.'
-    )
+  if (!wantsAllHosts(flags) && !named) {
+    return { hosts: [thisComputer], scope: thisComputer.selector }
+  }
+  const { RuntimeClient: PairedClient } = await import('../runtime/client.js')
+  const paired = (name: string, sweep: boolean): HookQuestionHost => ({
+    name,
+    selector: hookQuestionHostSelector(name),
+    client: new PairedClient(client.userDataPath, 60_000, null, name),
+    ...(sweep ? { sweep: true as const } : {})
+  })
+  if (named) {
+    if (wantsAllHosts(flags)) {
+      throw new RuntimeClientError('invalid_argument', 'Use either --environment or `--hosts all`.')
+    }
+    const host = paired(named, false)
+    return { hosts: [host], scope: host.selector }
   }
   const { listEnvironments } =
     await import('../../shared/remote-runtime/host-store/runtime-environment-store.js')
-  const { RuntimeClient: PairedClient } = await import('../runtime/client.js')
-  const paired = (await listEnvironments(client.userDataPath)).map(
-    ({ name }): HookQuestionHost => ({
-      name,
-      selector: hookQuestionHostSelector(name),
-      client: new PairedClient(client.userDataPath, 60_000, null, name),
-      sweep: true
-    })
+  const servers = (await listEnvironments(client.userDataPath)).map(({ name }) =>
+    paired(name, true)
   )
-  return {
-    hosts: [{ name: 'this computer', selector: hookQuestionHostSelector(null), client }, ...paired],
-    scope: '--hosts all'
-  }
+  return { hosts: [thisComputer, ...servers], scope: '--hosts all' }
 }
 
 function rejectRemoteHookQuestion(flags: ReadonlyMap<string, string | boolean>): void {
@@ -255,7 +259,12 @@ export const AGENT_HOOK_QUESTION_HANDLERS: Record<string, CommandHandler> = {
   },
   'agent hooks answer': async ({ client, json, flags }) => {
     // The host's own question: every agent it asks about, or one of them, on this or another host.
-    if (!flags.has('agent') || flags.has('hosts') || flags.has('question') || client.isRemote) {
+    if (
+      !flags.has('agent') ||
+      flags.has('hosts') ||
+      flags.has('question') ||
+      flags.has('environment')
+    ) {
       const choice = requireChoice(flags)
       const agent = flags.get('agent')
       const question = flags.get('question')

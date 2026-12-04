@@ -137,6 +137,7 @@ it('reports each host once, so repeating an answer is safe', async () => {
 
 it('answers only the questions that were shown', async () => {
   const sent: string[] = []
+  let closedParams: unknown
   const answering = (name: string, id: string): HookQuestionHost =>
     host(name, (method, params) => {
       if (method === 'agentHooks.openQuestion') {
@@ -150,16 +151,20 @@ it('answers only the questions that were shown', async () => {
       answering('shown', 'hq_shown'),
       // Offline when the question was read, or paired afterwards: its question was never shown.
       answering('not-shown', 'hq_other'),
-      host('closed', (method) =>
-        method === 'agentHooks.openQuestion'
-          ? { open: false }
-          : { outcome: 'already-answered', statuses: [], stored: { prompt: 'all', consent: {} } }
-      )
+      host('closed', (method, params) => {
+        if (method === 'agentHooks.openQuestion') {
+          return { open: false }
+        }
+        closedParams = params
+        return { outcome: 'already-answered', statuses: [], stored: { prompt: 'all', consent: {} } }
+      })
     ],
     { choice: 'install-all' },
     ['hq_shown']
   )
   expect(sent).toEqual(['shown:{"choice":"install-all","questionId":"hq_shown"}'])
+  // A host that looked closed is still sent the pin, so a question opening meanwhile is not answered.
+  expect(closedParams).toEqual({ choice: 'install-all', questionId: 'hq_shown' })
   expect(reports.map((report) => report.outcome)).toEqual([
     'answered',
     'question-changed',

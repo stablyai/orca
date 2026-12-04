@@ -194,11 +194,10 @@ export async function answerHookQuestions(
         if (result.open && !questionIds.includes(result.id)) {
           return { host: host.name, outcome: 'question-changed', statuses: [] }
         }
-        // A closed question reports what the host already holds; the host rechecks the id itself.
-        return await sendHookAnswer(
-          host,
-          result.open ? { ...answer, questionId: result.id } : answer
-        )
+        // Always pinned: a host that looked closed and opens a question in between is not answered,
+        // while one that is closed reports what it already holds.
+        const questionId = result.open ? result.id : questionIds[0]
+        return await sendHookAnswer(host, { ...answer, questionId })
       } catch (error) {
         const outcome = meansNoQuestion(error) ? 'no-question' : 'unreachable'
         return { host: host.name, outcome, statuses: [] }

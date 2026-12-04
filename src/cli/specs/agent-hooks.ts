@@ -42,10 +42,13 @@ const AGENT_HOOK_CONSENT_COMMAND_SPECS: CommandSpec[] = [
       'orca agent hooks question (--agent <id> | [--environment <name> | --hosts all]) [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'hosts'],
     notes: [
-      'Without --agent it reads the one question a host holds for all its agents: this computer, a paired server with --environment, or all of them with `--hosts all`. It exits 10 while a question is open, so a script can stop and ask.',
+      'Without --agent it reads the one question a host holds for all its agents: this computer, a paired server with --environment, or all of them with `--hosts all`. Exit code 0 means no question is open; 10 means one is, so a script can stop and ask. The output names the exact answer command for each choice.',
       'At a terminal the question is asked there and no answer means Not now. Otherwise, and with --json, the question is printed with the command for each choice so an agent can ask its user.'
     ],
-    examples: ['orca agent hooks question --agent claude --json']
+    examples: [
+      'orca agent hooks question --agent claude --json',
+      'orca agent hooks question --hosts all --json'
+    ]
   },
   {
     path: ['agent', 'hooks', 'answer'],
@@ -56,9 +59,13 @@ const AGENT_HOOK_CONSENT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'choice', 'hosts', 'question'],
     notes: [
       'Run only with the choice the user gave; never choose for them.',
-      'Safe to repeat: a host that already has an answer keeps it and says so.'
+      'Use the command the question printed: its --question ids limit the answer to the questions that were shown.',
+      'Safe to repeat: a host that already has an answer keeps it and says so. It exits 0 and reports each host as answered, already answered, no question, or unreachable.'
     ],
-    examples: ['orca agent hooks answer --agent claude --choice install']
+    examples: [
+      'orca agent hooks answer --agent claude --choice install',
+      'orca agent hooks answer --hosts all --choice not-now --question <ids>'
+    ]
   }
 ]
 
