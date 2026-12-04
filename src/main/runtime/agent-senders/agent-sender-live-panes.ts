@@ -22,7 +22,7 @@ export type AgentSenderPane = {
 export function readLiveAgentSenderPanes(
   deps: Pick<
     RuntimeAgentOrchestrationDependencies,
-    'getPtys' | 'getLeaves' | 'makePaneKey' | 'paneOf'
+    'getPtys' | 'getLeaves' | 'makePaneKey' | 'paneOf' | 'capturePaneOf'
   > &
     Pick<AgentSenderHandleReads, 'readLeafHandle' | 'readPtyHandles'>,
   work: { leafVisits: number; ptyVisits: number },
@@ -80,9 +80,10 @@ export function readLiveAgentSenderPanes(
     }
   }
   const readPtyHandle = deps.readPtyHandles()
+  const paneOf = ptys.size > 0 ? (deps.capturePaneOf?.() ?? deps.paneOf) : deps.paneOf
   for (const pty of ptys.values()) {
     work.ptyVisits++
-    const paneKey = deps.paneOf(pty).paneKey
+    const paneKey = paneOf(pty).paneKey
     if (paneKey && !panes.has(paneKey)) {
       terminal(readPtyHandle(pty), paneKey, pty.worktreeId, pty.ptyId)
     }

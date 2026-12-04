@@ -3,10 +3,10 @@
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { SlackMirrorDeleteBody } from '../../shared/connectors/connector-slack-mirror-contract'
+import { slackMirrorDefault } from '../../shared/connectors/slack-mirror-default'
 import {
   conversationOpener,
   slackMirrorAvailable,
-  slackMirrorDefault,
   slackMirrorMayPost
 } from '../../shared/connectors/slack-mirror-state'
 import {
@@ -47,7 +47,12 @@ export class SlackMirror extends SlackMirrorPosts {
       return linked
     }
     const opener = conversationOpener(asker)
-    const mirror = slackMirrorDefault(opener, this.deps.botSetting(link.bot.botId))
+    const mirror = slackMirrorDefault(
+      opener,
+      asker.place.kind,
+      link.externalId,
+      this.deps.botSetting(link.bot.botId)
+    )
     const next = { ...link, opener, mirror }
     return this.write(linked, next) ? { workspace, link: next } : linked
   }

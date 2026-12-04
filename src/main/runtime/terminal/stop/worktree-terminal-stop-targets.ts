@@ -11,6 +11,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
+import { markPaneSleeping } from '../surface/pane-start-statuses'
 
 // Overlapping inventories can invalidate post-stop checks; retry within a fresh list budget before calling confirmed exits unverifiable.
 const POST_STOP_LIVENESS_RETRY_MS = PTY_CONTROLLER_LIST_TIMEOUT_MS
@@ -18,6 +19,7 @@ const POST_STOP_LIVENESS_RETRY_DELAY_MS = 100
 
 export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaRuntimeWithTerminalSleepSnapshot {
   protected abstract issueHandle(leaf: RuntimeLeafRecord): string
+  abstract assertAgentSleepAdmitted(ptyId: string): void
 
   async stopExactTerminalsForWorktree(
     worktreeSelector: string,
@@ -60,6 +62,11 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
       throw new Error('terminal_exact_stop_unavailable')
     }
 
+    if (opts.keepHistory) {
+      for (const ptyId of expected) {
+        this.assertAgentSleepAdmitted(ptyId)
+      }
+    }
     const stoppedPtyIds: string[] = []
     for (const ptyId of [...expected].sort()) {
       // Why: exact-stop is the sleep transaction boundary; its exit must leave the sleeping surface for wake.
@@ -239,6 +246,13 @@ export abstract class OrcaRuntimeWithStopExactTerminalsForWorktree extends OrcaR
     }
     if (newlyCommittedPtyIds.length === 0) {
       return
+    }
+    for (const ptyId of newlyCommittedPtyIds) {
+      const paneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
+      if (paneKey) {
+        // A slept pane still names its stopped terminal: views must wake it, never wait for it to bind.
+        markPaneSleeping(this.paneStartStatuses, paneKey)
+      }
     }
     this.emitClientEvent({
       type: 'worktreeTerminalSleepState',

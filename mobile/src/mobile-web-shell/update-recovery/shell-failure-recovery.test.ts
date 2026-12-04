@@ -1,141 +1,415 @@
 import { describe, expect, it } from 'vitest'
+import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
+import type { MobileWebPageRoute } from '../routing/page-route-policy'
 import {
-  CACHED,
-  DOCUMENT_FAILED,
-  MANIFEST,
-  gates,
-  readySession,
-  run
-} from '../test-support/mobile-web-shell-session-test-fixtures'
+  createMobileWebShellSession,
+  reduceMobileWebShellSession
+} from '../session/mobile-web-shell-session'
+import type {
+  CachedGeneration,
+  MobileWebShellGates,
+  MobileWebShellManifestFacts,
+  MobileWebShellSession
+} from '../session/mobile-web-shell-session-contract'
 
-const REMOUNTED = { type: 'remounted', sessionId: 'session-two' } as const
-const RENDERER_GONE = { type: 'shell-failed', reason: 'render-process-gone' } as const
-const PAINTED = { type: 'page-painted' } as const
+const ROUTES: MobileWebPageRoute[] = [{ pathname: '/h/[hostId]', grants: [] }]
 
-describe('a failed document', () => {
-  // Refilling on paint would loop a page that paints and then faults: remount, paint, fault, forever.
-  it('fails visibly when the remounted page paints and then faults again', () => {
-    const failed = run(
-      readySession().session,
-      PAINTED,
-      DOCUMENT_FAILED,
-      REMOUNTED,
-      PAINTED,
-      DOCUMENT_FAILED
-    )
-    expect(failed.effects).toEqual([])
-    expect(failed.session.state).toMatchObject({ kind: 'failed', reason: 'document-load-failed' })
-  })
-})
+const COMPAT = {
+  schemaVersion: 1,
+  runtimeProtocolVersion: 1,
+  minCompatibleRuntimeProtocolVersion: 1,
+  pageVersion: 4
+}
 
-describe('a runtime page fault', () => {
-  const PAGE_FAULT = { type: 'shell-failed', reason: 'page-fault' } as const
-  const CACHED_ACTIVATED = {
-    type: 'activated',
-    generationDirectory: CACHED.directory,
-    sessionId: 'session-three',
-    buildId: CACHED.buildId,
-    totalBytes: MANIFEST.totalBytes,
-    elapsedMs: 5
-  } as const
-
-  function failedAfterPaint(session = readySession().session) {
-    return run(session, PAINTED, PAGE_FAULT, REMOUNTED, PAINTED, PAGE_FAULT)
+function gates(overrides: Partial<MobileWebShellGates> = {}): MobileWebShellGates {
+  return {
+    statusPending: false,
+    statusReadable: true,
+    reachability: 'connected',
+    hostCapabilities: [MOBILE_WEB_BUNDLE_CAPABILITY],
+    hostStatus: { protocolVersion: 1, minCompatibleMobileVersion: 1 },
+    ...overrides
   }
+}
 
-  // #45836: a page bug after paint redownloaded the whole bundle on every Try again.
-  it('keeps the cached bundle on try again once the page painted', () => {
-    const failed = failedAfterPaint()
-    expect(failed.session.state).toMatchObject({ kind: 'failed', reason: 'page-fault' })
+function cached(buildId: string): CachedGeneration {
+  return {
+    buildId,
+    directory: `/cache/host-1/generations/${buildId}`,
+    totalBytes: 5_400_000,
+    routes: ROUTES,
+    compat: COMPAT
+  }
+}
 
-    const retried = run(failed.session, { type: 'retry-pressed' })
-    expect(retried.effects).toEqual([{ kind: 'open-cache' }])
-    const asked = run(retried.session, { type: 'cache-read', generation: CACHED })
-    expect(asked.effects).toEqual([{ kind: 'read-manifest' }])
+function manifest(buildId: string): MobileWebShellManifestFacts {
+  return {
+    ...COMPAT,
+    buildId,
+    totalBytes: 5_400_000,
+    totalAssets: 12,
+    routes: ROUTES
+  }
+}
 
-    const same = run(asked.session, { type: 'manifest-read', manifest: MANIFEST })
-    expect(same.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+function activateFromDownload(buildId: string): MobileWebShellSession {
+  const s1 = reduceMobileWebShellSession(createMobileWebShellSession('/h/host-1'), {
+    type: 'gates-changed',
+    gates: gates()
   })
+  const s2 = reduceMobileWebShellSession(s1.session, {
+    type: 'cache-read',
+    flow: s1.session.flow,
+    generation: null
+  })
+  const s3 = reduceMobileWebShellSession(s2.session, {
+    type: 'manifest-read',
+    flow: s2.session.flow,
+    manifest: manifest(buildId)
+  })
+  const s4 = reduceMobileWebShellSession(s3.session, {
+    type: 'download-staged',
+    flow: s3.session.flow
+  })
+  const s5 = reduceMobileWebShellSession(s4.session, {
+    type: 'activated',
+    flow: s4.session.flow,
+    generationDirectory: cached(buildId).directory,
+    sessionId: 'session-1',
+    buildId,
+    totalBytes: 5_400_000,
+    elapsedMs: 1200
+  })
+  return s5.session
+}
 
-  // A lazy chunk damaged on disk faults after paint on every reopen; the second Try again must redownload, as before #45836.
-  it('redownloads on try again when the reopened build faults again after paint', () => {
-    const failed = failedAfterPaint()
-    const reopened = run(
-      failed.session,
-      { type: 'retry-pressed' },
-      { type: 'cache-read', generation: CACHED },
-      { type: 'manifest-read', manifest: MANIFEST }
-    )
-    const openedAgain = reopened.effects.find((effect) => effect.kind === 'open-generation')
-    expect(openedAgain).toMatchObject({ buildId: CACHED.buildId })
+function activateFromCache(buildId: string): MobileWebShellSession {
+  const s1 = reduceMobileWebShellSession(createMobileWebShellSession('/h/host-1'), {
+    type: 'gates-changed',
+    gates: gates()
+  })
+  const s2 = reduceMobileWebShellSession(s1.session, {
+    type: 'cache-read',
+    flow: s1.session.flow,
+    generation: cached(buildId)
+  })
+  const s3 = reduceMobileWebShellSession(s2.session, {
+    type: 'activated',
+    flow: s2.session.flow,
+    generationDirectory: cached(buildId).directory,
+    sessionId: 'session-1',
+    buildId,
+    totalBytes: 5_400_000,
+    elapsedMs: 40
+  })
+  return s3.session
+}
 
-    const ready = run(reopened.session, CACHED_ACTIVATED)
-    expect(ready.session.state.kind).toBe('ready')
+describe('shell failure recovery invariants', () => {
+  it('never wipes or redownloads a freshly verified build on Retry, surfaces sameBuildFailed, and downloads when the host advertises a newer build', () => {
+    const ready = activateFromDownload('build-a')
 
-    const faultedAgain = failedAfterPaint(ready.session)
-    expect(faultedAgain.session.state).toMatchObject({
-      kind: 'failed',
+    // First failure auto-remounts once; second failure surfaces the failed screen.
+    const remount = reduceMobileWebShellSession(ready, {
+      type: 'shell-failed',
       reason: 'document-load-failed'
     })
-    expect(run(faultedAgain.session, { type: 'retry-pressed' }).effects).toEqual([
-      { kind: 'delete-cache' },
-      { kind: 'open-cache' }
-    ])
+    expect(remount.effects).toEqual([{ kind: 'remount' }])
+    const failed = reduceMobileWebShellSession(remount.session, {
+      type: 'shell-failed',
+      reason: 'document-load-failed'
+    })
+    expect(failed.session.state).toEqual({
+      kind: 'failed',
+      reason: 'document-load-failed',
+      retriedOnce: false,
+      buildId: 'build-a'
+    })
+
+    // Retry checks manifest first without deleting cache.
+    const retry = reduceMobileWebShellSession(failed.session, { type: 'retry-pressed' })
+    expect(retry.effects).toEqual([{ kind: 'open-cache' }])
+
+    const cacheRead = reduceMobileWebShellSession(retry.session, {
+      type: 'cache-read',
+      flow: retry.session.flow,
+      generation: cached('build-a')
+    })
+    expect(cacheRead.effects).toEqual([{ kind: 'read-manifest' }])
+
+    // A gate reconnect before the manifest replies keeps manifestFirst armed instead of reopening the failed build directly.
+    const gateDropped = reduceMobileWebShellSession(cacheRead.session, {
+      type: 'gates-changed',
+      gates: gates({ reachability: 'connecting' })
+    })
+    const gateRestored = reduceMobileWebShellSession(gateDropped.session, {
+      type: 'gates-changed',
+      gates: gates()
+    })
+    const cacheAfterReconnect = reduceMobileWebShellSession(gateRestored.session, {
+      type: 'cache-read',
+      flow: gateRestored.session.flow,
+      generation: cached('build-a')
+    })
+    expect(cacheAfterReconnect.effects).toEqual([{ kind: 'read-manifest' }])
+
+    // Same buildId on host: reopens local verified generation with zero download or delete-cache.
+    const sameBuild = reduceMobileWebShellSession(cacheAfterReconnect.session, {
+      type: 'manifest-read',
+      flow: cacheAfterReconnect.session.flow,
+      manifest: manifest('build-a')
+    })
+    expect(sameBuild.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+
+    const reopened = reduceMobileWebShellSession(sameBuild.session, {
+      type: 'activated',
+      flow: sameBuild.session.flow,
+      generationDirectory: cached('build-a').directory,
+      sessionId: 'session-2',
+      buildId: 'build-a',
+      totalBytes: 5_400_000,
+      elapsedMs: 30
+    })
+    const failedAgain = reduceMobileWebShellSession(reopened.session, {
+      type: 'shell-failed',
+      reason: 'document-load-failed'
+    })
+    expect(failedAgain.effects).toEqual([])
+    expect(failedAgain.session.state).toEqual({
+      kind: 'failed',
+      reason: 'document-load-failed',
+      retriedOnce: false,
+      buildId: 'build-a',
+      sameBuildFailed: true
+    })
+
+    // Once the desktop updates to build-b, the next Retry downloads build-b immediately.
+    const nextRetry = reduceMobileWebShellSession(failedAgain.session, { type: 'retry-pressed' })
+    const nextCache = reduceMobileWebShellSession(nextRetry.session, {
+      type: 'cache-read',
+      flow: nextRetry.session.flow,
+      generation: cached('build-a')
+    })
+    expect(nextCache.effects).toEqual([{ kind: 'read-manifest' }])
+    const newerBuild = reduceMobileWebShellSession(nextCache.session, {
+      type: 'manifest-read',
+      flow: nextCache.session.flow,
+      manifest: manifest('build-b')
+    })
+    expect(newerBuild.effects).toEqual([{ kind: 'download' }])
+    expect(newerBuild.session.requestedBuildId).toBe('build-b')
   })
 
-  // The cached build opens before the host answers, and each remount cancels the update staging behind it.
-  it('downloads the host build on try again when it differs from the faulting cache', () => {
-    const failed = failedAfterPaint()
-    const fixed = { ...MANIFEST, buildId: 'fixed-build' }
+  it('allows at most one fresh redownload for a previously-cached build after checking the manifest, then switches to no-redownload handling', () => {
+    const ready = activateFromCache('build-a')
+    const remount = reduceMobileWebShellSession(ready, {
+      type: 'shell-failed',
+      reason: 'document-load-failed'
+    })
+    const failed = reduceMobileWebShellSession(remount.session, {
+      type: 'shell-failed',
+      reason: 'document-load-failed'
+    })
 
-    const retried = run(
-      failed.session,
-      { type: 'retry-pressed' },
-      { type: 'cache-read', generation: CACHED },
-      { type: 'manifest-read', manifest: fixed }
-    )
-    expect(retried.effects).toEqual([{ kind: 'download' }])
+    // Retry checks manifest first before deciding whether to wipe the old cache.
+    const retry1 = reduceMobileWebShellSession(failed.session, { type: 'retry-pressed' })
+    expect(retry1.effects).toEqual([{ kind: 'open-cache' }])
+    const cache1 = reduceMobileWebShellSession(retry1.session, {
+      type: 'cache-read',
+      flow: retry1.session.flow,
+      generation: cached('build-a')
+    })
+    expect(cache1.effects).toEqual([{ kind: 'read-manifest' }])
+
+    // If the host already has build-b, download build-b directly without an extra delete-cache.
+    const newer = reduceMobileWebShellSession(cache1.session, {
+      type: 'manifest-read',
+      flow: cache1.session.flow,
+      manifest: manifest('build-b')
+    })
+    expect(newer.effects).toEqual([{ kind: 'download' }])
+
+    // If the host still serves build-a, allow ONE clean delete-cache + download and clear cached ref.
+    const redownload = reduceMobileWebShellSession(cache1.session, {
+      type: 'manifest-read',
+      flow: cache1.session.flow,
+      manifest: manifest('build-a')
+    })
+    expect(redownload.effects).toEqual([{ kind: 'delete-cache' }, { kind: 'download' }])
+    expect(redownload.session.cached).toBeNull()
+
+    // Complete that one fresh download; if build-a still fails, Retry must never redownload build-a again.
+    const staged = reduceMobileWebShellSession(redownload.session, {
+      type: 'download-staged',
+      flow: redownload.session.flow
+    })
+    const activated = reduceMobileWebShellSession(staged.session, {
+      type: 'activated',
+      flow: staged.session.flow,
+      generationDirectory: cached('build-a').directory,
+      sessionId: 'session-2',
+      buildId: 'build-a',
+      totalBytes: 5_400_000,
+      elapsedMs: 900
+    })
+    const remount2 = reduceMobileWebShellSession(activated.session, {
+      type: 'shell-failed',
+      reason: 'document-load-failed'
+    })
+    const failed2 = reduceMobileWebShellSession(remount2.session, {
+      type: 'shell-failed',
+      reason: 'document-load-failed'
+    })
+
+    const retry2 = reduceMobileWebShellSession(failed2.session, { type: 'retry-pressed' })
+    const cache2 = reduceMobileWebShellSession(retry2.session, {
+      type: 'cache-read',
+      flow: retry2.session.flow,
+      generation: cached('build-a')
+    })
+    const sameAgain = reduceMobileWebShellSession(cache2.session, {
+      type: 'manifest-read',
+      flow: cache2.session.flow,
+      manifest: manifest('build-a')
+    })
+    expect(sameAgain.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
   })
 
-  // Try again while dialling opens the cache unasked; a later swap must not still wait on the manifest.
-  it('spends the ask-first on the first cache read even when the host is not answering', () => {
-    const failed = failedAfterPaint()
-    const dialling = { ...failed.session, gates: gates({ reachability: 'connecting' }) }
-    const opened = run(
-      dialling,
-      { type: 'retry-pressed' },
-      { type: 'cache-read', generation: CACHED },
-      CACHED_ACTIVATED,
-      { type: 'gates-changed', gates: gates() }
-    )
-    expect(opened.session.state.kind).toBe('ready')
+  it('prevents infinite generation-unreadable redownloads on a freshly downloaded build while keeping one auto-refetch for old cache', () => {
+    // Old cached build gets one auto-refetch on generation-unreadable.
+    const fromCache = activateFromCache('build-a')
+    const autoRefetch = reduceMobileWebShellSession(fromCache, {
+      type: 'shell-failed',
+      reason: 'generation-unreadable'
+    })
+    expect(autoRefetch.effects).toEqual([{ kind: 'delete-cache' }, { kind: 'open-cache' }])
 
-    const swapped = run(
-      opened.session,
-      { type: 'update-swap' },
-      { type: 'cache-read', generation: CACHED }
-    )
-    expect(swapped.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+    // Freshly downloaded build stops instead of auto-refetching, and Retry never redownloads the same buildId.
+    const fromDownload = activateFromDownload('build-a')
+    const failed = reduceMobileWebShellSession(fromDownload, {
+      type: 'shell-failed',
+      reason: 'generation-unreadable'
+    })
+    expect(failed.effects).toEqual([])
+    expect(failed.session.state).toEqual({
+      kind: 'failed',
+      reason: 'generation-unreadable',
+      retriedOnce: false,
+      buildId: 'build-a'
+    })
+
+    const retry = reduceMobileWebShellSession(failed.session, { type: 'retry-pressed' })
+    expect(retry.effects).toEqual([{ kind: 'open-cache' }])
+    const cache = reduceMobileWebShellSession(retry.session, {
+      type: 'cache-read',
+      flow: retry.session.flow,
+      generation: cached('build-a')
+    })
+    const same = reduceMobileWebShellSession(cache.session, {
+      type: 'manifest-read',
+      flow: cache.session.flow,
+      manifest: manifest('build-a')
+    })
+    expect(same.effects.map((effect) => effect.kind)).toEqual(['open-generation'])
+    const reopened = reduceMobileWebShellSession(same.session, {
+      type: 'activated',
+      flow: same.session.flow,
+      generationDirectory: cached('build-a').directory,
+      sessionId: 'session-2',
+      buildId: 'build-a',
+      totalBytes: 5_400_000,
+      elapsedMs: 25
+    })
+    const failedAgain = reduceMobileWebShellSession(reopened.session, {
+      type: 'shell-failed',
+      reason: 'generation-unreadable'
+    })
+    expect(failedAgain.effects).toEqual([])
+    expect(failedAgain.session.state).toEqual({
+      kind: 'failed',
+      reason: 'generation-unreadable',
+      retriedOnce: false,
+      buildId: 'build-a',
+      sameBuildFailed: true
+    })
   })
 
-  // A chunk that fails before any screen paints may be damaged; Try again must not reopen it.
-  it('redownloads on try again when the page never painted', () => {
-    const failed = run(readySession().session, PAGE_FAULT, REMOUNTED, PAGE_FAULT)
-    expect(failed.session.state).toMatchObject({ kind: 'failed', reason: 'document-load-failed' })
+  it('preserves page-fault details and deadline causes, and clears sameBuildReopened once a retry paints', () => {
+    const ready = activateFromDownload('build-a')
+    const remount = reduceMobileWebShellSession(ready, {
+      type: 'shell-failed',
+      reason: 'page-fault',
+      detail: 'URIError: URI malformed'
+    })
+    const faulted = reduceMobileWebShellSession(remount.session, {
+      type: 'shell-failed',
+      reason: 'page-fault',
+      detail: 'URIError: URI malformed'
+    })
+    expect(faulted.session.state).toEqual({
+      kind: 'failed',
+      reason: 'page-fault',
+      retriedOnce: false,
+      buildId: 'build-a',
+      detail: 'URIError: URI malformed'
+    })
 
-    expect(run(failed.session, { type: 'retry-pressed' }).effects).toEqual([
-      { kind: 'delete-cache' },
-      { kind: 'open-cache' }
-    ])
-  })
-})
+    // Retry reopens same build; if it recovers and paints, a later deadline failure must not flag sameBuildFailed.
+    const retry = reduceMobileWebShellSession(faulted.session, { type: 'retry-pressed' })
+    const cache = reduceMobileWebShellSession(retry.session, {
+      type: 'cache-read',
+      flow: retry.session.flow,
+      generation: cached('build-a')
+    })
+    const same = reduceMobileWebShellSession(cache.session, {
+      type: 'manifest-read',
+      flow: cache.session.flow,
+      manifest: manifest('build-a')
+    })
+    const reopened = reduceMobileWebShellSession(same.session, {
+      type: 'activated',
+      flow: same.session.flow,
+      generationDirectory: cached('build-a').directory,
+      sessionId: 'session-2',
+      buildId: 'build-a',
+      totalBytes: 5_400_000,
+      elapsedMs: 20
+    })
+    const painted = reduceMobileWebShellSession(reopened.session, { type: 'page-painted' })
+    expect(painted.session.sameBuildReopened).toBe(false)
 
-describe('a renderer the OS reclaimed', () => {
-  // Background jetsam remounts with no frames to paint, so a second background loss used to wall on return.
-  it('remounts without spending the one remount a crashing renderer gets', () => {
-    const reclaimed = { ...RENDERER_GONE, reclaimed: true } as const
-    const lost = run(readySession().session, reclaimed, REMOUNTED, RENDERER_GONE)
-    expect(lost.effects).toEqual([{ kind: 'remount' }])
-    expect(lost.session.state.kind).toBe('ready')
+    // Document-load and page-ready deadlines carry their specific detailKind.
+    const docTimedOut1 = reduceMobileWebShellSession(ready, {
+      type: 'document-load-deadline',
+      flow: ready.flow
+    })
+    const docTimedOut2 = reduceMobileWebShellSession(docTimedOut1.session, {
+      type: 'document-load-deadline',
+      flow: docTimedOut1.session.flow
+    })
+    expect(docTimedOut2.session.state).toEqual({
+      kind: 'failed',
+      reason: 'document-load-failed',
+      retriedOnce: false,
+      buildId: 'build-a',
+      detailKind: 'document-load-deadline'
+    })
+
+    const docLoaded = reduceMobileWebShellSession(ready, { type: 'document-loaded' })
+    const readyTimedOut1 = reduceMobileWebShellSession(docLoaded.session, {
+      type: 'page-ready-deadline',
+      flow: docLoaded.session.flow
+    })
+    const readyTimedOut2 = reduceMobileWebShellSession(readyTimedOut1.session, {
+      type: 'page-ready-deadline',
+      flow: readyTimedOut1.session.flow
+    })
+    expect(readyTimedOut2.session.state).toEqual({
+      kind: 'failed',
+      reason: 'document-load-failed',
+      retriedOnce: false,
+      buildId: 'build-a',
+      detailKind: 'page-ready-deadline'
+    })
   })
 })

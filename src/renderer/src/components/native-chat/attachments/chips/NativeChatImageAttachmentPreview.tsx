@@ -4,6 +4,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { useLocalImageSrc } from '@/components/editor/document-images/useLocalImageSrc'
+import { localImagePathToSrc } from '@/components/editor/document-images/local-image-src-path'
+import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
 import {
   copyableNativeChatImageSrc,
@@ -24,7 +26,8 @@ type Props = {
   number?: number
   /** The paired server the chat runs on; a file stored there is read back through it. */
   hostEnvironmentId?: string
-  onRemove: (id: string) => void
+  /** Absent where the image only shows, as an answer held to send later does. */
+  onRemove?: (id: string) => void
 }
 
 export function NativeChatImageAttachmentPreview({
@@ -101,7 +104,7 @@ function NativeChatUnavailableImageChip({
   id: string
   name: string
   number?: number
-  onRemove: (id: string) => void
+  onRemove?: (id: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const pasted = isNativeChatPastedImagePath(name)
@@ -134,7 +137,7 @@ function NativeChatUnavailableImageChip({
         </div>
         <ImageNumberBadge number={number} />
       </div>
-      <RemoveAttachmentButton onRemove={() => onRemove(id)} />
+      {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(id)} /> : null}
     </div>
   )
 }
@@ -151,25 +154,15 @@ function NativeChatImageThumbnail({
   const thumbnailRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const element = thumbnailRef.current
-    if (!element) {
+    if (!element || isNearViewport) {
       return
     }
-    if (typeof IntersectionObserver === 'undefined') {
-      setIsNearViewport(true)
-      return
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) {
-          setIsNearViewport(true)
-          observer.disconnect()
-        }
-      },
-      { rootMargin: '128px' }
-    )
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
+    return observeTranscriptVisibility(element, (visible) => {
+      if (visible) {
+        setIsNearViewport(true)
+      }
+    })
+  }, [isNearViewport])
   const isPending = attachment.pending === true
   // A stored attachment is a path on the paired server, read back through that server.
   const readEnvironmentId =
@@ -188,7 +181,7 @@ function NativeChatImageThumbnail({
     [readEnvironmentId]
   )
   const localSrc = useLocalImageSrc(
-    !isPending && (isNearViewport || isOpen) ? attachment.path : undefined,
+    !isPending && (isNearViewport || isOpen) ? localImagePathToSrc(attachment.path) : undefined,
     attachment.path,
     attachment.connectionId,
     hostReadContext,
@@ -255,7 +248,7 @@ function NativeChatImageThumbnail({
           </span>
         ) : null}
         <ImageNumberBadge number={number} />
-        <RemoveAttachmentButton onRemove={() => onRemove(attachment.id)} />
+        {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(attachment.id)} /> : null}
       </div>
       <PanZoomImageDialog
         open={isOpen}

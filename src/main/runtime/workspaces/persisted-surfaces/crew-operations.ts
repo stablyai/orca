@@ -1,29 +1,34 @@
-import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
-import {
-  readCrewRuntimeInputs,
-  watchCrewRuntimeSources
-} from '../../orchestration/crew/crew-runtime-watch'
-import { CrewReadModel } from '../../orchestration/crew/crew-read-model'
-import { getPublishedHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
-import { existsSync } from 'node:fs'
-import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
-import { CrewChanges } from '../../orchestration/crew/crew-changes'
-import { OrcaRuntimeWithWebhookOperations } from './webhook-operations'
-import { subscribeWorkerApprovals } from '../../orchestration/crew/worker-approval-stream'
-import { readCrewApprovals } from '../../orchestration/crew/crew-query'
-import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
-import type { OrchestrationWorkerApprovalsFrame } from '../../../../shared/orchestration/orchestration-crew'
-
 import { accountMoveReleases } from '../../agent-session/environment/account-move-releases'
-import type { StructuredAgentSessionRuntimeDeps } from '../../agent-session/installation/structured-agent-session-runtime-contract'
-import {
-  structuredWorkerIncarnation,
-  structuredWorkerOwesWork
-} from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
+import { structuredWorkerIncarnation } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import {
   takeStructuredWorkerDispatchEnds,
   watchStructuredWorkerDispatchEnds
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-dispatch-closes'
+
+import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
+import type { CrewRuntimeReaders } from '../../orchestration/crew/crew-runtime-watch'
+import { existsSync } from 'node:fs'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { CrewChanges } from '../../orchestration/crew/crew-changes'
+import { OrcaRuntimeWithWebhookOperations } from './webhook-operations'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { watchWorkerDockBackfillHost } from '../../orchestration/dock/worker-dock-delegation-wake'
+import { workerDockSourceSessions } from '../../orchestration/dock/worker-dock-source'
+
+export type RuntimeCrewReadModelHost = {
+  crewRuntimeReaders: () => CrewRuntimeReaders
+  getOrchestrationDb: () => OrchestrationDb | null
+  hasUnboundOrchestrationDbFile: () => boolean
+  runtimeId: string
+  getStore: () => RuntimeStore | null
+  crewChanges: Pick<CrewChanges, 'subscribeWithIdle'>
+  crewStatusFreshness: Pick<CrewChanges, 'subscribe'>
+  orchestrationDbChanges: Pick<CrewChanges, 'subscribe'>
+  agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
+  onClientEvent: (listener: (event: RuntimeClientEvent) => void) => () => void
+}
 
 export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebhookOperations {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
@@ -36,113 +41,127 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
     return (this.orchestrationDbChangesSlot ??= new CrewChanges())
   }
 
-  /** Structured-chat host deps that follow orchestration Dispatches. */
-  protected structuredDispatchHostDeps(): Pick<
-    StructuredAgentSessionRuntimeDeps,
-    'hasOpenDispatch' | 'accountMoveWakes'
-  > {
-    return {
-      // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
-      hasOpenDispatch: (record) =>
-        structuredWorkerOwesWork(this.getOrchestrationDbIfAvailable?.() ?? null, record),
-      // A Dispatch settling can release a chat's sends held for an account move.
-      accountMoveWakes: accountMoveReleases(
-        this.orchestrationDbChanges,
-        () => {
-          try {
-            return this.requireStore()
-          } catch {
-            // A runtime without settings never moves a chat between accounts.
-            return null
+  protected accountMoveWakes() {
+    return accountMoveReleases(
+      this.orchestrationDbChanges,
+      () => {
+        try {
+          return this.requireStore()
+        } catch {
+          // A runtime without settings never moves a chat between accounts.
+          return null
+        }
+      },
+      {
+        watch: () => {
+          const db = this.getOrchestrationDbIfAvailable?.()
+          if (db) {
+            watchStructuredWorkerDispatchEnds(db)
           }
         },
-        {
-          watch: () => {
-            const db = this.getOrchestrationDbIfAvailable?.()
-            if (db) {
-              watchStructuredWorkerDispatchEnds(db)
-            }
-          },
-          take: () => {
-            const db = this.getOrchestrationDbIfAvailable?.()
-            return db ? takeStructuredWorkerDispatchEnds(db) : []
-          },
-          key: structuredWorkerIncarnation
-        }
-      )
-    }
+        take: () => {
+          const db = this.getOrchestrationDbIfAvailable?.()
+          return db ? takeStructuredWorkerDispatchEnds(db) : []
+        },
+        key: structuredWorkerIncarnation
+      }
+    )
   }
 
   protected bindCrewChanges(db: OrchestrationDb): void {
     this.unwatchCrewDb?.()
-    this.unwatchCrewDb = db.crewChanges.subscribe((facets) => {
+    let closed = false
+    let queued = false
+    const publishSources = () => {
+      if (closed || queued || !db.workerDockSources.hasChanges) {
+        return
+      }
+      queued = true
+      queueMicrotask(() => {
+        queued = false
+        if (closed) {
+          return
+        }
+        try {
+          if (db.db.isTransaction) {
+            return
+          }
+          const host = getStructuredAgentSessionHost()
+          for (const source of db.workerDockSources.changedSources()) {
+            if (closed) {
+              return
+            }
+            let sessions: string[]
+            try {
+              // A cleared chat shows a later session of the source's lineage.
+              sessions = workerDockSourceSessions(source)
+            } catch (error) {
+              console.warn('[orchestration] resolving worker dock source sessions failed', error)
+              sessions = [source]
+            }
+            for (const sessionId of sessions) {
+              if (closed) {
+                return
+              }
+              try {
+                host?.publishBackgroundTasks(sessionId)
+              } catch (error) {
+                console.warn('[orchestration] publishing background tasks failed', error)
+              }
+            }
+          }
+        } catch (error) {
+          console.warn('[orchestration] publishing worker dock sources failed', error)
+        }
+      })
+    }
+    const unwatchSources = db.workerDockSources.watch(publishSources)
+    // Earlier bot handoffs are backfilled once the chats' lineage is loaded, then their islands look again.
+    const unwatchBackfill = watchWorkerDockBackfillHost(db)
+    const unwatchDb = db.crewChanges.subscribe((facets) => {
+      if (closed) {
+        return
+      }
+      publishSources()
       this.orchestrationDbChanges.notify(facets)
       this.crewChanges.notify(facets)
     })
+    const teardown = (notify: boolean) => {
+      if (closed) {
+        return
+      }
+      closed = true
+      unwatchClose()
+      unwatchSources()
+      unwatchDb()
+      unwatchBackfill()
+      if (notify) {
+        // Invalidate any retained CrewReadModel host so it cannot query a closed SQLite handle.
+        this.orchestrationDbChanges.notify()
+        this.crewChanges.notify()
+      }
+    }
+    const unwatchClose = db.onClose(() => teardown(true))
+    this.unwatchCrewDb = () => teardown(false)
     this.orchestrationDbChanges.notify()
     this.crewChanges.notify()
+    publishSources()
   }
 
-  private readonly crewReadModel = new CrewReadModel(
-    (previous) =>
-      readCrewRuntimeInputs(
-        this.crewRuntimeReaders(),
-        this._orchestrationDb,
-        // Read only while no database is bound: a status wake must not stat the disk.
+  getCrewReadModelHost(): RuntimeCrewReadModelHost {
+    return {
+      crewRuntimeReaders: () => this.crewRuntimeReaders(),
+      getOrchestrationDb: () => this._orchestrationDb,
+      // Read only while no database is bound: a status wake must not stat the disk.
+      hasUnboundOrchestrationDbFile: () =>
         !this._orchestrationDb && existsSync(this.orchestrationDbPath()),
-        getPublishedHostDescriptor(this.runtimeId)?.installationId ?? this.runtimeId,
-        previous
-      ),
-    (wake, relevance, idle) =>
-      watchCrewRuntimeSources(
-        {
-          store: this.store,
-          watchChanges: this.crewChanges.subscribeWithIdle,
-          watchTransitions: (listener) => this.agentTransitions.subscribe(listener),
-          watchClient: (listener) => this.onClientEvent(listener)
-        },
-        wake,
-        relevance,
-        idle
-      )
-  )
-
-  getOrchestrationCrewSnapshot(party: string) {
-    return this.crewReadModel.read(party)
-  }
-
-  /** Wakes for changes `party`'s rows can show. */
-  watchOrchestrationCrew = (party: string) => (wake: () => void) =>
-    this.crewReadModel.subscribe(wake, party)
-
-  /** A chat coordinator's worker approvals: its own mailbox and its Runs', read only on their changes. */
-  subscribeOrchestrationWorkerApprovals(
-    party: string,
-    emit: (frame: OrchestrationWorkerApprovalsFrame) => void
-  ): () => void {
-    const orcaSessionId = parseOrcaSessionAddress(party)
-    return subscribeWorkerApprovals(
-      {
-        mailboxes: () => {
-          const db = this._orchestrationDb
-          return db && orcaSessionId
-            ? [
-                party,
-                ...db
-                  .runsBoundToCoordinator({ orcaSessionId, paneKey: null, terminalHandle: null })
-                  .map((run) => `run:${run.id}`)
-              ]
-            : []
-        },
-        approvals: (mailboxes) => {
-          const db = this._orchestrationDb
-          return db ? readCrewApprovals(db, mailboxes) : []
-        },
-        workers: () => this.crewReadModel.read(party).sections.managing,
-        // Terminal identity notices (every agent status or title change) say nothing about approvals.
-        watch: this.orchestrationDbChanges.subscribe
-      },
-      emit
-    )
+      runtimeId: this.runtimeId,
+      getStore: () => this.store,
+      crewChanges: this.crewChanges,
+      crewStatusFreshness: this.crewStatusFreshness,
+      orchestrationDbChanges: this.orchestrationDbChanges,
+      agentTransitions: this.agentTransitions,
+      onClientEvent: (listener) => this.onClientEvent(listener)
+    }
   }
 }

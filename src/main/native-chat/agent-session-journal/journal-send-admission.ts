@@ -3,6 +3,8 @@ import type { AgentMessageSource } from '../../../shared/agent-session/journal/a
 import type { AgentSessionWireRefusal } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { JournalSubmissionInput } from './journal-store-contracts'
 
+export type JournalContinuationLaunch = { runtimeFence: number; launchFence: number | undefined }
+
 export type JournalSendAdmission = {
   input: JournalSubmissionInput
   fromPerson: boolean
@@ -10,6 +12,9 @@ export type JournalSendAdmission = {
   deliveryMode: 'queue' | 'steer'
   queueOnly?: true
   continuationOfTurnItemId?: string
+  expectedContinuationLaunch?: JournalContinuationLaunch
+  /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
+  expectedEpoch?: string
   /** The running agent still owes work on an account the chat is leaving: a send not from another
    *  agent waits as a card until a start on the new account can take it. */
   awaitsAccountMove?: true

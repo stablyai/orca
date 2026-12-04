@@ -14,7 +14,7 @@ import {
 import type { StructuredAgentSessionReveal } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-admission'
 import { refuseAgentSessionMutation } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-refusals'
-import { defineMethod } from '../../../core'
+import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
   ensureStructuredHostInstalled,
   requireStructuredCapability,
@@ -31,7 +31,7 @@ import '../../../../../../shared/rpc-contract/structured-agent-session/structure
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 
 export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.reveal',
     permission: 'workspace',
     params: RevealParams,
@@ -188,7 +188,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
                 : 'agent_session_operation_unknown',
             message: removed
               ? 'This workspace is no longer available.'
-              : 'The structured agent session is not available yet. Retry in a moment.',
+              : "Couldn't open this chat.",
             ...(removed && !effects && error.workspaceKind
               ? {
                   details: {

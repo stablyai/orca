@@ -102,9 +102,11 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     normalizedTitle: string,
     meta?: TerminalTitleFactMeta,
     /** `statusOnly`: no title was observed, so title evidence, clocks and display stay as they are.
-     *  `status`: the agent reported its status some other way, so the title is not classified. */
-    { statusOnly = false, status }: { statusOnly?: boolean; status?: AgentStatus } = {}
+     *  `status`: the agent reported its status some other way, so the title is not classified.
+     *  `deliverPendingMail`: false when the caller owns a filtered delivery batch. */
+    options: { statusOnly?: boolean; status?: AgentStatus; deliverPendingMail?: boolean } = {}
   ): boolean {
+    const { statusOnly = false, status, deliverPendingMail = true } = options
     if (meta?.staleWorkingTitleClear) {
       return this.applyStaleWorkingTitleClear(ptyId, rawTitle, normalizedTitle)
     }
@@ -165,6 +167,13 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       }
       if (prevStatus !== agentStatus) {
         pty.lastAgentStatusStartedAtEpochMs = observedAtEpochMs
+        // Blocked or statusless titles mid-turn keep the turn; only an idle title means at rest.
+        if (prevStatus === 'working' || prevStatus === 'idle') {
+          pty.lastAgentStatusEndedTurn = prevStatus === 'working'
+        }
+        if (agentStatus === 'working') {
+          pty.lastAgentStatusWorkingStartedAtEpochMs = observedAtEpochMs
+        }
       }
       if (prevStatus !== agentStatus || retiresDisplayClear) {
         this.onTitleAgentStatusChanged()
@@ -223,7 +232,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       leaf.lastAgentStatus = agentStatus
       leaf.lastAgentStatusObservedLive = true
     }
-    if (ptyInputEdge) {
+    if (ptyInputEdge && deliverPendingMail) {
       this.deliverPendingMessagesForPty(ptyId)
     }
     return ptyRecordChanged
@@ -277,6 +286,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     // Reused PTY ids must not inherit predecessor title/parser state.
     this.disposePtyTitleTracker(ptyId)
     this.oscTitleScanTailByPtyId.delete(ptyId)
+    this.clearPtyEscapeTail(ptyId)
     this.osc7ScanTailByPtyId.delete(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
     this.agentPromptLifecycleByPtyId.delete(ptyId)
@@ -297,6 +307,8 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
       // so the seed a same-id restore applies must not inherit its authority.
       pty.lastAgentStatusObservedLive = false
       pty.lastAgentStatusStartedAtEpochMs = null
+      pty.lastAgentStatusWorkingStartedAtEpochMs = null
+      pty.lastAgentStatusEndedTurn = false
       pty.lastAgentStatusRichInvalidatedAtEpochMs = Date.now()
       pty.providerGenerationResetAtEpochMs = pty.lastAgentStatusRichInvalidatedAtEpochMs
       pty.managementTitle = null

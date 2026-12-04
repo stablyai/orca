@@ -12,7 +12,10 @@ type Journal = StructuredAgentSessionHostSession['journal']
 
 /** Whether `next` is work the old account must not take: the person's own send, or a queued card
  *  of theirs (a card's attempt carries its body, which only agent mail gives a sender). */
-async function personsWork(journal: Journal, next: AgentJournalSubmission): Promise<boolean> {
+export async function personsWork(
+  journal: Journal,
+  next: AgentJournalSubmission
+): Promise<boolean> {
   if (next.queuedMessageId === undefined) {
     return next.source?.kind === USER_MESSAGE_SOURCE.kind
   }
@@ -30,12 +33,9 @@ export async function keepStructuredAgentSessionSendForAccountMove(
   fence: number,
   next: AgentJournalSubmission,
   logger: StructuredAgentSessionLogger
-): Promise<'kept' | 'failed' | 'not-persons'> {
+): Promise<'kept' | 'failed'> {
   let kept = false
   try {
-    if (!(await personsWork(journal, next))) {
-      return 'not-persons'
-    }
     const only = { clientMessageId: next.clientMessageId, fence: next.fence }
     await (next.queuedMessageId === undefined
       ? journal.write({

@@ -32,12 +32,6 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     workspaceSegments: null
   },
   {
-    id: 'gemini',
-    displayName: 'Gemini CLI',
-    globalSegments: ['.gemini', 'skills'],
-    workspaceSegments: null
-  },
-  {
     id: 'droid',
     displayName: 'Droid',
     globalSegments: ['.factory', 'skills'],
@@ -266,6 +260,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
   {
     id: 'dsh',
     displayName: 'DeepSeek Harness',
+    globalSegments: null,
+    workspaceSegments: null
+  },
+  {
+    id: 'reasonix',
+    displayName: 'Reasonix',
     globalSegments: null,
     workspaceSegments: null
   }

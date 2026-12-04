@@ -219,7 +219,7 @@ export class SessionSearchEngine {
     }
   }
 
-  /** Operator-only queries use newest order and the same fork folding as text queries. */
+  /** Operator-only queries use newest order and the same duplicate folding as text queries. */
   private operatorOnly(split: AiVaultSearchQuerySplit, scope: RetrievalScope): RankedPage {
     if (!hasAiVaultSearchQueryOperators(split)) {
       return { ranked: [], retrieved: null, incomplete: false }

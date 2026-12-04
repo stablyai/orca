@@ -115,12 +115,12 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
     }
     const current = this.linkOfSession(sessionId)
     const key = current && slackMirrorPostKey(current.link, itemId, clientMessageId)
-    if (current && slackMirrorPosts(current.link)) {
+    if (current && key && slackMirrorPosts(current.link)) {
       await this.post(sessionId, itemId, clientMessageId, body)
     } else if (current && key && slackMirrorMayPost(current.link)) {
       this.failed(current, key, 'status_unknown')
-    } else if (current) {
-      this.settled(current, key ?? itemId, null)
+    } else if (current && key) {
+      this.settled(current, key, null)
     }
   }
 
@@ -221,9 +221,7 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
       this.deps.readMessage(sessionId, itemId)
     ])
     if (!sent || !current) {
-      // Nothing to compare: a posted one stays as Slack has it; a failed one keeps Retry.
-      const kept: ConnectorResult<unknown> = posted ? { ok: true, value: undefined } : UNREADABLE
-      return this.convergeSettled(sessionId, itemId, cloudId, kept)
+      return this.convergeSettled(sessionId, itemId, cloudId, UNREADABLE)
     }
     let answer: ConnectorResult<unknown> = { ok: true, value: undefined }
     if (!posted) {

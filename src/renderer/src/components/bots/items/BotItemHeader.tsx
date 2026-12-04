@@ -13,12 +13,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
-import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
-  BOT_ITEM_STATUSES,
+  botItemPickerStatuses,
   formatBotItemNumber,
-  isBotItemLive,
   isBotItemSnoozed,
   isOpenBotItemStatus,
   type BotItem,
@@ -28,9 +26,12 @@ import { BotItemLinkChips } from './BotItemLinkChips'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import { botItemStatusName } from './bot-item-status-name'
-
-const WHEN = { weekday: 'short', hour: 'numeric', minute: '2-digit' } as const
+import { botItemPickName, botItemStatusName } from './bot-item-status-name'
+import { botHostTakes } from '../bot-host-capability'
+import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import { cn } from '@/lib/class-names'
+import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 
 export function BotItemHeader({
   bot,
@@ -59,7 +60,10 @@ export function BotItemHeader({
   return (
     <div
       ref={header}
-      className="sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-sidebar px-3.5 pt-1 pb-2"
+      className={cn(
+        'sticky top-0 z-10 flex shrink-0 flex-col gap-1.5 border-b border-border/60 bg-[var(--bot-item-surface,var(--sidebar))] pt-1 pb-2',
+        BOT_ITEM_GUTTER
+      )}
     >
       <div>
         <h2
@@ -71,14 +75,28 @@ export function BotItemHeader({
           </span>{' '}
           {item.title}
         </h2>
-        <div className="flex min-w-0 items-center gap-2">
-          <StatusMenu item={item} disabled={deleted} onStatus={onStatus} snoozing={snoozing} />
-          <p className="min-w-0 truncate text-xs text-muted-foreground">
-            {t('bots.items.view.sub', 'Item {{number}} · {{chat}} · {{when}}', {
-              number: item.number,
-              chat: chatTitle,
-              when: uiDateTimeFormat(WHEN).format(item.createdAt)
-            })}
+        <div className="mt-1 flex min-w-0 items-center gap-2">
+          <StatusMenu
+            item={item}
+            waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
+            disabled={deleted}
+            onStatus={onStatus}
+            snoozing={snoozing}
+          />
+          {/* The date stays whole; the chat title truncates, and a narrow pane drops it (the title's
+              number and the Chat row already say both). */}
+          <p className="flex min-w-0 gap-1 text-xs text-muted-foreground">
+            <span className="min-w-0 truncate @max-[360px]:hidden">
+              {t('bots.items.view.subWhere', 'Item {{number}} · {{chat}}', {
+                number: item.number,
+                chat: chatTitle
+              })}
+              {Number.isNaN(new Date(item.createdAt).getTime()) ? null : ' ·'}
+            </span>
+            <NativeChatMessageTimestamp
+              timestamp={item.createdAt}
+              className="shrink-0 text-muted-foreground"
+            />
           </p>
         </div>
         {snoozed && item.snoozedUntil !== null ? (
@@ -120,7 +138,8 @@ function useScrollPaddingBelow(
     }
     const previous = root.style.scrollPaddingTop
     const measure = (): void => {
-      root.style.scrollPaddingTop = `${node.getBoundingClientRect().height}px`
+      // offsetHeight is immune to ancestor transform animations (e.g. popover zoom-in-95).
+      root.style.scrollPaddingTop = `${node.offsetHeight}px`
     }
     const observer = new ResizeObserver(measure)
     observer.observe(node)
@@ -134,11 +153,14 @@ function useScrollPaddingBelow(
 
 function StatusMenu({
   item,
+  waiting,
   disabled,
   onStatus,
   snoozing
 }: {
   item: BotItem
+  /** The item's host has Waiting. */
+  waiting: boolean
   disabled: boolean
   onStatus: (to: BotItemStatus) => void
   snoozing: BotItemSnoozing
@@ -148,26 +170,23 @@ function StatusMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="xs" className="-ml-1.5 shrink-0" disabled={disabled}>
-          <BotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
+          <BotItemStatusIcon status={item.status} />
           {botItemStatusName(item.status, t)}
           <ChevronDown className="size-3 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        {BOT_ITEM_STATUSES.map((status) => (
+        {botItemPickerStatuses(waiting).map((status) => (
           <DropdownMenuItem
             key={status}
-            disabled={status === item.status}
+            // Waiting again edits what it waits on.
+            disabled={status === item.status && status !== 'waiting'}
             onSelect={() => onStatus(status)}
           >
             <span className="flex w-4 justify-center">
               <BotItemStatusIcon status={status} />
             </span>
-            <span className="flex-1">
-              {status === 'canceled'
-                ? t('bots.items.menu.canceled', 'Canceled…')
-                : botItemStatusName(status, t)}
-            </span>
+            <span className="flex-1">{botItemPickName(status, t)}</span>
             {status === item.status ? <Check className="size-3" /> : null}
           </DropdownMenuItem>
         ))}

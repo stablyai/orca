@@ -5,6 +5,7 @@ import { Check, ChevronsUpDown, GitBranch } from 'lucide-react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,20 +28,11 @@ import {
   PICKER_ROW_HEIGHT,
   PICKER_ROW_OVERSCAN
 } from '@/components/sidebar/workspace-actions/parenting/worktree-parent-picker-placement'
-import {
-  getLineageChildrenByParentIdentity,
-  getLineageChildWorktree
-} from '../../../../../shared/folder-workspace-child-worktrees'
 import { COMBOBOX_POPOVER_SURFACE } from '../type-ahead/type-ahead-combobox-styles'
 import {
   sharesWorktreeLineageBoundary,
   type WorktreeLineageBoundary
 } from '../../../../../shared/worktree/lineage/resolved-worktree-lineage'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   getRepoExecutionHostId,
@@ -58,12 +50,11 @@ import type {
   ComposerParentWorktreePickerProps,
   ParentWorktreeCandidateListProps
 } from './composer-parent-worktree-picker-props'
+import { getFolderWorkspaceSubtreeIds } from './composer-parent-worktree-subtree'
 
-/** 20px text leading plus py-2 matches the explicit row height. */
 const NO_PARENT_ROW_HEIGHT = 36
 const NO_PARENT_ROW_KEY = 'no-parent'
 
-/** Pick nesting without changing the base branch; enumerate only in Radix’s open-only list, leaving closed state a string selector. */
 function ComposerParentWorktreePickerImpl({
   repoId,
   executionHostId,
@@ -71,13 +62,18 @@ function ComposerParentWorktreePickerImpl({
   value,
   onChange,
   disabled = false,
-  activeFolderWorkspaceId = null
+  activeFolderWorkspaceId = null,
+  compact = false,
+  labelId: externalLabelId
 }: ComposerParentWorktreePickerProps): React.JSX.Element {
   const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const baseId = useId()
+  const labelId = externalLabelId ?? `${baseId}label`
+  const valueId = `${baseId}value`
+
   // Subscribe so translate() refreshes on language changes.
   useTranslation()
-  const [open, setOpen] = useState(false)
-  const labelId = `${useId()}label`
 
   // Archived parents cannot produce sidebar nesting, so do not promise it with a retained name.
   const parentName = useAppStore((s) => {
@@ -108,95 +104,87 @@ function ComposerParentWorktreePickerImpl({
     [onChange]
   )
 
-  return (
-    <div className="space-y-1.5">
-      <span id={labelId} className="block text-xs font-medium text-muted-foreground">
-        {t('auto.components.ComposerParentWorktreePicker.label', 'Parent worktree')}
-      </span>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
+  const noneLabel = t('auto.components.ComposerParentWorktreePicker.none', 'None')
+  const nestUnderLabel = t('auto.components.ComposerParentWorktreePicker.nestUnder', 'Nest under')
+
+  const popover = (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild aria-haspopup="listbox">
+        {compact ? (
+          <button
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-labelledby={`${labelId} ${valueId}`}
+            disabled={disabled}
+            className={cn(
+              '-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50',
+              parentName ? 'text-foreground' : 'text-muted-foreground'
+            )}
+          >
+            <span id={valueId} className="truncate">
+              {parentName ?? noneLabel}
+            </span>
+            <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+          </button>
+        ) : (
           <Button
             type="button"
             variant="outline"
             role="combobox"
+            aria-haspopup="listbox"
             aria-expanded={open}
             aria-labelledby={labelId}
             disabled={disabled}
-            className="h-9 w-full justify-between border-input px-3 text-sm font-normal text-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/50"
+            className="w-full justify-between"
           >
-            <span className="truncate">
-              {parentName ??
-                t('auto.components.ComposerParentWorktreePicker.noParent', 'No parent')}
-            </span>
+            <span className="truncate">{parentName ?? noneLabel}</span>
             <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
           </Button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className={cn(
-            'flex w-[var(--radix-popover-trigger-width)] min-w-[17rem] flex-col p-0',
-            COMBOBOX_POPOVER_SURFACE
-          )}
-          // Focus search instead of Radix’s content wrapper.
-          onOpenAutoFocus={(event) => {
-            event.preventDefault()
-            const content = event.currentTarget
-            if (content instanceof HTMLElement) {
-              content.querySelector<HTMLInputElement>('[data-slot="command-input"]')?.focus()
-            }
-          }}
-        >
-          <ParentWorktreeCandidateList
-            repoId={repoId}
-            executionHostId={executionHostId}
-            projectId={projectId}
-            value={value}
-            activeFolderWorkspaceId={activeFolderWorkspaceId}
-            onSelect={handleSelect}
-          />
-        </PopoverContent>
-      </Popover>
-      <p className="text-[11px] text-muted-foreground">
-        {t(
-          'auto.components.ComposerParentWorktreePicker.description',
-          'Nests this workspace under another in the sidebar. Does not change the base branch.'
         )}
-      </p>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        avoidCollisions
+        collisionPadding={24}
+        wheelScroll
+        className={cn(
+          'flex max-h-[min(var(--radix-popover-content-available-height),22rem)] w-[min(17rem,calc(100vw-3rem))] max-w-[calc(100vw-3rem)] flex-col overflow-hidden',
+          COMBOBOX_POPOVER_SURFACE
+        )}
+        // Focus search instead of Radix’s content wrapper.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          const content = event.currentTarget
+          if (content instanceof HTMLElement) {
+            content.querySelector<HTMLInputElement>('[data-slot="command-input"]')?.focus()
+          }
+        }}
+      >
+        <ParentWorktreeCandidateList
+          repoId={repoId}
+          executionHostId={executionHostId}
+          projectId={projectId}
+          value={value}
+          activeFolderWorkspaceId={activeFolderWorkspaceId}
+          onSelect={handleSelect}
+        />
+      </PopoverContent>
+    </Popover>
+  )
+
+  if (compact) {
+    return popover
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <span id={labelId} className="block text-xs font-medium text-muted-foreground">
+        {nestUnderLabel}
+      </span>
+      {popover}
     </div>
   )
-}
-
-/** Worktrees reachable from the folder workspace, so a pick can't drop the new one out of it. */
-function getFolderWorkspaceSubtreeIds(
-  folderWorkspaceId: string,
-  workspaceLineageByChildKey: Readonly<Record<string, WorkspaceLineage>>,
-  worktreeLineageById: Record<string, WorktreeLineage>,
-  worktreeById: Map<string, Worktree>
-): Set<string> {
-  const folderKey = folderWorkspaceKey(folderWorkspaceId)
-  const rootIds = new Set<string>()
-  for (const lineage of Object.values(workspaceLineageByChildKey)) {
-    if (lineage.parentWorkspaceKey !== folderKey) {
-      continue
-    }
-    // Exclude archived/instance-stale parents whose subtree the folder view cannot show.
-    const rootWorktree = getLineageChildWorktree(lineage, worktreeById)
-    if (rootWorktree) {
-      rootIds.add(rootWorktree.id)
-    }
-  }
-
-  const subtreeIds = new Set(rootIds)
-  for (const children of getLineageChildrenByParentIdentity(
-    worktreeLineageById,
-    worktreeById,
-    rootIds
-  ).values()) {
-    for (const child of children) {
-      subtreeIds.add(child.id)
-    }
-  }
-  return subtreeIds
 }
 
 function ParentWorktreeCandidateList({
@@ -271,7 +259,7 @@ function ParentWorktreeCandidateList({
   )
   const activeIndex = clampWorktreeParentPickerIndex(highlightedIndex, filtered.length + 1)
 
-  // Virtualize No parent at index 0; external rows would shift geometry and make scrollToIndex land short.
+  // Virtualize None at index 0; external rows would shift geometry and make scrollToIndex land short.
   const virtualizer = useVirtualizer({
     count: filtered.length + 1,
     getScrollElement: () => listRef.current,
@@ -297,7 +285,7 @@ function ParentWorktreeCandidateList({
 
   const handleSearchChange = useCallback(
     (nextSearch: string) => {
-      // Re-ranking invalidates the highlight; typing arms the top match, while no matches clamp to No parent.
+      // Re-ranking invalidates the highlight; typing arms the top match, while no matches clamp to None.
       setSearch(nextSearch)
       setHighlightedIndex(nextSearch.trim().length > 0 ? 1 : 0)
       virtualizer.scrollToOffset(0)
@@ -307,6 +295,9 @@ function ParentWorktreeCandidateList({
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (isCommandInputCaretKey(event)) {
+        return
+      }
       // Why: cmdk's root handler only knows the mounted virtual window, so own navigation here.
       const navigate = (nextIndex: number): void => {
         event.preventDefault()
@@ -341,7 +332,11 @@ function ParentWorktreeCandidateList({
   const virtualRows = virtualizer.getVirtualItems()
 
   return (
-    <Command shouldFilter={false} className="min-h-0 bg-transparent">
+    <Command
+      shouldFilter={false}
+      surface="inline"
+      className="max-h-[min(var(--radix-popover-content-available-height),22rem)] min-h-0"
+    >
       <CommandInput
         ref={inputRef}
         value={search}
@@ -404,7 +399,7 @@ function ParentWorktreeCandidateList({
                   </div>
                 ) : (
                   <span className="truncate">
-                    {t('auto.components.ComposerParentWorktreePicker.noParent', 'No parent')}
+                    {t('auto.components.ComposerParentWorktreePicker.none', 'None')}
                   </span>
                 )}
               </div>
@@ -421,7 +416,6 @@ function ParentWorktreeCandidateList({
   )
 }
 
-/** Stable props let memo stop per-keystroke composer renders before the popover subtree. */
 export const ComposerParentWorktreePicker = React.memo(ComposerParentWorktreePickerImpl)
 
 export default ComposerParentWorktreePicker

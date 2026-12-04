@@ -25,7 +25,7 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
-import type { StructuredAgentSessionAccountTransitionRead } from '../recovery/structured-agent-session-outgrown-child-host'
+import type { StructuredAgentSessionAccountTransitionRead } from '../recovery/structured-agent-session-account-move'
 
 export type StructuredAgentSessionMutationContext = {
   deps: StructuredAgentSessionHostDeps

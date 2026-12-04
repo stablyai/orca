@@ -2,6 +2,7 @@ import { Image as ImageIcon, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucid
 import { type JSX, type SyntheticEvent, useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import PdfViewer from '../pdf/PdfViewer'
+import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
 import { PanZoomImageDialog } from './PanZoomImageDialog'
@@ -11,6 +12,7 @@ import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-comman
 import { useSvgObjectUrl } from './use-svg-object-url'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildImageDataUri } from '../../../../../shared/file-preview/image-data-uri'
+import { formatBytesOneDecimal } from '../../../../../shared/text/format-bytes'
 import {
   decodeSvgBase64,
   readSvgIntrinsicSize
@@ -37,16 +39,7 @@ type ImageViewerProps = {
   scrollCacheKey?: string | null
   /** A writable tab's id; only then can a PDF's form fields be filled in and saved. */
   editFileId?: string | null
-}
-
-function formatByteSize(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  focusPane?: ViewerFocusPane | null
 }
 
 export default function ImageViewer({
@@ -59,7 +52,8 @@ export default function ImageViewer({
   layout = 'fill',
   preferenceKey,
   scrollCacheKey = null,
-  editFileId = null
+  editFileId = null,
+  focusPane = null
 }: ImageViewerProps): JSX.Element {
   const t = useTranslate()
   const [loaded, setLoaded] = useState<{ key: string | null; size: PanZoomSize } | null>(null)
@@ -92,12 +86,12 @@ export default function ImageViewer({
   const imageSize = svgSize ?? (loaded && loaded.key === loadedKey ? loaded.size : null)
   const estimatedSize = useMemo(() => {
     if (svgMarkup !== null) {
-      return formatByteSize(new Blob([svgMarkup]).size)
+      return formatBytesOneDecimal(new Blob([svgMarkup]).size)
     }
     if (src && byteSize === undefined) {
       return ''
     }
-    return formatByteSize(byteSize ?? Math.floor((cleanedContent.length * 3) / 4))
+    return formatBytesOneDecimal(byteSize ?? Math.floor((cleanedContent.length * 3) / 4))
   }, [byteSize, cleanedContent, src, svgMarkup])
 
   if (isPdf) {
@@ -110,6 +104,7 @@ export default function ImageViewer({
         preferenceKey={preferenceKey}
         scrollCacheKey={scrollCacheKey}
         editFileId={editFileId}
+        focusPane={focusPane}
       />
     )
   }

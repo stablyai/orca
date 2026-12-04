@@ -61,13 +61,13 @@ export function botLiveWorkspaceIds(chats: readonly BotChatTreeChat[]): Readonly
 
 /** A chat's lines on the left: every live one, then the last finished few, then steps of 8. Lines come
  *  live first, as `groupBotWorkspacesByChat` orders them. */
-export function pageChatLines(
+export function chatLinesLimit(
   lines: readonly { id: string }[],
   liveIds: ReadonlySet<string>,
   steps: number
-): { shown: number; remaining: number } {
+): number {
   const live = lines.filter((line) => liveIds.has(line.id)).length
-  return pageSidebarList(lines.length, live + CHAT_TREE_CAPS.finishedShown, steps)
+  return live + CHAT_TREE_CAPS.finishedShown + steps * CHAT_TREE_CAPS.step
 }
 
 export type BotSidebarLineNote = 'handed-over' | 'from-closed-chat'
@@ -92,14 +92,4 @@ export function botSidebarLineNotes(
     }
   }
   return notes
-}
-
-/** How many of a capped list show after `steps` reveals of 8, and how many stay hidden. */
-function pageSidebarList(
-  total: number,
-  first: number,
-  steps: number
-): { shown: number; remaining: number } {
-  const shown = Math.min(total, first + steps * CHAT_TREE_CAPS.step)
-  return { shown, remaining: total - shown }
 }

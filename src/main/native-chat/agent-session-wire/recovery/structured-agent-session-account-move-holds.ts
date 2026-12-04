@@ -30,7 +30,7 @@ export type AccountMoveReader = 'person' | 'sweep'
 
 type Hold = {
   transition: StructuredAgentSessionAccountTransition
-  fence: number
+  child: HeldSession['child']
   /** `work`: read owed work again; `account`: read everything again. */
   stale: 'none' | 'work' | 'account'
   timer: ReturnType<typeof setTimeout> | undefined
@@ -92,7 +92,7 @@ export class AccountMoveHolds {
     if (
       !hold ||
       hold.stale === 'account' ||
-      session?.child?.fence !== hold.fence ||
+      session?.child !== hold.child ||
       !sameSelection(hold.selection, this.deps.wakes()?.selection?.())
     ) {
       return undefined
@@ -205,7 +205,7 @@ export class AccountMoveHolds {
       transition.waitsFor === 'dispatch' ? this.deps.dispatchKey(sessionId) : undefined
     const hold: Hold = {
       transition,
-      fence: session.child.fence,
+      child: session.child,
       stale: 'none',
       timer,
       checkMs,
@@ -314,6 +314,11 @@ export class AccountMoveHolds {
       // Republish so the queue stops naming the held card's wait.
       this.deps.wake(sessionId)
     }
+  }
+
+  closed(sessionId: string): void {
+    this.release(undefined, sessionId)
+    this.reading.delete(sessionId)
   }
 
   dispose(): void {

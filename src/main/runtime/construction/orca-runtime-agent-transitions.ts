@@ -1,4 +1,4 @@
-import { crewStatusRowChange } from '../orchestration/crew/crew-changes'
+import { watchHookRowsForCrews } from '../orchestration/crew/crew-changes'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
 import { worktreesUnderHomes } from '../../bots/bot-handed-workspaces'
 import { forgetPairedReads } from '../../bots/bot-paired-handed-agents'
@@ -24,16 +24,15 @@ import {
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { OrcaRuntimeWithWindowlessTerminalActivity } from '../sidebar-inputs/temporal/orca-runtime-windowless-terminal-activity'
+import {
+  OrcaRuntimeWithTerminalWorkerRestartResume,
+  unrefTimer
+} from './orca-runtime-terminal-worker-restart-resume'
 import { getRuntimeDesktopSurface } from './runtime-desktop-surface'
 import type { AgentStatusStoreView } from '../sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import { subscribeHookStatusTitles } from '../terminal/layout/hook-status-title-subscription'
-import {
-  resolveTerminalWorkerDispatch,
-  TerminalWorkerTurnStops
-} from '../orchestration/workers/turn-stops/terminal-worker-turn-stops'
-import { TerminalWorkerApprovalHolds } from '../orchestration/workers/approvals/terminal-worker-approval-holds'
-import { readClaudeToolRecord } from '../orchestration/workers/approvals/claude-tool-result-close'
+import { TerminalWorkerTurnStops } from '../orchestration/workers/turn-stops/terminal-worker-turn-stops'
+import { createRuntimeTerminalWorkerApprovals } from '../orchestration/workers/approvals/terminal-worker-approvals'
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { resolveStructuredWorkerIdentity } from '../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
@@ -48,14 +47,8 @@ import {
   type TerminalAgentWorkspaceLabels
 } from '../push/notifications/terminal-agent-phone-push'
 
-function unrefTimer(run: () => void, delayMs: number): { cancel: () => void } {
-  const timer = setTimeout(run, delayMs)
-  timer.unref?.()
-  return { cancel: () => clearTimeout(timer) }
-}
-
 /** All hosts/builds own transition detection and windowless phone pushes. */
-export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithWindowlessTerminalActivity {
+export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTerminalWorkerRestartResume {
   readonly agentTransitions = new AgentTransitionDetector({
     resolveTabWorktreeId: (tabId) => this.tabs.get(tabId)?.worktreeId,
     subscribeToPtyExit: (ptyId, listener) => this.subscribeToPtyExit(ptyId, listener),
@@ -71,6 +64,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithWin
     readWorkspaceLabels: (worktreeId, paneKey) =>
       this.readTerminalAgentWorkspaceLabels(worktreeId, paneKey),
     isWorkspaceMuted: (worktreeId) => this.isWorkspaceNotificationMuted(worktreeId),
+    readBotWorkspacePlace: (id, host) => this.readBotWorkspacePlace(id, host),
     readOrchestration: (paneKey) => this.getAgentStatusOrchestrationContextForPaneKey(paneKey),
     readTerminalTitle: (paneKey) => this.getPtyRecordForPaneKey(paneKey)?.lastOscTitle ?? null,
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
@@ -86,28 +80,15 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithWin
     getHandle: (paneKey: string) => this.getTerminalHandleForPaneKey(paneKey),
     getProcessIncarnation: (handle: string) => this.getTerminalProcessIncarnation(handle)
   }
-  /** Claude terminal workers' waiting PermissionRequest hooks, answerable by their coordinator. */
-  readonly terminalWorkerApprovals = new TerminalWorkerApprovalHolds({
-    ...this.workerTurnStopReportDeps,
-    resolveWorker: (paneKey) => {
-      const resolved = resolveTerminalWorkerDispatch(this.terminalWorkerResolution, paneKey)
-      // A remote attachment's coordinator answers at its Run home, which cannot reach this hook yet.
-      return resolved?.target.kind === 'local'
-        ? { db: resolved.db, handle: resolved.handle, dispatch: resolved.target.dispatch }
-        : null
-    },
-    canAnswerPane: (paneKey) => {
-      const pty = this.getPtyRecordForPaneKey(paneKey)
-      // Windows hooks print `{}` before they post; WSL and SSH relays answer for Claude.
-      return process.platform !== 'win32' && pty !== null && pty.connectionId === null && !pty.isWsl
-    },
-    processIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
-    readToolRecord: (call) => readClaudeToolRecord(call.transcriptPath, call.toolUseId),
-    readScreen: (paneKey) => {
-      const ptyId = this.getPtyRecordForPaneKey(paneKey)?.ptyId
-      return ptyId ? (this.readCaughtUpRuledScreen(ptyId)?.lines ?? null) : null
-    },
-    now: Date.now,
+  /** Terminal workers' waiting permission prompts, answerable by their coordinator. */
+  readonly terminalWorkerApprovals = createRuntimeTerminalWorkerApprovals({
+    workerTurnStopReportDeps: this.workerTurnStopReportDeps,
+    terminalWorkerResolution: this.terminalWorkerResolution,
+    getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
+    readCaughtUpRuledScreen: (ptyId) => this.readCaughtUpRuledScreen(ptyId),
+    readAgentType: (paneKey) => this.agentTransitions.latestRow(paneKey)?.agentType,
+    isPaneWorking: (paneKey) => this.agentTransitions.phaseOf(paneKey) === 'working',
+    sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
     setTimer: unrefTimer
   })
   // The execution host observes its own panes, so local, SSH and paired-server workers are all seen.
@@ -199,16 +180,18 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithWin
       cloud?.cloudFeatures()?.has('triggers.people' satisfies ConnectorCloudFeature)
         ? cloudTriggerPeopleSearch(botsCloudClient(cloud), bot)
         : null
+    const takes = (feature: ConnectorCloudFeature) => cloud?.cloudFeatures()?.has(feature) ?? false
     this.automation.cloudTriggers = () => ({
-      own: cloud?.cloudFeatures()?.has('triggers.own' satisfies ConnectorCloudFeature) ?? false,
-      github2:
-        cloud?.cloudFeatures()?.has('triggers.github2' satisfies ConnectorCloudFeature) ?? false,
-      workflows:
-        cloud?.cloudFeatures()?.has('triggers.workflows' satisfies ConnectorCloudFeature) ?? false
+      own: takes('triggers.own'),
+      github2: takes('triggers.github2'),
+      workflows: takes('triggers.workflows'),
+      ciFinished: takes('triggers.ci_finished'),
+      except: takes('triggers.except'),
+      project: takes('triggers.project')
     })
   }
 
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWindowlessTerminalActivity>) {
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithTerminalWorkerRestartResume>) {
     super(...args)
     this.servedOrcaProfileId = args[2]?.servedOrcaProfileId ?? null
     this.automation.botChat = (bot, id) => botChatTakingMail(this, bot, id)
@@ -226,7 +209,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithWin
         const dispatchId = this.getAgentStatusOrchestrationContextForPaneKey(paneKey)?.dispatchId
         return dispatchId ? (index?.botOfDispatch(dispatchId) ?? null) : null
       },
-      inGroupRoom: (sessionId) => this.botSessions.groupRoomOf(sessionId) !== null,
+      groupRoomOf: (sessionId) => this.botSessions.groupRoomOf(sessionId)?.group.id ?? null,
       workerPane: (paneKey) =>
         this.getAgentStatusOrchestrationContextForPaneKey(paneKey) !== undefined,
       readEveryBot: () => this.botChatTreeIndex?.readEveryBot() !== false
@@ -251,6 +234,9 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithWin
         }
         return botId ? { botIds: [botId], kinds: ['workers'] } : null
       }
+    )
+    this.agentTransitions.subscribe((change) =>
+      this.terminalWorkerApprovals.observePaneChange(change)
     )
     this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
     this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
@@ -291,10 +277,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithWin
     // Attach connector watches at hook-store startup, before any connector call.
     this.externalConversations.current()
     const detachTransitions = this.agentTransitions.attach(store)
-    // A row names its pane: a crew that shows neither pane reads nothing for it.
-    const detachCrew = store.subscribeStatusRowMutations((mutation) =>
-      this.crewChanges.notify(crewStatusRowChange(mutation))
-    )
+    const detachCrew = watchHookRowsForCrews(store, this.crewChanges, this.crewStatusFreshness)
     this.crewChanges.notify(new Set(['status', 'names']))
     const detachRows = store.subscribeStatusRowMutations(() => this.worktreeRowsChanges?.changed())
     const subscribe = store.subscribeEnrichedStatus?.bind(store)

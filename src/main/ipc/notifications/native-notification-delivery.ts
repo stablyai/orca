@@ -1,15 +1,15 @@
 import { app, Notification } from 'electron'
-import type {
-  NotificationDispatchRequest,
-  NotificationDispatchResult,
-  NotificationSettings
+import {
+  getEffectiveNotificationSoundId,
+  type NotificationDispatchRequest,
+  type NotificationDispatchResult,
+  type NotificationSettings
 } from '../../../shared/notifications/notification-settings-types'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { buildNotificationOptions } from './notification-options'
-import { getEffectiveNotificationSoundId } from './notification-sound-selection'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {
   activeNotificationsById,
@@ -107,6 +107,7 @@ export function deliverNativeNotification(
         win.webContents.send('ui:focusEditorTab', {
           tabId: chatTarget.tabId,
           worktreeId,
+          paneKey: args.paneKey,
           userInitiated: true
         })
         return
@@ -127,7 +128,7 @@ export function deliverNativeNotification(
     notification.on('click', clickHandler)
   }
 
-  showDesktopNotification(notification, displayConfirmation?.start)
+  const submitted = showDesktopNotification(notification, displayConfirmation?.start)
 
   if (displayConfirmation) {
     return displayConfirmation.result.then((displayed) => {
@@ -140,5 +141,11 @@ export function deliverNativeNotification(
     })
   }
 
+  if (submitted instanceof Promise) {
+    // Why: a stalled Linux service never receives the banner, so it is not announced.
+    return submitted.then((shown) =>
+      shown ? { delivered: true } : { delivered: false, reason: 'not-displayed' }
+    )
+  }
   return { delivered: true }
 }

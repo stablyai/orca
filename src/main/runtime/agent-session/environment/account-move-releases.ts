@@ -4,6 +4,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 
 /** The settings a start's account is chosen from, including the launch environment a System-default
  *  home comes from (CLAUDE_CONFIG_DIR, CODEX_HOME); usage and name updates write none of them. */
@@ -36,7 +37,10 @@ export function accountMoveReleases(
     // Pruning a removed account rewrites these without notifying listeners.
     selection: () => {
       const current = settings()?.getSettings()
-      return current ? SELECTION_KEYS.map((key) => current[key]) : []
+      return [
+        ...(current ? SELECTION_KEYS.map((key) => current[key]) : []),
+        AGY_HOST_SELECTION.target()
+      ]
     },
     subscribe: (wake) => {
       dispatchEnds.watch()
@@ -57,10 +61,12 @@ export function accountMoveReleases(
       const stopDataAccounts = hasAppEnvironment()
         ? getManagedDataAccountService().onChanged(() => wake({ kind: 'account' }))
         : () => {}
+      const stopAntigravity = AGY_HOST_SELECTION.onChanged(() => wake({ kind: 'account' }))
       return () => {
         stopDispatches()
         stopSettings()
         stopDataAccounts()
+        stopAntigravity()
       }
     }
   }

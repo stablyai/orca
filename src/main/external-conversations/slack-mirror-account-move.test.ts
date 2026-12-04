@@ -1,0 +1,115 @@
+import { expect, it } from 'vitest'
+import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
+import { SlackMirror } from './slack-mirror'
+import type { SlackMirrorCloud } from './slack-mirror-cloud'
+
+const workspace = { worktreeId: 'repo-1::/w', sshHostId: null }
+const original = agentJournalSubmissionKey('first-send')
+const visible = agentJournalSubmissionKey('visible-send')
+const message = (text: string): AgentJournalMessageItem => ({
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text }]
+})
+
+function thread(failedFirst = false) {
+  const link: ExternalConversationLink = {
+    source: 'slack',
+    externalId: 'T1:C9:1700000000.000100:U5',
+    sessionId: 's1',
+    agent: 'claude',
+    paneKey: 'native-chat:s1',
+    bot: { kind: 'bot', botId: 'b1' },
+    createdAt: 1,
+    mirror: true,
+    mirrorChosen: true
+  }
+  let record: {
+    externalConversations?: unknown
+    hostId: typeof LOCAL_EXECUTION_HOST_ID
+  } = { externalConversations: [link], hostId: LOCAL_EXECUTION_HOST_ID }
+  const store: ExternalConversationLinkStore = {
+    getWorktreeMeta: (id) => (id === workspace.worktreeId ? record : undefined),
+    setWorktreeMeta: (_target, updates) => {
+      record = { ...record, ...updates }
+    },
+    getRepos: () => [],
+    getAllWorktreeMeta: () => ({ [workspace.worktreeId]: record })
+  }
+  const calls: { path: string; body: unknown }[] = []
+  const cloud: SlackMirrorCloud = {
+    cloudFeatures: () => new Set(['slack.mirror']),
+    call: async (path, body, schema) => {
+      calls.push({ path: path.split('/mirror')[1] || '/post', body })
+      if (failedFirst && calls.length === 1) {
+        return { ok: false, status: 409, error: 'transient', retryAfterMs: null }
+      }
+      return { ok: true, value: schema.parse(path.endsWith('/mirror') ? { ts: '1.2' } : undefined) }
+    }
+  }
+  const messages = new Map([[original, message('Update staging')]])
+  const mirror = new SlackMirror({
+    store,
+    cloud: () => cloud,
+    orcaName: () => 'Sam',
+    botSetting: () => undefined,
+    readMessage: async (_sessionId, itemId) => messages.get(itemId) ?? null,
+    emitTurnEnd: () => true,
+    signal: new AbortController().signal
+  })
+  const send = (clientMessageId: string, body: AgentJournalMessageItem, firstAdmittedAs?: string) =>
+    mirror.admitted({
+      sessionId: 's1',
+      workspaceId: workspace.worktreeId,
+      clientMessageId,
+      body,
+      joinsRunningTurn: false,
+      ...(firstAdmittedAs ? { firstAdmittedAs } : {})
+    })
+  return {
+    mirror,
+    calls,
+    posts: () => readLinks(store, workspace)[0]?.mirrorPosts,
+    admit: () => send('first-send', messages.get(original)!),
+    redeliver: (text: string) => {
+      const body = message(text)
+      messages.set(visible, body)
+      send('visible-send', body, 'first-send')
+    }
+  }
+}
+
+it('edits one Slack post and keeps Delete on the visible message after redelivery', async () => {
+  const chat = thread()
+  chat.admit()
+  await expect.poll(() => chat.posts()?.[original]?.state).toBe('posted')
+  chat.redeliver('Update production')
+  await expect.poll(() => chat.posts()?.[visible]?.state).toBe('posted')
+  expect(chat.posts()?.[original]).toBeUndefined()
+  expect(await chat.mirror.deleteFromSlack('s1', visible)).toBe(true)
+  expect(chat.calls).toMatchObject([
+    { path: '/post', body: { clientMessageId: 'first-send' } },
+    { path: '/update', body: { clientMessageId: 'first-send', text: 'Update production' } },
+    { path: '/delete', body: { clientMessageId: 'first-send' } }
+  ])
+  expect(chat.posts()?.[visible]).toBeUndefined()
+})
+
+it('retries a failed earlier post under its original ID and applies the current text', async () => {
+  const chat = thread(true)
+  chat.admit()
+  await expect.poll(() => chat.posts()?.[original]?.state).toBe('failed')
+  chat.redeliver('Update production')
+  expect(chat.posts()?.[visible]?.state).toBe('failed')
+  expect(await chat.mirror.retry('s1', visible)).toBe(true)
+  expect(chat.calls).toMatchObject([
+    { path: '/post', body: { clientMessageId: 'first-send' } },
+    { path: '/post', body: { clientMessageId: 'first-send' } },
+    { path: '/update', body: { clientMessageId: 'first-send', text: 'Update production' } }
+  ])
+  expect(chat.posts()?.[visible]?.state).toBe('posted')
+})

@@ -1,368 +1,228 @@
-import { EventEmitter } from 'node:events'
-import { afterEach, expect, it, vi } from 'vitest'
-import {
-  BACKEND_CONNECTION_CHANGED,
-  BACKEND_PORT_DELIVERY,
-  BACKEND_PORT_REQUEST
-} from '../../shared/backend/backend-service-contract'
-const rig = vi.hoisted(() => ({
-  fork: vi.fn(),
-  handle: vi.fn(),
-  call: vi.fn(),
-  appOn: vi.fn(),
-  appOff: vi.fn()
-}))
-vi.mock('electron', () => ({
-  app: { on: rig.appOn, off: rig.appOff },
-  BrowserWindow: { fromWebContents: () => ({}) },
-  ipcMain: { handle: rig.handle, removeHandler: vi.fn() },
-  utilityProcess: { fork: rig.fork },
-  MessageChannelMain: class {
-    port1 = {}
-    port2 = {}
-  }
-}))
-vi.mock('./backend-bootstrap', () => ({ capturedBootstrap: {}, sendBackendBootstrap: vi.fn() }))
-vi.mock('../../shared/backend/backend-port-rpc', () => ({
-  BackendPortRpc: class {
-    call = rig.call
-    close() {}
-  }
-}))
-vi.mock('../backend/backend-message-port', () => ({ backendMessagePort: () => ({}) }))
-vi.mock('../crash-reporting/breadcrumbs/durable-crash-breadcrumb', () => ({
-  recordDurableCrashBreadcrumb: vi.fn()
-}))
-vi.mock('../worker-threads/worker-thread-entry-path', () => ({
-  currentWorkerEntryLayout: () => ({ moduleDir: '/' }),
-  resolveWorkerThreadEntryPath: () => 'backend-entry.js'
-}))
-vi.mock('../window/security/renderer-document-navigation', () => ({
-  isRendererDocumentNavigation: () => true
-}))
-vi.mock('../usage/worktree-attribution/usage-worktree-metadata', () => ({
-  loadKnownUsageWorktreesByRepo: vi.fn()
-}))
-vi.mock('../claude-usage/transcript-file-discovery', () => ({
-  claudeProfileTranscriptDirs: vi.fn()
-}))
-vi.mock('../telemetry/client', () => ({ isTelemetryEnabled: vi.fn(), track: vi.fn() }))
-import { BackendSupervisor } from './backend-supervisor'
-afterEach(() => {
-  vi.useRealTimers()
-  vi.clearAllMocks()
-})
+import type { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-it('keeps ready-generated recovery behind owner backoff and the cap, then admits real demand', async () => {
-  vi.useFakeTimers()
-  const children: (EventEmitter & {
-    postMessage: ReturnType<typeof vi.fn>
-    kill: ReturnType<typeof vi.fn>
-  })[] = []
-  rig.fork.mockImplementation(() => {
-    const child = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() })
-    children.push(child)
-    return child
-  })
-  const supervisor = new BackendSupervisor({
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({}),
-    getRememberedWorktreeDisplayNames: () => new Map(),
-    whenLoaded: async () => {}
-  })
-  const frame = { postMessage: vi.fn() }
-  const sender = Object.assign(new EventEmitter(), {
-    id: 2,
-    mainFrame: frame,
-    isDestroyed: () => false,
-    getType: () => 'window',
-    getURL: () => 'file:///index.html'
-  })
-  const request = rig.handle.mock.calls.find(([channel]) => channel === BACKEND_PORT_REQUEST)?.[1]
-  const event = { sender, senderFrame: frame }
-  const token = '11111111-1111-1111-1111-111111111111'
-  const joined = request(event, token, 'recovery')
-  children[0].emit('message', {
-    type: 'ready',
-    protocol: 1,
-    capabilities: ['usage'],
-    incarnation: 'backend-1'
-  })
-  await joined
-  for (let i = 0; i < 3; i++) {
-    children[i].emit('exit', 1)
-    await expect(request(event, token, 'recovery')).rejects.toThrow('Usage is unavailable')
-    expect(children).toHaveLength(i + 1)
-    if (i < 2) {
-      const delay = i === 0 ? 500 : 1000
-      await vi.advanceTimersByTimeAsync(delay - 1)
-      expect(children).toHaveLength(i + 1)
-      await vi.advanceTimersByTimeAsync(1)
-      expect(children).toHaveLength(i + 2)
-      const recovery = request(event, token, 'recovery')
-      children[i + 1].emit('message', {
-        type: 'ready',
-        protocol: 1,
-        capabilities: ['usage'],
-        incarnation: 'backend-1'
+const state = await vi.hoisted(async () => {
+  const { EventEmitter: NodeEventEmitter } = await import('node:events')
+  const children: FakeChild[] = []
+  const ipcHandlers = new Map<string, (...args: unknown[]) => unknown>()
+  const appEmitter = new NodeEventEmitter()
+  const breadcrumbs: { name: string; data: unknown }[] = []
+
+  class FakeChild extends NodeEventEmitter {
+    pid = 1000 + children.length
+    killed = false
+    posted: { message: unknown; ports: unknown[] }[] = []
+    stderr = new NodeEventEmitter()
+    postMessage = vi.fn((message: unknown, ports: unknown[] = []) => {
+      this.posted.push({ message, ports })
+    })
+    kill = vi.fn(() => {
+      if (this.killed) {
+        return false
+      }
+      this.killed = true
+      queueMicrotask(() => this.emit('exit', 1))
+      return true
+    })
+  }
+
+  class FakePort extends NodeEventEmitter {
+    peer?: FakePort
+    closed = false
+    start(): void {}
+    postMessage(message: unknown): void {
+      if (this.closed) {
+        throw new Error('Port closed')
+      }
+      queueMicrotask(() => {
+        if (!this.peer || this.peer.closed) {
+          return
+        }
+        this.peer.emit('message', { data: message })
       })
-      await recovery
+    }
+    close(): void {
+      if (this.closed) {
+        return
+      }
+      this.closed = true
+      this.emit('close')
+      this.peer?.close()
     }
   }
-  await vi.advanceTimersByTimeAsync(5000)
-  expect(children).toHaveLength(3)
-  expect(frame.postMessage).toHaveBeenCalledWith(BACKEND_CONNECTION_CHANGED, {
-    connected: false,
-    unavailable: true
-  })
-  await expect(request(event, token, 'invalid')).rejects.toThrow(
-    'Invalid backend connection request'
-  )
-  const demand = request(event, token)
-  expect(children).toHaveLength(4)
-  children[3].emit('message', {
-    type: 'ready',
-    protocol: 1,
-    capabilities: ['usage'],
-    incarnation: 'backend-1'
-  })
-  await demand
-  children[3].emit('exit', 1)
-  rig.call.mockResolvedValueOnce({ inputTokens: 42 })
-  const automation = supervisor.automationClient('claudeUsage').getAutomationRunUsage({
-    worktreeId: null,
-    terminalSessionId: null,
-    startedAt: null,
-    completedAt: null
-  })
-  expect(children).toHaveLength(5)
-  children[4].emit('message', {
-    type: 'ready',
-    protocol: 1,
-    capabilities: ['usage'],
-    incarnation: 'backend-1'
-  })
-  await expect(automation).resolves.toEqual({ inputTokens: 42 })
-  await vi.advanceTimersByTimeAsync(1000)
-  expect(children).toHaveLength(5)
-  children[4].emit('exit', 1)
-  await vi.advanceTimersByTimeAsync(499)
-  expect(children).toHaveLength(5)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(children).toHaveLength(6)
-  children[5].emit('message', {
-    type: 'ready',
-    protocol: 1,
-    capabilities: ['usage'],
-    incarnation: 'backend-1'
-  })
-  const stopped = supervisor.stop()
-  children[5].emit('exit', 0)
-  await stopped
+
+  class FakeMessageChannelMain {
+    port1 = new FakePort()
+    port2 = new FakePort()
+    constructor() {
+      this.port1.peer = this.port2
+      this.port2.peer = this.port1
+    }
+  }
+
+  return { children, ipcHandlers, appEmitter, breadcrumbs, FakeChild, FakeMessageChannelMain }
 })
 
-function startupFixture() {
-  const children: (EventEmitter & {
-    postMessage: ReturnType<typeof vi.fn>
-    kill: ReturnType<typeof vi.fn>
-  })[] = []
-  rig.fork.mockImplementation(() => {
-    const child = Object.assign(new EventEmitter(), {
-      postMessage: vi.fn(),
-      kill: vi.fn(() => false)
+vi.mock('electron', () => ({
+  app: Object.assign(state.appEmitter, {
+    getVersion: () => '1.0.0',
+    getPath: () => '/tmp/orca-test-userdata',
+    getAppPath: () => '/tmp/orca-test-app',
+    isPackaged: false
+  }),
+  ipcMain: {
+    handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
+      state.ipcHandlers.set(channel, handler)
+    }),
+    removeHandler: vi.fn((channel: string) => {
+      state.ipcHandlers.delete(channel)
     })
-    children.push(child)
-    return child
-  })
-  const supervisor = new BackendSupervisor({
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({}),
-    getRememberedWorktreeDisplayNames: () => new Map(),
-    whenLoaded: async () => {}
-  })
-  const frame = { postMessage: vi.fn() }
-  const sender = Object.assign(new EventEmitter(), {
-    id: 4,
-    mainFrame: frame,
-    isDestroyed: () => false,
-    getType: () => 'window',
-    getURL: () => 'file:///index.html'
-  })
-  const request = rig.handle.mock.calls.find(([channel]) => channel === BACKEND_PORT_REQUEST)?.[1]
-  const token = '44444444-4444-4444-4444-444444444444'
-  const read = () =>
-    supervisor.automationClient('claudeUsage').getAutomationRunUsage({
-      worktreeId: null,
-      terminalSessionId: null,
-      startedAt: null,
-      completedAt: null
+  },
+  MessageChannelMain: state.FakeMessageChannelMain,
+  utilityProcess: {
+    fork: vi.fn(() => {
+      const child = new state.FakeChild()
+      state.children.push(child)
+      return child
     })
-  return {
-    children,
-    supervisor,
-    frame,
-    sender,
-    read,
-    request: (purpose = 'demand', contents = sender, requestToken = token) =>
-      request({ sender: contents, senderFrame: contents.mainFrame }, requestToken, purpose)
+  },
+  BrowserWindow: {
+    fromWebContents: () => ({})
   }
+}))
+
+vi.mock('../crash-reporting/breadcrumbs/durable-crash-breadcrumb', () => ({
+  recordDurableCrashBreadcrumb: vi.fn((name: string, data: unknown) => {
+    state.breadcrumbs.push({ name, data })
+  })
+}))
+
+vi.mock('./backend-bootstrap', () => ({
+  capturedBootstrap: {
+    protocol: 1,
+    requiredCapabilities: ['usage'],
+    services: ['usage'],
+    build: '1.0.0',
+    paths: { userData: '/tmp/orca-test-userdata' },
+    appPath: '/tmp/orca-test-app',
+    isPackaged: false
+  },
+  captureBackendBootstrap: vi.fn(),
+  sendBackendBootstrap: vi.fn(
+    (child: { postMessage: (msg: unknown, ports: unknown[]) => void }, port: unknown) => {
+      child.postMessage({ type: 'bootstrap' }, [port])
+    }
+  )
+}))
+
+import { BackendSupervisor } from './backend-supervisor'
+import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
+
+const emptyStore: UsageWorktreeSource = {
+  getRepos: () => [],
+  getAllWorktreeMeta: () => ({}),
+  getRememberedWorktreeDisplayNames: () => new Map(),
+  whenLoaded: () => Promise.resolve()
 }
 
-it('retries a rejected signal-free launch on new demand without replay or false retirement', async () => {
-  vi.useFakeTimers()
-  const { children, supervisor, frame, read, request } = startupFixture()
-  const ready = { type: 'ready', protocol: 1, capabilities: ['usage'], incarnation: 'backend-1' }
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const demand = expect(read()).rejects.toThrow('Usage is still unavailable')
-    const joined = expect(request('recovery')).rejects.toThrow('Usage is still unavailable')
-    await vi.advanceTimersByTimeAsync(30_000)
-    await demand
-    await joined
-    children[attempt].emit('message', ready)
-    expect(frame.postMessage).not.toHaveBeenCalledWith(BACKEND_CONNECTION_CHANGED, {
-      connected: true,
-      unavailable: false
+function isBootstrapPort(
+  value: unknown
+): value is EventEmitter & { postMessage(msg: unknown): void } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'on' in value &&
+    typeof value.on === 'function' &&
+    'postMessage' in value &&
+    typeof value.postMessage === 'function'
+  )
+}
+
+describe('BackendSupervisor crash detection without idle heartbeat', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    state.children.length = 0
+    state.ipcHandlers.clear()
+    state.breadcrumbs.length = 0
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('detects a backend crash via utilityProcess exit with zero idle heartbeat polling', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, { stallTimeoutMs: 5_000 })
+
+    // Kick off backend via a control call and immediately resolve it from the backend port.
+    const callPromise = supervisor.callControl('claudeUsage:getSummary', {})
+    const child = state.children[0]
+    expect(child).toBeDefined()
+
+    const bootstrapPort = child.posted[0]?.ports[0]
+    if (!isBootstrapPort(bootstrapPort)) {
+      throw new Error('Expected bootstrap port to be transferred to backend child.')
+    }
+    bootstrapPort.on('message', (event: { data: { id?: string; method?: string } }) => {
+      if (event.data?.id && event.data.method === 'claudeUsage:getSummary') {
+        bootstrapPort.postMessage({
+          id: event.data.id,
+          ok: true,
+          result: { ok: true },
+          _meta: { runtimeId: 'inc-1' }
+        })
+      }
     })
-    await expect(request('recovery')).rejects.toThrow('Usage is still unavailable')
-    expect(children).toHaveLength(attempt + 1)
-    expect(rig.call).not.toHaveBeenCalled()
-  }
-  const retry = read()
-  const port = request()
-  children[4].emit('message', ready)
-  rig.call.mockResolvedValueOnce({ inputTokens: 42 })
-  await expect(retry).resolves.toEqual({ inputTokens: 42 })
-  await port
-  expect(rig.call).toHaveBeenCalledTimes(1)
-  const notifications = frame.postMessage.mock.calls.slice()
-  for (const child of children.slice(0, 4)) {
-    child.kill.mockClear()
-    child.emit('spawn')
+
+    child.emit('message', {
+      type: 'ready',
+      protocol: 1,
+      capabilities: ['usage'],
+      incarnation: 'inc-1'
+    })
+    await expect(callPromise).resolves.toEqual({ ok: true })
+
+    // While idle (before the 2-minute idle-stop), zero heartbeat messages are posted to the child.
+    const postedBeforeIdle = child.postMessage.mock.calls.length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(child.postMessage.mock.calls.length).toBe(postedBeforeIdle)
+    expect(child.kill).not.toHaveBeenCalled()
+
+    // Crash the child unexpectedly; exit event detects it immediately without any heartbeat.
+    child.emit('exit', 137)
+    expect(state.breadcrumbs).toContainEqual(
+      expect.objectContaining({
+        name: 'backend_process_exited',
+        data: expect.objectContaining({ exitCode: 137, expected: false })
+      })
+    )
+
+    await supervisor.stop()
+  })
+
+  it('kills a wedged backend when an in-flight control RPC fails the liveness probe', async () => {
+    const supervisor = new BackendSupervisor(emptyStore, {
+      stallTimeoutMs: 5_000,
+      probeTimeoutMs: 1_000
+    })
+
+    const hangingCall = supervisor.callControl('claudeUsage:getSummary', {})
+    const child = state.children[0]
+    child.emit('message', {
+      type: 'ready',
+      protocol: 1,
+      capabilities: ['usage'],
+      incarnation: 'inc-2'
+    })
+    await Promise.resolve()
+
+    await vi.advanceTimersByTimeAsync(5_999)
+    expect(child.kill).not.toHaveBeenCalled()
+
+    const rejection = expect(hangingCall).rejects.toThrow(/disconnected/i)
+    await vi.advanceTimersByTimeAsync(1)
     expect(child.kill).toHaveBeenCalledTimes(1)
-    child.emit('message', ready)
-    child.emit('exit', 1)
-  }
-  expect(frame.postMessage.mock.calls).toEqual(notifications)
-  const { recordDurableCrashBreadcrumb } =
-    await import('../crash-reporting/breadcrumbs/durable-crash-breadcrumb')
-  expect(recordDurableCrashBreadcrumb).toHaveBeenLastCalledWith('backend_process_exited', {
-    pid: null,
-    incarnation: null,
-    exitCode: 1,
-    expected: true
+    await rejection
+
+    await supervisor.stop()
   })
-  // A rejection after successful readiness cannot turn that owner into a failed startup.
-  children[4].emit('error', new Error('late error'))
-  rig.call.mockResolvedValueOnce({ inputTokens: 43 })
-  await expect(read()).resolves.toEqual({ inputTokens: 43 })
-  expect(children).toHaveLength(5)
-  const stopped = supervisor.stop()
-  let quit = false
-  void stopped.then(() => {
-    quit = true
-  })
-  await Promise.resolve()
-  expect(quit).toBe(false)
-  children[4].emit('exit', 0)
-  await stopped
-  await expect(read()).rejects.toThrow('Orca is shutting down')
-  expect(children).toHaveLength(5)
-})
-
-it('rejects old requests when ownership changes across readiness instead of rerouting them', async () => {
-  const { children, supervisor, frame, read, request } = startupFixture()
-  const ready = { type: 'ready', protocol: 1, capabilities: ['usage'], incarnation: 'backend-1' }
-  children[0].emit('message', ready)
-  const oldRead = expect(read()).rejects.toThrow('Usage disconnected')
-  const oldPort = expect(request()).rejects.toThrow('The document was replaced')
-  children[0].emit('exit', 1)
-  const replacementFrame = { postMessage: vi.fn() }
-  const replacementSender = Object.assign(new EventEmitter(), {
-    id: 5,
-    mainFrame: replacementFrame,
-    isDestroyed: () => false,
-    getType: () => 'window',
-    getURL: () => 'file:///index.html'
-  })
-  const token = '55555555-5555-5555-5555-555555555555'
-  const replacement = request('demand', replacementSender, token)
-  children[1].emit('message', ready)
-  await oldRead
-  await oldPort
-  await replacement
-  expect(rig.call).not.toHaveBeenCalled()
-  expect(
-    frame.postMessage.mock.calls.filter(([channel]) => channel === BACKEND_PORT_DELIVERY)
-  ).toHaveLength(0)
-  expect(
-    replacementFrame.postMessage.mock.calls.filter(([channel]) => channel === BACKEND_PORT_DELIVERY)
-  ).toHaveLength(1)
-  expect(
-    children[1].postMessage.mock.calls.filter(([message]) => message.type === 'client')
-  ).toEqual([
-    [
-      {
-        type: 'client',
-        incarnation: 'backend-1',
-        document: { id: expect.any(String), role: 'main' }
-      },
-      [{}]
-    ]
-  ])
-  const stopped = supervisor.stop()
-  children[1].emit('spawn')
-  expect(children[1].kill).toHaveBeenCalled()
-  children[1].emit('exit', 0)
-  await stopped
-})
-
-it('retires pending documents on navigation and renderer exit and binds a successor', async () => {
-  const { children, supervisor, frame, sender, request } = startupFixture()
-  const gone = rig.appOn.mock.calls.find(([event]) => event === 'render-process-gone')?.[1]
-  const child = children[0]
-  const retiredDocuments = () =>
-    child.postMessage.mock.calls
-      .map(([message]) => message)
-      .filter((message) => message.type === 'retire')
-      .map((message) => message.document)
-
-  const navigated = expect(request()).rejects.toThrow('The document was replaced')
-  gone({}, { id: 99 })
-  expect(retiredDocuments()).toEqual([])
-  sender.emit('did-frame-navigate', {}, 'file:///index.html', 200, 'OK', true)
-  expect(retiredDocuments()).toHaveLength(1)
-
-  const exited = expect(request()).rejects.toThrow('The document was replaced')
-  gone({}, sender)
-  expect(retiredDocuments()).toHaveLength(2)
-
-  child.emit('message', {
-    type: 'ready',
-    protocol: 1,
-    capabilities: ['usage'],
-    incarnation: 'backend-1'
-  })
-  await Promise.all([navigated, exited])
-  expect(frame.postMessage.mock.calls.some(([channel]) => channel === BACKEND_PORT_DELIVERY)).toBe(
-    false
-  )
-
-  await request()
-  const admitted = child.postMessage.mock.calls.filter(([message]) => message.type === 'client')
-  expect(admitted).toHaveLength(1)
-  const successor = admitted[0][0].document.id
-  expect(retiredDocuments()).not.toContain(successor)
-  expect(frame.postMessage).toHaveBeenCalledWith(
-    BACKEND_PORT_DELIVERY,
-    { token: '44444444-4444-4444-4444-444444444444', incarnation: 'backend-1' },
-    [{}]
-  )
-
-  gone({}, sender)
-  expect(retiredDocuments()).toHaveLength(3)
-  expect(retiredDocuments().at(-1)).toBe(successor)
-  const stopped = supervisor.stop()
-  expect(rig.appOff).toHaveBeenCalledWith('render-process-gone', gone)
-  child.emit('exit', 0)
-  await stopped
 })
