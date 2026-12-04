@@ -51,19 +51,77 @@ it('creates a label named twice in one request once and applies it', async () =>
   })
 })
 
-it('resolves custom labels named after Object properties', async () => {
+// 'constructor' and '__proto__' are the lowercase keys a plain object inherits;
+// 'toString' lowercases to 'tostring', so it pins the camelCase names too.
+const OBJECT_PROPERTY_NAMES = ['constructor', '__proto__', 'toString']
+
+function sentLabelIds(writes: { url: string; json?: unknown }[]) {
+  const json = writes.at(-1)?.json as { addLabelIds: unknown[]; removeLabelIds: unknown[] }
+  return { add: json.addLabelIds, remove: json.removeLabelIds }
+}
+
+it('adds custom labels named after Object properties and keeps the system aliases', async () => {
   const { api, writes } = fakeGmail([
-    { id: 'Label_constructor', name: 'constructor', type: 'user' }
+    { id: 'Label_constructor', name: 'constructor', type: 'user' },
+    { id: 'Label_toString', name: 'toString', type: 'user' }
   ])
 
   const result = await modifyGmail(api, {
     refs: ['gmail:msg:1234567890abcdef'],
-    add: ['constructor', '__proto__', 'Inbox'],
+    add: [...OBJECT_PROPERTY_NAMES, ' Constructor ', 'INBOX', 'Unread', ' starred ', 'Important'],
     remove: []
   })
 
   expect(result.created).toEqual(['__proto__'])
-  expect(writes.at(-1)?.json).toMatchObject({
-    addLabelIds: ['Label_constructor', 'Label_1', 'INBOX']
-  })
+  const sent = sentLabelIds(writes)
+  expect(sent.add).toEqual([
+    'Label_constructor',
+    'Label_2',
+    'Label_toString',
+    'Label_constructor',
+    'INBOX',
+    'UNREAD',
+    'STARRED',
+    'IMPORTANT'
+  ])
 })
+
+it('removes custom labels named after Object properties and keeps the system aliases', async () => {
+  const { api, writes } = fakeGmail([
+    { id: 'Label_constructor', name: 'constructor', type: 'user' },
+    { id: 'Label_proto', name: '__proto__', type: 'user' },
+    { id: 'Label_toString', name: 'toString', type: 'user' }
+  ])
+
+  const result = await modifyGmail(api, {
+    refs: ['gmail:msg:1234567890abcdef'],
+    add: [],
+    remove: [...OBJECT_PROPERTY_NAMES, 'TOSTRING', 'inbox', 'UNREAD', 'Starred', ' important ']
+  })
+
+  expect(result.created).toEqual([])
+  expect(writes.filter((write) => write.url.endsWith('/labels'))).toHaveLength(0)
+  const sent = sentLabelIds(writes)
+  expect(sent.remove).toEqual([
+    'Label_constructor',
+    'Label_proto',
+    'Label_toString',
+    'Label_toString',
+    'INBOX',
+    'UNREAD',
+    'STARRED',
+    'IMPORTANT'
+  ])
+})
+
+// A missing 'toString' was already refused, since 'tostring' is not inherited.
+it.each(['constructor', '__proto__'])(
+  'refuses to remove a missing label named %s',
+  async (name) => {
+    const { api } = fakeGmail([])
+
+    await expect(
+      modifyGmail(api, { refs: ['gmail:msg:1234567890abcdef'], add: [], remove: [name] })
+    ).rejects.toThrow(`There is no Gmail label "${name}".`)
+  }
+)
