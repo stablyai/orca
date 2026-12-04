@@ -44,7 +44,8 @@ import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
-import { MobileHomeUsageTab, type UsageRefreshRequest } from './tabs/MobileHomeUsageTab'
+import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
+import type { UsageRefreshRequest } from './tabs/usage-widget-refresh-request'
 import { UsageWidgetSync } from './usage-widget/UsageWidgetSync'
 
 // The floating button's height plus its gap above the tab bar.
@@ -104,9 +105,10 @@ export function MobileHomeScreen() {
   const { router, setHostCatalog } = data
   const link = useLocalSearchParams<{ tab?: string; host?: string }>()
   const navigation = useNavigation<{ setParams: (params: Record<string, undefined>) => void }>()
+  // Until a catalog read succeeds, an empty list doesn't prove the widget's desktop was unpaired.
   const pairedHostIds = useMemo(
-    () => data.sortedHostCatalog.map((entry) => entry.id),
-    [data.sortedHostCatalog]
+    () => (data.hostCatalogRead ? data.sortedHostCatalog.map((entry) => entry.id) : null),
+    [data.hostCatalogRead, data.sortedHostCatalog]
   )
   const [usageRefreshRequest, setUsageRefreshRequest] = useState<UsageRefreshRequest>({
     id: 0,

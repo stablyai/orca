@@ -40,6 +40,11 @@ import {
   useMobileHomeTabTitle
 } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
+import {
+  nextUsageRefreshStep,
+  type PendingUsageRefresh,
+  type UsageRefreshRequest
+} from './usage-widget-refresh-request'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
 import { getProviderDisplayName } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 
@@ -50,9 +55,6 @@ function formatUpdatedLabel(
 ): string | undefined {
   return updatedAt == null ? undefined : formatUsageUpdated(updatedAt, now, t)
 }
-
-/** The usage widget's tap: which desktop it showed, if any. */
-export type UsageRefreshRequest = { id: number; hostId: string | null }
 
 /** Usage: agent account quota on one desktop, after the totals across all of them. */
 export function MobileHomeUsageTab(props: {
@@ -65,8 +67,8 @@ export function MobileHomeUsageTab(props: {
   bottomInset: number
   /** Bumped when the usage widget opens this tab: shows its desktop, then refreshes once connected. */
   refreshRequest: UsageRefreshRequest
-  /** Every paired desktop, connectable or not, so a desktop without credentials yet isn't read as unpaired. */
-  pairedHostIds: readonly string[]
+  /** Every paired desktop, connectable or not, or null until the catalog was read successfully. */
+  pairedHostIds: readonly string[] | null
   onOpenAccounts: (hostId: string) => void
 }) {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
@@ -99,10 +101,9 @@ export function MobileHomeUsageTab(props: {
     }
   }, [client, host, refreshing, snapshot])
 
-  // The widget's tap: its desktop is selected once, then refreshed when connected. Picking another
-  // desktop cancels it; a desktop since unpaired falls back to refreshing the one shown.
+  // The widget's tap; picking another desktop cancels it.
   const handledRefreshRequest = useRef(0)
-  const pendingRefresh = useRef<{ hostId: string | null; selected: boolean } | null>(null)
+  const pendingRefresh = useRef<PendingUsageRefresh | null>(null)
   const pickByUser = useCallback(
     (hostId: string) => {
       pendingRefresh.current = null
@@ -110,42 +111,33 @@ export function MobileHomeUsageTab(props: {
     },
     [pick]
   )
+  const selectableHostIds = useMemo(() => props.hosts.map((entry) => entry.id), [props.hosts])
   useEffect(() => {
     const request = props.refreshRequest
     if (request.id > handledRefreshRequest.current) {
       handledRefreshRequest.current = request.id
-      const paired = request.hostId != null && props.pairedHostIds.includes(request.hostId)
-      pendingRefresh.current = { hostId: paired ? request.hostId : null, selected: false }
+      pendingRefresh.current = { hostId: request.hostId, picked: false }
     }
-    const pending = pendingRefresh.current
-    if (!pending) {
+    if (!pendingRefresh.current) {
       return
     }
-    if (pending.hostId) {
-      if (!props.pairedHostIds.includes(pending.hostId)) {
-        pending.hostId = null
-      } else if (!pending.selected) {
-        // A paired desktop without credentials yet isn't selectable; wait until it is.
-        if (!props.hosts.some((candidate) => candidate.id === pending.hostId)) {
-          return
-        }
-        pending.selected = true
-        if (host?.id !== pending.hostId) {
-          pick(pending.hostId)
-          return
-        }
-      } else if (host?.id !== pending.hostId) {
-        return
-      }
+    const step = nextUsageRefreshStep(pendingRefresh.current, {
+      pairedHostIds: props.pairedHostIds,
+      selectableHostIds,
+      shownHostId: host?.id ?? null,
+      connected: connected && client != null
+    })
+    pendingRefresh.current = step.pending
+    if (step.pick) {
+      pick(step.pick)
     }
-    if (connected && client) {
-      pendingRefresh.current = null
+    if (step.refresh) {
       void refresh()
     }
   }, [
     props.refreshRequest,
     props.pairedHostIds,
-    props.hosts,
+    selectableHostIds,
     host,
     pick,
     connected,
