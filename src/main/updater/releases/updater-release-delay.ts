@@ -120,10 +120,11 @@ export async function fetchOlderReleaseTags(
     return null
   }
   const targetPlatform = options.platform ?? process.platform
-  // Preserve base Windows arch matching when hostArch is omitted; keep Linux arch-agnostic unless explicitly specified.
+  // Only Windows narrows REST delay history by arch; Linux stays arch-agnostic so a transient single-arch miss never poisons the 6h cache.
   const targetArch =
-    options.arch ??
-    (targetPlatform === 'win32' && targetPlatform === process.platform ? process.arch : undefined)
+    targetPlatform === 'win32'
+      ? (options.arch ?? (process.platform === 'win32' ? process.arch : undefined))
+      : undefined
   const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
   for (;;) {
     const cached = olderReleasesCache.get(cacheKey)

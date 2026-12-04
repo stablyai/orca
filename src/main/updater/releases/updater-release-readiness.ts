@@ -255,10 +255,10 @@ export async function getPlatformManifestStatus(
       manifest = parse(manifestText)
       assetNames = getManifestAssetNames(manifest)
     } catch {
-      return status('not-ready')
+      return status('unavailable')
     }
     if (assetNames.length === 0) {
-      return status('not-ready')
+      return status('unavailable')
     }
     const assetResults = await Promise.all(
       assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, false, signal))
