@@ -10,6 +10,7 @@ import {
   createDatabase,
   createRuntime,
   insertDirectRunMessage,
+  isMailboxPointer,
   pointerCount,
   PTY_ID,
   temporaryDirectories,
@@ -254,6 +255,91 @@ it('holds queued notices while the user types or leaves an unsent draft in an ag
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)
     expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+  } finally {
+    db.close()
+  }
+})
+
+// agy's permission prompt answers its cursored option on Enter, or the option numbered by a digit key.
+function permissionPrompt(): string {
+  const rows = [
+    'Command',
+    '────────────────────────────────────────────────────────────',
+    'Requesting permission for:',
+    "   printf 'two\\n'",
+    'Run this command?',
+    '> 1. Yes, run command',
+    '  2. No, cancel',
+    '  ↑/↓ Navigate · tab Amend',
+    'esc to cancel'
+  ]
+  return `\x1b[H\x1b[2J\x1b]0;agy\x07\x1b[20;1H${rows.join('\r\n')}`
+}
+
+it('holds a mail notice while agy shows a permission prompt under an idle title (#56897)', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-agy-mail-permission-hold-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'antigravity',
+    foregroundProcess: 'agy',
+    size: { cols: 120, rows: 40 }
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, `\x1b]0;agy\x07${composer()}`, 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    runtime.onPtyData(PTY_ID, permissionPrompt(), 2)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+    const run = createBoundRun(db, 'Approve reason mail')
+    const message = insertDirectRunMessage(db, run.id, 'Approved: ok')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'prompt' })
+    expect(write).not.toHaveBeenCalled()
+    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+
+    runtime.onPtyData(PTY_ID, `\x1b]0;agy\x07${composer()}`, 3)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    expect(pointerCount(write)).toBe(1)
+  } finally {
+    db.close()
+  }
+})
+
+it('presses no notice Enter into an agy permission prompt that opened after the notice was typed (#56897)', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-agy-mail-permission-enter-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'antigravity',
+    foregroundProcess: 'agy',
+    size: { cols: 120, rows: 40 }
+  })
+  runtime.terminalRunFacts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'mailbox-incarnation' })
+  write.mockImplementation((_ptyId: string, data: string) => {
+    if (isMailboxPointer(data)) {
+      runtime.onPtyData(PTY_ID, permissionPrompt(), 2)
+    }
+    return true
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, `\x1b]0;agy\x07${composer()}`, 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    const run = createBoundRun(db, 'Prompt opens before the Enter')
+    insertDirectRunMessage(db, run.id, 'Approved: ok')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(pointerCount(write)).toBe(1)
+    expect(write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(0)
   } finally {
     db.close()
   }

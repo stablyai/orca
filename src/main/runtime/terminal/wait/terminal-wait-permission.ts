@@ -29,6 +29,7 @@ import {
 } from './tui-idle-hook-lane'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { showsAntigravityPermissionPrompt } from './antigravity-permission-prompt'
 import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 
 export type TerminalWaitPermissionInputs = ReturnType<
@@ -180,11 +181,21 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
 
   protected isPtyAwaitingUserInput(ptyId: string): boolean {
     const join = this.readHookRowJoinForPty(ptyId)
-    return isClaudeDialogHoldingPane({
-      row: join ? selectFreshExplicitAgentStatusRow(join) : null,
-      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
-      readScreenLines: () => this.readLiveTerminalScreenLines(ptyId)
-    })
+    if (
+      isClaudeDialogHoldingPane({
+        row: join ? selectFreshExplicitAgentStatusRow(join) : null,
+        respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
+        readScreenLines: () => this.readLiveTerminalScreenLines(ptyId)
+      })
+    ) {
+      return true
+    }
+    // agy posts no hook for its permission prompt, which takes an Enter or a digit as its answer.
+    if (this.getPaneAgentForTuiIdle(ptyId) !== 'antigravity') {
+      return false
+    }
+    const lines = this.readLiveTerminalScreenLines(ptyId)
+    return lines !== null && showsAntigravityPermissionPrompt(lines)
   }
 
   private resolveTuiIdleHookBlockedText(
