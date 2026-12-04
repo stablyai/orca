@@ -128,7 +128,7 @@ export async function performThreadGoalChange(
     })
     if (!result.ok) {
       await withdrawObjective()
-      return refused('providerRejected', result.rejected)
+      return refused(result.goalsDisabled ? 'goalsDisabled' : 'providerRejected', result.rejected)
     }
     return { ok: true, value: { change: change.kind } }
   } finally {

@@ -2,6 +2,7 @@
 // Closed. Rows changed since the owner last opened the tab come first, then the latest change; Snoozed,
 // soonest back first.
 import type { BotItemsStale } from '../bot-types'
+import { shownRowCount } from '../list-overflow'
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
   botItemActivityAt,
@@ -14,6 +15,28 @@ import {
 
 /** Rows a group shows before "Show N more". */
 export const BOT_ITEM_GROUP_ROWS = 5
+
+/** The desktop's Show more step: first the rest of the loaded rows, then a loaded page's worth. */
+export function botItemGroupPageStep(shown: number, loaded: number): number {
+  return shown < loaded ? loaded - shown : Math.max(BOT_ITEM_GROUP_ROWS, loaded)
+}
+
+/** A group's "Show N more": the rows it shows next, and whether the host must send more first,
+ *  counting the row the never-hide-one rule adds past the step. */
+export function botItemGroupNextStep({
+  shown,
+  step,
+  loaded,
+  total
+}: {
+  shown: number
+  step: number
+  loaded: number
+  total: number
+}): { shown: number; read: boolean } {
+  const next = shown + step
+  return { shown: next, read: shownRowCount(total, next) > loaded }
+}
 
 export const BOT_ITEM_GROUP_IDS = [
   'needs_you',
@@ -178,6 +201,17 @@ export function botItemsNeedingOwner(
   now: number
 ): number {
   return items.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you').length
+}
+
+/** Per-bot earliest non-stale activity timestamp for SQL covering-index range seeks; null means never stale. */
+export function botNeedsYouCutoffs(
+  bots: readonly { id: string; itemsStale?: BotItemsStale }[],
+  now: number
+): { botId: string; minActivityAt: number | null }[] {
+  return bots.map((bot) => {
+    const days = botItemStaleDays(bot.itemsStale)
+    return { botId: bot.id, minActivityAt: days === null ? null : now - days * 86_400_000 }
+  })
 }
 
 /** The same count for every bot at once, from each Needs you item's bot, last activity and snooze: what

@@ -23,16 +23,19 @@ export function itemUidOfRequest(messageId: string | null): string | null {
     : null
 }
 
-/** The asks `askerBotId` sent to this chat in the wait window, newest first. A chat that
- *  coordinates a Run has its mail stored as `run:<id>`, so its own address is found through that. */
+function chatHandles(sessionId: string): string[] {
+  const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
+  return [...new Set([sessionId, root])].map((id) => `orca_session_id:${id}`)
+}
+
+/** Asks from a peer bot to this chat or the Run it coordinates. */
 function recentAsks(
   db: OrchestrationDb,
   askerBotId: string,
   askedBotId: string,
   sessionId: string
 ): Ask[] {
-  const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
-  const chats = JSON.stringify([...new Set([sessionId, root])].map((id) => `orca_session_id:${id}`))
+  const chats = JSON.stringify(chatHandles(sessionId))
   return db.db
     .prepare(
       `SELECT br.message_id AS id, br.purpose AS purpose, br.record AS record
@@ -55,6 +58,81 @@ function recentAsks(
     )
 }
 
+type SiblingAskCursor = {
+  from: string
+  to: string
+  id: string
+  createdAt: string
+  sequence: number
+}
+
+function newestFirst(a: SiblingAskCursor, b: SiblingAskCursor): number {
+  if (a.createdAt === b.createdAt) {
+    return b.sequence - a.sequence
+  }
+  return a.createdAt > b.createdAt ? -1 : 1
+}
+
+/** Each chat has at most two addresses (current and /clear root), so at most four cursors. */
+function* siblingAsks(
+  db: OrchestrationDb,
+  botId: string,
+  askerSessionId: string,
+  sessionId: string
+): Iterable<Ask> {
+  const targets = chatHandles(sessionId)
+  const cutoff = new Date(Date.now() - BOT_ASK_WAIT_HOURS * 60 * 60 * 1000).toISOString()
+  const next = db.db.prepare(
+    `SELECT m.id, m.created_at, m.sequence
+       FROM messages m INDEXED BY idx_messages_chat_request_pair
+       CROSS JOIN bot_requests br ON br.message_id = m.id
+      WHERE m.from_handle = ?2 AND m.to_handle = ?3
+        AND m.type IN ('question', 'handoff') AND substr(m.from_handle, 1, 16) = 'orca_session_id:'
+        AND m.created_at >= datetime(?4) AND (m.created_at, m.sequence) < (?5, ?6)
+        AND br.from_bot_id = ?1 AND br.to_bot_id = ?1 AND br.purpose IN ('question', 'handoff')
+        AND br.created_at >= datetime(?4)
+      ORDER BY m.created_at DESC, m.sequence DESC LIMIT 1`
+  )
+  const requestById = db.db.prepare('SELECT purpose, record FROM bot_requests WHERE message_id = ?')
+  const read = (
+    from: string,
+    to: string,
+    before = '9999-12-31 23:59:59',
+    sequence = Number.MAX_SAFE_INTEGER
+  ): SiblingAskCursor | null => {
+    const row = next.get(botId, from, to, cutoff, before, sequence)
+    if (
+      !row ||
+      typeof row.id !== 'string' ||
+      typeof row.created_at !== 'string' ||
+      typeof row.sequence !== 'number'
+    ) {
+      return null
+    }
+    return { from, to, id: row.id, createdAt: row.created_at, sequence: row.sequence }
+  }
+  const cursors: SiblingAskCursor[] = []
+  for (const from of chatHandles(askerSessionId)) {
+    for (const to of targets) {
+      const cursor = read(from, to)
+      if (cursor) {
+        cursors.push(cursor)
+      }
+    }
+  }
+  while (cursors.length > 0) {
+    const cursor = cursors.sort(newestFirst).shift()!
+    const request = requestById.get(cursor.id)
+    if (typeof request?.purpose === 'string' && typeof request.record === 'string') {
+      yield { id: cursor.id, purpose: request.purpose, record: request.record }
+    }
+    const after = read(cursor.from, cursor.to, cursor.createdAt, cursor.sequence)
+    if (after) {
+      cursors.push(after)
+    }
+  }
+}
+
 /** The item an ask is about: the one `bot item add --for` made, or the one `send --item` named. */
 function askItemUid(ask: Ask): string | null {
   try {
@@ -66,31 +144,36 @@ function askItemUid(ask: Ask): string | null {
   }
 }
 
-/** Refuses a status from the asked bot while `askerName`'s ask to this chat still waits. */
+/** Refuses a status from the asked chat while the recipient's ask still waits. */
 export async function assertNoWaitingAsk(
   db: OrchestrationDb,
-  store: BotItemsRemote,
-  asker: { id: string; name: string },
+  store: Pick<BotItemsRemote, 'getStatus'>,
+  asker: { id: string; name: string; sessionId: string | null },
   askedBotId: string,
   sessionId: string,
   /** The item the status names: a status about another item than the ask's doesn't answer it. */
   namedItem: BotItemRecord | null
 ): Promise<void> {
-  for (const ask of recentAsks(db, asker.id, askedBotId, sessionId)) {
+  const closedItems = new Set<string>()
+  const asks = asker.sessionId
+    ? siblingAsks(db, asker.id, asker.sessionId, sessionId)
+    : recentAsks(db, asker.id, askedBotId, sessionId)
+  for (const ask of asks) {
     const uid = askItemUid(ask)
     if (uid) {
-      if (namedItem && namedItem.uid !== uid) {
+      if (closedItems.has(uid) || (namedItem && namedItem.uid !== uid)) {
         continue
       }
       // A deleted item is as closed as a done one.
-      const item = await store.get(uid)
-      if (!item || !isOpenBotItemStatus(item.status)) {
+      const status = await store.getStatus(uid)
+      if (status === null || !isOpenBotItemStatus(status)) {
+        closedItems.add(uid)
         continue
       }
     }
     throw new OrchestrationError(
       'bot_ask_waiting',
-      `${asker.name} is waiting on your answer to its ${ask.purpose} ${ask.id}, so nothing was sent. If this answers ${asker.name}, reply with \`orca orchestration reply --id ${ask.id} --body "..."\`. If it asks ${asker.name} to do something, send it as a handoff (\`--type handoff\`). If it's only FYI, there's nothing to send.`
+      `${asker.name} is waiting on your answer to its ${ask.purpose} ${ask.id}, so nothing was sent. If this answers ${asker.name}, reply with \`orca orchestration reply --id ${ask.id} --body '...'\`. If it asks ${asker.name} to do something, send it as a handoff (\`--type handoff\`). If it's only FYI, there's nothing to send.`
     )
   }
 }

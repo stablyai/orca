@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
+import { AccessibilityInfo } from 'react-native'
+import { MOTION_ROLES } from '../components/motion/motion-roles'
 import { toastContent, type ToastContent } from '../components/feedback/toast-content'
-import { AccessibilityInfo, Animated, Easing, Platform } from 'react-native'
 import { translate } from '../i18n/mobile-i18n'
 import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
 import type { MobileSessionTerminalRuntimeModel } from '../terminal/session/use-mobile-session-terminal-runtime'
@@ -9,8 +10,6 @@ import type { StructuredAgentSessionHostSupport } from './native-chat/agent-sess
 
 // As long as an action toast stays elsewhere on the phone.
 const TOAST_WITH_ACTION_MS = 5_000
-// A strong ease-out both ways; the presentation turns this fade into a short rise.
-const TOAST_EASING = Easing.bezier(0.23, 1, 0.32, 1)
 
 export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTerminalRuntimeModel) {
   const {
@@ -26,9 +25,7 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     createWarningState,
     setCreateWarningState,
     setToast,
-    toastOpacityRef,
     toastHideTimerRef,
-    toastSeqRef,
     clientRef,
     connStateRef,
     activeSessionTabTypeRef,
@@ -110,37 +107,17 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
       if (!mountedRef.current) {
         return
       }
-      const seq = toastSeqRef.current + 1
-      toastSeqRef.current = seq
       clearToastHideTimer()
       setToast(content)
       if (content.action) {
         // Its action is something to do, so a screen reader hears it, as useTransientToast does.
         AccessibilityInfo.announceForAccessibility(`${content.message}. ${content.action.label}`)
       }
-      Animated.timing(toastOpacityRef.current, {
-        toValue: 1,
-        duration: 200,
-        easing: TOAST_EASING,
-        useNativeDriver: Platform.OS !== 'web'
-      }).start(({ finished }) => {
-        if (!finished || toastSeqRef.current !== seq) {
-          return
-        }
-        toastHideTimerRef.current = setTimeout(() => {
-          toastHideTimerRef.current = null
-          Animated.timing(toastOpacityRef.current, {
-            toValue: 0,
-            duration: 150,
-            easing: TOAST_EASING,
-            useNativeDriver: Platform.OS !== 'web'
-          }).start((result) => {
-            if (result.finished && toastSeqRef.current === seq) {
-              setToast(null)
-            }
-          })
-        }, shownMs)
-      })
+      // TransientToast plays the rise and the fade; the toast holds for shownMs once in.
+      toastHideTimerRef.current = setTimeout(() => {
+        toastHideTimerRef.current = null
+        setToast(null)
+      }, MOTION_ROLES.toastIn.ms + shownMs)
     },
     [clearToastHideTimer]
   )

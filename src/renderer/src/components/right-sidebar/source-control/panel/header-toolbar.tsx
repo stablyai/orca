@@ -18,6 +18,7 @@ import {
 } from './header-overflow-menu'
 import { useSourceControlHeaderActionsSlot } from './header-actions-slot'
 import { useSourceControlScope } from './worktree-scope'
+import { SourceControlViewModeToggle } from './view-mode-toggle'
 import {
   SourceControlFilterRow,
   SourceControlFilterToggle,
@@ -28,8 +29,6 @@ import {
 type SourceControlHeaderToolbarProps = SourceControlFileFilterProps & {
   visibleCreatePrHeaderAction: PrimaryAction | null
   hostedReview: HostedReviewInfo | null
-  isCreatePrIntentInFlight: boolean
-  isCreatingPr: boolean
   onCreatePrHeaderClick: () => void
   onOpenHostedReviewInChecks: () => void
   suppressedGitHubPRNumber: number | null
@@ -55,8 +54,6 @@ export function SourceControlHeaderToolbar({
   onFilterExpandedChange,
   visibleCreatePrHeaderAction,
   hostedReview,
-  isCreatePrIntentInFlight,
-  isCreatingPr,
   onCreatePrHeaderClick,
   onOpenHostedReviewInChecks,
   suppressedGitHubPRNumber,
@@ -88,12 +85,7 @@ export function SourceControlHeaderToolbar({
       onRelink={onRelinkSuppressedGitHubPR}
     />
   ) : visibleCreatePrHeaderAction ? (
-    <CreatePrHeaderButton
-      action={visibleCreatePrHeaderAction}
-      isCreatePrIntentInFlight={isCreatePrIntentInFlight}
-      isCreatingPr={isCreatingPr}
-      onClick={onCreatePrHeaderClick}
-    />
+    <CreatePrHeaderButton action={visibleCreatePrHeaderAction} onClick={onCreatePrHeaderClick} />
   ) : null
 
   const branchContext = (
@@ -118,6 +110,7 @@ export function SourceControlHeaderToolbar({
               <>
                 {graphControl}
                 <SourceControlFilterToggle {...filterProps} embedded ref={toggleRef} />
+                <SourceControlViewModeToggle panelActions={panelActions} />
                 <SourceControlHeaderOverflowMenu panelActions={panelActions} />
               </>,
               actionsSlot
@@ -153,6 +146,7 @@ export function SourceControlHeaderToolbar({
             <span className="min-w-0 flex-1" aria-hidden="true" />
             {graphControl}
             <SourceControlFilterToggle {...filterProps} embedded={false} ref={toggleRef} />
+            <SourceControlViewModeToggle panelActions={panelActions} className="size-7" />
             <SourceControlHeaderOverflowMenu panelActions={panelActions} />
           </>
         )}

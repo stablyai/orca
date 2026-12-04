@@ -14,7 +14,10 @@ import {
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { useActiveAccountOwner } from '@/runtime/provider-accounts/ownership/use-active-account-owner'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  RateLimitState,
+  RuntimeTargetUsageProvider
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '../../../store/index'
 import {
@@ -64,7 +67,9 @@ export type OwnerUsageRateLimits = {
   /** True when the remote owner cannot currently be reached. */
   remoteUnreachable?: boolean
   /** Forces the owning host to re-read usage; null when this device owns it. */
-  refreshRemote: (() => Promise<void>) | null
+  refreshRemote:
+    | ((displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<void>)
+    | null
 }
 
 /** Read provider usage from the focused workspace’s account owner, including that host’s own remote snapshot. */
@@ -90,11 +95,16 @@ export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLi
   return useAccountOwnerUsage(owner, local, visibleHostLabel)
 }
 
+export type AccountOwnerUsageOptions = {
+  includeAntigravity?: boolean
+}
+
 /** One owner's usage: this device's store, a host's accounts stream, or a WSL host's distro read; null shows unavailable. */
 export function useAccountOwnerUsage(
   owner: AccountOwner | null,
   local: RateLimitState,
-  hostLabel: string | null = null
+  hostLabel: string | null = null,
+  options?: AccountOwnerUsageOptions
 ): OwnerUsageRateLimits {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
@@ -112,24 +122,27 @@ export function useAccountOwnerUsage(
   const read = useCallback(() => (ownerId ? readOwnerAccounts(ownerId) : null), [ownerId])
   const owned = useSyncExternalStore(subscribe, read, read)
 
-  const refreshRemote = useCallback(async () => {
-    if (!ownerId) {
-      return
-    }
-    const startedOn = currentOwnerAccountsStream(ownerId)
-    try {
-      const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
-        { kind: 'environment', environmentId: ownerId },
-        'accounts.list',
-        { refreshUsage: true },
-        { timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS }
-      )
-      // Keyed by host and stream, so a refresh that outlives an owner switch never becomes current.
-      applyOwnerAccountsSnapshot(ownerId, snapshot, startedOn)
-    } catch {
-      // Why: a slow forced refresh is not loss of contact; the stream owns reachability.
-    }
-  }, [ownerId])
+  const refreshRemote = useCallback(
+    async (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => {
+      if (!ownerId) {
+        return
+      }
+      const startedOn = currentOwnerAccountsStream(ownerId)
+      try {
+        const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
+          { kind: 'environment', environmentId: ownerId },
+          'accounts.list',
+          { refreshUsage: true, ...(displayedAccounts?.length ? { displayedAccounts } : {}) },
+          { timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS }
+        )
+        // Keyed by host and stream, so a refresh that outlives an owner switch never becomes current.
+        applyOwnerAccountsSnapshot(ownerId, snapshot, startedOn)
+      } catch {
+        // Why: a slow forced refresh is not loss of contact; the stream owns reachability.
+      }
+    },
+    [ownerId]
+  )
 
   const remoteOwner = useMemo<RemoteUsageOwner | null>(
     () =>
@@ -147,7 +160,7 @@ export function useAccountOwnerUsage(
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
     [ownerId, ownerName, hostLabel, unavailable, wslDistro, languageRevision, t]
   )
-  const wsl = useWslOwnerUsage(wslDistro, local, remoteOwner?.label ?? '')
+  const wsl = useWslOwnerUsage(wslDistro, local, remoteOwner?.label ?? '', options)
 
   const ownerState = useMemo<OwnerUsageState>(() => {
     if (!remoteOwner) {
