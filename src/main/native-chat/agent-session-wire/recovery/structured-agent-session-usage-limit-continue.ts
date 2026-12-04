@@ -164,20 +164,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     read: HostUsageLimitCut | null
   ): AgentSessionStatusSummary['usageLimitContinue'] => {
     this.noteLimitedCut(id, read)
-    const auto = this.deps.host.usageLimitAutoContinue
-    if (
-      read?.chain === 0 &&
-      auto?.refreshSwitchUsage &&
-      auto.isAccountSwitchingEnabled?.() === true
-    ) {
-      const provider = this.deps.host.store.getRecord(id)?.provider
-      if (
-        (provider === 'claude' || provider === 'codex' || provider === 'antigravity') &&
-        (read.turnEndedAt ?? 0) > (auto.automaticSwitchAfter?.(provider) ?? Infinity)
-      ) {
-        this.deps.switchRetries?.noteCut(id, read.turnItemId, this.tickSwitchEvidence)
-      }
-    }
+    this.deps.switchRetries?.noteCut(id, read, this.deps.host, this.tickSwitchEvidence)
     const cut = read && this.holds.withSwitchReset(id, read)
     // A cut Orca can never continue shows only the manual actions, whatever the setting.
     if (!cut || !this.holds.schedulable(id, cut, this.deps.now())) {

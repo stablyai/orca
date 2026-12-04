@@ -1,3 +1,5 @@
+import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
+import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 
 const FIRST_RETRY_MS = 15_000
@@ -34,9 +36,27 @@ export class AutomaticSwitchRetries {
     }
   }
 
-  noteCut(id: string, turnItemId: string, tick: () => Promise<void>): void {
-    if (this.seenCuts.get(id) !== turnItemId) {
-      this.seenCuts.set(id, turnItemId)
+  noteCut(
+    id: string,
+    cut: HostUsageLimitCut | null,
+    host: UsageLimitContinueDeps['host'],
+    tick: () => Promise<void>
+  ): void {
+    const auto = host.usageLimitAutoContinue
+    if (
+      cut?.chain !== 0 ||
+      !auto?.refreshSwitchUsage ||
+      auto.isAccountSwitchingEnabled?.() !== true ||
+      this.seenCuts.get(id) === cut.turnItemId
+    ) {
+      return
+    }
+    const provider = host.store.getRecord(id)?.provider
+    if (
+      (provider === 'claude' || provider === 'codex' || provider === 'antigravity') &&
+      (cut.turnEndedAt ?? 0) > (auto.automaticSwitchAfter?.(provider) ?? Infinity)
+    ) {
+      this.seenCuts.set(id, cut.turnItemId)
       this.needsDiscovery = true
       this.wake(tick)
     }

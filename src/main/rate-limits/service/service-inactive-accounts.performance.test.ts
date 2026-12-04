@@ -1,3 +1,4 @@
+import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -78,7 +79,7 @@ it.each([100, 1_000])(
       expect(reads).toHaveBeenCalledTimes(3)
       expect(service.cachedAccountUsage('codex').size).toBe(0)
       expect(
-        service.cachedAccountUsage('codex', true).get(JSON.stringify([ids[1], 'host']))?.status
+        getObservedAccountUsage(service.cachedAccountUsage('codex', true), slot(ids[1]))?.status
       ).toBe('ok')
       await service.refreshSwitchUsage('codex', ids, current)
       expect(count(first)).toBe(1)
