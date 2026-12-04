@@ -18,7 +18,6 @@ export type UsageLimitAccountSwitching = {
     input: HostAutomaticAccountSwitchRequest,
     track: (
       cut: AutomaticAccountSwitchCut,
-      isCurrent: () => boolean,
       read: (signal: AbortSignal) => Promise<void>
     ) => Promise<void>
   ) => Promise<void>

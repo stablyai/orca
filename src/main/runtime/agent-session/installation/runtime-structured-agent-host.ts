@@ -222,7 +222,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       },
       ...switchUsageEvidence({
         settings,
-        store: this.requireStore(),
         accounts: this.accounts,
         accountUsage: sources.accountUsage,
         isAntigravityHost: () => agyHost,

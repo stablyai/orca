@@ -34,13 +34,13 @@ export abstract class RateLimitServiceSwitchUsage extends RateLimitServiceAccoun
             await this.waitForFetchIdle()
           }
         }
-        const results = await Promise.allSettled([
+        const [active, backup] = await Promise.allSettled([
           readSelected(),
           provider === 'claude'
             ? this.fetchInactiveClaudeAccountsOnOpen(false, { ids, isCurrent: current, signal })
             : this.fetchInactiveCodexAccountsOnOpen({ ids, isCurrent: current, signal })
         ])
-        for (const result of results) {
+        for (const result of [active, backup]) {
           if (result.status === 'rejected') {
             throw result.reason
           }

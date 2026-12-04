@@ -1,16 +1,16 @@
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
+import {
+  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
+  type AutomaticAccountSwitchProvider
+} from '../../../../shared/settings/host-owned-settings'
 
 const FIRST_RETRY_MS = 15_000
 const MAX_RETRY_MS = 5 * 60_000
 
 /** Journal cuts and cancellations are durable. This only paces work on an unchanged provider. */
 export class AutomaticSwitchRetries {
-  private readonly reads = new Map<
-    AutomaticAccountSwitchProvider,
-    { current: () => boolean; abort: () => void }
-  >()
+  private readonly reads = new Map<AutomaticAccountSwitchProvider, () => void>()
   private wakeTimer?: ReturnType<typeof setTimeout>
   private readonly seenCuts = new Map<string, string>()
   private needsDiscovery = false
@@ -31,38 +31,31 @@ export class AutomaticSwitchRetries {
   clear(provider?: AutomaticAccountSwitchProvider): void {
     if (provider) {
       this.attempts.delete(provider)
-      this.reads.get(provider)?.abort()
+      this.reads.get(provider)?.()
       return
     }
     clearTimeout(this.wakeTimer)
     this.seenCuts.clear()
     this.attempts.clear()
-    this.reads.forEach(({ abort }) => abort())
+    this.cancelReads()
   }
 
-  cancelInvalidReads(): void {
-    for (const { current, abort } of this.reads.values()) {
-      if (!current()) {
-        abort()
-      }
-    }
+  cancelReads(): void {
+    this.reads.forEach((abort) => abort())
   }
 
   async track(
     provider: AutomaticAccountSwitchProvider,
-    current: () => boolean,
-    begin: () => { signal: AbortSignal; abort: () => void; end: () => void },
+    guard: { signal: AbortSignal; abort: () => void; end: () => void },
     read: (signal: AbortSignal) => Promise<void>
   ): Promise<void> {
-    if (this.reads.has(provider)) {
-      return
-    }
-    const guard = begin()
-    this.reads.set(provider, { current, abort: guard.abort })
+    this.reads.set(provider, guard.abort)
     try {
       await read(guard.signal)
     } finally {
-      this.reads.delete(provider)
+      if (this.reads.get(provider) === guard.abort) {
+        this.reads.delete(provider)
+      }
       guard.end()
     }
   }
@@ -74,18 +67,14 @@ export class AutomaticSwitchRetries {
     tick: () => Promise<void>
   ): void {
     const auto = host.usageLimitAutoContinue
+    const record = host.store.getRecord(id)
+    const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => entry === record?.provider)
     if (
-      cut?.chain !== 0 ||
-      !auto?.refreshSwitchUsage ||
-      auto.isAccountSwitchingEnabled?.() !== true ||
-      this.seenCuts.get(id) === cut.turnItemId
-    ) {
-      return
-    }
-    const provider = host.store.getRecord(id)?.provider
-    if (
-      (provider === 'claude' || provider === 'codex' || provider === 'antigravity') &&
-      (cut.turnEndedAt ?? 0) > (auto.automaticSwitchAfter?.(provider) ?? Infinity)
+      provider &&
+      cut?.chain === 0 &&
+      auto?.refreshSwitchUsage &&
+      (cut.turnEndedAt ?? 0) > (auto.automaticSwitchAfter?.(provider) ?? Infinity) &&
+      this.seenCuts.get(id) !== cut.turnItemId
     ) {
       this.seenCuts.set(id, cut.turnItemId)
       this.needsDiscovery = true
@@ -127,6 +116,6 @@ export class AutomaticSwitchRetries {
     }
     const delay = Math.min(MAX_RETRY_MS, (previous?.delay ?? FIRST_RETRY_MS / 2) * 2)
     this.attempts.set(provider, { through, resetAt, delay, retryAt: now + delay, dirty: false })
-    return { read: true }
+    return { read: !this.reads.has(provider) }
   }
 }

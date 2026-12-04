@@ -48,7 +48,6 @@ it('reads at the selected account cut and skips network when its latest usage ha
   const checkedCuts: string[] = []
   const { refreshSwitchUsage } = switchUsageEvidence({
     settings: () => settings,
-    store: {},
     accounts: {
       usageRateLimits: () => ({
         refreshSwitchUsage: async (_provider, ids) => {
@@ -77,7 +76,7 @@ it('reads at the selected account cut and skips network when its latest usage ha
           return read()
         }
       },
-      async (_cut, _current, read) => read(new AbortController().signal)
+      async (_cut, read) => read(new AbortController().signal)
     )
   await run()
   expect(checkedCuts).toEqual(['latest'])

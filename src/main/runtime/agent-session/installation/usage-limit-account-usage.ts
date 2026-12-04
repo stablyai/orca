@@ -8,7 +8,6 @@ import { sameAccountHome } from '../../../native-chat/agent-session-wire/recover
 import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-route'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { UsageLimitAccountSwitching } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-types'
 import {
   agentSessionAccountHomePath,
@@ -174,8 +173,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
 }
 
 export function switchUsageEvidence(deps: {
-  settings: RuntimeStore['getSettings']
-  store: Pick<RuntimeStore, 'onSettingsChanged'>
+  settings: () => Partial<GlobalSettings>
   accounts: {
     usageRateLimits: () => Pick<
       RateLimitService,
@@ -190,39 +188,8 @@ export function switchUsageEvidence(deps: {
   resolveLaunchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
 }): Pick<UsageLimitAccountSwitching, 'refreshSwitchUsage' | 'subscribeSwitchEvidence'> {
   return {
-    subscribeSwitchEvidence: (changed) => {
-      const stopUsage = deps.accounts.usageRateLimits()?.onSwitchUsageChanged(changed)
-      const stopSettings = deps.store.onSettingsChanged?.((updates) => {
-        if ('experimentalAccountSwitching' in updates || 'automaticAccountSwitching' in updates) {
-          changed('antigravity')
-          changed('claude')
-          changed('codex')
-        } else {
-          if ('antigravityChatAuth' in updates) {
-            changed('antigravity')
-          }
-          if (
-            'providerAccountOrder' in updates ||
-            'claudeManagedAccounts' in updates ||
-            'activeClaudeManagedAccountIdsByRuntime' in updates ||
-            'claudeOAuthUsageEnabled' in updates
-          ) {
-            changed('claude')
-          }
-          if (
-            'providerAccountOrder' in updates ||
-            'codexManagedAccounts' in updates ||
-            'activeCodexManagedAccountIdsByRuntime' in updates
-          ) {
-            changed('codex')
-          }
-        }
-      })
-      return () => {
-        stopUsage?.()
-        stopSettings?.()
-      }
-    },
+    subscribeSwitchEvidence: (changed) =>
+      deps.accounts.usageRateLimits()?.onSwitchUsageChanged(changed) ?? (() => {}),
     refreshSwitchUsage: async (
       { provider, cuts, isCurrent, agyQuotaLaunch, commitAtCut },
       track
@@ -241,7 +208,7 @@ export function switchUsageEvidence(deps: {
         let read: Promise<void> | undefined
         await commitAtCut(trigger, async () => {
           if (current()) {
-            read = track(trigger, current, (signal) =>
+            read = track(trigger, (signal) =>
               rateLimits.refreshSwitchUsage(provider, ids, current, signal)
             )
           }

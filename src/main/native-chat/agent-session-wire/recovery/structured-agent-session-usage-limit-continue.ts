@@ -1,3 +1,4 @@
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../../../../shared/settings/host-owned-settings'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import {
   switchFreeIdentity as attemptIdentity,
@@ -36,7 +37,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private stopSwitchEvidence?: () => void
   private pendingSwitches?: { apply: () => Promise<void> }
   private running = false
-  private tickAgain = false
+  private nextTick: boolean | undefined
   private disposed = false
   private readonly attempts = new Map<string, Attempt>()
   private readonly cancelling = new Set<string>()
@@ -78,7 +79,12 @@ export class StructuredAgentSessionUsageLimitContinue {
     )
     let enabled = this.enabled()
     this.stopSettings = this.deps.host.usageLimitAutoContinue?.subscribe(() => {
-      this.deps.switchRetries?.cancelInvalidReads()
+      this.deps.switchRetries?.cancelReads()
+      for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+        if (this.deps.switchRetries?.evidenceChanged(provider)) {
+          this.deps.switchRetries.wake(this.tickSwitchEvidence)
+        }
+      }
       // Other settings writes change nothing published here.
       if (this.enabled() !== enabled) {
         enabled = !enabled
@@ -222,7 +228,6 @@ export class StructuredAgentSessionUsageLimitContinue {
   cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
     const key = JSON.stringify([input.sessionId, identity(input)])
     this.cancelling.add(key)
-    this.deps.switchRetries?.cancelInvalidReads()
     return this.deps
       .serialize(input.sessionId, async () => {
         const cut = await this.cold.read(input.sessionId, true)
@@ -237,8 +242,11 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   tick = async (onlySwitches = false): Promise<void> => {
-    if (this.running || this.disposed) {
-      this.tickAgain ||= !this.disposed
+    if (this.disposed) {
+      return
+    }
+    if (this.running) {
+      this.nextTick = (this.nextTick ?? true) && onlySwitches
       return
     }
     // Off, nothing is sent, but an account switch still moves when Continue applies.
@@ -312,9 +320,10 @@ export class StructuredAgentSessionUsageLimitContinue {
       })
     } finally {
       this.running = false
-      if (this.tickAgain && !this.disposed) {
-        this.tickAgain = false
-        void this.tick()
+      if (this.nextTick !== undefined && !this.disposed) {
+        const onlySwitches = this.nextTick
+        this.nextTick = undefined
+        void this.tick(onlySwitches)
       }
     }
   }

@@ -30,20 +30,6 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return reads
   }
 
-  evictInactiveClaudeCache(accountId: string): void {
-    this.inactiveClaudeAccountsGeneration += 1
-    this.inactiveClaudeCache.delete(accountId)
-    this.inactiveClaudeFetching.delete(accountId)
-    this.pushToRenderer()
-  }
-
-  evictInactiveCodexCache(accountId: string): void {
-    // Clear one account without invalidating sibling fetches/results.
-    this.inactiveCodexCache.delete(accountId)
-    this.inactiveCodexFetching.delete(accountId)
-    this.pushToRenderer()
-  }
-
   async refresh(
     displayedAccounts: readonly RuntimeTargetUsageProvider[] = []
   ): Promise<RateLimitState> {

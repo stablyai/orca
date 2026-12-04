@@ -156,13 +156,8 @@ function beginAccountSwitch(
                   isCurrent: (candidate) =>
                     isCurrent(candidate) && auto.automaticSwitchAfter?.(provider) === currentAfter
                 },
-                (trigger, current, read) =>
-                  retries.track(
-                    provider,
-                    current,
-                    () => context.acquireAborts.begin(trigger.id),
-                    read
-                  )
+                (trigger, read) =>
+                  retries.track(provider, context.acquireAborts.begin(trigger.id), read)
               )
               .catch(warn)
           }
