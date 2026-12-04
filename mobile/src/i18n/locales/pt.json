@@ -2580,7 +2580,8 @@
       "updatedJustNow": "Atualizado agora mesmo",
       "pairComputer": "Pareie um desktop para ver o uso das contas de agentes.",
       "addAccountsOnComputer": "Adicione contas em Configurações → Contas no desktop.",
-      "openComputerAccountsHint": "Abre as contas deste desktop"
+      "openComputerAccountsHint": "Abre as contas deste desktop",
+      "openHistoryHint": "Abre os detalhes e o histórico de uso"
     },
     "activeAgents": {
       "heading": "Ativos",

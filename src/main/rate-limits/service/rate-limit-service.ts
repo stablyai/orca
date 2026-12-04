@@ -1,4 +1,8 @@
 import type { BrowserWindow } from 'electron'
+import {
+  seedLastGoodState,
+  type UsageLastGoodStore
+} from '../usage-last-good/usage-last-good-store'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
@@ -14,15 +18,13 @@ import {
   type KimiHomeResolver,
   type ClaudeAuthPreparationResolver,
   type OpenCodeGoRateLimitConfig,
-  type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
   type ProviderUsagePolicyResolver,
-  type ZcodePlanRateLimitConfig,
-  type DeepSeekRateLimitConfig,
-  type InactiveCodexAccountInfo
+  type InactiveCodexAccountInfo,
+  type InternalRateLimitState
 } from './service-types'
-import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import { providerDisabledUsageSnapshot, antigravityStopReading } from './disabled-usage-snapshot'
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
@@ -34,10 +36,28 @@ import {
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { UsageHistoryRecorder } from '../usage-history/usage-history-recorder'
 import type { AccountStreamUsage } from './service-publication'
 
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
+  private usageLastGood: UsageLastGoodStore | null = null
+  /** Slots cleared before the last-good file loads must not be filled from that file. */
+  private readonly lastGoodBlocked = new Set<keyof InternalRateLimitState>()
+
+  /** Shows each provider's persisted last windows until a poll replaces them. Loads well inside
+   *  the deferred startup poll; a provider already read by then keeps its own reading. */
+  setUsageLastGoodStore(store: UsageLastGoodStore): Promise<void> {
+    this.usageLastGood = store
+    return store.loaded.then((restored) => {
+      this.updateState(seedLastGoodState(this.state, restored, this.lastGoodBlocked))
+    })
+  }
+
+  protected override updateState(next: InternalRateLimitState): void {
+    super.updateState(next)
+    this.usageLastGood?.record(next)
+  }
 
   refreshOnOwnerReturn(): Promise<void> {
     const now = Date.now()
@@ -76,29 +96,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   ): void {
     this.openCodeGoConfigResolver = resolver
     this.openCodeGoApiKeyResolver = apiKeyResolver ?? null
-  }
-
-  setMiniMaxConfigResolver(
-    resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
-  ): void {
-    this.miniMaxConfigResolver = resolver
-  }
-
-  setZcodePlanConfigResolver(
-    resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
-  ): void {
-    this.zcodePlanConfigResolver = resolver
-  }
-
-  setDeepSeekConfigResolver(
-    resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
-  ): void {
-    this.deepSeekConfigResolver = resolver
-  }
-
-  async refreshDeepSeek(): Promise<RateLimitState> {
-    await this.fetchDeepSeekOnly({ force: true })
-    return this.getState()
   }
 
   setClaudeOAuthUsageEnabledResolver(resolver: ClaudeOAuthUsageEnabledResolver): void {
@@ -141,26 +138,36 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       localAccountRuntimeTargetKey(this.antigravityFetchTarget) !==
       localAccountRuntimeTargetKey(target)
     this.antigravityFetchTarget = target
-    if (!changed) {
-      return
+    if (changed) {
+      this.stopAntigravityReading(false)
     }
-    this.abortAntigravityUsageFetch()
-    this.antigravityFetchGeneration += 1
-    this.antigravitySnapshotGeneration += 1
-    this.antigravityAccounts = []
-    this.activeFailureStreakByProvider.antigravity = 0
+  }
+
+  discardAntigravityUsage(): void {
+    this.stopAntigravityReading(true)
+  }
+
+  // discard forces a null reading; a target change keeps a disabled snapshot when usage is off.
+  private stopAntigravityReading(discard: boolean): void {
+    void (this.lastGoodBlocked.add('antigravity'), this.abortAntigravityUsageFetch())
+    void ((this.antigravityFetchGeneration += 1), (this.antigravitySnapshotGeneration += 1))
+    void ((this.antigravityAccounts = []), (this.activeFailureStreakByProvider.antigravity = 0))
     this.providerUsageGate.clearSuspendedReading('antigravity')
-    const nextAntigravity = this.isProviderUsageEnabled('antigravity')
-      ? null
-      : providerDisabledUsageSnapshot('antigravity')
-    if (this.state.antigravity !== nextAntigravity) {
-      this.updateState({ ...this.state, antigravity: nextAntigravity })
+    const next = antigravityStopReading(discard, this.isProviderUsageEnabled('antigravity'))
+    if (this.state.antigravity !== next) {
+      this.updateState({ ...this.state, antigravity: next })
     }
     void this.syncAntigravityAccountsSnapshot().catch(() => {})
   }
 
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
     this.networkProxySettingsResolver = resolver
+  }
+
+  setUsageHistoryRecorder(recorder: UsageHistoryRecorder): void {
+    void ((this.usageHistory = recorder), recorder.record(this.state))
+    // A client that read state before the saved history loaded gets it without waiting for a poll.
+    void recorder.loaded.then(() => this.usageHistory === recorder && this.pushToRenderer())
   }
 
   setInactiveClaudeAccountsResolver(resolver: () => InactiveClaudeAccount[]): void {
@@ -271,6 +278,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.detachWindowListeners?.()
     this.detachWindowListeners = null
     this.mainWindow = null
+    void this.usageHistory?.flush()
   }
 
   async getState(): Promise<RateLimitState> {
@@ -315,7 +323,8 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
           this.inactiveCodexCache,
           this.inactiveCodexFetching
         ),
-        antigravityAccounts: this.antigravityAccounts
+        antigravityAccounts: this.antigravityAccounts,
+        usageHistory: this.usageHistory?.snapshot()
       }
     }
   }
