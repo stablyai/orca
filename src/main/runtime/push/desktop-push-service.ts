@@ -1,3 +1,5 @@
+import type { DesktopPushServiceOptions } from './desktop-push-service-options'
+import { DesktopLiveActivityService } from './live-activities/desktop-live-activity-service'
 // Push authenticates with host keys, independent of cloud sign-in; retain gateway registrations and durable cleanup for accountless hosts too.
 import type {
   MobilePushTestResult,
@@ -10,7 +12,6 @@ import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrcaRuntimeRpcServer } from '../rpc/server/runtime-rpc'
 import { PushDispatcher, type PushCoverageRequest } from './push-dispatcher'
 import { PushBadgeSync } from './push-badge-sync'
-import type { ExecutionHostPushCoverage } from './push-burst-slots'
 import { mobilePushTokenDigest } from './push-token-digest'
 import {
   storeDevicePushRegistration,
@@ -29,21 +30,7 @@ import type { PushUnregisterOutbox } from './push-unregister-outbox'
 const OUTBOX_RETRY_BASE_MS = 30_000
 const OUTBOX_RETRY_MAX_MS = 10 * 60_000
 
-type DesktopPushServiceOptions = {
-  runtime: OrcaRuntimeService
-  runtimeRpc: OrcaRuntimeRpcServer
-  gatewayUrl: string
-  /** Inject a gateway client for tests. */
-  client?: PushGatewayClient
-  /** Inject outbox backoff scheduling for tests. */
-  scheduleRetry?: (run: () => void, delayMs: number) => void
-  /** Inject the per-device registration bucket for tests. */
-  registerThrottle?: PushRegisterThrottle
-  /** Asks a mirrored session's execution host which of this host's phones it pushes itself. */
-  coverage?: ExecutionHostPushCoverage
-}
-
-export class DesktopPushService {
+export class DesktopPushService extends DesktopLiveActivityService {
   private readonly runtime: OrcaRuntimeService
   private readonly runtimeRpc: OrcaRuntimeRpcServer
   private readonly registry: DeviceRegistry
@@ -67,6 +54,7 @@ export class DesktopPushService {
     registry: DeviceRegistry,
     client: PushGatewayClient
   ) {
+    super(options.runtime, registry, client)
     this.runtime = options.runtime
     this.runtimeRpc = options.runtimeRpc
     this.registry = registry
@@ -105,6 +93,9 @@ export class DesktopPushService {
     this.stopped = false
     this.dispatcher.start()
     this.runtime.setMobilePushRegistrar(this)
+    if (this.deliveryMode !== 'disabled') {
+      this.liveActivities.restore()
+    }
     this.unsubscribe = this.runtime.onNotificationDispatched((event) => {
       this.dispatcher.enqueue(event)
     })
@@ -121,12 +112,17 @@ export class DesktopPushService {
 
   stop(): void {
     this.stopped = true
+    this.liveActivities.stop()
     this.dispatcher.stop()
     this.unsubscribe?.()
     this.unsubscribe = null
     this.badgeSync.stop()
     this.runtimeRpc.setOnPushUnregisterQueued(null)
     this.runtime.setMobilePushRegistrar(null)
+  }
+
+  protected get liveActivityDeliveryEnabled(): boolean {
+    return !this.stopped && this.deliveryMode !== 'disabled'
   }
 
   test(deviceId: string): Promise<MobilePushTestResult> {

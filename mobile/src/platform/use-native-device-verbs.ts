@@ -1,3 +1,4 @@
+import { trackLiveActivity } from '../live-activities/live-activity-sync'
 import { useEffect, useMemo } from 'react'
 import type {
   BridgeHostFileVerb,
@@ -50,6 +51,9 @@ export function useNativeDeviceVerbs(
   useEffect(() => () => speech.dispose(), [speech])
   return useMemo(
     () => (verb, params) => {
+      if (verb === 'native.liveActivity.track') {
+        return trackLiveActivity(hostId, params)
+      }
       if (verb === 'native.clipboard.write' || verb === 'native.clipboard.read') {
         return serveNativeClipboardVerb(verb, params)
       }

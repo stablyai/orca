@@ -5,6 +5,7 @@ import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/p
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
+import type { SavedLiveActivity } from '../../../../../shared/notifications/live-activity-contract'
 import { createPairingTokenMatcher, hasDeviceTokenCredential } from './device-token-hash'
 
 export type DeviceOrcaAccount = { id: string; name: string; computer?: string }
@@ -35,6 +36,7 @@ export type DeviceEntry = {
   pairingReach?: RuntimePairingReach
   // Persist push across desktop restart; older registries have none.
   pushRegistration?: MobilePushRegistration
+  liveActivities?: SavedLiveActivity[]
   // True once a forked mobile row stored its own push registration; stops repeated opt-outs from clearing a distinct-token anchor.
   hasRegisteredOwnPush?: true
   // Relayed phones lose access with their parent desktop grant.
@@ -176,7 +178,7 @@ export function isStillAuthenticated(
 }
 
 // Forks and delegated phones lose authority with any ancestor pairing.
-function withPairedParent(
+export function withPairedParent(
   device: DeviceEntry,
   devices: readonly DeviceEntry[],
   ancestors = new Set<string>()
