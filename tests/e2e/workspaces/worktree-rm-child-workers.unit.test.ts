@@ -1,10 +1,13 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { dispatch } from '../../../src/cli/dispatch/dispatch'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
 import { RuntimeClientError } from '../../../src/cli/runtime/connection/types'
+import { removeTree } from '../../../src/shared/file-write/windows-transient-lock-removal'
 import { hostWorktreeTarget } from '../../../src/shared/worktree/host-qualified-identity'
 import { composeWorktreeId } from '../../../src/shared/worktree/id'
 import { makePaneKey } from '../../../src/shared/workspace-layout/stable-pane-id'
@@ -14,7 +17,16 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../src/shared/workspace/identity/workspace-scope'
-import { makeRepo, testState } from '../../../src/main/persistence/persistence-test-harness'
+import {
+  closeTestStores,
+  createStore,
+  makeRepo,
+  testState
+} from '../../../src/main/persistence/persistence-test-harness'
+import { LocalPtyProvider } from '../../../src/main/providers/local-pty/local-pty-provider'
+import { installRealWorkerThreadChildProcesses } from '../../../src/main/worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import { loadWorktreeRemovalRecordsForStore } from '../../../src/main/workspaces/removal/worktree-removal-records-load'
+import { closeWorktreeRemovalRecords } from '../../../src/main/workspaces/removal/worktree-removal-table'
 import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { OrchestrationDb } from '../../../src/main/runtime/orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
@@ -23,13 +35,64 @@ import { FOLDER_WORKSPACE_METHODS } from '../../../src/main/runtime/rpc/methods/
 import { dispatchTaskToWorker } from '../../../src/main/runtime/orchestration/coordinator/dispatch/coordinator-task-dispatch'
 import { admitTestWorker } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/workspace-worker-admission.test-fixture'
 import { createWorkerWorktree } from '../../../src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
-import {
-  initRemovalRepo,
-  installRemovalRepoFixture,
-  makeRemovalRuntime
-} from './worktree-removal-repo.test-fixture'
 
-installRemovalRepoFixture()
+installRealWorkerThreadChildProcesses()
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await closeWorktreeRemovalRecords()
+  await closeTestStores()
+  await removeTree(testState.dir)
+})
+
+async function initRemovalRepo() {
+  testState.dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-child-worker-rm-')))
+  const repoPath = join(testState.dir, 'repo')
+  await mkdir(repoPath)
+  const git = (...args: string[]): void => {
+    execFileSync('git', args, { cwd: repoPath, windowsHide: true })
+  }
+  git('init', '-q')
+  git('-c', 'user.name=T', '-c', 'user.email=t@e.invalid', 'commit', '--allow-empty', '-qm', 'seed')
+  const store = createStore()
+  await loadWorktreeRemovalRecordsForStore(store)
+  const repo = makeRepo({ id: 'repo', path: repoPath })
+  store.addRepo(repo)
+  const addWorktree = (
+    name: string,
+    parent?: { id: string; name: string },
+    hostId: 'local' | 'ssh:fixture' = 'local'
+  ) => {
+    const path = join(testState.dir, name)
+    git('worktree', 'add', '-qb', name, path)
+    const id = composeWorktreeId(repo.id, path)
+    const target = hostWorktreeTarget({ id, hostId })
+    store.setWorktreeMeta(target, { instanceId: name })
+    if (parent) {
+      store.setWorktreeLineage(target, {
+        worktreeId: id,
+        worktreeInstanceId: name,
+        parentWorktreeId: parent.id,
+        parentWorktreeInstanceId: parent.name,
+        origin: 'cli',
+        capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
+        createdAt: 1
+      })
+    }
+    return { id, path, name }
+  }
+  const linkFolder = (child: { id: string; name: string }, folderId: string) =>
+    store.setFolderParentLineage(hostWorktreeTarget({ id: child.id, hostId: 'local' }), {
+      childWorkspaceKey: worktreeWorkspaceKey(child.id),
+      childInstanceId: child.name,
+      parentWorkspaceKey: folderWorkspaceKey(folderId),
+      parentInstanceId: folderId,
+      origin: 'cli',
+      capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
+      createdAt: 1
+    })
+  return { git, repo, repoPath, store, addWorktree, linkFolder }
+}
 
 function connectRemovalCli(
   runtime: OrcaRuntimeService,
@@ -102,6 +165,27 @@ function connectRemovalCli(
     })
 }
 
+it('forces removal of a worktree omitted from the Git catalog', async () => {
+  const { git, store, addWorktree } = await initRemovalRepo()
+  const stale = addWorktree('stale')
+  await removeTree(stale.path)
+  git('worktree', 'prune', '--expire=now')
+  const runtime = new OrcaRuntimeService(store)
+  const selector = `id:${stale.id}`
+  await expect(runtime.showManagedWorktree(selector)).rejects.toThrow('selector_not_found')
+  expect(store.getWorktreeMeta(stale.id)?.instanceId).toBe('stale')
+  const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+  await expect(
+    rpc.dispatch({
+      id: 'force-stale',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: { worktree: selector, force: true, guardChildWorkers: true }
+    })
+  ).resolves.toMatchObject({ ok: true, result: { removed: true } })
+  expect(store.getWorktreeMeta(stale.id)).toBeUndefined()
+})
+
 it('refuses a live child, reports explicit detachment, and accepts a settled child', async () => {
   const { repo, repoPath, store, addWorktree, linkFolder } = await initRemovalRepo()
   const parent = addWorktree('parent')
@@ -142,7 +226,7 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
       '{"kind":"ssh","targetId":"other-host"}'
     )
     stamp.run('legacy', 'live', 'live', 'term_legacy', 'unrecognized-host')
-    const runtime = makeRemovalRuntime(store, db)
+    const runtime = makeTestRuntime(store, db)
     let legacyHost = false
     const remove = connectRemovalCli(runtime, repoPath, () => legacyHost)
     const output = vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -164,23 +248,42 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
     expect(existsSync(parent.path)).toBe(true)
     legacyHost = false
 
-    await remove(parent.id, true)
-    expect(JSON.parse(output.mock.lastCall?.[0])).toMatchObject({
-      result: { removed: true, detachedChildWorktreeIds: [liveChild.id] }
+    const showWorktree = runtime.showManagedWorktree.bind(runtime)
+    let lateChild: ReturnType<typeof addWorktree> | undefined
+    const showForForce = vi
+      .spyOn(runtime, 'showManagedWorktree')
+      .mockImplementation(async (...args) => {
+        const row = await showWorktree(...args)
+        if (row.id === parent.id && !lateChild) {
+          lateChild = addWorktree('late-child', parent)
+          expect(row.childWorktreeIds).not.toContain(lateChild.id)
+          runtime.invalidateWorktreeScanCacheForRepo(repo.id)
+        }
+        return row
+      })
+    const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+    const forced = await rpc.dispatch({
+      id: 'force-after-snapshot',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: { worktree: `id:${parent.id}`, hostId: 'local', force: true, guardChildWorkers: true }
     })
+    showForForce.mockRestore()
+    expect(forced).toMatchObject({
+      ok: true,
+      result: {
+        removed: true,
+        detachedChildWorktreeIds: expect.arrayContaining([liveChild.id, lateChild?.id])
+      }
+    })
+    expect(lateChild && existsSync(lateChild.path)).toBe(true)
     expect(existsSync(parent.path)).toBe(false)
     expect(existsSync(liveChild.path)).toBe(true)
     expect((await runtime.showManagedWorktree(`id:${liveChild.id}`)).parentWorktreeId).toBeNull()
 
-    const sshHost = 'ssh:admitted' as const
-    const sshMeta = store.setWorktreeMeta(
-      hostWorktreeTarget({ id: settledParent.id, hostId: sshHost }),
-      { instanceId: 'ssh-admitted-parent' }
-    )
     const sshParent = {
       ...(await runtime.showManagedWorktree(`id:${settledParent.id}`)),
-      hostId: sshHost,
-      instanceId: sshMeta.instanceId
+      hostId: 'ssh:admitted' as const
     }
     const startingTask = db.createTask({ runId: 'run_legacy_local', spec: 'SSH worker start' })
     const starting = db.createStartingWorkerDispatch({
@@ -190,16 +293,11 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
       maxDepth: 1
     })
     const show = vi.spyOn(runtime, 'showManagedWorktree').mockResolvedValue(sshParent)
-    const resolveTarget = vi.spyOn(runtime, 'resolveWorktreeRemovalTarget').mockResolvedValue({
-      ...sshParent,
-      registered: sshParent
-    })
     await expect(remove(settledParent.id)).rejects.toMatchObject({
       code: 'invalid_argument',
       message: expect.stringContaining(settledChild.id)
     })
     show.mockRestore()
-    resolveTarget.mockRestore()
     db.failWorkerStart(starting.dispatch.id, 'agent_readiness', 'Fixture finished the start')
 
     const injectedPane = makePaneKey('injected-tab', '22222222-2222-4222-8222-222222222222')
@@ -300,7 +398,7 @@ it.each([
       creator: { kind: 'system' },
       maxDepth: 1
     })
-    const runtime = makeRemovalRuntime(store, db)
+    const runtime = makeTestRuntime(store, db)
     const remove = connectRemovalCli(runtime, repoPath)
     const inProgress = { message: expect.stringContaining('A worker start is in progress') }
     await expect(remove(parent.id)).rejects.toMatchObject(inProgress)
@@ -318,6 +416,13 @@ it.each([
     db.close()
   }
 })
+
+function makeTestRuntime(store: ReturnType<typeof createStore>, db: OrchestrationDb) {
+  const provider = new LocalPtyProvider()
+  const runtime = new OrcaRuntimeService(store, undefined, { getLocalProvider: () => provider })
+  runtime.setOrchestrationDb(db)
+  return runtime
+}
 
 const EMPTY_TERMINALS = { terminals: [], totalCount: 0, truncated: false }
 
@@ -351,10 +456,6 @@ it.each(['local', 'ssh:fixture'] as const)(
       const parent = { ...(await runtime.showManagedWorktree(`id:${id}`)), hostId }
       const readEntered = Promise.withResolvers<void>()
       vi.spyOn(runtime, 'showManagedWorktree').mockResolvedValue(parent)
-      vi.spyOn(runtime, 'resolveWorktreeRemovalTarget').mockResolvedValue({
-        ...parent,
-        registered: parent
-      })
       vi.spyOn(runtime, 'readLiveWorkerWorktrees').mockImplementation(async () => {
         readEntered.resolve()
         await proceed.promise
@@ -404,7 +505,7 @@ it('allows unrelated admissions while a child creation fences its parent removal
   const createEntered = Promise.withResolvers<void>()
   const pending: Promise<unknown>[] = []
   try {
-    const runtime = makeRemovalRuntime(store, db)
+    const runtime = makeTestRuntime(store, db)
     const parentRow = await runtime.showManagedWorktree(`id:${parentId}`)
     const parentWorkspace = await runtime.showManagedTerminalWorkspace(`id:${parentId}`)
     const otherWorkspace = await runtime.showManagedTerminalWorkspace(`id:${otherId}`)
@@ -593,7 +694,7 @@ it('isolates same-ID local and SSH twins and fences reparenting before worktree_
          VALUES ('res-ssh', 'ssh-twin', 'ssh-twin', 'term_ssh_twin', '{"kind":"ssh","targetId":"fixture"}')`
       )
       .run()
-    const runtime = makeRemovalRuntime(store, db)
+    const runtime = makeTestRuntime(store, db)
     const localTwin = await runtime.showManagedTerminalWorkspace(`id:${twinId}`)
     const twinRecord = await runtime.showManagedWorktree(`id:${twinId}`)
     const publishedRow = await runtime.showManagedWorktree(`id:${publishedId}`)
@@ -647,10 +748,6 @@ it('isolates same-ID local and SSH twins and fences reparenting before worktree_
     // Holding SSH W's removal lock/marker must not block admissions or dispatches into local W.
     const sshTwinRow = { ...twinRecord, hostId: 'ssh:fixture' as const, instanceId: 'twin-ssh' }
     const showSpy = vi.spyOn(runtime, 'showManagedWorktree').mockResolvedValue(sshTwinRow)
-    const resolveSpy = vi.spyOn(runtime, 'resolveWorktreeRemovalTarget').mockResolvedValue({
-      ...sshTwinRow,
-      registered: sshTwinRow
-    })
     vi.spyOn(runtime, 'readLiveWorkerWorktrees').mockImplementationOnce(async () => {
       sshReadEntered.resolve()
       await releaseSshRead.promise
@@ -671,7 +768,6 @@ it('isolates same-ID local and SSH twins and fences reparenting before worktree_
     releaseSshRead.resolve()
     await sshRemoval
     showSpy.mockRestore()
-    resolveSpy.mockRestore()
 
     // Reparenting a newly published new-top-level checkout before worktree_created is caught via onWorkspaceCreated.
     const pendingFolder = store.createFolderWorkspace({ projectGroupId: group.id, folderPath })

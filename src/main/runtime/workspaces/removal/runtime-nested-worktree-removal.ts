@@ -98,7 +98,6 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   if (!args.force) {
     throw new Error('Deleting nested worktrees requires an explicit confirmation.')
   }
-  await args.target.checkoutGuard?.verify()
   const [
     plan,
     {
@@ -116,7 +115,6 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     plan,
     async (id, child) => {
       await assertRuntimeCheckoutUnchanged(args.store, args.target, args.hostId, child)
-      await args.target.checkoutGuard?.verify()
       return args.removeChild(id)
     }
   )
@@ -153,17 +151,8 @@ export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemove
     approved: readonly NestedWorktreeRemovalApproval[],
     options: RemoveManagedWorktreeOptions = {}
   ): Promise<RemoveWorktreeResult & { warning?: string }> {
-    const { resolvedTarget, ...removalOptions } = options
     const cleanupHostId = parseExecutionHostId(options.hostId)?.id
-    const target =
-      resolvedTarget ?? (await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId))
-    if (resolvedTarget?.instanceId) {
-      this.assertWorkerWorkspaceCurrent({
-        id: target.id,
-        hostId: cleanupHostId,
-        instanceId: resolvedTarget.instanceId
-      })
-    }
+    const target = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
     return removeRuntimeApprovedNestedWorktrees({
       store: this.requireStore(),
       target,
@@ -173,7 +162,7 @@ export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemove
       // The parent's nested-worktree guard re-lists, so each child must be gone before the next step.
       removeChild: (worktreeId) =>
         this.removeManagedWorktree(`id:${worktreeId}`, {
-          ...removalOptions,
+          ...options,
           waitForBackgroundRemoval: true
         }),
       removeTarget: () => this.removeManagedWorktree(worktreeSelector, options)

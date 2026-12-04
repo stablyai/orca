@@ -80,7 +80,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
-  await args.target.checkoutGuard?.verify()
   const hooks = getEffectiveHooks(repo)
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
@@ -115,7 +114,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     force: args.force,
     localOptions,
     hasLocalOptions: args.hasLocalOptions,
-    checkoutGuard: args.target.checkoutGuard,
     linkedPaths
   })
   const acceptedFields = {
