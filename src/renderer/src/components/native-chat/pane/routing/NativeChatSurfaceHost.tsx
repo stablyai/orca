@@ -2,7 +2,6 @@ import { Activity, memo, Suspense, useCallback, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
-import { isFramedTabGroupWorkspace } from '../../../tab-group/panel/tab-group-frame'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   sameStructuredAgentSessionOwnerInputs,
@@ -159,9 +158,9 @@ const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   }
   return (
     <RetainedPaneHost
+      worktreeId={worktreeId}
       groupId={groupId}
       isVisible={isActive}
-      framed={isFramedTabGroupWorkspace(worktreeId, entry.hasSplitGroups)}
       unfocusedSplitGroup={entry.hasSplitGroups && !isFocusedGroup}
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={focusOwningGroup}

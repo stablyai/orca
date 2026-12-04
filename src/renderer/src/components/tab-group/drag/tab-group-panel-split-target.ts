@@ -15,7 +15,7 @@ import {
   isTabDragData,
   type TabDragItemData
 } from './tab-drag-data'
-import { isFramedTabGroupWorkspace } from '../panel/tab-group-frame'
+import { hasTabGroupSplitSeam } from '../panel/tab-group-frame'
 import {
   isDesktopCreatedTabInFrameDrawnServerWorkspace,
   serverTabCount
@@ -144,8 +144,8 @@ export function findTabGroupPanelUnderPointer(
   const panels = options.geometry
     ? options.geometry.entries
     : [...domPanels(worktreeId, options.getPanelRect ?? getTabGroupPanelRect)]
-  const framed = isFramedTabGroupWorkspace(worktreeId, panels.length > 1)
-  return nearestPanel(panels, pointer, framed ? GUTTER_DROP_REACH_PX : 0)
+  const hasSeam = hasTabGroupSplitSeam(worktreeId, panels.length > 1)
+  return nearestPanel(panels, pointer, hasSeam ? GUTTER_DROP_REACH_PX : 0)
 }
 
 /** A gutter pointer acts at the nearest edge of the card it routes to. */

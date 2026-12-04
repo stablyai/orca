@@ -21,6 +21,7 @@ import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
+import type { LeftSidebarStyleVariables } from './appearance/left-sidebar-appearance'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 
 // Skips the shell render each workspace switch causes; its props only change on toggle.
@@ -192,6 +193,13 @@ export function AppWorkspaceShell(props: {
     [setOpenWithFocus]
   )
 
+  const roundContentLeftCorners = layout.showSidebar && layout.sidebarOpen
+  const leftSidebarBackdropColor = layout.leftSidebarStyle?.['--worktree-sidebar']
+  const workspaceShellRowStyle: LeftSidebarStyleVariables | undefined =
+    roundContentLeftCorners && leftSidebarBackdropColor
+      ? { '--workspace-left-corner-backdrop': leftSidebarBackdropColor }
+      : undefined
+
   return (
     // Avoid active-worktree reset keys that remount whole surfaces during wake.
     <RecoverableRenderErrorBoundary
@@ -232,7 +240,12 @@ export function AppWorkspaceShell(props: {
               {titlebarMainStrip}
             </div>
           ) : null}
-          <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
+          <div
+            className={`flex flex-row flex-1 min-h-0 overflow-hidden${
+              roundContentLeftCorners ? ' workspace-shell-row-rounded-left' : ''
+            }`}
+            style={workspaceShellRowStyle}
+          >
             <AppShellLeftColumn
               layout={layout}
               titlebarLeftControls={titlebarLeftControls}
@@ -245,7 +258,9 @@ export function AppWorkspaceShell(props: {
               list={<WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />}
             />
             <div
-              className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
+              className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
+                roundContentLeftCorners ? ' workspace-shell-content-rounded-left' : ''
+              }`}
               data-workspace-shell-content=""
             >
               {/* Every page sits under the top bar; window controls and board sheets rely on it. */}

@@ -3,7 +3,6 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
-import { isFramedTabGroupWorkspace } from '../../tab-group/panel/tab-group-frame'
 import {
   findActivityTerminalPortal,
   type ActivityTerminalPortalTarget
@@ -76,7 +75,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     [worktreeId]
   )
 
-  const framed = isFramedTabGroupWorkspace(worktreeId, groups.length > 1)
   const focusOwningGroup = useCallback(
     (groupId: string) => focusGroup(worktreeId, groupId),
     [focusGroup, worktreeId]
@@ -144,9 +142,9 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
           return isVisible ? (
             <RetainedPaneHost
               key={terminalTab.id}
+              worktreeId={worktreeId}
               groupId={assignment?.groupId}
               isVisible
-              framed={framed}
               unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
               onFocusOwningGroup={focusOwningGroup}
             >
@@ -175,7 +173,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isVisible={isVisible}
             isActive={isActive}
             hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
-            framed={framed}
             unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}

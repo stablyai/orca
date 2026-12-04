@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
 import { tabGroupBodyAnchorName } from './tab-group-body-anchor'
 import { subscribeTabGroupBodyRect, type TabGroupBodyRect } from './tab-group-body-geometry'
-import { FRAMED_GROUP_OVERLAY_CLASS } from '../panel/tab-group-frame'
+import { useTabGroupOverlayFrame } from './use-tab-group-overlay-frame'
 
 const HAS_CSS_ANCHOR_POSITIONING =
   typeof CSS !== 'undefined' &&
@@ -20,12 +20,11 @@ function shouldUseCssAnchorPositioning(): boolean {
 }
 
 type RetainedPaneHostProps = {
+  worktreeId: string
   groupId: string | undefined
   isVisible: boolean
   measureWhileHidden?: boolean
   fitTerminal?: boolean
-  /** The anchor group is a framed card; this host sits outside its DOM, so it clips its own corners. */
-  framed?: boolean
   /** Outside its group's DOM, so it carries the group's unfocused state for its own styling. */
   unfocusedSplitGroup?: boolean
   onFocusOwningGroup?: (groupId: string) => void
@@ -37,11 +36,11 @@ type RetainedPaneHostProps = {
 }
 
 export function RetainedPaneHost({
+  worktreeId,
   groupId,
   isVisible,
   measureWhileHidden = false,
   fitTerminal = false,
-  framed = false,
   unfocusedSplitGroup = false,
   onFocusOwningGroup,
   onShown,
@@ -150,14 +149,17 @@ export function RetainedPaneHost({
     }
   }, [groupId, onFocusOwningGroup])
 
+  const { overlayCornerClass, hideSinglePaneBorder } = useTabGroupOverlayFrame(worktreeId, groupId)
+
   return (
     <div
       ref={overlayRef}
       style={style}
       // Pane-local layers cannot compete with app notifications or escape their split rectangle.
-      className={`isolate z-10 min-h-0 min-w-0 overflow-hidden${framed ? ` ${FRAMED_GROUP_OVERLAY_CLASS}` : ''}`}
+      className={`isolate z-10 min-h-0 min-w-0 overflow-hidden${overlayCornerClass ? ` ${overlayCornerClass}` : ''}`}
       data-retained-pane-host=""
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
+      data-hide-single-pane-border={hideSinglePaneBorder ? '' : undefined}
       {...identity}
       inert={!isVisible}
       aria-hidden={!isVisible}

@@ -1647,6 +1647,28 @@ body[data-modal-overlay-open]
   border-left: var(--sidebar-seam-border, none);
 }
 
+/* Move the low-contrast seam border onto the rounded content panel so it follows the left arc without doubling. */
+.workspace-shell-content-rounded-left .workspace-sidebar-seam {
+  border-left: none;
+}
+
+/* Round the workspace content panel's left corners against the open left sidebar; outer edges stay flush. */
+.workspace-shell-row-rounded-left {
+  background-color: var(--workspace-left-corner-backdrop, var(--worktree-sidebar));
+}
+
+.workspace-shell-content-rounded-left {
+  border-top-left-radius: var(--radius);
+  border-bottom-left-radius: var(--radius);
+  border-left: var(--sidebar-seam-border, none);
+  background-color: var(--background);
+}
+
+:root:is([data-window-material], [data-theme-background])
+  :is(.workspace-shell-row-rounded-left, .workspace-shell-content-rounded-left) {
+  background-color: transparent;
+}
+
 /* Blur source regions independently so status-bar animation cannot re-filter the workspace. */
 :root:not([data-reduce-effects])
   body:is([data-modal-overlay-open], [data-onboarding-overlay-open])
@@ -1998,14 +2020,6 @@ html.native-shell .app-layout {
    so keep the standard titlebar surface instead of the sidebar tint. */
 .titlebar-left-floating {
   background: var(--bg-titlebar, var(--card));
-}
-
-/* Over framed groups the floating header sits in the top-left card's strip; a solid box would cover its corner. */
-:root:has([data-terminal-workbench-container]:not([inert]) [data-framed-tab-groups])
-  .titlebar-left-floating {
-  background: transparent;
-  box-shadow: none;
-  border-right-color: transparent;
 }
 
 .titlebar-traffic-light-pad {
