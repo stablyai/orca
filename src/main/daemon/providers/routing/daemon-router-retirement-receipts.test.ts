@@ -1,6 +1,7 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { rename } from 'node:fs/promises'
+import { connectedRelayClient } from '../../../provider-relay/provider-relay-connected-client'
 import { createConnection } from 'node:net'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import { ProviderRelay } from '../../provider-relay/provider-relay'
@@ -114,7 +115,16 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
     })
   })
 
-  it.each(['same start', 'successor', 'unscoped successor', 'revoked authority', 'busy sibling'])(
+  const retirementScenarios = [
+    'same start',
+    'successor',
+    'unscoped successor',
+    'revoked authority',
+    'busy sibling',
+    'busy sibling with relay reconnect'
+  ]
+
+  it.each(retirementScenarios)(
     'scopes a pending router retirement receipt to its original authority (%s)',
     async (owner) => {
       const fixture = await daemon()
@@ -147,6 +157,8 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
       )
       let authorized = true
       const authority = () => authorized
+      const reconnectThroughRelay = owner === 'busy sibling with relay reconnect'
+      const hasBusySibling = owner === 'busy sibling' || reconnectThroughRelay
       const scoped = owner !== 'unscoped successor'
       const replacesCurrent = owner === 'successor' || !scoped
       const requestRetirement = () =>
@@ -158,7 +170,11 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
         current.client.disconnect()
         expect(current.adapter.isIdleRetirementAdmissionClosed()).toBe(true)
         const successor = await fixture.start()
-        await current.adapter.establishLifecycleLease()
+        if (reconnectThroughRelay) {
+          expect(await connectedRelayClient(current.client)).toBe(current.client)
+        } else {
+          await current.adapter.establishLifecycleLease()
+        }
         expect(current.client.getDaemonIdentity()?.launchNonce).toBe(successor.launchNonce)
         expect(current.adapter.hasRetiredForIdle()).toBe(false)
         return successor
@@ -203,25 +219,24 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
             state: 'unverifiable'
           })
         }
-        if (owner === 'busy sibling') {
+        if (hasBusySibling) {
           await legacy.spawn('late-relay')
         }
         finish.resolve()
-        const settlement =
-          owner === 'busy sibling'
-            ? { state: 'busy', liveSessions: 1 }
-            : { state: replacesCurrent ? 'unverifiable' : 'retiring' }
+        const settlement = hasBusySibling
+          ? { state: 'busy', liveSessions: 1 }
+          : { state: replacesCurrent ? 'unverifiable' : 'retiring' }
         await expect(matching).resolves.toEqual(
           owner === 'revoked authority' ? { state: 'unverifiable' } : settlement
         )
         await expect(first).resolves.toEqual(settlement)
         expect(router.retirement.admissionClosed).toBe(settlement.state === 'retiring')
-        if (owner === 'busy sibling') {
+        if (hasBusySibling) {
           expect(current.adapter.hasRetiredForIdle()).toBe(true)
           expect(isDaemonTerminalAdmissionClosed()).toBe(true)
           await connectSuccessor()
         }
-        if (replacesCurrent || owner === 'busy sibling') {
+        if (replacesCurrent || hasBusySibling) {
           expect(isDaemonTerminalAdmissionClosed()).toBe(false)
         }
       } finally {

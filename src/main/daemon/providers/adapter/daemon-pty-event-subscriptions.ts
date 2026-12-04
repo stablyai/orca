@@ -16,6 +16,9 @@ import { readDaemonWslQuitCwds } from '../wsl/daemon-wsl-sleep-cwd'
 export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInventory {
   private retiredInstance: string | undefined
   private releaseRetiredFenceOnSuccessor = false
+  private readonly removeRetirementReconnectListener = this.client.connectedListeners.add(() =>
+    this.reconcileRetiredAdmission()
+  )
   private idleRetirement: {
     expectedInstance: string | undefined
     canDispatch: (() => boolean) | undefined
@@ -60,6 +63,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   }
 
   dispose(): void {
+    this.removeRetirementReconnectListener()
     this.respawnAdoptionClosed = true
     this.sessionsAwaitingDaemonRecovery.clear()
     this.writeRecoveryAttempted = false
@@ -209,20 +213,22 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   releaseIdleRetirementFence(): void {
     if (this.idleRetirementState === 'retiring') {
       this.releaseRetiredFenceOnSuccessor = true
-      this.reconcileIdleRetirementForLaunchNonce(this.client.getDaemonIdentity()?.launchNonce)
+      this.reconcileRetiredAdmission()
     } else if (this.idleRetirementState !== 'unverifiable' && !this.idleRetirement) {
       this.reopenAfterRefusedIdleRetirement()
     }
   }
 
-  protected reconcileIdleRetirementForLaunchNonce(launchNonce: string | undefined): void {
+  private reconcileRetiredAdmission(): void {
     if (
-      this.releaseRetiredFenceOnSuccessor &&
-      this.retiredInstance !== undefined &&
-      launchNonce !== undefined &&
-      launchNonce !== this.retiredInstance &&
-      !this.disconnectOnlyPromise
+      !this.releaseRetiredFenceOnSuccessor ||
+      this.retiredInstance === undefined ||
+      this.disconnectOnlyPromise
     ) {
+      return
+    }
+    const launchNonce = this.client.getDaemonIdentity()?.launchNonce
+    if (launchNonce !== undefined && launchNonce !== this.retiredInstance) {
       this.reopenAfterRefusedIdleRetirement()
     }
   }
@@ -246,6 +252,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   // Checkpoint without marking history ended so a daemon crash after app quit remains recoverable.
   async disconnectOnly(): Promise<void> {
     if (!this.disconnectOnlyPromise) {
+      this.removeRetirementReconnectListener()
       this.respawnAdoptionClosed = true
       this.sessionsAwaitingDaemonRecovery.clear()
       this.writeRecoveryAttempted = false
