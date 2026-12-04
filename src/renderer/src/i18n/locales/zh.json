@@ -24246,6 +24246,9 @@
     }
   },
   "sidebar": {
+    "agentRow": {
+      "draft": "草稿"
+    },
     "worktreeCardsIntroNotice": {
       "dismiss": "暂不",
       "switchLabel": "卡片样式",
