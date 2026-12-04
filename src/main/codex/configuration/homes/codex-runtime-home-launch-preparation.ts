@@ -1,4 +1,3 @@
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof-pending'
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
@@ -77,11 +76,6 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
               wslDistro: target.wslDistro?.trim() || getDefaultWslDistro()
             }
           : target
-      const birthProof = pendingAgentHookBirthProof()
-      if (birthProof) {
-        // A profile created by this launch has no route yet; never read it as install-by-default or as off.
-        await birthProof
-      }
       const isHooksEnabled = (): boolean =>
         isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
       const hooksEnabled = isHooksEnabled()

@@ -100,14 +100,3 @@ export function runAfterAgentHookBirthProof(
     startHooks()
   }
 }
-
-let processProof: { proof: Promise<void> | null } | undefined
-
-/** One check per process, started by whichever hook writer reaches it first. */
-export function ensureAgentHookBirthProof(
-  store: BirthProofStore,
-  dataRoot: string
-): Promise<void> | null {
-  processProof ??= { proof: startAgentHookBirthProof(store, dataRoot) }
-  return processProof.proof
-}
