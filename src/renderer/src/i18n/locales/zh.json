@@ -25159,7 +25159,7 @@
       "scopeExplanation": "文件夹选择器只改变显示范围，不会改变检出的文件，仓库根目录视图也会显示根目录和上级文件夹中已检出的文件",
       "folderLoadError": "无法加载此文件夹：",
       "emptyFolder": "此文件夹中没有文件",
-      "combinedSearchExplanation": "搜索会跳过稀疏检出范围外的文件。"
+      "combinedSearchExplanation": "搜索磁盘上现有的文件。"
     },
     "trashFailed": {
       "titleRecycleBin": "无法将“{{name}}”移到回收站。是否永久删除？",
@@ -25174,7 +25174,6 @@
       "showAll": "显示全部 {{count}} 项",
       "noResults": "无结果",
       "refine": "匹配项过多",
-      "placeholderScoped": "在 {{path}} 中搜索",
       "searching": "正在搜索…",
       "noFiles": "没有文件",
       "noMatches": "无匹配项",

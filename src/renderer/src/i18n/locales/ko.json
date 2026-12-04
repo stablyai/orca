@@ -25352,7 +25352,7 @@
       "scopeExplanation": "폴더 선택은 표시 범위만 바꾸며 체크아웃된 파일은 바꾸지 않습니다. 저장소 루트에는 루트와 상위 폴더에 체크아웃된 파일도 표시됩니다.",
       "folderLoadError": "이 폴더를 불러오지 못했습니다:",
       "emptyFolder": "이 폴더에 파일이 없습니다",
-      "combinedSearchExplanation": "스파스 체크아웃 밖의 파일은 검색하지 않습니다."
+      "combinedSearchExplanation": "디스크에 있는 파일을 검색합니다."
     },
     "trashFailed": {
       "titleRecycleBin": "'{{name}}'을(를) 휴지통으로 이동하지 못했습니다. 영구적으로 삭제하시겠습니까?",
@@ -25367,7 +25367,6 @@
       "showAll": "{{count}}개 모두 표시",
       "noResults": "결과 없음",
       "refine": "일치하는 항목이 너무 많음",
-      "placeholderScoped": "{{path}}에서 검색",
       "searching": "검색 중…",
       "noFiles": "파일 없음",
       "noMatches": "일치 항목 없음",

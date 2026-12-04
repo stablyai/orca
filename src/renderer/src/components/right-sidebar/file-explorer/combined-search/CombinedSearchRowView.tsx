@@ -339,6 +339,9 @@ export const CombinedSearchRowView = React.memo(function CombinedSearchRowView({
             className={cn(optionClassName(active), 'h-5 gap-1 pl-7')}
             title={`${row.fileResult.relativePath}:${row.match.line}`}
           >
+            <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
+              {row.match.line}
+            </span>
             <span className="flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-pre">
               <span className="shrink-0 whitespace-pre text-muted-foreground">{parts.before}</span>
               {parts.match ? (

@@ -58,10 +58,17 @@ function takeRead(dirPath: string): HeldRead {
   return reads.pending.splice(index, 1)[0]
 }
 
-function answer(read: HeldRead, names: string[]): Promise<void> {
+type ListedEntry = { name: string; isDirectory: boolean; isSymlink: false }
+
+/** A bare name lists as a folder unless it has an extension; pass an entry to type it explicitly. */
+function answer(read: HeldRead, names: (string | ListedEntry)[]): Promise<void> {
   return act(async () =>
     read.resolve({
-      entries: names.map((name) => ({ name, isDirectory: !name.includes('.'), isSymlink: false })),
+      entries: names.map((name) =>
+        typeof name === 'string'
+          ? { name, isDirectory: !name.includes('.'), isSymlink: false }
+          : name
+      ),
       operationOwner: { kind: 'local' }
     })
   )
@@ -301,7 +308,7 @@ describe('the batch’s final structure decides every scheduled read', () => {
       { kind: 'delete', absolutePath: '/r/d' },
       { kind: 'create', absolutePath: '/r/d' }
     ])
-    await answer(takeRead('/r'), ['d.ts'])
+    await answer(takeRead('/r'), [{ name: 'd', isDirectory: false, isSymlink: false }])
     expect(reads.pending).toEqual([])
     await answer(oldCompletion, ['a.ts'])
 

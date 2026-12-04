@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { FileExplorerScopeNotice } from '../panel/FileExplorerScopeNotice'
 import { CombinedSearchHarness } from './CombinedSearchHarness'
 
 const focusField = (frame: HTMLElement): void => {
@@ -140,6 +141,17 @@ export const timeoutPairedNarrow = defineFixture({
   width: 220,
   render: () => (
     <CombinedSearchHarness initialQuery="cart" initialLatched textOutcome="timeout-paired" />
+  )
+})
+
+export const scopedText = defineFixture({
+  width: 300,
+  render: () => <CombinedSearchHarness initialQuery="cart" initialLatched scopeLabel="src/cart" />
+})
+export const sparseNotice = defineFixture({
+  width: 300,
+  render: () => (
+    <FileExplorerScopeNotice returnRoot={null} onSelectRoot={() => {}} disabled={false} sparse />
   )
 })
 

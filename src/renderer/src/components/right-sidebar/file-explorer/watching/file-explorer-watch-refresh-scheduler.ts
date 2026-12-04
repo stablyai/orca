@@ -192,6 +192,8 @@ export function createFileExplorerWatchRefreshScheduler({
     cancel: () => {
       const discardedWork =
         pendingFull || pendingDirs.size > 0 || timer !== null || inFlight !== null
+      // A queued full wave that never starts still settles once; a running one settles in its finally.
+      const droppedFullSession = pendingFull ? pendingSession : null
       disposed = true
       if (timer !== null) {
         clearTimeout(timer)
@@ -201,6 +203,9 @@ export function createFileExplorerWatchRefreshScheduler({
       pendingDirs.clear()
       pendingSession = null
       activeWaveWaitingDirs?.clear()
+      if (droppedFullSession !== null) {
+        onFullRefreshSettled('dropped', droppedFullSession, false, getWaveToken())
+      }
       return discardedWork
     }
   }

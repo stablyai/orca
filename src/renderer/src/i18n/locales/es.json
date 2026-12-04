@@ -25004,7 +25004,7 @@
       "scopeExplanation": "El selector de carpetas cambia lo que ves, no los archivos del checkout. La raíz del repositorio incluye los archivos presentes en la raíz y en las carpetas superiores.",
       "folderLoadError": "No se pudo cargar esta carpeta:",
       "emptyFolder": "No hay archivos en esta carpeta",
-      "combinedSearchExplanation": "Busca solo en el checkout disperso."
+      "combinedSearchExplanation": "La búsqueda incluye los archivos en el disco."
     },
     "trashFailed": {
       "titleRecycleBin": "No se pudo mover '{{name}}' a la Papelera de reciclaje. ¿Eliminarlo permanentemente?",
@@ -25019,7 +25019,6 @@
       "showAll": "Mostrar los {{count}}",
       "noResults": "Sin resultados",
       "refine": "Demasiadas coincidencias",
-      "placeholderScoped": "Buscar en {{path}}",
       "searching": "Buscando…",
       "noFiles": "No hay archivos",
       "noMatches": "Sin coincidencias",

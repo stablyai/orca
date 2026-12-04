@@ -25574,7 +25574,7 @@
       "scopeExplanation": "Klasör seçici, çalışma alanına alınan dosyaları değil, gördüklerinizi değiştirir. Repo kökü, çalışma alanına alınan kök ve üst klasörlerdeki dosyaları içerir.",
       "folderLoadError": "Bu klasör yüklenemedi:",
       "emptyFolder": "Bu klasörde dosya yok",
-      "combinedSearchExplanation": "Arama, seyrek checkout ile sınırlı."
+      "combinedSearchExplanation": "Arama diskteki dosyaları kapsar."
     },
     "trashFailed": {
       "titleRecycleBin": "'{{name}}' geri dönüşüm kutusuna taşınamadı. Kalıcı olarak silinsin mi?",
@@ -25589,7 +25589,6 @@
       "showAll": "{{count}} sonucun tümünü göster",
       "noResults": "Sonuç yok",
       "refine": "Çok fazla eşleşme",
-      "placeholderScoped": "{{path}} içinde ara",
       "searching": "Aranıyor…",
       "noFiles": "Dosya yok",
       "noMatches": "Eşleşme yok",

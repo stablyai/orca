@@ -76,8 +76,6 @@ export function useFileExplorerTree(
   // Expansion effects need marks from refreshes newer than their render; state would lag one render.
   const staleDirsRef = useRef(new Set<string>())
   const refreshGenerationRef = useRef(0)
-  // Distinguish root failure from supersession because loadDir returns false for both.
-  const rootReadFailedRef = useRef(false)
   // The workspace dirCache was listed for, which trails worktreePath until the next reset.
   const treeOwnerRef = useRef<FileExplorerTreeOwner | null>(null)
   // A restored snapshot is unverified until a full refresh of its session returns 'refreshed'.
@@ -111,10 +109,7 @@ export function useFileExplorerTree(
         setDirCache,
         updateLoadingDirPaths,
         setRootError,
-        setSourceWorkspaceId,
-        onRootReadFailed: () => {
-          rootReadFailedRef.current = true
-        }
+        setSourceWorkspaceId
       }),
     [activeWorktreeId, dirLoadTracker, updateLoadingDirPaths, worktreePath]
   )
@@ -164,24 +159,27 @@ export function useFileExplorerTree(
         options
       )
       const refreshSession = dirLoadTracker.getSession()
-      rootReadFailedRef.current = false
+      let rootReadFailed = false
       const invalidations = trackFileExplorerExpandedRefresh(dirLoadTracker, capturedDirs)
       const rootLoadCompleted = await loadDir(worktreePath, -1, {
         force: true,
         failOnError: true,
-        wakeWslDistro: options?.wakeWslDistro
+        wakeWslDistro: options?.wakeWslDistro,
+        onRootReadFailed: () => {
+          rootReadFailed = true
+        }
       }).catch(invalidations.abandon)
       const recheckedDirs = invalidations.finish()
       const sessionCurrent = dirLoadTracker.isSessionCurrent(refreshSession)
       if (!rootLoadCompleted || !sessionCurrent) {
         // A watcher read superseded the restore's root; the stale-refresh effect rechecks these.
-        if (options?.restoredSnapshot && sessionCurrent && !rootReadFailedRef.current) {
+        if (options?.restoredSnapshot && sessionCurrent && !rootReadFailed) {
           recheckedDirs.forEach((dirPath) => staleDirsRef.current.add(dirPath))
           // A new cache identity re-runs the stale-refresh effect even if the watcher read already committed.
           setDirCache((prev) => ({ ...prev }))
         }
         // Callers handle root failure and supersession differently; neither verified the expanded dirs.
-        return rootReadFailedRef.current ? 'root-unreadable' : 'superseded'
+        return sessionCurrent && rootReadFailed ? 'root-unreadable' : 'superseded'
       }
       if (options?.canStartRead?.() === false) {
         return 'superseded'

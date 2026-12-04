@@ -36,3 +36,32 @@ describe('a dir wave with more reads than slots', () => {
     expect(started).toEqual(['/r/a', '/r/c'])
   })
 })
+
+describe('a full refresh cancelled before its turn', () => {
+  it('settles once as dropped and never reads', async () => {
+    const settled: unknown[][] = []
+    let treeRefreshes = 0
+    const scheduler = createFileExplorerWatchRefreshScheduler({
+      refreshTree: async () => {
+        treeRefreshes++
+        return 'refreshed'
+      },
+      refreshDir: async () => undefined,
+      isCoveredByFullRefresh: () => false,
+      dirConcurrency: 1,
+      getLoadSession: () => 7,
+      isAdmissible: () => true,
+      getWaveToken: () => 3,
+      onFullRefreshSettled: (...args) => {
+        settled.push(args)
+      }
+    })
+    expect(scheduler.requestFullRefresh()).toBe(true)
+
+    expect(scheduler.cancel()).toBe(true)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(settled).toEqual([['dropped', 7, false, 3]])
+    expect(treeRefreshes).toBe(0)
+  })
+})

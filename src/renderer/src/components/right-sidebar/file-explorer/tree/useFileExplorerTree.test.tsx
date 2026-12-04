@@ -134,6 +134,26 @@ describe('useFileExplorerTree refresh fences', () => {
     await expect(outcome).resolves.toBe('superseded')
     expect(reads.started.filter((dirPath) => dirPath === '/repo/src')).toEqual([])
   })
+
+  it('reports a root failure only for the refresh whose read failed', async () => {
+    const hook = mount({ worktreeId: 'fence-3', worktreePath: '/repo', expanded: new Set() })
+    await answer(takeRead('/repo'), ['src'])
+
+    let outcome: Promise<FileExplorerTreeRefreshOutcome> | undefined
+    act(() => {
+      outcome = hook.result.current.refreshTree()
+    })
+    const heldRefreshRead = takeRead('/repo')
+    let newer: Promise<FileExplorerTreeRefreshOutcome> | undefined
+    act(() => {
+      newer = hook.result.current.refreshTree()
+    })
+    await act(async () => takeRead('/repo').reject(new Error('EACCES')))
+    await answer(heldRefreshRead, ['src'])
+
+    await expect(newer).resolves.toBe('root-unreadable')
+    await expect(outcome).resolves.toBe('superseded')
+  })
 })
 
 describe('restored snapshot verification', () => {

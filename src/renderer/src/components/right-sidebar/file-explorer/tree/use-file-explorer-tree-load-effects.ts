@@ -31,7 +31,7 @@ type UseFileExplorerTreeLoadEffectsParams = {
   refreshTree: () => Promise<unknown>
   resetAndLoad: (options?: { wakeWslDistro?: boolean }) => void
   resetSelection: () => void
-  /** Clears the search query when the workspace path really changes (not on the first load). */
+  /** Clears the query when one worktree moves to a new path, never on a first load or switch. */
   clearNameFilter: () => void
 }
 
@@ -66,10 +66,12 @@ export function useFileExplorerTreeLoadEffects({
 
   const lastWorkspaceOwnerKeyRef = useRef<string | null>(null)
   const lastOwnerKeyRef = useRef<string | null>(null)
+  const lastWorkspaceKeyRef = useRef<string | null>(null)
   useEffect(
     () => () => {
       lastWorkspaceOwnerKeyRef.current = null
       lastOwnerKeyRef.current = null
+      lastWorkspaceKeyRef.current = null
     },
     []
   )
@@ -87,6 +89,8 @@ export function useFileExplorerTreeLoadEffects({
     )
     lastWorkspaceOwnerKeyRef.current = workspace
     lastOwnerKeyRef.current = owner
+    const sameWorktree = lastWorkspaceKeyRef.current === workspaceKey
+    lastWorkspaceKeyRef.current = workspaceKey
     if (decision.kind === 'none') {
       return
     }
@@ -94,8 +98,10 @@ export function useFileExplorerTreeLoadEffects({
       resetAndLoad()
       return
     }
-    // Why: the first load must keep a query seeded by the same commit (search selection on open).
-    if (!decision.firstLoad) {
+    // Why: a query seeded by the same commit must survive. The search pane is keyed by worktree, so a
+    // switch already opens the destination on its own draft or seed; only a new path under the same
+    // worktree leaves an old query behind.
+    if (!decision.firstLoad && sameWorktree) {
       clearNameFilter()
     }
     resetSelection()

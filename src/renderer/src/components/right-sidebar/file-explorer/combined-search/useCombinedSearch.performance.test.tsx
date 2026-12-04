@@ -28,6 +28,8 @@ const NAME_PATHS = ['src/main/ripgrep/bundled-ripgrep-text-search.ts', 'src/cart
 
 /** Queries that reached the transport, in order. */
 const scans: string[] = []
+/** Local `fs.search` calls made for a paired workspace, which must stay empty. */
+const localScansWhilePaired: string[] = []
 const held: { query: string; resolve: () => void }[] = []
 let holdScans = false
 
@@ -70,7 +72,10 @@ function installPaired(): void {
     api: {
       ...window.api,
       fs: {
-        search: () => Promise.reject(new Error('a paired workspace must not search locally')),
+        search: (options: { query: string }) => {
+          localScansWhilePaired.push(options.query)
+          return Promise.reject(new Error('a paired workspace must not search locally'))
+        },
         cancelSearch: async () => undefined
       },
       runtimeEnvironments: {
@@ -187,6 +192,7 @@ describe.each<Backend>(['local', 'paired'])('combined search text scans (%s)', (
   beforeEach(() => {
     vi.useFakeTimers()
     scans.length = 0
+    localScansWhilePaired.length = 0
     held.length = 0
     holdScans = false
     useAppStore.setState({ activeWorktreeId: WORKTREE_ID })
@@ -205,6 +211,8 @@ describe.each<Backend>(['local', 'paired'])('combined search text scans (%s)', (
     mounted.field = null
     vi.useRealTimers()
     useAppStore.setState(initial, true)
+    // A paired workspace scans only through its host; a local attempt would hide in a rejection.
+    expect(localScansWhilePaired).toEqual([])
   })
 
   it('P-1: a paused file-name lookup with name hits never scans file contents', async () => {
@@ -330,23 +338,5 @@ describe.each<Backend>(['local', 'paired'])('combined search text scans (%s)', (
     act(() => field().field.onSearchText())
     await wait()
     expect(scans).toEqual(['car', 'cartz'])
-  })
-
-  it('P-11: Find on an empty field, then Escape or leaving it, drops text intent', async () => {
-    render(<FieldHost />)
-    act(() => useAppStore.getState().showRightSidebarSearch())
-    keyDown('Escape')
-    type('bundled')
-    await wait()
-    expect(scans).toEqual([])
-
-    act(() => field().clearQuery())
-    act(() => useAppStore.getState().showRightSidebarSearch())
-    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
-    act(() => field().field.onLeave())
-    hasFocus.mockRestore()
-    type('bundled')
-    await wait()
-    expect(scans).toEqual([])
   })
 })

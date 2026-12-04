@@ -25574,7 +25574,7 @@
       "scopeExplanation": "Die Ordnerauswahl ändert die Anzeige, nicht die Auswahl der ausgecheckten Dateien. Der Repository-Stamm umfasst die ausgecheckten Dateien im Stammverzeichnis und in übergeordneten Ordnern.",
       "folderLoadError": "Dieser Ordner konnte nicht geladen werden:",
       "emptyFolder": "Keine Dateien in diesem Ordner",
-      "combinedSearchExplanation": "Suche nur im partiellen Checkout."
+      "combinedSearchExplanation": "Die Suche erfasst vorhandene Dateien."
     },
     "trashFailed": {
       "titleRecycleBin": "„{{name}}“ konnte nicht in den Papierkorb verschoben werden. Endgültig löschen?",
@@ -25589,7 +25589,6 @@
       "showAll": "Alle {{count}} anzeigen",
       "noResults": "Keine Ergebnisse",
       "refine": "Zu viele Treffer",
-      "placeholderScoped": "{{path}} durchsuchen",
       "searching": "Suche läuft…",
       "noFiles": "Keine Dateien",
       "noMatches": "Keine Treffer",

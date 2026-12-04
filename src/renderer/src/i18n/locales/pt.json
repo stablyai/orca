@@ -26002,7 +26002,7 @@
       "scopeExplanation": "O seletor de pastas altera o que você vê, não quais arquivos estão no checkout. A raiz do repositório inclui os arquivos da raiz e das pastas ancestrais que estão no checkout.",
       "folderLoadError": "Não foi possível carregar esta pasta:",
       "emptyFolder": "Nenhum arquivo nesta pasta",
-      "combinedSearchExplanation": "Busca só no checkout esparso."
+      "combinedSearchExplanation": "A busca inclui arquivos presentes no disco."
     },
     "trashFailed": {
       "titleRecycleBin": "Não foi possível mover '{{name}}' para a Lixeira. Excluir permanentemente?",
@@ -26017,7 +26017,6 @@
       "showAll": "Mostrar todos os {{count}}",
       "noResults": "Sem resultados",
       "refine": "Muitas correspondências",
-      "placeholderScoped": "Buscar em {{path}}",
       "searching": "Pesquisando…",
       "noFiles": "Nenhum arquivo",
       "noMatches": "Nenhuma correspondência",

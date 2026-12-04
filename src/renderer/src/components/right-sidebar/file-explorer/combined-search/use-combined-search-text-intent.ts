@@ -1,9 +1,8 @@
 import type React from 'react'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { getRuntimeFileSearchRejectedField } from '@/runtime/files/search/runtime-file-search-bounds'
 import type { FileSearchWorktreeState } from '@/store/slices/editor/types/file-search-worktree-state'
-import { isTextSearchQuery, useFileSearchRunner } from '../content-search/useFileSearchRunner'
+import { useFileSearchRunner } from '../content-search/useFileSearchRunner'
 import { useFileSearchScope } from '../content-search/useFileSearchScope'
 import { useCombinedSearchSeed } from './use-combined-search-seed'
 import { useSearchDraftLifecycle, type InitialSearchDraft } from './use-search-draft-lifecycle'
@@ -17,6 +16,7 @@ export function useCombinedSearchTextIntent({
   inputRef,
   seedRequestId,
   focusRequestId,
+  clearDraftRequestId,
   initial,
   updateActiveSearchState
 }: {
@@ -27,6 +27,7 @@ export function useCombinedSearchTextIntent({
   inputRef: React.RefObject<HTMLInputElement | null>
   seedRequestId: number | undefined
   focusRequestId: number | undefined
+  clearDraftRequestId: number | undefined
   initial: InitialSearchDraft
   updateActiveSearchState: (updates: Partial<FileSearchWorktreeState>) => void
 }) {
@@ -93,16 +94,30 @@ export function useCombinedSearchTextIntent({
     }
   }, [forcedShortQuery, runTextSearch])
 
-  // The one clear policy: Escape, the clear button, emptying the field, Reveal and tree actions.
-  const clearQuery = useCallback(() => {
+  const clearDraft = useCallback(() => {
+    liveQueryRef.current = ''
     setQuery('')
     setForcedShortQuery(null)
     retireLatch()
     cancelPendingSearch()
+  }, [cancelPendingSearch, retireLatch, setQuery])
+
+  const seenClearDraft = useRef(clearDraftRequestId)
+  useLayoutEffect(() => {
+    if (seenClearDraft.current !== clearDraftRequestId) {
+      seenClearDraft.current = clearDraftRequestId
+      if (clearDraftRequestId !== undefined) {
+        clearDraft()
+      }
+    }
+  }, [clearDraft, clearDraftRequestId])
+
+  const clearQuery = useCallback(() => {
+    clearDraft()
     if (activeWorktreeId) {
       clearFileSearch(activeWorktreeId)
     }
-  }, [activeWorktreeId, cancelPendingSearch, clearFileSearch, retireLatch, setQuery])
+  }, [activeWorktreeId, clearDraft, clearFileSearch])
 
   const handleQueryChange = useCallback(
     (value: string) => {
@@ -128,7 +143,7 @@ export function useCombinedSearchTextIntent({
   // Shared by the Search text row and Cmd/Ctrl+Enter.
   const onSearchText = useCallback(() => {
     const value = liveQueryRef.current
-    if (!isTextSearchQuery(value)) {
+    if (!isEligibleTextQuery(value, forcedShortQuery)) {
       return
     }
     setLatch(true)
@@ -140,22 +155,14 @@ export function useCombinedSearchTextIntent({
       : undefined
     // Why: an oversized input settles as a notice; retrying the same input cannot change it.
     if (
-      stored &&
-      stored.query === value &&
-      stored.error !== null &&
-      stored.error !== undefined &&
-      stored.resultOwner === null &&
-      stored.results === null &&
-      getRuntimeFileSearchRejectedField({
-        query: value,
-        includePattern: stored.includePattern || undefined,
-        excludePattern: stored.excludePattern || undefined
-      }) !== null
+      stored?.query === value &&
+      typeof stored.error === 'object' &&
+      stored.error?.kind === 'input-limit'
     ) {
       return
     }
     runTextSearch(value)
-  }, [activeWorktreeId, pendingQueryRef, runTextSearch, setLatch])
+  }, [activeWorktreeId, forcedShortQuery, pendingQueryRef, runTextSearch, setLatch])
 
   // Leaving an empty field drops text intent; switching apps and back keeps it.
   const handleLeave = useCallback(() => {

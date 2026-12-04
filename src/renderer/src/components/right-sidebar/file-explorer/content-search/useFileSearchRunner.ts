@@ -137,30 +137,24 @@ export function useFileSearchRunner({
       // Why: typing shares this field with the name filter, so every store write waits for the pause.
       searchTimerRef.current = setTimeout(async () => {
         searchTimerRef.current = null
+        const stateAtDispatch = useAppStore.getState()
         if (
           latestSearchIdRef.current !== searchId ||
           (admittedWorktreeId &&
-            useAppStore.getState().fileSearchStateByWorktree[admittedWorktreeId]?.searchRevision !==
-              admittedRevision)
+            (stateAtDispatch.fileSearchStateByWorktree[admittedWorktreeId]?.searchRevision !==
+              admittedRevision ||
+              runtimeEnvironmentIdOrLocalUnlessTwin(stateAtDispatch, admittedWorktreeId) !==
+                runtimeEnvironmentId ||
+              getExecutionHostIdForWorktree(stateAtDispatch, admittedWorktreeId) !==
+                executionHostId ||
+              isTwinWorkspace(stateAtDispatch, admittedWorktreeId) !== ownerIsTwin))
         ) {
           settle()
           return
         }
-        // Why: a skipped scan settles with its reason, so the field neither spins nor claims "No results".
-        if (!worktreePath || !activeWorktreeId || ownerIsTwin) {
-          updateActiveSearchState({
-            query,
-            error: translate('fileSearch.unavailable', 'Not available here'),
-            results: null,
-            resultOwner: null,
-            loading: false
-          })
-          settle()
-          return
-        }
-
-        const currentSearchState =
-          useAppStore.getState().fileSearchStateByWorktree[activeWorktreeId]
+        const currentSearchState = activeWorktreeId
+          ? stateAtDispatch.fileSearchStateByWorktree[activeWorktreeId]
+          : undefined
         if (
           getRuntimeFileSearchRejectedField({
             query,
@@ -171,7 +165,7 @@ export function useFileSearchRunner({
           // Why: an oversized input was never searched, so it must not read as a complete miss.
           updateActiveSearchState({
             query,
-            error: getTextSearchTooLongMessage(),
+            error: { kind: 'input-limit', message: getTextSearchTooLongMessage() },
             results: null,
             resultOwner: null,
             loading: false
@@ -179,6 +173,22 @@ export function useFileSearchRunner({
           settle()
           return
         }
+        // Why: a skipped scan settles with its reason, so the field neither spins nor claims "No results".
+        if (!worktreePath || !activeWorktreeId || ownerIsTwin) {
+          updateActiveSearchState({
+            query,
+            error: {
+              kind: 'unavailable',
+              message: translate('fileSearch.unavailable', 'Not available here')
+            },
+            results: null,
+            resultOwner: null,
+            loading: false
+          })
+          settle()
+          return
+        }
+
         if (options?.allowShortQuery ? !query.trim() : !isTextSearchQuery(query)) {
           updateActiveSearchState({
             query,
@@ -224,7 +234,7 @@ export function useFileSearchRunner({
               ) {
                 if (canPublish()) {
                   updateActiveSearchState({
-                    error: getTextSearchTooLongMessage(),
+                    error: { kind: 'input-limit', message: getTextSearchTooLongMessage() },
                     results: null,
                     resultOwner: null
                   })
@@ -298,7 +308,7 @@ export function useFileSearchRunner({
 
   useEffect(
     () => cancelPendingSearch,
-    [cancelPendingSearch, worktreePath, executionHostId, runtimeEnvironmentId]
+    [cancelPendingSearch, worktreePath, executionHostId, runtimeEnvironmentId, ownerIsTwin]
   )
 
   return { executeSearch, cancelPendingSearch, pendingQuery, pendingQueryRef, settledGeneration }

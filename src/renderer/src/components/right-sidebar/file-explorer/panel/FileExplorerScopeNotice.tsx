@@ -93,7 +93,7 @@ export function FileExplorerScopeNotice({
                 <p className="text-muted-foreground">
                   {t(
                     'fileExplorer.root.combinedSearchExplanation',
-                    'Search skips files outside the sparse checkout.'
+                    'Search covers files present on disk.'
                   )}
                 </p>
               </div>

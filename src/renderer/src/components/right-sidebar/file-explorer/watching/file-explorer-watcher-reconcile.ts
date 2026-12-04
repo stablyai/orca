@@ -119,8 +119,11 @@ export type BatchPathFate = 'untouched' | 'removed' | 'recreated'
 export type BatchStructure = {
   /** A delete or rename-from: the path and its subtree are gone. */
   remove: (path: string) => void
-  /** A create or rename-to: the path exists again, along with its ancestors. */
-  create: (path: string) => void
+  /**
+   * A create or rename-to: the path exists again, along with its ancestors. With `isDirectory`
+   * false a file now holds the path, so a folder removed there stays removed.
+   */
+  create: (path: string, isDirectory?: boolean) => void
   /** Removed paths, split by whether the batch ends with them gone or back. */
   resolve: () => { removedRoots: Set<string>; recreatedRoots: Set<string> }
   /**
@@ -129,6 +132,8 @@ export type BatchStructure = {
    * are 'removed', since the events do not show them.
    */
   fateOf: (path: string) => BatchPathFate
+  /** Like `fateOf`, but a file created at the path also brings it back; for files a user may target. */
+  entryFateOf: (path: string) => BatchPathFate
   /** Whether a creation at, above or below this path makes it eligible for a fresh read. */
   creationTouches: (path: string) => boolean
   /** True when a strict ancestor was removed and recreated in this batch (a replaced folder). */
@@ -147,6 +152,7 @@ export function createBatchStructure(): BatchStructure {
   // Latest create at or below each path: a created descendant means its ancestors exist.
   const lastCreateWithin = new Map<string, number>()
   const createdKeys = new Set<string>()
+  const lastFileCreateAt = new Map<string, number>()
   type Resolution = {
     removedRoots: Set<string>
     recreatedRoots: Set<string>
@@ -196,11 +202,17 @@ export function createBatchStructure(): BatchStructure {
       }
       resolution = null
     },
-    create: (path) => {
+    create: (path, isDirectory) => {
       const at = nextIndex++
       const key = normalizeRuntimePathForComparison(path)
-      createdKeys.add(key)
-      forEachPathPrefix(key, (prefix) => {
+      const isFile = isDirectory === false
+      if (isFile) {
+        lastFileCreateAt.set(key, at)
+      } else {
+        createdKeys.add(key)
+      }
+      // A file proves its ancestors exist, but no folder at its own path.
+      forEachPathPrefix(isFile ? parentPathKey(key) : key, (prefix) => {
         lastCreateWithin.set(prefix, at)
       })
       resolution = null
@@ -213,8 +225,18 @@ export function createBatchStructure(): BatchStructure {
       removedPathByKey.size === 0
         ? 'untouched'
         : fateOfKey(normalizeRuntimePathForComparison(path)),
+    entryFateOf: (path) => {
+      if (removedPathByKey.size === 0) {
+        return 'untouched'
+      }
+      const key = normalizeRuntimePathForComparison(path)
+      const fate = fateOfKey(key)
+      return fate === 'removed' && (lastFileCreateAt.get(key) ?? -1) > latestRemovalCovering(key)
+        ? 'recreated'
+        : fate
+    },
     creationTouches: (path) => {
-      if (createdKeys.size === 0) {
+      if (lastCreateWithin.size === 0 && createdKeys.size === 0) {
         return false
       }
       const key = normalizeRuntimePathForComparison(path)
@@ -269,27 +291,24 @@ export function applyUnownedFileExplorerCleanup(
       }
     }
     if (path && (event.kind === 'create' || event.kind === 'rename')) {
-      batch.create(path)
+      batch.create(path, event.isDirectory)
     }
   }
   const { removedRoots: roots, recreatedRoots } = batch.resolve()
-  // A replaced folder keeps only what the batch recreated.
-  const isRemoved = createSubtreeMatcher(roots)
-  if (roots.size || recreatedRoots.size) {
-    const inRecreatedTree = createSubtreeMatcher(recreatedRoots)
-    purgeExpandedDirs(
-      worktreeId,
-      (dirPath) =>
-        isRemoved(dirPath) || (inRecreatedTree(dirPath) && batch.fateOf(dirPath) !== 'recreated')
-    )
-  }
-  if (roots.size === 0) {
+  if (roots.size === 0 && recreatedRoots.size === 0) {
     return
   }
-  for (const root of roots) {
-    clearStalePendingReveal(worktreeId, root)
-  }
+  // A replaced folder keeps only what the batch recreated; expansion, reveal and selection agree.
+  purgeExpandedDirs(worktreeId, (path) => batch.fateOf(path) === 'removed')
+  // A reveal or selection may name a file the batch created again.
+  const isGone = (path: string): boolean => batch.entryFateOf(path) === 'removed'
+  useAppStore.setState((state) =>
+    state.pendingExplorerReveal?.worktreeId === worktreeId &&
+    isGone(state.pendingExplorerReveal.filePath)
+      ? { pendingExplorerReveal: null }
+      : state
+  )
   if (setSelectedPath) {
-    setSelectedPath((prev) => (prev && isRemoved(prev) ? null : prev))
+    setSelectedPath((prev) => (prev && isGone(prev) ? null : prev))
   }
 }

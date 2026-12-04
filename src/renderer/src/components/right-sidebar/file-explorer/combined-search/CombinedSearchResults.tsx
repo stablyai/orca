@@ -98,7 +98,7 @@ export function CombinedSearchResults({
       >
         <div
           id={listboxId}
-          role="listbox"
+          role={listboxId ? 'listbox' : undefined}
           className="relative w-full"
           style={{ height: totalSize }}
         >

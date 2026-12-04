@@ -11,7 +11,9 @@ import type { TreeNode } from '../tree/file-explorer-types'
 import { CombinedSearchResults } from './CombinedSearchResults'
 import { CombinedSearchStrip } from './CombinedSearchStrip'
 import {
+  COMBINED_SEARCH_LISTBOX_ID,
   createCombinedSearchRows,
+  findSelectableCombinedSearchIndex,
   getCombinedSearchOptionId,
   type CombinedSearchRow
 } from './combined-search-rows'
@@ -47,6 +49,7 @@ export function CombinedSearchHarness({
   initialLatched = false,
   stayPending = false,
   nameQuerySkipped = false,
+  scopeLabel,
   textOutcome = 'live'
 }: {
   initialQuery: string
@@ -62,6 +65,7 @@ export function CombinedSearchHarness({
   stayPending?: boolean
   /** Simulates a name query too large to list. */
   nameQuerySkipped?: boolean
+  scopeLabel?: string
   /** Simulates a scan that hit the local time limit or the paired request deadline. */
   textOutcome?: TextOutcome
 }): React.JSX.Element {
@@ -107,12 +111,12 @@ export function CombinedSearchHarness({
             relativePaths: PATHS,
             query,
             worktreePath: ROOT,
-            displayRootPath: ROOT,
+            displayRootPath: scopeLabel ? `${ROOT}/${scopeLabel}` : ROOT,
             showDotfiles: false,
             limit: showAllQuery === query ? null : NAME_MATCH_PREVIEW_LIMIT
           })
         : null,
-    [hasQuery, query, showAllQuery]
+    [hasQuery, query, scopeLabel, showAllQuery]
   )
   const canSearchText = query.trim().length >= 2
   const textActive = latched && canSearchText
@@ -125,11 +129,8 @@ export function CombinedSearchHarness({
       ? { ...result, totalMatches: 1000, truncated: true }
       : result
   }, [options, query, textOutcome])
-  const notice = textUnavailable
-    ? t('fileSearch.unavailable', 'Not available here')
-    : textOutcome === 'too-long'
-      ? getTextSearchTooLongMessage()
-      : null
+  const unavailable = textUnavailable ? t('fileSearch.unavailable', 'Not available here') : null
+  const notice = textOutcome === 'too-long' ? getTextSearchTooLongMessage() : null
   const timedOut = textOutcome === 'timeout-paired'
   const settled = textActive && !pending
   const model = useMemo(
@@ -143,11 +144,15 @@ export function CombinedSearchHarness({
         nameQuerySkipped,
         textIntent: textActive,
         canSearchText,
-        textResult: settled && !cappedNames && !notice && !timedOut ? text : null,
-        textRows: settled && !notice && !timedOut ? buildSearchRows(text, collapsed) : [],
+        textResult: settled && !cappedNames && !notice && !timedOut && !unavailable ? text : null,
+        textRows:
+          settled && !notice && !timedOut && !unavailable ? buildSearchRows(text, collapsed) : [],
         textPending: textActive && pending,
-        textError:
-          settled && timedOut ? { kind: 'deadline', message: getTextSearchTimeoutMessage() } : null,
+        textError: settled
+          ? timedOut
+            ? { kind: 'deadline', message: getTextSearchTimeoutMessage() }
+            : unavailable && { kind: 'unavailable', message: unavailable }
+          : null,
         textNotice: settled ? notice : null
       }),
     [
@@ -157,6 +162,7 @@ export function CombinedSearchHarness({
       nameQuerySkipped,
       names,
       notice,
+      unavailable,
       pending,
       settled,
       text,
@@ -220,8 +226,10 @@ export function CombinedSearchHarness({
     },
     [onSearchText, query]
   )
+  const hasOptions = findSelectableCombinedSearchIndex(model, 0, 1) !== -1
   const { activeIndex, activateRow, handleKeyDown } = useCombinedSearchNavigation({
     query,
+    canSearchText,
     editGeneration,
     model,
     namesLoading: false,
@@ -260,6 +268,7 @@ export function CombinedSearchHarness({
           useRegex: options.regex,
           activeDescendantId:
             hasQuery && activeIndex !== -1 ? getCombinedSearchOptionId(activeIndex) : undefined,
+          expanded: hasQuery && hasOptions,
           onQueryChange,
           onKeyDown: handleKeyDown,
           onClear: clearQuery,
@@ -295,14 +304,17 @@ export function CombinedSearchHarness({
         }}
       />
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <FixtureTree />
+        <div className="h-full" inert={hasQuery}>
+          <FixtureTree />
+        </div>
         {hasQuery ? (
           <div className="absolute inset-0 flex min-h-0 flex-col bg-sidebar">
             <CombinedSearchResults
               query={query}
+              scopeLabel={scopeLabel}
               model={model}
               activeIndex={activeIndex}
-              listboxId="file-explorer-combined-search-results"
+              listboxId={hasOptions ? COMBINED_SEARCH_LISTBOX_ID : undefined}
               onActivateRow={activateRow}
               announcement={null}
               announcementRevision={undefined}

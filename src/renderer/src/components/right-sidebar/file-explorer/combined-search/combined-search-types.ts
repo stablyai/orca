@@ -12,6 +12,8 @@ export type CombinedSearchFieldState = {
   wholeWord: boolean
   useRegex: boolean
   activeDescendantId: string | undefined
+  /** The popup holds at least one selectable row, so the combobox reports it as open. */
+  expanded: boolean
   onQueryChange: (value: string) => void
   onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
   onClear: () => void
@@ -27,7 +29,7 @@ export type CombinedSearchFieldState = {
 export type CombinedSearchResultsState = {
   model: CombinedSearchRowModel
   activeIndex: number
-  listboxId: string
+  listboxId: string | undefined
   onActivateRow: (row: CombinedSearchRow, index: number, permanent?: boolean) => void
   announcement: CombinedSearchAnnouncement | null
   /** The search revision and workspace of the render that produced the announcement. */

@@ -8,14 +8,12 @@ export function CombinedSearchStrip({
   inputRef,
   field,
   filters,
-  worktreeId,
-  scopeLabel
+  worktreeId
 }: {
   inputRef: React.RefObject<HTMLInputElement | null>
   field: CombinedSearchFieldState
   filters: CombinedSearchFilters
   worktreeId: string | null
-  scopeLabel?: string
 }): React.JSX.Element {
   const disclosure = useSearchFiltersDisclosure(
     worktreeId,
@@ -43,7 +41,7 @@ export function CombinedSearchStrip({
         wholeWord={field.wholeWord}
         useRegex={field.useRegex}
         activeDescendantId={field.activeDescendantId}
-        scopeLabel={scopeLabel}
+        expanded={field.expanded}
         onQueryChange={(event) => field.onQueryChange(event.currentTarget.value)}
         onKeyDown={field.onKeyDown}
         onClearSearch={field.onClear}

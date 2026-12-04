@@ -23,7 +23,8 @@ export type SearchQueryRowProps = {
   query: string
   loading: boolean
   activeDescendantId?: string
-  scopeLabel?: string
+  /** Selectable rows are showing; a status-only popup is not an open listbox. */
+  expanded: boolean
   caseSensitive: boolean
   wholeWord: boolean
   useRegex: boolean
@@ -45,7 +46,7 @@ export function SearchQueryRow({
   query,
   loading,
   activeDescendantId,
-  scopeLabel,
+  expanded,
   caseSensitive,
   wholeWord,
   useRegex,
@@ -61,7 +62,6 @@ export function SearchQueryRow({
   onToggleFilters
 }: SearchQueryRowProps): React.JSX.Element {
   const t = useTranslate()
-  const hasQuery = query.trim().length > 0
   const hasFilters = filterSummary.length > 0
   // Why: anything narrowing the results stays visible at rest so it never filters silently.
   const pinOptions =
@@ -93,19 +93,13 @@ export function SearchQueryRow({
           data-file-search-input="true"
           data-explorer-query-input="files"
           role="combobox"
-          aria-expanded={hasQuery}
-          aria-controls={hasQuery ? COMBINED_SEARCH_LISTBOX_ID : undefined}
+          aria-expanded={expanded}
+          aria-controls={expanded ? COMBINED_SEARCH_LISTBOX_ID : undefined}
           aria-autocomplete="list"
           aria-activedescendant={activeDescendantId}
           className={EXPLORER_QUERY_INPUT_CLASS}
           aria-label={t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')}
-          placeholder={
-            scopeLabel
-              ? t('fileExplorer.combinedSearch.placeholderScoped', 'Search {{path}}', {
-                  path: scopeLabel
-                })
-              : t('auto.components.right.sidebar.SearchHeader.693cbeadd0', 'Search')
-          }
+          placeholder={t('auto.components.right.sidebar.SearchHeader.693cbeadd0', 'Search')}
           value={query}
           onChange={onQueryChange}
           onKeyDown={onKeyDown}

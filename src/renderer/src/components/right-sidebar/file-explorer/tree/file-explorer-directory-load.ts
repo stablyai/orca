@@ -20,6 +20,7 @@ export type FileExplorerDirLoadOptions = {
   force?: boolean
   failOnError?: boolean
   wakeWslDistro?: boolean
+  onRootReadFailed?: () => void
 }
 
 export async function loadFileExplorerDir({
@@ -35,8 +36,7 @@ export async function loadFileExplorerDir({
   setDirCache,
   updateLoadingDirPaths,
   setRootError,
-  setSourceWorkspaceId,
-  onRootReadFailed
+  setSourceWorkspaceId
 }: {
   dirPath: string
   depth: number
@@ -51,7 +51,6 @@ export async function loadFileExplorerDir({
   updateLoadingDirPaths: FileExplorerLoadingDirsUpdater
   setRootError: (error: string | null) => void
   setSourceWorkspaceId: (id: string | null) => void
-  onRootReadFailed: () => void
 }): Promise<boolean> {
   const cache = dirCache
   if (!options?.force && (cache[dirPath]?.children.length > 0 || loadingDirPaths.has(dirPath))) {
@@ -100,7 +99,7 @@ export async function loadFileExplorerDir({
       // Preserve root errors so authorization/path failures cannot look like empty worktrees.
       setRootError(describeFileExplorerReadError(error))
       setSourceWorkspaceId(null)
-      onRootReadFailed()
+      options?.onRootReadFailed?.()
     }
     setDirCache((prev) =>
       clearFailedOpenedDirectoryLink(

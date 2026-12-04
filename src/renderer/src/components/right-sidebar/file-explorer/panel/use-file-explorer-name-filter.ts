@@ -19,6 +19,8 @@ type UseFileExplorerNameFilterResult = {
   nameMatches: NameMatchResults | null
   /** Too large to list here or on the host, so an empty result describes no search. */
   nameQuerySkipped: boolean
+  /** Show all is on for this query, so `nameMatches` lists every match. */
+  showingAllNames: boolean
   showAllNameMatches: () => void
 }
 
@@ -28,13 +30,16 @@ export function useFileExplorerNameFilter({
   activeWorktreeId,
   worktreePath,
   displayRootPath,
-  showDotfiles
+  showDotfiles,
+  remotePreviewLimit = NAME_MATCH_PREVIEW_LIMIT
 }: {
   query: string
   activeWorktreeId: string | null
   worktreePath: string | null
   displayRootPath: string | null
   showDotfiles: boolean
+  /** Legacy remote listings can include ignored paths that consume preview slots. */
+  remotePreviewLimit?: number
 }): UseFileExplorerNameFilterResult {
   const hasNameFilterQuery = query.trim().length > 0
   const queryTooLarge = useMemo(() => isNameFilterQueryTooLarge(query), [query])
@@ -46,7 +51,11 @@ export function useFileExplorerNameFilter({
   })
   const [showAllQuery, setShowAllQuery] = useState<string | null>(null)
   const showAll = showAllQuery === query
-  const { files, loading } = nameFilterFiles
+  const { files, loading, operationOwner } = nameFilterFiles
+  const previewLimit =
+    operationOwner?.kind === 'runtime' || operationOwner?.kind === 'ssh'
+      ? remotePreviewLimit
+      : NAME_MATCH_PREVIEW_LIMIT
   const nameMatches = useMemo(() => {
     if (!hasNameFilterQuery || !worktreePath) {
       return null
@@ -63,13 +72,14 @@ export function useFileExplorerNameFilter({
       worktreePath,
       displayRootPath: displayRootPath ?? worktreePath,
       showDotfiles,
-      limit: showAll ? null : NAME_MATCH_PREVIEW_LIMIT
+      limit: showAll ? null : previewLimit
     })
   }, [
     displayRootPath,
     files,
     hasNameFilterQuery,
     loading,
+    previewLimit,
     query,
     queryTooLarge,
     showAll,
@@ -80,5 +90,12 @@ export function useFileExplorerNameFilter({
 
   const nameQuerySkipped =
     hasNameFilterQuery && (queryTooLarge || nameFilterFiles.querySkipped === true)
-  return { hasNameFilterQuery, nameFilterFiles, nameMatches, nameQuerySkipped, showAllNameMatches }
+  return {
+    hasNameFilterQuery,
+    nameFilterFiles,
+    nameMatches,
+    nameQuerySkipped,
+    showingAllNames: showAll,
+    showAllNameMatches
+  }
 }

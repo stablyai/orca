@@ -31,7 +31,12 @@ export type NameMatchRowActions = {
   runtimeDownloadContext: RuntimeFileOperationArgs | null
 }
 
-type PendingTreeAction = { worktreeId: string; path: string; run: (row: TreeNode) => void }
+type PendingTreeAction = {
+  worktreeId: string
+  displayRootPath: string | null
+  path: string
+  run: (row: TreeNode) => void
+}
 
 function withoutTrailingSeparators(path: string): string {
   return path.replace(/[\\/]+$/, '')
@@ -82,10 +87,13 @@ export function useNameMatchRowActions({
     wasSearchActiveRef.current = searchActive
     const pending = pendingTreeActionRef.current
     // A query typed after the reveal replaces it, so its inline edit must not start later.
-    // Leaving the workspace retires the action too, so a later visit never starts a stale edit.
-    const leftWorkspace = pending !== null && pending.worktreeId !== activeWorktreeId
-    if (startedNewSearch || leftWorkspace || !pending || searchActive) {
-      if (startedNewSearch || leftWorkspace) {
+    // Leaving the workspace or its shown folder retires the action too, so a later visit never
+    // starts a stale edit.
+    const leftScope =
+      pending !== null &&
+      (pending.worktreeId !== activeWorktreeId || pending.displayRootPath !== displayRootPath)
+    if (startedNewSearch || leftScope || !pending || searchActive) {
+      if (startedNewSearch || leftScope) {
         pendingTreeActionRef.current = null
       }
       return
@@ -95,7 +103,7 @@ export function useNameMatchRowActions({
       pendingTreeActionRef.current = null
       pending.run(row)
     }
-  }, [activeWorktreeId, rowProjection, searchActive])
+  }, [activeWorktreeId, displayRootPath, rowProjection, searchActive])
 
   const revealThen = useCallback(
     (path: string, run: (row: TreeNode) => void) => {
@@ -104,9 +112,9 @@ export function useNameMatchRowActions({
       }
       clearSearch()
       revealInExplorer(activeWorktreeId, path)
-      pendingTreeActionRef.current = { worktreeId: activeWorktreeId, path, run }
+      pendingTreeActionRef.current = { worktreeId: activeWorktreeId, displayRootPath, path, run }
     },
-    [activeWorktreeId, clearSearch, revealInExplorer]
+    [activeWorktreeId, clearSearch, displayRootPath, revealInExplorer]
   )
 
   const open = useCallback(

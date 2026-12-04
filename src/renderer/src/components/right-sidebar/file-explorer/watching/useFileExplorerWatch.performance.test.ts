@@ -4,13 +4,14 @@
 import { act, cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as CrossPlatformPathModule from '../../../../../../shared/file-access/cross-platform-path'
+import type * as WatcherReconcileModule from './file-explorer-watcher-reconcile'
 import type * as DirectoryListingModule from '../tree/file-explorer-directory-listing'
 import type { FileExplorerDirectoryListing } from '../tree/file-explorer-directory-listing'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 
 const LISTED_DIRS = 40
 const counter = vi.hoisted(() => {
-  const state: { normalizations: number } = { normalizations: 0 }
+  const state = { normalizations: 0, purgeChecks: 0 }
   return state
 })
 const reads = vi.hoisted(() => {
@@ -28,6 +29,21 @@ vi.mock('../../../../../../shared/file-access/cross-platform-path', async (impor
       counter.normalizations++
       return original.normalizeRuntimePathForComparison(value)
     }
+  }
+})
+vi.mock('./file-explorer-watcher-reconcile', async (importOriginal) => {
+  const original = await importOriginal<typeof WatcherReconcileModule>()
+  return {
+    ...original,
+    purgeDirCacheEntries: ((setCache, shouldPurge, snapshot) =>
+      original.purgeDirCacheEntries(
+        setCache,
+        (path) => {
+          counter.purgeChecks += 1
+          return shouldPurge(path)
+        },
+        snapshot
+      )) satisfies typeof original.purgeDirCacheEntries
   }
 })
 vi.mock('../tree/file-explorer-directory-listing', async (importOriginal) => ({
@@ -149,13 +165,13 @@ async function workWhileRootIsHeld(batches: number) {
   })
   expect(reads.started).toEqual(['/r'])
 
-  counter.normalizations = 0
+  counter.purgeChecks = 0
   act(() => {
     for (let index = 0; index < batches; index++) {
       emit([{ kind: 'delete', absolutePath: `/r/unlisted/gone${index}.ts` }])
     }
   })
-  const delivery = counter.normalizations
+  const delivery = counter.purgeChecks
   act(() => {
     emit([
       { kind: 'delete', absolutePath: '/r/dir0' },
@@ -168,8 +184,9 @@ async function workWhileRootIsHeld(batches: number) {
     (entry) => !['dir0', 'dir2'].includes(entry.name)
   )
   counter.normalizations = 0
+  counter.purgeChecks = 0
   await act(async () => root.resolve(rootListing))
-  const completion = counter.normalizations
+  const completion = { purgeChecks: counter.purgeChecks, normalizations: counter.normalizations }
   expect(reads.started).toEqual(['/r', '/r/dir1', '/r/dir3'])
   expect(Object.keys(hook.result.current.dirCache)).toHaveLength(LISTED_DIRS - 1)
   expect([...useAppStore.getState().expandedDirs[worktreeId]]).toEqual(['/r/dir1'])
@@ -193,6 +210,8 @@ async function workWhileRootIsHeld(batches: number) {
 it('adds no root completion work as irrelevant deletes double during the scheduled read', async () => {
   const atN = await workWhileRootIsHeld(50)
   const at2N = await workWhileRootIsHeld(100)
-  expect(at2N.delivery).toBe(2 * atN.delivery)
-  expect(at2N.completion - atN.completion).toBe(0)
+  expect(atN.delivery).toBe(2050)
+  expect(at2N.delivery).toBe(4100)
+  expect([atN.completion.purgeChecks, at2N.completion.purgeChecks]).toEqual([0, 0])
+  expect(at2N.completion.normalizations - atN.completion.normalizations).toBe(0)
 })

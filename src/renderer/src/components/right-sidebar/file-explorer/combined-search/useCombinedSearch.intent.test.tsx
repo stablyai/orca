@@ -277,12 +277,15 @@ describe('seeds invalidate scans admitted before them', () => {
     await resolveLast()
     expect(stored()?.seedRequestId).toBeUndefined()
     type('carts')
+    act(() => field().field.onSearchText())
     await advanceSearchTimers()
+    const older = requests.at(-1)
+    expect(older?.query).toBe('carts')
     const record = recordStoredResults()
     const stale = resultFor('carts')
     await act(async () => {
       useAppStore.getState().showRightSidebarSearch({ query: 'cars' })
-      requests.at(-1)?.resolve(stale)
+      older?.resolve(stale)
       await drainMicrotasks()
     })
     record.stop()
@@ -358,6 +361,19 @@ describe('paired search deadline', () => {
     })
     return scans
   }
+
+  it('never dispatches a debounced scan to an owner retired before the timer fires', async () => {
+    const scans = holdPairedSearches()
+    render(<FieldHost />)
+    type('cart')
+    press('Enter', { ctrlKey: true })
+    await act(async () => {
+      routeTo('env-search-replacement')
+      vi.advanceTimersByTime(300)
+    })
+    expect(scans).toEqual([])
+    expect(field().field.loading).toBe(false)
+  })
 
   it('offers a clickable retry and accepts Ctrl+Enter after a paired deadline', async () => {
     const scans = holdPairedSearches()
@@ -437,7 +453,7 @@ describe('skipped searches are never described as misses', () => {
     press('Enter', { ctrlKey: true })
     await advanceSearchTimers()
     expect(requests).toEqual([])
-    expect(stored()?.error).toBe('Search text is too long')
+    expect(stored()?.error).toMatchObject({ kind: 'input-limit' })
     const keys = rowKeys()
     expect(keys).toContain('error:text')
     expect(keys).not.toContain('search-text')
@@ -449,12 +465,13 @@ describe('skipped searches are never described as misses', () => {
     expect(requests).toEqual([])
   })
 
-  it('Ctrl+Enter still retries a "Not available here" notice', async () => {
+  it('keeps text retry available when the owner route is unavailable', async () => {
     render(<FieldHost worktreePath={null} />)
     type('cart')
     press('Enter', { ctrlKey: true })
     await advanceSearchTimers()
-    expect(stored()?.error).toBe('Not available here')
+    expect(stored()?.error).toMatchObject({ kind: 'unavailable' })
+    expect(rowKeys()).toContain('search-text')
     press('Enter', { ctrlKey: true })
     expect(field().field.loading).toBe(true)
   })
@@ -605,7 +622,10 @@ describe('keyboard', () => {
     type('zebra')
     press('Enter', { altKey: true })
     press('Enter', { altKey: true, shiftKey: true })
-    type('zebras')
+    await advanceSearchTimers()
+    expect(requests).toEqual([])
+    // An option change reruns only a requested text search, so it exposes intent set without a scan.
+    act(() => field().field.onToggleCaseSensitive())
     await advanceSearchTimers()
     expect(requests).toEqual([])
   })

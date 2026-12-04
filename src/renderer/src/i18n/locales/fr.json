@@ -25796,7 +25796,7 @@
       "scopeExplanation": "Le sélecteur de dossiers change l’affichage, pas les fichiers extraits. La racine du dépôt inclut les fichiers extraits à la racine et dans les dossiers parents.",
       "folderLoadError": "Impossible de charger ce dossier :",
       "emptyFolder": "Aucun fichier dans ce dossier",
-      "combinedSearchExplanation": "La recherche se limite à l’extraction partielle."
+      "combinedSearchExplanation": "La recherche porte sur les fichiers présents sur le disque."
     },
     "trashFailed": {
       "titleRecycleBin": "Impossible de déplacer « {{name}} » vers la Corbeille. Le supprimer définitivement ?",
@@ -25811,7 +25811,6 @@
       "showAll": "Afficher les {{count}}",
       "noResults": "Aucun résultat",
       "refine": "Trop de correspondances",
-      "placeholderScoped": "Rechercher dans {{path}}",
       "searching": "Recherche…",
       "noFiles": "Aucun fichier",
       "noMatches": "Aucune correspondance",

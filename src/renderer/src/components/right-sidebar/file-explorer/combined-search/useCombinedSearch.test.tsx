@@ -3,12 +3,17 @@ import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { buildWorktreeRenameState } from '@/store/slices/worktrees/session/worktree-identity-rename-state'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'
 
 const initial = useAppStore.getState()
-const pending: { query: string; resolve: (result: SearchResult) => void }[] = []
+const pending: {
+  query: string
+  resolve: (result: SearchResult) => void
+  reject: (error: Error) => void
+}[] = []
 const noop = (): void => {}
 
 function resultFor(query: string): SearchResult {
@@ -33,7 +38,9 @@ beforeEach(() => {
       ...window.api,
       fs: {
         search: (options: { query: string }) =>
-          new Promise<SearchResult>((resolve) => pending.push({ query: options.query, resolve })),
+          new Promise<SearchResult>((resolve, reject) =>
+            pending.push({ query: options.query, resolve, reject })
+          ),
         cancelSearch: async () => undefined
       }
     }
@@ -182,8 +189,38 @@ describe('combined search text state', () => {
     act(() => field().field.onQueryChange('xy'))
     await advanceFakeClock()
     act(() => field().field.onQueryChange('x'))
+    // Plain Find asks for text, but retyped one-character text is ordinary typing again.
+    act(() => useAppStore.getState().showRightSidebarSearch())
+    act(() => field().field.onSearchText())
     await advanceFakeClock(1000)
     expect(pending.map((request) => request.query)).toEqual(['x'])
+  })
+
+  it('retires a pending scan when an explicit Files route clears its draft', async () => {
+    useAppStore.setState({ activeWorktreeId: 'wt-open-files' })
+    render(<FieldHost worktreeId="wt-open-files" />)
+    act(() => field().field.onQueryChange('cart'))
+    act(() => field().field.onSearchText())
+    act(() => useAppStore.getState().showRightSidebarFiles())
+    await advanceFakeClock()
+
+    expect(field().field.query).toBe('')
+    expect(pending).toEqual([])
+  })
+
+  it('offers and runs a retry of a failed seeded one-character scan', async () => {
+    useAppStore.setState({ activeWorktreeId: 'wt-short-retry' })
+    useAppStore.getState().showRightSidebarSearch({ query: 'x' })
+    render(<FieldHost worktreeId="wt-short-retry" />)
+    await advanceFakeClock()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await act(async () => pending[0].reject(new Error('host went away')))
+    logged.mockRestore()
+    expect(mounted.renders.at(-1)).toContain('search-text')
+
+    act(() => field().field.onSearchText())
+    await advanceFakeClock()
+    expect(pending.map((request) => request.query)).toEqual(['x', 'x'])
   })
 
   it('never revives a draft after its workspace entry is purged or renamed away and back', () => {
@@ -191,10 +228,15 @@ describe('combined search text state', () => {
     act(() => field().field.onQueryChange('cart'))
     first.unmount()
     const moveEntry = (from: string, to: string) =>
-      useAppStore.setState((state) => {
-        const { [from]: entry, ...rest } = state.fileSearchStateByWorktree
-        return { fileSearchStateByWorktree: entry ? { ...rest, [to]: entry } : rest }
-      })
+      useAppStore.setState((state) => buildWorktreeRenameState(state, from, to))
+
+    // Renamed away and back while no field is mounted to overwrite the old draft.
+    moveEntry('wt-a', 'wt-b')
+    moveEntry('wt-b', 'wt-a')
+    const unmountedTrip = render(<FieldHost worktreeId="wt-a" />)
+    expect(field().field.query).toBe('')
+    act(() => field().field.onQueryChange('cart'))
+    unmountedTrip.unmount()
 
     moveEntry('wt-a', 'wt-b')
     const renamed = render(<FieldHost worktreeId="wt-b" />)

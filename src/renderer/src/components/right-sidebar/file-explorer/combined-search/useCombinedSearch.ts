@@ -1,10 +1,10 @@
 import type React from 'react'
 import { useCallback, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { isTextSearchQuery } from '../content-search/useFileSearchRunner'
 import {
   COMBINED_SEARCH_LISTBOX_ID,
   createCombinedSearchRows,
+  findSelectableCombinedSearchIndex,
   getCombinedSearchOptionId,
   type CombinedSearchRow
 } from './combined-search-rows'
@@ -16,7 +16,7 @@ import type {
 import { useCombinedSearchNavigation } from './use-combined-search-navigation'
 import { useCombinedSearchTextIntent } from './use-combined-search-text-intent'
 import type { InitialSearchDraft } from './use-search-draft-lifecycle'
-import { useCombinedTextResults } from './use-combined-text-results'
+import { isEligibleTextQuery, useCombinedTextResults } from './use-combined-text-results'
 import { getCombinedSearchAnnouncement } from './combined-search-announcement'
 import { useOpenSearchMatch } from './use-open-search-match'
 import type { NameMatch, NameMatchResults } from './name-match-results'
@@ -112,6 +112,7 @@ export function useCombinedSearch({
     inputRef,
     seedRequestId,
     focusRequestId,
+    clearDraftRequestId: searchState?.clearDraftRequestId,
     initial,
     updateActiveSearchState
   })
@@ -135,7 +136,8 @@ export function useCombinedSearch({
     isCurrentOwner
   })
   const hasQuery = query.trim().length > 0
-  const canSearchText = isTextSearchQuery(query)
+  // A seeded one-character query stays retryable; typed one-character text never offers a scan.
+  const canSearchText = isEligibleTextQuery(query, forcedShortQuery)
   const liveTextResult = deferredIsLive ? deferredResults.results : null
 
   const model = useMemo(
@@ -167,6 +169,9 @@ export function useCombinedSearch({
       textRows
     ]
   )
+
+  // Head rows come first and are few, so this stops at the first option without walking text rows.
+  const hasOptions = useMemo(() => findSelectableCombinedSearchIndex(model, 0, 1) !== -1, [model])
 
   const announcement = useMemo(
     () =>
@@ -226,6 +231,7 @@ export function useCombinedSearch({
   )
   const { activeIndex, activateRow, handleKeyDown } = useCombinedSearchNavigation({
     query,
+    canSearchText,
     editGeneration,
     model,
     namesLoading: nameMatches === null && !nameQuerySkipped && !namesError,
@@ -248,6 +254,7 @@ export function useCombinedSearch({
       useRegex,
       activeDescendantId:
         hasQuery && activeIndex !== -1 ? getCombinedSearchOptionId(activeIndex) : undefined,
+      expanded: hasQuery && hasOptions,
       onQueryChange: handleQueryChange,
       onKeyDown: handleKeyDown,
       onClear: clearQuery,
@@ -283,7 +290,7 @@ export function useCombinedSearch({
     results: {
       model,
       activeIndex,
-      listboxId: COMBINED_SEARCH_LISTBOX_ID,
+      listboxId: hasOptions ? COMBINED_SEARCH_LISTBOX_ID : undefined,
       onActivateRow: activateRow,
       announcement,
       announcementRevision: searchRevision,

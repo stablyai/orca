@@ -202,6 +202,7 @@ describe('keyboard highlight after Search text', () => {
       ({ model }: { model: CombinedSearchRowModel }) =>
         useCombinedSearchNavigation({
           query: 'cart',
+          canSearchText: true,
           editGeneration: 1,
           model,
           namesLoading: false,

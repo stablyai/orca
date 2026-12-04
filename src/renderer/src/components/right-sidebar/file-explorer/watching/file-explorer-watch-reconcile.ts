@@ -182,7 +182,7 @@ export function processFileExplorerFsPayload(
         dirsToRefresh.add(cachedParent)
       }
       if (evt.kind === 'create') {
-        batch.create(normalizedPath)
+        batch.create(normalizedPath, evt.isDirectory)
       } else {
         const oldPath = evt.oldAbsolutePath
           ? canonicalizeFileExplorerWatchPath(currentWorktreePath, evt.oldAbsolutePath)
@@ -227,7 +227,7 @@ export function processFileExplorerFsPayload(
         ) {
           batch.remove(normalizedPath)
         }
-        batch.create(normalizedPath)
+        batch.create(normalizedPath, evt.isDirectory)
       }
     } else if (evt.kind === 'update') {
       const cachedDir = resolveCachedDirPath(

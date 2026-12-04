@@ -25220,7 +25220,7 @@
       "scopeExplanation": "資料夾選擇器只改變顯示範圍，不會改變檢出的檔案。存放庫根目錄檢視也會顯示根目錄和上層資料夾中已檢出的檔案。",
       "folderLoadError": "無法載入此資料夾：",
       "emptyFolder": "此資料夾中沒有檔案",
-      "combinedSearchExplanation": "搜尋會略過稀疏簽出範圍外的檔案。"
+      "combinedSearchExplanation": "搜尋磁碟上現有的檔案。"
     },
     "trashFailed": {
       "titleRecycleBin": "無法將「{{name}}」移至資源回收筒。要永久刪除嗎？",
@@ -25235,7 +25235,6 @@
       "showAll": "顯示全部 {{count}} 個",
       "noResults": "沒有結果",
       "refine": "符合項目過多",
-      "placeholderScoped": "搜尋 {{path}}",
       "searching": "搜尋中…",
       "noFiles": "沒有檔案",
       "noMatches": "沒有相符項目",

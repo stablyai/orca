@@ -58,13 +58,15 @@ export function useCombinedTextResults({
     () => buildSearchRows(deferredResults.results, collapsedFiles),
     [collapsedFiles, deferredResults.results]
   )
-  // A skipped scan settles its reason without an owner (a known limit, shown muted); any other error
-  // must come from the current owner.
+  // Input limits and unavailable routes settle before a transport owner is known.
   const settledError =
     textQueryActive && committedQuery === query ? (searchState?.error ?? null) : null
-  const textNotice =
-    typeof settledError === 'string' && storedResultOwner === null ? settledError : null
-  const textError = settledError && isCurrentOwner(storedResultOwner) ? settledError : null
+  const skippedError = typeof settledError === 'object' ? settledError : null
+  const textNotice = skippedError?.kind === 'input-limit' ? skippedError.message : null
+  const textError =
+    !textNotice && (skippedError?.kind === 'unavailable' || isCurrentOwner(storedResultOwner))
+      ? settledError
+      : null
   // Pending only while the runner holds an admitted request for this query, so an abort,
   // workspace switch or owner change can never leave the field spinning.
   const textPending = (textQueryActive && pendingQuery === query) || deferredLagging

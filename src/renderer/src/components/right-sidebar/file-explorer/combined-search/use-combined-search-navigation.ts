@@ -9,7 +9,6 @@ import {
   type CombinedSearchRow,
   type CombinedSearchRowModel
 } from './combined-search-rows'
-import { isTextSearchQuery } from '../content-search/useFileSearchRunner'
 
 /** Opens the highlighted row's context menu from the keyboard, as a right click on it would. */
 function openActiveRowMenu(activeIndex: number): void {
@@ -32,6 +31,7 @@ function openActiveRowMenu(activeIndex: number): void {
 /** Focus stays in the field; ↑/↓ move a highlighted row tracked by key so arriving results never shift it. */
 export function useCombinedSearchNavigation({
   query,
+  canSearchText,
   editGeneration,
   model,
   namesLoading,
@@ -42,6 +42,8 @@ export function useCombinedSearchNavigation({
   onSearchText
 }: {
   query: string
+  /** The draft may run a text scan, so Cmd/Ctrl+Enter starts one. */
+  canSearchText: boolean
   /** Advances on every edit, so a remembered row never revives after editing away and back. */
   editGeneration: number
   model: CombinedSearchRowModel
@@ -136,7 +138,7 @@ export function useCombinedSearchNavigation({
       }
       event.preventDefault()
       if (event.metaKey || event.ctrlKey) {
-        if (isScreenSubmitShortcut(event) && !event.repeat && isTextSearchQuery(query)) {
+        if (isScreenSubmitShortcut(event) && !event.repeat && canSearchText) {
           event.stopPropagation()
           remember(TEXT_FIRST_ACTIVE_KEY)
           onSearchText()
@@ -151,6 +153,7 @@ export function useCombinedSearchNavigation({
       activateRow,
       activeIndex,
       activeKey,
+      canSearchText,
       clearQuery,
       inputRef,
       model,

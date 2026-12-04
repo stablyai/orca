@@ -26255,7 +26255,7 @@
       "scopeExplanation": "The folder picker changes what you see, not which files are checked out. Repository root includes the checked-out root and ancestor files.",
       "folderLoadError": "Could not load this folder:",
       "emptyFolder": "No files in this folder",
-      "combinedSearchExplanation": "Search skips files outside the sparse checkout."
+      "combinedSearchExplanation": "Search covers files present on disk."
     },
     "trashFailed": {
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",
@@ -26270,7 +26270,6 @@
       "showAll": "Show all {{count}}",
       "noResults": "No results",
       "refine": "Too many matches",
-      "placeholderScoped": "Search {{path}}",
       "searching": "Searching…",
       "noFiles": "No files",
       "noMatches": "No matches",

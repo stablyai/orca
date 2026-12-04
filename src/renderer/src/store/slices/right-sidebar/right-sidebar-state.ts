@@ -77,20 +77,44 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         ...(tab === 'explorer' ? { rightSidebarExplorerView: 'files' as const } : {})
       })),
     showRightSidebarFiles: () =>
-      set((s) => ({
-        rightSidebarOpen: true,
-        rightSidebarTab: 'explorer',
-        rightSidebarExplorerView: 'files',
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-        ...(s.activeWorktreeId
-          ? {
-              rightSidebarExplorerViewByWorktree: {
-                ...s.rightSidebarExplorerViewByWorktree,
-                [s.activeWorktreeId]: 'files'
-              }
+      set((s) => {
+        const id = s.activeWorktreeId
+        const search = id ? s.fileSearchStateByWorktree[id] : undefined
+        const revision = ++lastFileSearchRevision
+        return {
+          rightSidebarOpen: true,
+          rightSidebarTab: 'explorer',
+          rightSidebarExplorerView: 'files',
+          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          ...(id && {
+            rightSidebarExplorerViewByWorktree: {
+              ...s.rightSidebarExplorerViewByWorktree,
+              [id]: 'files'
             }
-          : {})
-      })),
+          }),
+          ...(id &&
+            search && {
+              fileSearchStateByWorktree: {
+                ...s.fileSearchStateByWorktree,
+                [id]: {
+                  ...search,
+                  active: false,
+                  query: '',
+                  results: null,
+                  resultOwner: null,
+                  error: null,
+                  loading: false,
+                  collapsedFiles: new Set<string>(),
+                  seedRequestId: undefined,
+                  seedKind: undefined,
+                  focusRequestId: undefined,
+                  searchRevision: revision,
+                  clearDraftRequestId: revision
+                }
+              }
+            })
+        }
+      }),
     showRightSidebarSearch: (payload) =>
       set((s) => {
         const next = {

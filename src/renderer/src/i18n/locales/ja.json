@@ -25025,7 +25025,7 @@
       "scopeExplanation": "フォルダーの選択で変わるのは表示範囲です。チェックアウトされるファイルは変わりません。リポジトリルートには、ルートと親フォルダーにチェックアウトされたファイルも表示されます。",
       "folderLoadError": "このフォルダーを読み込めませんでした：",
       "emptyFolder": "このフォルダーにはファイルがありません",
-      "combinedSearchExplanation": "スパースチェックアウト外のファイルは検索されません。"
+      "combinedSearchExplanation": "ディスク上にあるファイルが検索対象です。"
     },
     "trashFailed": {
       "titleRecycleBin": "「{{name}}」をごみ箱に移動できませんでした。完全に削除しますか？",
@@ -25040,7 +25040,6 @@
       "showAll": "すべて表示（{{count}} 件）",
       "noResults": "結果なし",
       "refine": "一致が多すぎます",
-      "placeholderScoped": "{{path}} を検索",
       "searching": "検索中…",
       "noFiles": "ファイルなし",
       "noMatches": "一致なし",
