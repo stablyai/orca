@@ -9,6 +9,8 @@ import type {
   ProjectHostSetupResult
 } from '../../../../../../shared/project/project-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useMountedRef } from '@/hooks/useMountedRef'
+import { useAppStore } from '@/store'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { HostCombobox } from '../../../host-picker/HostCombobox'
@@ -46,7 +48,6 @@ type RepositoryHostSetupActionsProps = {
     setupState: 'not-set-up'
     setupMethod: 'provisioned'
   }) => Promise<ProjectHostSetupCreateResult | null>
-  onSetupReady: (setup: ProjectHostSetup) => void
 }
 
 type SetupStep = 'choose' | 'existing' | 'clone' | 'planned'
@@ -57,10 +58,10 @@ export function RepositoryHostSetupActions({
   setupHostOptions,
   setupProjectExistingFolder,
   setupProjectClone,
-  createProjectHostSetup,
-  onSetupReady
+  createProjectHostSetup
 }: RepositoryHostSetupActionsProps): React.JSX.Element | null {
   const t = useTranslate()
+  const mounted = useMountedRef()
   const [isOpen, setIsOpen] = useState(false)
   const [step, setStep] = useState<SetupStep>('choose')
   const [selectedSetupHostId, setSelectedSetupHostId] = useState<ExecutionHostId | null>(null)
@@ -95,6 +96,14 @@ export function RepositoryHostSetupActions({
     resetCloneFolder()
   }
 
+  const selectAddedCheckout = (result: ProjectHostSetupResult | null): void => {
+    if (result && mounted.current) {
+      resetFlow()
+      const { repoId, hostId } = result.setup
+      useAppStore.getState().openSettingsTarget({ pane: 'repo', repoId, hostId })
+    }
+  }
+
   const handleExistingFolder = async (): Promise<void> => {
     if (!setupTargetHostId || !canUsePathActions || !setupPath.trim()) {
       return
@@ -108,10 +117,7 @@ export function RepositoryHostSetupActions({
         kind: setupKind,
         displayName: repoDisplayName
       })
-      if (result) {
-        resetFlow()
-        onSetupReady(result.setup)
-      }
+      selectAddedCheckout(result)
     } finally {
       setIsSettingUp(false)
     }
@@ -132,10 +138,7 @@ export function RepositoryHostSetupActions({
         ...cloneArgs,
         displayName: repoDisplayName
       })
-      if (result) {
-        resetFlow()
-        onSetupReady(result.setup)
-      }
+      selectAddedCheckout(result)
     } finally {
       setIsCloning(false)
     }

@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import {
-  parseExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../../../../../shared/execution-host/execution-host-registry'
 import { getSshConnectionHealth } from '../../../../../../shared/execution-host/execution-host-health'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
@@ -17,13 +14,13 @@ import { getExecutionHostHealthLabel } from '@/runtime/hosts/display/runtime-hos
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SettingsGroup, SETTINGS_GROUP_ROW_BLEED_CLASS } from '../../section-layout/SettingsGroup'
-import { matchesRepositoryIdentitySearch } from '../identity/repository-identity-search'
+import { matchesSettingsSearch } from '../../search/settings-search'
 import { getSettingsSetupCheckoutKey } from '../../navigation/settings-project-list'
 import {
   getSettingsCheckoutFolderName,
   getSettingsCheckoutHostId,
+  getSettingsCheckoutsSearchEntry,
   groupSettingsCheckoutsByHost
 } from '../../navigation/settings-checkout-list'
 import { RepositoryRemoveProjectSection } from '../RepositoryRemoveProjectSection'
@@ -112,26 +109,22 @@ export function RepositoryCheckoutsSection({
     () => buildSetupHostOptions({ projectHostSetups, hostOptions }, t),
     [projectHostSetups, hostOptions, t]
   )
-  const hostOptionById = useMemo(() => {
-    const map = new Map(hostOptions.map((option) => [option.id, option]))
-    for (const option of hostOptions) {
-      for (const alias of option.aliasHostIds ?? []) {
-        if (!map.has(alias)) {
-          map.set(alias, option)
-        }
-      }
-    }
-    return map
-  }, [hostOptions])
-  const [checkoutToRemove, setCheckoutToRemove] = useState<ProjectHostSetup | null>(null)
+  const hostOptionById = useMemo(
+    () => new Map(hostOptions.map((option) => [option.id, option])),
+    [hostOptions]
+  )
+  const [checkoutToRemoveKey, setCheckoutToRemoveKey] = useState<string | null>(null)
+  const checkoutToRemove =
+    checkoutToRemoveKey &&
+    setups.find((setup) => getSettingsSetupCheckoutKey(setup) === checkoutToRemoveKey)
   const [removingSetupKey, setRemovingSetupKey] = useState<string | null>(null)
-  const title = t('settings.projects.checkouts', 'Checkouts')
-  if (searchQuery.trim() && !matchesRepositoryIdentitySearch(searchQuery, repo)) {
+  const searchEntry = getSettingsCheckoutsSearchEntry(setups, t)
+  if (!matchesSettingsSearch(searchQuery, [searchEntry, { title: repo.displayName }])) {
     return null
   }
   const selectedCheckoutKey = getSettingsSetupCheckoutKey(selectedSetup)
   return (
-    <SettingsGroup title={title}>
+    <SettingsGroup title={searchEntry.title}>
       {groups.map(([first, ...rest], index) => {
         const hostId = getSettingsCheckoutHostId(first)
         const host = parseExecutionHostId(hostId)
@@ -143,33 +136,32 @@ export function RepositoryCheckoutsSection({
           ? runtimeHostConnectionStateForEntry(runtimeStatusByEnvironmentId.get(environmentId))
           : null
         const hostOption = hostOptionById.get(first.hostId)
-        const nestedSshHealth =
+        const nestedSshStatus =
           environmentId && host?.kind === 'ssh'
-            ? getSshConnectionHealth(
-                selectRuntimeAwareSshStatus(
-                  { sshConnectionStates, sshStateByEnvironment },
-                  runtimeStatusByEnvironmentId,
-                  environmentId,
-                  host.targetId
-                ) ?? undefined
+            ? selectRuntimeAwareSshStatus(
+                { sshConnectionStates, sshStateByEnvironment },
+                runtimeStatusByEnvironmentId,
+                environmentId,
+                host.targetId
               )
             : undefined
-        const health = nestedSshHealth ?? hostOption?.health
+        const health = nestedSshStatus
+          ? getSshConnectionHealth(nestedSshStatus)
+          : hostOption?.health
         const problem =
           ownerState === 'workspace-window-closed'
             ? t(
                 'auto.components.settings.RepositoryPane.hostStateWorkspaceWindowClosed',
                 'Workspace window closed'
               )
-            : ownerState === 'runtime-unavailable'
-              ? t('auto.components.settings.RepositoryPane.hostStateUnknown', 'Unknown')
-              : ownerState === 'checking' || ownerState === 'reconnecting'
-                ? t('runtime.health.connecting', 'Connecting')
-                : ownerState === 'disconnected'
-                  ? t(
-                      'auto.components.settings.RepositoryPane.hostStateDisconnected',
-                      'Disconnected'
-                    )
+            : ownerState === 'checking' || ownerState === 'reconnecting'
+              ? t('runtime.health.connecting', 'Connecting')
+              : ownerState === 'disconnected'
+                ? t('auto.components.settings.RepositoryPane.hostStateDisconnected', 'Disconnected')
+                : ownerState === 'runtime-unavailable' ||
+                    nestedSshStatus === null ||
+                    (!health && owner?.kind !== 'local')
+                  ? t('auto.components.settings.RepositoryPane.hostStateUnknown', 'Unknown')
                   : health && health !== 'available' && health !== 'local'
                     ? getExecutionHostHealthLabel(
                         health,
@@ -177,9 +169,7 @@ export function RepositoryCheckoutsSection({
                         t,
                         hostOption?.vmState
                       )
-                    : !health && first.hostId !== LOCAL_EXECUTION_HOST_ID
-                      ? t('auto.components.settings.RepositoryPane.hostStateUnknown', 'Unknown')
-                      : null
+                    : null
         return (
           <div key={getSettingsSetupCheckoutKey(first)} role="group" aria-label={hostLabels[index]}>
             <div
@@ -194,15 +184,10 @@ export function RepositoryCheckoutsSection({
                 {hostLabels[index]}
               </span>
               {problem ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span tabIndex={0} className="flex shrink-0 items-center gap-1.5">
-                      <span aria-hidden className="size-1.5 rounded-full bg-status-warning" />
-                      {problem}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>{problem}</TooltipContent>
-                </Tooltip>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  <span aria-hidden className="size-1.5 rounded-full bg-status-warning" />
+                  {problem}
+                </span>
               ) : null}
             </div>
             {[first, ...rest].map((setup) => {
@@ -257,7 +242,7 @@ export function RepositoryCheckoutsSection({
                       }
                       onClick={async () => {
                         if (!pending) {
-                          setCheckoutToRemove(setup)
+                          setCheckoutToRemoveKey(checkoutKey)
                           return
                         }
                         setRemovingSetupKey(checkoutKey)
@@ -279,25 +264,21 @@ export function RepositoryCheckoutsSection({
         )
       })}
       <RepositoryHostSetupActions
+        key={selectedCheckoutKey}
         repoDisplayName={repo.displayName}
         selectedProjectHostSetup={selectedSetup}
         setupHostOptions={setupHostOptions}
         setupProjectExistingFolder={setupProjectExistingFolder}
         setupProjectClone={setupProjectClone}
         createProjectHostSetup={createProjectHostSetup}
-        onSetupReady={(setup) =>
-          setSettingsProjectHostSelection(selectionKey, setup.hostId, setup.id)
-        }
       />
-      {checkoutToRemove &&
-      setups.some((setup) => setup === checkoutToRemove) &&
-      setups.length > 1 ? (
+      {checkoutToRemove && setups.length > 1 ? (
         <RepositoryRemoveProjectSection
           repo={repo}
           setups={[checkoutToRemove]}
           removalScope="checkout"
           forceVisible
-          onClose={() => setCheckoutToRemove(null)}
+          onClose={() => setCheckoutToRemoveKey(null)}
           removeProject={async () => {
             setRemovingSetupKey(getSettingsSetupCheckoutKey(checkoutToRemove))
             await removeCheckout(checkoutToRemove).finally(() => setRemovingSetupKey(null))

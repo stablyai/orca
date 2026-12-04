@@ -1,6 +1,14 @@
 import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { Translate } from '@/i18n/use-translate'
+
+export function getSettingsCheckoutsSearchEntry(setups: readonly ProjectHostSetup[], t: Translate) {
+  return {
+    title: t('settings.projects.checkouts', 'Checkouts'),
+    keywords: setups.map((setup) => setup.path)
+  }
+}
 
 export function getSettingsCheckoutFolderName(setup: ProjectHostSetup): string {
   return getRuntimePathBasename(setup.path) || setup.displayName
@@ -43,7 +51,6 @@ export function getSettingsProjectNameSuffixes(
   )
 }
 
-/** Keep every checkout under its host, including SSH targets reached through a paired server. */
 export function groupSettingsCheckoutsByHost(
   setups: readonly ProjectHostSetup[]
 ): ProjectHostSetup[][] {

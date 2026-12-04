@@ -10,12 +10,15 @@ import {
 import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
-import { groupSettingsCheckoutsByHost } from './settings-checkout-list'
+import {
+  getSettingsCheckoutsSearchEntry,
+  groupSettingsCheckoutsByHost
+} from './settings-checkout-list'
 import { getSshPaneSearchEntries } from '@/components/settings/ssh/ssh-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import { getRepoKindLabel } from '../../../../../shared/repository/repo-kind'
+import { getRepoKindLabel, isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   Blocks,
@@ -202,18 +205,20 @@ export function buildProjectSettingsSections(
               value0: hostCount
             })
           : (setups[0]?.path ?? representativeRepo.path)
+      const searchEntries = getRepositoryPaneSearchEntries(
+        representativeRepo,
+        { windowsRuntimeSupported: isWindowsTerminalHost },
+        t
+      )
+      if (!isFolderRepo(representativeRepo)) {
+        searchEntries.push(getSettingsCheckoutsSearchEntry(setups, t))
+      }
       return {
         id: `repo-${representativeRepoId}`,
         title: project.displayName,
         description: `${getRepoKindLabel(project)} • ${hostSummary}`,
         icon: SlidersHorizontal,
-        searchEntries: getRepositoryPaneSearchEntries(
-          representativeRepo,
-          {
-            windowsRuntimeSupported: isWindowsTerminalHost
-          },
-          t
-        ),
+        searchEntries,
         group: 'repositories'
       }
     })

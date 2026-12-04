@@ -386,7 +386,6 @@ export function SettingsSidebar({
                       section={section}
                       suffix={projectSuffixes.get(section.id)}
                       active={activeSectionId === section.id}
-                      activeCheckout={activeCheckout}
                       navItemClassName={navItemClassName}
                       onSelectSection={onSelectSection}
                     />

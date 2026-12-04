@@ -96,14 +96,12 @@ export function SettingsProjectNavRow({
   section,
   suffix,
   active,
-  activeCheckout,
   navItemClassName,
   onSelectSection
 }: {
   section: SettingsProjectNavSection
   suffix?: string
   active: boolean
-  activeCheckout?: ProjectHostSetup
   navItemClassName: (active: boolean) => string
   onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
 }): React.JSX.Element {
@@ -159,30 +157,28 @@ export function SettingsProjectNavRow({
         ) : null}
       </div>
       {expandable && open ? (
-        <CollapsibleContent className="mt-1">
-          <div className="space-y-1">
-            {groupSettingsCheckoutsByHost(project.setups).flatMap((group) =>
-              group.map((setup) => {
-                const checkoutActive = active && setup === activeCheckout
-                return (
-                  <CheckoutNavRow
-                    key={getSettingsSetupCheckoutKey(setup)}
-                    setup={setup}
-                    sharedHost={group.length > 1}
-                    active={checkoutActive}
-                    className={cn(navItemClassName(checkoutActive), 'ps-9')}
-                    onSelect={() =>
-                      onSelectSection(section.id, {
-                        selectionKey: project.selectionKey,
-                        hostId: setup.hostId,
-                        setupId: setup.id
-                      })
-                    }
-                  />
-                )
-              })
-            )}
-          </div>
+        <CollapsibleContent className="mt-1 space-y-1">
+          {groupSettingsCheckoutsByHost(project.setups).flatMap((group) =>
+            group.map((setup) => {
+              const checkoutActive = active && setup === section.activeCheckout
+              return (
+                <CheckoutNavRow
+                  key={getSettingsSetupCheckoutKey(setup)}
+                  setup={setup}
+                  sharedHost={group.length > 1}
+                  active={checkoutActive}
+                  className={cn(navItemClassName(checkoutActive), 'ps-9')}
+                  onSelect={() =>
+                    onSelectSection(section.id, {
+                      selectionKey: project.selectionKey,
+                      hostId: setup.hostId,
+                      setupId: setup.id
+                    })
+                  }
+                />
+              )
+            })
+          )}
         </CollapsibleContent>
       ) : null}
     </Collapsible>
