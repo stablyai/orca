@@ -47,11 +47,9 @@ function claimForegroundPush(payload: OrcaPushPayload): boolean {
   return true
 }
 
-const BADGE_ONLY_BEHAVIOR: NotificationBehavior = {
-  shouldShowBanner: false,
-  shouldShowList: false,
-  shouldPlaySound: false,
-  shouldSetBadge: Platform.OS !== 'ios'
+function foregroundBadgeBehavior(): boolean {
+  // iOS clears the badge on open, including when a push arrives while it is open.
+  return Platform.OS !== 'ios'
 }
 
 export async function foregroundNotificationBehavior(notification: {
@@ -62,7 +60,12 @@ export async function foregroundNotificationBehavior(notification: {
   const { request } = notification
   // The gateway's icon-count update carries no text and nothing to present.
   if (isRemotePushTrigger(request.trigger) && !request.content.title && !request.content.body) {
-    return BADGE_ONLY_BEHAVIOR
+    return {
+      shouldShowBanner: false,
+      shouldShowList: false,
+      shouldPlaySound: false,
+      shouldSetBadge: foregroundBadgeBehavior()
+    }
   }
   const data = readNativeNotificationData(request)
   const payload = readOrcaPushPayload(data)
@@ -76,8 +79,7 @@ export async function foregroundNotificationBehavior(notification: {
     shouldShowBanner: !suppressed,
     shouldShowList: !suppressed,
     shouldPlaySound: !suppressed && preferences.sound,
-    // iOS clears the badge on open, including when a push arrives while it is open.
-    shouldSetBadge: Platform.OS !== 'ios'
+    shouldSetBadge: foregroundBadgeBehavior()
   }
 }
 
