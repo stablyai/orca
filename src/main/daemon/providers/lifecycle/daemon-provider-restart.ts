@@ -50,6 +50,7 @@ import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { recoverRetiredMacDaemonJobs } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import {
   daemonRuntimeOwner,
+  rethrowIfDaemonRuntimeOwnershipUncertain,
   verifyDaemonRuntimeOwner
 } from '../../transport/client/daemon-client-socket-connect'
 
@@ -81,6 +82,7 @@ async function runRestartDaemon(
   if (expectedDaemonPid === undefined) {
     // A wedged retired service must not prevent restarting the current daemon.
     await recoverRetiredMacDaemonJobs(runtimeDir).catch((error: unknown) => {
+      rethrowIfDaemonRuntimeOwnershipUncertain(error)
       console.warn(
         `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
       )

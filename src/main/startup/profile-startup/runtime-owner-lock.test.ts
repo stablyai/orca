@@ -5,8 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as daemonHealth from '../../daemon/health/daemon-health'
+import type * as daemonLaunchedChild from '../../daemon/launch/daemon-launched-child'
+import type * as daemonPidIdentity from '../../daemon/endpoint/identity/daemon-pid-identity'
 import { RuntimeFileReads } from '../../runtime/files/file-reads'
 import {
+  DaemonRuntimeOwnershipUnverifiableError,
   daemonRuntimeOwner,
   fenceDaemonRuntimeOwner,
   installDaemonRuntimeOwnerVerification,
@@ -104,11 +108,128 @@ it.skipIf(process.platform === 'win32')(
       for (let attempt = 0; attempt < 3; attempt++) {
         vi.mocked(lstat).mockRejectedValueOnce(failure)
       }
-      await expect(verifyDaemonRuntimeOwner()).rejects.toThrow('no longer owns this profile')
-      expect(daemonRuntimeOwner.aborted).toBe(true)
+      const caught = await verifyDaemonRuntimeOwner().catch((error: unknown) => error)
+      expect(caught).toBeInstanceOf(DaemonRuntimeOwnershipUnverifiableError)
+      expect(caught instanceof Error ? caught.cause : undefined).toBe(failure)
+      expect(daemonRuntimeOwner.aborted).toBe(false)
+      await expect(acquireRuntimeOwnerLock(profile, () => {}, 0)).rejects.toThrow(
+        'owns this profile'
+      )
+      await expect(verifyDaemonRuntimeOwner()).resolves.toBeUndefined()
     } finally {
       installDaemonRuntimeOwnerVerification(async () => {})
       await lock.release()
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'leaves the daemon and PID record untouched when owner verification exhausts its stat retries',
+  async () => {
+    vi.resetModules()
+    const inspectIdentity = vi.fn().mockResolvedValue('match')
+    const checkHealth = vi.fn()
+    const launchChild = vi.fn().mockRejectedValue(new Error('reached-spawn'))
+    vi.doMock('../../daemon/endpoint/identity/daemon-pid-identity', async (importOriginal) => ({
+      ...(await importOriginal<typeof daemonPidIdentity>()),
+      inspectDaemonProcessIdentity: inspectIdentity
+    }))
+    vi.doMock('../../daemon/health/daemon-health', async (importOriginal) => ({
+      ...(await importOriginal<typeof daemonHealth>()),
+      checkDaemonHealth: checkHealth
+    }))
+    vi.doMock('../../daemon/launch/daemon-launched-child', async (importOriginal) => ({
+      ...(await importOriginal<typeof daemonLaunchedChild>()),
+      launchDaemonChild: launchChild
+    }))
+    const { lstat: statLock, readFile } = await import('node:fs/promises')
+    const { setAppEnvironment } = await import('../../../shared/app-lifecycle/app-environment')
+    const { acquireRuntimeOwnerLock: acquire } = await import('../main-process-ready')
+    const {
+      DaemonRuntimeOwnershipUnverifiableError: UnverifiableError,
+      daemonRuntimeOwner: owner,
+      fenceDaemonRuntimeOwner: fence,
+      installDaemonRuntimeOwnerVerification: installVerify,
+      onDaemonRuntimeOwnerLoss: onOwnerLoss
+    } = await import('../../daemon/transport/client/daemon-client-socket-connect')
+    const { createOutOfProcessLauncher } =
+      await import('../../daemon/launch/daemon-out-of-process-launcher')
+    const { DaemonSpawner, getDaemonPidPath } = await import('../../daemon/launch/daemon-spawner')
+    setAppEnvironment({
+      getPath: () => profile,
+      getAppPath: () => profile,
+      getVersion: () => '0.0.0',
+      isPackaged: () => false,
+      onWillQuit: () => {},
+      getAppMetrics: () => [],
+      exit: () => {}
+    })
+    const lock = await acquire(profile, fence, 0)
+    installVerify(lock.verify)
+    const onLoss = vi.fn()
+    const unsubscribe = onOwnerLoss(onLoss)
+    const pid = 89_761
+    const pidPath = getDaemonPidPath(profile)
+    await writeFile(pidPath, String(pid))
+    let daemonAlive = true
+    const signals: NodeJS.Signals[] = []
+    const realKill = process.kill
+    const killSpy = vi.spyOn(process, 'kill').mockImplementation((target, signal) => {
+      if (target !== pid) {
+        return realKill(target, signal)
+      }
+      if (signal === 0) {
+        if (!daemonAlive) {
+          throw Object.assign(new Error('gone'), { code: 'ESRCH' })
+        }
+        return true
+      }
+      if (signal === 'SIGTERM' || signal === 'SIGKILL') {
+        signals.push(signal)
+        daemonAlive = false
+      }
+      return true
+    })
+    const failure = Object.assign(new Error('temporary stat failure'), { code: 'EIO' })
+    let callsBeforeKillCheck = 0
+    checkHealth
+      .mockImplementationOnce(async () => {
+        callsBeforeKillCheck = vi.mocked(statLock).mock.calls.length
+        for (let attempt = 0; attempt < 3; attempt++) {
+          vi.mocked(statLock).mockRejectedValueOnce(failure)
+        }
+        return 'unreachable'
+      })
+      .mockResolvedValue('unreachable')
+    try {
+      const spawner = new DaemonSpawner({
+        runtimeDir: profile,
+        launcher: createOutOfProcessLauncher(profile)
+      })
+      await expect(spawner.ensureRunning()).rejects.toBeInstanceOf(UnverifiableError)
+      expect(statLock).toHaveBeenCalledTimes(callsBeforeKillCheck + 3)
+      expect(await readFile(pidPath, 'utf8')).toBe(String(pid))
+      expect(signals).toEqual([])
+      expect(launchChild).not.toHaveBeenCalled()
+      expect(spawner.getHandle()).toBeNull()
+      expect(owner.aborted).toBe(false)
+      expect(onLoss).not.toHaveBeenCalled()
+
+      // A later tick with a good read proceeds normally.
+      await expect(spawner.ensureRunning()).rejects.toThrow('reached-spawn')
+      expect(signals).toEqual(['SIGTERM'])
+      await expect(readFile(pidPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(launchChild).toHaveBeenCalledTimes(1)
+      expect(owner.aborted).toBe(false)
+      expect(onLoss).not.toHaveBeenCalled()
+    } finally {
+      unsubscribe()
+      killSpy.mockRestore()
+      installVerify(async () => {})
+      await lock.release()
+      vi.doUnmock('../../daemon/endpoint/identity/daemon-pid-identity')
+      vi.doUnmock('../../daemon/health/daemon-health')
+      vi.doUnmock('../../daemon/launch/daemon-launched-child')
     }
   }
 )
