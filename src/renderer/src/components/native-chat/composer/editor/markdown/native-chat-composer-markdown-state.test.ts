@@ -59,6 +59,10 @@ describe('composer Markdown styling state', () => {
       if (random(4) === 0) {
         tr.split(tr.mapping.map(at))
       }
+      // A draft adopted whole replaces the document with what may be the same text.
+      if (random(10) === 0) {
+        tr.replaceWith(0, tr.doc.content.size, tr.doc.content)
+      }
       state = state.apply(tr)
       const full = redraw(EditorState.create({ doc: state.doc, plugins: state.plugins }))
       expect(drawn(state)).toEqual(drawn(full))

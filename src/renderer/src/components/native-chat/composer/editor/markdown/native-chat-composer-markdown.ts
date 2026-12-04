@@ -43,10 +43,17 @@ export function configureComposerMarkdown(
 
 /** Rewrites a code block's language, as typing it after the fence would. The block is found
  *  again by its fence line, so edits made while the picker was open are respected. */
-export function setComposerCodeLanguage(editor: Editor, line: number, language: string): void {
+export function setComposerCodeLanguage(
+  editor: Editor,
+  request: Pick<ComposerCodeLanguageRequest, 'line' | 'language'>,
+  language: string
+): void {
   const view = mountedEditorView(editor)
   const styling = view && stylingKey.getState(view.state)
-  const block = styling?.syntax?.code.find((code) => code.open === line)
+  // A block that moved or changed since the picker opened is left alone.
+  const block = styling?.syntax?.code.find(
+    (code) => code.open === request.line && code.language === request.language
+  )
   if (view?.editable && styling?.index && block) {
     const { index } = styling
     const { tr } = view.state
@@ -179,24 +186,30 @@ function handleStylingClick(
   if (!target || !index || event.button !== 0) {
     return false
   }
+  // Read from where the click landed: mapped decorations keep no offsets that could go stale.
+  const offset = (element: Element): number => index.offset(view.posAtDOM(element, 0))
   const language = target.closest<HTMLElement>('[data-nc-md-language]')
   if (language && view.editable) {
     event.preventDefault()
     settings?.onPickLanguage?.({
       anchor: language.getBoundingClientRect(),
-      line: Number(language.dataset.ncMdCodeLine),
+      line: index.line(offset(language)),
       language: language.dataset.ncMdLanguage ?? ''
     })
     return true
   }
   // A revealed box is raw text being edited, not a checkbox.
-  const task = target.closest<HTMLElement>('[data-nc-md-task]:not(.nc-md-revealed)')
+  const box = target.closest('.nc-md-task:not(.nc-md-revealed)')
+  const task =
+    box && stylingKey.getState(view.state)?.syntax?.tasks.find((item) => item.from === offset(box))
   if (task && view.editable) {
     event.preventDefault()
-    const box = Number(task.dataset.ncMdTask) + 1
-    const checked = index.text[box] !== ' '
     view.dispatch(
-      view.state.tr.insertText(checked ? ' ' : 'x', index.position(box), index.position(box + 1))
+      view.state.tr.insertText(
+        task.checked ? ' ' : 'x',
+        index.position(task.from + 1),
+        index.position(task.from + 2)
+      )
     )
     return true
   }

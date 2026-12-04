@@ -72,8 +72,7 @@ export function chunkDecorations(
   }
   for (const task of syntax.tasks.filter(within)) {
     inline(task.from, task.to, {
-      class: task.checked ? 'nc-md-task nc-md-task-checked' : 'nc-md-task',
-      'data-nc-md-task': String(task.from)
+      class: task.checked ? 'nc-md-task nc-md-task-checked' : 'nc-md-task'
     })
   }
   syntax.code.forEach((block, ordinal) => {
@@ -103,7 +102,7 @@ function codeDecorations(
     Decoration.widget(index.paragraph(block.open).to - 1, () => languageButton(block), {
       side: 1,
       ignoreSelection: true,
-      key: `language:${block.open}:${block.language}`
+      key: `language:${block.language}`
     })
   )
   const language = LANGUAGE_ALIASES[block.language] ?? block.language
@@ -133,7 +132,6 @@ function languageButton(block: CodeBlock): HTMLElement {
   // Mouse only: from the keyboard, the fence's info string is the language, edited in place.
   button.tabIndex = -1
   button.dataset.ncMdLanguage = block.language
-  button.dataset.ncMdCodeLine = String(block.open)
   button.textContent = block.language
     ? getCodeBlockLanguageLabel(LANGUAGE_ALIASES[block.language] ?? block.language)
     : translate('components.native-chat.composer.codeLanguagePlain', 'Plain text')

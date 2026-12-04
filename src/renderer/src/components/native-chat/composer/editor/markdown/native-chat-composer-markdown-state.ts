@@ -67,7 +67,20 @@ export function applyStyling(
     )
   } else {
     // Only the chunks a keystroke touched are redrawn; the rest move with the text.
-    const range = changedChunks(previous.index.text, previous.chunks, index.text, chunks)
+    // Steps that replaced text with equal text leave no difference, yet dropped what they covered.
+    let stepFrom = index.text.length
+    let stepTo = 0
+    tr.mapping.maps.forEach((map, step) => {
+      const rest = tr.mapping.slice(step + 1)
+      map.forEach((_oldFrom, _oldTo, from, to) => {
+        stepFrom = Math.min(stepFrom, index.offset(rest.map(from, -1)))
+        stepTo = Math.max(stepTo, index.offset(rest.map(to, 1)))
+      })
+    })
+    const range = changedChunks(previous.index.text, previous.chunks, index.text, chunks, {
+      from: stepFrom,
+      to: stepTo
+    })
     const mapped = previous.styles.map(tr.mapping, state.doc)
     styles = mapped
       .remove(mapped.find(index.position(range.from), index.position(range.to)))
@@ -82,7 +95,8 @@ export function changedChunks(
   before: string,
   beforeChunks: readonly MarkdownChunk[],
   after: string,
-  afterChunks: readonly MarkdownChunk[]
+  afterChunks: readonly MarkdownChunk[],
+  replaced: { from: number; to: number } = { from: after.length, to: 0 }
 ): { from: number; to: number } {
   const shortest = Math.min(before.length, after.length)
   let prefix = 0
@@ -96,11 +110,12 @@ export function changedChunks(
   ) {
     suffix++
   }
-  const changeEnd = after.length - suffix
-  let from = prefix
+  const changeStart = Math.min(prefix, replaced.from)
+  const changeEnd = Math.max(after.length - suffix, replaced.to)
+  let from = changeStart
   let to = changeEnd
   for (const chunk of afterChunks) {
-    if (chunk.to >= prefix - 1 && chunk.from <= changeEnd + 1) {
+    if (chunk.to >= changeStart - 1 && chunk.from <= changeEnd + 1) {
       from = Math.min(from, chunk.from)
       to = Math.max(to, chunk.to)
     }
