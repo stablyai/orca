@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { keptGrantOwnerFolders } from '../bots/tool-relay/kept-tool-grants'
 import { ToolRelayFronts } from '../bots/tool-relay/bot-tool-relay-fronts'
-import { NewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import { newerDaemonRelayProbes } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
 import {
   getDaemonPidPath,
@@ -356,16 +356,17 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
     const all = await providerRelayRoute()!.all()
     expect(all).toContain(disconnectedClient)
 
-    // ToolRelayFronts.serveAll() skips NewerDaemonRelayClient without connecting or watching it.
-    const newerClient = new NewerDaemonRelayClient({
-      socketPath: '/tmp/nonexistent-newer-daemon-2.sock',
-      tokenPath: '/tmp/nonexistent-newer-daemon-2.token',
-      protocolVersion: PROTOCOL_VERSION + 1
+    // ToolRelayFronts.serveAll() skips newer-protocol relay clients without connecting or watching them.
+    const [newerClient] = newerDaemonRelayProbes({
+      protocols: [PROTOCOL_VERSION + 1],
+      instances: new Map([[PROTOCOL_VERSION + 1, 'newer-instance']]),
+      runtimeDir: '/tmp/nonexistent-newer-daemon-runtime'
     })
-    clients.push(newerClient)
+    expect(newerClient).toBeDefined()
+    clients.push(newerClient!)
     installProviderRelayRoute({
       current: async () => null,
-      all: async () => [newerClient],
+      all: async () => [newerClient!],
       appVersion: '1.4.290',
       idleStopMs: () => null
     })
@@ -424,13 +425,15 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
     expect(launched).not.toBeNull()
     await readNextLine(launched!.child, (line) => line.includes('"ready"'))
 
-    // Quit begins, then the daemon stream drops before chat eviction runs.
+    // Quit begins, then the daemon stream drops involuntarily before chat eviction runs.
     beginProviderRelayQuit()
-    client.disconnect()
+    const controlSocket = Reflect.get(client, 'controlSocket') as { destroy(): void } | null
+    expect(controlSocket).not.toBeNull()
+    controlSocket!.destroy()
 
-    expect(launched!.child.handedOff).toBe(true)
+    await vi.waitFor(() => expect(launched!.child.handedOff).toBe(true))
     expect(providerRelayHandedOffAtQuit(chatKey)).toBe(true)
-    expect(quitKeepsStructuredAgent(chatKey, { phase: 'ready', close: null })).toBe(true)
+    expect(quitKeepsStructuredAgent(chatKey, { phase: 'ready', close: undefined })).toBe(true)
 
     // Cleanly stop the server so its child agent does not linger.
     await server.shutdown()
