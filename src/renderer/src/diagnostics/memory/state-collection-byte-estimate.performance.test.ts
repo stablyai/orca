@@ -51,9 +51,10 @@ describe('estimateStateCollectionKB root back-reference contract', () => {
   })
 })
 
-// A fleet census reported a 375 MB store, 150 MB of it a "duplicated" worktree catalog that measured
-// about 4 MB: sizes were a mean over the first 16 keys times the key count, so one repo holding most
-// worktrees swung its slice 80x with key order, and an index over tab rows reported them again.
+// #56663: A fleet census reported a 375 MB store, 150 MB of it a "duplicated" worktree catalog
+// that measured about 4 MB: sizes were a mean over the first 16 keys times the key count, so one
+// repo holding most worktrees swung its slice 80x with key order, and an index over tab rows
+// reported them again.
 describe('estimateStateCollectionKB lopsided and borrowed collections contract', () => {
   const row = (repo: string, index: number) => ({
     id: `${repo}::/workspaces/${repo}/task-${index}`,
