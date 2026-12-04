@@ -1,7 +1,8 @@
 // A2UI v1.0 dynamic values: data bindings, the basic catalog's function calls, child lists and
 // actions, mirroring the spec's common_types.json and basic catalog functions.
 
-import { z } from 'zod'
+import * as z from 'zod'
+import { isOrcaUiRegexSafe } from './orca-ui-format'
 
 export type OrcaUiReturnKind = 'string' | 'number' | 'boolean' | 'validationResult' | 'void'
 
@@ -24,7 +25,16 @@ const FUNCTIONS: Record<string, FunctionSpec> = {
   required: { returns: 'validationResult', args: valueArg },
   regex: {
     returns: 'validationResult',
-    args: z.strictObject({ value: lazyDynamicString, pattern: z.string().max(256) })
+    args: z.strictObject({
+      value: lazyDynamicString,
+      pattern: z
+        .string()
+        .max(256)
+        .refine(
+          isOrcaUiRegexSafe,
+          'Pattern too complex to run safely: no quantified groups with alternation or quantifiers inside, at most two of * + ? {m,n}'
+        )
+    })
   },
   length: {
     returns: 'validationResult',

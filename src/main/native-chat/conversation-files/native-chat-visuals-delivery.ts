@@ -94,6 +94,10 @@ export function nativeChatVisualsScratchNote(scratchFolder: string): string {
   return `\`ORCA_CHAT_SCRATCH_DIR\` is intentionally unset in this shared server process environment; ignore any check for it and save inline visual HTML files directly to \`${scratchFolder}\`.`
 }
 
+/** Points an agent that loads the skill at it: a listing with many skills can drop its description. */
+export const NATIVE_CHAT_CARDS_POINTER =
+  'This chat runs in Orca, which draws native interactive cards. When the user should pick, confirm or fill in something, or a small table, chart or set of numbers says it better than prose, use the orca-chat-cards skill.'
+
 /** Standing instructions that point an agent which cannot load skills at the visuals skill. */
 export function nativeChatVisualsSection(
   skill: NativeChatVisualsSkillLocation,

@@ -1,24 +1,29 @@
 // A ```orca-ui block (or a ::orca-ui card file) drawn as native cards in place of its JSON. Each
 // surface it touches shows the chat's latest state for it; problems show as a compact error card.
 
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { TriangleAlert } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  ORCA_UI_FILE_MAX_LENGTH,
   parseOrcaUiBlock,
   type OrcaUiIssue
 } from '../../../../../../shared/native-chat/cards/orca-ui-block'
 import { orcaUiBlockSurfaceIds } from '../../../../../../shared/native-chat/cards/orca-ui-chat-surfaces'
 import {
+  ORCA_UI_MAX_EXPANDED_COMPONENTS,
   applyOrcaUiMessages,
+  orcaUiExpandedSize,
   orcaUiSurfaceIssues,
   type OrcaUiSurface,
   type OrcaUiSurfaces
 } from '../../../../../../shared/native-chat/cards/orca-ui-surface'
 import {
   isOrcaUiObject,
+  orcaUiGetAt,
+  orcaUiPointer,
   orcaUiSetAt,
   type OrcaUiJson,
   type OrcaUiObject
@@ -35,6 +40,12 @@ import type { OrcaUiComponent } from '../../../../../../shared/native-chat/cards
 import { NativeChatFollowUpSendContext } from '../../messages/follow-up/native-chat-follow-up-send'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import { useNativeChatCards } from './native-chat-cards-context'
+import { useNativeChatVisualOwner } from '../visuals/native-chat-visual-owner'
+import {
+  nativeChatVisualKey,
+  peekCachedNativeChatVisual,
+  readNativeChatVisual
+} from '../visuals/native-chat-visual-read-client'
 import {
   NativeChatCardRenderContext,
   type NativeChatCardRender
@@ -101,10 +112,14 @@ function NativeChatCardSurfaceView({
       streaming,
       sending,
       write: (segments, value: OrcaUiJson | undefined) => {
+        // Picking what's already picked writes nothing: no rebuild, no save.
+        if (JSON.stringify(orcaUiGetAt(data, segments)) === JSON.stringify(value)) {
+          return
+        }
         const written = orcaUiSetAt(data, segments, value)
         const next = isOrcaUiObject(written) ? written : {}
         if (cards) {
-          cards.edit(surface.surfaceId, surface.revision, next)
+          cards.edit(surface.surfaceId, surface.revision, next, [orcaUiPointer(segments)])
         } else {
           setOwn({ revision: surface.revision, data: next })
         }
@@ -160,14 +175,19 @@ function NativeChatCardSurfaceView({
 
 function NativeChatCardMessages({
   source,
-  final
+  final,
+  maxLength
 }: {
   source: string
   final: boolean
+  maxLength?: number
 }): React.JSX.Element | null {
   const t = useTranslate()
   const cards = useNativeChatCards()
-  const block = useMemo(() => parseOrcaUiBlock(source, final), [source, final])
+  const block = useMemo(
+    () => parseOrcaUiBlock(source, final, maxLength),
+    [source, final, maxLength]
+  )
   // This block on its own: what draws where the chat holds no fold (or doesn't know the block).
   const alone = useMemo(() => {
     const surfaces: OrcaUiSurfaces = new Map()
@@ -179,15 +199,23 @@ function NativeChatCardMessages({
     id,
     surface: cards?.surfaces.get(id) ?? alone.surfaces.get(id)
   }))
+  // In a chat, an update to a card made before the loaded history isn't an error: it's just not here.
+  const offPage = cards ? shown.filter(({ surface }) => !surface).map(({ id }) => id) : []
   const issues = final
     ? [
         ...block.issues,
-        ...alone.issues.filter((issue) => !cards?.surfaces.has(issue.surfaceId)),
+        ...alone.issues.filter(
+          (issue) => !cards?.surfaces.has(issue.surfaceId) && !offPage.includes(issue.surfaceId)
+        ),
         ...shown.flatMap(({ surface }) => (surface ? orcaUiSurfaceIssues(surface) : []))
       ]
     : []
   const drawn = shown.filter(
-    ({ surface }) => surface && !surface.deleted && surface.components.has('root')
+    ({ surface }) =>
+      surface &&
+      !surface.deleted &&
+      surface.components.has('root') &&
+      orcaUiExpandedSize(surface) <= ORCA_UI_MAX_EXPANDED_COMPONENTS
   )
   if (!final && drawn.length === 0) {
     return (
@@ -197,18 +225,25 @@ function NativeChatCardMessages({
       />
     )
   }
+  const note = (text: string): React.JSX.Element => (
+    <div className="my-2 text-xs text-muted-foreground">{text}</div>
+  )
   return (
     <>
       {drawn.map(({ id, surface }) => (
         <NativeChatCardSurfaceView key={id} surface={surface!} streaming={!final} />
       ))}
-      {shown.some(({ surface }) => surface?.deleted) &&
-      drawn.length === 0 &&
-      issues.length === 0 ? (
-        <div className="my-2 text-xs text-muted-foreground">
-          {t('components.native-chat.cards.removed', 'Card removed')}
-        </div>
-      ) : null}
+      {drawn.length === 0 && issues.length === 0 && shown.some(({ surface }) => surface?.deleted)
+        ? note(t('components.native-chat.cards.removed', 'Card removed'))
+        : null}
+      {drawn.length === 0 && issues.length === 0 && offPage.length > 0
+        ? note(
+            t(
+              'components.native-chat.cards.updatedEarlier',
+              'Updated a card from earlier in this chat'
+            )
+          )
+        : null}
       {issues.length > 0 ? (
         <NativeChatCardIssues issues={issues} partial={drawn.length > 0} />
       ) : null}
@@ -252,14 +287,16 @@ function Contained({
 /** The ```orca-ui fence's code; `final` once the fence closed or the reply ended. */
 export function NativeChatCardBlock({
   source,
-  final
+  final,
+  maxLength
 }: {
   source: string
   final: boolean
+  maxLength?: number
 }): React.JSX.Element {
   return (
     <Contained resetKey={source}>
-      <NativeChatCardMessages source={source} final={final} />
+      <NativeChatCardMessages source={source} final={final} maxLength={maxLength} />
     </Contained>
   )
 }
@@ -268,8 +305,34 @@ export function NativeChatCardBlock({
 export function NativeChatCardFileBlock({ file }: { file: string }): React.JSX.Element {
   const t = useTranslate()
   const cards = useNativeChatCards()
-  const contents = cards?.file(file)
-  if (contents === undefined && cards) {
+  const owner = useNativeChatVisualOwner()
+  const identity = useMemo(
+    () => (owner ? { target: owner.target, sessionId: owner.sessionId, file } : null),
+    [file, owner]
+  )
+  const [read, setRead] = useState<{ key: string; html: string | null } | null>(null)
+  const key = identity ? nativeChatVisualKey(identity) : ''
+  const cached = identity ? peekCachedNativeChatVisual(identity)?.html : undefined
+  useEffect(() => {
+    if (!identity || cached !== undefined) {
+      return
+    }
+    let live = true
+    // Read when shown, through the visuals' bounded cache; a failure is kept on this mount only.
+    void readNativeChatVisual(identity).then((outcome) => {
+      if (live) {
+        setRead({ key, html: outcome.ok ? outcome.document.html : null })
+        if (outcome.ok) {
+          cards?.fileArrived()
+        }
+      }
+    })
+    return () => {
+      live = false
+    }
+  }, [cached, cards, identity, key])
+  const contents = cached ?? (read?.key === key ? read.html : undefined)
+  if (contents === undefined && identity) {
     return (
       <div
         aria-hidden
@@ -297,5 +360,5 @@ export function NativeChatCardFileBlock({ file }: { file: string }): React.JSX.E
       />
     )
   }
-  return <NativeChatCardBlock source={contents} final />
+  return <NativeChatCardBlock source={contents} final maxLength={ORCA_UI_FILE_MAX_LENGTH} />
 }

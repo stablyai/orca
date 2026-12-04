@@ -1,22 +1,27 @@
 // A ```orca-ui block (or a card file) drawn as native React Native cards in the phone chat. Each
 // surface it touches shows the chat's latest state for it; problems show as a compact error card.
 
-import { Component, useContext, useMemo, useState, type ReactNode } from 'react'
+import { Component, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { TriangleAlert } from 'lucide-react-native'
 import {
+  ORCA_UI_FILE_MAX_LENGTH,
   parseOrcaUiBlock,
   type OrcaUiIssue
 } from '../../../../../src/shared/native-chat/cards/orca-ui-block'
 import { orcaUiBlockSurfaceIds } from '../../../../../src/shared/native-chat/cards/orca-ui-chat-surfaces'
 import {
+  ORCA_UI_MAX_EXPANDED_COMPONENTS,
   applyOrcaUiMessages,
+  orcaUiExpandedSize,
   orcaUiSurfaceIssues,
   type OrcaUiSurface,
   type OrcaUiSurfaces
 } from '../../../../../src/shared/native-chat/cards/orca-ui-surface'
 import {
   isOrcaUiObject,
+  orcaUiGetAt,
+  orcaUiPointer,
   orcaUiSetAt,
   type OrcaUiObject
 } from '../../../../../src/shared/native-chat/cards/orca-ui-data-model'
@@ -30,7 +35,14 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 import { MobileNativeChatFollowUpSendContext } from '../transcript/follow-up/mobile-native-chat-follow-up-send'
-import { useMobileNativeChatCards } from './mobile-native-chat-cards-context'
+import {
+  MobileNativeChatCardFileSourceContext,
+  useMobileNativeChatCards
+} from './mobile-native-chat-cards-context'
+import {
+  cachedMobileNativeChatVisual,
+  readMobileNativeChatVisual
+} from '../visual/mobile-native-chat-visual-read'
 import {
   MobileNativeChatCardRenderContext,
   type MobileNativeChatCardRender
@@ -129,10 +141,13 @@ function SurfaceView({
       streaming,
       sending,
       write: (segments, value) => {
+        if (JSON.stringify(orcaUiGetAt(data, segments)) === JSON.stringify(value)) {
+          return
+        }
         const written = orcaUiSetAt(data, segments, value)
         const next = isOrcaUiObject(written) ? written : {}
         if (cards) {
-          cards.edit(surface.surfaceId, surface.revision, next)
+          cards.edit(surface.surfaceId, surface.revision, next, [orcaUiPointer(segments)])
         } else {
           setOwn({ revision: surface.revision, data: next })
         }
@@ -189,11 +204,22 @@ function Loading(): React.JSX.Element {
   return <View style={styles.loading} />
 }
 
-function Messages({ source, final }: { source: string; final: boolean }): React.JSX.Element | null {
+function Messages({
+  source,
+  final,
+  maxLength
+}: {
+  source: string
+  final: boolean
+  maxLength?: number
+}): React.JSX.Element | null {
   const t = useMobileTranslation()
   const styles = useThemedStyles(cardStyles)
   const cards = useMobileNativeChatCards()
-  const block = useMemo(() => parseOrcaUiBlock(source, final), [source, final])
+  const block = useMemo(
+    () => parseOrcaUiBlock(source, final, maxLength),
+    [source, final, maxLength]
+  )
   const alone = useMemo(() => {
     const surfaces: OrcaUiSurfaces = new Map()
     return { surfaces, issues: applyOrcaUiMessages(surfaces, block.messages) }
@@ -202,28 +228,40 @@ function Messages({ source, final }: { source: string; final: boolean }): React.
     id,
     surface: cards?.surfaces.get(id) ?? alone.surfaces.get(id)
   }))
+  // In a chat, an update to a card made before the loaded history isn't an error: it's just not here.
+  const offPage = cards ? shown.filter(({ surface }) => !surface).map(({ id }) => id) : []
   const issues = final
     ? [
         ...block.issues,
-        ...alone.issues.filter((issue) => !cards?.surfaces.has(issue.surfaceId)),
+        ...alone.issues.filter(
+          (issue) => !cards?.surfaces.has(issue.surfaceId) && !offPage.includes(issue.surfaceId)
+        ),
         ...shown.flatMap(({ surface }) => (surface ? orcaUiSurfaceIssues(surface) : []))
       ]
     : []
   const drawn = shown.filter(
-    ({ surface }) => surface && !surface.deleted && surface.components.has('root')
+    ({ surface }) =>
+      surface &&
+      !surface.deleted &&
+      surface.components.has('root') &&
+      orcaUiExpandedSize(surface) <= ORCA_UI_MAX_EXPANDED_COMPONENTS
   )
   if (!final && drawn.length === 0) {
     return <Loading />
   }
+  const quiet = drawn.length === 0 && issues.length === 0
   return (
     <>
       {drawn.map(({ id, surface }) => (
         <SurfaceView key={id} surface={surface!} streaming={!final} />
       ))}
-      {shown.some(({ surface }) => surface?.deleted) &&
-      drawn.length === 0 &&
-      issues.length === 0 ? (
+      {quiet && shown.some(({ surface }) => surface?.deleted) ? (
         <Text style={styles.removed}>{t('nativeChat.cards.removed', 'Card removed')}</Text>
+      ) : null}
+      {quiet && offPage.length > 0 ? (
+        <Text style={styles.removed}>
+          {t('nativeChat.cards.updatedEarlier', 'Updated a card from earlier in this chat')}
+        </Text>
       ) : null}
       {issues.length > 0 ? <Issues issues={issues} partial={drawn.length > 0} /> : null}
     </>
@@ -232,14 +270,16 @@ function Messages({ source, final }: { source: string; final: boolean }): React.
 
 export function MobileNativeChatCardBlock({
   source,
-  final
+  final,
+  maxLength
 }: {
   source: string
   final: boolean
+  maxLength?: number
 }): React.JSX.Element {
   return (
     <Contained resetKey={source}>
-      <Messages source={source} final={final} />
+      <Messages source={source} final={final} maxLength={maxLength} />
     </Contained>
   )
 }
@@ -247,7 +287,28 @@ export function MobileNativeChatCardBlock({
 export function MobileNativeChatCardFileBlock({ file }: { file: string }): React.JSX.Element {
   const t = useMobileTranslation()
   const cards = useMobileNativeChatCards()
-  const contents = cards?.file(file)
+  const visualSource = useContext(MobileNativeChatCardFileSourceContext)
+  const cached = visualSource ? cachedMobileNativeChatVisual(visualSource, file)?.html : undefined
+  const [read, setRead] = useState<{ file: string; html: string | null } | null>(null)
+  useEffect(() => {
+    if (!visualSource || cached !== undefined) {
+      return
+    }
+    let live = true
+    // Read when shown, through the visuals' bounded cache; a failure is kept on this mount only.
+    void readMobileNativeChatVisual(visualSource, file).then((result) => {
+      if (live) {
+        setRead({ file, html: result.kind === 'ready' ? result.html : null })
+        if (result.kind === 'ready') {
+          cards?.fileArrived()
+        }
+      }
+    })
+    return () => {
+      live = false
+    }
+  }, [cached, cards, file, visualSource])
+  const contents = cached ?? (read?.file === file ? read.html : visualSource ? undefined : null)
   if (contents === undefined) {
     return <Loading />
   }
@@ -271,5 +332,5 @@ export function MobileNativeChatCardFileBlock({ file }: { file: string }): React
       />
     )
   }
-  return <MobileNativeChatCardBlock source={contents} final />
+  return <MobileNativeChatCardBlock source={contents} final maxLength={ORCA_UI_FILE_MAX_LENGTH} />
 }

@@ -186,6 +186,7 @@ export function NativeChatCardChoicePicker({
   const { set } = useBinding(component, scope)
   const [filter, setFilter] = useState('')
   const selected = resolveOrcaUiStringList(component.value, scope)
+  const picked = new Set(selected)
   const multiple = component.variant === 'multipleSelection'
   const all = ChoiceOptions(component, scope)
   const options =
@@ -196,7 +197,7 @@ export function NativeChatCardChoicePicker({
   const toggle = (value: string): void =>
     set(
       multiple
-        ? selected.includes(value)
+        ? picked.has(value)
           ? selected.filter((v) => v !== value)
           : [...selected, value]
         : [value]
@@ -224,7 +225,7 @@ export function NativeChatCardChoicePicker({
       {component.displayStyle === 'chips' ? (
         <div className="flex flex-wrap gap-1.5">
           {options.map((option) => {
-            const on = selected.includes(option.value)
+            const on = picked.has(option.value)
             return (
               <button
                 key={option.value}
@@ -248,7 +249,7 @@ export function NativeChatCardChoicePicker({
           <div key={option.value} className="flex items-center gap-2">
             <Checkbox
               id={`${id}-${option.value}`}
-              checked={selected.includes(option.value)}
+              checked={picked.has(option.value)}
               onCheckedChange={() => toggle(option.value)}
             />
             <Label htmlFor={`${id}-${option.value}`} className="text-sm font-normal">

@@ -178,6 +178,7 @@ export function MobileNativeChatCardChoicePicker({
   const { set } = useBinding(component, scope)
   const [filter, setFilter] = useState('')
   const selected = resolveOrcaUiStringList(component.value, scope)
+  const picked = new Set(selected)
   const multiple = component.variant === 'multipleSelection'
   const all = (Array.isArray(component.options) ? component.options : []).flatMap((option) =>
     isOrcaUiObject(option) && typeof option.value === 'string'
@@ -191,7 +192,7 @@ export function MobileNativeChatCardChoicePicker({
   const toggle = (value: string): void =>
     set(
       multiple
-        ? selected.includes(value)
+        ? picked.has(value)
           ? selected.filter((v) => v !== value)
           : [...selected, value]
         : [value]
@@ -215,7 +216,7 @@ export function MobileNativeChatCardChoicePicker({
       {component.displayStyle === 'chips' ? (
         <View style={styles.row}>
           {options.map((option) => {
-            const on = selected.includes(option.value)
+            const on = picked.has(option.value)
             return (
               <Pressable
                 key={option.value}
@@ -237,7 +238,7 @@ export function MobileNativeChatCardChoicePicker({
           <Check
             key={option.value}
             radio={!multiple}
-            checked={selected.includes(option.value)}
+            checked={picked.has(option.value)}
             label={option.label}
             onPress={() => toggle(option.value)}
           />

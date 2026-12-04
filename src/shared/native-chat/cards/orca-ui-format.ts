@@ -1,24 +1,103 @@
 // The A2UI basic catalog's formatting and validation functions, without any agent code.
 
-const MAX_REGEX_INPUT = 2000
+const MAX_REGEX_INPUT = 256
+const MAX_VARIABLE_QUANTIFIERS = 2
 
-// The A2UI regex dialect bars backreferences, lookbehind, named groups and \p{…}; nested
-// quantifiers are refused too, since one could hang the chat on a crafted value.
-const UNSAFE_REGEX =
-  /\\[1-9]|\\k<|\(\?<[=!]|\(\?<[A-Za-z]|\\[pP]\{|\)[*+?{][^)]*\)[*+{]|[*+]\)[*+{]/
+/**
+ * Whether an agent's pattern is safe to run on the UI thread. JS regexes backtrack, so only a
+ * subset that can't blow up passes: no backreferences, lookbehind, named groups or \p{…} (barred by
+ * the A2UI dialect too), no quantifier on a group holding a quantifier or alternation, and at most
+ * two variable quantifiers. With inputs capped at 256 characters the worst case stays polynomial
+ * and small.
+ */
+export function isOrcaUiRegexSafe(pattern: string): boolean {
+  if (pattern.length > 256 || /\\[1-9]|\\k<|\(\?<|\\[pP]\{/.test(pattern)) {
+    return false
+  }
+  const groups: { risky: boolean }[] = []
+  let variable = 0
+  let index = 0
+  const markRisky = (): void => {
+    for (const group of groups) {
+      group.risky = true
+    }
+  }
+  while (index < pattern.length) {
+    const char = pattern[index]
+    let closedGroup: boolean | null = null
+    if (char === '\\') {
+      index += 2
+    } else if (char === '[') {
+      index += 1
+      while (index < pattern.length && pattern[index] !== ']') {
+        index += pattern[index] === '\\' ? 2 : 1
+      }
+      index += 1
+    } else if (char === '(') {
+      groups.push({ risky: false })
+      // (?: and lookaheads open a group like any other; the ? isn't a quantifier.
+      index += pattern[index + 1] === '?' ? 3 : 1
+      continue
+    } else if (char === ')') {
+      closedGroup = groups.pop()?.risky ?? false
+      index += 1
+    } else if (char === '|') {
+      markRisky()
+      index += 1
+      continue
+    } else {
+      index += 1
+    }
+    const quantifier = /^(?:[*+?]|\{(\d+)(,(\d*))?\})/.exec(pattern.slice(index))
+    if (quantifier) {
+      const exact = quantifier[1] !== undefined && quantifier[2] === undefined
+      if (closedGroup === true) {
+        return false
+      }
+      if (!exact) {
+        variable += 1
+        markRisky()
+      }
+      index += quantifier[0].length
+      if (pattern[index] === '?') {
+        index += 1
+      }
+    }
+    if (variable > MAX_VARIABLE_QUANTIFIERS) {
+      return false
+    }
+  }
+  return true
+}
 
+/** The check's answer, or null for a pattern Orca won't run (the card's own check then passes). */
 export function orcaUiRegexTest(pattern: string, value: string): boolean | null {
-  if (pattern.length > 256 || UNSAFE_REGEX.test(pattern)) {
+  if (!isOrcaUiRegexSafe(pattern)) {
     return null
   }
   try {
-    return new RegExp(pattern, 'u').test(value.slice(0, MAX_REGEX_INPUT))
+    return new RegExp(pattern, 'u').test([...value].slice(0, MAX_REGEX_INPUT).join(''))
   } catch {
     return null
   }
 }
 
 export const ORCA_UI_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// Formatters are costly to build and a chart formats every value on each draw: one per option set.
+const formatters = new Map<string, Intl.NumberFormat>()
+
+function numberFormat(key: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  let format = formatters.get(key)
+  if (!format) {
+    format = new Intl.NumberFormat(undefined, options)
+    if (formatters.size > 64) {
+      formatters.clear()
+    }
+    formatters.set(key, format)
+  }
+  return format
+}
 
 export function formatOrcaUiNumber(
   value: number | null,
@@ -29,7 +108,7 @@ export function formatOrcaUiNumber(
     return ''
   }
   const digits = decimals === null ? undefined : Math.max(0, Math.min(20, Math.trunc(decimals)))
-  return new Intl.NumberFormat(undefined, {
+  return numberFormat(`n:${grouping}:${digits}`, {
     useGrouping: grouping,
     minimumFractionDigits: digits,
     maximumFractionDigits: digits ?? 2
@@ -47,7 +126,7 @@ export function formatOrcaUiCurrency(
   }
   const digits = decimals === null ? undefined : Math.max(0, Math.min(20, Math.trunc(decimals)))
   try {
-    return new Intl.NumberFormat(undefined, {
+    return numberFormat(`c:${currency}:${grouping}:${digits}`, {
       style: 'currency',
       currency: currency.toUpperCase(),
       useGrouping: grouping,

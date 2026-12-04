@@ -23976,7 +23976,8 @@
         "remoteImageBlocked": "Image not shown: cards show only images embedded in the card",
         "trendUp": "Up",
         "trendDown": "Down",
-        "trendFlat": "Flat"
+        "trendFlat": "Flat",
+        "updatedEarlier": "Updated a card from earlier in this chat"
       }
     },
     "tab": {

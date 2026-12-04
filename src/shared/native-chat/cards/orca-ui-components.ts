@@ -1,7 +1,7 @@
 // The components a card can use: A2UI v1.0's basic catalog plus Orca's Chart, Metric, KeyValue and
 // Table, each as a strict zod schema mirroring the spec's JSON Schema.
 
-import { z } from 'zod'
+import * as z from 'zod'
 import { ORCA_UI_ICON_NAMES } from './orca-ui-icon-names'
 import {
   Action,

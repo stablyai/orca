@@ -1,9 +1,7 @@
 ---
 name: orca-chat-cards
-description: Show an interactive card in this Orca chat (choices, a short form, a table, metrics,
-  a chart) that Orca draws with its own native controls, and get the user's click back as their
-  next message. Use when the user should pick, confirm, fill in or compare something, or when a
-  small table, chart or set of numbers says it better than prose.
+description: Show native interactive cards in an Orca chat (choices, short forms, tables, metrics,
+  charts); the user's click comes back as their next message. Use when the user should pick or confirm.
 user-invocable: false
 ---
 

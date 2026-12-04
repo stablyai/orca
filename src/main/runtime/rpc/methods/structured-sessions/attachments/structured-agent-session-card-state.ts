@@ -16,7 +16,7 @@ export const STRUCTURED_AGENT_SESSION_CARD_STATE_METHODS = [
       if (!host.deps.store.getConversation(params.sessionId)) {
         return { ok: false, error: 'session_not_found' }
       }
-      const rows = await host.deps.store.cardStates().read(params.sessionId)
+      const rows = await host.deps.store.cardStates().read(params.sessionId, params.surfaceIds)
       return {
         ok: true,
         states: rows.map(({ surfaceId, base, dataModel }) => ({ surfaceId, base, dataModel }))

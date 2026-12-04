@@ -6,8 +6,10 @@ import { OrcaUiMessageSchema, type OrcaUiComponent, type OrcaUiMessage } from '.
 import { parseOrcaUiPartialJson } from './orca-ui-partial-json'
 import { orcaUiPointer } from './orca-ui-data-model'
 
-/** Largest block, in UTF-16 units; a bigger card belongs in a file (`::orca-ui{file=…}`). */
+/** Largest inline block, in UTF-16 units; a bigger card belongs in a file (`::orca-ui{file=…}`). */
 export const ORCA_UI_BLOCK_MAX_LENGTH = 128 * 1024
+/** Largest card file, as the host reads it (the visual read cap). */
+export const ORCA_UI_FILE_MAX_LENGTH = 512 * 1024
 
 /** An A2UI renderer-to-agent `error` (VALIDATION_FAILED), plus which message of the block it's in. */
 export type OrcaUiIssue = {
@@ -152,13 +154,42 @@ function salvage(raw: unknown, done: (value: object) => boolean): OrcaUiMessage 
     : null
 }
 
+// The same text is parsed by the chat's fold and by the block drawing it, and again on every redraw
+// while a reply streams: recent results are kept by their text.
+const recent = new Map<string, OrcaUiBlock>()
+const RECENT_LIMIT = 32
+
 /** Reads a block. Streaming shows only what's complete and never reports problems yet. */
-export function parseOrcaUiBlock(source: string, final: boolean): OrcaUiBlock {
-  if (source.length > ORCA_UI_BLOCK_MAX_LENGTH) {
+export function parseOrcaUiBlock(
+  source: string,
+  final: boolean,
+  maxLength = ORCA_UI_BLOCK_MAX_LENGTH
+): OrcaUiBlock {
+  const key = `${final ? 1 : 0}${maxLength}:${source}`
+  const hit = recent.get(key)
+  if (hit) {
+    return hit
+  }
+  const block = parseUncached(source, final, maxLength)
+  if (recent.size >= RECENT_LIMIT) {
+    recent.delete(recent.keys().next().value as string)
+  }
+  recent.set(key, block)
+  return block
+}
+
+function parseUncached(source: string, final: boolean, maxLength: number): OrcaUiBlock {
+  if (source.length > maxLength) {
     return {
       messages: [],
       issues: final
-        ? [issue('The block is over 128 KB; write the card to a file and use ::orca-ui{file="…"}')]
+        ? [
+            issue(
+              maxLength === ORCA_UI_BLOCK_MAX_LENGTH
+                ? 'The block is over 128 KB; write the card to a file and use ::orca-ui{file="…"}'
+                : 'The card file is over 512 KB'
+            )
+          ]
         : []
     }
   }

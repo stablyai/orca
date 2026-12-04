@@ -6,7 +6,9 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import {
   orcaUiChatReplies,
   orcaUiChatSurfaces,
-  type OrcaUiChatParseCache
+  sameOrcaUiChatReplies,
+  type OrcaUiChatParseCache,
+  type OrcaUiChatReply
 } from '../../../../../../shared/native-chat/cards/orca-ui-chat-surfaces'
 import type {
   OrcaUiSavedState,
@@ -14,20 +16,33 @@ import type {
 } from '../../../../../../shared/native-chat/cards/orca-ui-surface'
 import type { OrcaUiObject } from '../../../../../../shared/native-chat/cards/orca-ui-data-model'
 import { useNativeChatVisualOwner } from '../visuals/native-chat-visual-owner'
+import { peekCachedNativeChatVisual } from '../visuals/native-chat-visual-read-client'
 import { useNativeChatCardSavedStates } from './use-native-chat-card-saved-states'
-import { useNativeChatCardFiles } from './use-native-chat-card-files'
 
 export type NativeChatCards = {
   surfaces: OrcaUiSurfaces
-  edit: (surfaceId: string, base: number, dataModel: OrcaUiObject) => void
-  /** A card file's text once read; asks the host the first time. */
-  file: (name: string) => string | null | undefined
+  /** Saves an edit: the whole new data, and the pointers this edit wrote. */
+  edit: (surfaceId: string, base: number, dataModel: OrcaUiObject, changed: string[]) => void
+  /** A card file arrived from the host (the block on screen asked for it): rebuild with it. */
+  fileArrived: () => void
 }
 
 export const NativeChatCardsContext = createContext<NativeChatCards | null>(null)
 
 export function useNativeChatCards(): NativeChatCards | null {
   return useContext(NativeChatCardsContext)
+}
+
+/** The chat's card replies, as the same array while they don't change (streaming other text). */
+function useCardReplies(messages: readonly NativeChatMessage[]): OrcaUiChatReply[] {
+  const last = useRef<OrcaUiChatReply[]>([])
+  return useMemo(() => {
+    const next = orcaUiChatReplies(messages)
+    if (!sameOrcaUiChatReplies(last.current, next)) {
+      last.current = next
+    }
+    return last.current
+  }, [messages])
 }
 
 /** Around a chat's own transcript; a subagent sheet or a group room draws cards without it. */
@@ -39,37 +54,71 @@ export function NativeChatCardsProvider({
   children: React.ReactNode
 }): React.JSX.Element {
   const owner = useNativeChatVisualOwner()
-  const replies = useMemo(() => orcaUiChatReplies(messages), [messages])
+  const sessionId = owner?.sessionId ?? null
+  const replies = useCardReplies(messages)
   const hasCards = replies.length > 0
-  const saved = useNativeChatCardSavedStates(hasCards ? owner : null)
-  const files = useNativeChatCardFiles(hasCards ? owner : null)
-  const [local, setLocal] = useState<ReadonlyMap<string, OrcaUiSavedState>>(new Map())
-  const cache = useRef<OrcaUiChatParseCache>(new Map())
-  const merged = useMemo(
-    () => (local.size === 0 ? saved.states : new Map([...saved.states, ...local])),
-    [local, saved.states]
+  // Edits made here, tagged with their chat so a transcript reused for another chat never shows them.
+  const [local, setLocal] = useState<{
+    sessionId: string | null
+    states: ReadonlyMap<string, OrcaUiSavedState>
+  }>({ sessionId, states: new Map() })
+  const [fileRevision, setFileRevision] = useState(0)
+  const cache = useRef<{ sessionId: string | null; parsed: OrcaUiChatParseCache }>({
+    sessionId,
+    parsed: new Map()
+  })
+  if (cache.current.sessionId !== sessionId) {
+    cache.current = { sessionId, parsed: new Map() }
+  }
+  const files = useMemo(
+    () =>
+      // fileRevision: a file that arrived since makes the fold peek again.
+      fileRevision >= 0 && owner
+        ? (file: string) =>
+            peekCachedNativeChatVisual({ target: owner.target, sessionId: owner.sessionId, file })
+              ?.html
+        : () => undefined,
+    [fileRevision, owner]
   )
   const { surfaces, madeIn } = useMemo(
     () =>
       hasCards
-        ? orcaUiChatSurfaces(replies, merged, files.read, cache.current)
+        ? orcaUiChatSurfaces(replies, new Map(), files, cache.current.parsed)
         : { surfaces: new Map(), madeIn: new Map<string, string>() },
-    [files.read, hasCards, merged, replies]
+    [files, hasCards, replies]
+  )
+  const saved = useNativeChatCardSavedStates(owner, surfaces, madeIn)
+  const localStates = local.sessionId === sessionId ? local.states : null
+  const merged = useMemo(
+    () => (localStates?.size ? new Map([...saved.states, ...localStates]) : saved.states),
+    [localStates, saved.states]
+  )
+  // With saved edits, fold once more so they land at the agent message they were made on.
+  const withEdits = useMemo(
+    () =>
+      merged.size === 0
+        ? surfaces
+        : orcaUiChatSurfaces(replies, merged, files, cache.current.parsed).surfaces,
+    [files, merged, replies, surfaces]
   )
   const { write } = saved
   const edit = useCallback(
-    (surfaceId: string, base: number, dataModel: OrcaUiObject) => {
-      setLocal((current) => new Map(current).set(surfaceId, { base, dataModel }))
-      const itemId = madeIn.get(surfaceId)
-      if (itemId) {
-        write(surfaceId, itemId, base, dataModel)
-      }
+    (surfaceId: string, base: number, dataModel: OrcaUiObject, changed: string[]) => {
+      setLocal((current) => ({
+        sessionId,
+        states: new Map(current.sessionId === sessionId ? current.states : []).set(surfaceId, {
+          base,
+          dataModel
+        })
+      }))
+      write(surfaceId, base, dataModel, changed)
     },
-    [madeIn, write]
+    [sessionId, write]
   )
+  const fileArrived = useCallback(() => setFileRevision((revision) => revision + 1), [])
   const value = useMemo<NativeChatCards>(
-    () => ({ surfaces, edit, file: files.read }),
-    [edit, files.read, surfaces]
+    () => ({ surfaces: withEdits, edit, fileArrived }),
+    [edit, fileArrived, withEdits]
   )
   return <NativeChatCardsContext value={value}>{children}</NativeChatCardsContext>
 }

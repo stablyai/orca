@@ -87,7 +87,7 @@ export type JournalSqlDatabaseRead =
       turnStartedAt: number
     }
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
-  | { kind: 'card-states'; sessionId: string }
+  | { kind: 'card-states'; sessionId: string; surfaceIds: readonly string[] }
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
@@ -165,7 +165,10 @@ function read(
         rows: readJournalConnectorReplies(db, operation.sessionId)
       }
     case 'card-states':
-      return { kind: 'card-states', rows: readJournalCardStates(db, operation.sessionId) }
+      return {
+        kind: 'card-states',
+        rows: readJournalCardStates(db, operation.sessionId, operation.surfaceIds)
+      }
     case 'connector-reply-unsent':
       return {
         kind: 'connector-reply-unsent',

@@ -1,7 +1,7 @@
 // After a turn, the cards it wrote that Orca can't draw: checked against the chat's earlier cards,
 // and told back to the agent once, as a visible note listing A2UI VALIDATION_FAILED paths.
 
-import { parseOrcaUiBlock, type OrcaUiIssue } from './orca-ui-block'
+import { ORCA_UI_FILE_MAX_LENGTH, parseOrcaUiBlock, type OrcaUiIssue } from './orca-ui-block'
 import { orcaUiBlocksOf } from './orca-ui-fence'
 import { orcaUiMessageSurfaceId } from './orca-ui-catalog'
 import { applyOrcaUiMessages, orcaUiSurfaceIssues, type OrcaUiSurfaces } from './orca-ui-surface'
@@ -16,13 +16,20 @@ export type OrcaUiBlockIssues = { block: number; issues: OrcaUiIssue[] }
 /** Each card source (inline text, or a file's contents, null when unreadable) of a message. */
 export type OrcaUiCardSources = (file: string) => string | null
 
-function blockSources(text: string, readFile: OrcaUiCardSources | null): string[] {
+function blockSources(
+  text: string,
+  readFile: OrcaUiCardSources | null
+): { source: string; maxLength?: number; file?: string }[] {
   return orcaUiBlocksOf(text).flatMap((block) => {
     if (block.kind === 'inline') {
-      return [block.source]
+      return [{ source: block.source }]
     }
-    const contents = readFile?.(block.file) ?? null
-    return contents === null ? [] : [contents]
+    if (!readFile) {
+      return []
+    }
+    const contents = readFile(block.file)
+    // An unreadable file is reported as its own problem, so the agent writes it again.
+    return [{ source: contents ?? '', maxLength: ORCA_UI_FILE_MAX_LENGTH, file: block.file }]
   })
 }
 
@@ -37,16 +44,31 @@ export function orcaUiTurnIssues(
 ): OrcaUiBlockIssues[] {
   const surfaces: OrcaUiSurfaces = new Map()
   for (const text of earlierReplies ?? []) {
-    for (const source of blockSources(text, readFile)) {
-      applyOrcaUiMessages(surfaces, parseOrcaUiBlock(source, true).messages)
+    for (const { source, maxLength } of blockSources(text, readFile)) {
+      applyOrcaUiMessages(surfaces, parseOrcaUiBlock(source, true, maxLength).messages)
     }
   }
   const found: OrcaUiBlockIssues[] = []
   let block = 0
   for (const text of turnReplies) {
-    for (const source of blockSources(text, readFile)) {
+    for (const { source, maxLength, file } of blockSources(text, readFile)) {
       block += 1
-      const parsed = parseOrcaUiBlock(source, true)
+      if (file !== undefined && source === '') {
+        found.push({
+          block,
+          issues: [
+            {
+              code: 'VALIDATION_FAILED',
+              surfaceId: '',
+              path: '/',
+              message: `${file} can't be read from ORCA_CHAT_SCRATCH_DIR (missing, not a file, or over 512 KB)`,
+              messageIndex: null
+            }
+          ]
+        })
+        continue
+      }
+      const parsed = parseOrcaUiBlock(source, true, maxLength)
       const applied = applyOrcaUiMessages(surfaces, parsed.messages).filter(
         (issue) =>
           earlierReplies !== null ||
@@ -58,7 +80,11 @@ export function orcaUiTurnIssues(
         const surface = surfaces.get(surfaceId)
         return surface ? orcaUiSurfaceIssues(surface) : []
       })
-      const issues = [...parsed.issues, ...applied, ...integrity]
+      const issues = [...parsed.issues, ...applied, ...integrity].filter(
+        (issue, index, all) =>
+          all.findIndex((other) => other.path === issue.path && other.message === issue.message) ===
+          index
+      )
       if (issues.length > 0) {
         found.push({ block, issues })
       }

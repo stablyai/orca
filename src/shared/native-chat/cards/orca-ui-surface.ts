@@ -13,6 +13,7 @@ import {
 import type { OrcaUiIssue } from './orca-ui-block'
 import {
   isOrcaUiObject,
+  orcaUiGetAt,
   orcaUiPointerSegments,
   orcaUiSetAt,
   type OrcaUiJson,
@@ -37,19 +38,21 @@ export type OrcaUiSavedState = { base: number; dataModel: OrcaUiObject }
 
 export type OrcaUiSurfaces = Map<string, OrcaUiSurface>
 
+// A fold builds its own surfaces from scratch, so it adds components in place rather than copying
+// every map per message: a card streamed one component per message stays linear.
 function withComponents(
   surface: OrcaUiSurface,
   components: readonly OrcaUiComponent[],
   messageIndex: number,
   listPath: string
 ): OrcaUiSurface {
-  const next = new Map(surface.components)
-  const origins = new Map(surface.origins)
+  const next = surface.components as Map<string, OrcaUiComponent>
+  const origins = surface.origins as Map<string, OrcaUiComponentOrigin>
   components.forEach((component, index) => {
     next.set(component.id, component)
     origins.set(component.id, { messageIndex, path: `${listPath}/${index}` })
   })
-  return { ...surface, components: next, origins }
+  return surface
 }
 
 /**
@@ -117,7 +120,7 @@ export function applyOrcaUiMessages(
     let next: OrcaUiSurface
     if ('updateComponents' in message) {
       next = withComponents(
-        surface,
+        { ...surface },
         message.updateComponents.components,
         messageIndex,
         '/updateComponents/components'
@@ -161,6 +164,53 @@ export function isOrcaUiSafeImageUrl(url: string): boolean {
   return url.length <= 2 * 1024 * 1024 && SAFE_IMAGE.test(url)
 }
 
+/** Most components one surface may draw once shared children and list templates are expanded. */
+export const ORCA_UI_MAX_EXPANDED_COMPONENTS = 1500
+
+/**
+ * How many components drawing the surface would mount, stopping past the limit. A child id used
+ * by several parents mounts once per parent, so a small surface could otherwise mount millions.
+ */
+export function orcaUiExpandedSize(surface: OrcaUiSurface): number {
+  const limit = ORCA_UI_MAX_EXPANDED_COMPONENTS + 1
+  const sizes = new Map<string, number>()
+  const visiting = new Set<string>()
+  const size = (id: string): number => {
+    const known = sizes.get(id)
+    if (known !== undefined) {
+      return known
+    }
+    const component = surface.components.get(id)
+    if (!component || visiting.has(id)) {
+      return 0
+    }
+    visiting.add(id)
+    let total = 1
+    const children = component.children
+    if (isOrcaUiObject(children) && typeof children.componentId === 'string') {
+      const segments =
+        typeof children.path === 'string' ? orcaUiPointerSegments(children.path) : null
+      const items = segments ? orcaUiGetAt(surface.dataModel, segments) : undefined
+      // A relative template path is read per item at draw time: count the most a list may draw.
+      const count = Array.isArray(items) ? Math.min(items.length, 200) : 200
+      total += count * size(children.componentId)
+    }
+    for (const child of orcaUiChildIds(component)) {
+      if (total > limit) {
+        break
+      }
+      if (!(isOrcaUiObject(children) && child === children.componentId)) {
+        total += size(child)
+      }
+    }
+    visiting.delete(id)
+    const capped = Math.min(total, limit)
+    sizes.set(id, capped)
+    return capped
+  }
+  return size('root')
+}
+
 /** What a finished surface can't draw: a missing root or child, a cycle, a component Orca lacks. */
 export function orcaUiSurfaceIssues(surface: OrcaUiSurface): OrcaUiIssue[] {
   if (surface.deleted) {
@@ -175,6 +225,15 @@ export function orcaUiSurfaceIssues(surface: OrcaUiSurface): OrcaUiIssue[] {
       path: origin ? `${origin.path}${field}` : '/',
       message,
       messageIndex: origin?.messageIndex ?? null
+    })
+  }
+  if (orcaUiExpandedSize(surface) > ORCA_UI_MAX_EXPANDED_COMPONENTS) {
+    issues.push({
+      code: 'VALIDATION_FAILED',
+      surfaceId: surface.surfaceId,
+      path: '/',
+      message: `The card would draw over ${ORCA_UI_MAX_EXPANDED_COMPONENTS} components once shared children and list templates expand; draw fewer`,
+      messageIndex: null
     })
   }
   if (!surface.components.has('root')) {

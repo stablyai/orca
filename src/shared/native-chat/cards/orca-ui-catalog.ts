@@ -1,7 +1,7 @@
 // A2UI v1.0 (a2ui.org/specification/v1_0) basic catalog plus Orca's chart, metric, key-value and table
 // components, as zod schemas that mirror the spec's JSON Schema strictness.
 
-import { z } from 'zod'
+import * as z from 'zod'
 import { ORCA_UI_CATALOG_ID, OrcaUiMetadata, orcaUiComponentSchema } from './orca-ui-components'
 
 export {

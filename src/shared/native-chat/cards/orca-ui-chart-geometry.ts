@@ -54,15 +54,26 @@ function niceStep(range: number, count: number): number {
   return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power
 }
 
+// Values past this draw at it: rounding near the float limits would never reach the top tick.
+const MAX_VALUE = 1e15
+
 function axis(values: number[]): { min: number; max: number; ticks: number[] } {
-  const low = Math.min(0, ...values)
-  const high = Math.max(0, ...values)
+  let low = 0
+  let high = 0
+  for (const value of values) {
+    low = Math.min(low, value)
+    high = Math.max(high, value)
+  }
   const step = niceStep(high - low || 1, 4)
   const min = Math.floor(low / step) * step
   const max = Math.ceil(high / step) * step || step
   const ticks: number[] = []
-  for (let tick = min; tick <= max + step / 2; tick += step) {
+  for (let index = 0; index <= 12; index += 1) {
+    const tick = min + step * index
     ticks.push(Number(tick.toPrecision(12)))
+    if (tick >= max - step / 2) {
+      break
+    }
   }
   return { min, max, ticks }
 }
@@ -86,7 +97,11 @@ export function orcaUiChartGeometry(input: OrcaUiChartInput): OrcaUiChartGeometr
   )
   const series = input.series
     .slice(0, 5)
-    .map((s) => s.values.slice(0, count).map((v) => (Number.isFinite(v) ? v : 0)))
+    .map((s) =>
+      s.values
+        .slice(0, count)
+        .map((v) => (Number.isFinite(v) ? Math.max(-MAX_VALUE, Math.min(MAX_VALUE, v)) : 0))
+    )
   if (input.chartType === 'pie') {
     const values = (series[0] ?? []).map((v) => Math.max(0, v))
     const total = values.reduce((sum, v) => sum + v, 0)

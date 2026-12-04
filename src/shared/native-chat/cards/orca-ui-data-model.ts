@@ -7,6 +7,8 @@ export type OrcaUiObject = { [key: string]: OrcaUiJson }
 
 /** Largest array index a write may create, so a bad path can't allocate a huge array. */
 export const ORCA_UI_MAX_ARRAY_INDEX = 10_000
+/** Deepest pointer a card may use; reads and writes recurse per segment. */
+const MAX_POINTER_SEGMENTS = 32
 
 export function isOrcaUiObject(value: unknown): value is OrcaUiObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -20,10 +22,10 @@ export function orcaUiPointerSegments(path: string): string[] | null {
   if (!path.startsWith('/')) {
     return null
   }
-  return path
-    .slice(1)
-    .split('/')
-    .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'))
+  const segments = path.slice(1).split('/')
+  return segments.length > MAX_POINTER_SEGMENTS
+    ? null
+    : segments.map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'))
 }
 
 /** A binding path's absolute segments: "/a/b" from the root, "b" relative to a template item's scope. */
@@ -32,7 +34,9 @@ export function orcaUiResolvePath(scope: readonly string[], path: string): strin
     return orcaUiPointerSegments(path)
   }
   const relative = orcaUiPointerSegments(`/${path}`)
-  return relative ? [...scope, ...relative] : null
+  return relative && scope.length + relative.length <= MAX_POINTER_SEGMENTS
+    ? [...scope, ...relative]
+    : null
 }
 
 export function orcaUiPointer(segments: readonly string[]): string {

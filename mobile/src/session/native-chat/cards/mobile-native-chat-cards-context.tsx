@@ -1,25 +1,25 @@
 // The phone chat's native cards: every surface built from the chat's replies in order, the
 // person's edits saved on the chat's host (when it can), and card files read like visuals.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 import {
   orcaUiChatReplies,
   orcaUiChatSurfaces,
-  orcaUiSavedStates,
-  type OrcaUiChatParseCache
+  sameOrcaUiChatReplies,
+  type OrcaUiChatParseCache,
+  type OrcaUiChatReply
 } from '../../../../../src/shared/native-chat/cards/orca-ui-chat-surfaces'
 import type {
   OrcaUiSavedState,
   OrcaUiSurfaces
 } from '../../../../../src/shared/native-chat/cards/orca-ui-surface'
 import type { OrcaUiObject } from '../../../../../src/shared/native-chat/cards/orca-ui-data-model'
-import type { AgentSessionReadCardStatesResult } from '../../../../../src/shared/rpc-contract/structured-agent-session/agent-session-card-state-params'
-import { callAgentSession } from '../agent-session/mobile-structured-agent-session-rpc'
 import {
-  readMobileNativeChatVisual,
+  cachedMobileNativeChatVisual,
   type MobileNativeChatVisualSource
 } from '../visual/mobile-native-chat-visual-read'
+import { useMobileNativeChatCardSavedStates } from './mobile-native-chat-card-saved-states'
 import { MobileNativeChatVisualContext } from '../visual/mobile-native-chat-visual-context'
 import { useMobileNativeChatVisualRenderer } from '../visual/MobileNativeChatVisual'
 import { MobileMarkdownOrcaUiContext } from '../../../components/markdown/blocks/mobile-markdown-orca-ui'
@@ -30,104 +30,30 @@ import {
 
 export type MobileNativeChatCards = {
   surfaces: OrcaUiSurfaces
-  edit: (surfaceId: string, base: number, dataModel: OrcaUiObject) => void
-  file: (name: string) => string | null | undefined
+  edit: (surfaceId: string, base: number, dataModel: OrcaUiObject, changed: string[]) => void
+  fileArrived: () => void
 }
 
 export const MobileNativeChatCardsContext = createContext<MobileNativeChatCards | null>(null)
+
+/** Where a card file is read from: the chat's host and session (null outside a chat). */
+export const MobileNativeChatCardFileSourceContext =
+  createContext<MobileNativeChatVisualSource | null>(null)
 
 export function useMobileNativeChatCards(): MobileNativeChatCards | null {
   return useContext(MobileNativeChatCardsContext)
 }
 
-const WRITE_DELAY_MS = 400
-
-/** Saved edits: read once per chat; a host that refuses the read (older) keeps edits on screen. */
-function useSavedStates(source: MobileNativeChatVisualSource | null) {
-  const [states, setStates] = useState<ReadonlyMap<string, OrcaUiSavedState>>(new Map())
-  const [saves, setSaves] = useState(false)
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-  useEffect(() => {
-    setStates(new Map())
-    setSaves(false)
-    if (!source) {
-      return
+/** The chat's card replies, as the same array while they don't change (streaming other text). */
+function useCardReplies(messages: readonly NativeChatMessage[]): OrcaUiChatReply[] {
+  const last = useRef<OrcaUiChatReply[]>([])
+  return useMemo(() => {
+    const next = orcaUiChatReplies(messages)
+    if (!sameOrcaUiChatReplies(last.current, next)) {
+      last.current = next
     }
-    let live = true
-    callAgentSession<AgentSessionReadCardStatesResult>(
-      source.client,
-      'agentSession.readCardStates',
-      {
-        sessionId: source.sessionId
-      }
-    )
-      .then((result) => {
-        if (live && result?.ok) {
-          setSaves(true)
-          setStates(
-            orcaUiSavedStates(
-              result.states as { surfaceId: string; base: number; dataModel: OrcaUiObject }[]
-            )
-          )
-        }
-      })
-      .catch(() => undefined)
-    const pending = timers.current
-    return () => {
-      live = false
-      for (const timer of pending.values()) {
-        clearTimeout(timer)
-      }
-      pending.clear()
-    }
-  }, [source])
-  const write = useCallback(
-    (surfaceId: string, itemId: string, base: number, dataModel: OrcaUiObject) => {
-      if (!source || !saves) {
-        return
-      }
-      clearTimeout(timers.current.get(surfaceId))
-      timers.current.set(
-        surfaceId,
-        setTimeout(() => {
-          timers.current.delete(surfaceId)
-          void callAgentSession(source.client, 'agentSession.writeCardState', {
-            sessionId: source.sessionId,
-            surfaceId,
-            itemId,
-            base,
-            dataModel
-          }).catch(() => undefined)
-        }, WRITE_DELAY_MS)
-      )
-    },
-    [saves, source]
-  )
-  return { states, write }
-}
-
-function useCardFiles(source: MobileNativeChatVisualSource | null) {
-  const [contents, setContents] = useState<ReadonlyMap<string, string | null>>(new Map())
-  const asked = useRef(new Set<string>())
-  useEffect(() => {
-    asked.current = new Set()
-    setContents(new Map())
-  }, [source])
-  return useCallback(
-    (file: string): string | null | undefined => {
-      if (contents.has(file)) {
-        return contents.get(file)
-      }
-      if (source && !asked.current.has(file)) {
-        asked.current.add(file)
-        void readMobileNativeChatVisual(source, file).then((read) =>
-          setContents((map) => new Map(map).set(file, read.kind === 'ready' ? read.html : null))
-        )
-      }
-      return source ? undefined : null
-    },
-    [contents, source]
-  )
+    return last.current
+  }, [messages])
 }
 
 const renderers = {
@@ -148,39 +74,74 @@ export function MobileNativeChatMedia({
   children: React.ReactNode
 }): React.JSX.Element {
   const visuals = useMobileNativeChatVisualRenderer(source)
-  const replies = useMemo(() => orcaUiChatReplies(messages), [messages])
+  const replies = useCardReplies(messages)
   const hasCards = replies.length > 0
-  const saved = useSavedStates(hasCards ? source : null)
-  const file = useCardFiles(hasCards ? source : null)
-  const [local, setLocal] = useState<ReadonlyMap<string, OrcaUiSavedState>>(new Map())
-  const cache = useRef<OrcaUiChatParseCache>(new Map())
-  const merged = useMemo(
-    () => (local.size === 0 ? saved.states : new Map([...saved.states, ...local])),
-    [local, saved.states]
+  const sessionKey = source ? source.sessionId : null
+  // Edits made here, tagged with their chat so a view reused for another chat never shows them.
+  const [local, setLocal] = useState<{
+    source: MobileNativeChatVisualSource | null
+    states: ReadonlyMap<string, OrcaUiSavedState>
+  }>({ source, states: new Map() })
+  const [fileRevision, setFileRevision] = useState(0)
+  const cache = useRef<{ key: string | null; parsed: OrcaUiChatParseCache }>({
+    key: sessionKey,
+    parsed: new Map()
+  })
+  if (cache.current.key !== sessionKey) {
+    cache.current = { key: sessionKey, parsed: new Map() }
+  }
+  const files = useMemo(
+    () =>
+      fileRevision >= 0 && source
+        ? (file: string) => cachedMobileNativeChatVisual(source, file)?.html
+        : () => undefined,
+    [fileRevision, source]
   )
   const { surfaces, madeIn } = useMemo(
     () =>
       hasCards
-        ? orcaUiChatSurfaces(replies, merged, file, cache.current)
+        ? orcaUiChatSurfaces(replies, new Map(), files, cache.current.parsed)
         : { surfaces: new Map(), madeIn: new Map<string, string>() },
-    [file, hasCards, merged, replies]
+    [files, hasCards, replies]
+  )
+  const saved = useMobileNativeChatCardSavedStates(hasCards ? source : null, surfaces, madeIn)
+  const localStates = local.source === source ? local.states : null
+  const merged = useMemo(
+    () => (localStates?.size ? new Map([...saved.states, ...localStates]) : saved.states),
+    [localStates, saved.states]
+  )
+  const withEdits = useMemo(
+    () =>
+      merged.size === 0
+        ? surfaces
+        : orcaUiChatSurfaces(replies, merged, files, cache.current.parsed).surfaces,
+    [files, merged, replies, surfaces]
   )
   const { write } = saved
   const edit = useCallback(
-    (surfaceId: string, base: number, dataModel: OrcaUiObject) => {
-      setLocal((current) => new Map(current).set(surfaceId, { base, dataModel }))
-      const itemId = madeIn.get(surfaceId)
-      if (itemId) {
-        write(surfaceId, itemId, base, dataModel)
-      }
+    (surfaceId: string, base: number, dataModel: OrcaUiObject, changed: string[]) => {
+      setLocal((current) => ({
+        source,
+        states: new Map(current.source === source ? current.states : []).set(surfaceId, {
+          base,
+          dataModel
+        })
+      }))
+      write(surfaceId, base, dataModel, changed)
     },
-    [madeIn, write]
+    [source, write]
   )
-  const cards = useMemo(() => ({ surfaces, edit, file }), [edit, file, surfaces])
+  const fileArrived = useCallback(() => setFileRevision((revision) => revision + 1), [])
+  const cards = useMemo(
+    () => ({ surfaces: withEdits, edit, fileArrived }),
+    [edit, fileArrived, withEdits]
+  )
   return (
     <MobileNativeChatVisualContext.Provider value={visuals}>
       <MobileNativeChatCardsContext value={cards}>
-        <MobileMarkdownOrcaUiContext value={renderers}>{children}</MobileMarkdownOrcaUiContext>
+        <MobileNativeChatCardFileSourceContext value={source}>
+          <MobileMarkdownOrcaUiContext value={renderers}>{children}</MobileMarkdownOrcaUiContext>
+        </MobileNativeChatCardFileSourceContext>
       </MobileNativeChatCardsContext>
     </MobileNativeChatVisualContext.Provider>
   )

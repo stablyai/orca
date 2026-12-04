@@ -238,7 +238,8 @@ const CARD_FENCE_INFO = /^ {0,3}(?:`{3,}|~{3,})[ \t]*orca-ui(?:-action)?[ \t]*$/
 
 /** Remove visual, webhook and card directives and card fences for plain-text previews/copy/notifications. Preserve other fenced code and surrounding indentation/spacing. */
 export function withoutNativeChatVisualDirectiveLines(text: string): string {
-  if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker)) && !text.includes('orca-ui')) {
+  // Every marker starts with ::orca- and card fences name orca-ui: two scans skip ordinary text.
+  if (!text.includes('::orca-') && !text.includes('orca-ui')) {
     return text
   }
   let fence: string | null = null

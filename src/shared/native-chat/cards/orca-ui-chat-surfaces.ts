@@ -1,7 +1,7 @@
 // Every card surface in a chat, built from its replies in order, so each copy of a card (the block
 // that made it and every block that later updated it) draws the same latest state.
 
-import { parseOrcaUiBlock } from './orca-ui-block'
+import { ORCA_UI_FILE_MAX_LENGTH, parseOrcaUiBlock } from './orca-ui-block'
 import { orcaUiMessageSurfaceId, type OrcaUiMessage } from './orca-ui-catalog'
 import { orcaUiBlocksOf } from './orca-ui-fence'
 import type { OrcaUiObject } from './orca-ui-data-model'
@@ -10,7 +10,7 @@ import { applyOrcaUiMessages, type OrcaUiSavedState, type OrcaUiSurfaces } from 
 
 export type OrcaUiChatReply = { id: string; text: string; final: boolean }
 
-type ReplyMessage = Pick<NativeChatMessage, 'id' | 'role' | 'blocks' | 'state'>
+type ReplyMessage = Pick<NativeChatMessage, 'id' | 'role' | 'blocks' | 'state' | 'agentId'>
 
 // Per message object: a transcript re-renders on every streamed delta, but only the growing
 // message is a new object, so the rest are read once.
@@ -22,8 +22,9 @@ export function orcaUiChatReplies(messages: readonly ReplyMessage[]): OrcaUiChat
   for (const message of messages) {
     let reply = replyOf.get(message)
     if (reply === undefined) {
+      // Only the chat's own agent: a subagent's reply can't change the conversation's cards.
       const text =
-        message.role === 'assistant'
+        message.role === 'assistant' && message.agentId === undefined
           ? message.blocks
               .flatMap((block) => (block.type === 'text' ? [block.text] : []))
               .join('\n\n')
@@ -40,13 +41,22 @@ export function orcaUiChatReplies(messages: readonly ReplyMessage[]): OrcaUiChat
   return replies
 }
 
+/** Whether two reads of the chat found the same card replies, so nothing needs rebuilding. */
+export function sameOrcaUiChatReplies(
+  a: readonly OrcaUiChatReply[],
+  b: readonly OrcaUiChatReply[]
+): boolean {
+  return a.length === b.length && a.every((reply, index) => reply === b[index])
+}
+
 /** Parsed blocks per reply, reused while a reply's text is unchanged (streaming re-reads it all). */
 export type OrcaUiChatParseCache = Map<
   string,
   { text: string; final: boolean; files: Map<string, string | null>; blocks: OrcaUiMessage[][] }
 >
 
-/** A card file's contents once read; undefined while unknown, null when it can't be read. */
+/** A card file's contents if already read; undefined otherwise. Never starts a read: only a card
+ *  on screen does, so a long chat's old files aren't all fetched and held. */
 export type OrcaUiFileContents = (file: string) => string | null | undefined
 
 export type OrcaUiChatCards = {
@@ -67,19 +77,20 @@ export function orcaUiChatSurfaces(
   for (const reply of replies) {
     seen.add(reply.id)
     let entry = cache.get(reply.id)
-    const sources = orcaUiBlocksOf(reply.text)
     const fileChanged = entry?.files
       ? [...entry.files].some(([file, contents]) => (files(file) ?? null) !== contents)
       : false
     if (!entry || entry.text !== reply.text || entry.final !== reply.final || fileChanged) {
       const read = new Map<string, string | null>()
-      const blocks = sources.flatMap((block) => {
+      const blocks = orcaUiBlocksOf(reply.text).flatMap((block) => {
         if (block.kind === 'inline') {
           return [parseOrcaUiBlock(block.source, reply.final || block.closed).messages]
         }
         const contents = files(block.file) ?? null
         read.set(block.file, contents)
-        return contents === null ? [] : [parseOrcaUiBlock(contents, true).messages]
+        return contents === null
+          ? []
+          : [parseOrcaUiBlock(contents, true, ORCA_UI_FILE_MAX_LENGTH).messages]
       })
       entry = { text: reply.text, final: reply.final, files: read, blocks }
       cache.set(reply.id, entry)
