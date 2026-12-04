@@ -1,5 +1,5 @@
-import { EventEmitter, once } from 'node:events'
-import { watch, type FSWatcher } from 'node:fs'
+import { once } from 'node:events'
+import * as fs from 'node:fs'
 import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,9 +11,9 @@ import { acquireRuntimeOwnerLock, RUNTIME_OWNER_LOCK_FILE } from './runtime-owne
 vi.mock('../../runtime/files/chat-scratch-file-root', () => ({
   resolveRuntimeAuthorizedPath: (path: string) => Promise.resolve(path)
 }))
-vi.mock(import('node:fs'), async (importOriginal) => {
-  const fs = await importOriginal()
-  return { ...fs, watch: vi.fn(fs.watch) }
+vi.mock('node:fs', async (importOriginal) => {
+  const original = await importOriginal<typeof fs>()
+  return { ...original, watch: vi.fn(original.watch) }
 })
 
 let profile: string
@@ -48,7 +48,7 @@ it.skipIf(process.platform === 'win32')(
       const host = {
         requireStore: () => null,
         resolveRuntimeFileTarget: resolveTarget
-      } as ConstructorParameters<typeof RuntimeFileReads>[0]
+      } as unknown as ConstructorParameters<typeof RuntimeFileReads>[0]
       const reads = new RuntimeFileReads(host)
       for (let index = 0; index < 24; index++) {
         await expect(
@@ -71,9 +71,9 @@ it.skipIf(process.platform === 'win32')(
   'can verify loss when a file watcher has not delivered it',
   async () => {
     const path = join(profile, RUNTIME_OWNER_LOCK_FILE)
-    const silentWatcher = Object.assign(new EventEmitter(), { close: vi.fn() })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The lock uses only the watcher's event and close methods.
-    vi.mocked(watch).mockReturnValueOnce(silentWatcher as FSWatcher)
+    const silentWatcher = fs.watch(profile)
+    silentWatcher.close()
+    vi.mocked(fs.watch).mockReturnValueOnce(silentWatcher)
     const onLoss = vi.fn()
     const lock = await acquireRuntimeOwnerLock(profile, onLoss, 0)
     try {
