@@ -333,6 +333,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         const result = await gitLabApiFor(selector).updateMR({
           ...selector,
           iid: activeReview.number,
+          projectRef: activeReview.gitlabProject,
           updates: { title: nextTitle }
         })
         saved = result.ok
