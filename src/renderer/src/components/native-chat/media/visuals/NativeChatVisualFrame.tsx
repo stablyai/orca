@@ -10,6 +10,10 @@ import {
   readNativeChatVisualFrameMessage,
   readNativeChatVisualPong
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-shell'
+import {
+  NATIVE_CHAT_VISUAL_PROMPT_REFUSALS,
+  nativeChatVisualPromptReply
+} from '../../../../../../shared/native-chat/visuals/native-chat-visual-prompt'
 import type { NativeChatVisualDocument } from './native-chat-visual-read-client'
 import { createNativeChatVisualHeightGovernor } from '../../../../../../shared/native-chat/visuals/native-chat-visual-height-governor'
 import type { ReaderGesture } from '../../viewport/scroll/native-chat-autoscroll'
@@ -32,8 +36,8 @@ function rememberVisualHeight(revision: string, height: number): void {
     keptVisualHeights.delete(oldest)
   }
 }
-// Allow one link per Chromium activation window so one click cannot open multiple pages.
-const LINK_COOLDOWN_MS = 5_000
+// One link or prompt per Chromium activation window, so one click cannot act twice.
+const ACTION_COOLDOWN_MS = 5_000
 
 /** Use an opaque script-only frame and restyle in place; unanswered later loads retire it as a tripwire, not a security boundary. */
 export function NativeChatVisualFrame({
@@ -41,7 +45,8 @@ export function NativeChatVisualFrame({
   title,
   themeScope,
   onRetired,
-  onReaderGesture
+  onReaderGesture,
+  onPrompt
 }: {
   document: NativeChatVisualDocument
   title: string
@@ -50,6 +55,8 @@ export function NativeChatVisualFrame({
   onRetired: () => void
   /** Uncancelled input; the transcript owner checks whether the conversation moved. */
   onReaderGesture?: (gesture: ReaderGesture) => void
+  /** Sends a visual's `sendPrompt` text as the user's message; absent where this chat can't take one. */
+  onPrompt?: (text: string) => Promise<boolean>
 }): React.JSX.Element {
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const theme = useNativeChatVisualTheme(themeScope)
@@ -58,12 +65,14 @@ export function NativeChatVisualFrame({
   // The latest theme for the next document build and the load-time post, without rebuilding on it.
   const themeRef = useRef(theme)
   const onReaderGestureRef = useRef(onReaderGesture)
+  const onPromptRef = useRef(onPrompt)
   const revisionRef = useRef(visual.revision)
   useLayoutEffect(() => {
     themeRef.current = theme
     onReaderGestureRef.current = onReaderGesture
+    onPromptRef.current = onPrompt
     revisionRef.current = visual.revision
-  }, [onReaderGesture, theme, visual.revision])
+  }, [onPrompt, onReaderGesture, theme, visual.revision])
   const [height, setHeight] = useState(
     () => keptVisualHeights.get(visual.revision) ?? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
   )
@@ -90,7 +99,7 @@ export function NativeChatVisualFrame({
     const governor = createNativeChatVisualHeightGovernor()
     let deferred: ReturnType<typeof setTimeout> | null = null
     let latestReported: number | null = null
-    let lastLinkAt = -Infinity
+    let lastActionAt = -Infinity
     const applyHeight = (): void => {
       deferred = null
       if (latestReported === null) {
@@ -135,17 +144,38 @@ export function NativeChatVisualFrame({
         )
         return
       }
-      // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
+      // Require recent input in this focused frame; this blocks load-time actions but cannot prove the gesture named this one.
       const now = performance.now()
-      if (
-        window.document.activeElement !== frame ||
-        navigator.userActivation?.isActive !== true ||
-        now - lastLinkAt < LINK_COOLDOWN_MS
-      ) {
+      const gestured =
+        window.document.activeElement === frame &&
+        navigator.userActivation?.isActive === true &&
+        now - lastActionAt >= ACTION_COOLDOWN_MS
+      if (message.kind === 'open-link') {
+        if (gestured) {
+          lastActionAt = now
+          openHttpLink(message.url, { forceSystemBrowser: true })
+        }
         return
       }
-      lastLinkAt = now
-      openHttpLink(message.url, { forceSystemBrowser: true })
+      const reply = (error?: string): void =>
+        frame.contentWindow?.postMessage(
+          nativeChatVisualPromptReply(message.id, built.channel, error),
+          '*'
+        )
+      const send = onPromptRef.current
+      if (!send) {
+        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.unavailable)
+      }
+      if (message.text === null) {
+        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.invalid)
+      }
+      if (!gestured) {
+        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.noGesture)
+      }
+      lastActionAt = now
+      void send(message.text).then((sent) =>
+        reply(sent ? undefined : NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.refused)
+      )
     }
     window.addEventListener('message', onMessage)
     return () => {

@@ -1,12 +1,23 @@
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { StyleSheet, View } from 'react-native'
 import {
   buildNativeChatVisualDocument,
   nativeChatVisualThemeMessage,
-  newNativeChatVisualChannel
+  newNativeChatVisualChannel,
+  readNativeChatVisualFrameMessage
 } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
-import type { MobileNativeChatVisualHostMode } from './mobile-native-chat-visual-host-document'
+import {
+  NATIVE_CHAT_VISUAL_PROMPT_REFUSALS,
+  nativeChatVisualPromptReply
+} from '../../../../../src/shared/native-chat/visuals/native-chat-visual-prompt'
+import { createNativeChatVisualHeightGovernor } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-height-governor'
+import { openExternalLink } from '../../../platform/external-links/external-link'
+import { MobileNativeChatFollowUpSendContext } from '../transcript/follow-up/mobile-native-chat-follow-up-send'
+import {
+  MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT,
+  type MobileNativeChatVisualHostMode
+} from './mobile-native-chat-visual-host-document'
 import { mobileNativeChatVisualTheme } from './mobile-native-chat-visual-theme'
 import {
   MOBILE_NATIVE_CHAT_VISUAL_FRAME_PATH,
@@ -22,8 +33,10 @@ export type MobileNativeChatVisualFrameProps = {
   onFailed: () => void
 }
 
-// Frames keep a fixed inline height and scroll inside; they are not fitted to the visual.
-const INLINE_HEIGHT = 320
+// A sealed frame runs no script, so it can't report its height: it keeps this one and scrolls inside.
+const SEALED_INLINE_HEIGHT = 320
+// One link or prompt per activation window, so one tap cannot act twice.
+const ACTION_COOLDOWN_MS = 5_000
 
 export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualFrame({
   html,
@@ -31,10 +44,16 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
   mode
 }: MobileNativeChatVisualFrameProps) {
   const scripted = useMobileNativeChatVisualFrameGrant()
+  const [fitted, setFitted] = useState(MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT)
+  const inlineHeight = scripted ? fitted : SEALED_INLINE_HEIGHT
   return (
-    <View style={mode === 'inline' ? styles.inline : styles.fullscreen}>
+    <View style={mode === 'inline' ? { width: '100%', height: inlineHeight } : styles.fullscreen}>
       {scripted ? (
-        <ScriptedVisualFrame html={html} title={title} />
+        <ScriptedVisualFrame
+          html={html}
+          title={title}
+          onHeight={mode === 'inline' ? setFitted : undefined}
+        />
       ) : (
         <SealedVisualFrame html={html} title={title} />
       )}
@@ -43,12 +62,98 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
 })
 
 // The shell's frame document has its own opaque origin and policy, so author scripts never run under the page's.
-function ScriptedVisualFrame({ html, title }: { html: string; title: string }) {
+function ScriptedVisualFrame({
+  html,
+  title,
+  onHeight
+}: {
+  html: string
+  title: string
+  /** Inline frames fit the visual's reported height; fullscreen ones fill the screen. */
+  onHeight?: (height: number) => void
+}) {
   const colorScheme = useMobileColorScheme()
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const loadedRef = useRef(false)
   // One channel per visual; the document is built at handoff so it paints in the current theme.
   const channel = useMemo(() => recomputeOn([html], () => newNativeChatVisualChannel()), [html])
+  const followUp = useContext(MobileNativeChatFollowUpSendContext)
+  const latest = useRef({ followUp, onHeight })
+  useEffect(() => {
+    latest.current = { followUp, onHeight }
+  }, [followUp, onHeight])
+
+  // The visual posts past the shell's relay to this page; only its own window, on its channel, is heard.
+  useEffect(() => {
+    const governor = createNativeChatVisualHeightGovernor()
+    let deferred: ReturnType<typeof setTimeout> | null = null
+    let latestReported: number | null = null
+    let lastActionAt = -Infinity
+    const applyHeight = (): void => {
+      deferred = null
+      if (latestReported === null) {
+        return
+      }
+      const decision = governor.decide(latestReported, performance.now())
+      if (decision.kind === 'apply') {
+        latest.current.onHeight?.(decision.height)
+      } else if (decision.kind === 'defer') {
+        deferred = setTimeout(applyHeight, decision.retryInMs)
+      }
+    }
+    const onMessage = (event: MessageEvent): void => {
+      const relay = frameRef.current?.contentWindow
+      if (!relay || event.source === null || event.source !== relay[0]) {
+        return
+      }
+      const message = readNativeChatVisualFrameMessage(event.data, channel)
+      if (!message || message.kind === 'reader-scroll') {
+        return
+      }
+      if (message.kind === 'size') {
+        latestReported = message.height
+        if (!deferred) {
+          applyHeight()
+        }
+        return
+      }
+      // The tap inside the visual activates this page too; the cooldown keeps it to one action.
+      const now = performance.now()
+      const gestured =
+        navigator.userActivation?.isActive === true && now - lastActionAt >= ACTION_COOLDOWN_MS
+      if (message.kind === 'open-link') {
+        if (gestured) {
+          lastActionAt = now
+          void openExternalLink(message.url)
+        }
+        return
+      }
+      // The relay hands the page's later messages to the visual.
+      const reply = (error?: string): void =>
+        relay.postMessage(nativeChatVisualPromptReply(message.id, channel, error), '*')
+      const send = latest.current.followUp?.send
+      if (!send) {
+        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.unavailable)
+      }
+      if (message.text === null) {
+        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.invalid)
+      }
+      if (!gestured) {
+        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.noGesture)
+      }
+      lastActionAt = now
+      void send(message.text).then((sent) =>
+        reply(sent ? undefined : NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.refused)
+      )
+    }
+    window.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      if (deferred) {
+        clearTimeout(deferred)
+      }
+    }
+  }, [channel])
 
   useEffect(() => {
     if (loadedRef.current) {
@@ -118,6 +223,5 @@ const IFRAME_STYLE = {
 } as const
 
 const styles = StyleSheet.create({
-  inline: { width: '100%', height: INLINE_HEIGHT },
   fullscreen: { flex: 1 }
 })
