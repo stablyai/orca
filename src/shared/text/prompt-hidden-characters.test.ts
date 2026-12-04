@@ -58,7 +58,7 @@ describe('stripHiddenPromptCharacters', () => {
     expect(result.removed?.count).toBe(Array.from(raw).length - Array.from(text).length)
   })
 
-  it('keeps a joiner at the edge of an insertion that joins the text around it', () => {
+  it('strips what an edit puts in, judged against the text around it', () => {
     const persian = '\u0633\u0644\u0627\u0645 \u0645\u06CC'
     const suggestion = `${persian}\u200C\u062E\u0648\u0627\u0647\u0645 `
     expect(stripHiddenCharactersFromEdit(persian, suggestion)).toEqual({
