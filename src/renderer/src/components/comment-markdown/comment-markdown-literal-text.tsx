@@ -18,25 +18,17 @@ export function withMarkdownLiteralText(Span: Components['span'] = 'span') {
       Array.isArray(classes) &&
       classes.includes(MARKDOWN_LITERAL_TEXT_CLASS)
     ) {
+      const style = nativeChatTextHasUnkernedRun(children)
+        ? { whiteSpace: 'pre-wrap' as const, ...NATIVE_CHAT_UNKERNED_CSS }
+        : { whiteSpace: 'pre-wrap' as const }
       return (
-        <span
-          className={MARKDOWN_LITERAL_TEXT_CLASS}
-          dir="auto"
-          style={{
-            whiteSpace: 'pre-wrap',
-            ...(nativeChatTextHasUnkernedRun(children) ? NATIVE_CHAT_UNKERNED_CSS : {})
-          }}
-        >
+        <span className={MARKDOWN_LITERAL_TEXT_CLASS} dir="auto" style={style}>
           {children}
         </span>
       )
     }
-    return typeof Span === 'string' ? (
-      createElement(Span, props, children)
-    ) : (
-      <Span {...props} node={node}>
-        {children}
-      </Span>
-    )
+    return typeof Span === 'string'
+      ? createElement(Span, props, children)
+      : createElement(Span, { ...props, node }, children)
   }
 }

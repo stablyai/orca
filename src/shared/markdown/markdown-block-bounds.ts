@@ -11,10 +11,12 @@ export function wrapTableConstruct(orig: Construct): Construct {
   return {
     ...orig,
     tokenize(effects, ok, nok) {
-      const start = orig.tokenize.call(this, effects, ok, nok)
+      let settled = false
+      const doneOk: State = (code) => ((settled = true), ok(code))
+      const doneNok: State = (code) => ((settled = true), nok(code))
+      let current: State = orig.tokenize.call(this, effects, doneOk, doneNok)
       let chars = 0
       let pipes = 0
-      let current: State = start
       const step: State = (code: Code) => {
         if (code === -5 || code === -4 || code === -3) {
           chars = 0
@@ -23,13 +25,19 @@ export function wrapTableConstruct(orig: Construct): Construct {
           if (code === 124) {
             pipes++
           }
-          chars++
-          if (chars > MAX_TABLE_ROW_CHARS || pipes > MAX_TABLE_COLUMNS) {
-            return nok(code)
+          if (++chars > MAX_TABLE_ROW_CHARS || pipes > MAX_TABLE_COLUMNS) {
+            return doneNok(code)
           }
         }
         const next = current(code)
-        if (!next || next === ok || next === nok) {
+        if (
+          settled ||
+          !next ||
+          next === ok ||
+          next === nok ||
+          next === doneOk ||
+          next === doneNok
+        ) {
           return next
         }
         current = next
@@ -58,10 +66,7 @@ export function wrapContainerConstruct(orig: Construct, openContainers: number[]
       return orig.tokenize.call(
         this,
         effects,
-        (code) => {
-          openContainers.push(enterIndex)
-          return ok(code)
-        },
+        (code) => (openContainers.push(enterIndex), ok(code)),
         nok
       )
     },

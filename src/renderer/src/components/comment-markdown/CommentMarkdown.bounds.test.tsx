@@ -67,6 +67,30 @@ describe('CommentMarkdown renderer, SSR, and live splitter parse bounds', () => 
     }
   })
 
+  it('updates literalText when a non-math wholeDocument grows into a runaway reply', () => {
+    const chunk1 = '[ref]: https://example.com\n\nhello'
+    const first = splitMarkdownTopLevelBlocks(chunk1, null, false)
+    expect(first.whole).toBe(true)
+    expect(first.blocks[0]?.literalText).toBeUndefined()
+
+    const chunk2 = `${chunk1}\n\n${'AV.VVx'.repeat(1_000)}`
+    const second = splitMarkdownTopLevelBlocks(chunk2, first, false)
+    expect(second.whole).toBe(true)
+    expect(second.blocks[0]?.literalText).toBe(true)
+  })
+
+  it('renders fenced code blocks after table hints without crashing and bounds file:// runaway URLs', () => {
+    const colonDashFence = `Note :- see below\n\n\`\`\`\n${'a|'.repeat(260)}\n\`\`\``
+    const html = renderSsr(colonDashFence)
+    expect(html).toContain('<pre ')
+    expect(html).toContain('<code ')
+    expect(html).not.toContain(MARKDOWN_LITERAL_TEXT_CLASS)
+
+    const fileRunaway = renderSsr(`file://${'AV.VVx'.repeat(2_600)}`)
+    expect(fileRunaway).toContain(MARKDOWN_LITERAL_TEXT_CLASS)
+    expect(fileRunaway).toContain('font-kerning:none')
+  })
+
   it('preserves ordinary indented code, long bold lists, long tables, and escapes hostile HTML in SSR', () => {
     const indented = renderSsr(`    ${'x'.repeat(1_100)}`)
     expect(indented).toContain('<pre ')

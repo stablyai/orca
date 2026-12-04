@@ -101,7 +101,17 @@ export function splitMarkdownTopLevelBlocks(
   let parse = parseTree
   const grewFromPrevious = previous !== null && source.startsWith(previous.source)
   if (grewFromPrevious && previous.whole && !math) {
-    return wholeDocument(source, false, previous.blocks[0]?.literalText)
+    if (previous.blocks[0]?.literalText) {
+      return wholeDocument(source, false, true)
+    }
+    if (source.length <= 256) {
+      return wholeDocument(source, false, false)
+    }
+    const wholeTree = parse && canReuse(source) ? parse(source) : blockParser.parse(source)
+    const whole = wholeDocument(source, false, hasMarkdownLiteralText(wholeTree))
+    return parse && canReuse(source)
+      ? { ...whole, blocks: [{ ...whole.blocks[0], tree: wholeTree }] }
+      : whole
   }
   // A sliced, indented opener must retain the original discovery context.
   const last = grewFromPrevious ? previous.blocks.at(-1) : undefined

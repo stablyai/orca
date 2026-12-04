@@ -128,25 +128,72 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
     expect(countMdastType(mdastProcessor.parse(prose160k), 'markdownLiteralText')).toBe(0)
   })
 
-  it('keeps valid long URLs and images formatted while bounding incomplete or hostile tokens', () => {
+  it('keeps valid long URLs and images formatted while bounding invalid or hostile link destinations', () => {
     const longUrl = `https://example.com/${'x'.repeat(1_500)}`
-    const underscoreDest = `https://example.com/${'_'.repeat(17_000)}`
+    const longSafeDest = `https://example.com/${'a'.repeat(4_000)}`
     const dataImage = `![seed](data:image/png;base64,${'A'.repeat(17_000)})`
     const incompleteImage = `![seed](data:image/png;base64,${'A'.repeat(1_500)}`
-    const plainLabel = `[${'x'.repeat(1_100)}](${underscoreDest})`
-    const runawayLabel = `[${'*x'.repeat(2_000)}](${underscoreDest})`
+    const plainLabel = `[${'x'.repeat(1_100)}](${longSafeDest})`
+    const nestedImageInLink = `[![alt](img.png)](${longSafeDest})`
+    const runawayLabel = `[${'*x'.repeat(2_000)}](${longSafeDest})`
     const hostileBareUrl = `https://example.com/${'_'.repeat(2_000)}`
     const cjkFloodUrl = `https://example.com/${'a。'.repeat(1_500)}`
+    const fileRunawayUrl = `file://${'AV.VVx'.repeat(2_600)}`
+    const mailtoRunawayUrl = `mailto:${'AV.VVx'.repeat(2_600)}`
+    const unmatchedStarDest = `a](${'*x'.repeat(16_000)})`
+    const unmatchedAutolinkDest = `a](${'AV.VVx'.repeat(20_000)})`
+    const codeSpanBracketDest = `\`[\`](${'*x'.repeat(8_000)})`
+    const nestedLinkDest = `[x [a](b)](${'*x'.repeat(8_000)})`
+    const controlCharDest = `[a](\u0001${'*x'.repeat(8_000)})`
 
-    for (const valid of [longUrl, `[link](${underscoreDest})`, dataImage, plainLabel]) {
+    for (const valid of [
+      longUrl,
+      `[link](${longSafeDest})`,
+      dataImage,
+      plainLabel,
+      nestedImageInLink
+    ]) {
       expect(countMdastType(mdastProcessor.parse(valid), 'markdownLiteralText')).toBe(0)
     }
-    for (const bounded of [incompleteImage, runawayLabel, hostileBareUrl, cjkFloodUrl]) {
+    for (const bounded of [
+      incompleteImage,
+      runawayLabel,
+      hostileBareUrl,
+      cjkFloodUrl,
+      fileRunawayUrl,
+      mailtoRunawayUrl,
+      unmatchedStarDest,
+      unmatchedAutolinkDest,
+      codeSpanBracketDest,
+      nestedLinkDest,
+      controlCharDest
+    ]) {
       expect(countMdastType(mdastProcessor.parse(bounded), 'markdownLiteralText')).toBe(1)
     }
     expect(countMdastType(mdastProcessor.parse(`${incompleteImage})`), 'markdownLiteralText')).toBe(
       0
     )
+  })
+
+  it('parses fenced code blocks cleanly after table-hint punctuation and preserves literal tabs losslessly', () => {
+    const colonDashFence = `Note :- see below\n\n\`\`\`\n${'a|'.repeat(260)}\n\`\`\``
+    const colonDashTree = mdastProcessor.parse(colonDashFence)
+    expect(colonDashTree.children.map((child) => child.type)).toEqual(['paragraph', 'code'])
+    expect(nativeChatFindText(colonDashFence)).toContain('a|'.repeat(260))
+
+    const largeFenceBeforeTable = `Summary:\n\n\`\`\`\n${'x'.repeat(20_000)}\n\`\`\`\n\n| Col |\n| --- |\n| Val |`
+    const fenceTableTree = mdastProcessor.parse(largeFenceBeforeTable)
+    expect(fenceTableTree.children.map((child) => child.type)).toEqual([
+      'paragraph',
+      'code',
+      'table'
+    ])
+    expect(nativeChatFindText(largeFenceBeforeTable)).toContain('Val')
+
+    const tabPayload = `${'AV.VVx'.repeat(300)}\r\nline2\tcol2\rline3`
+    const tabTree = mdastProcessor.parse(tabPayload)
+    expect(countMdastType(tabTree, 'markdownLiteralText')).toBe(1)
+    expect(nativeChatFindText(tabPayload)).toBe(tabPayload)
   })
 
   it('escapes hostile HTML in literal fallback and preserves Find punctuation parity', () => {

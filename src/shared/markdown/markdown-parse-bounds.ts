@@ -101,21 +101,18 @@ function installBoundsOnParser(parser: ParseContext, allowTables: boolean): void
 
   for (const key of Object.keys(parser.constructs.document)) {
     const list = parser.constructs.document[key]
-    if (!Array.isArray(list)) {
-      continue
+    if (Array.isArray(list)) {
+      parser.constructs.document[key] = list
+        .filter((construct) => construct.name !== INIT_CONSTRUCT_NAME)
+        .map((construct) => (construct.exit ? wrapOnce(construct) : construct))
     }
-    parser.constructs.document[key] = list
-      .filter((construct) => construct.name !== INIT_CONSTRUCT_NAME)
-      .map((construct) => (construct.exit ? wrapOnce(construct) : construct))
   }
 
   const flowNull = parser.constructs.flow.null
   if (Array.isArray(flowNull)) {
     parser.constructs.flow.null = allowTables
-      ? flowNull.map((construct) =>
-          construct.name === 'table' ? wrapTableConstruct(construct) : construct
-        )
-      : flowNull.filter((construct) => construct.name !== 'table')
+      ? flowNull.map((c) => (c.name === 'table' ? wrapTableConstruct(c) : c))
+      : flowNull.filter((c) => c.name !== 'table')
   }
 
   const origText = parser.text
@@ -131,9 +128,6 @@ function installBoundsOnParser(parser: ParseContext, allowTables: boolean): void
     const events: Event[] = []
     const writes: BufferedWrite[] = []
     let pendingSkip: Point | undefined
-    let trailingFlag = false
-    let tasklistFlag = false
-
     const defaultPoint: Point = {
       line: from?.line ?? 1,
       column: from?.column ?? 1,
@@ -146,18 +140,8 @@ function installBoundsOnParser(parser: ParseContext, allowTables: boolean): void
       previous: null,
       parser,
       events,
-      get _contentTypeTextTrailing(): boolean {
-        return trailingFlag
-      },
-      set _contentTypeTextTrailing(value: boolean) {
-        trailingFlag = value
-      },
-      get _gfmTasklistFirstContentOfListItem(): boolean {
-        return tasklistFlag
-      },
-      set _gfmTasklistFirstContentOfListItem(value: boolean) {
-        tasklistFlag = value
-      },
+      _contentTypeTextTrailing: false,
+      _gfmTasklistFirstContentOfListItem: false,
       now: () => defaultPoint,
       sliceSerialize: () => '',
       sliceStream: () => [],
@@ -166,42 +150,47 @@ function installBoundsOnParser(parser: ParseContext, allowTables: boolean): void
         return undefined
       },
       write(chunks: Chunk[]): Event[] {
-        writes.push({ skip: pendingSkip, chunks, tasklist: tasklistFlag })
+        const trailing = Boolean(wrapper._contentTypeTextTrailing)
+        writes.push({
+          skip: pendingSkip,
+          chunks,
+          tasklist: Boolean(wrapper._gfmTasklistFirstContentOfListItem)
+        })
         pendingSkip = undefined
         if (chunks.at(-1) !== null) {
           return events
         }
         const text = serializeMicromarkChunks(writes)
-        if (exceedsInlineParseBounds(text, budget)) {
-          let tokenizer: TokenizeContext
+        const literal = exceedsInlineParseBounds(text, budget)
+        let tokenizer: TokenizeContext
+        if (literal) {
           parser.constructs.text = plainTextConstructs
-          try {
-            tokenizer = origText(from)
-            replayWrites(tokenizer, writes, trailingFlag, false)
-          } finally {
-            parser.constructs.text = fullTextConstructs
-          }
-          const first = tokenizer.events[0]
-          const last = tokenizer.events.at(-1)
-          if (first && last) {
-            const literalToken: Token = {
-              type: 'markdownLiteralText',
-              start: first[1].start,
-              end: last[1].end,
-              _orcaLiteralValue: text
-            }
-            events.push(['enter', literalToken, first[2]])
-            for (const event of tokenizer.events) {
-              events.push(event)
-            }
-            events.push(['exit', literalToken, last[2]])
-          }
-        } else {
-          const tokenizer = origText(from)
-          replayWrites(tokenizer, writes, trailingFlag, true)
-          for (const event of tokenizer.events) {
-            events.push(event)
-          }
+        }
+        try {
+          tokenizer = origText(from)
+          replayWrites(tokenizer, writes, trailing, !literal)
+        } finally {
+          parser.constructs.text = fullTextConstructs
+        }
+        const first = tokenizer.events[0]
+        const last = tokenizer.events.at(-1)
+        const literalToken: Token | undefined =
+          literal && first && last
+            ? {
+                type: 'markdownLiteralText',
+                start: first[1].start,
+                end: last[1].end,
+                _orcaLiteralValue: text
+              }
+            : undefined
+        if (literalToken && first) {
+          events.push(['enter', literalToken, first[2]])
+        }
+        for (const event of tokenizer.events) {
+          events.push(event)
+        }
+        if (literalToken && last) {
+          events.push(['exit', literalToken, last[2]])
         }
         return events
       }
@@ -219,14 +208,6 @@ const initConstruct: Construct = {
     installBoundsOnParser(this.parser, currentAllowTables)
     return effects.attempt(this.parser.constructs.document, ok, nok)
   }
-}
-
-function createDocumentInit(): ConstructRecord {
-  const record: ConstructRecord = { null: initConstruct }
-  for (const code of DEFAULT_DOCUMENT_CODES) {
-    record[code] = initConstruct
-  }
-  return record
 }
 
 const literalTextFromMarkdown: FromMarkdownExtension = {
@@ -258,7 +239,10 @@ const literalTextFromMarkdown: FromMarkdownExtension = {
 /** Bounds runaway Markdown at micromark's real block-to-inline boundary with zero pre-scanning. */
 export function remarkMarkdownParseBounds(this: Processor): void {
   const data = this.data()
-  const documentInit = createDocumentInit()
+  const documentInit: ConstructRecord = { null: initConstruct }
+  for (const code of DEFAULT_DOCUMENT_CODES) {
+    documentInit[code] = initConstruct
+  }
   const initExtension: MicromarkExtension = { document: documentInit }
   ;(data.micromarkExtensions ??= []).push(initExtension)
   ;(data.fromMarkdownExtensions ??= []).push(literalTextFromMarkdown)
@@ -268,12 +252,9 @@ export function remarkMarkdownParseBounds(this: Processor): void {
       const activeExtensions = this.data('micromarkExtensions')
       if (Array.isArray(activeExtensions)) {
         for (const ext of activeExtensions) {
-          const docMap = ext?.document
-          if (docMap && ext !== initExtension) {
-            for (const key of Object.keys(docMap)) {
-              if (!(key in documentInit)) {
-                documentInit[key] = initConstruct
-              }
+          if (ext?.document && ext !== initExtension) {
+            for (const key of Object.keys(ext.document)) {
+              documentInit[key] ??= initConstruct
             }
           }
         }
@@ -298,8 +279,8 @@ export function hasMarkdownLiteralText(node: Nodes | undefined): boolean {
   if (!node) {
     return false
   }
-  if (node.type === 'markdownLiteralText') {
-    return true
-  }
-  return 'children' in node && node.children.some(hasMarkdownLiteralText)
+  return (
+    node.type === 'markdownLiteralText' ||
+    ('children' in node && node.children.some(hasMarkdownLiteralText))
+  )
 }
