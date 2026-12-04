@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
+import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
@@ -18,6 +19,8 @@ import {
 import { QUEUED_MESSAGE_HELD_DELIVERY_UNCONFIRMED } from '../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import { replyEventsOf } from '../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { handOverBotChatRuns } from './bot-chat-replacement'
 import { botChatSessions } from './bot-chat-session'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { NO_STRUCTURED_AGENTS } from '../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
@@ -66,7 +69,8 @@ describe('replacing a chat carries its unsent queued messages', () => {
   async function setup(
     createChat?: (sessionId: string) => Promise<void>,
     newChatAgent: 'codex' | 'claude' = 'codex',
-    agents?: StructuredAgentRegistry
+    agents?: StructuredAgentRegistry,
+    handOverRuns?: (from: string | null, to: string) => void
   ) {
     rig = await createQueuedMessageTestRig()
     const current = rig
@@ -121,7 +125,8 @@ describe('replacing a chat carries its unsent queued messages', () => {
         )
         return { stopped: true }
       },
-      dropUnreadMail: async () => {}
+      dropUnreadMail: async () => {},
+      ...(handOverRuns ? { handOverRuns } : {})
     })
     await current.workingSend()
     expect(await current.send('owner text', 'queue-if-active').result).toMatchObject({ ok: true })
@@ -189,6 +194,27 @@ describe('replacing a chat carries its unsent queued messages', () => {
     expect(bodies[2].blocks).toContainEqual(IMAGE)
     // Orchestration mail stays with the old chat's mailbox; a card being edited stays with its editor.
     expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toEqual(['mail', 'editing'])
+  })
+
+  it('moves the old Home worker mailbox to its replacement', async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { chats } = await setup(undefined, 'codex', undefined, (from, to) => {
+        handOverBotChatRuns({ getOrchestrationDb: () => db }, from, to)
+      })
+      const run = db.createRun({
+        objective: 'worker in flight',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId: testOrcaSessionId(HOST_TEST_SESSION)
+      })
+
+      const next = await chats.reset('bot-1')
+
+      expect(db.getRun(run.id)?.coordinator_orca_session_id).toBe(next)
+    } finally {
+      db.close()
+    }
   })
 
   it('tells a queued direct message it stopped instead of moving it', async () => {

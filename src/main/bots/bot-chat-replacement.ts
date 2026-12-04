@@ -1,27 +1,20 @@
-// Closing the Chat a bot's `/new` or agent change replaces. Once it is proven stopped it will never
-// read for its Runs again, so they stop naming it and a later worker ask there is told at once.
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import {
-  closeStructuredAgentSessionChild,
-  type StructuredAgentSessionCloseOutcome
-} from '../runtime/agent-session/lifecycle/structured-agent-session-close'
-import { retireChatRuns } from '../runtime/orchestration/db/runs/retired-coordinator-runs'
+import { handOverCoordinatorChatRuns } from '../runtime/orchestration/db/runs/run-coordinator-handover'
 
-type Closed = Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>
-
-export async function closeReplacedBotChat(
-  runtime: OrcaRuntimeService,
-  sessionId: string,
-  close: (
-    sessionId: string,
-    options: { runtime: OrcaRuntimeService }
-  ) => Promise<Closed> = closeStructuredAgentSessionChild
-): Promise<Closed> {
-  const closed = await close(sessionId, { runtime })
-  if (closed.stopped) {
-    retireChatRuns(runtime, sessionId)
+export function handOverBotChatRuns(
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  from: string | null,
+  to: string
+): void {
+  if (from && isOrcaSessionId(from) && isOrcaSessionId(to)) {
+    try {
+      handOverCoordinatorChatRuns(runtime.getOrchestrationDb(), from, to)
+    } catch (error) {
+      // The new Home is already saved; the queued carry and mail cleanup after this must still run.
+      console.warn('[bot-chat] could not hand over Runs to the new Home', error)
+    }
   }
-  return closed
 }
 
 /** `/new` and an agent change alike: nothing reads the replaced Chat's unread mail again. */
