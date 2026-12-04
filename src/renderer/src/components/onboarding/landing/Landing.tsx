@@ -22,7 +22,6 @@ import {
   LandingShortcutList,
   type LandingShortcutItem
 } from './landing-layout'
-import { PaneCard } from '@/components/tab-group/panel/PaneCard'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
 const ORCA_GITHUB_URL = 'https://github.com/stablyai/orca'
@@ -252,10 +251,7 @@ export default function Landing(): React.JSX.Element {
   ])
 
   return (
-    <PaneCard
-      className="absolute inset-0"
-      surfaceClassName="items-center justify-center bg-background"
-    >
+    <div className="absolute inset-0 flex items-center justify-center bg-background">
       <div className="w-full max-w-lg px-6">
         <div className="flex flex-col items-center gap-4 py-8">
           <LandingBrand />
@@ -295,6 +291,6 @@ export default function Landing(): React.JSX.Element {
           <GitHubStarButton hasRepos={repos.length > 0} state={starState} setState={setStarState} />
         </div>
       )}
-    </PaneCard>
+    </div>
   )
 }

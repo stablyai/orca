@@ -3,7 +3,6 @@ import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
 import { SettingsSidebar } from '../navigation/SettingsSidebar'
-import { PaneCard } from '@/components/tab-group/panel/PaneCard'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -78,9 +77,9 @@ export function renderSettingsLoading(
       ref={interactions.setSettingsRootNode}
       className="settings-view-shell flex min-h-0 flex-1 overflow-hidden bg-background"
     >
-      <PaneCard surfaceClassName="items-center justify-center bg-background text-muted-foreground">
+      <div className="flex flex-1 items-center justify-center text-muted-foreground">
         {t('auto.components.settings.Settings.c7ad095d96', 'Loading settings...')}
-      </PaneCard>
+      </div>
     </div>
   )
 }
@@ -109,7 +108,7 @@ export function renderSettingsPage(
         onOpenSearchResult={(result) => void actions.openSettingsSearchResult(result)}
       />
 
-      <PaneCard surfaceClassName="bg-background">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <SettingsHeader
           title={
             // A bot's page is under Bots; its view draws its own crumb below.
@@ -221,7 +220,7 @@ export function renderSettingsPage(
             )}
           </div>
         </div>
-      </PaneCard>
+      </div>
     </div>
   )
 }
