@@ -20,7 +20,8 @@ const subagentMetadataSchema = lazyZodSchema(() =>
         role: z.string().optional(),
         typeName: z.string().optional()
       })
-      .optional()
+      .optional(),
+    state: z.string().optional()
   })
 )
 
@@ -101,11 +102,11 @@ export function antigravitySubagentMetadataPath(
   return join(brainDir, rootSessionId, '.system_generated', 'subagents', `${childSessionId}.json`)
 }
 
-export async function readAntigravitySubagentLabel(
+async function readAntigravitySubagentMetadata(
   brainDir: string,
   rootSessionId: string,
   childSessionId: string
-): Promise<string | null> {
+): Promise<{ role?: string; typeName?: string; state?: string } | null> {
   if (
     !isSafeAntigravityConversationId(rootSessionId) ||
     !isSafeAntigravityConversationId(childSessionId)
@@ -119,16 +120,35 @@ export async function readAntigravitySubagentLabel(
       return null
     }
     const raw: unknown = JSON.parse(await readFile(metaPath, 'utf8'))
-    const descriptor = subagentMetadataSchema.safeParse(raw).data?.subagentDescriptor
-    const role = descriptor?.role?.trim()
-    if (role) {
-      return role
-    }
-    const typeName = descriptor?.typeName?.trim()
-    return typeName || null
+    const parsed = subagentMetadataSchema.safeParse(raw).data
+    return parsed ? { ...parsed.subagentDescriptor, state: parsed.state } : null
   } catch {
     return null
   }
+}
+
+export async function readAntigravitySubagentLabel(
+  brainDir: string,
+  rootSessionId: string,
+  childSessionId: string
+): Promise<string | null> {
+  const meta = await readAntigravitySubagentMetadata(brainDir, rootSessionId, childSessionId)
+  const role = meta?.role?.trim()
+  if (role) {
+    return role
+  }
+  const typeName = meta?.typeName?.trim()
+  return typeName || null
+}
+
+/** Antigravity writes SUBAGENT_STATE_KILLED here on manage_subagents kill, without touching members.json. */
+export async function readAntigravitySubagentKilled(
+  brainDir: string,
+  rootSessionId: string,
+  childSessionId: string
+): Promise<boolean> {
+  const meta = await readAntigravitySubagentMetadata(brainDir, rootSessionId, childSessionId)
+  return meta?.state?.trim().toUpperCase() === 'SUBAGENT_STATE_KILLED'
 }
 
 export async function readSubagentWakeSnapshot(

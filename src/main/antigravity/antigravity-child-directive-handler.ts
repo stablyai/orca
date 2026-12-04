@@ -1,18 +1,20 @@
 // Apply parsed Antigravity parent transcript directives and Swarm roster snapshots to the child roster.
 
 import {
+  readAntigravitySubagentKilled,
   readAntigravitySubagentLabel,
   readAppendedLines,
   readSubagentWakeSnapshot,
   type FileTail
 } from './antigravity-brain-paths'
 import type { AntigravityChildRoster, TrackedAntigravityChild } from './antigravity-child-roster'
+import { isTerminalChildState } from './antigravity-child-state'
 import {
   parseParentTranscriptEntry,
   parseTranscriptLines,
   type ParentTranscriptDirective
 } from './antigravity-child-transcript-codec'
-import { readSwarmMembersFile } from './antigravity-swarm-members'
+import { readSwarmMembersFile, type SwarmMemberSnapshot } from './antigravity-swarm-members'
 
 const MAX_PENDING_INVOKE_LABELS = 64
 
@@ -87,6 +89,20 @@ function takePendingInvokeLabel(
   return pending.shift()?.label
 }
 
+async function applySubagentKilledStates(
+  ctx: DirectiveApplyContext,
+  members: readonly SwarmMemberSnapshot[]
+): Promise<SwarmMemberSnapshot[]> {
+  return Promise.all(
+    members.map(async (member) =>
+      isTerminalChildState(member.state) ||
+      !(await readAntigravitySubagentKilled(ctx.brainDir, ctx.providerSessionId, member.id))
+        ? member
+        : { ...member, state: 'stopped' as const }
+    )
+  )
+}
+
 export async function syncAntigravitySwarmMembers(
   ctx: DirectiveApplyContext,
   membersPath: string,
@@ -101,7 +117,12 @@ export async function syncAntigravitySwarmMembers(
     return
   }
   const ignoreNewStopped = !state.hasSeenSnapshot
-  const presentIds = new Set(next.members.map((member) => member.id))
+  // kill_all marks subagents/<id>.json killed without touching members.json.
+  const members = await applySubagentKilledStates(ctx, next.members)
+  if (ctx.isDisposed() || ctx.isPaused()) {
+    return
+  }
+  const presentIds = new Set(members.map((member) => member.id))
 
   // Reconcile vanished swarm members first so their slots drain and become evictable before new admissions.
   for (const vanished of ctx.roster.stopVanishedSwarmMembers(presentIds)) {
@@ -120,8 +141,8 @@ export async function syncAntigravitySwarmMembers(
 
   // Process tracked workers first so newly-stopped slots drain and free capacity before new admissions.
   const ordered = [
-    ...next.members.filter((member) => ctx.roster.has(member.id)),
-    ...next.members.filter((member) => !ctx.roster.has(member.id))
+    ...members.filter((member) => ctx.roster.has(member.id)),
+    ...members.filter((member) => !ctx.roster.has(member.id))
   ]
   let blocked = false
   for (const member of ordered) {
