@@ -1,21 +1,14 @@
 import { Extension, type Editor } from '@tiptap/core'
-import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { createComposerCodeHighlights } from './native-chat-composer-code-highlights'
+import { revealDecorations } from './native-chat-composer-markdown-decorations'
 import {
-  readMarkdownSyntax,
-  type MarkdownBlocks,
-  type MarkdownSyntax
-} from './native-chat-composer-markdown-syntax'
-import { promptTextIndex, type PromptTextIndex } from './native-chat-composer-text-index'
-import {
-  createComposerCodeHighlights,
-  type ComposerCodeHighlights
-} from './native-chat-composer-code-highlights'
-import {
-  markerDecorations,
-  markerVisibility,
-  styleDecorations
-} from './native-chat-composer-markdown-decorations'
+  applyStyling,
+  EMPTY_STYLING,
+  type Styling,
+  type StylingMeta
+} from './native-chat-composer-markdown-state'
 import { mountedEditorView } from '../native-chat-mounted-editor-view'
 import './native-chat-composer-markdown.css'
 
@@ -31,19 +24,8 @@ type ComposerMarkdownSettings = {
   onPickLanguage: ((request: ComposerCodeLanguageRequest) => void) | null
 }
 
-type Styling = {
-  enabled: boolean
-  focused: boolean
-  index: PromptTextIndex | null
-  syntax: MarkdownSyntax | null
-  blocks: MarkdownBlocks
-  styles: DecorationSet
-}
-
 const stylingKey = new PluginKey<Styling>('nativeChatMarkdownStyling')
-const markersKey = new PluginKey<Markers>('nativeChatMarkdownMarkers')
-
-type Markers = { visibility: string; set: DecorationSet }
+const revealKey = new PluginKey<DecorationSet>('nativeChatMarkdownReveal')
 // Composer editors outlive the components that show them, so settings live by editor.
 const settingsByEditor = new WeakMap<Editor, ComposerMarkdownSettings>()
 
@@ -104,16 +86,16 @@ export const NativeChatComposerMarkdown = Extension.create({
       new Plugin<Styling>({
         key: stylingKey,
         state: {
-          init: () => ({
-            enabled: false,
-            focused: false,
-            index: null,
-            syntax: null,
-            blocks: new Map(),
-            styles: DecorationSet.empty
-          }),
+          init: () => EMPTY_STYLING,
           apply: (tr, previous, _old, state) =>
-            applyStyling(tr, previous, state, settings()?.enabled === true, highlights)
+            applyStyling(
+              tr,
+              previous,
+              tr.getMeta(stylingKey) as StylingMeta | undefined,
+              state,
+              settings()?.enabled === true,
+              highlights
+            )
         },
         view: (editorView) => {
           view = editorView
@@ -159,83 +141,33 @@ export const NativeChatComposerMarkdown = Extension.create({
           }
         }
       }),
-      new Plugin<Markers>({
-        key: markersKey,
+      new Plugin<DecorationSet>({
+        key: revealKey,
         state: {
-          init: () => ({ visibility: '', set: DecorationSet.empty }),
+          init: () => DecorationSet.empty,
           apply: (tr, previous, _old, state) => {
-            // An IME composition keeps the layout it started with; ProseMirror redraws otherwise.
             if (tr.getMeta('composition') !== undefined) {
-              return { visibility: '', set: previous.set.map(tr.mapping, tr.doc) }
+              return previous.map(tr.mapping, tr.doc)
             }
             if (!tr.docChanged && !tr.selectionSet && tr.getMeta(stylingKey) === undefined) {
               return previous
             }
             const { index, syntax, focused } = stylingKey.getState(state)!
-            if (!index || !syntax) {
-              return { visibility: '', set: DecorationSet.empty }
+            if (!index || !syntax || !focused) {
+              return DecorationSet.empty
             }
-            const { from, to } = state.selection
-            const caret = focused ? { from: index.offset(from), to: index.offset(to) } : null
-            const visibility = markerVisibility(index, syntax, caret)
-            // A caret move that reveals nothing new keeps the set as it is.
-            if (
-              !tr.docChanged &&
-              tr.getMeta(stylingKey) === undefined &&
-              visibility === previous.visibility
-            ) {
-              return previous
+            const caret = {
+              from: index.offset(state.selection.from),
+              to: index.offset(state.selection.to)
             }
-            return { visibility, set: markerDecorations(state, index, syntax, visibility) }
+            return DecorationSet.create(state.doc, revealDecorations(index, syntax, caret))
           }
         },
-        props: { decorations: (state) => markersKey.getState(state)?.set }
+        props: { decorations: (state) => revealKey.getState(state) }
       })
     ]
   }
 })
-
-function applyStyling(
-  tr: Transaction,
-  previous: Styling,
-  state: EditorState,
-  enabled: boolean,
-  highlights: ComposerCodeHighlights
-): Styling {
-  const meta = tr.getMeta(stylingKey) as { focused?: boolean } | true | undefined
-  const focused = typeof meta === 'object' ? (meta.focused ?? previous.focused) : previous.focused
-  if (!enabled) {
-    highlights.keep(new Set())
-    return {
-      enabled,
-      focused,
-      index: null,
-      syntax: null,
-      blocks: new Map(),
-      styles: DecorationSet.empty
-    }
-  }
-  if (tr.getMeta('composition') !== undefined) {
-    return { ...previous, focused, styles: previous.styles.map(tr.mapping, tr.doc) }
-  }
-  if (!tr.docChanged && meta !== true && previous.enabled) {
-    return { ...previous, focused }
-  }
-  const index = promptTextIndex(state.doc)
-  const read = index && readMarkdownSyntax(index.text, previous.blocks)
-  const syntax = read?.syntax ?? null
-  return {
-    enabled,
-    focused,
-    index,
-    syntax,
-    blocks: read?.blocks ?? new Map(),
-    styles:
-      index && syntax
-        ? DecorationSet.create(state.doc, styleDecorations(index, syntax, highlights))
-        : DecorationSet.empty
-  }
-}
 
 function handleStylingClick(
   view: EditorView,
@@ -257,7 +189,8 @@ function handleStylingClick(
     })
     return true
   }
-  const task = target.closest<HTMLElement>('[data-nc-md-task]')
+  // A revealed box is raw text being edited, not a checkbox.
+  const task = target.closest<HTMLElement>('[data-nc-md-task]:not(.nc-md-revealed)')
   if (task && view.editable) {
     event.preventDefault()
     const box = Number(task.dataset.ncMdTask) + 1

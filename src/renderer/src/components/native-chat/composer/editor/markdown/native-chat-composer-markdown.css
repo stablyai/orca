@@ -25,12 +25,22 @@
   font-size: var(--chat-inline-code-ratio, 0.8571428571em);
 }
 
-.nc-md-marker {
-  color: var(--chat-foreground-faint);
-}
-
 .nc-md-hidden {
   display: none;
+}
+
+/* A marker-only line keeps its height, so the caret can still reach it. */
+.nc-md-blank {
+  color: transparent;
+}
+
+/* Markers the caret is on show muted, over their hidden state. */
+.nc-md-hidden.nc-md-revealed {
+  display: inline;
+}
+
+:is(.nc-md-hidden, .nc-md-blank).nc-md-revealed {
+  color: var(--chat-foreground-faint);
 }
 
 .nc-md-h1,
@@ -62,12 +72,11 @@
 }
 
 /* A rule draws as a line while the caret is elsewhere; the dashes stay in the text. */
-.nc-md-rule-drawn {
+.nc-md-rule {
   position: relative;
-  color: transparent;
 }
 
-.nc-md-rule-drawn::after {
+.nc-md-rule:not(.nc-md-revealed)::after {
   content: '';
   position: absolute;
   inset-inline: 0;
@@ -80,7 +89,12 @@
   color: transparent;
 }
 
-.nc-md-bullet::after {
+:is(.nc-md-bullet, .nc-md-task).nc-md-revealed {
+  color: var(--chat-foreground-faint);
+  cursor: text;
+}
+
+.nc-md-bullet:not(.nc-md-revealed)::after {
   content: '•';
   position: absolute;
   inset-inline-start: 0;
@@ -93,7 +107,7 @@
   cursor: pointer;
 }
 
-.nc-md-task::after {
+.nc-md-task:not(.nc-md-revealed)::after {
   content: '';
   position: absolute;
   inset-inline-start: 0.15em;
@@ -105,7 +119,7 @@
   border-radius: 0.25em;
 }
 
-.nc-md-task-checked::after {
+.nc-md-task-checked:not(.nc-md-revealed)::after {
   border-color: var(--foreground);
   background: var(--foreground);
   /* A check cut out of the filled box. */
@@ -140,13 +154,13 @@
   padding-bottom: 0.25rem;
 }
 
+/* Fences stay in the text and take their line; they show while the caret is on them. */
 .nc-md-code-fence {
-  color: var(--chat-foreground-faint);
+  color: transparent;
 }
 
-/* Fences stay in the text and take their line; they show while the caret is on them. */
-.nc-md-fence-hidden {
-  color: transparent;
+.nc-md-code-fence.nc-md-revealed {
+  color: var(--chat-foreground-faint);
 }
 
 .nc-md-language {

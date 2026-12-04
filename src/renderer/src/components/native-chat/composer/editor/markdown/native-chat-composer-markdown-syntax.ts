@@ -35,7 +35,8 @@ export type CodeBlock = {
   body: Range
 }
 
-type Chunk = { kind: 'markdown' | 'code'; line: number; from: number; to: number }
+/** A blank-line separated block of the text, or one fenced code block. */
+export type MarkdownChunk = { kind: 'markdown' | 'code'; line: number; from: number; to: number }
 
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCjkFriendly)
 // Bigger blocks stay plain: parsing one costs about 3 ms per keystroke at this size.
@@ -49,12 +50,13 @@ export type MarkdownBlocks = ReadonlyMap<string, Omit<MarkdownSyntax, 'code'>>
 export function readMarkdownSyntax(
   input: string,
   previous: MarkdownBlocks = new Map()
-): { syntax: MarkdownSyntax; blocks: MarkdownBlocks } {
+): { syntax: MarkdownSyntax; blocks: MarkdownBlocks; chunks: MarkdownChunk[] } {
   // A bare CR is a line break to the parser but not to the editor; same length keeps offsets.
   const text = input.replaceAll('\r', ' ')
   const syntax: MarkdownSyntax = { marks: [], lines: [], bullets: [], tasks: [], code: [] }
   const blocks = new Map<string, Omit<MarkdownSyntax, 'code'>>()
-  for (const chunk of markdownChunks(text)) {
+  const chunks = [...markdownChunks(text)]
+  for (const chunk of chunks) {
     if (chunk.kind === 'code') {
       syntax.code.push(codeBlock(text, chunk))
       continue
@@ -81,12 +83,12 @@ export function readMarkdownSyntax(
       }))
     )
   }
-  return { syntax, blocks }
+  return { syntax, blocks, chunks }
 }
 
 /** Blank-line separated blocks, with every fenced code block as its own chunk. */
-function* markdownChunks(text: string): Generator<Chunk> {
-  let open: Chunk | null = null
+function* markdownChunks(text: string): Generator<MarkdownChunk> {
+  let open: MarkdownChunk | null = null
   let fence: Fence | null = null
   let line = 0
   for (let start = 0; start <= text.length; line++) {
@@ -122,7 +124,7 @@ function* markdownChunks(text: string): Generator<Chunk> {
   }
 }
 
-function codeBlock(text: string, chunk: Chunk): CodeBlock {
+function codeBlock(text: string, chunk: MarkdownChunk): CodeBlock {
   const lines = text.slice(chunk.from, chunk.to).split('\n')
   const first = lines[0]
   const fence = openingFence(first)!

@@ -1,8 +1,7 @@
-import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import type { EditorState } from '@tiptap/pm/state'
+import { Decoration } from '@tiptap/pm/view'
 import { translate } from '@/i18n/i18n'
 import { getCodeBlockLanguageLabel } from '@/components/editor/rich-markdown/code-blocks/rich-markdown-code-block-languages'
-import type { MarkdownSyntax } from './native-chat-composer-markdown-syntax'
+import type { CodeBlock, MarkdownSyntax } from './native-chat-composer-markdown-syntax'
 import type { PromptTextIndex } from './native-chat-composer-text-index'
 import type { ComposerCodeHighlights } from './native-chat-composer-code-highlights'
 
@@ -14,14 +13,34 @@ const MARK_CLASS = {
 } as const
 // Both themes ride on the token, as the transcript's code blocks color theirs.
 const TOKEN_CLASS = 'text-(color:--syntax-light) dark:text-(color:--syntax-dark)'
+// Fence languages people type short; the picker lists full names.
+const LANGUAGE_ALIASES: Record<string, string> = {
+  js: 'javascript',
+  ts: 'typescript',
+  py: 'python',
+  rb: 'ruby',
+  rs: 'rust',
+  sh: 'shell',
+  zsh: 'shell',
+  yml: 'yaml',
+  md: 'markdown'
+}
 
-/** What never depends on the selection: run and line styles, code coloring, language buttons. */
-export function styleDecorations(
+type Range = { from: number; to: number }
+
+/** Everything drawn for the text in `range` with the caret away: styles, hidden markers, bullets,
+ *  checkboxes, rules, code frames, coloring and language buttons. Ranges cover whole chunks, so a
+ *  change rebuilds only the chunks it touched. */
+export function chunkDecorations(
   index: PromptTextIndex,
   syntax: MarkdownSyntax,
-  highlights: ComposerCodeHighlights
+  highlights: ComposerCodeHighlights,
+  range: Range
 ): Decoration[] {
   const decorations: Decoration[] = []
+  const within = (item: Range): boolean => item.from >= range.from && item.to <= range.to
+  const firstLine = index.line(range.from)
+  const lastLine = index.line(range.to)
   const inline = (from: number, to: number, attrs: Record<string, string>): void => {
     if (to > from) {
       decorations.push(Decoration.inline(index.position(from), index.position(to), attrs))
@@ -31,49 +50,82 @@ export function styleDecorations(
     const { from, to } = index.paragraph(number)
     decorations.push(Decoration.node(from, to, { class: className }))
   }
-  for (const mark of syntax.marks) {
+  for (const mark of syntax.marks.filter(within)) {
     inline(mark.from + mark.open, mark.to - mark.close, { class: MARK_CLASS[mark.mark] })
+    inline(mark.from, mark.from + mark.open, { class: 'nc-md-hidden' })
+    inline(mark.to - mark.close, mark.to, { class: 'nc-md-hidden' })
   }
-  for (const { line: number, style } of syntax.lines) {
+  for (const { line: number, style, marker } of syntax.lines) {
+    if (number < firstLine || number > lastLine) {
+      continue
+    }
     line(number, `nc-md-${style}`)
-  }
-  const opens = new Set<number>()
-  for (const block of syntax.code) {
-    opens.add(block.open)
-    const last = block.close ?? index.line(block.body.to)
-    for (let number = block.open; number <= last; number++) {
-      const fence = number === block.open || number === block.close ? ' nc-md-code-fence' : ''
-      const first = number === block.open ? ' nc-md-code-first' : ''
-      const end = number === last ? ' nc-md-code-last' : ''
-      const edge = fence + first + end
-      line(number, `nc-md-code-line${edge}`)
-    }
-    decorations.push(
-      Decoration.widget(index.paragraph(block.open).to - 1, () => languageButton(block), {
-        side: 1,
-        ignoreSelection: true,
-        key: `language:${block.open}:${block.language}`
-      })
-    )
-    const code = index.text.slice(block.body.from, block.body.to)
-    for (const syntaxLine of highlights.progress(block.open, block.language, code)?.lines ?? []) {
-      let at = block.body.from + syntaxLine.start
-      for (const token of syntaxLine.tokens) {
-        if ((token.light || token.dark) && token.content.trim()) {
-          inline(at, at + token.content.length, {
-            class: TOKEN_CLASS,
-            style: `--syntax-light:${token.light ?? 'inherit'};--syntax-dark:${token.dark ?? 'inherit'}`
-          })
-        }
-        at += token.content.length
-      }
+    if (marker) {
+      const end = index.text.indexOf('\n', marker.to)
+      const rest = index.text.slice(marker.to, end === -1 ? undefined : end)
+      // A line that is only its marker keeps its height, so the caret can still reach it.
+      inline(marker.from, marker.to, { class: rest.trim() ? 'nc-md-hidden' : 'nc-md-blank' })
     }
   }
-  highlights.keep(opens)
+  for (const bullet of syntax.bullets.filter(within)) {
+    inline(bullet.from, bullet.to, { class: 'nc-md-bullet' })
+  }
+  for (const task of syntax.tasks.filter(within)) {
+    inline(task.from, task.to, {
+      class: task.checked ? 'nc-md-task nc-md-task-checked' : 'nc-md-task',
+      'data-nc-md-task': String(task.from)
+    })
+  }
+  syntax.code.forEach((block, ordinal) => {
+    if (block.info.from >= range.from && block.info.from <= range.to) {
+      decorations.push(...codeDecorations(index, block, ordinal, highlights))
+    }
+  })
   return decorations
 }
 
-function languageButton(block: MarkdownSyntax['code'][number]): HTMLElement {
+function codeDecorations(
+  index: PromptTextIndex,
+  block: CodeBlock,
+  ordinal: number,
+  highlights: ComposerCodeHighlights
+): Decoration[] {
+  const decorations: Decoration[] = []
+  const last = block.close ?? index.line(block.body.to)
+  for (let number = block.open; number <= last; number++) {
+    const fence = number === block.open || number === block.close ? ' nc-md-code-fence' : ''
+    const first = number === block.open ? ' nc-md-code-first' : ''
+    const end = number === last ? ' nc-md-code-last' : ''
+    const { from, to } = index.paragraph(number)
+    decorations.push(Decoration.node(from, to, { class: `nc-md-code-line${fence}${first}${end}` }))
+  }
+  decorations.push(
+    Decoration.widget(index.paragraph(block.open).to - 1, () => languageButton(block), {
+      side: 1,
+      ignoreSelection: true,
+      key: `language:${block.open}:${block.language}`
+    })
+  )
+  const language = LANGUAGE_ALIASES[block.language] ?? block.language
+  const code = index.text.slice(block.body.from, block.body.to)
+  for (const syntaxLine of highlights.progress(ordinal, language, code)?.lines ?? []) {
+    let at = block.body.from + syntaxLine.start
+    for (const token of syntaxLine.tokens) {
+      if ((token.light || token.dark) && token.content.trim()) {
+        decorations.push(
+          Decoration.inline(index.position(at), index.position(at + token.content.length), {
+            class: TOKEN_CLASS,
+            style: `--syntax-light:${token.light ?? 'inherit'};--syntax-dark:${token.dark ?? 'inherit'}`
+          })
+        )
+      }
+      at += token.content.length
+    }
+  }
+  return decorations
+}
+
+function languageButton(block: CodeBlock): HTMLElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.contentEditable = 'false'
@@ -83,7 +135,7 @@ function languageButton(block: MarkdownSyntax['code'][number]): HTMLElement {
   button.dataset.ncMdLanguage = block.language
   button.dataset.ncMdCodeLine = String(block.open)
   button.textContent = block.language
-    ? getCodeBlockLanguageLabel(block.language)
+    ? getCodeBlockLanguageLabel(LANGUAGE_ALIASES[block.language] ?? block.language)
     : translate('components.native-chat.composer.codeLanguagePlain', 'Plain text')
   button.setAttribute(
     'aria-label',
@@ -92,90 +144,55 @@ function languageButton(block: MarkdownSyntax['code'][number]): HTMLElement {
   return button
 }
 
-type Caret = { from: number; to: number } | null
-
-/** Which markers the caret reveals, as one flag per marker in a fixed order: when it matches the
- *  last move's, the marker decorations stay as they are. */
-export function markerVisibility(
+/** The few markers the caret brings back: the runs it touches and the marked lines it is on. They
+ *  sit over the hidden ones from `chunkDecorations`, so a caret move redraws only these. */
+export function revealDecorations(
   index: PromptTextIndex,
   syntax: MarkdownSyntax,
-  caret: Caret
-): string {
-  const touches = (start: number, end: number): boolean =>
-    caret !== null && caret.from <= end && caret.to >= start
-  const onLine = (number: number | null): boolean =>
-    caret !== null &&
-    number !== null &&
-    index.line(caret.from) <= number &&
-    index.line(caret.to) >= number
-  const flags = [
-    ...syntax.marks.map((mark) => touches(mark.from, mark.to)),
-    ...syntax.lines.map((line) => onLine(line.line)),
-    ...syntax.bullets.map((bullet) => touches(bullet.from, bullet.to + 1)),
-    ...syntax.tasks.map((task) => touches(task.from, task.to)),
-    ...syntax.code.flatMap((block) => [onLine(block.open), onLine(block.close)])
-  ]
-  return flags.map((shown) => (shown ? '1' : '0')).join('')
-}
-
-/** The raw markers: muted where `visibility` shows them, hidden elsewhere. */
-export function markerDecorations(
-  state: EditorState,
-  index: PromptTextIndex,
-  syntax: MarkdownSyntax,
-  visibility: string
-): DecorationSet {
-  let next = 0
-  const shownNext = (): boolean => visibility[next++] === '1'
+  caret: Range
+): Decoration[] {
   const decorations: Decoration[] = []
-  const inline = (start: number, end: number, attrs: Record<string, string>): void => {
-    if (end > start) {
-      decorations.push(Decoration.inline(index.position(start), index.position(end), attrs))
+  const touches = (item: Range): boolean => caret.from <= item.to && caret.to >= item.from
+  const fromLine = index.line(caret.from)
+  const toLine = index.line(caret.to)
+  const onLine = (number: number | null): boolean =>
+    number !== null && number >= fromLine && number <= toLine
+  const reveal = (from: number, to: number): void => {
+    if (to > from) {
+      decorations.push(
+        Decoration.inline(index.position(from), index.position(to), { class: 'nc-md-revealed' })
+      )
     }
   }
-  const marker = (start: number, end: number, shown: boolean): void =>
-    inline(start, end, { class: shown ? 'nc-md-marker' : 'nc-md-hidden' })
+  const revealLine = (number: number): void => {
+    const { from, to } = index.paragraph(number)
+    decorations.push(Decoration.node(from, to, { class: 'nc-md-revealed' }))
+  }
   for (const mark of syntax.marks) {
-    const shown = shownNext()
-    marker(mark.from, mark.from + mark.open, shown)
-    marker(mark.to - mark.close, mark.to, shown)
+    if (touches(mark)) {
+      reveal(mark.from, mark.from + mark.open)
+      reveal(mark.to - mark.close, mark.to)
+    }
   }
   for (const line of syntax.lines) {
-    const shown = shownNext()
-    const lineEnd = line.marker ? index.text.indexOf('\n', line.marker.to) : -1
-    const rest =
-      line.marker && index.text.slice(line.marker.to, lineEnd === -1 ? undefined : lineEnd)
-    if (line.marker && (shown || rest?.trim())) {
-      marker(line.marker.from, line.marker.to, shown)
-    } else if (line.marker) {
-      // A line that is only its marker keeps its height, so the caret can still reach it.
-      inline(line.marker.from, line.marker.to, { class: 'nc-md-fence-hidden' })
-    }
-    if (line.style === 'rule' && !shown) {
-      const { from: start, to: end } = index.paragraph(line.line)
-      decorations.push(Decoration.node(start, end, { class: 'nc-md-rule-drawn' }))
+    if (onLine(line.line)) {
+      revealLine(line.line)
+      if (line.marker) {
+        reveal(line.marker.from, line.marker.to)
+      }
     }
   }
-  for (const bullet of syntax.bullets) {
-    if (!shownNext()) {
-      inline(bullet.from, bullet.to, { class: 'nc-md-bullet' })
-    }
-  }
-  for (const task of syntax.tasks) {
-    if (!shownNext()) {
-      inline(task.from, task.to, {
-        class: task.checked ? 'nc-md-task nc-md-task-checked' : 'nc-md-task',
-        'data-nc-md-task': String(task.from)
-      })
+  for (const item of [...syntax.bullets, ...syntax.tasks]) {
+    if (touches({ from: item.from, to: item.to + 1 })) {
+      reveal(item.from, item.to)
     }
   }
   for (const block of syntax.code) {
     for (const number of [block.open, block.close]) {
-      if (!shownNext() && number !== null) {
-        const { from: start, to: end } = index.paragraph(number)
-        decorations.push(Decoration.node(start, end, { class: 'nc-md-fence-hidden' }))
+      if (number !== null && onLine(number)) {
+        revealLine(number)
       }
     }
   }
-  return DecorationSet.create(state.doc, decorations)
+  return decorations
 }
