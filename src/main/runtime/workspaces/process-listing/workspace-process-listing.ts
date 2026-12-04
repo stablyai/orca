@@ -70,8 +70,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       platformByRepoId,
       worktreeId
     })
-    const getSummary = createRuntimeWorktreePsSummaryLookup(
-      summaries,
+    const getSummary = createRuntimeWorktreePsSummaryLookup(summaries, () =>
       buildRuntimeWorktreeSummaryPathIndex(summaries, platformByRepoId)
     )
     const session = this.store?.getWorkspaceSession?.()
