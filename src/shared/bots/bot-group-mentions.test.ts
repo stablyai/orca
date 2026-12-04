@@ -40,6 +40,17 @@ describe('a member @Name followed by Korean, Japanese or Chinese text', () => {
     ])
   })
 
+  it('never ends the shorter member Sage at a full-width comma inside the spelled name Sage，봇', () => {
+    const named = [...bots, { id: 'sage-comma', name: 'Sage，봇' }]
+    const namedRoom = {
+      members: named.map((bot) => ({ botId: bot.id, sessionId: `session-${bot.id}` })),
+      replyMode: { kind: 'mentions' as const }
+    }
+    expect(() => botGroupAudience('@Sage，봇x 확인해줘', namedRoom, named)).toThrow(unavailable)
+    expect(botGroupAudience('@Sage，봇 확인해줘', namedRoom, named)).toEqual(['sage-comma'])
+    expect(botGroupAudience('@Sage，看一下', namedRoom, named)).toEqual(['sage'])
+  })
+
   it('does not broadcast @everyone glued to text that spells a longer member name', () => {
     const helpers = [...bots, { id: 'everyone-bot', name: 'Everyone봇' }]
     const helperRoom = {

@@ -20,9 +20,11 @@ export type BotGroupMention = {
 
 const EVERYONE = '@everyone'
 const MENTION_START = /(^|[^\p{L}\p{N}_.@])@/gu
-const MENTION_END = /^(?:$|[\s,:;!?)\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09]|\.(?:\s|$))/u
+const MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
 const LEADING_GAP = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*$/u
-const GLUED_PROSE = /^[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
+// Full-width punctuation or glued prose: ends a name in CJK text, but member names may hold it too.
+const CJK_END =
+  /^[\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u
 // A reply addresses `@Name` unless the name runs into more word characters, CJK prose aside.
 const REPLY_MENTION_END = /^(?![\p{L}\p{N}_])/u
 const QUOTED_ROOM_HISTORY = /<quoted_room_history>[\s\S]*?(?:<\/quoted_room_history>|(?![\s\S]))/gu
@@ -37,10 +39,10 @@ const FILE_REFERENCE = new RegExp(
   'giu'
 )
 
-// Glued CJK prose ends a name only when no longer member name is spelled at this `@`.
+// A CJK ending ends a name only when no longer member name is spelled at this `@`.
 function endsName(rest: string, length: number, nameEnd: RegExp, longestSpelled: number) {
   const after = rest.slice(1 + length)
-  return nameEnd.test(after) || (GLUED_PROSE.test(after) && length >= longestSpelled)
+  return nameEnd.test(after) || (CJK_END.test(after) && length >= longestSpelled)
 }
 
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
