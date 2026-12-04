@@ -237,7 +237,10 @@ export function collectRepoLastActivityAt(
     let max = activityByRepoId.get(repo.id) ?? Number.NEGATIVE_INFINITY
     for (const worktree of worktreesByRepo[repo.id] ?? []) {
       if (!worktree.isArchived) {
-        max = Math.max(max, selectWorkspaceLastActivityAt(worktreeActivityStamps, worktree))
+        const stamp = selectWorkspaceLastActivityAt(worktreeActivityStamps, worktree)
+        if (stamp > max) {
+          max = stamp
+        }
       }
     }
     if (max !== Number.NEGATIVE_INFINITY) {
