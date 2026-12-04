@@ -13,7 +13,8 @@ const hostProcessMock = vi.hoisted(() => ({
 }))
 
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
-  getAppEnvironment: () => ({})
+  getAppEnvironment: () => ({}),
+  hasAppEnvironment: () => false
 }))
 vi.mock('./host-process-index', () => ({
   enumerateHostProcesses: () => Promise.resolve(hostProcessMock.index)

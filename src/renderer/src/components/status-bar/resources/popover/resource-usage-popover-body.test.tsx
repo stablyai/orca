@@ -58,6 +58,7 @@ function renderBody(options: {
       {
         setPopoverBodyNode: vi.fn(),
         unifiedRepos: [],
+        teammateRows: null,
         resourceSnapshot: options.resourceSnapshot,
         memoryUnavailable: options.memoryUnavailable,
         sortOption: 'memory',
