@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
+import { useAppStore } from '@/store/index'
 import {
   buildChecksPanelEligibilityGitFingerprint,
   shouldClearChecksPanelGitStatusSnapshot,
@@ -27,6 +28,7 @@ type ChecksPanelGitStatusEffectsInput = Pick<
   | 'getHostedReviewCreationEligibility'
   | 'gitStatusInvalidation'
   | 'gitStatusRefreshNonce'
+  | 'gitStatusSnapshot'
   | 'gitStatusSnapshotRetryTimerRef'
   | 'isPanelVisible'
   | 'localExecutionScope'
@@ -64,6 +66,8 @@ type ChecksPanelGitStatusEffectsInput = Pick<
   >
 
 const GIT_STATUS_FAILURE_RETRY_MS = 3000
+// Why no line stats: the panel reads only dirty/head/branch/upstream, never per-file counts.
+const GIT_STATUS_READ_OPTIONS = { admissionTier: 'status', includeLineStats: false } as const
 const CHECKS_PANEL_GIT_STATUS_MIN_INTERVAL_MS = 3000
 const CHECKS_PANEL_GIT_STATUS_SLOW_BACKOFF = {
   idleMultiplier: 1,
@@ -84,6 +88,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     gitStatusInvalidation,
     gitStatusReadyForPanelContext,
     gitStatusRefreshNonce,
+    gitStatusSnapshot,
     gitStatusSnapshotRetryTimerRef,
     hasUncommittedChanges,
     hostedReviewCreationRequestKey,
@@ -122,6 +127,34 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     activeWorktreePath &&
     (runtimeEnvironmentId || !repoConnectionId || sshConnectionStatus === 'connected')
   )
+
+  // Why primitives: the poller replaces the entries array on every line-count change, which the panel never reads.
+  const storeDirty = (gitStatusInvalidation?.length ?? 0) > 0
+  const storeHead = useAppStore((s) =>
+    activeWorktreeId ? s.gitStatusHeadByWorktree[activeWorktreeId] : undefined
+  )
+  const storeSeenRef = useRef({ gitStatusInvalidation, storeDirty, storeHead })
+  const snapshotHead = gitStatusSnapshot?.gitIdentity?.head?.trim() || storeHead
+  const snapshotMissedStore =
+    gitStatusPollingReady &&
+    gitStatusSnapshot?.contextKey === panelContextKey &&
+    (gitStatusSnapshot.hasUncommittedChanges !== storeDirty ||
+      (Boolean(storeHead) && snapshotHead !== storeHead))
+
+  // Why: a read that caught a state the store never saw (stash between polls) must still heal on the next entries change.
+  useEffect(() => {
+    const previous = storeSeenRef.current
+    storeSeenRef.current = { gitStatusInvalidation, storeDirty, storeHead }
+    if (
+      snapshotMissedStore &&
+      previous.gitStatusInvalidation !== gitStatusInvalidation &&
+      // A dirty or head change already re-runs the read below; a second trigger would discard it.
+      previous.storeDirty === storeDirty &&
+      previous.storeHead === storeHead
+    ) {
+      setGitStatusRefreshNonce((value) => value + 1)
+    }
+  }, [gitStatusInvalidation, setGitStatusRefreshNonce, snapshotMissedStore, storeDirty, storeHead])
 
   useEffect(() => {
     const runner = createCoalescedPollRunner(
@@ -184,7 +217,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     const ownerHostId = copy.hostId
     const runRequest = async (): Promise<void> => {
       try {
-        const status = await getRuntimeGitStatus(context, { admissionTier: 'status' })
+        const status = await getRuntimeGitStatus(context, GIT_STATUS_READ_OPTIONS)
         if (
           !stale &&
           shouldCommitChecksPanelGitStatusSnapshot(panelContextKeyRef.current, requestContextKey)
@@ -270,7 +303,6 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     activeWorktreePath,
     activeConnectionId,
     branch,
-    gitStatusInvalidation,
     gitStatusRefreshNonce,
     isFolder,
     isPanelVisible,
@@ -286,7 +318,9 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     setGitStatusSnapshot,
     gitStatusSnapshotRetryTimerRef,
     setGitStatusRefreshNonce,
-    panelContextKeyRef
+    panelContextKeyRef,
+    storeDirty,
+    storeHead
   ])
 
   useEffect(() => {
