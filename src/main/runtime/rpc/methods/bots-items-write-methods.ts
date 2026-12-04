@@ -31,7 +31,12 @@ import { itemWaitFacts, type ItemWaitFacts } from '../../../../shared/automation
 import { commentAsMaker, requireMakerCommentChat } from './bots-items-maker-comment'
 import { runtimeChatHost } from '../../../external-conversations/external-conversation-chat'
 import { closingChatActsFor } from './bots-items-close-acts-for'
-import { parseItemLink, resolveItem, writeResult, writerOf } from './bots-items-write-support'
+import {
+  parseWritableItemLink,
+  resolveItem,
+  writeResult,
+  writerOf
+} from './bots-items-write-support'
 
 const ADD = defineMethod({
   name: 'bots.items.add',
@@ -172,7 +177,7 @@ const LINK = defineMethod({
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     const db = context.runtime.getOrchestrationDb()
-    const requested = params.refs.map(parseItemLink)
+    const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id
         ? {}

@@ -245,10 +245,7 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
               placeholder={status === undefined && !failed ? '…' : '—'}
               value={draft ?? (status ? String(status.maxTerminals) : '')}
               onChange={(event) => {
-                const raw = event.target.value
-                setDraft(
-                  raw === '' ? '' : String(Math.max(1, Math.min(maximum, Math.trunc(Number(raw)))))
-                )
+                setDraft(event.target.value)
                 setFailed(false)
               }}
               onBlur={() => void commit()}

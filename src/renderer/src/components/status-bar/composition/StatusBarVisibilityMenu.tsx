@@ -18,7 +18,7 @@ import { useAppStore } from '@/store/index'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { useTranslate } from '@/i18n/use-translate'
-import { isStatusBarItemAvailable } from './status-bar-agent-gating'
+import { isStatusBarItemAvailable, isZcodeStatusBarItemAvailable } from './status-bar-agent-gating'
 import type { StatusBarController } from './use-status-bar-controller'
 
 export function StatusBarVisibilityMenu({
@@ -31,6 +31,7 @@ export function StatusBarVisibilityMenu({
     detectedAgentIds,
     menuOpen,
     menuPoint,
+    ownerUsage,
     recordFeatureInteraction,
     setMenuOpen,
     statusBarItems,
@@ -132,7 +133,10 @@ export function StatusBarVisibilityMenu({
             {t('auto.components.status.bar.StatusBar.grokUsageMenu', 'Grok Usage')}
           </DropdownMenuCheckboxItem>
         )}
-        {isStatusBarItemAvailable('zcode', detectedAgentIds) && (
+        {isZcodeStatusBarItemAvailable(
+          detectedAgentIds,
+          ownerUsage.rateLimits.zcodePlanApiKeyConfigured
+        ) && (
           <DropdownMenuCheckboxItem
             checked={statusBarItems.includes('zcode')}
             onCheckedChange={() => {
