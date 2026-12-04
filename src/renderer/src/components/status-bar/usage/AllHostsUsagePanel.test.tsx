@@ -117,6 +117,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -289,4 +290,82 @@ it('marks selection unavailable after a partial provider roster failure', async 
   render(<AllHostsUsagePanel {...props} />)
   expect(await screen.findByText(/Selection unavailable/)).toBeTruthy()
   expect(screen.queryByText(/not selected/)).toBeNull()
+})
+
+it('recovers the current local roster after its All hosts deadline', async () => {
+  vi.useFakeTimers()
+  const late = deferred<ClaudeRateLimitAccountsState>()
+  window.api.claudeAccounts.list = vi.fn().mockReturnValue(late.promise)
+  const view = render(<AllHostsUsagePanel {...props} />)
+  expect(screen.getByText(/Selection updating/)).toBeTruthy()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15_000)
+  })
+  expect(screen.getByText(/Selection unavailable/)).toBeTruthy()
+  await act(async () => {
+    late.resolve({
+      ...empty(),
+      accounts: [
+        {
+          id: 'a',
+          email: 'a@example.com',
+          displayName: 'Recovered',
+          authMethod: 'subscription-oauth',
+          createdAt: 0,
+          updatedAt: 0,
+          lastAuthenticatedAt: 0
+        }
+      ],
+      activeAccountId: 'a'
+    })
+    await late.promise
+  })
+  expect(screen.getByText(/Recovered/)).toBeTruthy()
+  view.unmount()
+  vi.useRealTimers()
+})
+
+it('ignores an older roster after the replacement generation reaches its deadline', async () => {
+  vi.useFakeTimers()
+  const old = deferred<ClaudeRateLimitAccountsState>()
+  const current = deferred<ClaudeRateLimitAccountsState>()
+  window.api.claudeAccounts.list = vi
+    .fn()
+    .mockReturnValueOnce(old.promise)
+    .mockReturnValueOnce(current.promise)
+  const view = render(<AllHostsUsagePanel {...props} />)
+  state().settings = { ...state().settings!, activeClaudeManagedAccountId: 'a' }
+  view.rerender(<AllHostsUsagePanel {...props} />)
+  expect(window.api.claudeAccounts.list).toHaveBeenCalledTimes(2)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15_000)
+  })
+  expect(screen.getByText(/Selection unavailable/)).toBeTruthy()
+  const roster = (name: string) => ({
+    ...empty(),
+    accounts: [
+      {
+        id: 'a',
+        email: 'a@example.com',
+        displayName: name,
+        authMethod: 'subscription-oauth' as const,
+        createdAt: 0,
+        updatedAt: 0,
+        lastAuthenticatedAt: 0
+      }
+    ],
+    activeAccountId: 'a'
+  })
+  await act(async () => {
+    old.resolve(roster('Old generation'))
+    await old.promise
+  })
+  expect(screen.queryByText(/Old generation/)).toBeNull()
+  expect(screen.getByText(/Selection unavailable/)).toBeTruthy()
+  await act(async () => {
+    current.resolve(roster('Current generation'))
+    await current.promise
+  })
+  expect(screen.getByText(/Current generation/)).toBeTruthy()
+  view.unmount()
 })

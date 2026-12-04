@@ -8,7 +8,6 @@ import {
 import {
   emptyClaudeAccountsState,
   emptyCodexAccountsState,
-  watchProviderAccounts,
   type ProviderAccountsSnapshot
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { useAppStore } from '../../../store'
@@ -38,6 +37,7 @@ import { getUsageRosterRowState } from './usage-roster-row-state'
 import { useAccountOwnerUsage, type OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { useResetCountdownClock } from './useResetCountdownClock'
 import { finishMountedRefresh } from './finish-mounted-refresh'
+import { watchAllHostsLocalRoster } from './watch-all-hosts-local-roster'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const EMPTY_ROSTERS: ProviderAccountsSnapshot = {
@@ -332,13 +332,9 @@ export function AllHostsUsagePanel({
   // Why: remote rosters ride each host's stream; this one labels the local accounts while open.
   useEffect(
     () =>
-      watchProviderAccounts(LOCAL_TARGET, {
+      watchAllHostsLocalRoster({
         onSnapshot: (snapshot) => setLocalState({ key: rosterKey, snapshot }),
-        onError: (error) => {
-          if (error instanceof AggregateError) {
-            setLocalState({ key: rosterKey, snapshot: null })
-          }
-        }
+        onUnavailable: () => setLocalState({ key: rosterKey, snapshot: null })
       }).close,
     [rosterKey]
   )

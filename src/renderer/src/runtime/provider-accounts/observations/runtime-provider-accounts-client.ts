@@ -13,8 +13,6 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { translate } from '@/i18n/i18n'
-import { createBoundedLocalReads } from './bounded-local-provider-reads'
-export { LOCAL_ACCOUNTS_READ_TIMEOUT_MS } from './bounded-local-provider-reads'
 
 // Mirrors OrcaRuntime.getAccountsSnapshot() / the accounts.subscribe payload.
 export type ProviderAccountsSnapshot = {
@@ -69,10 +67,9 @@ export function watchProviderAccounts(
 ): ProviderAccountsWatcher {
   if (target.kind === 'local') {
     let closed = false
-    const { bounded, close } = createBoundedLocalReads()
     void Promise.allSettled([
-      bounded(window.api.claudeAccounts.list()),
-      bounded(window.api.codexAccounts.list())
+      window.api.claudeAccounts.list(),
+      window.api.codexAccounts.list()
     ]).then(([claudeResult, codexResult]) => {
       if (closed) {
         return
@@ -116,7 +113,6 @@ export function watchProviderAccounts(
     return {
       close: () => {
         closed = true
-        close()
       }
     }
   }

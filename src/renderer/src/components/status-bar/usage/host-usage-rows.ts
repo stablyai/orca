@@ -17,7 +17,7 @@ import {
   getCodexStatusAccountsForTarget,
   getCodexStatusActiveId,
   normalizeCodexStatusRuntimeTarget
-} from '../accounts/status-bar-codex-accounts'
+} from './all-hosts-codex-accounts'
 import {
   getCodexStatusWslKey,
   toCodexStatusRuntimeTarget
