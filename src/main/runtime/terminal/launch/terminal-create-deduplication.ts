@@ -202,6 +202,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     opts: {
       agent: TuiAgent
       prompt: string
+      launchSource?: string
       title?: string
       agentArgs?: string | null
       sessionOptions?: Readonly<Record<string, SessionOptionValue>>
@@ -234,6 +235,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       `id:${worktree.id}`,
       {
         startupAgent: opts.agent,
+        launchSource: opts.launchSource,
         ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
         ...(opts.sessionOptions !== undefined ? { sessionOptions: opts.sessionOptions } : {}),
         ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),

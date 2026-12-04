@@ -156,6 +156,8 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
             ),
             resumeProviderSession: launchOpts.resumeProviderSession,
             ...(launchOpts.resumeOrigin ? { resumeOrigin: launchOpts.resumeOrigin } : {}),
+            launchSource: launchOpts.launchSource,
+            workerDispatch: launchOpts.workerDispatch,
             telemetry: launchOpts.telemetry,
             connectionId: workspace.connectionId,
             worktreeId: list,

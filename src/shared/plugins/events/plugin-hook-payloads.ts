@@ -88,6 +88,11 @@ export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
     workspaceKind: workspaceKindSchema.nullable(),
     /** As `terminal.sendText` names it, when Orca has one before the process starts. */
     terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH).optional(),
+    launchSource: z
+      .enum(['user', 'cli', 'mobile', 'orchestration', 'automation', 'plugin', 'unknown'])
+      .optional(),
+    dispatchId: z.string().min(1).optional(),
+    taskId: z.string().min(1).optional(),
     /** The command line Orca runs in the terminal's shell; a prompt given at launch is part of it. */
     command: z.string().min(1).max(TERMINAL_INPUT_MAX_BYTES),
     /** Starts empty: variables to add or override. Orca never shows the agent's environment. */
@@ -175,7 +180,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['command', 'env'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` or add `env` with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
+      'Orca is about to start an agent CLI in a terminal. Read `launchSource` to distinguish desktop UI (`user`), `cli`, `mobile`, `orchestration`, `automation`, `plugin`, or `unknown`. A terminal started by `orchestration worker-start` also carries its `dispatchId` and `taskId`. Change `command` or add `env` with `next`, or return `{ deny }` to refuse the launch. Restores and resumes skip this hook.'
   },
   'agent.prompt.before': {
     payload: agentPromptBeforeHookPayloadSchema,

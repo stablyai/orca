@@ -1,4 +1,5 @@
 import { ensureAgentSessionFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
+import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import {
   type RuntimeAgentSessionRpcCaller,
@@ -69,7 +70,10 @@ export const AGENT_SESSION_METHODS = [
       assertOperationTimestampWithinFutureSkew(params.clientOperationId)
       return context.runtime.createAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),
-        await callerContext(context, params.worktree)
+        {
+          ...(await callerContext(context, params.worktree)),
+          launchSource: callerLaunchSource(context)
+        }
       )
     }
   })

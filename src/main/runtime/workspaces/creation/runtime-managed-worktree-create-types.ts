@@ -98,6 +98,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   startupCwd?: string
   /** The surface behind a host-built startup agent (`startupAgent` or `startupDraft`). */
   startupLaunchSource?: string
+  startupWorkerDispatch?: WorktreeStartupLaunch['workerDispatch']
   /** A caller-minted `tabId:leafId` for the startup terminal's pane. */
   startupPaneKey?: string
   /** Account routing env merged over the startup agent's own env. */

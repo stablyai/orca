@@ -1,3 +1,4 @@
+import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { defineMethod } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -38,6 +39,7 @@ export const FOLDER_WORKSPACE_METHODS = [
       const viewerSupported = terminalImageViewerSupported(context)
       return context.runtime.createFolderWorkspace({
         ...params,
+        launchSource: callerLaunchSource(context, params.launchSource),
         signal: context.signal,
         creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
         ...(viewerSupported !== undefined ? { terminalImageViewerSupported: viewerSupported } : {})

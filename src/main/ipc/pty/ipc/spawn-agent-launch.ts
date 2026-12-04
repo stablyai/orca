@@ -46,6 +46,7 @@ function withPlannedLaunch(
       : planned.startupCommandDelivery
         ? { startupCommandDelivery: planned.startupCommandDelivery }
         : {}),
+    launchSource: planned.launchSource ?? 'user',
     ...(planned.telemetry ? { telemetry: planned.telemetry } : {})
   }
 }

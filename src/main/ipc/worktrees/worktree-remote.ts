@@ -474,6 +474,8 @@ async function spawnLocalStartupAndSetupTerminals(args: {
         ...(isTuiAgent(createdWithAgent) ? { launchAgent: createdWithAgent } : {}),
         ...(sequencedStartup.viewMode ? { viewMode: sequencedStartup.viewMode } : {}),
         startupCommandDelivery: sequencedStartup.startupCommandDelivery,
+        launchSource: sequencedStartup.launchSource,
+        workerDispatch: sequencedStartup.workerDispatch,
         telemetry: sequencedStartup.telemetry,
         // Submitting renderer owns activation; background completion must not yank users who moved on (#9944).
         surfaceOwner: false,
