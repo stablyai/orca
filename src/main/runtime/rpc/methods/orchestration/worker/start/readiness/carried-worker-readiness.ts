@@ -11,7 +11,9 @@ import type { WorkerReadinessWaitArgs } from './worker-start-background-readines
 export function createCarriedWorkerReadiness(args: {
   runtime: Pick<
     OrcaRuntimeService,
-    'registerCarriedLaunchPromptDelivery' | 'observeTerminalAgentPrompt'
+    | 'registerCarriedLaunchPromptDelivery'
+    | 'forgetTerminalAgentPromptRequest'
+    | 'observeTerminalAgentPrompt'
   >
   db: OrchestrationDb
   dispatchId: string
@@ -35,6 +37,7 @@ export function createCarriedWorkerReadiness(args: {
       onBriefFetched: (listener) => args.db.onDispatchBriefFetched(args.dispatchId, listener),
       ...(baseline?.observation === 'supported'
         ? {
+            onBriefWon: () => args.runtime.forgetTerminalAgentPromptRequest(args.handle, baseline),
             observeTurnStart: (timeoutMs: number, signal: AbortSignal) =>
               args.runtime.observeTerminalAgentPrompt(args.handle, baseline, timeoutMs, signal)
           }
@@ -50,7 +53,9 @@ export function createCarriedWorkerReadiness(args: {
 export function buildWorkerReadinessState(args: {
   runtime: Pick<
     OrcaRuntimeService,
-    'registerCarriedLaunchPromptDelivery' | 'observeTerminalAgentPrompt'
+    | 'registerCarriedLaunchPromptDelivery'
+    | 'forgetTerminalAgentPromptRequest'
+    | 'observeTerminalAgentPrompt'
   >
   setupStage: { db: OrchestrationDb; dispatchId: string; terminalHandle: string }
   agent: TuiAgent | undefined

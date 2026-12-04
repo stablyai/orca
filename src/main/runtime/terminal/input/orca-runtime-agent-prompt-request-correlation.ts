@@ -67,6 +67,18 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     }
   }
 
+  /** Release an unclaimed prompt-correlation registration (e.g. when a brief fetch settled the turn first). */
+  forgetTerminalAgentPromptRequest(handle: string, prompt: RuntimeTerminalPromptDelivery): void {
+    try {
+      const binding = this.getTerminalPromptRequestBinding(handle)
+      if (binding.processIncarnation === prompt.processIncarnation) {
+        this.forgetAgentPromptRequest(binding.ptyId, prompt.generation, prompt.requestId)
+      }
+    } catch {
+      // Terminal already closed; PTY cleanup clears its correlation entries.
+    }
+  }
+
   async observeTerminalAgentPrompt(
     handle: string,
     prompt: RuntimeTerminalPromptDelivery,

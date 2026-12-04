@@ -44,6 +44,9 @@ export async function observeWorkerTurnStart(args: {
   if (args.db && args.dispatchId) {
     const dispatch = args.db.getDispatchContextById(args.dispatchId)
     if (dispatch?.brief_fetched_at) {
+      if (args.prompt) {
+        args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
+      }
       return {
         verdict: 'observed',
         ...(args.prompt
@@ -87,6 +90,7 @@ export async function observeWorkerTurnStart(args: {
     args.db.getDispatchContextById(args.dispatchId)?.brief_fetched_at
   ) {
     unsubscribeBrief?.()
+    args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
     return {
       verdict: 'observed',
       prompt: { ...args.prompt, stages: ['input_accepted', 'turn_started'] }
@@ -102,6 +106,7 @@ export async function observeWorkerTurnStart(args: {
     )
   } catch {
     if (fetchedBrief) {
+      args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
       return {
         verdict: 'observed',
         prompt: { ...args.prompt, stages: ['input_accepted', 'turn_started'] }
@@ -113,6 +118,7 @@ export async function observeWorkerTurnStart(args: {
     unsubscribeBrief?.()
   }
   if (fetchedBrief) {
+    args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
     return {
       verdict: 'observed',
       prompt: { ...observed, stages: ['input_accepted', 'turn_started'] }

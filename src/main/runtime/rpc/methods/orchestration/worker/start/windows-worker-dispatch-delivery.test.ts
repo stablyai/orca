@@ -651,6 +651,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       return {
         db,
         run,
+        runtime,
         dispatch,
         sendSpy,
         runHandOver,
@@ -659,6 +660,13 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
             ...activity,
             workingSequence: 1,
             explicitWorkingStartedAt: FIXED_TEST_TIME_MS + 200,
+            status: 'working'
+          }
+        },
+        setHookOnlyWorking: () => {
+          activity = {
+            ...activity,
+            explicitWorkingStartedAt: FIXED_TEST_TIME_MS + 500,
             status: 'working'
           }
         }
@@ -705,6 +713,30 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       stage: 'agent_readiness'
     })
     expect(codexHung.db.getWorkerDispatch(codexHung.dispatch.id)?.last_error).toContain('10 min')
+
+    // 5. Hook agent (Codex) where brief fetch wins before turn-start poll: releases the carried registration so a later hook-only send still observes its turn start.
+    const codexBriefWins = createCarriedFixture('codex')
+    const codexBriefPromise = codexBriefWins.runHandOver()
+    codexBriefWins.db.recordDispatchBriefFetched(codexBriefWins.dispatch.id)
+    expect(await codexBriefPromise).toMatchObject({ state: 'ready', turnStart: 'observed' })
+
+    const followUpPrompt = codexBriefWins.runtime.registerCarriedLaunchPromptDelivery(
+      'term_worker',
+      'codex',
+      'req_followup_after_brief'
+    )
+    expect(followUpPrompt).toBeDefined()
+    const observeFollowUp = codexBriefWins.runtime.observeTerminalAgentPrompt(
+      'term_worker',
+      followUpPrompt!,
+      1_000
+    )
+    codexBriefWins.setHookOnlyWorking()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await observeFollowUp).toMatchObject({
+      requestId: 'req_followup_after_brief',
+      stages: ['input_accepted', 'turn_started']
+    })
   })
 
   it('builds valid launch plans without altering non-Windows empty-prompt launches', () => {

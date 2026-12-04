@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 export type CarriedWorkerPromptReadiness = {
   hasFetchedBrief: () => boolean
   onBriefFetched: (listener: () => void) => () => void
+  onBriefWon?: () => void
   observeTurnStart?: (
     timeoutMs: number,
     signal: AbortSignal
@@ -34,6 +35,7 @@ export function waitForCarriedWorkerReady(
     exitCode: null
   }
   if (carried.hasFetchedBrief()) {
+    carried.onBriefWon?.()
     return Promise.resolve(readyWait)
   }
   if (signal?.aborted) {
@@ -81,9 +83,14 @@ export function waitForCarriedWorkerReady(
       finishReject(new Error('request_aborted'))
     }
 
-    unsubscribeBrief = carried.onBriefFetched(() => finishResolve(readyWait))
-    if (carried.hasFetchedBrief()) {
+    const finishFromBrief = (): void => {
+      carried.onBriefWon?.()
       finishResolve(readyWait)
+    }
+
+    unsubscribeBrief = carried.onBriefFetched(finishFromBrief)
+    if (carried.hasFetchedBrief()) {
+      finishFromBrief()
       return
     }
 
