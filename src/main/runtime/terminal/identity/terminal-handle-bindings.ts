@@ -1,6 +1,9 @@
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { OrcaRuntimeWithBuildPtyTerminalSummary } from '../query/pty-terminal-summary'
-import type { PtyIncarnationHandleRecord } from './terminal-handle-records'
+import {
+  buildLeafTerminalHandleRecord,
+  type PtyIncarnationHandleRecord
+} from './terminal-handle-records'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -23,16 +26,16 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
       }
       this.terminalIdentity.setIncarnationLeaf(retained, leafKey)
     }
-    this.terminalIdentity.setHandle(retained.handle, {
-      handle: retained.handle,
-      runtimeId: this.runtimeId,
-      rendererGraphEpoch: this.rendererGraphEpoch,
-      worktreeId: leaf.worktreeId,
-      tabId: leaf.tabId,
-      leafId: leaf.leafId,
-      ptyId: leaf.ptyId,
-      ptyGeneration: leaf.ptyGeneration
-    })
+    this.terminalIdentity.setHandle(
+      retained.handle,
+      buildLeafTerminalHandleRecord(
+        retained.handle,
+        this.runtimeId,
+        this.rendererGraphEpoch,
+        leaf,
+        this.handles.get(retained.handle)
+      )
+    )
     this.terminalIdentity.bindLeaf(leafKey, retained.handle)
   }
 
@@ -99,16 +102,16 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
       return null
     }
     const leafKey = this.getLeafKey(leaf.tabId, leaf.leafId)
-    this.terminalIdentity.setHandle(preAllocated, {
-      handle: preAllocated,
-      runtimeId: this.runtimeId,
-      rendererGraphEpoch: this.rendererGraphEpoch,
-      worktreeId: leaf.worktreeId,
-      tabId: leaf.tabId,
-      leafId: leaf.leafId,
-      ptyId: leaf.ptyId,
-      ptyGeneration: leaf.ptyGeneration
-    })
+    this.terminalIdentity.setHandle(
+      preAllocated,
+      buildLeafTerminalHandleRecord(
+        preAllocated,
+        this.runtimeId,
+        this.rendererGraphEpoch,
+        leaf,
+        this.handles.get(preAllocated)
+      )
+    )
     this.terminalIdentity.bindLeaf(leafKey, preAllocated)
     return preAllocated
   }
@@ -308,16 +311,10 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
     }
     const handle = `term_${randomUUID()}`
     this.terminalIdentity.addSynthetic(handle)
-    this.terminalIdentity.setHandle(handle, {
+    this.terminalIdentity.setHandle(
       handle,
-      runtimeId: this.runtimeId,
-      rendererGraphEpoch: this.rendererGraphEpoch,
-      worktreeId: leaf.worktreeId,
-      tabId: leaf.tabId,
-      leafId: leaf.leafId,
-      ptyId: leaf.ptyId,
-      ptyGeneration: leaf.ptyGeneration
-    })
+      buildLeafTerminalHandleRecord(handle, this.runtimeId, this.rendererGraphEpoch, leaf)
+    )
     this.terminalIdentity.bindLeaf(leafKey, handle)
     if (leaf.ptyId) {
       this.terminalIdentity.setIncarnation(leaf.ptyId, { handle, incarnationId, leafKey })
