@@ -230,14 +230,8 @@ export function useBotSlackSetup(
         setStep({ kind: 'failed', code: view.status === 'failed' ? view.error : '' })
         return
       }
-      const next = await initialSlackSetupStep(
-        bot,
-        view.slack,
-        teamId,
-        resume,
-        viaHandOff,
-        mount.admission.signal
-      )
+      const signal = mount.admission.signal
+      const next = await initialSlackSetupStep(bot, view.slack, teamId, resume, viaHandOff, signal)
       if (mounted.current === mount) {
         setStep(
           returningToTokenForm && (next.kind === 'pick' || next.kind === 'prepare')
