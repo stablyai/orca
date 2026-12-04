@@ -23,11 +23,7 @@ type UnclaimedFrame =
 
 export type AcpUnclaimedLeaseSink = {
   deliverNotification: (method: string, params: unknown) => void
-  handleRequest: (
-    method: string,
-    params: unknown,
-    context: AcpRequestContext
-  ) => unknown | Promise<unknown>
+  handleRequest: (method: string, params: unknown, context: AcpRequestContext) => unknown
 }
 
 /**
@@ -100,7 +96,10 @@ export class AcpSharedServerUnclaimedBuffer {
         if (idx !== -1) {
           slot.frames.splice(idx, 1)
         }
-        settleCanceledRequest(entry, new AcpConnectionClosedError('ACP unclaimed session request cancelled'))
+        settleCanceledRequest(
+          entry,
+          new AcpConnectionClosedError('ACP unclaimed session request cancelled')
+        )
       }
       const entry: ParkedRequest = {
         kind: 'request',
@@ -169,7 +168,7 @@ export class AcpSharedServerUnclaimedBuffer {
   }
 
   dropAll(error: Error): void {
-    for (const providerSessionId of [...this.slots.keys()]) {
+    for (const providerSessionId of this.slots.keys()) {
       this.drop(providerSessionId, error)
     }
   }
