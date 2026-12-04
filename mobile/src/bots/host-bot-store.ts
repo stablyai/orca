@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { ConnectorCloudStatus } from '../../../src/shared/bots/connector-cloud-status'
 import type { PhoneBot } from './host-bots-operations'
+import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
 type HostBotsEntry = {
@@ -15,6 +16,8 @@ type HostBotsEntry = {
   connectorStatus?: ConnectorCloudStatus
   /** Its Orca Cloud answers an event in that event's thread; false from an older host. */
   threadReplies: boolean
+  /** Each bot's work that is someone else's, as the list read it, which its panel's count leaves out. */
+  othersWork?: Readonly<Record<string, BotOthersWork>>
 }
 
 const entries = new Map<string, HostBotsEntry>()
@@ -41,7 +44,8 @@ export function publishHostBots(
     needsYou,
     connectorStatus,
     threadReplies,
-    statusByBotId: entries.get(key)?.statusByBotId ?? new Map()
+    statusByBotId: entries.get(key)?.statusByBotId ?? new Map(),
+    ...(entries.get(key)?.othersWork ? { othersWork: entries.get(key)?.othersWork } : {})
   })
   notify()
 }
@@ -73,6 +77,19 @@ export function publishHostBotStatuses(
     return
   }
   entries.set(key, { ...entry, statusByBotId })
+  notify()
+}
+
+/** Takes the list's read of each bot's others' work, so its panel counts as its row does. */
+export function publishHostBotOthersWork(
+  key: string,
+  othersWork: Readonly<Record<string, BotOthersWork>> | undefined
+): void {
+  const entry = entries.get(key)
+  if (!entry || entry.othersWork === othersWork) {
+    return
+  }
+  entries.set(key, { ...entry, othersWork })
   notify()
 }
 

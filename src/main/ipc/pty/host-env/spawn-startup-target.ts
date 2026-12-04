@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import {
   isWslShellName,
   type LocalWindowsTerminalRuntimeOptions
@@ -95,7 +96,7 @@ export async function resolvePtySpawnStartupTarget(
         ? source.workspace
         : resolvePlainTerminalWorkspace(
             source.store,
-            args.worktreeId,
+            args.worktreeId && physicalWorkspaceOf(args.worktreeId),
             source.connectionId,
             source.workspace
           )
@@ -134,7 +135,7 @@ export async function resolvePtySpawnStartupTarget(
             ? source.projectRuntime
             : resolvePlainTerminalProjectRuntime(
                 source.store,
-                args.worktreeId,
+                args.worktreeId && physicalWorkspaceOf(args.worktreeId),
                 workspace,
                 source.tabId,
                 source.connectionId
