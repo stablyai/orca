@@ -35,12 +35,13 @@ import {
 } from './workspace-cleanup-bot-automation-index'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 import { runWithGitCause } from '../../observability/git-operation-cause'
+import {
+  reportedWorkspaceCleanupNextRunAt,
+  scheduledDelayAfterRun,
+  SETTINGS_DEBOUNCE_MS,
+  STARTUP_DELAY_MS
+} from './workspace-cleanup-run-schedule'
 
-// Let the window restore its terminals and session drafts before the first evidence read.
-const STARTUP_DELAY_MS = 2 * 60 * 1000
-const HOURLY_MS = 60 * 60 * 1000
-// One settings write per toggle; coalesce a burst of them into one run.
-const SETTINGS_DEBOUNCE_MS = 10 * 1000
 const RUNNER_GIT_CAUSE = { family: 'cleanup', reason: 'cleanup-runner', cache: 'uncached' } as const
 
 export type WorkspaceCleanupRunnerDeps = {
@@ -150,24 +151,14 @@ export class WorkspaceCleanupRunner {
     return {
       runs,
       running,
-      nextRunAt: this.reportedNextRunAt()
+      nextRunAt: reportedWorkspaceCleanupNextRunAt({
+        nextRunAt: this.nextRunAt,
+        nextTrigger: this.nextTrigger,
+        rulesOn: this.enabledRules.size > 0,
+        chatHistoryOn: this.chatHistoryParts.size > 0,
+        chatHistoryDueAt: () => this.chatHistory.hourlyDueAt()
+      })
     }
-  }
-
-  private hasWork(): boolean {
-    return this.enabledRules.size > 0 || this.chatHistoryParts.size > 0
-  }
-
-  /** With only chat history on, hourly ticks before its sweep is due run nothing, so report the one that does. */
-  private reportedNextRunAt(): number | null {
-    const next = this.nextRunAt
-    if (next === null || !this.hasWork()) {
-      return null
-    }
-    const due = this.chatHistory.hourlyDueAt()
-    return this.enabledRules.size > 0 || this.nextTrigger !== 'hourly' || due <= next
-      ? next
-      : next + Math.ceil((due - next) / HOURLY_MS) * HOURLY_MS
   }
 
   private globalRules(): WorkspaceCleanupRules {
@@ -188,6 +179,7 @@ export class WorkspaceCleanupRunner {
   }
 
   private async runScheduled(trigger: WorkspaceCleanupRunTrigger): Promise<void> {
+    let ranMs = 0
     try {
       // A run already going may have read the rules before the change that scheduled this one.
       await this.current?.catch(() => undefined)
@@ -196,14 +188,15 @@ export class WorkspaceCleanupRunner {
         this.unsubscribe &&
         (this.enabledRules.size > 0 || this.chatHistory.isDue(trigger, Date.now()))
       ) {
-        await (this.current ?? this.track(this.execute(trigger)))
+        const run = await (this.current ?? this.track(this.execute(trigger)))
+        ranMs = run.finishedAt - run.startedAt
       }
     } catch (error) {
       console.error('[workspace-cleanup] Scheduled run failed', error)
     } finally {
       // A rule change during this run already queued its own run; don't push it out an hour.
       if (this.unsubscribe && !this.timer) {
-        this.schedule(HOURLY_MS, 'hourly')
+        this.schedule(scheduledDelayAfterRun(ranMs), 'hourly')
       }
     }
   }
