@@ -3,7 +3,10 @@ import { AGENT_MAIL_ANSWER_RULE } from '../../../../../shared/orchestration/mail
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
+import {
+  antigravityOrchestrationSandboxBypassRule,
+  windowsSandboxCliEscalationRule
+} from '../../../../../shared/cli/windows-sandbox-cli-escalation'
 
 export type PreambleParams = {
   taskId: string
@@ -74,10 +77,7 @@ function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefi
   if (!runsInAntigravity) {
     return ''
   }
-  return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`)
-with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
-
-`
+  return `${antigravityOrchestrationSandboxBypassRule(cli)}\n\n`
 }
 
 // Chat mail arrives directly; terminal workers need the check syntax so they never guess `check --from`.

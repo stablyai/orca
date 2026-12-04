@@ -10,6 +10,11 @@ import {
 } from '../../../../../shared/app-lifecycle/app-environment'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { AgentLaunchProfileSettings } from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import {
+  resolveWindowsBriefPointerSandboxHint,
+  type WindowsDispatchBriefSandboxHint
+} from './windows-brief-pointer-sandbox-hint'
 import {
   readStructuredAgentSessionRecord,
   resolveStructuredWorkerIdentity,
@@ -59,6 +64,10 @@ export type OrchestrationCliTarget = {
   runsOnNativeWindows: boolean
   /** Present when the target agent is known; absent when unresolved so launch callers can fall back. */
   runsInAntigravity?: boolean
+  /** Resolved terminal/session agent when known, used to gate Windows pointer sandbox hints. */
+  agent?: string
+  /** Optional Windows brief-pointer sandbox hint resolved from runtime launch settings. */
+  sandboxHint?: WindowsDispatchBriefSandboxHint
 }
 
 /** Prefer a live agent observed during admission over cached PTY fields, falling back to launch agent. */
@@ -67,11 +76,19 @@ export function resolveDispatchCliTarget(
   observedAgent: TerminalAgent | null | undefined,
   fallbackAgent?: string | null
 ): OrchestrationCliTarget {
+  const agent = observedAgent ?? target.agent ?? fallbackAgent ?? undefined
   const runsInAntigravity =
     observedAgent != null
       ? observedAgent === 'antigravity'
       : (target.runsInAntigravity ?? (fallbackAgent ? fallbackAgent === 'antigravity' : undefined))
-  return runsInAntigravity === undefined ? target : { ...target, runsInAntigravity }
+  const agentChanged = observedAgent != null && observedAgent !== target.agent
+  const { sandboxHint: existingHint, ...rest } = target
+  return {
+    ...rest,
+    ...(agent ? { agent } : {}),
+    ...(runsInAntigravity !== undefined ? { runsInAntigravity } : {}),
+    ...(!agentChanged && existingHint !== undefined ? { sandboxHint: existingHint } : {})
+  }
 }
 
 /** Resolve delivery target; re-checks live foreground on reused explicit terminals that may switch provider during readiness wait. */
@@ -134,6 +151,7 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     ) => ProjectExecutionRuntimeResolution | undefined
     orchestrationDb?: OrchestrationDb | null
     getStructuredAgent?: (handle: string) => string | null | undefined
+    settings?: AgentLaunchProfileSettings | null
   }
 ): OrchestrationCliTarget {
   // A structured session runs in this process: it is told what the structured mail lane types.
@@ -144,7 +162,7 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     return {
       cliCommand: localOrchestrationCliCommand(),
       runsOnNativeWindows: process.platform === 'win32',
-      ...(agent ? { runsInAntigravity: agent === 'antigravity' } : {})
+      ...(agent ? { agent, runsInAntigravity: agent === 'antigravity' } : {})
     }
   }
   let pty: RuntimePtyWorktreeRecord | null = null
@@ -168,15 +186,25 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
     runtimeCliCommand: runtimeOrchestrationCliCommand()
   })
   const terminalAgent = pty.foregroundAgent ?? pty.launchAgent ?? pty.launchCommandAgent
+  // Native means this host, not SSH or WSL; dev builds name every pane orca-dev, so WSL is resolved without it.
+  const runsOnNativeWindows =
+    process.platform === 'win32' &&
+    !pty.connectionId &&
+    (cliCommand === 'orca-dev' ? resolveTerminalOrchestrationCliCommand(terminal) : cliCommand) ===
+      'orca'
+  const sandboxHint = runsOnNativeWindows
+    ? resolveWindowsBriefPointerSandboxHint({
+        agent: terminalAgent,
+        runsInAntigravity: terminalAgent === 'antigravity',
+        settings: source.settings
+      })
+    : undefined
   return {
     cliCommand,
-    // Native means this host, not SSH or WSL; dev builds name every pane orca-dev, so WSL is resolved without it.
-    runsOnNativeWindows:
-      process.platform === 'win32' &&
-      !pty.connectionId &&
-      (cliCommand === 'orca-dev'
-        ? resolveTerminalOrchestrationCliCommand(terminal)
-        : cliCommand) === 'orca',
-    ...(terminalAgent ? { runsInAntigravity: terminalAgent === 'antigravity' } : {})
+    runsOnNativeWindows,
+    ...(terminalAgent
+      ? { agent: terminalAgent, runsInAntigravity: terminalAgent === 'antigravity' }
+      : {}),
+    ...(sandboxHint ? { sandboxHint } : {})
   }
 }

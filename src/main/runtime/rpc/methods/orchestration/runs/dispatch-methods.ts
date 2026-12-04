@@ -5,8 +5,7 @@ import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/
 import {
   authorizeDispatchBriefAccess,
   buildStoredDispatchBriefPreamble,
-  buildWindowsDispatchBriefPointer,
-  resolveBriefPointerCliCommand,
+  buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
 } from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
 import { resolveDispatchCliTarget } from '../../../../orchestration/workers/launch/orchestration-cli-command'
@@ -204,9 +203,11 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
             const turn = usesBriefPointer
               ? {
                   purpose: 'dispatch-brief-pointer' as const,
-                  body: buildWindowsDispatchBriefPointer(
+                  body: buildWindowsDispatchBriefPointerForTarget(
                     ctx.id,
-                    resolveBriefPointerCliCommand(cliTarget, params.devMode)
+                    cliTarget,
+                    params.devMode,
+                    runtime
                   ),
                   operationId: orchestrationMutation?.requestId ?? ctx.id
                 }

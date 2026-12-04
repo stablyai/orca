@@ -301,7 +301,8 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
         this.store
           ? resolveLocalProjectRuntimeForWorktreeId(this.requireStore(), pty.worktreeId)
           : undefined,
-      orchestrationDb: this.getOrchestrationDbIfAvailable?.() ?? null
+      orchestrationDb: this.getOrchestrationDbIfAvailable?.() ?? null,
+      settings: this.store?.getSettings() ?? null
     })
   }
   /** Recover a handle only for an exact live process incarnation and known host scope; never close a replacement under a reused PTY id. workerShow also uses this without lease rechecks. */
