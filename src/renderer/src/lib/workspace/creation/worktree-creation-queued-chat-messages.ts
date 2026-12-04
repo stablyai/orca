@@ -1,0 +1,196 @@
+import { captureNativeChatStagedInput } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { returnMessageToComposer } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-hand-back'
+import { STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
+import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  structuredAgentSessionSendBody,
+  type StructuredAgentSessionAttachment
+} from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { useAppStore } from '@/store/index'
+import type { PendingQueuedChatMessage, PendingWorktreeCreation } from './pending-worktree-creation'
+
+const SLOT_POLL_MS = 200
+
+type QueuedInput = {
+  id: string
+  text: string
+  attachments: StructuredAgentSessionAttachment[]
+  skills: PendingQueuedChatMessage['skills']
+  files: ReturnType<typeof captureNativeChatStagedInput>
+}
+
+export type PendingCreationQueuedChatDelivery = {
+  count: number
+  /** Lets go of the staged files when the messages will not be delivered. */
+  release: () => void
+  /** The first message's images, as its send takes them. */
+  heldAttachments: StructuredAgentSessionAttachment[] | undefined
+  /** Starts delivery to the chat this tab opened; it outlives the launch that calls it. */
+  deliverToTab: (
+    tabId: string | null,
+    firstMessage: Promise<{ delivered: boolean }> | undefined
+  ) => void
+  /** Sends them in order behind the first message; what the chat does not take goes to its composer. */
+  deliver: (args: {
+    sessionId: string
+    target: RuntimeClientTarget
+    /** Whether the first message reached the chat; false keeps the rest from overtaking it. */
+    firstMessage: Promise<boolean>
+    isLive: () => boolean
+  }) => Promise<void>
+}
+
+function sendAttachments(
+  images: NonNullable<PendingQueuedChatMessage['attachments']>
+): StructuredAgentSessionAttachment[] {
+  return images.map(({ path, connectionId }) => ({
+    path,
+    previewUri: '',
+    ...(connectionId ? { connectionId } : {})
+  }))
+}
+
+/** Take the messages queued on a pending creation, before its draft and staged files move to the chat. */
+export function capturePendingCreationQueuedChatMessages(
+  sourceScope: string,
+  pending: Pick<PendingWorktreeCreation, 'heldChatAttachments' | 'queuedChatMessages'> | undefined
+): PendingCreationQueuedChatDelivery {
+  const messages = pending?.queuedChatMessages ?? []
+  const inputs = messages.map((message): QueuedInput => {
+    const attachments = sendAttachments(message.attachments ?? [])
+    return {
+      id: message.id,
+      text: message.text,
+      attachments,
+      skills: message.skills,
+      files: captureNativeChatStagedInput(sourceScope, { text: message.text, attachments })
+    }
+  })
+  const delivery: PendingCreationQueuedChatDelivery = {
+    heldAttachments: pending?.heldChatAttachments && sendAttachments(pending.heldChatAttachments),
+    count: inputs.length,
+    deliverToTab: (tabId, firstMessage) => {
+      const state = useAppStore.getState()
+      const tab = tabId === null ? null : state.getTab(tabId)
+      if (tab?.contentType !== 'agent-session' || inputs.length === 0) {
+        delivery.release()
+        return
+      }
+      const target = structuredAgentSessionTargetForTab(state, tab)
+      void delivery
+        .deliver({
+          sessionId: tab.entityId,
+          target: target ?? { kind: 'local' },
+          // A chat with no reachable host sends nothing: its composer keeps the messages.
+          firstMessage: !target
+            ? Promise.resolve(false)
+            : (firstMessage?.then(({ delivered }) => delivered) ?? Promise.resolve(true)),
+          isLive: () => useAppStore.getState().getTab(tab.id) !== null
+        })
+        .catch((error: unknown) =>
+          console.error('worktree create: queued messages were not delivered', error)
+        )
+    },
+    release: () => inputs.forEach((input) => input.files.release()),
+    deliver: async ({ sessionId, target, firstMessage, isLive }) => {
+      const handBack = (rest: readonly QueuedInput[]): void => {
+        for (const input of rest) {
+          try {
+            const body = structuredAgentSessionSendBody(input.text, input.attachments, input.skills)
+            returnMessageToComposer(
+              structuredAgentSessionDraftScopeKey(sessionId),
+              `queued-${input.id}`,
+              body.blocks,
+              input.attachments.map((attachment) => attachment.connectionId ?? null),
+              undefined,
+              body.skills
+            )
+          } catch (error) {
+            console.error('worktree create: a queued message could not be returned', error)
+          }
+        }
+      }
+      try {
+        if (inputs.length === 0) {
+          return
+        }
+        const first = await firstMessage.catch(() => false)
+        if (!isLive()) {
+          return
+        }
+        if (!first) {
+          handBack(inputs)
+          return
+        }
+        // Older hosts reject the queue request; there each message goes as a plain follow-up.
+        const queues = await structuredAgentSessionHostSupports(
+          target,
+          AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY
+        ).catch(() => false)
+        for (const [index, input] of inputs.entries()) {
+          // A send that throws (too many skills) must not strand the messages behind it.
+          const sent = await sendWhenSlotFree(input, { sessionId, target, queues, isLive }).catch(
+            (error: unknown) => {
+              console.error('worktree create: a queued message could not be sent', error)
+              return null
+            }
+          )
+          if (sent === 'closed') {
+            return
+          }
+          const outcome = sent === null ? null : await sent.outcome
+          if (outcome === 'dropped') {
+            return
+          }
+          if (outcome !== 'recorded') {
+            // A returned send already put its own message back; one never sent goes back here.
+            handBack(inputs.slice(sent === null ? index : index + 1))
+            return
+          }
+        }
+      } finally {
+        // Whatever came back is the composer's now; a lease kept here would pin its files.
+        delivery.release()
+      }
+    }
+  }
+  return delivery
+}
+
+/** The chat has one send slot; wait out whatever holds it rather than dropping the message. */
+async function sendWhenSlotFree(
+  input: QueuedInput,
+  chat: { sessionId: string; target: RuntimeClientTarget; queues: boolean; isLive: () => boolean }
+): Promise<ReturnType<typeof sendStructuredAgentSessionMessage> | 'closed'> {
+  const runtimeEnvironmentId = chat.target.kind === 'environment' ? chat.target.environmentId : null
+  const deadline = Date.now() + STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS
+  for (;;) {
+    if (!chat.isLive()) {
+      return 'closed'
+    }
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId: chat.sessionId,
+      target: chat.target,
+      text: input.text,
+      attachments: input.attachments,
+      ...(input.skills?.length ? { skills: input.skills } : {}),
+      ...(chat.queues ? { delivery: 'queue-if-active' as const } : {}),
+      // Files dropped before the chat existed upload to its host first.
+      ...(runtimeEnvironmentId
+        ? {
+            prepareAttachments: (message) =>
+              input.files.prepare(message, { sessionId: chat.sessionId, runtimeEnvironmentId })
+          }
+        : {})
+    })
+    if (sent || Date.now() >= deadline) {
+      return sent
+    }
+    await new Promise((resolve) => setTimeout(resolve, SLOT_POLL_MS))
+  }
+}
