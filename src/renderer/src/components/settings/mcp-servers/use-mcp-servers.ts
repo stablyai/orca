@@ -6,6 +6,7 @@ import type { BotToolProblem } from '../../../../../shared/bot-tools'
 import type { DiscoveredMcpServer } from '../../../../../shared/mcp-servers/mcp-servers'
 import { newMcpProblemsRequestId } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
+import { newMcpProblemsRequestId } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   cancelMcpServerProblems,
