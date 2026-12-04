@@ -32529,8 +32529,19 @@
       "title": "{{name}} created in {{window}}",
       "projectDescription": "{{project}} lives in its own window.",
       "show": "Show",
-      "agentNotStartedDescription": "The agent was not started. Start it in {{window}}.",
-      "openWindow": "Open {{window}}"
+      "openWindow": "Open {{window}}",
+      "agentLaunchFailedTitle": "Could not start agent in {{window}}",
+      "agentLaunchFailedWithReason": "{{name}} was created, but the agent did not start: {{reason}}",
+      "agentLaunchFailedDescription": "{{name}} was created, but the agent did not start. Open it to start the agent manually.",
+      "agentLaunchTimedOutTitle": "Timed out waiting for {{window}}",
+      "agentLaunchTimedOutDescription": "{{name}} was created, but {{window}} did not confirm the agent started. Open {{window}} to check before starting it again.",
+      "promptCopied": "Prompt copied to clipboard",
+      "copyPrompt": "Copy prompt",
+      "launchUnavailable": "Cross-window agent launch is unavailable.",
+      "launchFailedFallback": "Failed to start agent in owner window."
+    },
+    "launchAgent": {
+      "workspaceMissing": "Workspace was not found in the owner window."
     }
   },
   "floatingTerminal": {

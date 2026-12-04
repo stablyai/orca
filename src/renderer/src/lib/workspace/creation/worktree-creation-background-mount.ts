@@ -1,9 +1,17 @@
 import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/launch-agent-web-host-tab'
+import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
+import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { StructuredLaunchTerminal } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
 import { buildWorktreeCreationStartupOpt } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
+import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { WorktreeDefaultTabsLaunch } from '../../../../../shared/worktree/creation/launch-types'
+import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
+import type { windowStartupAfterCreate } from '@/lib/workspace/creation/worktree-creation-host-agent-launch'
 import { useAppStore } from '@/store/index'
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
 
@@ -72,4 +80,113 @@ export function openBackgroundDeclinedTerminal(
   )
   mountCreatedWorktreeStartupTabsInBackground(args.worktreeId)
   return { opened: tabId !== null }
+}
+
+/** Seed explicit setup/issue/agent terminals for a backgrounded create without activating it. */
+export function seedBackgroundWorktreeCreationTerminals(args: {
+  readonly worktreeId: string
+  readonly request: WorktreeCreationRequest
+  readonly result: CreatedWorktreeResult
+  readonly windowStartup: ReturnType<typeof windowStartupAfterCreate>
+  readonly defaultTabs: WorktreeDefaultTabsLaunch | undefined
+  readonly setupIsOnlySurface: boolean
+  readonly structuredLaunch: boolean
+  readonly backendSpawned: boolean
+  readonly onCreationHost: { executionHostId?: ExecutionHostId }
+  readonly activateCreatedTabs?: boolean
+}): string | null {
+  const {
+    worktreeId,
+    request,
+    result,
+    windowStartup,
+    defaultTabs,
+    setupIsOnlySurface,
+    structuredLaunch,
+    backendSpawned,
+    onCreationHost,
+    activateCreatedTabs = false
+  } = args
+  const startupOpt = windowStartup.startup
+  const hasExplicitTerminalWork = Boolean(
+    startupOpt || result.setup || request.issueCommand || defaultTabs
+  )
+  const callerProvidesSurface = request.agent !== null || setupIsOnlySurface
+  let primaryTabId: string | null = null
+  if (request.agent === null || hasExplicitTerminalWork) {
+    try {
+      primaryTabId = ensureWorktreeHasInitialTerminal(
+        useAppStore.getState(),
+        worktreeId,
+        startupOpt,
+        result.setup,
+        request.issueCommand,
+        defaultTabs,
+        {
+          activateCreatedTabs,
+          ...onCreationHost,
+          ...(callerProvidesSurface ? { callerProvidesSurface: true } : {}),
+          ...windowStartup.terminalOptions
+        }
+      )
+    } catch (error) {
+      console.error('worktree create: initial terminal seeding failed', worktreeId, error)
+    }
+    try {
+      mountCreatedWorktreeStartupTabsInBackground(worktreeId)
+    } catch (error) {
+      console.error('worktree create: background terminal mount failed', worktreeId, error)
+    }
+  }
+  if (!structuredLaunch && !backendSpawned) {
+    try {
+      ensureWebRuntimeWorktreeTerminalAfterWake(worktreeId, {
+        startup: startupOpt,
+        agent: windowStartup.agent,
+        activate: false,
+        // Why: this client just created the workspace, so it starts empty.
+        unknownHostCountIsEmpty: true
+      })
+    } catch (error) {
+      console.error('worktree create: after-wake terminal seeding failed', worktreeId, error)
+    }
+  }
+  return primaryTabId
+}
+
+/** Fall back to a terminal tab when the layout owner refuses a structured chat tab for plain-text prompt input. */
+export async function openLayoutRefusedWorktreeTerminalFallback(args: {
+  readonly creationId: string
+  readonly worktreeId: string
+  readonly agent: TuiAgent
+  readonly request: WorktreeCreationRequest
+  readonly prompt: string
+  readonly promptDelivery?: 'draft' | 'submit-after-ready' | 'auto-submit'
+  readonly activate: boolean
+}): Promise<{ readonly reached: boolean; readonly primaryTabId: string | null }> {
+  const { launchAgentInNewTabWithOutcome } =
+    await import('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab')
+  const fallback = launchAgentInNewTabWithOutcome({
+    agent: args.agent,
+    ...args.request.launchInputs,
+    worktreeId: args.worktreeId,
+    prompt: args.prompt,
+    promptDelivery: args.promptDelivery,
+    activate: args.activate,
+    agentSessionLaunchPlan: adoptAgentSessionLaunchVerdict({
+      route: 'terminal-tui',
+      requestId: args.creationId,
+      agent: args.agent,
+      worktreeId: args.worktreeId
+    })
+  })
+  // A paired host accepts before it creates; only the created terminal holds the message.
+  const settledFallback = await settleAgentTabLaunch(fallback)
+  if (settledFallback.kind === 'terminal' && fallback && !('refused' in fallback)) {
+    return {
+      reached: true,
+      primaryTabId: fallback.surface.kind === 'local-terminal' ? fallback.surface.tabId : null
+    }
+  }
+  return { reached: false, primaryTabId: null }
 }

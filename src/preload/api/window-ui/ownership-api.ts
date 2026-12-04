@@ -5,6 +5,9 @@ import type {
 import type { PreloadWindowKind } from '../../../shared/window-ownership/window-identity-arguments'
 import type {
   ClaimResult,
+  OwnershipAgentLaunchAck,
+  OwnershipAgentLaunchRequest,
+  OwnershipAgentLaunchResult,
   OwnershipCreatedElsewhereNotice,
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
@@ -21,6 +24,9 @@ export type WindowOwnershipApi = {
   onMoveFailed: (callback: (notice: OwnershipMoveFailedNotice) => void) => () => void
   onCreatedElsewhere: (callback: (notice: OwnershipCreatedElsewhereNotice) => void) => () => void
   select: (workspace: WindowWorkspaceRef, options?: { focus?: boolean }) => Promise<{ ok: boolean }>
+  launchAgent: (request: OwnershipAgentLaunchRequest) => Promise<OwnershipAgentLaunchResult>
+  onLaunchAgent: (callback: (request: OwnershipAgentLaunchRequest) => void) => () => void
+  replyLaunchAgentResult: (ack: OwnershipAgentLaunchAck) => void
   reopenLastClosed: (expectedWindowKey?: string) => Promise<ClaimResult | null>
   onRelease: (callback: (request: OwnershipReleaseRequest) => void) => () => void
   onReleaseAborted: (callback: (payload: { transferId: string }) => void) => () => void

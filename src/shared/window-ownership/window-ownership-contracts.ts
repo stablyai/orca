@@ -5,6 +5,22 @@ import type {
   WorkspaceIdentity
 } from './window-claims'
 
+export {
+  OWNERSHIP_LAUNCH_AGENT_CHANNEL,
+  OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
+  parseOwnershipAgentLaunchAck,
+  parseOwnershipAgentLaunchRequest,
+  type OwnershipAgentLaunchAck,
+  type OwnershipAgentLaunchFailureCode,
+  type OwnershipAgentLaunchPayload,
+  type OwnershipAgentLaunchRequest,
+  type OwnershipAgentLaunchResult,
+  type OwnershipAgentLaunchRoute,
+  type OwnershipSessionForkLaunchPayload,
+  type OwnershipWorkItemDirectLaunchPayload,
+  type OwnershipWorktreeCreationLaunchPayload
+} from './window-ownership-agent-launch'
+
 export type ClaimCause = 'user' | 'agent'
 
 export type ClaimTarget = { readonly windowKey: string } | 'new-window'
