@@ -6,22 +6,26 @@ import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edi
 import { writeTomlConfigAtomically } from '../toml/config-toml-atomic-write'
 import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-resolution'
 import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
-import { readPromotedSettingValuesFromContent } from '../toml/config-toml-promoted-setting-values'
+import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
+import {
+  PROMOTED_STRUCTURED_KEYS,
+  readPromotedSettingValuesFromContent
+} from '../toml/config-toml-promoted-setting-values'
 import { recoverInterruptedGuardedFileOperation } from '../../../filesystem/atomic-file-publication'
 import {
   getCodexSettingsBaselinePath,
   isGuestCarryForwardEmpty,
-  observeCodexSettingsBaselineWithContent,
+  observeCodexSettingsBaseline,
   writeCodexSettingsBaseline,
-  type CodexSettingsConflict,
-  type ObservedCodexSettingsBaselineState
+  type CodexSettingsConflict
 } from './config-settings-baseline'
+import { collectPromotionChanges } from './config-settings-promotion-changes'
+import { extractOrdinaryCodexSettings } from '../toml/config-toml-runtime-owned-sections'
 import {
-  buildCodexSettingsBaselineFromRuntimeConfig,
-  buildNextPromotedSystemContent,
-  collectPromotionChanges
-} from './config-settings-promotion-changes'
-import { planCodexRegistrationPromotion } from './config-plugin-registration-promotion'
+  applyCodexRegistrationPromotions,
+  planCodexRegistrationPromotion,
+  readCodexRegistrationBaseline
+} from './config-plugin-registration-promotion'
 import { hasCodexRegistrationEntries } from '../toml/config-toml-plugin-registration-tables'
 import {
   isCodexNativeSourceCheckPending,
@@ -39,12 +43,6 @@ export type CodexSettingsBaselineSnapshotOptions = {
   nativeSource?: boolean
   /** Source config whose native-source mark this pass trusted without resolving it. */
   confirmNativeSource?: string
-  /** Exact runtime config observed or published by the mirror pass, avoiding a stale post-write re-read. */
-  runtimeConfig?: string
-  /** True when the mirror pass just published `runtimeConfig` to disk. */
-  publishedRuntime?: boolean
-  /** Baseline state observed at promotion start so a slower pass cannot overwrite a newer baseline. */
-  observedBaseline?: ObservedCodexSettingsBaselineState
 }
 
 /** Snapshot only after a successful mirror so pending runtime changes remain promotable. */
@@ -53,31 +51,33 @@ export function snapshotCodexRuntimeSettingsBaseline(
   options: CodexSettingsBaselineSnapshotOptions = {}
 ): boolean {
   try {
-    let runtimeConfig = options.runtimeConfig
-    if (runtimeConfig === undefined) {
-      // An empty baseline lets the first Codex write be detected and promoted.
-      const observation = observeAgentStateFile(join(runtimeHomePath, 'config.toml'))
-      if (observation.kind === 'indeterminate') {
-        throw observation.error
+    const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
+    // An empty baseline lets the first Codex write be detected and promoted.
+    const observation = observeAgentStateFile(runtimeTomlPath)
+    if (observation.kind === 'indeterminate') {
+      throw observation.error
+    }
+    const runtimeConfig = observation.kind === 'present' ? observation.value : ''
+    const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
+    const runtimeValues = readPromotedSettingValuesFromContent(runtimeConfig)
+    const settings = new Map<string, string | null>()
+    for (const key of PROMOTED_STRUCTURED_KEYS) {
+      const value = runtimeValues.get(key)
+      if (!conflicts.has(key) && !value?.multiline) {
+        // Null distinguishes known absence from keys added by a later schema.
+        settings.set(key, value?.raw ?? null)
       }
-      runtimeConfig = observation.kind === 'present' ? observation.value : ''
     }
-    const canAdvanceDivergedBaseline = (): boolean => {
-      if (!options.publishedRuntime || options.runtimeConfig === undefined) {
-        return false
-      }
-      const current = observeAgentStateFile(join(runtimeHomePath, 'config.toml'))
-      return current.kind === 'present' && current.value === options.runtimeConfig
-    }
-    const written = writeCodexSettingsBaseline(
-      runtimeHomePath,
-      buildCodexSettingsBaselineFromRuntimeConfig(runtimeConfig, options),
-      options.observedBaseline,
-      canAdvanceDivergedBaseline
-    )
-    if (!written) {
-      return false
-    }
+    writeCodexSettingsBaseline(runtimeHomePath, {
+      settings,
+      conflicts,
+      registrations: options.mirroredRegistrations
+        ? readCodexRegistrationBaseline(runtimeConfig)
+        : new Map(),
+      mcpServers: options.mirroredMcpServers ?? new Set(),
+      mcpServerRoot: options.mirroredMcpServerRoot ?? false,
+      nativeSource: options.nativeSource
+    })
     if (options.confirmNativeSource) {
       startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
     }
@@ -106,8 +106,6 @@ export type CodexSettingsPromotionPlan = {
   confirmNativeSource?: string
   /** Raw runtime config observed when this promotion plan was computed (null when absent). */
   observedRuntimeConfig?: string | null
-  /** Baseline state observed when this promotion plan was computed. */
-  observedBaseline?: ObservedCodexSettingsBaselineState
 }
 
 function getHostPromotionHomes(): CodexSettingsPromotionHomes {
@@ -155,14 +153,12 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     throw runtimeTomlObservation.error
   }
   // Scalars need a baseline to distinguish stale copies from new Codex edits.
-  let baselineObservation = observeCodexSettingsBaselineWithContent(runtimeHomePath)
+  let baselineObservation = observeCodexSettingsBaseline(runtimeHomePath)
   if (baselineObservation.kind === 'absent') {
     // Retiring the native mark swaps the baseline aside; a quit mid-swap must not read as no baseline.
     recoverInterruptedGuardedFileOperation(getCodexSettingsBaselinePath(runtimeHomePath))
-    baselineObservation = observeCodexSettingsBaselineWithContent(runtimeHomePath)
+    baselineObservation = observeCodexSettingsBaseline(runtimeHomePath)
   }
-  const observedBaseline =
-    baselineObservation.kind === 'indeterminate' ? undefined : baselineObservation.state
   const knownNative =
     baselineObservation.kind === 'present' &&
     baselineObservation.baseline.nativeSource === true &&
@@ -182,11 +178,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
   if (runtimeTomlObservation.kind === 'absent') {
-    const absentPlan = {
-      ...emptyPromotionPlan(),
-      observedRuntimeConfig: null,
-      observedBaseline
-    }
+    const absentPlan = { ...emptyPromotionPlan(), observedRuntimeConfig: null }
     return hostSource
       ? { ...absentPlan, nativeSource: 'path' in hostSource.writeTarget }
       : { ...absentPlan, nativeSource: true, confirmNativeSource: systemTomlPath }
@@ -246,8 +238,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     runtimeValuesToPreserve,
     mirroredMcpServers,
     mirroredMcpServerRoot,
-    observedRuntimeConfig: runtimeTomlObservation.value,
-    observedBaseline
+    observedRuntimeConfig: runtimeTomlObservation.value
   }
   if (clean && knownNative) {
     return { ...pending, nativeSource: true, confirmNativeSource: systemTomlPath }
@@ -282,11 +273,20 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   if (baseline && computedFrom !== systemConfig) {
     return null
   }
-  const { systemContent, nextContent } = buildNextPromotedSystemContent(
-    computedFrom,
-    runtimeTomlObservation.value,
-    updates,
-    baseline?.registrations ?? new Map()
+  // Seed missing or blank sources with all ordinary runtime settings so the next mirror retains them.
+  const systemContent =
+    computedFrom !== null && computedFrom.trim() !== ''
+      ? computedFrom
+      : extractOrdinaryCodexSettings(runtimeTomlObservation.value)
+  const withPromotedSettings = upsertPromotedSettingsInContent(systemContent, updates)
+  // Plan against the seeded content to avoid appending registration tables already copied from runtime.
+  const nextContent = applyCodexRegistrationPromotions(
+    withPromotedSettings,
+    planCodexRegistrationPromotion(
+      runtimeTomlObservation.value,
+      withPromotedSettings,
+      baseline?.registrations ?? new Map()
+    )
   )
   if (nextContent === systemContent) {
     return plan
