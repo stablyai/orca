@@ -1,6 +1,7 @@
 import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure,
+  type StructuredSessionOpenSource,
   type StructuredSessionOpenTarget
 } from '../../../../../shared/agent-session/view/open-structured-agent-session'
 import { unreachableOpenFailure } from '../../../../../shared/agent-session/view/structured-session-open-failure-detail'
@@ -16,11 +17,16 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import { refreshLocalStructuredSessionWorktreeTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
+
+export type StructuredSessionInventoryReadOptions = {
+  minimumReceivedFrame?: number
+  signal?: AbortSignal
+  current?: () => boolean
+}
 
 /** Keep distinct remedies: retry unreachable hosts, stop on a confirmed missing record, or update incompatible hosts/adapters. Failure to answer never proves a chat is gone. */
 export type StructuredSessionRevealOutcome =
@@ -29,6 +35,18 @@ export type StructuredSessionRevealOutcome =
   | 'gone'
   | 'host-cannot-open'
   | 'unreachable'
+
+/** The chat an open is for, when the source names one before the host answers. */
+export function openingSessionId(source: StructuredSessionOpenSource): string | undefined {
+  return source.kind === 'history'
+    ? source.structuredSession.sessionId
+    : source.kind === 'notification'
+      ? source.sessionId
+      : (source.party.orcaSessionId ??
+        source.fallback?.sessionId ??
+        parseOrcaSessionAddress(source.party.address) ??
+        undefined)
+}
 
 export function callStructuredSessionParty(
   owner: RuntimeClientTarget,
@@ -120,22 +138,30 @@ type AgentSessionRevealReply =
   | { ok: true; sessionId: string; workspaceId: string; agent: string }
   | { ok: false; refusal: { code?: string; message?: string; details?: unknown } }
 
-export async function refreshStructuredSessionTabs(
+/** Materializes the chat's tab from the paired server's own list, within the restore deadline. */
+export async function refreshPairedStructuredSessionTab(
+  environmentId: string,
   worktreeId: string,
-  host: RuntimeClientTarget
+  sessionId: string,
+  options: StructuredSessionInventoryReadOptions
 ): Promise<void> {
-  if (host.kind === 'local') {
-    await withStructuredSessionRestoreTimeout(refreshLocalStructuredSessionWorktreeTabs(worktreeId))
-    return
-  }
-  // Paired inventories arrive through their existing host-scoped subscription.
+  const timeout = new AbortController()
   await withStructuredSessionRestoreTimeout(
-    callRuntimeRpc(
-      host,
-      'session.tabs.list',
-      { worktree: toRuntimeWorktreeSelector(worktreeId) },
-      { timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS }
-    )
+    import('@/runtime/web-session-tabs-sync/inventory/paired-chat-tab-reply').then(
+      ({ readPairedChatTab }) =>
+        readPairedChatTab({
+          environmentId,
+          worktreeId,
+          sessionId,
+          timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
+          minimumReceivedFrame: options.minimumReceivedFrame,
+          signal: options.signal
+            ? AbortSignal.any([options.signal, timeout.signal])
+            : timeout.signal,
+          current: options.current ?? (() => true)
+        })
+    ),
+    { onTimeout: () => timeout.abort() }
   )
 }
 

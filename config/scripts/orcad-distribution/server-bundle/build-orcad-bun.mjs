@@ -41,10 +41,18 @@ import {
   ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME,
   orcadRipgrepArtifact
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import {
+  agentBrowserDependencyBinaryPath,
+  orcadAgentBrowserNativeName
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
+import { stageOrcadLinearSdk } from './orcad-linear-sdk-package.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
+import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
 import { stageOrcadWindowsSecurity } from './orcad-windows-security.mjs'
+import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
+import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
 const argv = process.argv.slice(2)
@@ -87,20 +95,62 @@ const targetPlatform = bunTarget
       : 'linux'
   : process.platform
 const targetArch = bunTarget ? (bunTarget.includes('arm64') ? 'arm64' : 'x64') : process.arch
+function detectHostLinuxLibc() {
+  if (process.platform !== 'linux') {
+    return null
+  }
+  const report = process.report?.getReport?.()
+  const header = report && typeof report === 'object' ? report.header : null
+  return header && typeof header.glibcVersionRuntime === 'string' && header.glibcVersionRuntime
+    ? 'glibc'
+    : 'musl'
+}
+
+const hostLibc = detectHostLinuxLibc()
+const targetLibc =
+  targetPlatform === 'linux'
+    ? bunTarget
+      ? bunTarget.includes('musl')
+        ? 'musl'
+        : 'glibc'
+      : (hostLibc ?? 'glibc')
+    : null
 const buildTargetKey = `${targetPlatform}-${targetArch}`
+const serverTarget = targetPlatform === 'linux' ? `${buildTargetKey}-${targetLibc}` : buildTargetKey
+const isHostTarget =
+  targetPlatform === process.platform &&
+  targetArch === process.arch &&
+  (targetPlatform !== 'linux' || targetLibc === hostLibc)
+const formatOptions = targetLibc ? { libc: targetLibc } : {}
 const exeSuffix = isWindowsTarget ? '.exe' : ''
 const orcadBinPath = join(outDir, `orcad${exeSuffix}`)
 
 function resolveRustBinary(crateName, binName) {
   const filename = `${binName}${exeSuffix}`
   const explicitDir = process.env.ORCAD_RUST_BIN_DIR
-  const candidates = [
-    ...(explicitDir ? [join(explicitDir, filename)] : []),
-    join(ROOT, 'native', crateName, '.build', targetArch, filename),
-    join(ROOT, 'native', crateName, 'target', 'release', filename),
-    join(ROOT, 'native', crateName, 'target', 'debug', filename)
+  const targetQualified = [
+    ...(explicitDir
+      ? [join(explicitDir, serverTarget, filename), join(explicitDir, buildTargetKey, filename)]
+      : []),
+    join(ROOT, 'native', crateName, '.build', serverTarget, filename),
+    join(ROOT, 'native', crateName, '.build', buildTargetKey, filename),
+    ...(crateName === 'provider-exec'
+      ? [join(ROOT, 'out', 'orcad-prebuilds', serverTarget, 'provider-exec', filename)]
+      : []),
+    ...(crateName === 'journal-file-lock'
+      ? [join(ROOT, 'out', 'orcad-prebuilds', serverTarget, filename)]
+      : [])
   ]
-  return candidates.find((candidate) => existsSync(candidate)) ?? null
+  const hostFallbacks = isHostTarget
+    ? [
+        ...(explicitDir ? [join(explicitDir, filename)] : []),
+        join(ROOT, 'native', crateName, '.build', targetArch, filename),
+        join(ROOT, 'native', crateName, '.build', filename),
+        join(ROOT, 'native', crateName, 'target', 'release', filename),
+        join(ROOT, 'native', crateName, 'target', 'debug', filename)
+      ]
+    : []
+  return [...targetQualified, ...hostFallbacks].find((candidate) => existsSync(candidate)) ?? null
 }
 
 rmSync(outDir, { recursive: true, force: true })
@@ -129,19 +179,30 @@ if (compileResult.status !== 0) {
 if (!isWindowsTarget) {
   chmodSync(orcadBinPath, 0o755)
 }
+verifyNativeBinaryFormat(orcadBinPath, targetPlatform, targetArch, formatOptions)
 
 // 2. Stage sibling Rust & native helper binaries into `bin/`.
 for (const [crateName, binName, required] of [
   ['orca-terminal-host', 'orca-terminal-host', true],
   ['orca-sidecar', 'orca-sidecar', true],
-  ['journal-file-lock', 'journal-file-lock', false],
-  ['provider-exec', 'orca-provider-exec', false]
+  ['journal-file-lock', 'journal-file-lock', true],
+  ['provider-exec', 'orca-provider-exec', !isWindowsTarget]
 ]) {
-  const source = resolveRustBinary(crateName, binName)
+  let source = resolveRustBinary(crateName, binName)
+  if (!source && crateName === 'journal-file-lock' && isHostTarget) {
+    const buildLock = spawnSync(
+      process.execPath,
+      [join(ROOT, 'config/scripts/native-build/build-journal-file-lock.mjs')],
+      { cwd: ROOT, stdio: 'inherit' }
+    )
+    if (buildLock.status === 0) {
+      source = resolveRustBinary(crateName, binName)
+    }
+  }
   if (!source) {
     if (required) {
       throw new Error(
-        `[build-orcad-bun] Required Rust binary ${binName}${exeSuffix} not found; build native/${crateName} or set ORCAD_RUST_BIN_DIR.`
+        `[build-orcad-bun] Required native binary ${binName}${exeSuffix} not found for ${serverTarget}; build native/${crateName} or set ORCAD_RUST_BIN_DIR.`
       )
     }
     continue
@@ -151,6 +212,7 @@ for (const [crateName, binName, required] of [
   if (!isWindowsTarget) {
     chmodSync(dest, 0o755)
   }
+  verifyNativeBinaryFormat(dest, targetPlatform, targetArch, formatOptions)
 }
 
 // 3. Build child worker scripts flat beside `orcad` and the bundled `orca` CLI entry.
@@ -175,48 +237,28 @@ await Promise.all([
       logLevel: 'error'
     })
   ),
-  buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME))
+  buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME)),
+  stageOrcadLinearSdk(ROOT, outDir)
 ])
 const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const cliPackagePath = join(outDir, ORCAD_CLI_PACKAGE_FILENAME)
 mkdirSync(dirname(cliPackagePath), { recursive: true })
 writeFileSync(
   cliPackagePath,
-  `${JSON.stringify({ type: 'commonjs', private: true, version: cliVersion })}\n`
+  `${JSON.stringify({ type: 'commonjs', private: true, version: cliVersion, commit: resolveBuildSourceCommit() })}\n`
 )
-const serverTarget =
-  targetPlatform === 'linux'
-    ? `${buildTargetKey}-${bunTarget?.includes('musl') ? 'musl' : 'glibc'}`
-    : buildTargetKey
 writeFileSync(join(outDir, ORCAD_SERVER_TARGET_FILENAME), `${serverTarget}\n`)
 
 // 3b. On Windows targets, stage N-API addons (`windows-process-tree.node`, `windows-security.node`) and `bin/orca.exe`.
 if (isWindowsTarget) {
-  for (const [label, stage] of [
-    ['windows-process-tree', () => stageOrcadWindowsProcessTree(ROOT, outDir, buildTargetKey)],
-    ['windows-security', () => stageOrcadWindowsSecurity(ROOT, outDir, buildTargetKey)]
-  ]) {
-    try {
-      stage()
-    } catch (error) {
-      if (process.platform === 'win32') {
-        throw error
-      }
-      console.warn(
-        `[build-orcad-bun] Skipping ${String(label)} addon during non-Windows cross-compile: ${error instanceof Error ? error.message : String(error)}`
-      )
-    }
-  }
-  const winCliSrc = [
-    join(ROOT, '.build', 'windows-cli-launcher', targetArch, 'orca.exe'),
-    join(ROOT, '.build', 'windows-cli-launcher', 'orca.exe'),
-    join(ROOT, 'native', 'windows-cli-launcher', '.build', targetArch, 'orca.exe')
-  ].find((candidate) => existsSync(candidate))
-  if (winCliSrc) {
-    const winCliDest = join(outDir, ...ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME.split('/'))
-    mkdirSync(dirname(winCliDest), { recursive: true })
-    copyFileSync(winCliSrc, winCliDest)
-  }
+  stageOrcadWindowsProcessTree(ROOT, outDir, buildTargetKey)
+  stageOrcadWindowsSecurity(ROOT, outDir, buildTargetKey)
+  stageOrcadWindowsCliLauncher(ROOT, outDir, buildTargetKey)
+  verifyNativeBinaryFormat(
+    join(outDir, ...ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME.split('/')),
+    'win32',
+    targetArch
+  )
 }
 
 // 4. Stage static runtime assets (emoji shortcodes, ripgrep + licenses, computer-use runtimes, mobile-web, native-chat visuals).
@@ -236,15 +278,19 @@ const ripgrepSrc = join(
   ripgrepPlatform,
   ripgrepName
 )
-if (existsSync(ripgrepSrc)) {
-  const ripgrepDir = join(outDir, 'ripgrep', ripgrepPlatform)
-  mkdirSync(ripgrepDir, { recursive: true })
-  const ripgrepDest = join(ripgrepDir, ripgrepName)
-  copyFileSync(ripgrepSrc, ripgrepDest)
-  if (!isWindowsTarget) {
-    chmodSync(ripgrepDest, 0o755)
-  }
+if (!existsSync(ripgrepSrc)) {
+  throw new Error(
+    `[build-orcad-bun] Required ripgrep binary missing for ${serverTarget}: ${ripgrepSrc}`
+  )
 }
+const ripgrepDir = join(outDir, 'ripgrep', ripgrepPlatform)
+mkdirSync(ripgrepDir, { recursive: true })
+const ripgrepDest = join(ripgrepDir, ripgrepName)
+copyFileSync(ripgrepSrc, ripgrepDest)
+if (!isWindowsTarget) {
+  chmodSync(ripgrepDest, 0o755)
+}
+verifyNativeBinaryFormat(ripgrepDest, targetPlatform, targetArch, formatOptions)
 cpSync(join(ROOT, 'resources', 'licenses', 'ripgrep'), join(outDir, 'ripgrep', 'licenses'), {
   recursive: true
 })
@@ -255,6 +301,25 @@ for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
   mkdirSync(dirname(join(outDir, artifact)), { recursive: true })
   copyFileSync(join(ROOT, 'native', ...artifact.split('/')), join(outDir, ...artifact.split('/')))
 }
+let stagedAgentBrowserFilename = null
+if (process.env.ORCAD_OMIT_AGENT_BROWSER === '0') {
+  const browserLibc = targetLibc ?? 'glibc'
+  const browserName = orcadAgentBrowserNativeName(targetPlatform, targetArch, browserLibc)
+  const browserSrc = join(
+    ROOT,
+    'node_modules',
+    ...agentBrowserDependencyBinaryPath(targetPlatform, targetArch, browserLibc)
+  )
+  if (existsSync(browserSrc)) {
+    const browserDest = join(outDir, browserName)
+    copyFileSync(browserSrc, browserDest)
+    if (!isWindowsTarget) {
+      chmodSync(browserDest, 0o755)
+    }
+    verifyNativeBinaryFormat(browserDest, targetPlatform, targetArch, formatOptions)
+    stagedAgentBrowserFilename = browserName
+  }
+}
 if (existsSync(join(ROOT, 'out', 'mobile-web', 'manifest.json'))) {
   stageOrcadMobileWebBundle(outDir)
 }
@@ -264,19 +329,21 @@ let fullVersion
 if (existsSync(join(outDir, ORCAD_MOBILE_WEB_MANIFEST))) {
   fullVersion = computeOrcadFullVersion(outDir, {
     target: serverTarget,
-    agentBrowserFilename: null,
+    agentBrowserFilename: stagedAgentBrowserFilename,
     standalone: true
   })
 } else {
+  // Match `listOrcadArtifactFilenames` / `readOrcadArtifactIdentity` fallback when mobile-web is absent.
+  const exeSuffix = isWindowsTarget ? '.exe' : ''
   const artifactHash = createHash('sha256')
-  for (const filename of [
+  for (const rel of [
     `orcad${exeSuffix}`,
     `bin/orca-terminal-host${exeSuffix}`,
     `bin/orca-sidecar${exeSuffix}`
   ]) {
-    const fullPath = join(outDir, filename)
-    if (existsSync(fullPath)) {
-      artifactHash.update(readFileSync(fullPath))
+    const filePath = join(outDir, rel)
+    if (existsSync(filePath)) {
+      artifactHash.update(readFileSync(filePath))
     }
   }
   fullVersion = `${ORCAD_VERSION}+${artifactHash.digest('hex').slice(0, 12)}`
@@ -289,12 +356,25 @@ console.log(
 
 // 5. Optional end-to-end smoke test (boots the compiled binary from an empty temp cwd).
 if (shouldSmoke) {
-  if (bunTarget && buildTargetKey !== `${process.platform}-${process.arch}`) {
-    console.log('[build-orcad-bun] Skipping --smoke for cross-compiled target.')
+  if (!isHostTarget) {
+    console.log(`[build-orcad-bun] Skipping --smoke for non-host target ${serverTarget}.`)
     process.exit(0)
   }
   const isolatedCwd = mkdtempSync(join(tmpdir(), 'orcad-bun-smoke-'))
   try {
+    const expectedBuildHash = createHash('sha256')
+      .update(readFileSync(orcadBinPath))
+      .digest('hex')
+      .slice(0, 16)
+    const versionCheck = spawnSync(orcadBinPath, ['--version'], {
+      cwd: isolatedCwd,
+      encoding: 'utf8'
+    })
+    if (versionCheck.status !== 0 || versionCheck.stdout.trim() !== fullVersion) {
+      throw new Error(
+        `Version check failed (expected ${fullVersion}): status=${versionCheck.status} stdout=${versionCheck.stdout} stderr=${versionCheck.stderr}`
+      )
+    }
     const preflight = spawnSync(orcadBinPath, ['--orcad-native-preflight'], {
       cwd: isolatedCwd,
       encoding: 'utf8'
@@ -341,9 +421,18 @@ if (shouldSmoke) {
             rejectSmoke(new Error(`Expected live terminalDaemon in readiness JSON: ${readyLine}`))
             return
           }
-          if (stderr.includes('entry not found')) {
+          if (ready?.health?.buildHash !== expectedBuildHash) {
             child.kill('SIGKILL')
-            rejectSmoke(new Error(`Missing worker entry during Bun orcad boot:\n${stderr}`))
+            rejectSmoke(
+              new Error(
+                `Readiness buildHash mismatch: got ${String(ready?.health?.buildHash)}, expected ${expectedBuildHash}`
+              )
+            )
+            return
+          }
+          if (stderr.includes('entry not found') || stderr.includes('journal-database-open')) {
+            child.kill('SIGKILL')
+            rejectSmoke(new Error(`Unexpected startup error during Bun orcad boot:\n${stderr}`))
             return
           }
           child.kill('SIGTERM')

@@ -59,7 +59,9 @@ export function revealCreatedTerminal(args: {
       })
     }
   }
-  if (presentation !== 'background' && reveal) {
+  // Why: background skips focus, not the tab; only a pane minted here, not caller-named or adopted, needs one (#40721).
+  const background = presentation === 'background'
+  if ((!background || (opts.leafId === undefined && !adoptedStablePane)) && reveal) {
     return (async () => {
       try {
         await reveal(workspace.id, {
@@ -82,13 +84,13 @@ export function revealCreatedTerminal(args: {
         rememberLaunchRecipe()
         return {
           surface: 'background' as const,
-          warning: createTerminalRevealWarning(handle, err)
+          warning: background ? undefined : createTerminalRevealWarning(handle, err)
         }
       }
     })()
   }
   rememberLaunchRecipe()
-  // Why: connected clients still show the published tab; only an explicit focus request goes unmet.
+  // Why: no window reveal ran (a caller-named or adopted background pane, or no notifier); only an explicit focus request goes unmet.
   return {
     surface: 'background',
     warning: presentation === 'focused' ? createTerminalRevealWarning(handle) : undefined

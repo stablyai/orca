@@ -774,6 +774,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "インライン Git blame",
+      "diffFileEncoding": "ファイルの文字コード",
+      "diffFileEncodingDescription": "GBK などの従来の文字コードで保存されたファイルを Git の差分でどのように表示するかを選択します。",
+      "diffGuessFileEncoding": "ファイルの文字コードを推定",
+      "diffGuessFileEncodingDescription": "Git の差分を開くときに、UTF-8 以外のファイルの文字コードの検出を試みます。",
+      "diffEncodingKeywordDiff": "差分",
+      "diffEncodingKeywordEncoding": "エンコーディング",
+      "diffEncodingKeywordCharset": "文字セット",
+      "searchFileEncodings": "文字コードを検索",
       "inlineBlameDescription": "カーソル行を最後に変更した人と日時を、行の末尾に表示します。",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -4020,15 +4028,11 @@
         "52404f8096": "現在のタブ",
         "739bda980c": "プライマリ",
         "556e7232ca": "現在",
-        "684e8d7bc2": "最近のワークツリーと開いているタブを収集します。",
-        "ff908adfe9": "ジャンプターゲットを読み込み中",
         "4ee378034d": "移動先…",
         "f7fda8d562": "まず、ワークツリーを作成するか、Orca でタブを開きます。",
         "1628fd7dfa": "アクティブなワークツリー、設定、操作、または開いているタブがありません",
         "b781ae05e3": "入力してワークツリー、設定、タブ、操作を検索します。",
         "f60f8730be": "他に切り替えるワークツリーがない",
-        "c4afa68159": "ワークツリー、プロジェクト、設定、操作、タブタイトル、Agent プロンプト、URL、PR、またはポートを試してください。",
-        "dbd9d87eec": "検索に一致する結果はありません",
         "2c38630a01": "ワークスペースはもう存在しません",
         "7726ce9970": "「モバイルエミュレータ」タブは存在しません",
         "d7d496a451": "ブラウザページはもう存在しません",
@@ -4047,7 +4051,6 @@
         "projectBadge": "プロジェクト",
         "repoGroupBadge": "リポジトリグループ",
         "pluginCommandFailed": "プラグインのコマンドを実行できませんでした。",
-        "27f10cca63": "チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します…",
         "2770f02910": "チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します",
         "recentChatsTerminalsHeader": "最近のチャットとターミナル",
         "lastActiveTime": "最後にアクティブになったのは{{value0}}前です",
@@ -4483,7 +4486,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "送信するにはワークツリーの作成を再試行してください",
-            "sendBlockedHeld": "ワークツリーの準備ができると送信されます",
             "openingChat": "チャットを開いています…"
           },
           "WorktreeSetupSteps": {
@@ -7853,25 +7855,18 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "マージされていないコミットが含まれている可能性があるため、Git は {{count}} ローカルブランチを保持しました。保持されたブランチはワークスペースフォルダーを保持しません。彼らのコミットはリポジトリに残ります。 Orca はバックグラウンドでワークスペースのディスク領域を解放し続ける可能性があります。",
-                "a3cdd9d9e6_other": "Git では、マージされていないコミットが含まれる可能性があるため、{{count}} ローカルブランチを保持しました。保持されたブランチはワークスペースフォルダーを保持しません。彼らのコミットはリポジトリに残ります。 Orca はバックグラウンドでワークスペースのディスク領域を解放し続ける可能性があります。",
-                "6310412304_one": "{{count}} ブランチをレビューする",
-                "6310412304_other": "{{count}} ブランチを確認する",
                 "cea24c2b7d_one": "{{count}} ワークスペースが削除されました",
                 "cea24c2b7d_other": "{{count}} ワークスペースが削除されました",
-                "0e0379f24a_one": "{{count}} ブランチは保持されました",
-                "0e0379f24a_other": "{{count}} ブランチが保持されました",
-                "4cf75caab7": "{{value0}}、{{value1}}",
                 "e61d78054f": "ローカルブランチの削除: {{value0}}",
                 "1e1a5f6763": "ローカルブランチが削除されました: {{value0}}",
                 "43d9395605": "{{value0}} は削除されましたが、{{value1}} は削除されていません",
                 "d42f1f14e0_one": "{{count}} ブランチを再試行します",
                 "d42f1f14e0_other": "{{count}} ブランチを再試行",
-                "0e0379f24a": "{{count}} ブランチが保持されました",
-                "6310412304": "{{count}} ブランチを確認する",
-                "a3cdd9d9e6": "Git では、マージされていないコミットが含まれる可能性があるため、{{count}} ローカルブランチを保持しました。保持されたブランチはワークスペースフォルダーを保持しません。彼らのコミットはリポジトリに残ります。 Orca はバックグラウンドでワークスペースのディスク領域を解放し続ける可能性があります。",
                 "cea24c2b7d": "{{count}} ワークスペースが削除されました",
-                "d42f1f14e0": "{{count}} ブランチを再試行"
+                "d42f1f14e0": "{{count}} ブランチを再試行",
+                "0e0379f24a_one": "{{count}} ブランチは保持されました",
+                "0e0379f24a_other": "{{count}} ブランチが保持されました",
+                "0e0379f24a": "{{count}} ブランチが保持されました"
               }
             }
           }
@@ -8719,10 +8714,7 @@
           },
           "worktreeCardStyle": {
             "title": "カードのスタイル",
-            "copy": "サイドバーでのワークスペースカードの見た目を選択します。",
-            "ariaLabel": "カードのスタイル",
-            "classic": "クラシック",
-            "experimental": "実験的機能"
+            "classic": "クラシック"
           },
           "appRail": {
             "title": "アプリレール",
@@ -12221,9 +12213,6 @@
                   "793a06e899": "再確認",
                   "1a9475dace": "詳しく見る",
                   "19fb419c12": "Gitea の認証情報は設定されていますが、認証できませんでした。トークン、API ベース URL、リポジトリの権限を確認し、環境変数を変更した場合は Orca を再起動してください。",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "パブリックリポジトリは git リモートから検出されます。設定:",
                   "0613928cb3": "このランタイムでは、Gitea の状態をまだ取得できません。",
                   "05863d2599": "Gitea REST API 経由の PR とコミットステータス。",
                   "52f75876be": "検出されたリポジトリの PR とコミットステータス",
@@ -17988,7 +17977,8 @@
           "timeAgo": "{{duration}}前",
           "dispatchedAgents_other": "{{agentType}} - {{count}} 件の Agent を割り当て済み",
           "startedAgo": "{{time}}に開始",
-          "doneAgo": "{{time}}に完了"
+          "doneAgo": "{{time}}に完了",
+          "noUpdateIn": "更新がないまま {{duration}} 経過"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "中断された",
@@ -18268,7 +18258,7 @@
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "操作を取り戻す",
-            "f4ecd61552": "このタブはスマートフォンから制御されています。持ち帰ってデスクトップで使用します。",
+            "f4ecd61552": "このタブはスマートフォンから操作されています。デスクトップで使うには、操作を取り戻してください。",
             "d9768ec642": "ブラウザ入力が一時停止されています",
             "20539eca03": "モバイルがこのブラウザを操作しています",
             "7c31b0da94": "このタブを元に戻すことができませんでした。電話セッションを確認して、もう一度試してください。"
@@ -21221,7 +21211,6 @@
       "editDeliveryNotice": "編集",
       "addSelectionToChat": "チャットに追加",
       "messageNotSent": "メッセージは送信されませんでした",
-      "messageSending": "送信中…",
       "userMessage": {
         "showFull": "メッセージ全体を表示",
         "showLess": "折りたたむ"
@@ -21266,7 +21255,9 @@
         "couldNotSend": "送信できませんでした",
         "retry": "再試行",
         "showLessRows": "表示を減らす",
-        "moreRows": "+{{value0}} 件"
+        "moreRows": "+{{value0}} 件",
+        "tooLongToSave": "長すぎるため保存できません。短くしてください。",
+        "tooLongToSaveQuoted": "長すぎるため保存できません。短くするか、引用を削除してください。"
       },
       "thought": "考えました",
       "thoughtForDuration": "{{duration}} 考えました",
@@ -21467,6 +21458,15 @@
         "renameSessionTerminal": "ターミナルでセッションの名前を変更",
         "timelineTerminal": "ターミナルでセッションのタイムラインを参照",
         "exportTerminal": "ターミナルでセッションをエクスポート"
+      },
+      "modelDescriptions": {
+        "grok_4_7": "xAI の最新のフロンティアモデル",
+        "grok_4_6": "xAI の前世代のフロンティアモデル",
+        "grok_4_5": "xAI の以前のフロンティアモデル",
+        "fable": "最も難しく、長時間かかるタスクに最適",
+        "opus": "日常の複雑なタスクに最適",
+        "sonnet": "日常のタスクを効率的に処理",
+        "haiku": "素早い回答に最適"
       },
       "transcript": {
         "imageFallback": "画像"
@@ -22186,6 +22186,20 @@
           "session": "セッション"
         },
         "stillFailing": "再接続後も失敗しています。"
+      },
+      "reply": {
+        "action": "返信",
+        "showOriginal": "元のメッセージを表示",
+        "originalUnavailable": "メッセージを表示できません",
+        "cancel": "返信をキャンセル",
+        "replyingToLabel": "{{name}} に返信中",
+        "replyingToName": "<name>{{name}}</name> に返信中",
+        "repliedTo": "{{name}} への返信",
+        "repliedToYou": "自分のメッセージへの返信",
+        "agentFallback": "Agent",
+        "cancelled": "返信をキャンセルしました",
+        "replyingToYouLabel": "自分のメッセージに返信中",
+        "replyingToYouName": "<name>自分のメッセージ</name>に返信中"
       }
     },
     "tab": {
@@ -23771,7 +23785,7 @@
       "hostRowCloseFailed": "このページを閉じることができませんでした。ホストしているデバイスがビジー状態である可能性があります。もう一度試してください。",
       "hostRowOfflineNamed": "オフライン — {{device}} にホストされました",
       "hostRowOffline": "オフライン — ホストしているデバイスが終了しました",
-      "hostRowNamed": "{{device}} で開催",
+      "hostRowNamed": "{{device}} でホスト中",
       "hostRow": "別のデバイスでホストされている"
     },
     "navigation": {
@@ -24115,29 +24129,11 @@
       "collapse": "{{title}} を折りたたむ",
       "expand": "{{title}} を展開"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "新規",
-      "title": "ワークツリーカード",
-      "exampleChildren": "子 1 件",
-      "statusCaption": "タイトルのアイコンで Agent の対応待ちを表示",
-      "childrenCaption": "親が子ワークツリーの状態をまとめて表示",
-      "unreadCaption": "<label>青い点:</label> 未読",
-      "dismiss": "閉じる"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "新しいカードを試す",
       "dismiss": "後で",
-      "body": "すべてのカードに Agent の状態、未読ドット、子の概要を表示します。",
-      "switchBack": "<path>ワークスペースのオプション › カードのスタイル</path> からいつでも元に戻せます",
       "switchLabel": "カードのスタイル",
-      "classic": "クラシック",
-      "new": "新しい",
-      "keep": "新しいものを使う",
-      "useClassic": "クラシックを使う",
-      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも新しいカードを試せます",
-      "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。",
-      "keptTitle": "新しいカードを使用中です",
-      "keptBody": "ここの カードのスタイル で変更できます。"
+      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも Minimal カードを試せます",
+      "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。"
     },
     "revealFiltered": {
       "title": "隠されたワークスペースを明らかにしますか?",
@@ -25620,7 +25616,6 @@
         "localOnlyOnly": "ローカル専用ファイルが削除されます",
         "uncommittedShort": "未コミット {{count}}",
         "uncountedShort": "未コミット",
-        "unsavedShort": "未保存 {{count}}",
         "uncommittedPlusShort_one": "未コミット {{count}}+",
         "uncommittedPlusShort_other": "未コミット {{count}}+"
       },
@@ -28095,7 +28090,6 @@
       "menu": "ボットに引き渡す…"
     },
     "palette": {
-      "placeholder": "bots、チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します…",
       "description": "bots、チャット、ターミナル、ワークスペース、タスク、設定、操作を検索します",
       "scopedPlaceholder": "bots を検索…",
       "scopedLabel": "bots を検索",
@@ -29999,7 +29993,8 @@
         "off": "オフ",
         "suggested": "提案 · {{when}}",
         "contact": "{{host}} への接続を許可",
-        "files": "{{count}} 個のファイル",
+        "files_one": "{{count}} ファイル",
+        "files_other": "{{count}} ファイル",
         "flagLine": "{{flag}}: {{line}} 行目",
         "byline": "{{who}} · {{date}} · 未確認",
         "someone": "誰か",

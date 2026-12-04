@@ -199,9 +199,16 @@ function botsEnabled(state: AppState): boolean {
   return selectBotsEnabled(state)
 }
 
+type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
+
 /** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
-export async function createBot(hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot> {
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(botHostTarget(hostId), 'bots.create', params)
+export async function createBot(
+  hostId: ExecutionHostId,
+  params: BotCreateParams,
+  options?: BotRpcOptions
+): Promise<Bot> {
+  const target = botHostTarget(hostId)
+  const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
   await refreshBotHost(hostId)
   return stampBotHost(hostId, bot)
 }
@@ -260,10 +267,9 @@ export async function undoBotMemoryChange(bot: BotRef, id: string): Promise<bool
 }
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
-export async function openBotChat(bot: BotRef): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.open', {
-    botId: bot.id
-  })
+export async function openBotChat(bot: BotRef, rpc?: BotRpcOptions): Promise<string> {
+  const params = { botId: bot.id }
+  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.open', params, rpc)
   await refreshBotHost(bot.hostId)
   return sessionId
 }
@@ -325,10 +331,16 @@ export function openBotHome(bot: Bot): boolean {
  * The bot's page on its Home tab, whatever tab was last open there. False when its home can't open yet.
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
-export async function openBotHomeTab(bot: Bot, options?: { draft?: string }): Promise<boolean> {
+export async function openBotHomeTab(
+  bot: Bot,
+  options?: { draft?: string; rpc?: BotRpcOptions }
+): Promise<boolean> {
   cancelPendingBotThreadOpen()
   // Home exists before the page opens, so the page lands on it rather than on a new terminal.
-  const chatSessionId = await openBotChat(bot).catch((error: unknown) => {
+  const chatSessionId = await openBotChat(bot, options?.rpc).catch((error: unknown) => {
+    if (options?.rpc) {
+      throw error
+    }
     console.error('Failed to open the bot chat:', error)
     return null
   })
