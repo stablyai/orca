@@ -10,7 +10,7 @@ const MARKUP = new RegExp(
   [
     '<!--[\\s\\S]*?(?:-->|$)',
     `<(script|style|head)(?=[\\s/>])${ATTRIBUTES}>[\\s\\S]*?<\\/\\1\\s*>`,
-    `<(\\/?)([a-z][^\\s/>]*)${ATTRIBUTES}>`,
+    `<(\\/?)([a-z][^\\s/>]*)(?=[\\s/>])${ATTRIBUTES}>`,
     '<[!?][^>]*>'
   ].join('|'),
   'gi'

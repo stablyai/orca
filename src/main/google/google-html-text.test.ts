@@ -51,6 +51,9 @@ describe('htmlToText tag boundaries', () => {
 
   it('keeps a bare < that does not start a tag as text', () => {
     expect(htmlToText('<p>1 < 2 and 3 > 2</p>')).toBe('1 < 2 and 3 > 2')
+    // The tag name ends where attributes begin, so an unclosed run is read once, not per name length.
+    const unclosed = `<${'a'.repeat(50_000)}`
+    expect(htmlToText(unclosed)).toBe(unclosed)
   })
 
   it('keeps list markers, block breaks and decoded entities', () => {
