@@ -1,4 +1,4 @@
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -65,6 +65,91 @@ describe('staging and discard preserve index authority', () => {
     expect(await git(['show', ':file.txt'])).toBe('staged\n')
     expect(await git(['diff', '--name-only'])).toBe('')
     expect(await git(['diff', '--cached', '--name-only'])).toBe('file.txt\n')
+  })
+
+  it.each(modes)('deletes an intent-to-add file on bulk=$bulk discard', async (mode) => {
+    gitCommit(repo, 'initial')
+    await writeFile(path.join(repo, 'new.txt'), 'new\n')
+    await git(['add', '--intent-to-add', 'new.txt'])
+
+    await mutate(mode, 'discard', ['new.txt'])
+
+    await expect(readFile(path.join(repo, 'new.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    expect(await git(['status', '--porcelain'])).toBe('')
+  })
+
+  it.each(modes)(
+    'keeps a staged deletion when discarding its intent-to-add re-creation on bulk=$bulk',
+    async (mode) => {
+      await writeFile(path.join(repo, 'file.txt'), 'committed\n')
+      gitCommit(repo, 'initial')
+      await git(['rm', '--quiet', 'file.txt'])
+      await writeFile(path.join(repo, 'file.txt'), 'recreated\n')
+      await git(['add', '--intent-to-add', 'file.txt'])
+      expect(await git(['status', '--porcelain'])).toBe('DA file.txt\n')
+
+      await mutate(mode, 'discard', ['file.txt'])
+
+      await expect(readFile(path.join(repo, 'file.txt'), 'utf8')).rejects.toMatchObject({
+        code: 'ENOENT'
+      })
+      expect(await git(['status', '--porcelain'])).toBe('D  file.txt\n')
+    }
+  )
+
+  it('deletes an intent-to-add file when the worktree is a repository subdirectory', async () => {
+    gitCommit(repo, 'initial')
+    const folder = path.join(repo, 'folder')
+    await mkdir(folder)
+    await writeFile(path.join(folder, 'new.txt'), 'new\n')
+    await git(['add', '--intent-to-add', 'folder/new.txt'])
+
+    await bulkDiscardChanges(folder, ['new.txt'])
+
+    await expect(readFile(path.join(folder, 'new.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    expect(await git(['status', '--porcelain'])).toBe('')
+  })
+
+  it('deletes an intent-to-add copy of a moved tracked file past one chunk', async () => {
+    await writeFile(path.join(repo, 'original.txt'), 'line 1\nline 2\nline 3\nline 4\n')
+    gitCommit(repo, 'initial')
+    await git(['mv', '--', 'original.txt', 'moved.txt'])
+    await git(['reset', '--quiet', '--', 'original.txt', 'moved.txt'])
+    const newPaths = Array.from({ length: 100 }, (_, index) => `new-${index}.txt`)
+    for (const newPath of newPaths) {
+      await writeFile(path.join(repo, newPath), 'new\n')
+    }
+    await git(['add', '--intent-to-add', 'moved.txt', ...newPaths])
+    expect(await git(['status', '--porcelain', '--', 'original.txt', 'moved.txt'])).toBe(
+      ' R original.txt -> moved.txt\n'
+    )
+
+    await bulkDiscardChanges(repo, ['moved.txt', ...newPaths])
+
+    await expect(readFile(path.join(repo, 'moved.txt'), 'utf8')).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    expect(await git(['status', '--porcelain'])).toBe(' D original.txt\n')
+  })
+
+  it('restores tracked empty files while deleting more intent-to-add files than one chunk', async () => {
+    await writeFile(path.join(repo, 'empty.txt'), '')
+    gitCommit(repo, 'initial')
+    await writeFile(path.join(repo, 'empty.txt'), 'edited\n')
+    const newPaths = Array.from({ length: 101 }, (_, index) => `new-${index}.txt`)
+    for (const newPath of newPaths) {
+      await writeFile(path.join(repo, newPath), 'new\n')
+    }
+    await git(['add', '--intent-to-add', ...newPaths])
+
+    await bulkDiscardChanges(repo, ['empty.txt', ...newPaths])
+
+    expect(await readFile(path.join(repo, 'empty.txt'), 'utf8')).toBe('')
+    expect(await git(['status', '--porcelain'])).toBe('')
   })
 
   it.each(modes)('unstages selected unborn paths on bulk=$bulk', async (mode) => {
