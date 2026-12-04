@@ -1,6 +1,6 @@
 // Coalesce partial partition reloads and defer large partition map copies until `loaded` is read.
 
-import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
+import type { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import type {
   DesktopLayoutView,
   LayoutContentFacts
@@ -40,20 +40,8 @@ export type PartitionRefs = {
   rank: Map<string, number>
   membership: Map<string, number>
   subsumedByKey: Map<string, ReadonlyMap<string, string>>
-}
-
-/** Shallow copy of `PartitionRefs` so two incremental caches can mutate their own indexes independently. */
-export function clonePartitionRefs(refs: PartitionRefs): PartitionRefs {
-  const byKey = new ReverseIndexedMap<string, ReadonlySet<string>, string>((value) => value)
-  for (const [key, value] of refs.byKey) {
-    byKey.set(key, value)
-  }
-  return {
-    byKey,
-    rank: new Map(refs.rank),
-    membership: new Map(refs.membership),
-    subsumedByKey: new Map(refs.subsumedByKey)
-  }
+  /** Saved workspaces holding at least one transient content tab (diff/conflict/check-details/git-graph/html-preview). */
+  transientTabKeys: Set<string>
 }
 
 export type PendingPartitionMerge = {
@@ -71,8 +59,6 @@ export type PartitionLoad = {
   refs?: PartitionRefs
   /** Pending partial reloads coalesced and materialized on first `loaded` access. */
   pending?: PendingPartitionMerge
-  /** True when `editorViewsOf` dropped at least one transient tab during this whole load. */
-  prunedTransientTabs?: boolean
 }
 
 function assemblePendingSlice(byKey: ReadonlyMap<string, WorkspacePartialSlice>): {

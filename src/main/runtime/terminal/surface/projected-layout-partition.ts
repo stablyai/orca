@@ -1,7 +1,8 @@
-// Per-partition projected layout wrapper and runtime load context for WorkspaceLayoutProjection.
+// Per-partition projected layout wrapper over the shared saved-partition cache and thin runtime overlay.
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { stableJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
   LoadedWorkspaceLayoutRead,
@@ -13,13 +14,16 @@ import {
   type PublishedWorkspaceLayout
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  heldLayoutLoadContext,
+  type PartitionHeldLayout
+} from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { heldLayoutLoadContext } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
-import { loadWorkspaceLayoutParts } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { seedSavedPartitionRead } from './saved-partition-layout-cache'
-import { loadWholePartition, type PartitionLoad } from './workspace-layout-partition-reload'
-
-export type ProjectedLayout = { layout: PublishedWorkspaceLayout; json: string }
+import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { verifyPartialPartitionReload } from './partition-reload-oracle'
+import type { PartitionLoad } from './workspace-layout-partition-reload'
+import type { PartitionOverlay } from './workspace-layout-runtime-overlay'
 
 /** Carry binding generations on leaves and in-memory editor views on workspaces. */
 export function runtimeLayoutLoadContext(
@@ -42,7 +46,22 @@ export function runtimeLayoutLoadContext(
   }
 }
 
-function publish(workspace: WorkspaceLayout, hostId: ExecutionHostId): ProjectedLayout {
+export type ProjectedLayout = { layout: PublishedWorkspaceLayout; json: string }
+
+export type ProjectionStore = Pick<
+  RuntimeStore,
+  | 'getWorkspaceSession'
+  | 'getWorkspaceSessionHostIds'
+  | 'getPtyBindingGeneration'
+  | 'getPtyBindingGenerations'
+  | 'getPtyBindingGenerationVersion'
+  | 'getHeldLayouts'
+>
+
+export function publishProjectedLayout(
+  workspace: WorkspaceLayout,
+  hostId: ExecutionHostId
+): ProjectedLayout {
   const layout = publishWorkspaceLayout(workspace, hostId)
   let cachedJson: string | undefined
   return {
@@ -53,44 +72,131 @@ function publish(workspace: WorkspaceLayout, hostId: ExecutionHostId): Projected
   }
 }
 
+export type PreviousOverlayDelta = {
+  loaded: LoadedWorkspaceLayoutRead
+  changedKeys: readonly string[] | null
+}
+
 export class ProjectedPartition {
+  private materialized: LoadedWorkspaceLayoutRead | null = null
+
   constructor(
     private readonly hostId: ExecutionHostId,
-    readonly load: PartitionLoad | null,
-    private published: Map<string, ProjectedLayout> | null = null
+    readonly session: WorkspaceSessionState | null,
+    readonly baseLoad: PartitionLoad | null,
+    readonly overlay: PartitionOverlay | null,
+    readonly bindingVersion: number | undefined = undefined,
+    readonly held: PartitionHeldLayout | undefined = undefined,
+    private published: Map<string, ProjectedLayout> | null = null,
+    private readonly previousDelta?: PreviousOverlayDelta
   ) {}
 
+  matchesRuntime(
+    session: WorkspaceSessionState,
+    bindingVersion: number | undefined,
+    held: PartitionHeldLayout | undefined
+  ): boolean {
+    return this.session === session && this.bindingVersion === bindingVersion && this.held === held
+  }
+
+  /** Already-materialized overlaid read, without forcing lazy materialization. */
+  cachedLoaded(): LoadedWorkspaceLayoutRead | null {
+    return this.materialized
+  }
+
   get loaded(): LoadedWorkspaceLayoutRead | null {
-    return this.load?.loaded ?? null
+    if (this.materialized) {
+      return this.materialized
+    }
+    if (!this.overlay) {
+      return this.baseLoad?.loaded ?? null
+    }
+    this.materialized = this.overlay.materializeLoaded(this.previousDelta)
+    return this.materialized
   }
 
   /** Includes stray copies of workspaces owned by other partitions. */
   workspaces(): Map<string, ProjectedLayout> {
     if (!this.published) {
       this.published = new Map()
-      for (const [key, workspace] of Object.entries(this.loaded?.layout.workspaces ?? {})) {
-        this.published.set(key, publish(workspace, this.hostId))
+      if (this.overlay?.fallbackLoaded) {
+        for (const [key, workspace] of Object.entries(
+          this.overlay.fallbackLoaded.layout.workspaces
+        )) {
+          this.published.set(key, publishProjectedLayout(workspace, this.hostId))
+        }
+      } else {
+        const baseWorkspaces = this.baseLoad?.loaded.layout.workspaces ?? {}
+        for (const [key, baseWs] of Object.entries(baseWorkspaces)) {
+          const workspace = this.overlay
+            ? (this.overlay.overlayWorkspace(key, baseWs) ?? baseWs)
+            : baseWs
+          this.published.set(key, publishProjectedLayout(workspace, this.hostId))
+        }
+        for (const key of this.overlay?.loneEmptyGroupKeys ?? []) {
+          const workspace = this.overlay!.overlayWorkspace(key)
+          if (workspace) {
+            this.published.set(key, publishProjectedLayout(workspace, this.hostId))
+          }
+        }
       }
     }
     return this.published
   }
 
-  /** Republish only the reloaded workspaces without forcing full partition map materialization. */
-  reloaded(
-    load: PartitionLoad,
-    workspaces: ReadonlyMap<string, WorkspaceLayout>,
-    keys: readonly string[]
-  ): ProjectedPartition {
-    if (!this.published || keys.length === 0) {
-      return new ProjectedPartition(this.hostId, load, this.published)
+  /** Republish only the changed workspaces without forcing full partition map materialization. */
+  updated(args: {
+    session: WorkspaceSessionState
+    baseLoad: PartitionLoad
+    overlay: PartitionOverlay
+    bindingVersion: number | undefined
+    held: PartitionHeldLayout | undefined
+    dirtyKeys: readonly string[]
+    baseWorkspaces?: ReadonlyMap<string, WorkspaceLayout>
+    previousDelta?: PreviousOverlayDelta
+  }): ProjectedPartition {
+    const {
+      session,
+      baseLoad,
+      overlay,
+      bindingVersion,
+      held,
+      dirtyKeys,
+      baseWorkspaces,
+      previousDelta
+    } = args
+    if (!this.published || dirtyKeys.length === 0) {
+      return new ProjectedPartition(
+        this.hostId,
+        session,
+        baseLoad,
+        overlay,
+        bindingVersion,
+        held,
+        this.published,
+        previousDelta
+      )
     }
     // Mutate in place: this partition is immediately replaced by the returned one.
     const published = this.published
-    for (const key of keys) {
-      const workspace = workspaces.get(key) ?? load.loaded.layout.workspaces[key]!
-      published.set(key, publish(workspace, this.hostId))
+    for (const key of dirtyKeys) {
+      const workspace = overlay.overlayWorkspace(key, baseWorkspaces?.get(key))
+      if (workspace) {
+        published.set(key, publishProjectedLayout(workspace, this.hostId))
+      } else {
+        published.delete(key)
+      }
     }
-    return new ProjectedPartition(this.hostId, load, published)
+    return new ProjectedPartition(
+      this.hostId,
+      session,
+      baseLoad,
+      overlay,
+      bindingVersion,
+      held,
+      published,
+      previousDelta
+    )
   }
 
   /** Already-built published map, without forcing lazy publication. */
@@ -128,35 +234,59 @@ export function scopedRoutesMatchPublished(
   return true
 }
 
-/** Load one host partition and seed the saved-partition cache when the runtime context matches it. */
-export function loadProjectedPartition(
-  store: Pick<
-    RuntimeStore,
-    | 'getWorkspaceSession'
-    | 'getPtyBindingGeneration'
-    | 'getPtyBindingGenerationVersion'
-    | 'getHeldLayouts'
-  > | null,
-  hostId: ExecutionHostId,
-  indexed: boolean
-): ProjectedPartition {
-  const session = store?.getWorkspaceSession?.(hostId)
-  if (!session) {
-    return new ProjectedPartition(hostId, null)
+/** Independent full-recompute projection for the layout stream oracle; never reads any cache. */
+export function projectFreshStorePartitions(
+  store: ProjectionStore | null,
+  previousPublished: ReadonlyMap<string, ProjectedLayout>,
+  homeOf: (key: string, unroutable: Set<string>) => ExecutionHostId | null
+): Map<string, ProjectedLayout> {
+  const hostIds = store?.getWorkspaceSessionHostIds?.() ?? []
+  const projected = new Map<string, ProjectedLayout>()
+  const unroutable = new Set<string>()
+  for (const hostId of hostIds) {
+    const session = store?.getWorkspaceSession?.(hostId)
+    if (!session) {
+      continue
+    }
+    const loaded = loadWorkspaceLayoutWithoutReport(
+      hostId,
+      session,
+      runtimeLayoutLoadContext(store, hostId)
+    )
+    for (const [key, workspace] of Object.entries(loaded.layout.workspaces)) {
+      if (homeOf(key, unroutable) === hostId) {
+        projected.set(key, publishProjectedLayout(workspace, hostId))
+      }
+    }
   }
-  const views = store?.getHeldLayouts?.(hostId)
-  const bindingVersion = store?.getPtyBindingGenerationVersion?.()
-  const matchesSavedContext =
-    ORCA_LAYOUT_OWNER_IS_MAIN && (!views || Object.keys(views).length === 0) && bindingVersion === 0
-  const context = runtimeLayoutLoadContext(store, hostId)
-  const load: PartitionLoad = indexed
-    ? loadWholePartition(hostId, session, context)
-    : (() => {
-        const { loaded, prunedTransientTabs } = loadWorkspaceLayoutParts(hostId, session, context)
-        return { loaded, prunedTransientTabs }
-      })()
-  if (matchesSavedContext && load.refs && !load.prunedTransientTabs) {
-    seedSavedPartitionRead(hostId, session, load, store)
+  for (const key of unroutable) {
+    const kept = previousPublished.get(key)
+    if (kept && !projected.has(key)) {
+      projected.set(key, kept)
+    }
   }
-  return new ProjectedPartition(hostId, load)
+  return projected
+}
+
+export function verifyOverlaidPartition(args: {
+  hostId: ExecutionHostId
+  session: WorkspaceSessionState
+  store: ProjectionStore | null
+  reloaded: () => LoadedWorkspaceLayoutRead
+  published: ReadonlyMap<string, ProjectedLayout> | null
+  written: ReadonlySet<string>
+}): void {
+  if (
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isMainLayoutCacheOracleEnabled()
+  ) {
+    verifyPartialPartitionReload({
+      hostId: args.hostId,
+      session: args.session,
+      context: runtimeLayoutLoadContext(args.store, args.hostId),
+      reloaded: args.reloaded(),
+      published: args.published,
+      written: args.written
+    })
+  }
 }

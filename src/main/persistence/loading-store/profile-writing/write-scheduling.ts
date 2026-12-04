@@ -10,6 +10,7 @@ import {
 } from '../workspace-sessions/workspace-session-write-listeners'
 import {
   ptyBindingGenerationOf,
+  ptyBindingGenerationsForHost,
   ptyBindingGenerationVersion
 } from '../terminal-bindings/pty-binding-generations'
 import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
@@ -135,6 +136,10 @@ export class WriteSchedulingOperations {
 
   getPtyBindingGeneration(hostId: ExecutionHostId, leafId: string): number | undefined {
     return ptyBindingGenerationOf(this[writeSchedulingOperationsContext].runtime, hostId, leafId)
+  }
+
+  getPtyBindingGenerations(hostId: ExecutionHostId): ReadonlyMap<string, number> | undefined {
+    return ptyBindingGenerationsForHost(this[writeSchedulingOperationsContext].runtime, hostId)
   }
 
   getPtyBindingGenerationVersion(): number {
