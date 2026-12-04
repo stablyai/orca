@@ -119,10 +119,11 @@ it('resolves the target account under the permission mode the switch commits', a
   )
 })
 
-it('runs a saved picked card with its own options once switching is off, as before picks', async () => {
+it('runs a saved picked card with the options it was composed with once switching is off', async () => {
   const current = await switchingRig()
   const running = await current.workingSend()
   const queued = current.send('Saved while switching was on', 'queue-if-active', {
+    carried: { model: 'claude-opus-4-8' },
     targetSelection: { agent: 'claude', options: { model: 'claude-sonnet-5-5' } }
   })
   expect(await queued.result).toMatchObject({ ok: true })
@@ -130,5 +131,5 @@ it('runs a saved picked card with its own options once switching is off, as befo
   gate.released = false
   await current.settleAccepted(running, 'running')
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
-  expect(current.dispatch.mock.calls[1]![0].executionOptions?.model).toBe('claude-sonnet-5-5')
+  expect(current.dispatch.mock.calls[1]![0].executionOptions?.model).toBe('claude-opus-4-8')
 })

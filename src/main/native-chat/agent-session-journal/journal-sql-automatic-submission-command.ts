@@ -1,7 +1,10 @@
 import { checkpointJournalRequestEvents } from './journal-writer-request-events'
 import type Database from '../../sqlite/sync-database'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
-import { queuedCardOptionsSupersededByProviderSwitch } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  nonEmptyOptions,
+  queuedCardOptionsSupersededByProviderSwitch
+} from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { JournalAutomaticSubmissionResult } from './journal-automatic-submission'
 import { selectJournalAutomaticSubmission } from './journal-domain-automatic-selection'
@@ -65,15 +68,15 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     )
   }
   const { card, steer } = selected
-  // Released, a picked card's options are its pick's; unreleased, the pick is ignored as before.
-  const picksApply = card?.targetSelection !== undefined && selection.cardPicksApply === true
-  const effectiveCardOptions =
-    card &&
-    (picksApply ||
-      !queuedCardOptionsSupersededByProviderSwitch(
-        card.queuedAt,
-        selection.ignoreCardOptionsBefore
-      ))
+  // Released, a pick's own options decide (empty: none); otherwise the card's, as before picks.
+  const pickOptions = selection.cardPicksApply ? card?.targetSelection?.options : undefined
+  const effectiveCardOptions = pickOptions
+    ? nonEmptyOptions(pickOptions)
+    : card &&
+        !queuedCardOptionsSupersededByProviderSwitch(
+          card.queuedAt,
+          selection.ignoreCardOptionsBefore
+        )
       ? card.options
       : undefined
   if (
