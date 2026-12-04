@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useCallback, useEffect, useReducer, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -22,6 +22,22 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   const [ownerClaudeAccounts, setClaudeAccounts] =
     useState<ClaudeRateLimitAccountsState>(emptyClaudeAccountsState)
   const [claudeAccountsLoaded, setClaudeAccountsLoaded] = useState(false)
+  // Keep a roster hidden until its snapshot belongs to the selected Settings owner.
+  const [claudeRosterOwnerId, setClaudeRosterOwnerId] = useState<string | null>(scopeEnvironmentId)
+  const setClaudeAccountsForCurrentOwner = useCallback<typeof setClaudeAccounts>(
+    (next) => {
+      const rosterMatchesOwner = claudeRosterOwnerId === scopeEnvironmentId
+      setClaudeAccounts((current) => {
+        const currentForOwner = rosterMatchesOwner ? current : emptyClaudeAccountsState()
+        return typeof next === 'function' ? next(currentForOwner) : next
+      })
+      if (!rosterMatchesOwner) {
+        setClaudeAccountsLoaded(false)
+      }
+      setClaudeRosterOwnerId(scopeEnvironmentId)
+    },
+    [claudeRosterOwnerId, scopeEnvironmentId]
+  )
   // A remote host's usage comes only from its own stream; this desktop's polls describe other logins.
   const [ownerUsage, setOwnerUsage] = useState<{
     environmentId: string
@@ -42,6 +58,9 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
           setCodexAccounts,
           setCodexAccountsLoaded
         ])
+        if (!snapshot.failedProviders?.includes('claude')) {
+          setClaudeRosterOwnerId(scopeEnvironmentId)
+        }
         if (scopeEnvironmentId) {
           setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: snapshot.rateLimits })
         }
@@ -62,14 +81,18 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     }
   }, [scopeEnvironmentId, rosterRevision])
 
+  const claudeRosterMatchesOwner = claudeRosterOwnerId === scopeEnvironmentId
+
   return {
     ownerCodexAccounts,
     setCodexAccounts,
     codexAccountsLoaded,
     setCodexAccountsLoaded,
-    ownerClaudeAccounts,
-    setClaudeAccounts,
-    claudeAccountsLoaded,
+    ownerClaudeAccounts: claudeRosterMatchesOwner
+      ? ownerClaudeAccounts
+      : emptyClaudeAccountsState(),
+    setClaudeAccounts: setClaudeAccountsForCurrentOwner,
+    claudeAccountsLoaded: claudeRosterMatchesOwner && claudeAccountsLoaded,
     ownerUsage,
     reloadRoster
   }
