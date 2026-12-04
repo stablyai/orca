@@ -83,6 +83,12 @@ export function PreservedBranchBatchReviewDialog({
               'Select the local branches you want to force delete. Unselected branches stay in their repositories.'
             )}
           </DialogDescription>
+          <p className="text-sm text-muted-foreground">
+            {t(
+              'auto.components.sidebar.PreservedBranchBatchReviewDialog.keptReason',
+              'Git kept these because they may contain unmerged commits.'
+            )}
+          </p>
         </DialogHeader>
 
         <div className="max-h-72 overflow-y-auto scrollbar-sleek rounded-md border border-border/70 bg-muted/35 text-xs">
