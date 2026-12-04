@@ -239,11 +239,20 @@ export class RexControl {
 
   onClosed(callback: () => void): () => void {
     if (this.closed) {
-      callback()
+      this.notifyClosed(callback)
       return () => {}
     }
     this.closedCallbacks.add(callback)
     return () => this.closedCallbacks.delete(callback)
+  }
+
+  private notifyClosed(callback: () => void): void {
+    try {
+      callback()
+    } catch {
+      // A subscriber cannot interrupt transport teardown; do not log private callback data.
+      console.warn('[rex] Control close subscriber failed')
+    }
   }
 
   close(): void {
@@ -253,9 +262,10 @@ export class RexControl {
     this.lifetime.abort(new Error('Rex control closed'))
     this.connection.wire.close()
     this.failPending()
-    for (const callback of this.closedCallbacks) {
-      callback()
+    const callbacks = this.closedCallbacks
+    this.closedCallbacks = new Set()
+    for (const callback of callbacks) {
+      this.notifyClosed(callback)
     }
-    this.closedCallbacks.clear()
   }
 }

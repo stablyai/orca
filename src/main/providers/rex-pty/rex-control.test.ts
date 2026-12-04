@@ -6,13 +6,63 @@ import { join } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { z } from 'zod'
 import { RexControl, RexRpcGuardRefusal } from './rex-control'
+import { RexRpcNotSent } from './rex-rpc-rejection'
+import type { Server } from 'node:http'
 import {
   rexControlReceiveBudget,
   rexControlWireBudget,
   rexPendingRpcBudget
 } from './rex-memory-budget'
 
+// ws forwards HTTP bind errors. Both emitters must be handled until setup settles.
+async function listenFixture(server: Server, wss: WebSocketServer, path: string): Promise<void> {
+  let rejectBind: (error: Error) => void
+  const onError = (error: Error): void => rejectBind(error)
+  try {
+    await new Promise<void>((resolve, reject) => {
+      rejectBind = reject
+      server.on('error', onError)
+      wss.on('error', onError)
+      server.listen(path, resolve)
+    })
+    await chmod(path, 0o600)
+  } finally {
+    server.off('error', onError)
+    wss.off('error', onError)
+  }
+}
+
+async function closeFixture(server: Server, wss: WebSocketServer, dir: string): Promise<void> {
+  try {
+    for (const socket of wss.clients) {
+      socket.terminate()
+    }
+    await new Promise<void>((resolve) => wss.close(() => resolve()))
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+async function expectLostRequest(request: Promise<unknown>): Promise<void> {
+  const error = await request.catch((failure: unknown) => failure)
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(RexRpcNotSent)
+  expect(error).toMatchObject({ message: 'Rex RPC connection lost' })
+}
+
 describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
+  it('rejects a failed bind and cleans up both fixture servers', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'rex-control-bind-'))
+    const server = createServer()
+    const wss = new WebSocketServer({ server })
+    try {
+      await expect(listenFixture(server, wss, join(dir, 'missing', 's'))).rejects.toThrow()
+    } finally {
+      await closeFixture(server, wss, dir)
+    }
+  })
+
   it('correlates concurrent replies, validates payloads and never retries an unsettled request', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-rex-test-'))
     const path = join(dir, 's')
@@ -50,11 +100,7 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
       })
     })
     try {
-      await new Promise<void>((resolve, reject) => {
-        server.once('error', reject)
-        server.listen(path, resolve)
-      })
-      await chmod(path, 0o600)
+      await listenFixture(server, wss, path)
       control = await RexControl.connect(path)
       const first = control.call('first', {}, value.parse)
       const second = control.call('second', {}, value.parse)
@@ -63,16 +109,11 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
         { value: 'second' }
       ])
       await expect(control.call('malformed', {}, value.parse)).rejects.toThrow()
-      await expect(control.call('lost', {})).rejects.toThrow('connection lost')
+      await expectLostRequest(control.call('lost', {}))
       expect(requests).toEqual(['first', 'second', 'malformed', 'lost'])
     } finally {
       control?.close()
-      for (const socket of wss.clients) {
-        socket.terminate()
-      }
-      await new Promise<void>((resolve) => wss.close(() => resolve()))
-      await new Promise<void>((resolve) => server.close(() => resolve()))
-      await rm(dir, { recursive: true, force: true })
+      await closeFixture(server, wss, dir)
     }
   })
 
@@ -92,11 +133,7 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
         })
       })
       try {
-        await new Promise<void>((resolve, reject) => {
-          server.once('error', reject)
-          server.listen(path, resolve)
-        })
-        await chmod(path, 0o600)
+        await listenFixture(server, wss, path)
         await expect(RexControl.connect(path)).rejects.toThrow()
         expect(messages).toEqual(['hello'])
         // The wire lease is returned on the asynchronous WebSocket close event.
@@ -105,12 +142,7 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
           expect(rexControlReceiveBudget.usage()).toEqual({ bytes: 0, objects: 0 })
         })
       } finally {
-        for (const socket of wss.clients) {
-          socket.terminate()
-        }
-        await new Promise<void>((resolve) => wss.close(() => resolve()))
-        await new Promise<void>((resolve) => server.close(() => resolve()))
-        await rm(dir, { recursive: true, force: true })
+        await closeFixture(server, wss, dir)
       }
     }
   )
@@ -123,6 +155,8 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
       const server = createServer()
       const wss = new WebSocketServer({ server })
       let control: RexControl | undefined
+      const notified = vi.fn()
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       let resumePeer: WebSocket | undefined
       const requests: string[] = []
       let connections = 0
@@ -162,17 +196,23 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
         })
       })
       try {
-        await new Promise<void>((resolve, reject) => {
-          server.once('error', reject)
-          server.listen(path, resolve)
-        })
-        await chmod(path, 0o600)
+        await listenFixture(server, wss, path)
         control = await RexControl.connect(path)
-        await expect(control.call('lost', {})).rejects.toThrow('connection lost')
+        if (mode === 'close' || mode === 'wrong-client') {
+          control.onClosed(() => {
+            throw new Error('private subscriber error')
+          })
+          control.onClosed(notified)
+        }
+        await expectLostRequest(control.call('lost', {}))
         await vi.waitFor(() => expect(resumePeer).toBeDefined())
         if (mode === 'close') {
           const pending = control.call('after', {})
-          const checked = expect(pending).rejects.toThrow('Rex control closed')
+          const checked = pending.catch((error: unknown) => {
+            expect(error).toBeInstanceOf(RexRpcNotSent)
+            expect(error).toMatchObject({ message: 'Rex control closed' })
+            return error
+          })
           void checked.catch(() => undefined)
           control.close()
           await vi.waitFor(
@@ -183,7 +223,7 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
             },
             { timeout: 1000 }
           )
-          await checked
+          expect(await checked).toBeInstanceOf(RexRpcNotSent)
         } else if (mode === 'guard') {
           let current = true
           const pending = control.call(
@@ -203,18 +243,18 @@ describe.skipIf(process.platform === 'win32')('Rex control transport', () => {
           await vi.waitFor(() => expect(control!.isClosed).toBe(true))
           await expect(control.call('after', {})).rejects.toThrow('Rex control closed')
         }
+        if (mode === 'close' || mode === 'wrong-client') {
+          expect(notified).toHaveBeenCalledOnce()
+          expect(warn).toHaveBeenCalledExactlyOnceWith('[rex] Control close subscriber failed')
+        }
         expect(connections).toBe(2)
         expect(requests).toEqual(
           mode === 'valid' || mode === 'guard' ? ['lost', 'after'] : ['lost']
         )
       } finally {
         control?.close()
-        for (const socket of wss.clients) {
-          socket.terminate()
-        }
-        await new Promise<void>((resolve) => wss.close(() => resolve()))
-        await new Promise<void>((resolve) => server.close(() => resolve()))
-        await rm(dir, { recursive: true, force: true })
+        warn.mockRestore()
+        await closeFixture(server, wss, dir)
       }
     }
   )

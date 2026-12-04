@@ -265,7 +265,9 @@ export async function prepareRexFreshSession(
     } finally {
       control?.close()
     }
-    await rm(gateDir, { recursive: true, force: true })
+    await rm(gateDir, { recursive: true, force: true }).catch(() => {
+      console.warn('[rex] Launch gate directory cleanup failed')
+    })
     if (cleanupError) {
       throw new AggregateError(
         [error, cleanupError],

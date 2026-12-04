@@ -23,7 +23,7 @@ const supported = new Set([
 ])
 
 export function supportsRexZshWrapperArgs(args: readonly string[]): boolean {
-  return args.every((arg) => ['-i', '-l', '-il', '-li'].includes(arg))
+  return args.every((arg) => ['-i', '-l', '-il', '-li', '--login', '--interactive'].includes(arg))
 }
 
 export function validateRexFreshLaunch(opts: PtySpawnOptions): void {

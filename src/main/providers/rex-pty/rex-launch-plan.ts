@@ -46,10 +46,9 @@ export function createRexLaunchPlan(
     const history = injectHistoryEnv(env, opts.worktreeId, shell, cwd)
     if (
       ['bash', 'zsh', 'fish'].includes(history.shell) &&
-      !history.histFile &&
-      !history.fishSession &&
-      !env.HISTFILE &&
-      !env.fish_history
+      !(history.shell === 'fish'
+        ? history.fishSession || env.fish_history
+        : history.histFile || env.HISTFILE)
     ) {
       throw new Error('Rex scoped history could not be prepared')
     }
@@ -88,10 +87,10 @@ export function createRexLaunchPlan(
   })
   if (
     features.length &&
-    resolveShellKind(shell) === 'zsh' &&
+    ['bash', 'zsh'].includes(resolveShellKind(shell)) &&
     !launch.env[SHELL_STARTUP_FEATURE_ENV]
   ) {
-    throw new Error('Rex zsh startup wrapper unavailable')
+    throw new Error('Rex shell startup wrapper unavailable')
   }
   const wrappedZsh = resolveShellKind(shell) === 'zsh' && !!launch.env.ZDOTDIR
   if (wrappedZsh) {

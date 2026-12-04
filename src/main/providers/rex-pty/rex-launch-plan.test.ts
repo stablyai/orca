@@ -87,7 +87,14 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
             shellOverride: '/bin/zsh',
             env: { ZDOTDIR: explicit, ORCA_HISTFILE: join(directory, 'history') }
           }
-          for (const terminalShellArgs of [[], ['-i'], ['-l'], ['-il'], ['-li']]) {
+          for (const terminalShellArgs of [
+            [],
+            ['-i'],
+            ['-l'],
+            ['-il'],
+            ['-li'],
+            ['--login', '--interactive']
+          ]) {
             const configured = createRexLaunchPlan({ ...opts, terminalShellArgs }, directory)
             expect(configured.argv).toEqual(['/bin/zsh', ...terminalShellArgs])
             expect(configured.env.ORCA_ORIG_ZDOTDIR).toBe(explicit)
@@ -214,9 +221,13 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         )
         const factory = createRexLaunchPayloadFactory(entry, directory)
         const first = await factory({ cols: 80, rows: 24 }, directory)
-        await expect(
-          factory({ cols: 80, rows: 24, env: { QUALITY_FIXTURE_CRASH: 'yes' } }, directory)
-        ).rejects.toThrow('Rex launch planner worker failed')
+        const error = await factory(
+          { cols: 80, rows: 24, env: { QUALITY_FIXTURE_CRASH: 'yes' } },
+          directory
+        ).catch((failure: unknown) => failure)
+        expect(error).toBeInstanceOf(Error)
+        expect(error).toMatchObject({ message: 'Rex launch planner worker failed' })
+        expect(error).not.toHaveProperty('cause')
         const next = await factory({ cols: 80, rows: 24 }, directory)
         expect(next.toString()).not.toBe(first.toString())
         first.fill(0)

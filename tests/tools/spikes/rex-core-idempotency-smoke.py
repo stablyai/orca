@@ -10,6 +10,11 @@ import time
 import uuid
 
 
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rex", required=True, type=Path)
@@ -22,7 +27,7 @@ def main():
         config = root / "config.lua"
         config.write_text("")
         socket = root / "s"
-        env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / "config"),
+        env = dict(os.environ, ORCA_BACKGROUND_LAUNCH="1", HOME=str(home), XDG_CONFIG_HOME=str(home / "config"),
                    XDG_STATE_HOME=str(home / "state"), XDG_CACHE_HOME=str(home / "cache"),
                    XDG_DATA_HOME=str(home / "data"))
 
@@ -69,31 +74,35 @@ def main():
             key = "orca-ga-" + str(uuid.uuid4())
             payload = {"label": key, "idempotency_key": key}
             try:
-                assert before["api_revision"] == 31
+                require(before["api_revision"] == 31, "Unexpected API revision")
                 with ThreadPoolExecutor(max_workers=4) as pool:
                     responses = list(pool.map(lambda _: call("session.create", payload), range(4)))
-                assert all(response == responses[0] for response in responses)
-                assert call("server.status")["session_count"] == before["session_count"] + 1
-                assert call("session.create", payload) == responses[0]
+                require(all(response == responses[0] for response in responses), "Concurrent responses differ")
+                require(call("server.status")["session_count"] == before["session_count"] + 1, "Expected exactly one created session")
+                sequential = call("session.create", payload)
+                require(sequential == responses[0], "Sequential replay changed receipt")
                 print("PASS four concurrent and one sequential same-principal requests create one session")
                 other = dict(payload, label=key + "-different")
                 try:
                     changed = call("session.create", other)
-                    assert changed == responses[0]
-                    assert call("server.status")["session_count"] == before["session_count"] + 1
-                    print("OBSERVED changed payload with same key returns cached response")
                 except subprocess.CalledProcessError:
-                    assert call("server.status")["session_count"] == before["session_count"] + 1
                     print("OBSERVED changed payload with same key rejected")
+                else:
+                    require(changed == responses[0], "Changed payload returned a different receipt")
+                    print("OBSERVED changed payload with same key returns cached response")
+                require(call("server.status")["session_count"] == before["session_count"] + 1, "Expected exactly one created session")
+                original_id = responses[0]["session_id"]
             finally:
                 stop(server)
             server, restarted = start(log)
             try:
-                assert restarted["instance_id"] != before["instance_id"]
-                assert restarted["session_count"] == before["session_count"] + 1
+                require(restarted["instance_id"] != before["instance_id"], "Server instance did not change")
+                require(restarted["session_count"] == before["session_count"] + 1, "Restored session count differs")
+                restored = call("session.list")["sessions"] or []
+                require(any(item["session_id"] == original_id for item in restored), "Original session did not survive restart")
                 response = call("session.create", payload)
                 count = call("server.status")["session_count"]
-                assert response != responses[0] and count == restarted["session_count"] + 1
+                require(response["session_id"] != original_id and count == restarted["session_count"] + 1, "Expected a new session after restart")
                 print("PASS negative boundary: restored session survives; same key after server restart creates another session")
             finally:
                 stop(server)
