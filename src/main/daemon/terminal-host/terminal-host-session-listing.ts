@@ -26,11 +26,16 @@ export function recordSessionWslGuestRoot(session: Session, root: WslGuestRoot):
 
 export function listLiveTerminalHostSessions(
   sessions: ReadonlyMap<string, Session>,
-  agentSessionOwners: ClaimedAgentPtyOwnerRegistry
+  agentSessionOwners: ClaimedAgentPtyOwnerRegistry,
+  /** A targeted read: only these sessions are looked up, so its cost does not grow with the others. */
+  sessionIds?: readonly string[]
 ): SessionInfo[] {
   const result: SessionInfo[] = []
-  for (const session of sessions.values()) {
-    if (!session.isAlive) {
+  const listed = sessionIds
+    ? [...new Set(sessionIds)].map((sessionId) => sessions.get(sessionId))
+    : sessions.values()
+  for (const session of listed) {
+    if (!session?.isAlive) {
       continue
     }
     const size = session.getAppliedSize()
