@@ -234,23 +234,24 @@ export async function readKnownCodexHookAnswerAsync(
   if (current && current.kind !== 'pending') {
     return current
   }
+  const knownBefore = answers.get(codexBinaryKey(codexPath))
   const memoized = await readMemoizedCodexHookAnswer(codexPath, command, fingerprint)
-  // A newly completed derivation (including after a binary swap) supersedes an opened memo snapshot.
-  const latest = readRememberedCodexHookAnswer(codexPath, fingerprint)
-  if (latest === 'changed') {
-    const known = answers.get(codexBinaryKey(codexPath))
-    return known && known.command === command && known.answer.kind !== 'pending'
-      ? known.answer
-      : CODEX_ANSWER_AWAITED
-  }
+  // Re-check disk identity and in-memory updates so a binary swap during the memo read cannot return stale hashes.
+  const latest = readCurrentAnswer(codexPath, command, fingerprint)
   if (latest && latest !== current && latest.kind !== 'pending') {
     return latest
   }
-  if (memoized !== null && (await fingerprintCodex(codexPath)) !== fingerprint) {
-    const known = answers.get(codexBinaryKey(codexPath))
-    return known && known.command === command && known.answer.kind !== 'pending'
-      ? known.answer
-      : null
+  const knownAfter = answers.get(codexBinaryKey(codexPath))
+  const refreshed =
+    memoized !== null || knownAfter !== knownBefore
+      ? await fingerprintCodex(codexPath)
+      : fingerprint
+  if (refreshed === null) {
+    return codexNotFound(codexPath)
+  }
+  if (refreshed !== fingerprint) {
+    const swapped = readCurrentAnswer(codexPath, command, refreshed)
+    return swapped ?? (derivations.has(refreshed) ? CODEX_ANSWER_AWAITED : null)
   }
   return memoized ?? (derivations.has(fingerprint) ? CODEX_ANSWER_AWAITED : latest)
 }

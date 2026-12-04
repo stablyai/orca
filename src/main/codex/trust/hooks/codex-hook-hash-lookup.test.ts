@@ -291,3 +291,30 @@ it('supersedes stale memo hashes when a binary is replaced and refused during as
   }
   expect(await pending).toEqual(refusalB)
 })
+
+it('returns the new binary memo answer rather than a stale remembered answer after an on-disk replacement', async () => {
+  const versionA = 'codex-cli pre-upgrade-a'
+  const versionB = 'codex-cli post-upgrade-b'
+  const codexBin = await writeProbe('codex', versionA)
+  const otherA = await writeProbe('other-a', versionA)
+  const answerA = { kind: 'hashes', codexVersion: versionA, hashes } as const
+  const refusalB = { kind: 'refused', codexVersion: versionB, failure: 'b refused' } as const
+  await memoizeCodexHookAnswerAsync(otherA, fingerprintCodexSync(otherA)!, command, answerA)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  // Remember answerA in memory for codexBin.
+  expect(await resolveCodexHookAnswer(codexBin)).toEqual(answerA)
+
+  // Replace codexBin on disk with versionB and seed the memo for the new fingerprint.
+  await writeFile(
+    codexBin,
+    windows
+      ? `@echo ${versionB}\r\n@rem upgraded binary payload\r\n`
+      : `#!/bin/sh\n# upgraded binary payload\nprintf '%s\\n' '${versionB}'\n`,
+    { mode: 0o700 }
+  )
+  await memoizeCodexHookAnswerAsync(codexBin, fingerprintCodexSync(codexBin)!, command, refusalB)
+
+  // Reading known answer must observe versionB's memoized refusal, never stale remembered answerA.
+  expect(await readKnownCodexHookAnswerAsync(codexBin)).toEqual(refusalB)
+})
