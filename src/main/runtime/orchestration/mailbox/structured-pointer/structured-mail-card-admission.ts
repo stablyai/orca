@@ -28,13 +28,13 @@ import * as mailCustody from '../structured-mail/structured-mail-custody'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import { readReportItems } from './structured-mail-report-items'
 
-export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
+export type StructuredMailAdmitStep = 'next' | 'park' | 'park-restored' | 'split'
 
 export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWaiter> = {
   deps: StructuredPointerDeliveryDependencies<TWaiter>
   authority: mailCustody.StructuredMailAuthority
   replyFollowUp: StructuredMailFollowUp
-  redeliver: (mailboxHandle: string, runningAgentOnly: boolean) => void
+  redeliver: (mailboxHandle: string) => void
 }
 
 function isResend(
@@ -54,8 +54,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   target: StructuredPointerTarget,
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
   senderSnapshot: SenderSnapshotResolver,
-  admissionCache?: StructuredMailAdmissionCache,
-  runningAgentOnly = false
+  admissionCache?: StructuredMailAdmissionCache
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -67,6 +66,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   if (members.length === 0) {
     return 'next'
   }
+  const runningAgentOnly = members.some(({ sequence }) => sequence <= db.restoredMailThrough)
+  const park = runningAgentOnly ? 'park-restored' : 'park'
   const retryRefusal = () =>
     !again && !runningAgentOnly ? ctx.deps.escalationAdmission : undefined
   // Read before the fence, so a slow item read cannot leave the send a stale one; it never stops the send.
@@ -81,7 +82,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         }
       }
     }
-    return 'park'
+    return park
   }
   const cache: StructuredMailAdmissionCache = admissionCache ?? { provenance: new Map() }
   const precomputedFrom =
@@ -145,10 +146,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           target,
           [{ ...one, renew: true }],
           senderSnapshot,
-          cache,
-          runningAgentOnly
+          cache
         )
-        if (step === 'park') {
+        if (step === 'park' || step === 'park-restored') {
           return step
         }
       }
@@ -255,16 +255,16 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           db.releaseStructuredMailSend(attempt)
         }
       }
-      return 'park'
+      return park
     }
     case 'obsolete':
       attempts.forEach((attempt) => db.releaseStructuredMailSend(attempt))
       // A waiter or check took part of a folded card: the rest goes again on a fresh pass.
       if (last.owed === 'stale' || members.length > 1) {
         // Custody moved during the send: its owner now, a terminal included, is told.
-        queueMicrotask(() => ctx.redeliver(mailboxHandle, runningAgentOnly))
+        queueMicrotask(() => ctx.redeliver(mailboxHandle))
       }
-      return last.owed === 'unavailable' ? 'park' : 'next'
+      return last.owed === 'unavailable' ? park : 'next'
     case 'queued':
       markAdmitted()
       return 'next'
@@ -284,7 +284,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
             (row) => ctx.authority.repointOnce(row)
           )
           if (settled.released) {
-            queueMicrotask(() => ctx.redeliver(mailboxHandle, runningAgentOnly))
+            queueMicrotask(() => ctx.redeliver(mailboxHandle))
           }
         }
       }

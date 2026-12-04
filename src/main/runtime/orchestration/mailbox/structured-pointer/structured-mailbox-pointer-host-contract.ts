@@ -94,7 +94,7 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
   /** Resolve dispatch or direct-worker mail to its session; null delegates to the PTY lane. */
   resolveStructuredTarget: (mailboxHandle: string) => StructuredPointerTarget | null
-  redeliver?: (mailboxHandle: string, runningAgentOnly: boolean) => void
+  redeliver?: (mailboxHandle: string) => void
   escalationAdmission?: (
     messageId: string,
     mailbox: string,

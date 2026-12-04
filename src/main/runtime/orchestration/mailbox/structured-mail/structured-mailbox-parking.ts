@@ -6,7 +6,6 @@ import type { StructuredMailBurstWait } from './structured-mail-coalesce'
 export type ParkedMailbox = {
   sessionId: string
   reservedTypes: ReadonlySet<string> | undefined
-  runningAgentOnly: boolean
 }
 
 export function createMailboxParkingOwner(
@@ -14,24 +13,22 @@ export function createMailboxParkingOwner(
   burst: StructuredMailBurstWait,
   ownerFor: (handle: string) => string | null,
   unresolved: (handle: string) => boolean,
-  redeliver: (handle: string, runningAgentOnly: boolean) => void
+  redeliver: (handle: string) => void
 ) {
   return (
     handle: string,
     sessionId: string,
-    reservedTypes: ReadonlySet<string> | undefined,
-    runningAgentOnly: boolean
+    reservedTypes: ReadonlySet<string> | undefined
   ): void => {
     const owner = ownerFor(handle)
-    // Keep a fresh delivery if custody is unreadable, even after its timer expires.
-    const waitingForOwner =
-      owner === null && !runningAgentOnly && burst.pending(handle) && unresolved(handle)
+    // Keep the burst if custody is unreadable, even after its timer expires.
+    const waitingForOwner = owner === null && burst.pending(handle) && unresolved(handle)
     if (owner === sessionId || waitingForOwner) {
-      parking.park(handle, sessionId, reservedTypes, runningAgentOnly)
+      parking.park(handle, sessionId, reservedTypes)
     } else {
       burst.end(handle)
       parking.unpark(handle)
-      redeliver(handle, runningAgentOnly)
+      redeliver(handle)
     }
   }
 }
@@ -51,17 +48,12 @@ export class StructuredMailboxParking {
     }
   ) {}
 
-  park(
-    mailboxHandle: string,
-    sessionId: string,
-    reservedTypes?: ReadonlySet<string>,
-    runningAgentOnly = this.get(mailboxHandle)?.runningAgentOnly ?? true
-  ): void {
+  park(mailboxHandle: string, sessionId: string, reservedTypes?: ReadonlySet<string>): void {
     if (this.sessionOf.get(mailboxHandle) !== sessionId) {
       this.unpark(mailboxHandle)
     }
     const own = this.parked.get(sessionId) ?? new Map<string, ParkedMailbox>()
-    own.set(mailboxHandle, { sessionId, reservedTypes, runningAgentOnly })
+    own.set(mailboxHandle, { sessionId, reservedTypes })
     this.parked.set(sessionId, own)
     this.sessionOf.set(mailboxHandle, sessionId)
     if (!this.watches.has(sessionId)) {

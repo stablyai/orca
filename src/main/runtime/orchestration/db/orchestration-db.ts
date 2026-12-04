@@ -36,6 +36,7 @@ import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
   db: Database.Database
+  readonly restoredMailThrough: number
   // Keep the 32 MiB page cache warm across active read-heavy periods; shrink after 5m of write idleness.
   private readonly idleShrink = new SqliteIdleShrinkTimer(5 * 60_000)
   private readonly getShrinkableDb = (): Database.Database | null => (this.closed ? null : this.db)
@@ -230,6 +231,10 @@ class OrchestrationDbCore {
       }
     })
     hardenOrchestrationDatabaseFiles(dbPath)
+    // The lazy open precedes the runtime's first insert. Resets leave AUTOINCREMENT intact.
+    this.restoredMailThrough = Number(
+      this.db.prepare('SELECT MAX(sequence) AS seq FROM messages').get()?.seq ?? 0
+    )
     this.idleShrink.schedule(this.getShrinkableDb)
   }
 

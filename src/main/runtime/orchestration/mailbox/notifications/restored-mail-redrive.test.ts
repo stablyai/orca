@@ -58,6 +58,7 @@ it('contains synchronous target-probe and host-store throws across ticks without
   const delivered: string[] = []
   const redrive = createRuntimeRestoredMailRedrive({
     hasDb: () => true,
+    hasRestoredMail: () => true,
     closedForQuit: () => false,
     resolveTarget: (handle) => {
       if (handle === 'dispatch:resolve-throws' && failResolve) {

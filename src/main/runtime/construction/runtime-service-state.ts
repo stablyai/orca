@@ -252,8 +252,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       getDb: () => this._orchestrationDb,
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
       resolveStructuredTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
-      redeliver: (handle, only) =>
-        this.orchestrationMailboxNotifications.deliverForHandle(handle, undefined, only),
+      redeliver: (handle) => this.orchestrationMailboxNotifications.deliverForHandle(handle),
       escalationAdmission: (...args) => this.orchestrationMailboxNotifications.escalation(...args),
       getCliCommand: localOrchestrationCliCommand,
       replyFollowUp: (db, m, s) => this.structuredMailReplyFollowUp?.(db, m, s),

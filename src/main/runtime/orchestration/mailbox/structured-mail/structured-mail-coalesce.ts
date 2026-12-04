@@ -104,7 +104,8 @@ export class StructuredMailBurstWait {
     db: OrchestrationDb,
     mailboxHandle: string,
     sessionId: string,
-    batch: readonly CoalesceFields[]
+    batch: readonly CoalesceFields[],
+    afterSequence = 0
   ): Promise<boolean> {
     if (this.waiting.has(mailboxHandle) || !coalescesBeforeIdleStart(mailboxHandle, batch)) {
       this.end(mailboxHandle)
@@ -114,7 +115,7 @@ export class StructuredMailBurstWait {
     if ((await this.deps.idle(sessionId).catch(() => false)) !== true) {
       return false
     }
-    const scan = scanUnread(db, mailboxHandle, 0)
+    const scan = scanUnread(db, mailboxHandle, afterSequence)
     if (scan.action) {
       return false
     }

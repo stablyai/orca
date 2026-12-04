@@ -1,7 +1,14 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { refuseUnclassified } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import type { MessageRow } from '../../db/orchestration-records'
+import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
+import { hasRestoredMail } from '../../db/messages/restored-mail-queries'
+import { OrcaRuntimeService } from '../../../orca-runtime'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createRuntimeRestoredMailRedrive } from './restored-mail-redrive'
@@ -32,8 +39,13 @@ type HostState = {
   } | null
 }
 
-function makeRig(state: HostState) {
-  const db = new OrchestrationDb(':memory:')
+function makeRig(state: HostState, seed?: (db: OrchestrationDb) => MessageRow) {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-restored-mail-'))
+  const filename = join(directory, 'orchestration.sqlite')
+  const previous = new OrchestrationDb(filename)
+  const restored = seed?.(previous)
+  previous.close()
+  const db = new OrchestrationDb(filename)
   const admittedOperations: string[] = []
   let journalObserver:
     | Parameters<StructuredAgentSessionHost['observeConversationPublications']>[1]
@@ -92,6 +104,7 @@ function makeRig(state: HostState) {
     }),
     sendAnswer: async () => ({ kind: 'absent' as const }),
     wakeQueuedMessages: () => {},
+    publishBackgroundTasks: () => {},
     send: async (
       _caller: unknown,
       params: {
@@ -160,20 +173,61 @@ function makeRig(state: HostState) {
     resolveMessageWaiters: () => {}
   })
 
+  const recoveryTarget = vi.fn((handle: string) =>
+    handle === MAILBOX ? { sessionId: SESSION } : null
+  )
   const redrive = createRuntimeRestoredMailRedrive({
     hasDb: () => true,
+    hasRestoredMail: (handle) => hasRestoredMail(db, handle),
     closedForQuit: () => false,
-    resolveTarget: (handle) => (handle === MAILBOX ? { sessionId: SESSION } : null),
+    resolveTarget: recoveryTarget,
     deliver: (handle) => coordinator.deliverRestoredForHandle(handle),
     now: () => Date.now()
   })
 
+  class Runtime extends OrcaRuntimeService {
+    protected override orchestrationDbPath(): string {
+      return filename
+    }
+
+    protected override continueRestoredWorkerMail(): void {}
+
+    protected override resolveStructuredMailboxTarget(handle: string) {
+      return handle === MAILBOX && !state.targetUnresolved
+        ? { sessionId: SESSION, dispatchId: null }
+        : null
+    }
+
+    repoint(): void {
+      this.repointPendingMessagesForHandle(MAILBOX)
+    }
+
+    afterMail() {
+      return this.orchestrationStructuredMailboxPointerDelivery.afterPass(MAILBOX, async () => {})
+    }
+
+    async close() {
+      await this.maintainOrchestrationDbForQuit(false)
+      this.getOrchestrationDbIfAvailable()?.close()
+    }
+  }
+
+  let runtime: Runtime | undefined
   return {
     db,
+    restored,
+    recoveryTarget,
     structuredPointerDelivery,
     coordinator,
     redrive,
     admittedOperations,
+    getRuntime: () => (runtime ??= new Runtime(null)),
+    async close() {
+      redrive.stop()
+      await runtime?.close()
+      db.close()
+      rmSync(directory, { recursive: true, force: true })
+    },
     publishJournalReset: () => journalObserver?.next({ kind: 'reset', source: {}, journal: null })
   }
 }
@@ -208,39 +262,39 @@ describe('structured mail after restart', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   })
 
-  afterEach(() => {
-    rig?.redrive.stop()
-    rig?.db.close()
+  afterEach(async () => {
+    await rig?.close()
     setStructuredAgentSessionHost(null)
     vi.useRealTimers()
   })
 
   it('keeps a saved card unread when resending would start a stopped agent', async () => {
-    rig = makeRig({ startFlight: false, childPhase: null, lease: null })
-    const message = putMail(rig.db, 'worker_done')
-    const mintedAt = Date.now()
-    rig.db.reserveStructuredMailSend(
-      {
-        mailbox_handle: MAILBOX,
-        message_id: message.id,
-        session_id: SESSION,
-        operation_id: mintAgentSessionOperationId(mintedAt),
-        minted_at_ms: mintedAt
-      },
-      undefined,
-      false
-    )
+    rig = makeRig({ startFlight: false, childPhase: null, lease: null }, (db) => {
+      const message = putMail(db, 'worker_done')
+      const mintedAt = Date.now()
+      db.reserveStructuredMailSend(
+        {
+          mailbox_handle: MAILBOX,
+          message_id: message.id,
+          session_id: SESSION,
+          operation_id: mintAgentSessionOperationId(mintedAt),
+          minted_at_ms: mintedAt
+        },
+        undefined,
+        false
+      )
+      return message
+    })
 
     await rig.coordinator.deliverRestoredForHandle(MAILBOX)
 
     expect(rig.admittedOperations).toEqual([])
-    expect(rig.db.getMessageById(message.id)?.read).toBe(0)
+    expect(rig.db.getMessageById(rig.restored!.id)?.read).toBe(0)
   })
 
   it('sends fresh FYIs within their coalescing window when recovery was also offering FYIs', async () => {
     const state: HostState = { startFlight: false, childPhase: 'ready', lease: null }
-    rig = makeRig(state)
-    putMail(rig.db, 'status')
+    rig = makeRig(state, (db) => putMail(db, 'status'))
     await rig.coordinator.deliverRestoredForHandle(MAILBOX)
 
     const fresh = putMail(rig.db, 'status')
@@ -262,12 +316,11 @@ describe('structured mail after restart', () => {
         state.childPhase = null
       }
     }
-    rig = makeRig(state)
-    const message = putMail(rig.db, 'worker_done')
+    rig = makeRig(state, (db) => putMail(db, 'worker_done'))
     await rig.coordinator.deliverRestoredForHandle(MAILBOX)
 
     expect(rig.admittedOperations).toEqual([])
-    expect(rig.db.getMessageById(message.id)?.read).toBe(0)
+    expect(rig.db.getMessageById(rig.restored!.id)?.read).toBe(0)
   })
 
   it('delivers refused fresh mail on a journal edge while the agent is stopped', async () => {
@@ -293,14 +346,15 @@ describe('structured mail after restart', () => {
   })
 
   it('keeps unread mail parked on the older idle status retry when the agent is stopped', async () => {
-    rig = makeRig({ startFlight: false, childPhase: null, lease: null })
-    const message = putMail(rig.db, 'worker_done')
+    rig = makeRig({ startFlight: false, childPhase: null, lease: null }, (db) =>
+      putMail(db, 'worker_done')
+    )
     await rig.coordinator.deliverRestoredForHandle(MAILBOX)
     runtimeStatusEdge(rig)({ sessionId: SESSION, status: 'idle' })
     await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
 
     expect(rig.admittedOperations).toEqual([])
-    expect(rig.db.getMessageById(message.id)?.read).toBe(0)
+    expect(rig.db.getMessageById(rig.restored!.id)?.read).toBe(0)
   })
 
   it('keeps a fresh FYI eligible through temporary ownership loss', async () => {
@@ -328,13 +382,12 @@ describe('structured mail after restart', () => {
       childPhase: null,
       lease: { ownerProcess: 1, claimStatus: 'live', unreconciled: false, handoffStage: null }
     }
-    rig = makeRig(state)
-    const message = putMail(rig.db, 'worker_done')
+    rig = makeRig(state, (db) => putMail(db, 'worker_done'))
     rig.redrive.start([MAILBOX])
 
     await vi.advanceTimersByTimeAsync(2_000)
     expect(rig.admittedOperations).toEqual([])
-    expect(rig.db.getMessageById(message.id)?.read).toBe(0)
+    expect(rig.db.getMessageById(rig.restored!.id)?.read).toBe(0)
 
     state.childPhase = 'ready'
     await vi.advanceTimersByTimeAsync(10_000)
@@ -345,8 +398,7 @@ describe('structured mail after restart', () => {
 
   it('delivers restored mail once after a quiet reconnect at 150 seconds', async () => {
     const state: HostState = { startFlight: true, childPhase: 'starting', lease: null }
-    rig = makeRig(state)
-    const message = putMail(rig.db, 'worker_done')
+    rig = makeRig(state, (db) => putMail(db, 'worker_done'))
     rig.redrive.start([MAILBOX])
 
     await vi.advanceTimersByTimeAsync(150_000)
@@ -355,10 +407,81 @@ describe('structured mail after restart', () => {
 
     await vi.advanceTimersByTimeAsync(12_000)
     await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
-    expect(rig.db.getMessageById(message.id)?.delivered_at).toBeTruthy()
+    expect(rig.db.getMessageById(rig.restored!.id)?.delivered_at).toBeTruthy()
 
     await vi.advanceTimersByTimeAsync(438_000)
     expect(rig.admittedOperations).toHaveLength(1)
+    expect(rig.redrive.pending).toBe(0)
+  })
+
+  it('delivers a refused fresh report on startup repoint while the agent is stopped', async () => {
+    const state: HostState = {
+      startFlight: false,
+      childPhase: null,
+      lease: null,
+      refuseNextSend: true
+    }
+    rig = makeRig(state)
+    const runtime = rig.getRuntime()
+    const db = runtime.getOrchestrationDb()
+    const fresh = putMail(db, 'worker_done')
+    runtime.notifyMessageArrived(MAILBOX, fresh.type)
+    await runtime.afterMail()
+    expect(state.refuseNextSend).toBe(false)
+    expect(db.getMessageById(fresh.id)?.delivered_at).toBeNull()
+
+    runtime.repoint()
+    await runtime.afterMail()
+
+    expect(rig.admittedOperations).toHaveLength(1)
+    expect(db.getMessageById(fresh.id)?.delivered_at).toBeTruthy()
+  })
+
+  it('delivers fresh mail behind a full page of restored mail while the agent is stopped', async () => {
+    rig = makeRig({ startFlight: false, childPhase: null, lease: null }, (db) => {
+      const first = putMail(db, 'worker_done')
+      for (let i = 1; i < ORCHESTRATION_DELIVERY_BATCH_LIMIT; i++) {
+        putMail(db, 'worker_done')
+      }
+      return first
+    })
+    const fresh = putMail(rig.db, 'worker_done')
+
+    await rig.coordinator.deliverRestoredForHandle(MAILBOX)
+
+    expect(rig.admittedOperations).toHaveLength(1)
+    expect(rig.db.getMessageById(fresh.id)?.delivered_at).toBeTruthy()
+    expect(rig.db.getMessageById(rig.restored!.id)?.delivered_at).toBeNull()
+  })
+
+  it('recovers after a quiet ready when the DB opens after the host installs', async () => {
+    const state: HostState = { startFlight: true, childPhase: 'starting', lease: null }
+    rig = makeRig(state, (db) => putMail(db, 'worker_done'))
+    const runtime = rig.getRuntime()
+    runtime.redriveRestoredStructuredMail()
+    const db = runtime.getOrchestrationDb()
+    await vi.advanceTimersByTimeAsync(2_000)
+    await runtime.afterMail()
+    expect(rig.admittedOperations).toEqual([])
+
+    state.childPhase = 'ready'
+    await vi.advanceTimersByTimeAsync(10_000)
+    await runtime.afterMail()
+
+    expect(rig.admittedOperations).toHaveLength(1)
+    expect(db.getMessageById(rig.restored!.id)?.delivered_at).toBeTruthy()
+  })
+
+  it('drops a queued recovery probe after a messages-only reset even if fresh mail replaces it', async () => {
+    const state: HostState = { startFlight: true, childPhase: 'starting', lease: null }
+    rig = makeRig(state, (db) => putMail(db, 'worker_done'))
+    rig.redrive.start([MAILBOX])
+    rig.db.resetMessages()
+    putMail(rig.db, 'worker_done')
+
+    await vi.advanceTimersByTimeAsync(2_000)
+
+    expect(rig.recoveryTarget).not.toHaveBeenCalled()
     expect(rig.redrive.pending).toBe(0)
   })
 })

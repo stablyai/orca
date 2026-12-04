@@ -298,6 +298,7 @@ export class RestoredMailRedrive {
  *  again if the agent is gone by then. Host presence and shutdown are checked before target resolution. */
 export function createRuntimeRestoredMailRedrive(deps: {
   hasDb: () => boolean
+  hasRestoredMail: (handle: string) => boolean
   closedForQuit: () => boolean
   resolveTarget: (handle: string) => { sessionId: string } | null
   deliver: (handle: string) => void | Promise<void>
@@ -309,7 +310,7 @@ export function createRuntimeRestoredMailRedrive(deps: {
         return 'none'
       }
       const host = getStructuredAgentSessionHost()
-      if (!host) {
+      if (!host || !deps.hasRestoredMail(handle)) {
         return 'none'
       }
       const sessionId = deps.resolveTarget(handle)?.sessionId

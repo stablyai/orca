@@ -12,7 +12,6 @@ export class StructuredMailPasses {
       reserved: Set<string>
       pass: (reservedTypes?: ReadonlySet<string>) => Promise<void>
       failed: () => void
-      runningAgentOnly: boolean
     }
   >()
 
@@ -49,17 +48,13 @@ export class StructuredMailPasses {
     mailboxHandle: string,
     reservedTypes: ReadonlySet<string> | undefined,
     pass: (reservedTypes?: ReadonlySet<string>) => Promise<void>,
-    failed: () => void,
-    runningAgentOnly = false
+    failed: () => void
   ): Promise<void> {
     if (this.inFlight.has(mailboxHandle)) {
       const pending = this.rerun.get(mailboxHandle)
       const reserved = pending?.reserved ?? new Set<string>()
       reservedTypes?.forEach((type) => reserved.add(type))
-      // A retry edge cannot displace a fresh arrival waiting to run.
-      if (!runningAgentOnly || pending?.runningAgentOnly !== false) {
-        this.rerun.set(mailboxHandle, { reserved, pass, failed, runningAgentOnly })
-      }
+      this.rerun.set(mailboxHandle, { reserved, pass, failed })
       return
     }
     this.inFlight.add(mailboxHandle)
@@ -76,9 +71,7 @@ export class StructuredMailPasses {
       if (rerun) {
         this.rerun.delete(mailboxHandle)
         const again = rerun.reserved.size > 0 ? rerun.reserved : undefined
-        void this.run(mailboxHandle, again, rerun.pass, rerun.failed, rerun.runningAgentOnly).catch(
-          () => undefined
-        )
+        void this.run(mailboxHandle, again, rerun.pass, rerun.failed).catch(() => undefined)
       } else if (this.idle.size > 0) {
         const idle = this.idle.get(mailboxHandle)
         this.idle.delete(mailboxHandle)

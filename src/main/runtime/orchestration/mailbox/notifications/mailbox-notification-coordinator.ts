@@ -41,19 +41,8 @@ export class OrchestrationMailboxNotificationCoordinator<
 > {
   constructor(private readonly deps: NotificationCoordinatorDependencies<TWaiter>) {}
 
-  deliverForHandle(
-    handle: string,
-    reservedTypes?: ReadonlySet<string>,
-    runningAgentOnly = false
-  ): void {
-    if (
-      this.deps.structuredPointerDelivery?.deliverForHandle(
-        handle,
-        reservedTypes,
-        undefined,
-        runningAgentOnly
-      )
-    ) {
+  deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
+    if (this.deps.structuredPointerDelivery?.deliverForHandle(handle, reservedTypes)) {
       return
     }
     this.deps.pointerDelivery.deliverForHandle(handle, reservedTypes)
@@ -66,7 +55,7 @@ export class OrchestrationMailboxNotificationCoordinator<
       return Promise.resolve()
     }
     return new Promise<void>((resolve) => {
-      delivery.deliverForHandle(handle, undefined, resolve, true)
+      delivery.deliverForHandle(handle, undefined, resolve)
     })
   }
 

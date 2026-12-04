@@ -184,6 +184,7 @@ it('stops production recovery on host shutdown with zero target resolutions or r
     const held: (() => void)[] = []
     const redrive = createRuntimeRestoredMailRedrive({
       hasDb: () => true,
+      hasRestoredMail: () => true,
       closedForQuit: () => false,
       resolveTarget: (handle) => {
         resolutions++
