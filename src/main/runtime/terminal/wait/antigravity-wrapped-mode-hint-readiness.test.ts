@@ -5,8 +5,14 @@ import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rul
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
 
 const LONG_MODE_HINT = '> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)'
+const ACCEPT_EDITS_MODE_HINT = '> Accept-edits mode: file edits auto-approved (shift+tab to cycle)'
+const PLAN_MODE_HINT = '> Plan mode: research & plan only (shift+tab to cycle)'
+const BEST_OF_N_MODE_HINT =
+  '> Best-of-N mode: parallel arms, /model to pick models (shift+tab to cycle)'
 const WRAPPED_DRAFT = '> Dark mode: update the colors of the settings screen and check the contrast'
 const CYCLE_NAMED_DRAFT = '> Dark mode: fix the help dialog for the shortcut (shift+tab to cycle)'
+const LISTED_MODE_CYCLE_DRAFT =
+  '> Auto mode: fix the help dialog for the shortcut (shift+tab to cycle)'
 
 describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts', () => {
   it('matches 20-col 4-row wrapped mode placeholders with ? for shortcuts while holding drafts, busy tips, pickers, and banners', async () => {
@@ -42,6 +48,40 @@ describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts',
 
     expect(
       rule([
+        rule20,
+        '> request-review',
+        'mode: file edits',
+        'need approval',
+        '(shift+tab to cycle)',
+        rule20,
+        '? for shortcuts'
+      ])
+    ).toMatchObject({ state: 'idle', ruleId: 'composer_ready_wrapped_mode_hint' })
+
+    expect(
+      rule([
+        rule20,
+        '> request-review mod',
+        'e: file edits need a',
+        'pproval (shift+tab t',
+        'o cycle)',
+        rule20,
+        '? for shortcuts'
+      ])
+    ).toMatchObject({ state: 'idle', ruleId: 'composer_ready_wrapped_mode_hint_split_cycle' })
+
+    expect(
+      rule([
+        rule60,
+        '> Accept-edits mode: file edits auto-approved (shift+tab to',
+        'cycle)',
+        rule60,
+        '? for shortcuts'
+      ])
+    ).toMatchObject({ state: 'idle', ruleId: 'composer_ready_wrapped_mode_hint_split_cycle_2row' })
+
+    expect(
+      rule([
         '─'.repeat(24),
         '> Auto mode: edits & saf',
         'e commands auto-approved',
@@ -52,9 +92,12 @@ describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts',
       ])
     ).toMatchObject({ state: 'idle', ruleId: 'composer_ready_wrapped_mode_hint' })
 
-    // Wrapped user drafts (even with mode prefix and `(shift+tab to cycle)`), busy spinner + Tip, picker footers, and bare `>` continuations must hold.
+    // Wrapped user drafts (including listed mode prefix ending in `)` without `(shift+tab to cycle)`), busy spinner + Tip, picker footers, and bare `>` continuations must hold.
     for (const screen of [
       [rule60, '>', 'second draft line', rule60, '? for shortcuts'],
+      [rule20, '> Auto mode: update', 'the settings)', rule20, '? for shortcuts'],
+      [rule20, '> Auto mode: update (', ')', rule20, '? for shortcuts'],
+      [rule20, '> Auto mode: fix (ex', 'ample)', rule20, '? for shortcuts'],
       [
         rule20,
         '> Dark mode: fix the',
@@ -112,6 +155,45 @@ describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts',
     expect(rule(wrappedBanner20)).toMatchObject({ state: 'hold', ruleId: 'composer_not_shown' })
     expect(hasAntigravityAnnouncementBanner(wrappedBanner20)).toBe(true)
 
+    const requestReviewBanner20 = [
+      '┃ esc to dismiss',
+      rule20,
+      '> request-review',
+      'mode: file edits',
+      'need approval',
+      '(shift+tab to cycle)',
+      rule20,
+      '? for shortcuts'
+    ]
+    expect(rule(requestReviewBanner20)).toMatchObject({
+      state: 'hold',
+      ruleId: 'composer_not_shown'
+    })
+    expect(hasAntigravityAnnouncementBanner(requestReviewBanner20)).toBe(true)
+
+    const requestReviewHardWrapBanner20 = [
+      '┃ esc to dismiss',
+      rule20,
+      '> request-review mod',
+      'e: file edits need a',
+      'pproval (shift+tab t',
+      'o cycle)',
+      rule20,
+      '? for shortcuts'
+    ]
+    expect(hasAntigravityAnnouncementBanner(requestReviewHardWrapBanner20)).toBe(true)
+
+    expect(
+      hasAntigravityAnnouncementBanner([
+        '┃ esc to dismiss',
+        rule20,
+        '> Auto mode: update',
+        'the settings)',
+        rule20,
+        '? for shortcuts'
+      ])
+    ).toBe(false)
+
     // Draft detector: 20-col 4-row un-dimmed mode placeholder with cursor at `>` is not a draft;
     // a wrapped mode-prefixed user draft is a draft both mid-text and when recalled back to col 3.
     const readDraft = async (
@@ -135,8 +217,12 @@ describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts',
     }
 
     expect(await readDraft(20, LONG_MODE_HINT, '? for shortcuts', 3)).toBe(false)
+    expect(await readDraft(20, ACCEPT_EDITS_MODE_HINT, '? for shortcuts', 3)).toBe(false)
+    expect(await readDraft(20, PLAN_MODE_HINT, '? for shortcuts', 3)).toBe(false)
+    expect(await readDraft(20, BEST_OF_N_MODE_HINT, '? for shortcuts', 3)).toBe(false)
     expect(await readDraft(60, WRAPPED_DRAFT, '📁 orca · main', 12)).toBe(true)
     expect(await readDraft(60, WRAPPED_DRAFT, 'auto · Gemini 4 Neon · high', 3)).toBe(true)
     expect(await readDraft(20, CYCLE_NAMED_DRAFT, '? for shortcuts', 3)).toBe(true)
+    expect(await readDraft(20, LISTED_MODE_CYCLE_DRAFT, '? for shortcuts', 3)).toBe(true)
   })
 })

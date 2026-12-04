@@ -192,6 +192,22 @@ it('accepts reused Antigravity composers on narrow wrapped and dim screens while
       },
       {
         cols,
+        above: ['⣷ Generating...'],
+        composer: '> \x1b[2mAsk about tests\x1b[22m',
+        cursorRow: 3,
+        cursorCol: 3,
+        belowRule: [idleHint]
+      },
+      {
+        cols,
+        above: ['⣷ Generating...', '└ Tip: In request-review mode, file edits need approval.'],
+        composer: '> \x1b[2mAsk about tests\x1b[22m',
+        cursorRow: 4,
+        cursorCol: 3,
+        belowRule: [idleHint]
+      },
+      {
+        cols,
         above: ['⣷ Generating...', '└ Tip: In request-review mode, file edits need approval.'],
         composer: wrappedModeHint,
         cursorRow: 4,

@@ -3,7 +3,7 @@ import type { TerminalCursorContext } from './terminal-composer-draft'
 // Why: Antigravity draws ASCII `>` between full-width `─` rules, which the shared `❯`/`›`/`»`
 // composer reader skips. Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const OFFICIAL_MODE_PLACEHOLDER_RE =
-  /^>\s+(?:auto|accept-edits|plan|request-review|ask)\s+mode:\s.+\(shift\+tab to cycle\)$/i
+  /^>\s+(?:auto mode: edits & safe commands auto-\s?approved|accept-edits mode: file edits auto-\s?approved|plan mode: research & plan only|best-of-n mode: parallel arms, \/model to pick models)\s+\(shift\+tab to cycle\)$/i
 const SHORTCUTS_HINT_RE = /^\? for shortcuts/i
 const NON_IDLE_FOOTER_RE = new RegExp(
   String.raw`esc to cancel|\u2191\/\u2193|enter\s+(?:select|confirm)|tab\s+complete`,
@@ -89,7 +89,7 @@ function joinAntigravityComposerTypedText(
     return null
   }
   if (frame.bottom === 0) {
-    return first.trimEnd()
+    return first.replace(/\s+/g, ' ').trim()
   }
   let joined = context.rowsBelowWrapped?.[0] ? first : first.trimEnd()
   for (let index = 0; index < frame.bottom; index += 1) {
@@ -179,14 +179,14 @@ function hasShortcutsIdleFooter(footer: readonly string[]): boolean {
 }
 
 /** Whether a caught-up cursor sits inside a framed Antigravity composer whose typed buffer is empty
- *  (bare `>` or SGR-dimmed placeholder only), anchored by `? for shortcuts` with no dismiss banner. */
+ *  (bare `>` or SGR-dimmed placeholder only), anchored by `? for shortcuts` with no spinner or dismiss banner. */
 export function isAntigravityEmptyIdleComposer(context: TerminalCursorContext): boolean {
   const frame = findAntigravityComposerFrame(context)
   if (!frame || hasAntigravityTypedContent(context, frame)) {
     return false
   }
   const above = nonBlankTrimmed(context.rows.slice(0, frame.top))
-  if (hasDismissBannerAbove(above)) {
+  if (hasDismissBannerAbove(above) || above.some((row) => BRAILLE_SPINNER_RE.test(row))) {
     return false
   }
   const footer = nonBlankTrimmed(context.rowsBelow.slice(frame.bottom + 1))
