@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { provisionClaudeAccountProfile } from '../setup/claude-profile-setup'
 import { ClaudeProfileRouter } from './claude-profile-router'
-import { refreshPreparedClaudeAccounts } from './claude-prepared-account-refresh'
+import { ClaudePreparedAccountRefresh } from './claude-prepared-account-refresh'
 
 vi.mock('../../../claude/agent-view/agent-view-service', () => ({
   getClaudeAgentViewService: () => ({ prepareProfile: async () => {} })
@@ -63,13 +63,19 @@ it.each([2, 20])('startup refresh brings all %i prepared accounts up to date', a
   save(2)
   stats.runs = 0
 
-  await refreshPreparedClaudeAccounts(router, ids)
+  const refresh = new ClaudePreparedAccountRefresh(router)
+  // Removal started for this one; the refresh must not prepare (and so recreate) it.
+  const removed = prepared[0]
+  refresh.fence(removed)
+  const refreshed = prepared.slice(1)
+  await refresh.run(ids)
 
   const value = (id: string): unknown =>
     JSON.parse(readFileSync(join(router.accountHome(id), 'settings.json'), 'utf8')).value
-  expect(prepared.map(value)).toEqual(prepared.map(() => 2))
+  expect(refreshed.map(value)).toEqual(refreshed.map(() => 2))
+  expect(value(removed)).toBe(1)
   // One setup per prepared account, never two at once; an account never set up stays absent.
-  expect(stats.runs).toBe(count)
+  expect(stats.runs).toBe(count - 1)
   expect(stats.maxRunning).toBe(1)
   expect(existsSync(router.accountHome('never-used'))).toBe(false)
 })
