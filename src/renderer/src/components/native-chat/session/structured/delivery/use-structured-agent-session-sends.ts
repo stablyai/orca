@@ -121,12 +121,6 @@ export function useStructuredAgentSessionSends(args: {
       }
       const delivery = structuredAgentSessionQueueRequest(queue, request?.alternate)
       const captured = sendSelection?.() ?? { options: sendOptions?.() }
-      const pick = request?.targetSelection
-      // A bare pick of the running agent switches nothing, so a send into a working turn (a steer,
-      // which the host would only drop it from after reading the turn) leaves it off.
-      const ownAgentOnly =
-        pick?.agent === captured.optionsAgent && !pick?.options && !pick?.permissionMode
-      const sendsPick = pick && !(ownAgentOnly && isWorking && !delivery)
       const sent = sendStructuredAgentSessionMessage({
         sessionId,
         target,
@@ -140,7 +134,7 @@ export function useStructuredAgentSessionSends(args: {
           : {}),
         ...(delivery ? { delivery } : {}),
         // The host decides at admission whether this steers, and drops the pick if so.
-        ...(sendsPick ? { targetSelection: pick } : {}),
+        ...(request?.targetSelection ? { targetSelection: request.targetSelection } : {}),
         ...captured,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})

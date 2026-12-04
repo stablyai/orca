@@ -39,18 +39,17 @@ export function adoptSavedNativeChatComposerPick(
 }
 
 /** The pick each scope last held in storage, so a newer local pick is never replaced by an older one. */
-export const savedPicks = new Map<string, NativeChatComposerTargetSelection>()
+export const savedPicks = new Map<
+  string,
+  { readonly pick?: NativeChatComposerTargetSelection; readonly at: number }
+>()
 
 export function rememberSavedPick(
   scopeKey: string,
-  pick: NativeChatComposerTargetSelection | undefined
+  pick: NativeChatComposerTargetSelection | undefined,
+  at: number
 ): void {
-  if (!isAgentSessionProviderSwitchReleased()) {
-    return
-  }
-  if (pick) {
-    savedPicks.set(scopeKey, pick)
-  } else {
-    savedPicks.delete(scopeKey)
+  if (isAgentSessionProviderSwitchReleased()) {
+    savedPicks.set(scopeKey, { ...(pick ? { pick } : {}), at })
   }
 }

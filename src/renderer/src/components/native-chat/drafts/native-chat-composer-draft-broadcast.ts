@@ -33,8 +33,8 @@ export function broadcastNativeChatComposerDraftSaved(
 ): void {
   if (change?.savesPick) {
     const pick = change.draft?.targetSelection
-    rememberSavedPick(scopeKey, pick)
-    channel?.postMessage({ scopeKey, pick: pick ?? null })
+    rememberSavedPick(scopeKey, pick, change.at)
+    channel?.postMessage({ scopeKey, pick: pick ?? null, at: change.at })
     return
   }
   channel?.postMessage({ scopeKey })
@@ -49,20 +49,26 @@ function parsedPick(pick: unknown): NativeChatComposerTargetSelection | undefine
   })?.targetSelection
 }
 
-/** Unsaved text here takes the other window's pick, unless this window's own pick is newer. */
+/** Unsaved text here takes another window's newer saved pick, unless this window's own pick is
+ *  newer still. */
 function adoptForeignPick(
   scopeKey: string,
   pick: NativeChatComposerTargetSelection | undefined,
+  at: number,
   persist: (scopeKey: string) => void
 ): void {
   const local = records.get(scopeKey)?.targetSelection
+  const saved = savedPicks.get(scopeKey)
+  if (saved && at <= saved.at) {
+    return
+  }
   if (
     isNativeChatSetupDraft(scopeKey) ||
-    !sameNativeChatComposerTargetSelection(local, savedPicks.get(scopeKey))
+    !sameNativeChatComposerTargetSelection(local, saved?.pick)
   ) {
     return
   }
-  rememberSavedPick(scopeKey, pick)
+  rememberSavedPick(scopeKey, pick, at)
   if (adoptSavedNativeChatComposerPick(scopeKey, pick)) {
     persist(scopeKey)
   }
@@ -82,8 +88,9 @@ function adoptForeignChange(message: unknown, persist: (scopeKey: string) => voi
   if (pickOnly()) {
     return
   }
-  if (hasLocalChange(scopeKey) && 'pick' in message) {
-    adoptForeignPick(scopeKey, parsedPick(message.pick), persist)
+  if (hasLocalChange(scopeKey) && 'pick' in message && 'at' in message) {
+    const at = typeof message.at === 'number' ? message.at : 0
+    adoptForeignPick(scopeKey, parsedPick(message.pick), at, persist)
     return
   }
   void nativeChatComposerDraftStorage()
@@ -93,11 +100,8 @@ function adoptForeignChange(message: unknown, persist: (scopeKey: string) => voi
         return
       }
       if (hasLocalChange(scopeKey)) {
-        adoptForeignPick(
-          scopeKey,
-          parseStoredNativeChatComposerDraft(value)?.targetSelection,
-          persist
-        )
+        const saved = parseStoredNativeChatComposerDraft(value)
+        adoptForeignPick(scopeKey, saved?.targetSelection, saved?.savedAt ?? 0, persist)
         return
       }
       if (isNativeChatSetupDraft(scopeKey) && value != null) {
@@ -111,7 +115,7 @@ function adoptForeignChange(message: unknown, persist: (scopeKey: string) => voi
         sameNativeChatComposerTargetSelection(kept, parsed.targetSelection)
           ? { ...parsed, targetSelection: kept }
           : parsed
-      rememberSavedPick(scopeKey, draft?.targetSelection)
+      rememberSavedPick(scopeKey, draft?.targetSelection, draft?.savedAt ?? 0)
       if (draft) {
         reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
         installNativeChatDraftRecord(scopeKey, draft)

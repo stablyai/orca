@@ -9,6 +9,7 @@ import {
   parseStoredNativeChatComposerDraft,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
+import { withSavedNativeChatComposerPick } from './native-chat-composer-draft-saved-form'
 
 const JOURNAL_KEY = 'orca:nativeChatComposerDraftJournal:v1'
 // Cap whole drafts and additions separately to protect localStorage quota; always retain tiny removal entries to prevent sent drafts returning.
@@ -131,14 +132,12 @@ export function replayNativeChatComposerDraftJournal(
       pruneNativeChatComposerDraftJournal(entry.scopeKey, entry.at)
       continue
     }
-    const keptPick = entry.keepsSavedPick ? stored?.targetSelection : undefined
-    drafts.set(
-      entry.scopeKey,
-      entry.draft && keptPick && !entry.draft.targetSelection
-        ? { ...entry.draft, targetSelection: keptPick }
-        : entry.draft
-    )
-    if (!entry.draft) {
+    // Replayed as it was written: before the load, keeping the pick storage held.
+    const draft = entry.keepsSavedPick
+      ? withSavedNativeChatComposerPick(entry.draft, stored, entry.at)
+      : entry.draft
+    drafts.set(entry.scopeKey, draft)
+    if (!draft) {
       removedAt.set(entry.scopeKey, entry.at)
     }
     changed.add(entry.scopeKey)

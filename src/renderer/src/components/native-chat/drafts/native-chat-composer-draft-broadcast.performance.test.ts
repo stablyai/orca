@@ -32,7 +32,7 @@ it.each([1, 4])('reads no storage for %i pick broadcasts into unsaved text', asy
   const reads = vi.spyOn(disk, 'read')
   const other = new BroadcastChannel('orca-native-chat-composer-drafts')
   for (let index = 0; index < count; index++) {
-    other.postMessage({ scopeKey: scope, pick: { agent: 'codex' } })
+    other.postMessage({ scopeKey: scope, pick: { agent: 'codex' }, at: 1_800_000_000_000 })
   }
   other.close()
   await vi.waitFor(() =>

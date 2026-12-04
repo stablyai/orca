@@ -113,13 +113,11 @@ function applyLoaded(
   for (const [scopeKey, stored] of drafts) {
     if (load.editedBeforeLoad.has(scopeKey)) {
       // Typing before the load keeps its text and takes the saved pick, which its own early write
-      // already kept in storage; a draft deleted meanwhile stays deleted.
-      const deleted =
-        !stored ||
-        !records.has(scopeKey) ||
-        load.deletionsBeforeLoad.some((matches) => matches(scopeKey, stored))
-      if (!deleted) {
-        rememberSavedPick(scopeKey, stored.targetSelection)
+      // already kept in storage; a draft deleted meanwhile is written out once more, to remove it.
+      if (stored && load.deletionsBeforeLoad.some((matches) => matches(scopeKey, stored))) {
+        dirtyScopes.add(scopeKey)
+      } else if (stored) {
+        rememberSavedPick(scopeKey, stored.targetSelection, stored.savedAt)
         adoptSavedNativeChatComposerPick(scopeKey, stored.targetSelection)
       }
       continue
@@ -136,7 +134,7 @@ function applyLoaded(
       draft,
       position ?? (changed ? undefined : { at: 'start', pending: true })
     )
-    rememberSavedPick(scopeKey, stored.targetSelection)
+    rememberSavedPick(scopeKey, stored.targetSelection, stored.savedAt)
     if (changed) {
       dirtyScopes.add(scopeKey)
     }
