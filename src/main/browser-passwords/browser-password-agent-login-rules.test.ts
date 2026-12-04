@@ -97,6 +97,8 @@ describe('status mapping', () => {
   it('maps each tracker verdict to a status', () => {
     expect(browserPasswordAgentResultForVerdict('succeeded', false, 'a').status).toBe('signed_in')
     expect(browserPasswordAgentResultForVerdict('failed', false, 'a').status).toBe('failed')
+    // No answer while the form stayed up is not the site saying no.
+    expect(browserPasswordAgentResultForVerdict('unconfirmed', false, 'a').status).toBe('timeout')
     expect(browserPasswordAgentResultForVerdict('abandoned', false, 'a').status).toBe('timeout')
     expect(browserPasswordAgentResultForVerdict('deadline', false, 'a').status).toBe('timeout')
     expect(browserPasswordAgentResultForVerdict('succeeded', true, 'a').status).toBe('needs_human')
@@ -108,7 +110,7 @@ describe('status mapping', () => {
       ...(['filled', 'filled-username', 'no-form', 'challenge', null] as const).map((o) =>
         browserPasswordAgentResultForFill(o, false, 'a')
       ),
-      ...(['succeeded', 'failed', 'abandoned', 'deadline'] as const).map((v) =>
+      ...(['succeeded', 'failed', 'unconfirmed', 'abandoned', 'deadline'] as const).map((v) =>
         browserPasswordAgentResultForVerdict(v, false, 'a')
       )
     ]

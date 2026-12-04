@@ -415,7 +415,7 @@ describe('agent access and the agent login record', () => {
   it('a verified bot on the allow list signs in with no prompt, recorded as allow-rule', async () => {
     const t = setup({ entries: entryWith(allowBot1), verdict: 'succeeded' })
     const result = await loginWithBrowserPasswordForAgent(
-      t.input({ bot: { kind: 'bot', botId: 'bot-1' } }),
+      t.input({ bot: { kind: 'bot', botId: 'bot-1', name: 'Scout' } }),
       t.deps
     )
     expect(result).toEqual({ status: 'signed_in', entryId: 'e1' })
@@ -437,7 +437,7 @@ describe('agent access and the agent login record', () => {
   it('a verified bot not on the list is asked', async () => {
     const t = setup({ entries: entryWith(allowBot1), verdict: 'succeeded' })
     await loginWithBrowserPasswordForAgent(
-      t.input({ bot: { kind: 'bot', botId: 'bot-2' } }),
+      t.input({ bot: { kind: 'bot', botId: 'bot-2', name: 'Forge' } }),
       t.deps
     )
     expect(t.decide).toHaveBeenCalledTimes(1)
@@ -471,7 +471,7 @@ describe('agent access and the agent login record', () => {
   it('never: --entry is denied with agent use off, not no_vault_item, and nothing is read', async () => {
     const t = setup({ entries: entryWith({ mode: 'never' }) })
     const result = await loginWithBrowserPasswordForAgent(
-      t.input({ entryId: 'e1', bot: { kind: 'bot', botId: 'bot-1' } }),
+      t.input({ entryId: 'e1', bot: { kind: 'bot', botId: 'bot-1', name: 'Scout' } }),
       t.deps
     )
     expect(result).toEqual({

@@ -6,7 +6,7 @@
  */
 import type { ApiKeyAuditRecord, ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
 import type { BrowserPasswordAgentAuditCaller } from '../../shared/browser/passwords/browser-password-agent-access'
-import { describeAgentSecretCaller, lowerFirst } from '../agent-secrets/agent-secret-caller'
+import { describeAgentSecretCaller, untranslated } from '../agent-secrets/agent-secret-caller'
 import { decideBrowserPasswordAgentAccess } from '../browser-passwords/browser-password-agent-access-rule'
 import { auditApprovalOf } from '../browser-passwords/browser-password-agent-audit-record'
 import type { ApiKeyAgentCaller, ApiKeyAgentDeps } from './api-key-agent'
@@ -103,9 +103,17 @@ async function askPerson(
   what: ApiKeyUseQuestion,
   overLimit: string | null
 ): Promise<ApiKeyApproval> {
-  const who = describeAgentSecretCaller(caller.rpc, caller.agentSessionId)
+  // English throughout until this prompt is localized, so it never mixes languages.
+  const who = describeAgentSecretCaller(
+    {
+      caller: caller.rpc,
+      agentSessionId: caller.agentSessionId,
+      botName: caller.bot.kind === 'bot' ? caller.bot.name : undefined
+    },
+    untranslated
+  )
   const decision = await deps.decide({
-    touchIdReason: `let ${lowerFirst(who)} ${what.touchId}${overLimit ? ", past the key's daily limit" : ''}`,
+    touchIdReason: `let ${who.middle} ${what.touchId}${overLimit ? ", past the key's daily limit" : ''}`,
     dialog: {
       type: 'question',
       buttons: ['Deny', 'Allow'],
@@ -114,7 +122,7 @@ async function askPerson(
       title: what.title,
       message: `${what.title}`,
       detail: [
-        `Who: ${who}`,
+        `Who: ${who.start}`,
         ...what.dialogLines,
         ...(overLimit ? ['', overLimit] : []),
         '',
