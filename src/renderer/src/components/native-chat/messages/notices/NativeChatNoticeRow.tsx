@@ -143,7 +143,7 @@ export function NativeChatNoticeRow({
   }
   if (block.lookAroundOff) {
     return (
-      <p className="min-w-0 max-w-full text-sm text-chat-foreground-faint">
+      <p className="min-w-0 max-w-full select-text text-sm text-chat-foreground-faint [overflow-wrap:anywhere]">
         {t(
           'components.native-chat.lookAround.turnedOff',
           'Look around turned off: the last {{count}} looks failed. Turn it back on in Settings.',
