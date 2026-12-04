@@ -13,6 +13,7 @@ import {
 } from './parcel-watcher-child-termination'
 import { nodeModeEnv } from '../../../../../shared/runtime/install-sibling-require'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
+import type { WatcherProcessSupervisorOptions } from '../supervision/parcel-watcher-process-supervisor-options'
 import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
 import {
   awaitRustSidecarProbe,
@@ -43,7 +44,7 @@ function forkNodeWatcherChild(entryPath: string, canaryDir: string | null): Chil
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     env: nodeModeEnv({
       ...process.env,
-      ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
+      ...(canaryDir !== null ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
     }),
     ...(process.platform === 'win32' ? { windowsHide: true } : {})
   })
@@ -54,7 +55,7 @@ export function launchWatcherChild(
   currentCanaryDir: string | null,
   onMessage: (child: ChildProcess, message: WatcherToHostMessage) => void,
   onGone: (child: ChildProcess, code?: number | null, signal?: NodeJS.Signals | null) => void,
-  allowRustSidecar = true
+  options: WatcherProcessSupervisorOptions
 ): LaunchedWatcherChild | null {
   const releaseReservation = reserveWatcherChild()
   if (!releaseReservation) {
@@ -62,19 +63,22 @@ export function launchWatcherChild(
     // Preserve transient capacity errors so callers retry instead of caching the root as unavailable.
     throw new WatcherChildCapacityError()
   }
-  let sidecarPath = resolveRustSidecarPath(allowRustSidecar)
+  let sidecarPath = resolveRustSidecarPath(options.entryPath === undefined)
   let canaryDir: string | null = null
   let child: ChildProcess | null = null
   try {
-    canaryDir = currentCanaryDir ?? createWatcherCanaryDirectory()
+    canaryDir = options.disableIdleDeliveryCanary
+      ? null
+      : (currentCanaryDir ?? createWatcherCanaryDirectory())
+    const childCanaryDir = options.disableIdleDeliveryCanary ? '' : canaryDir
     if (sidecarPath) {
       try {
         child = spawn(sidecarPath, ['watch'], {
           stdio: ['pipe', 'pipe', 'pipe'],
           env: {
             ...process.env,
-            ...(canaryDir
-              ? { ORCA_WATCHER_CANARY_DIR: canaryDir }
+            ...(childCanaryDir
+              ? { ORCA_WATCHER_CANARY_DIR: childCanaryDir }
               : { ORCA_WATCHER_CANARY_STATUS: 'failed' })
           },
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
@@ -102,7 +106,7 @@ export function launchWatcherChild(
       trackRustNativeDaemonLaunch({ daemon: 'file_watcher', outcome: 'fallback_node', reason })
     }
     if (!child) {
-      child = forkNodeWatcherChild(entryPath, canaryDir)
+      child = forkNodeWatcherChild(entryPath, childCanaryDir)
     }
   } catch (error) {
     releaseReservation()

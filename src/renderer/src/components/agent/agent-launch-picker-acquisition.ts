@@ -1,5 +1,6 @@
 import {
   agentPickerCatalogJobs,
+  AgentPickerCatalogReadOwners,
   AgentPickerCatalogRetries,
   updateAgentPickerCatalog,
   type AgentPickerCatalogJob
@@ -26,6 +27,7 @@ class AgentPickerAcquisition {
   private demand?: AbortController
   // Closing or invalidating a picker withdraws demand, but the host still owns each sent read.
   private readonly outstanding = { catalog: 0, refresh: 0, support: 0 }
+  private readonly catalogReads = new AgentPickerCatalogReadOwners()
   private queued: Record<ReadKind, Set<number>>
   private supports = new Map<number, SupportRead>()
   private jobs: AgentPickerCatalogJob[]
@@ -101,8 +103,7 @@ class AgentPickerAcquisition {
       this.entries = this.project()
     }
     observer.publish(this.entries)
-    this.admit('catalog')
-    this.admit('refresh')
+    this.selectionChanged()
     this.admit('support')
     return () => {
       this.observers.delete(observer)
@@ -191,9 +192,13 @@ class AgentPickerAcquisition {
       })
   }
 
-  private async readCatalog(entry: AgentPickerEntry, index: number, wait: boolean) {
+  private async readCatalog(
+    entry: AgentPickerEntry,
+    index: number,
+    wait: boolean,
+    signal: AbortSignal
+  ) {
     const job = this.jobs[index]
-    const signal = this.demand!.signal
     // A Refresh waits for the listing it starts, or the answer is the catalog from before it.
     const catalog = await this.reads.catalog(entry, wait || !!job.relist, signal, job.relist)
     if (job !== this.jobs[index] || (signal.aborted && this.observers.size > 0) || !catalog) {
@@ -214,19 +219,21 @@ class AgentPickerAcquisition {
     })
   }
 
+  selectionChanged() {
+    this.admit('catalog')
+    this.admit('refresh')
+  }
+
   private admit(kind: ReadKind) {
+    if (!this.observers.size || !this.queued[kind].size) {
+      return
+    }
+    const priorities = new Set([...this.observers].map((observer) => observer.selected()))
+    const isSelected = (index: number) =>
+      priorities.has(this.entries[kind === 'support' ? index : this.jobs[index].index].agent)
     while (this.observers.size && this.outstanding[kind] < 2 && this.queued[kind].size) {
       const usable = [...this.queued[kind]]
-      const priorities = [...this.observers].map((o) => o.selected())
-      const index =
-        usable.find((index) =>
-          priorities.includes(
-            this.entries[kind !== 'support' ? this.jobs[index].index : index].agent
-          )
-        ) ?? usable[0]
-      if (index === undefined) {
-        break
-      }
+      const index = usable.find(isSelected) ?? usable[0]
       this.queued[kind].delete(index)
       this.outstanding[kind]++
       const entry = this.entries[kind !== 'support' ? this.jobs[index].index : index]
@@ -234,10 +241,11 @@ class AgentPickerAcquisition {
         this.supports.set(index, { state: 'pending' })
       }
       const job = this.jobs[index]
-      const signal = this.demand!.signal
+      const demand = this.demand!.signal
+      const signal = kind === 'support' ? demand : this.catalogReads.start(kind, index, job, demand)
       const read =
         kind !== 'support'
-          ? this.readCatalog(entry, index, kind === 'refresh').catch((error: unknown) => {
+          ? this.readCatalog(entry, index, kind === 'refresh', signal).catch((error: unknown) => {
               if (job === this.jobs[index] && !signal.aborted) {
                 const retry = () => {
                   if (job === this.jobs[index] && !signal.aborted && this.observers.size) {
@@ -260,6 +268,7 @@ class AgentPickerAcquisition {
       void read
         .catch(() => undefined)
         .then(() => {
+          this.catalogReads.finish(signal)
           this.outstanding[kind]--
           this.publish()
           this.admit(kind)
@@ -269,24 +278,22 @@ class AgentPickerAcquisition {
           this.retire()
         })
     }
+    if (kind !== 'support' && [...this.queued[kind]].some(isSelected)) {
+      this.catalogReads.cancelObsolete(kind, isSelected, (index, job) => {
+        if (job === this.jobs[index]) {
+          this.queued[kind].add(index)
+        }
+      })
+    }
   }
 
   private retire() {
     const idle =
       !this.observers.size &&
       !this.settingsPending &&
-      !this.outstanding.catalog &&
-      !this.outstanding.refresh
-    if (idle && !this.outstanding.support && pending.get(this.key) === this) {
+      !Object.values(this.outstanding).some(Boolean)
+    if (idle && pending.get(this.key) === this) {
       pending.delete(this.key)
-    }
-  }
-
-  diagnostics() {
-    return {
-      observers: this.observers.size,
-      settings: Number(this.settingsPending),
-      ...this.outstanding
     }
   }
 }
@@ -309,11 +316,11 @@ export function retryAgentPickerCatalog(key: string, agent: string, relist = fal
   pending.get(key)?.retry(agent, relist)
 }
 
+export function notifyAgentPickerSelectionChanged(key: string) {
+  pending.get(key)?.selectionChanged()
+}
+
 export function currentAgentPickerAcquisition(key: string) {
   const resource = pending.get(key)
   return resource?.currentEntries()
-}
-
-export function agentPickerAcquisitionDiagnostics() {
-  return [...pending.values()].map((resource) => ({ key: resource.key, ...resource.diagnostics() }))
 }

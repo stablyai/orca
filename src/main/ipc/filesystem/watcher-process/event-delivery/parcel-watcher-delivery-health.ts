@@ -5,6 +5,7 @@ import {
   type WatcherDeliveryHealth
 } from './parcel-watcher-delivery-canary'
 import type { WatcherProcessSubscriptionRecord } from '../parcel-watcher-process-subscription'
+import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
 
 /** Rescan roots during OS event stalls with backoff, then once on recovery; the child keeps its streams. */
 export class WatcherDeliveryHealthMonitor {
@@ -26,6 +27,14 @@ export class WatcherDeliveryHealthMonitor {
     this.onStallChange = onStallChange
     this.active = true
     this.crashFuse.noteChildStarted()
+  }
+
+  observe(message: WatcherToHostMessage, eventAsProof = false): void {
+    if (message.op === 'delivery-health') {
+      this.update(message.state)
+    } else if (eventAsProof && message.op === 'events' && message.events.length) {
+      this.crashFuse.recordDeliveryHealth('healthy')
+    }
   }
 
   update(state: WatcherDeliveryHealth): void {

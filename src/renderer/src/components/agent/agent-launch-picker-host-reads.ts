@@ -54,7 +54,7 @@ export function agentPickerModelCatalogReads(
                 },
                 {
                   beforeSend: () => signal.throwIfAborted(),
-                  signal: target.kind === 'local' ? signal : undefined
+                  signal: target.kind === 'local' || waitForListing || relist ? signal : undefined
                 }
               )
             : readModelMenuCatalog(

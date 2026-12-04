@@ -56,7 +56,7 @@ export async function readModelMenuCatalog(
             },
             {
               beforeSend,
-              signal: scope.target.kind === 'local' ? record.controller.signal : undefined
+              signal: scope.target.kind === 'local' || waited ? record.controller.signal : undefined
             }
           )
         })

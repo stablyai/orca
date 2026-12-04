@@ -27,8 +27,7 @@ export const runtimeApi = {
     modelCatalogReadId?: string
     orchestration?: { contractVersion: number; requestId: string }
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtime:call', args),
-  cancelModelCatalogRead: (id) =>
-    ipcRenderer.send('runtime:unsubscribe', { subscriptionId: `model-catalog:${id}` }),
+  cancelModelCatalogRead: (id) => ipcRenderer.invoke('runtime:cancelModelCatalogRead', id),
   subscribe: async (
     args: { method: string; params?: unknown },
     callback: (response: RuntimeRpcResponse<unknown>) => void

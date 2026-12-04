@@ -14,6 +14,47 @@ export function agentPickerCatalogJobs(entries: AgentPickerEntry[]): AgentPicker
     entry.surfaces.length && entry.catalogRead !== 'unsupported' ? [{ index }] : []
   )
 }
+
+type CatalogReadKind = 'catalog' | 'refresh'
+type ActiveCatalogRead = {
+  kind: CatalogReadKind
+  index: number
+  job: AgentPickerCatalogJob
+  controller: AbortController
+}
+
+export class AgentPickerCatalogReadOwners {
+  private readonly active = new Map<AbortSignal, ActiveCatalogRead>()
+
+  start(kind: CatalogReadKind, index: number, job: AgentPickerCatalogJob, demand: AbortSignal) {
+    const controller = new AbortController()
+    const signal = AbortSignal.any([demand, controller.signal])
+    this.active.set(signal, { kind, index, job, controller })
+    return signal
+  }
+
+  finish(signal: AbortSignal) {
+    this.active.delete(signal)
+  }
+
+  cancelObsolete(
+    kind: CatalogReadKind,
+    isSelected: (index: number) => boolean,
+    requeue: (index: number, job: AgentPickerCatalogJob) => void
+  ) {
+    const reads = [...this.active].filter(([, read]) => read.kind === kind)
+    // A cancellation already in progress will release a slot when the transport settles.
+    if (reads.some(([signal]) => signal.aborted)) {
+      return
+    }
+    const obsolete = reads.find(([, read]) => !isSelected(read.index))
+    if (obsolete) {
+      const [, { index, job, controller }] = obsolete
+      requeue(index, job)
+      controller.abort()
+    }
+  }
+}
 // Only contact lost or being re-established retries; a timeout or a busy client fails fast.
 function agentPickerCatalogReconnecting(error: unknown): boolean {
   const like = toRemoteRuntimeClientErrorLike(error)

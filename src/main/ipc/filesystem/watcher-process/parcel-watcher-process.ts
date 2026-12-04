@@ -20,6 +20,8 @@ const sharedWatcherProcessSupervisor = new WatcherProcessSupervisor({
 })
 // A timed-out home crawl can require killing its native child; ordinary roots keep their watches.
 const homeWatcherProcessSupervisor = new WatcherProcessSupervisor({
+  // The crawl deadline and process exit supervise active work without another periodic probe.
+  disableIdleDeliveryCanary: true,
   onDeliveryStallChange: (stalled) => {
     homeDeliveryStalled = stalled
     sharedDeliveryStallListener?.(stalled, true)

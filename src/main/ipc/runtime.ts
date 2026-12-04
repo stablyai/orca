@@ -40,6 +40,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   ipcMain.removeHandler('runtime:syncWindowGraph')
   ipcMain.removeHandler('runtime:getStatus')
   ipcMain.removeHandler('runtime:call')
+  ipcMain.removeHandler('runtime:cancelModelCatalogRead')
   ipcMain.removeHandler('runtime:subscribe')
   ipcMain.removeAllListeners('runtime:unsubscribe')
   ipcMain.removeHandler('ephemeralVm:resumeWorkspace')
@@ -174,6 +175,16 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         })
     }
   )
+
+  ipcMain.handle('runtime:cancelModelCatalogRead', (event, id: string) => {
+    if (event.senderFrame !== event.sender.mainFrame || typeof id !== 'string') {
+      return
+    }
+    const reads = desktopSenders.existingSubscriptionsFor(event.sender)
+    const key = `model-catalog:${id}`
+    reads?.get(key)?.abort()
+    reads?.delete(key)
+  })
 
   ipcMain.handle(
     'runtime:subscribe',

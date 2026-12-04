@@ -1,8 +1,20 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentPickerAcquisitionReads } from './agent-picker-inventory-source'
-import { observeAgentPickerAcquisition } from './agent-launch-picker-acquisition'
+import {
+  notifyAgentPickerSelectionChanged,
+  observeAgentPickerAcquisition
+} from './agent-launch-picker-acquisition'
 import { callDesktopModelCatalog } from '../../runtime/rpc/calls/desktop-model-catalog-call'
+import { readModelMenuCatalog } from '../../runtime/native-chat/model-catalogs/model-menu-catalog-read'
+
+vi.mock('../../runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
+  ensureRuntimeEnvironmentCompatible: async () => null
+}))
+vi.mock('../../runtime/native-chat/model-catalogs/model-menu-invalidation', () => ({
+  modelMenuRequestContext: () => '',
+  subscribeModelMenuInvalidation: () => () => {}
+}))
 
 // Guards #40175's catalog admission budget when demand changes before native IPC settles.
 it('holds the two catalog slots across invalidation and reopen until the host replies', async () => {
@@ -88,7 +100,7 @@ it('admits the selected provider after obsolete catalog replies are lost', async
       runtime: {
         call: ({ params }: { params: string }) =>
           params === 'pi' ? Promise.resolve({ ok: true }) : lost.promise,
-        cancelModelCatalogRead: () => {}
+        cancelModelCatalogRead: () => lost.promise.then(() => undefined)
       }
     }
   })
@@ -116,6 +128,82 @@ it('admits the selected provider after obsolete catalog replies are lost', async
   } finally {
     stop()
     lost.resolve({ ok: true })
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
+})
+
+it('turns over one paired wait when the selected provider changes', async () => {
+  vi.useFakeTimers()
+  const entries: AgentPickerEntry[] = (['claude', 'codex', 'pi'] as const).map((agent) => ({
+    agent,
+    label: agent,
+    rows: [],
+    surfaces: ['chat'],
+    defaultSurface: 'chat',
+    terminal: { options: {} },
+    structured: { options: {} },
+    catalog: { origin: 'unknown' }
+  }))
+  const target = { kind: 'environment', environmentId: 'paired-catalog-host' } as const
+  const result = { origin: 'probe', fetchedAt: 0, models: [] } satisfies AgentPickerEntry['catalog']
+  const waiting = new Set<string>()
+  const waitsBeforeSelected: string[][] = []
+  let peak = 0
+  let selected: AgentPickerEntry['agent'] = 'claude'
+  let shown: AgentPickerEntry['catalog'] | undefined
+  vi.stubGlobal('window', {
+    api: {
+      runtimeEnvironments: {
+        call: async () => ({ ok: true, result: { ...result, listingInProgress: true } }),
+        subscribe: async (
+          { params }: { params: { agent: string; waitForListing: boolean } },
+          callbacks: { onResponse: (answer: unknown) => void }
+        ) => {
+          if (params.agent === 'pi') {
+            waitsBeforeSelected.push([...waiting])
+          }
+          waiting.add(params.agent)
+          peak = Math.max(peak, waiting.size)
+          if (params.agent === 'pi') {
+            queueMicrotask(() => callbacks.onResponse({ ok: true, result }))
+          }
+          return { unsubscribe: () => waiting.delete(params.agent) }
+        },
+        cancelSubscription: async () => {}
+      }
+    }
+  })
+  const key = 'paired-selected-catalog'
+  const stop = observeAgentPickerAcquisition(
+    key,
+    entries,
+    {
+      catalog: (entry, waited, signal) =>
+        readModelMenuCatalog({ target, agent: entry.agent }, waited, signal),
+      support: async () => undefined
+    },
+    {
+      selected: () => selected,
+      publish: (next) => {
+        if (next[2].catalogRead === 'settled') {
+          shown = next[2].catalog
+        }
+      }
+    }
+  )
+  try {
+    await vi.advanceTimersByTimeAsync(0)
+    expect([...waiting]).toEqual(['claude', 'codex'])
+    selected = 'pi'
+    notifyAgentPickerSelectionChanged(key)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(waitsBeforeSelected).toEqual([['codex']])
+    expect(shown).toEqual(result)
+    expect(peak).toBe(2)
+  } finally {
+    stop()
+    await vi.advanceTimersByTimeAsync(0)
     vi.unstubAllGlobals()
     vi.useRealTimers()
   }

@@ -6,9 +6,30 @@ import { createLocalWatcher } from './filesystem-watcher-local-events'
 import { subscribeThroughWatcherSupervisor } from '../watcher-process/supervision/parcel-watcher-supervisor-subscribe'
 import { takePendingSubscribe } from '../watcher-process/supervision/parcel-watcher-pending-subscribe'
 import type { WatcherProcessSubscriptionRecord } from '../watcher-process/parcel-watcher-process-subscription'
+import { startWatcherDeliveryCanary } from '../watcher-process/event-delivery/parcel-watcher-delivery-canary'
 
 const { subscribe } = vi.hoisted(() => ({ subscribe: vi.fn() }))
 vi.mock('@parcel/watcher', () => ({ subscribe }))
+
+it('does not arm a Parcel canary when the crawl child starts with idle probes disabled', async () => {
+  vi.stubEnv('ORCA_WATCHER_CANARY_DIR', '')
+  vi.useFakeTimers()
+  subscribe.mockReset().mockResolvedValue({ unsubscribe: async () => {} })
+  try {
+    void startWatcherDeliveryCanary(() => ({
+      revision: 1,
+      liveSubscriptions: 1,
+      pendingCrawlStartedAt: null,
+      lastNativeCallbackAt: 0
+    }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(subscribe).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  }
+})
 
 it.runIf(process.platform === 'linux')(
   'bounds the home crawl and releases a late subscription',
