@@ -79,27 +79,23 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
   let lastIndex = 0
 
   const getCodeSpans = () => (codeSpans ??= createRawMarkdownCodeSpanScanner(text))
+  const trackBreak = (s: string) => {
+    if (stream?.open() && s.includes('\n')) {
+      lineId++
+    }
+  }
   const appendChunk = (chunk: string) => {
     if (!chunk) {
       return
     }
-    if (stream?.buf()) {
-      const flushed = stream.part(chunk)
-      if (flushed) {
-        output += flushed
-      }
-    } else {
-      output += chunk
-    }
+    output += stream?.buf() ? stream.part(chunk) : chunk
   }
   const flushPlainUpTo = (index: number) => {
     if (index <= lastIndex) {
       return
     }
     const plain = text.slice(lastIndex, index)
-    if (stream?.open() && plain.includes('\n')) {
-      lineId++
-    }
+    trackBreak(plain)
     appendChunk(escapeHtml(plain))
     lastWasBreak = false
   }
@@ -133,13 +129,10 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         }
         flushPlainUpTo(start)
         const rawCode = text.slice(end, spanEnd - token.length)
-        if (stream?.open() && rawCode.includes('\n')) {
-          lineId++
-        }
+        trackBreak(rawCode)
         appendChunk(formatCodeSpan(rawCode))
         lastWasBreak = false
-        pattern.lastIndex = spanEnd
-        lastIndex = spanEnd
+        pattern.lastIndex = lastIndex = spanEnd
       } else if (code0 === 33 /* ! */) {
         const img = scanImageEnd(text, start, bracketCursor, parenCursor)
         if (!img) {
@@ -148,31 +141,24 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         }
         flushPlainUpTo(start)
         const nextPos = img[1] + 1
-        if (stream?.open() && text.slice(start, nextPos).includes('\n')) {
-          lineId++
-        }
+        const raw = text.slice(start, nextPos)
+        trackBreak(raw)
         if (img[2]) {
           const [src, title] = linkTarget(text.slice(img[0] + 2, img[1]))
-          const alt = escapeAttr(text.slice(start + 2, img[0]))
-          appendChunk(`<img ${imageSourceAttribute(src)}${title} alt="${alt}" />`)
+          appendChunk(
+            `<img ${imageSourceAttribute(src)}${title} alt="${escapeAttr(text.slice(start + 2, img[0]))}" />`
+          )
         } else {
-          appendChunk(escapeHtml(text.slice(start, nextPos)))
+          appendChunk(escapeHtml(raw))
         }
         lastWasBreak = false
-        pattern.lastIndex = nextPos
-        lastIndex = nextPos
+        pattern.lastIndex = lastIndex = nextPos
       } else if (code0 === 91 /* [ */) {
-        const [link, crossedSpans] = scanLinkEnd(
-          text,
-          start,
-          getCodeSpans,
-          parenCursor,
-          failedCodeSpans
-        )
+        const [link, crossed] = scanLinkEnd(text, start, getCodeSpans, parenCursor, failedCodeSpans)
         if (!link) {
-          if (crossedSpans) {
+          if (crossed) {
             failedCodeSpans ??= new Set()
-            for (const s of crossedSpans) {
+            for (const s of crossed) {
               failedCodeSpans.add(s)
             }
           }
@@ -181,21 +167,18 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         }
         flushPlainUpTo(start)
         const nextPos = link[1] + 1
-        if (stream?.open() && text.slice(start, nextPos).includes('\n')) {
-          lineId++
-        }
+        const raw = text.slice(start, nextPos)
+        trackBreak(raw)
         if (link[2]) {
           const [href, title] = linkTarget(text.slice(link[0] + 2, link[1]))
-          const label = text.slice(start + 1, link[0])
           appendChunk(
-            `<a href="${escapeAttr(href)}"${title}>${renderInline(label, allowLineBreaks, true)}</a>`
+            `<a href="${escapeAttr(href)}"${title}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
           )
         } else {
-          appendChunk(escapeHtml(text.slice(start, nextPos)))
+          appendChunk(escapeHtml(raw))
         }
         lastWasBreak = false
-        pattern.lastIndex = nextPos
-        lastIndex = nextPos
+        pattern.lastIndex = lastIndex = nextPos
       } else if (code0 === 104 /* h: https?:// */) {
         flushPlainUpTo(start)
         const urlEnd = scanBareUrlEnd(
@@ -233,31 +216,23 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         flushPlainUpTo(start)
         // Fast path for flat `*x*`/`**x**`/`_x_`/`__x__` when no stream is active (avoids per-label stream setup on 133k links).
         if (!stream?.buf() && (ch === '*' || ch === '_') && flank === 1 && token.length <= 2) {
-          const nextMatch = pattern.exec(text)
-          if (nextMatch !== null && nextMatch[0] === token) {
-            const inner = text.slice(end, nextMatch.index)
-            if (token.length === 2 || !inner.includes('\n')) {
-              const closeFlank = classifyFlanking(
-                text,
-                nextMatch.index,
-                pattern.lastIndex,
-                ch,
-                allowLineBreaks,
-                false
-              )
-              const safeUnder =
-                ch === '*' ||
-                (isSpaceAt(text, start, true, effectiveBreakBefore) &&
-                  isSpaceAt(text, pattern.lastIndex, false, false))
-              if (closeFlank === 2 && safeUnder) {
-                const tag = token.length === 2 ? 'strong' : 'em'
-                output += `<${tag}>${escapeHtml(inner)}</${tag}>`
-                lastWasBreak = false
-                lastIndex = pattern.lastIndex
-                match = pattern.exec(text)
-                continue
-              }
-            }
+          const next = pattern.exec(text)
+          const inner = next?.[0] === token ? text.slice(end, next.index) : null
+          if (
+            inner !== null &&
+            (token.length === 2 || !inner.includes('\n')) &&
+            classifyFlanking(text, next!.index, pattern.lastIndex, ch, allowLineBreaks, false) ===
+              2 &&
+            (ch === '*' ||
+              (isSpaceAt(text, start, true, effectiveBreakBefore) &&
+                isSpaceAt(text, pattern.lastIndex, false, false)))
+          ) {
+            const tag = token.length === 2 ? 'strong' : 'em'
+            output += `<${tag}>${escapeHtml(inner)}</${tag}>`
+            lastWasBreak = false
+            lastIndex = pattern.lastIndex
+            match = pattern.exec(text)
+            continue
           }
           pattern.lastIndex = end
         }

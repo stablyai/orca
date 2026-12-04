@@ -7,32 +7,23 @@ const HTML_ESCAPES: Record<string, string> = {
   "'": '&#39;'
 }
 
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'"
+}
+
 function decodeEntityToken(entity: string): string | null {
   const lower = entity.toLowerCase()
-  if (lower === 'amp') {
-    return '&'
+  if (lower in NAMED_ENTITIES) {
+    return NAMED_ENTITIES[lower]!
   }
-  if (lower === 'lt') {
-    return '<'
-  }
-  if (lower === 'gt') {
-    return '>'
-  }
-  if (lower === 'quot') {
-    return '"'
-  }
-  if (lower === 'apos') {
-    return "'"
-  }
-  if (lower.startsWith('#x')) {
-    const hex = Number.parseInt(lower.slice(2), 16)
-    return Number.isFinite(hex) && hex >= 0 && hex <= 0x10ffff ? String.fromCodePoint(hex) : null
-  }
-  if (lower.startsWith('#')) {
-    const code = Number.parseInt(lower.slice(1), 10)
-    return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
-      ? String.fromCodePoint(code)
-      : null
+  if (lower[0] === '#') {
+    const isHex = lower[1] === 'x'
+    const code = Number.parseInt(lower.slice(isHex ? 2 : 1), isHex ? 16 : 10)
+    return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : null
   }
   return null
 }
@@ -64,31 +55,23 @@ const ENTITY_AT = /&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/iy
 // Strips ASCII controls everywhere and leading spaces only, so workspace filenames with spaces stay valid.
 export function isSafeUrlSlice(text: string, start: number, end: number): boolean {
   let scheme = ''
-  let i = start
-  while (i < end && scheme.length < 11) {
-    let ch: string
+  for (let i = start; i < end && scheme.length < 11;) {
+    let ch = text[i]!
     if (text.charCodeAt(i) === 38 /* & */) {
       ENTITY_AT.lastIndex = i
       const m = ENTITY_AT.exec(text)
-      if (m && ENTITY_AT.lastIndex <= end) {
-        const decoded = decodeEntityToken(m[1]!)
-        if (decoded !== null) {
-          ch = decoded
-          i = ENTITY_AT.lastIndex
-        } else {
-          ch = '&'
-          i++
-        }
+      const dec = m && ENTITY_AT.lastIndex <= end ? decodeEntityToken(m[1]!) : null
+      if (dec !== null) {
+        ch = dec
+        i = ENTITY_AT.lastIndex
       } else {
-        ch = '&'
         i++
       }
     } else {
-      ch = text[i]!
       i++
     }
     const code = ch.charCodeAt(0)
-    if (code <= 31 || (scheme.length === 0 && (code === 32 || (code >= 0xa0 && /\s/.test(ch))))) {
+    if (code <= 31 || (!scheme && (code === 32 || (code >= 0xa0 && /\s/.test(ch))))) {
       continue
     }
     scheme += ch

@@ -516,21 +516,24 @@ describe('the editor document, from markdown and back', () => {
     expect(surface(`_open ${'_a_ '.repeat(600)}`).editor.querySelectorAll('em')).toHaveLength(600)
     expect(surface('**a **b**** c*').html).toBe('<p>*<em>a <strong>b</strong>** c</em></p>')
     expect(surface('[![a \\[b](img)](doc)').editor.querySelector('a img')).not.toBeNull()
-    const nestedCompact = `_open **outer _inner_ tail** ${'*x* '.repeat(160)}${'`a` '.repeat(900)}`
+    const nestedCompact = `_open **outer _inner_ *mid* tail** ${'*x* '.repeat(160)}${'`a` '.repeat(900)}`
     const nestedCompactSurface = surface(nestedCompact)
     expect(nestedCompactSurface.editor.querySelector('strong')?.textContent).toBe(
-      'outer inner tail'
+      'outer inner mid tail'
     )
-    expect(nestedCompactSurface.editor.querySelectorAll('em')).toHaveLength(161)
+    expect(nestedCompactSurface.editor.querySelectorAll('em')).toHaveLength(162)
+    expect(surface('***a **b**** c** **d****').html).toBe(
+      '<p><em><strong>a <strong>b</strong>** c</strong> <strong>d</strong></em>*</p>'
+    )
     const starCursorSplit = `_a*b_ ~~hold ${'_w_ '.repeat(160)}${'`a` '.repeat(900)}`
     expect(
       surface(starCursorSplit).editor.querySelector('em')?.getAttribute('data-emphasis-delimiter')
     ).toBe('_')
     edited.editor.innerHTML =
-      '<p><em><em></em></em>\\<strong>y</strong> <b>.</b>x__y__ <em><code>x</code></em><em><code>y</code>z_</em></p>'
+      '<p><em><em></em></em>\\<strong>y</strong> <b>.</b>x__y__ <em><code>x</code></em><em><code>y</code>z_</em> <em><code>x</code></em><em><code>y</code></em>z \\<em><a href="https://example.com">x</a></em> \\!<a href="https://example.com">x</a></p>'
     const edgeEncoded = currentMarkdown(edited.scope)
     expect(surface(edgeEncoded).html).toBe(
-      '<p>\\\\<strong>y</strong> <strong>.</strong>x__y__ <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code>z_</em></p>'
+      '<p>\\\\<strong>y</strong> <strong>.</strong>x__y__ <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code>z_</em> <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code></em>z \\\\<em><a href="https://example.com">x</a></em> \\!<a href="https://example.com">x</a></p>'
     )
     expect(surface('[![a](b.png) ![c](d.png)').editor.querySelectorAll('img')).toHaveLength(2)
     expect(surface('- *a<br />`b`*').editor.querySelector('em')?.innerHTML).toBe(

@@ -2,9 +2,7 @@ const WORD_CHAR = /^[\p{L}\p{M}\p{N}]/u
 const UNICODE_PUNCT = /^[\p{P}\p{S}]/u
 const BR_AT = /<[bB][rR][ \t]*\/?>/y
 
-export const DELIM_STRIDE = 15
-export const PAIR_STRIDE = 5
-
+const DELIM_STRIDE = 15
 const D_CHAR = 0
 const D_ORIG = 4
 const D_COUNT = 5
@@ -100,7 +98,7 @@ export function classifyFlanking(
   return (left && (!isUnder || !wordBefore) ? 1 : 0) | (right && (!isUnder || !wordAfter) ? 2 : 0)
 }
 
-export function canMatchDelimiter(
+function canMatchDelimiter(
   d: number[],
   openerIdx: number,
   ch: number,
@@ -148,6 +146,9 @@ export function canMatchDelimiter(
   return ch === 1 && d[ob + D_UNDER] !== closerUnder ? 0 : use
 }
 
+const slotFor = (ch: number, mode: number, lenMod: number, canOpen: boolean) =>
+  ch === 2 ? 48 : ch * 24 + mode * 6 + lenMod * 2 + (canOpen ? 1 : 0)
+
 // Returns -2 if matched, -1 if not a closer, or bottomSlot >= 0 on miss.
 export function canBareUrlCloseDelimiter(
   text: string,
@@ -171,11 +172,9 @@ export function canBareUrlCloseDelimiter(
     return -1
   }
   const canOpen = (flank & 1) !== 0
-  const mode = ch === 2 ? 0 : runLen === 1 ? 1 : 0
-  const bottomSlot = ch === 2 ? 48 : ch * 24 + mode * 6 + (runLen % 3) * 2 + (canOpen ? 1 : 0)
+  const bottomSlot = slotFor(ch, ch === 2 ? 0 : runLen === 1 ? 1 : 0, runLen % 3, canOpen)
   const bottom = openersBottom ? openersBottom[bottomSlot]! : -1
-  let idx = tail
-  while (idx > bottom) {
+  for (let idx = tail; idx > bottom; idx = d[idx * DELIM_STRIDE + D_PREV]!) {
     const ob = idx * DELIM_STRIDE
     if (
       (ch === 1 && d[ob + D_UNDER]! < underscoreId) ||
@@ -193,11 +192,10 @@ export function canBareUrlCloseDelimiter(
         canOpen ? FLAG_CAN_OPEN : 0,
         lineId,
         underscoreId
-      ) !== 0
+      )
     ) {
       return -2
     }
-    idx = d[ob + D_PREV]!
   }
   return bottomSlot
 }
@@ -213,21 +211,32 @@ export function findMatchingOpener(
   const curCount = d[cb + D_COUNT]!
   const orig = d[cb + D_ORIG]!
   const cFlags = d[cb + D_FLAGS]!
-  const closerLine = d[cb + D_LINE]!
-  const closerUnder = d[cb + D_UNDER]!
-  const closerCanOpen = (cFlags & FLAG_CAN_OPEN) !== 0
-  const closeStrong = (cFlags & FLAG_CLOSE_STRONG) !== 0
-  const closeEm = (cFlags & FLAG_CLOSE_EM) !== 0
-  const mode = ch === 2 ? 0 : curCount === 1 ? 1 : closeStrong ? 3 : closeEm ? 2 : 0
-  const bottomSlot = ch === 2 ? 48 : ch * 24 + mode * 6 + (orig % 3) * 2 + (closerCanOpen ? 1 : 0)
+  const mode =
+    ch === 2
+      ? 0
+      : curCount === 1
+        ? 1
+        : (cFlags & FLAG_CLOSE_STRONG) !== 0
+          ? 3
+          : (cFlags & FLAG_CLOSE_EM) !== 0
+            ? 2
+            : 0
+  const bottomSlot = slotFor(ch, mode, orig % 3, (cFlags & FLAG_CAN_OPEN) !== 0)
   const bottom = openersBottom ? openersBottom[bottomSlot]! : -1
-  let openerIdx = d[cb + D_PREV]!
-  while (openerIdx > bottom) {
-    const use = canMatchDelimiter(d, openerIdx, ch, curCount, orig, cFlags, closerLine, closerUnder)
-    if (use !== 0) {
-      return [openerIdx, use, bottomSlot]
+  for (let idx = d[cb + D_PREV]!; idx > bottom; idx = d[idx * DELIM_STRIDE + D_PREV]!) {
+    const use = canMatchDelimiter(
+      d,
+      idx,
+      ch,
+      curCount,
+      orig,
+      cFlags,
+      d[cb + D_LINE]!,
+      d[cb + D_UNDER]!
+    )
+    if (use) {
+      return [idx, use, bottomSlot]
     }
-    openerIdx = d[openerIdx * DELIM_STRIDE + D_PREV]!
   }
   return [-1, 0, bottomSlot]
 }

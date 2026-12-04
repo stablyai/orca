@@ -1,9 +1,4 @@
-import {
-  canBareUrlCloseDelimiter,
-  DELIM_STRIDE,
-  findMatchingOpener,
-  PAIR_STRIDE
-} from './markdown-emphasis-boundaries'
+import { canBareUrlCloseDelimiter, findMatchingOpener } from './markdown-emphasis-boundaries'
 import {
   compactDelimiterSuffix,
   materializeDelimiterParts,
@@ -13,6 +8,8 @@ import type { SearchCursor } from './markdown-inline-scanners'
 
 export { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
 
+const DELIM_STRIDE = 15
+const PAIR_STRIDE = 5
 const D_CHAR = 0
 const D_COUNT = 5
 const D_FLAGS = 6
@@ -65,6 +62,7 @@ function createDelimiterStream(): InlineDelimiterStream {
   const p: number[] = []
   const liveCharOpen = [0, 0, 0]
   const starCursor: SearchCursor = [-2, 0]
+  const suffixStarCursor: SearchCursor = [-2, 0]
   let text = ''
   let allowLineBreaks = false
   let tail = -1
@@ -150,6 +148,9 @@ function createDelimiterStream(): InlineDelimiterStream {
       const ob = found * DELIM_STRIDE
       d[ob + D_COUNT]! -= use
       d[cb + D_COUNT]! -= use
+      if (d[ob + D_COUNT] === 1 && openersBottom && ch < 2) {
+        openersBottom.fill(-1, ch * 24 + 18, ch * 24 + 24)
+      }
       d[ob + D_FLAGS]! |= use === 2 ? FLAG_OPEN_STRONG : FLAG_OPEN_EM
       d[cb + D_FLAGS]! |= use === 2 ? FLAG_CLOSE_STRONG : FLAG_CLOSE_EM
       const pairIdx = p.length / PAIR_STRIDE
@@ -209,6 +210,7 @@ function createDelimiterStream(): InlineDelimiterStream {
         liveCharOpen[0]! > 0,
         liveCharOpen[0] === 0 && liveCharOpen[1] === 0 && !hasUnderLeftover,
         () => (hasAnyStar ??= text.includes('*')),
+        suffixStarCursor,
         openersBottom,
         FLUSH_PARTS_THRESHOLD
       )
@@ -224,7 +226,7 @@ function createDelimiterStream(): InlineDelimiterStream {
       allowLineBreaks = nextAllowLineBreaks
       oversized = false
       hasAnyStar = null
-      starCursor[0] = -2
+      starCursor[0] = suffixStarCursor[0] = -2
       resetBatch()
       return stream
     },

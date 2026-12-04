@@ -1,27 +1,21 @@
 import { isWordAt } from './markdown-emphasis-boundaries'
 import { BARE_URL_LINK_ATTRIBUTE } from './markdown-inline-render'
 
-export const PART_PLAIN = 0
-export const PART_OTHER = 1
-export const PART_OPEN_DELIM = 2
-export const PART_CLOSE_DELIM = 3
-export const PART_BREAK = 4
-
-// Flat 5-slot mark record: [openIdx, closeIdx, flags, firstContentIdx, lastContentIdx].
-export const MARK_STRIDE = 5
-export const M_OPEN = 0
-export const M_CLOSE = 1
-export const M_FLAGS = 2
-export const M_FIRST = 3
-export const M_LAST = 4
-export const M_STRONG = 1
-export const M_PRESERVED = 2
-export const M_BLOCKED = 4
+const PART_PLAIN = 0
+const PART_OPEN_DELIM = 2
+const PART_CLOSE_DELIM = 3
+const PART_BREAK = 4
+const M_OPEN = 0
+const M_CLOSE = 1
+const M_FLAGS = 2
+const M_STRONG = 1
+const M_PRESERVED = 2
+const M_BLOCKED = 4
 
 export function countEdgeChar(s: string, code: number, fromEnd: boolean): number {
   let n = 0
   const len = s.length
-  while (n < len && s.charCodeAt(fromEnd ? len - 1 - n : n) === code) {
+  while (s.charCodeAt(fromEnd ? len - 1 - n : n) === code) {
     n++
   }
   return n
@@ -34,56 +28,70 @@ export function trimPartRangeEdges(
   end: number,
   breakTag: string | null
 ): [string, string, number, number] {
-  const trimSide = (from: number, limit: number, step: 1 | -1): [string, number] => {
-    let acc = ''
-    let i = from
-    while (step > 0 ? i < limit : i >= limit) {
-      const p = parts[i]!
-      if (!p) {
-        i += step
-        continue
-      }
-      let r = step > 0 ? p.trimStart() : p.trimEnd()
-      while (breakTag && (step > 0 ? r.startsWith(breakTag) : r.endsWith(breakTag))) {
-        r = step > 0 ? r.slice(breakTag.length).trimStart() : r.slice(0, -breakTag.length).trimEnd()
-      }
-      if (!r) {
-        acc = step > 0 ? acc + p : p + acc
-        parts[i] = ''
-        i += step
-        continue
-      }
-      if (r.length < p.length) {
-        acc = step > 0 ? acc + p.slice(0, p.length - r.length) : p.slice(r.length) + acc
-        parts[i] = r
-      }
-      break
+  const bLen = breakTag ? breakTag.length : 0
+  let lead = ''
+  let i = start
+  for (; i < end; i++) {
+    const p = parts[i]!
+    if (!p) {
+      continue
     }
-    return [acc, i]
+    let r = p.trimStart()
+    while (bLen && r.startsWith(breakTag!)) {
+      r = r.slice(bLen).trimStart()
+    }
+    if (!r) {
+      lead += p
+      parts[i] = ''
+      continue
+    }
+    if (r.length < p.length) {
+      lead += p.slice(0, p.length - r.length)
+      parts[i] = r
+    }
+    break
   }
-  const [lead, i] = trimSide(start, end, 1)
   if (i >= end) {
     return [lead, '', -1, -1]
   }
-  const [trail, j] = trimSide(end - 1, i, -1)
+  let trail = ''
+  let j = end - 1
+  for (; j >= i; j--) {
+    const p = parts[j]!
+    if (!p) {
+      continue
+    }
+    let r = p.trimEnd()
+    while (bLen && r.endsWith(breakTag!)) {
+      r = r.slice(0, -bLen).trimEnd()
+    }
+    if (!r) {
+      trail = p + trail
+      parts[j] = ''
+      continue
+    }
+    if (r.length < p.length) {
+      trail = p.slice(r.length) + trail
+      parts[j] = r
+    }
+    break
+  }
   return [lead, trail, i, j]
 }
 
 export function isBareUrlAnchor(node: Element, label?: string): boolean {
-  if (node.tagName.toLowerCase() !== 'a' || node.childElementCount !== 0) {
-    return false
-  }
   const href = node.getAttribute('href') ?? ''
-  if (node.getAttribute(BARE_URL_LINK_ATTRIBUTE) !== href) {
-    return false
-  }
-  const value = label ?? (node.textContent ?? '').replace(/\u00a0/g, ' ')
-  return /^https?:\/\/[^\s<]+$/.test(value)
+  return (
+    node.tagName.toLowerCase() === 'a' &&
+    node.childElementCount === 0 &&
+    node.getAttribute(BARE_URL_LINK_ATTRIBUTE) === href &&
+    /^https?:\/\/[^\s<]+$/.test(label ?? (node.textContent ?? '').replace(/\u00a0/g, ' '))
+  )
 }
 
 export function hasOddBackslashBefore(s: string, index: number): boolean {
   let bs = 0
-  while (index - 1 - bs >= 0 && s.charCodeAt(index - 1 - bs) === 92 /* \ */) {
+  while (s.charCodeAt(index - 1 - bs) === 92 /* \ */) {
     bs++
   }
   return bs % 2 === 1
@@ -114,7 +122,7 @@ export function encodeConflictingStars(
       continue
     }
     let runEnd = i + 1
-    while (runEnd < text.length && text.charCodeAt(runEnd) === 42 /* * */) {
+    while (text.charCodeAt(runEnd) === 42 /* * */) {
       runEnd++
     }
     const runLen = runEnd - i
@@ -157,24 +165,22 @@ export function advanceEdge(
 
 // Encoding a word char places `;` beside adjacent `_` runs, so protect every touching `_` (`<b>.</b>x__y__`).
 export function encodeEdgeChar(value: string, trailing: boolean): string {
-  if (!trailing) {
-    const cp = value.codePointAt(0)!
-    const rest = value.slice(cp > 0xffff ? 2 : 1)
-    const u = countEdgeChar(rest, 95 /* _ */, false)
-    return `&#${cp};${u > 0 ? '&#95;'.repeat(u) + rest.slice(u) : rest}`
-  }
-  const last = value.length - 1
-  const low = value.charCodeAt(last)
-  const isPair =
+  const idx = trailing ? value.length - 1 : 0
+  const low = value.charCodeAt(idx)
+  const isTrailPair =
+    trailing &&
     low >= 0xdc00 &&
     low <= 0xdfff &&
-    last > 0 &&
-    value.charCodeAt(last - 1) >= 0xd800 &&
-    value.charCodeAt(last - 1) <= 0xdbff
-  const cp = isPair ? value.codePointAt(last - 1)! : low
-  const head = value.slice(0, isPair ? -2 : -1)
-  const u = countEdgeChar(head, 95 /* _ */, true)
-  return `${u > 0 ? head.slice(0, head.length - u) + '&#95;'.repeat(u) : head}&#${cp};`
+    idx > 0 &&
+    value.charCodeAt(idx - 1) >= 0xd800 &&
+    value.charCodeAt(idx - 1) <= 0xdbff
+  const cp = trailing ? (isTrailPair ? value.codePointAt(idx - 1)! : low) : value.codePointAt(0)!
+  const rest = trailing ? value.slice(0, isTrailPair ? -2 : -1) : value.slice(cp > 0xffff ? 2 : 1)
+  const u = countEdgeChar(rest, 95 /* _ */, trailing)
+  const ent = u > 0 ? '&#95;'.repeat(u) : ''
+  return trailing
+    ? `${rest.slice(0, rest.length - u)}${ent}&#${cp};`
+    : `&#${cp};${ent}${rest.slice(u)}`
 }
 
 export function findNonEmpty(parts: string[], start: number, step: -1 | 1): number {
@@ -189,24 +195,20 @@ export function findNonEmpty(parts: string[], start: number, step: -1 | 1): numb
 function lastRenderedLeaf(node: Node): Node | null {
   for (let child = node.lastChild; child; child = child.previousSibling) {
     if (child.nodeType === Node.TEXT_NODE) {
-      if (!/^[ \t\r\n]*$/.test(child.textContent ?? '')) {
+      if (/\S/.test(child.textContent ?? '')) {
         return child
       }
-      continue
-    }
-    if (!(child instanceof Element)) {
-      continue
-    }
-    const tag = child.tagName.toLowerCase()
-    if (tag === 'br' || tag === 'img') {
-      return child
-    }
-    if (tag === 'label' || tag === 'ul' || tag === 'ol') {
-      continue
-    }
-    const leaf = lastRenderedLeaf(child)
-    if (leaf) {
-      return leaf
+    } else if (child instanceof Element) {
+      const tag = child.tagName.toLowerCase()
+      if (tag === 'br' || tag === 'img') {
+        return child
+      }
+      if (tag !== 'label' && tag !== 'ul' && tag !== 'ol') {
+        const leaf = lastRenderedLeaf(child)
+        if (leaf) {
+          return leaf
+        }
+      }
     }
   }
   return null
@@ -253,6 +255,38 @@ export function resolvePreservedUnderMarks(
     } else if (blockedDepth > 0 && kind === PART_PLAIN && parts[i]!.includes('*')) {
       parts[i] = encodeConflictingStars(parts[i]!)
     }
+  }
+}
+
+// Returns trailing backslash count scanning backward through `parts` from `last` down to `first`.
+function trailingBsInRange(parts: string[], first: number, last: number): [number, boolean] {
+  let run = 0
+  for (let i = last; i >= first; i--) {
+    const p = parts[i]!
+    if (!p) {
+      continue
+    }
+    const r = countEdgeChar(p, 92 /* \ */, true)
+    run += r
+    if (r < p.length) {
+      return [run, false]
+    }
+  }
+  return [run, true]
+}
+
+export function hasOddTrailingBackslashFrom(
+  parts: string[],
+  from: number,
+  priorOdd: boolean
+): boolean {
+  const [run, reached] = trailingBsInRange(parts, from, parts.length - 1)
+  return (run + (reached && priorOdd ? 1 : 0)) % 2 === 1
+}
+
+export function escapeTrailingMarkBackslash(parts: string[], first: number, last: number): void {
+  if (trailingBsInRange(parts, first, last)[0] % 2 === 1) {
+    parts[last] = `${parts[last]!.slice(0, -1)}&#92;`
   }
 }
 

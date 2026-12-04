@@ -1,4 +1,4 @@
-import { DELIM_STRIDE, isSpaceAt, PAIR_STRIDE } from './markdown-emphasis-boundaries'
+import { isSpaceAt } from './markdown-emphasis-boundaries'
 import type { SearchCursor } from './markdown-inline-scanners'
 
 /** Preserves `_`/`__` on save when underscore emphasis holds `*`, sits beside `*`, or sits inside `*`. */
@@ -7,6 +7,8 @@ export const UNDERSCORE_DELIMITER_ATTRIBUTE = 'data-emphasis-delimiter'
 // Well below Chromium/WebKit's ~512-level HTML parser flattening limit so deep runs never lose source delimiters.
 export const MAX_EMPHASIS_DEPTH = 16
 
+const DELIM_STRIDE = 15
+const PAIR_STRIDE = 5
 const D_CHAR = 0
 const D_PART = 1
 const D_START = 2
@@ -92,6 +94,7 @@ export function materializeDelimiterParts(
     return starCursor[0] !== -1 && starCursor[0] < end
   }
 
+  const tagOf = (ch: number, use: number) => (ch === 2 ? 's' : use === 2 ? 'strong' : 'em')
   const emitOpenTag = (idx: number, pairIdx: number): string => {
     const pb = pairIdx * PAIR_STRIDE
     const ch = p[pb + P_CHAR]!
@@ -100,98 +103,84 @@ export function materializeDelimiterParts(
     if (ch === 0) {
       starDepth++
     }
-    const tag = ch === 2 ? 's' : use === 2 ? 'strong' : 'em'
     let attr = ''
     if (ch === 1) {
       const ob = idx * DELIM_STRIDE
       const closeIdx = p[pb + P_CLOSE]!
       const cb = closeIdx * DELIM_STRIDE
-      const openLeftover = d[ob + D_COUNT]! > 0
-      const closeLeftover = d[cb + D_COUNT]! > 0
-      const openNonSpaceBefore = !isSpaceAt(text, d[ob + D_START]!, true, false)
-      const closeNonSpaceAfter = !isSpaceAt(text, d[cb + D_END]!, false, false)
-      const leftoverRisk =
-        (openLeftover && closeLeftover) ||
-        (openLeftover &&
-          (openNonSpaceBefore || assumeFutureUnderClose || lastUnmatchedUnderClose > closeIdx)) ||
-        (closeLeftover &&
-          (closeNonSpaceAfter || (firstUnmatchedUnderOpen !== -1 && firstUnmatchedUnderOpen < idx)))
-      const unmatchedStarRisk =
-        (firstUnmatchedStarOpen !== -1 && firstUnmatchedStarOpen < idx && openNonSpaceBefore) ||
-        (lastUnmatchedStarClose > closeIdx && closeNonSpaceAfter)
-      if (
-        leftoverRisk ||
-        unmatchedStarRisk ||
+      const openLeft = d[ob + D_COUNT]! > 0
+      const closeLeft = d[cb + D_COUNT]! > 0
+      const openNonSp = !isSpaceAt(text, d[ob + D_START]!, true, false)
+      const closeNonSp = !isSpaceAt(text, d[cb + D_END]!, false, false)
+      const risk =
+        (openLeft &&
+          (closeLeft ||
+            openNonSp ||
+            assumeFutureUnderClose ||
+            lastUnmatchedUnderClose > closeIdx)) ||
+        (closeLeft &&
+          (closeNonSp || (firstUnmatchedUnderOpen !== -1 && firstUnmatchedUnderOpen < idx))) ||
+        (firstUnmatchedStarOpen !== -1 && firstUnmatchedStarOpen < idx && openNonSp) ||
+        (lastUnmatchedStarClose > closeIdx && closeNonSp) ||
         (hasStar &&
           (starDepth > 0 ||
             rangeHasStar(d[ob + D_END]!, d[cb + D_START]!) ||
             text[d[ob + D_START]! - 1] === '*' ||
             text[d[cb + D_END]!] === '*'))
-      ) {
+      if (risk) {
         attr = ` ${UNDERSCORE_DELIMITER_ATTRIBUTE}="${use === 2 ? '__' : '_'}"`
       }
     }
-    return `<${tag}${attr}>`
+    return `<${tagOf(ch, use)}${attr}>`
   }
 
-  const emitCloseTag = (pairIdx: number): string => {
+  const emitClose = (pairIdx: number, chStr: string): string => {
+    if (pairIdx === -1) {
+      return ''
+    }
     const pb = pairIdx * PAIR_STRIDE
-    const ch = p[pb + P_CHAR]!
     const use = p[pb + P_USE]!
+    if (p[pb + P_SKIPPED]) {
+      return chStr.repeat(use)
+    }
     depth--
+    const ch = p[pb + P_CHAR]!
     if (ch === 0) {
       starDepth--
     }
-    return ch === 2 ? '</s>' : use === 2 ? '</strong>' : '</em>'
+    return `</${tagOf(ch, use)}>`
   }
 
   for (let idx = fromDelim; idx < delimCount; idx++) {
     const base = idx * DELIM_STRIDE
     const chStr = CHAR_STR[d[base + D_CHAR]!]!
-    const emitClose = (pairIdx: number): string => {
-      if (pairIdx === -1) {
-        return ''
-      }
-      const pb = pairIdx * PAIR_STRIDE
-      return p[pb + P_SKIPPED] ? chStr.repeat(p[pb + P_USE]!) : emitCloseTag(pairIdx)
-    }
-    let out = emitClose(d[base + D_CLOSE1]!) + emitClose(d[base + D_CLOSE2]!)
-    let naturalLeftover = d[base + D_COUNT]!
-    const o2 = d[base + D_OPEN2]!
-    const o1 = d[base + D_OPEN1]!
+    let out = emitClose(d[base + D_CLOSE1]!, chStr) + emitClose(d[base + D_CLOSE2]!, chStr)
+    let leftover = d[base + D_COUNT]!
     let o2Tag = ''
-    let o1InnerSkip = 0
-    if (o2 !== -1) {
-      const pb = o2 * PAIR_STRIDE
-      if (depth >= MAX_EMPHASIS_DEPTH) {
-        p[pb + P_SKIPPED] = 1
-        naturalLeftover += p[pb + P_USE]!
-      } else {
-        o2Tag = emitOpenTag(idx, o2)
-      }
-    }
     let o1Tag = ''
-    if (o1 !== -1) {
-      const pb = o1 * PAIR_STRIDE
+    let o1Skip = 0
+    for (const oi of [d[base + D_OPEN2]!, d[base + D_OPEN1]!]) {
+      if (oi === -1) {
+        continue
+      }
+      const pb = oi * PAIR_STRIDE
       if (depth >= MAX_EMPHASIS_DEPTH) {
         p[pb + P_SKIPPED] = 1
         if (o2Tag) {
-          o1InnerSkip = p[pb + P_USE]!
+          o1Skip = p[pb + P_USE]!
         } else {
-          naturalLeftover += p[pb + P_USE]!
+          leftover += p[pb + P_USE]!
         }
+      } else if (oi === d[base + D_OPEN2]) {
+        o2Tag = emitOpenTag(idx, oi)
       } else {
-        o1Tag = emitOpenTag(idx, o1)
+        o1Tag = emitOpenTag(idx, oi)
       }
     }
-    if (naturalLeftover > 0) {
-      out += chStr.repeat(naturalLeftover)
+    if (leftover > 0) {
+      out += chStr.repeat(leftover)
     }
-    out += o2Tag
-    if (o1InnerSkip > 0) {
-      out += chStr.repeat(o1InnerSkip)
-    }
-    out += o1Tag
+    out += o2Tag + (o1Skip > 0 ? chStr.repeat(o1Skip) : '') + o1Tag
     parts[d[base + D_PART]!] = out
   }
 }
@@ -208,6 +197,7 @@ export function compactDelimiterSuffix(
   hasLiveStar: boolean,
   canCompactAllUnder: boolean,
   getHasStar: () => boolean,
+  suffixStarCursor: SearchCursor,
   openersBottom: number[] | null,
   partsThreshold: number
 ): number {
@@ -247,16 +237,13 @@ export function compactDelimiterSuffix(
     }
     fromPair--
   }
-  // Never start compaction inside a retained pair whose close sits past the adjusted `fromDelim`.
-  while (fromPair < pairCount) {
-    const pb = fromPair * PAIR_STRIDE
-    if (p[pb + P_OPEN]! >= fromDelim) {
-      break
+  // Never start compaction inside any retained pair whose close sits past the adjusted `fromDelim`.
+  for (let k = fromPair; k < pairCount; k++) {
+    const pb = k * PAIR_STRIDE
+    if (p[pb + P_OPEN]! < fromDelim) {
+      fromDelim = Math.max(fromDelim, p[pb + P_CLOSE]! + 1)
+      fromPair = k + 1
     }
-    if (p[pb + P_CLOSE]! >= fromDelim) {
-      fromDelim = p[pb + P_CLOSE]! + 1
-    }
-    fromPair++
   }
   if (delimCount - fromDelim < 256) {
     // Only collapse trailing plain parts strictly after the last retained delimiter so no `D_PART` is invalidated.
@@ -274,8 +261,7 @@ export function compactDelimiterSuffix(
   }
   const fromPart = d[fromDelim * DELIM_STRIDE + D_PART]!
   const hasStar = pairCount > fromPair && getHasStar()
-  // Use a fresh cursor per suffix compaction so forward-only scans never poison the final flush cursor.
-  materializeDelimiterParts(text, parts, d, p, hasStar, [-2, 0], fromDelim, fromPair)
+  materializeDelimiterParts(text, parts, d, p, hasStar, suffixStarCursor, fromDelim, fromPair)
   const chunk = parts.slice(fromPart).join('')
   parts.length = fromPart
   parts.push(chunk)
