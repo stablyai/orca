@@ -9,6 +9,7 @@ import {
 import {
   projectPluginWorkspaceAgents,
   pluginFrameWorkspaceContext,
+  pluginGrantedWorkspaceContext,
   projectPluginActiveAgent,
   projectPluginWorkspaceContext,
   type PluginAgentStatusRow,
@@ -166,7 +167,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   }),
   'workspace.readContext': bind(
     api['workspace.readContext'],
-    async (_params, { services, surface }) => {
+    async (_params, { services, surface, grantedCapabilities }) => {
       const context = await services.resolveActiveWorktreeContext()
       // A remote host may be unreachable; its workspace context still exists, so omit only its terminals.
       const terminals = context
@@ -179,7 +180,10 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
             services.listAgentStatuses()
           )
         : undefined
-      const projected = projectPluginWorkspaceContext(context, terminals, activeAgent)
+      const projected = pluginGrantedWorkspaceContext(
+        projectPluginWorkspaceContext(context, terminals, activeAgent),
+        grantedCapabilities
+      )
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
     }
   ),

@@ -25,6 +25,8 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
+import { isAgentSessionId } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 /** One terminal of a workspace, as main's runtime lists it. */
@@ -123,6 +125,33 @@ export function pluginFrameWorkspaceContext(
   return pathFree
 }
 
+/**
+ * What a plugin may see of `activeAgent`: its agent identity (provider session, agent) only with
+ * `agent:read`, which `agents.list` and `agent.status.changed` also need.
+ */
+export function pluginGrantedWorkspaceContext(
+  context: PluginWorkspaceContext,
+  granted: readonly PluginCapabilityKind[] | null | undefined
+): PluginWorkspaceContext {
+  const active = context?.activeAgent
+  if (!context || !active || granted?.includes('agent:read')) {
+    return context
+  }
+  return { ...context, activeAgent: { ...active, providerSessionId: null, agent: null } }
+}
+
+/** `workspace.changed` as one plugin may see it; see `pluginGrantedWorkspaceContext`. */
+export function pluginGrantedEventPayload(
+  event: PluginEventName,
+  payload: unknown,
+  granted: readonly PluginCapabilityKind[] | null | undefined
+): unknown {
+  const changed = event === 'workspace.changed' && workspaceChangedPayloadSchema.safeParse(payload)
+  return changed && changed.success
+    ? { context: pluginGrantedWorkspaceContext(changed.data.context, granted) }
+    : payload
+}
+
 /** An event payload as frames get it: `workspace.changed` without a raw workspace id. */
 export function pluginFrameEventPayload(event: PluginEventName, payload: unknown): unknown {
   const changed = event === 'workspace.changed' && workspaceChangedPayloadSchema.safeParse(payload)
@@ -130,8 +159,6 @@ export function pluginFrameEventPayload(event: PluginEventName, payload: unknown
     ? { context: pluginFrameWorkspaceContext(changed.data.context) }
     : payload
 }
-
-const ORCA_SESSION_ID = /^[A-Za-z0-9_-]{8,128}$/
 
 function pluginAgentName(agent: string | undefined): string | null {
   return agent ? agent.slice(0, PLUGIN_ACTIVE_AGENT_NAME_MAX_LENGTH) : null
@@ -147,15 +174,15 @@ export function projectPluginActiveAgent(
     return undefined
   }
   if (tab.kind === 'chat') {
-    return ORCA_SESSION_ID.test(tab.orcaSessionId)
-      ? {
-          surface: 'chat',
-          orcaSessionId: tab.orcaSessionId,
-          providerSessionId: pluginAgentSessionId({ id: tab.providerSessionId ?? '' }) ?? null,
-          terminalId: null,
-          agent: pluginAgentName(tab.agent)
-        }
-      : undefined
+    return {
+      surface: 'chat',
+      orcaSessionId: isAgentSessionId(tab.orcaSessionId) ? tab.orcaSessionId : null,
+      providerSessionId: tab.providerSessionId
+        ? (pluginAgentSessionId({ id: tab.providerSessionId }) ?? null)
+        : null,
+      terminalId: null,
+      agent: pluginAgentName(tab.agent)
+    }
   }
   if (tab.kind === 'other') {
     return null

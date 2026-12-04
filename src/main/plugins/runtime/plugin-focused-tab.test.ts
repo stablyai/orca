@@ -4,12 +4,14 @@ import { workspaceChangedPayloadSchema } from '../../../shared/plugins/events/pl
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { MobileSessionSnapshotsByWorktree } from '../../runtime/session-tabs/publication/mobile-session-snapshots-by-worktree'
 import {
+  pluginGrantedEventPayload,
   pluginWorkspaceTerminal,
   projectPluginActiveAgent
 } from '../workers/host-api/plugin-workspace-projection'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import { pluginFocusedTab } from './plugin-focused-tab'
-import { watchPluginWorkspaceContext } from './plugin-runtime-binding'
+import { watchPluginWorkspaceContext, type PluginAgentStatusChange } from './plugin-runtime-binding'
+import type { PluginCapabilityKind } from '../../../shared/plugins/capabilities/plugin-capabilities'
 
 const LEAF = '11111111-1111-4111-8111-111111111111'
 
@@ -103,10 +105,34 @@ describe('focused session in workspace context', () => {
     expect(project('tab-a', false)).toBeUndefined()
   })
 
-  it('emits workspace.changed when another chat is focused in the same workspace', async () => {
+  it('shows the agent identity only to plugins with agent:read', () => {
+    const payload = {
+      context: {
+        branch: '',
+        displayName: 'CRM bot',
+        terminals: [],
+        activeAgent: project('tab-a')
+      }
+    }
+    const activeAgent = (granted: PluginCapabilityKind[]) =>
+      workspaceChangedPayloadSchema.parse(
+        pluginGrantedEventPayload('workspace.changed', payload, granted)
+      ).context?.activeAgent
+    expect(activeAgent(['workspace:read'])).toEqual({
+      surface: 'chat',
+      orcaSessionId: 'chat-aaaaaaaa',
+      providerSessionId: null,
+      terminalId: null,
+      agent: null
+    })
+    expect(activeAgent(['workspace:read', 'agent:read'])).toEqual(project('tab-a'))
+  })
+
+  it('emits workspace.changed when another chat is focused, and when its provider session appears', async () => {
     const snapshots = new MobileSessionSnapshotsByWorktree()
     snapshots.set('folder:bot', snapshot('tab-a'))
     const emitted: unknown[] = []
+    let statusListener: (change: PluginAgentStatusChange) => void = () => {}
     const delegate: PluginRuntimeDelegate = {
       resolveActiveWorktreeContext: async () => ({
         worktreeId: 'folder:bot',
@@ -125,6 +151,10 @@ describe('focused session in workspace context', () => {
       onSessionWritten: () => () => {},
       onStateWritten: () => () => {},
       onFocusedTabChanged: (listener) => snapshots.onActiveTabChanged(listener),
+      onAgentStatusChanged: (listener) => {
+        statusListener = listener
+        return () => {}
+      },
       delayMs: 0
     })
     const activeSessions = () =>
@@ -139,6 +169,15 @@ describe('focused session in workspace context', () => {
     snapshots.set('folder:bot', snapshot('tab-b', 3))
     snapshots.set('folder:bot', snapshot('tab-a', 4))
     await vi.waitFor(() => expect(activeSessions()).toEqual(['chat-bbbbbbbb', 'chat-aaaaaaaa']))
+    snapshots.set('folder:bot', snapshot('tab-b', 5))
+    await vi.waitFor(() => expect(emitted).toHaveLength(3))
+    records.set('chat-bbbbbbbb', { providerHandleChain: [link('l3', 'codex-thread-b')] })
+    statusListener({ sessionIds: new Set(['chat-bbbbbbbb']) })
+    await vi.waitFor(() =>
+      expect(
+        workspaceChangedPayloadSchema.parse(emitted[3]).context?.activeAgent?.providerSessionId
+      ).toBe('codex-thread-b')
+    )
     stop()
   })
 })

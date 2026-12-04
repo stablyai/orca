@@ -26,6 +26,7 @@ import {
   projectPluginWorkspaceContext,
   terminalForPane,
   type PluginAgentStatusRow,
+  type PluginFocusedTab,
   type PluginWorkspaceContext,
   type PluginWorkspaceTerminal
 } from '../workers/host-api/plugin-workspace-projection'
@@ -209,32 +210,55 @@ export function createPluginAgentStatusForwarder(
 
 /**
  * The `workspace.changed` payload for the context as it is now, plus the focused worktree id the
- * watcher dedupes on (kept out of the payload because it can embed a provider path).
+ * watcher dedupes on (kept out of the payload because it can embed a provider path) and the
+ * focused tab whose status changes can change `activeAgent`.
  */
 export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate): Promise<{
   change: { context: PluginWorkspaceContext }
   worktreeId: string | null
+  focusedTab?: PluginFocusedTab
 }> {
   const context = await delegate.resolveActiveWorktreeContext().catch(() => null)
   const terminals = context
     ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
     : []
+  const focusedTab = context ? delegate.readFocusedTab?.(context.worktreeId) : undefined
   const activeAgent = context
-    ? projectPluginActiveAgent(
-        delegate.readFocusedTab?.(context.worktreeId),
-        terminals,
-        delegate.listAgentStatuses?.() ?? []
-      )
+    ? projectPluginActiveAgent(focusedTab, terminals, delegate.listAgentStatuses?.() ?? [])
     : undefined
   return {
     change: { context: projectPluginWorkspaceContext(context, terminals, activeAgent) },
-    worktreeId: context?.worktreeId ?? null
+    worktreeId: context?.worktreeId ?? null,
+    ...(focusedTab ? { focusedTab } : {})
   }
+}
+
+/** The panes and chats whose agent status changed; `activeAgent` re-reads for the focused one. */
+export type PluginAgentStatusChange = {
+  paneKeys?: ReadonlySet<string>
+  sessionIds?: ReadonlySet<string>
+}
+
+function focusedTabStatusChanged(
+  tab: PluginFocusedTab | undefined,
+  change: PluginAgentStatusChange
+): boolean {
+  if (tab?.kind === 'terminal') {
+    return change.paneKeys?.has(tab.paneKey) === true
+  }
+  // A chat's provider session appears with its first turn; after that its identity is fixed.
+  return (
+    tab?.kind === 'chat' &&
+    !tab.providerSessionId &&
+    change.sessionIds?.has(tab.orcaSessionId) === true
+  )
 }
 
 /**
  * `workspace.changed`: after workspace session writes settle (focus moves, terminals open, close
- * or are renamed) or the window switches a workspace's tab, re-read the context and emit when it differs from the last one sent.
+ * or are renamed), the window switches a workspace's tab, or the focused agent's status changes
+ * (its provider session or agent can appear late), re-read the context and emit when it differs
+ * from the last one sent.
  * Why: compare by worktree id too, so focus moving between identical-looking workspaces still emits.
  */
 export function watchPluginWorkspaceContext(input: {
@@ -244,17 +268,21 @@ export function watchPluginWorkspaceContext(input: {
   onStateWritten: (listener: (domains: readonly string[] | undefined) => void) => () => void
   /** The desktop window switched the tab a workspace shows. */
   onFocusedTabChanged?: (listener: () => void) => () => void
+  onAgentStatusChanged?: (listener: (change: PluginAgentStatusChange) => void) => () => void
   delayMs?: number
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let last: string | null = null
+  let focused: PluginFocusedTab | undefined
   const check = async (): Promise<void> => {
     timer = null
     if (!input.events.wantsEvent('workspace.changed')) {
       last = null
+      focused = undefined
       return
     }
-    const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
+    const { change, worktreeId, focusedTab } = await readPluginWorkspaceChange(input.delegate)
+    focused = focusedTab
     const signature = JSON.stringify({ worktreeId, change })
     if (signature !== last) {
       last = signature
@@ -272,10 +300,16 @@ export function watchPluginWorkspaceContext(input: {
     }
   })
   const stopFocusedTab = input.onFocusedTabChanged?.(schedule)
+  const stopAgentStatus = input.onAgentStatusChanged?.((change) => {
+    if (focusedTabStatusChanged(focused, change)) {
+      schedule()
+    }
+  })
   return () => {
     stopSession()
     stopCatalog()
     stopFocusedTab?.()
+    stopAgentStatus?.()
     if (timer) {
       clearTimeout(timer)
     }
