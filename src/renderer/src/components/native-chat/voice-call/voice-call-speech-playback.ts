@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { voiceCallSpeechChunks } from '../../../../../shared/speech/voice-call/voice-call-spoken-text'
+import { useAppStore } from '@/store/index'
+import { playReplySpeech, stopReplySpeech } from './reply-speech-player'
 
 const NO_VOICES: SpeechSynthesisVoice[] = []
 let cachedVoices: SpeechSynthesisVoice[] = NO_VOICES
@@ -59,53 +60,22 @@ export function pickSpeechVoice(
 
 export type SpeechPlayback = { done: Promise<void>; cancel: () => void }
 
-/** Speaks `text` in sentence-sized pieces; `done` settles when the last piece ends or on cancel. */
+/** Reads `text` aloud as the reply `key` through the shared player, so its row shows Pause and Stop. */
 export function speakText(
+  key: string,
   text: string,
   voice: SpeechSynthesisVoice | null,
   rate: number
 ): SpeechPlayback {
-  const engine = synth()
-  const chunks = voiceCallSpeechChunks(text)
-  if (!engine || chunks.length === 0) {
-    return { done: Promise.resolve(), cancel: () => {} }
-  }
-  let cancelled = false
-  // Chromium can drop an utterance nothing references, and then never fires its end event.
-  let current: SpeechSynthesisUtterance | null = null
-  let finish: () => void = () => {}
-  const done = new Promise<void>((resolve) => {
-    finish = resolve
-  })
-  const speakFrom = (index: number): void => {
-    if (cancelled || index >= chunks.length) {
-      current = null
-      finish()
-      return
-    }
-    const utterance = new SpeechSynthesisUtterance(chunks[index])
-    if (voice) {
-      utterance.voice = voice
-      utterance.lang = voice.lang
-    }
-    utterance.rate = rate
-    utterance.onend = () => speakFrom(index + 1)
-    utterance.onerror = () => speakFrom(index + 1)
-    current = utterance
-    engine.speak(current)
-  }
-  // Cancel only what is queued: on macOS a cancel just before speak can silence the next utterance.
-  if (engine.speaking || engine.pending) {
-    engine.cancel()
-  }
-  speakFrom(0)
+  return { done: playReplySpeech(key, text, voice, rate), cancel: () => stopReplySpeech(key) }
+}
+
+/** The voice and speed replies are read with: Settings > Voice > Voice calls. */
+export function useReplySpeechVoice(): { voice: SpeechSynthesisVoice | null; rate: number } {
+  const voices = useSpeechVoices()
+  const voiceSettings = useAppStore((store) => store.settings?.voice)
   return {
-    done,
-    cancel: () => {
-      cancelled = true
-      current = null
-      engine.cancel()
-      finish()
-    }
+    voice: pickSpeechVoice(voices, voiceSettings?.callReplyVoice, voiceSettings?.dictationLanguage),
+    rate: voiceSettings?.callReplyRate ?? 1
   }
 }

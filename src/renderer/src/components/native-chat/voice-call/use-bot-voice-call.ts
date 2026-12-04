@@ -32,15 +32,18 @@ const REPLY_WAIT_MS = 20000
 // Speak once the reply has stopped changing for this long, so a half-saved reply isn't read.
 const REPLY_SETTLE_MS = 600
 
-/** The assistant's words since the chat's last user message, ready to speak. */
-function replySinceLastUserMessage(messages: readonly NativeChatMessage[]): string {
+/** The assistant's words since the chat's last user message, ready to speak, keyed by the last reply row's id. */
+function replySinceLastUserMessage(
+  messages: readonly NativeChatMessage[]
+): { key: string; text: string } | null {
   const lastUser = messages.findLastIndex((message) => message.role === 'user')
-  return messages
-    .slice(lastUser + 1)
-    .filter((message) => message.role === 'assistant')
+  const replies = messages.slice(lastUser + 1).filter((message) => message.role === 'assistant')
+  const text = replies
     .map((message) => voiceCallSpokenText(nativeChatMessageCopyText(message)))
     .filter(Boolean)
     .join(' ')
+  const last = replies.at(-1)
+  return text && last ? { key: last.id, text } : null
 }
 
 function lastUserMessageId(messages: readonly NativeChatMessage[]): string | null {
@@ -175,10 +178,11 @@ export function useBotVoiceCall({
     }
   }, [phase, muted])
 
-  const speak = useEffectEvent((reply: string) => {
+  const speak = useEffectEvent((reply: { key: string; text: string }) => {
     setPhase('speaking')
     const playback = speakText(
-      reply,
+      reply.key,
+      reply.text,
       pickSpeechVoice(voices, voiceSettings?.callReplyVoice, voiceSettings?.dictationLanguage),
       voiceSettings?.callReplyRate ?? 1
     )
@@ -202,7 +206,7 @@ export function useBotVoiceCall({
     }
     // Until the sent message lands, the transcript's last reply is the previous turn's.
     const landed = lastUserMessageId(messages) !== sentAfterRef.current
-    const reply = landed ? replySinceLastUserMessage(messages) : ''
+    const reply = landed ? replySinceLastUserMessage(messages) : null
     if (!turnStartedRef.current && !reply) {
       // Nothing sent (an empty transcript), or the turn hasn't shown as working yet.
       const timer = setTimeout(() => listenAgainFromEffect(), NO_TURN_TIMEOUT_MS)

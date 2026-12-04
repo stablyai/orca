@@ -3,16 +3,21 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotVoiceCall } from './use-bot-voice-call'
+import { useReplySpeech } from './reply-speech-player'
 
 /** The live call's row above the composer: what the call is doing, with mute and skip. The call button ends it. */
 export function NativeChatVoiceCallBar({ call }: { call: BotVoiceCall }): React.JSX.Element | null {
   const t = useTranslate()
+  // The reply's own row can pause what the call is reading.
+  const paused = useReplySpeech().status === 'paused'
   if (call.phase === 'off') {
     return null
   }
   const status =
     call.phase === 'speaking'
-      ? t('components.native-chat.voiceCall.speaking', 'Speaking…')
+      ? paused
+        ? t('components.native-chat.voiceCall.paused', 'Paused')
+        : t('components.native-chat.voiceCall.speaking', 'Speaking…')
       : call.phase === 'waiting'
         ? t('components.native-chat.voiceCall.thinking', 'Thinking…')
         : call.muted

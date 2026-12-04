@@ -6,6 +6,7 @@ import { useTranslate } from '../../../../i18n/use-translate'
 import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReplyAction } from './NativeChatReplyAction'
 import { NativeChatReplyBotContext } from '../../composer/reply/native-chat-reply-context'
+import { NativeChatReadAloudControls } from '../../voice-call/NativeChatReadAloudControls'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 
@@ -18,6 +19,7 @@ export function NativeChatAgentControls({
   timestamp,
   onScrollToTop,
   action,
+  readAloud = false,
   className
 }: {
   markdown: string
@@ -27,6 +29,8 @@ export function NativeChatAgentControls({
   onScrollToTop: () => void
   /** A row action of its own, drawn beside Copy (Fork). */
   action?: React.ReactNode
+  /** Offers Read aloud beside Copy: a bot chat's finished replies. */
+  readAloud?: boolean
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -49,6 +53,9 @@ export function NativeChatAgentControls({
           text={withoutNativeChatVisualDirectiveLines(markdown)}
           className={ROW_ACTION_TONE}
         />
+      ) : null}
+      {readAloud && messageId && markdown.length > 0 ? (
+        <NativeChatReadAloudControls messageId={messageId} markdown={markdown} />
       ) : null}
       {messageId && markdown.length > 0 ? (
         <NativeChatReplyAction

@@ -43,4 +43,13 @@ describe('voiceCallSpeechChunks', () => {
       'gamma delta'
     ])
   })
+
+  it('keeps each sentence its own piece when not packing', () => {
+    expect(voiceCallSpeechChunks('One. Two. Three.', 220, false)).toEqual([
+      'One.',
+      'Two.',
+      'Three.'
+    ])
+    expect(voiceCallSpeechChunks('One. Two. Three.')).toEqual(['One. Two. Three.'])
+  })
 })
