@@ -40,8 +40,20 @@ describe('the API key approval prompt', () => {
     )
     expect(use.touchIdReason).toContain('send ASK with GET to https://api.svc.test/v1')
     expect(use.dialog.detail).toContain('Key: ASK (Svc)')
-    expect(grant.touchIdReason).toContain('run node with ASK until it exits')
     expect(grant.dialog.detail).toContain('Command: node app.js')
+  })
+
+  it('asks for a program grant with the dialog alone, naming its command and hosts', async () => {
+    const wide = { ...ask, allowedHosts: ['api.svc.test', 'uploads.svc.test'] }
+    const run = { ...program, command: 'node -e "fetch(process.argv[1])" https://api.svc.test' }
+    const [grant] = await prompts(untranslated, (deps) =>
+      approveApiKeyGrant(deps, wide, terminalAgent, audited, run)
+    )
+    // Null: decideAgentSecretUse never prompts Touch ID, whose one line can't show the command.
+    expect(grant.touchIdReason).toBeNull()
+    expect(grant.dialog.buttons).toEqual(['Deny', 'Allow'])
+    expect(grant.dialog.detail).toContain(`Command: ${run.command}`)
+    expect(grant.dialog.detail).toContain('api.svc.test, uploads.svc.test')
   })
 
   it('takes every line from the localization catalog', async () => {
@@ -65,7 +77,7 @@ describe('the API key approval prompt', () => {
     ])
     expect([grant.dialog.title, grant.touchIdReason]).toEqual([
       '<apiKeyApproval.program.title>',
-      '<apiKeyApproval.program.touchId>'
+      null
     ])
     expect(grant.dialog.detail?.split('\n')).toEqual([
       '<apiKeyApproval.who>',
@@ -98,6 +110,31 @@ describe('the API key approval prompt', () => {
     )
     expect(over.touchIdReason).toBe('<apiKeyApproval.request.touchIdPastLimit>')
     expect(over.dialog.detail).toContain('<apiKeyApproval.pastLimit>')
+    expect(uncounted.touchIdReason).toBe('<apiKeyApproval.request.touchIdUncounted>')
     expect(uncounted.dialog.detail).toContain('<apiKeyApproval.uncounted>')
+  })
+
+  it('does not call a use Orca could not count past the daily limit', async () => {
+    const allowBot = {
+      ...terminalAgent,
+      bot: { kind: 'bot' as const, botId: 'bot-1', name: 'Bot' }
+    }
+    const botAudit = { kind: 'bot' as const, id: 'bot-1', verified: true }
+    const uncountable = async (deps: ApiKeyAgentDeps) => {
+      deps.store.countUse = async () => ({ ok: false, reason: 'unavailable', message: 'disk full' })
+      return approveApiKeyUse(deps, ENTRIES[2], allowBot, botAudit, request)
+    }
+    const [asked] = await prompts(untranslated, uncountable)
+    expect(asked.touchIdReason).toContain("could not count today's uses")
+    expect(asked.touchIdReason).not.toContain('daily limit')
+
+    for (const reason of ['declined', 'unavailable'] as const) {
+      const { deps } = setup({ allowed: false, reason })
+      const refused = await uncountable(deps)
+      expect(refused).toMatchObject({ allowed: false, status: 'denied' })
+      const detail = refused.allowed ? '' : refused.detail
+      expect(detail).toContain("could not count today's uses of ALLOW")
+      expect(detail).not.toMatch(/daily limit|Past it|tomorrow|raise the limit/)
+    }
   })
 })

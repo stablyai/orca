@@ -128,11 +128,12 @@ function refusalDetail(
   if (!pastLimit) {
     return asked
   }
-  const over =
-    pastLimit === 'uncounted'
-      ? `Orca could not count today's uses of ${entry.name}.`
-      : `${entry.name} was used ${pastLimit.uses} times today; its daily limit without asking is ${pastLimit.limit}.`
-  const past = `${over} Past it, each use needs the user's OK.`
+  if (pastLimit === 'uncounted') {
+    // Why no limit advice: counting failed, so the limit may not be reached at all.
+    const uncounted = `Orca could not count today's uses of ${entry.name}, so this use needed the user's OK.`
+    return reason === 'declined' ? `${asked} ${uncounted}` : `${uncounted} ${COULD_NOT_ASK}`
+  }
+  const past = `${entry.name} was used ${pastLimit.uses} times today; its daily limit without asking is ${pastLimit.limit}. Past it, each use needs the user's OK.`
   return reason === 'declined'
     ? `${asked} ${past}`
     : `${past} ${COULD_NOT_ASK} Try again tomorrow, or ask the user to raise the limit in Settings > API keys.`

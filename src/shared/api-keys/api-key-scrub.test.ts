@@ -28,6 +28,12 @@ describe('scrubApiKeyText', () => {
     expect(scrubApiKeyText('x A123456A123456A y', ['A123456A'])).toBe('x [redacted] y')
   })
 
+  it('replaces a URL-encoded copy whose escapes are lower or mixed case', () => {
+    expect(scrubApiKeyText('a abc%2fdef%2bghi b abc%2Fdef%2bghi c', ['abc/def+ghi'])).toBe(
+      'a [redacted] b [redacted] c'
+    )
+  })
+
   it('ignores empty values', () => {
     expect(scrubApiKeyText('abc', [''])).toBe('abc')
   })
@@ -44,6 +50,19 @@ describe('ApiKeyStreamScrubber', () => {
         scrubber.finish()
       ]).toString()
       expect(out).toBe('before [redacted] after [redacted]')
+    }
+  })
+
+  it('catches a copy with lower-case escapes split across chunks at every point', () => {
+    const text = 'got abc%2fdef%2bghi end'
+    for (let cut = 0; cut <= text.length; cut += 1) {
+      const scrubber = new ApiKeyStreamScrubber(['abc/def+ghi'])
+      const out = Buffer.concat([
+        scrubber.push(Buffer.from(text.slice(0, cut))),
+        scrubber.push(Buffer.from(text.slice(cut))),
+        scrubber.finish()
+      ]).toString()
+      expect(out).toBe('got [redacted] end')
     }
   })
 

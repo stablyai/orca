@@ -51,9 +51,12 @@ export const API_KEY_RUN_NOT_RECORDED_DETAIL =
 // the dialog, hide part of itself, or reorder what the person reads.
 const UNSHOWABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu
 
-/** `text` with each character that could reshape a dialog written as a visible `\\uXXXX`. */
+/**
+ * `text` with each character that could reshape a dialog written as a visible `\\uXXXX`, and each
+ * backslash doubled, so an argument that is the text `\\u000a` doesn't read as a line break.
+ */
 function showable(text: string): string {
-  return text.replace(UNSHOWABLE, (c) => {
+  return text.replaceAll('\\', '\\\\').replace(UNSHOWABLE, (c) => {
     const code = c.codePointAt(0) ?? 0
     return code > 0xffff ? `\\u{${code.toString(16)}}` : `\\u${code.toString(16).padStart(4, '0')}`
   })
