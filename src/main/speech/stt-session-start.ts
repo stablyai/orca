@@ -100,7 +100,7 @@ export async function startSttDictation(
           readApiKey: readSonioxSpeechApiKey,
           language: dictationLanguage,
           terms: vocabulary,
-          sink,
+          sink: (event) => session.sink(event),
           onFailure: (error) => {
             if (state.sessions.get(session.owner) !== session || session.phase !== 'active') {
               return

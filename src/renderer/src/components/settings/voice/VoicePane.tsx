@@ -117,7 +117,7 @@ export function VoicePane({
     void window.api.speech
       .getSonioxApiKeyStatus()
       .then((status) => {
-        if (cancelled) {
+        if (cancelled || !status) {
           return
         }
         setSonioxConfigured(status.configured)
@@ -210,40 +210,49 @@ export function VoicePane({
   ): Promise<void> => {
     setApiKeyPending(true)
     const isSoniox = provider === 'soniox'
+    const targetModelId = pendingCloudModelId
     try {
       if (mode === 'save') {
         if (isSoniox) {
           const result = await window.api.speech.saveSonioxApiKey(apiKeyDraft)
+          if (!result) {
+            toast.error(
+              t('components.settings.voice.soniox.saveFailed', 'Failed to save Soniox API key')
+            )
+            return
+          }
           setSonioxConfigured(result.configured)
           setSonioxKeyProtection(result.protection)
-          if (pendingCloudModelId) {
-            updateVoiceSettings({ sttModel: pendingCloudModelId })
+          if (targetModelId) {
+            updateVoiceSettings({ sttModel: targetModelId })
           }
         } else {
           await window.api.speech.saveOpenAiApiKey(apiKeyDraft)
           updateVoiceSettings({
             openAiApiKeyConfigured: true,
-            sttModel: pendingCloudModelId ?? voiceSettings.sttModel
+            sttModel: targetModelId ?? voiceSettingsRef.current.sttModel
           })
         }
-      } else if (isSoniox) {
-        await window.api.speech.clearSonioxApiKey()
-        setSonioxConfigured(false)
-        setSonioxKeyProtection(null)
-        if (selectedModel?.provider === 'soniox') {
+      } else {
+        if (isSoniox) {
+          await window.api.speech.clearSonioxApiKey()
+          setSonioxConfigured(false)
+          setSonioxKeyProtection(null)
+        } else {
+          await window.api.speech.clearOpenAiApiKey()
+          updateVoiceSettings({ openAiApiKeyConfigured: false })
+        }
+        const currentProvider = catalog.find(
+          (m) => m.id === voiceSettingsRef.current.sttModel
+        )?.provider
+        if (currentProvider === provider) {
           updateVoiceSettings({ sttModel: '' })
         }
-      } else {
-        await window.api.speech.clearOpenAiApiKey()
-        updateVoiceSettings({
-          openAiApiKeyConfigured: false,
-          sttModel: selectedModel?.provider === 'openai' ? '' : voiceSettings.sttModel
-        })
       }
       await refreshModelStates()
-      setKeyDialogProvider(null)
+      setKeyDialogProvider((current) => (current === provider ? null : current))
       setApiKeyDraft('')
-      setPendingCloudModelId(null)
+      setPendingCloudModelId((current) => (current === targetModelId ? null : current))
       toast.success(
         mode === 'save'
           ? isSoniox
@@ -412,7 +421,7 @@ export function VoicePane({
         }
         apiKeyDraft={apiKeyDraft}
         pending={apiKeyPending}
-        onOpenChange={(open) => !open && setKeyDialogProvider(null)}
+        onOpenChange={(open) => !open && !apiKeyPending && setKeyDialogProvider(null)}
         onApiKeyDraftChange={setApiKeyDraft}
         onSave={() => keyDialogProvider && void updateCloudApiKey(keyDialogProvider, 'save')}
         onClear={() => keyDialogProvider && void updateCloudApiKey(keyDialogProvider, 'clear')}
