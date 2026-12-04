@@ -91,7 +91,14 @@ export type JournalWriterCommand = {
 export type JournalWriterInputOperation =
   | ({ kind: 'send-admission' } & JournalSendAdmission)
   | { kind: 'automatic-submission'; clientMessageId: string; fence: number }
-  | { kind: 'queue-batch'; batch: AgentSessionQueueBatch; clientMessageId: string; fence: number }
+  | {
+      kind: 'queue-batch'
+      batch: AgentSessionQueueBatch
+      clientMessageId: string
+      fence: number
+      /** Switching is released, so a card picked for another agent can't join the batch. */
+      picksApply?: true
+    }
   | { kind: 'edit-lease'; operation: JournalDomainEditLeaseOperation }
   | {
       kind: 'submission'

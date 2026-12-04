@@ -32,8 +32,10 @@ async function queueCodexPick(
   })
   rig = current
   const running = await current.workingSend()
+  // The card also carries the outgoing Claude model, which must never reach Codex.
   const queued = await current.send('Run this on Codex', 'queue-if-active', {
-    targetSelection: { agent: 'codex' }
+    carried: { model: 'claude-opus-4-8' },
+    targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
   }).result
   if (!queued.ok || !('queued' in queued.value)) {
     throw new Error('expected the pick to queue')
@@ -80,6 +82,7 @@ it('retries a held pick on its own agent, switching first', async () => {
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   expect(await dividers(current)).toHaveLength(1)
+  expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
 })
 
 it('never steers a pick into the running turn; it switches once the turn ends', async () => {
@@ -114,5 +117,9 @@ it('keeps a card picked for another agent out of Send all', () => {
   })
   expect(queueBatchCompatibility([row(), row({ agent: 'codex' })], undefined, 'claude')).toEqual({
     block: 'separate'
+  })
+  // Unreleased, picks are ignored, so Send all batches exactly as before.
+  expect(queueBatchCompatibility([row(), row({ agent: 'codex' })], undefined, undefined)).toEqual({
+    options: null
   })
 })

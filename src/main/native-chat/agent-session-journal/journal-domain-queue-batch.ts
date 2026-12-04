@@ -189,7 +189,7 @@ export function admitJournalQueueBatch(
   const compatible = queueBatchCompatibility(
     cards,
     work.record.providerSwitchedAt,
-    work.record.provider
+    operation.picksApply ? work.record.provider : undefined
   )
   if (compatible.block) {
     refuseBatch(compatible.block)

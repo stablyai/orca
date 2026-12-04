@@ -22,6 +22,7 @@ import { captureHostStructuredAgentSessionWork } from '../observations/structure
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
@@ -158,6 +159,7 @@ const batchMemos = new WeakMap<
   {
     paused: boolean
     switchedAt: AgentSessionJournalPosition | undefined
+    pickAgent: string | undefined
     compatibility: AgentSessionQueueBatchBlock | undefined
     block: AgentSessionQueueBatchBlock | undefined
     list: AgentSessionQueuedMessage[]
@@ -175,10 +177,13 @@ function publishBatchBlock(
     return list
   }
   const switchedAt = record?.providerSwitchedAt
+  // Picks keep cards out of a batch only while switching is released.
+  const pickAgent = isAgentSessionProviderSwitchReleased() ? record?.provider : undefined
   const prior = batchMemos.get(list)
   const same =
     prior &&
     prior.paused === paused &&
+    prior.pickAgent === pickAgent &&
     prior.switchedAt?.epoch === switchedAt?.epoch &&
     prior.switchedAt?.sequence === switchedAt?.sequence
   let compatibility = prior?.compatibility
@@ -193,7 +198,7 @@ function publishBatchBlock(
     compatibility = queueBatchCompatibility(
       rows.filter((row) => shown.has(row.messageId)),
       switchedAt,
-      record?.provider
+      pickAgent
     ).block
   }
   const block = currentBlock ?? compatibility
@@ -208,7 +213,7 @@ function publishBatchBlock(
   if (next !== list) {
     batchSourceLists.set(next, list)
   }
-  batchMemos.set(list, { paused, switchedAt, compatibility, block, list: next })
+  batchMemos.set(list, { paused, switchedAt, pickAgent, compatibility, block, list: next })
   return next
 }
 
