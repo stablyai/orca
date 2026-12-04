@@ -31,33 +31,41 @@ export const WORKTREE_REMOVE_METHOD = defineMethod({
     )
     const explicitWorktreeId = getExplicitWorktreeIdSelector(params.worktree)
     const repoId = explicitWorktreeId ? splitWorktreeId(explicitWorktreeId)?.repoId : undefined
-    const remove = (target?: RuntimeWorktreeRemovalTarget) => {
-      const selector = target ? `id:${target.id}` : params.worktree
-      const selectedHost = target ? worktreeRemovalTargetHost(target, hostId) : hostId
-      if (target && params.removalCaller) {
+    const validateSelection = (target: RuntimeWorktreeRemovalTarget): void => {
+      if (params.removalCaller) {
         const conflict = worktreeRemovalCallerConflict(params.removalCaller, {
           ...target,
-          hostId: selectedHost
+          hostId: worktreeRemovalTargetHost(target, hostId)
         })
         if (conflict) {
           throw new OrchestrationError(conflict.code, conflict.message, conflict.data)
         }
       }
-      return queueWorkspaceDelete(runtime, selector, selectedHost, params, (removal) => {
-        const options = {
-          ...removal,
-          ...(target ? { resolvedTarget: target } : {}),
-          waitForBackgroundRemoval:
-            params.guardChildWorkers || waitsForWorktreeRemoval(context, params)
+    }
+    const remove = (target?: RuntimeWorktreeRemovalTarget) => {
+      const selector = target ? `id:${target.id}` : params.worktree
+      const selectedHost = target ? worktreeRemovalTargetHost(target, hostId) : hostId
+      return queueWorkspaceDelete(
+        runtime,
+        target?.id ?? params.worktree,
+        selectedHost,
+        params,
+        (removal) => {
+          const options = {
+            ...removal,
+            ...(target ? { resolvedTarget: target } : {}),
+            waitForBackgroundRemoval:
+              params.guardChildWorkers || waitsForWorktreeRemoval(context, params)
+          }
+          return params.approvedNestedWorktrees
+            ? runtime.removeManagedWorktreeWithNested(
+                selector,
+                params.approvedNestedWorktrees,
+                options
+              )
+            : runtime.removeManagedWorktree(selector, options)
         }
-        return params.approvedNestedWorktrees
-          ? runtime.removeManagedWorktreeWithNested(
-              selector,
-              params.approvedNestedWorktrees,
-              options
-            )
-          : runtime.removeManagedWorktree(selector, options)
-      })
+      )
     }
     const result = params.guardChildWorkers
       ? await guardedWorkspaceRemoval(
@@ -65,9 +73,13 @@ export const WORKTREE_REMOVE_METHOD = defineMethod({
           params.worktree,
           hostId,
           params.force === true,
-          (_, target) => remove(target)
+          (_, target) => remove(target),
+          validateSelection
         )
-      : await remove(await runtime.resolveWorktreeRemovalTarget(params.worktree, hostId))
+      : await runtime.resolveWorktreeRemovalTarget(params.worktree, hostId).then((target) => {
+          validateSelection(target)
+          return remove(target)
+        })
     return {
       removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
       ...result,

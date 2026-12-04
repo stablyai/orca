@@ -25,7 +25,7 @@ export const WORKTREE_ARCHIVE_METHODS = [
       const target = await runtime.resolveWorktreeRemovalTarget(params.worktree, hostId)
       const selector = `id:${target.id}`
       const selectedHost = worktreeRemovalTargetHost(target, hostId)
-      return queueWorkspaceArchive(runtime, selector, selectedHost, () =>
+      return queueWorkspaceArchive(runtime, target.id, selectedHost, () =>
         runtime.archiveManagedWorktree(selector, { hostId: selectedHost, resolvedTarget: target })
       )
     }

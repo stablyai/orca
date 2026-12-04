@@ -31,7 +31,8 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
   selector: string,
   hostId: ExecutionHostId | undefined,
   force: boolean,
-  remove: (parent: RemovalParent | null, target?: RuntimeWorktreeRemovalTarget) => Promise<T>
+  remove: (parent: RemovalParent | null, target?: RuntimeWorktreeRemovalTarget) => Promise<T>,
+  validateSelection?: (target: RuntimeWorktreeRemovalTarget) => void
 ) {
   const { runtime, signal } = context
   throwIfSignalAborted(signal)
@@ -42,6 +43,9 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
     : await runtime.resolveWorktreeRemovalTarget(selector, hostId, (read) => {
         lineage.read = read
       })
+  if (pinned) {
+    validateSelection?.(pinned)
+  }
   const initial = pinned?.registered ?? null
   const id = pinned?.id ?? selector
   const selectedHost = initial?.hostId ?? hostId

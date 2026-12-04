@@ -310,7 +310,7 @@ it.each([750, 7_500])(
     vi.spyOn(workspaceHooks, 'getEffectiveHooks').mockReturnValue({
       scripts: { setup: '', archive: 'fixture' }
     })
-    const paths = Array.from({ length: 12 }, (_, index) => {
+    const paths = Array.from({ length: 14 }, (_, index) => {
       const name = `entry-${index}`
       const path = join(repo.path, 'linked', String(index + 1))
       const id = composeWorktreeId(repo.id, path)
@@ -326,7 +326,7 @@ it.each([750, 7_500])(
     const dispatch = (method: string, params: unknown) =>
       rpc.dispatch({ id: 'entry', authToken: 'test', method, params })
 
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- The deletion handler uses only the seeded window, runtime, store and request registry.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The deletion handler uses only the seeded window, runtime, store and request registry.
     const ipcContext = {
       store,
       runtime,
@@ -339,9 +339,9 @@ it.each([750, 7_500])(
     }
     registerWorktreeRemovalHandlers(ipcContext, ipc)
     registerWorktreeForgetHandlers(ipcContext, ipc)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- The registered removal handlers never read their event.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The registered removal handlers never read their event.
     const event = {} as Parameters<IpcHandleListener>[0]
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- The CLI request helper only needs call and these two runtime identity fields.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The CLI request helper only needs call and these two runtime identity fields.
     const client = {
       isRemote: false,
       call: async (method: string, params: unknown, options?: RuntimeCallOptions) => {
@@ -376,7 +376,7 @@ it.each([750, 7_500])(
       ).toBe(0)
       store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), { displayName: name })
       runtime.invalidateResolvedWorktreeCache()
-      await runtime.showManagedWorktree(`name:${name}`)
+      await runtime.showManagedWorktree(`path:${path}`)
       runtime.lookups.fleet = runtime.lookups.owner = 0
       owner.mockClear()
       hook.mockClear()
@@ -417,6 +417,7 @@ it.each([750, 7_500])(
           dispatch('worktree.rm', {
             worktree: `path:${path}`,
             force: true,
+            waitForBackgroundRemoval: true,
             runHooks: true
           })
         ).resolves.toMatchObject({ ok: true, result: { removed: true } })
@@ -462,7 +463,7 @@ it.each([750, 7_500])(
         index,
         { fleet: 0, owner: 0, scope: 0 },
         async ({ id, path, name }) => {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- The checked removal uses only the already selected checkout and its repo.
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The checked removal uses only the already selected checkout and its repo.
           const workspace = {
             repo,
             repoOwnerCount: 1,
@@ -530,6 +531,7 @@ it.each([750, 7_500])(
               worktree: `id:${id}`,
               hostId: 'local',
               force: true,
+              waitForBackgroundRemoval: true,
               approvedNestedWorktrees
             })
           ).resolves.toMatchObject({ ok: true, result: { removed: true } })
@@ -641,6 +643,36 @@ it.each([750, 7_500])(
       fleet: 0,
       owner: 0,
       repo: 1
+    })
+    const selected = paths.slice(12)
+    for (const { id, path, name } of selected) {
+      expect(
+        (
+          await runProcess({
+            program: 'git',
+            cwd: repo.path,
+            args: ['worktree', 'add', '-qb', name, path]
+          })
+        ).code
+      ).toBe(0)
+      store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), { instanceId: id })
+    }
+    owner.mockClear()
+    await Promise.all(
+      selected.map(({ id }) =>
+        handlers.get('worktrees:remove')!(event, {
+          worktreeId: id,
+          hostId: 'local',
+          force: true,
+          skipArchive: true
+        })
+      )
+    )
+    expect(selected.every(({ id }) => store.getWorktreeMeta(id) === undefined)).toBe(true)
+    expect({ ...runtime.lookups, repo: owner.mock.calls.length }).toEqual({
+      fleet: 0,
+      owner: 0,
+      repo: 2
     })
   }
 )
