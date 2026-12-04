@@ -7,12 +7,14 @@ const {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
-  isSafeOrcadPackagedCommonPath,
   orcadMobileWebAssetFilenames,
   orcadTemplateCommonFilenames,
   orcadTemplatePackagedRipgrep,
   orcadTemplateTargetFilenames
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
+const {
+  isSafeOrcadPackagedCommonPath
+} = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-packaged-common-path.ts')
 const { verifyNativeBinaryFormat } = require('../../native-build/native-binary-format.mjs')
 const {
   COMPAT_SLOT_GLIBC_FLOOR,
