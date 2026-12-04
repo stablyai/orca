@@ -31,3 +31,25 @@ export function isSameHost(a: RuntimeClientTarget, b: RuntimeClientTarget): bool
     ? b.kind === 'environment' && a.environmentId === b.environmentId
     : b.kind === 'local'
 }
+
+/** The status after a host confirmed access for `added`: its workspace joins the list and becomes active. */
+export function linearStatusWithAccess(
+  previous: LinearConnectionStatus,
+  added: Extract<LinearConnectResult, { ok: true }>
+): LinearConnectionStatus {
+  const { viewer, workspace } = added
+  if (!workspace) {
+    return { ...previous, connected: true, viewer }
+  }
+  return {
+    ...previous,
+    connected: true,
+    viewer,
+    workspaces: [
+      ...(previous.workspaces ?? []).filter((item) => item.id !== workspace.id),
+      workspace
+    ],
+    selectedWorkspaceId: workspace.id,
+    activeWorkspaceId: workspace.id
+  }
+}

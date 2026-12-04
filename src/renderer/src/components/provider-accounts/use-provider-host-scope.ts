@@ -4,7 +4,6 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
-  getIntegrationHostScope,
   getProviderAccountScope,
   getProviderRateLimitScope,
   type ProviderHostScope
@@ -38,11 +37,6 @@ export function useScopeServerName(target: RuntimeClientTarget): string | null {
 export function useProviderAccountScope(target: RuntimeClientTarget): ProviderHostScope {
   const t = useTranslate()
   return getProviderAccountScope(target, useScopeServerName(target), t)
-}
-
-export function useIntegrationHostScope(target: RuntimeClientTarget): ProviderHostScope {
-  const t = useTranslate()
-  return getIntegrationHostScope(target, useScopeServerName(target), t)
 }
 
 export function useProviderRateLimitScope(

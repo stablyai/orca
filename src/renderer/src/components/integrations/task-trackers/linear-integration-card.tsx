@@ -20,10 +20,11 @@ import {
 } from '../presentation/integration-card-shell'
 import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 import { LinearAgentSkillInstallCta } from '../../skills/setup/linear-agent-skill-install-cta'
+import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
 import {
-  useIntegrationHostScope,
-  useProviderAccountScope
-} from '../../provider-accounts/use-provider-host-scope'
+  getIntegrationHostScope,
+  getProviderAccountScope
+} from '../../provider-accounts/provider-account-scope'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
@@ -58,7 +59,8 @@ export function LinearIntegrationCard({
 
 function usePickedHostLinearConnection(hostScope: SettingsHostScope): LinearCardConnection {
   const host = useHostLinearConnection(hostScope)
-  const scope = useIntegrationHostScope(hostScope.target)
+  const t = useTranslate()
+  const scope = getIntegrationHostScope(hostScope.target, host.serverName, t)
   return {
     // A removed host closes its open dialog like a host switch does.
     hostKey: hostScope.available ? host.hostKey : 'unavailable',
@@ -93,14 +95,17 @@ function useDefaultHostLinearConnection(
     getProviderRuntimeContextKey(settings)
   )
   const contextMatches = linearStatusContextKey === providerRuntimeContextKey
-  const accountScope = useProviderAccountScope(defaultHost)
-  const pickedScope = useIntegrationHostScope(defaultHost)
+  const t = useTranslate()
+  // One name lookup serves both wordings of the scope row.
+  const serverName = useScopeServerName(defaultHost)
   return {
     hostKey: 'default',
     status: linearStatus,
     checking: !contextMatches || !linearStatusChecked,
     connected: contextMatches && linearStatus.connected,
-    scope: followsHostPicker ? pickedScope : accountScope,
+    scope: followsHostPicker
+      ? getIntegrationHostScope(defaultHost, serverName, t)
+      : getProviderAccountScope(defaultHost, serverName, t),
     followsHostPicker,
     unreachableNote: null,
     writeBlockedNote: null,

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
 import {
@@ -11,8 +11,10 @@ import {
 } from '@/runtime/linear/runtime-linear-account-client'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { looksLikeAuthError } from '@/store/slices/linear/linear-cache'
-import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
+import {
+  looksLikeAuthError,
+  withoutLinearAccountWorkspaces
+} from '@/store/slices/linear/linear-cache'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { hostAcceptsIntegrationWrite } from '../../../../../shared/settings/host-owned-integrations'
@@ -20,7 +22,7 @@ import type { LinearConnectionStatus } from '../../../../../shared/linear/worksp
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { linearStatusWithAccess } from './linear-card-connection'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 import {
   useServerSettingValue,
@@ -41,47 +43,12 @@ type HostRead =
 
 type ShownRead = { hostKey: string; read: HostRead } | null
 
-/** Request order for one card: `issued` numbers each status read, `visit` the host being shown. */
-type HostRequestOrder = {
-  issued: MutableRefObject<number>
-  visit: MutableRefObject<number>
-  /** Aborted on leaving the host, so a read not yet sent to it never is. */
-  left: MutableRefObject<AbortController>
-  /** Reads of this visit still out. */
-  pending: MutableRefObject<{ count: number }>
-}
-
-// Same fence as the host-setting hook's `generation`: only the latest-issued read is shown, and
-// an answer for a host the card has left is dropped.
-function readHostStatus(
-  target: RuntimeClientTarget,
-  hostKey: string,
-  order: HostRequestOrder,
-  show: (read: ShownRead) => void
-): Promise<void> {
-  const issued = ++order.issued.current
-  const visit = order.visit.current
-  const pending = order.pending.current
-  pending.count += 1
-  const settle = (read: HostRead): void => {
-    if (visit !== order.visit.current) {
-      return
-    }
-    pending.count -= 1
-    if (issued === order.issued.current) {
-      show({ hostKey, read })
-    }
-  }
-  return linearStatusOfHost(target, order.left.current.signal).then(
-    (status) => settle({ state: 'ready', status }),
-    () => settle({ state: 'error' })
-  )
-}
-
 export type HostLinearConnection = {
   /** Changes when the picked host does; state made for one host must not outlive it. */
   hostKey: string
   hostLabel: string
+  /** The saved server's name, for the scope row; null for this computer. */
+  serverName: string | null
   remote: boolean
   status: LinearConnectionStatus
   checking: boolean
@@ -90,7 +57,7 @@ export type HostLinearConnection = {
   /** Why Linear access cannot be changed or tested on this host from here, or null when it can. */
   writeBlockedNote: string | null
   recheck: () => void
-  /** A read of this host is out; Re-check is off until it answers. */
+  /** A read or change of this host is out; Re-check is off until it answers. */
   rechecking: boolean
   connect: (apiKey: string) => Promise<LinearConnectResult>
   test: (workspaceId: string) => Promise<LinearConnectResult>
@@ -103,28 +70,18 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
   const { target, available } = hostScope
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const hostKey = environmentId ?? LOCAL_HOST_KEY
-  const hostLabel = useScopeServerName(target) ?? getLocalExecutionHostLabel()
+  const serverName = useScopeServerName(target)
+  const hostLabel = serverName ?? getLocalExecutionHostLabel()
   const hostConnected = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId ? isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry)) : true
   )
-  // Regained contact re-reads; contact lost while the card is open needs no read to show as unavailable.
-  const [contact, setContact] = useState({
-    hostKey,
-    connected: hostConnected,
-    regained: 0,
-    lost: false
-  })
+  // Contact lost while the card is open shows as unavailable; nothing is re-read by itself.
+  const [contact, setContact] = useState({ hostKey, connected: hostConnected, lost: false })
   if (contact.hostKey !== hostKey) {
-    setContact({ hostKey, connected: hostConnected, regained: 0, lost: false })
+    setContact({ hostKey, connected: hostConnected, lost: false })
   } else if (contact.connected !== hostConnected) {
-    setContact({
-      hostKey,
-      connected: hostConnected,
-      regained: contact.regained + (hostConnected ? 1 : 0),
-      lost: !hostConnected
-    })
+    setContact({ hostKey, connected: hostConnected, lost: !hostConnected })
   }
-  const regainedContact = contact.regained
   // A paired browser changes its own server as before, so it asks nothing first.
   const gatedEnvironmentId = isWebClientLocation() ? null : environmentId
   const writes = useServerSettingValue({
@@ -133,37 +90,90 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     updateFailedMessage: ''
   })
   const [read, setRead] = useState<ShownRead>(null)
+  // Same fence as the host-setting hook's `generation`: `issued` numbers each status read so only
+  // the latest is shown; `visit` drops every answer for a host the card has left.
   const issued = useRef(0)
   const visit = useRef(0)
   const left = useRef(new AbortController())
-  const pending = useRef({ count: 0 })
-  const order = { issued, visit, left, pending }
+  // Reads and changes of this visit still out; a read never starts beside either.
+  const [out, setOut] = useState(0)
+  const outNow = useRef(0)
+  const track = (delta: number): void => {
+    outNow.current += delta
+    setOut(outNow.current)
+  }
+  const readStatus = (): void => {
+    const read = ++issued.current
+    const startedVisit = visit.current
+    const settle = (next: HostRead): void => {
+      if (startedVisit !== visit.current) {
+        return
+      }
+      track(-1)
+      if (read === issued.current) {
+        setRead({ hostKey, read: next })
+      }
+    }
+    track(1)
+    void linearStatusOfHost(target, left.current.signal).then(
+      (status) => settle({ state: 'ready', status }),
+      () => settle({ state: 'error' })
+    )
+  }
+  /** Shows a change's own answer, in the order answers arrive, while the card is still on its host. */
+  const applyChange = async <T>(
+    change: Promise<T>,
+    after: (answer: T, status: LinearConnectionStatus) => LinearConnectionStatus
+  ): Promise<T> => {
+    const startedVisit = visit.current
+    track(1)
+    const settled = (): boolean => {
+      const current = startedVisit === visit.current
+      if (current) {
+        track(-1)
+      }
+      return current
+    }
+    return change.then(
+      (answer) => {
+        if (settled()) {
+          setRead((prev) =>
+            prev?.hostKey === hostKey && prev.read.state === 'ready'
+              ? { hostKey, read: { state: 'ready', status: after(answer, prev.read.status) } }
+              : prev
+          )
+        }
+        return answer
+      },
+      (error) => {
+        settled()
+        throw error
+      }
+    )
+  }
 
   useLayoutEffect(() => {
     const leaving = new AbortController()
     left.current = leaving
-    pending.current = { count: 0 }
+    outNow.current = 0
+    setOut(0)
     // Leaving the host (or the page) drops every answer still on its way: no update, no re-read.
     return () => {
       visit.current += 1
       leaving.abort()
     }
   }, [hostKey, available])
+  // Read once per host shown; afterwards only Re-check reads again.
+  const opened = useRef<string | null>(null)
   useEffect(() => {
+    if (available && opened.current !== hostKey) {
+      opened.current = hostKey
+      readStatus()
+    }
     if (!available) {
-      return
+      opened.current = null
     }
-    // The first ready snapshot of a host just opened is not a return: its opening read is still out.
-    if (pending.current.count > 0) {
-      return
-    }
-    void readHostStatus(
-      environmentId ? { kind: 'environment', environmentId } : { kind: 'local' },
-      hostKey,
-      { issued, visit, left, pending },
-      setRead
-    )
-  }, [environmentId, hostKey, available, regainedContact])
+  })
 
   const shown: HostRead = read?.hostKey === hostKey ? read.read : { state: 'loading' }
   const unsupportedNote = t(
@@ -198,14 +208,10 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
     }
     return { pin: environmentId ? linearHostWritePin(environmentId) : undefined }
   }
-  // The one read after a change the host made, unless the card has left that host since.
-  const refreshAfterChange = (startedVisit: number): Promise<void> =>
-    visit.current === startedVisit
-      ? readHostStatus(target, hostKey, order, setRead)
-      : Promise.resolve()
   return {
     hostKey,
     hostLabel,
+    serverName,
     remote: environmentId !== null,
     // Nothing of the host is shown, or testable, until it has said whether it takes changes.
     status: shown.state === 'ready' && !checking ? shown.status : NOT_CONNECTED,
@@ -224,31 +230,24 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
         : null,
     writeBlockedNote:
       gated && writes.setting.state === 'ready' && !writes.setting.value ? unsupportedNote : null,
-    rechecking: available && shown.state === 'loading',
+    rechecking: out > 0,
     recheck: () => {
-      // One read at a time: more clicks on a slow host would only queue more of the same read.
-      if (!available || pending.current.count > 0) {
+      // One request at a time: more clicks on a slow host would only queue more of the same read.
+      if (!available || outNow.current > 0) {
         return
       }
       writes.retry()
       setRead(null)
-      void readHostStatus(target, hostKey, order, setRead)
+      readStatus()
     },
     connect: async (apiKey) => {
       const admission = admit()
       if (typeof admission === 'string') {
         return { ok: false, error: admission }
       }
-      const startedVisit = visit.current
-      try {
-        const result = await linearConnectForTarget(target, apiKey, admission.pin)
-        if (result.ok) {
-          void refreshAfterChange(startedVisit)
-        }
-        return result
-      } catch (error) {
-        return { ok: false, error: errorMessage(error) }
-      }
+      return applyChange(linearConnectForTarget(target, apiKey, admission.pin), (result, status) =>
+        result.ok ? linearStatusWithAccess(status, result) : status
+      ).catch((error) => ({ ok: false, error: errorMessage(error) }))
     },
     test: async (workspaceId) => {
       // A test can replace or drop the stored key, so it is admitted like a change.
@@ -256,32 +255,27 @@ export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinea
       if (typeof admission === 'string') {
         return { ok: false, error: admission }
       }
-      const startedVisit = visit.current
-      try {
-        const result = await linearTestConnectionForTarget(target, workspaceId, admission.pin)
-        // A passing test can re-file the key under another workspace; a key the provider refuses
-        // is dropped. Other failures change nothing on the host, so nothing is read.
-        if (
-          result.ok ||
-          looksLikeAuthError(result.error) ||
-          isIntegrationCredentialDecryptionError(result.error)
-        ) {
-          void refreshAfterChange(startedVisit)
-        }
-        return result
-      } catch (error) {
-        return { ok: false, error: errorMessage(error) }
-      }
+      // A passing test can re-file the key under another workspace; a key the provider refuses
+      // is dropped. Other failures change nothing on the host.
+      return applyChange(
+        linearTestConnectionForTarget(target, workspaceId, admission.pin),
+        (result, status) =>
+          result.ok
+            ? linearStatusWithAccess(status, result)
+            : looksLikeAuthError(result.error)
+              ? withoutLinearAccountWorkspaces(status, [workspaceId])
+              : status
+      ).catch((error) => ({ ok: false, error: errorMessage(error) }))
     },
     disconnect: async (workspaceId) => {
       const admission = admit()
       if (typeof admission === 'string') {
         throw new Error(admission)
       }
-      const startedVisit = visit.current
-      await linearDisconnectForTarget(target, workspaceId, admission.pin)
-      // The row stays busy until the host's answer is shown, so it cannot be removed twice.
-      await refreshAfterChange(startedVisit)
+      await applyChange(
+        linearDisconnectForTarget(target, workspaceId, admission.pin),
+        (_, status) => withoutLinearAccountWorkspaces(status, [workspaceId])
+      )
     }
   }
 }
