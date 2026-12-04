@@ -216,4 +216,79 @@ describe('phone item marks', () => {
     await sendPhoneBotItemMark(link.client, KEY, 'bot-1', 'c', { seen: 7 })
     expect(link.sent).toHaveLength(before)
   })
+  it("a replaced connection drops the old one's marks on their way, and its sends wait behind none of them", async () => {
+    const old = await connected({ itemsWatermark: true })
+    void sendPhoneBotItemMark(old.client, KEY, 'bot-1', 'c', { seen: 7 })
+    await flushed()
+    const oldMark = old.sent.at(-1)
+    expect(readPhoneBotItemMarks(KEY, listed())?.c).toEqual({ seen: 7 })
+
+    const fresh = wire()
+    registerHostBotsClient('mac-1', fresh.client)
+    await list(
+      fresh,
+      { itemsSeen: 3, itemActivityMarks: { a: { seen: 4 } } },
+      { itemsWatermark: true }
+    )
+    // Nothing of the old connection's send stands over the new list.
+    expect(readPhoneBotItemMarks(KEY, listed())).toEqual({ a: { seen: 4 } })
+
+    const next = sendPhoneBotItemMark(fresh.client, KEY, 'bot-1', 'd', { seen: 8 })
+    await flushed()
+    expect(fresh.sent.at(-1)?.params).toMatchObject({ marks: { d: { seen: 8 } } })
+    fresh.sent.at(-1)?.resolve({
+      id: 'm',
+      ok: true,
+      result: { marks: { a: { seen: 4 }, d: { seen: 8 } } }
+    })
+    await next
+    // The old send landing late changes nothing here.
+    oldMark?.resolve({ id: 'm', ok: true, result: { marks: { c: { seen: 7 } } } })
+    await flushed()
+    expect(readPhoneBotItemMarks(KEY, listed())).toEqual({ a: { seen: 4 }, d: { seen: 8 } })
+  })
+
+  it('a refusal through a replaced connection does not stop marks to the host', async () => {
+    const old = await connected({ itemsWatermark: true })
+    const sending = sendPhoneBotItemMark(old.client, KEY, 'bot-1', 'c', { seen: 7 })
+    await flushed()
+    const oldMark = old.sent.at(-1)
+    const fresh = wire()
+    registerHostBotsClient('mac-1', fresh.client)
+    await list(
+      fresh,
+      { itemsSeen: 3, itemActivityMarks: { a: { seen: 4 } } },
+      { itemsWatermark: true }
+    )
+    oldMark?.resolve({ id: 'm', ok: false, error: { code: 'method_not_found', message: 'no' } })
+    await sending
+
+    expect(phoneBotTakesItemMarks(KEY, listed())).toBe(true)
+    void sendPhoneBotItemMark(fresh.client, KEY, 'bot-1', 'd', { seen: 8 })
+    await flushed()
+    expect(fresh.sent.at(-1)?.params).toMatchObject({ marks: { d: { seen: 8 } } })
+  })
+
+  it('item_changed reads the host with a list of its own, not one already on its way', async () => {
+    const link = await connected({ itemsWatermark: true })
+    const lists = () => link.sent.filter((request) => request.method === 'bots.list')
+    // A list read already out when the mark is refused: sent before the refusal, it can't decide.
+    void readHostBots(link.client, KEY)
+    for (let round = 0; round < 2; round += 1) {
+      link.status.forEach((request) => request.resolve(statusReply()))
+      await flushed()
+    }
+    const out = lists().length
+    const refused = sendPhoneBotItemMark(link.client, KEY, 'bot-1', 'c', { seen: 7 })
+    await flushed()
+    link.sent
+      .findLast((request) => request.method === 'bots.items.owner.mark')
+      ?.resolve({ id: 'm', ok: false, error: { code: 'item_changed', message: 'x' } })
+    await refused
+    for (let round = 0; round < 2; round += 1) {
+      link.status.forEach((request) => request.resolve(statusReply()))
+      await flushed()
+    }
+    expect(lists()).toHaveLength(out + 1)
+  })
 })

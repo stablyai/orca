@@ -100,8 +100,23 @@ onHostBotsAccepted((hostKey, seq, bots) => {
   }
 })
 
+// A dropped key's connection is gone: its replies, the marks still on their way through it and its send chains go
+// with it, so a replacement connection starts clean and never waits behind the old one.
 onHostBotsKeyDropped((hostKey) => {
-  if (overlays.delete(hostKey)) {
+  const prefix = botKey(hostKey, '')
+  let changed = overlays.delete(hostKey)
+  for (const key of pending.keys()) {
+    if (key.startsWith(prefix)) {
+      pending.delete(key)
+      changed = true
+    }
+  }
+  for (const key of chains.keys()) {
+    if (key.startsWith(prefix)) {
+      chains.delete(key)
+    }
+  }
+  if (changed) {
     notify()
   }
 })
@@ -211,13 +226,18 @@ export function sendPhoneBotItemMark(
       }
       takeReply(hostKey, botId, value.data, Object.keys(listed.itemActivityMarks ?? {}))
     } catch (error) {
+      // A refusal through a connection since replaced says nothing of the host as it is now.
+      if (!isHostBotsLifetimeCurrent(life, client)) {
+        return
+      }
       if (
         error instanceof RpcRefusedError &&
         (error.code === 'forbidden' || error.code === 'method_not_found')
       ) {
         unsupported.add(hostKey)
       } else if (error instanceof RpcRefusedError && error.code === 'item_changed') {
-        void readHostBots(client, hostKey)
+        // A list of its own, sent now: one already on its way was sent before the refusal and can't decide.
+        void readHostBots(client, hostKey, {})
       }
     } finally {
       if (sent.get(uid) === mark) {
