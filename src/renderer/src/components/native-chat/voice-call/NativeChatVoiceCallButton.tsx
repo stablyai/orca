@@ -6,7 +6,7 @@ import { useAppStore } from '@/store/index'
 import { openVoiceSettings } from '../../dictation/dictation-toasts'
 import type { BotVoiceCall } from './use-bot-voice-call'
 
-/** Starts a voice call with the bot; shown beside dictation while no call is on. */
+/** Starts and ends a voice call with the bot: one toggle beside dictation, pressed while the call runs. */
 export function NativeChatVoiceCallButton({
   call,
   disabled
@@ -18,7 +18,27 @@ export function NativeChatVoiceCallButton({
   const t = useTranslate()
   const voice = useAppStore((store) => store.settings?.voice)
   if (call.phase !== 'off') {
-    return null
+    const endLabel = t('components.native-chat.voiceCall.endCall', 'End voice call')
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon-sm"
+            aria-label={endLabel}
+            aria-pressed
+            onClick={call.end}
+            className="pointer-coarse:size-11"
+          >
+            <AudioLines className="size-4 text-primary" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {endLabel}
+        </TooltipContent>
+      </Tooltip>
+    )
   }
   // A call listens through dictation, so it needs dictation on with a speech model chosen.
   const setupReason =

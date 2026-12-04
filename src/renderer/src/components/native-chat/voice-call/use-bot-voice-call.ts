@@ -27,6 +27,10 @@ export type BotVoiceCallPhase = 'off' | 'listening' | 'waiting' | 'speaking'
 const END_OF_TURN_MS = 1500
 // A send that never starts a turn (an empty transcript) goes back to listening after this long.
 const NO_TURN_TIMEOUT_MS = 8000
+// The transcript can trail the turn's end: wait this long for the reply's words before giving up.
+const REPLY_WAIT_MS = 20000
+// Speak once the reply has stopped changing for this long, so a half-saved reply isn't read.
+const REPLY_SETTLE_MS = 600
 
 /** The assistant's words since the chat's last user message, ready to speak. */
 function replySinceLastUserMessage(messages: readonly NativeChatMessage[]): string {
@@ -187,7 +191,7 @@ export function useBotVoiceCall({
     })
   })
 
-  // Waiting: the bot's turn starts, then ends, and its reply is spoken. With nothing sent, listen again.
+  // Waiting: the bot's turn starts, then ends, and its reply is spoken once its words have settled.
   useEffect(() => {
     if (phase !== 'waiting') {
       return undefined
@@ -196,16 +200,21 @@ export function useBotVoiceCall({
       turnStartedRef.current = true
       return undefined
     }
+    // Until the sent message lands, the transcript's last reply is the previous turn's.
     const landed = lastUserMessageId(messages) !== sentAfterRef.current
-    const answered = landed && messages.at(-1)?.role === 'assistant'
-    if (!turnStartedRef.current && !answered) {
+    const reply = landed ? replySinceLastUserMessage(messages) : ''
+    if (!turnStartedRef.current && !reply) {
       // Nothing sent (an empty transcript), or the turn hasn't shown as working yet.
       const timer = setTimeout(() => listenAgainFromEffect(), NO_TURN_TIMEOUT_MS)
       return () => clearTimeout(timer)
     }
-    const reply = replySinceLastUserMessage(messages)
-    const next = setTimeout(() => (reply ? speak(reply) : listenAgainFromEffect()), 0)
-    return () => clearTimeout(next)
+    if (!reply) {
+      const timer = setTimeout(() => listenAgainFromEffect(), REPLY_WAIT_MS)
+      return () => clearTimeout(timer)
+    }
+    // Each transcript change re-runs this effect and restarts the wait.
+    const timer = setTimeout(() => speak(reply), REPLY_SETTLE_MS)
+    return () => clearTimeout(timer)
   }, [phase, isWorking, messages])
 
   // Leaving the chat ends the call.
