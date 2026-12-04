@@ -37,6 +37,7 @@ import { useFileExplorerTree } from '../tree/useFileExplorerTree'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisibleRowProjection'
+import { useFileExplorerNesting } from '../tree/use-file-explorer-nesting'
 import { useFileExplorerBackgroundMenu } from './use-file-explorer-background-menu'
 import { useFileExplorerNameFilter } from './use-file-explorer-name-filter'
 import { useFileExplorerTreePaneState } from '../tree/use-file-explorer-tree-pane-state'
@@ -124,6 +125,11 @@ function FileExplorerFiles(): React.JSX.Element {
     worktreePath: visibleFilesWorktreePath
   })
 
+  const nesting = useFileExplorerNesting(
+    activeWorktreeId,
+    visibleFilesWorktreePath,
+    visibleFilesWorktreePath && displayRootPath ? tree.dirCache[displayRootPath] : undefined
+  )
   const {
     rowProjection,
     ignoredByRelativePath,
@@ -139,7 +145,8 @@ function FileExplorerFiles(): React.JSX.Element {
     showDotfiles,
     nameFilterSource,
     hasNameFilter ? nameFilterCollapsedPaths : null,
-    visibleFilesWorktreePath ? displayRootPath : null
+    visibleFilesWorktreePath ? displayRootPath : null,
+    nesting
   )
   const rowExpandedPaths = useMemo(
     () =>

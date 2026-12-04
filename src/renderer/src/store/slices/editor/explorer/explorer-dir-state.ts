@@ -3,6 +3,9 @@ import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-
 
 export type ExplorerDirState = {
   expandedDirs: Record<string, Set<string>>
+  /** File nests flipped away from the workspace's explorer.fileNesting.expand default. */
+  toggledFileNestsByWorktree: Record<string, Set<string>>
+  toggleFileNest: (worktreeId: string, filePath: string) => void
   collapseAllDirs: (worktreeId: string) => void
   collapseDirSubtree: (worktreeId: string, dirPath: string) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
@@ -19,6 +22,17 @@ export type ExplorerDirState = {
 export function createExplorerDirState(set: EditorSet, _get: EditorGet): ExplorerDirState {
   return {
     expandedDirs: {},
+    toggledFileNestsByWorktree: {},
+    toggleFileNest: (worktreeId, filePath) =>
+      set((s) => {
+        const next = new Set(s.toggledFileNestsByWorktree[worktreeId])
+        if (!next.delete(filePath)) {
+          next.add(filePath)
+        }
+        return {
+          toggledFileNestsByWorktree: { ...s.toggledFileNestsByWorktree, [worktreeId]: next }
+        }
+      }),
     collapseAllDirs: (worktreeId) =>
       set((s) => {
         const current = s.expandedDirs[worktreeId]

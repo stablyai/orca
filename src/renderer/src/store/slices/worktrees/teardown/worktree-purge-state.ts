@@ -226,6 +226,7 @@ export function buildFullWorktreePurgeState(
     gitGraphFiltersByWorktree: omitByWorktree(s.gitGraphFiltersByWorktree ?? {}),
     notificationsMutedByWorktree: omitByWorktree(s.notificationsMutedByWorktree),
     expandedDirs: omitByWorktree(s.expandedDirs),
+    toggledFileNestsByWorktree: omitByWorktree(s.toggledFileNestsByWorktree),
     recentlyClosedEditorTabsByWorktree: omitByWorktree(s.recentlyClosedEditorTabsByWorktree),
     recentlyClosedTerminalTabsByWorktree: omitByWorktree(s.recentlyClosedTerminalTabsByWorktree),
     recentlyClosedTabKindsByWorktree: omitByWorktree(s.recentlyClosedTabKindsByWorktree),
