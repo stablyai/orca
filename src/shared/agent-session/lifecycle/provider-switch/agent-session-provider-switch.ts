@@ -150,12 +150,14 @@ export function isAgentSessionJournalPosition(
   )
 }
 
-/** True when a queued card was created before the most recent committed harness switch. */
+/** True when a queued card was created before the most recent committed harness switch.
+ *  A card with its own pick never is: its options were chosen for that pick's agent. */
 export function queuedCardOptionsSupersededByProviderSwitch(
   queuedAt: AgentSessionJournalPosition | null | undefined,
-  providerSwitchedAt: AgentSessionJournalPosition | undefined
+  providerSwitchedAt: AgentSessionJournalPosition | undefined,
+  picked = false
 ): boolean {
-  if (!providerSwitchedAt) {
+  if (!providerSwitchedAt || picked) {
     return false
   }
   if (!queuedAt) {

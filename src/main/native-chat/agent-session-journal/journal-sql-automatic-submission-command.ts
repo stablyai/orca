@@ -67,7 +67,11 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   const { card, steer } = selected
   const effectiveCardOptions =
     card &&
-    !queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, selection.ignoreCardOptionsBefore)
+    !queuedCardOptionsSupersededByProviderSwitch(
+      card.queuedAt,
+      selection.ignoreCardOptionsBefore,
+      card.targetSelection !== undefined
+    )
       ? card.options
       : undefined
   if (

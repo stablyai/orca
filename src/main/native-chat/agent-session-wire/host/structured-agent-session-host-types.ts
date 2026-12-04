@@ -201,7 +201,8 @@ export type StructuredAgentSessionHostDeps = {
   /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
   resolveSwitchAccountHome?: (
     agent: StructuredAgentId,
-    record: AgentSessionRecord
+    record: AgentSessionRecord,
+    permissionMode?: string
   ) => Promise<AgentSessionAccountHome>
   /** Release gate for send-bound agent selections; production uses the shared gate. */
   isProviderSwitchReleased?: () => boolean

@@ -29,9 +29,18 @@ export async function stageQueuedStructuredAgentSessionTarget(
   if (!context.deps.resolveSwitchAccountHome) {
     throw new Error(`Could not resolve an account for ${target.agent}.`)
   }
+  const requestedPermissionMode = resolveCompatiblePermissionMode(
+    target.agent,
+    target.permissionMode,
+    record.permissionMode
+  )
   let accountHome: AgentSessionAccountHome
   try {
-    accountHome = await context.deps.resolveSwitchAccountHome(target.agent, record)
+    accountHome = await context.deps.resolveSwitchAccountHome(
+      target.agent,
+      record,
+      requestedPermissionMode
+    )
   } catch {
     throw new Error(`Could not resolve an account for ${target.agent}.`)
   }

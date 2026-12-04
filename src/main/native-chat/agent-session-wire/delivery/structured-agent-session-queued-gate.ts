@@ -67,7 +67,8 @@ export function canSteerStructuredQueuedMessage(
 ): boolean {
   const effectiveOptions = queuedCardOptionsSupersededByProviderSwitch(
     card.queuedAt,
-    input.record?.providerSwitchedAt
+    input.record?.providerSwitchedAt,
+    card.targetSelection !== undefined
   )
     ? undefined
     : (card.options ?? undefined)

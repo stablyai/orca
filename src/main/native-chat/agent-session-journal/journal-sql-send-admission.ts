@@ -178,7 +178,7 @@ export function applyJournalSqlSendAdmission(
     }
   }
   // A message for another agent waits as a card, whose dispatch switches agents right before it.
-  if (input.targetSelection) {
+  if (operation.switchesAgent) {
     queue = true
   }
   if (

@@ -20,6 +20,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
 export type StructuredSendAdmissionParams = {
@@ -105,9 +106,18 @@ export async function admitStructuredAgentSessionSend(
     params.envelope.expectedRuntimeFence !== null &&
     params.envelope.expectedRuntimeFence < record.providerSwitchedAtFence
   )
+  // A card for another agent carries only its pick's options; the outgoing agent's are never baked on.
+  const switchesAgent = Boolean(targetSelection && targetSelection.agent !== record?.provider)
   // Never bake the outgoing harness's model/effort onto a send composed for a previous or pending harness.
-  const captured =
-    pendingSwitch || staleOptionsAgent || staleSwitchFence
+  const captured = switchesAgent
+    ? {
+        options: filterSupportedSwitchOptions(
+          ctx.agents,
+          targetSelection!.agent,
+          targetSelection!.options
+        )
+      }
+    : pendingSwitch || staleOptionsAgent || staleSwitchFence
       ? { options: undefined }
       : captureStructuredExecutionOptions(ctx, params.options, params.selection)
   if ('refusal' in captured) {
@@ -142,9 +152,10 @@ export async function admitStructuredAgentSessionSend(
         fromAgent: !fromPerson && params.body.from !== undefined,
         // Never steer a message meant for a newly selected harness into the old harness's running turn.
         deliveryMode:
-          pendingSwitch || targetSelection || params.delivery === 'queue-if-active'
+          pendingSwitch || switchesAgent || params.delivery === 'queue-if-active'
             ? 'queue'
             : 'steer',
+        ...(switchesAgent ? { switchesAgent: true } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
