@@ -29,7 +29,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
-import { toRuntimeExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 
 import { firstFrameOptionState } from './structured-agent-session-option-first-frame'
 
@@ -211,16 +211,19 @@ export function useStructuredAgentSessionOptionState(args: {
       rereadOptions()
     }
   }, [accountSwitchingEnabled, rereadOptions])
-  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const orderHostId = getRuntimeTargetHostId(target)
+  const watchesAccountOrder =
+    target.kind === 'environment' ||
+    (accountSwitchingEnabled && (agent === 'claude' || agent === 'codex'))
   useEffect(
     () =>
-      environmentId
+      watchesAccountOrder
         ? onProviderAccountOrderChanged(
             () => rereadOptions({ accountRecoveryOwner: owner }),
-            toRuntimeExecutionHostId(environmentId)
+            orderHostId
           )
         : undefined,
-    [environmentId, owner, rereadOptions]
+    [watchesAccountOrder, orderHostId, owner, rereadOptions]
   )
   useEffect(() => {
     if (contextRefresh !== seenContextRefresh.current) {
