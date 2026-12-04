@@ -29,12 +29,11 @@ import type { SessionRestoredBannerPaneReasons } from '../session-restore/sessio
 
 function restoredNotice(reasons: SessionRestoredBannerPaneReasons, paneId: number): string | null {
   const reason = reasons.get(paneId)
-  if (!reason) {
-    return null
-  }
-  return reason === 'resume-unavailable'
-    ? SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
-    : SESSION_RESTORED_BANNER_TEXT
+  return !reason
+    ? null
+    : reason === 'resume-unavailable'
+      ? SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
+      : SESSION_RESTORED_BANNER_TEXT
 }
 
 type TerminalPaneHeaderOverlayProps = {
@@ -49,6 +48,7 @@ type TerminalPaneHeaderOverlayProps = {
   /** Two or more panes showing (not one expanded): every pane gets a reserved header with its derived title. */
   isSplit: boolean
   activePaneId: number | null | undefined
+  chatPaneHeader?: { paneId: number; surface: 'light' | 'dark'; useChatCanvasBg: boolean } | null
   panes: readonly ManagedPane[]
   paneTitles: Readonly<Record<number, string>>
   /** Split headers cover the pane's restore banner, so they carry its notice instead. */
@@ -94,6 +94,7 @@ export default function TerminalPaneHeaderOverlay({
   paneCount,
   isSplit,
   activePaneId,
+  chatPaneHeader = null,
   panes,
   paneTitles,
   sessionRestoredBannerPaneIds,
@@ -142,6 +143,7 @@ export default function TerminalPaneHeaderOverlay({
     const isEditing = renamingPaneId === pane.id
     const overlayRect = paneTitleOverlayRects[pane.id]
     const isActivePane = activePaneId === pane.id
+    const chatHeader = chatPaneHeader?.paneId === pane.id ? chatPaneHeader : null
     const isChromeless = showAlwaysOnHeaders && !title && !isEditing && !isSplit
     const showHeader =
       overlayRect && (showAlwaysOnHeaders || isSplit || Boolean(title) || isEditing)
@@ -161,6 +163,7 @@ export default function TerminalPaneHeaderOverlay({
         data-terminal-tab-id={tabId}
         data-pane-title-leaf-id={pane.leafId}
         data-pane-prevent-terminal-focus=""
+        data-pane-title-surface={chatHeader?.surface}
         {...(isActivePane ? { 'data-active-pane': '' } : {})}
         {...(isChromeless ? { 'data-chromeless': '' } : {})}
         {...(isEditing ? { 'data-editing': '' } : {})}
@@ -178,7 +181,10 @@ export default function TerminalPaneHeaderOverlay({
         style={{
           left: overlayRect.left,
           top: overlayRect.top,
-          width: overlayRect.width
+          width: overlayRect.width,
+          ...(chatHeader?.useChatCanvasBg && {
+            ['--orca-pane-title-bg' as string]: 'var(--chat-canvas)'
+          })
         }}
       >
         {isEditing ? (

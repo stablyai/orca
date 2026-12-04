@@ -35,7 +35,6 @@ export type PaneHeaderTabSources = {
 
 export type PaneHeaderTitleView = PaneHeaderTitleResult & {
   agentType: AgentType | null
-  shell: string | undefined
   /** Null while idle: the header shows a glyph only for live or settled agent states. */
   dotState: AgentDotState | null
   unread: boolean
@@ -154,7 +153,6 @@ export function usePaneHeaderTitle({
   return {
     ...resolved,
     agentType,
-    shell: tabSources.shell,
     dotState: row ? headerDotState(agentRowDisplayDotState(row)) : null,
     unread
   }
