@@ -61,29 +61,36 @@ describe('shared config.toml mutation lock', () => {
       (candidatePath) => candidatePath
     )
 
-    let mirrorPromise: Promise<void> | undefined
-    let mirrorEnteredBeforeRename = false
+    const renamePaused = Promise.withResolvers<void>()
+    const allowRename = Promise.withResolvers<void>()
     renameHook.onRename = async (_source, target) => {
       if (target !== runtimeConfigPath) {
         return
       }
       renameHook.onRename = undefined
-      // Start the mirror right after sqlite_home's pre-rename check; without a shared lock it runs
-      // here and its updated model is immediately clobbered by sqlite_home's pending rename.
-      mirrorPromise = mirror
-        .safeSyncIntoManagedHome(managedHome, {
-          contents: 'model = "updated-by-mirror"\n',
-          sourceHomePath: systemHome
-        })
-        .then(() => {
-          mirrorEnteredBeforeRename = true
-        })
-      await new Promise((resolve) => setTimeout(resolve, 25))
+      renamePaused.resolve()
+      await allowRename.promise
     }
 
-    await writeSharedSqliteHome(managedHome, sqliteHome)
-    expect(mirrorEnteredBeforeRename).toBe(false)
-    await mirrorPromise
+    const sqlitePromise = writeSharedSqliteHome(managedHome, sqliteHome)
+    await renamePaused.promise
+
+    // Launch the mirror from an independent async context right after sqlite_home's pre-rename
+    // check; without a shared lock it runs here and its updated model is overwritten by the rename.
+    let mirrorCompletedBeforeRename = false
+    const mirrorPromise = mirror
+      .safeSyncIntoManagedHome(managedHome, {
+        contents: 'model = "updated-by-mirror"\n',
+        sourceHomePath: systemHome
+      })
+      .then(() => {
+        mirrorCompletedBeforeRename = true
+      })
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(mirrorCompletedBeforeRename).toBe(false)
+
+    allowRename.resolve()
+    await Promise.all([sqlitePromise, mirrorPromise])
 
     const finalConfig = readFileSync(runtimeConfigPath, 'utf8')
     expect(finalConfig).toContain('model = "updated-by-mirror"')
