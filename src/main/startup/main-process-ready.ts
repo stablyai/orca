@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto'
-import { constants, watch, type BigIntStats } from 'node:fs'
+import { constants, watch } from 'node:fs'
 import { lstat, mkdir, open, realpath } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { constants as osConstants } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { mainProcessState as state } from './main-process-state'
@@ -77,38 +76,6 @@ export const RUNTIME_OWNER_LOCK_FILE = 'runtime-owner.lock'
 
 class RuntimeOwnerBusy extends Error {}
 
-const RETRYABLE_OWNER_STAT_ERRORS = new Set([
-  'EAGAIN',
-  'EBUSY',
-  'EINTR',
-  'EIO',
-  'EMFILE',
-  'ENFILE',
-  'ESTALE',
-  'ETIMEDOUT',
-  'EWOULDBLOCK'
-])
-
-async function readRuntimeOwnerPath(path: string): Promise<BigIntStats> {
-  let wasMissing = false
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await lstat(path, { bigint: true })
-    } catch (error) {
-      const code = errnoCodeOrUnknown(error)
-      const missing = code === 'ENOENT'
-      if (missing && wasMissing) {
-        throw new DaemonRuntimeOwnershipLostError(`The runtime owner file is missing: ${path}`)
-      }
-      if (attempt >= 2 || (!missing && !RETRYABLE_OWNER_STAT_ERRORS.has(code))) {
-        throw error
-      }
-      wasMissing = missing
-      await delay(25)
-    }
-  }
-}
-
 type RuntimeOwnerLock = {
   verify(): Promise<void>
   release(): Promise<void>
@@ -152,7 +119,15 @@ async function lockPosixProfile(directory: string, onLoss: () => void): Promise<
       if (released || file.fd === -1) {
         throw new DaemonRuntimeOwnershipLostError(`The runtime owner file is closed: ${path}`)
       }
-      const named = await readRuntimeOwnerPath(path)
+      let named
+      try {
+        named = await lstat(path, { bigint: true })
+      } catch (error) {
+        if (hasErrorCode(error, 'ENOENT')) {
+          throw new DaemonRuntimeOwnershipLostError(`The runtime owner file is missing: ${path}`)
+        }
+        return
+      }
       if (held.dev !== named.dev || held.ino !== named.ino) {
         throw new DaemonRuntimeOwnershipLostError(`The runtime owner file was replaced: ${path}`)
       }
@@ -163,7 +138,7 @@ async function lockPosixProfile(directory: string, onLoss: () => void): Promise<
       }
     }
     monitor = watch(path, { persistent: false }, () => void verify().catch(lost))
-    monitor.on('error', lost)
+    monitor.on('error', () => void verify().catch(lost))
     await verify()
     return {
       verify,

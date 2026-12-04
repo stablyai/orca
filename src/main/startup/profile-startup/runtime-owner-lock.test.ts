@@ -1,17 +1,11 @@
 import { once } from 'node:events'
 import * as fs from 'node:fs'
-import { lstat, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RuntimeFileReads } from '../../runtime/files/file-reads'
-import {
-  daemonRuntimeOwner,
-  fenceDaemonRuntimeOwner,
-  installDaemonRuntimeOwnerVerification,
-  verifyDaemonRuntimeOwner
-} from '../../daemon/transport/client/daemon-client-socket-connect'
 import { acquireRuntimeOwnerLock, RUNTIME_OWNER_LOCK_FILE } from '../main-process-ready'
 
 vi.mock('../main-process-state', () => ({ mainProcessState: {} }))
@@ -30,17 +24,12 @@ vi.mock('node:fs', async (importOriginal) => {
   const original = await importOriginal<typeof fs>()
   return { ...original, watch: vi.fn(original.watch) }
 })
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const original = await importOriginal<typeof fs.promises>()
-  return { ...original, lstat: vi.fn(original.lstat) }
-})
 
 let profile: string
 beforeEach(async () => {
   profile = await mkdtemp(join(tmpdir(), 'orca-owner-'))
 })
 afterEach(async () => {
-  vi.mocked(lstat).mockReset()
   await rm(profile, { recursive: true, force: true })
 })
 
@@ -88,32 +77,6 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'retains ownership after transient stat failures',
-  async () => {
-    const lock = await acquireRuntimeOwnerLock(profile, fenceDaemonRuntimeOwner, 0)
-    installDaemonRuntimeOwnerVerification(lock.verify)
-    try {
-      const failure = Object.assign(new Error('temporary stat failure'), { code: 'EIO' })
-      vi.mocked(lstat).mockRejectedValueOnce(failure)
-      await expect(verifyDaemonRuntimeOwner()).resolves.toBeUndefined()
-      expect(daemonRuntimeOwner.aborted).toBe(false)
-      await expect(acquireRuntimeOwnerLock(profile, () => {}, 0)).rejects.toThrow(
-        'owns this profile'
-      )
-
-      for (let attempt = 0; attempt < 3; attempt++) {
-        vi.mocked(lstat).mockRejectedValueOnce(failure)
-      }
-      await expect(verifyDaemonRuntimeOwner()).rejects.toThrow('no longer owns this profile')
-      expect(daemonRuntimeOwner.aborted).toBe(true)
-    } finally {
-      installDaemonRuntimeOwnerVerification(async () => {})
-      await lock.release()
-    }
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
   'can verify loss when a file watcher has not delivered it',
   async () => {
     const path = join(profile, RUNTIME_OWNER_LOCK_FILE)
@@ -130,45 +93,6 @@ it.skipIf(process.platform === 'win32')(
       expect(onLoss).not.toHaveBeenCalled()
       const successor = await acquireRuntimeOwnerLock(profile, () => {}, 0)
       await successor.release()
-    } finally {
-      await lock.release()
-    }
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
-  'fences history writes when a watcher check exhausts its stat retries',
-  async () => {
-    vi.resetModules()
-    const { watch } = await import('node:fs')
-    const { lstat: statLock, readFile } = await import('node:fs/promises')
-    const { acquireRuntimeOwnerLock: acquire } = await import('../main-process-ready')
-    const { daemonRuntimeOwner: owner, fenceDaemonRuntimeOwner: fence } =
-      await import('../../daemon/transport/client/daemon-client-socket-connect')
-    const { TerminalHistorySessionWriter } =
-      await import('../../daemon/history/storage/terminal-history-session-writer')
-    const watcher = watch(profile)
-    watcher.close()
-    vi.mocked(watch).mockReturnValueOnce(watcher)
-    const lock = await acquire(profile, fence, 0)
-    try {
-      const writer = new TerminalHistorySessionWriter(profile, true)
-      await writeFile(writer.logPath, 'successor history')
-      const onChange = vi.mocked(watch).mock.lastCall?.at(2)
-      if (typeof onChange !== 'function') {
-        throw new Error('Expected an ownership watcher callback')
-      }
-      const failure = Object.assign(new Error('temporary stat failure'), { code: 'EIO' })
-      const callsBeforeChange = vi.mocked(statLock).mock.calls.length
-      for (let attempt = 0; attempt < 3; attempt++) {
-        vi.mocked(statLock).mockRejectedValueOnce(failure)
-      }
-      const fenced = once(owner, 'abort', { signal: AbortSignal.timeout(500) })
-      onChange('rename', RUNTIME_OWNER_LOCK_FILE)
-      await fenced
-      expect(statLock).toHaveBeenCalledTimes(callsBeforeChange + 3)
-      await expect(writer.appendIncrements(1, [])).rejects.toThrow('no longer owns this profile')
-      expect(await readFile(writer.logPath, 'utf8')).toBe('successor history')
     } finally {
       await lock.release()
     }

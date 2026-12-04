@@ -1,5 +1,6 @@
 import { getEventListeners, once } from 'node:events'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import type * as fsPromises from 'node:fs/promises'
+import { lstat, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +12,21 @@ const { inspectIdentity, checkHealth } = vi.hoisted(() => ({
   inspectIdentity: vi.fn(),
   checkHealth: vi.fn()
 }))
+
+vi.mock('../../startup/main-process-state', () => ({ mainProcessState: {} }))
+vi.mock('../../startup/main-window/main-process-i18n-menu', () => ({
+  initializeMainProcessI18nAndMenu: vi.fn()
+}))
+vi.mock('../../startup/main-process-ready-foundation', () => ({ initializeReadyFoundation: vi.fn() }))
+vi.mock('../../startup/main-process-ready-runtime', () => ({ initializeReadyRuntimeServices: vi.fn() }))
+vi.mock('../../startup/runtime-startup/main-process-runtime-launch', () => ({
+  initializeMainProcessRuntimeLaunch: vi.fn()
+}))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof fsPromises>()
+  return { ...original, lstat: vi.fn(original.lstat) }
+})
 
 vi.mock(import('../endpoint/identity/daemon-pid-identity'), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -151,6 +167,67 @@ it('uses process identity observed after ownership verification for TERM', async
     probeEndpoint: async () => 'missing'
   })
   expect(kill).not.toHaveBeenCalledWith(pid, 'SIGTERM')
+})
+
+it.skipIf(process.platform === 'win32')(
+  'stops a proven live daemon when the owner lock cannot be read',
+  async () => {
+    const { acquireRuntimeOwnerLock } = await import('../../startup/main-process-ready')
+    const { daemonRuntimeOwner, fenceDaemonRuntimeOwner, installDaemonRuntimeOwnerVerification } =
+      await import('../transport/client/daemon-client-socket-connect')
+    const { killStaleDaemon } = await import('./daemon-stale-kill')
+    const { getDaemonPidPath } = await import('./daemon-spawner')
+    const lock = await acquireRuntimeOwnerLock(directory, fenceDaemonRuntimeOwner, 0)
+    installDaemonRuntimeOwnerVerification(lock.verify)
+    const pid = 89_761
+    const pidPath = getDaemonPidPath(directory)
+    try {
+      await writeFile(pidPath, String(pid))
+      inspectIdentity.mockResolvedValue('match')
+      vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('unreadable'), { code: 'EIO' }))
+      const realKill = process.kill
+      const kill = vi.spyOn(process, 'kill').mockImplementation((target, signal) => {
+        if (target === pid) {
+          if (signal === 'SIGTERM') {
+            return true
+          }
+          throw Object.assign(new Error('gone'), { code: 'ESRCH' })
+        }
+        return realKill(target, signal)
+      })
+      await expect(
+        killStaleDaemon(directory, join(directory, 'socket'), join(directory, 'token'), undefined, {
+          probeEndpoint: async () => 'missing'
+        })
+      ).resolves.toEqual({ killed: true, liveOwnerSurvived: false })
+      expect(kill).toHaveBeenCalledWith(pid, 'SIGTERM')
+      expect(daemonRuntimeOwner.aborted).toBe(false)
+      await expect(readFile(pidPath, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+    } finally {
+      await lock.release()
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')('fences daemon cleanup after the owner lock is replaced', async () => {
+  const { acquireRuntimeOwnerLock, RUNTIME_OWNER_LOCK_FILE } =
+    await import('../../startup/main-process-ready')
+  const { fenceDaemonRuntimeOwner, installDaemonRuntimeOwnerVerification } =
+    await import('../transport/client/daemon-client-socket-connect')
+  const { killStaleDaemon } = await import('./daemon-stale-kill')
+  const { getDaemonPidPath } = await import('./daemon-spawner')
+  const lock = await acquireRuntimeOwnerLock(directory, fenceDaemonRuntimeOwner, 0)
+  installDaemonRuntimeOwnerVerification(lock.verify)
+  try {
+    await writeFile(getDaemonPidPath(directory), '89761')
+    await rename(join(directory, RUNTIME_OWNER_LOCK_FILE), join(directory, 'displaced'))
+    await writeFile(join(directory, RUNTIME_OWNER_LOCK_FILE), '')
+    await expect(killStaleDaemon(directory, join(directory, 'socket'), join(directory, 'token')))
+      .rejects.toThrow('no longer owns')
+    expect(inspectIdentity).not.toHaveBeenCalled()
+  } finally {
+    await lock.release()
+  }
 })
 
 it.each(['inspection', 'TERM grace'])(
