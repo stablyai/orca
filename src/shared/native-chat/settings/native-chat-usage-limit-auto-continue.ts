@@ -1,6 +1,6 @@
 export type NativeChatUsageLimitAutoContinueSettings = {
-  /** On by default: when a chat stops on a usage limit with a known reset time, send it "Continue
-   *  where you left off." once the limit resets, unless that chat was told not to. */
+  /** On by default: when a chat stops on a usage limit with a known reset time, send it
+   *  NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE once the limit resets, unless that chat was told not to. */
   nativeChatAutoContinueAfterUsageLimit?: boolean
   /** One-shot guard for the default-on rollout: a saved false from the old default turns on once;
    *  a later explicit false sticks. */

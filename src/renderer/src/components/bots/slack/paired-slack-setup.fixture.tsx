@@ -113,10 +113,15 @@ function stub(scene: Scene): void {
         case 'bots.list':
           return answered({ bots: [scene.long ? longBot : base] })
         case 'orcaAccount.status':
-          return answered({ state: 'signed-in', email: scene.serverEmail ?? 'builder@example.com' })
+          return answered({
+            state: 'signed-in',
+            email: scene.serverEmail ?? 'builder@example.com',
+            userId: scene.serverEmail === 'alex@example.com' ? 'u1' : 'u2'
+          })
         case 'bots.slack.state':
           return ok(scene.server)
         case 'bots.slack.setUpApp':
+        case 'bots.slack.setUpAppForAccount':
           return ok({
             appId: 'A1',
             authorizeUrl: AUTHORIZE,
@@ -139,6 +144,9 @@ function stub(scene: Scene): void {
   })
   Reflect.set(window.api, 'slackHandOff', {
     redeem: async () => ({ ok: true, value: { appId: 'A1', authorizeUrl: AUTHORIZE } })
+  })
+  Reflect.set(window.api, 'orcaProfiles', {
+    authStatus: async () => store.orcaProfileAuthStatus
   })
 }
 
@@ -266,10 +274,14 @@ async function openWhy(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 300))
 }
 
-// Today's dialog, unchanged: the server is on this desktop's own account.
-export const sameAccount = scene(
-  { server: { state: 'not_created' }, serverEmail: 'alex@example.com' },
-  () => whenShown('Configuration refresh token')
+const sameAccountScene: Scene = {
+  server: { state: 'not_created' },
+  serverEmail: 'alex@example.com'
+}
+export const sameAccount = scene(sameAccountScene, () => whenShown('Continue setup'))
+
+export const sameAccountTwoWorkspaces = scene({ ...sameAccountScene, mineInLabs: true }, () =>
+  whenShown('Acme Labs')
 )
 
 // First setup, one workspace: this desktop's sign-in first, the token form behind Set up another way.
@@ -314,19 +326,27 @@ export const handingOff = scene(
 )
 
 // The install step: Open Slack on the server, the link for another device folded away.
-export const ready = scene({ server: { state: 'created', teamId: 'T1', appId: 'A1' } }, () =>
-  whenShown('Open Slack on build-box')
+export const ready = scene(
+  { server: { state: 'created', teamId: 'T1', appId: 'A1' } },
+  async () => {
+    await whenShown('Continue setup', 'Continue setup')
+    await whenShown('Open Slack on build-box')
+  }
 )
 
 export const readyOtherDevice = scene(
   { server: { state: 'created', teamId: 'T1', appId: 'A1' } },
-  () => whenShown('Open Slack on build-box', 'Approve on another device')
+  async () => {
+    await whenShown('Continue setup', 'Continue setup')
+    await whenShown('Open Slack on build-box', 'Approve on another device')
+  }
 )
 
 // After Copy link: the same step, waiting on Slack.
 export const waitingCopied = scene(
   { server: { state: 'created', teamId: 'T1', appId: 'A1' } },
   async () => {
+    await whenShown('Continue setup', 'Continue setup')
     await whenShown('Open Slack on build-box', 'Approve on another device')
     await whenShown('Copy link', 'Copy link')
     await whenShown('Copied')
@@ -335,12 +355,16 @@ export const waitingCopied = scene(
 
 export const expired = scene(
   { server: { state: 'created', teamId: 'T1', appId: 'A1' }, expiresInMs: -1 },
-  () => whenShown('expired')
+  async () => {
+    await whenShown('Continue setup', 'Continue setup')
+    await whenShown('expired')
+  }
 )
 
 export const otherUser = scene(
   { server: { state: 'created', teamId: 'T1', appId: 'A1', oauthFailure: 'other_user' } },
   async () => {
+    await whenShown('Continue setup', 'Continue setup')
     await whenShown('Open Slack on build-box', 'Approve on another device')
     await whenShown('Copy link', 'Copy link')
     await whenShown('different Slack account')

@@ -1,7 +1,7 @@
 // Which group request a mail to a member continues, decided once for delivery and admission.
 import type { BotGroupMember, BotGroupTurn } from '../../shared/bots/bot-group'
 import { BotGroupPeerScopeSchema, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
-import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-note-runs'
+import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../runtime/orchestration/db/messages/message-sender-dispatch'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -143,16 +143,5 @@ export function mailTurnRan(turn: BotGroupTurn | undefined): boolean {
 
 /** The newest line a member's mail turn took `mailId` on: its id is `mail:<sessionId>:<ids>[#n]`. */
 function mailLine(groups: BotGroupRuntime, member: BotGroupMember, mailId: string) {
-  const prefix = `mail:${member.sessionId}:`
-  const id = groups.store.db
-    .prepare(
-      `SELECT id FROM bot_group_messages WHERE id >= ? AND id < ? AND instr(id, ?) > 0
-       ORDER BY sequence DESC`
-    )
-    .all(prefix, `${prefix}\uffff`, mailId)
-    .map((row) => String(row.id))
-    .find((candidate) =>
-      candidate.slice(prefix.length).split('#', 1)[0]?.split(',').includes(mailId)
-    )
-  return id ? groups.store.message(id) : null
+  return groups.store.mailLine(member.sessionId, mailId)
 }

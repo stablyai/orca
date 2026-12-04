@@ -1,3 +1,4 @@
+import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { PanelsTopLeft } from 'lucide-react'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -5,14 +6,10 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { shouldOpenStatusBarContextMenu } from './composition/status-bar-context-menu-policy'
-import { UpdateStatusSegment } from './updates/UpdateStatusSegment'
-import { SkillUpdateStatusSegment } from './updates/SkillUpdateStatusSegment'
-import { AgentCliUpdateStatusSegment } from './updates/AgentCliUpdateStatusSegment'
-import { NativeChatResumeStatusSegment } from './NativeChatResumeStatusSegment'
 import { CaffeinateStatusSegment } from './CaffeinateStatusSegment'
-import { PluginsStatusSegment } from './plugins/PluginsStatusSegment'
 import { PluginStatusBarItems } from './plugins/PluginStatusBarItems'
-import { RemoteServerUpdateStatusSegment } from './updates/RemoteServerUpdateStatusSegment'
+import { StatusBarAttentionPill } from './attention/StatusBarAttentionPill'
+import { WorkspaceCleanupStatusChip } from '../workspace-cleanup/removal/run/WorkspaceCleanupStatusChip'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/trigger/FloatingTerminalIconContextMenu'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
@@ -79,8 +76,7 @@ export function StatusBarSurface({
     showGitBlame,
     showPorts,
     showResourceUsage,
-    showSsh,
-    usageHidden
+    showSsh
   } = controller
   return (
     <div
@@ -99,11 +95,7 @@ export function StatusBarSurface({
         setMenuOpen(true)
       }}
     >
-      {usageHidden ? (
-        <div aria-hidden className="flex-1" />
-      ) : (
-        <StatusBarUsageArea controller={controller} />
-      )}
+      <StatusBarUsageArea controller={controller} />
 
       {/* Why: attention segments shrink only after usage reaches its minimum, then scroll instead of
           compressing; the row's padding keeps edge badges and focus rings inside the scroll box. */}
@@ -114,16 +106,10 @@ export function StatusBarSurface({
         <div className="flex w-max items-center gap-3 px-1">
           {!isPairedWebClientWindow() ? (
             <>
-              <PluginsStatusSegment />
               <PluginStatusBarItems />
               <CaffeinateStatusSegment />
             </>
           ) : null}
-          <RemoteServerUpdateStatusSegment />
-          <SkillUpdateStatusSegment />
-          <AgentCliUpdateStatusSegment />
-          <NativeChatResumeStatusSegment />
-          <UpdateStatusSegment />
           {showGitBlame ? <GitBlameStatusSegment /> : null}
           <React.Suspense fallback={null}>
             {petEnabled ? <PetStatusSegment /> : null}
@@ -163,13 +149,17 @@ export function StatusBarSurface({
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="top" sideOffset={6}>
-                  {floatingTerminalActionLabel} ({floatingTerminalShortcut})
+                  {withShortcutHint(floatingTerminalActionLabel, floatingTerminalShortcut)}
                 </TooltipContent>
               </Tooltip>
             </FloatingTerminalIconContextMenu>
           )}
         </div>
       </div>
+
+      {/* Why outside the scrolling strip: cleanup progress, resume and updates must stay in view at any width. */}
+      <WorkspaceCleanupStatusChip />
+      <StatusBarAttentionPill />
 
       <StatusBarVisibilityMenu controller={controller} />
     </div>

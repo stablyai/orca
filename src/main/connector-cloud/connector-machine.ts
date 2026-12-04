@@ -6,10 +6,12 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorTurnAutomation } from '../../shared/connector-trigger-event-contract'
 import type { TurnAutomations } from './connector-turn-automations'
+import type { RecordHandled, ThreadMuteOutcome } from './connector-thread-mute'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorAccountTransport } from './connector-transport'
 import type { ConnectorWakeSocketFactory } from './connector-wake-socket'
+import type { RequestDelivery } from './connector-deliveries'
 
 export type ConnectorRuntimeKind = 'desktop' | 'serve'
 
@@ -30,6 +32,13 @@ export type ConnectorMachine = {
   runTrigger: (delivery: Extract<ConnectorDelivery, { kind: 'trigger' }>) => Promise<boolean>
   /** The automations a bot's start or send also carries, run in that turn; null for none. */
   turnAutomations?: (entries: readonly ConnectorTurnAutomation[]) => TurnAutomations | null
+  /** A request a bot thread's mute handles before the agent (accepted, no turn); null when it goes
+   *  on now, 'send' when it goes on once its thread is linked. */
+  threadMute?: (
+    delivery: RequestDelivery,
+    record: RecordHandled,
+    carriedBefore?: Promise<boolean>
+  ) => ThreadMuteOutcome | null
   /** Tells the bot's owner about one of its hooks; false when the hook isn't this machine's. */
   webhookNotice?: (
     delivery: Extract<ConnectorDelivery, { kind: 'webhook_notice' }>

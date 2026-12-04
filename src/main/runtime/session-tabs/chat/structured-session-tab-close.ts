@@ -230,7 +230,8 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
         tab.id,
         options.caller.navigation,
         options.caller.clientNavigationId,
-        options.caller.follows
+        options.caller.follows,
+        options.caller.showingTabId
       )
     }
   }
@@ -318,6 +319,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
   private readonly queueChatTabChanges = createChatTabLayoutQueue({
     sessionOf: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     hostIdOf: (worktreeId) => this.getWorkspaceSessionHostIdForWorktree(worktreeId),
+    cacheOwner: () => this.store,
     apply: (command, run) => this.applyLayoutCommand(command, run)
   })
 }

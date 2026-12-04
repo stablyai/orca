@@ -22,6 +22,7 @@ import type { PersistedUIState } from './persisted-ui-state-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { RemoteLayoutSnapshot } from '../remote-runtime/session-graph/remote-layout-snapshot'
 import type { HostRepoCatalogSnapshot } from '../execution-host/host-repo-catalog-snapshot'
+import type { PairedServerSavedPortForwards } from '../remote-runtime/host-catalog/paired-server-saved-port-forwards'
 import type { Project, ProjectHostSetup } from '../project/project-types'
 import type { Repo } from '../repository/repo-types'
 import type { SparsePreset } from '../worktree/create-types'
@@ -104,6 +105,8 @@ export type PersistedState = {
   remoteLayoutSnapshots?: Record<string, RemoteLayoutSnapshot>
   /** WSL host's last project list, keyed by environment; display-only until the host answers again. */
   hostRepoCatalogSnapshots?: Record<string, HostRepoCatalogSnapshot>
+  /** Paired servers' port forwards to this computer, keyed by environment; restored when each reconnects. */
+  pairedPortForwards?: Record<string, PairedServerSavedPortForwards>
   sshTargets: SshTarget[]
   /** Highest SSH target registration generation issued; prevents identity reuse after rollback. */
   sshTargetGenerationCounter?: number
@@ -126,6 +129,7 @@ export type PersistedState = {
   botOrder?: string[]
   /** Legacy forced 'ask' defaults have been removed; preserve later explicit overrides. */
   botsPermissionDefaultMigrated?: true
+  botOfferDrafts?: Record<string, Bot>
   /** Catalogs an orcad imported, so a retried commit returns the same receipt. */
   orcadMigrationImportReceipts?: OrcadMigrationImportReceipt[]
   /** Commits whose full receipt aged out of the list above; still answered as committed. */

@@ -11,6 +11,7 @@ import type {
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import { withDiffSectionLoadTimeout } from './combined-diff-section-load-timeout'
+import type { GitDiffEncodingOptions } from '../../../../../../shared/git/diff/git-diff-encoding'
 
 export function fetchCombinedDiffSection({
   branchCompare,
@@ -20,6 +21,7 @@ export function fetchCombinedDiffSection({
   isAllMode,
   isBranchMode,
   isCommitMode,
+  encoding,
   operation = acquireCombinedDiffSectionOperation(file, entry.path)
 }: {
   branchCompare: NonNullable<OpenFile['branchCompare']> | null
@@ -29,11 +31,13 @@ export function fetchCombinedDiffSection({
   isAllMode: boolean
   isBranchMode: boolean
   isCommitMode: boolean
+  encoding?: GitDiffEncodingOptions
   operation?: ReturnType<typeof acquireCombinedDiffSectionOperation>
 }): Promise<{
   result: GitDiffResult
   operation: ReturnType<typeof acquireCombinedDiffSectionOperation>
 }> {
+  const readOptions = encoding ? { encoding } : undefined
   const retainResult = async (result: Promise<GitDiffResult>) => {
     const value = await result
     operation.assertCurrent()
@@ -42,40 +46,52 @@ export function fetchCombinedDiffSection({
   if ((isBranchMode || (isAllMode && !('area' in entry))) && branchCompare) {
     return retainResult(
       withDiffSectionLoadTimeout(
-        getRuntimeGitBranchDiff(operation.context, {
-          compare: {
-            baseRef: branchCompare.baseRef,
-            baseOid: branchCompare.baseOid!,
-            headOid: branchCompare.headOid!,
-            mergeBase: branchCompare.mergeBase!
+        getRuntimeGitBranchDiff(
+          operation.context,
+          {
+            compare: {
+              baseRef: branchCompare.baseRef,
+              baseOid: branchCompare.baseOid!,
+              headOid: branchCompare.headOid!,
+              mergeBase: branchCompare.mergeBase!
+            },
+            filePath: entry.path,
+            oldPath: entry.oldPath
           },
-          filePath: entry.path,
-          oldPath: entry.oldPath
-        })
+          readOptions
+        )
       )
     )
   }
   if (isCommitMode && commitCompare) {
     return retainResult(
       withDiffSectionLoadTimeout(
-        getRuntimeGitCommitDiff(operation.context, {
-          commitOid: commitCompare.commitOid,
-          parentOid: commitCompare.parentOid,
-          filePath: entry.path,
-          oldPath: entry.oldPath
-        })
+        getRuntimeGitCommitDiff(
+          operation.context,
+          {
+            commitOid: commitCompare.commitOid,
+            parentOid: commitCompare.parentOid,
+            filePath: entry.path,
+            oldPath: entry.oldPath
+          },
+          readOptions
+        )
       )
     )
   }
   return retainResult(
     withDiffSectionLoadTimeout(
-      getRuntimeGitDiff(operation.context, {
-        filePath: entry.path,
-        staged: 'area' in entry && entry.area === 'staged',
-        ...('area' in entry && entry.area === 'staged' && entry.status === 'renamed'
-          ? { oldPath: entry.oldPath }
-          : {})
-      })
+      getRuntimeGitDiff(
+        operation.context,
+        {
+          filePath: entry.path,
+          staged: 'area' in entry && entry.area === 'staged',
+          ...('area' in entry && entry.area === 'staged' && entry.status === 'renamed'
+            ? { oldPath: entry.oldPath }
+            : {})
+        },
+        readOptions
+      )
     )
   )
 }

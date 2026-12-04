@@ -8,42 +8,35 @@ import {
   parseBotItemEventId
 } from '../../../../shared/bots/bot-items'
 import {
-  BotItemsOwnerComment,
   BotItemsOwnerList,
+  BotItemsOwnerMark,
   BotItemsOwnerOpened,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../shared/agent-session/agent-session-attachments'
 import { BotItemError } from '../../../bots/bot-item-error'
-import { admitBotItemCommentAttachments } from '../../../bots/bot-item-comment-attachments'
 import {
-  getAgentSessionAttachmentClaimer,
-  getAgentSessionAttachmentStore
-} from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import { botChatTakingMail } from './bots-chats'
-import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
+  mergeBotItemActivityMarks,
+  sameBotItemActivityMarks
+} from '../../../../shared/bots/bot-item-activity-marks'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
-import { defineMethod, type RpcContext } from '../core'
-import { ownerOnly } from './bots-caller-gates'
+import { defineMethod } from '../core'
+import {
+  currentBotItemMarkFacts,
+  prunedBotItemActivityMarks,
+  readBotItemMarkFacts,
+  withBotItemMarkWrites
+} from './bots-items-owner-mark-prune'
+import { botItemOwnerActor } from './bots-caller-gates'
+import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
 import { parseCursor, resolveItem } from './bots-items-write-support'
 import {
   botItemCountsForClient,
   botItemEventsForClient,
   botItemsForClient
 } from './bots-items-waiting-compat'
-
-const REFUSAL = 'Only your owner changes items this way, in Orca.'
-
-function ownerActor(context: RpcContext): BotItemOwnerActor {
-  ownerOnly(context, REFUSAL)
-  context.runtime.bots.assertEnabled()
-  return context.pairedDeviceId
-    ? { kind: 'owner', device: context.pairedDeviceId }
-    : { kind: 'owner' }
-}
 
 /** Every open item of the bot (or its chats), however many, read a page at a time. */
 async function allOpenItems(
@@ -75,7 +68,7 @@ const LIST = defineMethod({
   permission: 'workspace',
   params: BotItemsOwnerList,
   handler: async (params, context) => {
-    ownerActor(context)
+    botItemOwnerActor(context)
     const { botItems } = context.runtime
     const store = botItems.store()
     // An older client names one chat; a group's panel names its rooms' member sessions.
@@ -137,7 +130,7 @@ const SHOW = defineMethod({
   permission: 'workspace',
   params: BotItemsOwnerShow,
   handler: async (params, context) => {
-    ownerActor(context)
+    botItemOwnerActor(context)
     const { botItems } = context.runtime
     const record = await resolveItem(botItems.store(), params.item)
     const after = params.after !== undefined ? parseBotItemEventId(params.after) : 0
@@ -169,59 +162,12 @@ const SHOW = defineMethod({
   }
 })
 
-const COMMENT = defineMethod({
-  name: 'bots.items.owner.comment',
-  permission: 'workspace',
-  params: BotItemsOwnerComment,
-  handler: async (params, context) => {
-    const actor = ownerActor(context)
-    const { botItems } = context.runtime
-    const store = botItems.store()
-    const item = await resolveItem(store, params.item)
-    const bot = context.runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
-    if (params.images?.length || params.text.includes(AGENT_SESSION_ATTACHMENTS_DIR_NAME)) {
-      // The attachment store and its claims come up with the structured chat host.
-      await context.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-    }
-    // Admitted and claimed for the item's chat before the event: a failed write leaves only a claim
-    // that chat already prunes, and a retry re-claims the same uploads.
-    const { images } = await admitBotItemCommentAttachments(
-      {
-        store: getAgentSessionAttachmentStore(),
-        // This host's own window: a dropped on-disk image is copied in; a paired client sends store paths.
-        local: context.caller?.kind === 'desktop',
-        claim: getAgentSessionAttachmentClaimer(),
-        chat: async () => (bot ? botChatTakingMail(context.runtime, bot, item.chatId) : null)
-      },
-      params.text,
-      params.images ?? []
-    )
-    const outcome = await store.ownerComment(
-      item.uid,
-      params.text,
-      actor,
-      images,
-      undefined,
-      params.requestId,
-      params.questionId === undefined ? undefined : (parseBotItemEventId(params.questionId) ?? -1),
-      params.plain === true,
-      params.skills
-    )
-    botItems.changed([item])
-    // The comment is stored and its mail owed: the reply never waits on the chat taking it.
-    void botItems
-      .sendOwedMail()
-      .catch((error: unknown) => console.warn('[bots] items: mailing a comment failed', error))
-    return { eventId: outcome.eventId === null ? null : botItemEventId(outcome.eventId) }
-  }
-})
-
 const STATUS = defineMethod({
   name: 'bots.items.owner.status',
   permission: 'workspace',
   params: BotItemsOwnerStatus,
   handler: async (params, context) => {
-    const actor = ownerActor(context)
+    const actor = botItemOwnerActor(context)
     const { botItems } = context.runtime
     const store = botItems.store()
     const items = await Promise.all(params.items.map((ref) => resolveItem(store, ref)))
@@ -253,7 +199,7 @@ const SNOOZE = defineMethod({
   permission: 'workspace',
   params: BotItemsOwnerSnooze,
   handler: async (params, context) => {
-    const actor = ownerActor(context)
+    const actor = botItemOwnerActor(context)
     const { botItems } = context.runtime
     const store = botItems.store()
     const items = await Promise.all(params.items.map((entry) => resolveItem(store, entry.item)))
@@ -282,21 +228,76 @@ const OPENED = defineMethod({
   permission: 'workspace',
   params: BotItemsOwnerOpened,
   handler: async (params, context) => {
-    ownerActor(context)
+    botItemOwnerActor(context)
     const { runtime } = context
+    const requested =
+      params.seenEventId !== undefined ? parseBotItemEventId(params.seenEventId) : null
+    if (params.seenEventId !== undefined && requested === null) {
+      throw new BotItemError('invalid_argument', 'seenEventId takes an event id such as e41.')
+    }
     const latest = await runtime.botItems.store().latestEventId(params.botId)
+    const target = requested !== null ? Math.min(requested, latest) : latest
     const saved = runtime.bots.list().find((bot) => bot.id === params.botId)?.itemsSeen ?? 0
     // One cursor per bot in its settings, so the desktop and a paired phone agree.
     const seen =
-      latest > saved
+      target > saved
         ? ((
             await runtime.bots.update(params.botId, (bot) => ({
-              itemsSeen: Math.max(bot.itemsSeen ?? 0, latest)
+              itemsSeen: Math.max(bot.itemsSeen ?? 0, target)
             }))
-          ).itemsSeen ?? latest)
+          ).itemsSeen ?? target)
         : saved
     return { seenEventId: botItemEventId(seen) }
   }
 })
 
-export const BOT_ITEMS_OWNER_METHODS = [LIST, SHOW, COMMENT, STATUS, SNOOZE, OPENED]
+// Activity's read / clear / unread per item, kept on the bot so the desktop, a paired desktop and the phone agree.
+const MARK = defineMethod({
+  name: 'bots.items.owner.mark',
+  permission: 'workspace',
+  params: BotItemsOwnerMark,
+  handler: async (params, context) => {
+    botItemOwnerActor(context)
+    // An item this call writes is the caller's to decide: never pruned in the same call.
+    const prune = (params.prune ?? []).filter((uid) => !Object.hasOwn(params.marks, uid))
+    return withBotItemMarkWrites(params.botId, async () => {
+      // Mark writes of this bot run one at a time here, so its saved marks are current: only items with a mark
+      // are read, and a call whose asks name none has nothing to verify.
+      const saved = context.runtime.bots.list().find((bot) => bot.id === params.botId)
+      const marked = prune.filter((uid) => Object.hasOwn(saved?.itemActivityMarks ?? {}, uid))
+      const host = context.runtime.botItems
+      const read = marked.length > 0 ? await readBotItemMarkFacts(host, params.botId, marked) : null
+      let verified = marked.length === 0
+      const bot = await context.runtime.bots.update(params.botId, (current) => {
+        // Checked at the write: an item written while this waited (unsnoozed, back in Needs you) may no longer be
+        // as read. Snoozes are told by the clock now.
+        const facts = currentBotItemMarkFacts(read, host)
+        verified ||= facts !== null
+        // Pruned before the merge, so past the cap a mark that no longer decides anything makes room, not an
+        // older one that still does. The call's own writes are never pruned, so nothing else changes.
+        const stored = current.itemActivityMarks
+        const pruned =
+          facts && stored
+            ? prunedBotItemActivityMarks(stored, marked, facts, current, Date.now())
+            : stored
+        const marks = mergeBotItemActivityMarks(pruned, params.marks, current.itemsSeen ?? 0)
+        // Nothing changed: no bot write, and no bot notice making every client re-read the list.
+        return sameBotItemActivityMarks(current.itemActivityMarks ?? {}, marks)
+          ? null
+          : { itemActivityMarks: marks }
+      })
+      // The edits landed either way; an unverified prune is left for the device to ask again.
+      return { marks: bot.itemActivityMarks ?? {}, ...(verified ? {} : { pruneUnverified: true }) }
+    })
+  }
+})
+
+export const BOT_ITEMS_OWNER_METHODS = [
+  LIST,
+  SHOW,
+  BOT_ITEM_OWNER_COMMENT_METHOD,
+  STATUS,
+  SNOOZE,
+  OPENED,
+  MARK
+]

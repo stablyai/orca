@@ -1,8 +1,9 @@
 import {
   normalizeBrowserNavigationUrl,
+  redactKagiSessionToken,
   toSecureCertificateEndpoint
 } from '../../../../../shared/browser/navigation/browser-url'
-import { isChromiumInternalErrorUrl } from './browser-main-frame-navigation'
+import { isChromiumInternalErrorUrl, isStartedByOwnPage } from './browser-main-frame-navigation'
 import { readGuestNavigationState } from '../../navigation/browser-guest-navigation-state'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../../../../../shared/browser/identity/browser-subframe-unload'
 import {
@@ -11,10 +12,8 @@ import {
   settleBrowserGuestSubframe
 } from './browser-guest-frame-user-agent-demand'
 import { watchDecisionBlockedMainFrames } from '../../../sessions/requests/browser-session-request-decisions'
-import {
-  BrowserManagerGuestPopupPolicy,
-  isLocalFileLinkFromLocalPage
-} from '../popups/browser-manager-guest-popup-policy'
+import { BrowserManagerGuestPopupPolicy } from '../popups/browser-manager-guest-popup-policy'
+import { isLocalFileLinkFromLocalPage } from '../popups/browser-local-file-link-policy'
 import { allowPageUnload } from '../../navigation/browser-guest-unload-policy'
 import { initiatingFrameUrl } from '../../prompts/browser-external-app-launch'
 import { isSameExtensionNavigation } from '../../../../../shared/browser/extensions/browser-extension-url'
@@ -24,7 +23,11 @@ import {
   remoteTabFaviconUrl
 } from '../../../../../shared/browser/browser-favicon-url'
 
+import { WindowPageRows } from '../window-page-rows'
+
 export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManagerGuestPopupPolicy {
+  readonly windowPageRows = new WindowPageRows()
+
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
     const navigationGuard = (
       event: Electron.Event<{ initiator?: Electron.WebFrameMain | null }>,
@@ -78,7 +81,11 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         noteBrowserGuestSubframeNavigation(guest, url, event.frame)
         return
       }
-      this.updatePendingNavigationForRedirect(guest.id, url)
+      this.updatePendingNavigationForRedirect(
+        guest.id,
+        url,
+        isStartedByOwnPage(guest, event.initiator)
+      )
       void this.retargetTabIdentity(guest, url)
     }
 
@@ -149,7 +156,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)
       }
       // getURL() still names the committed document; UA writers need the in-flight target.
-      this.startPendingNavigation(guest.id, url)
+      this.startPendingNavigation(guest.id, url, isStartedByOwnPage(guest, event.initiator))
       void this.presentTabIdentityAtNavigationStart(guest, url, isInPlace)
       this.certificateTrustController?.onMainFrameNavigationStarted(guest.id)
       // Replacement navigation must not replay a previous pre-registration failure.
@@ -178,7 +185,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       if (browserNavigationLeavesFaviconOrigin(publishedUrl, url)) {
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)
       }
-      publishedUrl = guest.getURL()
+      publishedUrl = redactKagiSessionToken(guest.getURL())
       publishedHistory = readHistory()
       this.pendingNavigationByGuestId.delete(guest.id)
       this.settleUserAgentDemand(guest)
@@ -197,7 +204,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       if (!isMainFrame) {
         return
       }
-      const address = guest.getURL()
+      const address = redactKagiSessionToken(guest.getURL())
       const history = readHistory()
       // replaceState reports here even when the address stays the same.
       if (address !== publishedUrl || history !== publishedHistory) {
@@ -207,10 +214,10 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       }
     }
 
-    // Renderer webviews keep their own icon. An offscreen page's icon arriving publishes; later
-    // swaps (animated or status icons) ride the page's next publish instead of one per frame.
+    // A listed page's icon arriving publishes; later swaps (animated or status icons) ride the page's
+    // next publish instead of one per frame.
     const faviconUpdatedHandler = (_event: Electron.Event, favicons: string[]): void => {
-      if (!this.isListedAsServerPage(guest.id)) {
+      if (!this.isListedAsServerPage(guest.id) && !this.windowPageRows.observed) {
         return
       }
       const next = remoteTabFaviconUrl(pickDisplayableFaviconUrl(favicons))
@@ -227,7 +234,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
 
     // Offscreen pages have no renderer; titles parse after commit and loads finish later.
     const offscreenStateChangedHandler = (): void => {
-      if (this.isListedAsServerPage(guest.id)) {
+      if (this.isListedAsServerPage(guest.id) || this.windowPageRows.observed) {
         this.offscreenGuestStateNotices.schedule(String(guest.id))
       }
     }

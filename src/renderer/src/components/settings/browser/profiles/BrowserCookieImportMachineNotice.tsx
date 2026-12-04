@@ -3,6 +3,7 @@ import { DropdownMenuLabel } from '../../../ui/dropdown-menu'
 import { useAppStore } from '../../../../store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { isRemoteCliControlAllowed } from '../../../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 import type {
   BrowserPageCookieImportRoute,
   BrowserSshPageCookieImportRoute
@@ -10,15 +11,22 @@ import type {
 
 // Name the import machine for remote pages: it chooses the browser inventory and receives permission prompts. Local imports need no notice.
 export function BrowserCookieImportMachineNotice({
-  pageRoute = null
+  pageRoute = null,
+  settingsSshRoute = null
 }: {
   /** Set when a page imports into its own jar; Settings imports follow the Settings host. */
   pageRoute?: BrowserPageCookieImportRoute | null
+  /** Settings' selected host when it is an SSH host. */
+  settingsSshRoute?: BrowserSshPageCookieImportRoute | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const settingsBrowsersHost = useAppStore((s) => s.detectedBrowsersHost)
   if (pageRoute?.kind === 'ssh') {
     return <SshPageCookieImportNotice route={pageRoute} />
+  }
+  // Settings on an SSH host fills that host's jar, the same one its pages' import fills.
+  if (!pageRoute && settingsSshRoute) {
+    return <SshPageCookieImportNotice route={settingsSshRoute} />
   }
   // A server's This-device jar: its agents always drive these pages but never get the cookies.
   if (pageRoute?.kind === 'client-host') {
@@ -84,18 +92,20 @@ function RoutedPageCookieImportNotice({
         {t('browser.cookieImport.routedPage.label', 'Browsers on this device')}
       </DropdownMenuLabel>
       <p className="max-w-60 px-2 pb-1.5 text-[11px] leading-4 text-muted-foreground">
-        {t(
-          'browser.cookieImport.routedPage.destination',
-          'Imports into the browser for {{host}}.',
-          { host: hostLabel }
-        )}
-        {hostAgentsCanBrowse
-          ? ` ${t(
-              'browser.cookieImport.routedPage.hostAgents',
-              'Agents on {{host}} can use these sign-ins, but can’t read the cookies.',
-              { host: hostLabel }
-            )}`
-          : null}
+        {joinSentences([
+          t(
+            'browser.cookieImport.routedPage.destination',
+            'Imports into the browser for {{host}}.',
+            { host: hostLabel }
+          ),
+          hostAgentsCanBrowse
+            ? t(
+                'browser.cookieImport.routedPage.hostAgents',
+                'Agents on {{host}} can use these sign-ins, but can’t read the cookies.',
+                { host: hostLabel }
+              )
+            : ''
+        ])}
       </p>
     </>
   )

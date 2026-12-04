@@ -18,7 +18,7 @@ import { connectAnotherAccount, useConnectorConnect } from '@/lib/connector-conn
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { awaitGitHubChange, refreshBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { GITHUB_INSTALL_FOLLOW } from '@/lib/bot-github-install-record'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { openBotHostPageOrSay, useBotHostPagesOpen } from '@/lib/bot-host-page'
 import {
   type ConnectorGitHubLinkedAccount,
   gitHubLinkedAccounts
@@ -102,6 +102,7 @@ function GitHubLoginRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const connect = useConnectorConnect(hostId, 'github')
+  const pagesOpen = useBotHostPagesOpen(hostId)
 
   const unlink = async (): Promise<void> => {
     const result = await botGitHubCalls(hostId).unlink({ userId })
@@ -135,7 +136,9 @@ function GitHubLoginRow({
           </p>
         )}
       </div>
-      {installUrl ? (
+      {!installUrl ? (
+        <DefaultBotPicker hostId={hostId} defaultBotId={login.defaultBotId} userId={userId} />
+      ) : pagesOpen ? (
         <Button
           size="sm"
           variant="outline"
@@ -148,10 +151,8 @@ function GitHubLoginRow({
         >
           {t('bots.github.connection.finishSetup', 'Finish setup')}
         </Button>
-      ) : (
-        <DefaultBotPicker hostId={hostId} defaultBotId={login.defaultBotId} userId={userId} />
-      )}
-      {isPairedWebClientWindow() ? null : (
+      ) : null}
+      {isPairedWebClientWindow() || !pagesOpen ? null : (
         <Button
           size="sm"
           variant="outline"

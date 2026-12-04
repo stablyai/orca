@@ -8,7 +8,6 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   codex: 'Codex',
   qoder: 'Qoder CLI',
   qodercli: 'Qoder CLI',
-  gemini: 'Gemini',
   antigravity: 'Antigravity',
   amp: 'Amp',
   copilot: 'GitHub Copilot',
@@ -35,6 +34,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   zcode: 'ZCode',
   dsh: 'DeepSeek Harness',
   dsb: 'DeepSeek Build',
+  reasonix: 'Reasonix',
   jcode: 'Jcode',
   kiro: 'Kiro'
 }

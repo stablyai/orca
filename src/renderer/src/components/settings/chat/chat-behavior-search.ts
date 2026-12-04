@@ -33,7 +33,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.usageLimitContinueCopy',
-      'Orca sends "Continue where you left off." when the limit resets. Applies to all chats with a known reset time.'
+      'Orca sends "Continue where you left off. Retry with the same models you were using, including for subagents." when the limit resets. Applies to all chats with a known reset time.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -147,12 +147,37 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  composerDetails: {
+    targetSectionId: 'chat-composer-details',
+    title: translate(
+      'components.settings.nativeChat.displayFolderAndBranchDetailsTitle',
+      'Display folder and branch details'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchComposer',
+        'composer'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchRow',
+        'bottom row'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchBranch',
+        'branch'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchFolder',
+        'folder'
+      )
+    ]
+  },
   promptSuggestions: {
     targetSectionId: 'chat-prompt-suggestions',
     title: translate('components.settings.nativeChat.promptSuggestionsTitle', 'Suggested prompts'),
     description: translate(
       'components.settings.nativeChat.promptSuggestionsCopy',
-      'After Claude replies, its guess at your next message shows in the empty message box. Press Tab to use it. Each guess is an extra request that counts toward your Claude usage.'
+      "After Claude or Codex replies, its guess at your next message shows in the empty message box. Press Tab to use it. Each guess is an extra request that counts toward that agent's usage."
     ),
     keywords: [
       ...translateSearchKeyword(

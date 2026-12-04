@@ -159,7 +159,7 @@ export async function openAgentLaunch(
         : await resolveAgentLaunchModeOnHost(
             runtime,
             preflight,
-            placed.worktreeId,
+            { worktreeId: placed.worktreeId },
             intent.agent,
             vocabulary,
             settlement
@@ -300,17 +300,18 @@ async function createSurface(
 }
 
 async function createTerminalSurface(
-  execution: AgentLaunchSurfaceExecution,
+  { intent, surfaces, signal }: AgentLaunchSurfaceExecution,
   workspace: { worktreeId: string; connectionId?: string | null }
 ): Promise<CreatedSurface> {
-  const { intent, surfaces } = execution
+  assertTerminalLaunchAdmissible(intent, 'terminal')
   const startupPrompt = argvLaunchPrompt(intent)
   const terminal = await surfaces.createTerminalAgent({
     worktreeId: workspace.worktreeId,
     agent: intent.agent,
     ...(startupPrompt ? { startupPrompt } : {}),
     ...terminalLaunchInputs(intent),
-    viewMode: 'terminal'
+    viewMode: 'terminal',
+    ...(signal ? { signal } : {})
   })
   return {
     outcome: {

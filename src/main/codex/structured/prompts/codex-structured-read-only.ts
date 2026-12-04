@@ -2,10 +2,12 @@
 // approval answered by the host from Orca's allow-list instead of asking a person nobody is watching.
 import { isPlainObject } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import {
-  lookAroundCommandAllowed,
+  codexCommandShells,
+  lookAroundShellDecision,
   type ReadOnlySessionMode,
   REPLY_ONLY_REFUSAL
 } from '../../../bots/bot-look-around-policy'
+import { unwrapCodexPowerShell } from '../../../bots/bot-look-around-shell-syntax'
 import type {
   CodexAppServerConnection,
   CodexAppServerServerRequest
@@ -42,6 +44,8 @@ export function codexReadOnlyThreadConfig(
   return {
     'features.plugins': false,
     web_search: 'disabled',
+    // On Windows, disable login shells so Codex wraps PowerShell commands with -NoProfile.
+    ...(process.platform === 'win32' ? { allow_login_shell: false } : {}),
     ...(mode === 'reply-only' ? REPLY_ONLY_FEATURES_OFF : {})
   }
 }
@@ -110,7 +114,13 @@ function requestedCommand(params: unknown): string | null {
   }
   // An argv array can't be rejoined faithfully (a space inside one argument would read as two
   // words to the check), so only a command string is judged; anything else is declined.
-  return typeof params.command === 'string' ? params.command : null
+  if (typeof params.command !== 'string') {
+    return null
+  }
+  // On Windows the command arrives inside Codex's PowerShell wrapper; its script is what is judged.
+  return (
+    (process.platform === 'win32' ? unwrapCodexPowerShell(params.command) : null) ?? params.command
+  )
 }
 
 /** The host's answer to a read-only session's request; null when it isn't one to answer here. */
@@ -121,9 +131,10 @@ export function codexReadOnlyAnswer(
   switch (request.method) {
     case CODEX_COMMAND_APPROVAL_METHOD: {
       const command = mode === 'look-around' ? requestedCommand(request.params) : null
-      return {
-        result: { decision: command && lookAroundCommandAllowed(command) ? 'accept' : 'decline' }
-      }
+      const allowed =
+        command !== null &&
+        lookAroundShellDecision(command, codexCommandShells()).decision === 'allow'
+      return { result: { decision: allowed ? 'accept' : 'decline' } }
     }
     case CODEX_FILE_CHANGE_APPROVAL_METHOD:
       return { result: { decision: 'decline' } }

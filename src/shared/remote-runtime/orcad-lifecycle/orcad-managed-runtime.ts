@@ -41,6 +41,19 @@ export function isOrcadUncountedTerminalsDeferral(code: string): boolean {
   return ORCAD_UPDATE_UNCOUNTED_TERMINALS_CODES.has(code)
 }
 
+/** The confirmation an Update anyway needs after a deferred update, or null when force cannot pass it. */
+export function orcadUpdateAnywayConfirmation(
+  result: { outcome: string } | OrcadManagedDeferral
+): 'counted' | 'uncounted' | null {
+  if (result.outcome !== 'deferred' || !('code' in result) || result.forceable !== true) {
+    return null
+  }
+  if (result.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE) {
+    return 'counted'
+  }
+  return isOrcadUncountedTerminalsDeferral(result.code) ? 'uncounted' : null
+}
+
 /** Update anyway passes counted live-terminal deferrals, preserves version admission, and requires the confirmed incumbent build. */
 export type OrcadManagedPastLiveTerminals = {
   incumbentVersion: string | null
@@ -94,7 +107,7 @@ export type OrcadManagedStopResult =
 /** Refuse restart with live or unverifiable terminals: the daemon outlives orcad and retains its inherited environment. */
 export type OrcadManagedRestartResult =
   | { outcome: 'restarted'; environmentId: string }
-  | { outcome: 'terminals-running'; liveSessions: number | null }
+  | { outcome: 'terminals-running'; liveSessions: number | null; liveRelays?: number | null }
   | { outcome: 'not-restarted'; reason: string }
 
 /** A dry run, or a confirmation pinned to the lock record that dry run showed. */
@@ -134,7 +147,8 @@ export type OrcadManagedForgetResult =
       outcome: 'forgotten'
       verdict: 'unverifiable'
       environmentId: string
-      sshTargetId: string
+      /** Absent for a WSL host, which Orca reaches without SSH. */
+      sshTargetId?: string
     }
   | OrcadManagedRefusal
 

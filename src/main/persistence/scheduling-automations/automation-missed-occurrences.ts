@@ -156,7 +156,7 @@ export function recordMissedAutomationOccurrences(
     }
   })
   operations.state.automationRuns = pruneAutomationRuns(operations.state.automationRuns)
-  operations.recordAutomationRunsMutation?.(operations.state.automationRuns)
+  operations.recordAutomationRunsDelta?.(null, undefined, operations.state.automationRuns)
   const retainedPending = [
     ...uncounted.flatMap((recovery, index) => {
       if (!pendingUpdates.has(index)) {
