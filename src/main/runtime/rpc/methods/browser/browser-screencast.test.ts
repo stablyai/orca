@@ -5,19 +5,19 @@ import {
   type RpcCallerIdentity
 } from '../../callers/rpc-caller-identity'
 import type { RpcContext } from '../../core'
+import { Screencast } from '../../../../../shared/rpc-contract/browser/browser-screencast-params'
 import { BROWSER_SCREENCAST_METHODS } from './browser-screencast'
 
 const screencast = BROWSER_SCREENCAST_METHODS.find(
   (method) => method.name === 'browser.screencast'
 )!
 
-async function agentFlagFor(caller: RpcCallerIdentity): Promise<unknown> {
-  const browserScreencast = vi.fn(async () => {})
+async function agentFlagFor(caller: RpcCallerIdentity): Promise<boolean | undefined> {
+  const browserScreencast = vi.fn(async (_params: unknown, _options: { agent?: boolean }) => {})
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
   const context = { runtime: { browserScreencast }, caller } as unknown as RpcContext
-  await screencast.handler({ format: 'jpeg' } as never, context, () => {})
-  const options = browserScreencast.mock.calls[0]?.at(1) as { agent?: boolean } | undefined
-  return options?.agent
+  await screencast.handler(Screencast.parse({ format: 'jpeg' }), context, () => {})
+  return browserScreencast.mock.calls[0]?.[1].agent
 }
 
 describe('browser.screencast', () => {
