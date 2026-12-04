@@ -33,6 +33,8 @@ type WorktreeTitleInlineRenameProps = {
   displayName: string
   disabled?: boolean
   showUnreadEmphasis?: boolean
+  /** When unread and muted, recede to muted grey emphasis instead of bright foreground. */
+  mutedUnreadEmphasis?: boolean
   dimReadTitle?: boolean
   editingPresentation?: 'text' | 'field'
   className?: string
@@ -51,6 +53,7 @@ export function WorktreeTitleInlineRename({
   displayName,
   disabled = false,
   showUnreadEmphasis = false,
+  mutedUnreadEmphasis = false,
   dimReadTitle = false,
   editingPresentation = 'text',
   className,
@@ -190,7 +193,9 @@ export function WorktreeTitleInlineRename({
   }
 
   const titleEmphasisClassName = showUnreadEmphasis
-    ? 'font-semibold text-foreground'
+    ? mutedUnreadEmphasis
+      ? 'font-medium text-muted-foreground'
+      : 'font-semibold text-foreground'
     : dimReadTitle
       ? 'font-normal text-foreground/80'
       : 'font-normal text-foreground'

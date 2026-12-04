@@ -5,8 +5,12 @@ import {
   BellOff,
   BellRing,
   Copy,
+  MessageSquare,
+  MessageSquarePlus,
   Pause,
   Pencil,
+  Pin,
+  PinOff,
   Play,
   Settings,
   Trash2
@@ -25,11 +29,15 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { togglePinnedBotId } from '../../../../shared/bots/bot-sidebar-view'
 import { botErrorMessage } from './bot-presentation'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { openBotSettings } from './bot-settings-open'
+import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
 import { useDeleteBot } from './use-delete-bot'
 
 export function BotSidebarRowMenuContent({
+  entryKey,
   workspaceId,
   hostId,
   isUnread,
@@ -38,6 +46,7 @@ export function BotSidebarRowMenuContent({
   menuItems,
   menuFooter
 }: {
+  entryKey?: string
   workspaceId: string
   hostId: ExecutionHostId
   isUnread: boolean
@@ -50,11 +59,12 @@ export function BotSidebarRowMenuContent({
   const setWorkspaceUnreadByUser = useAppStore((s) => s.setWorkspaceUnreadByUser)
   const toggleUnread = (): void => setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
   return (
-    <ContextMenuContent className="w-52">
+    <ContextMenuContent className="w-56">
       <ContextMenuItem disabled={actionsDisabled} onSelect={onRename}>
         <Pencil className="size-3.5" />
         {t('bots.row.rename', 'Rename')}
       </ContextMenuItem>
+      {entryKey ? <BotPinMenuItem entryKey={entryKey} /> : null}
       {menuItems}
       <ContextMenuItem disabled={actionsDisabled} onSelect={toggleUnread}>
         {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
@@ -76,11 +86,27 @@ export function BotRowMenuItems({
   offline: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot)
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   return (
     <>
+      <ContextMenuSeparator />
+      <ContextMenuItem disabled={offline} onSelect={() => startSideChat(bot.agent)}>
+        <MessageSquarePlus className="size-3.5" />
+        {t('bots.row.newSideChat', 'New Side Chat')}
+      </ContextMenuItem>
+      <ContextMenuItem disabled={offline} onSelect={() => void newHomeChat()}>
+        <MessageSquare className="size-3.5" />
+        <span className="min-w-0 flex-1 truncate">
+          {t('bots.newHomeChat.action', 'New Home Chat')}
+        </span>
+        <span className="text-xs font-normal text-muted-foreground">
+          {t('bots.newHomeChat.hint', 'starts fresh')}
+        </span>
+      </ContextMenuItem>
+      <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
@@ -140,6 +166,7 @@ export function BotRowContextMenuContent({
   const isUnread = home.isUnread && !offline
   return (
     <BotSidebarRowMenuContent
+      entryKey={botSidebarEntryKey(bot)}
       workspaceId={workspaceId}
       hostId={bot.hostId}
       isUnread={isUnread}
@@ -148,6 +175,24 @@ export function BotRowContextMenuContent({
       menuItems={<BotRowMenuItems bot={bot} home={home} offline={offline} />}
       menuFooter={<BotRowMenuFooter bot={bot} offline={offline} />}
     />
+  )
+}
+
+/** Mounted only while the context menu is open, so closed rows never subscribe to the pinned list. */
+function BotPinMenuItem({ entryKey }: { entryKey: string }): React.JSX.Element {
+  const t = useTranslate()
+  const pinnedBotIds = useAppStore((s) => s.botSidebarView.pinnedBotIds)
+  const setBotSidebarView = useAppStore((s) => s.setBotSidebarView)
+  const isPinned = pinnedBotIds?.includes(entryKey) === true
+  return (
+    <ContextMenuItem
+      onSelect={() =>
+        setBotSidebarView({ pinnedBotIds: togglePinnedBotId(pinnedBotIds, entryKey) })
+      }
+    >
+      {isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+      {isPinned ? t('bots.row.unpin', 'Unpin') : t('bots.row.pinToTop', 'Pin to top')}
+    </ContextMenuItem>
   )
 }
 
