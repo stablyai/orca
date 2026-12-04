@@ -76,10 +76,10 @@ function samePtyIds(a: readonly string[], b: readonly string[]): boolean {
  */
 function reuseTerminalTabIdsByPtyIdIndex(
   index: TerminalTabIdsByPtyIdIndex,
-  terminalLayoutsByTabId: AppState['terminalLayoutsByTabId']
+  entries: [string, AppState['terminalLayoutsByTabId'][string]][]
 ): boolean {
   let visited = 0
-  for (const [tabId, layout] of Object.entries(terminalLayoutsByTabId)) {
+  for (const [tabId, layout] of entries) {
     const ptyIdsByLeafId = layout?.ptyIdsByLeafId
     if (!ptyIdsByLeafId) {
       continue
@@ -111,13 +111,14 @@ export function indexTerminalTabIdsByPtyId(
   // Why: focus/active-leaf and divider-ratio updates replace the layouts record (and each
   // tab's snapshot) without touching PTY membership; reuse the index instead of rebuilding
   // the reverse map across every saved layout on each graph sync.
-  if (index && reuseTerminalTabIdsByPtyIdIndex(index, terminalLayoutsByTabId)) {
+  const entries = Object.entries(terminalLayoutsByTabId)
+  if (index && reuseTerminalTabIdsByPtyIdIndex(index, entries)) {
     index.source = new WeakRef(terminalLayoutsByTabId)
     return index.byPtyId
   }
   const tabs = new Map<string, TabPtyIdsEntry>()
   const byPtyId = new Map<string, string[]>()
-  for (const [tabId, layout] of Object.entries(terminalLayoutsByTabId)) {
+  for (const [tabId, layout] of entries) {
     const ptyIdsByLeafId = layout?.ptyIdsByLeafId
     if (!ptyIdsByLeafId) {
       continue
