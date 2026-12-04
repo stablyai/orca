@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -130,6 +138,20 @@ it('keeps the mobile-only diff unit-test skip policy', () => {
     scriptsDir: path.join(repo, 'config', 'scripts')
   })
   expect(plan.unitTests).toEqual({ related: [], colocated: [] })
+})
+
+it('selects the check-changed suite when only the mobile test helper changes', () => {
+  const plan = planChangedChecks(
+    ['config/scripts/preflight/changed-checks/check-changed-mobile-tests.mjs'],
+    {
+      scriptsDir: path.join(repo, 'config', 'scripts'),
+      listDirectory: (directory) => readdirSync(path.join(repo, directory))
+    }
+  )
+  expect(plan.unitTests).toEqual({
+    related: [],
+    colocated: ['config/scripts/preflight/changed-checks/check-changed.test.mjs']
+  })
 })
 
 it('compares Windows report paths across different separators and drive/path casing', () => {
