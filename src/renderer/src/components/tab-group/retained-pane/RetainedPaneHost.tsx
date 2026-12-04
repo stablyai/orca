@@ -149,7 +149,7 @@ export function RetainedPaneHost({
     }
   }, [groupId, onFocusOwningGroup])
 
-  const paneFrame = useTabGroupOverlayFrame(worktreeId, groupId)
+  const paneFrame = useTabGroupOverlayFrame(worktreeId)
 
   return (
     <div

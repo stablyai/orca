@@ -47,36 +47,25 @@ export function resolveTabGroupEdgesById(
   return result
 }
 
-export function resolveTabGroupEdgeTouch(
-  layout: TabGroupLayoutNode | undefined,
-  groupId: string | undefined
-): TabGroupEdgeTouch | null {
-  if (!layout || !groupId) {
-    return null
-  }
-  return resolveTabGroupEdgesById(layout).get(groupId) ?? null
-}
-
-/** Pane-card frame attributes for an overlay host: one group hides the lone card's border, and sides on the
- * workspace's right, bottom or left edge sit flush (the card overhangs its clip by its border). */
-export function tabGroupPaneFrameAttributes(
-  edges: TabGroupEdgeTouch | null,
-  hasSplitGroups: boolean
-): TabGroupPaneFrameAttributes {
-  const touch = edges ?? ALL_OUTER_EDGES
-  return {
-    'data-hide-single-pane-border': hasSplitGroups ? undefined : '',
-    'data-flush-right': touch.right ? '' : undefined,
-    'data-flush-bottom': touch.bottom ? '' : undefined,
-    'data-flush-left': touch.left ? '' : undefined
-  }
+/** Pane-card frame attributes for a group host. A lone group hides its card border and lets the card overhang
+ * its clip on the workspace edges; split groups never overhang, so the focus outline shows on every side. */
+export function tabGroupPaneFrameAttributes(hasSplitGroups: boolean): TabGroupPaneFrameAttributes {
+  return hasSplitGroups ? SPLIT_GROUP_FRAME : SINGLE_GROUP_FRAME
 }
 
 export type TabGroupPaneFrameAttributes = {
   'data-hide-single-pane-border': '' | undefined
-  'data-flush-right': '' | undefined
-  'data-flush-bottom': '' | undefined
-  'data-flush-left': '' | undefined
+  'data-flush-edges': '' | undefined
+}
+
+const SINGLE_GROUP_FRAME: TabGroupPaneFrameAttributes = {
+  'data-hide-single-pane-border': '',
+  'data-flush-edges': ''
+}
+
+const SPLIT_GROUP_FRAME: TabGroupPaneFrameAttributes = {
+  'data-hide-single-pane-border': undefined,
+  'data-flush-edges': undefined
 }
 
 /** A pane toolbar right under the tab strip takes the strip's colour so the two read as one header. */

@@ -59,7 +59,7 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
   chromeShortcutScope,
   onFocusOwningGroup
 }: BrowserOverlaySlotProps): React.JSX.Element {
-  const paneFrame = useTabGroupOverlayFrame(worktreeId, groupId)
+  const paneFrame = useTabGroupOverlayFrame(worktreeId)
   // Why: persistent page viewports (webview guests) live under this root so they survive BrowserPane chrome unmounts without reparenting.
   const setSlotViewportRef = useCallback(
     (node: HTMLDivElement | null): void => {
@@ -273,7 +273,7 @@ function ClientHostedBrowserRowOverlaySlot({
     selection?.worktreeId === worktreeId && isClientHostedBrowserRowSelectionLive(selection, groups)
       ? selection
       : null
-  const paneFrame = useTabGroupOverlayFrame(worktreeId, liveSelection?.groupId)
+  const paneFrame = useTabGroupOverlayFrame(worktreeId)
   const selectedRow = liveSelection
     ? rows.find((row) => row.browserPageId === liveSelection.browserPageId)
     : undefined
