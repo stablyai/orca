@@ -1,14 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { Check } from 'lucide-react'
 import {
   Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
-  CommandItem,
   CommandList
 } from '@/components/ui/command'
-import { nativeChatModelDescription } from './native-chat-model-description'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   SessionOptionsCliUpdate,
@@ -21,8 +18,8 @@ import {
   nativeChatModelSearchText
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-search'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
-import { NativeChatSessionOptionChoiceBody } from './NativeChatSessionOptionChoiceBody'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
+import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
@@ -92,34 +89,26 @@ export function NativeChatModelCombobox({
     const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
     return (
-      <CommandItem
+      <AgentPickerModelRow
         key={choice.value}
         value={choice.value}
-        keywords={[label, choice.description ?? '']}
-        selection="palette"
+        label={label}
+        current={current}
         disabled={readOnly}
-        aria-current={current || undefined}
         onSelect={() => {
           if (!current) {
             onSelect(choice.value)
           }
         }}
-      >
-        <NativeChatSessionOptionChoiceBody
-          label={label}
-          description={nativeChatModelDescription(choice.value, choice.description, t)}
-        />
-        {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
-        <span className="ml-auto flex size-3.5 shrink-0 items-center justify-center">
-          {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
-        </span>
-      </CommandItem>
+      />
     )
   }
   return (
     <Command
       surface="inline"
-      density="menu"
+      density="model"
+      // The agent picker's flat surface, so this list matches every other agent's.
+      data-agent-launch-setup=""
       label={searchLabel}
       filter={modelChoiceFilter}
       defaultValue={currentValue}

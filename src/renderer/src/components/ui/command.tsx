@@ -156,7 +156,9 @@ const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1', {
     variant: {
       default: 'border-b border-border',
       framed: 'rounded-md border border-input',
-      menu: 'h-8 border-b border-menu-separator bg-transparent px-2.5 py-0'
+      menu: 'h-8 border-b border-menu-separator bg-transparent px-2.5 py-0',
+      /** A picker-wide search row: 38px with a single bottom border. */
+      bar: 'h-[38px] gap-2 border-b border-border bg-transparent px-[11px] py-0'
     }
   },
   defaultVariants: { variant: 'default' }
@@ -201,6 +203,7 @@ function CommandInput({
       className={cn(
         'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
         variant === 'menu' && 'h-8 py-0 text-[13px]',
+        variant === 'bar' && 'h-9 py-0 text-[13px] leading-[18.57px]',
         className
       )}
       {...props}
@@ -225,6 +228,7 @@ function CommandInput({
         className={cn(
           'mr-2 h-4 w-4 shrink-0 opacity-50',
           variant === 'menu' && 'hidden',
+          variant === 'bar' && 'mr-0 size-3.5',
           iconClassName
         )}
       />

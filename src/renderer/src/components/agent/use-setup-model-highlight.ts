@@ -1,10 +1,12 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 
 const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Home', 'End'])
+// Why: cmdk highlights its first row whenever its value is empty; a value no row has keeps it clear.
+const NO_HIGHLIGHT = '\u0000none'
 
 /**
- * Starts the model list's highlight on `start`, and returns to it when a search is cleared or the
- * pointer leaves after hovering (to the first result while searching, as cmdk does).
+ * Starts the model list's highlight on `start` (no row without one), and returns to it when a search
+ * is cleared or the pointer leaves after hovering (to the first result while searching, as cmdk does).
  * Why the navigation flag: controlled cmdk reports user moves and its own first-item picks through
  * the same callback; only its own picks are undone.
  */
@@ -37,7 +39,7 @@ export function useSetupModelHighlight(
   return {
     // The flag spans one event: set before cmdk handles it, cleared once it bubbles past the list.
     command: {
-      value: reassert ? undefined : (returnTo ?? value),
+      value: reassert ? undefined : (returnTo ?? value ?? (query ? undefined : NO_HIGHLIGHT)),
       onValueChange: (next: string) => {
         if (!navigating.current && value !== undefined && next !== value) {
           setReassert(true)
@@ -57,10 +59,11 @@ export function useSetupModelHighlight(
         hovered.current = false
         const target =
           value ??
-          root.current
-            ?.querySelector('[cmdk-item]:not([data-disabled="true"])')
-            ?.getAttribute('data-value') ??
-          undefined
+          (query
+            ? (root.current
+                ?.querySelector('[cmdk-item]:not([data-disabled="true"])')
+                ?.getAttribute('data-value') ?? undefined)
+            : NO_HIGHLIGHT)
         if (target !== undefined) {
           setReturnTo(target)
           setReassert(true)
