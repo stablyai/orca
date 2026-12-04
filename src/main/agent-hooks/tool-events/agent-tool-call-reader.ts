@@ -21,8 +21,8 @@ const BEFORE_EVENTS = new Set([
   // Cursor's beforeMCPExecution; the acronym folds into one word.
   'before_mcpexecution',
   'tool.call',
-  'tool_call',
-  'tool_execution_start'
+  // Pi emits both for one executed call; tool_call is the single before.
+  'tool_call'
 ])
 const AFTER_EVENTS = new Set([
   'post_tool_use',

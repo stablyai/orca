@@ -6,22 +6,14 @@ function owner(hookEventName: string): AgentToolCallOwner {
 }
 
 describe('readAgentToolCall', () => {
-  it('reports Pi tool events from the fields that post carries', () => {
+  it('reports one Pi before event from tool_call, not the earlier execution start', () => {
     expect(
       readAgentToolCall(
         'pi',
         { payload: { tool_name: 'edit', tool_input: { path: 'src/a.ts' } } },
         owner('tool_execution_start')
       )
-    ).toEqual({
-      phase: 'before',
-      payload: {
-        agent: 'pi',
-        workspaceId: 'wt-1',
-        tool: 'edit',
-        input: { path: 'src/a.ts' }
-      }
-    })
+    ).toBeNull()
     expect(
       readAgentToolCall(
         'pi',
