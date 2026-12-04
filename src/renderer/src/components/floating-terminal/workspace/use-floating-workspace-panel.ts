@@ -128,7 +128,9 @@ export function useFloatingWorkspacePanel() {
   }, [settingsHydrated, enabled, setOpenWithFocus])
 
   const shouldMountPanel = enabled && (open || (enabledInSettings && visibleTabCount > 0))
-  const showToggleButton = enabled && (triggerLocation === 'floating-button' || !statusBarVisible)
+  // The status bar has no launcher when the saved setting is off.
+  const showToggleButton =
+    enabled && (!enabledInSettings || triggerLocation === 'floating-button' || !statusBarVisible)
   // Stable identity lets memoized root surfaces skip the App render each workspace switch causes.
   return useMemo(
     () => ({
