@@ -12,7 +12,8 @@ export function HarnessPendingSwitchNotice({
   onNotePick: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (!harnessSwitch.pendingSwitch) {
+  // A steer stays with the running agent, so this only shows while a send would switch.
+  if (!harnessSwitch.pendingSwitch || harnessSwitch.nextSendSteers) {
     return null
   }
   return (

@@ -178,7 +178,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     pendingSwitch: hostExecution.pendingSwitch,
     fence: controller.fence,
     worktreeId: ownerWorktreeId ?? undefined,
-    transportEnabled: provisionalLaunch.transportEnabled
+    transportEnabled: provisionalLaunch.transportEnabled,
+    nextSendSteers: controller.isWorking && controller.sendFollowUp?.action === 'steer'
   })
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,

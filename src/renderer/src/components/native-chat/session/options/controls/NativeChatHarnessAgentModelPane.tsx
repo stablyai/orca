@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { AgentLaunchSetupPanel } from '../../../../agent/AgentLaunchSetupPanel'
 import type { AgentLaunchSetupSearch } from '../../../../agent/agent-picker-search-rows'
 import { useAgentPickerSetup } from '../../../../agent/agent-launch-picker-drafts'
@@ -73,7 +73,13 @@ export function NativeChatHarnessAgentModelPane({
       setup.change(liveDrift)
     }
   })
-  const commitDraft = (draft: AgentPickerDraft, close: boolean): void => {
+  const lastCommit = useRef(0)
+  // `previous`: the pane's draft before this edit, restored when the pick is refused.
+  const commitDraft = (
+    draft: AgentPickerDraft,
+    close: boolean,
+    previous?: AgentPickerDraft
+  ): void => {
     if (live && !live.settable) {
       if (close) {
         onClose()
@@ -96,7 +102,12 @@ export function NativeChatHarnessAgentModelPane({
       typeof choices.model === 'string' && entry.catalog && 'models' in entry.catalog
         ? entry.catalog.models.find((candidate) => candidate.id === choices.model)
         : undefined
+    const commit = ++lastCommit.current
     void onCommit(entry.agent, switchOptionsFromChoices(choices), model?.label).then((ok) => {
+      // A refused pick (e.g. the composer draft never loaded) must not leave its row checked.
+      if (!ok && previous && lastCommit.current === commit) {
+        setup.change(previous)
+      }
       if (ok && close) {
         onClose()
       }
@@ -118,18 +129,20 @@ export function NativeChatHarnessAgentModelPane({
         if (live && !live.settable) {
           return
         }
+        const previous = setup.getDraft()
         setup.change(next)
         const commit = harnessDraftEditCommit(edit)
         if (commit) {
-          commitDraft(next, commit.close)
+          commitDraft(next, commit.close, previous)
         }
       }}
       onPickModel={(next, close) => {
         if (live && !live.settable) {
           return
         }
+        const previous = setup.getDraft()
         setup.change(next)
-        commitDraft(next, close)
+        commitDraft(next, close, previous)
       }}
       onUse={(next) => {
         commitDraft(next, true)

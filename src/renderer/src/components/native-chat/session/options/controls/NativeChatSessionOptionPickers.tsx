@@ -166,13 +166,15 @@ function SessionOptionPopover(props: {
           .filter(Boolean)
           .join(' · ')
       : (shownAgentLabel ?? t('components.native-chat.composer.modelAndEffort', 'Model and effort'))
-  const pendingSwitchHint = pendingSwitch
-    ? t(
-        'components.native-chat.harnessSwitch.pendingNextTurn',
-        'Switches to {{agent}} for your next message',
-        { agent: structuredAgentLabel(pendingSwitch.agent) }
-      )
-    : null
+  // A steer stays with the running agent, so the hint waits until a send would switch.
+  const pendingSwitchHint =
+    pendingSwitch && !harnessSwitch?.nextSendSteers
+      ? t(
+          'components.native-chat.harnessSwitch.pendingNextTurn',
+          'Switches to {{agent}} for your next message',
+          { agent: structuredAgentLabel(pendingSwitch.agent) }
+        )
+      : null
   const modelName =
     knownModel || pendingSwitch
       ? pillAccessibleName(modelTitle, baseTooltipLabel, t)

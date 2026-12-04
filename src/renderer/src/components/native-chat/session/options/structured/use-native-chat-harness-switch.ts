@@ -40,6 +40,8 @@ export type NativeChatHarnessSwitchControl = {
   /** Set only while the pick names another agent than the chat runs. */
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
+  /** A send now steers the running turn, so the pick waits for a later message. */
+  nextSendSteers?: boolean
 }
 
 export function useNativeChatHarnessSwitch(args: {
@@ -50,9 +52,10 @@ export function useNativeChatHarnessSwitch(args: {
   fence: number | null
   worktreeId?: string
   transportEnabled: boolean
+  nextSendSteers?: boolean
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
-  const { sessionId, target, activeAgent, worktreeId, transportEnabled } = args
+  const { sessionId, target, activeAgent, worktreeId, transportEnabled, nextSendSteers } = args
   // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
   const remoteSupported =
     useStructuredAgentSessionHostCapabilityState(
@@ -108,6 +111,7 @@ export function useNativeChatHarnessSwitch(args: {
       target,
       ...(worktreeId ? { worktreeId } : {}),
       switchTo,
+      ...(nextSendSteers ? { nextSendSteers } : {}),
       ...(released
         ? {
             targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
@@ -120,7 +124,16 @@ export function useNativeChatHarnessSwitch(args: {
           }
         : {})
     }
-  }, [supported, activeAgent, picked, target, worktreeId, switchTo, transportEnabled])
+  }, [
+    supported,
+    activeAgent,
+    picked,
+    target,
+    worktreeId,
+    switchTo,
+    transportEnabled,
+    nextSendSteers
+  ])
 }
 
 function pickedSwitchSummary(

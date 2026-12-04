@@ -9,6 +9,7 @@ import type {
   SessionOptionsSurface
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { NativeChatSessionOptionPickers } from './NativeChatSessionOptionPickers'
+import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
 import { TooltipProvider } from '../../../../ui/tooltip'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 
@@ -643,4 +644,36 @@ it('keeps a typed search and its focus when a CLI update is noticed, until the q
   })
   view.rerender(<Harness onCommitRows={noop} cliUpdate={update} />)
   expect(screen.getByPlaceholderText('Search Claude models…')).toBeTruthy()
+})
+
+it('says a pick waits for the next message only while a send would switch, not steer', () => {
+  const pick = (nextSendSteers: boolean): NativeChatHarnessSwitchControl => ({
+    activeAgent: 'claude',
+    selectedAgent: 'codex',
+    pendingSwitch: { agent: 'codex' },
+    switching: false,
+    switchTo: async () => true,
+    nextSendSteers
+  })
+  const { rerender } = render(
+    <HarnessPendingSwitchNotice harnessSwitch={pick(false)} onNotePick={noop} />
+  )
+  expect(screen.queryByText(/for your next message/)).not.toBeNull()
+  rerender(<HarnessPendingSwitchNotice harnessSwitch={pick(true)} onNotePick={noop} />)
+  expect(screen.queryByText(/for your next message/)).toBeNull()
+})
+
+it("returns a refused model click to the saved pick's checked row", async () => {
+  const commits: string[] = []
+  render(
+    <Harness
+      onCommitRows={(rows) => commits.push(rows)}
+      picked={{ agent: 'codex', model: 'GPT-6.2-Sol' }}
+      accept={false}
+    />
+  )
+  await act(async () => {
+    fireEvent.click(screen.getByRole('option', { name: /GPT-6\.1 Terra/ }))
+  })
+  expect(commitOf(commits.at(-1) ?? '').highlighted).toBe('GPT-6.2-Sol')
 })
