@@ -26,7 +26,6 @@ import {
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
-import { nativeChatIdleCompactionEnabled } from '../../../../shared/native-chat/settings/native-chat-idle-compaction'
 import { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { startPRWatchRuntime } from '../lifecycle/pr-watch-runtime'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
@@ -171,7 +170,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: { idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()) },
       idleCompaction: {
-        enabled: () => nativeChatIdleCompactionEnabled(context.requireStore().getSettings())
+        enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
       },
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false

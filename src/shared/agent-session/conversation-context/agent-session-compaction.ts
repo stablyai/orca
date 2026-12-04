@@ -4,12 +4,8 @@ import { spelledProviderTimelineItemKey } from '../journal/provider-timeline-ite
 
 export const AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION = 'compaction-skipped'
 
-/** What a compaction row says beyond that it happened. `idle`: Orca compacted the chat while it sat
- *  idle, before the agent's prompt cache expired; nobody sent it. */
-export type AgentSessionCompactionFacts = { idle?: true }
+// `idle`: Orca compacted the chat on its own, before the agent's prompt cache expired.
 export const AgentSessionCompactionFactsSchema = z.object({ idle: z.literal(true).optional() })
-
-/** A conversation command's journal fields; open like the message's other modes. */
 export const AgentJournalMessageCommandSchema = z.object({
   name: z.string().min(1),
   instructions: z.string().min(1).optional(),

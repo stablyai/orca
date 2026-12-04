@@ -2,7 +2,6 @@ import type { AgentSessionForkedFromMark } from '../conversation-naming/agent-se
 import type { AgentSessionProviderContextBoundary } from '../conversation-context/agent-session-provider-context'
 import type { AgentSessionHarnessSwitchRow } from '../lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentJournalTurnLifecycle } from './agent-journal-turn-lifecycle'
-import type { AgentSessionCompactionFacts } from '../conversation-context/agent-session-compaction'
 import type {
   AgentJournalBoundedPayload,
   AgentJournalThreadGoalState
@@ -34,6 +33,6 @@ export type AgentJournalStatusItemFields = {
   forkedFrom?: AgentSessionForkedFromMark
   /** On a harness-switched divider row: which harnesses the chat switched between. */
   harnessSwitch?: AgentSessionHarnessSwitchRow
-  /** On a compaction row. */
-  compaction?: AgentSessionCompactionFacts
+  /** On a compaction row: `idle` when Orca compacted the idle chat on its own. */
+  compaction?: { idle?: true }
 }

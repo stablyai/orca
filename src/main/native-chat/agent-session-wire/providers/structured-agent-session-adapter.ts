@@ -11,7 +11,7 @@ import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { StructuredAgentSessionAdapterControls } from './structured-agent-session-adapter-account'
+import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
 import type {
   AgentSessionRewindFork,
   AgentSessionRewindSupport
@@ -21,7 +21,8 @@ import type { AgentSessionRewindReason } from '../../../../shared/agent-session/
 
 import type {
   AgentJournalAnsweredTurnIdentity,
-  AgentJournalMessageItem
+  AgentJournalMessageItem,
+  AgentJournalTurnItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -39,12 +40,6 @@ import type { AgentSessionCloseObserver } from './structured-agent-session-adapt
 import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-session-conversation-open'
 /** `unknown` (no timely, correlated answer) skips this idle stop and asks again later. */
 export type AgentSessionIdleConfirmation = 'idle' | 'busy' | 'unknown'
-import type { AgentSessionPromptCacheClock } from '../../../../shared/agent-session/conversation-context/agent-session-prompt-cache'
-import type {
-  AgentSessionCommandAdmission,
-  StructuredAgentSessionCommandRun
-} from './structured-agent-session-command-run'
-export type { AgentSessionCommandAdmission, StructuredAgentSessionCommandRun }
 
 import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
@@ -82,6 +77,24 @@ export type AgentSessionAcquisition = {
   /** Billing/auth identity recorded on `launchedAccount.accountId` when distinct from `accountKey`. */
   launchedAccountId?: string
 }
+
+/** The host creates the command’s running turn; the child translator ends it and writes its result. */
+export type StructuredAgentSessionCommandRun = {
+  clientMessageId: string
+  turnId: string
+  identity: AgentJournalItemIdentity
+  resultIdentity: AgentJournalItemIdentity
+  running: AgentJournalTurnItem
+  /** Only agents declaring `compactInstructions` receive this. */
+  instructions?: string
+  /** Orca compacts an idle chat on its own. */
+  idle?: true
+}
+
+/** Commands may answer in place without echoing provider items. */
+export type AgentSessionCommandAdmission =
+  | AgentSessionDispatchOutcome
+  | { state: 'accepted'; providerIdentity: null }
 
 /** Execution evidence only, never picker defaults; steers report their running turn’s choices. */
 export type AgentSessionRanOptionsEvidence = { ranOptions?: Readonly<Record<string, string>> }
@@ -176,8 +189,6 @@ export type StructuredAgentSessionSetOptionInput = {
   signal?: AbortSignal
 }
 
-type AdapterControls = StructuredAgentSessionAdapterControls
-
 export type StructuredAgentSessionAdapter = AdapterControls & {
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
@@ -267,8 +278,6 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   holdsDispatch?(sessionId: string): boolean
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
-  /** The live child's prompt cache; absent when the agent cannot say. */
-  promptCacheClock?(sessionId: string): AgentSessionPromptCacheClock | null
   /** The root turn the live child is running, null when idle; absent when the agent cannot say. */
   liveTurnId?(sessionId: string): string | null | undefined
   /** Narrow declared steering to the live acquisition's negotiated support. */

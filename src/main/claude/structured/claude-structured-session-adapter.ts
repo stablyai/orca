@@ -213,7 +213,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   permissionPickedWhileStarting = keptPermission.pickedWhileStarting(this.sessions)
   runningPermissionMode = keptPermission.runningMode(this.sessions)
   liveTurnId = (id: string) => this.sessions.get(id)?.translator?.currentTurnId
-  promptCacheClock = (id: string) => this.sessions.get(id)?.translator?.promptCache ?? null
+  promptCacheClock = (id: string) => this.sessions.get(id)?.translator?.promptCache.current ?? null
   heldSends = (sessionId: string): ReadonlySet<string> | undefined => {
     const session = this.sessions.get(sessionId) ?? this.exits.get(sessionId)?.session
     const held = session && claudeHeldSends(session)

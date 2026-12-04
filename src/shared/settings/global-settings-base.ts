@@ -14,7 +14,6 @@ import type { ClaudeAccountSwitchSettings } from '../agent-accounts/claude/claud
 import type { AntigravityAccountSwitchSettings } from '../agent-accounts/antigravity/antigravity-account-switch-settings'
 import type { NativeChatGlobalSettings } from '../native-chat/settings/native-chat-appearance-settings'
 import type { NativeChatIdleStopSettings } from '../native-chat/settings/native-chat-idle-stop'
-import type { NativeChatIdleCompactionSettings } from '../native-chat/settings/native-chat-idle-compaction'
 import type { SharedCodexServersSettings } from '../native-chat/settings/native-chat-shared-codex-servers'
 import type { NativeChatUsageLimitAutoContinueSettings } from '../native-chat/settings/native-chat-usage-limit-auto-continue'
 import type { EditorTypographySettings } from '../editor/appearance/editor-typography-settings-types'
@@ -63,7 +62,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ClaudeAgentViewSettings &
   NativeChatGlobalSettings &
   NativeChatIdleStopSettings &
-  NativeChatIdleCompactionSettings &
   SharedCodexServersSettings &
   NativeChatUsageLimitAutoContinueSettings &
   WorktreeDeletionPreferences &
@@ -101,6 +99,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   UiLanguageSettings &
   ChatDeleteSettings &
   FloatingWorkspaceRolloutSettings & {
+    /** On by default: compact a long idle Claude chat before its prompt cache expires. */
+    nativeChatIdleCompaction?: boolean
     experimentalAccountSwitching?: boolean
     providerAccountOrder?: ProviderAccountOrder
   }

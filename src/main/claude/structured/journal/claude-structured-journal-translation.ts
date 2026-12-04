@@ -167,12 +167,9 @@ export function createClaudeJournalTranslator(
       return
     }
     turn.observeStartedSend(event.type === 'message' ? (event.startedSend ?? null) : null)
-    if (event.type === 'message' && event.startedSend) {
-      promptCache.sent()
-    }
     if (event.type === 'message') {
       observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
-      promptCache.observe(event.message, event.observedAt)
+      promptCache.observe(event)
     }
     if (event.type === 'message' && absorbClaudeCommandFrame(messageContext, event.message)) {
       return
@@ -268,9 +265,7 @@ export function createClaudeJournalTranslator(
     get contextActivity() {
       return context.activityRevision
     },
-    get promptCache() {
-      return promptCache.current
-    },
+    promptCache,
     get finalOutputAdmitted() {
       return coverage.admitted
     },

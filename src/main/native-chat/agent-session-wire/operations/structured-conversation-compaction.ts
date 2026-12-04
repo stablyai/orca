@@ -164,8 +164,8 @@ function acceptUnderSerialize(
     {
       ...plan,
       run: async (ctx) => {
-        // Queue first so commands obey the same holds as sends before active-work admission. An
-        // idle compaction never waits: anything that would queue it means the chat isn't idle.
+        // Queue first so commands obey the same holds as sends before active-work admission.
+        // An idle compaction never waits: anything that would queue it means the chat isn't idle.
         const queued = params.idle
           ? null
           : await maybeQueueStructuredAgentSessionSend(context, ctx, {

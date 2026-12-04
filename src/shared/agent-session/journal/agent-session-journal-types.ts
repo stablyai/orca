@@ -75,7 +75,7 @@ export type AgentJournalMessageItem = {
   sentAs?: AgentJournalMessageSendMode
   /** Present on a conversation command the user sent, such as `/compact`. The text is what the
    *  user typed; this names the command and its instructions so no reader parses it. Open like
-   *  `sentAs`. `idle`: Orca sent it itself to compact an idle chat (see AgentSessionCompactionFacts). */
+   *  `sentAs`. `idle`: Orca sent it itself to compact an idle chat. */
   command?: { name: string; instructions?: string; idle?: true }
   /** The skills the user picked from the menu for this message, by the file the agent selects
    *  each by. The text still carries each `$name`; agents that select by name ignore this. */

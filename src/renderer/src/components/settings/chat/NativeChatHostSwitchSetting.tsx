@@ -1,17 +1,11 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { HostOwnedSettings } from '../../../../../shared/settings/host-owned-settings'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { useHostSetting, useSettingsHostLabel } from '../host-scope/use-host-setting'
 
-type BooleanHostSettingKey = {
-  [K in keyof HostOwnedSettings]: HostOwnedSettings[K] extends boolean ? K : never
-}[keyof HostOwnedSettings]
-
-/** A chat behaviour the host that runs a chat carries out, so the switch reads and writes the host
- *  picked in Settings. */
+/** The host that runs a chat carries this out, so the switch reads and writes the host picked in Settings. */
 export function NativeChatHostSwitchSetting({
   settings,
   hostScope,
@@ -22,7 +16,7 @@ export function NativeChatHostSwitchSetting({
 }: {
   settings: GlobalSettings
   hostScope: SettingsHostScope
-  settingKey: BooleanHostSettingKey
+  settingKey: 'nativeChatAutoContinueAfterUsageLimit' | 'nativeChatIdleCompaction'
   label: string
   description: string
   ariaLabel: string
