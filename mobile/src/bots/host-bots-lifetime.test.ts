@@ -13,6 +13,8 @@ import {
   takeRelayInventory
 } from './host-bots-lifetime'
 import { hostBotsKey, readHostBots } from './host-bots-read'
+import { hostReadClient } from '../query/host-read-client'
+import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { flushed, listReply, statusReply, wire } from './test-support/host-bots-wire'
 
 const KEY = hostBotsKey('mac-1')
@@ -87,6 +89,31 @@ describe('host bots read lifetime', () => {
     sent[1]?.resolve(listReply('Fresh'))
     expect((await after).kind).toBe('bots')
     expect(readHostBotsEntry(KEY)?.bots.map((bot) => bot.name)).toEqual(['Fresh'])
+  })
+
+  it('reads through a read view, routed either way round, belong to the registered connection', async () => {
+    const { client, sent, status } = wire()
+    registerHostBotsClient('mac-1', client)
+    const reads = [
+      readHostBots(hostReadClient(client), KEY),
+      readHostBots(
+        scopeRpcClientToExecutionHost(hostReadClient(client), 'runtime:srv-1'),
+        SERVER_KEY
+      ),
+      readHostBots(
+        hostReadClient(scopeRpcClientToExecutionHost(client, 'runtime:srv-2')),
+        hostBotsKey('mac-1', 'srv-2')
+      )
+    ]
+    for (let round = 0; round < 3; round += 1) {
+      status.forEach((request) => request.resolve(statusReply()))
+      await flushed()
+    }
+    expect(sent).toHaveLength(3)
+    sent.forEach((request) => request.resolve(listReply('Own')))
+
+    expect((await Promise.all(reads)).map((read) => read.kind)).toEqual(['bots', 'bots', 'bots'])
+    expect(readHostBotsEntry(KEY)?.bots.map((bot) => bot.name)).toEqual(['Own'])
   })
 
   it('(j) an inventory read older than one already applied changes nothing', () => {
