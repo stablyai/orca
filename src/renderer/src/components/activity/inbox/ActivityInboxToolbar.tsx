@@ -90,6 +90,10 @@ export function ActivityInboxToolbar({
     failed: t('activityInbox.statusFailed', 'Failed')
   }
 
+  // A named status filter takes the room: Unreads goes icon-only, as in a narrow sidebar, so the status reads in full.
+  const statusLabelShown = onStatusFilterChange !== undefined && statusFilter !== 'all'
+  const unreadsLabel = t('activityInbox.unreads', 'Unreads')
+
   const handleSearchToggle = (nextOpen: boolean): void => {
     setSearchOpen(nextOpen)
     if (nextOpen) {
@@ -186,16 +190,30 @@ export function ActivityInboxToolbar({
           </>
         ) : (
           <>
-            <Toggle
-              ref={unreadsRef}
-              variant="chip-filter"
-              size="toolbar-compact"
-              pressed={unreadsOnly}
-              onPressedChange={onUnreadsOnlyChange}
-            >
-              <MessageSquareDot className="size-3" />
-              <span className="@max-[232px]:sr-only">{t('activityInbox.unreads', 'Unreads')}</span>
-            </Toggle>
+            <Tooltip>
+              {/* Why a span: a trigger passed as the Toggle would overwrite its data-state="on" pressed styling. */}
+              <TooltipTrigger asChild>
+                <span className="inline-flex shrink-0">
+                  <Toggle
+                    ref={unreadsRef}
+                    variant="chip-filter"
+                    size="toolbar-compact"
+                    pressed={unreadsOnly}
+                    onPressedChange={onUnreadsOnlyChange}
+                  >
+                    <MessageSquareDot className="size-3" />
+                    <span className={statusLabelShown ? 'sr-only' : '@max-[232px]:sr-only'}>
+                      {unreadsLabel}
+                    </span>
+                  </Toggle>
+                </span>
+              </TooltipTrigger>
+              {statusLabelShown ? (
+                <TooltipContent side="top" sideOffset={4}>
+                  {unreadsLabel}
+                </TooltipContent>
+              ) : null}
+            </Tooltip>
 
             {onStatusFilterChange ? (
               <DropdownMenu>
@@ -206,7 +224,7 @@ export function ActivityInboxToolbar({
                         type="button"
                         variant={statusFilter === 'all' ? 'outline' : 'default'}
                         size="xs"
-                        // A long label ("Needs you") truncates before it pushes Search out of the row.
+                        // Only a long translated label may truncate; Unreads going icon-only leaves room for the English ones.
                         className={statusFilter === 'all' ? undefined : 'min-w-0 shrink'}
                         aria-label={
                           statusFilter === 'all'

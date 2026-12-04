@@ -62,6 +62,10 @@ function Body({ active }: { active: boolean }): React.JSX.Element {
   )
 }
 
+function unreadsLabelClass(unreads: HTMLElement): string | undefined {
+  return unreads.querySelector('span')?.className
+}
+
 async function openStatusMenu(): Promise<void> {
   const trigger = await screen.findByRole('button', { name: 'Filter by status' }, LOAD_TIMEOUT)
   await act(async () => {
@@ -92,7 +96,12 @@ it('keeps the Activity filters when the sidebar switches away from Activity and 
       : child.textContent
   )
   expect(parts).toEqual(['lucide-list-filter', 'Done', 'lucide-chevron-down'])
-  expect(screen.getByRole('button', { name: 'Unreads' }).getAttribute('aria-pressed')).toBe('true')
+  const unreads = screen.getByRole('button', { name: 'Unreads' })
+  expect(unreads.getAttribute('aria-pressed')).toBe('true')
+  // Still drawn filled: its tooltip must not take over the pressed data-state.
+  expect(unreads.getAttribute('data-state')).toBe('on')
+  // The named status takes the room: Unreads keeps its name for screen readers but shows only its icon.
+  expect(unreadsLabelClass(unreads)).toBe('sr-only')
   expect(uiSet).toHaveBeenCalledWith({ activityInboxStatusFilter: 'done' })
 })
 
@@ -100,6 +109,10 @@ it('names no status on the trigger while the filter is All', async () => {
   render(<Body active />)
   const trigger = await screen.findByRole('button', { name: 'Filter by status' }, LOAD_TIMEOUT)
   expect(trigger.textContent).toBe('')
+  // Unreads keeps its visible label, dropped only by a narrow sidebar.
+  expect(unreadsLabelClass(screen.getByRole('button', { name: 'Unreads' }))).toBe(
+    '@max-[232px]:sr-only'
+  )
 })
 
 it('says caught up, not "no matching activity", when nothing is listed under a saved filter', async () => {
