@@ -41,7 +41,7 @@ export type ApiKeyApproval =
  * calls can't both take the last one.
  */
 export async function approveApiKeyUse(
-  deps: Pick<ApiKeyAgentDeps, 'decide' | 'store'>,
+  deps: Pick<ApiKeyAgentDeps, 'decide' | 'translate' | 'store'>,
   entry: ApiKeyEntry,
   caller: ApiKeyAgentCaller,
   audited: BrowserPasswordAgentAuditCaller,
@@ -83,7 +83,7 @@ export async function approveApiKeyUse(
  * the program then sends through the grant counts on its own (api-key-grant-use.ts).
  */
 export async function approveApiKeyGrant(
-  deps: Pick<ApiKeyAgentDeps, 'decide'>,
+  deps: Pick<ApiKeyAgentDeps, 'decide' | 'translate'>,
   entry: ApiKeyEntry,
   caller: ApiKeyAgentCaller,
   audited: BrowserPasswordAgentAuditCaller,
@@ -99,13 +99,15 @@ export async function approveApiKeyGrant(
 }
 
 async function askPerson(
-  deps: Pick<ApiKeyAgentDeps, 'decide'>,
+  deps: Pick<ApiKeyAgentDeps, 'decide' | 'translate'>,
   entry: ApiKeyEntry,
   caller: ApiKeyAgentCaller,
   what: ApiKeyUseQuestion,
   pastLimit: ApiKeyPastLimit | null
 ): Promise<ApiKeyApproval> {
-  const decision = await deps.decide(apiKeyApprovalPrompt(entry, caller, what, pastLimit))
+  const decision = await deps.decide(
+    apiKeyApprovalPrompt(deps.translate, entry, caller, what, pastLimit)
+  )
   const approval = auditApprovalOf(decision)
   return decision.allowed
     ? { allowed: true, approval }

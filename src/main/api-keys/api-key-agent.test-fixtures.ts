@@ -1,7 +1,7 @@
 // Shared by the API key agent and gateway tests: four keys, one per access rule, and fake deps.
 import { vi } from 'vitest'
 import type { ApiKeyAuditRecord, ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
-import type { AgentSecretDecision } from '../agent-secrets/agent-secret-caller'
+import { untranslated, type AgentSecretDecision } from '../agent-secrets/agent-secret-caller'
 import type { ApiKeyAgentCaller, ApiKeyAgentDeps } from './api-key-agent'
 
 export const VALUES: Record<string, string> = {
@@ -49,7 +49,7 @@ export function setup(
   // False once the test breaks the record: a line then never reaches it.
   let writable = true
   const remembered: string[] = []
-  const decide = vi.fn(async () => decision)
+  const decide = vi.fn<ApiKeyAgentDeps['decide']>(async () => decision)
   const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('ok', { status: 200 }))
   const touched: string[] = []
   const counted: string[] = []
@@ -86,6 +86,7 @@ export function setup(
       }
     },
     decide,
+    translate: untranslated,
     fetch,
     now: () => 42,
     allowLoopbackHttp: false,
