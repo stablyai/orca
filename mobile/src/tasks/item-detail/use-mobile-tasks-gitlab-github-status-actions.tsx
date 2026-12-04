@@ -16,6 +16,7 @@ export function useMobileTasksGitlabGithubStatusActions<
     | 'claimPublication'
     | 'client'
     | 'detailPayload'
+    | 'isOtherItemOpen'
     | 'captureTaskListRefresh'
     | 'tryBeginMutation'
     | 'setActionItem'
@@ -32,6 +33,7 @@ export function useMobileTasksGitlabGithubStatusActions<
     claimPublication,
     client,
     detailPayload,
+    isOtherItemOpen,
     captureTaskListRefresh,
     tryBeginMutation,
     setActionItem,
@@ -77,16 +79,20 @@ export function useMobileTasksGitlabGithubStatusActions<
         if (updated.ok === false) {
           throw new Error(updated.error ?? 'Failed to update GitLab item')
         }
-        setActionItem(null)
+        if (!isOtherItemOpen(item)) {
+          setActionItem(null)
+        }
         refreshList()
       } catch (err) {
-        triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to update GitLab item')
+        if (!isOtherItemOpen(item)) {
+          triggerError()
+          setError(err instanceof Error ? err.message : 'Failed to update GitLab item')
+        }
       } finally {
         finish()
       }
     },
-    [client, captureTaskListRefresh, tryBeginMutation]
+    [client, captureTaskListRefresh, isOtherItemOpen, tryBeginMutation]
   )
 
   const updateGitHubIssueMetadata = useCallback(

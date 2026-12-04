@@ -10,6 +10,7 @@ import type { ClaudeAccountSwitchRunningSessions } from '../../../../../shared/a
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY,
   ANTIGRAVITY_RUNNING_TERMINALS_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_SIGN_IN_INTENT_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY,
@@ -55,6 +56,25 @@ export async function callAntigravityAccounts(
     // Every action but List may wait on the keychain dialog that reading agy's login can raise.
     { timeoutMs: action === 'List' ? 20_000 : ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
   )
+}
+
+export function reorderAntigravityAccounts(
+  owner: RuntimeClientTarget,
+  target: AntigravityAccountTarget,
+  accountIds: readonly string[]
+): Promise<AntigravityAccountState> {
+  return callRuntimeRpc(owner, 'accounts.antigravityReorder', undefined, {
+    timeoutMs: 20_000,
+    paramsForStatus: (status) => {
+      if (
+        owner.kind === 'environment' &&
+        !status?.capabilities?.includes(ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY)
+      ) {
+        throw new Error('Update Orca on this host to reorder its saved Antigravity accounts.')
+      }
+      return { target, accountIds }
+    }
+  })
 }
 
 /** Selects a saved account. This desktop window restarts its own agy terminals, so its host only

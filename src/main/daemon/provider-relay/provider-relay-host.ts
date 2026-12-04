@@ -245,7 +245,7 @@ export class ProviderRelayHost {
     seq: unknown,
     keepFrom?: unknown,
     flags?: Parameters<typeof readProviderRelayAckFlags>[0]
-  ): { ackedThrough: number; truncatedThrough: number } {
+  ): ReturnType<ProviderRelay['ack']> & { removedOn?: string | null } {
     const relay = this.requireAttached(clientId, relayId)
     const acked = relay.ack(
       typeof seq === 'number' ? seq : 0,
@@ -253,7 +253,7 @@ export class ProviderRelayHost {
       readProviderRelayAckFlags(flags)
     )
     this.removeIfFinished(relay)
-    return acked
+    return this.registered(relay) ? acked : { ...acked, removedOn: this.daemonInstance }
   }
 
   /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */

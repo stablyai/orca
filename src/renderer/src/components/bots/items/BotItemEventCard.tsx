@@ -1,9 +1,13 @@
 // One event in an item's Activity as its card: the sentence, its actor first, heads it (each locale's
 // words are written around the actor); a status note and an edit's before and after go in its body.
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
+import {
+  botItemEventAssignee,
+  isSameBotItemActorAssignee
+} from '../../../../../shared/bots/bot-item-schema'
 import {
   BOT_ITEM_STATUSES,
   type BotItem,
@@ -11,6 +15,7 @@ import {
 } from '../../../../../shared/bots/bot-items'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
+import { BotItemBotNamesContext } from './BotItemAssigneeMenu'
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
@@ -81,22 +86,51 @@ function editedFields(data: BotItemEvent['data']): [string, unknown][] {
   return Object.entries(typeof data.fields === 'object' && data.fields !== null ? data.fields : {})
 }
 
+function assigneeLabel(v: unknown, names: ReadonlyMap<string, string>, t: Translate): string {
+  const a = botItemEventAssignee(v)
+  return !a
+    ? ''
+    : a.kind === 'owner'
+      ? t('bots.items.assignee.you', 'You')
+      : (a.botId && names.get(a.botId)) ||
+        a.name ||
+        t('bots.items.activity.anotherAgent', 'Another agent')
+}
+
+function eventActorName(
+  e: BotItemEvent,
+  item: BotItem,
+  names: ReadonlyMap<string, string>,
+  t: Translate
+) {
+  if (e.actor.kind === 'bot' && e.actor.botId !== item.owner.botId) {
+    const from = e.kind === 'reassigned' ? botItemEventAssignee(e.data.from) : null
+    const id = e.actor.botId
+    const name = names.get(id) ?? (from?.kind === 'bot' && from.botId === id ? from.name : null)
+    if (name) {
+      return name
+    }
+  }
+  return botItemActorName(e, item, t)
+}
+
 /** An event's sentence, its actor first; a status note and an edit's before and after go in the body. */
 function EventBody({
   bot,
+  actorName,
   event,
-  item,
   openFields,
   onToggleField
 }: {
   bot: Bot
+  actorName: string
   event: BotItemEvent
-  item: BotItem
   openFields: ReadonlySet<string>
   onToggleField: (field: string) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const by = <b className={BOT_ITEM_ACTOR}>{botItemActorName(event, item, t)}</b>
+  const botNames = useContext(BotItemBotNamesContext)
+  const by = <b className={BOT_ITEM_ACTOR}>{actorName}</b>
   const { data } = event
   switch (event.kind) {
     case 'commented':
@@ -173,6 +207,19 @@ function EventBody({
         </>
       )
     }
+    case 'reassigned': {
+      const from = isSameBotItemActorAssignee(event.actor, botItemEventAssignee(data.from))
+        ? ''
+        : assigneeLabel(data.from, botNames, t)
+      const label = from
+        ? t('bots.items.activity.reassignedFrom', 'reassigned this from {{from}} to', { from })
+        : t('bots.items.activity.reassignedTo', 'reassigned this to')
+      return (
+        <>
+          {by} {label} <b className={BOT_ITEM_ACTOR}>{assigneeLabel(data.to, botNames, t)}</b>
+        </>
+      )
+    }
     case 'snoozed':
       return (
         <>
@@ -214,12 +261,13 @@ export function BotItemEventCard({
   event: BotItemEvent
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const botNames = useContext(BotItemBotNamesContext)
   const [openFields, setOpenFields] = useState<ReadonlySet<string>>(() => new Set())
   // The Activity list leaves out a wait's end it can't read.
   if (event.kind === 'wait_ended' && !itemWaitEnded(event.data)) {
     return null
   }
-  const name = botItemActorName(event, item, t)
+  const name = eventActorName(event, item, botNames, t)
   const card = {
     avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,
     name,
@@ -229,8 +277,8 @@ export function BotItemEventCard({
   const sentence = (
     <EventBody
       bot={bot}
+      actorName={name}
       event={event}
-      item={item}
       openFields={openFields}
       onToggleField={(field) => {
         const next = new Set(openFields)
@@ -249,7 +297,7 @@ export function BotItemEventCard({
       </BotItemActivityCard>
     )
   }
-  const note = event.kind === 'status' ? str(event.data.note) : ''
+  const note = event.kind === 'status' || event.kind === 'reassigned' ? str(event.data.note) : ''
   const diffs =
     event.kind === 'edited'
       ? editedFields(event.data).filter(([field]) => openFields.has(field))
