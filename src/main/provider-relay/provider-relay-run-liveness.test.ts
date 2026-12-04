@@ -333,4 +333,101 @@ describe('targeted provider relay liveness lookup', () => {
       stopTracking()
     }
   })
+
+  it('preserves active-daemon idleStopped/reportsOutputEnded across another daemon full-listing prune and in-flight adoption', async () => {
+    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
+    let now = 1_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+
+    const instanceA = 'daemon-multi-a'
+    const instanceB = 'daemon-multi-b'
+    const idleA = makeRelay('r-idle-a', 'chat-idle-a', {
+      exit: { code: 0, signal: null, idleStopped: true }
+    })
+
+    const clientA = makeFakeClient({
+      instance: instanceA,
+      startedAtMs,
+      onRelayList: (payload) => ({
+        daemonInstance: instanceA,
+        relays: !payload?.relayIds || payload.relayIds.includes('r-idle-a') ? [idleA] : [],
+        listsChats: true,
+        closesFinishedRelays: true
+      })
+    })
+    const clientB = makeFakeClient({
+      instance: instanceB,
+      startedAtMs,
+      onRelayList: () => ({
+        daemonInstance: instanceB,
+        relays: [makeRelay('r-live-b', 'chat-live-b')]
+      })
+    })
+
+    vi.resetModules()
+    const relays = await import('./app-provider-relays')
+    const inventory = await import('./provider-relay-launch-inventory')
+    relays.registerReattachableProviderRelayAgent(AGENT, { provider: PROVIDER })
+    relays.installProviderRelayRoute({
+      current: async () => clientA,
+      all: async () => [clientA, clientB],
+      appVersion: '1.4.290',
+      idleStopMs: () => null
+    })
+
+    // 1. Seed launch listing for instanceA at T=1000, then advance past 2 s.
+    await inventory.listProviderRelayInstance(clientA, instanceA, true, true)
+    now += 3_000
+
+    // 2. Targeted observe lookup on instanceA records idleStopped + reportsOutputEnded;
+    //    a concurrent full listing on instanceB prunes expired instanceListings but MUST NOT wipe instanceA metadata.
+    const recA = makeRecord('chat-idle-a', instanceA, 'r-idle-a', startedAtMs)
+    expect(await relays.providerRelayRunLiveness(recA, { observe: true })).toBe('gone')
+    await inventory.listProviderRelayInstance(clientB, instanceB, true, true)
+    expect(inventory.providerRelayListedIdleStopped(instanceA, 'r-idle-a')).toBe(true)
+    expect(inventory.providerRelayInstanceReportsOutputEnded(instanceA)).toBe(true)
+
+    // 3. Cold legacy probe adopting a full reply while a newer full listing is still in flight still records idleStopped.
+    const instanceC = 'daemon-legacy-race'
+    const idleC = makeRelay('r-idle-c', 'chat-idle-c', {
+      exit: { code: 0, signal: null, idleStopped: true }
+    })
+    let releaseFullC: (() => void) | null = null
+    let releaseProbeC: (() => void) | null = null
+    const clientC = makeFakeClient({
+      instance: instanceC,
+      startedAtMs,
+      onRelayList: async (payload) => {
+        if (payload?.relayIds) {
+          await new Promise<void>((resolve) => {
+            releaseProbeC = resolve
+          })
+        } else {
+          await new Promise<void>((resolve) => {
+            releaseFullC = resolve
+          })
+        }
+        return {
+          daemonInstance: instanceC,
+          relays: [makeRelay('r-other-c', 'chat-other-c'), idleC]
+        }
+      }
+    })
+    relays.installProviderRelayRoute({
+      current: async () => clientC,
+      all: async () => [clientC],
+      appVersion: '1.4.290',
+      idleStopMs: () => null
+    })
+    const recC = makeRecord('chat-idle-c', instanceC, 'r-idle-c', startedAtMs)
+    const probeCheck = relays.providerRelayRunLiveness(recC, { observe: true })
+    await new Promise((resolve) => setImmediate(resolve))
+    const fullPendingC = inventory.listProviderRelayInstance(clientC, instanceC, true, true)
+    await new Promise((resolve) => setImmediate(resolve))
+    releaseProbeC!()
+    expect(await probeCheck).toBe('gone')
+    expect(inventory.providerRelayListedIdleStopped(instanceC, 'r-idle-c')).toBe(true)
+    releaseFullC!()
+    await fullPendingC
+  })
 })

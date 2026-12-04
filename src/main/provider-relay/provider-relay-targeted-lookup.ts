@@ -75,9 +75,10 @@ async function querySingleRelay(
       entry: adoptProviderRelayFullListing(channel, instance, result, listingBefore)
     }
   }
-  if (result.listsChats === true || result.closesFinishedRelays === true) {
-    noteProviderRelayFilterSupport(instance, 'supported')
-  }
+  noteProviderRelayFilterSupport(
+    instance,
+    result.listsChats === true || result.closesFinishedRelays === true ? 'supported' : 'unsupported'
+  )
   const reportsOutputEnded = result.closesFinishedRelays === true
   const info = result.relays.find((relay) => relay.relayId === relayId) ?? null
   noteTargetedProviderRelayObservation(instance, relayId, info, reportsOutputEnded, listingBefore)

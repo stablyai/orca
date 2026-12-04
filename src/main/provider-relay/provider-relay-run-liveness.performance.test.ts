@@ -191,4 +191,22 @@ describe('providerRelayRunLiveness scale contract (100 and 1,000 relays)', () =>
       })
     }
   })
+
+  it('0-relay older daemon does not serialize N concurrent checks into N RPCs at 100 and 1,000 chats', async () => {
+    for (const count of [100, 1_000]) {
+      const instance = `legacy-empty-${count}`
+      const daemon = makeScaledDaemon(instance, 0, false)
+      const relays = await setupRoute(daemon.client)
+
+      const verdicts = await Promise.all(
+        Array.from({ length: count }, (_, i) =>
+          relays.providerRelayRunLiveness(makeRecord(instance, i), { observe: true })
+        )
+      )
+      expect(verdicts.every((v) => v === 'gone')).toBe(true)
+      // 1 probe (marks unsupported without adopting empty list) + 1 coalesced full listing shared by the rest.
+      expect(daemon.stats().rpcCount).toBe(2)
+      expect(daemon.stats().rowsReturned).toBe(0)
+    }
+  })
 })

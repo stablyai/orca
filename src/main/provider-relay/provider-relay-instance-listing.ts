@@ -130,9 +130,6 @@ function pruneExpiredInstanceListings(keepInstance: string): void {
   for (const [key, old] of instanceListings) {
     if (key !== keepInstance && !old.cleaning && now - old.settledAt >= INSTANCE_LISTING_FRESH_MS) {
       instanceListings.delete(key)
-      idleStoppedRelays.delete(key)
-      reportsOutputEndedByInstance.delete(key)
-      relayIdFilterSupport.delete(key)
     }
   }
 }
@@ -201,9 +198,12 @@ export function startProviderRelayInstanceListing(
       if (!result || (result.daemonInstance !== undefined && result.daemonInstance !== instance)) {
         return null
       }
-      if (result.listsChats === true || result.closesFinishedRelays === true) {
-        noteProviderRelayFilterSupport(instance, 'supported')
-      }
+      noteProviderRelayFilterSupport(
+        instance,
+        result.listsChats === true || result.closesFinishedRelays === true
+          ? 'supported'
+          : 'unsupported'
+      )
       entry.keep = () => keepListedProviderRelays(channel, instance, result.relays)
       entry.answered = true
       entry.reportsOutputEnded = result.closesFinishedRelays === true
@@ -240,8 +240,11 @@ export function adoptProviderRelayFullListing(
     keep: () => keepListedProviderRelays(channel, instance, result.relays)
   }
   noteReportsOutputEnded(instance, reportsOutputEnded)
-  if (instanceListings.get(instance) === listingBefore) {
+  const current = instanceListings.get(instance)
+  if (!(current && current !== listingBefore && current.answered)) {
     replaceIdleStoppedRelays(instance, result.relays)
+  }
+  if (current === listingBefore) {
     pruneExpiredInstanceListings(instance)
     instanceListings.set(instance, entry)
   }
