@@ -4,6 +4,7 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
 const CODEX_SIGN_IN_FAILED_MESSAGE = 'Codex sign-in failed. Please try again.'
 
@@ -73,6 +74,14 @@ export function getClaudeAccountErrorDescription(error: unknown): string {
         'auto.components.settings.accountsPaneActionErrors.claudeSignInFailed',
         'Claude sign-in failed. Please try again.'
       )
+}
+
+/** Onboarding keeps its compact IPC text; only the missing-CLI message takes the localized copy. */
+export function getClaudeOnboardingSignInErrorDescription(error: unknown): string | undefined {
+  const message = readIpcErrorMessage(error)
+  return message === CLAUDE_CLI_NOT_FOUND_MESSAGE
+    ? getClaudeAccountErrorDescription(message)
+    : message
 }
 
 export function isCodexAccountCancellation(error: unknown): boolean {
