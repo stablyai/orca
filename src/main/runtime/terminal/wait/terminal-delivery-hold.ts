@@ -13,7 +13,12 @@ import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 // Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
 const ACTIVE_TYPING_HOLD_MS = 1500
 
-export type PtyDeliveryHold = 'prompt' | 'draft' | 'restoring' | null
+export type PtyDeliveryHold = 'prompt' | 'draft' | 'restoring' | 'unsettled' | null
+
+export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: string): boolean {
+  const lastTypedAt = facts.readLastTypedInputAt(ptyId)
+  return lastTypedAt !== null && Date.now() - lastTypedAt < ACTIVE_TYPING_HOLD_MS
+}
 
 // Why: OpenCode, Pi, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
 function hasComposerDraft(
@@ -36,7 +41,8 @@ function hasComposerDraft(
  *  Typed text only: an agent's dim prompt suggestion is not the user's draft (#38015). */
 export function evaluatePtyDeliveryHold(args: {
   ptyId: string
-  awaitingUserInput: boolean
+  awaitingUserInput?: boolean
+  screenHold?: 'prompt' | 'restoring' | 'unsettled' | null
   facts: TerminalRunFactsRegister
   state: RuntimeHeadlessTerminal | null
   hydrationPending: boolean
@@ -45,9 +51,11 @@ export function evaluatePtyDeliveryHold(args: {
   if (args.awaitingUserInput) {
     return 'prompt'
   }
+  if (args.screenHold) {
+    return args.screenHold
+  }
   const { ptyId, facts, state } = args
-  const lastTypedAt = facts.readLastTypedInputAt(ptyId)
-  if (lastTypedAt !== null && Date.now() - lastTypedAt < ACTIVE_TYPING_HOLD_MS) {
+  if (isPtyActivelyTyping(facts, ptyId)) {
     return 'draft'
   }
   const draft = !!state && hasComposerDraft(args.agent, state.emulator.getCursorLineContext())

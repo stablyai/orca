@@ -141,7 +141,7 @@ export type TuiIdleEvaluationInput = {
   readAgentRuleVerdict: () => AgentStateVerdict | null
   /** Whether an overlay on the agent's screen refuses input; null with no rule or no screen. */
   readScreenInputVeto: () => boolean | null
-  /** Reused-pane waits only: Claude's caught-up composer, painted by the running command, holds no text. */
+  /** Reused-pane waits only: Claude's or Antigravity's caught-up empty composer, painted by the running command. */
   readReusableComposer?: () => boolean
   readLaunchUnexpectedComposerText?: () => boolean
   /** Whether the tail rests at a screen where a human must sign in (agy's login menu). */
@@ -325,7 +325,11 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
       input.quiescenceMs,
       input.launchReadiness || input.statusRetired,
       input.readCommandPainted
-    )
+    ) ||
+      (input.agent === 'antigravity' &&
+        ruled.ruleId === 'composer_not_shown' &&
+        hasQuietOutput(input.record, input.quiescenceMs) &&
+        input.readReusableComposer?.() === true)
       ? READY_WEAK
       : { kind: 'pending', quietForeground: 'closed' }
   }
@@ -341,7 +345,11 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
     return READY_WEAK
   }
   // A reused Claude can take a brief at its empty composer while its title still names the wrapper.
-  if (input.record.lastAgentStatus === null && input.readReusableComposer?.()) {
+  if (
+    input.agent !== 'antigravity' &&
+    input.record.lastAgentStatus === null &&
+    input.readReusableComposer?.()
+  ) {
     return READY_WEAK
   }
   return {

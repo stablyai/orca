@@ -132,7 +132,12 @@ export type StructuredSessionRawPublicationInput = Pick<
   | 'tabId'
   | 'placement'
   | 'placedByWindow'
-> & { eligible?: () => boolean; savedOrder?: MainSessionTabRows }
+> & {
+  eligible?: () => boolean
+  savedOrder?: MainSessionTabRows
+  /** A list whose chat rows keep their own ids (a teammate's), never the host's tab table's. */
+  rowId?: string
+}
 
 export function projectStructuredSessionTab(
   runtime: Pick<
@@ -153,7 +158,9 @@ export function projectStructuredSessionTab(
     runtime.resolveLocalStructuredSessionSnapshotWorktreeId?.(input.workspaceId) ??
     input.workspaceId
   // Hydrate persisted terminals/editors before seeding a first chat snapshot on a windowless host.
+  // A teammate's own list (`rowId`) hydrates through PersonChatTabs before projecting.
   if (
+    !input.rowId &&
     input.eligible?.() !== false &&
     !runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)?.tabs.length
   ) {
@@ -161,7 +168,10 @@ export function projectStructuredSessionTab(
   }
   const existing = runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
   const id =
-    input.tabId && isReopenedChatTabId(input.tabId) ? input.tabId : mobileChatTabId(input.sessionId)
+    input.rowId ??
+    (input.tabId && isReopenedChatTabId(input.tabId)
+      ? input.tabId
+      : mobileChatTabId(input.sessionId))
   if (existing?.tabs.some((tab) => tab.id === id)) {
     // Background republish does not write/emit; healing missing client mirrors needs activate or explicit republish.
     if (!input.activate) {

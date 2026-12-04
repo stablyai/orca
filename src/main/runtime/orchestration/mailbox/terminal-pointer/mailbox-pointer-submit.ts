@@ -33,6 +33,9 @@ type PointerSubmitDependencies = {
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
   isPtyAwaitingUserInput: (ptyId: string) => boolean
+  preparePtyScreenBeforeEnter?: (ptyId: string) => Promise<void>
+  isPtyBlockedBeforeEnter?: (ptyId: string) => boolean
+  armDeliveryRecheck?: (ptyId: string) => void
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   settle: (ptyId: string, flight: OrchestrationMailboxDeliveryFlight) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
@@ -79,6 +82,13 @@ export function submitOrchestrationMailboxPointer(
         finalizeReservation = false
         return
       }
+      if (deps.preparePtyScreenBeforeEnter) {
+        await deps.preparePtyScreenBeforeEnter(input.ptyId)
+        if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
+          finalizeReservation = false
+          return
+        }
+      }
       const target = deps.resolveSubmitTarget(input.ptyId)
       const terminal =
         target?.terminal.handle === input.expectedTarget.terminal.handle &&
@@ -88,17 +98,21 @@ export function submitOrchestrationMailboxPointer(
       const sameMailbox =
         terminal && deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
       const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
+      const blockedBeforeEnter = deps.isPtyBlockedBeforeEnter
+        ? deps.isPtyBlockedBeforeEnter(input.ptyId)
+        : deps.isPtyAwaitingUserInput(input.ptyId)
       if (!terminal || !sameMailbox) {
         clearAndRedrive = true
       } else if (
         (terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) ||
-        deps.isPtyAwaitingUserInput(input.ptyId)
+        blockedBeforeEnter
       ) {
-        // A neutral title can outlive the foreground check, and an open dialog would take the
-        // Enter as its answer; no Enter has been attempted yet.
+        // A neutral title can outlive the foreground check, and an open dialog (or unreadable agy
+        // screen) would take the Enter as its answer; no Enter has been attempted yet.
         deps.state.deferFlightUntilIdle(input.ptyId)
         input.flight.submitEnter = () => submitOrchestrationMailboxPointer(deps, input)
         deferredUntilIdle = true
+        deps.armDeliveryRecheck?.(input.ptyId)
       } else if (!queueSafe) {
         releaseWithoutRedrive = true
       } else {
@@ -178,8 +192,18 @@ export function submitOrchestrationMailboxPointer(
         }
         released =
           submitted || clearAndRedrive || releaseWithoutRedrive
-            ? deps.state.clearWatermark(input.mailboxHandle, input.newestSequence, input.ptyId)
-            : deps.state.deactivateWatermark(input.mailboxHandle, input.newestSequence, input.ptyId)
+            ? deps.state.clearWatermark(
+                input.mailboxHandle,
+                input.newestSequence,
+                input.ptyId,
+                input.flight
+              )
+            : deps.state.deactivateWatermark(
+                input.mailboxHandle,
+                input.newestSequence,
+                input.ptyId,
+                input.flight
+              )
       }
       deps.settle(input.ptyId, input.flight)
       if (
