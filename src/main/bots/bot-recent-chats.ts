@@ -7,7 +7,7 @@ import { botAddressArgument } from '../../shared/bot-roster'
 import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readBotChats } from '../runtime/rpc/methods/bots-chats'
-import { readSharedBotChatTree } from './bot-chat-tree-host'
+import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
 import { BOT_ORCA_CLI } from './bot-preamble'
 
 export const BOT_RECENT_CHATS = {
@@ -107,7 +107,9 @@ export async function readBotRecentChats(
     return null
   }
   // Only a chat that will be shown needs its workers; an unreadable tree shows none.
-  const tree = await readSharedBotChatTree(runtime, { botId }).catch(() => null)
+  const tree = await readSharedBotChatTreeParts(runtime, { botId })
+    .then((parts) => parts.tree)
+    .catch(() => null)
   const running = new Map(
     (tree?.chats ?? []).map((chat) => [chat.chatId, chat.running.map((worker) => worker.title)])
   )

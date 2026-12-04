@@ -137,6 +137,10 @@ function applyPublishedSessionCliEnv(
     return
   }
   for (const key of SHARED_TOOL_PROCESS_CLI_ENV) {
+    // The packaged Windows launcher owns ORCA_CLI_COMMAND ('orca' | 'orca-ide'); don't clobber or clear it.
+    if (key === 'ORCA_CLI_COMMAND' && env.ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER === '1') {
+      continue
+    }
     if (!(key in published)) {
       continue
     }
