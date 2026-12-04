@@ -155,12 +155,16 @@ export default function TabGroupPanel({
   const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
 
   const focusGroup = useCallback(
-    (event: React.SyntheticEvent) => {
+    (event: React.SyntheticEvent<HTMLDivElement>) => {
       if (
         hostChrome.kind === 'floating-panel' &&
         event.target instanceof Element &&
-        event.target.closest('[data-floating-terminal-window-chrome]')
+        (!event.currentTarget.contains(event.target) ||
+          event.target.closest(
+            '[data-floating-terminal-window-chrome],[data-contextual-tour-target="tab-create-menu"]'
+          ))
       ) {
+        // Panel controls and the group-scoped create menu do not activate a terminal on open.
         return
       }
       useAppStore.getState().focusGroup(worktreeId, groupId)
