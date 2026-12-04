@@ -165,6 +165,9 @@ export function BotItemDeletedNotice(): React.JSX.Element {
   )
 }
 
+// Bot items keep opening links directly; they are not a terminal that follows the link mode.
+const LINK_OPTIONS = { sessionId: null, isVisible: true, followsLinkMode: false }
+
 /** The open item, from a read the caller owns. */
 export function BotItemBody({
   bot: viewBot,
@@ -295,11 +298,7 @@ export function BotItemBody({
     follow.scrollMessageToTop
   )
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
-  const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, {
-    sessionId: null,
-    isVisible: true,
-    followsLinkMode: false
-  })
+  const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, LINK_OPTIONS)
   return (
     <div
       ref={pane}

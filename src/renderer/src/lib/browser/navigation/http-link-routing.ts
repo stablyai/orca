@@ -32,10 +32,10 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenHttpLinkOptions, WorkspaceHttpLinkBrowserOpener } from './http-link-destinations'
 import {
+  admittedLinkContext,
   onceAdmission,
   openSystemHttpLink as openSystemHttpLinkForAdmission,
   openOwnedSystemHttpLinkAdmitted,
-  settleFromBrowserOutcome,
   settleHttpLinkBrowserOpen
 } from './http-link-admission'
 
@@ -167,7 +167,6 @@ function executeHttpLink(
     return 'none'
   }
   const state = storeAccessor?.()
-  const onDetailedOutcome = settleFromBrowserOutcome(settle)
   const effectiveSourceOwner = sourceOwner
   const sourceIsLocal = effectiveSourceOwner
     ? effectiveSourceOwner.kind === 'local'
@@ -216,12 +215,7 @@ function executeHttpLink(
         url,
         intent: { kind: 'url' },
         ...fields,
-        linkContext: {
-          linkIntent: null,
-          ...opts.linkContext,
-          canReveal: reveal.canReveal,
-          onDetailedOutcome
-        },
+        linkContext: admittedLinkContext(opts, reveal.canReveal, settle),
         ...(opts.allowClientBrowserFallback ? { allowClientBrowserFallback: true } : {}),
         // Why: only links that already open in Orca may use a "This device" SSH host's desktop tab.
         ...(openLinksInApp ? { allowSshDeviceBrowser: true } : {}),
@@ -259,12 +253,7 @@ function executeHttpLink(
           workspaceId: worktreeId,
           url: chosenUrl,
           intent: { kind: 'url' },
-          linkContext: {
-            linkIntent: null,
-            ...opts.linkContext,
-            canReveal: reveal.canReveal,
-            onDetailedOutcome
-          },
+          linkContext: admittedLinkContext(opts, reveal.canReveal, settle),
           ...(isHttpLinkBackgroundOpen(state)
             ? { focusOnCreate: false, selectWorktree: false }
             : {})

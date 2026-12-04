@@ -8,9 +8,16 @@ import type {
   WebRuntimeBrowserCreationContext
 } from './web-runtime-browser-creation-context'
 
-export function assertCurrentNavigationRequest(args: CreateWebRuntimeSessionBrowserTabArgs): void {
+export function assertCurrentNavigationRequest(
+  args: CreateWebRuntimeSessionBrowserTabArgs,
+  options?: { beforeDispatch?: boolean }
+): void {
   if (args.initialNavigationSignal?.aborted || args.isCurrentRequest?.() === false) {
     throw new StagedWebRuntimeBrowserTabCancelledError()
+  }
+  // Preparation can outlive the click's owner or request; recheck before the create is sent.
+  if (options?.beforeDispatch && args.admitDispatch && !args.admitDispatch()) {
+    throw new Error('browser link dispatch no longer admitted')
   }
 }
 

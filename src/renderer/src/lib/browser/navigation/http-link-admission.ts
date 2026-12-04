@@ -3,7 +3,7 @@ import type { OpenHttpLinkOptions } from './http-link-destinations'
 import type { HttpLinkSourceOwner } from './http-link-routing'
 import { openOwnedSystemHttpLink } from './http-link-localhost-route'
 import type { ForwardedOpenGate } from '@/lib/workspace-ports/server-port-forward-open'
-import type { BrowserOpenOutcome } from './browser-link-destination'
+import type { BrowserLinkOpenContext, BrowserOpenOutcome } from './browser-link-destination'
 
 export type HttpLinkAdmission = 'admitted' | 'refused' | 'failed' | 'superseded'
 
@@ -46,6 +46,20 @@ export function settleFromBrowserOutcome(
   settle: (outcome: HttpLinkAdmission) => void
 ): (outcome: BrowserOpenOutcome) => void {
   return (outcome) => settle(admissionForBrowserOutcome(outcome))
+}
+
+/** The opener context for one link, reporting its detailed outcome to that link's settle. */
+export function admittedLinkContext(
+  opts: OpenHttpLinkOptions,
+  canReveal: () => boolean,
+  settle: (outcome: HttpLinkAdmission) => void
+): BrowserLinkOpenContext {
+  return {
+    linkIntent: null,
+    ...opts.linkContext,
+    canReveal,
+    onDetailedOutcome: settleFromBrowserOutcome(settle)
+  }
 }
 
 export function reportHttpLinkBrowserOpenFailure(error: unknown): void {

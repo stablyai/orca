@@ -14,10 +14,10 @@ vi.mock('../documents/profile-state-domain-writes', async (importOriginal) => {
   return {
     ...real,
     // Lets one test land another writer's commit between the fenced read and this write.
-    writeProfileStateDomain: (...args: Parameters<typeof real.writeProfileStateDomain>) => {
+    writeProfileStateDomains: (...args: Parameters<typeof real.writeProfileStateDomains>) => {
       concurrent.write?.()
       concurrent.write = null
-      return real.writeProfileStateDomain(...args)
+      return real.writeProfileStateDomains(...args)
     }
   }
 })
@@ -132,23 +132,33 @@ describe('offline agent-hook writes on a profile that was never opened', () => {
     expect(stored()).toEqual({ settings: { telemetry: TELEMETRY, theme: 'dark' } })
   })
 
-  it('refuses through the authoritative reader when an unrelated domain is corrupt', () => {
+  it('a profile with another stored domain is not seeded and its other domain bytes are untouched', () => {
     writeDb({ settings: { telemetry: TELEMETRY }, repos: [] })
+    // Bytes no parser would accept: the writer counts this domain by name and never reads it.
+    const reposPayload = '{"x":'
     const opened = openProfileStateDatabase(location().databaseFile, 'p')
     try {
       opened.db
-        .prepare(`UPDATE profile_state_documents SET payload = '{"x":' WHERE domain = 'repos'`)
-        .run()
+        .prepare('UPDATE profile_state_documents SET payload = ? WHERE domain = ?')
+        .run(reposPayload, 'repos')
     } finally {
       opened.db.close()
     }
-    expect(() => updateAgentHookSettingsFromProfileState(location(), false)).toThrow()
+    updateAgentHookSettingsFromProfileState(location(), false)
     const readOnly = openProfileStateDatabaseReadOnly(location().databaseFile, 'p')
     try {
-      const row: unknown = readOnly.db
-        .prepare(`SELECT payload FROM profile_state_documents WHERE domain = 'settings'`)
-        .get()
-      expect(row).toEqual({ payload: JSON.stringify({ telemetry: TELEMETRY }) })
+      const payloadOf = (domain: string): unknown =>
+        readOnly.db
+          .prepare('SELECT payload FROM profile_state_documents WHERE domain = ?')
+          .get(domain)
+      const row = payloadOf('settings')
+      const settings: unknown =
+        row && typeof row === 'object' && 'payload' in row && typeof row.payload === 'string'
+          ? JSON.parse(row.payload)
+          : null
+      expect(settings).toMatchObject({ telemetry: TELEMETRY, agentStatusHooksEnabled: false })
+      expect(settings).not.toHaveProperty('httpLinkClickBehavior')
+      expect(payloadOf('repos')).toEqual({ payload: reposPayload })
     } finally {
       readOnly.db.close()
     }

@@ -7,11 +7,12 @@ import {
   hydrateOwnerWorktreeVisibilityDefaults,
   type WorktreeVisibilityDefaultsByHost
 } from './worktree-visibility-owner-settings'
-import { hydrateOwnerWorktreeVisibilityDefaults } from './worktree-visibility-owner-settings'
 import {
   applyArrivedLinkFields,
   withCurrentLinkFields
 } from '@/lib/links/preferences/link-preference-publication'
+
+export { applyArrivedLinkFields, withCurrentLinkFields }
 
 export type SettingsStateSetter = Parameters<StateCreator<AppState, [], []>>[0]
 type SettingsStateGetter = Parameters<StateCreator<AppState, [], []>>[1]
