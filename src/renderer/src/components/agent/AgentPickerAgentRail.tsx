@@ -108,7 +108,10 @@ export const bindAgentRailScroll = (rail: HTMLElement | null) => {
       }
       markScrollEdges(rail)
     }
-    ownTop = rail.scrollTop === from ? null : rail.scrollTop
+    // Why: a settle that moves nothing keeps the mark a pending reveal's scroll still needs.
+    if (rail.scrollTop !== from) {
+      ownTop = rail.scrollTop
+    }
   }
   // Scroll fires only on a real move, so a gesture that moves nothing changes nothing.
   const onScroll = (event: Event) => {

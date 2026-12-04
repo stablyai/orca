@@ -150,3 +150,21 @@ it('arms on a wheel that can still move the rail its last pixel', () => {
   expect(rail.scrollTop).toBe(200)
   unbind?.()
 })
+
+it("keeps the rail's own reveal unsaved when a second settle lands before its scroll", () => {
+  const { rail, tabs, unbind, box } = railFixture()
+  tabs[0].focus()
+  rail.dispatchEvent(new Event('pointerdown'))
+  rail.scrollTop = 80
+  rail.dispatchEvent(new Event('scroll'))
+  box.height = 120
+  settle()
+  settle()
+  rail.dispatchEvent(new Event('scroll'))
+  document.dispatchEvent(new Event('pointerup'))
+  tabs[0].blur()
+  box.height = 100
+  settle()
+  expect(rail.scrollTop).toBe(80)
+  unbind?.()
+})
