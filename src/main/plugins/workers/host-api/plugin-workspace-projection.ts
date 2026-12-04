@@ -65,6 +65,8 @@ export type PluginAgentStatusRow = {
   connectionId?: string | null
   /** The agent's own session, which a resume names. */
   providerSession?: { id: string; transcriptPath?: string }
+  /** The host's proven link to that provider session, if it has resolved one. */
+  orcaSessionId?: string | null
 }
 
 export type PluginWorkspaceContext = z.output<typeof pluginWorkspaceContextSchema>
