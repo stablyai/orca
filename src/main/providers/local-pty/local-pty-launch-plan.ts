@@ -5,7 +5,7 @@ import { resolveWindowsGitBashShellPath } from '../../pty/shell-startup/git-bash
 import { resolveUnixPaneShellPath } from '../../daemon/shell-readiness/shell-ready'
 import {
   needsPosixPaneShellResolution,
-  resolvePosixPaneShellPath
+  resolvePosixPaneShellPathForSpawn
 } from '../../pty/shell-startup/posix-pwsh'
 import { getDefaultWslDistro } from '../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
@@ -279,7 +279,7 @@ export function createLocalPtyLaunchPlan(
     })
   return needsPosixPaneShellResolution(requestedShellPath)
     ? new DeferredLocalPtyLaunchPlan(
-        resolvePosixPaneShellPath(requestedShellPath, posixPwshResolverPath(args.env)),
+        resolvePosixPaneShellPathForSpawn(requestedShellPath, posixPwshResolverPath(args.env)),
         finish
       )
     : finish(requestedShellPath)

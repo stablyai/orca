@@ -2,13 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as fsPromises from 'node:fs/promises'
 import type * as os from 'node:os'
 
-const { executables } = vi.hoisted(() => ({ executables: new Set<string>() }))
+const { executables, hungDirs } = vi.hoisted(() => ({
+  executables: new Set<string>(),
+  hungDirs: new Set<string>()
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof fsPromises>()
   return {
     ...actual,
     access: async (path: string) => {
+      if ([...hungDirs].some((dir) => path.startsWith(`${dir}/`))) {
+        // A PATH entry on an unresponsive mount: the check never settles.
+        await new Promise(() => {})
+      }
       if (!executables.has(path)) {
         throw Object.assign(new Error(`EACCES ${path}`), { code: 'EACCES' })
       }
@@ -22,7 +29,11 @@ vi.mock('node:os', async (importOriginal) => ({
   homedir: () => '/Users/jin'
 }))
 
-import { resolvePosixPaneShellPath } from './posix-pwsh'
+import {
+  POSIX_PANE_SHELL_RESOLVE_TIMEOUT_MS,
+  resolvePosixPaneShellPath,
+  resolvePosixPaneShellPathForSpawn
+} from './posix-pwsh'
 
 const FINDER_LAUNCH_PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
 
@@ -36,6 +47,7 @@ describe('resolvePosixPaneShellPath', () => {
   beforeEach(() => {
     originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
     executables.clear()
+    hungDirs.clear()
     onPlatform('darwin')
   })
 
@@ -116,5 +128,20 @@ describe('resolvePosixPaneShellPath', () => {
     )
     onPlatform('win32')
     expect(await resolvePosixPaneShellPath('pwsh', '/opt/homebrew/bin')).toBe('pwsh')
+  })
+
+  it('gives a pane spawn the bare name when a PATH entry hangs, so creation goes on', async () => {
+    vi.useFakeTimers()
+    try {
+      hungDirs.add('/Volumes/stale')
+      executables.add('/usr/local/bin/pwsh')
+      const resolved = resolvePosixPaneShellPathForSpawn('pwsh', '/Volumes/stale:/usr/local/bin')
+
+      await vi.advanceTimersByTimeAsync(POSIX_PANE_SHELL_RESOLVE_TIMEOUT_MS)
+
+      await expect(resolved).resolves.toBe('pwsh')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

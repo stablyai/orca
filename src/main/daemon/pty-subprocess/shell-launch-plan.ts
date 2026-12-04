@@ -23,7 +23,7 @@ import {
   resolveWindowsShellLaunchArgs
 } from '../../providers/shell-launch/windows/shell-args'
 import { resolveUnixShellPath } from '../../providers/local-pty/local-pty-executable-spawn'
-import { resolvePosixPaneShellPath } from '../../pty/shell-startup/posix-pwsh'
+import { resolvePosixPaneShellPathForSpawn } from '../../pty/shell-startup/posix-pwsh'
 import { selectShellStartupFeatures } from '../../pty/shell-startup/shell-startup-features'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { addTerminalHandleToWslEnv, addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
@@ -179,7 +179,7 @@ export async function createPtyShellLaunchPlan(
   } else {
     rescrubDaemonPtyEnvironment(env, opts)
     // Resolving a bare pwsh is not a fallback: no warning, and SHELL stays the user's login shell.
-    const preferredShellPath = await resolvePosixPaneShellPath(shellPath, env.PATH)
+    const preferredShellPath = await resolvePosixPaneShellPathForSpawn(shellPath, env.PATH)
     shellPath = preferredShellPath
     shellPath = resolveUnixShellPath(shellPath)
     if (shellPath !== preferredShellPath) {

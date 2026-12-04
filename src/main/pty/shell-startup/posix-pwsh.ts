@@ -127,3 +127,16 @@ export async function resolvePosixPaneShellPathBy(
     clearTimeout(timer)
   }
 }
+
+/** How long a pane spawn waits for a bare pwsh lookup before leaving the name to the spawn's own fallback. */
+export const POSIX_PANE_SHELL_RESOLVE_TIMEOUT_MS = 2_000
+
+/** resolvePosixPaneShellPath for a pane spawn: a PATH entry on a hung mount keeps the bare name
+ *  after POSIX_PANE_SHELL_RESOLVE_TIMEOUT_MS instead of leaving the pane in creation. */
+export async function resolvePosixPaneShellPathForSpawn(
+  shellPath: string,
+  spawnPathValue = process.env.PATH ?? ''
+): Promise<string> {
+  const deadline = Date.now() + POSIX_PANE_SHELL_RESOLVE_TIMEOUT_MS
+  return (await resolvePosixPaneShellPathBy(shellPath, spawnPathValue, deadline)) ?? shellPath
+}
