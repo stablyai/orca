@@ -4,7 +4,10 @@ import '../../runtime/orchestration/db/contract-constants'
 import '../../runtime/orchestration/db/messages/mailbox-routing-page'
 import '../../runtime/orchestration/db/dispatch-row-writer'
 import type { MessageInsert } from '../../runtime/orchestration/db/messages/message-insert'
-import { structuredMailSource } from '../../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
+import {
+  structuredMailBatchSource,
+  structuredMailSource
+} from '../../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/bot-item-mail-sender'
 import { botAnswerMailPayload } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { botAnswerStaysInOrca } from '../../bots/bot-answer-view'
@@ -177,18 +180,6 @@ describe('a turn whose final message reaches no one tells Hermes so', () => {
         ),
       undefined
     ],
-    [
-      "an answer to the chat's thread ask",
-      () => {
-        const body = mail({ from: 'term_bot', type: 'question' })
-        const from = body.from!
-        return {
-          ...body,
-          from: { ...from, senders: [{ ...from.senders[0]!, toConversation: true }] }
-        }
-      },
-      undefined
-    ],
     ['Run now', () => automationRun(undefined, { trigger: 'manual' }), undefined],
     [
       'reminder coming due',
@@ -207,6 +198,44 @@ describe('a turn whose final message reaches no one tells Hermes so', () => {
   it.each(cases)('%s', (_name, body, expected) => {
     expect(promptMeta(body(), HERMES_ACP_DIALECT)).toEqual(expected)
   })
+
+  it.each(['batch', 'member'])(
+    'keeps the reply check for a thread-only answer in a %s notice',
+    (shape) => {
+      db = new OrchestrationDb(':memory:')
+      const peer = 'term_bot'
+      const request = db.admitBotRequest({
+        rootKey: 'root',
+        fromBotId: 'reader',
+        toBotId: 'peer',
+        purpose: 'question',
+        depth: 1,
+        record: JSON.stringify({ askedInConversation: MAILBOX }),
+        message: { from: MAILBOX, to: peer, type: 'question', subject: 'Ready?' }
+      })
+      if (request.kind !== 'sent') {
+        throw new Error('Expected a new request')
+      }
+      const answer = db.insertMessage({
+        from: peer,
+        to: MAILBOX,
+        type: 'status',
+        subject: 'Ready',
+        threadId: request.message.id
+      })
+      expect(answer.payload).toBeNull()
+      const batch = structuredMailBatchSource({
+        db,
+        mailboxHandle: MAILBOX,
+        sessionId: MAILBOX,
+        dispatchId: null,
+        batch: [answer],
+        senderSnapshot: () => ({ name: 'sender', agent: null })
+      })
+      const from = shape === 'batch' ? batch.from : batch.memberSources().get(answer.id)!
+      expect(promptMeta({ ...person, from }, HERMES_ACP_DIALECT)).toBeUndefined()
+    }
+  )
 
   it('sends nothing new to an agent that never asked for it', () => {
     expect(promptMeta(mail({ from: 'term_worker', type: 'status' }), GENERIC_ACP_DIALECT)).toBe(

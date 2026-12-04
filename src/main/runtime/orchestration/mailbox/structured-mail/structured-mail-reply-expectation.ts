@@ -1,6 +1,4 @@
-// Whether a chat's final message for mail reaches anyone. Agent and item mail are answered by reply
-// or item comment, so the final message stays in Orca; only another bot's answer the reader must
-// pass on or finish a job with carries it further. A thread ask's answer is judged by its turn.
+// Fallback for mail outside a conversation. The turn checks isConversationReport first.
 import type { MailSourceMessage } from './structured-mail-sender-evidence'
 
 /** Mail Orca cannot read, or a bot answer not marked as staying in Orca, keeps the reply check. */
