@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
 import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
-import { agentLaunchSetupState } from './agent-launch-setup-state'
+import { useAgentLaunchSetupState } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
@@ -113,7 +113,7 @@ export function AgentLaunchSetupPanel({
     setModelQuery(query)
     onSearchQueryChange?.(query)
   }
-  const state = agentLaunchSetupState(entry, draft, disabled)
+  const state = useAgentLaunchSetupState(entry, draft, disabled)
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
   const installed = entry.surfaces.length > 0
