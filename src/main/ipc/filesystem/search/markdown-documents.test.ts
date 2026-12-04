@@ -6,6 +6,7 @@ import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
 import type * as BundledRipgrepSpawn from '../../../ripgrep/bundled-ripgrep-spawn'
+import { createRealGitHistoryFixture } from '../../../../shared/git/history/git-history-real-git.test-fixture'
 import { listMarkdownDocuments } from './markdown-documents'
 
 vi.mock('../../../ripgrep/bundled-ripgrep-spawn', async (importOriginal) => {
@@ -49,8 +50,8 @@ afterEach(() => {
   vi.mocked(spawnBundledRipgrep).mockClear()
 })
 
-function put(relativePath: string, content = 'document'): void {
-  const filePath = join(root, relativePath)
+function put(relativePath: string, content = 'document', base = root): void {
+  const filePath = join(base, relativePath)
   mkdirSync(dirname(filePath), { recursive: true })
   writeFileSync(filePath, content)
 }
@@ -113,4 +114,42 @@ it('does not apply ignore files from directories above the workspace', async () 
   put('workspace/notes/todo.md')
   put('workspace/archived-clone/README.md')
   expect(await listedPaths(join(root, 'workspace'))).toEqual(['notes/todo.md', 'README.md'])
+})
+
+// Real Git writes the `.git` file a linked worktree is opened through.
+it('honors the common repository info/exclude in a linked git worktree', async () => {
+  const {
+    root: gitRoot,
+    git,
+    cleanup
+  } = await createRealGitHistoryFixture('orca-markdown-listing-')
+  try {
+    const repoPath = join(gitRoot, 'repo')
+    const worktreePath = join(gitRoot, 'linked')
+    put('repo/README.md', 'document', gitRoot)
+    await git(['init', '--quiet'], repoPath)
+    await git(['add', 'README.md'], repoPath)
+    await git(
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.invalid',
+        'commit',
+        '--quiet',
+        '-m',
+        'seed'
+      ],
+      repoPath
+    )
+    await git(['worktree', 'add', '--quiet', '-b', 'feature', worktreePath], repoPath)
+
+    put('repo/.git/info/exclude', 'generated/\n', gitRoot)
+    put('linked/docs/guide.md', 'document', gitRoot)
+    put('linked/generated/api.md', 'document', gitRoot)
+
+    expect(await listedPaths(worktreePath)).toEqual(['docs/guide.md', 'README.md'])
+  } finally {
+    await cleanup()
+  }
 })

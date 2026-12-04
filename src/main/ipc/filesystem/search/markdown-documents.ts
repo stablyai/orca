@@ -1,9 +1,11 @@
 import { spawnBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-spawn'
 import { stopBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-stop'
 import { resolveBundledRipgrepWslRouting } from '../../../ripgrep/bundled-ripgrep-wsl-routing'
+import { toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import {
   collectMarkdownDocuments,
-  MARKDOWN_DOCUMENT_LISTING_ARGS
+  markdownDocumentListingArgs,
+  resolveLinkedWorktreeExcludeFile
 } from '../../../../shared/file-listing/node-markdown-document-listing'
 import { isRipgrepSpawnCwdUsable } from '../../../../shared/ripgrep/ripgrep-process-availability'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
@@ -17,8 +19,12 @@ export async function listMarkdownDocuments(
     rootPath,
     options.wslDistro
   )
+  const excludeFile = await resolveLinkedWorktreeExcludeFile(rootPath)
+  options.signal?.throwIfAborted()
+  // rg inside WSL probes a drive path's mount first and quits when it is missing, so it gets the distro's spelling.
+  const ignoreFile = distro && excludeFile ? toLinuxPath(excludeFile) : excludeFile
   try {
-    const child = spawnBundledRipgrep(MARKDOWN_DOCUMENT_LISTING_ARGS, {
+    const child = spawnBundledRipgrep(markdownDocumentListingArgs(ignoreFile), {
       cwd: rootPath,
       wslDistro,
       wslDistroForOutput: distro,

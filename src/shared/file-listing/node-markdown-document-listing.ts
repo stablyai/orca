@@ -1,4 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
+import { readFile, stat } from 'node:fs/promises'
+import path from 'node:path'
 import type { MarkdownDocument } from './file-document'
 import { RipgrepFilenameDecoder } from '../ripgrep/ripgrep-filename-decoder'
 import {
@@ -6,6 +8,8 @@ import {
   ripgrepMissingCwdError
 } from '../ripgrep/ripgrep-process-availability'
 import { abortSignalReason } from '../concurrency/abort-signal-reason'
+import { GUEST_ROOTED_PATH, resolveGitMetadataPath } from '../git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '../git/metadata/gitdir-marker-payload'
 import { markdownDocumentFromRelativePath, isMarkdownDocumentName } from './markdown-document-paths'
 import { joinSearchRoot } from '../file-search/text-search-paths'
 import {
@@ -17,7 +21,7 @@ import {
 
 const MARKDOWN_LISTING_TIMEOUT_MS = 15_000
 export const MARKDOWN_DOCUMENT_GLOB = '*.{[mM][dD],[mM][dD][xX],[mM][aA][rR][kK][dD][oO][wW][nN]}'
-export const MARKDOWN_DOCUMENT_LISTING_ARGS = [
+const MARKDOWN_DOCUMENT_LISTING_ARGS = [
   '--files',
   '--hidden',
   // Honor the workspace's ignore files without a git repo; none from directories above it.
@@ -39,6 +43,52 @@ export const MARKDOWN_DOCUMENT_LISTING_ARGS = [
   '!**/node_modules/',
   '.'
 ]
+
+export function markdownDocumentListingArgs(ignoreFile?: string | null): string[] {
+  // ripgrep reads options only before the first search path, which comes last.
+  return [
+    ...MARKDOWN_DOCUMENT_LISTING_ARGS.slice(0, -1),
+    ...(ignoreFile ? ['--ignore-file', ignoreFile] : []),
+    '.'
+  ]
+}
+
+/** --no-require-git keeps ripgrep from following a worktree's `.git` file, so name the common `info/exclude` it would miss. */
+export async function resolveLinkedWorktreeExcludeFile(rootPath: string): Promise<string | null> {
+  try {
+    const dotGitFile = path.join(rootPath, '.git')
+    if (!(await stat(dotGitFile)).isFile()) {
+      return null
+    }
+    const gitDir = resolveGitPointer(
+      rootPath,
+      parseGitdirMarkerPayload(await readFile(dotGitFile, 'utf8'))
+    )
+    if (!gitDir) {
+      return null
+    }
+    const commondir = (await readFile(path.join(gitDir, 'commondir'), 'utf8'))
+      .split(/\r?\n/, 1)[0]
+      ?.trim()
+    const commonDir = resolveGitPointer(gitDir, commondir)
+    if (!commonDir) {
+      return null
+    }
+    const excludeFile = path.join(commonDir, 'info', 'exclude')
+    return (await stat(excludeFile)).isFile() ? excludeFile : null
+  } catch {
+    // Any unreadable or unexpected layout leaves the listing as it is.
+    return null
+  }
+}
+
+/** A guest path no WSL base claims stays drive-relative on Windows, so it names nothing this can read. */
+function resolveGitPointer(base: string, pointer: string | null | undefined): string | null {
+  const resolved = pointer ? resolveGitMetadataPath(base, pointer) : null
+  return resolved && !(process.platform === 'win32' && GUEST_ROOTED_PATH.test(resolved))
+    ? resolved
+    : null
+}
 
 export function collectMarkdownDocuments(
   child: ChildProcess,
