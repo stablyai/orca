@@ -10,7 +10,7 @@ import {
   orcadArtifactFilenames,
   orcadMobileWebAssetFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import {
   COMPAT_SERVER_TARGETS,
   SERVER_TARGETS
@@ -35,9 +35,41 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
       () => true,
       () => false
     )
-  const standaloneBin = orcadStandaloneExecutable(process.platform)
-  if (!(await pathExists(ORCAD_SERVER_TARGET_FILENAME)) && (await pathExists(standaloneBin))) {
-    const exeSuffix = process.platform === 'win32' ? '.exe' : ''
+  const standaloneBin = (await pathExists('orcad.exe'))
+    ? 'orcad.exe'
+    : (await pathExists('orcad'))
+      ? 'orcad'
+      : null
+  if (standaloneBin) {
+    if (
+      (await pathExists(ORCAD_SERVER_TARGET_FILENAME)) &&
+      (await pathExists(ORCAD_MOBILE_WEB_MANIFEST))
+    ) {
+      const target = z
+        .enum([...SERVER_TARGETS, ...COMPAT_SERVER_TARGETS])
+        .parse((await readFile(join(directory, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim())
+      const platform = target.startsWith('win32-')
+        ? 'win32'
+        : target.startsWith('darwin-')
+          ? 'darwin'
+          : 'linux'
+      const browser = orcadAgentBrowserNativeName(
+        platform,
+        target.split('-')[1] ?? '',
+        target.endsWith('-musl') ? 'musl' : 'glibc'
+      )
+      const filenames = orcadStandaloneArtifactFilenames(
+        target,
+        orcadMobileWebAssetFilenames(
+          await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8')
+        )
+      )
+      if (await pathExists(browser)) {
+        filenames.push(browser)
+      }
+      return filenames
+    }
+    const exeSuffix = standaloneBin.endsWith('.exe') ? '.exe' : ''
     const candidates = [
       standaloneBin,
       `bin/orca-terminal-host${exeSuffix}`,

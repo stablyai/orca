@@ -4,6 +4,21 @@ export type ParsedFileLinkLocation = {
   column: number | null
 }
 
+export type LineHashLocation = { line: number; column: number | null }
+
+/** Parses `#L10`, `#L10C5`, or a `#L10-L20` / `#L10-20` / `#L10C5-L20C2` range (opened at its first line). */
+export function parseLineHashFragment(hash: string): LineHashLocation | null {
+  const trimmed = hash.startsWith('#') ? hash.slice(1) : hash
+  const match = /^L(\d+)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?$/i.exec(trimmed)
+  if (!match) {
+    return null
+  }
+  return {
+    line: Number(match[1]),
+    column: match[2] ? Number(match[2]) : null
+  }
+}
+
 export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | null {
   const match = /^(.*?)(?::(\d+))?(?::(\d+))?$/.exec(value)
   const pathText = match?.[1]

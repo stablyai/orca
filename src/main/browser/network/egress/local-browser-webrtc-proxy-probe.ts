@@ -5,17 +5,19 @@ import { localSshBrowserPartitionForSession } from '../../routing/local-host-par
 import { browserRouteSessionRegistry } from '../../routing/sessions/browser-route-session-runtime'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import {
+  attachProbeWaiter,
   clearBaselineRecoveryCallback,
   getSessionProbeScheduler,
   MAX_CONCURRENT_PROXY_PROBES,
-  releaseActiveWaiter,
+  releaseProbeWaiter,
   setBaselineRecoveryCallback,
   tryAdmitImmediateProbe,
   type ActiveNativeProbe,
+  type ProbeWaiter,
   type QueuedProbeRequest
 } from './local-browser-webrtc-probe-scheduler'
 
-export { clearBaselineRecoveryCallback, setBaselineRecoveryCallback }
+export { clearBaselineRecoveryCallback, setBaselineRecoveryCallback, type ActiveNativeProbe }
 
 const TIMEOUT_SENTINEL = Symbol('resolve-proxy-timeout')
 
@@ -23,12 +25,18 @@ export const RESOLVE_PROXY_TIMEOUT_MS = 5_000
 export const RESOLVE_PROXY_PASS_TIMEOUT_MS = 10_000
 
 export type ProxyProbeOutcome =
-  | 'stale'
-  | 'baseline-proxied'
-  | 'baseline-timeout'
-  | Map<string, boolean>
+  | { kind: 'stale' }
+  | { kind: 'baseline-direct-stale' }
+  | { kind: 'baseline-proxied' }
+  | { kind: 'baseline-timeout'; probe: ActiveNativeProbe | null }
+  | { kind: 'verified'; results: Map<string, boolean> }
 
 type UrlResolveStatus = 'direct' | 'proxied' | 'timeout'
+
+type UrlResolveResult = {
+  status: UrlResolveStatus
+  probe: ActiveNativeProbe | null
+}
 
 export function isLocalBrowserProfileSession(candidate: Session): boolean {
   return (
@@ -48,9 +56,9 @@ async function resolveUrlDirect(
   timeoutMs: number,
   isCancelled: () => boolean,
   sessionGeneration: number
-): Promise<UrlResolveStatus> {
+): Promise<UrlResolveResult> {
   if (timeoutMs <= 0 || isCancelled()) {
-    return 'timeout'
+    return { status: 'timeout', probe: null }
   }
   const deadlineAt = performance.now() + timeoutMs
   const scheduler = getSessionProbeScheduler(sess)
@@ -63,25 +71,43 @@ async function resolveUrlDirect(
     url === PROXY_PROBE_URL
   )
   if (admitted === 'reject') {
-    return 'timeout'
+    return { status: 'timeout', probe: null }
   }
   let activeProbe: ActiveNativeProbe | null = admitted
   let queued: QueuedProbeRequest | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
+  let waiter: ProbeWaiter | null = null
+  let timedOut = false
   try {
-    const timeoutPromise = new Promise<typeof TIMEOUT_SENTINEL>((resolve) => {
-      timer = setTimeout(() => resolve(TIMEOUT_SENTINEL), timeoutMs)
-      timer.unref?.()
-    })
-    let pendingResult: Promise<string | null>
+    let finish!: (value: string | typeof TIMEOUT_SENTINEL | null) => void
+    let fail!: (error: unknown) => void
+    let done = false
+    const resultPromise = new Promise<string | typeof TIMEOUT_SENTINEL | null>(
+      (resolve, reject) => {
+        finish = (value) => {
+          if (done) {
+            return
+          }
+          done = true
+          resolve(value)
+        }
+        fail = (error) => {
+          if (done) {
+            return
+          }
+          done = true
+          reject(error)
+        }
+      }
+    )
+    waiter = { onResolve: finish, onReject: fail }
+    const attach = (probe: ActiveNativeProbe): void => {
+      activeProbe = probe
+      attachProbeWaiter(probe, waiter!)
+    }
     if (activeProbe) {
-      pendingResult = activeProbe.promise
+      attach(activeProbe)
     } else {
-      let resolveAdmission!: (promise: Promise<string> | null) => void
-      pendingResult = new Promise<string | null>((resolve) => {
-        resolveAdmission = resolve
-      })
-      void pendingResult.catch(() => {})
       queued = {
         url,
         coalesceKey,
@@ -89,20 +115,37 @@ async function resolveUrlDirect(
         isCancelled,
         settled: false,
         resolve: (probe) => {
-          activeProbe = probe
-          resolveAdmission(probe ? probe.promise : null)
+          if (!probe) {
+            finish(null)
+            return
+          }
+          attach(probe)
         }
       }
       scheduler.queue.push(queued)
     }
-    const result = await Promise.race([pendingResult, timeoutPromise])
-    return result === TIMEOUT_SENTINEL || result === null
-      ? 'timeout'
-      : result === 'DIRECT'
-        ? 'direct'
-        : 'proxied'
+    if (!done) {
+      timer = setTimeout(() => {
+        if (done) {
+          return
+        }
+        timedOut = true
+        finish(TIMEOUT_SENTINEL)
+      }, timeoutMs)
+      timer.unref?.()
+    }
+    const result = await resultPromise
+    return {
+      status:
+        result === TIMEOUT_SENTINEL || result === null
+          ? 'timeout'
+          : result === 'DIRECT'
+            ? 'direct'
+            : 'proxied',
+      probe: activeProbe
+    }
   } catch {
-    return 'proxied'
+    return { status: 'proxied', probe: activeProbe }
   } finally {
     if (timer !== undefined) {
       clearTimeout(timer)
@@ -114,8 +157,8 @@ async function resolveUrlDirect(
         scheduler.queue.splice(idx, 1)
       }
     }
-    if (activeProbe) {
-      releaseActiveWaiter(sess, scheduler, activeProbe)
+    if (activeProbe && waiter) {
+      releaseProbeWaiter(sess, scheduler, activeProbe, waiter, timedOut)
     }
   }
 }
@@ -125,27 +168,38 @@ export async function probeBaselineAndUrls(
   urls: Iterable<string>,
   sessionGeneration: number,
   isSessionStale: () => boolean,
-  isUrlsStale: () => boolean = isSessionStale
+  isUrlsStale: () => boolean = isSessionStale,
+  adoptBaselineDirectGeneration?: (probe: ActiveNativeProbe) => number | null
 ): Promise<ProxyProbeOutcome> {
   const deadlineAt = performance.now() + RESOLVE_PROXY_PASS_TIMEOUT_MS
-  const baselineStatus = await resolveUrlDirect(
+  const baseline = await resolveUrlDirect(
     sess,
     PROXY_PROBE_URL,
     RESOLVE_PROXY_TIMEOUT_MS,
     isSessionStale,
     sessionGeneration
   )
-  if (isSessionStale()) {
-    return 'stale'
+  let effectiveGeneration = sessionGeneration
+  if (baseline.status === 'direct' && isSessionStale()) {
+    const adopted =
+      baseline.probe && adoptBaselineDirectGeneration
+        ? adoptBaselineDirectGeneration(baseline.probe)
+        : null
+    if (adopted === null) {
+      return { kind: 'stale' }
+    }
+    effectiveGeneration = adopted
+  } else if (isSessionStale()) {
+    return { kind: 'stale' }
   }
-  if (baselineStatus === 'proxied') {
-    return 'baseline-proxied'
+  if (baseline.status === 'proxied') {
+    return { kind: 'baseline-proxied' }
   }
-  if (baselineStatus === 'timeout') {
-    return 'baseline-timeout'
+  if (baseline.status === 'timeout') {
+    return { kind: 'baseline-timeout', probe: baseline.probe }
   }
   if (isUrlsStale()) {
-    return 'stale'
+    return { kind: 'baseline-direct-stale' }
   }
   const results = new Map<string, boolean>([[PROXY_PROBE_URL, true]])
   const urlsToProbe: string[] = []
@@ -169,15 +223,21 @@ export async function probeBaselineAndUrls(
       }
       const url = urlsToProbe[index]
       const callTimeoutMs = Math.min(RESOLVE_PROXY_TIMEOUT_MS, remainingMs)
-      results.set(
+      const urlResult = await resolveUrlDirect(
+        sess,
         url,
-        (await resolveUrlDirect(sess, url, callTimeoutMs, isUrlsStale, sessionGeneration)) ===
-          'direct'
+        callTimeoutMs,
+        isUrlsStale,
+        effectiveGeneration
       )
+      results.set(url, urlResult.status === 'direct')
     }
   }
   if (workerCount > 0) {
     await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
   }
-  return isUrlsStale() ? 'stale' : results
+  if (isSessionStale()) {
+    return { kind: 'stale' }
+  }
+  return isUrlsStale() ? { kind: 'baseline-direct-stale' } : { kind: 'verified', results }
 }

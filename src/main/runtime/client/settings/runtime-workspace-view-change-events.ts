@@ -10,6 +10,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 const WORKSPACE_VIEW_SETTINGS: readonly (keyof GlobalSettings)[] = [
   'compactWorktreeCards',
   'experimentalNewWorktreeCardStyle',
+  'experimentalWorktreeCardV2',
   'worktreeCardDetailsRow',
   'showPinnedWorktreesInGroups',
   'pinDefaultBranchToProject'
@@ -21,6 +22,8 @@ export function projectWorkspaceViewSettings(
     Pick<
       GlobalSettings,
       | 'experimentalNewWorktreeCardStyle'
+      | 'experimentalWorktreeCardV2'
+      | 'worktreeCardStyleInSettings'
       | 'worktreeCardDetailsRow'
       | 'compactWorktreeCards'
       | 'pinDefaultBranchToProject'
@@ -29,6 +32,8 @@ export function projectWorkspaceViewSettings(
 ) {
   return {
     experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
+    experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
+    worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
     worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
     compactWorktreeCards: settings.compactWorktreeCards === true,
     pinDefaultBranchToProject: settings.pinDefaultBranchToProject === true

@@ -24,6 +24,10 @@ import {
   messageWords
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { projectSavedChatContextItems } from '../../conversation-context/agent-session-saved-prompt-text'
+import {
+  readMissingContinuedExcerpts,
+  withContinuedTranscriptHead
+} from '../../conversation-context/agent-session-continued-transcript'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 
@@ -221,7 +225,12 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     return null
   }
   const currentItemId = agentJournalSubmissionKey(currentClientMessageId)
-  const priorItems = context.items.filter(
+  const items = [...context.items]
+  for (const [partIndex, excerpt] of await readMissingContinuedExcerpts(context, journal.reads)) {
+    const { index } = context.continued[partIndex]
+    items[index] = withContinuedTranscriptHead(items[index], () => excerpt)
+  }
+  const priorItems = items.filter(
     (item) =>
       item.itemId !== currentItemId &&
       !(

@@ -279,3 +279,96 @@ describe('ssh config proxy opt-out', () => {
     ).toEqual(expected)
   })
 })
+
+describe('ssh config flag values', () => {
+  it('reads true as yes for IdentitiesOnly, GSSAPIAuthentication and ProxyUseFdpass', () => {
+    const [host] = parseSshConfig(
+      [
+        'Host box',
+        '  HostName 1.2.3.4',
+        '  IdentitiesOnly true',
+        '  GSSAPIAuthentication TRUE',
+        '  ProxyUseFdpass True'
+      ].join('\n')
+    )
+
+    expect(host).toMatchObject({
+      identitiesOnly: true,
+      gssapiAuthentication: true,
+      proxyUseFdpass: true
+    })
+  })
+})
+
+describe('ssh config IdentityFile', () => {
+  it('records IdentityFile none unless an explicit key is configured and propagates it to targets', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host no-key',
+        '  HostName no-key.example.com',
+        '  IdentityFile none',
+        'Host no-key-caps',
+        '  IdentityFile None',
+        'Host multi-key',
+        '  IdentityFile /keys/primary',
+        '  IdentityFile /keys/fallback',
+        'Host none-then-key',
+        '  IdentityFile none',
+        '  IdentityFile /keys/explicit',
+        'Host key-then-none',
+        '  IdentityFile /keys/explicit',
+        '  IdentityFile none'
+      ].join('\n')
+    )
+
+    expect(
+      hosts.map((entry) => ({
+        host: entry.host,
+        identityFile: entry.identityFile,
+        identityFileNone: entry.identityFileNone
+      }))
+    ).toEqual([
+      { host: 'no-key', identityFile: undefined, identityFileNone: true },
+      { host: 'no-key-caps', identityFile: undefined, identityFileNone: true },
+      { host: 'multi-key', identityFile: '/keys/primary', identityFileNone: undefined },
+      { host: 'none-then-key', identityFile: '/keys/explicit', identityFileNone: undefined },
+      { host: 'key-then-none', identityFile: '/keys/explicit', identityFileNone: undefined }
+    ])
+
+    expect(
+      sshConfigHostsToTargets(hosts, new Set()).map((target) => ({
+        label: target.label,
+        identityFile: target.identityFile,
+        identityFileNone: target.identityFileNone
+      }))
+    ).toEqual([
+      { label: 'no-key', identityFile: undefined, identityFileNone: true },
+      { label: 'no-key-caps', identityFile: undefined, identityFileNone: true },
+      { label: 'multi-key', identityFile: '/keys/primary', identityFileNone: undefined },
+      { label: 'none-then-key', identityFile: '/keys/explicit', identityFileNone: undefined },
+      { label: 'key-then-none', identityFile: '/keys/explicit', identityFileNone: undefined }
+    ])
+  })
+})
+
+describe('ssh config HostName tokens', () => {
+  it('expands %h to each lowercased alias and %% to %, leaving plain HostNames unchanged', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host dev1 Dev2',
+        '  HostName %h.corp.example.com',
+        'Host odd',
+        '  HostName 100%%.example.com',
+        'Host plain',
+        '  HostName 10.0.0.5'
+      ].join('\n')
+    )
+
+    expect(hosts.map(({ host, hostname }) => [host, hostname])).toEqual([
+      ['dev1', 'dev1.corp.example.com'],
+      ['Dev2', 'dev2.corp.example.com'],
+      ['odd', '100%.example.com'],
+      ['plain', '10.0.0.5']
+    ])
+  })
+})

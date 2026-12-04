@@ -88,7 +88,7 @@ export function isPaneSleepRecord(record: Pick<SleepingAgentSessionRecord, 'orig
   return record.origin === undefined || record.origin === 'worktree-sleep'
 }
 
-/** Only host-wake sleep records count: live/quit panes restore themselves, and tab-open-only panes wait for their tab. */
+/** Only host-wake sleep records count: live/quit panes restore themselves, and done or tab-open-only panes wait for their tab. */
 export function hasSleptAgentToWake(
   records: Record<string, SleepingAgentSessionRecord> | undefined,
   worktreeId: string
@@ -97,6 +97,7 @@ export function hasSleptAgentToWake(
     (record) =>
       record.worktreeId === worktreeId &&
       isPaneSleepRecord(record) &&
+      record.state !== 'done' &&
       record.restoreOnTabOpenOnly !== true
   )
 }
@@ -236,8 +237,8 @@ export function extractAgentProviderSession(
       return id ? { key: 'session_id', id } : null
     }
     case 'antigravity': {
-      const id = readSessionId(payload, ['conversationId'])
-      return id ? { key: 'conversation_id', id } : null
+      const id = readSessionId(payload, ['conversationId', 'conversation_id'])
+      return id ? withTranscriptPath({ key: 'conversation_id', id }, payload) : null
     }
     case 'opencode':
     case 'opencode2':

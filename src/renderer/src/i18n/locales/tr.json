@@ -77,19 +77,10 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
-      "title": "Yeni kartları deneyin",
       "dismiss": "Şimdi değil",
-      "body": "Her kartta ajan durumu, okunmamış noktaları ve alt öğe özetleri.",
-      "switchBack": "İstediğiniz zaman geri dönün: <path>Çalışma alanı seçenekleri › Kart stili</path>",
       "switchLabel": "Kart stili",
-      "classic": "Klasik",
-      "new": "Yeni",
-      "keep": "Yeniyi koru",
-      "useClassic": "Klasiği kullan",
-      "laterToast": "Yeni kartları istediğiniz zaman deneyin: Çalışma alanı seçenekleri › Kart stili",
-      "saveFailedToast": "Kart stili kaydedilemedi. Tekrar deneyin.",
-      "keptTitle": "Yeni kartlar açık",
-      "keptBody": "Buradan, Kart stili altında değiştirin."
+      "laterToast": "Minimal kartları istediğiniz zaman deneyin: Çalışma alanı seçenekleri › Kart stili",
+      "saveFailedToast": "Kart stili kaydedilemedi. Tekrar deneyin."
     },
     "revealFiltered": {
       "title": "Gizli çalışma alanı gösterilsin mi?",
@@ -312,15 +303,6 @@
     "projectsSection": {
       "collapse": "{{title}} bölümünü daralt",
       "expand": "{{title}} bölümünü genişlet"
-    },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "Yeni",
-      "title": "Worktree kartları",
-      "exampleChildren": "1 alt worktree",
-      "statusCaption": "Başlık, ilginizi bekleyen ajanları belirtir",
-      "childrenCaption": "Üst worktree'ler, alt worktree'lerin durumunu özetler",
-      "unreadCaption": "<label>Mavi nokta:</label> okunmadı",
-      "dismiss": "Kapat"
     }
   },
   "app": {
@@ -1758,6 +1740,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Satır içinde Git blame",
+      "diffFileEncoding": "Dosya kodlaması",
+      "diffFileEncodingDescription": "GBK gibi eski bir kodlamayla kaydedilen dosyaların Git diff görünümlerinde nasıl gösterileceğini seçin.",
+      "diffGuessFileEncoding": "Dosya kodlamasını algıla",
+      "diffGuessFileEncodingDescription": "Git diff görünümü açılırken UTF-8 kullanmayan dosyaların kodlamasını algılamaya çalışır.",
+      "diffEncodingKeywordDiff": "fark",
+      "diffEncodingKeywordEncoding": "kodlama",
+      "diffEncodingKeywordCharset": "karakter kümesi",
+      "searchFileEncodings": "Kodlama ara",
       "inlineBlameDescription": "İmlecin bulunduğu satırı en son kimin, ne zaman değiştirdiğini satır sonunda göster.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -4118,9 +4108,6 @@
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Mevcut çalışma alanını aç",
         "createMultiple": "Daha fazla oluştur",
-        "cbb47ee0dc": "Yalnızca yerel Git projeleri için kullanılabilir.",
-        "d861de981b": "Sparse checkout",
-        "090cfedeb4": "Bir not yazın",
         "f8728aa4f9": "Not",
         "0ee17638fe": "Çalışma alanı adı",
         "2688050e4b": "Ad",
@@ -4160,8 +4147,6 @@
         "chooseRunTarget": "Hedef seçin",
         "noRunTargets": "Bu proje için hazır çalıştırma hedefi yok.",
         "perWorkspaceEnvHint": "Bir tarifle isteğe bağlı bir ortam sağlayın",
-        "branchName": "Branch adı",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "Bağlantı zaman aşımına uğradı. Arka planda hâlâ bağlanıyor olabilir.",
         "connectingHost": "Bağlanıyor…",
         "connectHost": "Bağlan",
@@ -4816,15 +4801,11 @@
         "52404f8096": "Geçerli Sekme",
         "739bda980c": "birincil",
         "556e7232ca": "Geçerli",
-        "684e8d7bc2": "Son worktree'leriniz ve açık sekmeleriniz toplanıyor.",
-        "ff908adfe9": "Atlama hedefleri yükleniyor",
         "4ee378034d": "Şuraya atla...",
         "f7fda8d562": "Başlamak için Orca'da bir worktree oluşturun veya bir sekme açın.",
         "1628fd7dfa": "Aktif worktree, ayar, işlem veya açık sekme yok",
         "b781ae05e3": "Worktree'lerde, ayarlarda, sekmelerde ve işlemlerde aramak için yazın.",
         "f60f8730be": "Geçilecek başka worktree yok",
-        "c4afa68159": "Bir worktree, proje, ayar, işlem, sekme başlığı, ajan istemi, URL, PR veya port deneyin.",
-        "dbd9d87eec": "Aramanızla eşleşen sonuç yok",
         "2c38630a01": "Çalışma alanı artık mevcut değil",
         "7726ce9970": "Mobil emülatör sekmesi artık mevcut değil",
         "d7d496a451": "Tarayıcı sayfası artık mevcut değil",
@@ -4844,7 +4825,6 @@
         "repoGroupBadge": "Repo grubu",
         "pluginCommandFailed": "Eklenti komutu çalıştırılamadı.",
         "recentChatsTerminalsHeader": "Son Sohbetler ve Terminaller",
-        "27f10cca63": "Sohbetlerde, terminallerde, çalışma alanlarında, görevlerde, ayarlarda ve işlemlerde ara...",
         "2770f02910": "Sohbetlerde, terminallerde, çalışma alanlarında, görevlerde, ayarlarda ve işlemlerde ara",
         "lastActiveTime": "Son aktivite: {{value0}} önce",
         "resultsFound_other": "{{count}} sonuç bulundu.",
@@ -5285,7 +5265,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Göndermek için worktree oluşturmayı yeniden deneyin",
-            "sendBlockedHeld": "Worktree hazır olduğunda gönderilir",
             "openingChat": "Sohbet açılıyor…"
           },
           "WorktreeSetupSteps": {
@@ -8716,25 +8695,18 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git, merge edilmemiş commit'ler içerebileceği için {{count}} yerel branch'i korudu. Korunan branch'ler çalışma alanı klasörlerini tutmaz; commit'leri repoda kalır. Orca, arka planda çalışma alanı disk alanını boşaltmaya devam edebilir.",
-                "a3cdd9d9e6_other": "Git, merge edilmemiş commit'ler içerebileceği için {{count}} yerel branch'i korudu. Korunan branch'ler çalışma alanı klasörlerini tutmaz; commit'leri repoda kalır. Orca, arka planda çalışma alanı disk alanını boşaltmaya devam edebilir.",
-                "6310412304_one": "{{count}} Branch'i İncele",
-                "6310412304_other": "{{count}} Branch'i İncele",
                 "cea24c2b7d_one": "{{count}} çalışma alanı kaldırıldı",
                 "cea24c2b7d_other": "{{count}} çalışma alanı kaldırıldı",
-                "0e0379f24a_one": "{{count}} branch korundu",
-                "0e0379f24a_other": "{{count}} branch korundu",
-                "4cf75caab7": "{{value0}}, {{value1}}",
                 "e61d78054f": "Yerel branch'ler siliniyor: {{value0}}",
                 "1e1a5f6763": "Silinen yerel branch'ler: {{value0}}",
                 "43d9395605": "{{value0}} silindi, {{value1}} silinmedi",
                 "d42f1f14e0_one": "{{count}} Branch'i Yeniden Dene",
                 "d42f1f14e0_other": "{{count}} Branch'i Yeniden Dene",
-                "0e0379f24a": "{{count}} branch korundu",
-                "6310412304": "{{count}} Branch'i İncele",
-                "a3cdd9d9e6": "Git, merge edilmemiş commit'ler içerebileceği için {{count}} yerel branch'i korudu. Korunan branch'ler çalışma alanı klasörlerini tutmaz; commit'leri repoda kalır. Orca, arka planda çalışma alanı disk alanını boşaltmaya devam edebilir.",
                 "cea24c2b7d": "{{count}} çalışma alanı kaldırıldı",
-                "d42f1f14e0": "{{count}} Branch İçin Yeniden Dene"
+                "d42f1f14e0": "{{count}} Branch İçin Yeniden Dene",
+                "0e0379f24a_one": "{{count}} branch korundu",
+                "0e0379f24a_other": "{{count}} branch korundu",
+                "0e0379f24a": "{{count}} branch korundu"
               }
             }
           }
@@ -9634,10 +9606,7 @@
           },
           "worktreeCardStyle": {
             "title": "Kart stili",
-            "copy": "Çalışma alanı kartlarının kenar çubuğunda nasıl görüneceğini seçin.",
-            "ariaLabel": "Kart stili",
-            "classic": "Klasik",
-            "experimental": "Deneysel"
+            "classic": "Klasik"
           },
           "appRail": {
             "title": "Uygulama çubuğu",
@@ -13112,9 +13081,6 @@
                   "793a06e899": "Yeniden kontrol et",
                   "1a9475dace": "Daha fazla bilgi",
                   "19fb419c12": "Gitea kimlik bilgileri yapılandırılmış ancak kimlik doğrulanamadı. Belirteci, API temel URL'sini ve repository izinlerini kontrol edin, ardından ortam değişkenleri değiştiyse Orca'yı yeniden başlatın.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Genel repository'ler git remote'larından tespit edilir. Şunu ayarlayın",
                   "0613928cb3": "Gitea durumu bu çalışma zamanında henüz kullanılamıyor.",
                   "05863d2599": "Gitea REST API üzerinden pull request'ler ve commit durumları.",
                   "52f75876be": "Tespit edilen repository'ler için pull request'ler ve commit durumları",
@@ -15571,7 +15537,6 @@
             "a6eda33521": "{{value0}} başlığı",
             "02d8c04339": "{{value0}} ayrıntılarını AI ile oluştur",
             "aee92f8684": "Oluştur",
-            "e868cec4e1": "Oluşturuluyor…",
             "b355e740b2": "{{value0}} ayrıntılarını oluşturmayı durdur",
             "e1970d327d": "Yeni {{value0}}",
             "f4c766f1ca": "Bu çalıştırma için ajanı ve komut şablonunu seçin.",
@@ -18939,7 +18904,8 @@
           "dispatchedAgents_other": "{{agentType}} - {{count}} ajan görevlendirildi",
           "dispatchedAgents_one": "{{agentType}} - {{count}} ajan görevlendirildi",
           "startedAgo": "{{time}} başladı",
-          "doneAgo": "{{time}} tamamlandı"
+          "doneAgo": "{{time}} tamamlandı",
+          "noUpdateIn": "{{duration}} süredir güncelleme yok"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "kesildi",
@@ -20687,9 +20653,6 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "Üst worktree",
-        "noParent": "Üst yok",
-        "description": "Bu çalışma alanını kenar çubuğunda başka bir çalışma alanının altına yerleştirir. Temel branch'i değiştirmez.",
         "searchPlaceholder": "Çalışma alanlarını ara...",
         "noMatches": "Eşleşme yok."
       },
@@ -21632,6 +21595,7 @@
         "planMode": "Planla",
         "send": "Gönder",
         "alternateSteerHint": "Yönlendirmek için {{shortcut}}",
+        "alternateInterruptHint": "Kesip göndermek için {{shortcut}}",
         "previewQueue": "Sıraya al",
         "previewSteer": "Yönlendir",
         "previewSteerQueued": "Sıradakini yönlendir",
@@ -22275,7 +22239,6 @@
       "dismissDeliveryNotice": "Kapat",
       "addSelectionToChat": "Sohbete ekle",
       "messageNotSent": "Mesaj gönderilmedi",
-      "messageSending": "Gönderiliyor…",
       "userMessage": {
         "showFull": "Mesajın tamamını göster",
         "showLess": "Daha az göster"
@@ -22287,6 +22250,8 @@
         "steer": "Yönlendir",
         "send": "Gönder",
         "steerHint": "Ajan çalışmaya devam ederken şimdi gönder",
+        "interrupt": "Kes ve gönder",
+        "interruptHint": "Ajanın mevcut turunu durdur ve bu mesajı şimdi gönder",
         "sendHint": "Bu mesajı şimdi gönder",
         "delete": "Sil",
         "moveChanged": "Bu taşımadan önce kuyruk değişti. Mesajı yeniden sürüklemeyi deneyin.",
@@ -22322,7 +22287,9 @@
         "commandsUnsupported": "Komutlar kuyruktaki bir mesajda kaydedilemez.",
         "imageCount": "{{count}} görsel",
         "queuedCount_one": "{{count}} kuyrukta",
-        "queuedCount_other": "{{count}} kuyrukta"
+        "queuedCount_other": "{{count}} kuyrukta",
+        "tooLongToSave": "Kaydetmek için çok uzun. Kısaltın.",
+        "tooLongToSaveQuoted": "Kaydetmek için çok uzun. Kısaltın veya alıntıyı kaldırın."
       },
       "thought": "Düşündü",
       "thoughtForDuration": "{{duration}} boyunca düşündü",
@@ -23244,6 +23211,20 @@
       "explicitChatWslRunAsHost": "{{distro}} dağıtımını ana bilgisayar olarak çalıştır",
       "signIn": {
         "title": "Sohbete başlamak için {{agent}} oturumunuzu açın"
+      },
+      "reply": {
+        "action": "Yanıtla",
+        "showOriginal": "Asıl mesajı göster",
+        "originalUnavailable": "Mesaj kullanılamıyor",
+        "cancel": "Yanıtı iptal et",
+        "replyingToLabel": "Yanıtlanan: {{name}}",
+        "replyingToName": "Yanıtlanan: <name>{{name}}</name>",
+        "repliedTo": "Yanıt verilen: {{name}}",
+        "repliedToYou": "Kendi mesajınıza yanıt",
+        "agentFallback": "Ajan",
+        "cancelled": "Yanıt iptal edildi",
+        "replyingToYouLabel": "Kendi mesajınıza yanıt veriliyor",
+        "replyingToYouName": "<name>Kendi mesajınıza</name> yanıt veriliyor"
       }
     },
     "tab": {
@@ -25791,11 +25772,15 @@
         "strandedOne": "1 Antigravity oturumu hâlâ {{previous}} ile çalışıyor olabilir. Geçirmek için kendiniz yeniden başlatın.",
         "strandedOther": "{{count}} Antigravity oturumu hâlâ {{previous}} ile çalışıyor olabilir. Geçirmek için kendiniz yeniden başlatın.",
         "settingTitle": "Terminallerde agy çalışırken hesap değiştirdiğinizde",
-        "settingDescription": "Yeniden başlatma, her terminal konuşmasını yeni hesapta sürdürür; Orca konuşmayı bilmiyorsa yeni bir konuşma başlatır. Meşgul oturumlar yaptıkları işi keser.",
+        "settingDescription": "Devam ettirilebilir boştaki oturumlar otomatik taşınır. Meşgul veya kayıtlı sohbeti olmayan oturumlar yeniden başlatma seçeneğiyle çalışmaya devam eder.",
         "unsavedLogin": "agy'nin önceki hesabı",
         "freshRestarts_one": "{{count}} oturum yeni bir konuşma başlatır çünkü Orca o oturumun hangi konuşmaya ait olduğunu bilmiyor.",
         "freshRestarts_other": "Orca hangi konuşmalarda olduklarını bilmediği için {{count}} oturum yeni konuşma başlatır."
-      }
+      },
+      "openSwitcherAria": "Antigravity ayrıntılarını ve hesap değiştiriciyi aç",
+      "lastReadAgo": "Son okuma {{time}}",
+      "notReadYet": "Henüz okunmadı",
+      "notReadYetHint": "Bu hesap etkinken güncellenir"
     },
     "claude": {
       "added": "Hesap eklendi. Başlatacağınız bir sonraki Claude'da kullanmak için bu hesabı seçin.",
@@ -25826,12 +25811,12 @@
         "busy": "Çalışıyor",
         "idle": "Boşta",
         "settingTitle": "Claude çalışırken hesap değiştirdiğinizde",
-        "settingDescription": "Yeniden başlatma, devam eden her sohbeti yeni hesapta sürdürür. Meşgul oturumlar yaptıkları işi keser.",
+        "settingDescription": "Boştaki oturumlar yeni hesapta otomatik olarak devam eder. Meşgul oturumlar yeniden başlatma seçeneğiyle çalışmaya devam eder.",
         "keyword": {
           "restart": "yeniden başlat",
           "running": "çalışıyor"
         },
-        "settingAsk": "Sor",
+        "settingAsk": "Boştaki oturumları yeniden başlat",
         "settingRestart": "Her zaman yeniden başlat",
         "settingKeep": "Asla yeniden başlatma",
         "restartingOne": "{{account}} hesabında 1 Claude oturumu yeniden başlatılıyor",
@@ -25863,7 +25848,14 @@
         "hostAskOne": "1 Claude oturumu hâlâ {{previous}} hesabında.",
         "hostAskOther": "{{count}} Claude oturumu hâlâ {{previous}} hesabında.",
         "hostAskDescription": "Yeniden başlatma, süren işi durdurur.",
-        "hostAskRestart": "Yeniden başlat"
+        "hostAskRestart": "Yeniden başlat",
+        "heldBusyAndFresh": "{{count}} oturum çalışmaya devam etti ({{busy}} meşgul, {{fresh}} yeni sohbet başlatır).",
+        "heldBusyOne": "1 oturum çalışıyor ve kesintiye uğratılmadı.",
+        "heldBusyOther": "{{count}} oturum çalışıyor ve kesintiye uğratılmadı.",
+        "heldFreshOne": "1 oturumda devam edilecek kayıtlı sohbet yok ve çalışmaya devam etti.",
+        "heldFreshOther": "{{count}} oturumda devam edilecek kayıtlı sohbet yok ve çalışmaya devam etti.",
+        "restartNowOne": "Şimdi yeniden başlat",
+        "restartNowOther": "{{count}} oturumu yeniden başlat"
       },
       "oauthUsage": {
         "title": "Claude kullanımını sorgula",
@@ -25987,7 +25979,6 @@
         "localOnlyOnly": "Yalnızca yerel dosyalar silinecek",
         "uncommittedShort": "{{count}} commit edilmemiş",
         "uncountedShort": "Commit edilmemiş",
-        "unsavedShort": "{{count}} kaydedilmemiş",
         "uncommittedPlusShort_one": "{{count}}+ commit edilmemiş",
         "uncommittedPlusShort_other": "{{count}}+ commit edilmemiş"
       },
@@ -27897,7 +27888,6 @@
       "tomorrow": "Yarın {{time}}"
     },
     "palette": {
-      "placeholder": "Bots’ta, sohbetlerde, terminallerde, çalışma alanlarında, görevlerde, ayarlarda ve işlemlerde ara...",
       "description": "Bots’ta, sohbetlerde, terminallerde, çalışma alanlarında, görevlerde, ayarlarda ve işlemlerde ara",
       "scopedPlaceholder": "Bots’ta ara...",
       "scopedLabel": "Bots’ta ara",
@@ -28699,7 +28689,7 @@
         "notSent": "Gönderilmedi.",
         "retry": "Yeniden dene",
         "discard": "Vazgeç",
-        "reopened": "bunu yeniden açtı",
+        "reopenedTo": "bunu yeniden açıp şuraya taşıdı",
         "workerFailed": "Alt ajan durdu:",
         "workerFinished": "Alt ajan bitirdi:",
         "anotherAgent": "Başka bir ajan",
@@ -29656,7 +29646,8 @@
         "off": "Kapalı",
         "suggested": "Önerildi · {{when}}",
         "contact": "{{host}} ile iletişim kurmasına izin ver",
-        "files": "{{count}} dosya",
+        "files_one": "{{count}} dosya",
+        "files_other": "{{count}} dosya",
         "flagLine": "{{flag}}, satır {{line}}",
         "byline": "{{who}} · {{date}} · İncelenmedi",
         "someone": "Birisi",
@@ -30927,11 +30918,9 @@
       "sortName": "Ad",
       "sortManualDescription": "Sıralamak için botları sürükleyin. Yeni botlar en üste eklenir.",
       "sortSmartDescription": "Önce sizden işlem bekleyen botlar, ardından en son etkin olanlar.",
-      "filters": "Filtreler",
       "hidePaused": "Duraklatılan botları gizle",
       "hideSleepingWorkers": "Uykudaki alt ajanları gizle",
-      "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle",
-      "allHidden": "Tüm botlar duraklatılmış ve gizlenmiş."
+      "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle"
     },
     "toolApp": {
       "address": "Adres",
@@ -31508,6 +31497,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "Komut kopyalandı",
     "commandNotCopied": "Komut kopyalanamadı",
     "copyCommand": "Kopyala",

@@ -3,8 +3,10 @@
 import type { BotRef } from '@/lib/bot-hosts'
 import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
+  botItemActivityMarkBotKey,
   botItemActivityMarkKey,
   botItemActivityMarkPrefix,
+  prunedBotItemActivityMark,
   type BotItemActivityMark
 } from '../../../../../shared/bots/bot-item-activity-marks'
 
@@ -55,9 +57,11 @@ export function readBotItemMarkPatch(
   item: BotItem
 ): BotItemActivityMark | null {
   const othersLast = botItemOthersLast(item)
-  const { unread: _unread, ...rest } = mark ?? {}
+  const { unread, ...rest } = mark ?? {}
   const next = othersLast > (rest.seen ?? 0) ? { ...rest, seen: othersLast } : rest
-  return Object.keys(next).length > 0 ? next : null
+  // A manual unread on an event newer than the row read (another window's, on a list this one hasn't read) stays.
+  const kept = unread !== undefined && unread > othersLast ? { ...next, unread } : next
+  return Object.keys(kept).length > 0 ? kept : null
 }
 
 export function unreadBotItemMarkPatch(
@@ -78,8 +82,6 @@ export function clearBotItemMarkPatch(
 }
 
 // A mark key is `hostId\0botId\0uid`; its bot is the `botRefKey` before the last separator.
-const markBotKey = (key: string): string => key.slice(0, key.lastIndexOf('\u0000'))
-
 /** The counted bots (by `botRefKey`) with an item re-marked unread, as the dot's bot signal counts them. */
 export function botsWithItemMarkedUnread(
   marks: BotItemActivityMarks,
@@ -93,27 +95,12 @@ export function botsWithItemMarkedUnread(
     if (marks[key].unread === undefined) {
       continue
     }
-    const botKey = markBotKey(key)
+    const botKey = botItemActivityMarkBotKey(key)
     if (countedBotKeys.has(botKey)) {
       bots.add(botKey)
     }
   }
   return [...bots]
-}
-
-/** Every mark key grouped by its bot's `botRefKey`, in one pass, so each bot's prune reads only its own. */
-export function botItemMarkKeysByBot(marks: BotItemActivityMarks): Map<string, string[]> {
-  const byBot = new Map<string, string[]>()
-  for (const key in marks) {
-    const botKey = markBotKey(key)
-    const keys = byBot.get(botKey)
-    if (keys) {
-      keys.push(key)
-    } else {
-      byBot.set(botKey, [key])
-    }
-  }
-  return byBot
 }
 
 /**
@@ -140,28 +127,12 @@ export function pruneBotItemMarksPatch(
   for (const key of botKeys ?? Object.keys(marks).filter((key) => key.startsWith(prefix))) {
     const othersLast = live.get(key)
     const mark = marks[key]
-    if (othersLast === undefined) {
-      patch ??= {}
-      patch[key] = null
-      continue
-    }
-    let next = mark
-    if (mark.unread !== undefined && (othersLast > mark.unread || (listed && !listed.has(key)))) {
-      const { unread: _unread, ...rest } = mark
-      next = rest
-    }
-    // Unread is `othersLast > seen && othersLast > mark.seen`: a mark.seen at or below the cursor decides nothing.
-    if (
-      next.cleared === undefined &&
-      next.unread === undefined &&
-      view?.seen != null &&
-      (next.seen ?? 0) <= view.seen
-    ) {
-      next = {}
-    }
+    const facts =
+      othersLast === undefined ? null : { othersLast, listed: !listed || listed.has(key) }
+    const next = prunedBotItemActivityMark(mark, facts, view?.seen ?? null)
     if (next !== mark) {
       patch ??= {}
-      patch[key] = Object.keys(next).length > 0 ? next : null
+      patch[key] = next
     }
   }
   return patch

@@ -19,7 +19,7 @@ import type { NativeChatHarnessSwitchControl } from './session/options/structure
 
 export type NativeChatComposerFieldProps = {
   dock?: React.ReactNode
-  editSession?: { cancel: () => void }
+  editSession?: { cancel: () => void; saveBlockedReason?: string }
   /** Own draft persistence and native-drop routing by this pane so drops cannot land in another composer. */
   draftScopeKey: string
   positionTarget?: string
@@ -79,6 +79,7 @@ export type NativeChatComposerFieldProps = {
   onSend: () => void
   /** Held Cmd/Ctrl: Send shows, and a click runs, what Cmd/Ctrl+Enter would do. */
   steerPreview?: NativeChatSteerChordPreview | null
+  steerInterrupts?: boolean
   onSteerPreview?: () => void
   onStop?: () => void
   sessionOptionsSurface: SessionOptionsSurface | null

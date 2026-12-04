@@ -59,7 +59,7 @@ async function updateBot(params: BotUpdateParams, context: RpcContext) {
     await relinkBotSkills(bot, context.runtime.listRepos())
   }
   if (params.updates.agent !== undefined) {
-    void linkBotOwnSkills(botHomeFolder(bot)).catch(() => {})
+    void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})
   }
   if (params.updates.paused === true) {
     await dropUnreadBotRequests(context.runtime, bot.id, 'paused')
@@ -124,6 +124,11 @@ export const BOT_METHODS = [
       const signInServer = orcaSignInServer(runtime)
       return {
         ...listing,
+        // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
+        bots: listing.bots.map((bot) => ({
+          ...bot,
+          itemActivityMarks: bot.itemActivityMarks ?? {}
+        })),
         // The host's Bot options, so a phone lists its bots as this sidebar does.
         botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
         ...(listing.bots.length > 0 ? await listedBotsFacts(runtime) : {}),

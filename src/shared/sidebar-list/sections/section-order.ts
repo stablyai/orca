@@ -1,5 +1,11 @@
 import type { WorkspaceSortBy } from '../../workspace-view/workspace-row-sort'
 
+/** Global settings for sidebar project pins. */
+export type ProjectPinSettings = {
+  /** Treat each project's default-branch workspace as pinned to the top of its project. */
+  pinDefaultBranchToProject?: boolean
+}
+
 type SectionOrderRow = { isMainWorktree?: boolean; isPinnedInProject?: boolean }
 
 export function isPinnedToProject(row: SectionOrderRow, pinDefaultBranch: boolean): boolean {

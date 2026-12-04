@@ -26,6 +26,11 @@ vi.mock('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', async () 
   return { readOpenCodeGoCredential: (path: string) => client.readOpenCodeGoCredential(path) }
 })
 
+const detectBackend = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null))
+vi.mock('../../../opencode/accounts/opencode-credential-backend', () => ({
+  detectOpenCodeCredentialBackend: detectBackend
+}))
+
 vi.mock('./opencode-go-usage-fetcher', async (importOriginal) => ({
   ...(await importOriginal<typeof UsageFetcher>()),
   fetchOpenCodeGoRateLimits: cookieFetchSpy
@@ -180,6 +185,15 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
       usageMetadata: { failureKind: 'usage-unavailable' }
     })
     expect(requests).toHaveLength(0)
+  })
+
+  it("keeps OPENCODE_API_KEY when only Orca's copy implies OpenCode 2 and the worker crashes", async () => {
+    detectBackend.mockResolvedValueOnce({ backend: 'v2', managedCopy: true })
+    writeConsoleLogin('org_managed_copy')
+    environment.OPENCODE_API_KEY = 'fixture-env-key'
+    readerWorker.crash = true
+    expect(await fetchOpenCodeGoUsage({ environment, cookie: '' })).toMatchObject({ status: 'ok' })
+    expect(requests[0].get('authorization')).toBe('Bearer fixture-env-key')
   })
 
   // A failure from an unproven org is not a Go verdict, but automated polls must not keep asking.
