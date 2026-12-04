@@ -779,6 +779,12 @@
   z-index: var(--toaster-z-index, 47) !important;
 }
 
+/* Above the Activity item popover (z-60) while it is open: its links confirm background opens in a
+   toast whose Show must stay clickable. ActivityInboxBotItemPopover.tsx sets the attribute. */
+body[data-activity-item-popover-open] [data-sonner-toaster] {
+  --toaster-z-index: 61;
+}
+
 /* Behind a modal's backdrop (z-50) toasts read as dimmed and inert; toaster-modal-layer.ts raises
    them above it on a press or a new toast. Overlay attributes come from body-overlay-attributes.ts:
    body:has() made every DOM mutation restyle the whole app. */

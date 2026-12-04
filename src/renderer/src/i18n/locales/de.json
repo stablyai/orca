@@ -318,6 +318,10 @@
     }
   },
   "browser": {
+    "linkOpenedInBackground": {
+      "title": "Im Hintergrund geöffnet",
+      "show": "Anzeigen"
+    },
     "googleCookieClear": {
       "signInKeyword": "Anmeldung",
       "unavailable": "Für dieses Profil auf dem ausgewählten Host nicht verfügbar.",

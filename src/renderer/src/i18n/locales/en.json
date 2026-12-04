@@ -363,6 +363,10 @@
     }
   },
   "browser": {
+    "linkOpenedInBackground": {
+      "title": "Opened in background",
+      "show": "Show"
+    },
     "googleCookieClear": {
       "signInKeyword": "sign-in",
       "unavailable": "Unavailable for this profile on the selected host.",

@@ -370,6 +370,10 @@
     }
   },
   "browser": {
+    "linkOpenedInBackground": {
+      "title": "Открыто в фоне",
+      "show": "Показать"
+    },
     "googleCookieClear": {
       "signInKeyword": "вход",
       "unavailable": "Недоступно для этого профиля на выбранном хосте.",

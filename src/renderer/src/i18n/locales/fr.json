@@ -27,6 +27,10 @@
     }
   },
   "browser": {
+    "linkOpenedInBackground": {
+      "title": "Ouvert en arrière-plan",
+      "show": "Afficher"
+    },
     "googleCookieClear": {
       "signInKeyword": "connexion",
       "unavailable": "Indisponible pour ce profil sur l’hôte sélectionné.",

@@ -23977,6 +23977,10 @@
     }
   },
   "browser": {
+    "linkOpenedInBackground": {
+      "title": "백그라운드에서 열림",
+      "show": "보기"
+    },
     "googleCookieClear": {
       "signInKeyword": "로그인",
       "unavailable": "선택한 호스트에서 이 프로필을 사용할 수 없습니다.",

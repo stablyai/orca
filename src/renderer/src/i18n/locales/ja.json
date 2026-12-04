@@ -23682,6 +23682,10 @@
     }
   },
   "browser": {
+    "linkOpenedInBackground": {
+      "title": "バックグラウンドで開きました",
+      "show": "表示"
+    },
     "googleCookieClear": {
       "signInKeyword": "ログイン",
       "unavailable": "選択したホストではこのプロファイルを利用できません。",

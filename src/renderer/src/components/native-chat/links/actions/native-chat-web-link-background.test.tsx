@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Toaster, toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { WorkspaceHttpLinkBrowserOpener } from '@/lib/browser/navigation/http-link-destinations'
@@ -14,8 +15,12 @@ import { useAppStore } from '@/store'
 import { createGlobalSettingsFixture } from '../../../../../../shared/settings/global-settings-test-fixture'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 
-// Owner resolution is not under test here.
+// Owner resolution is not under test here; revealing a page is the store's job, checked by its target.
 const store = vi.hoisted((): { owner: HttpLinkSourceOwner } => ({ owner: { kind: 'local' } }))
+const reveal = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/browser/navigation/background-link-page-reveal', () => ({
+  revealBackgroundLinkPage: reveal
+}))
 vi.mock('./native-chat-http-link-source-owner', () => ({
   resolveNativeChatHttpLinkSourceOwner: () => store.owner
 }))
@@ -43,7 +48,9 @@ const setActiveView = vi.fn()
 const BACKGROUND = { focusOnCreate: false, selectWorktree: false }
 
 beforeEach(() => {
-  opener.mockClear()
+  opener.mockReset()
+  opener.mockImplementation(async () => null)
+  reveal.mockClear()
   openUrl.mockClear()
   setActiveView.mockClear()
   store.owner = { kind: 'local' }
@@ -71,7 +78,19 @@ beforeEach(() => {
   registerWorkspaceHttpLinkBrowserOpener(opener)
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  act(() => {
+    toast.dismiss()
+  })
+  cleanup()
+})
+
+/** Lets the opened tab report back, as the router's completion does after the open settles. */
+async function settleOpen(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+}
 
 function linkActions(context: NativeChatFileLinkContext) {
   const actions = nativeChatLinkActions(URL, context)
@@ -141,5 +160,50 @@ describe('web links from a link context that opens them in the background', () =
     expect(request).toMatchObject({ workspaceId: 'folder:bot', url: URL })
     expect(request).not.toHaveProperty('focusOnCreate')
     expect(request).not.toHaveProperty('selectWorktree')
+  })
+})
+
+describe('the background open toast', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(): void {}
+        disconnect(): void {}
+      }
+    )
+    render(<Toaster />)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('confirms a background Orca open once, and Show brings that page forward', async () => {
+    opener.mockImplementation(async () => 'page-1')
+    const actions = linkActions(POPOVER_CONTEXT)
+
+    void actions.primary.run()
+    void actions.primary.run()
+    await settleOpen()
+
+    expect(screen.getAllByText('Opened in background')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    await waitFor(() =>
+      expect(reveal).toHaveBeenCalledWith({ worktreeId: 'folder:bot', pageId: 'page-1' })
+    )
+  })
+
+  it('stays quiet when the link goes to the system browser', async () => {
+    void linkActions(POPOVER_CONTEXT).alternate?.run()
+    await settleOpen()
+
+    expect(openUrl).toHaveBeenCalledWith(URL)
+    expect(screen.queryByText('Opened in background')).toBeNull()
+  })
+
+  it('stays quiet for a link that opens in front', async () => {
+    void linkActions(BOT_CONTEXT).primary.run()
+    await settleOpen()
+
+    expect(opener).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Opened in background')).toBeNull()
   })
 })

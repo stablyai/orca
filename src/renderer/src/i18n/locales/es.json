@@ -24390,6 +24390,10 @@
     }
   },
   "browser": {
+    "linkOpenedInBackground": {
+      "title": "Abierto en segundo plano",
+      "show": "Mostrar"
+    },
     "googleCookieClear": {
       "signInKeyword": "inicio de sesión",
       "unavailable": "No disponible para este perfil en el host seleccionado.",

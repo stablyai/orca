@@ -33,6 +33,7 @@ import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenHttpLinkOptions, WorkspaceHttpLinkBrowserOpener } from './http-link-destinations'
+import { confirmingBackgroundLinkOpen } from './background-link-open-toast'
 
 function settleHttpLinkBrowserOpen(
   opening: Promise<string | null | void>,
@@ -189,6 +190,7 @@ function executeHttpLink(
     : !remoteRuntimeActive
   const openLinksInApp = state?.settings?.openLinksInApp === true
   const background = opts.background === true || (state ? isHttpLinkBackgroundOpen(state) : false)
+  const onBrowserOpenComplete = confirmingBackgroundLinkOpen(opts, worktreeId)
   // A client fallback tab browses from this desktop, so it cannot reach the owner's loopback either.
   const prefersOrca =
     openLinksInApp ||
@@ -245,7 +247,7 @@ function executeHttpLink(
         opening,
         reveal,
         !foreground && background,
-        opts.onBrowserOpenComplete
+        onBrowserOpenComplete
       )
       return 'orca-browser'
     }
@@ -271,8 +273,8 @@ function executeHttpLink(
         settleHttpLinkBrowserOpen(
           opening,
           reveal,
-          opts.onBrowserOpenComplete ? background : false,
-          opts.onBrowserOpenComplete
+          onBrowserOpenComplete ? background : false,
+          onBrowserOpenComplete
         )
         return
       }

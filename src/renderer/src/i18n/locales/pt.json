@@ -1283,6 +1283,10 @@
     }
   },
   "browser": {
+    "linkOpenedInBackground": {
+      "title": "Aberto em segundo plano",
+      "show": "Mostrar"
+    },
     "history": {
       "clear": "Limpar histórico",
       "clearAllTime": "Todo o período",

@@ -292,6 +292,10 @@
     }
   },
   "browser": {
+    "linkOpenedInBackground": {
+      "title": "已在背景開啟",
+      "show": "顯示"
+    },
     "googleCookieClear": {
       "signInKeyword": "登入",
       "unavailable": "所選主機上的此設定檔無法使用。",

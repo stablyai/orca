@@ -71,6 +71,8 @@ export function ActivityInboxBotItemPopover({
   )
 }
 
+const ITEM_POPOVER_OPEN_ATTRIBUTE = 'data-activity-item-popover-open'
+
 export function ActivityInboxBotItemPopoverFrame({
   bot,
   itemTitle,
@@ -106,6 +108,16 @@ export function ActivityInboxBotItemPopoverFrame({
     dismissedFromInsideRef.current = false
     onOpenInBot()
   }
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    // Lifts toasts over the popover (main.css), so a link's "Opened in background" Show stays
+    // clickable where the popover covers the toasts' corner.
+    document.body.toggleAttribute(ITEM_POPOVER_OPEN_ATTRIBUTE, true)
+    return () => document.body.toggleAttribute(ITEM_POPOVER_OPEN_ATTRIBUTE, false)
+  }, [open])
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
