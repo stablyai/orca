@@ -10,7 +10,6 @@ import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-l
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
@@ -22,7 +21,6 @@ import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
 import { canOpenMarkdownPreview } from '@/components/editor/view-mode/markdown-preview-controls'
-import { getEditorFileTabModeIcon } from './editor-file-tab-mode-icon'
 import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-lazy'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
@@ -32,8 +30,7 @@ import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activat
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { editorTabDocumentFolderAccess } from '@/lib/files/access/local-file-access'
 import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
-import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
-import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
+import { EditorFileTabIcon, TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
 
 export default function EditorFileTab({
@@ -79,15 +76,6 @@ export default function EditorFileTab({
     id: file.tabId ?? file.id,
     data: { ...dragData, leadingIcon }
   })
-  // Why: simulator tabs reuse this chrome with a synthetic path an icon theme would map to its file icon.
-  const ModeIcon = getEditorFileTabModeIcon(file)
-  const tabIcon = (className: string): React.ReactNode => (
-    <PluginContributionIcon
-      url={customEditor?.iconUrl}
-      fallback={ModeIcon ?? <FileTypeIcon filePath={file.filePath} className={className} />}
-      className={className}
-    />
-  )
   // Strike through missing paths only; changed content is explained by the editor’s on-disk banner.
   const isMissingFileMutation =
     file.externalMutation === 'deleted' || file.externalMutation === 'renamed'
@@ -355,7 +343,13 @@ export default function EditorFileTab({
             <TabHoverCard
               title={`${getEditorDisplayLabel(file, undefined, t)}${placedElsewhere && repo ? ` · ${repo.displayName}` : ''}`}
               programName={customEditor?.title ?? t('tabHoverCard.editor', 'Editor')}
-              icon={tabIcon('size-4')}
+              icon={
+                <EditorFileTabIcon
+                  file={file}
+                  customEditorIconUrl={customEditor?.iconUrl}
+                  className="size-4"
+                />
+              }
               description={file.relativePath}
             >
               {tabRoot}

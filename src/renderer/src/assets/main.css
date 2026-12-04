@@ -1978,7 +1978,7 @@ html.native-shell .app-layout {
   border-right-color: transparent;
 }
 
-/* Reserve the same 36px baseline (4px drag strip + 32px tabs) for macOS traffic lights and sidebar chrome. */
+/* Reserve the same 36px header height for macOS traffic lights and sidebar chrome. */
 .titlebar-left {
   height: var(--app-header-height);
   min-height: var(--app-header-height);
@@ -2086,7 +2086,7 @@ html.native-shell .app-layout {
   -webkit-app-region: drag;
 }
 
-/* A framed group's top gutter is layout, not just a drag surface; it stays (tiling mode makes it no-drag below). */
+/* Tiling window managers own window movement, so hide the extra strip drag handle. */
 .app-layout[data-linux-tiling-window-mode] .workspace-tab-drag-handle {
   display: none;
 }
