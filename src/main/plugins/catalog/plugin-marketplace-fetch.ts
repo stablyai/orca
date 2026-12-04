@@ -133,6 +133,7 @@ async function readMarketplaceAtCommit(
     throw isMaxBufferOverflowError(error) ? new Error(`${filename} exceeds its size limit`) : error
   })
   const index = parsePluginMarketplaceIndex(filename, bytes.stdout)
+  const reusedImages = new Set<Buffer>()
   const loaded: CatalogLoadState = {
     files: new Map(),
     listed: new Map(),
@@ -141,7 +142,8 @@ async function readMarketplaceAtCommit(
     objects: new Map(),
     commitBlobCount: {},
     blobFetcher,
-    imageCache
+    imageCache,
+    reusedImages
   }
   const batched = await extractBatchedMarketplaceImages(
     index,
@@ -151,7 +153,10 @@ async function readMarketplaceAtCommit(
     loaded
   )
   if (batched) {
-    return batched
+    return {
+      marketplace: batched.marketplace,
+      images: batched.images.filter((image) => !reusedImages.has(image))
+    }
   }
   if (blobFetcher) {
     // Why: reading the rest one at a time would fetch blob by blob; a full download reads them locally.

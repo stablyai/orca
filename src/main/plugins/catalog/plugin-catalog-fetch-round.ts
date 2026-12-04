@@ -1,8 +1,10 @@
+import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import type { PluginGitObjectFetcher } from '../installation/plugin-git-repository'
 import { readPluginGitBatchBlobs, type PluginGitTreeEntry } from '../installation/plugin-git-tree'
 import type { PluginImageCache } from '../media/plugin-image-cache'
+import { reuseCachedCatalogBlobs } from './plugin-catalog-cached-blobs'
 
 const CATALOG_GIT_TIMEOUT_MS = 120_000
 
@@ -38,6 +40,8 @@ export type CatalogFetchState = {
   commitBlobCount: { pending?: Promise<number> }
   blobFetcher: PluginGitObjectFetcher | undefined
   imageCache?: PluginImageCache | null
+  /** Buffers satisfied from imageCache, so provenance does not rewrite them back to disk. */
+  reusedImages?: Set<Buffer>
 }
 
 /** Fetches the next round of requested blobs; returns the requests now readable without a lazy fetch.
@@ -46,7 +50,15 @@ export async function fetchCatalogRound(
   repository: string,
   commit: string,
   requests: ReadonlyMap<string, number>,
-  { files, listed, objects, commitBlobCount, blobFetcher, imageCache }: CatalogFetchState,
+  {
+    files,
+    listed,
+    objects,
+    commitBlobCount,
+    blobFetcher,
+    imageCache,
+    reusedImages
+  }: CatalogFetchState,
   expectedHashes?: ReadonlyMap<string, string>
 ): Promise<ReadonlyMap<string, number>> {
   if (!blobFetcher) {
@@ -71,47 +83,32 @@ export async function fetchCatalogRound(
     }
   }
   if (imageCache && expectedHashes && expectedHashes.size > 0) {
-    let retainedBytes = 0
-    for (const file of files.values()) {
-      retainedBytes += file?.bytes?.byteLength ?? 0
-    }
-    let cachedRoundBytes = 0
-    const remaining = new Map<string, number>()
-    for (const [path, maxBytes] of pending) {
-      const object = objects.get(path)
-      const sha256 = object && !local.has(path) ? expectedHashes.get(path) : undefined
-      if (object && sha256 && retainedBytes < CATALOG_BLOB_CACHE_MAX_BYTES) {
-        const cached = await imageCache.get(sha256)
-        if (
-          cached &&
-          cached.bytes.byteLength <= maxBytes &&
-          retainedBytes + cached.bytes.byteLength <= CATALOG_BLOB_CACHE_MAX_BYTES
-        ) {
-          files.set(path, { size: cached.bytes.byteLength, bytes: cached.bytes })
-          listed.set(path, { object, size: cached.bytes.byteLength })
-          local.add(path)
-          retainedBytes += cached.bytes.byteLength
-          fetchedBytes += cached.bytes.byteLength
-          cachedRoundBytes += cached.bytes.byteLength
-          // Why stop at one round: let extraction deduct these bytes from its 64 MiB budget first.
-          if (cachedRoundBytes >= CATALOG_BLOB_ROUND_MAX_BYTES) {
-            break
-          }
-          continue
-        }
-      }
-      remaining.set(path, maxBytes)
-    }
-    pending = remaining
+    const reused = await reuseCachedCatalogBlobs({
+      pending,
+      objects,
+      local,
+      files,
+      listed,
+      expectedHashes,
+      imageCache,
+      ...(reusedImages ? { reusedImages } : {}),
+      maxRetainedBytes: CATALOG_BLOB_CACHE_MAX_BYTES,
+      maxRoundBytes: CATALOG_BLOB_ROUND_MAX_BYTES
+    })
+    fetchedBytes += reused.reusedBytes
+    pending = reused.remaining
     if (pending.size === 0) {
       return pending
     }
   }
   // Why: a blobless clone has no sizes, so a nearly spent budget would fetch every image to refuse it.
-  // Past the cap, one size-limited fetch brings the rest that could still fit; any still missing are larger.
+  // Once past the retained cap or once the remaining budget shrinks below the smallest image limit,
+  // one size-limited fetch brings the rest that could still fit; any still missing are larger.
   // It also resends local blobs, so it runs only while every blob of the commit at its limit fits its cap.
+  const maxRequested = Math.max(0, ...pending.values())
+  const budgetNearlySpent = fetchedBytes > 0 && maxRequested < PLUGIN_IMAGE_RULES.icon.maxBytes
   const waiting =
-    fetchedBytes >= CATALOG_BLOB_CACHE_MAX_BYTES
+    fetchedBytes >= CATALOG_BLOB_CACHE_MAX_BYTES || budgetNearlySpent
       ? selectCatalogFetchRound(pending, objects, local, 0).waiting
       : []
   const limit = Math.max(0, ...waiting.map((blob) => blob.maxBytes))
