@@ -25,7 +25,7 @@ import { botHomeMailSession } from '../../../bots/bot-mail-chat'
 import { isBotOwnChat } from '../../../bots/bot-own-chat'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { defineMethod } from '../core'
+import { defineMethod, type RpcContext } from '../core'
 import { botItemOwnerActor } from './bots-caller-gates'
 import { itemsReader, itemsWriter } from './bots-items-caller'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
@@ -115,48 +115,79 @@ const SHOW = defineMethod({
   }
 })
 
-const WORKER_ASSIGNEE_REF = /^(dispatch:|orca_session_id:|term_|ctx_)/i
-const SESSION_PREFIX = 'orca_session_id:'
+const WORKER_REF = /^(dispatch:|orca_session_id:|term_|ctx_)/i
+function fail(code: BotItemError['code'], msg: string): never {
+  throw new BotItemError(code, msg)
+}
 
 async function resolveBotReassignTarget(
   runtime: OrcaRuntimeService,
   item: BotItemRecord,
-  targetBot: Bot,
+  bot: Bot,
   requestedChat?: string
 ): Promise<Extract<BotItemReassignTarget, { kind: 'bot' }>> {
-  if (requestedChat === undefined && targetBot.id === item.ownerBotId) {
-    return { kind: 'bot', botId: targetBot.id, name: targetBot.name }
+  if (requestedChat === undefined && bot.id === item.ownerBotId) {
+    return { kind: 'bot', botId: bot.id, name: bot.name }
   }
   const raw =
     requestedChat !== undefined
-      ? await botChatAddress(runtime, `bot:${targetBot.id}`, requestedChat)
-      : await botHomeMailSession(runtime, targetBot)
-  const sessionId = raw.startsWith(SESSION_PREFIX) ? raw.slice(SESSION_PREFIX.length) : raw
+      ? await botChatAddress(runtime, `bot:${bot.id}`, requestedChat)
+      : await botHomeMailSession(runtime, bot)
+  const sid = raw.replace(/^orca_session_id:/, '')
   if (requestedChat !== undefined) {
-    const store = readAgentSessionRecordStore()
-    const record = store?.getRecord(sessionId) ?? null
-    if (!store || !record || !isBotOwnChat(record, runtime.getOrchestrationDb(), store)) {
-      throw new BotItemError(
+    const s = readAgentSessionRecordStore()
+    const rec = s?.getRecord(sid)
+    if (!s || !rec || !isBotOwnChat(rec, runtime.getOrchestrationDb(), s)) {
+      fail(
         'invalid_argument',
         'Items can only be reassigned to a bot chat, never an ephemeral worker.'
       )
     }
   }
   const { botItems } = runtime
-  const chatId = botItems.chatRootOf(sessionId)
-  const source = botItems.chatSource(
-    targetBot,
-    chatId,
-    (id) => botItems.chatRootOf(id),
-    botItems.chatTitleOf(chatId)
-  )
-  return { kind: 'bot', botId: targetBot.id, name: targetBot.name, chatId, source }
+  const root = (id: string) => botItems.chatRootOf(id)
+  const chatId = root(sid)
+  const source = botItems.chatSource(bot, chatId, root, botItems.chatTitleOf(chatId))
+  return { kind: 'bot', botId: bot.id, name: bot.name, chatId, source }
 }
 
-const botMaps = (bots: readonly Bot[]) => ({
-  botNames: Object.fromEntries(bots.map((b) => [b.id, b.name])),
-  botFolders: Object.fromEntries(bots.filter((b) => b.folder).map((b) => [b.id, botHomeFolder(b)]))
-})
+async function runReassign(
+  context: RpcContext,
+  item: BotItemRecord,
+  target: BotItemReassignTarget,
+  actor: Parameters<ReturnType<OrcaRuntimeService['botItems']['store']>['reassign']>[2],
+  base: { note?: string; expectedVersion?: number }
+) {
+  const { runtime } = context
+  const store = runtime.botItems.store()
+  const metaOf = (id: string, fromOwner: boolean) => {
+    const b = runtime.bots.list().find((e) => e.id === id)
+    const dir = target.kind === 'bot' && target.botId !== id && b?.folder ? botHomeFolder(b) : ''
+    const name = !fromOwner && b ? { fromBotName: b.name } : {}
+    return { fromBotId: id, ...name, ...(dir ? { fromBotFolder: dir } : {}) }
+  }
+  const same =
+    target.kind === 'owner'
+      ? item.assigneeKind === 'owner'
+      : !item.assigneeKind &&
+        item.ownerBotId === target.botId &&
+        (!target.chatId || item.chatId === target.chatId)
+  const first = same ? { fromBotId: '' } : metaOf(item.ownerBotId, item.assigneeKind === 'owner')
+  let out = await store.reassign(item.uid, target, actor, { ...base, ...first })
+  if (out.retryOwnerBotId) {
+    const retry = metaOf(out.retryOwnerBotId, false)
+    out = await store.reassign(item.uid, target, actor, { ...base, ...retry })
+    if (out.retryOwnerBotId) {
+      fail('item_changed', 'This item changed while reassigning it; try again.')
+    }
+  }
+  if (out.unchanged) {
+    const [view] = await runtime.botItems.views([item])
+    const [shown] = botItemsForClient([view!], context)
+    return { unchanged: { item: shown!, eventId: null, unchanged: true as const } }
+  }
+  return { out }
+}
 
 const REASSIGN = defineMethod({
   name: 'bots.items.reassign',
@@ -165,46 +196,38 @@ const REASSIGN = defineMethod({
   handler: async (params, context) => {
     const { runtime } = context
     const writer = writerOf(params, context)
-    const store = runtime.botItems.store()
-    const item = await resolveItem(store, params.item)
+    const item = await resolveItem(runtime.botItems.store(), params.item)
     assertBotItemOwnerWrite(item, writer.actor)
     assertBotItemVersion(item, params.expectedVersion)
     const to = params.to.trim()
-    if (WORKER_ASSIGNEE_REF.test(to)) {
-      throw new BotItemError(
-        'invalid_argument',
+    if (WORKER_REF.test(to)) {
+      const msg =
         'Items can only be reassigned to a bot (bot:<name>) or to owner, never an ephemeral worker. Keep workers as dispatch: links.'
-      )
+      fail('invalid_argument', msg)
     }
-    const bots = runtime.bots.list()
     let target: BotItemReassignTarget = { kind: 'owner' }
     if (to.toLowerCase() === 'owner') {
       if (params.chat !== undefined) {
-        throw new BotItemError('invalid_argument', '--chat goes with a bot target, not owner.')
+        fail('invalid_argument', '--chat goes with a bot target, not owner.')
       }
     } else {
-      const targetBot = botNamed(to, writer.bot, bots)
+      const targetBot = botNamed(to, writer.bot, runtime.bots.list())
       if (targetBot.id !== writer.bot.id && targetBot.paused) {
-        throw new BotItemError(
-          'invalid_argument',
-          `${targetBot.name} is paused, so reassigning to it cannot wake it until its owner unpauses it.`
-        )
+        const msg = `${targetBot.name} is paused, so reassigning to it cannot wake it until its owner unpauses it.`
+        fail('invalid_argument', msg)
       }
       target = await resolveBotReassignTarget(runtime, item, targetBot, params.chat)
     }
-    const outcome = await store.reassign(item.uid, target, writer.actor, {
-      ...(params.note !== undefined ? { note: params.note } : {}),
-      ...(params.expectedVersion !== undefined ? { expectedVersion: params.expectedVersion } : {}),
-      ...botMaps(runtime.bots.list())
-    })
-    if (
-      outcome.previousOwnerBotId &&
-      target.kind === 'bot' &&
-      outcome.previousOwnerBotId !== target.botId
-    ) {
-      runtime.botItems.changed([{ uid: outcome.uid, ownerBotId: outcome.previousOwnerBotId }])
+    const base = { note: params.note, expectedVersion: params.expectedVersion }
+    const res = await runReassign(context, item, target, writer.actor, base)
+    if (res.unchanged) {
+      return res.unchanged
     }
-    return writeResult(context, outcome, writer)
+    const prev = res.out.previousOwnerBotId
+    if (prev && target.kind === 'bot' && prev !== target.botId) {
+      runtime.botItems.changed([{ uid: res.out.uid, ownerBotId: prev }])
+    }
+    return writeResult(context, res.out, writer)
   }
 })
 
@@ -215,44 +238,38 @@ const OWNER_REASSIGN = defineMethod({
   handler: async (params, context) => {
     const actor = botItemOwnerActor(context)
     const { runtime } = context
-    const { botItems } = runtime
-    const store = botItems.store()
+    const store = runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     if (!isOpenBotItemStatus(item.status)) {
-      throw new BotItemError(
-        'item_closed',
-        `Item ${item.number} is ${item.status === 'done' ? 'done' : 'canceled'}; reopen it before reassigning.`
-      )
+      const st = item.status === 'done' ? 'done' : 'canceled'
+      fail('item_closed', `Item ${item.number} is ${st}; reopen it before reassigning.`)
     }
-    const bots = runtime.bots.list()
+    const { assignee } = params
     let target: BotItemReassignTarget = { kind: 'owner' }
-    if (params.assignee.kind === 'bot') {
-      const id = params.assignee.botId
-      const targetBot = bots.find((e) => e.id === id)
-      if (!targetBot) {
-        throw new BotItemError('invalid_argument', 'No such bot on this computer.')
+    if (assignee.kind === 'bot') {
+      const bot = runtime.bots.list().find((e) => e.id === assignee.botId)
+      if (!bot) {
+        return fail('invalid_argument', 'No such bot on this computer.')
       }
-      target = await resolveBotReassignTarget(runtime, item, targetBot)
+      target = await resolveBotReassignTarget(runtime, item, bot)
     }
-    const outcome = await store.reassign(item.uid, target, actor, {
-      ...(params.note !== undefined ? { note: params.note } : {}),
-      ...botMaps(runtime.bots.list())
-    })
+    const res = await runReassign(context, item, target, actor, { note: params.note })
+    if (res.unchanged) {
+      return res.unchanged
+    }
     const updated = (await store.get(item.uid)) ?? item
-    botItems.changed(
-      outcome.previousOwnerBotId && outcome.previousOwnerBotId !== updated.ownerBotId
-        ? [{ uid: updated.uid, ownerBotId: outcome.previousOwnerBotId }, updated]
+    const prev = res.out.previousOwnerBotId
+    const items =
+      prev && prev !== updated.ownerBotId
+        ? [{ uid: updated.uid, ownerBotId: prev }, updated]
         : [updated]
-    )
-    if (outcome.eventId !== null && target.kind === 'bot') {
-      await botItems.sendOwedMail()
+    runtime.botItems.changed(items)
+    if (res.out.eventId !== null && target.kind === 'bot') {
+      await runtime.botItems.sendOwedMail()
     }
-    const [view] = await botItems.views([updated])
-    return {
-      item: botItemsForClient([view!], context)[0]!,
-      eventId: outcome.eventId === null ? null : botItemEventId(outcome.eventId),
-      ...(outcome.unchanged ? { unchanged: true } : {})
-    }
+    const [view] = await runtime.botItems.views([updated])
+    const eventId = res.out.eventId === null ? null : botItemEventId(res.out.eventId)
+    return { item: botItemsForClient([view!], context)[0]!, eventId }
   }
 })
 

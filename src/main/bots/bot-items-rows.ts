@@ -153,29 +153,22 @@ export function eventViewOf(event: BotItemEventRecord): BotItemEvent {
   }
 }
 
-export function relativeFileLinkResolutions(
-  links: readonly BotItemLinkRecord[],
-  fromBotFolder: string
-) {
+export function relativeFileLinkResolutions(links: readonly BotItemLinkRecord[], folder: string) {
   return links
     .filter((l) => l.kind === 'file' && !/^(?:[a-zA-Z]:[\\/]|[/\\]|~(?:[\\/]|$))/.test(l.ref))
-    .map((l) => ({
-      oldRef: l.ref,
-      nextRef: resolve(fromBotFolder, l.ref),
-      addedEvent: l.addedEvent
-    }))
+    .map((l) => ({ oldRef: l.ref, nextRef: resolve(folder, l.ref), addedEvent: l.addedEvent }))
 }
 
 export function reassignEventData(
   item: Pick<BotItemRecord, 'assigneeKind' | 'ownerBotId'>,
   target: BotItemReassignTarget,
-  botNames?: Record<string, string>,
+  fromBotName?: string | null,
   note?: string
 ): Record<string, unknown> {
   const from =
     item.assigneeKind === 'owner'
       ? { kind: 'owner' }
-      : { kind: 'bot', botId: item.ownerBotId, name: botNames?.[item.ownerBotId] ?? null }
+      : { kind: 'bot', botId: item.ownerBotId, name: fromBotName ?? null }
   const to =
     target.kind === 'owner'
       ? { kind: 'owner' }

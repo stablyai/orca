@@ -29,48 +29,44 @@ import {
   showFileLinkUnverifiableToast
 } from '../../native-chat/links/actions/native-chat-file-link-toasts'
 
-export type BotItemFileFolder = { worktreeId: string; worktreePath: string }
-
 export type BotItemFileContext = {
   fileLinkContext: NativeChatFileLinkContext
   runtimeContext: RuntimeFileOperationArgs
-  extraFolders?: readonly BotItemFileFolder[]
-}
-
-function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
-  const { worktreeId, worktreePath } = context.fileLinkContext
-  const target = resolveNativeChatFileLink(
-    createNativeChatFileHref(path, 'literal'),
-    context.fileLinkContext
-  )
-  if (!target) {
-    return null
-  }
-  if (isPathInsideWorktree(target.absolutePath, worktreePath)) {
-    return { filePath: target.absolutePath, worktreeId, worktreePath }
-  }
-  if (!/^(?:[a-zA-Z]:[\\/]|[/\\])/.test(path)) {
-    return null
-  }
-  const hostId = getRuntimeTargetHostId(context.runtimeContext.target)
-  const ids = context.extraFolders
-    ? null
-    : new Set(readHostBots(hostId).map((e) => e.folderWorkspaceId))
-  const extras =
-    context.extraFolders ??
-    (ids && ids.size > 0
-      ? selectFolderWorkspaces(useAppStore.getState())
-          .filter((f) => !f.connectionId && getRepoExecutionHostId(f) === hostId && ids.has(f.id))
-          .map((f) => ({ worktreeId: folderWorkspaceKey(f.id), worktreePath: f.folderPath }))
-      : [])
-  const match = extras.find((f) => isPathInsideWorktree(target.absolutePath, f.worktreePath))
-  return match ? { filePath: target.absolutePath, ...match } : null
 }
 
 function refuse(path: string): void {
   toast.error(
     translate('bots.items.link.fileOutside', "{{path}} isn't in this bot's folder", { path })
   )
+}
+
+function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
+  const { worktreeId, worktreePath } = context.fileLinkContext
+  const t = resolveNativeChatFileLink(
+    createNativeChatFileHref(path, 'literal'),
+    context.fileLinkContext
+  )
+  if (
+    !t ||
+    (!isPathInsideWorktree(t.absolutePath, worktreePath) && !/^(?:[a-zA-Z]:[\\/]|[/\\])/.test(path))
+  ) {
+    return null
+  }
+  if (isPathInsideWorktree(t.absolutePath, worktreePath)) {
+    return { filePath: t.absolutePath, worktreeId, worktreePath }
+  }
+  const hostId = getRuntimeTargetHostId(context.runtimeContext.target)
+  const ids = new Set(readHostBots(hostId).map((e) => e.folderWorkspaceId))
+  const f = selectFolderWorkspaces(useAppStore.getState()).find(
+    (e) =>
+      !e.connectionId &&
+      getRepoExecutionHostId(e) === hostId &&
+      ids.has(e.id) &&
+      isPathInsideWorktree(t.absolutePath, e.folderPath)
+  )
+  return f
+    ? { filePath: t.absolutePath, worktreeId: folderWorkspaceKey(f.id), worktreePath: f.folderPath }
+    : null
 }
 
 /** The path, resolved in the bot's folder (or a same-host bot folder for reassigned absolute links). */
@@ -86,8 +82,7 @@ export async function openBotItemFile(path: string, context: BotItemFileContext)
   }
   const { filePath, worktreeId, worktreePath } = resolved
   const runtimeContext =
-    worktreeId === context.runtimeContext.worktreeId &&
-    worktreePath === context.runtimeContext.worktreePath
+    worktreeId === context.runtimeContext.worktreeId
       ? context.runtimeContext
       : { ...context.runtimeContext, worktreeId, worktreePath }
   const isCurrent = beginLinkOpenRequest()

@@ -15,7 +15,7 @@ import {
 } from '../../../../../shared/bots/bot-items'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
-import { BotItemHostBotsContext } from './BotItemAssigneeMenu'
+import { BotItemBotNamesContext } from './BotItemAssigneeMenu'
 import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
@@ -86,48 +86,50 @@ function editedFields(data: BotItemEvent['data']): [string, unknown][] {
   return Object.entries(typeof data.fields === 'object' && data.fields !== null ? data.fields : {})
 }
 
-function assigneeLabel(value: unknown, bots: readonly Bot[], t: Translate): string {
-  const a = botItemEventAssignee(value)
+function assigneeLabel(v: unknown, names: ReadonlyMap<string, string>, t: Translate): string {
+  const a = botItemEventAssignee(v)
   return !a
     ? ''
     : a.kind === 'owner'
       ? t('bots.items.assignee.you', 'You')
-      : (a.botId && bots.find((e) => e.id === a.botId)?.name) ||
+      : (a.botId && names.get(a.botId)) ||
         a.name ||
         t('bots.items.activity.anotherAgent', 'Another agent')
 }
 
-function eventActorName(event: BotItemEvent, item: BotItem, bots: readonly Bot[], t: Translate) {
-  if (event.actor.kind === 'bot') {
-    const { botId } = event.actor
-    const from = event.kind === 'reassigned' ? botItemEventAssignee(event.data.from) : null
-    const found =
-      bots.find((e) => e.id === botId)?.name ??
-      (from?.kind === 'bot' && from.botId === botId ? from.name : null)
+function eventActorName(
+  e: BotItemEvent,
+  item: BotItem,
+  names: ReadonlyMap<string, string>,
+  t: Translate
+) {
+  if (e.actor.kind === 'bot' && e.actor.botId !== item.owner.botId) {
+    const from = e.kind === 'reassigned' ? botItemEventAssignee(e.data.from) : null
+    const id = e.actor.botId
+    const found = names.get(id) ?? (from?.kind === 'bot' && from.botId === id ? from.name : null)
     if (found) {
       return found
     }
   }
-  return botItemActorName(event, item, t)
+  return botItemActorName(e, item, t)
 }
 
 /** An event's sentence, its actor first; a status note and an edit's before and after go in the body. */
 function EventBody({
   bot,
-  bots,
   actorName,
   event,
   openFields,
   onToggleField
 }: {
   bot: Bot
-  bots: readonly Bot[]
   actorName: string
   event: BotItemEvent
   openFields: ReadonlySet<string>
   onToggleField: (field: string) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const botNames = useContext(BotItemBotNamesContext)
   const by = <b className={BOT_ITEM_ACTOR}>{actorName}</b>
   const { data } = event
   switch (event.kind) {
@@ -208,8 +210,8 @@ function EventBody({
     case 'reassigned': {
       const from = isSameBotItemActorAssignee(event.actor, botItemEventAssignee(data.from))
         ? ''
-        : assigneeLabel(data.from, bots, t)
-      const to = assigneeLabel(data.to, bots, t)
+        : assigneeLabel(data.from, botNames, t)
+      const to = assigneeLabel(data.to, botNames, t)
       return (
         <>
           {by}{' '}
@@ -261,14 +263,13 @@ export function BotItemEventCard({
   event: BotItemEvent
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const hostBots = useContext(BotItemHostBotsContext)
-  const bots = hostBots.length > 0 ? hostBots : [bot]
+  const botNames = useContext(BotItemBotNamesContext)
   const [openFields, setOpenFields] = useState<ReadonlySet<string>>(() => new Set())
   // The Activity list leaves out a wait's end it can't read.
   if (event.kind === 'wait_ended' && !itemWaitEnded(event.data)) {
     return null
   }
-  const name = eventActorName(event, item, bots, t)
+  const name = eventActorName(event, item, botNames, t)
   const card = {
     avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,
     name,
@@ -278,7 +279,6 @@ export function BotItemEventCard({
   const sentence = (
     <EventBody
       bot={bot}
-      bots={bots}
       actorName={name}
       event={event}
       openFields={openFields}

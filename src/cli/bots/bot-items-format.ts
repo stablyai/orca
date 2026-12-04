@@ -61,17 +61,14 @@ function chatWords(item: BotItem): string {
 
 export function formatBotItemWrite(view: BotItemWriteView): string {
   const { item } = view
-  const ownerTag =
-    item.madeBy && item.owner.botId !== item.madeBy.botId
-      ? [`for ${item.owner.name ?? item.owner.botId}`]
-      : []
-  const assignee = item.assignee?.kind === 'owner' ? ['assigned to owner'] : []
   const lines = [
     [
       `item ${item.number}`,
       STATUS_WORDS[item.status],
-      ...ownerTag,
-      ...assignee,
+      ...(item.madeBy && item.owner.botId !== item.madeBy.botId
+        ? [`for ${item.owner.name ?? item.owner.botId}`]
+        : []),
+      ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
       titleLine(item),
       chatWords(item),
       ...(view.unchanged ? ['nothing changed'] : [])
@@ -209,11 +206,11 @@ function eventLine(event: BotItemEvent): string | null {
         return `linked ${Array.isArray(data.links) ? data.links.join(', ') : ''}${names.join('')}`
       }
       case 'reassigned': {
-        const whoOf = (v: unknown): string => {
+        const who = (v: unknown) => {
           const a = botItemEventAssignee(v)
           return a?.kind === 'owner' ? 'owner' : (a?.name ?? a?.botId ?? '')
         }
-        const [from, to] = [whoOf(data.from), whoOf(data.to)]
+        const [from, to] = [who(data.from), who(data.to)]
         const note = typeof data.note === 'string' && data.note.trim() ? `: ${data.note}` : ''
         return `${from ? `reassigned from ${from} to ${to}` : `reassigned to ${to}`}${note}`
       }

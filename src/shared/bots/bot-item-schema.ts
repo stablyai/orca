@@ -210,30 +210,25 @@ export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZo
   })
 )
 
-export function botItemEventAssignee(value: unknown): BotItemAssignee | null {
-  if (!value || typeof value !== 'object' || !('kind' in value)) {
+export function botItemEventAssignee(v: unknown): BotItemAssignee | null {
+  if (!v || typeof v !== 'object' || !('kind' in v)) {
     return null
   }
-  return value.kind === 'owner'
-    ? { kind: 'owner' }
-    : value.kind === 'bot'
-      ? {
-          kind: 'bot',
-          botId: 'botId' in value && typeof value.botId === 'string' ? value.botId : '',
-          name:
-            'name' in value && typeof value.name === 'string' && value.name.trim()
-              ? value.name
-              : null
-        }
-      : null
+  if (v.kind === 'owner') {
+    return { kind: 'owner' }
+  }
+  return v.kind === 'bot'
+    ? {
+        kind: 'bot',
+        botId: 'botId' in v && typeof v.botId === 'string' ? v.botId : '',
+        name: 'name' in v && typeof v.name === 'string' && v.name.trim() ? v.name : null
+      }
+    : null
 }
 
-export function isSameBotItemActorAssignee(
-  actor: BotItemActor,
-  assignee: BotItemAssignee | null
-): boolean {
+export function isSameBotItemActorAssignee(a: BotItemActor, b: BotItemAssignee | null): boolean {
   return (
-    (actor.kind === 'owner' && assignee?.kind === 'owner') ||
-    (actor.kind === 'bot' && assignee?.kind === 'bot' && assignee.botId === actor.botId)
+    (a.kind === 'owner' && b?.kind === 'owner') ||
+    (a.kind === 'bot' && b?.kind === 'bot' && b.botId === a.botId)
   )
 }

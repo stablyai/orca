@@ -320,6 +320,7 @@ export type BotItemReassignTarget =
 export type BotItemReassignOptions = {
   note?: string
   expectedVersion?: number
-  botNames?: Record<string, string>
-  botFolders?: Record<string, string>
+  fromBotId?: string
+  fromBotName?: string | null
+  fromBotFolder?: string
 }

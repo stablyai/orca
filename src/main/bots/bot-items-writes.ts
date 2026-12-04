@@ -237,15 +237,13 @@ export class BotItemsWrites extends BotItemsEdits {
     return this.appendEvent(item.uid, 'status', actor, moved, mail, now)
   }
 
-  /** Reassign an open item to another bot (waking it and routing future mail to its chat) or to
-   *  the human owner (keeping it on its bot's list without waking any bot). */
   reassign(
     uid: string,
     target: BotItemReassignTarget,
     actor: BotItemBotActor | BotItemOwnerActor,
     options: BotItemReassignOptions = {},
     now = Date.now()
-  ): BotItemWriteOutcome & { previousOwnerBotId?: string } {
+  ): BotItemWriteOutcome & { previousOwnerBotId?: string; retryOwnerBotId?: string } {
     assertBotItemText('note', options.note)
     const note = options.note?.trim() || undefined
     return this.transaction(() => {
@@ -253,57 +251,48 @@ export class BotItemsWrites extends BotItemsEdits {
       if (actor.kind === 'bot') {
         this.requireOwnerWrite(item, actor)
       } else if (!isOpenBotItemStatus(item.status)) {
-        const closed = item.status === 'done' ? 'done' : 'canceled'
+        const st = item.status === 'done' ? 'done' : 'canceled'
         throw new BotItemError(
           'item_closed',
-          `Item ${item.number} is ${closed}; reopen it before reassigning.`
+          `Item ${item.number} is ${st}; reopen it before reassigning.`
         )
       }
       assertBotItemVersion(item, options.expectedVersion)
-      const [nextChatId, nextSource] =
-        target.kind === 'bot'
-          ? [target.chatId ?? item.chatId, target.source ?? item.source]
-          : [item.chatId, item.source]
-      const same =
-        target.kind === 'owner'
-          ? item.assigneeKind === 'owner'
-          : item.assigneeKind === null &&
-            item.ownerBotId === target.botId &&
-            item.chatId === nextChatId
+      const bot = target.kind === 'bot' ? target : null
+      const nextChat = bot?.chatId ?? item.chatId
+      const same = bot
+        ? !item.assigneeKind && item.ownerBotId === bot.botId && item.chatId === nextChat
+        : item.assigneeKind === 'owner'
       if (same) {
         return { uid, eventId: null, unchanged: true }
+      }
+      if (options.fromBotId !== undefined && item.ownerBotId !== options.fromBotId) {
+        return { uid, eventId: null, retryOwnerBotId: item.ownerBotId }
       }
       let wake = false
       const clearSql = `UPDATE item_events SET mail = 'sent' WHERE item_uid = ? AND kind = 'reassigned' AND mail = 'owed'`
       this.db.prepare(clearSql).run(uid)
-      if (target.kind === 'owner') {
+      if (!bot) {
         this.db.prepare(`UPDATE items SET assignee_kind = 'owner' WHERE uid = ?`).run(uid)
       } else {
         this.endSnooze(uid, actor, now)
-        const fromFolder = options.botFolders?.[item.ownerBotId]
-        if (target.botId !== item.ownerBotId && fromFolder) {
+        if (bot.botId !== item.ownerBotId && options.fromBotFolder) {
           const delSql = `DELETE FROM item_links WHERE item_uid = ? AND kind = 'file' AND ref = ?`
           const insSql = `INSERT OR IGNORE INTO item_links (item_uid, kind, ref, added_event) VALUES (?, 'file', ?, ?)`
-          for (const r of relativeFileLinkResolutions(this.links(uid), fromFolder)) {
-            this.db.prepare(delSql).run(uid, r.oldRef)
-            this.db.prepare(insSql).run(uid, r.nextRef, r.addedEvent)
+          const [del, ins] = [this.db.prepare(delSql), this.db.prepare(insSql)]
+          for (const r of relativeFileLinkResolutions(this.links(uid), options.fromBotFolder)) {
+            del.run(uid, r.oldRef)
+            ins.run(uid, r.nextRef, r.addedEvent)
           }
         }
-        const sql = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL WHERE uid = ?`
-        this.db.prepare(sql).run(target.botId, nextChatId, JSON.stringify(nextSource), uid)
-        wake = !(
-          actor.kind === 'bot' &&
-          actor.botId === target.botId &&
-          actor.chatId === nextChatId
-        )
+        const updSql = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL WHERE uid = ?`
+        const src = JSON.stringify(bot.source ?? item.source)
+        this.db.prepare(updSql).run(bot.botId, nextChat, src, uid)
+        wake = !(actor.kind === 'bot' && actor.botId === bot.botId && actor.chatId === nextChat)
       }
-      const data = reassignEventData(item, target, options.botNames, note)
+      const data = reassignEventData(item, target, options.fromBotName, note)
       const eventId = this.appendEvent(uid, 'reassigned', actor, data, wake, now)
-      return {
-        uid,
-        eventId,
-        ...(target.kind === 'bot' ? { previousOwnerBotId: item.ownerBotId } : {})
-      }
+      return { uid, eventId, ...(bot ? { previousOwnerBotId: item.ownerBotId } : {}) }
     })
   }
 

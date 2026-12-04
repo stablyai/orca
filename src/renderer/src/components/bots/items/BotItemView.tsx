@@ -48,7 +48,7 @@ import { BotItemLoading } from './BotItemLoading'
 import { BotItemCloseNote } from './BotItemCloseNote'
 import {
   BotItemAssigneeRow,
-  BotItemHostBotsContext,
+  BotItemBotNamesContext,
   useBotItemHostOwnership,
   useFollowReassignedItem
 } from './BotItemAssigneeMenu'
@@ -189,7 +189,7 @@ export function BotItemBody({
   nav?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const { hostBots, owningBot: bot } = useBotItemHostOwnership(viewBot, item.owner.botId)
+  const { botNames, owningBot: bot } = useBotItemHostOwnership(viewBot, item.owner.botId)
   const snoozing = useBotItemSnoozing(bot)
   const pane = useRef<HTMLDivElement | null>(null)
   const ownComment = useRef<BotItemCommentBoxHandle | null>(null)
@@ -378,7 +378,7 @@ export function BotItemBody({
                           ) : null}
                           {/* From the list's row, the Activity shows once read: never a false "No comments". */}
                           {view.eventsRead && activityMounted ? (
-                            <BotItemHostBotsContext value={hostBots}>
+                            <BotItemBotNamesContext value={botNames}>
                               <BotItemActivityList
                                 bot={bot}
                                 item={item}
@@ -386,7 +386,7 @@ export function BotItemBody({
                                 pending={pending}
                                 quickReplies={quickReplies}
                               />
-                            </BotItemHostBotsContext>
+                            </BotItemBotNamesContext>
                           ) : null}
                         </section>
                       </div>

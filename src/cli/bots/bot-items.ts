@@ -183,10 +183,8 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const { flags, cwd } = ctx
     const expectedVersion = getOptionalPositiveIntegerFlag(flags, 'expected-version')
     if (flags.has('expected-version') && expectedVersion === undefined) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        '--expected-version needs a positive integer.'
-      )
+      const msg = '--expected-version needs a positive integer.'
+      throw new RuntimeClientError('invalid_argument', msg)
     }
     await write(ctx, 'bots.items.reassign', {
       item: itemId(flags),

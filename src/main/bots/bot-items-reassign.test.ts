@@ -100,8 +100,9 @@ describe('bot item reassignment', () => {
       OWNER,
       {
         note: 'Release team owns this check.',
-        botNames: { [BOT_A.id]: BOT_A.name },
-        botFolders: { [BOT_A.id]: '/bots/a' }
+        fromBotId: BOT_A.id,
+        fromBotName: BOT_A.name,
+        fromBotFolder: '/bots/a'
       },
       3_000
     )
@@ -163,7 +164,7 @@ describe('bot item reassignment', () => {
       uid,
       { kind: 'owner' },
       ACTOR_A,
-      { botNames: { [BOT_A.id]: BOT_A.name } },
+      { fromBotName: BOT_A.name },
       3_000
     )
     expect(toOwner.eventId).not.toBeNull()
@@ -207,7 +208,7 @@ describe('bot item reassignment', () => {
     expect(backBody).not.toContain('from your owner')
 
     // Reassigning back to owner before the bot handoff mail drains cancels that owed wake mail.
-    store.reassign(uid, { kind: 'owner' }, OWNER, { botNames: { [BOT_A.id]: BOT_A.name } }, 4_500)
+    store.reassign(uid, { kind: 'owner' }, OWNER, { fromBotName: BOT_A.name }, 4_500)
     expect(store.owedMail(0).mails).toEqual([])
 
     // Reassigning again before an earlier bot-to-bot handoff drains cancels the superseded wake.
@@ -234,7 +235,7 @@ describe('bot item reassignment', () => {
         source: { kind: 'home', title: 'Home Chat' }
       },
       OWNER,
-      { note: 'Final handoff to B', botNames: { [BOT_A.id]: BOT_A.name } },
+      { note: 'Final handoff to B', fromBotName: BOT_A.name },
       4_700
     )
     const latestMails = store.owedMail(0).mails
@@ -311,7 +312,7 @@ describe('bot item reassignment', () => {
         source: { kind: 'chat', title: 'Deleted side chat' }
       },
       OWNER,
-      { botNames: { [BOT_A.id]: BOT_A.name } },
+      { fromBotName: BOT_A.name },
       3_000
     )
 
@@ -355,7 +356,7 @@ describe('bot item reassignment', () => {
         source: { kind: 'chat', title: 'Release Side Chat 2' }
       },
       ACTOR_B,
-      { note: 'Handing to side chat', botNames: { [BOT_B.id]: BOT_B.name } },
+      { note: 'Handing to side chat', fromBotName: BOT_B.name },
       5_000
     )
     const [handoffMail] = store.owedMail(0).mails
@@ -511,6 +512,7 @@ describe('bot item reassignment', () => {
     ).rejects.toThrow(/never an ephemeral worker/)
 
     // Owner reassign to owner does not trigger sendOwedMail.
+    changed.mockClear()
     const res = await ownerReassign.handler(
       { item: uid, assignee: { kind: 'owner' } },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal owner RPC context for unit test.
@@ -518,6 +520,30 @@ describe('bot item reassignment', () => {
     )
     expect(res.item.assignee).toEqual({ kind: 'owner' })
     expect(sendOwedMail).not.toHaveBeenCalled()
+    expect(changed).toHaveBeenCalledTimes(1)
+
+    // Unchanged owner reassign publishes no change notification and sends no mail.
+    changed.mockClear()
+    const noop = await ownerReassign.handler(
+      { item: uid, assignee: { kind: 'owner' } },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal owner RPC context for unit test.
+      { runtime: fakeRuntime, caller: { kind: 'desktop' } } as never
+    )
+    expect('unchanged' in noop && noop.unchanged).toBe(true)
+    expect(changed).not.toHaveBeenCalled()
+    expect(sendOwedMail).not.toHaveBeenCalled()
+
+    // Concurrent source-owner mismatch returns retryOwnerBotId without mutating.
+    const mismatch = store.reassign(
+      uid,
+      { kind: 'bot', botId: BOT_B.id, name: BOT_B.name },
+      OWNER,
+      { fromBotId: 'stale-owner' },
+      6_000
+    )
+    expect(mismatch.retryOwnerBotId).toBe(BOT_A.id)
+    expect(mismatch.eventId).toBeNull()
+    expect(store.get(uid)!.assigneeKind).toBe('owner')
 
     // Owner reassign from BOT_A to BOT_B notifies BOTH bots and triggers wake mail.
     const moved = await ownerReassign.handler(

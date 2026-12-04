@@ -179,7 +179,6 @@ export type BotItemActor =
 export type BotItemAssignee =
   | { kind: 'bot'; botId: string; name: string | null }
   | { kind: 'owner' }
-
 export function botItemAssignee(item: Pick<BotItem, 'owner' | 'assignee'>): BotItemAssignee {
   return item.assignee ?? { kind: 'bot', botId: item.owner.botId, name: item.owner.name }
 }
