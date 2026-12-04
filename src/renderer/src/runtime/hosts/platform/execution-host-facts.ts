@@ -27,6 +27,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/ex
 import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { ExecutionHostPlatformFact } from './execution-host-platform-fact'
 
 type HostFactsState = Pick<AppState, 'sshConnectionStates' | 'sshStateByEnvironment'>
@@ -82,7 +83,8 @@ function resolveLocalPlatform(
 
 /** A paired server still being reached may yet report the facts a launch needs. */
 function runtimeContactPending(statuses: RuntimeStatuses, environmentId: string | null): boolean {
-  const contact = environmentId ? runtimeHostContactForEntry(statuses.get(environmentId)) : null
+  const entry = environmentId ? runtimeHostStatusEntry(statuses, environmentId) : undefined
+  const contact = environmentId ? runtimeHostContactForEntry(entry) : null
   return (
     contact?.verdict === 'unverifiable' &&
     ['checking', 'transport-connecting'].includes(contact.reason)
@@ -162,7 +164,7 @@ function resolveRemoteHostPlatform(
   if (host.kind !== 'runtime') {
     return { kind: 'withheld', reason: hostUnresolvedWithheld(), recovery: 'refreshProjects' }
   }
-  const status = lastVerifiedRuntimeStatus(statuses.get(host.environmentId))
+  const status = lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, host.environmentId))
   const hostPlatform = status?.hostPlatform
   if (!hostPlatform) {
     const reason = status ? runtimePlatformUpdate() : runtimePlatformWithheld()

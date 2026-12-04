@@ -209,6 +209,15 @@ export type PersistedUIState = {
   activityClearedAtByPaneKey?: Record<string, number>
   /** Renderer ui:set explicit unread turn stamps survive restart alongside acknowledgments and cutoffs. */
   manuallyUnreadTurnsByPaneKey?: Record<string, number>
+  /** Each workspace teammate's own three Activity marks above, by Orca account; the owner's stay above. */
+  teammateActivityMarks?: Record<
+    string,
+    {
+      acknowledgedAgentsByPaneKey?: Record<string, number>
+      activityClearedAtByPaneKey?: Record<string, number>
+      manuallyUnreadTurnsByPaneKey?: Record<string, number>
+    }
+  >
   /** User-hidden setup-guide sidebar entry; a reversible declutter pref (Help menu stays available), not completion. */
   setupGuideSidebarDismissed?: boolean
   /** One-shot marker for the browser setup-guide milestone; profiles missing it are evaluated once in the renderer (completion needs runtime probes). */
