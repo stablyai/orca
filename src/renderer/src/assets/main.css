@@ -193,11 +193,6 @@
     var(--tab-inactive, transparent)
   );
   --color-pill-active-bg: var(--tab-active);
-  --color-pill-active-border: color-mix(
-    in srgb,
-    var(--foreground) var(--pill-active-border-mix),
-    transparent
-  );
   --color-pill-active-bg-unfocused-group: color-mix(
     in srgb,
     var(--tab-active) var(--pill-active-unfocused-mix),
@@ -466,7 +461,6 @@
      Black, like the unfocused tint, keeps that step on themes with soft or tinted ink. */
   --card-canvas: color-mix(in srgb, black 9%, var(--tab-bar, var(--card)));
   --pill-hover-mix: 5%;
-  --pill-active-border-mix: 14%;
   --pill-active-unfocused-mix: 65%;
   --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-bar, var(--card)));
   --pill-active-bg-unfocused-group: color-mix(
@@ -644,7 +638,6 @@
   --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
   --card-canvas: var(--background);
   --pill-hover-mix: 6%;
-  --pill-active-border-mix: 18%;
   --pill-active-unfocused-mix: 40%;
   --strip-bg-unfocused-group: color-mix(
     in srgb,
