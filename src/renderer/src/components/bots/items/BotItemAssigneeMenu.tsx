@@ -66,20 +66,14 @@ export function BotItemAssigneeRow(props: { bot: Bot; item: BotItem; disabled?: 
     </>
   )
 }
-
-export function BotItemAssigneeMenu({
-  bot,
-  item,
-  disabled = false,
-  candidates,
-  onReassign
-}: {
+export function BotItemAssigneeMenu(props: {
   bot: Bot
   item: BotItem
   disabled?: boolean
   candidates?: readonly Bot[]
   onReassign?: (target: BotItemReassignChoice) => Promise<void>
 }): React.JSX.Element {
+  const { bot, item, disabled = false, candidates, onReassign } = props
   const t = useTranslate()
   const [pending, setPending] = useState(false)
   const assignee = botItemAssignee(item)
@@ -100,11 +94,11 @@ export function BotItemAssigneeMenu({
     ) : (
       <BotAvatar bot={assignedBot ?? bot} className="size-4 shrink-0 rounded text-3xs" />
     )
-  if (
-    disabled ||
-    !isOpenBotItemStatus(item.status) ||
-    !botHostTakes(bot, BOTS_ITEM_REASSIGN_CAPABILITY)
-  ) {
+  const open =
+    !disabled &&
+    isOpenBotItemStatus(item.status) &&
+    botHostTakes(bot, BOTS_ITEM_REASSIGN_CAPABILITY)
+  if (!open) {
     return (
       <span className="flex min-w-0 items-center gap-1.5 text-foreground">
         {avatar}

@@ -61,16 +61,16 @@ function chatWords(item: BotItem): string {
 
 export function formatBotItemWrite(view: BotItemWriteView): string {
   const { item } = view
-  const assignee =
-    item.assignee?.kind === 'owner'
-      ? ['assigned to owner']
-      : item.madeBy && item.owner.botId !== item.madeBy.botId
-        ? [`for ${item.owner.name ?? item.owner.botId}`]
-        : []
+  const ownerTag =
+    item.madeBy && item.owner.botId !== item.madeBy.botId
+      ? [`for ${item.owner.name ?? item.owner.botId}`]
+      : []
+  const assignee = item.assignee?.kind === 'owner' ? ['assigned to owner'] : []
   const lines = [
     [
       `item ${item.number}`,
       STATUS_WORDS[item.status],
+      ...ownerTag,
       ...assignee,
       titleLine(item),
       chatWords(item),

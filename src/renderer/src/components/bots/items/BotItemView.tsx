@@ -210,7 +210,7 @@ export function BotItemBody({
       toast.error(botErrorMessage(error))
     )
   const notes = useBotItemStatusNotes((_items, to, note) => setStatus(to, note))
-  const pending = useBotItemPendingComments(bot, item.uid, view.events)
+  const pending = useBotItemPendingComments(viewBot, item.uid, view.events)
   const [activityMounted, setActivityMounted] = useState(false)
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
   useEffect(() => {
@@ -260,7 +260,7 @@ export function BotItemBody({
   )
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
-    useBotItemQuestionSteps(bot, item, view.events, sendLatest, pending.shown, view.eventsRead)
+    useBotItemQuestionSteps(viewBot, item, view.events, sendLatest, pending.shown, view.eventsRead)
   const quickReplies = useMemo(
     () =>
       deleted
@@ -408,7 +408,7 @@ export function BotItemBody({
             ) : (
               <BotItemCommentBox
                 ref={comment}
-                bot={bot}
+                bot={viewBot}
                 item={item}
                 attachTo={attachTo}
                 nav={nav}

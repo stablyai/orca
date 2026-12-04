@@ -16,6 +16,7 @@ import type {
   BotItemEventRecord,
   BotItemLinkRecord,
   BotItemMadeBy,
+  BotItemReassignTarget,
   BotItemRecord,
   BotItemSource
 } from './bot-items-schema'
@@ -152,11 +153,10 @@ export function eventViewOf(event: BotItemEventRecord): BotItemEvent {
   }
 }
 
-/** Compute absolute replacements for relative file links before changing item owner. */
 export function relativeFileLinkResolutions(
   links: readonly BotItemLinkRecord[],
   fromBotFolder: string
-): { oldRef: string; nextRef: string; addedEvent: number }[] {
+) {
   return links
     .filter((l) => l.kind === 'file' && !/^(?:[a-zA-Z]:[\\/]|[/\\]|~(?:[\\/]|$))/.test(l.ref))
     .map((l) => ({
@@ -164,4 +164,21 @@ export function relativeFileLinkResolutions(
       nextRef: resolve(fromBotFolder, l.ref),
       addedEvent: l.addedEvent
     }))
+}
+
+export function reassignEventData(
+  item: Pick<BotItemRecord, 'assigneeKind' | 'ownerBotId'>,
+  target: BotItemReassignTarget,
+  botNames?: Record<string, string>,
+  note?: string
+): Record<string, unknown> {
+  const from =
+    item.assigneeKind === 'owner'
+      ? { kind: 'owner' }
+      : { kind: 'bot', botId: item.ownerBotId, name: botNames?.[item.ownerBotId] ?? null }
+  const to =
+    target.kind === 'owner'
+      ? { kind: 'owner' }
+      : { kind: 'bot', botId: target.botId, name: target.name }
+  return note ? { from, to, note } : { from, to }
 }

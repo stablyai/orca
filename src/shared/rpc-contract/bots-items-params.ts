@@ -111,9 +111,7 @@ export const BotItemsReassign = lazyZodSchema(() =>
   z.object({
     ...Caller,
     item: Item,
-    /** Target assignee: `bot:<name>` (or bot name) or `owner`. Never an ephemeral worker. */
     to: requiredString('Missing --to (use bot:<name> or owner).'),
-    /** Optional target chat when reassigning to a bot; defaults to its Home Chat. */
     chat: OptionalString,
     note: OptionalString,
     expectedVersion: z.number().int().positive().optional()

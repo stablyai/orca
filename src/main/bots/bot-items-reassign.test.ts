@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -40,15 +40,25 @@ const OWNER = { kind: 'owner' } as const
 
 describe('bot item reassignment', () => {
   const dirs: string[] = []
+  const closers: (() => void)[] = []
   afterEach(() => {
     setStructuredAgentSessionHost(null)
+    closers.splice(0).forEach((close) => close())
     dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
   })
 
   function openStore(): { store: BotItemsStore; dir: string } {
     const dir = mkdtempSync(join(tmpdir(), 'orca-item-reassign-'))
     dirs.push(dir)
-    return { store: BotItemsStore.open(join(dir, 'bot-items.sqlite')), dir }
+    const store = BotItemsStore.open(join(dir, 'bot-items.sqlite'))
+    closers.push(() => store.dispose())
+    return { store, dir }
+  }
+
+  function openOrchDb(dir: string, name: string): OrchestrationDb {
+    const db = new OrchestrationDb(join(dir, name))
+    closers.push(() => db.close())
+    return db
   }
 
   function seedItem(store: BotItemsStore): string {
@@ -107,7 +117,7 @@ describe('bot item reassignment', () => {
     expect(updated.description).toBe('Fails intermittently on Linux.')
     expect(updated.doneMeans).toBe('Green across 3 runs.')
     expect(store.links(uid).map((l) => `${l.kind}:${l.ref}`)).toEqual([
-      'file:/bots/a/report.md',
+      `file:${resolve('/bots/a', 'report.md')}`,
       'dispatch:ctx_worker_1',
       'pr:stablyai/orca#12345'
     ])
@@ -143,7 +153,6 @@ describe('bot item reassignment', () => {
     expect(followUp).toHaveLength(1)
     expect(followUp[0]!.ownerBotId).toBe(BOT_B.id)
     expect(followUp[0]!.chatId).toBe(BOT_B.chatSessionId)
-    store.dispose()
   })
 
   it('records owner as assignee without waking any bot and wakes the bot when reassigned back', () => {
@@ -201,18 +210,52 @@ describe('bot item reassignment', () => {
     store.reassign(uid, { kind: 'owner' }, OWNER, { botNames: { [BOT_A.id]: BOT_A.name } }, 4_500)
     expect(store.owedMail(0).mails).toEqual([])
 
+    // Reassigning again before an earlier bot-to-bot handoff drains cancels the superseded wake.
+    store.reassign(
+      uid,
+      {
+        kind: 'bot',
+        botId: BOT_A.id,
+        name: BOT_A.name,
+        chatId: BOT_A.chatSessionId,
+        source: { kind: 'home', title: 'Home Chat' }
+      },
+      OWNER,
+      { note: 'Superseded note for A' },
+      4_600
+    )
+    store.reassign(
+      uid,
+      {
+        kind: 'bot',
+        botId: BOT_B.id,
+        name: BOT_B.name,
+        chatId: BOT_B.chatSessionId,
+        source: { kind: 'home', title: 'Home Chat' }
+      },
+      OWNER,
+      { note: 'Final handoff to B', botNames: { [BOT_A.id]: BOT_A.name } },
+      4_700
+    )
+    const latestMails = store.owedMail(0).mails
+    expect(latestMails).toHaveLength(1)
+    expect(latestMails[0]!.ownerBotId).toBe(BOT_B.id)
+    expect(latestMails[0]!.changes).toHaveLength(1)
+    expect(botItemChangeMail(latestMails[0]!.changes)?.body).toContain('Final handoff to B')
+    expect(botItemChangeMail(latestMails[0]!.changes)?.body).not.toContain('Superseded note for A')
+    store.markMailSent(latestMails[0]!.changes.map(({ event }) => event.id))
+
     // Closed items cannot be reassigned until reopened.
-    store.close(uid, 'done', 'Shipped', ACTOR_A, undefined, 5_000)
+    store.close(uid, 'done', 'Shipped', ACTOR_B, undefined, 5_000)
     expect(() => store.reassign(uid, { kind: 'owner' }, OWNER)).toThrow(
       /reopen it before reassigning/
     )
-    store.dispose()
   })
 
   it('delivers reassignment wake and future owner comments to the new bot Home Chat when its chat is gone', async () => {
     const { store, dir } = openStore()
     const uid = seedItem(store)
-    const orchDb = new OrchestrationDb(join(dir, 'orchestration.sqlite'))
+    const orchDb = openOrchDb(dir, 'orchestration.sqlite')
     const woke: string[] = []
 
     // Mount only BOT_B's Home Chat (SIDE_B is deleted/gone to verify Home Chat fallback).
@@ -322,14 +365,11 @@ describe('bot item reassignment', () => {
       `orca_session_id:${BOT_B.chatSessionId}`,
       `orca_session_id:${sideChat2}`
     ])
-
-    orchDb.close()
-    store.dispose()
   })
 
   it('refuses ephemeral worker handles on bots.items.reassign and gates reassigned events by client capability', async () => {
     const { store, dir } = openStore()
-    const orchDb = new OrchestrationDb(join(dir, 'orch-rpc.sqlite'))
+    const orchDb = openOrchDb(dir, 'orch-rpc.sqlite')
     const uid = seedItem(store)
     const reassignMethod = BOT_ITEMS_METHODS.find((m) => m.name === 'bots.items.reassign')!
     const ownerReassign = BOT_ITEMS_METHODS.find((m) => m.name === 'bots.items.owner.reassign')!
@@ -511,8 +551,5 @@ describe('bot item reassignment', () => {
         clientCapabilities: [BOTS_ITEM_REASSIGN_CAPABILITY]
       }).map((e) => e.kind)
     ).toEqual(['made', 'reassigned'])
-
-    orchDb.close()
-    store.dispose()
   })
 })

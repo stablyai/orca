@@ -5,6 +5,7 @@ import {
   BOT_ITEM_OPEN_STATUSES,
   BOT_ITEM_STATUSES,
   botItemEventId,
+  isOpenBotItemStatus,
   parseBotItemEventId,
   type BotItemStatus
 } from '../../../../shared/bots/bot-items'
@@ -123,32 +124,32 @@ async function resolveBotReassignTarget(
   targetBot: Bot,
   requestedChat?: string
 ): Promise<Extract<BotItemReassignTarget, { kind: 'bot' }>> {
-  let { chatId, source } = item
-  if (requestedChat !== undefined || targetBot.id !== item.ownerBotId) {
-    const raw =
-      requestedChat !== undefined
-        ? await botChatAddress(runtime, `bot:${targetBot.id}`, requestedChat)
-        : await botHomeMailSession(runtime, targetBot)
-    const sessionId = raw.startsWith(SESSION_PREFIX) ? raw.slice(SESSION_PREFIX.length) : raw
-    if (requestedChat !== undefined) {
-      const store = readAgentSessionRecordStore()
-      const record = store?.getRecord(sessionId) ?? null
-      if (!store || !record || !isBotOwnChat(record, runtime.getOrchestrationDb(), store)) {
-        throw new BotItemError(
-          'invalid_argument',
-          'Items can only be reassigned to a bot chat, never an ephemeral worker.'
-        )
-      }
-    }
-    const { botItems } = runtime
-    chatId = botItems.chatRootOf(sessionId)
-    source = botItems.chatSource(
-      targetBot,
-      chatId,
-      (id) => botItems.chatRootOf(id),
-      botItems.chatTitleOf(chatId)
-    )
+  if (requestedChat === undefined && targetBot.id === item.ownerBotId) {
+    return { kind: 'bot', botId: targetBot.id, name: targetBot.name }
   }
+  const raw =
+    requestedChat !== undefined
+      ? await botChatAddress(runtime, `bot:${targetBot.id}`, requestedChat)
+      : await botHomeMailSession(runtime, targetBot)
+  const sessionId = raw.startsWith(SESSION_PREFIX) ? raw.slice(SESSION_PREFIX.length) : raw
+  if (requestedChat !== undefined) {
+    const store = readAgentSessionRecordStore()
+    const record = store?.getRecord(sessionId) ?? null
+    if (!store || !record || !isBotOwnChat(record, runtime.getOrchestrationDb(), store)) {
+      throw new BotItemError(
+        'invalid_argument',
+        'Items can only be reassigned to a bot chat, never an ephemeral worker.'
+      )
+    }
+  }
+  const { botItems } = runtime
+  const chatId = botItems.chatRootOf(sessionId)
+  const source = botItems.chatSource(
+    targetBot,
+    chatId,
+    (id) => botItems.chatRootOf(id),
+    botItems.chatTitleOf(chatId)
+  )
   return { kind: 'bot', botId: targetBot.id, name: targetBot.name, chatId, source }
 }
 
@@ -217,6 +218,12 @@ const OWNER_REASSIGN = defineMethod({
     const { botItems } = runtime
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
+    if (!isOpenBotItemStatus(item.status)) {
+      throw new BotItemError(
+        'item_closed',
+        `Item ${item.number} is ${item.status === 'done' ? 'done' : 'canceled'}; reopen it before reassigning.`
+      )
+    }
     const bots = runtime.bots.list()
     let target: BotItemReassignTarget = { kind: 'owner' }
     if (params.assignee.kind === 'bot') {

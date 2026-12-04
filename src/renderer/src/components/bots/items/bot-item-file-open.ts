@@ -37,10 +37,7 @@ export type BotItemFileContext = {
   extraFolders?: readonly BotItemFileFolder[]
 }
 
-function resolveBotItemFileTarget(
-  path: string,
-  context: BotItemFileContext
-): (BotItemFileFolder & { filePath: string }) | null {
+function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
   const { worktreeId, worktreePath } = context.fileLinkContext
   const target = resolveNativeChatFileLink(
     createNativeChatFileHref(path, 'literal'),
@@ -56,16 +53,16 @@ function resolveBotItemFileTarget(
     return null
   }
   const hostId = getRuntimeTargetHostId(context.runtimeContext.target)
+  const ids = context.extraFolders
+    ? null
+    : new Set(readHostBots(hostId).map((e) => e.folderWorkspaceId))
   const extras =
     context.extraFolders ??
-    (() => {
-      const ids = new Set(readHostBots(hostId).map((e) => e.folderWorkspaceId))
-      return ids.size === 0
-        ? []
-        : selectFolderWorkspaces(useAppStore.getState())
-            .filter((f) => !f.connectionId && getRepoExecutionHostId(f) === hostId && ids.has(f.id))
-            .map((f) => ({ worktreeId: folderWorkspaceKey(f.id), worktreePath: f.folderPath }))
-    })()
+    (ids && ids.size > 0
+      ? selectFolderWorkspaces(useAppStore.getState())
+          .filter((f) => !f.connectionId && getRepoExecutionHostId(f) === hostId && ids.has(f.id))
+          .map((f) => ({ worktreeId: folderWorkspaceKey(f.id), worktreePath: f.folderPath }))
+      : [])
   const match = extras.find((f) => isPathInsideWorktree(target.absolutePath, f.worktreePath))
   return match ? { filePath: target.absolutePath, ...match } : null
 }

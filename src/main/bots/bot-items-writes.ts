@@ -21,7 +21,7 @@ import {
   type BotItemWriteOutcome
 } from './bot-items-input'
 import type { ItemWaitEnded, ItemWaitFacts } from '../../shared/automations/item-wait-events'
-import { eventRecordOf, relativeFileLinkResolutions } from './bot-items-rows'
+import { eventRecordOf, reassignEventData, relativeFileLinkResolutions } from './bot-items-rows'
 import type {
   BotItemReassignOptions,
   BotItemReassignTarget,
@@ -260,53 +260,44 @@ export class BotItemsWrites extends BotItemsEdits {
         )
       }
       assertBotItemVersion(item, options.expectedVersion)
-      const from =
-        item.assigneeKind === 'owner'
-          ? { kind: 'owner' as const }
-          : {
-              kind: 'bot' as const,
-              botId: item.ownerBotId,
-              name: options.botNames?.[item.ownerBotId] ?? null
-            }
-      const to =
-        target.kind === 'owner'
-          ? { kind: 'owner' as const }
-          : { kind: 'bot' as const, botId: target.botId, name: target.name }
-      if (
+      const [nextChatId, nextSource] =
+        target.kind === 'bot'
+          ? [target.chatId ?? item.chatId, target.source ?? item.source]
+          : [item.chatId, item.source]
+      const same =
         target.kind === 'owner'
           ? item.assigneeKind === 'owner'
           : item.assigneeKind === null &&
             item.ownerBotId === target.botId &&
-            item.chatId === target.chatId
-      ) {
+            item.chatId === nextChatId
+      if (same) {
         return { uid, eventId: null, unchanged: true }
       }
       let wake = false
+      const clearSql = `UPDATE item_events SET mail = 'sent' WHERE item_uid = ? AND kind = 'reassigned' AND mail = 'owed'`
+      this.db.prepare(clearSql).run(uid)
       if (target.kind === 'owner') {
         this.db.prepare(`UPDATE items SET assignee_kind = 'owner' WHERE uid = ?`).run(uid)
-        const clearOwed = `UPDATE item_events SET mail = 'sent' WHERE item_uid = ? AND kind = 'reassigned' AND mail = 'owed'`
-        this.db.prepare(clearOwed).run(uid)
       } else {
         this.endSnooze(uid, actor, now)
         const fromFolder = options.botFolders?.[item.ownerBotId]
         if (target.botId !== item.ownerBotId && fromFolder) {
           const delSql = `DELETE FROM item_links WHERE item_uid = ? AND kind = 'file' AND ref = ?`
           const insSql = `INSERT OR IGNORE INTO item_links (item_uid, kind, ref, added_event) VALUES (?, 'file', ?, ?)`
-          const [del, ins] = [this.db.prepare(delSql), this.db.prepare(insSql)]
           for (const r of relativeFileLinkResolutions(this.links(uid), fromFolder)) {
-            del.run(uid, r.oldRef)
-            ins.run(uid, r.nextRef, r.addedEvent)
+            this.db.prepare(delSql).run(uid, r.oldRef)
+            this.db.prepare(insSql).run(uid, r.nextRef, r.addedEvent)
           }
         }
         const sql = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL WHERE uid = ?`
-        this.db.prepare(sql).run(target.botId, target.chatId, JSON.stringify(target.source), uid)
+        this.db.prepare(sql).run(target.botId, nextChatId, JSON.stringify(nextSource), uid)
         wake = !(
           actor.kind === 'bot' &&
           actor.botId === target.botId &&
-          actor.chatId === target.chatId
+          actor.chatId === nextChatId
         )
       }
-      const data = { from, to, ...(note ? { note } : {}) }
+      const data = reassignEventData(item, target, options.botNames, note)
       const eventId = this.appendEvent(uid, 'reassigned', actor, data, wake, now)
       return {
         uid,

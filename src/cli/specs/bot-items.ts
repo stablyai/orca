@@ -135,8 +135,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       ...ITEM_NOTES,
-      'Assign only to another long-lived bot (--to bot:<name>) or your owner (--to owner), never an ephemeral worker; keep workers linked with dispatch:<ctx_id>.',
-      'Reassigning to another bot moves ownership to that bot (its Home Chat, or --chat <id>), preserves links/comments/status, and wakes it with the handoff context. Reassigning to owner records the owner as assignee without waking a bot.'
+      'Assign only to another bot (--to bot:<name>, waking it with handoff context) or your owner (--to owner, no wake); never an ephemeral worker.'
     ]
   },
   {

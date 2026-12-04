@@ -193,7 +193,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       to: getRequiredStringFlag(flags, 'to'),
       ...optional('chat', getOptionalStringFlag(flags, 'chat')),
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
-      ...(expectedVersion === undefined ? {} : { expectedVersion })
+      ...optional('expectedVersion', expectedVersion)
     })
   },
   'bot item list': async ({ flags, client, json }) => {
