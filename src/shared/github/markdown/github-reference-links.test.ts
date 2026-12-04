@@ -121,10 +121,18 @@ it('marks past a blockquote marker on the next line of the same text node', () =
   })
 })
 
+it('marks past continuation indentation on the next line of the same text node', () => {
+  expect(linkedParagraph('foo \\#1\n  bar #2')).toMatchObject({
+    type: 'paragraph',
+    children: [{ type: 'text', value: 'foo #1\nbar ' }, issueLink('#2', 2)]
+  })
+})
+
 it('keeps a marker out of inline code and leaves its authored text alone', () => {
   const markdown = 'see `a\u{E000}b` and \\#1'
   const tree = unified().use(remarkParse).parse(markdown) as unknown as {
-    children: { children: Node[] }[]
+    type: 'root'
+    children: { type: string; children: Node[] }[]
   }
   markEscapedGitHubReferences(tree, markdown)
   expect(tree.children[0].children[1]).toMatchObject({ type: 'inlineCode', value: 'a\u{E000}b' })

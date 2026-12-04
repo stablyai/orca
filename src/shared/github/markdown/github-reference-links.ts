@@ -47,7 +47,8 @@ const BLOCKQUOTE_PREFIX_PATTERN = /^\s*(?:>\s?)+/
 
 /**
  * When `at` sits at the start of a source line, the index where that line's text begins, past its
- * blockquote markers. A line with no marker, or one that holds no text, is returned unchanged.
+ * blockquote markers and the continuation indentation the parse drops. A line with no marker, or
+ * one that holds no text, is returned unchanged.
  */
 function textStartOfLine(source: ReferenceSourceText, at: number): number {
   if (at !== 0 && source[at - 1] !== '\n') {
@@ -56,7 +57,13 @@ function textStartOfLine(source: ReferenceSourceText, at: number): number {
   const lineEnd = source.indexOf('\n', at)
   const line = source.slice(at, lineEnd === -1 ? undefined : lineEnd)
   const prefix = BLOCKQUOTE_PREFIX_PATTERN.exec(line)
-  return prefix ? at + prefix[0].length : at
+  if (prefix) {
+    return at + prefix[0].length
+  }
+  // Why: up to three leading spaces continue the paragraph and are not part of its text; four
+  // spaces start an indented code block, which is a literal node of its own.
+  const indent = /^ {1,3}(?=\S)/.exec(line)
+  return indent ? at + indent[0].length : at
 }
 
 /**
