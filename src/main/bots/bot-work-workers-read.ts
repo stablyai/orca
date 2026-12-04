@@ -1,9 +1,6 @@
 // A bot's work rows' workers as orchestration reads them now, in one batch.
 import type { WorkerLineage } from '../runtime/orchestration/db/dispatch-context/worker-follow-up-lineage'
-import {
-  batchReadDispatchWorkerRows,
-  batchResolveWorkerLineages
-} from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
+import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
 import { readServerOwnedWorker } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
@@ -17,23 +14,18 @@ export async function readWorkers(
   /** Filled with each read Dispatch's lineage (its newest Dispatch and resource). */
   lineageOf?: Map<string, WorkerLineage>
 ): Promise<Map<string, BotWorkWorker | null>> {
-  const db = runtime.getOrchestrationDb()
-  // Batch-resolve every lineage and its Tasks/WorkerDispatches/FederatedDispatches up front to avoid
-  // per-dispatch N+1 synchronous SQLite queries inside MessagePort microtasks.
-  const { lineages, dispatches } = batchResolveWorkerLineages(db, dispatchIds)
-  const latestTaskIds: string[] = []
+  // One batched read on the reader thread: a bot's open work can span thousands of Dispatches.
+  const { lineages, latest: prefetched } = await orchestrationReader().read(
+    runtime.getOrchestrationDb(),
+    'workerLineageRows',
+    { dispatchIds }
+  )
   for (const id of dispatchIds) {
     const lineage = lineages.get(id)
     if (lineage) {
       lineageOf?.set(id, lineage)
-      latestTaskIds.push(lineage.latest.task_id)
     }
   }
-  const latestIds = [...new Set(dispatchIds.flatMap((id) => lineages.get(id)?.latest.id ?? []))]
-  const prefetched = batchReadDispatchWorkerRows(db, latestIds, {
-    existingDispatches: dispatches,
-    extraTaskIds: latestTaskIds
-  })
   const latestOf = new Map(
     dispatchIds.map((id) => {
       const latest = lineages.get(id)?.latest

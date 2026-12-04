@@ -14,6 +14,7 @@ import type {
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
+import { readWorkerLineageRows } from '../dispatch-context/batch-worker-lineage'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
 import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
 import type { OrchestrationDbConnection } from '../orchestration-db'
@@ -50,6 +51,7 @@ const IN_PLACE: {
   workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId),
   workerCreatedWorktrees: (connection, args) =>
     listWorkerCreatedWorktrees(connection, args.worktreeIds),
+  workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
   botOrchestrationRows: (connection, args) =>
     queryBotOrchestrationRows(connection, args.worktreeIds)
 }

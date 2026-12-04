@@ -13,14 +13,14 @@ import {
   DISPATCH_CONTEXT_COLUMN_LIST,
   FEDERATED_DISPATCH_COLUMN_LIST,
   selectColumns,
-  TASK_COLUMNS,
   WORKER_DISPATCH_COLUMN_LIST,
   WORKER_TERMINAL_RESOURCE_COLUMN_LIST
 } from '../row-column-lists'
 import type { WorkerLineage } from './worker-follow-up-lineage'
 import { resolveWorkerLineageFacts } from './worker-follow-up-plan'
 
-const TASK_COLUMN_LIST = selectColumns(TASK_COLUMNS)
+/** The task columns a worker's title and result summary are read from. */
+export type BatchedTaskRow = Pick<TaskRow, 'id' | 'task_title' | 'display_name' | 'spec' | 'result'>
 
 const RECURSIVE_CHAIN_SQL = `WITH RECURSIVE chain(id) AS (
   SELECT value FROM json_each(?)
@@ -56,7 +56,9 @@ const DISPATCHES_BY_ID_SQL = `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST}
   FROM dispatch_contexts
  WHERE id IN (SELECT value FROM json_each(?))`
 
-const TASKS_BY_ID_SQL = `SELECT ${TASK_COLUMN_LIST}
+// A title with a letter or digit is never blank, so its spec (the largest column) is never the title's source.
+const TASKS_BY_ID_SQL = `SELECT id, task_title, display_name, result,
+       CASE WHEN task_title GLOB '*[A-Za-z0-9]*' THEN '' ELSE spec END AS spec
   FROM tasks
  WHERE id IN (SELECT value FROM json_each(?))`
 
@@ -181,7 +183,7 @@ export function batchResolveWorkerLineages(
 
 export type BatchedDispatchWorkerRows = {
   dispatches: Map<string, DispatchContextRow>
-  tasks: Map<string, TaskRow>
+  tasks: Map<string, BatchedTaskRow>
   workerDispatches: Map<string, WorkerDispatchRow>
   federatedDispatches: Map<string, FederatedDispatchRow>
   resourcesByHandle: Map<string, WorkerTerminalResourceRow>
@@ -216,12 +218,12 @@ export function batchReadDispatchWorkerRows(
       taskIds.add(taskId)
     }
   }
-  const tasks = new Map<string, TaskRow>()
+  const tasks = new Map<string, BatchedTaskRow>()
   if (taskIds.size > 0) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: TASK_COLUMN_LIST names every column of TaskRow.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: TASKS_BY_ID_SQL selects exactly BatchedTaskRow's columns.
     const rows = connection.db
       .prepare(TASKS_BY_ID_SQL)
-      .all(JSON.stringify([...taskIds])) as TaskRow[]
+      .all(JSON.stringify([...taskIds])) as BatchedTaskRow[]
     for (const row of rows) {
       tasks.set(row.id, row)
     }
@@ -259,6 +261,36 @@ export function batchReadDispatchWorkerRows(
   }
 
   return { dispatches, tasks, workerDispatches, federatedDispatches, resourcesByHandle }
+}
+
+export type WorkerLineageRows = {
+  lineages: Map<string, WorkerLineage>
+  /** Each lineage's newest Dispatch, with its task, worker and federated rows. */
+  latest: BatchedDispatchWorkerRows
+}
+
+/** Every Dispatch's lineage and its newest Dispatch's rows, in one read. */
+export function readWorkerLineageRows(
+  connection: OrchestrationDbConnection,
+  dispatchIds: readonly string[]
+): WorkerLineageRows {
+  const { lineages, dispatches } = batchResolveWorkerLineages(connection, dispatchIds)
+  const latestIds = new Set<string>()
+  const latestTaskIds: string[] = []
+  for (const id of dispatchIds) {
+    const latest = lineages.get(id)?.latest
+    if (latest) {
+      latestIds.add(latest.id)
+      latestTaskIds.push(latest.task_id)
+    }
+  }
+  return {
+    lineages,
+    latest: batchReadDispatchWorkerRows(connection, [...latestIds], {
+      existingDispatches: dispatches,
+      extraTaskIds: latestTaskIds
+    })
+  }
 }
 
 export function batchReadTaskResults(
