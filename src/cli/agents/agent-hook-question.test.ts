@@ -3,12 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { AGENT_HOOK_QUESTION_CHOICES } from '../../shared/agent-hook-listener/configuration/agent-hook-question'
-import {
-  agentHookQuestionResult,
-  formatAgentHookQuestionResult,
-  hookQuestionHosts
-} from './agent-hook-question'
-import { RuntimeClient } from '../runtime/client'
+import { agentHookQuestionResult, formatAgentHookQuestionResult } from './agent-hook-question'
 
 it('names the exact answer command for every choice, since the commands are not listed in help', () => {
   const result = agentHookQuestionResult(
@@ -67,7 +62,7 @@ it.each([false, true])('resolves hook consent commands with consent active=%s', 
       const help = output.mock.lastCall?.[0]
       if (active) {
         expect(process.exitCode).toBeUndefined()
-        expect(help).toMatch(new RegExp(`Usage: .* agent hooks ${command} .*--agent <id>`))
+        expect(help).toMatch(new RegExp(`Usage: .* agent hooks ${command} --agent <id>`))
       } else {
         expect(process.exitCode).toBe(1)
         expect(help).toContain(`Unknown command: agent hooks ${command}`)
@@ -100,40 +95,4 @@ it.each([false, true])('resolves hook consent commands with consent active=%s', 
     process.exitCode = priorExitCode
     rmSync(profile, { recursive: true, force: true })
   }
-})
-
-it('opens the named paired server itself, since hook commands are always given this computer', async () => {
-  const local = new RuntimeClient(tmpdir(), 1000, null, null)
-  const named = await hookQuestionHosts(local, new Map([['environment', 'Build box']]))
-  expect(named.scope).toBe("--environment 'Build box'")
-  expect(named.hosts.map((host) => host.name)).toEqual(['Build box'])
-  expect(named.hosts[0].client).not.toBe(local)
-  expect(named.hosts[0].sweep).toBeUndefined()
-
-  const here = await hookQuestionHosts(local, new Map([['environment', 'local']]))
-  expect(here).toMatchObject({ scope: '--environment local', hosts: [{ name: 'this computer' }] })
-  expect(here.hosts[0].client).toBe(local)
-
-  await expect(hookQuestionHosts(local, new Map([['pairing-code', 'x']]))).rejects.toThrow(
-    'Save the server first'
-  )
-  await expect(
-    hookQuestionHosts(
-      local,
-      new Map([
-        ['environment', 'Build box'],
-        ['hosts', 'all']
-      ])
-    )
-  ).rejects.toThrow('Use either')
-  // Naming this computer must not widen the command to every saved server.
-  await expect(
-    hookQuestionHosts(
-      local,
-      new Map([
-        ['environment', 'local'],
-        ['hosts', 'all']
-      ])
-    )
-  ).rejects.toThrow('Use either')
 })

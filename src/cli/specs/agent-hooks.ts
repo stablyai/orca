@@ -37,36 +37,23 @@ const AGENT_HOOK_CONSENT_COMMAND_SPECS: CommandSpec[] = [
     path: ['agent', 'hooks', 'question'],
     // Never listed: the question's own output names the answer command, so help stays as it was.
     hidden: true,
-    summary: 'Show the hook install question Orca has to ask, for one agent or for whole hosts',
-    usage:
-      'orca agent hooks question (--agent <id> | [--environment <name> | --hosts all]) [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'hosts'],
+    summary: 'Show the hook install question for an agent, if Orca has one to ask',
+    usage: 'orca agent hooks question --agent <id> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent'],
     notes: [
-      'Without --agent it reads the one question a host holds for all its agents: this computer, a paired server with --environment, or all of them with `--hosts all`. The output names the exact answer command for each choice.',
-      'Exit codes: 0 means there is nothing to ask, or the question was just answered at the terminal; 10 means a question is open and unanswered. With --json, or without a terminal, it never asks, so 0 and 10 match the `open` field (false and true).',
-      'At a terminal the question is asked there and no answer means Not now. Not now leaves the question open although that run exits 0; read `open` with --json to check.'
+      'At a terminal the question is asked there and no answer means Not now. Otherwise, and with --json, the question is printed with the command for each choice so an agent can ask its user.'
     ],
-    examples: [
-      'orca agent hooks question --agent claude --json',
-      'orca agent hooks question --hosts all --json'
-    ]
+    examples: ['orca agent hooks question --agent claude --json']
   },
   {
     path: ['agent', 'hooks', 'answer'],
     hidden: true,
     summary: "Record the user's answer to the hook install question",
     usage:
-      'orca agent hooks answer --choice install|install-all|not-now|dont-ask-again [--agent <id>] [--environment <name> | --hosts all] [--question <id>] [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'choice', 'hosts', 'question'],
-    notes: [
-      'Run only with the choice the user gave; never choose for them.',
-      'Use the command the question printed: its --question ids limit the answer to the questions that were shown.',
-      'Safe to repeat: a host that already has an answer keeps it and says so. It exits 0 and reports each host as answered, already answered, no question, or unreachable.'
-    ],
-    examples: [
-      'orca agent hooks answer --agent claude --choice install',
-      'orca agent hooks answer --hosts all --choice not-now --question <ids>'
-    ]
+      'orca agent hooks answer --agent <id> --choice install|install-all|not-now|dont-ask-again [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'choice'],
+    notes: ['Run only with the choice the user gave; never choose for them.'],
+    examples: ['orca agent hooks answer --agent claude --choice install']
   }
 ]
 
