@@ -30,7 +30,12 @@ export type NativeChatLinkActions = {
 export function useNativeChatLinkActions(
   context: NativeChatFileLinkContext | null,
   rootRef: RefObject<HTMLElement | null>,
-  scope: { sessionId: string | null; isVisible: boolean }
+  scope: {
+    sessionId: string | null
+    isVisible: boolean
+    /** Web links open their Orca browser tab in the background, for a surface floating over the app. */
+    background?: boolean
+  }
 ): NativeChatLinkActions {
   const [linkActionRequest, setLinkActionRequest] = useState<LinkActionRequest | null>(null)
   const openFile = useNativeChatExplicitFileOpener(context)
@@ -48,7 +53,12 @@ export function useNativeChatLinkActions(
     setLinkActionRequest((current) => closeLinkActionRequest(current, dismissed))
   }, [])
 
-  const onLinkClick = useNativeChatLinkClick(context, setLinkActionRequest, rootRef)
+  const onLinkClick = useNativeChatLinkClick(
+    context,
+    setLinkActionRequest,
+    rootRef,
+    scope.background === true
+  )
   return {
     onLinkClick,
     openFile,
@@ -63,7 +73,8 @@ export function useNativeChatLinkActions(
 export function useNativeChatLinkClick(
   context: NativeChatFileLinkContext | null,
   request: (request: LinkActionRequest) => void,
-  rootRef: RefObject<HTMLElement | null>
+  rootRef: RefObject<HTMLElement | null>,
+  background = false
 ): CommentMarkdownLinkClickHandler | undefined {
   const openFileLink = useNativeChatFileLinkClick(context, request, rootRef)
   const onLinkClick = useCallback<CommentMarkdownLinkClickHandler>(
@@ -87,6 +98,7 @@ export function useNativeChatLinkClick(
         worktreeId: context.worktreeId,
         sourceTabId: context.sourceTabId,
         ...resolveNativeChatHttpLinkRouting(state, context.worktreeId, route.url),
+        ...(background ? { background: true } : {}),
         actionsEnabled: plainClickBehavior === 'actions',
         plainClickBehavior,
         restoreFocus: () =>
@@ -94,7 +106,7 @@ export function useNativeChatLinkClick(
         request
       })
     },
-    [context, openFileLink, request, rootRef]
+    [context, openFileLink, request, rootRef, background]
   )
 
   return context ? onLinkClick : undefined
