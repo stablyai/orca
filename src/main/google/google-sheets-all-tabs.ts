@@ -1,12 +1,15 @@
 // Every tab of a spreadsheet for `orca drive read`, in as few `values:batchGet` requests as fit.
 import { z } from 'zod'
 import { quotedTab } from '../../shared/google/sheets-a1'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { asText, getSpreadsheet, SHEETS, ValuesSchema } from './google-sheets'
 
 // Google's front end rejects GETs past about 16 KB, headers included; half leaves them room.
 const BATCH_GET_URL_MAX_CHARS = 8_000
-const BatchValuesSchema = z.object({ valueRanges: z.array(ValuesSchema).default([]) })
+const BatchValuesSchema = lazyZodSchema(() =>
+  z.object({ valueRanges: z.array(ValuesSchema).default([]) })
+)
 
 /** Requests covering every range in order, each URL short enough to send. */
 function batchGetUrls(base: string, ranges: readonly string[]): { url: string; count: number }[] {
