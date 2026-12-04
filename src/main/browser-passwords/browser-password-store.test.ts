@@ -158,10 +158,31 @@ describe('BrowserPasswordStore', () => {
 
     expect(newStore().setAgentAccess(id, { mode: 'ask' })).toMatchObject({ ok: true })
     const reread = newStore().list()
+    expect(reread.ok).toBe(true)
     expect(reread.ok && 'agentAccess' in reread.value[0]).toBe(false)
     expect(newStore().setAgentAccess('missing', { mode: 'never' })).toMatchObject({
       ok: false,
       reason: 'not-found'
+    })
+  })
+
+  it('stores its own checked copy of agent access, never the caller object', () => {
+    const added = newStore().add({ origin: 'https://a.test', username: 'alice', password: 'pw-1' })
+    const id = added.ok ? added.value.entry.id : ''
+    const store = newStore()
+    const tooMany = {
+      mode: 'allow' as const,
+      callers: Array.from({ length: 33 }, (_, i) => ({ kind: 'bot' as const, botId: `bot-${i}` }))
+    }
+    expect(store.setAgentAccess(id, tooMany)).toEqual({ ok: false, reason: 'invalid-access' })
+
+    const access = { mode: 'allow' as const, callers: [{ kind: 'bot' as const, botId: 'bot-1' }] }
+    expect(store.setAgentAccess(id, access)).toMatchObject({ ok: true })
+    access.callers.push({ kind: 'bot', botId: 'bot-2' })
+    const listed = store.list()
+    expect(listed.ok && listed.value[0].agentAccess).toEqual({
+      mode: 'allow',
+      callers: [{ kind: 'bot', botId: 'bot-1' }]
     })
   })
 

@@ -4,9 +4,14 @@
 // still says "filled", never how long.
 export const PASSWORD_VALUE_MASK = '•'.repeat(8)
 
-// A textbox line whose whole value is bullets. Only password inputs get that value from Chromium;
-// a plain textbox whose text is literally all bullets is normalized too, which hides nothing real.
-const TEXTBOX_BULLET_VALUE = /^(.*\btextbox\b.*?: )•+([ \t]*)$/gm
+// A textbox node line whose whole value is bullets: indent, an optional `-`/`+` list marker, the
+// `textbox` role, an optional quoted name, then `[attr]` and `key="…"` tokens such as
+// `[ref=e2]` or `hint="…"`, then `: ` and the value. Matching the node's own shape keeps other
+// roles and names that merely mention "textbox" untouched, and every part is unambiguous, so a long
+// line costs linear time. Only password inputs get an all-bullet value from Chromium; a plain
+// textbox whose text is literally all bullets is normalized too, which hides nothing real.
+const TEXTBOX_BULLET_VALUE =
+  /^([ \t]*(?:[-+] )?textbox(?: "(?:[^"\\\n]|\\.)*")?(?: (?:\[[^\]\n]*\]|[a-z-]+="(?:[^"\\\n]|\\.)*"))*: )•+([ \t]*)$/gm
 
 function maskText(text: string): string {
   return text.includes('•')
