@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   confirmMirrorRestoredTerminal,
+  mirrorRestoredLeavesClosedOnHost,
   mirrorRestoredPaneAwaitsConfirmation,
   mirrorRestoredPaneNeedsHostRead,
   mirrorRestoredTerminalAwaitsConfirmation,
@@ -10,20 +11,52 @@ import {
 
 const store = vi.hoisted((): { state: unknown } => ({ state: null }))
 vi.mock('../../../../store/index', () => ({ useAppStore: { getState: () => store.state } }))
+const pairing = vi.hoisted(() => ({ revision: 1 }))
+vi.mock('../../../rpc/environment-revisions/runtime-environment-revision', () => ({
+  getRuntimeEnvironmentRevision: () => pairing.revision
+}))
 
 const env = 'env-1'
 const worktree = 'repo::/w'
 const closeTab = vi.fn()
 
-function restore(tabIds: string[]): void {
+function restore(tabIds: string[], splitTabId?: string): void {
   store.state = {
     tabsByWorktree: {
       [worktree]: tabIds.map((id) => ({ id, createdAt: 0, ptyId: null }))
     },
     terminalLayoutsByTabId: Object.fromEntries(
-      tabIds.map((id) => [id, { root: { type: 'leaf', leafId: `${id}-leaf` }, ptyIdsByLeafId: {} }])
+      tabIds.map((id) => [
+        id,
+        {
+          root:
+            id === splitTabId
+              ? {
+                  type: 'split',
+                  direction: 'vertical',
+                  first: { type: 'leaf', leafId: `${id}-leaf` },
+                  second: { type: 'leaf', leafId: `${id}-closed` }
+                }
+              : { type: 'leaf', leafId: `${id}-leaf` },
+          ptyIdsByLeafId: {}
+        }
+      ])
     ),
     closeTab
+  }
+}
+
+function listedLeaf(tabId: string) {
+  const hostTabId = tabId.replace('web-terminal-', '')
+  return {
+    type: 'terminal' as const,
+    id: `${hostTabId}:leaf`,
+    title: 'Terminal',
+    parentTabId: hostTabId,
+    leafId: `${tabId}-leaf`,
+    isActive: true,
+    status: 'ready' as const,
+    terminal: 'term_a'
   }
 }
 
@@ -54,6 +87,7 @@ function confirm(tabId: string, list: () => Promise<RuntimeMobileSessionTabsResu
 describe('mirror-restored terminal confirmation gates', () => {
   beforeEach(() => {
     closeTab.mockClear()
+    pairing.revision = 1
   })
 
   it('never gates a restored tab whose id the confirmation path cannot settle', () => {
@@ -68,7 +102,7 @@ describe('mirror-restored terminal confirmation gates', () => {
     const tabId = 'web-terminal-failed-list'
     restore([tabId])
     expect(mirrorRestoredTerminalAwaitsConfirmation(env, worktree, tabId)).toBe(true)
-    const waiting = waitForMirrorRestoredTabOutcome(env, worktree, tabId, 1_000)
+    const waiting = waitForMirrorRestoredTabOutcome(env, worktree, tabId)
     await expect(confirm(tabId, () => Promise.reject(new Error('offline')))).resolves.toBe(
       'proceed'
     )
@@ -82,22 +116,39 @@ describe('mirror-restored terminal confirmation gates', () => {
   it('holds a pending push until the first host read confirms the tab, then lets it through', async () => {
     const tabId = 'web-terminal-renamed'
     restore([tabId])
-    const waiting = waitForMirrorRestoredTabOutcome(env, worktree, tabId, 1_000)
-    const listed = hostFrame([
-      {
-        type: 'terminal',
-        id: 'renamed:leaf',
-        title: 'Terminal',
-        parentTabId: 'renamed',
-        leafId: `${tabId}-leaf`,
-        isActive: true,
-        status: 'ready',
-        terminal: 'term_a'
-      }
-    ])
-    await expect(confirm(tabId, async () => listed)).resolves.toBe('proceed')
+    const waiting = waitForMirrorRestoredTabOutcome(env, worktree, tabId)
+    await expect(confirm(tabId, async () => hostFrame([listedLeaf(tabId)]))).resolves.toBe(
+      'proceed'
+    )
     await expect(waiting).resolves.toBe('confirmed')
     expect(mirrorRestoredTerminalAwaitsConfirmation(env, worktree, tabId)).toBe(false)
     expect(closeTab).not.toHaveBeenCalled()
+  })
+
+  it('names the sibling leaf the confirming host read did not list as closed on the host', async () => {
+    const tabId = 'web-terminal-split'
+    restore([tabId], tabId)
+    await expect(confirm(tabId, async () => hostFrame([listedLeaf(tabId)]))).resolves.toBe(
+      'proceed'
+    )
+    expect([...mirrorRestoredLeavesClosedOnHost(env, worktree, tabId)]).toEqual([`${tabId}-closed`])
+  })
+
+  it('asks the host again after a re-pair, and a read that straddles one gives no verdict', async () => {
+    const tabId = 'web-terminal-repaired'
+    restore([tabId])
+    await expect(confirm(tabId, async () => hostFrame([listedLeaf(tabId)]))).resolves.toBe(
+      'proceed'
+    )
+    pairing.revision = 2
+    expect(mirrorRestoredTerminalAwaitsConfirmation(env, worktree, tabId)).toBe(true)
+    expect(mirrorRestoredPaneNeedsHostRead(env, worktree, tabId, `${tabId}-leaf`)).toBe(true)
+    const straddled = confirm(tabId, async () => {
+      pairing.revision = 3
+      return hostFrame([])
+    })
+    await expect(straddled).resolves.toBe('proceed')
+    expect(closeTab).not.toHaveBeenCalled()
+    expect(mirrorRestoredTerminalAwaitsConfirmation(env, worktree, tabId)).toBe(true)
   })
 })

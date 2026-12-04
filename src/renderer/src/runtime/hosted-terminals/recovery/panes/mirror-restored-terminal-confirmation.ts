@@ -3,6 +3,7 @@ import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime
 import { collectTerminalLayoutPaneLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import { useAppStore } from '../../../../store/index'
+import { getRuntimeEnvironmentRevision } from '../../../rpc/environment-revisions/runtime-environment-revision'
 import { classifyMirrorRestoredTerminal } from './mirror-restored-terminal-verdict'
 
 export type MirrorRestoredTerminalAttach = 'proceed' | 'tab-gone' | 'leaf-gone'
@@ -16,9 +17,13 @@ const tabOutcomes = new Map<string, MirrorRestoredTabOutcome>()
 const tabOutcomeWaiters = new Map<string, Set<(outcome: MirrorRestoredTabOutcome) => void>>()
 const paneStates = new Map<string, PaneState>()
 const restoredLeavesByTab = new Map<string, ReadonlySet<string>>()
+const hostClosedLeavesByTab = new Map<string, ReadonlySet<string>>()
+const noLeaves: ReadonlySet<string> = new Set()
 
+// A verdict holds only for the pairing that gave it; a re-pair may reach a host without this tab.
 function tabKey(environmentId: string, worktreeId: string, tabId: string): string {
-  return `${environmentId}\0${worktreeId}\0${tabId}`
+  const revision = getRuntimeEnvironmentRevision(environmentId) ?? ''
+  return `${environmentId}\0${revision}\0${worktreeId}\0${tabId}`
 }
 
 // Only web-terminal surface tabs reach confirmation, so only they may qualify; others keep today's behavior.
@@ -80,13 +85,12 @@ export function mirrorRestoredTerminalAwaitsConfirmation(
   )
 }
 
-/** Resolves once the tab's first host read settles; `timeout` lets a push requeue instead of waiting forever. */
+/** Resolves once the tab's first host read on the current pairing settles. */
 export function waitForMirrorRestoredTabOutcome(
   environmentId: string,
   worktreeId: string,
-  tabId: string,
-  timeoutMs: number
-): Promise<MirrorRestoredTabOutcome | 'timeout'> {
+  tabId: string
+): Promise<MirrorRestoredTabOutcome> {
   const key = tabKey(environmentId, worktreeId, tabId)
   const settled = tabOutcomes.get(key)
   if (settled) {
@@ -94,17 +98,18 @@ export function waitForMirrorRestoredTabOutcome(
   }
   return new Promise((resolve) => {
     const waiters = tabOutcomeWaiters.get(key) ?? new Set()
-    const onSettled = (outcome: MirrorRestoredTabOutcome): void => {
-      clearTimeout(timer)
-      resolve(outcome)
-    }
-    const timer = setTimeout(() => {
-      waiters.delete(onSettled)
-      resolve('timeout')
-    }, timeoutMs)
-    waiters.add(onSettled)
+    waiters.add(resolve)
     tabOutcomeWaiters.set(key, waiters)
   })
+}
+
+/** Restored leaves a confirming host read did not list; a push must not name them. */
+export function mirrorRestoredLeavesClosedOnHost(
+  environmentId: string,
+  worktreeId: string,
+  tabId: string
+): ReadonlySet<string> {
+  return hostClosedLeavesByTab.get(tabKey(environmentId, worktreeId, tabId)) ?? noLeaves
 }
 
 /** The attach path reads the host first for a restored pane that has no settled verdict yet. */
@@ -169,6 +174,10 @@ export async function confirmMirrorRestoredTerminal(args: {
   } catch {
     return release()
   }
+  // A re-pair during the read leaves its answer's host unknown.
+  if (tabKey(environmentId, worktreeId, tabId) !== key) {
+    return release()
+  }
   const verdict = classifyMirrorRestoredTerminal(snapshot, hostTabId, restoredLeafId)
   if (verdict === 'unknown') {
     return release()
@@ -176,6 +185,15 @@ export async function confirmMirrorRestoredTerminal(args: {
   if (verdict === 'present' || verdict === 'leaf-gone') {
     const attach = verdict === 'present' ? 'proceed' : 'leaf-gone'
     paneStates.set(paneKey, attach)
+    const closed = [...restoredLeaves(key, tabId)].filter(
+      (leaf) => classifyMirrorRestoredTerminal(snapshot, hostTabId, leaf) === 'leaf-gone'
+    )
+    if (closed.length > 0) {
+      hostClosedLeavesByTab.set(
+        key,
+        new Set([...(hostClosedLeavesByTab.get(key) ?? []), ...closed])
+      )
+    }
     settleTab(key, 'confirmed')
     return attach
   }
