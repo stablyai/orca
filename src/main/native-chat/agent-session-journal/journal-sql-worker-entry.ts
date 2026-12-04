@@ -1,6 +1,7 @@
 import { legacyDestinationFileIdentity } from './journal-legacy-retirement-files'
 import { JournalForkStages } from './journal-fork-stages'
 import { JOURNAL_ASYNC_QUESTION_INDEXES } from './database/journal-async-question-index'
+import { buildJournalDeferredIndexesWhenIdle } from './database/journal-deferred-indexes'
 import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './database/journal-producer-ordinal-index'
 import { JOURNAL_ENDED_TURN_COUNTS_SCHEMA } from './database/journal-ended-turn-counts'
 import { runJournalTransaction } from './database/journal-database'
@@ -40,9 +41,8 @@ import { setJournalTextTailWrites } from './journal-text-tail-writes'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
-function legacyDestinationMain(filename: string): string {
-  return legacyDestinationFileIdentity(lstatSync(filename, { bigint: true }))
-}
+const legacyDestinationMain = (filename: string): string =>
+  legacyDestinationFileIdentity(lstatSync(filename, { bigint: true }))
 
 function legacyDestinationIdentity(filename: string) {
   return { main: legacyDestinationMain(filename), wal: legacyDestinationMain(`${filename}-wal`) }
@@ -301,6 +301,7 @@ async function drain(): Promise<void> {
 
 function scheduleIdleShrink(): void {
   if (!closing && db) {
+    buildJournalDeferredIndexesWhenIdle(readOnly || scheduled || queue.size > 0 ? undefined : db)
     idleShrink.schedule(() => (closing || scheduled || queue.size > 0 ? null : (db ?? null)))
   }
 }

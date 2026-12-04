@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
+import { buildJournalDeferredIndexes } from './database/journal-deferred-indexes'
 
 // #56507: past a pick waiting on owed work, a person's cards are filtered in SQL, not paged through.
 it.each([100, 1_000])(
@@ -48,6 +49,18 @@ it.each([100, 1_000])(
       for (let index = 1; index <= count; index++) {
         card(index)
       }
+      // Open leaves the index out; the selection is the same before it is built (#53792).
+      expect(
+        db.prepare(`SELECT 1 FROM sqlite_master WHERE name='journal_queue_agent_cards'`).get()
+      ).toBeUndefined()
+      const before = nextJournalDomainQueueCard(db, target, {
+        reopenFloor: null,
+        now: 0,
+        steer: false,
+        automatic: true,
+        picks: { owner: 'claude', owes: true }
+      })
+      expect(buildJournalDeferredIndexes(db)).toBe(true)
       const statements = vi.spyOn(db, 'prepare')
       const pick = nextJournalDomainQueueCard(db, target, {
         reopenFloor: null,
@@ -57,6 +70,7 @@ it.each([100, 1_000])(
         picks: { owner: 'claude', owes: true }
       })
       expect(pick).toEqual({ kind: 'selected', card: null })
+      expect(before).toEqual(pick)
       const pages = statements.mock.calls.filter(([sql]) =>
         sql.includes('FROM journal_queue_cards AS card')
       )
