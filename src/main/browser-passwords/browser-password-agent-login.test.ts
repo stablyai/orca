@@ -20,13 +20,16 @@ import type {
 import type { BrowserPasswordAgentDecision } from './browser-password-agent-approval'
 import {
   BROWSER_PASSWORD_AGENT_BUSY_CODE,
-  BROWSER_PASSWORD_AGENT_CHANGED_DETAIL,
   BROWSER_PASSWORD_AGENT_NOT_RECORDED_DETAIL,
   loginWithBrowserPasswordForAgent,
   listBrowserPasswordLoginsForAgent,
   type BrowserPasswordAgentLoginInput
 } from './browser-password-agent-login'
 import type { BrowserPasswordAgentLoginDeps } from './browser-password-agent-login-deps'
+import {
+  BROWSER_PASSWORD_AGENT_CHANGED_DETAIL,
+  BROWSER_PASSWORD_AGENT_RULE_CHANGED_DETAIL
+} from './browser-password-agent-login-recheck'
 import {
   BROWSER_PASSWORD_FILLED_PAGE_CODE,
   assertBrowserPasswordAgentMayRead,
@@ -64,6 +67,8 @@ type Scenario = {
   unwritable?: boolean
   /** Another tab than GUEST_ID. */
   guestId?: number
+  /** Runs while the started line of the agent login record is being written. */
+  duringStartedWrite?: () => void
 }
 
 function isFillRequest(request: { requestId: string }): request is BrowserPasswordAgentFillRequest {
@@ -138,6 +143,9 @@ function setup(scenario: Scenario = {}) {
     audit: async (record) => {
       if (scenario.unwritable) {
         return false
+      }
+      if (record.result === 'started') {
+        scenario.duringStartedWrite?.()
       }
       audits.push(record)
       return true
@@ -556,6 +564,35 @@ describe('agent access and the agent login record', () => {
     ])
     expect(t.audits[0].useId).toEqual(expect.any(String))
   })
+
+  it.each<[string, BrowserPasswordAgentAccess]>([
+    ['switched to ask', { mode: 'ask' }],
+    ['dropped the bot from its list', { mode: 'allow', callers: [{ kind: 'bot', botId: 'bot-2' }] }]
+  ])(
+    'an allow rule the owner %s while the started line is written fills nothing',
+    async (_label, changed) => {
+      const scenario: Scenario = { entries: entryWith(allowBot1), verdict: 'succeeded' }
+      scenario.duringStartedWrite = () => {
+        scenario.entries = entryWith(changed)
+      }
+      const t = setup(scenario)
+      const result = await loginWithBrowserPasswordForAgent(
+        t.input({ bot: { kind: 'bot', botId: 'bot-1', name: 'Scout' } }),
+        t.deps
+      )
+      expect(result).toEqual({
+        status: 'denied',
+        entryId: 'e1',
+        detail: BROWSER_PASSWORD_AGENT_RULE_CHANGED_DETAIL
+      })
+      expect(t.vault.getPassword).not.toHaveBeenCalled()
+      expect(t.fillRequests).toEqual([])
+      expect(t.audits.map((line) => `${line.result}/${line.approval}`)).toEqual([
+        'started/allow-rule',
+        'denied/allow-rule'
+      ])
+    }
+  )
 
   it('a verified bot not on the list is asked', async () => {
     const t = setup({ entries: entryWith(allowBot1), verdict: 'succeeded' })
