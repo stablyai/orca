@@ -88,12 +88,7 @@ export function SidebarProjectsListSlot({
     <div
       ref={slotRef}
       data-sidebar-projects-list=""
-      className={cn(
-        'flex min-h-0 flex-col',
-        fill ? 'flex-1' : 'shrink-0',
-        botsShown && SPLIT_SCROLL_GUTTER,
-        collapsed && 'hidden'
-      )}
+      className={cn('flex min-h-0 flex-col', fill ? 'flex-1' : 'shrink-0', collapsed && 'hidden')}
       style={
         contentSized
           ? {
