@@ -23,6 +23,7 @@ import { BotSidebarRow } from './BotSidebarRow'
 import { botErrorMessage } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 const createBotGroupStatusSelector = () =>
   createAgentStatusEpochSelector((state: AppState, group: Pick<BotGroup, 'members' | 'threads'>) =>
@@ -56,6 +57,9 @@ export function BotGroupRow({
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
   const status = useAppStore((state) => selectGroupStatus(state, group))
+  const notificationsMuted = useAppStore(
+    (s) => s.notificationsMutedByWorktree?.[workspaceId] === true
+  )
   const line: BotRowLine = {
     kind: 'activity',
     place: null,
@@ -72,6 +76,7 @@ export function BotGroupRow({
       }
       name={group.name}
       workspaceId={workspaceId}
+      entryKey={botSidebarEntryKey(group)}
       hostId={LOCAL_EXECUTION_HOST_ID}
       status={status}
       isUnread={home.isUnread}
@@ -94,7 +99,14 @@ export function BotGroupRow({
         }
       }}
       age={botRowLineAge(line, now)}
-      line={<BotRowLineView line={line} unread={home.isUnread} now={now} />}
+      line={
+        <BotRowLineView
+          line={line}
+          unread={home.isUnread}
+          mutedUnread={notificationsMuted}
+          now={now}
+        />
+      }
       hoverDetails={() => (
         <BotGroupHoverDetails
           group={group}

@@ -80,6 +80,7 @@ export function useBotSidebarArrangement(
     readsActivity ? s.folderActivityStamps : NO_ACTIVITY_STAMPS
   )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
+  const pinnedIds = new Set(view.pinnedBotIds ?? [])
   const ranked = arrangeBotSidebarEntries(
     filterBotSidebarEntriesByHost(
       entries.map((entry, index) => ({ ...entry, index })),
@@ -106,7 +107,8 @@ export function useBotSidebarArrangement(
           )
         )
       }
-    }
+    },
+    pinnedIds.size > 0 ? (entry) => pinnedIds.has(entry.id) : undefined
   ).map(({ id }) => id)
   const shownIds = useOrderHeldWhileEngaged(ranked, view.sortBy, 'bots')
   return useMemo(() => {

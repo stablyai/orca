@@ -1,11 +1,12 @@
 import React, { useEffect, useId } from 'react'
-import { ChevronDown, Server } from 'lucide-react'
+import { ChevronDown, Plus, Server } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHome, updateBot } from '@/lib/bot-catalog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -26,6 +27,7 @@ import { BotUpNextCount } from './BotUpNextCount'
 import { revealBotUpNext } from './bot-up-next-reveal'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
 
 type BotRowFold = {
   folded: boolean
@@ -62,6 +64,10 @@ export function BotRow({
   const details = useBotRowDetails(bot, home)
   const { workspaceId, status, hostLabel, offline, description, line, limit, now } = details
   const isUnread = home.isUnread && !offline
+  const notificationsMuted = useAppStore(
+    (s) => s.notificationsMutedByWorktree?.[workspaceId] === true
+  )
+  const { startSideChat } = useBotNewChatLaunch(bot)
   const upNextNew = useBotUpNextUnseen(bot)
   const age = offline ? null : botRowLineAge(line, now)
   const hostPill = hostLabel ? <BotRowHostIcon label={hostLabel} /> : null
@@ -83,6 +89,7 @@ export function BotRow({
       avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
       name={bot.name}
       workspaceId={workspaceId}
+      entryKey={purposeKey}
       hostId={bot.hostId}
       status={offline ? null : status}
       // The badge alone says it: its tip names the limit and when it resumes.
@@ -104,6 +111,30 @@ export function BotRow({
         }
       }}
       age={age}
+      hoverAction={
+        offline ? null : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={t('bots.row.newSideChatWith', 'New Side Chat with {{name}}', {
+                  name: bot.name
+                })}
+                className="flex size-5 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  startSideChat(bot.agent)
+                }}
+              >
+                <Plus className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {t('bots.row.newSideChat', 'New Side Chat')}
+            </TooltipContent>
+          </Tooltip>
+        )
+      }
       line={
         // Time by the name, Up next count under it; both end where the fold strip starts.
         line || description || fold || upNextNew > 0 || hostPill || offline ? (
@@ -111,6 +142,7 @@ export function BotRow({
             line={line}
             fallback={description}
             unread={isUnread}
+            mutedUnread={notificationsMuted}
             now={now}
             disconnected={offline}
             leading={hostPill}

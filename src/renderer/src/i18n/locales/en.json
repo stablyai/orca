@@ -28634,7 +28634,11 @@
       "waitingCount": "Waiting on {{count}} events",
       "settings": "Bot settings…",
       "disconnected": "Disconnected",
-      "runsOn": "Runs on {{host}}"
+      "runsOn": "Runs on {{host}}",
+      "newSideChatWith": "New Side Chat with {{name}}",
+      "newSideChat": "New Side Chat",
+      "unpin": "Unpin",
+      "pinToTop": "Pin to top"
     },
     "new": {
       "agentClaude": "Claude Code",

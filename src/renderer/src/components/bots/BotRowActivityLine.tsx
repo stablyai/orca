@@ -159,6 +159,7 @@ export function BotRowLineView({
   line,
   fallback = null,
   unread,
+  mutedUnread = false,
   now,
   disconnected = false,
   leading = null,
@@ -168,6 +169,8 @@ export function BotRowLineView({
   /** Shown when there is no line: the bot's purpose, so the row has no blank line. */
   fallback?: string | null
   unread: boolean
+  /** When unread and muted, keep quiet muted-foreground contrast instead of bright foreground. */
+  mutedUnread?: boolean
   now: number
   /** Its server is down, so the line says so in place of its last activity. */
   disconnected?: boolean
@@ -179,7 +182,7 @@ export function BotRowLineView({
     <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
       {leading}
       {/* No title: the row's hover card shows the whole line. */}
-      <span className={cn('min-w-0 flex-1 truncate', unread && 'text-foreground')}>
+      <span className={cn('min-w-0 flex-1 truncate', unread && !mutedUnread && 'text-foreground')}>
         <BotRowLineText line={line} fallback={fallback} now={now} disconnected={disconnected} />
       </span>
       {trailing}

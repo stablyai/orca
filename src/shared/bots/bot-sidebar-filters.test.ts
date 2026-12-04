@@ -3,6 +3,7 @@ import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW,
   normalizeBotSidebarView,
+  togglePinnedBotId,
   type BotSidebarEntryActivity
 } from './bot-sidebar-view'
 import {
@@ -100,5 +101,94 @@ describe('Bot options saved and relayed values', () => {
       'working',
       'asleep-room'
     ])
+  })
+
+  it('normalizes and toggles pinnedBotIds while preserving backwards compatibility', () => {
+    expect(
+      normalizeBotSidebarView({
+        sortBy: 'recent',
+        hidePausedBots: false,
+        hideSleepingWorkers: false,
+        pinnedBotIds: ['local/lead', '', 42, 'local/lead', 'local/team']
+      })
+    ).toEqual({
+      sortBy: 'recent',
+      hidePausedBots: false,
+      hideSleepingBots: false,
+      hideSleepingWorkers: false,
+      pinnedBotIds: ['local/lead', 'local/team']
+    })
+    expect(togglePinnedBotId(undefined, 'local/lead')).toEqual(['local/lead'])
+    expect(togglePinnedBotId(['local/lead', 'local/team'], 'local/lead')).toEqual(['local/team'])
+    expect(
+      BotSidebarViewParam.safeParse({
+        sortBy: 'smart',
+        hidePausedBots: false,
+        hideSleepingWorkers: false,
+        pinnedBotIds: ['local/lead']
+      }).success
+    ).toBe(true)
+  })
+
+  it('keeps pinned bots and groups on top across manual, name, recent, and smart sorts', () => {
+    const entries = [
+      bot('zeta', 'local'),
+      bot('alpha', 'local'),
+      group('core-team', 'local'),
+      bot('beta', 'local')
+    ]
+    const activityById: Record<string, BotSidebarEntryActivity> = {
+      zeta: { asleep: false, needsYou: true, activityAt: 400 },
+      alpha: { asleep: false, needsYou: false, activityAt: 300 },
+      'core-team': { asleep: false, needsYou: false, activityAt: 100 },
+      beta: { asleep: false, needsYou: false, activityAt: 200 }
+    }
+    const pinned = new Set(['core-team', 'beta'])
+    const isPinned = (entry: Entry): boolean => pinned.has(entry.id)
+    const activityOf = (entry: Entry): BotSidebarEntryActivity => activityById[entry.id]!
+
+    expect(
+      ids(
+        arrangeBotSidebarEntries(
+          entries,
+          { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'manual' },
+          activityOf,
+          isPinned
+        )
+      )
+    ).toEqual(['core-team', 'beta', 'zeta', 'alpha'])
+
+    expect(
+      ids(
+        arrangeBotSidebarEntries(
+          entries,
+          { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'recent' },
+          activityOf,
+          isPinned
+        )
+      )
+    ).toEqual(['beta', 'core-team', 'zeta', 'alpha'])
+
+    expect(
+      ids(
+        arrangeBotSidebarEntries(
+          entries,
+          { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' },
+          activityOf,
+          isPinned
+        )
+      )
+    ).toEqual(['beta', 'core-team', 'zeta', 'alpha'])
+
+    expect(
+      ids(
+        arrangeBotSidebarEntries(
+          entries,
+          { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'name' },
+          activityOf,
+          isPinned
+        )
+      )
+    ).toEqual(['beta', 'core-team', 'alpha', 'zeta'])
   })
 })

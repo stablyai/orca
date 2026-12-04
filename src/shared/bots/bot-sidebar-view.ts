@@ -22,6 +22,8 @@ export type BotSidebarView = {
   hideSleepingBots: boolean
   /** A bot's worker lines with nothing running drop off, as the projects' Hide sleeping. */
   hideSleepingWorkers: boolean
+  /** Pinned bot/group entry keys (`<hostId>/<id>`) that stay above dynamic sort order. */
+  pinnedBotIds?: string[]
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
@@ -31,16 +33,44 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   hideSleepingWorkers: false
 }
 
+function normalizePinnedBotIds(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined
+  }
+  const seen = new Set<string>()
+  const normalized: string[] = []
+  for (const item of value) {
+    if (typeof item === 'string' && item.length > 0 && !seen.has(item)) {
+      seen.add(item)
+      normalized.push(item)
+    }
+  }
+  return normalized.length > 0 ? normalized : undefined
+}
+
+/** Toggles a bot or group entry key in the persisted pinned list. */
+export function togglePinnedBotId(
+  pinnedBotIds: readonly string[] | undefined,
+  entryKey: string
+): string[] {
+  const current = pinnedBotIds ?? []
+  return current.includes(entryKey)
+    ? current.filter((id) => id !== entryKey)
+    : [...current, entryKey]
+}
+
 /** Saved or relayed options, any missing or unknown field at its default. */
 export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   const saved: Partial<Record<keyof BotSidebarView, unknown>> =
     typeof value === 'object' && value !== null ? value : {}
   const sortBy = BOT_SIDEBAR_SORT_CHOICES.find((choice) => choice.id === saved.sortBy)?.id
+  const pinnedBotIds = normalizePinnedBotIds(saved.pinnedBotIds)
   return {
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
-    hideSleepingWorkers: saved.hideSleepingWorkers === true
+    hideSleepingWorkers: saved.hideSleepingWorkers === true,
+    ...(pinnedBotIds ? { pinnedBotIds } : {})
   }
 }
 
@@ -74,7 +104,8 @@ export function botSidebarEntryRecency(entry: ArrangedEntry, activityAt: number)
 export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
   entries: readonly E[],
   view: BotSidebarView,
-  activityOf: (entry: E) => BotSidebarEntryActivity
+  activityOf: (entry: E) => BotSidebarEntryActivity,
+  isPinned?: (entry: E) => boolean
 ): E[] {
   // Groups are rooms the owner made on purpose; only bots pause or sleep.
   const activities = new Map<E, BotSidebarEntryActivity>()
@@ -92,30 +123,45 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
       ((!view.hidePausedBots || !entry.bot.paused) &&
         (!view.hideSleepingBots || !activity(entry).asleep))
   )
-  if (view.sortBy === 'manual') {
-    return shown
-  }
-  const name = (entry: E): string => (entry.kind === 'bot' ? entry.bot.name : entry.group.name)
-  if (view.sortBy === 'name') {
-    const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
-    return shown
-      .map((entry, index) => ({ entry, index }))
+  const sortGroup = (group: E[]): E[] => {
+    if (view.sortBy === 'manual') {
+      return group
+    }
+    const name = (entry: E): string => (entry.kind === 'bot' ? entry.bot.name : entry.group.name)
+    if (view.sortBy === 'name') {
+      const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
+      return group
+        .map((entry, index) => ({ entry, index }))
+        .sort(
+          (left, right) =>
+            collator.compare(name(left.entry), name(right.entry)) || left.index - right.index
+        )
+        .map(({ entry }) => entry)
+    }
+    const ranked = group.map((entry, index) => {
+      const { needsYou, activityAt } = activity(entry)
+      return { entry, index, needsYou, activityAt: botSidebarEntryRecency(entry, activityAt) }
+    })
+    return ranked
       .sort(
         (left, right) =>
-          collator.compare(name(left.entry), name(right.entry)) || left.index - right.index
+          (view.sortBy === 'smart' ? Number(right.needsYou) - Number(left.needsYou) : 0) ||
+          right.activityAt - left.activityAt ||
+          left.index - right.index
       )
       .map(({ entry }) => entry)
   }
-  const ranked = shown.map((entry, index) => {
-    const { needsYou, activityAt } = activity(entry)
-    return { entry, index, needsYou, activityAt: botSidebarEntryRecency(entry, activityAt) }
-  })
-  return ranked
-    .sort(
-      (left, right) =>
-        (view.sortBy === 'smart' ? Number(right.needsYou) - Number(left.needsYou) : 0) ||
-        right.activityAt - left.activityAt ||
-        left.index - right.index
-    )
-    .map(({ entry }) => entry)
+  if (!isPinned) {
+    return sortGroup(shown)
+  }
+  const pinned: E[] = []
+  const unpinned: E[] = []
+  for (const entry of shown) {
+    if (isPinned(entry)) {
+      pinned.push(entry)
+    } else {
+      unpinned.push(entry)
+    }
+  }
+  return [...sortGroup(pinned), ...sortGroup(unpinned)]
 }

@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
+import { Pin } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
+import { useAppStore } from '@/store'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
 import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/workspace-card/identity/WorktreeCardNotificationsMutedBadge'
@@ -25,6 +27,8 @@ export type BotSidebarRowProps = {
   name: string
   /** Its home's key: the status and unread mark are the home's. */
   workspaceId: string
+  /** Host-qualified entry key (`<hostId>/<id>`) for pinning in the sidebar. */
+  entryKey?: string
   hostId: ExecutionHostId
   /** The avatar shows exceptions and the row's end shows working; healthy states stay unmarked. */
   status: WorktreeStatus | null
@@ -45,6 +49,8 @@ export type BotSidebarRowProps = {
   onBeginRenameConsumed?: () => void
   /** How long ago its newest line happened. */
   age: string | null
+  /** Subtle action revealed on hover/focus in the top-right slot without shifting the title. */
+  hoverAction?: React.ReactNode
   /** The second line, under the name. */
   line: React.ReactNode
   /** A column after both lines at the row's right edge, such as the fold toggle's strip. Given one,
@@ -61,6 +67,7 @@ export function BotSidebarRow({
   avatar,
   name,
   workspaceId,
+  entryKey,
   hostId,
   status,
   stopTip = null,
@@ -75,6 +82,7 @@ export function BotSidebarRow({
   beginRename = false,
   onBeginRenameConsumed,
   age,
+  hoverAction = null,
   line,
   trailing = null,
   hoverDetails,
@@ -85,6 +93,12 @@ export function BotSidebarRow({
   const [renaming, setRenaming] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
+  const notificationsMuted = useAppStore(
+    (s) => s.notificationsMutedByWorktree?.[workspaceId] === true
+  )
+  const isPinned = useAppStore((s) =>
+    Boolean(entryKey && s.botSidebarView.pinnedBotIds?.includes(entryKey))
+  )
   // Working shows once, at the row's end, where every working row shows it.
   const badgeStatus = status === 'working' ? null : status
   const badge = {
@@ -148,6 +162,7 @@ export function BotSidebarRow({
                     <WorktreeTitleInlineRename
                       displayName={name}
                       showUnreadEmphasis={isUnread}
+                      mutedUnreadEmphasis={notificationsMuted}
                       dimReadTitle
                       className="text-[13px] leading-5"
                       editingClassName="flex-1"
@@ -166,10 +181,28 @@ export function BotSidebarRow({
                         onBeginRenameConsumed?.()
                       }}
                     />
+                    {isPinned ? (
+                      <Pin className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    ) : null}
                     <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
-                    {age ? (
-                      <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
-                        {age}
+                    {age || hoverAction ? (
+                      <span className="relative ml-auto flex shrink-0 items-center">
+                        {age ? (
+                          <span
+                            className={cn(
+                              'text-3xs leading-none text-muted-foreground tabular-nums',
+                              hoverAction &&
+                                'group-hover/bot-row:opacity-0 group-has-[:focus-visible]/bot-row:opacity-0'
+                            )}
+                          >
+                            {age}
+                          </span>
+                        ) : null}
+                        {hoverAction ? (
+                          <span className="pointer-events-none absolute right-0 flex items-center opacity-0 group-hover/bot-row:pointer-events-auto group-hover/bot-row:opacity-100 group-has-[:focus-visible]/bot-row:pointer-events-auto group-has-[:focus-visible]/bot-row:opacity-100">
+                            {hoverAction}
+                          </span>
+                        ) : null}
                       </span>
                     ) : null}
                   </div>
@@ -193,6 +226,7 @@ export function BotSidebarRow({
         </div>
       </ContextMenuTrigger>
       <BotSidebarRowMenuContent
+        entryKey={entryKey}
         workspaceId={workspaceId}
         hostId={hostId}
         isUnread={isUnread}
