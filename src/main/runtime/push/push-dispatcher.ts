@@ -32,7 +32,7 @@ import {
   livePushTargets,
   type PushDispatcherRegistry,
   type PushTarget
-} from './push-live-targets'
+} from './push-target-registry'
 
 export type { PushDispatcherRegistry }
 export { dropDeadPushRegistrations, livePushTargets }
@@ -50,6 +50,7 @@ type PushDispatcherOptions = {
   /** Absent keeps today's notification bytes. */
   prompt?: DesktopPushPrompt
   coverage?: ExecutionHostPushCoverage
+  onRegistrationsDropped?: () => void
 }
 
 export type PushCoverageRequest = NotificationPushCoverageRequest
@@ -67,9 +68,11 @@ export class PushDispatcher {
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
   private readonly prompt: DesktopPushPrompt | undefined
   private readonly coverage: ExecutionHostPushCoverage | undefined
+  private readonly onRegistrationsDropped: (() => void) | undefined
 
   constructor(options: PushDispatcherOptions) {
     this.coverage = options.coverage
+    this.onRegistrationsDropped = options.onRegistrationsDropped
     this.client = options.client
     this.registry = options.registry
     this.prompt = options.prompt
@@ -260,7 +263,9 @@ export class PushDispatcher {
             this.outcomes.record(entry.status)
           }
         }
-        dropDeadPushRegistrations(this.registry, targets, result.results)
+        if (dropDeadPushRegistrations(this.registry, targets, result.results)) {
+          this.onRegistrationsDropped?.()
+        }
         return new Set(
           result.results.flatMap((entry) =>
             entry.status === 'queued' ? [entry.registrationId] : []
