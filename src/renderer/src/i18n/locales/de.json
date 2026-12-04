@@ -18919,7 +18919,8 @@
           "dispatchedAgents_one": "{{agentType}} - {{count}} Agenten beauftragt",
           "dispatchedAgents_other": "{{agentType}} - {{count}} Agenten beauftragt",
           "startedAgo": "gestartet {{time}}",
-          "doneAgo": "abgeschlossen {{time}}"
+          "doneAgo": "abgeschlossen {{time}}",
+          "noUpdateIn": "Seit {{duration}} kein Update"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "unterbrochen",
@@ -22260,7 +22261,6 @@
       "editDeliveryNotice": "Bearbeiten",
       "addSelectionToChat": "Zum Chat hinzufügen",
       "messageNotSent": "Nachricht nicht gesendet",
-      "messageSending": "Wird gesendet…",
       "userMessage": {
         "showFull": "Vollständige Nachricht anzeigen",
         "showLess": "Weniger anzeigen"
