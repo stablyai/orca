@@ -1,7 +1,14 @@
-import { expect, it, vi } from 'vitest'
+import { randomBytes } from 'node:crypto'
+import { link, lstat, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { build } from 'esbuild'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type * as WorkerEntryPath from '../../worker-threads/worker-thread-entry-path'
+import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
 import type * as WorkspaceCleanupRunEvidence from './workspace-cleanup-run-evidence'
@@ -23,24 +30,54 @@ vi.mock('./workspace-cleanup-terminal-activity', () => ({
   readWorkspaceCleanupTerminalActivity: async () => 'idle'
 }))
 
+let bundleRoot: string
+vi.mock('../../worker-threads/worker-thread-entry-path', async (importOriginal) => ({
+  ...(await importOriginal<typeof WorkerEntryPath>()),
+  resolveWorkerThreadEntryPath: (_layout: unknown, filename: string) => join(bundleRoot, filename)
+}))
+
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 
-it('reports replacementCheckoutAtPath as failed instead of removed in automatic cleanup', async () => {
-  const worktreeId = 'repo-1::/tmp/checkout'
+let fixtureRoot: string
+let checkout: string
+
+beforeAll(async () => {
+  bundleRoot = await mkdtemp(join(tmpdir(), 'orca-cleanup-worker-'))
+  await build({
+    entryPoints: [
+      resolve('src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.ts')
+    ],
+    outfile: join(bundleRoot, 'workspace-space-scan-worker-entry.js'),
+    bundle: true,
+    platform: 'node',
+    format: 'cjs'
+  })
+})
+afterAll(() => rm(bundleRoot, { recursive: true, force: true }))
+
+beforeEach(async () => {
+  fixtureRoot = await mkdtemp(join(tmpdir(), 'orca-cleanup-checkout-'))
+  checkout = join(fixtureRoot, 'checkout')
+  await mkdir(checkout)
+})
+afterEach(() => rm(fixtureRoot, { recursive: true, force: true }))
+
+async function runCleanup(removeManagedWorktree: () => Promise<RemoveWorktreeResult>) {
+  const worktreeId = `repo-1::${checkout}`
   const ref = {
     worktreeId,
     repoId: 'repo-1',
     repoName: 'repo',
     displayName: 'checkout',
     branch: 'feature',
-    path: '/tmp/checkout'
+    path: checkout
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture provides all fields read by decideWorkspaceCleanups and removeWorkspacesForCleanup.
   const workspace = {
     ref,
     identity: worktreeId,
     folderSiblings: [],
-    repo: { id: 'repo-1', path: '/tmp/repo', displayName: 'repo', badgeColor: '', addedAt: 0 },
+    repo: { id: 'repo-1', path: fixtureRoot, displayName: 'repo', badgeColor: '', addedAt: 0 },
     removing: false,
     paneAgentStates: new Map(),
     input: {
@@ -69,7 +106,7 @@ it('reports replacementCheckoutAtPath as failed instead of removed in automatic 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removeWorkspacesForCleanup only calls removeManagedWorktree and getExistingOrchestrationDb here.
   const runtime = {
     getExistingOrchestrationDb: () => null,
-    removeManagedWorktree: vi.fn(async () => ({ replacementCheckoutAtPath: true }))
+    removeManagedWorktree
   } as unknown as OrcaRuntimeService
 
   const results = await removeWorkspacesForCleanup({
@@ -88,26 +125,84 @@ it('reports replacementCheckoutAtPath as failed instead of removed in automatic 
     })
   })
 
-  expect(results).toHaveLength(1)
-  expect(results[0].outcome).toEqual({
-    outcome: 'failed',
-    reason: 'merged',
-    error: 'A replacement checkout appeared at this path, so the workspace was kept.'
-  })
-
   const rows: WorkspaceCleanupRunRow[] = results.map(({ ref: rowRef, reason, outcome }) => ({
     ...rowRef,
     reason,
-    sizeBytes: 4096,
     ...outcome
   }))
-  const run = summarizeWorkspaceCleanupRun({
+  return summarizeWorkspaceCleanupRun({
     id: 'run-1',
     trigger: 'run-now',
     startedAt: 1,
     finishedAt: 2,
     rows
   })
+}
+
+it('reports reclaimed blocks once and leaves shared package storage and symlink targets intact', async () => {
+  const kept = join(fixtureRoot, 'kept')
+  const nodeModules = join(checkout, 'node_modules')
+  const virtualStore = join(nodeModules, '.pnpm')
+  const manifest = join(nodeModules, '.modules.yaml')
+  const payload = join(checkout, 'payload')
+  const internalLink = join(checkout, 'internal-link')
+  const externalLink = join(kept, 'external-link')
+  await mkdir(kept)
+  await mkdir(virtualStore, { recursive: true })
+  await writeFile(manifest, `storeDir: ${JSON.stringify(kept)}\nvirtualStoreDir: .pnpm\n`)
+  await writeFile(join(virtualStore, 'shared-package'), randomBytes(128 * 1024))
+  await writeFile(payload, randomBytes(32 * 1024))
+  await writeFile(internalLink, randomBytes(64 * 1024))
+  await link(internalLink, join(checkout, 'another-internal-link'))
+  await writeFile(externalLink, randomBytes(128 * 1024))
+  await link(externalLink, join(checkout, 'external-link'))
+  await symlink(kept, join(checkout, 'link-to-kept'), 'junction')
+
+  const allocations = await Promise.all(
+    [checkout, nodeModules, manifest, payload, internalLink].map((path) => lstat(path))
+  )
+  const expected = allocations.reduce(
+    (bytes, stat) => bytes + (stat.blocks >= 0 ? stat.blocks * 512 : stat.size),
+    0
+  )
+  expect(expected).toBeGreaterThanOrEqual(96 * 1024)
+
+  const run = await runCleanup(async () => {
+    await rm(checkout, { recursive: true })
+    return {}
+  })
+  expect(run.rows[0]).toMatchObject({ outcome: 'removed', sizeBytes: expected })
+  expect(run.freedBytes).toBe(expected)
+  await expect(lstat(checkout)).rejects.toMatchObject({ code: 'ENOENT' })
+  expect((await lstat(externalLink)).size).toBe(128 * 1024)
+})
+
+it('completes removal and leaves the size unknown when measurement cannot inspect the checkout', async () => {
+  const nodeModules = join(checkout, 'node_modules')
+  await mkdir(nodeModules)
+  await writeFile(join(nodeModules, '.modules.yaml'), 'storeDir: [')
+  await writeFile(join(checkout, 'payload'), randomBytes(16 * 1024))
+
+  const run = await runCleanup(async () => {
+    await rm(checkout, { recursive: true })
+    return {}
+  })
+  expect(run.rows[0]).toMatchObject({ outcome: 'removed' })
+  expect(run.rows[0]).not.toHaveProperty('sizeBytes')
+  expect(run.freedBytes).toBe(0)
+  await expect(lstat(checkout)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('does not report measured bytes if a replacement checkout kept the workspace', async () => {
+  await writeFile(join(checkout, 'payload'), randomBytes(16 * 1024))
+
+  const run = await runCleanup(async () => ({ replacementCheckoutAtPath: true }))
   expect(run.counts).toEqual({ removed: 0, archived: 0, kept: 0, failed: 1 })
+  expect(run.rows[0]).toMatchObject({
+    outcome: 'failed',
+    reason: 'merged',
+    error: 'A replacement checkout appeared at this path, so the workspace was kept.'
+  })
+  expect(run.rows[0]).not.toHaveProperty('sizeBytes')
   expect(run.freedBytes).toBe(0)
 })
