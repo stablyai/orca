@@ -13496,7 +13496,9 @@
           "resets": "초기화: {{when}}",
           "usageDescription": "상태 표시줄에 남은 AI 크레딧이 표시됩니다. 사용량 세부 정보에 Chat과 Completions가 표시됩니다.",
           "usageLabel": "사용량",
-          "usageTitle": "AI 크레딧"
+          "usageTitle": "AI 크레딧",
+          "ghMismatch": "GitHub CLI에 @{{ghLogin}} 계정으로 로그인되어 있습니다. @{{copilotLogin}} 계정의 Copilot CLI 캐시를 사용합니다.",
+          "staleUsage": "마지막으로 확인된 사용량입니다. 최신 새로 고침에 실패했습니다({{reason}})"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor 대시보드",

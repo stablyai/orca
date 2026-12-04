@@ -14230,7 +14230,9 @@
           "resets": "Zurücksetzung: {{when}}",
           "usageDescription": "Die Statusleiste zeigt dein verbleibendes KI-Guthaben. Chat und Completions findest du in den Nutzungsdetails.",
           "usageLabel": "Nutzung",
-          "usageTitle": "KI-Guthaben"
+          "usageTitle": "KI-Guthaben",
+          "ghMismatch": "GitHub CLI ist als @{{ghLogin}} angemeldet. Verwendet wird der Copilot-CLI-Cache für @{{copilotLogin}}.",
+          "staleUsage": "Zuletzt bekannte Nutzung. Die letzte Aktualisierung ist fehlgeschlagen ({{reason}})"
         },
         "CursorAccountsSection": {
           "source": {

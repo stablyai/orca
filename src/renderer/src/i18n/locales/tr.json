@@ -14242,7 +14242,9 @@
           "resets": "Sıfırlanma: {{when}}",
           "usageDescription": "Durum çubuğu kalan yapay zekâ kredilerinizi gösterir. Chat ve Completions, kullanım ayrıntılarında görünür.",
           "usageLabel": "Kullanım",
-          "usageTitle": "Yapay zekâ kredileri"
+          "usageTitle": "Yapay zekâ kredileri",
+          "ghMismatch": "GitHub CLI’da @{{ghLogin}} olarak oturum açık. @{{copilotLogin}} için Copilot CLI önbelleği kullanılıyor.",
+          "staleUsage": "Bilinen son kullanım. Son yenileme başarısız oldu ({{reason}})"
         },
         "CursorAccountsSection": {
           "source": {

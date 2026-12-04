@@ -10603,7 +10603,9 @@
           "resets": "Redefinição: {{when}}",
           "usageDescription": "A barra de status mostra os créditos de IA restantes. Chat e Completions aparecem nos detalhes de uso.",
           "usageLabel": "Uso",
-          "usageTitle": "Créditos de IA"
+          "usageTitle": "Créditos de IA",
+          "ghMismatch": "O GitHub CLI está conectado como @{{ghLogin}}. O cache do Copilot CLI de @{{copilotLogin}} está sendo usado.",
+          "staleUsage": "Último uso conhecido. A atualização mais recente falhou ({{reason}})"
         },
         "CursorAccountsSection": {
           "source": {
