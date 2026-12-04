@@ -1,5 +1,7 @@
+import * as path from 'node:path'
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import {
   type DivergedUpstreamProbe,
   parseDivergedUpstreamProbe
@@ -11,12 +13,18 @@ import {
 import { getEffectiveGitUpstreamStatus } from '../../../../shared/git/remotes/git-effective-upstream'
 import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
 import {
   type CommitPairStore,
   readCommitPairScope,
   rememberCommitPair
 } from '../comparisons/commit-pair-cache'
+import {
+  canProveUnchangedByStamp,
+  readFileStampComponent
+} from '../input-stamps/worktree-diff-stamp'
+import { resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
 import { nativeAndWslGitUpstreamStatusReadOwner } from './git-upstream-status-read-owner'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
@@ -40,9 +48,53 @@ function gitExecOptions(
   }
 }
 
-// Patch equivalence depends only on the two tips, so status polls reuse one walk until either moves.
-const divergedUpstreamProbes: CommitPairStore<DivergedUpstreamProbe> = new Map()
+type CachedDivergedUpstreamProbe = {
+  probe: DivergedUpstreamProbe
+  storedAtMs: number
+}
+
+// Patch equivalence depends on the two tips plus diff config/attributes; bound reuse for global/nested attributes drift.
+const DIVERGED_PROBE_MAX_AGE_MS = 5 * 60_000
+const divergedUpstreamProbes: CommitPairStore<CachedDivergedUpstreamProbe> = new Map()
 const COMMIT_OID_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+
+async function readDivergedProbeScope(
+  worktreePath: string,
+  options: { wslDistro?: string }
+): Promise<string | null> {
+  if (process.env.GIT_ATTR_SOURCE) {
+    return null
+  }
+  const capturedAtMs = Date.now()
+  const pairScope = await readCommitPairScope(worktreePath, options)
+  if (pairScope === null) {
+    return null
+  }
+  try {
+    const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
+    if (!hostWorktreePath) {
+      return null
+    }
+    const gitDir = await resolveGitDir(hostWorktreePath, options)
+    const commonDir = await resolveGitCommonDir(gitDir)
+    const components = await Promise.all([
+      readFileStampComponent(path.join(commonDir, 'config')),
+      readFileStampComponent(path.join(gitDir, 'config.worktree')),
+      readFileStampComponent(path.join(commonDir, 'info', 'attributes')),
+      readFileStampComponent(path.join(hostWorktreePath, '.gitattributes'))
+    ])
+    const value = JSON.stringify([
+      options.wslDistro ?? null,
+      worktreePath,
+      pairScope,
+      ...components.map((component) => component.text)
+    ])
+    const newestTimestampMs = Math.max(...components.map((component) => component.timestampMs))
+    return canProveUnchangedByStamp({ value, newestTimestampMs, capturedAtMs }) ? value : null
+  } catch {
+    return null
+  }
+}
 
 async function readDivergedTipOids(
   worktreePath: string,
@@ -94,28 +146,38 @@ async function probeDivergedUpstream(
   options: GitExecOptions = {}
 ): Promise<DivergedUpstreamProbe> {
   try {
-    // Per worktree: its attributes and config can steer patch ids.
-    const readScope = async (): Promise<string | null> => {
-      const scope = await readCommitPairScope(worktreePath, options)
-      return scope === null
-        ? null
-        : JSON.stringify([options.wslDistro ?? null, worktreePath, scope])
-    }
+    const routed = routeLocalGitOptions({ ...options, cwd: worktreePath })
+    const scopeOptions = routed.wslDistro ? { wslDistro: routed.wslDistro } : {}
+    const readScope = (): Promise<string | null> =>
+      readDivergedProbeScope(worktreePath, scopeOptions)
     const scope = await readScope()
     const tips =
       scope === null ? null : await readDivergedTipOids(worktreePath, upstreamName, options)
     if (!tips) {
       return await walkDivergedUpstream(worktreePath, `HEAD...${upstreamName}`, options)
     }
+    const cacheKey = JSON.stringify([scope, tips.headOid, tips.upstreamOid])
+    const existing = divergedUpstreamProbes.get(cacheKey)
+    if (existing && Date.now() - existing.storedAtMs >= DIVERGED_PROBE_MAX_AGE_MS) {
+      divergedUpstreamProbes.delete(cacheKey)
+    }
     // Walk the resolved OIDs so a ref moving mid-probe cannot file its answer under the old tips.
-    return await rememberCommitPair(
+    const entry = await rememberCommitPair(
       divergedUpstreamProbes,
       scope,
       readScope,
       tips.headOid,
       tips.upstreamOid,
-      () => walkDivergedUpstream(worktreePath, `${tips.headOid}...${tips.upstreamOid}`, options)
+      async () => ({
+        probe: await walkDivergedUpstream(
+          worktreePath,
+          `${tips.headOid}...${tips.upstreamOid}`,
+          options
+        ),
+        storedAtMs: Date.now()
+      })
     )
+    return entry.probe
   } catch {
     // Failed patch-equivalence probes retain the conservative pull-first behavior.
     return { behindCommitsArePatchEquivalent: false }
