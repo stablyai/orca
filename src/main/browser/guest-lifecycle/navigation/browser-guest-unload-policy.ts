@@ -1,5 +1,8 @@
 import { BROWSER_GUEST_UNLOAD_TIMEOUT_MS } from '../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 
+// Chromium can report proceed=true after its 500 ms beforeunload timeout.
+const NATIVE_UNLOAD_REPLY_DEADLINE_MS = 450
+
 type BrowserGuestUnloadOutcome = 'destroyed' | 'prevented' | 'timed-out' | 'aborted' | 'failed'
 
 type UnloadAttempt = {
@@ -78,6 +81,7 @@ export function attemptBrowserGuestUnload(
     let checked = false
     let closing = false
     let settled = false
+    const started = performance.now()
     const finish = (outcome: BrowserGuestUnloadOutcome, awaitingNativeReply = false): void => {
       if (settled) {
         return
@@ -142,6 +146,10 @@ export function attemptBrowserGuestUnload(
         checked = true
         if (!proceed || attempt.prevented) {
           finish('prevented')
+          return
+        }
+        if (performance.now() - started >= NATIVE_UNLOAD_REPLY_DEADLINE_MS) {
+          finish('timed-out')
           return
         }
         // Let Electron finish cancelling the first close before rechecking and closing a clean page.

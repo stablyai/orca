@@ -46,6 +46,7 @@ function createElectronEvent() {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 describe('browser-guest-unload-policy', () => {
@@ -111,6 +112,20 @@ describe('browser-guest-unload-policy', () => {
     expect(native.defaultPrevented).toBe(true)
     expect(await done).toBe('aborted')
     expect(close.mock.calls).toEqual([[{ waitForBeforeUnload: true }]])
+  })
+
+  it('retains a slow guest when Chromium supplies a synthetic proceed result', async () => {
+    const { guest, events, close } = createGuestFixture()
+    const now = vi.spyOn(performance, 'now').mockReturnValue(100)
+    const done = attemptBrowserGuestUnload(guest)
+    now.mockReturnValue(601)
+    const reply = createElectronEvent()
+    events.emit('-before-unload-fired', reply, true)
+    await Promise.resolve()
+
+    expect(reply.defaultPrevented).toBe(true)
+    expect(close.mock.calls).toEqual([[{ waitForBeforeUnload: true }]])
+    expect(await done).toBe('timed-out')
   })
 
   it('settles as timed-out on a missed event and restores normal unload policy with no listener leaks', async () => {

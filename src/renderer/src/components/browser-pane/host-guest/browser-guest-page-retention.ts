@@ -1,5 +1,33 @@
-import type { BrowserGuestIdleDiscardToken } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import {
+  BROWSER_GUEST_UNLOAD_TIMEOUT_MS,
+  type BrowserGuestIdleDiscardToken
+} from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { browserGuestActivity, reportBrowserGuestVisibility } from './browser-guest-activity'
+
+/** Native destruction can arrive before the IPC reply, or survive a lost reply. */
+export async function requestBrowserGuestDiscard(
+  browserPageId: string,
+  webview: Electron.WebviewTag,
+  webContentsId: number,
+  policyToken?: BrowserGuestIdleDiscardToken
+): Promise<boolean> {
+  let finish!: (discarded: boolean) => void
+  const nativeRetirement = new Promise<boolean>((resolve) => {
+    finish = resolve
+  })
+  const destroyed = (): void => finish(true)
+  webview.addEventListener('destroyed', destroyed)
+  const deadline = setTimeout(finish, BROWSER_GUEST_UNLOAD_TIMEOUT_MS + 1_000, false)
+  try {
+    return await Promise.race([
+      nativeRetirement,
+      window.api.browser.reserveGuestDiscard({ browserPageId, webContentsId, policyToken })
+    ])
+  } finally {
+    clearTimeout(deadline)
+    webview.removeEventListener('destroyed', destroyed)
+  }
+}
 
 /** Main owns deadlines; the DOM owner makes the last synchronous visibility and local veto check. */
 export function installBrowserGuestPageRetention(args: {

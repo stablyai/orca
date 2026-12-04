@@ -12,6 +12,7 @@ import {
   noteBrowserClientPageMounted
 } from './browser-client-page-freed-pages'
 import { preserveBrowserGuestRequestedDocument } from '../metadata/browser-guest-metadata-cache'
+import { requestBrowserGuestDiscard } from '../browser-guest-page-retention'
 
 type PageKey = Pick<
   BrowserClientPageRendererRequest['page'],
@@ -63,11 +64,7 @@ export async function freeBrowserClientPage(
   const settle = beginBrowserClientPageDiscard(browserPageId)
   let freed = false
   try {
-    freed = await window.api.browser.reserveGuestDiscard({
-      browserPageId,
-      webContentsId,
-      policyToken
-    })
+    freed = await requestBrowserGuestDiscard(browserPageId, webview, webContentsId, policyToken)
     return freed
   } finally {
     settle(freed)
