@@ -43,30 +43,34 @@ export type BotOwnWork = {
 
 type Built = { bot: Bot; inputs: BotChatInputs; build: BotChatBaseBuild }
 
+/** Throws while the session records can't be read: which chats are whose is not known then. */
 export async function readBotOwnWork(
   host: BotChatTreeHost,
   botIds?: readonly string[],
   ownership?: BotOwnWorkReader
 ): Promise<BotOwnWork> {
   const store = await host.sessionRecords()
+  if (!store) {
+    throw new Error('runtime_unavailable')
+  }
   const db = host.db()
   const named = botIds ? new Set(botIds) : null
   const bots = host.bots().filter((bot) => !named || named.has(bot.id))
-  // Without chat records (the chat host not open yet) only worker workspaces can be classed.
-  const built: Built[] = !store
-    ? []
-    : bots.map((bot) => {
-        const inputs = readBotChatInputs(host, bot)
-        const build = host.index
-          ? host.index.base(bot, inputs)
-          : buildBotChatBase(
-              { db, backgroundRuns: host.backgroundRuns },
-              store,
-              inputs,
-              store.listRecords()
-            )
-        return { bot, inputs, build }
-      })
+  if (bots.length === 0) {
+    return { chats: {}, othersWork: {} }
+  }
+  const built: Built[] = bots.map((bot) => {
+    const inputs = readBotChatInputs(host, bot)
+    const build = host.index
+      ? host.index.base(bot, inputs)
+      : buildBotChatBase(
+          { db, backgroundRuns: host.backgroundRuns },
+          store,
+          inputs,
+          store.listRecords()
+        )
+    return { bot, inputs, build }
+  })
   // Every agent's chats, live Dispatches and worker workspaces, classed in one batch (`readWorkPeople`).
   const live = built.flatMap(({ bot, build }) =>
     build.placement

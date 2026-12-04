@@ -3,7 +3,7 @@ import {
   spawnRelayedCodexAppServerConnection
 } from '../codex-app-server-connection'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
-import { CodexThreadClosings } from '../codex-thread-closings'
+import { CodexThreadClosings, trackCodexLeaseRelease } from '../codex-thread-closings'
 import {
   stopCodexSharedChatWorkload,
   unsubscribeCodexThreads,
@@ -160,7 +160,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       done = resolve
     })
     // Abandoned threads too, so another chat can't resume one while this cleanup still runs.
-    const fenced = [...lease.threads, ...lease.abandonedThreads]
+    const fenced = [...new Set([...lease.threads, ...lease.abandonedThreads])]
+    const forgetRelease = trackCodexLeaseRelease(fenced, released)
     for (const threadId of fenced) {
       this.releasingThreads.set(threadId, released)
     }
@@ -186,6 +187,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
           this.releasingThreads.delete(threadId)
         }
       }
+      forgetRelease()
       done()
     }
   }

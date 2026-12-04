@@ -3,19 +3,8 @@
 // sent from the box that the host's read doesn't show yet come last, as sent. A reply's quote shows its
 // question: scrolled to the middle and briefly lit, as the desktop's comment box does (a tap has no focus ring).
 import { useCallback, useRef, useState } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
-import {
-  AlarmClock,
-  AlarmClockOff,
-  Hourglass,
-  ChevronDown,
-  CircleCheck,
-  CircleX,
-  Link,
-  Pencil,
-  Play,
-  Plus
-} from 'lucide-react-native'
+import { Platform, Pressable, Text, View, type HostInstance } from 'react-native'
+import { ChevronDown } from 'lucide-react-native'
 import {
   botItemActivity,
   botItemLiveAskKey,
@@ -27,11 +16,7 @@ import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-nam
 import type { Bot } from '../../../../src/shared/bot-types'
 import { linkedWaitsOnly } from '../../../../src/shared/automations/item-wait-events'
 import { MobileItemWaitEndedLine, MobileItemWaitSetLine } from './MobileItemWaitLines'
-import {
-  BOT_ITEM_STATUSES,
-  type BotItem,
-  type BotItemEvent
-} from '../../../../src/shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import type { BotItemPendingComments } from '../../../../src/shared/bots/bot-item-pending-comments'
 import { botItemRepliedAsks } from '../../../../src/shared/bots/bot-item-replying'
 import { botItemPendingWordsBesideAnswers } from '../../../../src/shared/bots/bot-item-sent-answers'
@@ -53,7 +38,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
-import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
+import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 
 const ICON = 14
@@ -188,14 +173,43 @@ function EventLine({ event, item, viewer }: EventLineProps) {
   }
 }
 
-function WorkerLine({ entry }: { entry: Extract<BotItemActivityEntry, { kind: 'worker' }> }) {
+function WorkerLine({
+  entry,
+  actor
+}: {
+  entry: Extract<BotItemActivityEntry, { kind: 'worker' }>
+  actor: string
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const title = <Text style={styles.actor}>{entry.link.title ?? entry.link.ref}</Text>
-  if (entry.phase === 'started') {
+  const name = entry.link.title ?? entry.link.ref
+  const title = <Text style={styles.actor}>{name}</Text>
+  const started =
+    entry.phase === 'started'
+      ? t(
+          'bots.items.activity.startedAfterActor',
+          `· ${t('bots.items.activity.workerStarted', 'Worker started:')}`,
+          { fallbackLng: false }
+        )
+      : null
+  const label = started === null ? undefined : `${actor} ${started} ${name}`
+  const setWebTitle = useCallback(
+    (node: HostInstance | null) => {
+      if (node instanceof HTMLElement && label !== undefined) {
+        node.title = label
+      }
+    },
+    [label]
+  )
+  if (started !== null) {
     return (
-      <Text style={styles.line}>
-        {t('bots.items.activity.workerStarted', 'Worker started:')} {title}
+      <Text
+        numberOfLines={1}
+        accessibilityLabel={label}
+        ref={Platform.OS === 'web' ? setWebTitle : undefined}
+        style={styles.line}
+      >
+        <Text style={styles.actor}>{actor}</Text> {started} {title}
       </Text>
     )
   }
@@ -219,47 +233,11 @@ function WorkerLine({ entry }: { entry: Extract<BotItemActivityEntry, { kind: 'w
   )
 }
 
-type LineEntry = Exclude<BotItemActivityEntry, { kind: 'comment' }>
-
-function EntryIcon({ entry }: { entry: LineEntry }) {
-  const colors = useMobileColors()
-  if (entry.kind === 'worker') {
-    if (entry.phase === 'started') {
-      return <Play size={ICON} color={colors.textMuted} />
-    }
-    return entry.link.state === 'failed' || entry.link.state === 'stopped' ? (
-      <CircleX size={ICON} color={colors.statusRed} />
-    ) : (
-      <CircleCheck size={ICON} color={colors.statusGreen} />
-    )
-  }
-  const { event } = entry
-  switch (event.kind) {
-    case 'made':
-      return <Plus size={ICON} color={colors.textMuted} />
-    case 'edited':
-      return <Pencil size={ICON} color={colors.textMuted} />
-    case 'linked':
-      return <Link size={ICON} color={colors.textMuted} />
-    case 'wait_ended':
-      return <Hourglass size={ICON} color={colors.textMuted} />
-    case 'snoozed':
-      return <AlarmClock size={ICON} color={colors.textMuted} />
-    case 'unsnoozed':
-      return <AlarmClockOff size={ICON} color={colors.textMuted} />
-    case 'status': {
-      const status = BOT_ITEM_STATUSES.find((value) => value === event.data.to)
-      return status ? <MobileBotItemStatusIcon status={status} /> : null
-    }
-    case 'commented':
-      return null
-  }
-}
-
 export function MobileBotItemActivity({
   viewer,
   item,
   events,
+  botName,
   attachments,
   botAvatar,
   pending,
@@ -271,6 +249,7 @@ export function MobileBotItemActivity({
   viewer: Pick<Bot, 'shareViewer'>
   item: BotItem
   events: readonly BotItemEvent[]
+  botName: string
   /** Comments sent from the box that the item's read doesn't show yet: last, as sent. */
   pending: Pick<BotItemPendingComments, 'shown' | 'retry' | 'discard'>
   attachments: MobileBotItemAttachmentSource
@@ -345,13 +324,19 @@ export function MobileBotItemActivity({
             {...(flash?.id === entry.key ? { flash: { at: flash.at, still, end: endFlash } } : {})}
           />
         ) : (
-          <View key={entry.key} style={styles.event}>
+          <View
+            key={entry.key}
+            style={[
+              styles.event,
+              entry.kind === 'worker' && entry.phase === 'started' && styles.workerStart
+            ]}
+          >
             <View style={styles.eventIcon}>
-              <EntryIcon entry={entry} />
+              <MobileBotItemActivityIcon entry={entry} size={ICON} />
             </View>
             <View style={styles.eventBody}>
               {entry.kind === 'worker' ? (
-                <WorkerLine entry={entry} />
+                <WorkerLine entry={entry} actor={botName} />
               ) : (
                 <EventLine event={entry.event} item={item} viewer={viewer} />
               )}

@@ -1,10 +1,9 @@
 // Which device a keyed socket signs in as, and whether it still is: a teammate's share device from its
 // own store, else a paired device from the registry. Each is held to the Relay binding its outer
 // connection was authorized for, and only a whole read may answer unknown (the client erases its key).
-import type { DeviceEntry } from '../server/pairing/device-entry'
 import type { DeviceRegistry } from '../server/pairing/device-registry'
 import type { BotShareDeviceStore } from '../server/pairing/bot-share-device-store'
-import { botSharePrincipalOf, devicePrincipalOf } from '../server/pairing/device-principal'
+import { botSharePrincipalOf, toAuthenticatedDevice } from '../server/pairing/device-principal'
 import type { E2EEAuthenticatedDevice } from '../server/mobile-e2ee-authenticated-device'
 import type { DeviceKeyResolution } from './e2ee/mobile-e2ee-auth-validation'
 import type { MobileSocketTransportMetadata } from './mobile-socket-wiring'
@@ -15,14 +14,7 @@ export type SocketDeviceStores = {
   shares: BotShareDeviceStore | undefined
 }
 
-export function toAuthenticatedDevice(device: DeviceEntry): E2EEAuthenticatedDevice {
-  return {
-    ...devicePrincipalOf(device),
-    pairingReach: device.pairingReach,
-    ...(device.token !== undefined ? { deviceToken: device.token } : {}),
-    ...(device.parentDeviceId !== undefined ? { parentDeviceId: device.parentDeviceId } : {})
-  }
-}
+export { toAuthenticatedDevice }
 
 export function resolveSocketDeviceKey(
   stores: SocketDeviceStores,

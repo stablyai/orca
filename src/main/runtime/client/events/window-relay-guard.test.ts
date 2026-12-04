@@ -65,6 +65,10 @@ const NOTICES: Record<string, Census> = {
     fields: ['worktree'],
     args: (n) => [TAB, { text: 'hi', createdAt: 1 }, n.worktree]
   },
+  startupDraftNotPasted: {
+    fields: ['worktree'],
+    args: (n) => [{ worktreeId: n.worktree, tabId: TAB, leafId: LEAF }]
+  },
   browserDriverChanged: { fields: ['page'], args: (n) => [n.page, { kind: 'idle' }] },
   browserRemoteViewersChanged: { fields: ['page'], args: (n) => [n.page, true] },
   clientHostedBrowserRowsChanged: {

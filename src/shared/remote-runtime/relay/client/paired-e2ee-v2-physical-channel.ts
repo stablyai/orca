@@ -46,6 +46,7 @@ export class PairedE2EEAuthenticationError extends Error {
 /** One socket's E2EE v2 client: hello, ready, auth, then sealed frames in order. */
 export class PairedE2EEV2PhysicalChannel {
   private state: ChannelState = 'awaiting-ready'
+  private authSent = false
   private generation = 0
   private consecutiveDecryptFailures = 0
   private readonly inbound: WsInboundMessageQueue
@@ -105,12 +106,22 @@ export class PairedE2EEV2PhysicalChannel {
     return this.enqueueReady({ kind: 'text', plaintext })
   }
 
+  // Pipeline post-auth RPCs right behind e2ee_auth (counter 0) in the same flight; desktop E2EEChannel activates synchronously on counter 0.
+  sendEarlyText(plaintext: string): boolean {
+    if ((this.state !== 'awaiting-authenticated' || !this.authSent) && this.state !== 'ready') {
+      return false
+    }
+    this.outboundQueue.enqueue({ kind: 'text', plaintext })
+    return true
+  }
+
   sendBinary(plaintext: Uint8Array): boolean {
     return this.enqueueReady({ kind: 'binary', plaintext })
   }
 
   dispose(): void {
     this.generation++
+    this.authSent = false
     this.consecutiveDecryptFailures = 0
     this.inbound.dispose()
     this.outboundQueue.dispose()
@@ -184,26 +195,37 @@ export class PairedE2EEV2PhysicalChannel {
       throw new Error('Invalid E2EE v2 ready')
     }
     this.state = 'awaiting-authenticated'
-    this.args.onReadyAccepted?.()
-    void this.sendAuth(generation)
+    this.sendAuth(generation)
   }
 
-  // Why direct, not queued: auth is the only frame before authenticated, and a device key signs asynchronously.
-  private async sendAuth(generation: number): Promise<void> {
-    let frame: string
+  // Why direct, not queued: auth is counter 0; token auth seals synchronously so pipelined RPCs strictly follow it.
+  private sendAuth(generation: number): void {
+    const authOptions = this.args.clientCapabilities
+      ? { clientCapabilities: this.args.clientCapabilities }
+      : undefined
     try {
-      frame = await this.args.handshake.sealAuth(
-        this.args.credential,
-        this.args.clientCapabilities
-          ? { clientCapabilities: this.args.clientCapabilities }
-          : undefined
-      )
+      const syncFrame = this.args.handshake.sealAuthSync?.(this.args.credential, authOptions)
+      if (typeof syncFrame === 'string') {
+        this.finishSendAuth(syncFrame, generation)
+        return
+      }
     } catch (error) {
       if (generation === this.generation) {
         this.args.onError(asError(error))
       }
       return
     }
+    void this.args.handshake.sealAuth(this.args.credential, authOptions).then(
+      (frame) => this.finishSendAuth(frame, generation),
+      (error) => {
+        if (generation === this.generation) {
+          this.args.onError(asError(error))
+        }
+      }
+    )
+  }
+
+  private finishSendAuth(frame: string, generation: number): void {
     if (generation !== this.generation) {
       return
     }
@@ -211,7 +233,10 @@ export class PairedE2EEV2PhysicalChannel {
       this.args.socket.send(frame)
     } catch (error) {
       this.args.onError(asError(error))
+      return
     }
+    this.authSent = true
+    this.args.onReadyAccepted?.()
   }
 
   private enqueueReady(item: OutboundItem): boolean {

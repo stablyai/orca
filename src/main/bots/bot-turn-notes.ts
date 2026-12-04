@@ -92,8 +92,9 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     turnNote: async (sessionId, botId, message, clientMessageId) => {
       const audience = sources.audience(sessionId)
       const scope = botTurnScope(audience)
+      const automationRun = Boolean(message?.automationRun)
       const [unanswered, work] = await Promise.all([
-        scope.ownerAsks
+        scope.ownerAsks && !automationRun
           ? withTimeout(
               unansweredQuestionNote(sessionId).catch(() => null),
               BOT_WORK_NOTE_TIMEOUT_MS,
@@ -103,7 +104,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         activeWorkSlot(botId, audience)
       ])
       const needsYou =
-        work?.needsYou && scope.ownerAsks
+        !automationRun && work?.needsYou && scope.ownerAsks
           ? botNeedsYouInChatNote(needsYouSaid, sessionId, work.needsYou)
           : null
       // Who asks: this message's typist when that isn't whom the chat is for, else the chat's person.

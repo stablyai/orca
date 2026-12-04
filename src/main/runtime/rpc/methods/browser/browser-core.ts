@@ -1,5 +1,6 @@
 import { BROWSER_EXTENSION_METHODS } from './browser-extension-rpc-methods'
 import { notShared, defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   BrowserTarget,
   ExpectUrlBrowserTarget
@@ -22,7 +23,6 @@ import {
   Select,
   SelectorPath,
   TabCurrent,
-  TabClose,
   TabList,
   TabShow,
   TabSwitch,
@@ -33,10 +33,10 @@ import * as browserObservationParams from '../../../../../shared/rpc-contract/br
 import { BROWSER_TEXT_METHODS } from './browser-text-rpc-methods'
 import { BROWSER_PAGE_LOAD_METHODS } from './browser-page-load-rpc-methods'
 import { BROWSER_PAGE_FIND_METHODS } from './browser-page-find-rpc-methods'
-import { BROWSER_TAB_CREATE_METHODS } from './browser-tab-create-rpc-methods'
 import { BROWSER_PAGE_MENU_METHODS } from './browser-page-menu-rpc-methods'
 import { BROWSER_PROFILE_METHODS } from './browser-profile-rpc-methods'
 import { CertificateProceed } from '../../../../../shared/rpc-contract/browser/browser-core-params'
+import { BROWSER_TAB_LIFECYCLE_METHODS } from './browser-tab-lifecycle-rpc-methods'
 
 export const BROWSER_CORE_METHODS = [
   defineMethod({
@@ -121,19 +121,13 @@ export const BROWSER_CORE_METHODS = [
     params: BrowserTarget,
     handler: async (params, { runtime }) => runtime.browserTabAnnotations(params)
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'browser.tabSwitch',
     ...notShared('workspace'),
     params: TabSwitch,
     handler: async (params, { runtime }) => runtime.browserTabSwitch(params)
   }),
-  ...BROWSER_TAB_CREATE_METHODS,
-  defineMethod({
-    name: 'browser.tabClose',
-    ...notShared('workspace'),
-    params: TabClose,
-    handler: async (params, { runtime }) => runtime.browserTabClose(params)
-  }),
+  ...BROWSER_TAB_LIFECYCLE_METHODS,
   ...BROWSER_PROFILE_METHODS,
   ...BROWSER_EXTENSION_METHODS,
   defineMethod({

@@ -110,6 +110,10 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   botsNewerAgents: notApplicableDisposition(62, 'Bots on newer agents; same as bots.'),
   botOrder: notApplicableDisposition(62, 'Bot order; same as bots.'),
   botShares: notApplicableDisposition(62, "Each bot's shares; same as bots."),
+  botOfferDrafts: notApplicableDisposition(
+    62,
+    'Bot offer reservations and receipts belong to their host.'
+  ),
   botsPermissionDefaultMigrated: notApplicableDisposition(
     62,
     'A one-time migration marker for bots.'

@@ -88,6 +88,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         // A teammate's terminal is never revealed: no window shows their workspace.
         ...(holder ? { presentation: 'background' as const, holder } : {}),
         ...(opts.presentation && !holder ? { presentation: opts.presentation } : {}),
+        ...(opts.surfaceOwner === false ? { surfaceOwner: false as const } : {}),
         ...(opts.afterDesktopTabId ? { afterTabId: opts.afterDesktopTabId } : {}),
         onPtySpawnDispatched: (launch) => {
           if (mutationHandle && launch) {
@@ -117,6 +118,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         env: opts.env,
         envToDelete: opts.envToDelete,
         ...(opts.launchConfig ? { launchConfig: opts.launchConfig } : {}),
+        ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
         ...(opts.resumeProviderSession
           ? { resumeProviderSession: opts.resumeProviderSession }
           : {}),

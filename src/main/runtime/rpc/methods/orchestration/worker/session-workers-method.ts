@@ -77,7 +77,6 @@ export type SessionWorkersRuntime = Pick<
 /** For surfaces that only show workers: an open terminal worker whose terminal its host can't find at all reads as
  *  `stopped`, as one that exited without reporting does. Its Dispatch stays open, so a coordinator's read leaves this off. */
 export type DispatchWorkersReadOptions = {
-  includeModelWait?: boolean
   lostTerminalsEnded?: boolean
   prefetched?: BatchedDispatchWorkerRows
 }
@@ -125,7 +124,6 @@ export async function readDispatchWorkers(
       ...(options.prefetched
         ? { federatedRows: [...options.prefetched.federatedDispatches.values()] }
         : {}),
-      includeModelWait: options.includeModelWait,
       ...(parties ? { parties } : {})
     }
   )
@@ -154,14 +152,7 @@ export async function readDispatchWorkers(
     if (durable) {
       const observed = await withStructuredLiveness(runtime, db, worker, durable)
       reads.push({
-        read: projectSessionWorker(
-          batch,
-          resourcesByHandle,
-          observed,
-          durable,
-          chatStatusRows,
-          options.includeModelWait
-        ),
+        read: projectSessionWorker(batch, resourcesByHandle, observed, durable, chatStatusRows),
         candidate: { worker: observed, durable }
       })
     }
@@ -181,7 +172,6 @@ export async function projectDispatchFleet(
     federatedRows?: readonly FederatedDispatchRow[]
     evidence?: DispatchFleetEvidence
     parties?: SessionPartyReader
-    includeModelWait?: boolean
   } = {}
 ) {
   const db = runtime.getOrchestrationDb()
@@ -194,7 +184,6 @@ export async function projectDispatchFleet(
     limit: rows.length,
     now,
     completeProjection: true,
-    includeModelWait: read.includeModelWait,
     observeSession: createSessionWorkerLivenessReader(db, statuses, undefined, {
       parties: read.parties,
       includeResumeGuidance: true

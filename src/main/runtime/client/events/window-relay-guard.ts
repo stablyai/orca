@@ -93,6 +93,7 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   terminalFitOverrideChanged: notice((ptyId) => ({ ptyId })),
   terminalDriverChanged: notice((ptyId) => ({ ptyId })),
   nativeChatLaunchDraftResolved: notice((_tabId, _resolution, worktreeId) => ({ worktreeId })),
+  startupDraftNotPasted: notice(({ worktreeId }) => ({ worktreeId })),
   browserDriverChanged: notice((browserPageId) => ({ browserPageId })),
   browserRemoteViewersChanged: notice((browserPageId) => ({ browserPageId })),
   clientHostedBrowserRowsChanged: notice((event) => ({ worktreeId: event.worktreeId }))

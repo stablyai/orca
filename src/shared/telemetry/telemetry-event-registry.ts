@@ -48,7 +48,10 @@ import {
   runtimeRpcStartFailedSchema,
   settingsChangedSchema
 } from './schemas/telemetry-daemon-event-schemas'
-import { rustNativeDaemonLaunchSchema } from './schemas/telemetry-daemon-runtime-event-schemas'
+import {
+  codexServerLaunchedSchema,
+  rustNativeDaemonLaunchSchema
+} from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
@@ -191,6 +194,7 @@ export const eventSchemas = {
   profile_state_authority_selected: profileStateAuthoritySelectedSchema,
 
   codex_trust_grant: codexTrustGrantSchema,
+  codex_server_launched: codexServerLaunchedSchema,
 
   settings_changed: settingsChangedSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,

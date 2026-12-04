@@ -1,113 +1,255 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentSessionStatusEvent } from '../../../../../../shared/agent-session/agent-session-wire'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { StructuredTab } from '../status/structured-agent-session-tabs'
-
-type Mocks = {
-  // The catalog's bots: only the fields the Home and silencing checks read.
-  bots: readonly Pick<
-    Bot,
-    'id' | 'hostId' | 'folderWorkspaceId' | 'chatSessionId' | 'notifications'
-  >[]
-  delivered: ReturnType<typeof vi.fn>
-  emit: ((event: AgentSessionStatusEvent) => void) | null
-}
-const mocks = vi.hoisted((): Mocks => ({ bots: [], delivered: vi.fn(), emit: null }))
-
-vi.mock('@/lib/bot-catalog', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  readBots: () => mocks.bots
-}))
-// The host's status stream, as the wire delivers it.
-vi.mock(
-  '@/runtime/native-chat/requests/structured-agent-session-subscriptions',
-  async (importOriginal) => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    subscribeStructuredAgentSessionStatus: async (
-      _target: unknown,
-      onEvent: (event: AgentSessionStatusEvent) => void
-    ) => {
-      mocks.emit = onEvent
-      return { unsubscribe: () => {} }
-    }
-  })
-)
-// The OS notification, where the label ends up.
-vi.mock('@/attention/agent-attention-notification-delivery', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  deliverAgentAttentionNotification: mocks.delivered
-}))
-
+// @vitest-environment happy-dom
+// A bot's sidebar headline is bold while its home's workspace flag is up. A tabless thread that
+// settles is delivered but leaves the flag down: no tab can read it.
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { useBotOwnChats } from '@/lib/bot-own-work'
+import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
+import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import {
-  getStructuredAgentSessionStatusFeed,
-  resetStructuredAgentSessionStatusFeedsForTests
-} from '@/runtime/native-chat/status/structured-agent-session-status-feed'
-import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { dispatchStructuredTurnCompletionAttention } from './structured-attention-dispatch'
+  readBotBackgroundSessionTabs,
+  subscribeBotBackgroundSessionTabs
+} from '../../../bots/bot-background-sessions'
+import type { Bot } from '../../../../../../shared/bot-types'
+import type { BotGroup } from '../../../../../../shared/bots/bot-group-record-schema'
+import type { AgentSessionExecutionLocation } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
+import type { BotRowLineChat } from '../../../../../../shared/bots/bot-row-line'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { StructuredTab } from '../status/structured-agent-session-tabs'
+import {
+  dispatchStructuredPromptAttention,
+  dispatchStructuredTurnCompletionAttention
+} from './structured-attention-dispatch'
 
-const WORKSPACE = 'folder:home'
-const OWN_HOME = '11111111-1111-4111-8111-111111111111'
-const ALICE_HOME = '22222222-2222-4222-8222-222222222222'
+const HOME = folderWorkspaceKey('bot-home')
+const HOME_CHAT = 'home-chat-session'
+const THREAD = 'slack-thread-session'
+const SIDE_CHAT = 'own-side-chat-session'
+const MEMBER = 'bot-group-member-1'
+const OPENED = 'opened-thread-session'
+const CREW_HOME = folderWorkspaceKey('crew-home')
 
-afterEach(() => {
-  resetStructuredAgentSessionStatusFeedsForTests()
-  mocks.delivered.mockReset()
+// The bot host: its groups, its sessions, the person's side chats with each bot, and whether its
+// session records are open (until they are, it refuses to say which chats are whose).
+type BotHost = {
+  groups: BotGroup[]
+  sessions: Map<string, AgentSessionStatusSummary>
+  ownChats: Record<string, BotRowLineChat[]>
+  recordsOpen: boolean
+}
+const host = vi.hoisted((): BotHost => ({
+  groups: [],
+  sessions: new Map(),
+  ownChats: {},
+  recordsOpen: true
+}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: async (_target: unknown, method: string) => {
+    if (method === 'bots.groups.list') {
+      return { groups: host.groups }
+    }
+    if (method === 'bots.chats.own') {
+      if (!host.recordsOpen) {
+        throw new Error('runtime_unavailable')
+      }
+      return { chats: host.ownChats }
+    }
+    throw new Error(`no ${method} on this host`)
+  }
+}))
+vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', async (actual) => ({
+  ...(await actual<object>()),
+  getStructuredAgentSessionStatusFeed: () => ({
+    getSnapshot: () => host.sessions,
+    getNamingSnapshot: () => new Map(),
+    subscribe: () => () => {}
+  })
+}))
+// Delivery is the OS notification IPC.
+const delivered = vi.hoisted((): string[] => [])
+vi.mock('@/attention/agent-attention-notification-delivery', () => ({
+  deliverAgentAttentionNotification: (args: { worktreeId: string }) =>
+    delivered.push(args.worktreeId),
+  readAgentAttentionNotificationSound: () => undefined
+}))
+
+const bot: Bot = {
+  id: 'bot',
+  name: 'Bot',
+  hostId: 'local',
+  folder: 'bot-home',
+  folderWorkspaceId: 'bot-home',
+  agent: 'codex',
+  avatar: null,
+  paused: false,
+  notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+  members: [],
+  slack: null,
+  linear: null,
+  github: null,
+  chatSessionId: HOME_CHAT,
+  createdAt: 1,
+  updatedAt: 1
+}
+
+const session = (sessionId: string): AgentSessionStatusSummary => ({
+  sessionId,
+  workspaceId: HOME,
+  agent: 'codex',
+  status: null,
+  latestPrompt: '',
+  updatedAt: 1
 })
 
-function homeTab(sessionId: string): StructuredTab {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch reads only these tab fields.
-  return {
-    id: `tab-${sessionId}`,
-    entityId: sessionId,
-    worktreeId: WORKSPACE,
-    executionHostId: 'local',
-    contentType: 'agent-session',
-    agentSessionAgent: 'codex',
-    label: 'Codex'
-  } as StructuredTab
+// The bot is in a group whose room lives in the group's own home.
+const crew: BotGroup = {
+  id: 'crew',
+  name: 'Crew',
+  hostId: 'local',
+  revision: 1,
+  createdAt: 1,
+  folder: 'crew-home',
+  folderWorkspaceId: 'crew-home',
+  replyMode: { kind: 'mentions' },
+  members: [{ botId: bot.id, sessionId: MEMBER }]
 }
 
-async function notifiedTitle(tab: StructuredTab): Promise<unknown> {
-  dispatchStructuredTurnCompletionAttention(tab, {
-    scope: {
-      executionHostId: 'local',
-      wslDistro: null,
-      workspaceId: WORKSPACE,
-      workspaceKind: 'folder'
-    },
-    sessionId: tab.entityId,
-    turnId: `turn-${tab.entityId}`,
-    outcome: 'success',
-    completedAt: 1
-  })
-  await vi.waitFor(() => expect(mocks.delivered).toHaveBeenCalled())
-  return mocks.delivered.mock.calls.at(-1)?.[0]?.terminalTitle
+const opened: StructuredTab = {
+  ...makeStructuredChatTab({ id: 'tab-opened', worktreeId: HOME, entityId: OPENED }),
+  contentType: 'agent-session'
+}
+/** The tab a session stands in as while it has none, as the host's session list projects it. */
+function standIn(sessionId: string): StructuredTab {
+  const tab = readBotBackgroundSessionTabs().find((candidate) => candidate.entityId === sessionId)
+  expect(tab).toBeDefined()
+  return tab!
 }
 
-it('titles a teammate’s Home notification by the host’s name, and the viewer’s own as Home', async () => {
-  mocks.bots = [
-    {
-      id: 'bot-1',
-      hostId: 'local',
-      folderWorkspaceId: 'home',
-      chatSessionId: OWN_HOME,
-      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true }
+// The flag each home row's update asked its host to write (a stub, not a round trip).
+let written: Record<string, boolean | undefined> = {}
+let stopStandIns: () => void = () => {}
+const { updateFolderWorkspace } = useAppStore.getState()
+
+beforeEach(() => {
+  host.groups = [crew]
+  host.sessions = new Map(
+    [HOME_CHAT, THREAD, SIDE_CHAT, MEMBER, OPENED].map((id) => [id, session(id)] as const)
+  )
+  host.ownChats = { [bot.id]: [{ paneKey: chatPaneKey(SIDE_CHAT), title: 'Side chat' }] }
+  host.recordsOpen = true
+  written = {}
+  // The homes are off screen; one thread was opened in a tab in the bot's.
+  useAppStore.setState({
+    activeWorktreeId: 'repo::/elsewhere',
+    unifiedTabsByWorktree: { [HOME]: [opened] },
+    folderWorkspaces: [
+      makeFolderWorkspace({ id: 'bot-home' }),
+      makeFolderWorkspace({ id: 'crew-home' })
+    ],
+    updateFolderWorkspace: async (id, updates) => {
+      written[id] = updates.isUnread
+      return true
     }
-  ]
-  const tabs = [homeTab(OWN_HOME), homeTab(ALICE_HOME)]
-  useAppStore.setState({ unifiedTabsByWorktree: { [WORKSPACE]: tabs } })
-  // The host names Alice's Home, as its record store titles it.
-  getStructuredAgentSessionStatusFeed(structuredAgentSessionTargetForHost('local')!).activate()
-  await vi.waitFor(() => expect(mocks.emit).not.toBeNull())
-  mocks.emit!({
-    type: 'snapshot',
-    sessions: [],
-    conversationNames: [
-      { sessionId: ALICE_HOME, conversationName: 'Alice’s Home' },
-      { sessionId: OWN_HOME, conversationName: 'Fix the build' }
-    ]
   })
-  expect(await notifiedTitle(tabs[1])).toBe('Alice’s Home')
-  expect(await notifiedTitle(tabs[0])).toBe('Home')
+  publishBots([bot])
+  stopStandIns = subscribeBotBackgroundSessionTabs(() => {})
+})
+afterEach(() => {
+  stopStandIns()
+  publishBots([])
+  publishBotGroups([])
+  useAppStore.setState({ updateFolderWorkspace, folderWorkspaces: [], unifiedTabsByWorktree: {} })
+})
+
+/** The flag a home's sidebar headline reads, as written to its host too. */
+function homeFlag(workspaceId: string): boolean {
+  const row = useAppStore
+    .getState()
+    .folderWorkspaces.find((workspace) => folderWorkspaceKey(workspace.id) === workspaceId)
+  expect(row).toBeDefined()
+  expect(written[row!.id] ?? false).toBe(row!.isUnread)
+  return row!.isUnread
+}
+
+let turn = 0
+const scope: AgentSessionExecutionLocation = {
+  executionHostId: 'local',
+  wslDistro: null,
+  workspaceId: HOME,
+  workspaceKind: 'folder'
+}
+
+/** Whether the turn left its home's headline bold; it must be delivered either way. */
+function boldsHeadline(
+  tab: StructuredTab,
+  edge: { prompt: true } | { awaitingUser?: true; outcome?: 'success' | 'failure' } = {}
+): boolean {
+  useAppStore.setState((s) => ({
+    unreadAgentCompletionPanes: {},
+    workspaceUnreadRaisedByMarkers: {},
+    folderWorkspaces: s.folderWorkspaces.map((workspace) => ({ ...workspace, isUnread: false }))
+  }))
+  written = {}
+  delivered.length = 0
+  turn += 1
+  if ('prompt' in edge) {
+    dispatchStructuredPromptAttention(
+      tab,
+      { scope, sessionId: tab.entityId, promptId: `p${turn}`, raisedAt: turn },
+      { kind: 'local' }
+    )
+  } else {
+    dispatchStructuredTurnCompletionAttention(
+      tab,
+      {
+        scope,
+        sessionId: tab.entityId,
+        turnId: `t${turn}`,
+        outcome: edge.outcome ?? 'success',
+        completedAt: turn,
+        awaitingUser: edge.awaitingUser
+      },
+      { kind: 'local' }
+    )
+  }
+  expect(delivered).toEqual([tab.worktreeId])
+  return homeFlag(tab.worktreeId)
+}
+
+it("a bot's tabless thread that settles leaves its headline plain; anything else, or unknown ownership, bolds it", async () => {
+  // The sidebar row reads which chats are the person's; until its host answers, every chat is theirs.
+  const row = renderHook(() => useBotOwnChats(bot))
+  expect(boldsHeadline(standIn(THREAD))).toBe(true)
+  await act(async () => {})
+
+  expect(standIn(MEMBER).worktreeId).toBe(CREW_HOME)
+  expect(boldsHeadline(standIn(THREAD))).toBe(false)
+  expect(boldsHeadline(standIn(THREAD), { outcome: 'failure' })).toBe(false)
+  // Waiting on the person.
+  expect(boldsHeadline(standIn(THREAD), { prompt: true })).toBe(true)
+  expect(boldsHeadline(standIn(THREAD), { awaitingUser: true })).toBe(true)
+  expect(boldsHeadline(standIn(THREAD), { awaitingUser: true, outcome: 'failure' })).toBe(true)
+  // A group member's reply in its room, the person's own chats, and a thread opened in a tab.
+  expect(boldsHeadline(standIn(MEMBER))).toBe(true)
+  expect(boldsHeadline(standIn(HOME_CHAT))).toBe(true)
+  expect(boldsHeadline(standIn(SIDE_CHAT))).toBe(true)
+  expect(boldsHeadline(opened)).toBe(true)
+
+  // The host's session records closed: it can't say, so the thread may be a chat of the person's.
+  host.recordsOpen = false
+  await act(async () => emitBotsChangedWindowEvent('local'))
+  expect(boldsHeadline(standIn(THREAD))).toBe(true)
+  host.recordsOpen = true
+  await act(async () => emitBotsChangedWindowEvent('local'))
+  expect(boldsHeadline(standIn(THREAD))).toBe(false)
+
+  // Nothing reads the host's chats any more, so its changes go unheard.
+  row.unmount()
+  expect(boldsHeadline(standIn(THREAD))).toBe(true)
 })

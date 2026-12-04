@@ -66,16 +66,11 @@ export function botAddressReach(
   const bots = runtime.bots.list()
   if (name !== null) {
     const bot = botOfAddress(bots, name)
-    if (bot) {
-      return { kind: 'bot', receiving: { bot, via: 'alias', chat: null } }
-    }
     // Mail another computer sent here with --on: it chose this computer, and our --on names mean nothing there.
-    if (fromPairedComputer) {
-      return refuse(botNotFound(name, bots))
-    }
-    const homeLabel = db.hasPeerRuns() ? peerRunHomeLabel(db, sender) : undefined
-    const paired = homeLabel ? undefined : runtime.pairedBotRosters.lastRead()
-    return refuse(botNotFound(name, bots, paired, homeLabel))
+    const paired = fromPairedComputer ? undefined : runtime.pairedBotRosters.lastRead()
+    return bot
+      ? { kind: 'bot', receiving: { bot, via: 'alias', chat: null } }
+      : refuse(botNotFound(name, bots, paired))
   }
   if (bots.length === 0) {
     return { kind: 'none' }
@@ -91,14 +86,6 @@ export function botAddressReach(
     return bot ? { kind: 'bot', receiving: { bot, via: 'address', chat } } : { kind: 'none' }
   }
   return mayNameSession(to) ? { kind: 'session' } : { kind: 'none' }
-}
-
-function peerRunHomeLabel(
-  db: OrchestrationDb,
-  sender: OrchestrationCallerIdentity
-): string | undefined {
-  const dispatch = db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
-  return dispatch ? (db.getPeerRun(dispatch.run_id)?.home_label ?? undefined) : undefined
 }
 
 /** Whether an address could reach a bot; decided without waiting, so other mail is stored as before. */

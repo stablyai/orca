@@ -64,6 +64,7 @@ export type PairedE2EEClientHandshake = {
   readonly channel: PairedE2EEChannel
   // Throws PairedE2EEDowngradeError for a legacy hello to a latched host.
   helloText: () => string
+  precomputeSharedSecret?: () => void
   acceptReadyText: (frame: string) => PairedE2EEReadyVerdict
   // This v2 connection’s transcript hash after ready; null for legacy framing.
   transcriptHashB64: () => string | null
@@ -71,6 +72,10 @@ export type PairedE2EEClientHandshake = {
     credential: PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential,
     options?: { clientCapabilities?: readonly string[] }
   ) => Promise<string>
+  sealAuthSync?: (
+    credential: PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential,
+    options?: { clientCapabilities?: readonly string[] }
+  ) => string | null
   classifyAuthReply: (plaintext: string) => PairedE2EEAuthReply
   /** Optional host capability observer invoked when a status response arrives on this channel. */
   observeStatusResult?: (result: unknown) => void
@@ -190,33 +195,42 @@ function createV2Handshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEClien
     clientKeyPair: args.clientKeyPair,
     clientNonce: args.clientNonce
   })
+  const sealTokenAuth = (
+    credential: PairedE2EETokenCredential,
+    options?: { clientCapabilities?: readonly string[] }
+  ): string => {
+    const transcriptHashB64 = session.transcriptHashB64
+    const capabilities = args.v2TokenCapabilities ? options?.clientCapabilities : undefined
+    return session.sealText(
+      serializeJson({
+        ...pairedE2EEV2TokenAuth(transcriptHashB64, credential.deviceToken),
+        ...(capabilities && { clientCapabilities: capabilities }),
+        ...(credential.teammateView && { teammateView: credential.teammateView })
+      })
+    )
+  }
   return {
     framing: 'v2',
     channel: session,
     helloText: () => JSON.stringify(session.hello),
+    precomputeSharedSecret: () => session.precomputeSharedSecret(),
     acceptReadyText: (frame) => {
       const ready = parseJsonOrUndefined(frame, parseJson)
-      if (ready === undefined) {
-        return 'invalid'
-      }
-      return session.acceptReady(ready) ? 'accepted' : 'unexpected'
+      return ready === undefined
+        ? 'invalid'
+        : session.acceptReady(ready)
+          ? 'accepted'
+          : 'unexpected'
     },
     transcriptHashB64: () => (session.isReady ? session.transcriptHashB64 : null),
+    sealAuthSync: (credential, options) =>
+      credential.kind === 'token' ? sealTokenAuth(credential, options) : null,
     sealAuth: async (credential, options) => {
-      // Why read first: throws before the ready, so nothing is signed without a transcript.
-      const transcriptHashB64 = session.transcriptHashB64
       if (credential.kind === 'token') {
-        // Why opt-in: mobile v2 token auth stays the exact key set every v2 host accepts.
-        const capabilities = args.v2TokenCapabilities ? options?.clientCapabilities : undefined
-        return session.sealText(
-          serializeJson({
-            ...pairedE2EEV2TokenAuth(transcriptHashB64, credential.deviceToken),
-            ...(capabilities ? { clientCapabilities: capabilities } : {}),
-            ...(credential.teammateView ? { teammateView: credential.teammateView } : {})
-          })
-        )
+        return sealTokenAuth(credential, options)
       }
-      const signature = await credential.sign(
+      const transcriptHashB64 = session.transcriptHashB64
+      const sig = await credential.sign(
         encodeDeviceProofMessage('auth', args.primitives.decodeBase64(transcriptHashB64))
       )
       return session.sealText(
@@ -225,11 +239,9 @@ function createV2Handshake(args: PairedE2EEClientHandshakeArgs): PairedE2EEClien
           v: 2,
           transcriptHashB64,
           deviceId: credential.deviceId,
-          deviceProofB64: args.primitives.encodeBase64(signature),
-          ...(options?.clientCapabilities
-            ? { clientCapabilities: options.clientCapabilities }
-            : {}),
-          ...(credential.teammateView ? { teammateView: credential.teammateView } : {})
+          deviceProofB64: args.primitives.encodeBase64(sig),
+          ...(options?.clientCapabilities && { clientCapabilities: options.clientCapabilities }),
+          ...(credential.teammateView && { teammateView: credential.teammateView })
         })
       )
     },

@@ -74,8 +74,8 @@ export function buildSettingsNavigationMetadata(
     managedBrowserCreationEnabled = !isWebClient,
     mobileEmulatorCreationEnabled = !isWebClient,
     showWorkspaceCardLayout = true,
-    floatingWorkspaceInSettings = false,
     worktreeCardStyleInSettings = false,
+    floatingWorkspaceInSettings = false,
     floatingWorkspaceShortcutsActive = false,
     isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
@@ -99,8 +99,8 @@ export function buildSettingsNavigationMetadata(
     managedBrowserCreationEnabled?: boolean
     mobileEmulatorCreationEnabled?: boolean
     showWorkspaceCardLayout?: boolean
-    floatingWorkspaceInSettings?: boolean
     worktreeCardStyleInSettings?: boolean
+    floatingWorkspaceInSettings?: boolean
     floatingWorkspaceShortcutsActive?: boolean
     isDev?: boolean
     showAgentDashboardExperiment?: boolean
@@ -140,8 +140,8 @@ export function buildSettingsNavigationMetadata(
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
-    floatingWorkspaceInSettings,
     worktreeCardStyleInSettings,
+    floatingWorkspaceInSettings,
     floatingWorkspaceShortcutsActive,
     isDev,
     optInOnlyExperiments: {
@@ -198,8 +198,8 @@ export function useSettingsNavigationMetadata(
       ] as const
     }, shallow)
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
-  const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
+  const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
@@ -258,8 +258,8 @@ export function useSettingsNavigationMetadata(
               managedBrowserCreationEnabled,
               mobileEmulatorCreationEnabled,
               showWorkspaceCardLayout,
-              floatingWorkspaceInSettings,
               worktreeCardStyleInSettings,
+              floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
@@ -291,8 +291,8 @@ export function useSettingsNavigationMetadata(
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,
-      floatingWorkspaceInSettings,
       worktreeCardStyleInSettings,
+      floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,
       optInOnlyExperiments.agentDashboard,
       optInOnlyExperiments.terminalAttention,

@@ -23,6 +23,8 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS } from '../composer/delivery/mobile-native-chat-send'
 import { translate } from '../../../i18n/mobile-i18n'
+import { queueBatchBlockText } from '../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import { QUEUE_BATCH_METHOD } from '../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 
 export const STRUCTURED_SEND_TIMEOUT_MS = 15_000
 
@@ -120,6 +122,9 @@ function phoneWriteKind(
   fingerprintMethod: string,
   fields: Record<string, unknown>
 ): AgentSessionWriteKind {
+  if (fingerprintMethod === QUEUE_BATCH_METHOD) {
+    return 'send'
+  }
   const write = agentSessionWriteKindForMethod(fingerprintMethod, fields)
   return write === 'send' ? 'composer-send' : write
 }
@@ -172,7 +177,9 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
     )
     if (
       !result.ok &&
-      (method === 'agentSession.cancel' || method === 'agentSession.conversationCommand') &&
+      (method === 'agentSession.cancel' ||
+        method === 'agentSession.conversationCommand' ||
+        method === QUEUE_BATCH_METHOD) &&
       result.refusal.code === 'agent_session_operation_unknown'
     ) {
       return { status: 'unknown' }
@@ -184,11 +191,15 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
     return {
       status: 'refused',
       code: result.refusal.code,
-      message: mobileAgentSessionWriteNoticeText(
-        agentSessionWriteNoticeParts(failure, phoneWriteKind(fingerprintMethod, fields), context),
-        translate,
-        hostUpdate
-      ),
+      message:
+        (method === QUEUE_BATCH_METHOD && result.refusal.code === 'agent_session_operation_invalid'
+          ? queueBatchBlockText(result.refusal.message, translate)
+          : undefined) ??
+        mobileAgentSessionWriteNoticeText(
+          agentSessionWriteNoticeParts(failure, phoneWriteKind(fingerprintMethod, fields), context),
+          translate,
+          hostUpdate
+        ),
       failure
     }
   } catch (error) {

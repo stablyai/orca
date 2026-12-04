@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
@@ -18,7 +19,11 @@ import {
 
 /** How an agent's Home opens: `draft` for its composer; `current` false once the open is no longer
  *  wanted, as when the user went elsewhere while a remembered click was handing off. */
-export type BotHomeOpenOptions = { draft?: string; current?: () => boolean }
+export type BotHomeOpenOptions = {
+  draft?: string
+  current?: () => boolean
+  rpc?: Parameters<typeof callRuntimeRpc>[3]
+}
 
 export type SharedBotPendingOpen = { hostId: ExecutionHostId; botId: string }
 

@@ -140,6 +140,11 @@ export function dispatcher(
 ): RpcDispatcher {
   reset(runtimeCalls)
   Object.assign(runtimeCalls, {
+    // Switch-on layout-write methods answer through the runtime; no frames here.
+    answerLayoutWrite: vi.fn(async (request: () => Promise<object>) => ({
+      ...(await request()),
+      frameSeq: 0
+    })),
     getStructuredAgentSessionCreateSupport: vi.fn(async () => ({ supported: true })),
     structuredAgentSessionLaunchSeedOptions: vi.fn(() => undefined),
     resolveStructuredAgentSessionCreateIntent: vi.fn(async (params) => ({

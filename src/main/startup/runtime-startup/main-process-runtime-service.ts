@@ -1,8 +1,10 @@
+import { nativeTheme } from 'electron'
 import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker,
   configureDesktopCloudServices
 } from '../../runtime/construction/desktop-workspace-services'
+import { dropUnhostedClientBrowserTabs } from '../../runtime/browser/client-pages/client-hosted-browser-tab-records'
 import {
   setAfterRuntimeEnvironmentRemoval,
   setBeforeRuntimeEnvironmentRemoval
@@ -168,8 +170,16 @@ export function initializeMainProcessRuntime(
   }
   // Rehydrate before clients attach so restarted runtimes can return their owned pages.
   runtime.rehydrateClientHostedBrowserPages()
+  dropUnhostedClientBrowserTabs(runtime)
   deps.attachBrowserHost(runtime)
   runtime.startupWorkerAuthority.begin()
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    // Main writes the rows of the workspaces it owns; their `system` palette follows the OS, as the window's did.
+    runtime.followSystemAppearance(
+      () => nativeTheme.shouldUseDarkColors,
+      (changed) => nativeTheme.on('updated', changed)
+    )
+  }
   const pairedServerAskRemoval = () =>
     import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
   // Best effort while the credential still exists: what is owed goes back and the server hears it.

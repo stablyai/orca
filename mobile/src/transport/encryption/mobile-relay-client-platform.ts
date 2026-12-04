@@ -7,17 +7,34 @@ import {
   websocketPayloadToUint8SyncOrAsync
 } from './websocket-payload-bytes'
 
-export const MOBILE_RELAY_CLIENT_PLATFORM: RelayClientPlatform = {
-  primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
-  createSocket: (url, events) => {
-    const socket = receiveBinaryAsBase64(new WebSocket(url))
-    socket.onopen = events.onOpen
-    socket.onmessage = (event) => events.onMessage(event.data)
-    socket.onerror = events.onError
-    socket.onclose = (event) => events.onClose(event.code, event.reason ?? '')
-    return socket
-  },
-  decodeBinary: websocketPayloadToUint8SyncOrAsync,
-  inflateFrame: inflateMobileCompressedFrame,
-  latchHostToE2EEV2
+export function createMobileRelayClientPlatform(
+  createSocket?: (url: string, headers?: Record<string, string>) => WebSocket
+): RelayClientPlatform {
+  return {
+    primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
+    createSocket: (url, events, headers) => {
+      const socket = createSocket
+        ? createSocket(url, headers)
+        : receiveBinaryAsBase64(createNativeRelayWebSocket(url, headers))
+      socket.onopen = events.onOpen
+      socket.onmessage = (event) => events.onMessage(event.data)
+      socket.onerror = events.onError
+      socket.onclose = (event) => events.onClose(event.code, event.reason ?? '')
+      return socket
+    },
+    decodeBinary: websocketPayloadToUint8SyncOrAsync,
+    inflateFrame: inflateMobileCompressedFrame,
+    latchHostToE2EEV2
+  }
+}
+
+export const MOBILE_RELAY_CLIENT_PLATFORM: RelayClientPlatform = createMobileRelayClientPlatform()
+
+function createNativeRelayWebSocket(url: string, headers?: Record<string, string>): WebSocket {
+  if (!headers || typeof navigator === 'undefined' || navigator.product !== 'ReactNative') {
+    return new WebSocket(url)
+  }
+  // React Native's WebSocket constructor accepts a 3rd `{ headers }` option on iOS/Android.
+  const socket: unknown = Reflect.construct(WebSocket, [url, undefined, { headers }])
+  return socket instanceof WebSocket ? socket : new WebSocket(url)
 }

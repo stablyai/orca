@@ -3,12 +3,12 @@
 import {
   nativeChatBotCardsOf,
   type NativeChatBlockBotCard,
+  type NativeChatBotCardBlock,
   type NativeChatBotCardValues,
   type NativeChatDirectiveBotCard,
   type NativeChatMessageBotCard,
   type NativeChatPhoneBotCardRenderers
 } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import type { NativeChatBotCardFields } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-fields'
 import {
   isConnectorCardOffer,
   MobileNativeChatConnectorOfferRow
@@ -97,7 +97,7 @@ function draw<K extends AnyCard['kind']>(
 
 /** The first card a status line carries that the phone draws; null to show the host's line. */
 export function mobileNativeChatBotCard(
-  block: NativeChatBotCardFields,
+  block: NativeChatBotCardBlock,
   context: MobileBotCardContext
 ): React.JSX.Element | null {
   for (const card of nativeChatBotCardsOf(block)) {

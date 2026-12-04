@@ -133,7 +133,8 @@ export async function createQueuedMessageTestRig(
       body: agentSessionMessagePayload(body),
       ...(delivery ? { delivery } : {}),
       ...(options?.carried ? { options: options.carried } : {}),
-      ...(options?.optionsAgent ? { optionsAgent: options.optionsAgent } : {})
+      ...(options?.optionsAgent ? { optionsAgent: options.optionsAgent } : {}),
+      ...(options?.targetSelection ? { targetSelection: options.targetSelection } : {})
     }
     const sent = envelope(fields, 'agentSession.send', clientOperationId)
     const result = host.send(QUEUED_RIG_CALLER, {

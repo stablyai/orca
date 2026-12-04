@@ -21,6 +21,7 @@ import { projectBackgroundTaskHistory } from './history/structured-agent-session
 import { projectTurnItemHistory } from './history/structured-agent-session-turn-item-capability'
 import { defineMethod } from '../../core'
 import { callerListIn } from '../../../session-tabs/person/person-workspace-target'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireInstalledStructuredHost as requireInstalledHost,
@@ -101,7 +102,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: CreateSupportParams,
     handler: handleStructuredAgentSessionCreateSupport
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.create',
     requires: ['accounts'],
     permission: 'workspace',
@@ -129,7 +130,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_QUEUED_METHODS,
   STRUCTURED_AGENT_SESSION_CLOSE_METHOD,
   STRUCTURED_AGENT_SESSION_DELETE_METHOD,
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agentSession.sleepWorkspace',
     permission: 'workspace',
     share: 'not-shared',

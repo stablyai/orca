@@ -6,6 +6,7 @@ import {
   terminalLostContact
 } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { defineMethod, type RpcContext } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
 import type { PtyList } from '../../../terminal/records/runtime-terminal-state-records'
 import { callerListIn } from '../../../session-tabs/person/person-workspace-target'
@@ -41,7 +42,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
         list: await callerTerminalList(runtime, params.worktree, callerScope)
       })
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.closeAll',
     permission: 'workspace',
     share: 'not-shared',
@@ -62,7 +63,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
       )
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'terminal.sleep',
     permission: 'workspace',
     share: 'not-shared',

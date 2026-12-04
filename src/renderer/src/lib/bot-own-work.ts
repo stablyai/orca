@@ -48,6 +48,13 @@ export function useBotOwnChats(bot: BotRef | null): readonly BotRowLineChat[] | 
   return ownWork.useValue(bot)?.chats
 }
 
+/** The bot's side chats (a host lists only bots that have some); undefined while not known for
+ *  sure: unanswered, failed, a change still being read, or nothing listening. Never starts a read. */
+export function readBotOwnChats(bot: BotRef): readonly BotRowLineChat[] | undefined {
+  const read = ownWork.peek(bot)
+  return read && (read.value?.chats ?? [])
+}
+
 /** What of the agent's work is someone else's, for its status to leave out. */
 export function useBotOthersWorkScope(bot: BotRef | null): BotOthersWorkScope {
   const others = ownWork.useValue(bot)?.others
