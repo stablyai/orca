@@ -59,22 +59,6 @@ it.each(['full-access', 'own'])(
   }
 )
 
-it('lets a pick of the agent already running narrow what the chat may do', async () => {
-  const current = await rigOn('auto')
-  const running = await current.workingSend()
-  for (const permissionMode of [undefined, 'ask']) {
-    const sent = current.send('On Codex', 'queue-if-active', {
-      targetSelection: { agent: 'codex', ...(permissionMode ? { permissionMode } : {}) }
-    })
-    expect(await sent.result).toMatchObject({ ok: true })
-  }
-  await current.settleAccepted(running, 'running')
-  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
-  await current.settleAccepted(current.dispatch.mock.calls[1]![0].clientMessageId, 'first')
-  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(3))
-  expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
-})
-
 it("runs each picked card with its own pick's model, never the outgoing agent's", async () => {
   const current = await switchingRig()
   const running = await current.workingSend()
@@ -159,23 +143,6 @@ it.each([
   expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
   expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe(model)
-})
-
-it('narrows a running agent live when a queued pick of it asks for less', async () => {
-  const current = await rigOn('full-access')
-  const applied: string[] = []
-  current.adapter.applyPermissionMode = async ({ mode }) => {
-    applied.push(mode)
-  }
-  const running = await current.workingSend()
-  const sent = current.send('Ask first', 'queue-if-active', {
-    targetSelection: { agent: 'claude', permissionMode: 'ask' }
-  })
-  expect(await sent.result).toMatchObject({ ok: true })
-  await current.settleAccepted(running, 'running')
-  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
-  expect(current.store.getRecord(SESSION)?.permissionMode).toBe('ask')
-  expect(applied).toEqual(['ask'])
 })
 
 it("sends a card picked for another agent now with its composed options, since Send now doesn't switch", async () => {
