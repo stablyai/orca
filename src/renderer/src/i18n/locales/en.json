@@ -1259,6 +1259,8 @@
           "never": "Never",
           "allow": "Allow these bots without asking",
           "noBots": "You have no bots yet.",
+          "botsOff": "Bots are turned off, so Orca cannot list them here.",
+          "botById": "Bot {{id}}",
           "deletedBot": "Deleted bot",
           "hint": "Only bots can be allowed, because Orca can check which bot is asking. Other agents are always asked.",
           "authFailed": "Agent access was not changed: Orca could not confirm it is you.",
@@ -1273,7 +1275,8 @@
           "pairedDevice": "Agent on a paired device",
           "agent": "Agent on this computer",
           "title": "Agent sign-ins",
-          "empty": "No agent has used this login."
+          "empty": "No agent has used this login.",
+          "unavailable": "Could not read the agent sign-ins for this login."
         }
       },
       "memorySaver": {
@@ -2648,6 +2651,7 @@
         "param": "Parameter name",
         "prefix": "Before the key",
         "save": "Save",
+        "saveFailed": "Could not save this key.",
         "service": "Service",
         "value": "Key",
         "valueKeep": "Leave empty to keep the saved key",
@@ -32440,6 +32444,27 @@
       "hostUnavailable": "Host unavailable",
       "hostDescription": "Install and Remove change the agent settings on {{host}}, not on this computer."
     }
+  },
+  "apiKeyApproval": {
+    "agentNeverSees": "The key goes from Orca, never to the agent.",
+    "allow": "Allow",
+    "deny": "Deny",
+    "key": "Key: {{key}} ({{service}})",
+    "pastLimit": "{{key}} was used {{uses}} times today; its daily limit without asking is {{limit}}.",
+    "program": {
+      "command": "Command: {{command}}",
+      "reach": "Until the program exits, it can send requests to {{hosts}} through Orca, which adds the key. The program never gets the key.",
+      "title": "Let a program use an API key?",
+      "touchId": "let {{caller}} run {{program}} with {{key}} until it exits"
+    },
+    "request": {
+      "line": "Request: {{method}} {{target}}",
+      "title": "Use an API key?",
+      "touchId": "let {{caller}} send {{key}} with {{method}} to {{target}}",
+      "touchIdPastLimit": "let {{caller}} send {{key}} with {{method}} to {{target}}, past the key's daily limit"
+    },
+    "uncounted": "Orca could not count today's uses of {{key}}.",
+    "who": "Who: {{caller}}"
   },
   "statusBar": {
     "attention": {

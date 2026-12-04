@@ -36,7 +36,8 @@ export async function countGrantRequest(
   entry: ApiKeyEntry,
   approval: ApiKeyGrant['approval']
 ): Promise<ApiKeyApproval> {
-  const counted = await deps.store.countUse(entry.id, entry.dailyLimit)
+  // The limit is the key's as stored when the use is counted, not `entry`'s from the read before.
+  const counted = await deps.store.countUse(entry.id, 'within-limit')
   if (counted.ok) {
     return { allowed: true, approval }
   }
@@ -45,7 +46,7 @@ export async function countGrantRequest(
         allowed: false,
         approval: 'denied',
         status: 'daily_limit_reached',
-        detail: `${entry.name} reached its daily limit of ${entry.dailyLimit} uses (${counted.count} today), so Orca refuses programs' requests with it until midnight. Ask the user to raise the limit in Settings > API keys, or use \`orca http --key ${entry.name}\`, which asks the user for each call.`
+        detail: `${entry.name} reached its daily limit of ${counted.limit} uses (${counted.count} today), so Orca refuses programs' requests with it until midnight. Ask the user to raise the limit in Settings > API keys, or use \`orca http --key ${entry.name}\`, which asks the user for each call.`
       }
     : {
         allowed: false,

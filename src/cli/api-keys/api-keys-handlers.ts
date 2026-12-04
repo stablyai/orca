@@ -31,13 +31,16 @@ import {
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { trailingCommand } from '../arguments/trailing-command'
 import { printResult } from '../output/command-result-output'
+import { withLoopbackNoProxy } from '../../shared/network/loopback-no-proxy'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 function assertLocalRuntime({ client }: HandlerContext): void {
-  if (client.isRemote) {
+  // A shell that forwards orca to the Orca host (ORCA_CLI_CWD) would run the program, and read and
+  // write files, on that host rather than where the caller is.
+  if (client.isRemote || process.env.ORCA_CLI_CWD) {
     throw new RuntimeClientError(
       'api_keys_unsupported',
-      'API keys work only with Orca on this computer, not through a paired or remote Orca.'
+      'API keys work only with Orca on this computer, not through a paired or remote Orca or a shell that forwards orca to the Orca host.'
     )
   }
 }
@@ -169,19 +172,10 @@ export async function runWithGatewayEnv(
   cwd: string,
   lease: ApiKeyRunLease
 ): Promise<number> {
-  // Same file lookup as Orca's other spawns (Windows .cmd shims included); all stdio stays the caller's.
-  const child = spawnProcess({
-    program: command[0],
-    args: command.slice(1),
-    cwd,
-    env: { ...process.env, ...env },
-    stdio: 'inherit'
-  })
-  const forward = (signal: NodeJS.Signals) => () => child.kill(signal)
+  let child: ReturnType<typeof spawnProcess> | null = null
+  const forward = (signal: NodeJS.Signals) => () => child?.kill(signal)
   const onInt = forward('SIGINT')
   const onTerm = forward('SIGTERM')
-  process.on('SIGINT', onInt)
-  process.on('SIGTERM', onTerm)
   let renewing: ReturnType<typeof setTimeout> | null = null
   const scheduleRenew = (): void => {
     renewing = setTimeout(() => {
@@ -196,20 +190,36 @@ export async function runWithGatewayEnv(
         })
     }, lease.renewEveryMs)
   }
-  scheduleRenew()
+  const couldNotStart = (error: NodeJS.ErrnoException): number => {
+    process.stderr.write(
+      `orca keys run: could not start ${command[0]} (${error.code ?? 'error'})\n`
+    )
+    return error.code === 'ENOENT' ? 127 : 126
+  }
   try {
+    // Same file lookup as Orca's other spawns (Windows .cmd shims included); all stdio stays the
+    // caller's. Loopback skips the caller's proxy, since the gateway is there.
+    const started = spawnProcess({
+      program: command[0],
+      args: command.slice(1),
+      cwd,
+      env: withLoopbackNoProxy({ ...process.env, ...env }),
+      stdio: 'inherit'
+    })
+    child = started
+    process.on('SIGINT', onInt)
+    process.on('SIGTERM', onTerm)
+    scheduleRenew()
     return await new Promise<number>((resolve) => {
-      child.on('error', (error: NodeJS.ErrnoException) => {
-        process.stderr.write(
-          `orca keys run: could not start ${command[0]} (${error.code ?? 'error'})\n`
-        )
-        resolve(error.code === 'ENOENT' ? 127 : 126)
-      })
-      child.on('close', (code, signal) => {
+      started.on('error', (error: NodeJS.ErrnoException) => resolve(couldNotStart(error)))
+      started.on('close', (code, signal) => {
         // A shell reports a program its signal ended as 128 plus the signal's number.
         resolve(code ?? (signal ? 128 + (osConstants.signals[signal] ?? 1) : 1))
       })
     })
+  } catch (error) {
+    // A spawn that throws at once (an argument Node refuses) ends the run's grants all the same.
+    return couldNotStart(error instanceof Error ? error : new Error(String(error)))
   } finally {
     if (renewing !== null) {
       clearTimeout(renewing)
@@ -236,6 +246,8 @@ export const API_KEY_HANDLERS: Record<string, CommandHandler> = {
     const url = getRequiredStringFlag(context.flags, 'url')
     const body = await requestBody(context)
     const method = getOptionalStringFlag(context.flags, 'method')
+    // Read before the call: a bad --output must not fail after the request was sent.
+    const output = getOptionalStringFlag(context.flags, 'output')
     const response = await context.client.call<ApiKeyHttpResult>(
       'apiKeys.http',
       {
@@ -249,11 +261,7 @@ export const API_KEY_HANDLERS: Record<string, CommandHandler> = {
       // A person may be asked to confirm, so the call waits for them and then the API.
       { timeoutMs: API_KEY_CALL_RPC_TIMEOUT_MS }
     )
-    const printed = await withOutputFile(
-      response.result,
-      getOptionalStringFlag(context.flags, 'output'),
-      context.cwd
-    )
+    const printed = await withOutputFile(response.result, output, context.cwd)
     printResult({ ...response, result: printed }, context.json, formatHttp)
     if (printed.status !== 'ok') {
       process.exitCode = 1

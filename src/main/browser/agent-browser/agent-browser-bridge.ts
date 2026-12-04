@@ -264,6 +264,21 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     })
   }
 
+  /**
+   * Runs work in the page's command turn, between the agent's commands, without starting an
+   * agent-browser session. A saved-login fill runs here, so a capture, route, screenshot or download
+   * queued before it has ended, and published its state, before the fill checks for one.
+   */
+  async runInPageTurn<T>(
+    worktreeId: string | undefined,
+    browserPageId: string,
+    work: () => Promise<T>
+  ): Promise<T> {
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, () => work(), {
+      ensureSession: false
+    })
+  }
+
   async exec(
     command: string,
     worktreeId?: string,

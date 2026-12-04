@@ -28,6 +28,7 @@ import {
 } from '../../../../browser/guest-lifecycle/manager/downloads/browser-download-copy-offers'
 import { streamBrowserDownloadCopy } from '../../../../browser/guest-lifecycle/manager/downloads/browser-download-copy-stream'
 import { ownerOnly } from '../bots-caller-gates'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 
 const DOWNLOAD_COPY_OWNER_ONLY = 'Only a person at a desktop can copy a download to their computer.'
 
@@ -45,7 +46,8 @@ export const BROWSER_SCREENCAST_METHODS = [
         clientKind,
         sendBinary,
         registerBinaryMessageHandler,
-        signal
+        signal,
+        caller
       },
       emit
     ) =>
@@ -57,7 +59,8 @@ export const BROWSER_SCREENCAST_METHODS = [
         sendBinary,
         registerBinaryMessageHandler,
         signal,
-        emit
+        emit,
+        agent: isAgentRpcCaller(caller)
       })
   }),
   defineMethod({

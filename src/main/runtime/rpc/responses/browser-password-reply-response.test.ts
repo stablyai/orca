@@ -6,7 +6,7 @@ import {
 } from '../../../browser-passwords/browser-password-agent-filled-values'
 import { mapDispatcherError } from './dispatcher-error-response'
 import { scrubBrowserPasswordRpcResponse } from './browser-password-reply-response'
-import { successResponse } from './rpc-response'
+import { errorResponse, successResponse } from './rpc-response'
 
 // Made up for these tests only.
 const FILLED = 'e2e-Vt9kq-lantern-4417-zz'
@@ -16,7 +16,7 @@ describe('browser.* RPC replies leave without a filled password', () => {
   afterEach(() => resetBrowserPasswordAgentFilledValuesForTests())
 
   it('scrubs a browser success that skipped agent-browser (tab titles, clipboard)', () => {
-    rememberBrowserPasswordAgentFilledValue(3, FILLED)
+    rememberBrowserPasswordAgentFilledValue(FILLED)
     const tabs = successResponse('1', meta, {
       tabs: [
         { title: `Welcome ${FILLED}`, url: `https://site.test/?p=${encodeURIComponent(FILLED)}` }
@@ -32,8 +32,30 @@ describe('browser.* RPC replies leave without a filled password', () => {
     expect(scrubBrowserPasswordRpcResponse('files.read', other)).toBe(other)
   })
 
+  it('leaves the envelope alone: id, runtime id and error code are not the reply', () => {
+    // Made up: a short value that is also part of the request id, the runtime id and the code.
+    const value = 'request-7f3a'
+    rememberBrowserPasswordAgentFilledValue(value)
+    const envelope = { runtimeId: `runtime-${value}` }
+    const success = successResponse(`${value}-1`, envelope, { title: `Hello ${value}` })
+    expect(scrubBrowserPasswordRpcResponse('browser.tabList', success)).toEqual(
+      successResponse(`${value}-1`, envelope, { title: 'Hello [redacted]' })
+    )
+    const failure = errorResponse(`${value}-2`, envelope, `${value}_error`, `Saw ${value}`, {
+      text: value
+    })
+    expect(scrubBrowserPasswordRpcResponse('browser.click', failure)).toEqual(
+      errorResponse(`${value}-2`, envelope, `${value}_error`, 'Saw [redacted]', {
+        text: '[redacted]'
+      })
+    )
+    // Nothing in what the command answered: the same response, not a copy.
+    const clean = successResponse(`${value}-3`, envelope, { title: 'Welcome' })
+    expect(scrubBrowserPasswordRpcResponse('browser.tabList', clean)).toBe(clean)
+  })
+
   it('scrubs a browser error message and its data', () => {
-    rememberBrowserPasswordAgentFilledValue(3, FILLED)
+    rememberBrowserPasswordAgentFilledValue(FILLED)
     const error = new BrowserError('browser_error', `Dialog said ${FILLED}`, { text: FILLED })
     const response = mapDispatcherError(
       { id: '3', authToken: 't', method: 'browser.click' },

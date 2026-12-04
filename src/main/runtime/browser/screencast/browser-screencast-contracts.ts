@@ -79,6 +79,8 @@ export type ActiveBrowserScreencastSubscriber = {
   // Present while the viewer hears the page's prompts, its own file pickers and prints, the agent cursor or downloads.
   stopViewerEvents: (() => void) | null
   stopBinaryControl?: (() => void) | null
+  // An agent's viewer: true while a filled saved password blocks the page, and its frames are dropped.
+  withholdFrames?: () => boolean
 }
 
 /** Viewers that share one encoding of the page; each lane has the merged budget of its viewers. */

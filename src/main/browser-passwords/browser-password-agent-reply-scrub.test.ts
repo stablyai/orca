@@ -86,6 +86,53 @@ describe('scrubBrowserPasswordText', () => {
     }
   })
 
+  it('replaces named references for punctuation and Latin-1 letters', () => {
+    const value = 'p@ss!word-é-4417'
+    for (const copy of [
+      'p&commat;ss&excl;word-&eacute;-4417',
+      'p&COMMAT;ss&excl;word-&eacute-4417'
+    ]) {
+      expect(scrubBrowserPasswordText(`<b>${copy}</b>`, [value])).toBe(`<b>${R}</b>`)
+    }
+    // &hyphen; is U+2010, not the value's hyphen-minus.
+    const other = 'p&commat;ss&excl;word&hyphen;&eacute;-4417'
+    expect(scrubBrowserPasswordText(other, [value])).toBe(other)
+    const brackets = 'a[b]\\c{d}|e_f`g'
+    expect(
+      scrubBrowserPasswordText('a&lsqb;b&rbrack;&bsol;c&lcub;d&rcub;&verbar;e&lowbar;f&grave;g', [
+        brackets
+      ])
+    ).toBe(R)
+  })
+
+  it('reads a reference to its semicolon, so a value ending in ; is not found in one that ends at it', () => {
+    // `&#57;` is just "9": the semicolon belongs to the reference.
+    expect(scrubBrowserPasswordText('x&#57;y', ['9;y'])).toBe('x&#57;y')
+    expect(scrubBrowserPasswordText('x&#57;;y', ['9;y'])).toBe(`x${R}`)
+  })
+
+  it('stays fast when a value has many backslashes and the text a long run of them', () => {
+    // Made up for this test only. Each backslash used to have its own choice of how many to take,
+    // so a run could split 8^N ways: 8 of them against 64 took over 20 s.
+    const cases = [
+      { value: `${'\\'.repeat(8)}X`, text: `${'\\'.repeat(64)}Y` },
+      { value: `${'\\'.repeat(16)}X`, text: `${'\\'.repeat(128)}Y` },
+      { value: `${'\\"'.repeat(12)}X`, text: `${'\\\\\\\\"'.repeat(12)}Y` }
+    ]
+    for (const { value, text } of cases) {
+      const started = performance.now()
+      expect(scrubBrowserPasswordText(text, [value])).toBe(text)
+      expect(performance.now() - started).toBeLessThan(250)
+    }
+    // Still found when it is there, at every depth.
+    const value = `${'\\'.repeat(16)}X`
+    for (const copy of [value, JSON.stringify(value), JSON.stringify(JSON.stringify(value))]) {
+      expect(
+        scrubBrowserPasswordText(`${'\\'.repeat(5)}${copy.replace(/^"|"$/g, '')}`, [value])
+      ).toContain(R)
+    }
+  })
+
   it('replaces a copy that mixes encodings character by character', () => {
     // Raw, URL, JSON and HTML forms of consecutive characters of PLAIN.
     const mixed = `e%32\\u0065&#45;Vt9kq-lantern-4417-zz`

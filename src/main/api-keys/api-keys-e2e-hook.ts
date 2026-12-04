@@ -20,13 +20,19 @@ const relay = {
 }
 
 export function installApiKeysE2eHook(): void {
+  // Each call stands for a new launch, so it gets the next launch fence, as a real relaunch would.
+  let fence = 0
   const botLaunchEnv: ApiKeysE2eBotLaunchEnv = async ({ botId, agent }) => {
     const tools = await SessionMcpTools.for(
       relay,
       { bot: { botId, folder: '/nonexistent-e2e-bot-home' }, agent },
       {}
     )
-    const launched = await withBotLaunchKeyEnv(tools, { botId, sessionId: `e2e-${botId}-${agent}` })
+    const launched = await withBotLaunchKeyEnv(tools, {
+      botId,
+      sessionId: `e2e-${botId}-${agent}`,
+      fence: ++fence
+    })
     return {
       env: withSessionMcpToolsEnv({}, launched),
       commandEnv: { ...launched.commandEnv }

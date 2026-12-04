@@ -9,6 +9,7 @@ vi.mock('electron', () => ({
 import {
   BROWSER_PASSWORD_FILLED_PAGE_CODE,
   assertBrowserPasswordAgentMayGet,
+  assertBrowserPasswordAgentMayMatch,
   assertBrowserPasswordAgentMayRead,
   browserPasswordAgentTaint,
   captureUnlessBrowserPasswordAgentFilled,
@@ -18,6 +19,7 @@ import {
   resetBrowserPasswordAgentPageGuardsForTests
 } from './browser-password-agent-page-guard'
 import { browserPasswordAgentFilledValues } from './browser-password-agent-filled-values'
+import { scrubBrowserPasswordReply } from './browser-password-agent-reply-scrub'
 
 // Made up for these tests only.
 const FILLED = 'e2e-Vt9kq-lantern-4417-zz'
@@ -71,6 +73,44 @@ describe('browser password agent page guard', () => {
     }
   })
 
+  it('after a fill, a selector that can test a value or text is refused, in get count, is and wait', () => {
+    tab(7)
+    const filled = expect.objectContaining({ code: BROWSER_PASSWORD_FILLED_PAGE_CODE })
+    // One character at a time: React mirrors the typed value into the value attribute.
+    const probe = 'input[type=password][value^="a"]'
+    expect(() => assertBrowserPasswordAgentMayGet(7, 'count', probe)).not.toThrow()
+    markBrowserPasswordAgentFilled(7, FILLED)
+    for (const selector of [
+      probe,
+      'form:has(input[value^="a"])',
+      '[data-value*=a]',
+      'text=made-up',
+      '"made-up"',
+      'xpath=//input[starts-with(@value,"a")]',
+      '//input',
+      'input:has-text("a")'
+    ]) {
+      expect(() => assertBrowserPasswordAgentMayGet(7, 'count', selector)).toThrow(filled)
+      expect(() => assertBrowserPasswordAgentMayGet(7, 'box', selector)).toThrow(filled)
+      expect(() => assertBrowserPasswordAgentMayMatch(7, '`is visible`', selector)).toThrow(filled)
+      expect(() => assertBrowserPasswordAgentMayMatch(7, '`wait`', selector)).toThrow(filled)
+    }
+    for (const selector of [
+      '@e3',
+      'e12',
+      'ref=e4',
+      'input',
+      '#password',
+      'form.login > button.primary',
+      'li:nth-child(2n+1), li:first-child',
+      'input:checked',
+      undefined
+    ]) {
+      expect(() => assertBrowserPasswordAgentMayGet(7, 'count', selector)).not.toThrow()
+      expect(() => assertBrowserPasswordAgentMayMatch(7, '`wait`', selector)).not.toThrow()
+    }
+  })
+
   it('after a fill, script and value reads are refused until a new document loads', async () => {
     // The new document answers that Orca did not fill it.
     resetBrowserPasswordAgentPageGuardsForTests(async () => false)
@@ -112,20 +152,22 @@ describe('browser password agent page guard', () => {
     expect(() => assertBrowserPasswordAgentMayRead(8, '`get value`')).not.toThrow()
   })
 
-  it("keeps a fill's value for scrubbing through new documents and a no-write answer, until the tab is destroyed", () => {
+  it("keeps a fill's value for scrubbing through new documents, a no-write answer and the tab closing", () => {
     const page = tab(20)
     const other = tab(21)
     const fill = markBrowserPasswordAgentFilled(20, FILLED)
     markBrowserPasswordAgentFilled(21, 'e2e-Qx3mw-harbor-8820-yy')
     clearBrowserPasswordAgentFilled(20, fill)
     page.emit('did-navigate')
-    expect(browserPasswordAgentFilledValues()).toEqual(
-      ['e2e-Qx3mw-harbor-8820-yy', FILLED].sort((a, b) => b.length - a.length)
-    )
+    const both = ['e2e-Qx3mw-harbor-8820-yy', FILLED].sort((a, b) => b.length - a.length)
+    expect(browserPasswordAgentFilledValues()).toEqual(both)
+    // The page may have copied the value into another tab, and a reply may still be on its way.
     page.emit('destroyed')
-    expect(browserPasswordAgentFilledValues()).toEqual(['e2e-Qx3mw-harbor-8820-yy'])
     other.emit('destroyed')
-    expect(browserPasswordAgentFilledValues()).toEqual([])
+    expect(browserPasswordAgentFilledValues()).toEqual(both)
+    expect(scrubBrowserPasswordReply({ title: `Copied ${FILLED}` })).toEqual({
+      title: 'Copied [redacted]'
+    })
   })
 
   it('refuses an agent capture before it starts on a filled page, and drops one a fill lands during', async () => {

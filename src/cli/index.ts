@@ -88,7 +88,10 @@ export async function main(
     COMMAND_SPECS,
     parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
   )
-  const helpPath = resolveHelpPath(parsed)
+  // Only `keys run` takes a command after `--`. Anywhere else it is refused below, before help or a
+  // group listing could print and drop it.
+  const strayCommand = trailingCommand() !== null && parsed.commandPath.join(' ') !== 'keys run'
+  const helpPath = strayCommand ? null : resolveHelpPath(parsed)
   if (helpPath !== null) {
     printHelp(COMMAND_SPECS, helpPath)
     if (
@@ -100,11 +103,12 @@ export async function main(
     }
     return
   }
-  if (parsed.commandPath.length === 0) {
+  if (parsed.commandPath.length === 0 && !strayCommand) {
     printHelp(COMMAND_SPECS, [])
     return
   }
   if (
+    !strayCommand &&
     parsed.flags.size === 0 &&
     !findCommandSpec(COMMAND_SPECS, parsed.commandPath) &&
     isCommandGroup(COMMAND_SPECS, parsed.commandPath)
@@ -115,12 +119,11 @@ export async function main(
   const json = parsed.flags.has('json')
 
   try {
-    // Report invalid commands before runtime lookup can mask them with connection errors.
-    validateCommandAndFlags(COMMAND_SPECS, parsed)
-    // Only `keys run` takes a command after `--`; anywhere else it would be silently dropped.
-    if (trailingCommand() !== null && parsed.commandPath.join(' ') !== 'keys run') {
+    if (strayCommand) {
       throw new RuntimeClientError('invalid_argument', '`--` is only used by `orca keys run`.')
     }
+    // Report invalid commands before runtime lookup can mask them with connection errors.
+    validateCommandAndFlags(COMMAND_SPECS, parsed)
     configureExecutable?.(parsed.commandPath)
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     // A local client only: the token names a session on this host.
