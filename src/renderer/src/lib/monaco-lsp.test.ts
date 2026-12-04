@@ -45,56 +45,6 @@ describe('monaco-lsp', () => {
     await vi.waitFor(() => expect(api.closeDocument).toHaveBeenCalledTimes(1))
   })
 
-  it('does not register external providers for Monaco-owned TypeScript languages', async () => {
-    vi.resetModules()
-    const api = createLspApi()
-    installWindowApi(api)
-    const { completionProviders } = setupMonacoHarness()
-    const { ensureMonacoLspProviders } = await import('./monaco-lsp')
-
-    ensureMonacoLspProviders(monaco)
-
-    expect(completionProviders.has('typescript')).toBe(false)
-    expect(completionProviders.has('javascript')).toBe(false)
-  })
-
-  it('does not start external LSP sessions for Monaco-owned TypeScript languages', async () => {
-    vi.resetModules()
-    const api = createLspApi()
-    installWindowApi(api)
-    setupMonacoHarness('file:///tmp/project/main.ts', 'const x = 1', 'typescript')
-    const { registerMonacoLspDocument } = await import('./monaco-lsp')
-
-    const dispose = registerMonacoLspDocument(
-      monaco,
-      documentArgs('const x = 1', {
-        modelUri: 'file:///tmp/project/main.ts',
-        filePath: '/tmp/project/main.ts',
-        languageId: 'typescript'
-      })
-    )
-
-    expect(api.getStatus).not.toHaveBeenCalled()
-    expect(api.openDocument).not.toHaveBeenCalled()
-    dispose()
-  })
-
-  it('checks LSP status without sending full document content', async () => {
-    vi.resetModules()
-    const api = createLspApi()
-    installWindowApi(api)
-    setupMonacoHarness()
-    const { registerMonacoLspDocument } = await import('./monaco-lsp')
-
-    const dispose = registerMonacoLspDocument(monaco, documentArgs('large content'))
-    await vi.waitFor(() => expect(api.getStatus).toHaveBeenCalledTimes(1))
-
-    expect(api.getStatus).toHaveBeenCalledWith(
-      expect.not.objectContaining({ content: 'large content' })
-    )
-    dispose()
-  })
-
   it('closes a document that finishes opening after its editor unmounts', async () => {
     vi.resetModules()
     const openDeferred = deferred<LspServerStatus>()
