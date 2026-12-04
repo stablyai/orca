@@ -66,11 +66,11 @@ export function chatTextAttachmentName(path: string, pastedText = 'Pasted text')
   return /^orca-paste-.*\.txt$/.test(name) ? pastedText : name
 }
 
-/** Every stored file a message names, of any type: each gets a card that opens its preview. */
+/** Every file a message attaches, of any type: an `@` reference to an absolute path, stored or local. */
 export function nativeChatAttachmentPaths(text: string): string[] {
   return [
     ...new Set(
-      nativeChatTextAttachmentParts(text, true, isChatAttachmentStorePath).flatMap((part) =>
+      nativeChatTextAttachmentParts(text, true, isAbsoluteChatPath).flatMap((part) =>
         part.path ? [part.path] : []
       )
     )

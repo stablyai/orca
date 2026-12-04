@@ -172,7 +172,14 @@ export function useNativeChatExternalAttachments({
       }
       const claimedPaths = new Set<string>()
       const run = async (picked: NativeChatReservedAttachment[]): Promise<void> => {
-        const reserved = await convertNativeChatAgentImages(picked, setNotice)
+        const { converted, notice } = await convertNativeChatAgentImages(picked)
+        await dispatch(converted)
+        // After the attach, whose own notices would replace it.
+        if (notice) {
+          setNotice(notice)
+        }
+      }
+      const dispatch = async (reserved: NativeChatReservedAttachment[]): Promise<void> => {
         if (owner.kind === 'runtime-session') {
           await attachNativeChatSessionAttachmentPaths({
             pending: reserved,

@@ -19,6 +19,8 @@ import { formatPreviewByteLength } from '../../../../files/preview/mobile-file-p
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
+import { MobileNativeChatRowOverlaysContext } from '../../transcript/message-actions/mobile-native-chat-row-overlays'
+import { useContext } from 'react'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 
 const THUMB_SIZE = 58
@@ -59,6 +61,7 @@ export function MobileNativeChatComposerAttachments({
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   const onOpenFile = useMobileNativeChatOpenFile()
+  const { openImage } = useContext(MobileNativeChatRowOverlaysContext)
   if (images.length === 0 && files.length === 0) {
     return null
   }
@@ -74,11 +77,24 @@ export function MobileNativeChatComposerAttachments({
       {images.map((image, index) => (
         <View key={image.id} style={styles.thumb}>
           {isRenderableImageUri(image.previewUri) ? (
-            <Image
-              source={{ uri: image.previewUri }}
-              style={styles.thumbImage}
-              resizeMode="cover"
-            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.composerAttachments.viewImage', 'View image')}
+              onPress={() =>
+                openImage({
+                  uri: image.previewUri,
+                  label:
+                    image.path.split(/[\\/]/).at(-1) ||
+                    t('chat.composerAttachments.attachedImage', 'Attached image')
+                })
+              }
+            >
+              <Image
+                source={{ uri: image.previewUri }}
+                style={styles.thumbImage}
+                resizeMode="cover"
+              />
+            </Pressable>
           ) : (
             <View
               style={styles.fileIcon}

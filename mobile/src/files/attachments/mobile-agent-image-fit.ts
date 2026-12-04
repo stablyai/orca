@@ -19,7 +19,11 @@ import {
   type LongImageTile
 } from '../../../../src/shared/clipboard/long-image-tiles'
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
-import type { PickedMobileImage } from '../../platform/media-picking/media-picker-contract'
+import type {
+  PickedMobileFile,
+  PickedMobileImage
+} from '../../platform/media-picking/media-picker-contract'
+import { isAgentConvertibleImagePath } from '../../../../src/shared/native-chat/input/composer/agent-inline-image-types'
 
 // Page-only: decodes and re-encodes through the WebView's canvas.
 
@@ -242,5 +246,23 @@ export async function fitMobileAgentImage(image: PickedMobileImage): Promise<Pic
     ...image,
     base64: whole.base64,
     ...(whole.mime !== undefined ? { mime: whole.mime } : {})
+  }
+}
+
+/** A HEIC/HEIF/TIFF picked from Files becomes a JPEG when this WebView decodes it; otherwise it goes as picked. */
+export async function agentReadablePickedFile(file: PickedMobileFile): Promise<PickedMobileFile> {
+  if (!isAgentConvertibleImagePath(file.name)) {
+    return file
+  }
+  try {
+    const base64 = await fitMobileAgentImageBase64(file.base64, file.mime)
+    return {
+      name: `${file.name.replace(/\.[^.]+$/, '')}.jpg`,
+      mime: 'image/jpeg',
+      byteLength: base64DecodedByteLength(base64),
+      base64
+    }
+  } catch {
+    return file
   }
 }

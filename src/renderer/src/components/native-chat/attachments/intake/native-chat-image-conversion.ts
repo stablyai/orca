@@ -6,9 +6,8 @@ import type { NativeChatReservedAttachment } from './native-chat-session-attachm
 
 /** HEIC/HEIF/TIFF become JPEG copies before any upload or staging; a file that can't converts attaches as is. */
 export async function convertNativeChatAgentImages(
-  reserved: NativeChatReservedAttachment[],
-  setNotice: (notice: string | null) => void
-): Promise<NativeChatReservedAttachment[]> {
+  reserved: NativeChatReservedAttachment[]
+): Promise<{ converted: NativeChatReservedAttachment[]; notice: string | null }> {
   const unsupported: string[] = []
   const failed: string[] = []
   const converted: NativeChatReservedAttachment[] = []
@@ -28,22 +27,18 @@ export async function convertNativeChatAgentImages(
     ;(result.reason === 'unsupported' ? unsupported : failed).push(basename(entry.path))
     converted.push(entry)
   }
-  if (unsupported.length > 0) {
-    setNotice(
-      translate(
+  const notice = unsupported.length
+    ? translate(
         'components.native-chat.composer.imageConversionUnsupported',
         'HEIC photos convert to JPEG only on macOS, so {{files}} attached as a file.',
         { files: unsupported.join(', ') }
       )
-    )
-  } else if (failed.length > 0) {
-    setNotice(
-      translate(
-        'components.native-chat.composer.imageConversionFailed',
-        "Couldn't convert {{files}} to JPEG, so it attached as a file. The image may be damaged.",
-        { files: failed.join(', ') }
-      )
-    )
-  }
-  return converted
+    : failed.length
+      ? translate(
+          'components.native-chat.composer.imageConversionFailed',
+          "Couldn't convert {{files}} to JPEG, so it attached as a file. The image may be damaged.",
+          { files: failed.join(', ') }
+        )
+      : null
+  return { converted, notice }
 }

@@ -248,7 +248,7 @@ function NativeChatImageThumbnail({
           ) : isPending ? (
             <span className="flex max-w-full flex-col items-center gap-1 px-1">
               <LoadingSpinner className="size-4 shrink-0 text-muted-foreground" />
-              {attachment.pendingName ? (
+              {attachment.pendingName && number === undefined ? (
                 <span className="max-w-full truncate text-xs text-muted-foreground">
                   {attachment.pendingName}
                 </span>
