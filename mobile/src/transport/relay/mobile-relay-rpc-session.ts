@@ -4,13 +4,11 @@ import {
   waitForPromiseWithSignal
 } from '../../../../src/shared/concurrency/abort-signal-reason'
 import { sharedPromiseSettlementWaiters } from '../../../../src/shared/concurrency/promise-settlement-waiters'
-import type {
-  DeviceResumeConfirmed,
-  MobileRelayEndpoint
-} from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { MobileRelayE2eeLink } from '../encryption/mobile-relay-e2ee-link'
 import { MobileRelayRpcStreams } from './mobile-relay-rpc-streams'
 import { MobileE2EEAuthenticationError } from '../encryption/mobile-e2ee-v2-physical-channel'
+import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
 import { markRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
 import {
   withRpcEnvelopeFields,
@@ -24,7 +22,7 @@ import { RelayPendingRequests } from './relay-pending-requests'
 import { MobileRelayConnectWaiters } from './mobile-relay-connect-waiters'
 import { DECISIVE_PROBE_TIMEOUT_MS } from '../rpc/rpc-session-liveness-watchdog'
 import { createMobileRelayLivenessWatchdog } from './mobile-relay-liveness-watchdog'
-import { confirmMobileRelayResume } from './mobile-relay-resume-confirmation'
+import { createMobileRelayResumeConfirmationTracker } from './mobile-relay-resume-confirmation'
 import type { RelayHostCloseReason } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
 
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
@@ -46,6 +44,7 @@ export function connectMobileRelayRpcSession(args: {
   onLog?: ConnectionLogSink
   /** The paired host, so the capabilities its loaded page declares are advertised too. */
   hostId?: string
+  prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
 }): MobileRelayRpcSession {
   const requestTimeoutMs = args.requestTimeoutMs ?? 30_000
   const pending = new RelayPendingRequests()
@@ -55,14 +54,19 @@ export function connectMobileRelayRpcSession(args: {
   let lastConnectedAt: number | null = null
   let attachDeadlineAt: number | null = null
   let resumeExpiresAt: number | null = null
-  let resumeConfirmation: DeviceResumeConfirmed | null = null
-  let confirmStarted = false
-  let resolveResumeConfirmed: ((confirmation: DeviceResumeConfirmed | null) => void) | null = null
-  const resumeConfirmedPromise = new Promise<DeviceResumeConfirmed | null>((resolve) => {
-    resolveResumeConfirmed = resolve
-  })
   let failure: Error | null = null
   let closed = false
+  const resumeConfirmation = createMobileRelayResumeConfirmationTracker({
+    relayHostId: args.relay.relayHostId,
+    resumeConfirmReqId: args.resumeConfirmReqId,
+    hostId: args.hostId,
+    isClosed: () => closed,
+    sendEarlyRpc: (method, params) => sendRpc(method, params, requestTimeoutMs, true),
+    onConfirmed: (confirmed) => {
+      resumeExpiresAt = confirmed.resumeExpiresAt
+    },
+    onError: fail
+  })
   const logSessionId = `${Date.now().toString(36)}-${(++relayRpcSessionSequence).toString(36)}`
   const livenessIdentity = {}
   const dialStage = new RelayDialStageTracker()
@@ -72,11 +76,14 @@ export function connectMobileRelayRpcSession(args: {
     waitForConnected: () => connectWaiters.wait(requestTimeoutMs)
   })
 
+  const keyAuth = args.prepareDeviceKeyAuth?.(true)
+
   const link = new MobileRelayE2eeLink({
     endpoint: args.relay,
     credential: args.resumeToken,
     expectedCredentialKind: 'resume',
     deviceToken: args.deviceToken,
+    authCredential: keyAuth?.authCredential,
     desktopPublicKeyB64: args.desktopPublicKeyB64,
     createSocket: args.createSocket,
     onHostCloseReason: args.onHostCloseReason,
@@ -96,11 +103,12 @@ export function connectMobileRelayRpcSession(args: {
     },
     onReadyAccepted: () => {
       // Pipeline capabilities (counter 1) and pairing.getEndpoints (counter 2) right behind e2ee_auth (counter 0).
-      void startResumeConfirmation()
+      void resumeConfirmation.start()
     },
     onAuthenticated: () => {
-      if (!confirmStarted) {
-        void startResumeConfirmation()
+      keyAuth?.onAuthenticated()
+      if (!resumeConfirmation.isStarted()) {
+        void resumeConfirmation.start()
       }
       lastConnectedAt = Date.now()
       livenessWatchdog.start(livenessIdentity)
@@ -114,7 +122,20 @@ export function connectMobileRelayRpcSession(args: {
       noteInbound()
       streams.handleBinary(plaintext)
     },
-    onError: fail
+    onError: (error) => {
+      if (error instanceof MobileE2EEAuthenticationError) {
+        const disposition = keyAuth?.onAuthRejected(error) ?? 'reject'
+        if (disposition === 'fallback-to-token') {
+          fail(new Error('E2EE device key rejected; falling back to bearer token'))
+          return
+        }
+        if (disposition === 'retry') {
+          fail(new Error('E2EE device registry temporarily unavailable'))
+          return
+        }
+      }
+      fail(error)
+    }
   })
 
   const client: MobileRelayRpcSession = {
@@ -147,6 +168,8 @@ export function connectMobileRelayRpcSession(args: {
     getReconnectAttempt: () => 0,
     getLastConnectedAt: () => lastConnectedAt,
     getLastInboundAt: () => livenessWatchdog.getLastInboundAt() || null,
+    getTranscriptHashB64: () => link.getTranscriptHashB64(),
+    isDeviceKeyAuthenticated: () => link.isDeviceKeyAuthenticated(),
     onInbound: (listener) => (
       inboundListeners.add(listener),
       () => inboundListeners.delete(listener)
@@ -180,8 +203,8 @@ export function connectMobileRelayRpcSession(args: {
     onDialStageChange: (listener) => dialStage.onDialStageChange(listener),
     getAttachDeadlineAt: () => attachDeadlineAt,
     getResumeExpiresAt: () => resumeExpiresAt,
-    getResumeConfirmation: () => resumeConfirmation,
-    whenResumeConfirmed: () => resumeConfirmedPromise,
+    getResumeConfirmation: () => resumeConfirmation.getConfirmation(),
+    whenResumeConfirmed: () => resumeConfirmation.whenConfirmed(),
     getFailure: () => failure,
     probeLivenessNow: () => state === 'connected' && livenessWatchdog.probeCurrentDecisively()
   }
@@ -196,40 +219,15 @@ export function connectMobileRelayRpcSession(args: {
     onLog: args.onLog,
     onTerminate: () => fail(new Error('relay session liveness timeout'))
   })
-  return client
-
-  async function startResumeConfirmation(): Promise<void> {
-    if (confirmStarted || closed) {
-      return
-    }
-    confirmStarted = true
-    try {
-      const confirmed = await confirmMobileRelayResume({
-        relayHostId: args.relay.relayHostId,
-        resumeConfirmReqId: args.resumeConfirmReqId,
-        hostId: args.hostId,
-        isClosed: () => closed,
-        sendEarlyRpc: (method, params) => sendRpc(method, params, requestTimeoutMs, true)
-      })
-      if (!confirmed || closed) {
-        return
-      }
-      resumeConfirmation = confirmed
-      resumeExpiresAt = confirmed.resumeExpiresAt
-      settleResumeConfirmed(confirmed)
-    } catch (error) {
-      fail(error instanceof Error ? error : new Error(String(error)))
-    }
+  if (keyAuth?.credentialNotReady) {
+    // Wait for Keychain load instead of dialing Relay with a migrated sentinel as a bearer token.
+    queueMicrotask(() => fail(new Error('E2EE device key not yet loaded from keychain')))
   }
+  return client
 
   function noteInbound(): void {
     livenessWatchdog.noteAuthenticatedInbound(livenessIdentity)
     inboundListeners.forEach((listener) => listener())
-  }
-
-  function settleResumeConfirmed(value: DeviceResumeConfirmed | null): void {
-    resolveResumeConfirmed?.(value)
-    resolveResumeConfirmed = null
   }
 
   function publishState(next: ConnectionState): void {
@@ -278,9 +276,10 @@ export function connectMobileRelayRpcSession(args: {
   }
 
   function sendFrame({ envelope, ...request }: RpcRequestFrame, allowEarly = false): boolean {
-    const json = JSON.stringify(
-      withRpcEnvelopeFields({ ...request, deviceToken: args.deviceToken }, envelope)
-    )
+    const wireRequest = link.isDeviceKeyAuthenticated()
+      ? request
+      : { ...request, deviceToken: args.deviceToken }
+    const json = JSON.stringify(withRpcEnvelopeFields(wireRequest, envelope))
     return allowEarly ? link.sendEarlyText(json) : link.sendText(json)
   }
 
@@ -298,7 +297,7 @@ export function connectMobileRelayRpcSession(args: {
 
   function teardownSession(error: Error): void {
     closed = true
-    settleResumeConfirmed(null)
+    resumeConfirmation.cancel()
     livenessWatchdog.stop(livenessIdentity)
     streams.clear()
     link.close()
