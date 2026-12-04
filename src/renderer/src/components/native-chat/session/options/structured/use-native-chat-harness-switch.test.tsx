@@ -119,6 +119,29 @@ it('refuses a pick before saved drafts load, so the saved text survives', async 
   hook.unmount()
 })
 
+it('refuses a pick after every draft load failed, so the saved text survives', async () => {
+  vi.useFakeTimers()
+  try {
+    resetNativeChatComposerDraftPersistenceForTests()
+    resetNativeChatComposerDraftLoadForTests()
+    disk.drafts.set(scope, { text: 'Review the migration', images: [], savedAt: 1 })
+    const failing = { ...disk, loadAll: () => Promise.reject(new Error('unreadable')) }
+    setNativeChatComposerDraftStorageForTests(failing)
+    void hydrateNativeChatComposerDrafts()
+    await vi.runAllTimersAsync()
+    setNativeChatComposerDraftStorageForTests(disk)
+    const hook = renderHook(() => useNativeChatHarnessSwitch(args))
+    let accepted: boolean | undefined
+    await act(async () => {
+      accepted = await hook.result.current?.switchTo('codex', CODEX.options)
+    })
+    expect(accepted).toBe(false)
+    expect(disk.drafts.get(scope)?.text).toBe('Review the migration')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('keeps the pick after a send clears the text', async () => {
   const hook = await pickCodex()
   act(() => {

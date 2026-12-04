@@ -257,13 +257,13 @@ export function clearNativeChatComposerDraftIfUnchanged(
   return true
 }
 
-/** The agent every later send targets, kept until the next pick. False before saved drafts load:
- *  a write then would replace the saved text and images with the empty in-memory draft. */
+/** The agent every later send targets, kept until the next pick. False unless saved drafts loaded:
+ *  a write otherwise would replace the saved text and images with the empty in-memory draft. */
 export function setNativeChatComposerTargetSelection(
   scopeKey: string,
   targetSelection: NativeChatComposerTargetSelection | undefined
 ): boolean {
-  if (!load.hydrated) {
+  if (!load.hydrated || load.gaveUp) {
     return false
   }
   updateNativeChatComposerDraft(scopeKey, { targetSelection }, 'immediate')
