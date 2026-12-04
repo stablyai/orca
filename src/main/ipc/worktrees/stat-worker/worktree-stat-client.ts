@@ -17,7 +17,10 @@ const MAX_QUEUED_READS = 2048
 export const WORKTREE_STAT_RETRY_MS = 2_000
 const statOwners = new Set<number>()
 
-type PendingRead = Pick<PromiseWithResolvers<WorktreeStatReply>, 'resolve' | 'reject'>
+type PendingRead = {
+  resolve: (response: WorktreeStatReply) => void
+  reject: (error: Error) => void
+}
 
 class WorktreeStatClient {
   private nextId = 0

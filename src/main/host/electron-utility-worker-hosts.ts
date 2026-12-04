@@ -90,7 +90,7 @@ export function installElectronWorktreeStatHost(): void {
     undefined,
     undefined,
     undefined,
-    { sampleHeaps: false }
+    { args: ['--no-periodic-heap-samples'] }
   )
   installWorktreeStatWorker(
     () =>
@@ -101,7 +101,7 @@ export function installElectronWorktreeStatHost(): void {
         ),
         name: 'orca-worktree-stat'
       }),
-    () => host.stop()
+    host.stop
   )
 }
 

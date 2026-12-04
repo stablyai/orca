@@ -66,7 +66,7 @@ export class UtilityWorkerHost {
     crashCap?: UtilityWorkerHostCrashCap,
     /** Serialized reply bytes main may hold unconsumed; past it the host holds replies itself. */
     private readonly relayBudgetBytes?: number,
-    private readonly options?: { sampleHeaps?: boolean }
+    private readonly options?: { args: string[] }
   ) {
     this.crashLoop = crashCap && new UtilityWorkerHostCrashLoop(serviceName, crashCap)
     app.once('will-quit', () => {
@@ -144,11 +144,7 @@ export class UtilityWorkerHost {
     return this.crashLoop?.pauseMessage ?? null
   }
 
-  stop(): void {
-    if (this.host) {
-      stopChild(this.host)
-    }
-  }
+  readonly stop = (): void => this.host && stopChild(this.host)
 
   /** A user asked again: clear the crash history and let the next spawn start a fresh host. */
   retry(): void {
@@ -159,8 +155,7 @@ export class UtilityWorkerHost {
     if (this.host && !this.host.retired) {
       return this.host
     }
-    const args = this.options?.sampleHeaps === false ? ['--no-periodic-heap-samples'] : []
-    const child = utilityProcess.fork(this.entryPath(), args, {
+    const child = utilityProcess.fork(this.entryPath(), this.options?.args ?? [], {
       serviceName: this.serviceName,
       stdio: ['ignore', 'ignore', 'pipe']
     })
