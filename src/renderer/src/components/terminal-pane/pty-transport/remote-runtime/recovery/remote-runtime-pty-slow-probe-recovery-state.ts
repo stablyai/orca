@@ -105,8 +105,8 @@ export class RemoteRuntimePtySlowProbeRecoveryState extends RemoteRuntimePtyReco
     this.abandonProbe()
   }
 
-  /** The host's slow retry ended, so the latch is final until an outside trigger. */
-  slowRetryEnded(): void {
+  /** The host's slow retry ended or resumed, so the pane re-reports whether its latch is final. */
+  slowRetryStandingChanged(): void {
     this.onChange?.()
   }
 }

@@ -20,7 +20,7 @@ export type HostSlowRetryMember = {
   readonly slowRetryStatus: HostSlowRetryStatus
   probeAfterDeadline(): boolean
   abandonProbe(): void
-  slowRetryEnded(): void
+  slowRetryStandingChanged(): void
 }
 
 type HostSlowRetry = {
@@ -112,7 +112,7 @@ function giveUp(host: HostSlowRetry): void {
   stopTimer(host)
   host.dueAt = null
   for (const member of Array.from(host.latched)) {
-    member.slowRetryEnded()
+    member.slowRetryStandingChanged()
   }
 }
 
@@ -163,8 +163,15 @@ function restart(host: HostSlowRetry): void {
   host.dueAt = null
   host.attempt = 0
   host.startedAt = null
+  const revived = host.gaveUp
   host.gaveUp = false
   host.draining = false
+  if (revived) {
+    // Why: panes that said retries stopped must say they resumed, without waiting to be probed.
+    for (const member of Array.from(host.latched)) {
+      member.slowRetryStandingChanged()
+    }
+  }
 }
 
 /** Called on every recovery transition of a pane; keeps at most one timer per host. */
