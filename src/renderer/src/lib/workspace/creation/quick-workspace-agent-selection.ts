@@ -2,8 +2,10 @@ import {
   agentPickerLaunchInputs,
   agentPickerFreshLaunchInputs,
   type AgentPickerDraft,
-  type AgentPickerEntry
+  type AgentPickerEntry,
+  type AgentPickerSurface
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { AGENT_COPY_OPTION_ID } from '../../../../../shared/agent-launch/catalog/agent-copies'
 import type { AgentLaunchInputViews } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
@@ -85,4 +87,13 @@ export function quickWorkspaceCopyPickerInputs(
     quickWorkspacePickerInputs(draft, entry, executionHostId, copyId),
     copyId
   )
+}
+
+/** The surface a composer pick sets. The draft's own surface is seeded from the base agent, so
+ *  with a copy of the picked agent chosen only a surface the user named overrides the copy's. */
+export function quickWorkspacePickSurface(
+  picked: { agent: TuiAgent; draft?: AgentPickerDraft; surface?: AgentPickerSurface },
+  copyOf: { agent: TuiAgent | null; copyId: string | null | undefined }
+): AgentPickerSurface | undefined {
+  return copyOf.copyId && picked.agent === copyOf.agent ? picked.surface : picked.draft?.surface
 }
