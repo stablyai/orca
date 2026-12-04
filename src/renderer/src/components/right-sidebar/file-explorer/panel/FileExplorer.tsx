@@ -28,6 +28,7 @@ import { SearchFilters } from '../content-search/SearchFilters'
 import { SearchQueryRow } from '../content-search/SearchQueryRow'
 import { SearchResultsPane } from '../content-search/SearchResultsPane'
 import { useFileSearchPanel } from '../content-search/useFileSearchPanel'
+import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
 import {
   getNameFilterCollapsedPathsAfterExpand,
   getNextNameFilterCollapsedPaths
@@ -249,8 +250,10 @@ function FileExplorerFiles(): React.JSX.Element {
       <div
         ref={rowScrolling.setExplorerShellRef}
         data-orca-explorer-shell
-        data-selected-folder-relative-path={
-          selectedNode?.isDirectory ? selectedNode.relativePath : undefined
+        data-selected-folder-include-glob={
+          selectedNode?.isDirectory
+            ? folderRelativePathToIncludeGlob(selectedNode.relativePath, worktreePath)
+            : undefined
         }
         className="flex min-h-0 flex-1 flex-col"
       >

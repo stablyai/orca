@@ -27,40 +27,42 @@ import {
   repoConnectionId
 } from './gitlab-repo-access'
 
+type GitLabMRMutationArgs = GitLabRepoSelectorArgs & {
+  iid: number
+  projectRef?: ProjectRef | null
+}
+
 export function registerGitLabMergeRequestMutationHandlers(
   store: Store,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  ipc.handle('gitlab:closeMR', async (_event, args: GitLabRepoSelectorArgs & { iid: number }) => {
+  ipc.handle('gitlab:closeMR', async (_event, args: GitLabMRMutationArgs) => {
     const repo = assertRegisteredRepo(args, store)
     return closeMR(
       repo.path,
       args.iid,
       repo.issueSourcePreference,
       repoConnectionId(repo),
-      undefined,
+      args.projectRef,
       ...localGitOptionArgs(store, repo)
     )
   })
 
-  ipc.handle('gitlab:reopenMR', async (_event, args: GitLabRepoSelectorArgs & { iid: number }) => {
+  ipc.handle('gitlab:reopenMR', async (_event, args: GitLabMRMutationArgs) => {
     const repo = assertRegisteredRepo(args, store)
     return reopenMR(
       repo.path,
       args.iid,
       repo.issueSourcePreference,
       repoConnectionId(repo),
-      undefined,
+      args.projectRef,
       ...localGitOptionArgs(store, repo)
     )
   })
 
   ipc.handle(
     'gitlab:mergeMR',
-    async (
-      _event,
-      args: GitLabRepoSelectorArgs & { iid: number; method?: 'merge' | 'squash' | 'rebase' }
-    ) => {
+    async (_event, args: GitLabMRMutationArgs & { method?: 'merge' | 'squash' | 'rebase' }) => {
       const repo = assertRegisteredRepo(args, store)
       return mergeMR(
         repo.path,
@@ -68,7 +70,7 @@ export function registerGitLabMergeRequestMutationHandlers(
         args.method ?? 'merge',
         repo.issueSourcePreference,
         repoConnectionId(repo),
-        undefined,
+        args.projectRef,
         ...localGitOptionArgs(store, repo)
       )
     }
@@ -76,7 +78,7 @@ export function registerGitLabMergeRequestMutationHandlers(
 
   ipc.handle(
     'gitlab:updateMR',
-    async (_event, args: GitLabRepoSelectorArgs & { iid: number; updates: GitLabMRUpdate }) => {
+    async (_event, args: GitLabMRMutationArgs & { updates: GitLabMRUpdate }) => {
       const repo = assertRegisteredRepo(args, store)
       return updateMR(
         repo.path,
@@ -84,7 +86,7 @@ export function registerGitLabMergeRequestMutationHandlers(
         args.updates,
         repo.issueSourcePreference,
         repoConnectionId(repo),
-        undefined,
+        args.projectRef,
         ...localGitOptionArgs(store, repo)
       )
     }
@@ -160,10 +162,7 @@ export function registerGitLabMergeRequestMutationHandlers(
 
   ipc.handle(
     'gitlab:resolveMRDiscussion',
-    async (
-      _event,
-      args: GitLabRepoSelectorArgs & { iid: number; discussionId: string; resolved: boolean }
-    ) => {
+    async (_event, args: GitLabMRMutationArgs & { discussionId: string; resolved: boolean }) => {
       const repo = assertRegisteredRepo(args, store)
       return resolveMRDiscussion(
         repo.path,
@@ -172,7 +171,7 @@ export function registerGitLabMergeRequestMutationHandlers(
         args.resolved,
         repo.issueSourcePreference,
         repoConnectionId(repo),
-        undefined,
+        args.projectRef,
         ...localGitOptionArgs(store, repo)
       )
     }

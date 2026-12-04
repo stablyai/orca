@@ -11,7 +11,10 @@ import {
 } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
 import { latchHostToE2EEV2 } from './e2ee-v2-host-latch'
 import { MobileE2EEV2ClientSession } from './mobile-e2ee-v2-client-session'
-import { MobileE2EEV2PhysicalChannel } from './mobile-e2ee-v2-physical-channel'
+import {
+  MobileE2EEV2PhysicalChannel,
+  type MobileE2EEV2AuthCredential
+} from './mobile-e2ee-v2-physical-channel'
 import { encodeBase64Url } from './mobile-session-id-encoding'
 import { receiveBinaryAsBase64, websocketPayloadToUint8 } from './websocket-payload-bytes'
 import { relayConnectWebSocketUrl } from '../relay/mobile-relay-connect-url'
@@ -36,6 +39,7 @@ type MobileRelayE2eeLinkOptions = {
   credential: string
   expectedCredentialKind: 'invite' | 'resume'
   deviceToken: string
+  authCredential?: MobileE2EEV2AuthCredential
   desktopPublicKeyB64: string
   onReadyAccepted?: () => void
   onAuthenticated: () => void
@@ -87,6 +91,7 @@ export class MobileRelayE2eeLink {
       session,
       socket: this.socket,
       deviceToken: options.deviceToken,
+      authCredential: options.authCredential,
       decodeBinary: websocketPayloadToUint8,
       onReadyAccepted: options.onReadyAccepted,
       onAuthenticated: () => {
@@ -110,6 +115,14 @@ export class MobileRelayE2eeLink {
 
   sendBinary(plaintext: Uint8Array): boolean {
     return !this.closed && this.channel.sendBinary(plaintext)
+  }
+
+  getTranscriptHashB64(): string | null {
+    return this.channel.getTranscriptHashB64()
+  }
+
+  isDeviceKeyAuthenticated(): boolean {
+    return this.channel.getAuthKind() === 'device-key'
   }
 
   close(): void {
