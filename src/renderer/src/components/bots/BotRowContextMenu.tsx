@@ -1,3 +1,4 @@
+import { useToggleBotPaused } from './use-toggle-bot-paused'
 import React from 'react'
 import {
   Bell,
@@ -11,21 +12,18 @@ import {
   Settings,
   Trash2
 } from 'lucide-react'
-import { toast } from 'sonner'
 import {
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
 import { useDeleteBot } from './use-delete-bot'
 
@@ -76,19 +74,14 @@ export function BotRowMenuItems({
   offline: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const run = (work: Promise<unknown>): void => {
-    work.catch((error: unknown) => toast.error(botErrorMessage(error)))
-  }
+  const togglePaused = useToggleBotPaused(bot)
   return (
     <>
       <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
       </ContextMenuItem>
-      <ContextMenuItem
-        disabled={offline}
-        onSelect={() => run(updateBot(bot, { paused: !bot.paused }))}
-      >
+      <ContextMenuItem disabled={offline} onSelect={() => void togglePaused()}>
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>

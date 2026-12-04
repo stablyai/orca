@@ -102,6 +102,23 @@ it('pauses the matching bot on a fresh reading below 1% and keeps it paused afte
       [custom.id, true],
       [disabled.id, false]
     ])
+    const paused = runtime.bots.list().find((bot) => bot.id === custom.id)
+    expect(paused?.quotaPauseCause?.percent).toBe(11)
+    const at = paused?.quotaPauseCause?.at
+    const edited = await runtime.bots.update(custom.id, { quotaPausePercent: 5 })
+    expect(edited.quotaPauseCause).toEqual(paused?.quotaPauseCause)
+    const resumed = await runtime.bots.update(custom.id, {
+      paused: false,
+      resumeQuotaPauseAt: at,
+      quotaPauseEnabled: false
+    })
+    expect(resumed).toMatchObject({ paused: false, quotaPauseEnabled: false, quotaPausePercent: 5 })
+    expect(resumed.quotaPauseCause).toBeUndefined()
+    await runtime.bots.update(custom.id, { paused: true })
+    await expect(
+      runtime.bots.update(custom.id, { paused: false, resumeQuotaPauseAt: at })
+    ).rejects.toThrow('pause state changed')
+    expect(runtime.bots.list().find((bot) => bot.id === custom.id)?.paused).toBe(true)
   } finally {
     stop()
   }

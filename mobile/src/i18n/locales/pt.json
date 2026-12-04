@@ -6369,6 +6369,18 @@
     }
   },
   "bots": {
+    "quotaResume": {
+      "title": "Retomar {{name}}?",
+      "description": "A cota restante estava abaixo de {{percent}}% quando o bot foi pausado. Se ainda estiver abaixo do limite atual, o bot poderá pausar novamente.",
+      "adjust": "Ajustar o limite…",
+      "disableAndResume": "Desativar a pausa automática e retomar",
+      "resume": "Retomar"
+    },
+    "quotaPause": {
+      "title": "Pausar quando a cota estiver baixa",
+      "invalid": "Insira um número inteiro de 1 a 100.",
+      "percent": "Limite de cota restante (%)"
+    },
     "link": {
       "updateOrca": "Atualize o Orca",
       "openRequestFailed": "Não foi possível abrir o pedido",

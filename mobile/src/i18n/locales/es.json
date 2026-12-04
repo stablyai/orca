@@ -6369,6 +6369,18 @@
     }
   },
   "bots": {
+    "quotaResume": {
+      "title": "¿Reanudar {{name}}?",
+      "description": "Cuando se pausó el bot, quedaba menos del {{percent}} % de la cuota. Si sigue por debajo del umbral actual, puede volver a pausarse.",
+      "adjust": "Ajustar el umbral…",
+      "disableAndResume": "Desactivar la pausa automática y reanudar",
+      "resume": "Reanudar"
+    },
+    "quotaPause": {
+      "title": "Pausar si queda poca cuota",
+      "invalid": "Introduce un número entero del 1 al 100.",
+      "percent": "Umbral de cuota restante (%)"
+    },
     "link": {
       "updateOrca": "Actualiza Orca",
       "openRequestFailed": "No se pudo abrir la solicitud",

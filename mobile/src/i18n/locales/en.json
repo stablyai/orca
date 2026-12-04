@@ -5720,6 +5720,18 @@
     }
   },
   "bots": {
+    "quotaResume": {
+      "title": "Resume {{name}}?",
+      "description": "Remaining quota fell below {{percent}}% when this bot paused. It may pause again if quota is still below its current threshold.",
+      "adjust": "Adjust threshold…",
+      "disableAndResume": "Turn off auto-pause and resume",
+      "resume": "Resume"
+    },
+    "quotaPause": {
+      "title": "Pause on low quota",
+      "invalid": "Enter a whole number from 1 to 100.",
+      "percent": "Remaining quota threshold (%)"
+    },
     "link": {
       "updateOrca": "Update Orca",
       "openRequestFailed": "Couldn’t open request",

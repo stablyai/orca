@@ -331,7 +331,7 @@ export function MobileBotSettingsTab(props: {
         online={props.online}
         locked={locked}
         open={setPage}
-        setActive={(active) => void save({ paused: !active })}
+        save={save}
         setNotification={(key, on) =>
           void save({ notifications: { ...bot.notifications, [key]: on } })
         }

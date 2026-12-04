@@ -27861,6 +27861,13 @@
     "terminalUnverifiable": "Orca konnte nicht prüfen, ob die WSL-Distribution {{distro}} läuft, und hat dieses Terminal daher nicht gestartet. Starte die Distribution und versuche es dann erneut."
   },
   "bots": {
+    "quotaResume": {
+      "title": "{{name}} fortsetzen?",
+      "description": "Beim Pausieren lag das verbleibende Kontingent unter {{percent}} %. Liegt es weiterhin unter dem aktuellen Grenzwert, kann der Bot erneut pausieren.",
+      "adjust": "Grenzwert anpassen…",
+      "disable": "Automatische Kontingentpausen für diesen Bot ausschalten",
+      "banner": "Pausiert, als das verbleibende Kontingent unter {{percent}} % fiel."
+    },
     "activity": {
       "title": "Aktivität",
       "completed": "Abgeschlossen",

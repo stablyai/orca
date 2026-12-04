@@ -1,8 +1,8 @@
+import { useToggleBotPaused } from './use-toggle-bot-paused'
 // The top of a bot's Activity tab: its picture (edited in place), name, what it is doing now or does next,
 // and its settings.
 import { useMemo, useState } from 'react'
 import { Copy, MoreHorizontal, Pause, Play, Settings, Share2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,7 +16,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
-import { updateBot } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { Bot } from '../../../../shared/bot-types'
@@ -24,7 +23,6 @@ import type { BotNow } from '../../../../shared/bots/bot-now'
 import { lookedDay } from '../../../../shared/bots/bot-look-around'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
-import { botErrorMessage } from './bot-presentation'
 import { setBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotPictureButton } from './BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
@@ -173,10 +171,11 @@ export function BotPanelHeader({
   const moreLabel = t('bots.panel.more', 'More')
   const setRightSidebarTab = useAppStore((state) => state.setRightSidebarTab)
   // Settings open in Activity's place, so the gear works from any tab showing this header.
-  const openSettings = (): void => {
-    setBotSettingsPlace('panel', { botId: bot.id, page: null })
+  const openSettings = (focusQuota = false): void => {
+    setBotSettingsPlace('panel', { botId: bot.id, page: null, focusQuota })
     setRightSidebarTab('bot-activity')
   }
+  const togglePaused = useToggleBotPaused(bot, undefined, () => openSettings(true))
   const [sharing, setSharing] = useState(false)
   // Running work is already said on the line under the name, so the picture's corner stays empty.
   const working = now.needsYou === 0 && (now.working > 0 || quiet.running !== null)
@@ -225,7 +224,7 @@ export function BotPanelHeader({
             size="icon-sm"
             aria-label={settingsLabel}
             data-bot-panel-gear=""
-            onClick={openSettings}
+            onClick={() => openSettings()}
           >
             <Settings />
           </Button>
@@ -249,13 +248,7 @@ export function BotPanelHeader({
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              onSelect={() =>
-                void updateBot(bot, { paused: !bot.paused }).catch((error: unknown) =>
-                  toast.error(botErrorMessage(error))
-                )
-              }
-            >
+            <DropdownMenuItem onSelect={() => void togglePaused()}>
               {bot.paused ? <Play /> : <Pause />}
               {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
             </DropdownMenuItem>

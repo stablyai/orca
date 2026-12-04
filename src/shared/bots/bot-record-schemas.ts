@@ -167,6 +167,13 @@ export const BotSchema = lazyZodSchema(() =>
     /** Rotated when an explicit picture choice repairs a lost revision history. */
     avatarRevisionEpoch: z.uuid().optional().catch(undefined),
     paused: z.boolean(),
+    quotaPauseCause: z
+      .object({
+        at: z.number().int().nonnegative(),
+        percent: BotQuotaPausePercentSchema
+      })
+      .optional()
+      .catch(undefined),
     quotaPauseEnabled: z.boolean().optional().catch(undefined),
     quotaPausePercent: BotQuotaPausePercentSchema.optional().catch(undefined),
     /** An owner's override; absent, the bot's chats start like any native chat. */

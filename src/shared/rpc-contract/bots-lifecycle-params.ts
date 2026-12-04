@@ -152,6 +152,8 @@ export const BotUpdate = lazyZodSchema(() =>
         /** null takes the outfit off; any well-formed id is kept, as on create. */
         avatarOutfit: BotStoredOutfitSchema.nullable().optional(),
         paused: z.boolean().optional(),
+        /** Only resume the automatic pause the owner was shown. */
+        resumeQuotaPauseAt: z.number().int().nonnegative().optional(),
         quotaPauseEnabled: z.boolean().optional(),
         quotaPausePercent: BotQuotaPausePercentSchema.optional(),
         sidebarOrder: z.number().int().nonnegative().optional(),

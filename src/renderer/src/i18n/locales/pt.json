@@ -28415,6 +28415,13 @@
     "openDiff": "Abrir diff"
   },
   "bots": {
+    "quotaResume": {
+      "title": "Retomar {{name}}?",
+      "description": "A cota restante estava abaixo de {{percent}}% quando o bot foi pausado. Se ainda estiver abaixo do limite atual, o bot poderá pausar novamente.",
+      "adjust": "Ajustar o limite…",
+      "disable": "Desativar as pausas automáticas por cota para este bot",
+      "banner": "Pausado quando a cota restante caiu abaixo de {{percent}}%."
+    },
     "deepLink": {
       "missing": "Essa conversa não está aberta neste computador.",
       "unreachable": "Não foi possível acessar {{hosts}}. O bot pode estar lá; abra o link novamente quando ele voltar.",

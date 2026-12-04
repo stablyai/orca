@@ -6369,6 +6369,18 @@
     }
   },
   "bots": {
+    "quotaResume": {
+      "title": "Reprendre {{name}} ?",
+      "description": "Le quota restant était inférieur à {{percent}} % lors de la suspension. Si le quota est toujours sous le seuil actuel, le bot risque de se suspendre à nouveau.",
+      "adjust": "Ajuster le seuil…",
+      "disableAndResume": "Désactiver la suspension automatique et reprendre",
+      "resume": "Reprendre"
+    },
+    "quotaPause": {
+      "title": "Suspendre si le quota est faible",
+      "invalid": "Saisissez un nombre entier de 1 à 100.",
+      "percent": "Seuil de quota restant (%)"
+    },
     "link": {
       "updateOrca": "Mettre Orca à jour",
       "openRequestFailed": "Impossible d’ouvrir la demande",

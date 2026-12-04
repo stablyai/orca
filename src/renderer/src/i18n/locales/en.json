@@ -28603,6 +28603,13 @@
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
+    "quotaResume": {
+      "title": "Resume {{name}}?",
+      "description": "Remaining quota fell below {{percent}}% when this bot paused. It may pause again if quota is still below its current threshold.",
+      "adjust": "Adjust threshold…",
+      "disable": "Turn off automatic quota pauses for this bot",
+      "banner": "Paused when remaining quota fell below {{percent}}%."
+    },
     "row": {
       "deleteTitle": "Delete {{name}}?",
       "deleteDescription": "Its folder stays at {{path}}, with its soul and memory.",

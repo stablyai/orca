@@ -6225,6 +6225,18 @@
     }
   },
   "bots": {
+    "quotaResume": {
+      "title": "{{name}}을(를) 재개할까요?",
+      "description": "일시 중지 당시 남은 할당량이 {{percent}}% 미만이었습니다. 현재 기준값보다 적으면 다시 일시 중지될 수 있습니다.",
+      "adjust": "기준값 조정…",
+      "disableAndResume": "자동 일시 중지를 끄고 재개",
+      "resume": "재개"
+    },
+    "quotaPause": {
+      "title": "남은 할당량이 적으면 일시 중지",
+      "invalid": "1에서 100 사이의 정수를 입력하세요.",
+      "percent": "남은 할당량 기준값(%)"
+    },
     "search": {
       "pausedMatches_one": "일치하는 일시 중지된 봇 {{count}}개",
       "pausedMatches_other": "일치하는 일시 중지된 봇 {{count}}개",

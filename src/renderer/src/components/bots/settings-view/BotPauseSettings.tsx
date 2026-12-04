@@ -1,5 +1,8 @@
-import { useId, useState } from 'react'
-import { BatteryLow } from 'lucide-react'
+import { useToggleBotPaused } from '../use-toggle-bot-paused'
+import { BOTS_QUOTA_PAUSE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Activity, BatteryLow } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -10,11 +13,13 @@ import {
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { BotSettingsSwitch, SettingsInsetRow } from './BotSettingsRows'
 
-export function BotQuotaPauseRow({
+function BotQuotaPauseRow({
   bot,
-  update
+  update,
+  inputRef
 }: {
   bot: Bot
+  inputRef: React.Ref<HTMLInputElement>
   update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -55,6 +60,7 @@ export function BotQuotaPauseRow({
         <>
           <span className="inline-flex items-center gap-1 pr-1.5">
             <Input
+              ref={inputRef}
               aria-label={t(
                 'bots.settingsView.quotaPause.percent',
                 'Remaining quota threshold (%)'
@@ -91,5 +97,44 @@ export function BotQuotaPauseRow({
         </>
       }
     />
+  )
+}
+
+export function BotPauseSettings({
+  bot,
+  update,
+  focusQuota
+}: {
+  bot: Bot
+  update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
+  focusQuota?: boolean
+}) {
+  const t = useTranslate()
+  const input = useRef<HTMLInputElement>(null)
+  const supportsQuota = useBotHostHas(bot.hostId, BOTS_QUOTA_PAUSE_RUNTIME_CAPABILITY)
+  const focus = () => requestAnimationFrame(() => input.current?.focus())
+  const togglePaused = useToggleBotPaused(bot, update, focus)
+  useEffect(() => {
+    if (!focusQuota || !supportsQuota) {
+      return
+    }
+    const frame = focus()
+    return () => cancelAnimationFrame(frame)
+  }, [focusQuota, supportsQuota])
+  return (
+    <>
+      <SettingsInsetRow
+        icon={<Activity />}
+        title={t('settings.bots.active', 'Active')}
+        end={
+          <BotSettingsSwitch
+            checked={!bot.paused}
+            aria-label={t('settings.bots.active', 'Active')}
+            onCheckedChange={() => void togglePaused()}
+          />
+        }
+      />
+      {supportsQuota ? <BotQuotaPauseRow bot={bot} update={update} inputRef={input} /> : null}
+    </>
   )
 }

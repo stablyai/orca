@@ -27710,6 +27710,13 @@
     "openDiff": "打开差异"
   },
   "bots": {
+    "quotaResume": {
+      "title": "恢复 {{name}}？",
+      "description": "上次暂停时，剩余额度低于 {{percent}}%。如果额度仍低于当前阈值，恢复后可能会再次暂停。",
+      "adjust": "调整阈值…",
+      "disable": "关闭此机器人的额度不足自动暂停",
+      "banner": "上次因剩余额度低于 {{percent}}% 而暂停。"
+    },
     "deepLink": {
       "missing": "该对话未在此电脑上打开",
       "unreachable": "无法连接到 {{hosts}}。bot 可能在那里，请在其恢复连接后重新打开链接",

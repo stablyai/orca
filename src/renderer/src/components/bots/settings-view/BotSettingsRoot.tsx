@@ -1,7 +1,6 @@
 // The settings view's root: the bot's card, then Agent, Schedule, Soul and memory, Access and Notifications, then Delete.
 import { useContext, useState } from 'react'
 import {
-  Activity,
   BookOpen,
   Bot as BotIcon,
   Brain,
@@ -62,7 +61,7 @@ import {
   SettingsInsetGroup,
   SettingsInsetRow
 } from './BotSettingsRows'
-import { BotQuotaPauseRow } from './BotQuotaPauseRow'
+import { BotPauseSettings } from './BotPauseSettings'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -283,6 +282,7 @@ function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): Reac
 
 export function BotSettingsRoot({
   bot,
+  focusQuota,
   home,
   update,
   open,
@@ -290,6 +290,7 @@ export function BotSettingsRoot({
 }: {
   bot: Bot
   home: BotHome | null
+  focusQuota?: boolean
   update: Update
   open: (page: BotSettingsPage) => void
   onDeleted: () => void
@@ -368,18 +369,7 @@ export function BotSettingsRoot({
           page="computer"
           onOpen={() => open('computer')}
         />
-        <SettingsInsetRow
-          icon={<Activity />}
-          title={t('settings.bots.active', 'Active')}
-          end={
-            <BotSettingsSwitch
-              checked={!bot.paused}
-              aria-label={t('settings.bots.active', 'Active')}
-              onCheckedChange={() => void update({ paused: !bot.paused })}
-            />
-          }
-        />
-        <BotQuotaPauseRow key={bot.id} bot={bot} update={update} />
+        <BotPauseSettings key={bot.id} bot={bot} update={update} focusQuota={focusQuota} />
       </SettingsInsetGroup>
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
       <BotItemsSettingsGroup bot={bot} update={update} />

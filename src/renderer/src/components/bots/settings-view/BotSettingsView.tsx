@@ -295,6 +295,7 @@ export function BotSettingsView({
                 className={cn('flex min-w-0 flex-col gap-3', offline ? 'opacity-60' : null)}
               >
                 <BotSettingsRoot
+                  focusQuota={place?.focusQuota}
                   bot={bot}
                   home={home}
                   update={update}

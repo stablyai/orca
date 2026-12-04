@@ -10,9 +10,12 @@ import {
 } from './settings-view/bot-settings-place'
 
 /** A subpage of the bot's settings, or Memory on its History; absent opens the root. */
-export type BotSettingsPlace = BotSettingsPage | 'memory-history'
+export type BotSettingsPlace = BotSettingsPage | 'memory-history' | 'quota-pause'
 
 function viewPlace(botId: string, place: BotSettingsPlace | undefined): BotSettingsViewPlace {
+  if (place === 'quota-pause') {
+    return { botId, page: null, focusQuota: true }
+  }
   if (place === 'memory-history') {
     return { botId, page: 'memory', memoryTab: 'history' }
   }

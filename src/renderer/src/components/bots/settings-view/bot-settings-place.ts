@@ -24,6 +24,7 @@ export type BotSettingsPlace = {
   botId: string
   page: BotSettingsPage | null
   memoryTab?: 'history'
+  focusQuota?: boolean
 }
 
 let places: Record<BotSettingsHost, BotSettingsPlace | null> = { panel: null, page: null }

@@ -1,21 +1,18 @@
+import { useToggleBotPaused } from './use-toggle-bot-paused'
 import React, { useState } from 'react'
 import { Pause } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../shared/bot-types'
-import { botErrorMessage } from './bot-presentation'
 
 /** Across the top of a paused bot's page until it is resumed. */
 export function BotPausedBanner({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
+  const togglePaused = useToggleBotPaused(bot)
   const [resuming, setResuming] = useState(false)
   const resume = (): void => {
     setResuming(true)
-    updateBot(bot, { paused: false })
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
-      .finally(() => setResuming(false))
+    void togglePaused().finally(() => setResuming(false))
   }
   return (
     <div
@@ -24,7 +21,11 @@ export function BotPausedBanner({ bot }: { bot: Bot }): React.JSX.Element {
     >
       <Pause className="size-4 shrink-0 text-status-warning" aria-hidden="true" />
       <p className="min-w-0 flex-1 font-medium text-foreground">
-        {t('bots.paused.banner', 'Paused. Nothing runs for you until you turn it back on.')}
+        {bot.quotaPauseCause
+          ? t('bots.quotaResume.banner', 'Paused when remaining quota fell below {{percent}}%.', {
+              percent: bot.quotaPauseCause.percent
+            })
+          : t('bots.paused.banner', 'Paused. Nothing runs for you until you turn it back on.')}
       </p>
       <Button type="button" variant="outline" size="xs" disabled={resuming} onClick={resume}>
         {t('bots.paused.resume', 'Resume')}

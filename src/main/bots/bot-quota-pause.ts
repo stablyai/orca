@@ -5,6 +5,7 @@ import type { usageLimitAccountSources } from '../runtime/agent-session/installa
 import { botQuotaAccountMatches } from './bot-quota-account'
 import { botQuotaMeter, botQuotaIsLow } from './bot-quota-reading'
 import type { Bot } from '../../shared/bot-types'
+import { DEFAULT_BOT_QUOTA_PAUSE_PERCENT } from '../../shared/bots/bot-quota-pause-settings'
 import { botStartOptions } from './bot-start-options'
 
 export function watchBotQuota(
@@ -75,7 +76,13 @@ export function watchBotQuota(
             return null
           }
           paused = true
-          return { paused: true }
+          return {
+            paused: true,
+            quotaPauseCause: {
+              at: Date.now(),
+              percent: current.quotaPausePercent ?? DEFAULT_BOT_QUOTA_PAUSE_PERCENT
+            }
+          }
         })
         if (paused) {
           await dropUnreadBotRequests(runtime, bot.id, 'paused')

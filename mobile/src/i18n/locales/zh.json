@@ -6123,6 +6123,18 @@
     }
   },
   "bots": {
+    "quotaResume": {
+      "title": "恢复 {{name}}？",
+      "description": "上次暂停时，剩余额度低于 {{percent}}%。如果额度仍低于当前阈值，恢复后可能会再次暂停。",
+      "adjust": "调整阈值…",
+      "disableAndResume": "关闭自动暂停并恢复",
+      "resume": "恢复"
+    },
+    "quotaPause": {
+      "title": "额度不足时暂停",
+      "invalid": "请输入 1 到 100 之间的整数。",
+      "percent": "剩余额度阈值（%）"
+    },
     "link": {
       "updateOrca": "更新 Orca",
       "openRequestFailed": "无法打开请求",

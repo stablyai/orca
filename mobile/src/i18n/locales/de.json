@@ -6209,6 +6209,18 @@
     }
   },
   "bots": {
+    "quotaResume": {
+      "title": "{{name}} fortsetzen?",
+      "description": "Beim Pausieren lag das verbleibende Kontingent unter {{percent}} %. Liegt es weiterhin unter dem aktuellen Grenzwert, kann der Bot erneut pausieren.",
+      "adjust": "Grenzwert anpassen…",
+      "disableAndResume": "Automatische Pausen ausschalten und fortsetzen",
+      "resume": "Fortsetzen"
+    },
+    "quotaPause": {
+      "title": "Bei niedrigem Kontingent pausieren",
+      "invalid": "Eine ganze Zahl von 1 bis 100 eingeben.",
+      "percent": "Grenzwert für verbleibendes Kontingent (%)"
+    },
     "link": {
       "updateOrca": "Orca aktualisieren",
       "openRequestFailed": "Anfrage konnte nicht geöffnet werden",
