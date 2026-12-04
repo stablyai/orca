@@ -4,6 +4,7 @@ import { GEMINI_ACP_DIALECT } from '../acp/acp-dialects/gemini-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverGeminiInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
@@ -37,6 +38,25 @@ function readGeminiSignInLine(line: string): string | null | undefined {
     : null
 }
 
+function parseGeminiModels(stdout: string): AgentSessionModelOption[] {
+  const models: AgentSessionModelOption[] = []
+  const regex = /^([a-z0-9_.-]+)\s+\(([^)]+)\)/gim
+  let match: RegExpExecArray | null
+  while ((match = regex.exec(stdout)) !== null) {
+    const id = match[1]
+    const label = match[2]
+    if (id && !models.some((m) => m.id === id)) {
+      models.push({
+        id,
+        label,
+        isDefault: id === 'auto',
+        efforts: []
+      })
+    }
+  }
+  return models
+}
+
 export const GEMINI_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'gemini',
   command: 'gemini',
@@ -59,8 +79,10 @@ export const GEMINI_LAUNCH_SPEC: AcpLaunchSpec = {
   installDirectories: () => [],
   minimumVersions: ['0.68.0'],
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'Gemini lists its models only inside a signed-in session'
+    kind: 'command',
+    args: ['--list-models'],
+    parse: parseGeminiModels,
+    listingNamesConfiguredModel: false
   },
   modelConfigFiles: ({ homePath }) => [join(homePath, '.gemini', 'settings.json')],
   instructions: deliverGeminiInstructions,

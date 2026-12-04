@@ -47,4 +47,16 @@ describe('Gemini ACP launch spec', () => {
     expect(env.NODE_OPTIONS).toBeUndefined()
     expect(env.KEEP_ME).toBe('true')
   })
+
+  it('discovers models dynamically from command stdout', () => {
+    if (GEMINI_LAUNCH_SPEC.modelDiscovery.kind === 'command') {
+      const parsed = GEMINI_LAUNCH_SPEC.modelDiscovery.parse(
+        'Available Gemini Models:\n\nauto (Auto)\n  Description: Default\ngemini-3.8-flash (gemini-3.8-flash)'
+      )
+      expect(parsed).toEqual([
+        { id: 'auto', label: 'Auto', isDefault: true, efforts: [] },
+        { id: 'gemini-3.8-flash', label: 'gemini-3.8-flash', isDefault: false, efforts: [] }
+      ])
+    }
+  })
 })
