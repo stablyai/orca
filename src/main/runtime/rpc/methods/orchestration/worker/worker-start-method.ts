@@ -94,6 +94,13 @@ export async function startWorker(
   const { linkedParams, withLink } = prepareWorkerQuestionLink(db, params, coordinator)
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
+    if (params.surface) {
+      throw new OrchestrationError(
+        'capability_unsupported',
+        'Update Orca on the worker server to use --surface.',
+        { effectsApplied: false }
+      )
+    }
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
     const receipt = await startFederatedWorker({
       params: linkedParams,
@@ -132,7 +139,9 @@ export async function startWorker(
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
-  void noteTerminalFallbackOnItem(runtime, note, receipt).catch(warnItemNote)
+  if (params.surface !== 'terminal') {
+    void noteTerminalFallbackOnItem(runtime, note, receipt).catch(warnItemNote)
+  }
   const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt))
   const started = withTerminalUsage(runtime, withLink(withRun(next)))
   return checked && started && typeof started === 'object'

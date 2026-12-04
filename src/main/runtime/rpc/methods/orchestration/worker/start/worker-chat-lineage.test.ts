@@ -27,6 +27,23 @@ describe('a chat-lineage worker start', () => {
     }
   })
 
+  it('honors a surface for this worker even when the settings or lineage choose otherwise', () => {
+    const start = { params: { agent: 'claude' }, settings: TERMINAL_SETTINGS }
+    expect(decideWorkerStartMode({ ...start, surface: 'chat' })).toMatchObject({
+      mode: 'structured',
+      reason: 'requested'
+    })
+    expect(
+      decideWorkerStartMode({ ...start, chatLineage: true, surface: 'terminal' })
+    ).toMatchObject({
+      mode: 'terminal',
+      reason: 'requested'
+    })
+    expect(() =>
+      decideWorkerStartMode({ ...start, params: { agent: 'hermes' }, surface: 'chat' })
+    ).toThrow(/couldn't report/)
+  })
+
   it('falls back to a terminal with its reason instead of refusing where no chat can run', () => {
     const lead = "Workers started from a persistent agent's home"
     const reused = decideWorkerStartMode({
