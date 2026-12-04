@@ -401,8 +401,6 @@
   --worktree-sidebar-border: #e5e5e5;
   --worktree-sidebar-section-divider: #d4d4d8;
   --worktree-sidebar-ring: #a1a1a1;
-  /* Light footer shares #fff with light terminals/editors, so restore its hairline; sidebar #f5f5f5 steps cleanly off #fff. */
-  --status-bar-top-border: 1px solid var(--border);
   --sidebar-seam-border: none;
   --sidebar: #fafafa;
   --sidebar-foreground: #0a0a0a;
@@ -571,7 +569,6 @@
   --worktree-sidebar-border: rgb(255 255 255 / 0.07);
   --worktree-sidebar-section-divider: rgb(255 255 255 / 0.14);
   --worktree-sidebar-ring: #737373;
-  --status-bar-top-border: none;
   --sidebar-seam-border: none;
   --sidebar: #171717;
   --sidebar-foreground: #f0f0f0;
@@ -1658,11 +1655,6 @@ body[data-modal-overlay-open]
 /* The modal blur samples transparent pixels past the window edge; keep it over an opaque base. */
 :root[data-window-material] body:is([data-modal-overlay-open], [data-onboarding-overlay-open]) {
   background-color: var(--background);
-}
-
-/* Borderless by default; light and low-contrast plugin themes restore a 1px hairline via these vars. */
-[data-orca-status-bar] {
-  border-top: var(--status-bar-top-border, none);
 }
 
 .workspace-sidebar-seam {

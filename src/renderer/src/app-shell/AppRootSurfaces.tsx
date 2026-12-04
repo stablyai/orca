@@ -164,11 +164,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         </Suspense>
       ) : null}
       {statusBarVisible ? (
-        <Suspense
-          fallback={
-            <div className="h-6 min-h-[24px] shrink-0 bg-background [border-top:var(--status-bar-top-border)]" />
-          }
-        >
+        <Suspense fallback={<div className="h-6 min-h-[24px] shrink-0 bg-app-canvas" />}>
           <OverlayBoundary
             boundaryId="overlay.status-bar"
             resetKey={activeView}
