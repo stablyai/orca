@@ -14,6 +14,7 @@ import {
 const RUN_DIRECTORY = /^run-([1-9][0-9]*)-[A-Za-z0-9]{6}$/
 const OWNED_DIRECTORY = /^(swap|reap)-([1-9][0-9]*)-[\da-f-]+$/
 const RETIRED_DIRECTORY = /^retired-[\da-f-]+$/
+const COPY_PRODUCER = /^copy-([1-9][0-9]*)$/
 const PENDING_MAX_AGE_MS = 24 * 60 * 60_000
 export const RETIRED_JOURNAL_FILE = 'retired.db'
 
@@ -119,6 +120,13 @@ export async function publishJournalVacuumRun(
   }
 }
 
+async function hasLiveCopyProducer(directory: string, isDead: (pid: number) => boolean) {
+  return (await readdir(directory)).some((name) => {
+    const producer = COPY_PRODUCER.exec(name)
+    return producer && !isDead(Number(producer[1]))
+  })
+}
+
 /** Startup discovers only. The maintenance caller also reaps expired and abandoned runs. */
 export async function listPendingJournalVacuumRuns(
   dbPath: string,
@@ -141,9 +149,14 @@ export async function listPendingJournalVacuumRuns(
           compactPath: join(directory, JOURNAL_PENDING_COMPACT_FILE)
         }
         const manifest = await readPendingSwapManifest(run.compactPath)
-        if (manifest && now - Number(identity.mtimeMs) < PENDING_MAX_AGE_MS) {
+        const expired = now - Number(identity.mtimeMs) >= PENDING_MAX_AGE_MS
+        if (manifest && !expired) {
           pending.push(run)
-        } else if (reap && (manifest || isDead(Number(owner[1])))) {
+        } else if (
+          reap &&
+          (expired || isDead(Number(owner[1]))) &&
+          (manifest || !(await hasLiveCopyProducer(directory, isDead)))
+        ) {
           await removeJournalVacuumRun(run)
         }
       } catch (error) {

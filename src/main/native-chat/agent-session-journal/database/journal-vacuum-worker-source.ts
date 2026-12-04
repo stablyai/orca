@@ -4,6 +4,7 @@ export const journalVacuumWorkerSource = `
 const { DatabaseSync } = require('node:sqlite');
 const { Worker } = require('node:worker_threads');
 const { constants: osConstants, setPriority } = require('node:os');
+const { dirname, join } = require('node:path');
 const {
   closeSync,
   fstatSync,
@@ -13,7 +14,8 @@ const {
   constants,
   readFileSync,
   readSync,
-  statSync
+  statSync,
+  writeFileSync
 } = require('node:fs');
 
 const data = JSON.parse(readFileSync(0, 'utf8'));
@@ -87,7 +89,6 @@ function statRevMatches(rev) {
   return (
     rev.walSize === 0 &&
     !rev.hasRollbackJournal &&
-    rev.changeCounter >= 0 &&
     rev.dev === expectedStatRevision.dev &&
     rev.ino === expectedStatRevision.ino &&
     rev.size === expectedStatRevision.size &&
@@ -128,6 +129,7 @@ function readLogicalRevision(db) {
 
 (function run() {
   try {
+    writeFileSync(join(dirname(compactPath), 'copy-' + process.pid), '', { flag: 'wx', mode: 0o600 });
     const beforeRev = readFileRevision(sourcePath);
     if (!statRevMatches(beforeRev)) {
       sendAndExit({ type: 'stale', reason: 'source-changed-before-vacuum' });

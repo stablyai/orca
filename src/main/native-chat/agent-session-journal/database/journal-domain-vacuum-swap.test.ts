@@ -150,6 +150,24 @@ test('rejects a revision sampled across replacement of the canonical inode and i
   expect(await readJournalDatabaseStatRevision(source.path)).toBeUndefined()
 })
 
+test('the expiry sweep cleans a lost child exit notification without racing a live producer', async () => {
+  const source = await fixture(false)
+  const incomplete = await createJournalVacuumRun(source.path)
+  const producer = 2_147_483_646
+  await writeFile(join(incomplete.directory, `copy-${producer}`), '')
+  await writeFile(incomplete.compactPath, 'partial file')
+  const root = dirname(incomplete.directory)
+  const now = (await fs.stat(incomplete.directory)).mtimeMs + 25 * 60 * 60_000
+  await listPendingJournalVacuumRuns(source.path, { now, reap: true, isDead: () => false })
+  expect(await readdir(root)).toEqual([basename(incomplete.directory)])
+  await listPendingJournalVacuumRuns(source.path, {
+    now,
+    reap: true,
+    isDead: (pid) => pid === producer
+  })
+  expect(await readdir(root)).toEqual([])
+})
+
 test('rejects both a logical-only mismatch and a checkpointed update with the same rowid', async () => {
   const source = await fixture(false)
   const mismatched = await stage(source, 2)
