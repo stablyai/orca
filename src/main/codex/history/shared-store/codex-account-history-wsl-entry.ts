@@ -134,7 +134,8 @@ async function main(): Promise<void> {
   >()
   const owner = watchWslHistoryOwner(async () => {
     // Marker removal can still hold publication after the writer has retired.
-    await Promise.allSettled(Array.from(active.values(), ({ indexerRetired }) => indexerRetired))
+    const indexerRetirements = Array.from(active.values(), ({ indexerRetired }) => indexerRetired)
+    await Promise.allSettled(indexerRetirements.filter((retirement) => retirement !== undefined))
   })
   const send = (response: WslHistoryResponse): void => {
     if (!owner.signal.aborted) {
