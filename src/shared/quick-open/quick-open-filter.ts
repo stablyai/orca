@@ -9,6 +9,7 @@ import {
 // caches/state, never hand-edited. Do NOT add user-authored dotdirs (.config, .ssh, .github) — users open files there.
 export const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
   '.git',
+  '.jj',
   '.next',
   '.nuxt',
   '.cache',
