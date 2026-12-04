@@ -3,6 +3,7 @@ import { closeEnvironmentStore } from '../../../shared/remote-runtime/host-store
 import { worktreeRemovalLifetime } from '../../workspaces/removal/worktree-removal-lifetime'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import { markHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { fenceDaemonRuntimeOwner } from '../../daemon/launch/daemon-runtime-ownership'
 import { setDesktopBrowserBridgeHostEnabled } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-registry'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { startOrcadBrowserProvider } from '../browser-providers/orcad-browser-startup'
@@ -258,6 +259,7 @@ export async function startOrcadWithHost<T extends object>(
   const instanceLock = acquireOrcadInstanceLock(userDataPath, {
     // Yield the data root to the process that took its lock; supervisors stand by on this code.
     onExclusivityLost: () => {
+      fenceDaemonRuntimeOwner()
       console.error('[orcad] Stopping so only one runtime writes this data root.')
       installedShutdown?.(
         'instance lock lost',

@@ -1,0 +1,132 @@
+import { EventEmitter, once } from 'node:events'
+import { watch, type FSWatcher } from 'node:fs'
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { spawnProcess } from '@orca/process-host'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { RuntimeFileReads } from '../../runtime/files/file-reads'
+import { acquireRuntimeOwnerLock, RUNTIME_OWNER_LOCK_FILE } from './runtime-owner-lock'
+
+vi.mock('../../runtime/files/chat-scratch-file-root', () => ({
+  resolveRuntimeAuthorizedPath: (path: string) => Promise.resolve(path)
+}))
+vi.mock(import('node:fs'), async (importOriginal) => {
+  const fs = await importOriginal()
+  return { ...fs, watch: vi.fn(fs.watch) }
+})
+
+let profile: string
+beforeEach(async () => {
+  profile = await mkdtemp(join(tmpdir(), 'orca-owner-'))
+})
+afterEach(async () => {
+  await rm(profile, { recursive: true, force: true })
+})
+
+it('allows one owner, then a successor after release', async () => {
+  const lock = await acquireRuntimeOwnerLock(profile, () => {}, 0)
+  try {
+    await expect(acquireRuntimeOwnerLock(profile, () => {}, 0)).rejects.toThrow('owns this profile')
+  } finally {
+    await lock.release()
+  }
+  const successor = await acquireRuntimeOwnerLock(profile, () => {}, 0)
+  await successor.release()
+})
+
+it.skipIf(process.platform === 'win32')(
+  'retains ownership after the file explorer previews the lock',
+  async () => {
+    const lock = await acquireRuntimeOwnerLock(profile, () => {}, 0)
+    try {
+      const resolveTarget = async () => ({
+        worktree: { id: 'folder', path: profile },
+        executionHostId: 'local' as const
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Authorization is stubbed and the resolver only consumes the path and host.
+      const host = {
+        requireStore: () => null,
+        resolveRuntimeFileTarget: resolveTarget
+      } as ConstructorParameters<typeof RuntimeFileReads>[0]
+      const reads = new RuntimeFileReads(host)
+      for (let index = 0; index < 24; index++) {
+        await expect(
+          reads.readFileExplorerPreview('folder', RUNTIME_OWNER_LOCK_FILE)
+        ).resolves.toMatchObject({
+          content: '',
+          isBinary: false
+        })
+      }
+      await expect(acquireRuntimeOwnerLock(profile, () => {}, 0)).rejects.toThrow(
+        'owns this profile'
+      )
+    } finally {
+      await lock.release()
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'can verify loss when a file watcher has not delivered it',
+  async () => {
+    const path = join(profile, RUNTIME_OWNER_LOCK_FILE)
+    const silentWatcher = Object.assign(new EventEmitter(), { close: vi.fn() })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The lock uses only the watcher's event and close methods.
+    vi.mocked(watch).mockReturnValueOnce(silentWatcher as FSWatcher)
+    const onLoss = vi.fn()
+    const lock = await acquireRuntimeOwnerLock(profile, onLoss, 0)
+    try {
+      await rename(path, join(profile, 'displaced'))
+      await writeFile(path, '')
+      await expect(lock.verify()).rejects.toThrow('was replaced')
+      expect(onLoss).not.toHaveBeenCalled()
+      const successor = await acquireRuntimeOwnerLock(profile, () => {}, 0)
+      await successor.release()
+    } finally {
+      await lock.release()
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'admits a waiting successor after its predecessor dies',
+  async () => {
+    const script = `
+    import ffi from 'koffi';
+    import { openSync } from 'node:fs';
+    const fd = openSync(process.argv[1], 'a+');
+    const flock = ffi.load(null).func('int flock(int fd, int operation)');
+    if (flock(fd, 6) !== 0) process.exit(1);
+    process.stdout.write('held');
+    process.stdin.resume();
+  `
+    const path = join(profile, RUNTIME_OWNER_LOCK_FILE)
+    const holder = spawnProcess({
+      program: process.execPath,
+      args: ['--input-type=module', '-e', script, path],
+      stdio: 'pipe'
+    })
+    try {
+      const [announcement] = await once(holder.stdout, 'data', {
+        signal: AbortSignal.timeout(5000)
+      })
+      expect(String(announcement)).toBe('held')
+      await expect(acquireRuntimeOwnerLock(profile, () => {}, 0)).rejects.toThrow(
+        'owns this profile'
+      )
+      const next = acquireRuntimeOwnerLock(profile, () => {}, 5000)
+      const exited = once(holder, 'exit', { signal: AbortSignal.timeout(5000) })
+      holder.kill('SIGKILL')
+      await exited
+      const successor = await next
+      await successor.release()
+    } finally {
+      if (holder.exitCode === null && holder.signalCode === null && holder.pid) {
+        const exited = once(holder, 'exit', { signal: AbortSignal.timeout(5000) })
+        holder.kill('SIGKILL')
+        await exited
+      }
+    }
+  }
+)

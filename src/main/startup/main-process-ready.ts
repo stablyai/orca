@@ -4,6 +4,13 @@ import { markHostShuttingDown } from './quit/host-shutdown-state'
 import { initializeReadyFoundation } from './main-process-ready-foundation'
 import { initializeReadyRuntimeServices } from './main-process-ready-runtime'
 import { releaseDesktopActivationAfter } from './serve-launch/serve-desktop-activation'
+import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import {
+  daemonRuntimeOwner,
+  fenceDaemonRuntimeOwner,
+  installDaemonRuntimeOwnerVerification
+} from '../daemon/launch/daemon-runtime-ownership'
+import { acquireRuntimeOwnerLock } from './profile-startup/runtime-owner-lock'
 import {
   initializeMainProcessRuntimeLaunch,
   type MainProcessRuntimeLaunchOptions
@@ -20,6 +27,9 @@ export async function initializeMainProcessReady(
     )
   }
   try {
+    const lock = await acquireRuntimeOwnerLock(getCanonicalUserDataPath(), fenceDaemonRuntimeOwner)
+    installDaemonRuntimeOwnerVerification(lock.verify)
+    daemonRuntimeOwner.throwIfAborted()
     await initializeReadyFoundation()
     await state.wslMoveStartupRewriteReady
     await initializeReadyRuntimeServices()

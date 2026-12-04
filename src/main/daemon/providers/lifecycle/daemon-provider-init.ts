@@ -1,4 +1,5 @@
 import { daemonDiedRespawnMessage } from '../../launch/daemon-exit-record'
+import { daemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
 import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { rebindLocalProviderListeners } from '../../../ipc/pty/provider/listener-lifecycle'
 import {
@@ -81,6 +82,7 @@ export async function initDaemonPtyProvider(
 
   // Publish the spawner and adapter together after initialization succeeds.
   const info = await newSpawner.ensureRunning()
+  daemonRuntimeOwner.throwIfAborted()
   // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
   void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
     recheckPinnedDaemonVersions(runtimeDir)
@@ -164,6 +166,7 @@ export async function initDaemonPtyProvider(
     } else if (routedAdapter instanceof DaemonPtyRouter) {
       await routedAdapter.discoverLegacySessions()
     }
+    daemonRuntimeOwner.throwIfAborted()
     if (signal?.aborted) {
       // Recheck after discovery; release uninstalled leases without killing live sessions.
       await routedAdapter.disconnectOnly()

@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
+import { daemonRuntimeOwner, verifyDaemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
 
 const JOB_REMOVAL_TIMEOUT_MS = 3_000
 const JOB_REMOVAL_POLL_MS = 50
@@ -37,11 +38,13 @@ export async function readMacDaemonJobState(service: string): Promise<MacDaemonJ
 }
 
 export async function stopMacDaemonJob(service: string): Promise<void> {
+  await verifyDaemonRuntimeOwner()
   await runProcess({
     program: '/bin/launchctl',
     args: ['bootout', service],
     timeoutMs: 10_000,
-    maxOutputBytes: 8192
+    maxOutputBytes: 8192,
+    signal: daemonRuntimeOwner
   })
   // bootout can return before launchd releases the label for bootstrap.
   const goneByMs = Date.now() + JOB_REMOVAL_TIMEOUT_MS
@@ -49,7 +52,7 @@ export async function stopMacDaemonJob(service: string): Promise<void> {
     if (Date.now() >= goneByMs) {
       throw new Error('Could not stop the macOS terminal service')
     }
-    await delay(JOB_REMOVAL_POLL_MS)
+    await delay(JOB_REMOVAL_POLL_MS, undefined, { signal: daemonRuntimeOwner })
   }
 }
 
@@ -61,7 +64,13 @@ export async function releaseMacDaemonJob(
   let state = await readMacDaemonJobState(service)
   // Endpoint retirement can precede process exit; never boot out a running or unreadable job.
   while (state === 'running' && Date.now() < waitUntilMs) {
-    await delay(Math.max(1, Math.min(JOB_RETIREMENT_POLL_MS, waitUntilMs - Date.now())))
+    await delay(
+      Math.max(1, Math.min(JOB_RETIREMENT_POLL_MS, waitUntilMs - Date.now())),
+      undefined,
+      {
+        signal: daemonRuntimeOwner
+      }
+    )
     state = await readMacDaemonJobState(service)
   }
   if (state !== 'stopped') {

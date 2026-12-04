@@ -2,12 +2,14 @@ import { connect, type Socket } from 'node:net'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { ensureDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
+import { daemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
 
 export function connectDaemonSocket(socketPath: string, timeoutMs: number): Promise<Socket> {
   return new Promise((resolve, reject) => {
+    daemonRuntimeOwner.throwIfAborted()
     // Reject untrusted socket directories before sending the hello token.
     ensureDaemonSocketDir(socketPath)
-    const socket = connect(socketPath)
+    const socket = connect({ path: socketPath, signal: daemonRuntimeOwner })
     const cleanup = (): void => {
       cancelDeadline()
       socket.removeListener('connect', onConnect)

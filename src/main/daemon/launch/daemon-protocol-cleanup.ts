@@ -6,6 +6,8 @@ import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './dae
 import { killStaleDaemon } from './daemon-stale-kill'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
+import { setTimeout as delay } from 'node:timers/promises'
+import { daemonRuntimeOwner, verifyDaemonRuntimeOwner } from './daemon-runtime-ownership'
 
 const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
 
@@ -27,17 +29,20 @@ export async function cleanupDaemonForProtocol(
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
   }
 ): Promise<OrphanedDaemonCleanupResult> {
+  daemonRuntimeOwner.throwIfAborted()
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
   const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
   const idleOnly = options?.idleOnly === true
 
   const alive = await probeSocket(socketPath)
+  daemonRuntimeOwner.throwIfAborted()
   if (!alive) {
     if (idleOnly || protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
       // An unreachable endpoint does not identify the PID record's owner; leave cleanup to the daemon.
       return { cleaned: false, killedCount: 0 }
     }
+    await verifyDaemonRuntimeOwner()
     try {
       unlinkSync(pidPath)
     } catch {
@@ -59,6 +64,7 @@ export async function cleanupDaemonForProtocol(
       )
     }
     if (idleOnly) {
+      await verifyDaemonRuntimeOwner()
       const result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
       if (result?.retiring !== true) {
         return { cleaned: false, killedCount: 0 }
@@ -76,12 +82,15 @@ export async function cleanupDaemonForProtocol(
           : countLiveDaemonSessions(sessions) - killedCount
 
       // One shutdown RPC avoids racing per-session kills against daemon exit.
+      await verifyDaemonRuntimeOwner()
       await client.request('shutdown', { killSessions: true }).catch(() => {
         // Shutdown may close the socket before replying.
       })
+      daemonRuntimeOwner.throwIfAborted()
       didRequestShutdown = true
     }
   } catch (error) {
+    daemonRuntimeOwner.throwIfAborted()
     if (idleOnly) {
       return { cleaned: false, killedCount: 0 }
     }
@@ -107,7 +116,9 @@ export async function cleanupDaemonForProtocol(
   }
 
   if (didRequestShutdown && protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
-    if (!(await waitForDaemonEndpointExit(socketPath))) {
+    const exited = await waitForDaemonEndpointExit(socketPath)
+    daemonRuntimeOwner.throwIfAborted()
+    if (!exited) {
       if (idleOnly) {
         return { cleaned: false, killedCount: 0 }
       }
@@ -117,6 +128,7 @@ export async function cleanupDaemonForProtocol(
     return { cleaned: true, killedCount, killedRelayCount }
   }
 
+  await verifyDaemonRuntimeOwner()
   try {
     unlinkSync(pidPath)
   } catch {
@@ -129,10 +141,11 @@ export async function cleanupDaemonForProtocol(
 async function waitForDaemonEndpointExit(socketPath: string): Promise<boolean> {
   const deadline = Date.now() + DAEMON_SELF_SHUTDOWN_WAIT_MS
   while (Date.now() < deadline) {
+    daemonRuntimeOwner.throwIfAborted()
     if (!(await probeSocket(socketPath))) {
       return true
     }
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await delay(50, undefined, { signal: daemonRuntimeOwner })
   }
   return !(await probeSocket(socketPath))
 }

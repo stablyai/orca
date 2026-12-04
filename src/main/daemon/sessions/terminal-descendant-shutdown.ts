@@ -65,7 +65,8 @@ async function findLoneLoginShellPid(snapshot: DescendantSnapshot): Promise<numb
 
 export async function terminateShutdownDescendants(
   snapshot: DescendantSnapshot,
-  shellIsRootChild: boolean
+  shellIsRootChild: boolean,
+  signal?: AbortSignal
 ): Promise<DescendantTreeVerdict> {
   if (snapshot.descendants.length === 0) {
     return 'exited'
@@ -76,6 +77,12 @@ export async function terminateShutdownDescendants(
     keepAlive: true,
     requireIdentityBeforeSignal: true,
     readTable: readShutdownProcessTable,
-    shellPid: shellIsRootChild ? await findLoneLoginShellPid(snapshot) : undefined
+    shellPid: shellIsRootChild ? await findLoneLoginShellPid(snapshot) : undefined,
+    ...(signal && {
+      sendSignal: (pid, name) => {
+        signal.throwIfAborted()
+        descendantTermination.sendDescendantSignal(pid, name)
+      }
+    })
   })
 }

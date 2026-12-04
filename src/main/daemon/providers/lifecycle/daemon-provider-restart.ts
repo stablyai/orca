@@ -48,6 +48,7 @@ import {
 import { clearSeveredDaemon } from './daemon-host-image-state'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { recoverRetiredMacDaemonJobs } from '../../executable-host/macos/macos-retired-daemon-recovery'
+import { daemonRuntimeOwner, verifyDaemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
 
 // Restart only the current protocol, preserving legacy adapter instances.
 export async function restartDaemon(
@@ -66,6 +67,7 @@ async function runRestartDaemon(
   expectedDaemonPid?: number,
   endpointMayBeGone = false
 ): Promise<RestartDaemonResult> {
+  await verifyDaemonRuntimeOwner()
   const currentSpawner = getDaemonSpawner()
   const currentAdapter = getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
@@ -85,6 +87,7 @@ async function runRestartDaemon(
     // Verify the target before teardown so a replacement daemon's terminals survive.
     await assertDaemonEndpointOwner(runtimeDir, expectedDaemonPid, endpointMayBeGone)
   }
+  daemonRuntimeOwner.throwIfAborted()
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
   const currentOnly = getCurrentDaemonAdapter(currentAdapter)
@@ -98,6 +101,7 @@ async function runRestartDaemon(
     currentAdapter instanceof DegradedDaemonPtyProvider
       ? await currentAdapter.shutdownFallbackSessions()
       : 0
+  daemonRuntimeOwner.throwIfAborted()
   const currentDaemonSessionIds =
     currentAdapter instanceof DegradedDaemonPtyProvider
       ? currentAdapter.getSessionIdsRoutedTo('current-daemon')
@@ -127,7 +131,9 @@ async function runRestartDaemon(
     info = await currentSpawner.ensureRunning()
   } catch (error) {
     // The old provider remains authoritative until swap; restore its bindings when relaunch fails.
-    rebindLocalProviderListeners()
+    if (!daemonRuntimeOwner.aborted) {
+      rebindLocalProviderListeners()
+    }
     throw error
   }
 
@@ -173,6 +179,7 @@ async function runRestartDaemon(
     if (newProvider instanceof DaemonPtyRouter) {
       await newProvider.discoverLegacySessions()
     }
+    daemonRuntimeOwner.throwIfAborted()
   } catch (error) {
     let cleanupError: unknown
     try {
@@ -184,7 +191,9 @@ async function runRestartDaemon(
       cleanupError = caught
     }
     // Adoption failed before swap; restore the old provider's renderer bindings.
-    rebindLocalProviderListeners()
+    if (!daemonRuntimeOwner.aborted) {
+      rebindLocalProviderListeners()
+    }
     if (cleanupError) {
       throw new AggregateError([error, cleanupError], 'Daemon restart and cleanup both failed')
     }

@@ -1,14 +1,32 @@
+import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 import { readFileSync } from 'node:fs'
 import { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { readDaemonProcessIncarnation } from '../endpoint/identity/daemon-ready-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
+import { daemonRuntimeOwner, verifyDaemonRuntimeOwner } from './daemon-runtime-ownership'
 import {
-  type DaemonPidFile,
   type DaemonProcessHandle,
   type DaemonSpawner,
   replaceDaemonPidFile
 } from './daemon-spawner'
+
+export type DaemonPidFile = {
+  pid: number
+  startedAtMs: number | null
+  entryPath?: string
+  appVersion?: string
+  launchNonce?: string
+  linuxStartTicks?: string
+  bootId?: string
+  /** Forking app's binary — macOS pins the daemon's TCC responsible process to it (STA-3491). */
+  spawnerExecPath?: string
+  /** Detected systemd scope; null means none, absent means legacy or adoption metadata. */
+  cgroupUnit?: string | null
+  launchSocketPath?: string
+  launchTokenPath?: string
+  processCeiling?: PtyProcessCeilingState
+}
 
 export class DaemonEndpointOwnershipError extends Error {}
 
@@ -36,6 +54,7 @@ export async function holdDaemonAdoptionLease(
   const client = connectedClient ?? new DaemonClient({ socketPath, tokenPath })
   try {
     await client.ensureConnected()
+    daemonRuntimeOwner.throwIfAborted()
     if (expectedIdentity) {
       const actualIdentity = readDaemonEndpointIdentity(client)
       if (
@@ -48,6 +67,7 @@ export async function holdDaemonAdoptionLease(
       }
     }
     await reconcileDaemonPidOwnership(client, pidPath)
+    daemonRuntimeOwner.throwIfAborted()
   } catch (error) {
     client.disconnect()
     throw error
@@ -67,6 +87,8 @@ export async function reconcileDaemonPidOwnership(
   // Rebuild freshness, host-pinning and PID-reuse metadata from the authenticated owner.
   const { pid, startedAtMs, launchNonce } = endpointIdentity
   const ownerMetadata = await readDaemonOwnerMetadata(endpointIdentity)
+  await verifyDaemonRuntimeOwner()
+  daemonRuntimeOwner.throwIfAborted()
   if (!replaceDaemonPidFile(pidPath, { pid, startedAtMs, launchNonce, ...ownerMetadata })) {
     // Failed PID-record repair must not prevent adopting a healthy daemon.
     console.warn(
@@ -139,7 +161,11 @@ export function takeDaemonAdoptionLeaseRelease(
 }
 
 // Structural, so loading the endpoint error does not pull in the whole adapter graph.
-type AdoptedDaemonAdapter = { disconnectOnly(): Promise<void>; dispose(): void }
+type AdoptedDaemonAdapter = {
+  disconnectOnly(): Promise<void>
+  dispose(): void
+  fenceOwnershipLoss?(): void
+}
 
 export async function cleanupFailedDaemonAdoption(
   failedSpawner: DaemonSpawner,
@@ -147,6 +173,12 @@ export async function cleanupFailedDaemonAdoption(
   legacy: AdoptedDaemonAdapter[] = []
 ): Promise<void> {
   const handle = failedSpawner.getHandle()
+  if (daemonRuntimeOwner.aborted) {
+    releaseDaemonAdoptionLease(handle)
+    current.fenceOwnershipLoss?.()
+    legacy.forEach((entry) => entry.fenceOwnershipLoss?.())
+    return
+  }
   const results = await Promise.allSettled([
     Promise.resolve().then(() => releaseDaemonAdoptionLease(handle)),
     ...legacy.map((entry) => entry.disconnectOnly()),

@@ -1,5 +1,6 @@
 import { awaitDaemonWorkWithinCallerDeadline } from '../../launch/daemon-request-deadline'
 import { DaemonPtyConnectionLifecycle } from '../adapter/daemon-pty-connection-lifecycle'
+import { daemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
 
 export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLifecycle {
   protected stopCheckpointTimer(): void {
@@ -18,6 +19,7 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
 
   protected scheduleCheckpointTimer(): void {
     if (
+      daemonRuntimeOwner.aborted ||
       this.checkpointTimer ||
       !this.historyManager ||
       !this.supportsCheckpoints ||
@@ -51,7 +53,7 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
   }
 
   protected markSessionDirty(sessionId: string): void {
-    if (!this.activeSessionIds.has(sessionId)) {
+    if (daemonRuntimeOwner.aborted || !this.activeSessionIds.has(sessionId)) {
       return
     }
     this.dirtySessionVersions.set(sessionId, (this.dirtySessionVersions.get(sessionId) ?? 0) + 1)
@@ -139,6 +141,9 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
 
     const checkpointNext = async (): Promise<void> => {
       for (;;) {
+        if (daemonRuntimeOwner.aborted) {
+          return
+        }
         // No worker in this pass awaits abandoned work, so a full admission set cannot open here.
         if (
           opts?.final !== true &&
