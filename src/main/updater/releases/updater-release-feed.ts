@@ -271,7 +271,10 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       () => this.pendingPrereleaseFallback,
       (next) => void (this.pendingPrereleaseFallback = next),
       () => this.clearPrereleaseFallbackContextIfSettled(),
-      () => this.clearUpdateCheckSilentSettleTimer(),
+      () => {
+        this.clearUpdateCheckSilentSettleTimer()
+        this.armUpdateCheckStallTimer(attemptId)
+      },
       (tags) => resolveFirstReadyManifestTag(tags, app.getVersion(), isActive),
       isActive,
       { userInitiated, source, failureKey, sourceError }

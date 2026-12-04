@@ -76,7 +76,11 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       this.activeCheckContext?.pinned === true ||
       this.pendingUserInitiatedCheckAfterInFlight?.options.targetTag !== undefined
     const shouldIgnoreUnpinnedDuringPin =
-      checkAlreadyInFlight && remoteCheck && targetTag === undefined && hasPinnedTarget
+      checkAlreadyInFlight &&
+      remoteCheck &&
+      targetTag === undefined &&
+      checkVariant !== 'perf' &&
+      hasPinnedTarget
     if (!shouldIgnoreUnpinnedDuringPin) {
       if (checkVariant === 'prerelease') {
         this.clearPrereleaseFallbackContext()
@@ -93,8 +97,6 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     const localWaiting =
       this.activeCheckContext?.remote === false ||
       this.activeCheckContext?.localJoined === true ||
-      (this.activeCheckContext === null &&
-        (this.userInitiatedCheck || this.backgroundCheckPromotedToUserInitiated)) ||
       (this.pendingUserInitiatedCheckAfterInFlight !== null &&
         (!this.pendingUserInitiatedCheckAfterInFlight.remoteCheck ||
           this.pendingUserInitiatedCheckAfterInFlight.localJoined === true))
@@ -122,6 +124,16 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
           !this.pendingUserInitiatedCheckAfterInFlight
         ) {
           this.activeCheckContext.localJoined = true
+        } else if (
+          this.activeCheckContext === null &&
+          !this.pendingUserInitiatedCheckAfterInFlight
+        ) {
+          this.activeCheckContext = {
+            remote: false,
+            pinned: false,
+            variant: checkVariant,
+            localJoined: true
+          }
         }
       }
       if (!shouldIgnoreUnpinnedDuringPin && hasExplicitCheckOptions) {

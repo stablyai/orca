@@ -120,10 +120,10 @@ export async function fetchOlderReleaseTags(
     return null
   }
   const targetPlatform = options.platform ?? process.platform
-  // Narrow by local process.arch only for local Windows checks; Linux and omitted-arch remote hosts keep all platform manifests in cache.
+  // Preserve base Windows arch matching when hostArch is omitted; keep Linux arch-agnostic unless explicitly specified.
   const targetArch =
     options.arch ??
-    (options.platform === undefined && targetPlatform === 'win32' ? process.arch : undefined)
+    (targetPlatform === 'win32' && targetPlatform === process.platform ? process.arch : undefined)
   const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
   for (;;) {
     const cached = olderReleasesCache.get(cacheKey)

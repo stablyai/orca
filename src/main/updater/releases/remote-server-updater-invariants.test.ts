@@ -216,12 +216,21 @@ describe('remote server updater invariants', () => {
         this.currentStatus = { state: 'checking', userInitiated: true }
         this.launchPendingUserInitiatedCheckAfterInFlight({ options: {}, remoteCheck: true })
       }
+      startBackgroundCheckForTest(): void {
+        this.backgroundCheckLaunchPending = true
+        this.currentStatus = { state: 'checking' }
+        this.activeCheckContext = null
+      }
+      getPendingCheck() {
+        return this.pendingUserInitiatedCheckAfterInFlight
+      }
       isLocalJoined(): boolean {
         return this.activeCheckContext?.localJoined === true
       }
     }
 
-    // 1. Concurrent unpinned remote check must not reset allowPrerelease during an in-flight pinned RC check.
+    // 1. Concurrent unpinned remote check must not reset allowPrerelease during an in-flight pinned RC check,
+    //    while an explicit remote perf check still queues behind the pin instead of being discarded.
     const pinnedUpdater = new InvariantUpdater()
     pinnedUpdater.checkForRemoteServerUpdate('rt_1', { targetTag: 'v2.1.0-rc.1' })
     await vi.waitFor(() => {
@@ -230,6 +239,8 @@ describe('remote server updater invariants', () => {
     expect(autoUpdater.allowPrerelease).toBe(true)
     pinnedUpdater.checkForRemoteServerUpdate('rt_1', {})
     expect(autoUpdater.allowPrerelease).toBe(true)
+    pinnedUpdater.checkForRemoteServerUpdate('rt_1', { includePerfPrerelease: true })
+    expect(pinnedUpdater.getPendingCheck()?.options.includePerfPrerelease).toBe(true)
     resolveCheck()
     pinnedUpdater.settleNotAvailable()
 
@@ -317,5 +328,19 @@ describe('remote server updater invariants', () => {
       )
     })
     expect(queuedThenLocalUpdater.isLocalJoined()).toBe(true)
+
+    // 6. Remote-promoted background check must NOT mark a subsequent queued unpinned remote check as localJoined,
+    //    whereas a local-promoted background check DOES propagate localJoined to a queued unpinned remote check.
+    const remotePromotedBg = new InvariantUpdater()
+    remotePromotedBg.startBackgroundCheckForTest()
+    remotePromotedBg.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
+    remotePromotedBg.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
+    expect(remotePromotedBg.getPendingCheck()?.localJoined).toBeUndefined()
+
+    const localPromotedBg = new InvariantUpdater()
+    localPromotedBg.startBackgroundCheckForTest()
+    localPromotedBg.checkFromLocalMenu()
+    localPromotedBg.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
+    expect(localPromotedBg.getPendingCheck()?.localJoined).toBe(true)
   })
 })
