@@ -157,7 +157,13 @@ async function installManagedHooksIntoWslRuntimeExclusively(
     }
     if (grant.lane === 'fallback') {
       if (!isHooksEnabled()) {
-        return null
+        return {
+          agent: 'codex',
+          state: 'partial',
+          configPath: plan.configPath,
+          managedHooksPresent: true,
+          detail: 'Hooks were written before they were disabled. Orca skipped writing trust.'
+        }
       }
       // Upsert only Orca's entries to preserve user approvals not rebuilt here.
       upsertHookTrustEntries(plan.tomlPath, trustEntries)

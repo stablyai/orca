@@ -20,6 +20,7 @@ import {
   getManagedScriptPath
 } from '../../codex/hooks/definitions/codex-hook-definition'
 import { computeCodexTrustKey } from '../../codex/trust/identity/codex-trust-identity'
+import { getCodexHookTrustMemoPath } from '../../codex/trust/hooks/codex-hook-trust-memo'
 import {
   readHookTrustEntries,
   upsertHookTrustEntries
@@ -147,6 +148,25 @@ describe('removing Orca hooks', () => {
     })
   })
 
+  it('reports saved Codex cleanup as failed if prior approval hashes are unreadable', async () => {
+    const id = 'saved'
+    const managedHomePath = join(userData, 'codex-accounts', id, 'home')
+    putFile(join(managedHomePath, '.orca-managed-home'), `${id}\n`)
+    putFile(getCodexHookTrustMemoPath(), 'unreadable memo')
+    const result = await applyAgentStatusHooksEnabled(
+      true,
+      {
+        codexManagedAccounts: [
+          { id, managedHomePath, email: '', createdAt: 0, updatedAt: 0, lastAuthenticatedAt: 0 }
+        ],
+        disabledTuiAgents: ['codex']
+      },
+      { agents: ['codex'], shouldHydrateShellPath: false }
+    )
+
+    expect(result).toMatchObject([{ agent: 'codex', state: 'error', configPath: managedHomePath }])
+  })
+
   it('cleans the remaining owned Hermes plugin file after an interrupted guest removal', async () => {
     const hermesHome = join(home, '.hermes')
     vi.stubEnv('HERMES_HOME', hermesHome)
@@ -161,6 +181,20 @@ describe('removing Orca hooks', () => {
     expect(existsSync(ownedFile)).toBe(false)
     expect(readFileSync(userFile, 'utf8')).toBe('keep')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'reports a guest Hermes profile enumeration error',
+    async () => {
+      const hermesHome = join(home, '.hermes')
+      const defaultPluginFile = join(hermesHome, 'plugins', 'orca-status', '__init__.py')
+      putFile(defaultPluginFile, `# ${HERMES_PLUGIN_MARKER}\n`)
+      vi.stubEnv('HERMES_HOME', hermesHome)
+      symlinkSync('profiles', join(hermesHome, 'profiles'))
+
+      expect(await removeWslGuestAgentHooks(['hermes'])).toEqual(['hermes'])
+      expect(existsSync(defaultPluginFile)).toBe(false)
+    }
+  )
 
   it.skipIf(process.platform === 'win32')(
     'leaves guest hook files redirected outside the guest home alone',

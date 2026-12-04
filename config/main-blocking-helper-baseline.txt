@@ -662,7 +662,7 @@
 1 src/main/jsonl-rpc/agent-connection.ts
 10 src/main/keybindings/keybinding-file.ts
 4 src/main/keybindings/keybinding-service.ts
-4 src/main/kimi/hook-service.ts
+6 src/main/kimi/hook-service.ts
 8 src/main/kiro/hook-service.ts
 5 src/main/kiro/standalone-hooks.ts
 17 src/main/linear/accounts/linear-account-client.ts

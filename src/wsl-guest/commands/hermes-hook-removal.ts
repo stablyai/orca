@@ -13,15 +13,6 @@ import {
 import { HERMES_PLUGIN_MARKER } from '../../main/hermes/hermes-managed-plugin-source'
 import { removeOrcaStatusContent } from '../../main/hermes/hermes-config-yaml'
 
-function listHermesProfileHomes(): string[] {
-  const profilesDir = join(getHermesHome(), 'profiles')
-  try {
-    return readdirSync(profilesDir).map((name) => join(profilesDir, name))
-  } catch {
-    return []
-  }
-}
-
 function getManifestPath(pluginDir: string): string {
   return join(pluginDir, 'plugin.yaml')
 }
@@ -50,7 +41,17 @@ export function removeGuestHermesHooks(
   canModify: (path: string) => boolean
 ): AgentHookInstallStatus {
   const failures: string[] = []
-  for (const home of [getHermesHome(), ...listHermesProfileHomes()]) {
+  const defaultHome = getHermesHome()
+  const homes = [defaultHome]
+  const profilesDir = join(defaultHome, 'profiles')
+  try {
+    homes.push(...readdirSync(profilesDir).map((name) => join(profilesDir, name)))
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      failures.push(profilesDir)
+    }
+  }
+  for (const home of homes) {
     const configPath = getConfigPath(home)
     const pluginDir = getPluginDir(home)
     try {

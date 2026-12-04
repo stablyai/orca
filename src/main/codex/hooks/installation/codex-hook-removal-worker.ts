@@ -87,7 +87,7 @@ export async function runCodexHookRemoval(
 async function removeCodexHooks(request: CodexHookRemovalRequest): Promise<CodexHookRemovalResult> {
   switch (request.mode) {
     case 'readHashes':
-      return { hashes: readEveryMemoizedCodexHookHashes() }
+      return { hashes: readEveryMemoizedCodexHookHashes({ requireReadable: true }) }
     case 'checkSavedHome':
       return { status: resolveHostCodexManagedHomeVerdict(request.ownership).kind }
     case 'removeSavedHome': {

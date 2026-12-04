@@ -6,6 +6,7 @@ import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-pat
 import { readAnsweredCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
 import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { runCodexHookRemovalOnTrustWorker } from '../../trust/project-trust/codex-project-trust-worker-client'
+import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 
 export async function removeSavedHostCodexAccountHooks(
   accounts: readonly CodexManagedAccount[],
@@ -17,11 +18,7 @@ export async function removeSavedHostCodexAccountHooks(
   const managedAccountsRoot = join(getAppEnvironment().getPath('userData'), 'codex-accounts')
   const systemCodexHomePath = getSystemCodexHomePath()
   const answered = readAnsweredCodexHookHashes()
-  const memoized = await runCodexHookRemovalOnTrustWorker({ mode: 'readHashes' }).then(
-    ({ hashes }) => hashes ?? [],
-    () => []
-  )
-  const hashes = [...answered, ...memoized]
+  let knownHashes: Promise<CodexHookHashes[]> | undefined
   const failed: string[] = []
   for (const account of accounts) {
     if (!shouldRemove()) {
@@ -48,6 +45,14 @@ export async function removeSavedHostCodexAccountHooks(
         failed.push(account.managedHomePath)
         continue
       }
+      const hashes = await (knownHashes ??= runCodexHookRemovalOnTrustWorker({
+        mode: 'readHashes'
+      }).then(({ hashes }) => {
+        if (!hashes) {
+          throw new Error('Codex project trust worker returned no saved hash result')
+        }
+        return [...answered, ...hashes]
+      }))
       const cleaned = await runExclusivelyForCodexTrustConfig(
         join(account.managedHomePath, 'config.toml'),
         async () =>

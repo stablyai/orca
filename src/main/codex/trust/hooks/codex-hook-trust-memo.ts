@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { isPlainObject } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
@@ -40,10 +41,13 @@ async function readMemo(): Promise<MemoFile> {
   }
 }
 
-function readMemoSync(): MemoFile {
+function readMemoSync(requireReadable = false): MemoFile {
   try {
     return parseMemo(readFileSync(getCodexHookTrustMemoPath(), 'utf-8'))
-  } catch {
+  } catch (error) {
+    if (requireReadable && !isDefinitiveAbsence(error)) {
+      throw error
+    }
     return EMPTY_MEMO
   }
 }
@@ -154,8 +158,10 @@ function findMemoizedVersionAnswer(
 }
 
 /** Retain old versions' hashes to recognize earlier Orca approvals. */
-export function readEveryMemoizedCodexHookHashes(): CodexHookHashes[] {
-  return Object.values(readMemoSync().versions).flatMap((record) =>
+export function readEveryMemoizedCodexHookHashes(options?: {
+  requireReadable?: boolean
+}): CodexHookHashes[] {
+  return Object.values(readMemoSync(options?.requireReadable).versions).flatMap((record) =>
     'hashes' in record ? [record.hashes] : []
   )
 }
