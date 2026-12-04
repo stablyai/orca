@@ -46,6 +46,21 @@ describe('parseRawManagedPolicy', () => {
     expect(parseRawManagedPolicy({ requireSignIn: false }, 'linux-etc')).toEqual({ status: 'none' })
   })
 
+  it('supports telemetry-only managed policy without forcing sign-in', () => {
+    const parsed = parseRawManagedPolicy({ disableTelemetry: true }, 'linux-etc')
+    expect(parsed).toEqual({
+      status: 'active',
+      policy: {
+        requireSignIn: false,
+        offlineGraceHours: DEFAULT_MANAGED_OFFLINE_GRACE_HOURS,
+        disableTelemetry: true,
+        source: 'linux-etc'
+      }
+    })
+    // Telemetry-only policies must not raise an auth gate (no sign-in copy, no gating).
+    expect(evaluateManagedAuthGate(parsed, { state: 'local' })).toBeUndefined()
+  })
+
   it('fails closed on contradictory or malformed policies', () => {
     expect(
       parseRawManagedPolicy({ requireSignIn: false, allowedOrgIds: ['org_acme'] }, 'macos-mdm')

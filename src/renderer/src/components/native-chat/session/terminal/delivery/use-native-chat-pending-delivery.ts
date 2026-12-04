@@ -23,6 +23,8 @@ import type { ReadState } from '../read/native-chat-live-session-contract'
 /** Wait for transcript evidence after lost write acknowledgment; mobile uses the same hold. */
 export const NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS = 20_000
 
+/** One shared value, so a rebuilt map re-renders no row still sending. */
+const PENDING_DELIVERY_SENDING: NativeChatDeliveryNotice = { sending: true }
 const NO_NOTICES: ReadonlyMap<string, NativeChatDeliveryNotice> = new Map()
 
 /** Keep optimistic PTY echoes and definite transport outcomes until reconciliation. */
@@ -174,11 +176,19 @@ export function useNativeChatPendingDelivery(args: {
   }, [nextHoldDeadline, messages, save, sessionId])
 
   const notices = useMemo(() => {
-    if (!pending.some((entry) => entry.delivery === 'rejected')) {
+    if (!pending.some((entry) => entry.delivery !== 'unconfirmed')) {
       return NO_NOTICES
     }
     const result = new Map<string, NativeChatDeliveryNotice>()
     for (const entry of pending) {
+      // In flight: the transcript works the chat from Send, as for structured chats.
+      if (
+        entry.delivery === undefined &&
+        !entry.recovery &&
+        entry.writeUnconfirmedAt === undefined
+      ) {
+        result.set(`pending:${entry.id}`, PENDING_DELIVERY_SENDING)
+      }
       if (entry.delivery !== 'rejected') {
         continue
       }

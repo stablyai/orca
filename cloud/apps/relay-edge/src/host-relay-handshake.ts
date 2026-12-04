@@ -95,7 +95,7 @@ export abstract class HostRelayHandshake extends HostRelayBase {
     secret: string | undefined
   ): Promise<boolean> {
     if (secret === undefined) { return false }
-    const stored = await this.ctx.storage.get<Session>('session')
+    const stored = await this.readSession()
     if (!stored) { return false }
     const now = Date.now()
     const withinGrace =
@@ -126,7 +126,7 @@ export abstract class HostRelayHandshake extends HostRelayBase {
       return
     }
     const now = Date.now()
-    const stored = await this.ctx.storage.get<Session>('session')
+    const stored = await this.readSession()
     const otherControls = this.otherActiveControls(ws)
     // Re-check: the session may have moved on (another control, or the grace ran out) since hello.
     const rebind =
@@ -147,7 +147,7 @@ export abstract class HostRelayHandshake extends HostRelayBase {
       await this.closeSplices(() => true, RELAY_CLOSE_CODE.PEER_DROPPED, 'host control replaced')
     }
     // A new control replaces whatever the last one said on its way out.
-    await this.ctx.storage.put<Session>('session', {
+    await this.saveSession({
       generation,
       resumeSecretHash: await sha256B64url(new TextEncoder().encode(resumeSecret)),
       userId: a.claims.userId,

@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "{{device}}에서 열려 있습니다",
-      "openOn": "다른 컴퓨터에서 열려 있습니다",
+      "openOnNamed": "{{device}}에서 표시 중",
+      "openOn": "다른 컴퓨터에서 표시 중",
       "offlineNamed": "{{device}}이(가) 오프라인입니다",
       "offline": "이 페이지를 표시하는 컴퓨터가 오프라인입니다"
     },
@@ -333,26 +333,26 @@
       "ask": {
         "camera": "카메라 사용",
         "microphone": "마이크 사용",
-        "location": "위치 정보 확인",
+        "location": "컴퓨터의 위치 정보 확인",
         "notifications": "알림 표시",
         "clipboard": "클립보드에 복사된 텍스트 및 이미지 보기",
-        "midi": "MIDI 기기 사용",
-        "windowManagement": "모든 디스플레이의 창 관리",
-        "idleDetection": "이 기기의 사용 여부 감지",
-        "localNetwork": "이 기기의 앱과 로컬 네트워크의 기기에 액세스"
+        "midi": "연결된 MIDI 장치 사용",
+        "windowManagement": "연결된 모든 디스플레이의 창 관리",
+        "idleDetection": "누군가 컴퓨터를 직접 사용 중인지 감지",
+        "localNetwork": "컴퓨터의 앱과 해당 로컬 네트워크의 장치에 액세스"
       },
-      "fileTitle": "이 파일에서 다음 권한을 요청합니다",
-      "permissionTitle": "{{site}}에서 다음 권한을 요청합니다",
+      "fileTitle": "호스트 컴퓨터에서 이 권한은 이 브라우저의 모든 로컬 파일에 적용됩니다",
+      "permissionTitle": "이 페이지를 실행하는 컴퓨터에서 {{site}} 사이트가 다음 권한을 요청합니다",
       "block": "차단",
       "allow": "허용",
       "signInTitle": "로그인",
       "signInDescription": "{{origin}}이(가) 사용자 이름과 비밀번호를 요청하고 있습니다.",
-      "signInInsecure": "이 사이트와의 연결은 안전하지 않습니다.",
+      "signInInsecure": "이 페이지를 실행하는 컴퓨터와 이 사이트 간의 연결은 암호화되지 않았습니다.",
       "signInRetry": "사용자 이름 또는 비밀번호가 올바르지 않습니다.",
       "signIn": "로그인",
-      "openLinkTitle": "이 {{scheme}} 링크를 여시겠습니까?",
-      "openLinkDescription": "{{origin}}이(가) 다른 애플리케이션을 열려고 합니다.",
-      "openLinkAnonymous": "브라우저의 페이지에서 다른 애플리케이션을 열려고 합니다.",
+      "openLinkTitle": "이 {{scheme}} 링크를 이 기기에서 열까요?",
+      "openLinkDescription": "{{origin}}이(가) 이 기기에서 다른 앱을 열려고 합니다.",
+      "openLinkAnonymous": "브라우저 페이지가 이 기기에서 다른 앱을 열려고 합니다.",
       "openLink": "링크 열기",
       "username": "사용자 이름",
       "password": "비밀번호"
@@ -898,9 +898,7 @@
       "pausedState": "일시 중지됨",
       "queuedState": "대기 중",
       "resume": "재개",
-      "resumeSending": "대기 중인 메시지 전송 재개",
-      "foldedNextFrom": "{{summary}}, 다음 보낸 사람 {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, 다음: {{message}}"
+      "resumeSending": "대기 중인 메시지 전송 재개"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
@@ -2430,7 +2428,17 @@
       "openFailed": "이 PDF를 열 수 없습니다.",
       "opening": "PDF 여는 중…",
       "updateRequired": "PDF를 열려면 Orca 모바일을 업데이트하세요.",
-      "needsNewerOrca": "PDF를 열려면 더 최신 버전이 필요합니다."
+      "needsNewerOrca": "PDF를 열려면 더 최신 버전이 필요합니다.",
+      "noViewer": "이 휴대폰에 PDF를 열 수 있는 앱이 없습니다."
+    },
+    "documentPreview": {
+      "openFailed": "이 문서를 열 수 없습니다.",
+      "updateRequired": "Office 문서를 열려면 Orca 모바일을 업데이트하세요.",
+      "opening": "문서 여는 중…",
+      "open": "문서 열기",
+      "needsNewerOrca": "Office 문서를 열려면 더 최신 버전이 필요합니다.",
+      "noViewer": "이 휴대폰에 이 문서를 열 수 있는 앱이 없습니다.",
+      "tooLarge": "256MB보다 큰 파일은 휴대폰에서 열 수 없습니다"
     },
     "unsavedEditsOffer": {
       "changedSince": "{{time}} 편집 이후 데스크톱에서 변경됨",
@@ -3624,6 +3632,8 @@
       "you": "나",
       "sendAgainHint": "이 메시지 다시 보내기",
       "steerHint": "모델을 중단하지 않고 보냅니다",
+      "interrupt": "중단하고 보내기",
+      "interruptHint": "에이전트의 현재 턴을 중지하고 이 메시지를 지금 보냅니다",
       "sendNow": "지금 보내기"
     },
     "queuedMessageComposer": {
@@ -3824,6 +3834,7 @@
       "openFailed": "세션에서 열 수 없습니다."
     },
     "useDiffReviewSendActions": {
+      "sending": "전송 중…",
       "copyFailed": "리뷰 메모를 복사할 수 없습니다.",
       "inputLocked": "터미널 입력이 잠겨 있습니다.",
       "loadSessionsFailed": "에이전트 세션을 로드할 수 없습니다.",
@@ -7651,7 +7662,11 @@
       "connectorFix": "로그인하거나 문제를 해결하세요",
       "questions": "질문 {{count}}개",
       "signInApps": "앱 {{count}}개에 로그인",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "“{{answer}}” 보냄",
+      "answer": "답하기…",
+      "changed": "답변이 전송되기 전에 바뀌었습니다. 다시 확인하세요.",
+      "alreadySent": "이미 보냈습니다."
     },
     "access": {
       "titleOne": "{{person}}님에게 {{name}}에 대한 접근 권한을 줄까요?",
@@ -8844,6 +8859,8 @@
     "cloningName": "{{name}} 복제 중",
     "cloneRepository": "저장소 복제",
     "clone": "복제",
+    "cancelClone": "복제 취소",
+    "cancelCloneUnconfirmed": "취소를 확인하지 못했습니다. 복제가 계속 진행 중일 수 있습니다.",
     "cloningElapsed": "복제 중… {{elapsed}}",
     "repositoryUrl": "저장소 URL",
     "name": "이름",

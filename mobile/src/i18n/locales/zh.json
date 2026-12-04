@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "已在 {{device}} 上打开",
-      "openOn": "已在另一台电脑上打开",
+      "openOnNamed": "正在 {{device}} 上显示",
+      "openOn": "正在另一台电脑上显示",
       "offlineNamed": "{{device}} 已离线",
       "offline": "显示此页面的电脑已离线"
     },
@@ -333,26 +333,26 @@
       "ask": {
         "camera": "使用摄像头",
         "microphone": "使用麦克风",
-        "location": "获取位置信息",
+        "location": "获取电脑的位置信息",
         "notifications": "显示通知",
         "clipboard": "查看复制到剪贴板的文本和图像",
-        "midi": "使用 MIDI 设备",
-        "windowManagement": "管理所有显示器上的窗口",
-        "idleDetection": "检测你是否正在使用此设备",
-        "localNetwork": "访问此设备上的应用和本地网络中的设备"
+        "midi": "使用已连接的 MIDI 设备",
+        "windowManagement": "管理所有已连接显示器上的窗口",
+        "idleDetection": "检测何时有人正在使用电脑",
+        "localNetwork": "访问电脑上的应用及其本地网络中的设备"
       },
-      "fileTitle": "此文件请求执行以下操作",
-      "permissionTitle": "{{site}} 请求执行以下操作",
+      "fileTitle": "下列权限在运行页面的电脑上生效，适用于此浏览器中的所有本地文件",
+      "permissionTitle": "{{site}} 请求在运行此页面的电脑上执行以下操作",
       "block": "阻止",
       "allow": "允许",
       "signInTitle": "登录",
       "signInDescription": "{{origin}} 要求输入用户名和密码",
-      "signInInsecure": "你与此网站的连接不是私密连接",
+      "signInInsecure": "运行此页面的电脑与此网站之间的连接未加密",
       "signInRetry": "用户名或密码不正确",
       "signIn": "登录",
-      "openLinkTitle": "打开此 {{scheme}} 链接？",
-      "openLinkDescription": "{{origin}} 想要打开另一个应用程序",
-      "openLinkAnonymous": "浏览器中的某个页面想要打开另一个应用程序",
+      "openLinkTitle": "在此设备上打开此 {{scheme}} 链接？",
+      "openLinkDescription": "{{origin}} 想在此设备上打开另一个应用",
+      "openLinkAnonymous": "浏览器中的网页想在此设备上打开另一个应用",
       "openLink": "打开链接",
       "username": "用户名",
       "password": "密码"
@@ -572,9 +572,7 @@
       "pausedState": "已暂停",
       "queuedState": "已排队",
       "resume": "继续",
-      "resumeSending": "继续发送排队的消息",
-      "foldedNextFrom": "{{summary}}，下一条来自 {{sender}}：{{message}}",
-      "foldedNext": "{{summary}}，下一条：{{message}}"
+      "resumeSending": "继续发送排队的消息"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",
@@ -2426,7 +2424,17 @@
       "openFailed": "无法打开此 PDF",
       "opening": "正在打开 PDF…",
       "updateRequired": "更新 Orca Mobile 才能打开 PDF",
-      "needsNewerOrca": "打开 PDF 需要更新的版本。"
+      "needsNewerOrca": "打开 PDF 需要更新的版本。",
+      "noViewer": "此手机上没有能打开 PDF 的应用"
+    },
+    "documentPreview": {
+      "openFailed": "无法打开此文档",
+      "updateRequired": "更新 Orca Mobile 才能打开 Office 文档",
+      "opening": "正在打开文档…",
+      "open": "打开文档",
+      "needsNewerOrca": "打开 Office 文档需要更新的版本。",
+      "noViewer": "此手机上没有能打开此文档的应用",
+      "tooLarge": "大于 256 MB 的文件无法在手机上打开"
     },
     "unsavedEditsOffer": {
       "changedSince": "自你 {{time}} 的编辑后，桌面上的文件已更改",
@@ -3605,6 +3613,8 @@
       "you": "你",
       "sendAgainHint": "再次发送此消息",
       "steerHint": "提交且不中断模型",
+      "interrupt": "中断并发送",
+      "interruptHint": "停止智能体当前这一轮，并立即发送这条消息",
       "sendNow": "立即发送"
     },
     "queuedMessageComposer": {
@@ -3805,6 +3815,7 @@
       "openFailed": "无法在会话中打开"
     },
     "useDiffReviewSendActions": {
+      "sending": "正在发送…",
       "copyFailed": "无法复制评审笔记",
       "inputLocked": "终端输入已锁定",
       "loadSessionsFailed": "无法加载智能体会话",
@@ -7136,7 +7147,11 @@
       "connectorFix": "登录或修复",
       "questions": "{{count}} 个问题",
       "signInApps": "登录 {{count}} 个应用",
-      "listSeparator": "、"
+      "listSeparator": "、",
+      "sent": "已发送“{{answer}}”",
+      "answer": "回答…",
+      "changed": "你的回答发送前内容已变更。请再确认一次。",
+      "alreadySent": "已经发送了。"
     },
     "chat": {
       "nothingToReport": "没有需要汇报的内容",
@@ -8828,6 +8843,8 @@
     "cloningName": "正在克隆 {{name}}",
     "cloneRepository": "克隆仓库",
     "clone": "克隆",
+    "cancelClone": "取消克隆",
+    "cancelCloneUnconfirmed": "无法确认是否已取消。克隆可能仍在继续。",
     "cloningElapsed": "正在克隆… {{elapsed}}",
     "repositoryUrl": "仓库 URL",
     "name": "名称",

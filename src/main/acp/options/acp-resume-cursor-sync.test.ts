@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { appendAgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
 import { applyAcpSessionOption } from './acp-session-option-write'
-import { syncAcpResumeCursor } from './acp-resume-cursor-sync'
+import { buildAcpHandshakeLink, syncAcpResumeCursor } from './acp-resume-cursor-sync'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
@@ -127,6 +128,191 @@ describe('mid-session ACP resumeCursor sync', () => {
       }
     )
     expect(moved).toBe(false)
+  })
+
+  it('preserves colon-variant concrete model in resumeCursor on config-only sessions so cold resume succeeds', async () => {
+    const persisted: string[] = []
+    const configOptionsFor = (currentValue: string) => [
+      {
+        id: 'model',
+        category: 'model',
+        name: 'Model',
+        type: 'select' as const,
+        currentValue,
+        options: [
+          {
+            value: 'magpie/copilot/claude-opus-4-6:low',
+            name: 'magpie/copilot/claude-opus-4-6:low'
+          },
+          {
+            value: 'magpie/copilot/claude-opus-4-6:high',
+            name: 'magpie/copilot/claude-opus-4-6:high'
+          }
+        ]
+      }
+    ]
+    const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+    options.adoptSession(
+      { configOptions: configOptionsFor('magpie/copilot/claude-opus-4-6:low') },
+      'new'
+    )
+    const session: {
+      sessionId: string
+      fence: number
+      spec: typeof ANTIGRAVITY_LAUNCH_SPEC
+      options: AcpStructuredOptions
+      lane: { translator: { providerSessionId: string } }
+      resumeCursor?: string
+      persistedResumeCursor?: string
+      resumeCursorWriteRevision?: number
+      resumeCursorWrite?: Promise<void>
+      connection: {
+        setConfigOption: (
+          configId: string,
+          value: string
+        ) => Promise<{ configOptions: ReturnType<typeof configOptionsFor> }>
+        setModel: () => Promise<Record<string, never>>
+      }
+      syncResumeCursor: () => void
+    } = {
+      sessionId: 'chat-colon-config-only',
+      fence: 1,
+      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      options,
+      lane: { translator: { providerSessionId: 'native-colon' } },
+      resumeCursor: '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low"}',
+      persistedResumeCursor:
+        '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low"}',
+      connection: {
+        setConfigOption: async (_configId, value) => ({ configOptions: configOptionsFor(value) }),
+        setModel: async () => ({})
+      },
+      syncResumeCursor: () => {}
+    }
+    session.syncResumeCursor = () =>
+      syncAcpResumeCursor(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: syncAcpResumeCursor reads only these fields.
+        session as unknown as Parameters<typeof syncAcpResumeCursor>[0],
+        {
+          persistResumePoint: async ({ handle }) => {
+            if (handle.resumeCursor) {
+              persisted.push(handle.resumeCursor)
+            }
+          }
+        }
+      )
+
+    await applyAcpSessionOption(
+      session,
+      { key: 'effort', value: 'high' },
+      { agent: 'antigravity', timeoutMs: 5_000 }
+    )
+    await session.resumeCursorWrite
+
+    expect(persisted).toEqual([
+      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high"}'
+    ])
+
+    // Cold resume against the same config-only response keeps the provider conversation.
+    const resumedResponse = {
+      configOptions: configOptionsFor('magpie/copilot/claude-opus-4-6:high')
+    }
+    expect(
+      ANTIGRAVITY_LAUNCH_SPEC.conversationBackend?.movedAfterResume?.(
+        persisted.at(-1),
+        resumedResponse
+      )
+    ).toBe(false)
+
+    const coldOptions = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+    const coldConnection = {
+      exited: false,
+      closed: false,
+      stderrTail: () => '',
+      initialize: async () => ({
+        protocolVersion: 1,
+        authMethods: [],
+        agentCapabilities: { sessionCapabilities: { resume: {} } }
+      }),
+      start: async (
+        params: { sessionId?: string },
+        onAccepted?: (accepted: {
+          kind: 'resumed' | 'new'
+          sessionId: string
+          response: typeof resumedResponse
+        }) => void
+      ) => {
+        const accepted = params.sessionId
+          ? {
+              kind: 'resumed' as const,
+              sessionId: params.sessionId,
+              response: resumedResponse
+            }
+          : {
+              kind: 'new' as const,
+              sessionId: 'replacement-session',
+              response: resumedResponse
+            }
+        onAccepted?.(accepted)
+        return accepted
+      }
+    }
+    const lane = {
+      dispose: () => {},
+      apply: () => {},
+      translator: {
+        providerSessionId: 'native-colon',
+        finishLoad: () => {},
+        contextModels: () => []
+      }
+    }
+    const opened = await initializeAcpStructuredSession(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only handshake-read members are exercised.
+      {
+        acquire: {
+          identity: { sessionId: 'chat-colon-config-only' },
+          fence: 2,
+          permissionMode: 'own'
+        },
+        signal: new AbortController().signal,
+        deps: { now: () => 42 },
+        generation: 'gen-2',
+        launch: {
+          spec: ANTIGRAVITY_LAUNCH_SPEC,
+          cwd: '/tmp',
+          env: {},
+          resume: {
+            sessionId: 'native-colon',
+            key: 'k',
+            cwd: '/tmp',
+            cursor: persisted.at(-1),
+            lossKeys: []
+          }
+        },
+        connection: coldConnection,
+        options: coldOptions,
+        prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
+        child: {
+          sessionId: 'chat-colon-config-only',
+          fence: 2,
+          ended: false,
+          closeRequested: false,
+          journalClosed: null,
+          connection: coldConnection,
+          spec: ANTIGRAVITY_LAUNCH_SPEC,
+          permissionModes: ANTIGRAVITY_LAUNCH_SPEC.permissionModeConfig?.values
+        },
+        abandoned: () => false,
+        lanes: { create: () => lane, clear: () => {}, finishLoad: () => null },
+        onSettled: () => {},
+        onSessionLost: () => {}
+      } as unknown as Parameters<typeof initializeAcpStructuredSession>[0]
+    )
+    expect(opened.link?.handle.nativeId).toBe('native-colon')
+    expect(opened.link?.origin).toBe('resumed')
+    expect(opened.link?.handle.resumeCursor).toBe(
+      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high"}'
+    )
   })
 
   it('drains pending resumeCursorWrite on close and uses monotonic revisions so older failures cannot roll back newer selections', async () => {
@@ -358,7 +544,7 @@ describe('mid-session ACP resumeCursor sync', () => {
           launch,
           connection,
           options,
-          prompts: { withdrawAll: () => {} },
+          prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
           child: {
             sessionId: 'chat-kept',
             fence: 2,
@@ -393,5 +579,23 @@ describe('mid-session ACP resumeCursor sync', () => {
         replayModelB: false
       })
     ).toBe('{"v":1,"auth":"agy-login","model":"model-b"}')
+  })
+})
+
+describe('buildAcpHandshakeLink linkId', () => {
+  it('builds an appendable link for an opaque ACP sessionId and keeps nativeId verbatim', () => {
+    const sessionId = 'acp:coder-acp:0193c8a1-2b4d-7e9f-8a12-3456789abcde'
+    const { link } = buildAcpHandshakeLink({
+      backend: undefined,
+      kept: false,
+      launch: { spec: ANTIGRAVITY_LAUNCH_SPEC, resume: null, antigravityChatAuth: undefined },
+      started: { kind: 'new', sessionId, response: { sessionId } },
+      options: { concreteModelId: () => undefined },
+      takeover: null,
+      fence: 1,
+      now: 1_000
+    })
+    expect(link.handle.nativeId).toBe(sessionId)
+    expect(appendAgentSessionProviderHandleLink([], link)).toEqual([link])
   })
 })

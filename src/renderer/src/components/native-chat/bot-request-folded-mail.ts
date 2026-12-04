@@ -1,24 +1,68 @@
 // Mail a bot-request card already shows (its answer, or Orca's word that none came): the chat folds
 // the "Message from" notice for it into the card rather than drawing the mailbox pointer.
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { mailNoticeMessageIds } from '../../../../shared/bots/bot-request-card-view'
+import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 
 const folded = new Set<string>()
+let publishPending = false
 const listeners = new Set<() => void>()
 
 export function foldBotRequestMail(ids: readonly string[]): void {
-  const fresh = ids.filter((id) => !folded.has(id))
-  if (fresh.length === 0) {
-    return
-  }
-  for (const id of fresh) {
+  const previousSize = folded.size
+  for (const id of ids) {
     folded.add(id)
   }
-  for (const listener of listeners) {
-    listener()
+  if (folded.size === previousSize || publishPending) {
+    return
+  }
+  publishPending = true
+  queueMicrotask(() => {
+    publishPending = false
+    for (const listener of listeners) {
+      listener()
+    }
+  })
+}
+
+const EMPTY: ReadonlySet<string> = new Set()
+
+/** A snapshot that keeps its set's identity until another of these rows' mail folds. */
+function foldedMailSnapshot(
+  rows: readonly NativeChatMessage[] | undefined
+): () => ReadonlySet<string> {
+  const ids = new Set(rows?.flatMap((row) => mailNoticeMessageIds(row.from)))
+  let version = -1
+  let selected = EMPTY
+  return () => {
+    if (ids.size && version !== folded.size) {
+      version = folded.size
+      let next: Set<string> | undefined
+      for (const id of ids) {
+        if (folded.has(id) && !selected.has(id)) {
+          if (next === undefined) {
+            next = new Set(selected)
+          }
+          next.add(id)
+        }
+      }
+      if (next) {
+        selected = next
+      }
+    }
+    return selected
   }
 }
+
+export function useBotRequestFoldedMail(
+  rows: readonly NativeChatMessage[] | undefined
+): ReadonlySet<string> {
+  const snapshot = useMemo(() => foldedMailSnapshot(rows), [rows])
+  return useSyncExternalStore(rows ? subscribe : subscribeNothing, snapshot)
+}
+
+const subscribeNothing = (): (() => void) => () => {}
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)

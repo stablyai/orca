@@ -1,5 +1,5 @@
 import type { Socket } from 'node:net'
-import { readDaemonClientToken } from './daemon-client-token'
+import * as token from './daemon-client-token'
 import { randomUUID } from 'node:crypto'
 import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
@@ -53,6 +53,7 @@ export class DaemonClient {
   private connectingPromise: Promise<void> | null = null
   private connectionAttemptGeneration = 0
   private daemonIdentity: DaemonEndpointIdentity | null = null
+  private authenticatedStartKey: Buffer | null = null
   private daemonResizeModel: string | null | undefined
   private visibleProjectionSnapshots = false
   private observedAuthenticatedDisconnect = false
@@ -78,6 +79,16 @@ export class DaemonClient {
 
   getDaemonIdentity(): DaemonEndpointIdentity | null {
     return this.daemonIdentity ? { ...this.daemonIdentity } : null
+  }
+
+  getAuthenticatedConnectionGeneration(): number | null {
+    return this.daemonIdentity ? this.connectionGeneration : null
+  }
+
+  /** Purpose-separated key bound to this connection's authenticated daemon start. */
+  deriveStartKey(purpose: string): { launchNonce: string; key: Buffer } | null {
+    const key = this.connected ? this.authenticatedStartKey : null
+    return token.derivePurposeStartKey(key, this.daemonIdentity?.launchNonce, purpose)
   }
 
   /**
@@ -132,7 +143,7 @@ export class DaemonClient {
     sharedBudget: boolean
   ): Promise<void> {
     const hello = {
-      token: readDaemonClientToken(this.tokenPath),
+      token: token.readDaemonClientToken(this.tokenPath),
       protocolVersion: this.protocolVersion,
       clientId: this.clientId
     }
@@ -143,11 +154,7 @@ export class DaemonClient {
     const sendHello = (socket: Socket, role: 'control' | 'stream') =>
       sendDaemonHello({ ...hello, socket, role, timeoutMs: remainingMs() })
     const pendingListenerCleanups: (() => void)[] = []
-    const cleanupPendingListeners = (): void => {
-      for (const cleanup of pendingListenerCleanups.splice(0)) {
-        cleanup()
-      }
-    }
+    const cleanupPendingListeners = () => pendingListenerCleanups.splice(0).forEach((fn) => fn())
 
     try {
       const pendingControlSocket = await connectDaemonSocket(this.socketPath, remainingMs())
@@ -179,6 +186,11 @@ export class DaemonClient {
       pendingListenerCleanups.push(streamReader.detach)
 
       this.assertConnectionAttemptCurrent(attemptGeneration)
+      this.authenticatedStartKey = token.replaceAuthenticatedStartBaseKey(
+        this.authenticatedStartKey,
+        hello.token,
+        controlHello.identity?.launchNonce
+      )
       this.connected = true
       this.observedAuthenticatedDisconnect = false
       this.daemonIdentity = controlHello.identity
@@ -201,14 +213,7 @@ export class DaemonClient {
       this.connectedListeners.eachIsolated((listener) => listener())
     } catch (error) {
       cleanupPendingListeners()
-      this.controlSocket?.destroy()
-      this.streamSocket?.destroy()
-      this.controlSocket = null
-      this.streamSocket = null
-      this.connected = false
-      this.daemonIdentity = null
-      this.visibleProjectionSnapshots = false
-      this.disconnectArmed = false
+      this.resetTransport()
       throw error
     }
   }
@@ -299,7 +304,7 @@ export class DaemonClient {
   }
 
   disconnect(): void {
-    this.closeConnection(true)
+    this.resetTransport(true)
   }
 
   private assertConnectionAttemptCurrent(attemptGeneration: number, socket?: Socket): void {
@@ -314,28 +319,30 @@ export class DaemonClient {
     if (!this.disconnectArmed || generation !== this.connectionGeneration) {
       return
     }
-    if (this.daemonIdentity) {
-      this.observedAuthenticatedDisconnect = true
-    }
+    this.observedAuthenticatedDisconnect ||= this.daemonIdentity !== null
     this.daemonResizeModel = null
-    this.closeConnection(false)
+    this.resetTransport(false)
     this.disconnectedListeners.each((listener) => listener())
   }
 
-  private closeConnection(explicit: boolean): void {
+  private resetTransport(explicit?: boolean): void {
     this.disconnectArmed = false
-    this.connectionAttemptGeneration++
     this.connected = false
     this.daemonIdentity = null
+    this.authenticatedStartKey = token.clearStartKey(this.authenticatedStartKey)
     this.visibleProjectionSnapshots = false
-    this.cleanupSocketListeners?.()
-    this.cleanupSocketListeners = null
-    this.pendingRequests.rejectAll(explicit ? 'Disconnected' : 'Connection lost')
+    if (explicit !== undefined) {
+      this.connectionAttemptGeneration++
+      this.cleanupSocketListeners?.()
+      this.cleanupSocketListeners = null
+      this.pendingRequests.rejectAll(explicit ? 'Disconnected' : 'Connection lost')
+    }
     this.controlSocket?.destroy()
     this.streamSocket?.destroy()
     this.controlSocket = null
     this.streamSocket = null
-
-    this.connectionClosedListeners.eachIsolated((listener) => listener(explicit))
+    if (explicit !== undefined) {
+      this.connectionClosedListeners.eachIsolated((listener) => listener(explicit))
+    }
   }
 }

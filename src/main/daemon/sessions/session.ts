@@ -1,6 +1,6 @@
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import { createSessionInitialOutput } from './session-initial-output'
-import { isValidPtySize } from '../protocol/daemon-pty-size'
+import { normalizeResizePtySize } from '../protocol/daemon-pty-size'
 import type { SessionOutputPlane, AttachedClient } from './session-output-plane'
 import { createSessionOutputPipeline, createSessionShellReady } from './session-output-pipeline'
 import { SessionProducerPause, type StreamStallHandler } from './session-producer-pause'
@@ -51,9 +51,13 @@ export class Session extends SessionProcessInspection {
     this.wslDistro = opts.wslDistro ?? null
     this.onSessionExit = opts.onExit
     const isAlive = () => !this._disposed && this._state !== 'exited'
-    const pipeline = createSessionOutputPipeline(opts, isAlive)
+    const canSuspend = () =>
+      this._state === 'exited' ||
+      (this.shellReady !== undefined && this.shellReady.state !== 'pending')
+    const pipeline = createSessionOutputPipeline(opts, isAlive, canSuspend)
     this.output = pipeline.output
     this.recoveryBarrier = pipeline.recoveryBarrier
+    this.startupIngress = pipeline.startupIngress
     this.producerPause = new SessionProducerPause(this.subprocess)
     this.termination = new SessionTerminationController({
       sessionId: this.sessionId,
@@ -62,9 +66,10 @@ export class Session extends SessionProcessInspection {
       releaseProducerPause: (pauseOpts) => this.producerPause.release(pauseOpts)
     })
 
-    this.shellReady = createSessionShellReady(opts, this.output, this)
-    this.startupIngress = pipeline.startupIngress
+    let shellReady: SessionShellReadyBarrier | undefined
     try {
+      shellReady = createSessionShellReady(opts, this.output, this)
+      this.shellReady = shellReady
       this.subprocess.onData((data) => {
         this.noteOutput()
         if (!this._disposed) {
@@ -74,7 +79,7 @@ export class Session extends SessionProcessInspection {
       this.subprocess.onExit((code, cause) => this.handleSubprocessExit(code, cause))
     } catch (error) {
       this._disposed = true
-      this.shellReady.dispose()
+      shellReady?.dispose()
       this.recoveryBarrier.dispose()
       this.output.disposeEmulator()
       throw error
@@ -87,6 +92,10 @@ export class Session extends SessionProcessInspection {
 
   get shellState(): ShellReadyState {
     return this.shellReady.state
+  }
+
+  get historySeedShellPosition(): string | undefined {
+    return this.output.historySeedShellPosition
   }
 
   get historySeeded(): boolean | undefined {
@@ -125,6 +134,7 @@ export class Session extends SessionProcessInspection {
   write(data: string): void {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
+      this.output.noteActivity()
       this.recoveryBarrier.forgetIdlePromptOnInput()
       this.focusReport.observeInput(data, this.recoveryBarrier.focusReportingArming)
       this.shellReady.observeTypedInput(data)
@@ -152,12 +162,16 @@ export class Session extends SessionProcessInspection {
   }
 
   resize(cols: number, rows: number): void {
-    if (this._state === 'exited' || this._disposed || !isValidPtySize(cols, rows)) {
+    if (this._state === 'exited' || this._disposed) {
+      return
+    }
+    const next = normalizeResizePtySize(cols, rows)
+    if (!next) {
       return
     }
     this.repaintNudge.retire()
-    this.output.resize(cols, rows)
-    this.subprocess.resize(cols, rows)
+    this.output.resize(next.cols, next.rows)
+    this.subprocess.resize(next.cols, next.rows)
   }
 
   /** Apply PTY backpressure with separate lost-resume and stream-stall protection. */
@@ -168,6 +182,7 @@ export class Session extends SessionProcessInspection {
   }
 
   resumeProducer = (source?: 'stream'): void => this.producerPause.resumeClient(source)
+  setHandoverPaused = (paused: boolean): void => this.producerPause.setHandoverPaused(paused)
 
   /** Signal the root only after its descendant snapshot has completed. */
   signalTerminationRoot(): void {
@@ -220,13 +235,8 @@ export class Session extends SessionProcessInspection {
     return this.output.getVisibleProjection()
   }
 
-  getPartialEscapeTailAnsi(): string {
-    return this.output.getPartialEscapeTailAnsi()
-  }
-
-  getAppliedSize(): { cols: number; rows: number } | null {
-    return this.output.getAppliedSize()
-  }
+  getPartialEscapeTailAnsi = (): string => this.output.getPartialEscapeTailAnsi()
+  getAppliedSize = (): { cols: number; rows: number } | null => this.output.getAppliedSize()
 
   takePendingOutput(
     includeSnapshot: boolean,
@@ -241,6 +251,7 @@ export class Session extends SessionProcessInspection {
   }
 
   getCwd = (): string | null => this.output.getCwd()
+  getEmulatorDiagnostics = () => this.output.getEmulatorDiagnostics()
 
   async settleShellOwnershipConfirmation(): Promise<void> {
     await this.recoveryBarrier.awaitProofSettled()
@@ -250,19 +261,6 @@ export class Session extends SessionProcessInspection {
 
   clearScrollback = (): void =>
     this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
-
-  getMasterFd = (): number | null =>
-    this.isAlive && !this._disposed ? (this.subprocess.getMasterFd?.() ?? null) : null
-  flushParsedWrites = (): Promise<void> => this.output.flushParsedWrites()
-
-  finishHandover(): void {
-    this._state = 'exited'
-    this._disposed = true
-    this.shellReady.dispose()
-    this.recoveryBarrier.dispose()
-    this.output.disposeEmulator()
-    this.subprocess.releaseMasterFdAfterHandover?.()
-  }
 
   resetInputModes = (): void =>
     this.output.applyInputModeGround(this.recoveryBarrier.groundInputModes())
@@ -366,9 +364,10 @@ export class Session extends SessionProcessInspection {
 
     // Let the host release the emulator and remove the exited session from its map.
     this.onSessionExit?.(code)
+    if (!this._disposed) {
+      this.output.noteSessionExited()
+    }
   }
 
-  closeStartupQueryAuthority(): number {
-    return this.startupIngress.closeQueryAuthority()
-  }
+  closeStartupQueryAuthority = (): number => this.startupIngress.closeQueryAuthority()
 }

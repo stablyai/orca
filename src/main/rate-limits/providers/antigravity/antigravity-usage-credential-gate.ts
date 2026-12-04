@@ -7,6 +7,9 @@ import {
   type AgyCredentialPresence
 } from '../../../antigravity/agy-credential-presence'
 import type { WslResult, WslSpec } from '../../../wsl/execution/wsl-runner'
+import { agySharesHostCredentialInputs } from '../../../antigravity/agy-launch-credential-authority'
+import { envValue } from '../../../antigravity/antigravity-chat-credential'
+import { isAgySignInSelector } from '../../../antigravity/antigravity-agy-orca-home-environment'
 
 export const ANTIGRAVITY_SIGNED_OUT_REASON =
   'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.'
@@ -34,6 +37,37 @@ export type AntigravityCredentialPresenceCheck = (options: {
 }) => Promise<AgyCredentialPresence>
 
 export type WslAntigravityRunner = (spec: WslSpec) => Promise<WslResult>
+
+/** Probes on another credential authority can still supply display usage. */
+export function ownsAntigravityQuotaCredential(
+  env: NodeJS.ProcessEnv,
+  homePath: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  if (
+    Object.entries(env).some(
+      ([key, value]) =>
+        value?.trim() &&
+        (isAgySignInSelector(key, platform) ||
+          (platform === 'win32' ? key.toUpperCase() : key).startsWith('AGY_ACP_'))
+    ) ||
+    [
+      'AGY_TOKEN',
+      'GEMINI_API_KEY',
+      'GOOGLE_API_KEY',
+      'GOOGLE_APPLICATION_CREDENTIALS',
+      'GOOGLE_GEMINI_BASE_URL',
+      'GOOGLE_GENAI_USE_VERTEXAI'
+    ].some((key) => envValue(env, key, platform)?.trim())
+  ) {
+    return false
+  }
+  try {
+    return agySharesHostCredentialInputs(env, homePath, platform)
+  } catch {
+    return false
+  }
+}
 
 export function antigravityUsageUnavailable(
   message: string,
@@ -70,6 +104,30 @@ export function antigravityUsageFailed(
 
 export function antigravityUsageCancelled(now: number): ProviderRateLimits {
   return antigravityUsageUnavailable(ANTIGRAVITY_CANCELLED_REASON, 'usage-unavailable', now)
+}
+
+export function antigravityUsageTimedOut(now: number): ProviderRateLimits {
+  return antigravityUsageFailed(
+    'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
+    'usage-unavailable',
+    now
+  )
+}
+
+export function antigravityUsageSignInHold(retryAtMs: number, now: number): ProviderRateLimits {
+  return {
+    ...antigravityUsageUnavailable(
+      'Antigravity usage is not available. Sign in with `agy`, then refresh usage.',
+      'missing-credentials',
+      now
+    ),
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      failureKind: 'missing-credentials',
+      retryAtMs
+    }
+  }
 }
 
 /** Check stored host credentials non-interactively so signed-out hosts never launch browser OAuth or keyring prompts. */
@@ -151,11 +209,7 @@ export async function checkWslAntigravityUsageCredentials(options: {
     return antigravityUsageCancelled(options.now())
   }
   if (check.timedOut) {
-    return antigravityUsageFailed(
-      'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
-      'usage-unavailable',
-      options.now()
-    )
+    return antigravityUsageTimedOut(options.now())
   }
   // Fail closed when the login environment could not be resolved so default `$HOME` never mismatches `agy`'s login `$HOME`.
   if (!check.environmentResolved) {
