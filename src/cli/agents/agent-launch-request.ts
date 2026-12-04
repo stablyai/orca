@@ -12,6 +12,7 @@ import {
 import { checkAgentLaunchModelPreferences } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
@@ -19,6 +20,7 @@ import {
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { getAgentSessionOptionLaunchCatalog } from '../../shared/agent-session/options/agent-session-option-catalog'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -46,8 +48,37 @@ export type CliAgentLaunch = {
   agent: TuiAgent
   prompt?: AgentLaunchPrompt
   sessionOptions?: Record<string, string>
+  chatOptions?: Record<string, string>
   operationId?: string
   surface?: AgentLaunchSurface
+}
+
+function supportsLaunchFastMode(agent: TuiAgent): boolean {
+  const catalog = getAgentSessionOptionLaunchCatalog(agent)
+  if (!catalog) {
+    return false
+  }
+  return (
+    catalog.models.some((model) => model.options.some((option) => option.id === 'fastMode')) ||
+    (catalog.unknownModelOptions?.some((option) => option.id === 'fastMode') ?? false)
+  )
+}
+
+function readFastModeFlag(flags: Flags, agent: TuiAgent): 'true' | 'false' | undefined {
+  if (!flags.has('fast-mode')) {
+    return undefined
+  }
+  const value = getRequiredStringFlag(flags, 'fast-mode')
+  if (value !== 'on' && value !== 'off') {
+    throw new RuntimeClientError('invalid_argument', '--fast-mode must be one of: on, off')
+  }
+  if (!supportsLaunchFastMode(agent)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--fast-mode is not supported for agent "${agent}"`
+    )
+  }
+  return value === 'on' ? 'true' : 'false'
 }
 
 function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
@@ -87,6 +118,7 @@ export function readCliAgentLaunch(
   if ('refusal' in checked) {
     throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
   }
+  const fastMode = readFastModeFlag(flags, agent)
   const prompt = flags.get('prompt')
   rejectValuelessFlag(prompt, 'prompt')
   const operationId = flags.has('retry-launch')
@@ -95,6 +127,13 @@ export function readCliAgentLaunch(
   if (operationId !== undefined && parseAgentSessionOperationTimestamp(operationId) === null) {
     throw new RuntimeClientError('invalid_argument', 'Malformed --retry-launch operation ID')
   }
+  const sessionOptions =
+    checked.preferences || fastMode !== undefined
+      ? {
+          ...checked.preferences,
+          ...(fastMode !== undefined ? { fastMode } : {})
+        }
+      : undefined
   return {
     agent,
     ...(surface ? { surface } : {}),
@@ -102,12 +141,13 @@ export function readCliAgentLaunch(
     ...(typeof prompt === 'string' && prompt.trim()
       ? { prompt: { text: prompt, delivery: 'submit' as const } }
       : {}),
-    ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
+    ...(sessionOptions ? { sessionOptions } : {}),
+    ...(fastMode !== undefined && sessionOptions ? { chatOptions: { ...sessionOptions } } : {})
   }
 }
 
 export function hasLaunchModelFlags(flags: Flags): boolean {
-  return flags.has('model') || flags.has('effort')
+  return flags.has('model') || flags.has('effort') || flags.has('fast-mode')
 }
 
 // An older host strips `surface` and follows its own setting, so an explicit pick never reaches it.
@@ -163,6 +203,12 @@ export async function callAgentLaunch(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca host cannot start DeepSeek Harness on a chosen model. Update Orca on the execution host, or omit --model.'
+    )
+  }
+  if (launch.chatOptions && !capabilities.includes(AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot apply --fast-mode on launch. Update Orca on the execution host, or omit --fast-mode.'
     )
   }
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {
