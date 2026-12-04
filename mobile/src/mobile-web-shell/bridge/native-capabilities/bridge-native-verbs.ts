@@ -120,6 +120,21 @@ export type BridgePdfOpenParams = Omit<
   'action'
 >
 
+function isSafeBridgeRelativePath(relativePath: string): boolean {
+  if (
+    !relativePath ||
+    relativePath.includes('\0') ||
+    relativePath.startsWith('/') ||
+    /^[a-zA-Z]:[\\/]/.test(relativePath)
+  ) {
+    return false
+  }
+  return relativePath
+    .replace(/\\/g, '/')
+    .split('/')
+    .every((part) => part !== '' && part !== '.' && part !== '..')
+}
+
 // As native.pdf.view, for Office files. A separate verb, so a shell that only opens PDFs never advertises it and the page asks for an update.
 export const documentViewParamsSchema = z.discriminatedUnion('action', [
   z.strictObject({
@@ -127,7 +142,10 @@ export const documentViewParamsSchema = z.discriminatedUnion('action', [
     worktreeId: z.string().min(1),
     relativePath: z
       .string()
-      .refine((path) => isOfficeDocumentMime(mobileFileMediaMime(path) ?? '')),
+      .refine(
+        (path) =>
+          isSafeBridgeRelativePath(path) && isOfficeDocumentMime(mobileFileMediaMime(path) ?? '')
+      ),
     executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
   }),
   z.strictObject({ action: z.literal('cancel') })

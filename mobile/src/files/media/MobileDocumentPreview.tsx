@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { ActivityIndicator, Text, View } from 'react-native'
+import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useDocumentOpener } from '../../platform/document-viewing/document-opener'
 import {
@@ -102,8 +103,9 @@ export function MobileDocumentPreview({
         })
     )
   }
-  // Hidden stack screens stay mounted, so blur as well as unmount stops an open still downloading.
+  // Hidden stack screens stay mounted, so blur, unmount and app backgrounding stop an open still downloading.
   useFocusEffect(useCallback(() => () => stopPending.current?.(), []))
+  useEffect(() => onPageAppInactive(() => stopPending.current?.()), [])
   if (!opener) {
     return (
       <View style={styles.state}>

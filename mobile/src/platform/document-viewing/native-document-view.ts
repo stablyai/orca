@@ -1,13 +1,17 @@
-import { presentDocument, presentPdf } from '../../../modules/orca-mobile-web-shell/src/index'
+import {
+  canPresentDocument,
+  presentDocument,
+  presentPdf
+} from '../../../modules/orca-mobile-web-shell/src/index'
 import {
   documentViewParamsSchema,
   pdfViewParamsSchema
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
-import { mobileFileMediaMime } from '../../files/media/mobile-file-media'
+import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
+import { mobileFileMediaMime, PDF_MIME_TYPE } from '../../files/media/mobile-file-media'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   createNativeHostFileHandoff,
-  useNativeHostFileHandoff,
   type HostFileRequest
 } from '../host-file-handoff/native-host-file-handoff'
 
@@ -42,6 +46,14 @@ export function createNativePdfViewer(
     allowEmpty: false,
     readClient,
     isFocused,
+    beforeDownload: async () => {
+      if (!(await canPresentDocument(PDF_MIME_TYPE))) {
+        throw new BridgeNativeVerbRefusedError(
+          'native_pdf_no_viewer',
+          'No installed app opens PDFs'
+        )
+      }
+    },
     present: (uri) => presentPdf(uri)
   })
   return createNativeViewer(handoff, (params) => pdfViewParamsSchema.parse(params))
@@ -59,6 +71,18 @@ export function createNativeDocumentViewer(
     allowEmpty: false,
     readClient,
     isFocused,
+    beforeDownload: async ({ relativePath }) => {
+      const mime = mobileFileMediaMime(relativePath)
+      if (!mime) {
+        throw new Error('the document has no known type')
+      }
+      if (!(await canPresentDocument(mime))) {
+        throw new BridgeNativeVerbRefusedError(
+          'native_document_no_viewer',
+          `No installed app opens ${mime}`
+        )
+      }
+    },
     // Android's viewer intent needs the type; the params schema admits only names that have one.
     present: async (uri, file) => {
       const mime = mobileFileMediaMime(file.name)
@@ -69,18 +93,4 @@ export function createNativeDocumentViewer(
     }
   })
   return createNativeViewer(handoff, (params) => documentViewParamsSchema.parse(params))
-}
-
-export function useNativePdfViewer(
-  hostId: string,
-  sessionId: string | null
-): (params: unknown) => Promise<unknown> {
-  return useNativeHostFileHandoff(hostId, sessionId, createNativePdfViewer).serve
-}
-
-export function useNativeDocumentViewer(
-  hostId: string,
-  sessionId: string | null
-): (params: unknown) => Promise<unknown> {
-  return useNativeHostFileHandoff(hostId, sessionId, createNativeDocumentViewer).serve
 }

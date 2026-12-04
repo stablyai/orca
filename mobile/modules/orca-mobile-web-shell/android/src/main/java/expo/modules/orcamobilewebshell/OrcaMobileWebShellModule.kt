@@ -3,7 +3,7 @@ package expo.modules.orcamobilewebshell
 import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks2
 import android.content.Context
-import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Handler
@@ -35,17 +35,28 @@ class OrcaMobileWebShellModule : Module() {
     override fun onLowMemory() = discardSpare()
   }
 
-  private fun presentInViewer(uri: String, mime: String, noViewerCode: String) {
+  private fun presentInViewer(
+    uri: String,
+    mime: String,
+    folder: String,
+    allowedMimeByExtension: Map<String, String>,
+    noViewerCode: String
+  ) {
     val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
-    val intent = Intent(Intent.ACTION_VIEW).apply {
-      setDataAndType(Uri.parse(uri), mime)
-      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
+    val (parsedUri, canonicalMime) = validateDocumentViewerTarget(
+      uriString = uri,
+      mime = mime,
+      packageName = activity.packageName,
+      cacheDir = activity.cacheDir,
+      folder = folder,
+      allowedMimeByExtension = allowedMimeByExtension
+    )
+    val intent = buildDocumentViewerIntent(parsedUri, canonicalMime)
     try {
       activity.startActivity(intent)
     } catch (error: ActivityNotFoundException) {
       // The bridge forwards this code to the page as a refusal it can name.
-      throw CodedException(noViewerCode, "No installed app opens $mime", error)
+      throw CodedException(noViewerCode, "No installed app opens $canonicalMime", error)
     }
   }
 
@@ -108,11 +119,31 @@ class OrcaMobileWebShellModule : Module() {
 
     // Takes a FileProvider content:// URI; the grant lets the chosen viewer read Orca's cache file.
     AsyncFunction("presentPdf") { uri: String ->
-      presentInViewer(uri, "application/pdf", "native_pdf_no_viewer")
+      presentInViewer(
+        uri = uri,
+        mime = PDF_DOCUMENT_MIME,
+        folder = "orca-pdf",
+        allowedMimeByExtension = PDF_MIME_BY_EXTENSION,
+        noViewerCode = "native_pdf_no_viewer"
+      )
     }
 
     AsyncFunction("presentDocument") { uri: String, mime: String ->
-      presentInViewer(uri, mime, "native_document_no_viewer")
+      presentInViewer(
+        uri = uri,
+        mime = mime,
+        folder = "orca-document",
+        allowedMimeByExtension = OFFICE_MIME_BY_EXTENSION,
+        noViewerCode = "native_document_no_viewer"
+      )
+    }
+
+    // Check before transferring up to 256 MB over mobile/relay when no installed app handles the type.
+    AsyncFunction("canPresentDocument") { mime: String ->
+      val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+      val (probeUri, canonicalMime) = buildDocumentProbeTarget(activity.packageName, mime)
+      val intent = buildDocumentViewerIntent(probeUri, canonicalMime)
+      activity.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).isNotEmpty()
     }
 
     AsyncFunction("shareImage") { uri: String, mime: String ->
