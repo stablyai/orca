@@ -101,6 +101,8 @@ export function isGitHubReleaseTransitionFailure(normalizedMessage: string): boo
     normalizedMessage.includes('latest.yml') ||
     normalizedMessage.includes('latest-arm64.yml') ||
     normalizedMessage.includes('latest-mac.yml') ||
+    normalizedMessage.includes('latest-linux.yml') ||
+    normalizedMessage.includes('latest-linux-arm64.yml') ||
     normalizedMessage.includes('no published versions on github')
   )
 }
@@ -208,18 +210,6 @@ export function getPublishingWindowCandidateTags(result: {
   return result.publishingWindowCandidateTags ?? []
 }
 
-export function resolveLatePrereleaseFallbackContext(
-  context: {
-    localJoined?: boolean
-    prereleaseFallback?: { primaryTag: string; candidateTags: string[] }
-  } | null
-): PrereleaseFallbackContext | null {
-  const late = context?.localJoined ? context.prereleaseFallback : undefined
-  return late?.candidateTags[0]
-    ? createPrereleaseFallbackContext(late.primaryTag, late.candidateTags[0])
-    : null
-}
-
 export function armPrereleaseFallbackRetry(
   fb: PrereleaseFallbackContext,
   userInitiated: boolean | undefined,
@@ -237,4 +227,35 @@ export function armPrereleaseFallbackRetry(
 
 export function appendApprovedFallbackTag(tags: string[], fallbackTag: string | null): string[] {
   return fallbackTag && !tags.includes(fallbackTag) ? [...tags, fallbackTag] : tags
+}
+
+export async function resolveLatePrereleaseFallback(
+  late: {
+    primaryTag: string
+    candidateTags: string[]
+    readyTagPromise?: Promise<string | null>
+  },
+  probeFirstReady: (candidates: readonly string[]) => Promise<string | null>,
+  isStillActive: () => boolean
+): Promise<'retired' | PrereleaseFallbackContext | null> {
+  late.readyTagPromise ??= probeFirstReady(late.candidateTags)
+  const readyTag = await late.readyTagPromise
+  if (!isStillActive()) {
+    return 'retired'
+  }
+  return readyTag ? createPrereleaseFallbackContext(late.primaryTag, readyTag) : null
+}
+
+export function getLatestStablePreflightErrorSpec(
+  latestNotReady: boolean | undefined,
+  isRemoteUnjoined: boolean
+): { reason: 'release-not-ready' | 'manifest-unavailable'; message: string; remoteCheck: boolean } {
+  const remoteNotReady = isRemoteUnjoined && Boolean(latestNotReady)
+  return {
+    reason: remoteNotReady ? 'release-not-ready' : 'manifest-unavailable',
+    message: remoteNotReady
+      ? 'Latest release artifacts are not ready'
+      : 'Unable to resolve a ready stable release on GitHub',
+    remoteCheck: isRemoteUnjoined
+  }
 }

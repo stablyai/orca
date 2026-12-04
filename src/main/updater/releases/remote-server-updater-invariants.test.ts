@@ -1,0 +1,261 @@
+import { EventEmitter } from 'node:events'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const { netFetchMock, netRequestMock } = vi.hoisted(() => ({
+  netFetchMock: vi.fn(),
+  netRequestMock: vi.fn()
+}))
+
+vi.mock('electron', () => ({
+  app: { isPackaged: true, getVersion: () => '2.0.0' },
+  net: { fetch: netFetchMock, request: netRequestMock }
+}))
+
+import { getUpdateManifestNamesForPlatform } from '../../../shared/updater/release-channel'
+import { UpdaterSetup } from '../lifecycle/updater-setup'
+import { isBenignCheckFailure, isMissingUpdateManifestFailure } from './updater-fallback'
+import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
+import { fetchOlderReleaseTags } from './updater-release-delay'
+
+const RELEASES = 'https://github.com/stablyai/orca/releases'
+
+describe('remote server updater invariants', () => {
+  afterEach(() => {
+    netFetchMock.mockReset()
+    netRequestMock.mockReset()
+  })
+
+  it('matches HTTP 404 manifest errors strictly and treats Linux manifests as benign transitions', () => {
+    expect(
+      isMissingUpdateManifestFailure(
+        'HttpError: 503 "https://github.com/stablyai/orca/releases/download/v2.0.404/latest-mac.yml"'
+      )
+    ).toBe(false)
+    const linux404 =
+      'Cannot find latest-linux-arm64.yml in the latest release artifacts: HttpError: 404'
+    expect(isMissingUpdateManifestFailure(linux404)).toBe(true)
+    expect(isBenignCheckFailure(linux404)).toBe(true)
+    expect(isBenignCheckFailure('Cannot find latest-linux.yml: HttpError: 404')).toBe(true)
+  })
+
+  it('resolves Linux and Windows manifests by arch while preserving omitted remote arch in REST history', async () => {
+    expect(getUpdateManifestNamesForPlatform('win32')).toEqual(['latest.yml', 'latest-arm64.yml'])
+    expect(getUpdateManifestNamesForPlatform('win32', 'x64')).toEqual(['latest.yml'])
+    expect(getUpdateManifestNamesForPlatform('win32', 'arm64')).toEqual(['latest-arm64.yml'])
+    expect(getUpdateManifestNamesForPlatform('linux')).toEqual([
+      'latest-linux.yml',
+      'latest-linux-arm64.yml'
+    ])
+    expect(getUpdateManifestNamesForPlatform('linux', 'x64')).toEqual(['latest-linux.yml'])
+
+    const arm64OnlyRelease = [
+      {
+        tag_name: 'v2.1.0',
+        draft: false,
+        published_at: '2026-11-01T00:00:00Z',
+        assets: [{ name: 'latest-linux-arm64.yml' }, { name: 'latest-arm64.yml' }]
+      }
+    ]
+    netFetchMock.mockImplementation(
+      async () => new Response(JSON.stringify(arm64OnlyRelease), { status: 200 })
+    )
+    const now = Date.UTC(2026, 11, 20)
+    // Local Linux stays arch-agnostic; omitted remote linux/win32 arch never falls back to relayer arch.
+    const remoteLinuxOmitted = await fetchOlderReleaseTags(() => false, now, {
+      platform: 'linux'
+    })
+    const remoteWinOmitted = await fetchOlderReleaseTags(() => false, now, { platform: 'win32' })
+    const remoteLinuxX64 = await fetchOlderReleaseTags(() => false, now, {
+      platform: 'linux',
+      arch: 'x64'
+    })
+    expect(remoteLinuxOmitted?.map((t) => t.tag)).toEqual(['v2.1.0'])
+    expect(remoteWinOmitted?.map((t) => t.tag)).toEqual(['v2.1.0'])
+    expect(remoteLinuxX64?.map((t) => t.tag)).toEqual([])
+
+    let seenArch: string | undefined
+    await resolveHostPinnedRemoteTarget({
+      rawTag: 'v2.1.0',
+      currentVersion: '2.0.0',
+      variant: 'default',
+      team: { orgIds: ['o'], updateDelayDays: 7 },
+      includePrereleaseActive: false,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0,
+      isStillActive: () => true,
+      fetchAgeTags: async (_cur, _max, opts) => {
+        seenArch = opts?.arch
+        return {
+          tags: ['v2.1.0'],
+          state: 'ready',
+          releaseDelay: { heldRelease: null, isTagOldEnough: () => true }
+        }
+      },
+      probeManifest: async () => ({ readiness: 'ready', daemonProtocolVersion: null })
+    })
+    expect(seenArch).toBe(process.arch)
+  })
+
+  it('keeps pinned RC allowPrerelease intact and verifies localJoined preflight, late-join, and handoff paths', async () => {
+    const manifestByTag: Record<string, { yaml?: string; assets?: string[] }> = {
+      'v2.1.0-rc.1': {
+        yaml: 'version: 2.1.0-rc.1\npath: Orca-rc1.zip\n',
+        assets: ['Orca-rc1.zip']
+      },
+      'v2.0.5': {
+        yaml: 'version: 2.0.5\npath: Orca-205.zip\nvendor:\n  daemonProtocolVersion: 1\n',
+        assets: ['Orca-205.zip']
+      },
+      'v2.0.0': {},
+      'v1.9.9': { yaml: 'version: 1.9.9\npath: Orca-199.zip\n', assets: ['Orca-199.zip'] }
+    }
+    let feedTags = ['v2.1.0-rc.1', 'v2.0.5', 'v2.0.0', 'v1.9.9']
+    netFetchMock.mockImplementation((url: string) => {
+      if (url === `${RELEASES}.atom`) {
+        const entries = feedTags
+          .map((t) => `<entry><link href="${RELEASES}/tag/${t}"/></entry>`)
+          .join('')
+        return Promise.resolve(new Response(`<feed>${entries}</feed>`, { status: 200 }))
+      }
+      const match = url.match(/\/releases\/download\/([^/]+)\/(.+)$/)
+      const tag = match ? decodeURIComponent(match[1]) : ''
+      const entry = manifestByTag[tag]
+      return Promise.resolve(
+        entry?.yaml ? new Response(entry.yaml, { status: 200 }) : new Response('', { status: 404 })
+      )
+    })
+    netRequestMock.mockImplementation(
+      ({ url, redirect }: { url: string; redirect?: 'manual' | 'follow' }) => {
+        const req = Object.assign(new EventEmitter(), {
+          abort: () => {},
+          end: () => {
+            queueMicrotask(() => {
+              const match = url.match(/\/releases\/download\/([^/]+)\/(.+)$/)
+              const tag = match ? decodeURIComponent(match[1]) : ''
+              const asset = match ? decodeURIComponent(match[2]) : ''
+              if (manifestByTag[tag]?.assets?.includes(asset)) {
+                if (redirect === 'follow') {
+                  req.emit('response', { statusCode: 200 })
+                } else {
+                  req.emit('redirect', 302, 'GET', 'https://objects.githubusercontent.com/asset')
+                }
+              } else {
+                req.emit('response', { statusCode: 404 })
+              }
+            })
+          }
+        })
+        return req
+      }
+    )
+
+    const setFeedURL = vi.fn()
+    let resolveCheck!: () => void
+    const checkForUpdates = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveCheck = resolve
+        })
+    )
+    const autoUpdater = {
+      setFeedURL,
+      checkForUpdates,
+      allowDowngrade: false,
+      disableDifferentialDownload: false,
+      allowPrerelease: false
+    }
+    class InvariantUpdater extends UpdaterSetup {
+      constructor() {
+        super()
+        this.autoUpdaterInitialized = true
+        this.updateInstallMode = 'interactive'
+      }
+      protected override getAutoUpdater() {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests feed pinning and allowPrerelease state transitions.
+        return autoUpdater as unknown as ReturnType<UpdaterSetup['getAutoUpdater']>
+      }
+      protected override scheduleAutomaticUpdateCheck(): void {}
+      override getRemoteServerUpdateSupport() {
+        return {
+          installMode: 'interactive' as const,
+          automatic: true,
+          reason: 'available' as const,
+          releaseArtifact: 'electron' as const
+        }
+      }
+      checkFromLocalMenu(): void {
+        this.checkForUpdatesFromMenu()
+      }
+      triggerFailure(message: string): Promise<void> {
+        return this.sendCheckFailureStatus(message, true, 'promise')
+      }
+      settleNotAvailable(): void {
+        this.sendStatus({ state: 'not-available', userInitiated: true })
+      }
+      enablePrereleaseForTest(): void {
+        this.includePrereleaseActive = true
+      }
+      launchQueuedRemoteHandoff(): void {
+        this.currentStatus = { state: 'checking', userInitiated: true }
+        this.launchPendingUserInitiatedCheckAfterInFlight({ options: {}, remoteCheck: true })
+      }
+      isLocalJoined(): boolean {
+        return this.activeCheckContext?.localJoined === true
+      }
+    }
+
+    // 1. Concurrent unpinned remote check must not reset allowPrerelease during an in-flight pinned RC check.
+    const pinnedUpdater = new InvariantUpdater()
+    pinnedUpdater.checkForRemoteServerUpdate('rt_1', { targetTag: 'v2.1.0-rc.1' })
+    await vi.waitFor(() => {
+      expect(checkForUpdates).toHaveBeenCalledTimes(1)
+    })
+    expect(autoUpdater.allowPrerelease).toBe(true)
+    pinnedUpdater.checkForRemoteServerUpdate('rt_1', {})
+    expect(autoUpdater.allowPrerelease).toBe(true)
+    resolveCheck()
+    pinnedUpdater.settleNotAvailable()
+
+    // 2. Late localJoined after preflight probes candidateTags, skips daemon-protocol-held v2.0.5 and unready v2.0.0, and retries v1.9.9.
+    setFeedURL.mockClear()
+    checkForUpdates.mockClear()
+    const lateJoinUpdater = new InvariantUpdater()
+    lateJoinUpdater.enablePrereleaseForTest()
+    lateJoinUpdater.checkForRemoteServerUpdate('rt_1', {})
+    await vi.waitFor(() => {
+      expect(setFeedURL).toHaveBeenCalledTimes(1)
+    })
+    lateJoinUpdater.checkFromLocalMenu()
+    await lateJoinUpdater.triggerFailure(
+      'Cannot find latest-mac.yml in release artifacts: HttpError: 404'
+    )
+    expect(setFeedURL).toHaveBeenLastCalledWith(
+      expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
+    )
+
+    // 3. Preflight localJoined skips unready v2.0.0 and pins ready v1.9.9 when v2.1.0 is unready, and never saves stale prereleaseFallback.
+    setFeedURL.mockClear()
+    checkForUpdates.mockClear()
+    feedTags = ['v2.1.0', 'v2.0.0', 'v1.9.9']
+    const preflightJoinUpdater = new InvariantUpdater()
+    preflightJoinUpdater.checkForRemoteServerUpdate('rt_1', {})
+    preflightJoinUpdater.checkFromLocalMenu()
+    await vi.waitFor(() => {
+      expect(setFeedURL).toHaveBeenCalledWith(
+        expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
+      )
+    })
+
+    // 4. Local join during the 0ms queued-check handoff tick survives into the launched check context.
+    setFeedURL.mockClear()
+    const handoffUpdater = new InvariantUpdater()
+    handoffUpdater.launchQueuedRemoteHandoff()
+    handoffUpdater.checkFromLocalMenu()
+    await vi.waitFor(() => {
+      expect(setFeedURL).toHaveBeenCalledWith(
+        expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
+      )
+    })
+    expect(handoffUpdater.isLocalJoined()).toBe(true)
+  })
+})

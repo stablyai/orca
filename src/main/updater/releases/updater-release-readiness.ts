@@ -2,6 +2,7 @@ import { net } from 'electron'
 import { parse } from 'yaml'
 import {
   getUpdateManifestNamesForPlatform,
+  normalizeTagToVersion,
   WINDOWS_ARM64_UPDATE_CHANNEL
 } from '../../../shared/updater/release-channel'
 import type {
@@ -10,7 +11,9 @@ import type {
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RuntimeDesktopWindowStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
+import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { isWindowsArm64 } from '../../windows-arm64'
+import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { raceWithAbort } from './updater-release-delay'
 
 const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
@@ -271,6 +274,7 @@ export async function getPlatformManifestStatus(
 
 export async function resolveFirstReadyManifestTag(
   candidates: readonly string[],
+  currentVersion: string,
   isStillActive: () => boolean
 ): Promise<string | null> {
   for (const tag of candidates) {
@@ -278,7 +282,15 @@ export async function resolveFirstReadyManifestTag(
     if (!isStillActive()) {
       return null
     }
-    if (manifest.readiness === 'ready') {
+    if (
+      manifest.readiness === 'ready' &&
+      !isHeldForDaemonProtocol(
+        currentVersion,
+        PROTOCOL_VERSION,
+        normalizeTagToVersion(tag),
+        manifest
+      )
+    ) {
       return tag
     }
   }

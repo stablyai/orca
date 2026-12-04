@@ -114,7 +114,11 @@ export abstract class UpdaterState {
     pinned: boolean
     variant: UpdateCheckVariant
     localJoined?: boolean
-    prereleaseFallback?: { primaryTag: string; candidateTags: string[] }
+    prereleaseFallback?: {
+      primaryTag: string
+      candidateTags: string[]
+      readyTagPromise?: Promise<string | null>
+    }
   } | null = null
   protected activeUpdateCheckLaunchAttemptId: number | null = null
   protected activeUpdateCheckEventAttemptId: number | null = null
@@ -183,6 +187,12 @@ export abstract class UpdaterState {
       win.webContents.send(channel, ...args)
     } catch {
       // Native teardown can race the guards; delivery must not interrupt updater progress.
+    }
+  }
+
+  protected markActiveCheckLocalJoined(): void {
+    if (this.activeCheckContext) {
+      this.activeCheckContext.localJoined = true
     }
   }
 }

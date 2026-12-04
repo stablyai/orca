@@ -55,7 +55,7 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
       return
     }
     if (
-      this.retryPrereleaseFallbackAfterMissingManifest(
+      await this.retryPrereleaseFallbackAfterMissingManifest(
         message,
         userInitiated,
         source,
@@ -69,7 +69,8 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
       return this.pendingCheckFailurePromise
     }
 
-    const wasRemoteCheck = this.activeCheckContext?.remote === true
+    const wasRemoteCheck =
+      this.activeCheckContext?.remote === true && !this.activeCheckContext.localJoined
     const handleFailure = async (): Promise<void> => {
       if (
         isBenignCheckFailure(message) ||

@@ -64,12 +64,14 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     if (this.activeUpdateSource !== 'release' && this.currentStatus.state === 'checking') {
       return
     }
-    this.restoreReleaseUpdateSource()
 
     const targetTag = options?.targetTag?.trim() || undefined
     const checkVariant = this.getUpdateCheckVariant(options)
     const checkAlreadyInFlight =
       this.backgroundCheckLaunchPending || this.currentStatus.state === 'checking'
+    if (!checkAlreadyInFlight) {
+      this.restoreReleaseUpdateSource()
+    }
     const hasPinnedTarget =
       this.activeCheckContext?.pinned === true ||
       this.pendingUserInitiatedCheckAfterInFlight?.options.targetTag !== undefined

@@ -16,14 +16,9 @@ import {
 
 export abstract class UpdaterCheckState extends UpdaterStatus {
   protected getOptionsForUpdateCheckVariant(variant: UpdateCheckVariant): UpdateCheckOptions {
-    switch (variant) {
-      case 'perf':
-        return { includePrerelease: true, includePerfPrerelease: true }
-      case 'prerelease':
-        return { includePrerelease: true }
-      case 'default':
-        return { includePrerelease: false }
-    }
+    return variant === 'perf'
+      ? { includePrerelease: true, includePerfPrerelease: true }
+      : { includePrerelease: variant === 'prerelease' }
   }
 
   protected getUpdateCheckVariant(options?: UpdateCheckOptions): UpdateCheckVariant {
@@ -53,11 +48,15 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
     }
     setTimeout(() => {
       // Wait one tick for electron-updater to clear its promise or the modifier check dedupes into the stable check.
+      const joinedDuringHandoff = this.activeCheckContext?.localJoined === true
       this.activeCheckContext = null
       if (this.currentStatus.state === 'checking') {
         this.currentStatus = { state: 'idle' }
       }
       this.checkForUpdatesFromMenu(pending.options, pending.remoteCheck)
+      if (joinedDuringHandoff) {
+        this.markActiveCheckLocalJoined()
+      }
     }, 0)
   }
 
