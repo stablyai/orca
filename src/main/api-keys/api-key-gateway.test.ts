@@ -220,6 +220,15 @@ describe('apiKeyEnvForRun', () => {
     ).toBe("x 'a\\u061cb\\u00ad' 'c\\u2060\\u2064d' 'e\\u{e0041}' 'f\\ud800'")
   })
 
+  it('shows a line break and the text of its escape differently', () => {
+    const lineBreak = shownCommandLine(['x', 'a\nb'])
+    const escapeText = shownCommandLine(['x', 'a\\u000ab'])
+    expect(lineBreak).toBe("x 'a\\u000ab'")
+    expect(escapeText).toBe("x 'a\\\\u000ab'")
+    expect(shownCommandLine(['x', "a\\'b"])).toBe("x 'a\\\\'\\''b'")
+    expect(programName('C:\\tools\\run\u000ame.exe')).toBe('run\\u000ame.exe')
+  })
+
   it('refuses, unasked and unrecorded, a command too long to show in full', async () => {
     const fake = setup()
     const long = ['node', 'x'.repeat(700)]
