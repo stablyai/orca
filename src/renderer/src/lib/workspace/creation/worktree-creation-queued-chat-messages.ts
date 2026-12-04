@@ -75,8 +75,12 @@ export function capturePendingCreationQueuedChatMessages(
     heldAttachments: pending?.heldChatAttachments && sendAttachments(pending.heldChatAttachments),
     count: inputs.length,
     deliverToTab: (tabId, firstMessage) => {
+      if (tabId === null) {
+        // No chat opened: the pending creation keeps the messages and their files for Retry.
+        return
+      }
       const state = useAppStore.getState()
-      const tab = tabId === null ? null : state.getTab(tabId)
+      const tab = state.getTab(tabId)
       if (tab?.contentType !== 'agent-session' || inputs.length === 0) {
         delivery.release()
         return
@@ -121,6 +125,10 @@ export function capturePendingCreationQueuedChatMessages(
         }
         const first = await firstMessage.catch(() => false)
         if (!isLive()) {
+          // A started chat closed with unsent input keeps it in its draft; a cancelled launch drops all.
+          if (first) {
+            handBack(inputs)
+          }
           return
         }
         if (!first) {
@@ -141,6 +149,7 @@ export function capturePendingCreationQueuedChatMessages(
             }
           )
           if (sent === 'closed') {
+            handBack(inputs.slice(index))
             return
           }
           const outcome = sent === null ? null : await sent.outcome
