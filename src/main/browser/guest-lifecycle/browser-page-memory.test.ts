@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
+import { installBrowserGuestUnloadPolicy } from './navigation/browser-guest-unload-policy'
 import {
   prepareBrowserPageAttach,
   admitBrowserPageAttach,
@@ -10,9 +11,10 @@ import {
   closeBrowserMemoryPage
 } from './browser-page-memory'
 
-const { caller, throttle } = vi.hoisted(() => ({
+const { caller, throttle, protectUnload } = vi.hoisted(() => ({
   caller: { agent: false },
-  throttle: vi.fn(() => vi.fn())
+  throttle: vi.fn(() => vi.fn()),
+  protectUnload: vi.fn()
 }))
 vi.mock('../../runtime/rpc/callers/active-call', () => ({
   getActiveRpcCaller: () => ({ kind: caller.agent ? 'local-cli' : 'desktop' })
@@ -22,6 +24,7 @@ vi.mock('../../window/visibility/renderer-publication-throttle', () => ({
 }))
 vi.mock('./manager/registration/browser-guest-discard-protection', () => ({
   readBrowserGuestDiscardProtection: () => ({ protection: 'discardable' }),
+  protectBrowserGuestUnload: protectUnload,
   noteBrowserGuestFormData: () => {}
 }))
 function startNavigation(guest: Electron.WebContents, url = 'https://example.test/b'): void {
@@ -33,6 +36,7 @@ afterEach(() => {
   vi.useRealTimers()
   caller.agent = false
   throttle.mockClear()
+  protectUnload.mockClear()
 })
 function attach(
   id: number,
@@ -72,11 +76,13 @@ function attach(
       restore: vi.fn(() => load)
     },
     close: () => {
+      events.emit('close')
       destroyed = true
       events.emit('destroyed')
     }
   }) as unknown as Electron.WebContents
   associateBrowserPageAttach(guest)
+  installBrowserGuestUnloadPolicy(guest)
   startBrowserPageAttach(guest)
   startNavigation(guest)
   const resolveLoad = finishLoad
@@ -102,7 +108,7 @@ it('delivers the authorized private attach once and strips native history before
   expect(first.guest.loadURL).toHaveBeenCalledWith(raw)
   first.finishLoad()
   await waitForBrowserPageReady(pageId, first.guest)
-  expect(reserveBrowserPageDiscard(pageId, first.guest)).toBe(true)
+  expect(await reserveBrowserPageDiscard(pageId, first.guest)).toBe(true)
   const second = attach(82)
   expect(second.guest.navigationHistory.restore).toHaveBeenCalledWith({
     entries: [
@@ -142,4 +148,33 @@ it('returns a safe private attach failure while keeping ordinary load diagnostic
   const pending = waitForBrowserPageReady(pageId, first.guest)
   first.failLoad(Object.assign(new Error(`ERR_FAILED ${raw}`), { url: raw }))
   await expect(pending).rejects.toThrow('Private navigation failed.')
+})
+
+it('keeps the guest alive and marks unload protection when beforeunload prevents discard', async () => {
+  const first = attach(85)
+  first.finishLoad()
+  await waitForBrowserPageReady(pageId, first.guest)
+  const preventEvent = { defaultPrevented: false, preventDefault: vi.fn() }
+  first.guest.close = vi.fn(() => {
+    first.guest.emit('will-prevent-unload', preventEvent)
+    first.guest.emit('-before-unload-fired', { preventDefault: vi.fn() }, false)
+  })
+
+  expect(await reserveBrowserPageDiscard(pageId, first.guest)).toBe(false)
+  expect(first.guest.close).toHaveBeenCalledWith({ waitForBeforeUnload: true })
+  expect(preventEvent.preventDefault).not.toHaveBeenCalled()
+  expect(first.guest.isDestroyed()).toBe(false)
+  expect(protectUnload).toHaveBeenCalledWith(first.guest)
+})
+
+it('aborts an in-flight discard probe when the page closes explicitly', async () => {
+  const first = attach(86)
+  first.finishLoad()
+  await waitForBrowserPageReady(pageId, first.guest)
+  first.guest.close = vi.fn()
+
+  const pending = reserveBrowserPageDiscard(pageId, first.guest)
+  closeBrowserMemoryPage(pageId)
+
+  expect(await pending).toBe(false)
 })

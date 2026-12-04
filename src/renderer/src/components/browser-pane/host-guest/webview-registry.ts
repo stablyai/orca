@@ -172,7 +172,7 @@ export function registerPersistentWebview(
     invalidateBrowserGuestActivity(browserTabId)
   }
   const onGuestDestroyed = (): void => {
-    // Intentional removal also emits destroyed; only attached guests need recovery.
+    // The guest can close before Memory Saver's IPC reply arrives.
     if (webview.isConnected) {
       rendererRecoveryPendingPageIds.add(browserTabId)
       invalidateBrowserGuestActivity(browserTabId)
@@ -266,26 +266,25 @@ export function moveFocusToRendererBeforeWebviewDetach(webview: Electron.Webview
   moveFocusToRendererIfWebviewOwnsFocus(webview)
 }
 
-/** Main has reserved this exact guest; no await may separate reservation from removal. */
-export function discardPersistentWebview(
+/** Main runs the native beforeunload check before destroying the guest and committing history. */
+export async function discardPersistentWebview(
   browserTabId: string,
   webview: Electron.WebviewTag,
   webContentsId: number,
   policyToken?: BrowserGuestIdleDiscardToken
-): boolean {
+): Promise<boolean> {
   if (
     webviewRegistry.get(browserTabId) !== webview ||
     webview.getWebContentsId() !== webContentsId
   ) {
     return false
   }
-  if (
-    !window.api.browser.reserveGuestDiscard({
-      browserPageId: browserTabId,
-      webContentsId,
-      ...(policyToken ? { policyToken } : {})
-    })
-  ) {
+  const reserved = await window.api.browser.reserveGuestDiscard({
+    browserPageId: browserTabId,
+    webContentsId,
+    ...(policyToken ? { policyToken } : {})
+  })
+  if (!reserved) {
     return false
   }
   try {

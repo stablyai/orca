@@ -1,4 +1,154 @@
-// Electron requires preventDefault() on will-prevent-unload to allow leaving the page.
+export const BEFORE_UNLOAD_TIMEOUT_MS = 5_000
+
+type BrowserGuestUnloadOutcome = 'destroyed' | 'prevented' | 'timed-out' | 'aborted' | 'failed'
+
+type UnloadAttempt = {
+  prevented: boolean
+  completeCheck: (proceed: boolean) => void
+}
+
+// A timed-out check leaves a weak marker to veto a late native reply.
+const attempts = new WeakMap<Electron.WebContents, UnloadAttempt | null>()
+
+// Electron uses preventDefault() on will-prevent-unload to allow leaving the page.
 export function allowPageUnload(event: Electron.Event): void {
   event.preventDefault()
+}
+
+export function installBrowserGuestUnloadPolicy(guest: Electron.WebContents): () => void {
+  const willPreventUnload = (event: Electron.Event): void => {
+    const attempt = attempts.get(guest)
+    if (attempt) {
+      attempt.prevented = true
+    } else {
+      allowPageUnload(event)
+    }
+  }
+  const beforeUnloadFired = (event: Electron.Event, proceed: boolean): void => {
+    if (!attempts.has(guest)) {
+      return
+    }
+    // Electron's native close ignores a negative beforeunload reply for webviews unless this event is vetoed.
+    event.preventDefault()
+    const attempt = attempts.get(guest)
+    if (attempt) {
+      attempt.completeCheck(proceed)
+    } else {
+      attempts.delete(guest)
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron emits private events on its EventEmitter.
+  const events = guest as unknown as NodeJS.EventEmitter
+  guest.on('will-prevent-unload', willPreventUnload)
+  events.on('-before-unload-fired', beforeUnloadFired)
+  return () => {
+    guest.off('will-prevent-unload', willPreventUnload)
+    events.off('-before-unload-fired', beforeUnloadFired)
+  }
+}
+
+export function attemptBrowserGuestUnload(
+  guest: Electron.WebContents,
+  options: {
+    canClose?: () => boolean
+    onDestroyed?: () => void
+    signal?: AbortSignal
+    timeoutMs?: number
+  } = {}
+): Promise<BrowserGuestUnloadOutcome> {
+  if (guest.isDestroyed() || attempts.has(guest) || options.signal?.aborted) {
+    return Promise.resolve('failed')
+  }
+  return new Promise((resolve) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron emits close on its EventEmitter before destroying the guest.
+    const events = guest as unknown as NodeJS.EventEmitter
+    let checked = false
+    let closing = false
+    let settled = false
+    const finish = (outcome: BrowserGuestUnloadOutcome, awaitingNativeReply = false): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      options.signal?.removeEventListener('abort', abort)
+      if (awaitingNativeReply && !checked) {
+        attempts.set(guest, null)
+      } else {
+        attempts.delete(guest)
+      }
+      try {
+        events.off('close', closeStarted)
+        guest.off('destroyed', destroyed)
+        guest.off('render-process-gone', abort)
+        guest.off('did-start-navigation', didStartNavigation)
+      } catch {
+        // Electron may have disposed the guest while emitting destroyed.
+      }
+      resolve(outcome)
+    }
+    const abort = (): void => finish('aborted', true)
+    const didStartNavigation = (
+      details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
+    ): void => {
+      if (details.isMainFrame) {
+        abort()
+      }
+    }
+    const closeStarted = (): void => {
+      closing = true
+    }
+    const destroyed = (): void => {
+      if (!closing) {
+        finish('aborted')
+        return
+      }
+      try {
+        options.onDestroyed?.()
+        finish('destroyed')
+      } catch {
+        finish('failed')
+      }
+    }
+    const close = (waitForBeforeUnload: boolean): void => {
+      try {
+        if (options.canClose?.() === false) {
+          finish('aborted')
+        } else {
+          guest.close({ waitForBeforeUnload })
+        }
+      } catch {
+        finish('failed')
+      }
+    }
+    const attempt: UnloadAttempt = {
+      prevented: false,
+      completeCheck: (proceed) => {
+        checked = true
+        if (!proceed || attempt.prevented) {
+          finish('prevented')
+          return
+        }
+        // Let Electron finish cancelling the first close before rechecking and closing a clean page.
+        queueMicrotask(() => {
+          if (!settled) {
+            close(false)
+          }
+        })
+      }
+    }
+    const timer = setTimeout(
+      () => finish('timed-out', true),
+      options.timeoutMs ?? BEFORE_UNLOAD_TIMEOUT_MS
+    )
+    timer.unref()
+
+    events.on('close', closeStarted)
+    guest.prependOnceListener('destroyed', destroyed)
+    guest.once('render-process-gone', abort)
+    guest.on('did-start-navigation', didStartNavigation)
+    options.signal?.addEventListener('abort', abort, { once: true })
+    attempts.set(guest, attempt)
+    close(true)
+  })
 }
