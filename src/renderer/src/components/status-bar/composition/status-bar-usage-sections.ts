@@ -4,6 +4,7 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { isCursorUsageBucket } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatRateLimitWindowChipLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
@@ -16,6 +17,29 @@ export type StatusBarUsageSection = {
   labelFirst?: boolean
 }
 
+function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
+  // Why 'all': the status bar keeps its original headline, Fable included.
+  const headline = getUsageHeadlineSection(p, t, 'all')
+  if (!headline) {
+    return []
+  }
+  // Why: named pools read "Cursor Models 64%" in Detailed, so Compact keeps that order.
+  const isNamedBucket = p.buckets?.some((bucket) => bucket === headline.window) ?? false
+  // Why: Compact shows the percent only; names (Fable, pools) stay, reset countdowns live in the tooltip.
+  const isTimeWindow =
+    !isNamedBucket &&
+    !isScopedUsageWindow(p, headline.window) &&
+    [p.session, p.weekly, p.monthly].includes(headline.window)
+  return [
+    {
+      key: 'headline',
+      ...headline,
+      label: isTimeWindow ? '' : headline.label,
+      labelFirst: isNamedBucket
+    }
+  ]
+}
+
 export function getStatusBarUsageSections(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode,
@@ -25,31 +49,15 @@ export function getStatusBarUsageSections(
     return []
   }
   if (mode === 'compact') {
-    // Why 'all': the status bar keeps its original headline, Fable included.
-    const headline = getUsageHeadlineSection(p, t, 'all')
-    if (!headline) {
-      return []
-    }
-    // Why: named pools read "Cursor Models 64%" in Detailed, so Compact keeps that order.
-    const isNamedBucket = p.buckets?.some((bucket) => bucket === headline.window) ?? false
-    // Why: Compact shows the percent only; names (Fable, pools) stay, reset countdowns live in the tooltip.
-    const isTimeWindow =
-      !isNamedBucket &&
-      !isScopedUsageWindow(p, headline.window) &&
-      [p.session, p.weekly, p.monthly].includes(headline.window)
-    return [
-      {
-        key: 'headline',
-        ...headline,
-        label: isTimeWindow ? '' : headline.label,
-        labelFirst: isNamedBucket
-      }
-    ]
+    return getHeadlineSections(p, t)
   }
   if (p.buckets?.length) {
     // Antigravity pool names vary by account tier.
     const buckets = p.buckets.filter(
-      (bucket) => p.provider === 'antigravity' || isCursorUsageBucket(bucket.name)
+      (bucket) =>
+        p.provider === 'antigravity' ||
+        isCursorUsageBucket(bucket.name) ||
+        (p.provider === 'copilot' && bucket.name === COPILOT_AIC_BUCKET_NAME)
     )
     if (buckets.length > 0) {
       return buckets.map((bucket) => ({
@@ -60,9 +68,10 @@ export function getStatusBarUsageSections(
       }))
     }
     const fallback = p.session ?? p.monthly ?? p.weekly
+    // Why: Copilot Free has no AIC bucket, so show its Chat/Completions headline, not an unlabeled bar.
     return fallback
       ? [{ key: 'fallback', window: fallback, label: formatRateLimitWindowChipLabel(fallback) }]
-      : []
+      : getHeadlineSections(p, t)
   }
   return [
     p.session

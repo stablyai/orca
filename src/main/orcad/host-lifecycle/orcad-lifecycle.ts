@@ -3,8 +3,10 @@ import { closeEnvironmentStore } from '../../../shared/remote-runtime/host-store
 import { worktreeRemovalLifetime } from '../../workspaces/removal/worktree-removal-lifetime'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import { markHostShuttingDown } from '../../startup/quit/host-shutdown-state'
-import { setDesktopBrowserBridgeHostEnabled } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-registry'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import {
+  isManagedDesktopBrowserBridgeHostEnv,
+  setDesktopBrowserBridgeHostEnabled
+} from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-registry'
 import { startOrcadBrowserProvider } from '../browser-providers/orcad-browser-startup'
 import {
   BackendServiceLifetime,
@@ -18,6 +20,8 @@ import {
   recordOrcadPreviousUnexpectedExit
 } from './orcad-unexpected-exit'
 import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../runtime-launch/orcad-bundled-runtime'
+import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
+import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
 import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
@@ -29,10 +33,7 @@ import {
 } from './managed-stop/orcad-stop-deadlines'
 import { runBoundedOrcadStopPrepare } from './managed-stop/orcad-bounded-stop-prepare'
 import { holdOrcadTerminalAdmissionUntilExit } from './managed-stop/orcad-stop-terminal-admission'
-import {
-  acquireProfileStateRuntimeAdmission,
-  type ProfileStateRuntimeAdmission
-} from '../../persistence/profile-state/access/profile-state-access'
+import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
 
 const bundledLauncherChannel = process.env[ORCAD_BUNDLED_LAUNCHER_ENV] === '1'
 delete process.env[ORCAD_BUNDLED_LAUNCHER_ENV]
@@ -159,7 +160,10 @@ export function installOrcadShutdownSignals(
   if (process.platform !== 'win32') {
     process.on('SIGHUP', () => {})
   }
-  if (bundledLauncherChannel && typeof process.send === 'function') {
+  if (
+    (bundledLauncherChannel || orcadSupervisorOwnsLifetime()) &&
+    typeof process.send === 'function'
+  ) {
     process.once('disconnect', () => shutdown('launcher disconnect'))
     if (!process.connected) {
       shutdown('launcher disconnect')
@@ -273,21 +277,22 @@ export async function startOrcadWithHost<T extends object>(
   }
   const { pid, startedAtMs, nonce } = instanceLock.record
   const instance = { pid, startedAtMs, nonce, lockPath: instanceLock.path }
-  let admission: ProfileStateRuntimeAdmission | undefined
+  let admission: ReturnType<typeof acquireProfileStateRuntimeAdmission> | undefined
   let browserProvider: ReturnType<typeof startOrcadBrowserProvider> | undefined
   return startOrcadWithLifecycle(
     async (registerCleanup) => {
-      admission = acquireProfileStateRuntimeAdmission(userDataPath)
+      admission = await admitOrcadToProfile(() => acquireProfileStateRuntimeAdmission(userDataPath))
       // Browser authorization UI must not block RPC readiness.
       browserProvider = startOrcadBrowserProvider({ userDataPath })
-      // Only managed hosts have opted-in desktop bridges; user-started hosts route to paired page hosts.
-      setDesktopBrowserBridgeHostEnabled(Boolean(process.env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]))
+      // Only managed SSH hosts have opted-in desktop bridges; WSL and user-started hosts route to paired page hosts.
+      setDesktopBrowserBridgeHostEnabled(isManagedDesktopBrowserBridgeHostEnv())
       return { ...(await start(registerCleanup)), instance }
     },
     async (runtimeCleanupSucceeded) => {
       // Failed cleanup retains both ownership fences until process exit.
       const host = new BackendServiceLifetime(() => {
-        if (runtimeCleanupSucceeded && !orcadRunFailed()) {
+        // An uncommitted candidate leaves its lock behind: still naming it, the lock proves no later owner.
+        if (runtimeCleanupSucceeded && !orcadRunFailed() && !orcadCandidateUncommitted()) {
           instanceLock.release()
         }
       })

@@ -496,6 +496,7 @@ it('takes the whole read for a window crowded with rows rather than listing them
   ])
 })
 
+// Windows runs the 5,000-row cap fixture synchronously.
 it('reads an indexed-only window of the newest turn by index, and throws where only the whole read answers', () => {
   const read = (db: Database) => {
     const scope = new JournalSqlScope(db, 'chat', 'epoch')
@@ -537,7 +538,7 @@ it('reads an indexed-only window of the newest turn by index, and throws where o
     { rows: 16, sends: ['m48', 'm49'] },
     { rows: 10, thrown: true }
   ])
-})
+}, 180_000)
 
 // #47789: an item add's look back walked every root row ahead of a resumed turn.
 it('looks back for the turn ahead of an indexed-only window no further than the window could reach', () => {

@@ -33,11 +33,13 @@ import {
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
 
 export async function acquireAcpStructuredSession(input: {
   acquire: StructuredAgentSessionAcquireInput
   deps: AcpStructuredSessionAdapterDeps
   generation: string
+  sharedServers?: AcpSharedServerPool
   /** Checked until spawn; afterward `track` gives cancellation the connection. */
   abandoned: () => boolean
   track: (
@@ -104,7 +106,8 @@ export async function acquireAcpStructuredSession(input: {
       getSession: () => session,
       onConnectionLost: input.onConnectionLost,
       onExit: input.onExit,
-      track: input.track
+      track: input.track,
+      ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
     })
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
@@ -134,10 +137,12 @@ export async function acquireAcpStructuredSession(input: {
       }
     })
   )
+  // A shared server outlives one chat, so use startTime 0 (no live OS process matches it) to prevent
+  // single-chat recovery from signalling the shared server's PID.
   const identity = providerSpawnedProcessIdentity(
     acquire,
     `${spec.agent} ACP agent`,
-    keptAcpStartTime(relayed, deps.readProcessStartTime)
+    connection.shared ? async () => 0 : keptAcpStartTime(relayed, deps.readProcessStartTime)
   )
   // Begin the attach window before replaying queued frames.
   // A kept agent replays no history: what it sends is live, even before its chat finished opening.
@@ -223,7 +228,8 @@ export async function acquireAcpStructuredSession(input: {
         lanes: {
           create: makeLane,
           clear: () => slot.clear(),
-          finishLoad: () => slot.finishLoad()
+          finishLoad: () => slot.finishLoad(),
+          setReadingPaused: (paused) => slot.setReadingPaused(paused)
         },
         onSettled: input.onSettled,
         onSessionLost: (error) => input.onConnectionLost(child, error),

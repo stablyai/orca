@@ -1,4 +1,6 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { UsageLimitAccountSwitching } from '../recovery/structured-agent-session-usage-limit-account-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
   AgentModelCatalogSource,
@@ -30,7 +32,10 @@ import type { SubmissionRejectionFact } from '../../../../shared/agent-session/f
 import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type {
+  AgentSessionAccountHome,
+  SwitchAccountHomeResolver
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
 import type {
   AgentSessionNamingError,
@@ -198,16 +203,21 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchEnv?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
+  /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
+  resolveSwitchAccountHome?: SwitchAccountHomeResolver
+  /** Release gate for send-bound agent selections; production uses the shared gate. */
+  isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
   canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
-  usageLimitAutoContinue?: {
+  usageLimitAutoContinue?: UsageLimitAccountSwitching & {
     isEnabled: () => boolean
+    isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
-    isWorkspaceAsleep: (workspaceId: string) => boolean
+    isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
@@ -218,6 +228,8 @@ export type StructuredAgentSessionHostDeps = {
     /** The saved account a start of this chat would launch on now, where one home holds several
      *  (agy's); undefined when its agent names none. */
     launchAccountId?: (record: AgentSessionRecord) => string | undefined
+    /** Normalizes a persisted hit account ID (e.g. a prior-boot direct login) before attribution. */
+    normalizeHitAccountId?: (provider: AgentSessionRecord['provider'], accountId: string) => string
     /** Fallback hit identity for a pre-fix cut whose launch recorded no `accountId`. */
     legacyHitAccountId?: (
       record: AgentSessionRecord,
@@ -230,6 +242,8 @@ export type StructuredAgentSessionHostDeps = {
     ) => string | undefined
     /** Called when the provider's selected saved account changed; returns the unsubscribe. */
     subscribeAccounts?: (changed: () => void) => () => void
+    /** Called when the set of providers with an open usage-limited chat changes. */
+    setUsageLimitedProviders?: (providers: ReadonlySet<AgentSessionRecord['provider']>) => void
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>

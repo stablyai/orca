@@ -8,10 +8,16 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/ai-vault/parse-cache/session-parse-cache-persistence.test.ts',
   // The relay's backpressure rides on Node's fetch; Bun's fetch reads a body ahead of its reader.
   'src/main/bots/tool-relay/bot-tool-relay.test.ts',
+  // Forks the plugin host entry over Node's advanced-serialization IPC, as Electron main does.
+  'src/main/plugins/workers/plugin-host-entry.test.ts',
   // A failed write must surface as Node's async stream 'error', as on Electron main's stdio.
   'src/renderer/src/components/terminal-pane/pty-transport/input/pty-input-write-queue.test.ts',
   // Node ws honors options.agent (matching Electron main and orcad); Bun's built-in ws ignores agent.
   'src/shared/network/websocket/env-proxy-websocket-agent.test.ts',
+  // Exercises the packaged Node transport and a blocked Node fs stream close.
+  'src/main/managed-server/install/orcad-local-host-transport.test.ts',
+  'src/main/managed-server/install/orcad-local-install.test.ts',
+  'src/main/managed-server/install/orcad-local-install-reservation.test.ts',
   'src/cli/**/*.test.ts',
   'src/main/persistence/**/*.test.ts',
   'src/main/persistence*.test.ts',

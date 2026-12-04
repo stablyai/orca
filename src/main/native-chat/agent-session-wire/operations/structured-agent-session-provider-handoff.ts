@@ -1,4 +1,5 @@
 // Budgeted context handoff and option/permission sanitization for in-chat harness switches.
+import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -24,6 +25,10 @@ import {
   messageWords
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { projectSavedChatContextItems } from '../../conversation-context/agent-session-saved-prompt-text'
+import {
+  readMissingContinuedExcerpts,
+  withContinuedTranscriptHead
+} from '../../conversation-context/agent-session-continued-transcript'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 
@@ -102,6 +107,10 @@ export function filterSupportedSwitchOptions(
     if (key === 'interactionMode' && !isAgentSessionInteractionMode(value)) {
       continue
     }
+    // One bad value drops only itself, never the valid choices the queue would reject with it.
+    if (readAgentSessionExecutionOptions({ [key]: value }) === null) {
+      continue
+    }
     clean[key] = value
   }
   return Object.keys(clean).length > 0 ? clean : undefined
@@ -128,6 +137,22 @@ export function resolveCompatiblePermissionMode(
     return accepts('ask') ? 'ask' : undefined
   }
   return accepts(currentMode) ? currentMode : undefined
+}
+
+// 'own' defers to the agent's own configuration, which can be unrestricted.
+const PERMISSION_BREADTH = ['ask', 'accept-edits', 'auto', 'full-access', 'own']
+
+/** A queued pick never widens what the chat may do: the cards behind it run under the same mode. */
+export function queuedPickPermissionMode(
+  agent: StructuredAgentId,
+  pickedMode: string | undefined,
+  currentMode: string | undefined
+): string | undefined {
+  const picked = resolveCompatiblePermissionMode(agent, pickedMode, currentMode)
+  const breadth = (mode: string | undefined) => PERMISSION_BREADTH.indexOf(mode ?? '')
+  return breadth(picked) > Math.max(breadth(currentMode), 0)
+    ? resolveCompatiblePermissionMode(agent, undefined, currentMode)
+    : picked
 }
 
 export async function appendHarnessSwitchDivider(
@@ -221,7 +246,12 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     return null
   }
   const currentItemId = agentJournalSubmissionKey(currentClientMessageId)
-  const priorItems = context.items.filter(
+  const items = [...context.items]
+  for (const [partIndex, excerpt] of await readMissingContinuedExcerpts(context, journal.reads)) {
+    const { index } = context.continued[partIndex]
+    items[index] = withContinuedTranscriptHead(items[index], () => excerpt)
+  }
+  const priorItems = items.filter(
     (item) =>
       item.itemId !== currentItemId &&
       !(

@@ -33,6 +33,7 @@ import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionP
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
 
 export type NativeChatSessionOptionPickersProps = {
@@ -104,7 +105,9 @@ function SessionOptionPopover(props: {
   defaultOpen?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { model, options, pendingIds, demandModelCatalog, harnessSwitch } = props
+  const { model, options, pendingIds, demandModelCatalog } = props
+  // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
+  const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
   const canOpen =
     Boolean(harnessSwitch) ||
     [model, ...options].some(
@@ -192,10 +195,6 @@ function SessionOptionPopover(props: {
       return
     }
     focusReturn.notePick()
-    // Why: effort is the last thing set before typing, so its level closes the picker.
-    if (descriptor.id === 'effort') {
-      setOpen(false)
-    }
     // During a provider fallback, picking the saved model is a real change.
     if (
       descriptor.valueSource === 'unknown' ||
@@ -267,6 +266,7 @@ function SessionOptionPopover(props: {
           if (optionId) {
             const row = content.querySelector(`[data-option-id="${CSS.escape(optionId)}"]`)
             const control =
+              row?.querySelector<HTMLElement>('[role="slider"]:not([aria-disabled])') ??
               row?.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ??
               row?.querySelector<HTMLElement>('button:not(:disabled)')
             if (control) {

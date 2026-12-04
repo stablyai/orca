@@ -17,6 +17,15 @@ import {
 import { forgetAgyLogin } from './agy-login-change'
 import { AgentModelCatalogUnavailableError } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 
+// These account switches use the fixture's login, regardless of which CLI is installed on the host.
+vi.mock(
+  '../../../../../shared/shell/command-resolution/node-cli-command-async-resolution',
+  async (original) => ({
+    ...(await original<object>()),
+    resolveCliCommandAsync: async (command: string) => command
+  })
+)
+
 const agy = vi.hoisted(() => new Map<string, unknown>())
 const login = vi.hoisted(() => {
   const state: {
@@ -89,6 +98,29 @@ it("selecting a WSL distro's account reads its agy login only as the switch need
     context
   )
   expect(vi.mocked(wsl.backend.read).mock.calls.length).toBe(2)
+})
+
+it('withdraws pending automatic cuts after a person switches the host login', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const patch = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies the settings owner and the manual-selection callback used by the RPC.
+  const runtime = {
+    requireStore: () => ({
+      getSettings: () => ({ experimentalAccountSwitching: true }),
+      updateSettings: patch
+    }),
+    onAntigravityAccountSwitched: async () => ({})
+  } as unknown as RpcContext['runtime']
+  if ('stream' in select) {
+    throw new Error('select streams')
+  }
+  await select.handler({ target: { runtime: 'host' }, accountId: host.b }, { ...context, runtime })
+  expect(patch).toHaveBeenCalledWith({
+    automaticAccountSwitchHistory: {
+      antigravity: { through: expect.any(Number), advances: [] }
+    }
+  })
 })
 
 it('a switch lists again a catalog under a launch HOME sharing the login, not one with its own file', async () => {

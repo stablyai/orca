@@ -8,7 +8,9 @@ import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AcpBackgroundTaskUpdate } from '../acp-dialects/acp-dialect'
+import { acpBackgroundTaskRemovedEvidence } from './acp-background-task-child-work'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 
 /** Retain running snapshots and bounded settled labels; the assembler owns durable placement. */
@@ -19,12 +21,32 @@ export class AcpBackgroundTaskTimeline {
     maxBytes: 1024 * 1024,
     sizeOf: (block, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(block))
   })
+  private readonly pendingRemovals: AgentChildWorkEvidence[] = []
 
-  constructor(private readonly tools: Pick<AcpToolTimeline, 'join' | 'restateBackgrounded'>) {}
+  constructor(
+    private readonly tools: Pick<
+      AcpToolTimeline,
+      'join' | 'restateBackgrounded' | 'hidesBackgroundTaskFromChildWork'
+    >
+  ) {}
 
   /** Tasks still running, by the id their agent names them. */
   get runningIds(): string[] {
     return [...this.running.keys()]
+  }
+
+  /** Tasks inferred at turn end (or demoted once idle) stay out of live child work. */
+  hidesFromChildWork(taskId: string): boolean {
+    return this.tools.hidesBackgroundTaskFromChildWork(taskId)
+  }
+
+  /** Queue live-dock removals for in-turn tasks whose turn ended while they keep running. */
+  removeLive(taskIds: readonly string[], observedAt: number): void {
+    this.pendingRemovals.push(...acpBackgroundTaskRemovedEvidence(taskIds, observedAt))
+  }
+
+  drainRemovals(): AgentChildWorkEvidence[] {
+    return this.pendingRemovals.splice(0)
   }
 
   /** A task an earlier app saw start, as it saved it, still running; one Orca made of a call ends

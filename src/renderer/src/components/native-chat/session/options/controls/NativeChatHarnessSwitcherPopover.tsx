@@ -5,7 +5,7 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
-import { AgentPickerAgentTabs } from '../../../../agent/AgentPickerAgentRail'
+import { AgentPickerAgentTabs } from '../../../../agent/AgentPickerAgentTabs'
 import { AgentLaunchSetupPanel } from '../../../../agent/AgentLaunchSetupPanel'
 import {
   useAgentPickerDraftScope,
@@ -34,6 +34,7 @@ import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../..
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import {
   buildHarnessSwitcherChatEntries,
+  harnessDraftEditCommit,
   isInlineHarnessOptionRow,
   pendingDraftForEntry,
   switchOptionsFromChoices
@@ -101,11 +102,10 @@ function OtherAgentSetupPane({
       disabled={disabled}
       autoFocus
       onDraftChange={(next, edit) => {
-        const previousEffort = setup.getDraft()?.choices.options?.effort
         setup.change(next)
-        if (edit === 'choice' || edit === 'speed') {
-          const effortPicked = edit === 'choice' && next.choices.options?.effort !== previousEffort
-          commitDraft(next, effortPicked)
+        const commit = harnessDraftEditCommit(edit)
+        if (commit) {
+          commitDraft(next, commit.close)
         }
       }}
       onPickModel={(next, close) => {
@@ -255,21 +255,19 @@ function HarnessSwitcherBody({
               </Button>
             </NativeChatSessionOptionWriteGroup>
           )}
-          {orderedInlineOptions.length > 0 ? (
-            <div className="flex min-h-9 min-w-0 shrink-0 items-center border-t border-border px-2.5 py-1.5">
-              <div className="min-w-0 flex-1">
-                <NativeChatSessionOptionRows
-                  options={orderedInlineOptions}
-                  shownReason={model.settable ? null : modelReason}
-                  pendingIds={pendingIds}
-                  divided={false}
-                  layout="inline"
-                  onSet={onSetOption}
-                  onAction={onAction}
-                />
-              </div>
+          <div className="flex min-h-9 min-w-0 shrink-0 items-center border-t border-border px-2.5 py-1.5">
+            <div className="min-w-0 flex-1">
+              <NativeChatSessionOptionRows
+                options={orderedInlineOptions}
+                shownReason={model.settable ? null : modelReason}
+                pendingIds={pendingIds}
+                divided={false}
+                layout="inline"
+                onSet={onSetOption}
+                onAction={onAction}
+              />
             </div>
-          ) : null}
+          </div>
           {extraOptions.length > 0 ? (
             <NativeChatSessionOptionRows
               options={extraOptions}

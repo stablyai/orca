@@ -131,7 +131,7 @@ function resolveShownEntries(
   return { entries, needsOwnerInputs, tabIndexes }
 }
 
-const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
+export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   entry
 }: {
   entry: ShownNativeChatSurfaceEntry
