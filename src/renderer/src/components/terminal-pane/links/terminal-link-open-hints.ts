@@ -29,14 +29,14 @@ export function getTerminalOrcaFileOpenHint(showActions = true): string {
     : `${prefix}Ctrl+click to open in Orca`
 }
 
-// Why: Shift+modifier on a local HTML file always takes the other link-routing destination.
+// Why: Shift+modifier on a local HTML file follows the same destinations as its routing and chooser badge.
 export function getTerminalHtmlFileOpenHint(
   destinations: HttpLinkActionDestinations,
   showActions = true
 ): string {
   return getTerminalUrlOpenHint({
     openLinksInApp: destinations.primary === 'orca',
-    modifierInverts: true,
+    modifierInverts: destinations.shiftOpensAlternate === true,
     showActions
   })
 }

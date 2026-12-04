@@ -49,6 +49,8 @@ export type LinkHandlerDeps = {
   /** The pane's terminal on its paired server, which may grant files it printed. */
   getRuntimeTerminalHandleForPane?: (paneId: number) => string | null
   getLinkActionContext?: (paneId: number) => TerminalLinkActionContext | null
+  /** Drops the pane's held PTY mouse reports for a winning open, even when link menus are off. */
+  claimPaneMouseGesture?: (paneId: number) => boolean
   /** The terminal tab whose panes print these links; editor opens place beside its group. */
   sourceTabId?: string
 }
@@ -156,6 +158,7 @@ export function createFilePathLinkProvider(
                       wslDistro: deps.wslDistro,
                       terminalHandle,
                       sourceTabId: deps.sourceTabId,
+                      claimPtyMouse: () => deps.claimPaneMouseGesture?.(paneId) ?? false,
                       onOpenFailure: (failure) => showFileLinkOpenFailureToast(mappedPath, failure)
                     },
                     deps.getLinkActionContext?.(paneId)
@@ -274,7 +277,7 @@ export function installFilePathLinkClickFallback(
       { ...fileClickDeps(paneId, deps), openWithSystemDefault: event.shiftKey }
     )
     if (opened) {
-      deps.getLinkActionContext?.(paneId)?.claimPtyMouse()
+      deps.claimPaneMouseGesture?.(paneId)
       event.preventDefault()
       event.stopPropagation()
       terminal.clearSelection()

@@ -6,7 +6,7 @@ import type { LinkPreferenceWriter } from './link-preference-operation'
 export const storeLinkPreferenceWriter: LinkPreferenceWriter = {
   updateSettingsOrThrow: (updates, onAcknowledged) =>
     useAppStore.getState().updateSettingsOrThrow(updates, onAcknowledged),
-  reconcile: async () => {
+  reconcile: async (readFor) => {
     try {
       const read = await window.api.settings.getCommitted()
       if (
@@ -17,7 +17,7 @@ export const storeLinkPreferenceWriter: LinkPreferenceWriter = {
       ) {
         return null
       }
-      applyArrivedLinkFields(useAppStore.setState, read)
+      applyArrivedLinkFields(useAppStore.setState, read, readFor)
       // The stored fields decide the outcome; the live store may already hold a newer local choice.
       return linkFieldsOf(read)
     } catch {

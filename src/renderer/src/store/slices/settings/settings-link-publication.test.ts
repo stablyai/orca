@@ -56,12 +56,12 @@ describe('link fields from main replies', () => {
     } as const
     useAppStore.setState({ settings: { ...base(), ...remembered } })
     api.settings.getCommitted.mockResolvedValueOnce({ openLinksInApp: false })
-    expect(await storeLinkPreferenceWriter.reconcile()).toBeNull()
+    expect(await storeLinkPreferenceWriter.reconcile(() => {})).toBeNull()
     expect(useAppStore.getState().settings).toMatchObject(remembered)
 
     const authoritative = { ...base(), openLinksInAppPreferencePrompted: true }
     api.settings.getCommitted.mockResolvedValueOnce(authoritative)
-    expect(await storeLinkPreferenceWriter.reconcile()).toEqual({
+    expect(await storeLinkPreferenceWriter.reconcile(() => {})).toEqual({
       openLinksInApp: authoritative.openLinksInApp,
       httpLinkClickBehavior: 'ask',
       openLinksInAppPreferencePrompted: true

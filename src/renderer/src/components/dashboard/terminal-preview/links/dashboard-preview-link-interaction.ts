@@ -200,12 +200,14 @@ export function installDashboardPreviewLinkInteraction(
       }
       return
     }
-    let handled = true
     if (isTerminalLinkDirectActivation(event)) {
       event.preventDefault()
+      // Shift added after a discovery press still opens here, so the held press must not replay.
+      suppression.claimAction()
       actions.open(httpLinkDirectClickDestination(actions.destinations, event.shiftKey))
-    } else {
-      handled = requestTerminalLinkAction(event, context, {
+      terminal.clearSelection()
+    } else if (
+      requestTerminalLinkAction(event, context, {
         destination: uri,
         copyValue: uri,
         kind: 'url',
@@ -216,8 +218,7 @@ export function installDashboardPreviewLinkInteraction(
           ? { linkPreferenceHost: true, rememberEligible: actions.rememberEligible }
           : {})
       })
-    }
-    if (handled) {
+    ) {
       terminal.clearSelection()
     }
   }
