@@ -9,10 +9,11 @@ export function createWebGitRebaseApi(): Pick<
   'abortRebase' | 'continueRebase' | 'rebaseAutoStash'
 > {
   return {
-    abortRebase: async ({ worktreePath }) => {
+    abortRebase: async ({ worktreePath, expectedRunIdentity }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       await callRuntimeResult('git.abortRebase', {
-        worktree: toRuntimeWorktreeSelector(worktree.id)
+        worktree: toRuntimeWorktreeSelector(worktree.id),
+        ...(expectedRunIdentity ? { expectedRunIdentity } : {})
       })
     },
     continueRebase: async ({ worktreePath, action, expected }) => {

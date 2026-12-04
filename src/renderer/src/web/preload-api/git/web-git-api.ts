@@ -110,10 +110,11 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         worktree: toRuntimeWorktreeSelector(worktree.id)
       })
     },
-    abortMerge: async ({ worktreePath }) => {
+    abortMerge: async ({ worktreePath, expectedRunIdentity }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       await callRuntimeResult('git.abortMerge', {
-        worktree: toRuntimeWorktreeSelector(worktree.id)
+        worktree: toRuntimeWorktreeSelector(worktree.id),
+        ...(expectedRunIdentity ? { expectedRunIdentity } : {})
       })
     },
     ...createWebGitRebaseApi(),

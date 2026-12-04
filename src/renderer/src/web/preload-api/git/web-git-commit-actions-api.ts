@@ -30,11 +30,12 @@ export function createGitCommitActionsApi(): Pick<
         ? result
         : undefined
     },
-    sequencerAbort: async ({ worktreePath, operation }) => {
+    sequencerAbort: async ({ worktreePath, operation, expectedRunIdentity }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       await callRuntimeResult('git.sequencerAbort', {
         worktree: toRuntimeWorktreeSelector(worktree.id),
-        operation
+        operation,
+        ...(expectedRunIdentity ? { expectedRunIdentity } : {})
       })
     },
     cherryPick: async ({ worktreePath, commitId }) => {
