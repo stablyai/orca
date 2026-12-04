@@ -107,10 +107,7 @@ export async function getAntigravityAccountService(
   service ??= createService(
     createAntigravityHostCredentialBackend(getAppEnvironment().getPath('home')),
     getAntigravityAccountVaultPath(),
-    // Windows launches aren't gated (native-account-launch.ts), so nothing restores there.
-    process.platform === 'win32'
-      ? {}
-      : { launchRestore: { signInHoldsLogin: antigravitySignInHoldsNativeLogin } }
+    { launchRestore: { signInHoldsLogin: antigravitySignInHoldsNativeLogin } }
   )
   return service
 }

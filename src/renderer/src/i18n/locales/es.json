@@ -3428,9 +3428,6 @@
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Abrir espacio de trabajo existente",
-        "cbb47ee0dc": "Solo disponible para proyectos Git locales.",
-        "d861de981b": "Sparse checkout",
-        "090cfedeb4": "Escribe una nota",
         "f8728aa4f9": "Nota",
         "0ee17638fe": "Nombre del espacio de trabajo",
         "2688050e4b": "Nombre",
@@ -3470,8 +3467,6 @@
         "chooseRunTarget": "Elegir destino",
         "noRunTargets": "No hay destinos de ejecución listos para este proyecto.",
         "perWorkspaceEnvHint": "Provisiona un entorno bajo demanda a partir de una receta",
-        "branchName": "Nombre de rama",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "Se agotó el tiempo de conexión. Es posible que todavía se esté conectando en segundo plano.",
         "connectingHost": "Connecting…",
         "connectHost": "Connect",
@@ -4118,15 +4113,11 @@
         "52404f8096": "Pestaña actual",
         "739bda980c": "primario",
         "556e7232ca": "Actual",
-        "684e8d7bc2": "Recopilando tus worktrees recientes y pestañas abiertas.",
-        "ff908adfe9": "Cargando objetivos de salto",
         "4ee378034d": "Saltar a...",
         "f7fda8d562": "Crea un worktree o abre una pestaña en Orca para comenzar.",
         "1628fd7dfa": "No hay worktrees activos, ajustes, acciones ni pestañas abiertas",
         "b781ae05e3": "Escribe para buscar worktrees, ajustes, pestañas y acciones.",
         "f60f8730be": "No hay otros worktrees a los que cambiar",
-        "c4afa68159": "Prueba con un worktree, proyecto, ajuste, acción, título de pestaña, prompt de agente, URL, PR o puerto.",
-        "dbd9d87eec": "Ningún resultado coincide con tu búsqueda",
         "2c38630a01": "El espacio de trabajo ya no existe",
         "7726ce9970": "La pestaña del emulador móvil ya no existe",
         "d7d496a451": "La página del navegador ya no existe",
@@ -4145,7 +4136,6 @@
         "projectBadge": "Proyecto",
         "repoGroupBadge": "Grupo de repositorios",
         "pluginCommandFailed": "No se pudo ejecutar el comando del plugin.",
-        "27f10cca63": "Busca chats, terminales, espacios de trabajo, tareas, ajustes y acciones...",
         "2770f02910": "Busca chats, terminales, espacios de trabajo, tareas, ajustes y acciones",
         "recentChatsTerminalsHeader": "Chats y terminales recientes",
         "lastActiveTime": "Última actividad hace {{value0}}",
@@ -20162,9 +20152,6 @@
         "expiredCompact": "Caducado"
       },
       "ComposerParentWorktreePicker": {
-        "label": "Worktree padre",
-        "noParent": "Sin worktree padre",
-        "description": "Anida este espacio de trabajo bajo otro en la barra lateral. No cambia la rama base.",
         "searchPlaceholder": "Buscar espacios de trabajo...",
         "noMatches": "No hay coincidencias."
       },
@@ -28897,7 +28884,6 @@
       "menu": "Traspasar a un bot…"
     },
     "palette": {
-      "placeholder": "Busca bots, chats, terminales, espacios de trabajo, tareas, ajustes y acciones...",
       "description": "Busca bots, chats, terminales, espacios de trabajo, tareas, ajustes y acciones",
       "scopedPlaceholder": "Buscar bots...",
       "scopedLabel": "Buscar bots",

@@ -140,7 +140,14 @@ it('requires recorded acceptance and spends a settled limit event only once', as
 
     await host.usageLimitContinue.tick()
     expect(automaticAccountSwitchAfter(settings, 'codex')).toBe(Infinity)
-    settings = { ...settings, automaticAccountSwitching: { acceptedAt: NOW - 1 } }
+    settings = { ...settings, experimentalAccountSwitching: true }
+    await host.usageLimitContinue.tick()
+    expect(switches).toEqual([])
+    settings = {
+      ...settings,
+      experimentalAccountSwitching: false,
+      automaticAccountSwitching: { acceptedAt: NOW - 1 }
+    }
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
     expect(transcriptReads).toBe(0)

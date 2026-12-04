@@ -92,6 +92,7 @@ async function createHarness(options: { promptSteers: boolean }) {
   turns = new AcpStructuredTurns({
     connection: child,
     withdrawRequests,
+    withdrawPromptRequests: () => {},
     lane,
     agentName: 'Antigravity',
     dialect: options.promptSteers ? ANTIGRAVITY_ACP_DIALECT : CANCEL_STEER_DIALECT,
@@ -117,6 +118,7 @@ async function createHarness(options: { promptSteers: boolean }) {
     settlements,
     sessionLosses,
     withdrawRequests,
+    withdrawPromptRequests: () => {},
     send: (clientMessageId: string, text: string, mode: AcpSteerMode = 'mail') => {
       turns.dispatch(
         {

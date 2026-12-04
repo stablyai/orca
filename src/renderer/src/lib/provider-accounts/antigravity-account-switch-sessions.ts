@@ -109,8 +109,11 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
   const generation = ++switchGeneration
   promptStore.set(null)
   dismissHostAskToast(HELD_TOAST_ID)
-  dropRestartsOnSelectedAccount(change)
   const policy = change.keepRunning ? 'keep' : readAntigravityRunningSessionsPolicy(madeElsewhere)
+  // A newer Keep decision supersedes every queued restart. Other policies keep queued restarts for listed terminals.
+  const keepPtyIds =
+    policy === 'keep' ? undefined : new Set(change.terminals.map((terminal) => terminal.ptyId))
+  useAppStore.getState().discardPendingPaneAccountRestarts('antigravity', keepPtyIds)
   if (policy === 'keep') {
     return 'show-confirmation'
   }
@@ -190,18 +193,6 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
     queueRestarts: queueAntigravityRestarts
   })
   return 'handled'
-}
-
-/** An accepted restart relaunches on whatever is selected when it runs; one for a terminal the
- *  host no longer lists (back on the selected account, or out of agy) must not run at all. */
-function dropRestartsOnSelectedAccount(change: AntigravityAccountSelectionChange): void {
-  const store = useAppStore.getState()
-  const listed = new Set(change.terminals.map((terminal) => terminal.ptyId))
-  for (const [ptyId, agent] of Object.entries(store.pendingPaneAccountRestarts)) {
-    if (agent === 'antigravity' && !listed.has(ptyId)) {
-      store.consumePendingPaneAccountRestart(ptyId)
-    }
-  }
 }
 
 /** Terminals the host listed that no pane here shows, such as an agy a background launch started
