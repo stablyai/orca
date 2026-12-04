@@ -98,6 +98,21 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         this.requireStore().getSettings().nativeChatAutoContinueAfterUsageLimit === true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId) => this.isWorktreeTerminalSleepHeld(workspaceId),
+      readAccountRecovery: async (input) => {
+        if (
+          this.requireStore().getSettings().experimentalAccountSwitching !== true ||
+          (input.record.provider !== 'claude' && input.record.provider !== 'codex')
+        ) {
+          return undefined
+        }
+        const { resolveNextAccount } =
+          await import('../../../providers/accounts/next-account-resolution')
+        return resolveNextAccount(input, {
+          settings: () => this.requireStore().getSettings(),
+          rateLimits: this.accounts.usageRateLimits(),
+          now: Date.now()
+        })
+      },
       ...withSavedAccounts(
         usageLimitAccountSources({
           rateLimits: () => this.accounts.usageRateLimits(),
