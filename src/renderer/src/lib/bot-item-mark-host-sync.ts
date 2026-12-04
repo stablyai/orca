@@ -21,9 +21,11 @@ import {
 } from '../../../shared/bots/bot-item-activity-marks'
 import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { createNonSecureContextUuid } from '../../../shared/identifiers/non-secure-context-uuid'
+import { isBotItemMarkHostAuthority, isBotItemMarkKeyHostAuthority } from './bot-item-marks-for-bot'
 import {
   acks,
   botKeyOf,
+  bumpBotItemMarkOverlay,
   clearBotItemMarkHostState,
   heldHostMarks,
   isProtected,
@@ -125,6 +127,7 @@ export function adoptBotItemMarkReply(bot: BotOnHost, reply: unknown): boolean {
   }
   acks.delete(botKey)
   acks.set(botKey, { sent: botHostLinkReadMark(), marks })
+  bumpBotItemMarkOverlay()
   const oldest = acks.size > MAX_ACKS ? acks.keys().next().value : undefined
   if (oldest !== undefined) {
     acks.delete(oldest)
@@ -159,8 +162,10 @@ function adoptHostMarks(): void {
       continue
     }
     keysByBot ??= botItemMarkKeysByBot(current)
-    // Until this device has once sent a bot its own marks, a mark the host lacks may be one it never had.
-    const seeded = seeds.has(activityMarkSeedKey('bot', botKey))
+    // Until this device has once sent a bot its own marks, a mark the host lacks may be one it never had. A
+    // watermark host's record decides its marks: this store only mirrors it, so nothing here is sent to it.
+    const seeded =
+      isBotItemMarkHostAuthority(bot.hostId) || seeds.has(activityMarkSeedKey('bot', botKey))
     const seedNow = !seeded && !adoptedBots.has(botKey)
     adoptedBots.add(botKey)
     let held = false
@@ -230,6 +235,20 @@ export function readBotItemMarkTouchedSeq(key: string): number {
   return touchedSeq.get(key) ?? 0
 }
 
+/** Whether a store change of the key is this window's edit to send: not for a watermark host's (one check a host). */
+function createHostAuthorityCheck(): (key: string) => boolean {
+  const byHost = new Map<string, boolean>()
+  return (key) => {
+    const hostId = key.slice(0, key.indexOf('\u0000'))
+    let send = byHost.get(hostId)
+    if (send === undefined) {
+      send = !isBotItemMarkKeyHostAuthority(hostId)
+      byHost.set(hostId, send)
+    }
+    return send
+  }
+}
+
 /** Starts syncing bot-item marks with each bot's host; returns the stop. */
 export function startBotItemMarkHostSync(): () => void {
   sync.client = createNonSecureContextUuid()
@@ -262,8 +281,11 @@ export function startBotItemMarkHostSync(): () => void {
     if (sync.adopting) {
       return
     }
+    // A watermark host's edits were queued by applyBotItemMarkEdits before the store mirrored them: what the
+    // store adds, evicts or trims for such a host is display only, never sent.
+    const sent = createHostAuthorityCheck()
     for (const [key, mark] of Object.entries(current)) {
-      if (!sameMark(previous[key], mark)) {
+      if (!sameMark(previous[key], mark) && sent(key)) {
         queue(key, mark, mark.unread !== undefined && mark.unread !== previous[key]?.unread)
       }
     }
@@ -272,12 +294,14 @@ export function startBotItemMarkHostSync(): () => void {
       return
     }
     for (const key of Object.keys(previous)) {
-      if (!Object.hasOwn(current, key)) {
+      if (!Object.hasOwn(current, key) && sent(key)) {
         queue(key, null, false)
       }
     }
   })
   const stopBots = subscribeToBotChanges(adoptHostMarks)
+  // The hosts' records decide their marks from now on.
+  bumpBotItemMarkOverlay()
   adoptHostMarks()
   return () => {
     stopStore()

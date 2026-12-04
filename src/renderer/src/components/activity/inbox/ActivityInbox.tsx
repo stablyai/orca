@@ -25,6 +25,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import { readBotItemsSeenVersion, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
+import { useBotItemMarkOverlayVersion } from '@/lib/bot-item-marks-for-bot'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
 import type { ThreadReadFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
@@ -67,6 +68,7 @@ import {
   sameActivityInboxRanks,
   type ActivityInboxRanks
 } from './activity-inbox-order'
+import { useListedUnreadAnswers } from './activity-inbox-listed-unread'
 
 const NO_BOTS: readonly Bot[] = []
 const NO_KEYS: ReadonlySet<string> = new Set()
@@ -97,6 +99,8 @@ export default function ActivityInbox({
   const itemMarks = useAppStore((s) => s.botItemActivityMarks)
   // A Mark all read on its way reads its rows until the host answers.
   const readAllVersion = useSyncExternalStore(subscribeBotItemReadAll, readBotItemReadAllVersion)
+  // A watermark host's marks are its record with this window's sends over it: rows follow both.
+  const markOverlayVersion = useBotItemMarkOverlayVersion()
   // The row you last opened from this list; kept listed and highlighted until you open another or leave.
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
   const [popoverItem, setPopoverItem] = useState<{
@@ -143,7 +147,7 @@ export default function ActivityInbox({
   )
   const entries = useMemo(
     () =>
-      recomputeOn([seenVersion, readAllVersion], () => {
+      recomputeOn([seenVersion, readAllVersion, markOverlayVersion], () => {
         const all: ActivityInboxEntry[] = [
           ...agentEntries,
           ...buildBotItemEntries(itemsByBot, countedBotsByKey, itemMarks, openedKey)
@@ -170,6 +174,7 @@ export default function ActivityInbox({
       itemMarks,
       seenVersion,
       readAllVersion,
+      markOverlayVersion,
       sources.requests,
       bots,
       opened,
@@ -194,6 +199,9 @@ export default function ActivityInbox({
     setStatusFilter('all')
     setSearchQuery('')
   }, [])
+  // Every counted bot's items are read in both modes; with the rail's pruner, these reads say whether each
+  // bot's Unread marks are on rows the dot counts.
+  useListedUnreadAnswers(itemsByBot, countedBotsByKey)
   // Rows read while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
   const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
   const keepListed = useCallback(

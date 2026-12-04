@@ -3,6 +3,7 @@
 import { readBotHostReadSent } from '@/lib/bot-catalog-snapshot'
 import { createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import type { Bot } from '../../../shared/bot-types'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   createBotItemMarkPruneRetries,
   createBotItemMarkPruneTries,
@@ -83,14 +84,32 @@ export const unsupportedHosts = new Set<string>()
 export const readAllAborts = new Set<AbortController>()
 /** Per bot, its host's last reply to this window: its marks (null: absent) stand over the catalog's until a list
  *  read sent after the reply (`sent`, its send number then) is published. */
-export const acks = new Map<
-  string,
-  { sent: number; marks: Map<string, BotItemActivityMark | null> }
->()
+export type BotItemAck = { sent: number; marks: Map<string, BotItemActivityMark | null> }
+export const acks = new Map<string, BotItemAck>()
 /** When each key's mark last changed here: a list read sent before that can't say the item is gone. */
 export const touchedSeq = new Map<string, number>()
 
 export const botKeyOf = (hostId: string, botId: string): string => `${hostId}\u0000${botId}`
+
+const overlayListeners = new Set<() => void>()
+/** Moves whenever what this window holds over a host's marks changes: an edit queued or settled, a reply taken. */
+export const overlay = { version: 0 }
+
+export function bumpBotItemMarkOverlay(): void {
+  overlay.version += 1
+  overlayListeners.forEach((listener) => listener())
+}
+
+export function subscribeBotItemMarkOverlay(listener: () => void): () => void {
+  overlayListeners.add(listener)
+  return () => {
+    overlayListeners.delete(listener)
+  }
+}
+
+export function readBotItemMarkOverlayVersion(): number {
+  return overlay.version
+}
 
 export function intentQueueOf(hostId: string, botId: string): IntentQueue {
   const botKey = botKeyOf(hostId, botId)
@@ -162,16 +181,22 @@ export function readBotItemMarkReply(
   return { marks: normalizeBotItemActivityMarksByUid(raw) ?? {}, seenEventId: seen }
 }
 
+/** The bot's held reply, retired once a list read sent after it is published. */
+export function currentAck(hostId: ExecutionHostId, botKey: string): BotItemAck | undefined {
+  const ack = acks.get(botKey)
+  if (ack && readBotHostReadSent(hostId) > ack.sent) {
+    acks.delete(botKey)
+    return undefined
+  }
+  return ack
+}
+
 /** The bot's host marks as this window holds them: the catalog's, with its last reply over them until a list
  *  read sent after that reply is published. */
 export function heldHostMarks(bot: Bot, botKey: string): Marks | undefined {
   const hostMarks = bot.itemActivityMarks
-  const ack = acks.get(botKey)
+  const ack = hostMarks === undefined ? undefined : currentAck(bot.hostId, botKey)
   if (!ack || hostMarks === undefined) {
-    return hostMarks
-  }
-  if (readBotHostReadSent(bot.hostId) > ack.sent) {
-    acks.delete(botKey)
     return hostMarks
   }
   const marks: Record<string, BotItemActivityMark> = { ...hostMarks }
@@ -197,4 +222,5 @@ export function clearBotItemMarkHostState(): void {
   touchedSeq.clear()
   retries.clear()
   pruneRetries.clear()
+  bumpBotItemMarkOverlay()
 }

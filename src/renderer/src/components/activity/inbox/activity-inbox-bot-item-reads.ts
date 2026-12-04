@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import { botRefKey } from '@/lib/bot-hosts'
 import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
 import { queueBotItemMarkPrunes, readBotItemMarkTouchedSeq } from '@/lib/bot-item-mark-host-sync'
+import { applyBotItemMarkEdits } from '@/lib/bot-item-marks-for-bot'
 import { readBotHostItemsWatermark } from '@/lib/bot-catalog-snapshot'
 import { isBotItemsReadCurrent } from '@/components/bots/items/use-bot-items'
 import { botHostTakes } from '@/components/bots/bot-host-capability'
@@ -171,13 +172,13 @@ function applyItemMarks(
   entries: readonly ItemEntry[],
   next: (mark: BotItemActivityMark | undefined, item: BotItem) => BotItemActivityMark | null
 ): BotItemActivityMarks {
-  const state = useAppStore.getState()
+  const marks = useAppStore.getState().botItemActivityMarks
   const patch: Record<string, BotItemActivityMark | null> = {}
   for (const entry of entries) {
     const key = botItemMarkKey(entry.bot, entry.item)
-    patch[key] = next(state.botItemActivityMarks[key], entry.item)
+    patch[key] = next(readBotItemMark(marks, entry.bot, entry.item), entry.item)
   }
-  state.applyBotItemActivityMarks(patch)
+  applyBotItemMarkEdits(patch)
   return useAppStore.getState().botItemActivityMarks
 }
 

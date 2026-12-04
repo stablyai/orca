@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import type { AppState } from '@/store/types'
@@ -15,6 +15,13 @@ import {
 } from './activity-inbox'
 import { useLiveAccessRequests } from './use-live-access-requests'
 import { botsWithItemMarkedUnread } from './activity-inbox-bot-item-marks'
+import { useBotItemMarkOverlayVersion } from '@/lib/bot-item-marks-for-bot'
+import { recomputeOn } from '@/lib/recompute-on'
+import {
+  areListedUnreadMarksLit,
+  readListedUnreadRevision,
+  subscribeListedUnread
+} from './activity-inbox-listed-unread'
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
 const createAgentAttentionSelector = () =>
@@ -45,15 +52,22 @@ const createAgentAttentionSelector = () =>
       )
   )
 
-// Unrelated store writes keep the marks map, so they never rescan it.
+// Unrelated store writes keep the marks map, so they never rescan it. A watermark host's bot reads its own record,
+// which moves with the catalog and this window's sends (`hostMarks`: both, as one value).
 function createMarkedUnreadSelector() {
   let lastMarks: AppState['botItemActivityMarks'] | null = null
   let lastKeys: string | null = null
+  let lastHostMarks: unknown = null
   let last = ''
-  return (marks: AppState['botItemActivityMarks'], countedBotKeys: string): string => {
-    if (marks !== lastMarks || countedBotKeys !== lastKeys) {
+  return (
+    marks: AppState['botItemActivityMarks'],
+    countedBotKeys: string,
+    hostMarks: unknown
+  ): string => {
+    if (marks !== lastMarks || countedBotKeys !== lastKeys || hostMarks !== lastHostMarks) {
       lastMarks = marks
       lastKeys = countedBotKeys
+      lastHostMarks = hostMarks
       last = botsWithItemMarkedUnread(
         marks,
         new Set(countedBotKeys ? countedBotKeys.split('\u0001') : [])
@@ -68,7 +82,8 @@ export type ActivityInboxAttention = {
   agents: boolean
   /** A bot's Needs you holds something new to you, or an access request waits on your decision. */
   bots: boolean
-  /** The counted bots with an item re-marked unread, as one key; empty for none. */
+  /** The counted bots with an item re-marked unread, as one key; empty for none. The rail reads their lists while
+   *  any is, so a mark on a snoozed or stale item alone lets the dot go out. */
   unreadMarkBotKeys: string
 }
 
@@ -104,14 +119,26 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   const countedBotKeys = useSyncExternalStore(subscribeToBotChanges, () =>
     readActivityInboxBotKeys(botsEnabled)
   )
+  const overlayVersion = useBotItemMarkOverlayVersion()
+  // One value for the catalog and this window's sends, new when either moves.
+  const hostMarks = useMemo(
+    () => recomputeOn([allBots, overlayVersion], () => ({})),
+    [allBots, overlayVersion]
+  )
   const unreadMarkBotKeys = useAppStore((state) =>
-    selectMarkedUnread(state.botItemActivityMarks, countedBotKeys)
+    selectMarkedUnread(state.botItemActivityMarks, countedBotKeys, hostMarks)
+  )
+  // An Unread mark lights the dot while it is on a row the dot counts, or until its bot's list says (undefined).
+  const listedRevision = useSyncExternalStore(subscribeListedUnread, readListedUnreadRevision)
+  const marksLit = useMemo(
+    () => recomputeOn([listedRevision], () => areListedUnreadMarksLit(unreadMarkBotKeys)),
+    [unreadMarkBotKeys, listedRevision]
   )
   // A request is a to-do: it lights the dot until it is decided or expires.
   const access = useLiveAccessRequests().length > 0
   return {
     agents,
-    bots: botsEnabled && (botTasks || unreadMarkBotKeys !== '' || access),
+    bots: botsEnabled && (botTasks || marksLit || access),
     unreadMarkBotKeys: botsEnabled ? unreadMarkBotKeys : ''
   }
 }

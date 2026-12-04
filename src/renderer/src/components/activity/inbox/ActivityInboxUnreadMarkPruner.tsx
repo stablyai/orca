@@ -11,6 +11,7 @@ import { ActivityInboxBotItemsReader } from './ActivityInboxBotRows'
 import { pruneBotItemMarks } from './activity-inbox-bot-item-reads'
 import { readActivityInboxOpen, subscribeActivityInboxOpen } from './activity-inbox-open'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
+import { useListedUnreadAnswers } from './activity-inbox-listed-unread'
 
 // Any catalog change gives a new bot list; the same selected bots keep the map, so the prune doesn't rerun.
 function createSelectedBotsSelector() {
@@ -37,6 +38,8 @@ export default function ActivityInboxUnreadMarkPruner({
   const [selectBots] = useState(createSelectedBotsSelector)
   const botsByKey = useMemo(() => selectBots(allBots, botKeys), [selectBots, allBots, botKeys])
   const [itemsByBot, onItems] = useBotItemsByBot()
+  // Whether each bot's Unread marks are on rows the dot counts, not only on snoozed or stale items.
+  useListedUnreadAnswers(itemsByBot, botsByKey)
   const marks = useAppStore((s) => s.botItemActivityMarks)
   const inboxOpen = useSyncExternalStore(subscribeActivityInboxOpen, readActivityInboxOpen)
   useEffect(() => {

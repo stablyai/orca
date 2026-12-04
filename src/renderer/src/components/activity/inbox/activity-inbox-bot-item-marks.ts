@@ -1,6 +1,11 @@
 // Read, unread and clear for bot items in Activity, over this device's per-item marks and the bot host's
 // per-bot seen cursor. Everything compares event ids, so no clock is involved.
 import type { BotRef } from '@/lib/bot-hosts'
+import {
+  isBotItemMarkHostAuthority,
+  readBotItemMarkForBot,
+  readBotItemMarksForBot
+} from '@/lib/bot-item-marks-for-bot'
 import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
   botItemActivityMarkBotKey,
@@ -9,6 +14,7 @@ import {
   prunedBotItemActivityMark,
   type BotItemActivityMark
 } from '../../../../../shared/bots/bot-item-activity-marks'
+import { normalizeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export type BotItemActivityMarks = Readonly<Record<string, BotItemActivityMark>>
 
@@ -19,12 +25,16 @@ export function botItemMarkKey(bot: BotRef, item: Pick<BotItem, 'uid'>): string 
   return botItemActivityMarkKey(bot.hostId, bot.id, item.uid)
 }
 
+/** The item's mark as it decides its row: its host's record on a watermark host (`marks` is then only a display
+ *  cache), else this window's `marks`. */
 export function readBotItemMark(
   marks: BotItemActivityMarks,
   bot: BotRef,
   item: Pick<BotItem, 'uid'>
 ): BotItemActivityMark | undefined {
-  return marks[botItemMarkKey(bot, item)]
+  return isBotItemMarkHostAuthority(bot.hostId)
+    ? readBotItemMarkForBot(bot, item.uid)
+    : marks[botItemMarkKey(bot, item)]
 }
 
 /** Cleared until someone else moves the item past the event it was cleared at. */
@@ -78,12 +88,29 @@ export function botsWithItemMarkedUnread(
   if (countedBotKeys.size === 0) {
     return []
   }
+  // A watermark host's bot reads its own record (at most 500 marks), never the store, which may have evicted them.
+  const hosted = new Set<string>()
+  for (const botKey of countedBotKeys) {
+    const split = botKey.indexOf('\u0000')
+    const hostId = normalizeExecutionHostId(botKey.slice(0, split))
+    if (!hostId || !isBotItemMarkHostAuthority(hostId)) {
+      continue
+    }
+    hosted.add(botKey)
+    const own = readBotItemMarksForBot({ hostId, id: botKey.slice(split + 1) })
+    for (const uid in own) {
+      if (own[uid].unread !== undefined) {
+        bots.add(botKey)
+        break
+      }
+    }
+  }
   for (const key in marks) {
     if (marks[key].unread === undefined) {
       continue
     }
     const botKey = botItemActivityMarkBotKey(key)
-    if (countedBotKeys.has(botKey)) {
+    if (countedBotKeys.has(botKey) && !hosted.has(botKey)) {
       bots.add(botKey)
     }
   }

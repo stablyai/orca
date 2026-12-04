@@ -30,6 +30,7 @@ import type { BotItemIntent } from '../../../shared/bots/bot-item-read-state'
 import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import {
   botKeyOf,
+  bumpBotItemMarkOverlay,
   inFlight,
   intentQueueOf,
   intents,
@@ -83,6 +84,7 @@ export function queueBotItemMark(
   // An edit is newer than any prune ask about the same item.
   prunes.get(botKeyOf(hostId, botId))?.prune.delete(uid)
   pruneRetries.forget(key)
+  bumpBotItemMarkOverlay()
   soon()
 }
 
@@ -94,6 +96,8 @@ export function queueBotItemReadAllIntent(
 ): { seq: number } {
   const seq = ++sync.lastSeq
   enqueueBotItemReadAll(intentQueueOf(bot.hostId, bot.id), seq, through, Symbol('readAll'), job)
+  // It drops the queued edits it covers.
+  bumpBotItemMarkOverlay()
   soon()
   return { seq }
 }
@@ -135,6 +139,9 @@ function flush(): void {
     }
     if (queue?.entries.length === 0 || unsupportedHosts.has(bot.hostId)) {
       intents.delete(botKey)
+      if (queue?.entries.length) {
+        bumpBotItemMarkOverlay()
+      }
     }
     // Prune asks the host couldn't check wait for their own deadline; the bot's edits don't wait on them.
     const { send, heldUntil } = pruneRetries.take(prunes, botKey, now)
@@ -203,6 +210,10 @@ function sendMarks(
           pruneRetries.answered(bot, call, null, pruneQueueOf)
           if (error.code === 'method_not_found') {
             unsupportedHosts.add(bot.hostId)
+          } else if (error.code === 'item_changed') {
+            // Nothing applied: the host already took this call (a resend after a lost reply) or a later one of
+            // this window. Never sent again under its number: the edit settles, and the host's marks are read
+            // afresh once this send ends (beginBotHostUpdate), so what the host holds now decides the row.
           } else {
             console.warn('[bots] items: the host refused Activity marks; dropped', error)
           }
@@ -227,6 +238,7 @@ function sendMarks(
       }
       keys.forEach(inFlight.release)
       sendingBots.delete(botKey)
+      bumpBotItemMarkOverlay()
       flushBotItemMarksSoon()
     }
     void endUpdate()
@@ -285,6 +297,7 @@ function sendReadAll(
           intents.delete(botKey)
         }
         sendingBots.delete(botKey)
+        bumpBotItemMarkOverlay()
         flushBotItemMarksSoon()
       }
       void endUpdate()

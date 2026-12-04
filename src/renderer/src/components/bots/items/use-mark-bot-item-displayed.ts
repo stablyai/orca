@@ -3,6 +3,11 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { readBotItemsSeen } from '@/lib/bot-items-seen'
+import {
+  applyBotItemMarkEdits,
+  isBotItemMarkHostAuthority,
+  readBotItemMarkForBot
+} from '@/lib/bot-item-marks-for-bot'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -50,13 +55,15 @@ export function useMarkBotItemDisplayed(
       // First, always: a later Unread of this version is never read over again by this view.
       observed.current.set(key, ol)
       const current = botRef.current
-      const mark = useAppStore.getState().botItemActivityMarks[key]
+      const mark = isBotItemMarkHostAuthority(current.hostId)
+        ? readBotItemMarkForBot(current, uid)
+        : useAppStore.getState().botItemActivityMarks[key]
       if (isBotItemMarkCovered(ol, readBotItemsSeen(current), mark)) {
         return
       }
       const next = readBotItemMarkPatch(mark, item)
       if (next !== null && !sameBotItemActivityMark(mark, next)) {
-        useAppStore.getState().applyBotItemActivityMarks({ [key]: next })
+        applyBotItemMarkEdits({ [key]: next })
       }
     }
     const take = (read: BotItemFreshRead | null): void => {

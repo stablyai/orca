@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import type * as BotHosts from '@/lib/bot-hosts'
 import { publishBots, readBotHostEpoch } from '@/lib/bot-catalog-snapshot'
 import { startBotItemMarkHostSync } from '@/lib/bot-item-mark-host-sync'
+import { applyBotItemMarkEdits } from '@/lib/bot-item-marks-for-bot'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -145,7 +146,7 @@ it('retries once through what the inbox holds now when items changed, then asks 
 it('does not retry over an Unread made after the click', async () => {
   readAllBotItems(bot, 9, { recompute: () => 12, fallback: vi.fn() })
   await vi.advanceTimersByTimeAsync(100)
-  useAppStore.getState().applyBotItemActivityMarks({ ['local\u0000all-1\u0000a']: { unread: 8 } })
+  applyBotItemMarkEdits({ ['local\u0000all-1\u0000a']: { unread: 8 } })
   answers[0].reject(itemChanged())
   await vi.advanceTimersByTimeAsync(0)
   expect(wire).toHaveLength(1)

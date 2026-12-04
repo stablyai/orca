@@ -12,6 +12,8 @@ import {
   type BotItemReadAllControl
 } from './bot-item-mark-host-sync'
 import { readBotItemsSeen } from './bot-items-seen'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { applyBotItemMarkEdits, readBotItemMarksForBot } from './bot-item-marks-for-bot'
 
 type BotHostsModule = typeof BotHosts
 
@@ -63,9 +65,7 @@ it('an Unread made just before Mark all read goes no further than the Mark all r
   const bot = botWith('order-1', { a: { seen: 4 } })
   start(bot)
   const runs: BotItemReadAllControl[] = []
-  useAppStore
-    .getState()
-    .applyBotItemActivityMarks({ [key('order-1', 'a')]: { seen: 4, unread: 4 } })
+  applyBotItemMarkEdits({ [key('order-1', 'a')]: { seen: 4, unread: 4 } })
   await vi.advanceTimersByTimeAsync(50)
   queueBotItemReadAll(bot, 10, { run: async (control) => void runs.push(control) })
   await vi.advanceTimersByTimeAsync(200)
@@ -90,9 +90,7 @@ it('an Unread made while Mark all read is out goes after it, numbered after it, 
   await vi.advanceTimersByTimeAsync(100)
   expect(control!.mayResend()).toBe(true)
 
-  useAppStore
-    .getState()
-    .applyBotItemActivityMarks({ [key('order-2', 'a')]: { seen: 4, unread: 4 } })
+  applyBotItemMarkEdits({ [key('order-2', 'a')]: { seen: 4, unread: 4 } })
   await vi.advanceTimersByTimeAsync(200)
   // Held behind the Mark all read; and a retry of it would now go over that Unread.
   expect(rpc).not.toHaveBeenCalled()
@@ -125,31 +123,65 @@ it('never asks a watermark host to prune, and drops nothing here either', async 
 it("holds a reply's marks, absences included, over lists sent before it, and retires it at the next", async () => {
   const bot = botWith('order-4', { a: { seen: 4 }, b: { seen: 5 } })
   start(bot)
-  // The host's whole map after the call: b pruned there, c read; its cursor moved to e6.
+  // The host's whole map after the call: b gone there (its item closed), c read; its cursor moved to e6.
   rpc.mockResolvedValue({ seenEventId: 'e6', marks: { a: { seen: 4 }, c: { seen: 7 } } })
   const before = sendBotHostLinkRead('local').sent
-  useAppStore.getState().applyBotItemActivityMarks({ [key('order-4', 'c')]: { seen: 7 } })
+  applyBotItemMarkEdits({ [key('order-4', 'c')]: { seen: 7 } })
   await vi.advanceTimersByTimeAsync(100)
   expect(sentParams()[0]).toMatchObject({ intent: { seq: expect.any(Number) } })
-  const marks = () => useAppStore.getState().botItemActivityMarks
-  expect(marks()).toEqual({
-    [key('order-4', 'a')]: { seen: 4 },
-    [key('order-4', 'c')]: { seen: 7 }
-  })
+  const marks = () => readBotItemMarksForBot(bot)
+  expect(marks()).toEqual({ a: { seen: 4 }, c: { seen: 7 } })
   expect(readBotItemsSeen(bot)).toBe(6)
 
   // A list sent before the reply still shows b: it says nothing newer.
   listFromWatermarkHost([{ ...bot, itemActivityMarks: { a: { seen: 4 }, b: { seen: 5 } } }], before)
-  expect(marks()[key('order-4', 'b')]).toBeUndefined()
+  expect(marks()).toEqual({ a: { seen: 4 }, c: { seen: 7 } })
 
   // A list sent after it says everything about the bot.
   listFromWatermarkHost(
     [{ ...bot, itemActivityMarks: { a: { seen: 4 }, b: { seen: 9 } } }],
     sendBotHostLinkRead('local').sent
   )
-  expect(marks()).toEqual({
+  expect(marks()).toEqual({ a: { seen: 4 }, b: { seen: 9 } })
+  // The store mirrors it for display.
+  expect(useAppStore.getState().botItemActivityMarks).toEqual({
     [key('order-4', 'a')]: { seen: 4 },
     [key('order-4', 'b')]: { seen: 9 }
+  })
+})
+
+it('a mark refused as item_changed is never sent again under its number; the host record decides', async () => {
+  const bot = botWith('order-6', { a: { seen: 4 } })
+  start(bot)
+  // The first send applied but its reply was lost; the host refuses the resend under the same number.
+  rpc
+    .mockRejectedValueOnce(new Error('connection lost'))
+    .mockRejectedValueOnce(
+      new RuntimeRpcCallError({ id: 'r', ok: false, error: { code: 'item_changed', message: 'x' } })
+    )
+  applyBotItemMarkEdits({ [key('order-6', 'a')]: { seen: 4, unread: 4 } })
+  await vi.advanceTimersByTimeAsync(100)
+  await vi.advanceTimersByTimeAsync(2_000)
+  const [first, resend] = sentParams()
+  expect(resend).toEqual(first)
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(rpc).toHaveBeenCalledTimes(2)
+  // Nothing of it is held over the host's record, so the host's next list decides the row.
+  expect(readBotItemMarksForBot(bot)).toEqual({ a: { seen: 4 } })
+  listFromWatermarkHost(
+    [{ ...bot, itemActivityMarks: { a: { seen: 4, unread: 4 } } }],
+    sendBotHostLinkRead('local').sent
+  )
+  expect(readBotItemMarksForBot(bot)).toEqual({ a: { seen: 4, unread: 4 } })
+
+  // A later decision goes under a new number.
+  rpc.mockResolvedValue({ marks: { a: { seen: 4 } } })
+  applyBotItemMarkEdits({ [key('order-6', 'a')]: { seen: 4 } })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(sentParams()[2]).toEqual({
+    botId: 'order-6',
+    marks: { a: { seen: 4 } },
+    intent: { client: first.intent.client, seq: first.intent.seq + 1 }
   })
 })
 
