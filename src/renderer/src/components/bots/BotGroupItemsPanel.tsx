@@ -124,7 +124,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     return {
       placeOf: (item: BotItem): string | null => subtitleOf(item)?.text ?? null,
       placeTitleOf: (item: BotItem): string | null => subtitleOf(item)?.tooltip ?? null,
-      placed: (item: BotItem): boolean => subtitleOf(item) !== null
+      placed: outsideGroup
     }
   }, [group, botOf, t])
   // Offline says so elsewhere; the line leads the folded sections rather than trailing them.

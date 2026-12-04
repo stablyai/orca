@@ -8,7 +8,7 @@ const labels: GroupItemSubtitleLabels = {
 }
 
 describe('formatGroupItemSubtitle', () => {
-  it('shows only the owner name when the item belongs to the group itself', () => {
+  it('returns null when the item belongs to the group itself', () => {
     expect(
       formatGroupItemSubtitle({
         ownerName: 'frontend-dev',
@@ -17,7 +17,7 @@ describe('formatGroupItemSubtitle', () => {
         outsideGroup: false,
         labels
       })
-    ).toEqual({ text: 'frontend-dev', tooltip: null })
+    ).toBeNull()
   })
 
   it('shows owner and Home Chat when created in the bot home chat', () => {

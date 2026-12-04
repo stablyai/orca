@@ -57,8 +57,9 @@ function duplicatesItemTitle(subject: string, itemTitle: string): boolean {
   return normalizedTitle.includes(normalizedSubject) || normalizedSubject.includes(normalizedTitle)
 }
 
-/** Formats the secondary line of a row in a merged Group Items list so the responsible bot is
- *  always readable up front and redundant `<sender>: <item title>` handoff prefixes collapse. */
+/** Formats the secondary line of an outside-group row in a merged Group Items list so the
+ *  responsible bot is readable up front and redundant `<sender>: <item title>` prefixes collapse.
+ *  Items created directly in the group's own chats omit the second line. */
 export function formatGroupItemSubtitle({
   ownerName,
   itemTitle,
@@ -72,10 +73,10 @@ export function formatGroupItemSubtitle({
   outsideGroup: boolean
   labels: GroupItemSubtitleLabels
 }): GroupItemSubtitle | null {
-  const owner = ownerName.trim()
   if (!outsideGroup) {
-    return owner ? { text: owner, tooltip: null } : null
+    return null
   }
+  const owner = ownerName.trim()
   if (chat.kind === 'home') {
     const text = owner ? `${owner} · ${labels.homeChat}` : labels.homeChat
     return { text, tooltip: null }
