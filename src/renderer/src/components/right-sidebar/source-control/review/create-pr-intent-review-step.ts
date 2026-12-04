@@ -14,6 +14,7 @@ import type { SourceControlCreatePrIntentReview } from './use-create-pr-intent-r
 
 /** Prepare only the remote step needed to unblock eligibility; never merge or rewrite history without an explicit request. */
 export async function runCreatePrIntentReviewStep({
+  allowForcePush = true,
   createHostedReviewForCreatePrIntent,
   operationTarget,
   readHostedReviewCreationEligibilityForIntent,
@@ -23,6 +24,7 @@ export async function runCreatePrIntentReviewStep({
   snapshot,
   token
 }: {
+  allowForcePush?: boolean
   createHostedReviewForCreatePrIntent: SourceControlCreatePrIntentReview['createHostedReviewForCreatePrIntent']
   operationTarget: SourceControlOperationTarget
   readHostedReviewCreationEligibilityForIntent: SourceControlCreatePrIntentProbes['readHostedReviewCreationEligibilityForIntent']
@@ -91,6 +93,20 @@ export async function runCreatePrIntentReviewStep({
               'auto.components.right.sidebar.SourceControl.createPrIntentBranchNotReady',
               'Branch is not ready to create a review yet.'
             )
+    })
+    return
+  }
+
+  // The branch was rewritten after a click that offered a plain push; rewriting the remote needs Force Push.
+  if (remoteStep === 'force_push' && !allowForcePush) {
+    setCreatePrIntentNotice({
+      tone: 'destructive',
+      message:
+        resolveBlockedCreateReviewNoticeMessage(eligibility, undefined, snapshot.upstreamStatus) ??
+        translate(
+          'auto.components.right.sidebar.SourceControl.createPrIntentNeedsSync',
+          'Sync this branch before creating a review.'
+        )
     })
     return
   }
