@@ -11,7 +11,10 @@ import {
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
+import {
+  readCopilotBarPasteDraft,
+  readCopilotPromptDraftForRetry
+} from '../../../../shared/terminal/input/copilot-composer-draft'
 import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
@@ -264,6 +267,12 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       return piDraft === null ? screen.draft : piDraft || undefined
     }
     if (agent !== 'opencode' && agent !== 'opencode2') {
+      if ('composerDraft' in screen) {
+        if (agent === 'copilot') {
+          return readCopilotPromptDraftForRetry(screen.composerDraft, readCursorContext())
+        }
+        return screen.composerDraft
+      }
       if (screen.draft !== undefined || agent !== 'copilot') {
         return screen.draft
       }

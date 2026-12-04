@@ -1,4 +1,7 @@
-import { detectTerminalComposerDraft } from '../../../shared/terminal/input/terminal-composer-draft'
+import {
+  detectTerminalComposerDraft,
+  readTerminalComposerTypedDraft
+} from '../../../shared/terminal/input/terminal-composer-draft'
 import type { HeadlessEmulator } from './headless-emulator'
 import type { HeadlessTerminalRow } from './headless-terminal-rows'
 import type { RuntimeTerminalRowMetadata } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -8,6 +11,24 @@ type TerminalProjectionEmulator = Pick<
   HeadlessEmulator,
   'getBufferTailRows' | 'getVisibleRows' | 'getVisibleBufferRange' | 'getCursorLineContext'
 >
+
+function projectedComposer(
+  emulator: TerminalProjectionEmulator,
+  options?: TerminalGridReadOptions
+): {
+  region: ReturnType<typeof detectTerminalComposerDraft>
+  typed: string | undefined
+  composerDraft: string | undefined
+} {
+  const context = emulator.getCursorLineContext(undefined, options)
+  const region = detectTerminalComposerDraft(context)
+  const typed = readTerminalComposerTypedDraft(context)
+  return {
+    region: region ?? typed,
+    typed: typed?.text || undefined,
+    composerDraft: region?.text
+  }
+}
 
 export function projectTerminalRows(
   rows: HeadlessTerminalRow[],
@@ -49,13 +70,13 @@ export function projectTerminalTailLines(
   const tail = emulator.getBufferTailRows(limit)
   const visible = emulator.getVisibleRows()
   const visibleRange = emulator.getVisibleBufferRange()
-  const draft = detectTerminalComposerDraft(emulator.getCursorLineContext())
-  if (draft && visibleRange.endExclusive === visibleRange.totalLength) {
-    visible[draft.promptRow] = {
-      text: draft.promptGlyph,
+  const { region, typed } = projectedComposer(emulator)
+  if (region && visibleRange.endExclusive === visibleRange.totalLength) {
+    visible[region.promptRow] = {
+      text: region.promptGlyph,
       metadata: { wrapped: false, trailingSpaces: 0 }
     }
-    for (let row = draft.promptRow + 1; row <= draft.endRow; row += 1) {
+    for (let row = region.promptRow + 1; row <= region.endRow; row += 1) {
       visible[row] = { text: '', metadata: { wrapped: false, trailingSpaces: 0 } }
     }
     const scrollbackTail = tail.slice(0, Math.max(0, tail.length - visible.length))
@@ -63,7 +84,7 @@ export function projectTerminalTailLines(
   }
   return {
     ...projectTerminalRows(tail, limit),
-    ...(draft ? { draft: draft.text } : {})
+    ...(typed ? { draft: typed } : {})
   }
 }
 
@@ -74,21 +95,23 @@ export function projectTerminalVisibleLines(
   lines: string[]
   tailRows: RuntimeTerminalRowMetadata[]
   draft?: string
+  composerDraft: string | undefined
 } {
   const visible = emulator.getVisibleRows(options)
-  const draft = detectTerminalComposerDraft(emulator.getCursorLineContext(undefined, options))
-  if (draft) {
-    visible[draft.promptRow] = {
-      text: draft.promptGlyph,
+  const { region, typed, composerDraft } = projectedComposer(emulator, options)
+  if (region) {
+    visible[region.promptRow] = {
+      text: region.promptGlyph,
       metadata: { wrapped: false, trailingSpaces: 0 }
     }
-    for (let row = draft.promptRow + 1; row <= draft.endRow; row += 1) {
+    for (let row = region.promptRow + 1; row <= region.endRow; row += 1) {
       visible[row] = { text: '', metadata: { wrapped: false, trailingSpaces: 0 } }
     }
   }
   return {
     ...projectTerminalRows(visible),
-    ...(draft ? { draft: draft.text } : {})
+    ...(typed ? { draft: typed } : {}),
+    composerDraft
   }
 }
 

@@ -279,13 +279,28 @@ export function detectTerminalComposerDraft(
   }
 }
 
-/** The user's own text in the composer, '' when it holds only a placeholder or a dim suggestion, null when no composer is visible. */
+/** The user's composer text and its painted bounds, including text equal to a stock placeholder. */
+export function readTerminalComposerTypedDraft(
+  context: TerminalCursorContext | null | undefined
+): TerminalComposerDraft | null {
+  const match = detectDshComposerDraft(context) ?? detectTerminalComposer(context, true)
+  if (!match) {
+    return null
+  }
+  return {
+    text: match.text,
+    promptRow: match.promptRow,
+    cursorRow: match.cursorRow,
+    endRow: match.endRow,
+    promptGlyph: match.promptGlyph
+  }
+}
+
+/** The user's own text, '' for a placeholder or dim suggestion, null when no composer is visible. */
 export function readTerminalComposerTypedText(
   context: TerminalCursorContext | null | undefined
 ): string | null {
-  return (
-    detectDshComposerDraft(context)?.text ?? detectTerminalComposer(context, true)?.text ?? null
-  )
+  return readTerminalComposerTypedDraft(context)?.text ?? null
 }
 
 /** True when a verified composer paints only a placeholder, suggestion or dim hint right of its cursor. */

@@ -117,9 +117,12 @@ it.each([0, 5])(
       '     ~\\orca\\workspaces\\orca-codex-repro\\codex-zh-repro-1',
       '›'
     ])
-    expect(screen.draft?.startsWith(COMPOSER_ROWS[firstRow])).toBe(true)
-    expect(isHeldAgentPromptDraft(screen.draft, BRIEF, 1)).toBe(true)
-    expect(isHeldAgentPromptDraft(screen.draft, `${BRIEF}\n补充一句用户自己的话`, 1)).toBe(false)
+    expect(screen.draft).toBeUndefined()
+    expect(screen.composerDraft?.startsWith(COMPOSER_ROWS[firstRow])).toBe(true)
+    expect(isHeldAgentPromptDraft(screen.composerDraft, BRIEF, 1)).toBe(true)
+    expect(isHeldAgentPromptDraft(screen.composerDraft, `${BRIEF}\n补充一句用户自己的话`, 1)).toBe(
+      false
+    )
     // Only the tail shows, so it is not the user's whole typed text.
     expect(readTerminalComposerTypedText(terminal.getCursorLineContext())).toBeNull()
   }
