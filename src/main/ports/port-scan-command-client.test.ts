@@ -44,10 +44,9 @@ class FakePortScanWorker extends EventEmitter implements WorkerRequestTransport 
 
   async terminate(): Promise<number> {
     this.terminated = true
-    if (this.terminateGate) {
-      return this.terminateGate
-    }
-    return 0
+    const code = this.terminateGate ? await this.terminateGate : 0
+    this.emit('exit', code)
+    return code
   }
 
   unref(): void {}
@@ -357,5 +356,33 @@ describe('PortScanCommandClient', () => {
     const recovered = await client.scanWorkspacePorts(PROBES)
     expect(recovered.ports).toEqual(SAMPLE_PORTS)
     expect(workers).toHaveLength(2)
+  })
+
+  it('recovers cleanly with full probe resync after worker death mid-scan', async () => {
+    const workers: FakePortScanWorker[] = []
+    const client = new PortScanCommandClient({
+      workerFactory: () => {
+        const worker = new FakePortScanWorker()
+        const isFirst = workers.length === 0
+        if (isFirst) {
+          worker.handler = () => null
+        } else {
+          installStandardScanHandler(worker)
+        }
+        workers.push(worker)
+        return worker
+      }
+    })
+
+    const firstScan = client.scanWorkspacePorts(PROBES)
+    workers[0].emit('error', new Error('Orca Port Scan Host stopped'))
+    await expect(firstScan).rejects.toThrow('Orca Port Scan Host stopped')
+
+    const recovered = await client.scanWorkspacePorts(PROBES)
+    expect(recovered.ports).toEqual(SAMPLE_PORTS)
+    expect(workers).toHaveLength(2)
+    const respawnScan = workers[1].sent.find((m) => m.type === 'scan')
+    expect(respawnScan?.worktrees).toEqual(PROBES)
+    expect(respawnScan?.forceFull).toBe(true)
   })
 })
