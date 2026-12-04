@@ -110,22 +110,26 @@ export type GitLabApi = {
   closeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<{ ok: true } | { ok: false; error: string }>
   reopenMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: GitLabProjectRef | null
     }
   ) => Promise<{ ok: true } | { ok: false; error: string }>
   mergeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: GitLabProjectRef | null
       method?: 'merge' | 'squash' | 'rebase'
     }
   ) => Promise<{ ok: true } | { ok: false; error: string }>
   updateMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: GitLabProjectRef | null
       updates: GitLabMRUpdate
     }
   ) => Promise<{ ok: true } | { ok: false; error: string }>

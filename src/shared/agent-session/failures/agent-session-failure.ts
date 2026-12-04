@@ -21,6 +21,7 @@ import {
   readAgentSessionRefusalReference,
   type AgentSessionRefusalReference
 } from './agent-session-wire-refusals'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 // Write typed facts with legacy text/reason sentences that released clients print directly. Set provider detail only at composition; later strings cannot prove authorship.
 
 /** One per situation with its own honest next step; a new one needs copy before it compiles. */
@@ -28,6 +29,7 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   /** Only an observed exit: the provider stopped while starting. */
   'providerStartFailed',
   'savedConversationMissing',
+  'claudeBackgroundSessionOwned',
   /** A start that did not land, with no one to blame: Orca's fault, a failed spawn, a close. */
   'startFailed',
   'notSignedIn',
@@ -43,6 +45,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'claudeAccountSetupFailed',
   'agentCommandNotRunnable',
   'runtimeNotInstalled',
+  /** AGY lists its available permission modes and omits Auto on this host or account. */
+  'autoPermissionUnavailable',
   /** The agent refuses Full access while it runs as root. */
   'fullAccessAsRoot',
   /** A bot's tools would run without its limits: Orca's plugin for the agent is off. */
@@ -99,7 +103,9 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   /** A child a Stop could not prove gone: its exit is unverifiable. Kept for rows hosts wrote. */
   'previousExitUnverifiable',
   /** The agent could not reopen the chat's saved session, so a fresh one without its memory continues it. */
-  'sessionNotRestored'
+  'sessionNotRestored',
+  'sessionRestoredWithHistory',
+  'sessionBackendChanged'
 ] as const
 export type AgentSessionFailureKind = (typeof AGENT_SESSION_FAILURE_KINDS)[number]
 
@@ -122,7 +128,9 @@ const STATUS_ROW_ONLY_FAILURE_KINDS = [
   'providerRetrying',
   'usageLimitReached',
   'previousExitUnverifiable',
-  'sessionNotRestored'
+  'sessionNotRestored',
+  'sessionRestoredWithHistory',
+  'sessionBackendChanged'
 ] as const satisfies readonly AgentSessionFailureKind[]
 
 /** Why a message was not sent. A new failure kind is one of these until listed above. */
@@ -215,7 +223,7 @@ export function providerDiagnostic(
   text: string,
   audience: ProviderDiagnosticAudience
 ): ProviderDiagnostic | undefined {
-  const bounded = text.trim().slice(0, MAX_PROVIDER_DIAGNOSTIC_CHARS).trim()
+  const bounded = sliceAtCodeUnitLimit(text.trim(), MAX_PROVIDER_DIAGNOSTIC_CHARS).trim()
   return bounded ? { text: bounded, audience } : undefined
 }
 

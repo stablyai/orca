@@ -12,7 +12,9 @@ import {
 } from '../../../agent-session/view/agent-session-host-status-rows'
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../pending-sends/native-chat-stopped-before-start'
+import { LOOK_AROUND_OFF_NOTE_PRESENTATION } from '../../../bots/bot-look-around-off-note'
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../../../agent-session/lifecycle/records/agent-session-fork'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
 import {
   readCodexAutoReviewDenialFrame,
@@ -41,6 +43,13 @@ export type NativeChatNoticeLook =
       sourceForked: boolean
       /** The host has no readable record of the source: nothing to open, no name to show. */
       sourceMissing: boolean
+    }
+  /** The quiet rule in the transcript marking an in-chat switch from one agent harness to another. */
+  | {
+      kind: 'harness-switched'
+      fromAgent: string
+      toAgent: string
+      toModel?: string
     }
   /** Laid out in columns, so drawn in monospace. */
   | { kind: 'command-output' }
@@ -96,6 +105,14 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
       sourceMissing: block.forkedFrom.sourceMissing === true
     }
   }
+  if (presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION && block.harnessSwitch) {
+    return {
+      kind: 'harness-switched',
+      fromAgent: block.harnessSwitch.fromAgent,
+      toAgent: block.harnessSwitch.toAgent,
+      ...(block.harnessSwitch.toModel ? { toModel: block.harnessSwitch.toModel } : {})
+    }
+  }
   if (presentation === 'command-output') {
     return { kind: 'command-output' }
   }
@@ -105,7 +122,10 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
   if (presentation === 'plan-document') {
     return { kind: 'plan' }
   }
-  if (presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION) {
+  if (
+    presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION ||
+    presentation === LOOK_AROUND_OFF_NOTE_PRESENTATION
+  ) {
     return { kind: 'aside' }
   }
   // Orca stopped the reply, not the agent: stored red for clients that predate it, read as a notice.

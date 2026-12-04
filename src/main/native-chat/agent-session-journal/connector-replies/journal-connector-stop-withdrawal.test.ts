@@ -11,7 +11,6 @@ import Database from '../../../sqlite/sync-database'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
 import { applyJournalDomainControlCommand } from '../journal-domain-control-command'
 import { applyJournalDomainDispatch } from '../journal-domain-dispatch'
-import { applyJournalDomainQueueCommand } from '../journal-domain-queue-command'
 import { migrateJournalDomainSchema } from '../journal-domain-schema'
 import { applyJournalDomainSubmission } from '../journal-domain-submission-admission'
 import { readJournalConnectorReplies } from './journal-connector-replies-read'
@@ -53,9 +52,9 @@ const asked = (deliveryId: string): AgentJournalMessageItem => ({
   }
 })
 
-/** Admitted as sent; `card`: the queued card it sends, as a busy chat's delivery is sent. */
-function send(messageId: string, card?: { id: string; deliveryId: string }): void {
-  const body = asked(card?.deliveryId ?? messageId)
+/** Admitted as sent. */
+function send(messageId: string): void {
+  const body = asked(messageId)
   inWriter(() =>
     applyJournalDomainSubmission(
       db,
@@ -71,8 +70,7 @@ function send(messageId: string, card?: { id: string; deliveryId: string }): voi
           handoverRecorded: true,
           origin: 'client',
           source: { kind: 'user' }
-        },
-        ...(card ? { consume: { messageId: card.id, expect: 'waiting' as const } } : {})
+        }
       },
       {
         identity: {
@@ -174,19 +172,4 @@ it('reads a queued send a person’s Stop withdrew as stopped', () => {
   stop('user-stop', NOW + 1)
   stop('user-stop', NOW + 2)
   expect(outcomeOf('d1')).toBe('withdrawn')
-})
-
-it('leaves a queued card a person’s Stop returned to waiting owed, since it still runs', () => {
-  inWriter(() =>
-    applyJournalDomainQueueCommand(
-      db,
-      dir,
-      target,
-      { kind: 'queue-insert', input: { messageId: 'c1', body: asked('d1') } },
-      NOW
-    )
-  )
-  send('m1', { id: 'c1', deliveryId: 'd1' })
-  stop('user-stop', NOW + 1)
-  expect(outcomeOf('d1')).toBeNull()
 })

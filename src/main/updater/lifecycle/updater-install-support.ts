@@ -30,6 +30,7 @@ import {
   teamAllowsUpdate,
   type TeamUpdatePolicy
 } from '../releases/updater-release-policy'
+import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 
 export abstract class UpdaterInstallSupport extends UpdaterCheckState {
   protected configureTeamReleaseChannel(
@@ -49,16 +50,13 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     tags: readonly string[]
   ): void {
     this.teamUpdateApproval = { policy, tags }
-    this.getAutoUpdater().setFeedURL({ provider: 'generic', url })
+    this.getAutoUpdater().setFeedURL(getGenericUpdateFeedOptions(url))
   }
 
   protected allowsCurrentTeamUpdate(version: string): boolean {
-    return teamAllowsUpdate(
-      this.getTeamUpdatePolicy?.(),
-      this.teamUpdateApproval,
-      version,
-      this.activeUpdateSource === 'release' && !this.isPinnedBuildActive
-    )
+    const routine = this.activeUpdateSource === 'release' && !this.isPinnedBuildActive
+    const policy = this.getTeamUpdatePolicy?.()
+    return teamAllowsUpdate(policy, this.teamUpdateApproval, app.getVersion(), version, routine)
   }
 
   protected holdUpdateForTeamPolicy(version: string, scheduleRetry = true): boolean {
@@ -159,7 +157,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
       return false
     }
     const automatic = trigger === 'automatic'
-    if (automatic && this.getAutomaticUpdates?.() !== true) {
+    if (automatic && !this.isAutomaticDownloadAndInstallEnabled()) {
       this.cancelAutomaticInstall(version)
       return false
     }

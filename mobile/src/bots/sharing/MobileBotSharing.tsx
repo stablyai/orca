@@ -10,6 +10,7 @@ import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsSection } from '../../settings/settings-screen-frame'
@@ -93,11 +94,10 @@ export function useMobileBotSharingSettings(
     return { rows: [{ key: 'sharing', group: 'sharing', node: row }], page: null }
   }
   const backTo = (label: string) => ({ label, onPress: back })
-  switch (step.kind) {
-    case 'sharing':
-      return {
-        rows: [],
-        page: (
+  const stepPage = (): ReactNode => {
+    switch (step.kind) {
+      case 'sharing':
+        return (
           <SharingPage
             botName={bot.name}
             read={read}
@@ -111,11 +111,8 @@ export function useMobileBotSharingSettings(
             onManageLinks={() => push({ kind: 'links' })}
           />
         )
-      }
-    case 'share':
-      return {
-        rows: [],
-        page: (
+      case 'share':
+        return (
           <MobileBotShareFlow
             client={settings.client}
             bot={bot}
@@ -128,11 +125,8 @@ export function useMobileBotSharingSettings(
             onBack={backTo(t('bots.share.backToSharing', 'Back to Sharing'))}
           />
         )
-      }
-    case 'stop':
-      return {
-        rows: [],
-        page: (
+      case 'stop':
+        return (
           <StopConfirm
             client={settings.client}
             botId={bot.id}
@@ -147,11 +141,8 @@ export function useMobileBotSharingSettings(
             }}
           />
         )
-      }
-    case 'links':
-      return {
-        rows: [],
-        page: (
+      case 'links':
+        return (
           <SiblingSharedLinks
             botId={bot.id}
             client={settings.client}
@@ -170,11 +161,8 @@ export function useMobileBotSharingSettings(
             onOpen={(open) => push({ kind: 'link', ...open })}
           />
         )
-      }
-    case 'link':
-      return {
-        rows: [],
-        page: (
+      case 'link':
+        return (
           <MobileLinkShareFlow
             {...settings}
             bot={step.bot}
@@ -183,7 +171,22 @@ export function useMobileBotSharingSettings(
             onBack={backTo(t('bots.share.backToLinks', 'Back to Shared links'))}
           />
         )
-      }
+    }
+  }
+  // Each step slides in over the one it opened from; Stop sharing is a confirm and swaps in place.
+  const levels = steps.filter((entry) => entry.kind !== 'stop')
+  return {
+    rows: [],
+    page: (
+      <PushLevels
+        level={levels
+          .map((entry) => (entry.kind === 'link' ? `link:${entry.share.id}` : entry.kind))
+          .join('/')}
+        depth={levels.length}
+      >
+        {stepPage()}
+      </PushLevels>
+    )
   }
 }
 

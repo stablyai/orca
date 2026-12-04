@@ -10,6 +10,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { AutomationsPageEditorDialog } from './AutomationsPageEditorDialog'
 import { AutomationsDetailPane } from './details/AutomationsDetailPane'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
+import { isAutomationsFirstLoadPending } from './automations-first-load'
 import {
   automationProjectName,
   type AutomationListRow
@@ -266,7 +267,11 @@ export function AutomationsPageSurface({
         />
       )
     }
-    const loadingList = isLoading && !hasListItems
+    const loadingList = isAutomationsFirstLoadPending({
+      isLoading,
+      hasListItems,
+      hasCompletedInitialLoad: local.hasCompletedInitialLoad
+    })
     if (
       pageView === 'run' ||
       (isDetailOpen &&

@@ -20,6 +20,7 @@ import type {
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
+import { sleepWorkspaces } from './workspace-sleep-batch'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
@@ -97,11 +98,10 @@ export class WorkspaceSleepCoordinator {
 
   constructor(private readonly runtime: WorkspaceSleepRuntime) {}
 
-  async sleep(request: WorkspaceSleepRequest, admit?: WorkspaceChatStopAdmission) {
+  sleep(request: WorkspaceSleepRequest, admit?: WorkspaceChatStopAdmission) {
     for (const { worktreeId } of request.targets) {
       this.sleepRequests.noteRequested(worktreeId)
     }
-    const { sleepWorkspaces } = await import('./workspace-sleep-execution')
     return sleepWorkspaces(this.deps(), this.queue(), request, admit)
   }
 

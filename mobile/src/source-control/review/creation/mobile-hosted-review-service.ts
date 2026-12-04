@@ -7,6 +7,7 @@ import { hostedReviewCopy } from './hosted-review-copy'
 import {
   hostedReviewCreateRun,
   hostedReviewEligibilityRead,
+  sendMobileHostedReviewCreate,
   type MobileHostedReviewCreateReply
 } from './mobile-hosted-review-operations'
 import { pushMobileHostedReviewBranch } from './mobile-hosted-review-git-preparation'
@@ -234,7 +235,7 @@ export async function createMobileHostedReview(
       }
       pushed = true
     }
-    const reply = await hostedReviewCreateRun.request(
+    const reply = await sendMobileHostedReviewCreate(
       client,
       buildMobileHostedReviewCreateParams(worktreeId, input)
     )

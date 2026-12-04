@@ -2,6 +2,7 @@ import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-execu
 import { isOrcaPosixCondition, unquoteSinglePosixToken } from './posix-condition-clauses'
 import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
 import {
+  POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND,
   POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND,
   POSIX_HOOK_STDIN_DRAIN_COMMAND,
   WINDOWS_GIT_BASH_HOOK_ENVIRONMENT_GUARD,
@@ -26,8 +27,8 @@ const WINDOWS_CMD_DIRECT_LAUNCHER =
 const POWERSHELL_ENV_ASSIGNMENT = /^\$env:[A-Za-z_][A-Za-z0-9_]*\s*=\s*'(?:[^']|'')*';\s*/i
 const POWERSHELL_TEST_PATH_BRANCH =
   /^if\s*\(\s*Test-Path\s+-LiteralPath\s+'((?:[^']|'')+)'\s+-PathType\s+Leaf\s*\)\s*\{\s*&\s*'((?:[^']|'')+)';\s*exit\s+\$LASTEXITCODE\s*\}(.*)$/i
-const POWERSHELL_RUNTIME_HOME_BRANCH =
-  /^\$homePath\s*=\s*\$env:HOME\s+-replace\s+'\^\/\(\[A-Za-z\]\)\/',\s*'\$1:\/';\s*\$scriptPath\s*=\s*Join-Path\s+\$homePath\s+'\.orca\\agent-hooks\\([^'\\]+)';\s*if\s*\(\s*Test-Path\s+-LiteralPath\s+\$scriptPath\s+-PathType\s+Leaf\s*\)\s*\{\s*&\s*\$scriptPath;\s*exit\s+\$LASTEXITCODE\s*\}(.*)$/i
+const POWERSHELL_HOME_BRANCH =
+  /^(?:\$homePath\s*=\s*\$env:HOME\s+-replace\s+'\^\/\(\[A-Za-z\]\)\/',\s*'\$1:\/';\s*\$scriptPath\s*=\s*Join-Path\s+\$homePath|\$scriptPath\s*=\s*Join-Path\s+\$env:USERPROFILE)\s+'\.orca\\agent-hooks\\([^'\\]+)';\s*if\s*\(\s*Test-Path\s+-LiteralPath\s+\$scriptPath\s+-PathType\s+Leaf\s*\)\s*\{\s*&\s*\$scriptPath;\s*exit\s+\$LASTEXITCODE\s*\}(.*)$/i
 const POSIX_WRAPPER_LEADING_PREFIXES = [
   /^:\s+orca-agent-hook-form=\d+;\s*/,
   new RegExp(`^${escapeRegExp(HOOK_PARENT_CAPTURE)}`),
@@ -42,7 +43,10 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function isManagedScriptPathValue(pathValue: string, scriptNames: ReadonlySet<string>): boolean {
+export function isManagedScriptPathValue(
+  pathValue: string,
+  scriptNames: ReadonlySet<string>
+): boolean {
   const normalized = pathValue.replaceAll('\\', '/')
   const match = normalized.match(/(?:^|\/)agent-hooks\/([^/]+)$/)
   return match !== null && scriptNames.has(match[1])
@@ -117,6 +121,7 @@ function isOrcaPowerShellTail(tail: string): boolean {
     }
   }
   rest = rest.replace(/^\[Console\]::In\.ReadToEnd\(\)\s*\|\s*Out-Null(?:;\s*)?/i, '')
+  rest = rest.replace(/^Write-Output\s+'\{\}';\s*/i, '')
   rest = rest.replace(/^exit\s+0$/i, '')
   return rest.trim().length === 0
 }
@@ -142,8 +147,12 @@ function isManagedPowerShellEncodedCommand(
   while (POWERSHELL_ENV_ASSIGNMENT.test(rest)) {
     rest = rest.replace(POWERSHELL_ENV_ASSIGNMENT, '')
   }
+  return isManagedPowerShellScript(rest, scriptNames)
+}
 
-  const literalMatch = rest.match(POWERSHELL_TEST_PATH_BRANCH)
+function isManagedPowerShellScript(script: string, scriptNames: ReadonlySet<string>): boolean {
+  const trimmed = script.trim()
+  const literalMatch = trimmed.match(POWERSHELL_TEST_PATH_BRANCH)
   if (literalMatch) {
     const firstPath = literalMatch[1].replaceAll("''", "'")
     const secondPath = literalMatch[2].replaceAll("''", "'")
@@ -154,12 +163,8 @@ function isManagedPowerShellEncodedCommand(
     )
   }
 
-  const runtimeHomeMatch = rest.match(POWERSHELL_RUNTIME_HOME_BRANCH)
-  return (
-    runtimeHomeMatch !== null &&
-    scriptNames.has(runtimeHomeMatch[1]) &&
-    isOrcaPowerShellTail(runtimeHomeMatch[2])
-  )
+  const homeMatch = trimmed.match(POWERSHELL_HOME_BRANCH)
+  return homeMatch !== null && scriptNames.has(homeMatch[1]) && isOrcaPowerShellTail(homeMatch[2])
 }
 
 function isOrcaPosixFallback(fallback: string): boolean {
@@ -180,6 +185,7 @@ function isOrcaPosixFallback(fallback: string): boolean {
     rest === ':' ||
     rest === 'exit 0' ||
     rest === POSIX_HOOK_STDIN_DRAIN_COMMAND ||
+    rest === POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND ||
     rest === POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND ||
     /^cat[ \t]+>\/dev\/null[ \t]+2>&1[ \t]*\|\|[ \t]*:$/.test(rest)
   )
@@ -300,6 +306,8 @@ export function isOwnedManagedHookCommand(
     isManagedNativeExecutableCommand(command, agentName) ||
     isManagedWindowsCmdCommand(command, scriptNames) ||
     isManagedPowerShellEncodedCommand(command, scriptNames) ||
+    // `shell: 'powershell'` entries carry the script unencoded.
+    isManagedPowerShellScript(command, scriptNames) ||
     isManagedPosixWrapperCommand(command, scriptNames)
   )
 }

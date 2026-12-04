@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createdSetupNeedsNewerHostLine } from '../../host-new-worktree-session-route'
 import type { Repo } from '../../../../src/shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
@@ -215,8 +216,14 @@ export function useFolderCreateFlow(args: {
       onCreated={(_worktreeId, createdName, warning) => {
         refetch()
         if (presentingLaunch(launch)) {
+          const said = [
+            warning?.text,
+            warning?.setupNeedsNewerHost ? createdSetupNeedsNewerHostLine() : undefined
+          ]
+            .filter(Boolean)
+            .join(' ')
           showToast(
-            warning ??
+            said ||
               t('sourceControl.folder.createdNamed', 'Created worktree {{name}}', {
                 name: createdName
               })

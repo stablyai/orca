@@ -31,6 +31,8 @@ export function antigravityChatNamingHome(
     home,
     spec: {
       ...orcaHomeSpec,
+      sharedServer: undefined,
+      sharedToolProcess: undefined,
       account: antigravityAgyNamingAccount(folder),
       args: (options) => [...orcaHomeSpec.args(options), ...agyOrcaHomeArgs(home)]
     },
@@ -51,9 +53,11 @@ export async function admitsAntigravityNaming(
 ): Promise<boolean> {
   const user = antigravityUserHome(launch.env)
   const { method } = resolveAntigravityChatAuthConfig(launch.antigravityChatAuth)
-  // On its own home agy follows its own settings and sign-in variables, which a naming home drops.
+  // On its own home without an API-key/Agent Platform override, agy follows its own settings.
   if (
     chatOnAgyHome &&
+    method !== 'gemini-api-key' &&
+    method !== 'agent-platform' &&
     (method !== 'oauth-personal' ||
       launch.envToDelete.some((key) => isAgySignInSelector(key)) ||
       !(await agySignsInWithPersonalGoogle(user)))

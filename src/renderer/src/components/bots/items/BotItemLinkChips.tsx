@@ -1,13 +1,14 @@
 // An item's links as one or two lines of chips under its frozen title, so they stay in view while the
 // owner reads and answers lower down. Each chip opens its link as its row in the full list would; the
 // chips with no room go behind "+N", whose popover lists every link as full rows.
-import { FileText, GitPullRequest, Hourglass, Link2, Square } from 'lucide-react'
+import { FileText, GitPullRequest, Link2, Square } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import {
@@ -35,6 +36,7 @@ import {
   useOpenWeb
 } from './BotItemLinks'
 import { useBotItemPrWorkspacesVisible } from './use-bot-item-live-pr'
+import { ItemAutomationChip } from './ItemAutomationChip'
 
 export function BotItemLinkChips({
   bot,
@@ -187,7 +189,7 @@ function WorkerChip({
   const worker = botItemWorkerRow(link)
   const open = botChatTreeWorkerOpen(bot, worker)
   const canStop = botChatTreeWorkerRunning(worker) && Boolean(worker.dispatchId)
-  const { stopping, stop } = useWorkerStop(worker.dispatchId ?? '')
+  const { stopping, stop } = useWorkerStop(worker.dispatchId ?? '', botTarget(bot), worker.title)
   return (
     <HoverCard openDelay={400} closeDelay={100}>
       <div className="flex h-6 min-w-0 max-w-60 items-center rounded-md border border-border bg-background text-xs text-foreground">
@@ -266,18 +268,7 @@ function Chip({
     case 'file':
       return <FileChip row={row} fileContext={fileContext} />
     case 'automation':
-      return (
-        <ChipButton
-          icon={<Hourglass className="size-3.5 text-muted-foreground" />}
-          label={row.name ?? t('bots.items.link.automation', 'Automation')}
-          tip={
-            row.active
-              ? t('bots.items.link.automationOn', 'Will wake the agent for this item')
-              : t('bots.items.link.automationEnded', 'Ended')
-          }
-          disabled={!row.active}
-        />
-      )
+      return <ItemAutomationChip bot={bot} row={row} />
   }
 }
 

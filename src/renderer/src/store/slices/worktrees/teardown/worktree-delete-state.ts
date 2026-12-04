@@ -147,3 +147,19 @@ export function createClearWorktreeDeleteState(
     })
   }
 }
+
+/** A replacement checkout keeps its row; only clear the pending deletion state. */
+export function keepReplaced(
+  set: WorktreeSliceSet,
+  deleteStateKey: string
+): { ok: true; replacementCheckoutAtPath: true } {
+  set((s) => {
+    if (!s.deleteStateByWorktreeId[deleteStateKey]) {
+      return s
+    }
+    const next = { ...s.deleteStateByWorktreeId }
+    delete next[deleteStateKey]
+    return { deleteStateByWorktreeId: next }
+  })
+  return { ok: true, replacementCheckoutAtPath: true }
+}

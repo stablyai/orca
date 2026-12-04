@@ -1,6 +1,6 @@
-export const GRAB_PICK_CONTROL_SCRIPT = `  function pickControl(element, payload, contextMenu) {
+export const GRAB_PICK_CONTROL_SCRIPT = `  function pickControl(element, payload, contextMenu, additive) {
     var original = new WeakRef(element);
-    var response = { payload: payload, contextMenu: contextMenu };
+    var response = { payload: payload, contextMenu: contextMenu, additive: Boolean(additive) };
     var hidden = null;
     function snapshot() {
       var target = original.deref();

@@ -99,6 +99,17 @@ describe('project transfer into a profile keeps its floating workspace choice', 
     ])
   })
 
+  it('leaves an existing target without a Mobile item choice to the loader, which keeps it shown', async () => {
+    const { persisted, loaded } = await transferThenLoad(existingTarget({}))
+    expect(Object.hasOwn(persisted, 'showMobileButton')).toBe(false)
+    expect(loaded.showMobileButton).toBe(true)
+  })
+
+  it("keeps an existing target's saved Mobile item choice", async () => {
+    const { loaded } = await transferThenLoad(existingTarget({ showMobileButton: false }))
+    expect(loaded.showMobileButton).toBe(false)
+  })
+
   it('keeps an explicit on and an explicit off', async () => {
     const on = await transferThenLoad(existingTarget({ floatingTerminalEnabled: true }))
     expect([on.loaded.floatingWorkspaceInSettings, on.loaded.floatingTerminalEnabled]).toEqual([
@@ -125,14 +136,18 @@ describe('project transfer into a profile keeps its floating workspace choice', 
       searchKeybindingSeed: 'done',
       nonMacSearchKeybindingSeed: 'done',
       experimentalNewWorktreeCardStyle: true,
-      experimentalAppRail: true,
+      experimentalWorktreeCardV2: true,
+      worktreeCardStyleInSettings: false,
+      experimentalAppRail: false,
+      showMobileButton: false,
       nativeChatMarkNewMessages: false,
       floatingWorkspaceInSettings: false,
       floatingTerminalEnabled: false
     })
     expect(ui).toMatchObject({
       worktreeCardsIntroNoticeSeen: true,
-      worktreeCardsUpdateNoticeSeen: true
+      worktreeCardsUpdateNoticeSeen: true,
+      worktreeCardsV2IntroNoticeSeen: true
     })
   })
 })

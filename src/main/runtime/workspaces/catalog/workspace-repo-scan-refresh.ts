@@ -7,7 +7,6 @@ import {
   resolveWorktreeScanCacheTtlMs,
   resolveWorktreeScanRuntime
 } from './runtime-worktree-scan-cache'
-import { WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS } from './worktree-scan-admin-budget'
 import { getLocalProjectWorktreeGitOptionsForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { createLocalAdminFingerprintVerifier } from './repo-worktree-admin-fingerprint'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
@@ -65,16 +64,17 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
     }
     const known = peekWorktreeCatalog(repo, runtimeKey)
+    // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
     const ttlMs = adaptiveWorktreeScanTtlMs(
       resolveWorktreeScanCacheTtlMs(repo),
-      known?.current ? known.observation : undefined,
+      known?.observation,
       MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS
     )
     // WSL execution cannot be described by local admin reads; a TTL at the ceiling could never reuse a probe.
-    const verifier =
-      ttlMs < WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS && !gitOptions.wslDistro
-        ? createLocalAdminFingerprintVerifier(repo)
-        : undefined
+    const adminVerifier = gitOptions.wslDistro
+      ? undefined
+      : createLocalAdminFingerprintVerifier(repo)
+    const verifier = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
     const store = this.store
     const { observation, superseded } = await readWorktreeCatalog(
       repo,
@@ -99,9 +99,13 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
           if (scan.ok) {
             return { kind: 'rows', worktrees: scan.worktrees }
           }
+          // Publish Git's own error, as a desktop-started flight does; joined readers classify it.
           return scan.trueEmpty
             ? { kind: 'true-empty' }
-            : { kind: 'failed', error: new Error(`worktree list failed for ${repo.path}`) }
+            : {
+                kind: 'failed',
+                error: scan.error ?? new Error(`worktree list failed for ${repo.path}`)
+              }
         },
         ...(store
           ? worktreeCatalogHygienePlan(store as unknown as Store, repo, gitOptions, claimsHygiene)
@@ -109,6 +113,15 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       }
     )
     if (!observation) {
+      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+    }
+    if (observation.outcome.kind === 'failed') {
+      // Transient scan failures (e.g. git timeout) must not wipe known rows; keep current last-good or stored rows as non-authoritative.
+      const fallback = peekWorktreeCatalog(repo, runtimeKey)
+      if (fallback?.current) {
+        const lastGood = runtimeResultForObservation(fallback.observation)
+        return lastGood.ok ? { ok: false, worktrees: lastGood.worktrees } : lastGood
+      }
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
     }
     const result = runtimeResultForObservation(observation)

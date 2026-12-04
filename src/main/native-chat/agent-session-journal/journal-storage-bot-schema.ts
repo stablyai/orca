@@ -2,6 +2,7 @@ import { BotMemoryUpdatedNoteSchema } from '../../../shared/bots/bot-memory-upda
 // What a bot's chat adds to a saved journal, declared so strict storage keeps it.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { SentSessionRequestSchema } from '../../../shared/native-chat/transcript/events/sent-session-request'
 import { storedRefusalReference } from './durable-rows/journal-storage-refusal-schema'
 
 const text = lazyZodSchema(() => z.string().optional())
@@ -85,7 +86,8 @@ export const storedBotCreateOffer = lazyZodSchema(() =>
       automations: z.array(z.string()).optional(),
       templateId: text,
       mascot: text,
-      worktrees: z.array(z.object({ id: z.string(), name: z.string() })).optional()
+      worktrees: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
+      agent: text
     }),
     offeredAt: z.number()
   })
@@ -253,22 +255,33 @@ export const storedBotItemNote = {
         names: z.record(z.string(), z.string()).optional()
       })
     )
+  ),
+  owner: lazyZodSchema(() =>
+    z
+      .object({
+        botId: z.unknown().optional(),
+        name: z.unknown().optional()
+      })
+      .nullable()
+      .optional()
   )
 }
 
-/** On a status line: a bot's automation result, context note, tidy-up line, Connect card, new-bot offer,
- *  request to another bot, or setup card. */
+/** Structured notes that ride on a status line. */
 export const storedBotStatusNotes = {
   automationResult: lazyZodSchema(() => storedAutomationResultNote.optional()),
   botContext: lazyZodSchema(() => storedBotContextNote.optional()),
   botMemoryUpdated: lazyZodSchema(() => BotMemoryUpdatedNoteSchema.optional()),
   tidyUp: lazyZodSchema(() => z.object({ botId: z.string(), changes: z.number() }).optional()),
+  lookAroundOff: lazyZodSchema(() => z.object({ botId: z.string(), count: z.number() }).optional()),
   connectorOffer: lazyZodSchema(() => storedConnectorOffer.optional()),
   handoffOffer: lazyZodSchema(() => legacyHandoffOffer.optional()),
   botCreateOffer: lazyZodSchema(() => storedBotCreateOffer.optional()),
+  botCreateOfferWithAgent: lazyZodSchema(() => storedBotCreateOffer.optional()),
   botImportPlan: lazyZodSchema(() => storedBotImportPlan.optional()),
   botImportDone: lazyZodSchema(() => storedBotImportDone.optional()),
   botRequest: lazyZodSchema(() => storedBotRequestCard.optional()),
+  sentSessionRequest: lazyZodSchema(() => SentSessionRequestSchema.optional()),
   googleSetup: lazyZodSchema(() =>
     z
       .object({

@@ -11,6 +11,7 @@ import {
   type CodexKeptTurnState
 } from './codex-structured-journal-contracts'
 import type { CodexJournalItems } from './codex-structured-journal-items'
+import { CodexJournalKeptTurns } from './codex-journal-kept-turns'
 import { settleCodexJournalTurn } from './codex-structured-journal-settlement'
 import {
   CodexJournalRecentTurns,
@@ -28,6 +29,7 @@ import {
   codexTurnUserItemId,
   publishCodexTurnLifecycle
 } from './codex-structured-journal-translation-turns'
+import type { CodexContextUsageTracker } from './codex-context-usage'
 import type { CodexPendingJournalPrompt } from './codex-structured-journal-settlement'
 import {
   readCodexTurnDurationMs,
@@ -60,10 +62,7 @@ type TurnTerminal = {
 
 export class CodexJournalTurnBoundaries {
   private readonly recentTurns = new CodexJournalRecentTurns()
-  /** Turns a kept agent had finished at reattach (`thread\0turn`): their replayed start is old news. */
-  private readonly keptFinished = new Set<string>()
-  /** Seeded from a kept agent: a replayed start never reopens a turn the journal holds ended. */
-  private kept = false
+  private readonly kept = new CodexJournalKeptTurns()
 
   constructor(
     private readonly deps: {
@@ -77,6 +76,7 @@ export class CodexJournalTurnBoundaries {
       resetActivity: (threadId: string) => void
       attributionFor: CodexRowAttribution
       commands: CodexJournalCommandTurn
+      contextUsage?: Pick<CodexContextUsageTracker, 'withTurnUsage' | 'turnSettledForScope'>
       turnOpener?: CodexDispatchEchoes['turnOpener']
       now?: () => number
     }
@@ -84,16 +84,7 @@ export class CodexJournalTurnBoundaries {
 
   /** The agent's own view at reattach; the replay that follows only fills in content. */
   seedKept(threadId: string, turns: readonly CodexKeptTurnState[]): void {
-    this.kept = true
-    for (const turn of turns) {
-      if (!turn.running) {
-        this.keptFinished.add(`${threadId}\u0000${turn.id}`)
-      } else if (!this.deps.activeTurns.has(threadId, turn.id)) {
-        // Its start was likely acked before the restart; a replayed earlier turn's start is
-        // remembered after it, so that turn's rows stay its own until its end.
-        this.deps.activeTurns.remember(threadId, turn.id)
-      }
-    }
+    this.kept.seed(threadId, turns, this.deps.activeTurns)
   }
 
   start(event: TurnBoundaryEvent): CodexJournalTranslationAdmission {
@@ -101,14 +92,17 @@ export class CodexJournalTurnBoundaries {
     if (!turnId) {
       return CODEX_JOURNAL_ADMITTED
     }
-    if (this.keptFinished.has(`${event.threadId}\u0000${turnId}`)) {
+    if (this.kept.isFinished(event.threadId, turnId)) {
       // Its row stays finished; its replayed rows (a child's edits too) still belong to it.
       this.deps.activeTurns.remember(event.threadId, turnId, this.receiptTime(event))
       return CODEX_JOURNAL_ADMITTED
     }
+    this.deps.commands.started(event.threadId, turnId)
     const startedAt = this.receiptTime(event)
     const command =
-      event.threadId === this.deps.primaryThreadId() ? this.deps.commands.claim(turnId) : null
+      event.threadId === this.deps.primaryThreadId()
+        ? this.deps.commands.claim(event.threadId, turnId)
+        : null
     const opener = command
       ? null
       : this.replyOpener(event.threadId, turnId, event.dispatchSequenceAtReceipt)
@@ -123,7 +117,7 @@ export class CodexJournalTurnBoundaries {
           turnId,
           state: 'running',
           startedAt,
-          ...(this.kept ? { neverReopen: true as const } : {}),
+          ...(this.kept.seeded ? { neverReopen: true as const } : {}),
           ...(opener ? { userItemId: opener.userItemId, requestedAt: opener.requestedAt } : {})
         })
     if (admission.accepted) {
@@ -228,6 +222,8 @@ export class CodexJournalTurnBoundaries {
             durationMs: readCodexTurnDurationMs(event.params)
           })
         : null
+    const settledTurnLifecycle =
+      this.deps.contextUsage?.withTurnUsage(event.sessionId, turnId, turnLifecycle) ?? turnLifecycle
     const requestOrigin = this.requestOrigin(event.threadId, turnId)
     const latestDispatchSequence = this.deps.activeTurns.latestDispatchSequence(
       event.threadId,
@@ -238,7 +234,7 @@ export class CodexJournalTurnBoundaries {
       sessionId: event.sessionId,
       threadId: event.threadId,
       turnId,
-      turnLifecycle,
+      turnLifecycle: settledTurnLifecycle,
       completedAt,
       turnEnd: codexTurnLifecycleState(status),
       streams: this.deps.items.streams,
@@ -246,7 +242,8 @@ export class CodexJournalTurnBoundaries {
       pendingPrompts: this.deps.pendingPrompts,
       ...(this.deps.clearPromptTurn ? { clearPromptTurn: this.deps.clearPromptTurn } : {}),
       attributionFor: this.deps.attributionFor,
-      commandEnd: commandEnd.mutations
+      commandEnd: commandEnd.mutations,
+      reuse: this.deps.commands.settlementReuse(event.threadId, turnId)
     })
     if (admission.accepted) {
       if (turnLifecycle) {
@@ -257,9 +254,15 @@ export class CodexJournalTurnBoundaries {
           latestDispatchSequence
         )
       }
+      this.deps.contextUsage?.turnSettledForScope(
+        event.sessionId,
+        turnId,
+        this.deps.attributionFor(event.threadId, turnId).turnScope,
+        settledTurnLifecycle !== null
+      )
       this.deps.items.ordinals.forgetTurn(event.threadId, turnId)
       this.deps.activeTurns.forget(event.threadId, turnId)
-      this.deps.commands.settled(turnId)
+      this.deps.commands.settled(event.threadId, turnId, completedAt)
       this.deps.resetActivity(event.threadId)
     }
     return admission
@@ -267,8 +270,9 @@ export class CodexJournalTurnBoundaries {
 
   /** Keep terminal state and outcome together when revising the remembered turn. */
   settled(threadId: string, turnId: string, terminal: TurnTerminal): AgentJournalTurnLifecycle {
-    const startedAt = this.deps.activeTurns.startedAt(threadId, turnId)
-    const requestOrigin = this.requestOrigin(threadId, turnId)
+    const kept = this.kept.timing(threadId, turnId)
+    const startedAt = kept?.startedAt ?? this.deps.activeTurns.startedAt(threadId, turnId)
+    const requestOrigin = this.requestOrigin(threadId, turnId) ?? kept?.requestOrigin
     return {
       turnId,
       state: terminal.state,
@@ -286,8 +290,7 @@ export class CodexJournalTurnBoundaries {
   }
 
   clear(): void {
-    this.kept = false
-    this.keptFinished.clear()
+    this.kept.clear()
     this.deps.activeTurns.clear()
     this.recentTurns.clear()
     this.deps.commands.clear()
@@ -296,11 +299,8 @@ export class CodexJournalTurnBoundaries {
   /** The earlier of the echoed and the replied opener; a reply read after turn/started counts too. */
   private requestOrigin(threadId: string, turnId: string): CodexJournalRequestOrigin | undefined {
     const echoed = this.deps.activeTurns.requestOrigin(threadId, turnId)
-    const latestDispatchSequence = this.deps.activeTurns.latestDispatchSequence(threadId, turnId)
-    const replied =
-      latestDispatchSequence === undefined
-        ? null
-        : this.replyOpener(threadId, turnId, latestDispatchSequence)
+    const seq = this.deps.activeTurns.latestDispatchSequence(threadId, turnId)
+    const replied = seq === undefined ? null : this.replyOpener(threadId, turnId, seq)
     return replied && earlierRequestOrigin(replied, echoed) ? replied : echoed
   }
 

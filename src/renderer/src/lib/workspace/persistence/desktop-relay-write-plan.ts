@@ -137,7 +137,11 @@ export type SnapshotSetApi = DesktopRelayApi & {
  *  relay hosts go separately in the same turn, so a later save's relay write can't overtake them. */
 export function setSnapshotsWithRelays(
   api: SnapshotSetApi,
-  snapshots: readonly { state: WorkspaceSessionState; hostId?: ExecutionHostId }[],
+  snapshots: readonly {
+    state: WorkspaceSessionState
+    hostId?: ExecutionHostId
+    view?: WorkspaceSessionSetOptions['view']
+  }[],
   desktopRelays: DesktopRelayWrite | null
 ): Promise<SessionWriteOutcome | void> {
   const relayPlan =
@@ -150,7 +154,10 @@ export function setSnapshotsWithRelays(
   const sets = snapshots.map((s) => {
     const hostId = s.hostId ?? LOCAL_EXECUTION_HOST_ID
     const carried = relayPlan?.carried.get(hostId)
-    const options = desktopRelays ? { relays: 'separate' as const, carried } : {}
+    const options = {
+      ...(desktopRelays ? { relays: 'separate' as const, carried } : {}),
+      ...(s.view ? { view: s.view } : {})
+    }
     return api.set(s.state, s.hostId, options).then((r) => carriedRelayAnswer(hostId, carried, r))
   })
   return settleSessionWrites([...sets, relayPlan?.sendRest()], relayPlan)
