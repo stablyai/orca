@@ -23,15 +23,15 @@ import { sampleProcessMemory, type MemorySnapshot } from './helpers/multi-window
 // Multi-window P9 CI performance budgets (Linux Xvfb 60 Hz):
 // - Pop-out renderer footprint <= 200 MB with 1 terminal
 // - Whole-app increment per window <= 300 MB
-// - Warm pop-out reopen median (3 samples) <= 2450 ms CI guard (measured ~1875 ms * 1.3; desktop 1000 ms target measured separately)
+// - Warm pop-out reopen median (3 samples) <= 2000 ms CI guard (~1.3x measured CI medians of 1381-1513 ms)
 // - Typing echo-parsed p95 <= 16 ms and drawn p95 <= 25 ms (60 Hz frame + 8 ms) while primary streams 1 MB/s
 // - Main event-loop lag p95 with 3 windows <= single-window p95 + 5 ms
-// - Main event-loop boot lag p99 median (3 warm reopens) <= 85 ms CI guard (measured ~64 ms * 1.3; desktop 50 ms target measured separately)
+// - Main event-loop boot lag p99 median (3 warm reopens) <= 85 ms CI guard (~1.4x measured CI medians of 57-61 ms)
 // - 0 long frames (> 50 ms) in a pop-out while the primary streams 1 MB/s
 
 const POPOUT_RENDERER_FOOTPRINT_BUDGET_MB = 200
 const APP_INCREMENT_PER_WINDOW_BUDGET_MB = 300
-const WARM_OPEN_CI_GUARD_MS = 2450
+const WARM_OPEN_CI_GUARD_MS = 2000
 const TYPING_PARSED_P95_BUDGET_MS = 16
 const TYPING_DRAWN_P95_60HZ_BUDGET_MS = 25
 const MAIN_LAG_P95_DELTA_BUDGET_MS = 5
