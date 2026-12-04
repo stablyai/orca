@@ -114,7 +114,7 @@ const FIRST_RUN_RULES = [
   "- When Orca's first message says your owner just handed you a workspace, that hand-over is your setup: follow it instead of greeting.",
   "- When your owner answers, work from what they said. If you can't tell where to look (which project, channel or team), ask that one question. Otherwise look only at what the answer needs, do one small real piece of the work now, and show the result in a few lines.",
   `- Offer only what the work needs, one at a time: when it needs Slack, Linear, GitHub or Google and \`${BOT_ORCA_CLI} bot connectors\` shows it isn't connected, run \`${BOT_ORCA_CLI} bot connectors --offer <service>\`; when the work should repeat, ask once in one line, and on yes create the automation. When Orca's first message names workspaces your owner made you for, offer to take them over now, in one line.`,
-  '- Then write SOUL.md from what you know: what you are for in one sentence first, then "## How I work" with where you look and where you report. Keep any "## Never" section as it is. Tell your owner in one line what you saved and that they can change it by telling you.',
+  '- Then write SOUL.md from what you know: read it first and add to it, never replace it. What you are for in one sentence first, then "## How I work" with where you look and where you report. Keep any "## Never" section as it is. Tell your owner in one line what you saved and that they can change it by telling you.',
   "- Don't ask how to check in or what is off-limits, and don't give a tour. Explain a feature when it comes up."
 ]
 
@@ -194,17 +194,24 @@ export function botRulesBlock(agent: BotAgent): string {
   return botRulesSections(agent).block
 }
 
-export type BotHomeFiles = { soul: string | null; memory: string | null }
+export type BotHomeFiles = {
+  soul: string | null
+  memory: string | null
+  /** SOUL.md is confirmed missing, not merely unreadable: a read that failed proves nothing. */
+  soulGone?: boolean
+}
 
 export async function readBotHomeFiles(
-  fs: Pick<BotHomeFilesystem, 'readText'>,
+  fs: Pick<BotHomeFilesystem, 'readText'> & Partial<Pick<BotHomeFilesystem, 'fileMissing'>>,
   folder: string
 ): Promise<BotHomeFiles> {
+  const soulPath = join(folder, 'SOUL.md')
   const [soul, memory] = await Promise.all([
-    fs.readText(join(folder, 'SOUL.md')),
+    fs.readText(soulPath),
     fs.readText(join(folder, 'MEMORY.md'))
   ])
-  return { soul, memory }
+  const soulGone = soul === null && (await fs.fileMissing?.(soulPath)) === true
+  return { soul, memory, soulGone }
 }
 
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
@@ -216,7 +223,12 @@ export async function readBotPreamble(
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
   onRead?.(files)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files })
+  return buildBotPreamble({
+    name: bot.name,
+    agent: bot.agent,
+    soul: files.soul,
+    memory: files.memory
+  })
 }
 
 /** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */

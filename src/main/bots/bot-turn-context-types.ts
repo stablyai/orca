@@ -19,6 +19,9 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
 export type BotFirstRun = {
   /** The first-run rules for this session's next turn; null when its bot isn't in first run there. */
   rules: (botId: string, sessionId: string) => string | null
+  /** A SOUL.md the agent can't know was changed outside the first-run chat: setup came another way,
+   *  so first run ends before its rules could make the bot replace that file. */
+  endedOutside: (botId: string, sessionId: string) => void
   /** A turn there ended that the owner started. */
   ownerTurnEnded: (botId: string, sessionId: string) => void
 }

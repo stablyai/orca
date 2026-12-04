@@ -21,6 +21,7 @@ import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structu
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { BOT_FIRST_RUN_RULES } from './bot-preamble'
+import { createBotFirstRunGate } from './bot-first-run-gate'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
@@ -103,15 +104,19 @@ export function botStructuredSessionWiring(deps: {
   const launchedTools = new BoundedMap<string, SessionLaunchedTools>({ maxEntries: 2_000 })
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
+  /** The bot's first run ends either way its setup came: the owner's turn over, or a SOUL.md edited
+   *  outside the chat, which the first-run rules would otherwise have the bot replace. */
+  const firstRunGate = createBotFirstRunGate({
+    rules: BOT_FIRST_RUN_RULES,
+    inFirstRun,
+    endFirstRun: (botId) => deps.bots.endFirstRun(botId)
+  })
   const turnContext = createBotTurnContext(
     localBotHomeFilesystem,
     {
-      rules: (botId, sessionId) => (inFirstRun(botId, sessionId) ? BOT_FIRST_RUN_RULES : null),
-      ownerTurnEnded: (botId, sessionId) => {
-        if (inFirstRun(botId, sessionId)) {
-          void deps.bots.endFirstRun(botId).catch(() => {})
-        }
-      }
+      rules: (botId, sessionId) => firstRunGate.rules(botId, sessionId),
+      endedOutside: (botId, sessionId) => firstRunGate.ended(botId, sessionId),
+      ownerTurnEnded: (botId, sessionId) => firstRunGate.ended(botId, sessionId)
     },
     deps.chats,
     (sessionId, message) => deps.work.turnNote(sessionId, message),
