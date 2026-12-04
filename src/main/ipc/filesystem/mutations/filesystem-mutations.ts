@@ -19,6 +19,7 @@ import {
   assertNotExists,
   createLocalFile
 } from '../../../filesystem/local-file-io/filesystem-create-path'
+import { assertWindowsUsableNewPath } from '../../../filesystem/windows-entry-name'
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult
@@ -79,6 +80,7 @@ export function registerFilesystemMutationHandlers(
       }
       const dirPath = windowsFsPath(await resolveDesktopAuthorizedPath(args.dirPath, store))
       await assertNotExists(dirPath)
+      await assertWindowsUsableNewPath(dirPath)
       await mkdir(dirPath, { recursive: true })
     }
   )
@@ -134,9 +136,8 @@ export function registerFilesystemMutationHandlers(
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
-      const sourcePath = await resolveDesktopAuthorizedPath(args.sourcePath, store, {
-        preserveSymlink: true
-      })
+      // Resolve sourcePath through symlinks because copyFile dereferences its source.
+      const sourcePath = await resolveDesktopAuthorizedPath(args.sourcePath, store)
       const destinationPath = await resolveDesktopAuthorizedPath(args.destinationPath, store, {
         preserveSymlink: true
       })

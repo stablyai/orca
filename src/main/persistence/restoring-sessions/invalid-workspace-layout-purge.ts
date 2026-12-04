@@ -7,13 +7,18 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  normalizeWorkspaceSessionKeyToWorkspaceId,
+  parseWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
 import { isWorktreeCatalogVersionBefore } from '../../../shared/worktree/catalog/catalog-version'
 import {
   buildValidWorktreeIdsForSessionHydration,
   collectPersistedWorktreeIdsForSessionHydration
 } from '../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId, repoCatalogCoversWorktree } from '../../../shared/worktree/id'
+import { getRepoKind } from '../../../shared/repository/repo-kind'
+import type { Repo } from '../../../shared/repository/repo-types'
 import {
   hostWorktreeTarget,
   type HostWorktreeTarget
@@ -24,7 +29,7 @@ import { getLocalWorktreeCatalogVersion } from '../../workspaces/catalog/local-w
 type WorkspaceValidityCatalog = Parameters<typeof buildValidWorktreeIdsForSessionHydration>[0]
 
 type PurgeStore = {
-  getRepos(): readonly { id: string }[]
+  getRepos(): readonly (Pick<Repo, 'id' | 'kind'> & Partial<Pick<Repo, 'path'>>)[]
   getWorkspaceSession(hostId?: string | null): WorkspaceSessionState
   getWorkspaceSessionHostIds(): ExecutionHostId[]
   removeWorkspaceSessionStateForWorktree(target: HostWorktreeTarget): void
@@ -45,8 +50,11 @@ function invalidWorkspaceKeys(
       key !== FLOATING_TERMINAL_WORKTREE_ID &&
       parseWorkspaceKey(key)?.type !== 'folder'
   )
-  const valid = buildValidWorktreeIdsForSessionHydration(catalog, persisted)
-  return persisted.filter((key) => !valid.has(key))
+  const valid = buildValidWorktreeIdsForSessionHydration(
+    catalog,
+    persisted.map(normalizeWorkspaceSessionKeyToWorkspaceId)
+  )
+  return persisted.filter((key) => !valid.has(normalizeWorkspaceSessionKeyToWorkspaceId(key)))
 }
 
 function dropInvalidWorkspaces(
@@ -108,16 +116,24 @@ export function dropWorkspacesTheListingInvalidates(
     return
   }
   // One host's scan cannot invalidate keys shared by same-ID repos on other hosts.
-  if (store.getRepos().filter((repo) => repo.id === repoId).length !== 1) {
+  const repos = store.getRepos()
+  const [repo, duplicate] = repos.filter((candidate) => candidate.id === repoId)
+  if (!repo || duplicate || (result.repoKind && getRepoKind(repo) !== result.repoKind)) {
     return
   }
+  const { path } = repo
   dropInvalidWorkspaces(
     store,
     {
-      repos: store.getRepos(),
+      repos,
       worktreesByRepo: { [repoId]: result.worktrees },
       detectedWorktreesByRepo: { [repoId]: result }
     },
-    (key) => getRepoIdFromWorktreeId(key) === repoId
+    (key) => {
+      const worktreeId = normalizeWorkspaceSessionKeyToWorkspaceId(key)
+      return getRepoKind(repo) === 'folder'
+        ? path !== undefined && repoCatalogCoversWorktree({ ...repo, path }, worktreeId)
+        : getRepoIdFromWorktreeId(worktreeId) === repoId
+    }
   )
 }

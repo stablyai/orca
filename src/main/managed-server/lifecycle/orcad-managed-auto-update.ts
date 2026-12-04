@@ -2,7 +2,6 @@ import {
   planManagedOrcadAutoUpdate,
   type ManagedOrcadAutoUpdateSkip
 } from './orcad-managed-update-decision'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { OrcadCrashLoopError } from './orcad-managed-crash-loop'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import {
@@ -11,12 +10,11 @@ import {
 } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
 import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation-fence-hold'
-import { managedOrcadInstallDir, resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
+import { resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
 import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
-import { topUpOrcadBrowserDriver } from '../install/orcad-remote-browser-top-up'
 
 export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'skipped'; reason: ManagedOrcadAutoUpdateSkip }
@@ -65,9 +63,6 @@ export async function autoUpdateManagedOrcadEnvironment(
       failedBefore: args.failedBefore()
     })
     if (plan.action === 'skip') {
-      if (plan.reason === 'current' && candidateVersion) {
-        await topUpCurrentSlot(managed.environment.id, context, candidateVersion)
-      }
       return { outcome: 'skipped', reason: plan.reason }
     }
     args.onUpdating()
@@ -110,64 +105,22 @@ export async function autoUpdateManagedOrcadEnvironment(
 
 type OrcadTarget = Parameters<typeof materializeOrcadArtifact>[0]
 
-/** Slots this session already topped up, so a reconnect doesn't probe the host each time. */
-// Bounded: a removed host's entry ages out, and a forgotten one only costs another probe.
-const toppedUp = new BoundedMap<string, true>({ maxEntries: 256 })
-
-/**
- * A host already running this build may have been installed by one without the optional browser
- * driver (the build's identity leaves it out), so the active slot gets the one this build carries.
- */
-async function topUpCurrentSlot(
-  environmentId: string,
-  context: Awaited<ReturnType<typeof resolveLinkedOrcadContext>>,
-  version: string
-): Promise<void> {
-  const slot = managedOrcadInstallDir(context, version)
-  const key = `${environmentId}\n${slot}`
-  if (toppedUp.has(key)) {
-    return
-  }
-  // The bundle this session already verified for its version: no second hash per connection.
-  const localOrcadDir = bundledDirs.get(context.serverTarget)
-  if (!localOrcadDir) {
-    return
-  }
-  const complete = await topUpOrcadBrowserDriver(
-    { conn: context.connection, host: context.host, localOrcadDir },
-    slot
-  ).catch(() => false)
-  // Only a slot proven complete is skipped next time; a failed delivery retries on reconnect.
-  if (complete) {
-    toppedUp.set(key, true)
-  }
-}
-
 // Packaged templates cannot change during this session; avoid repeated hashing.
 const bundledVersions = new Map<OrcadTarget, Promise<string | null>>()
-
-// The verified bundle each version came from, for topping up a current slot without re-verifying.
-const bundledDirs = new Map<OrcadTarget, string>()
 
 /** This build's orcad version for `target`; null when the build bundles none for it. */
 export function bundledManagedOrcadVersion(target: OrcadTarget): Promise<string | null> {
   let version = bundledVersions.get(target)
   if (!version) {
-    version = materializeOrcadArtifact(target).then(
-      (dir) => {
-        bundledDirs.set(target, dir)
-        return readLocalFullVersion(dir)
-      },
-      (error: unknown) => {
-        if (
-          error instanceof OrcadHostUnsupportedError ||
-          error instanceof OrcadArtifactsUnavailableError
-        ) {
-          return null
-        }
-        throw error
+    version = materializeOrcadArtifact(target).then(readLocalFullVersion, (error: unknown) => {
+      if (
+        error instanceof OrcadHostUnsupportedError ||
+        error instanceof OrcadArtifactsUnavailableError
+      ) {
+        return null
       }
-    )
+      throw error
+    })
     // A transient local failure must not stick for the session.
     version.catch(() => bundledVersions.delete(target))
     bundledVersions.set(target, version)

@@ -16,7 +16,6 @@ import { overlayEnvironmentVariables } from '../../../shared/shell/launch/enviro
 import { RelayRefusal } from '../../bots/tool-relay/bot-tool-relay-requests'
 import { answerUnavailable } from '../../bots/tool-relay/bot-tool-relay-sign-in-answer'
 import { sharedMcpProcessServers, type McpCommandServer } from '../mcp-shared-process-servers'
-import { isMcpServersFeatureEnabled } from '../mcp-servers-feature'
 import { answerNoSession, answerParseError, answerSessionGone } from './shared-mcp-http-answers'
 import type { isInitializeRequest as IsInitializeRequestFn } from '@modelcontextprotocol/sdk/types.js'
 import type { SharedMcpLaunch, SharedMcpProcess, SharedMcpStartFailed } from './shared-mcp-process'
@@ -63,6 +62,8 @@ export type SharedMcpProcessRequest = {
   body: Buffer | undefined
   /** The relay's cut: the token was revoked, or the relay closed. */
   signal?: AbortSignal
+  /** Normalize `tools/list` array schemas without `items` (Antigravity / Gemini compatibility). */
+  normalizeArrayItems?: boolean
 }
 
 /** Where the server comes from and how its launch is built: the host list and the login shell. */
@@ -120,9 +121,6 @@ export class SharedMcpProcesses {
   }
 
   async handle(request: SharedMcpProcessRequest): Promise<void> {
-    if (!isMcpServersFeatureEnabled()) {
-      throw new RelayRefusal(404, 'Not found.')
-    }
     const { req, res, body, signal } = request
     // A deleted bot's token, or the relay closing, cuts its open calls and streams here too.
     const cut = (): void => void res.destroy()
@@ -149,7 +147,7 @@ export class SharedMcpProcesses {
 
   /** False when the child stopped before it could answer an initialize. */
   private async handleOnce(
-    { folder, serverId, req, res, body }: SharedMcpProcessRequest,
+    { folder, serverId, req, res, body, normalizeArrayItems }: SharedMcpProcessRequest,
     parsed: unknown
   ): Promise<boolean> {
     const key = `${folder}\0${serverId}`
@@ -185,7 +183,7 @@ export class SharedMcpProcesses {
       process = this.start(key, server, fingerprint, SharedMcpProcess)
     }
     try {
-      return await process.handle(req, res, parsed)
+      return await process.handle(req, res, parsed, normalizeArrayItems)
     } catch (error) {
       if (error instanceof SharedMcpStartFailed) {
         // Every agent waiting on that start lands here; the first records it. One a newer start

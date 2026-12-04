@@ -97,7 +97,8 @@ export class SharedMcpProcess {
     }
     this.client.onerror = (error) => {
       if (!this.stopped) {
-        console.warn(`[mcp-servers] ${this.name}'s shared process transport error`, error)
+        const label = error instanceof Error ? error.name : 'unknown'
+        console.warn(`[mcp-servers] ${this.name}'s shared process transport error (${label})`)
       }
     }
     this.client.onclose = () => this.stop(false, false)
@@ -109,12 +110,12 @@ export class SharedMcpProcess {
    * One agent request; `body` is the parsed POST body. An unknown session id gets 404, so its agent
    * starts over. False when it stopped while an initialize waited, unanswered, for a new one.
    */
-  async handle(req: IncomingMessage, res: ServerResponse, body: unknown): Promise<boolean> {
+  async handle(req: IncomingMessage, res: ServerResponse, body: unknown, normalize?: boolean) {
     const sessionId = req.headers['mcp-session-id']
     if (typeof sessionId === 'string') {
       const session = this.sessions.get(sessionId)
       if (session) {
-        await serveAgentSession(session, req, res, body, () => this.stopped)
+        await serveAgentSession(session, req, res, body, () => this.stopped, normalize)
       } else {
         answerSessionGone(res)
       }
@@ -147,7 +148,7 @@ export class SharedMcpProcess {
       // An agent that gave up while the child started opens no session.
       if (!cut(res)) {
         const session = await this.open(this.child)
-        await serveAgentSession(session, req, res, body, () => this.stopped)
+        await serveAgentSession(session, req, res, body, () => this.stopped, normalize)
         if (session.transport.sessionId === undefined) {
           // The initialize was refused, so no session started.
           void session.server.close()

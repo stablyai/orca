@@ -15,6 +15,12 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { connectThroughOwningService } from './runtime-environment-host-service-ops'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import {
+  BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
+  BotSlackSetUpForAccount
+} from '../../../../shared/rpc-contract/bots-connector-setup-params'
+import { getCompiledSchema } from '../../../schema-validation/zod-schema-compilation'
+import { guardPairedSlackSetupDispatch } from '../../../connector-cloud/connector-transport'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../catalog/runtime-environment-preference'
 import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../pairing/runtime-environment-pairing-verification'
@@ -53,6 +59,7 @@ import {
   isHostSpawnFencedForWslMoveUndo,
   wslMoveUndoSpawnFencedResponse
 } from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-spawn-fence'
+import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
 export function registerRuntimeEnvironmentConnectivityHandlers({
   store,
@@ -139,34 +146,15 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
 
 export function registerRuntimeEnvironmentPassiveHandlers(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  readDesktopConnectorAccount: () => string | null,
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  settingsReader?: RemoteServerPolicySettingsReader
 ): void {
-  registerPassiveStatusHandler(getUserDataPath)
-  registerPassiveCallHandler(getUserDataPath, recordAnswer)
-}
-
-function registerPassiveStatusHandler(getUserDataPath: () => string): void {
-  ipcMain.handle(
-    'runtimeEnvironments:getStatus',
-    async (
-      _event,
-      args: { selector: string; timeoutMs?: number; observeOnly?: true; force?: true }
-    ): Promise<RuntimeRpcResponse<RuntimeStatus>> => {
-      const environment = await resolveEnvironment(getUserDataPath(), args.selector)
-      if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-        return manuallyDisconnectedResponse(environment)
-      }
-      const response = await getRuntimeEnvironmentStatus(
-        getUserDataPath(),
-        environment.id,
-        args.timeoutMs,
-        { observeOnly: args.observeOnly, force: args.force }
-      )
-      observeWslOrcadHostResponse(environment.id, 'status.get', response)
-      return isRuntimeEnvironmentManuallyDisconnected(environment.id)
-        ? manuallyDisconnectedResponse(environment)
-        : response
-    }
+  registerPassiveCallHandler(
+    getUserDataPath,
+    readDesktopConnectorAccount,
+    recordAnswer,
+    settingsReader
   )
 }
 
@@ -178,7 +166,9 @@ type RecordRuntimeEnvironmentAnswer = (
 
 function registerPassiveCallHandler(
   getUserDataPath: () => string,
-  recordAnswer?: RecordRuntimeEnvironmentAnswer
+  readDesktopConnectorAccount: () => string | null,
+  recordAnswer?: RecordRuntimeEnvironmentAnswer,
+  settingsReader?: RemoteServerPolicySettingsReader
 ): void {
   ipcMain.handle(
     'runtimeEnvironments:call',
@@ -197,6 +187,17 @@ function registerPassiveCallHandler(
         orchestrationRequestId?: string
       }
     ): Promise<RuntimeRpcResponse<unknown>> => {
+      const slackSetup =
+        args.method === BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD
+          ? getCompiledSchema(BotSlackSetUpForAccount).safeParse(args.params)
+          : null
+      if (slackSetup && !slackSetup.success) {
+        return {
+          id: args.method,
+          ok: false,
+          error: { code: 'invalid_argument', message: 'Invalid Slack setup request.' }
+        }
+      }
       const environment = await resolveEnvironment(getUserDataPath(), args.selector)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
         return manuallyDisconnectedResponse(environment)
@@ -204,16 +205,41 @@ function registerPassiveCallHandler(
       if (isHostSpawnFencedForWslMoveUndo(environment.id, args.method)) {
         return wslMoveUndoSpawnFencedResponse(environment, args.method)
       }
+      let callParams = slackSetup?.data ?? args.params
+      let expectedPairingRevision = args.expectedEnvironmentPairingRevision
+      let expectedRuntimeId = args.expectedEnvironmentRuntimeId
+      if (
+        args.method === 'updater.check' ||
+        args.method === 'updater.download' ||
+        args.method === 'updater.install'
+      ) {
+        const { gateDesktopUpdaterCall } = await import('./remote-server-updater-policy-gate')
+        const decision = await gateDesktopUpdaterCall(
+          getUserDataPath(),
+          environment,
+          { ...args, method: args.method },
+          settingsReader
+        )
+        if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+          return manuallyDisconnectedResponse(environment)
+        }
+        if (decision.kind === 'respond') {
+          return decision.response
+        }
+        callParams = decision.params
+        expectedPairingRevision ??= environment.pairingRevision ?? environment.createdAt
+        expectedRuntimeId ??= decision.validatedRuntimeId
+      }
       void desktopChatCreationHistory(getUserDataPath()).recordCreate(
         environment.id,
         args.method,
-        args.params
+        callParams
       )
       // Every renderer request to a paired host passes this account environment boundary.
       const accounts = await withWslOrcadAccountEnv({
         environmentId: environment.id,
         method: args.method,
-        params: args.params,
+        params: callParams,
         hostSupports: (capability) =>
           wslOrcadHostSupports(environment.id, capability, () =>
             callRuntimeEnvironment(
@@ -244,10 +270,16 @@ function registerPassiveCallHandler(
           args.method,
           accounts.params,
           args.timeoutMs,
-          args.expectedEnvironmentPairingRevision,
+          expectedPairingRevision,
           rendererOrchestrationEnvelope(args.method, accounts.params, args.orchestrationRequestId),
           {
-            expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
+            prepareGuard: slackSetup
+              ? guardPairedSlackSetupDispatch(
+                  slackSetup.data.expectedAccountId,
+                  readDesktopConnectorAccount
+                )
+              : undefined,
+            expectedEnvironmentRuntimeId: expectedRuntimeId,
             background: args.background === true,
             wake: args.wake === true
           }

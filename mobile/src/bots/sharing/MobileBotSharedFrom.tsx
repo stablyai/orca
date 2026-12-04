@@ -25,6 +25,7 @@ import {
 } from './MobileBotShareReview'
 import { MobileBotShareReviewPage } from './MobileBotShareReviewPages'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 type SharedFrom = NonNullable<PhoneBot['sharedFrom']>
 
@@ -128,55 +129,66 @@ function OriginalPage(props: {
   const review = read.kind === 'read' ? read.review : null
   const spots = useMemo(() => (review ? reviewFlagSpots(review) : []), [review])
   const back = { label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }
-  if (!review) {
+  // Each list or part slides in over the one it opened from.
+  const levelNode = (): ReactNode => {
+    if (!review) {
+      return (
+        <>
+          <SheetHeader title={t('bots.share.receive.sharedBot', 'Shared bot')} onBack={back} />
+          {props.banner}
+          {!online ? null : read.kind === 'loading' ? (
+            <View style={styles.loading}>
+              <LoadingSpinner size={20} color={colors.textMuted} />
+            </View>
+          ) : (
+            <SettingsNote>
+              {read.kind === 'failed'
+                ? read.error
+                : t('bots.share.original.originalGone', 'No longer available')}
+            </SettingsNote>
+          )}
+        </>
+      )
+    }
+    const ctx = {
+      review,
+      spots,
+      open: (page: ReviewPage) => setNav((current) => [...current, page]),
+      consent: null
+    }
+    const page = nav.at(-1)
+    if (page) {
+      const title = (entry: ReviewPage) =>
+        entry.kind === 'part' ? entry.title : reviewListTitle(entry.list, t)
+      return (
+        <>
+          <SheetHeader
+            title={title(page)}
+            subtitle={page.kind === 'part' ? page.detail : undefined}
+            onBack={{
+              label: nav.length > 1 ? title(nav.at(-2)!) : review.bot.name,
+              onPress: () => setNav((current) => current.slice(0, -1))
+            }}
+          />
+          <MobileBotShareReviewPage page={page} ctx={ctx} />
+        </>
+      )
+    }
     return (
       <>
         <SheetHeader title={t('bots.share.receive.sharedBot', 'Shared bot')} onBack={back} />
         {props.banner}
-        {!online ? null : read.kind === 'loading' ? (
-          <View style={styles.loading}>
-            <LoadingSpinner size={20} color={colors.textMuted} />
-          </View>
-        ) : (
-          <SettingsNote>
-            {read.kind === 'failed'
-              ? read.error
-              : t('bots.share.original.originalGone', 'No longer available')}
-          </SettingsNote>
-        )}
-      </>
-    )
-  }
-  const ctx = {
-    review,
-    spots,
-    open: (page: ReviewPage) => setNav((current) => [...current, page]),
-    consent: null
-  }
-  const page = nav.at(-1)
-  if (page) {
-    const title = (entry: ReviewPage) =>
-      entry.kind === 'part' ? entry.title : reviewListTitle(entry.list, t)
-    return (
-      <>
-        <SheetHeader
-          title={title(page)}
-          subtitle={page.kind === 'part' ? page.detail : undefined}
-          onBack={{
-            label: nav.length > 1 ? title(nav.at(-2)!) : review.bot.name,
-            onPress: () => setNav((current) => current.slice(0, -1))
-          }}
-        />
-        <MobileBotShareReviewPage page={page} ctx={ctx} />
+        <MobileBotShareReviewOverview ctx={ctx} choosing={null} />
       </>
     )
   }
   return (
-    <>
-      <SheetHeader title={t('bots.share.receive.sharedBot', 'Shared bot')} onBack={back} />
-      {props.banner}
-      <MobileBotShareReviewOverview ctx={ctx} choosing={null} />
-    </>
+    <PushLevels
+      level={nav.length > 0 ? nav.map((entry) => entry.kind).join('/') : 'original'}
+      depth={nav.length}
+    >
+      {levelNode()}
+    </PushLevels>
   )
 }
 

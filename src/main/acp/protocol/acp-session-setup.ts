@@ -5,7 +5,12 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { z } from 'zod'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { AcpAuthRequiredError, AcpRpcError, acpAuthRequiredError } from '../transport/acp-errors'
+import {
+  AcpAuthRequiredError,
+  AcpRpcError,
+  acpAuthRequiredError,
+  markAcpAuthenticateFailure
+} from '../transport/acp-errors'
 import {
   NewSessionResponseSchema,
   LoadSessionResponseSchema,
@@ -88,9 +93,11 @@ async function authenticateAcpSession(
   const method = initialized.authMethods?.find((candidate) => candidate.id === options.authMethodId)
   if (!method) {
     if (initialized.authMethods && options.authMethodId && options.authMethodUnavailableMessage) {
-      throw withProviderDiagnostic(
-        new AcpRpcError(-32602, options.authMethodUnavailableMessage),
-        providerDiagnostic(options.authMethodUnavailableMessage, 'person')
+      throw markAcpAuthenticateFailure(
+        withProviderDiagnostic(
+          new AcpRpcError(-32602, options.authMethodUnavailableMessage),
+          providerDiagnostic(options.authMethodUnavailableMessage, 'person')
+        )
       )
     }
     return false
@@ -100,9 +107,9 @@ async function authenticateAcpSession(
     return true
   } catch (failure) {
     if (failure instanceof AcpAuthRequiredError) {
-      throw acpAuthRequiredError(failure, initialized.authMethods)
+      throw markAcpAuthenticateFailure(acpAuthRequiredError(failure, initialized.authMethods))
     }
-    throw failure
+    throw markAcpAuthenticateFailure(failure)
   }
 }
 
@@ -158,9 +165,8 @@ export async function setupAcpSession(
   }
   if (options.authenticateBeforeSession && options.authMethodId) {
     if (!(await authenticateAcpSession(initialized, options, request))) {
-      throw new AcpRpcError(
-        -32602,
-        `ACP agent does not advertise auth method ${options.authMethodId}`
+      throw markAcpAuthenticateFailure(
+        new AcpRpcError(-32602, `ACP agent does not advertise auth method ${options.authMethodId}`)
       )
     }
     return await setup()
@@ -185,7 +191,7 @@ export async function setupAcpSession(
  * another session than the one asked for.
  */
 export function keptAcpSessionStart(
-  kept: { method: string; result: unknown },
+  kept: { method: string; result: unknown; sessionId?: string },
   sessionId: string | undefined
 ): AcpSessionStarted | null {
   if (kept.method === 'session/new') {
@@ -197,7 +203,9 @@ export function keptAcpSessionStart(
       ? { kind: 'new', sessionId: parsed.data.sessionId, response: parsed.data }
       : { kind: 'resume', sessionId, response: parsed.data }
   }
-  if (sessionId === undefined) {
+  // A reopen of another session than the chat's (its session changed while the agent ran) can't
+  // carry the chat on.
+  if (sessionId === undefined || (kept.sessionId !== undefined && kept.sessionId !== sessionId)) {
     return null
   }
   const parsed = (

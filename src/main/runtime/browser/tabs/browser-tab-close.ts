@@ -7,6 +7,7 @@ import {
 import { BrowserError } from '../../../browser/browser-error'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { closeBrowserTabInRenderer } from './browser-tab-renderer-close'
+import { resolveBrowserPageReference } from './browser-page-alias'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 
@@ -28,7 +29,8 @@ export class RuntimeBrowserTabClose {
       | 'getAvailableAuthoritativeWindowId'
       | 'getOffscreenBrowserBackend'
       | 'getAuthoritativeWindowId'
-    >,
+    > &
+      Partial<Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar'>>,
     private readonly targets: Pick<
       RuntimeBrowserCommandTargets,
       'resolveBrowserWorktreeId' | 'retireGhostBrowserSessionRow'
@@ -40,11 +42,19 @@ export class RuntimeBrowserTabClose {
     page?: string
     worktree?: string
   }): Promise<{ closed: boolean }> {
-    const clientPage = await resolveClientPageToClose(this.host, this.queries, params)
+    const resolvedPage = params.page
+      ? ((await resolveBrowserPageReference(this.host, params.page, params.worktree)) ??
+        params.page)
+      : params.page
+    const targetParams = resolvedPage !== params.page ? { ...params, page: resolvedPage } : params
+    const clientPage = await resolveClientPageToClose(this.host, this.queries, targetParams)
     if (clientPage) {
       return retireRuntimeBrowserClientPage(this.host, clientPage)
     }
-    const pageParam = typeof params.page === 'string' && params.page.length > 0 ? params.page : null
+    const pageParam =
+      typeof targetParams.page === 'string' && targetParams.page.length > 0
+        ? targetParams.page
+        : null
     const bridge = this.host.getAgentBrowserBridge()
     if (!bridge) {
       // Even without a live browser session, a retained row may still need retirement.

@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import type React from 'react'
-import { GitPullRequestArrow, Loader2 } from 'lucide-react'
+import { GitPullRequestArrow } from 'lucide-react'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PrimaryAction } from '../review/source-control-primary-action-types'
 import { Button } from '@/components/ui/button'
@@ -28,15 +28,12 @@ export function HostedReviewToolbarLink({
   )
 }
 
+// The action model disables this while generating or creating; the composer footer owns progress.
 export function CreatePrHeaderButton({
   action,
-  isCreatePrIntentInFlight,
-  isCreatingPr,
   onClick
 }: {
   action: PrimaryAction
-  isCreatePrIntentInFlight: boolean
-  isCreatingPr: boolean
   onClick: () => void
 }): React.JSX.Element {
   return (
@@ -49,9 +46,6 @@ export function CreatePrHeaderButton({
           onClick={onClick}
           className="h-6 shrink-0 px-2 text-[11px]"
         >
-          {isCreatePrIntentInFlight || isCreatingPr ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : null}
           {action.label}
         </Button>
       </span>

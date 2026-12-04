@@ -7,6 +7,7 @@ import {
   type ReadOnlySessionMode,
   REPLY_ONLY_REFUSAL
 } from '../../../bots/bot-look-around-policy'
+import { unwrapCodexPowerShell } from '../../../bots/bot-look-around-shell-syntax'
 import type {
   CodexAppServerConnection,
   CodexAppServerServerRequest
@@ -111,7 +112,13 @@ function requestedCommand(params: unknown): string | null {
   }
   // An argv array can't be rejoined faithfully (a space inside one argument would read as two
   // words to the check), so only a command string is judged; anything else is declined.
-  return typeof params.command === 'string' ? params.command : null
+  if (typeof params.command !== 'string') {
+    return null
+  }
+  // On Windows the command arrives inside Codex's PowerShell wrapper; its script is what is judged.
+  return (
+    (process.platform === 'win32' ? unwrapCodexPowerShell(params.command) : null) ?? params.command
+  )
 }
 
 /** The host's answer to a read-only session's request; null when it isn't one to answer here. */
