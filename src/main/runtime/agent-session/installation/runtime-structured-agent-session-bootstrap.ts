@@ -171,8 +171,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...structuredAgentSettingGates(() => context.requireStore().getSettings()),
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
-      resolveSwitchAccountHome: (agent, record) =>
-        context.resolveStructuredAgentSwitchAccountHome(agent, record),
+      resolveSwitchAccountHome: (agent, record, permissionMode) =>
+        context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
       canSwitchAntigravityAccount: (record) =>
         hostAntigravityChatCanSwitchAccount(
           record,

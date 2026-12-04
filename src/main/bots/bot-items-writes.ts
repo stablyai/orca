@@ -12,10 +12,13 @@ import { assertBotItemVersion, BotItemsEdits } from './bot-items-edits'
 import { assertBotItemAttach } from './bot-items-tables'
 import {
   assertBotItemText,
+  assertCheckedLinksUnchanged,
   linkWords,
   mailsItemChat,
+  prepareBotItemClose,
   uniqueBotItemLinks,
   type BotItemBotActor,
+  type BotItemCloseOptions,
   type BotItemLinkInput,
   type BotItemOwnerActor,
   type BotItemWriteOutcome
@@ -70,20 +73,21 @@ export class BotItemsWrites extends BotItemsEdits {
     actor: BotItemBotActor,
     /** Whom the closing chat acts for, kept on the close. */
     actsFor?: readonly BotRequestAsker[],
-    now = Date.now()
+    now = Date.now(),
+    options?: BotItemCloseOptions
   ): BotItemWriteOutcome {
-    assertBotItemText('note', note)
-    if (to === 'canceled' && !note?.trim()) {
-      throw new BotItemError('invalid_argument', 'Canceling needs a reason: --reason "..."')
-    }
+    const { closeNote, forceReason } = prepareBotItemClose(to, note, options)
     return this.transaction(() => {
       const item = this.requireItem(uid)
       this.requireOwnerWrite(item, actor)
-      this.writeStatus(uid, to, null, actor, now, note ?? null)
+      assertCheckedLinksUnchanged(item, this.links(item.uid), options?.checkedLinks)
+      this.writeStatus(uid, to, null, actor, now, closeNote)
       const data = {
         from: item.status,
         to,
-        ...(note ? { note } : {}),
+        ...(closeNote ? { note: closeNote } : {}),
+        ...(options?.force ? { forced: true } : {}),
+        ...(forceReason ? { forceReason } : {}),
         ...(actsFor ? { actsFor } : {})
       }
       const mail = mailsItemChat(item, actor)
