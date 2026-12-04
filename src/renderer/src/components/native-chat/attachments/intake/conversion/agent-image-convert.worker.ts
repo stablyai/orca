@@ -17,7 +17,7 @@ const DECODE_MAX_PIXELS = 64_000_000
 
 // What utif2 decodes for scans and exports: none, CCITT, LZW, JPEG, Deflate, PackBits. It writes
 // black pixels for anything else rather than failing.
-const UTIF_COMPRESSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 32773, 32809, 32946])
+const UTIF_COMPRESSIONS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 32773, 32946])
 
 /** `pages`: a multi-page TIFF, which one JPEG can't carry. */
 export type AgentImageConvertResponse =

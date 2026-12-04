@@ -1,5 +1,6 @@
 import { hasBinaryFileExtension } from '../../file-preview/binary-file-extensions'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../agent-session/agent-session-attachments'
+import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
 
 export function isCommittedChatAttachmentCandidate(path: string): boolean {
   return !hasBinaryFileExtension(path) && isChatAttachmentStorePath(path)
@@ -72,9 +73,10 @@ export function nativeChatAttachmentPaths(text: string): string[] {
     return []
   }
   // Code quotes `@/alias` imports; blank it so those aren't taken for files.
-  const prose = text.replace(/(?:^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n\1|$)|`[^`\n]*`/g, (code) =>
-    ' '.repeat(code.length)
-  )
+  let prose = text.replace(/`[^`\n]*`/g, (code) => ' '.repeat(code.length))
+  for (const [start, end] of getMarkdownFenceRanges(text)) {
+    prose = prose.slice(0, start) + ' '.repeat(end - start) + prose.slice(end)
+  }
   return [
     ...new Set(
       nativeChatTextAttachmentParts(
