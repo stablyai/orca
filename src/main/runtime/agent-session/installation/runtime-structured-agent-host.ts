@@ -32,13 +32,16 @@ import {
   automaticAccountSwitchAfter,
   automaticAccountSwitchHistoryWrites
 } from '../../../../shared/settings/host-owned-settings'
-import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
+import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
-import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { sameAccountHome } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-route'
+import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
+import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
 function withSavedAccounts(
@@ -123,32 +126,88 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       isEnabled: () => settings().nativeChatAutoContinueAfterUsageLimit === true,
       isAccountSwitchingEnabled: () => settings().experimentalAccountSwitching === true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
+      subscribeSwitchEvidence: (changed) => {
+        const stopUsage = this.accounts.usageRateLimits()?.onSwitchUsageChanged(changed)
+        const stopSettings = this.requireStore().onSettingsChanged?.((updates) => {
+          if (
+            'experimentalAccountSwitching' in updates ||
+            'automaticAccountSwitching' in updates ||
+            'providerAccountOrder' in updates
+          ) {
+            changed('claude')
+            changed('codex')
+            changed('antigravity')
+          }
+          if (
+            'claudeManagedAccounts' in updates ||
+            'activeClaudeManagedAccountIdsByRuntime' in updates ||
+            'claudeOAuthUsageEnabled' in updates
+          ) {
+            changed('claude')
+          }
+          if (
+            'codexManagedAccounts' in updates ||
+            'activeCodexManagedAccountIdsByRuntime' in updates
+          ) {
+            changed('codex')
+          }
+          if ('antigravityChatAuth' in updates) {
+            changed('antigravity')
+          }
+        })
+        return () => {
+          stopUsage?.()
+          stopSettings?.()
+        }
+      },
       isWorkspaceAsleep: (workspaceId, hostId) =>
         hostId === undefined
           ? this.isWorktreeTerminalSleepHeld(workspaceId)
           : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
-      automaticSwitchAfter: (provider) => {
-        const after = automaticAccountSwitchAfter(settings(), provider)
-        if (after === Infinity) {
-          return after
+      automaticSwitchAfter: (provider) =>
+        provider === 'antigravity' && !agyHost
+          ? Infinity
+          : automaticAccountSwitchAfter(settings(), provider),
+      refreshSwitchUsage: async (provider, trigger, isCurrent) => {
+        const value = settings()
+        const rateLimits = this.accounts.usageRateLimits()
+        if (!rateLimits || !isCurrent()) {
+          return
         }
         if (provider === 'antigravity') {
-          return agyHost && this.accounts.usageRateLimits()?.antigravityAutomaticReading()
-            ? after
-            : Infinity
+          if (agyHost && savedChatAuthIsPersonal(value.antigravityChatAuth)) {
+            await rateLimits.refreshSwitchUsage(provider, [], isCurrent)
+          }
+          return
         }
         const selection = this.accounts.hostAccountSelection(provider)
         if (!selection?.accountMutationIdle()) {
-          return Infinity
+          return
         }
-        const reading = this.accounts.usageRateLimits()?.usageReading(provider)
-        const now = Date.now()
-        return reading?.usageMetadata?.readingAccount?.runtime === 'host' &&
-          now - reading.updatedAt <= STALE_THRESHOLD_MS &&
-          reading.updatedAt <= now &&
-          subscriptionSpentUntil(reading, undefined, now) !== undefined
-          ? after
-          : Infinity
+        const id = (
+          provider === 'claude' ? normalizeClaudeRuntimeSelection : normalizeCodexRuntimeSelection
+        )(value).host
+        const roster =
+          provider === 'claude' ? value.claudeManagedAccounts : value.codexManagedAccounts
+        const ids = normalizeProviderAccountOrder<{ id: string }>(
+          roster.filter(({ id: accountId }) => accountId !== id),
+          value.providerAccountOrder?.[provider]
+        ).map((account) => account.id)
+        if (!ids.length) {
+          return
+        }
+        const home = await this.resolveStructuredAgentLaunchAccountHome(trigger.record, 'identity')
+        const scope =
+          home && sameAccountHome(home, trigger.home)
+            ? await sources.accountUsage(provider, home)
+            : undefined
+        if (scope?.account || scope?.bootstrap) {
+          await rateLimits.refreshSwitchUsage(
+            provider,
+            ids,
+            () => isCurrent() && settings() === value && selection.accountMutationIdle()
+          )
+        }
       },
       switchAccountAfterLimit: async (input) => {
         if (settings().experimentalAccountSwitching !== true) {

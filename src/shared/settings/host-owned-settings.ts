@@ -22,7 +22,11 @@ export type AutomaticAccountSwitchProvider = OrderedAccountProvider | 'antigravi
 export type AutomaticAccountSwitchHistory = Partial<
   Record<
     AutomaticAccountSwitchProvider,
-    { through: number; advances: (AccountOrderAdvance & { exhaustedAt: number })[] }
+    {
+      through: number
+      cancelledThrough?: number
+      advances: (AccountOrderAdvance & { exhaustedAt: number })[]
+    }
   >
 >
 export type AutomaticAccountSwitchSettings = {
@@ -31,6 +35,26 @@ export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitchHistory?: AutomaticAccountSwitchHistory
 }
 export const automaticAccountSwitchHistoryWrites = new WeakSet<object>()
+export const AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS = ['claude', 'codex', 'antigravity'] as const
+
+export function cancelAutomaticAccountSwitchCuts(
+  settings: AutomaticAccountSwitchSettings,
+  providers: readonly AutomaticAccountSwitchProvider[],
+  now = Date.now()
+) {
+  const history = { ...settings.automaticAccountSwitchHistory }
+  for (const provider of providers) {
+    const previous = history[provider]
+    history[provider] = {
+      through: previous?.through ?? 0,
+      advances: previous?.advances ?? [],
+      cancelledThrough: Math.max(previous?.cancelledThrough ?? 0, now)
+    }
+  }
+  const patch = { automaticAccountSwitchHistory: history }
+  automaticAccountSwitchHistoryWrites.add(patch)
+  return patch
+}
 export function automaticAccountSwitchAcceptedAt(settings?: AutomaticAccountSwitching) {
   const timestamp = settings?.acceptedAt
   return timestamp && Number.isSafeInteger(timestamp) && timestamp > 0 ? timestamp : undefined
@@ -43,9 +67,10 @@ export function automaticAccountSwitchAfter(
     return Infinity
   }
   const acceptedAt = automaticAccountSwitchAcceptedAt(settings.automaticAccountSwitching)
+  const history = settings.automaticAccountSwitchHistory?.[provider]
   return acceptedAt === undefined
     ? Infinity
-    : Math.max(acceptedAt - 1, settings.automaticAccountSwitchHistory?.[provider]?.through ?? 0)
+    : Math.max(acceptedAt - 1, history?.through ?? 0, history?.cancelledThrough ?? 0)
 }
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */

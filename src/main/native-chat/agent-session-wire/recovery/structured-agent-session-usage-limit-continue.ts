@@ -33,6 +33,9 @@ export class StructuredAgentSessionUsageLimitContinue {
   private timer: ReturnType<typeof setInterval> | undefined
   private stopSettings: (() => void) | undefined
   private stopAccounts?: () => void
+  private stopSwitchEvidence?: () => void
+  private switchWake?: ReturnType<typeof setTimeout>
+  private readonly seenSwitchCuts = new Map<string, string>()
   private running = false
   private tickAgain = false
   private disposed = false
@@ -67,6 +70,13 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.timer.unref?.()
     // A newly selected saved account can free a held chat at once.
     this.stopAccounts = this.deps.host.usageLimitAutoContinue?.subscribeAccounts?.(this.tick)
+    this.stopSwitchEvidence = this.deps.host.usageLimitAutoContinue?.subscribeSwitchEvidence?.(
+      (provider) => {
+        if (this.deps.switchRetries?.evidenceChanged(provider)) {
+          this.wakeSwitch()
+        }
+      }
+    )
     let enabled = this.enabled()
     this.stopSettings = this.deps.host.usageLimitAutoContinue?.subscribe(() => {
       // Other settings writes change nothing published here.
@@ -85,6 +95,17 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
 
+  private wakeSwitch(): void {
+    if (this.switchWake || this.disposed) {
+      return
+    }
+    this.switchWake = setTimeout(() => {
+      this.switchWake = undefined
+      void this.tick()
+    }, 0)
+    this.switchWake.unref?.()
+  }
+
   /** Only a loaded chat with a cut has a schedule whose state can change; an unknown reset gains
    *  or loses one as the chat's account moves. */
   private async publishScheduled(): Promise<void> {
@@ -101,6 +122,10 @@ export class StructuredAgentSessionUsageLimitContinue {
     clearInterval(this.timer)
     this.stopSettings?.()
     this.stopAccounts?.()
+    this.stopSwitchEvidence?.()
+    clearTimeout(this.switchWake)
+    this.seenSwitchCuts.clear()
+    this.deps.switchRetries?.clear()
     this.limitedProviders.clear()
     this.cold.clear()
     this.attempts.clear()
@@ -136,6 +161,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     const closed = [...this.shown].filter((id) => !shown.has(id))
     this.shown = shown
     closed.forEach((id) => this.told.forEach((listener) => listener(id)))
+    for (const id of closed) {
+      this.seenSwitchCuts.delete(id)
+    }
     for (const id of [...this.attempts.keys()].filter((id) => !shown.has(id))) {
       this.attempts.delete(id)
     }
@@ -149,6 +177,16 @@ export class StructuredAgentSessionUsageLimitContinue {
     read: HostUsageLimitCut | null
   ): AgentSessionStatusSummary['usageLimitContinue'] => {
     this.noteLimitedCut(id, read)
+    const auto = this.deps.host.usageLimitAutoContinue
+    if (
+      read?.chain === 0 &&
+      auto?.refreshSwitchUsage &&
+      auto.isAccountSwitchingEnabled?.() === true &&
+      this.seenSwitchCuts.get(id) !== read.turnItemId
+    ) {
+      this.seenSwitchCuts.set(id, read.turnItemId)
+      this.wakeSwitch()
+    }
     const cut = read && this.holds.withSwitchReset(id, read)
     // A cut Orca can never continue shows only the manual actions, whatever the setting.
     if (!cut || !this.holds.schedulable(id, cut, this.deps.now())) {

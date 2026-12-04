@@ -18,6 +18,39 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceInactiveAccounts {
+  private readonly switchUsageInFlight = new Set<'claude' | 'codex' | 'antigravity'>()
+
+  async refreshSwitchUsage(
+    provider: 'claude' | 'codex' | 'antigravity',
+    ids: readonly string[],
+    isCurrent: () => boolean
+  ): Promise<void> {
+    const target =
+      provider === 'claude'
+        ? this.claudeFetchTarget
+        : provider === 'codex'
+          ? this.codexFetchTarget
+          : this.antigravityFetchTarget
+    if (target.runtime !== 'host' || this.switchUsageInFlight.has(provider) || !isCurrent()) {
+      return
+    }
+    this.switchUsageInFlight.add(provider)
+    try {
+      if (provider === 'antigravity') {
+        await this.fetchAntigravityOnly()
+      } else {
+        this.requestUsageReading(provider, { notWithinMs: 10_000 })
+        if (provider === 'claude') {
+          await this.fetchInactiveClaudeAccountsOnOpen(false, { ids, isCurrent })
+        } else {
+          await this.fetchInactiveCodexAccountsOnOpen({ ids, isCurrent })
+        }
+      }
+    } finally {
+      this.switchUsageInFlight.delete(provider)
+    }
+  }
+
   async refresh(
     displayedAccounts: readonly RuntimeTargetUsageProvider[] = []
   ): Promise<RateLimitState> {

@@ -61,6 +61,7 @@ it('keeps an accepted limit cut pending across restart until a backup has room',
   const switches: string[] = []
   let accountQueueIdle = true
   let transcriptReads = 0
+  let now = NOW + 1
   let rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>> | undefined
   try {
     await mkdir(projects, { recursive: true })
@@ -85,7 +86,7 @@ it('keeps an accepted limit cut pending across restart until a backup has room',
       agent: 'claude',
       attach: { accountHome: home },
       acquiredAccountHome: () => home,
-      now: () => NOW + 1,
+      now: () => now,
       usageLimitAutoContinue: {
         isAccountSwitchingEnabled: () => settings.experimentalAccountSwitching === true,
         isEnabled: () => false,
@@ -122,7 +123,7 @@ it('keeps an accepted limit cut pending across restart until a backup has room',
                     switches.push(id)
                     return { activeAccountId: id }
                   },
-                  now: () => NOW + 1
+                  now: () => now
                 }
               )
       }
@@ -134,6 +135,7 @@ it('keeps an accepted limit cut pending across restart until a backup has room',
       resetsAt: RESET,
       fence: store.getRecord(SESSION)!.lease.runtimeFence
     })
+    await host.flushAllStreamedEvents()
 
     await host.usageLimitContinue.tick()
     expect(automaticAccountSwitchAfter(settings, 'codex')).toBe(Infinity)
@@ -154,8 +156,10 @@ it('keeps an accepted limit cut pending across restart until a backup has room',
     await host.usageLimitContinue.tick()
     expect(transcriptReads).toBe(0)
     accountQueueIdle = true
+    now += 16_000
     await host.usageLimitContinue.tick()
     expect(switches).toEqual([])
+    expect(transcriptReads).toBe(1)
     expect(settings.automaticAccountSwitchHistory?.claude).toBeUndefined()
     await rig.restartHostProcess()
     observations = indexAccountUsageObservations(exhausted, [

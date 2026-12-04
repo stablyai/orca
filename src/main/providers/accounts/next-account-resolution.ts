@@ -167,7 +167,16 @@ async function readAccountCandidates(input: {
     }
     const included = reading?.session ?? reading?.weekly ?? reading?.monthly
     const paid = reading?.extraUsage?.enabled
-    if (assertCurrent && (reading?.status !== 'ok' || paid || !included)) {
+    const needsReading = [
+      reading?.session,
+      reading?.weekly,
+      reading?.monthly,
+      input.modelWindow ? reading?.[input.modelWindow] : null
+    ].some(
+      (window) =>
+        window && window.usedPercent >= 100 && window.resetsAt !== null && window.resetsAt <= now
+    )
+    if (assertCurrent && (reading?.status !== 'ok' || paid || !included || needsReading)) {
       continue
     }
     const failure = reading?.usageMetadata?.failureKind
