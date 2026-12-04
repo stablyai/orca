@@ -1726,7 +1726,9 @@
     "taskSearchRetry": "重试",
     "goToWebsite": "前往 {{value0}}",
     "websiteBadge": "网站",
-    "openWebsiteInNewTab": "在新浏览器标签页中打开"
+    "openWebsiteInNewTab": "在新浏览器标签页中打开",
+    "noMatches": "没有匹配结果",
+    "loadingResults": "正在加载搜索结果"
   },
   "auto": {
     "App": {
@@ -1955,6 +1957,7 @@
           "removeProjectFailed": "移除项目失败",
           "wslFilesystemBoundaryTitle": "此项目存储在 Windows 驱动器上",
           "wslFilesystemBoundaryDescription": "此项目的 Git 在 {{distro}} 中运行，并通过 WSL 文件系统桥访问 Windows 驱动器，其速度预计比存储在 {{distro}} 内部的副本慢约 20 倍",
+          "moveProjectFailed": "无法移动项目",
           "moveToGroupOtherHost": "无法将项目移动到分组",
           "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组，项目只能加入保存在其所在计算机上的分组",
           "pendingRemovalRefused": "服务器保留了你在其离线期间移除的项目",
@@ -20622,6 +20625,8 @@
         "chooseInAgentPicker": "在代理选择器中选择…",
         "searchModels": "搜索模型…",
         "noModelsMatch": "没有符合搜索条件的模型",
+        "noEffortLevels": "没有可用的推理强度选项",
+        "notSet": "未设置",
         "toggleOption": "切换{{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "已发送给代理 — 尚未确认",
@@ -20778,6 +20783,7 @@
         "responding": "代理正在回复",
         "working": "处理中…",
         "stopping": "正在停止…",
+        "waitingFor": "正在等待 {{agent}}…",
         "queueAfterStop": "将消息加入队列，在停止后运行",
         "sendAfterStop": "发送消息，在停止后运行",
         "thinking": "思考中",
@@ -21200,6 +21206,7 @@
       },
       "contextUsage": {
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
+        "percentLabel": "已使用 {{percent}}% 的上下文",
         "title": "上下文",
         "estimated": "根据上一次响应的估算值",
         "deferredNote": "按需加载，不计入已用总量"
@@ -26953,6 +26960,7 @@
     "noModels": "没有与搜索匹配的模型",
     "argumentsTerminalHint": "仅适用于终端（CLI）启动",
     "searchAgentModels": "搜索 {{agent}} 模型…",
+    "searchAllModelsAndAgents": "搜索所有模型和代理",
     "moreModelsWithCount": "更多模型 ({{total}})",
     "select": "选择智能体",
     "promptPlaceholder": "添加提示词（可选）：/ 选择技能，@ 选择文件",

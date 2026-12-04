@@ -2580,7 +2580,9 @@
     "taskCreate": "Создать рабочее пространство",
     "taskSearchLoading": "Поиск задач…",
     "taskSearchFailed": "Не удалось выполнить поиск в некоторых источниках задач",
-    "taskSearchRetry": "Повторить"
+    "taskSearchRetry": "Повторить",
+    "noMatches": "Совпадений нет",
+    "loadingResults": "Загрузка результатов поиска"
   },
   "auto": {
     "App": {
@@ -2809,6 +2811,7 @@
           "removeProjectFailed": "Не удалось удалить проект",
           "wslFilesystemBoundaryTitle": "Этот проект хранится на диске Windows",
           "wslFilesystemBoundaryDescription": "Git для этого проекта работает в {{distro}}, которая обращается к дискам Windows через мост файловых систем WSL. Git будет работать примерно в 20 раз медленнее, чем с копией проекта внутри {{distro}}.",
+          "moveProjectFailed": "Не удалось переместить проект",
           "moveToGroupOtherHost": "Не удалось переместить проект в группу",
           "moveToGroupOtherHostDesc": "На компьютере, где выполняется этот проект, нет такой группы. Проект можно добавить только в группы, сохранённые на его компьютере.",
           "pendingRemovalRefused": "Сервер сохранил проект, который вы удалили, пока сервер был недоступен",
@@ -22295,6 +22298,8 @@
         "chooseInAgentPicker": "Выбрать в списке агентов…",
         "searchModels": "Найти модель…",
         "noModelsMatch": "Подходящих моделей нет.",
+        "noEffortLevels": "Нет доступных уровней рассуждений",
+        "notSet": "Не задано",
         "toggleOption": "Переключить {{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Отправлено агенту — получение не подтверждено",
@@ -22528,6 +22533,7 @@
         "responding": "Агент отвечает",
         "working": "Работает…",
         "stopping": "Останавливается…",
+        "waitingFor": "Ожидание ответа от {{agent}}…",
         "queueAfterStop": "Добавить сообщение в очередь для обработки после остановки",
         "sendAfterStop": "Отправить сообщение для обработки после остановки",
         "thinking": "Думает",
@@ -22948,6 +22954,7 @@
       },
       "contextUsage": {
         "label": "Контекст: {{used}} из {{window}} токенов, использовано {{percent}}%",
+        "percentLabel": "Использовано {{percent}}% контекста",
         "title": "Контекст",
         "estimated": "Оценка по последнему ответу.",
         "deferredNote": "Загружается по запросу. Не входит в использованный объём."
@@ -31813,6 +31820,7 @@
     "noModels": "Нет моделей, соответствующих запросу.",
     "argumentsTerminalHint": "Применяется только при запуске в терминале (CLI)",
     "searchAgentModels": "Поиск моделей {{agent}}…",
+    "searchAllModelsAndAgents": "Поиск по всем моделям и агентам",
     "moreModelsWithCount": "Другие модели ({{total}})",
     "search": "Поиск, например Opus 5.5…",
     "searchAgents": "Поиск агентов…",
