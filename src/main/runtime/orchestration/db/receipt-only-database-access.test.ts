@@ -151,6 +151,22 @@ it('keeps OrchestrationDbMaintenance stopped across cold agent.send, chat callba
     expect(waitResult).toMatchObject({ requestId: REQUEST_A })
     expect(startSpy).not.toHaveBeenCalled()
 
+    // Quit reclamation still runs via the shared checkpoint controller even while receipt-only.
+    const reclaimSpy = vi
+      .spyOn(coldRuntime.orchestrationCheckpoints!, 'reclaimFreePages')
+      .mockResolvedValueOnce(undefined)
+    const realPragma = receiptDb!.db.pragma.bind(receiptDb!.db)
+    const pragmaSpy = vi
+      .spyOn(receiptDb!.db, 'pragma')
+      .mockImplementation((sql: string, opts?: { simple?: boolean }) =>
+        sql === 'freelist_count' ? 2048 : realPragma(sql, opts)
+      )
+    const quitResult = await runtime.maintainOrchestrationDbForQuit(false)
+    expect(quitResult.kind).toBe('reclaimed')
+    expect(reclaimSpy).toHaveBeenCalledTimes(1)
+    pragmaSpy.mockRestore()
+    reclaimSpy.mockRestore()
+
     // Failure proof: a failed maintenance.start() during promotion does not wedge later promotion
     // or tear down the shared off-main checkpoint controller.
     startSpy.mockImplementationOnce(() => {

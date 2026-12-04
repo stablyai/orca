@@ -1,7 +1,10 @@
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { OrchestrationDb } from './orchestration-db'
-import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
+import {
+  OrchestrationDbMaintenance,
+  reclaimOrchestrationFreePagesAtQuit
+} from './maintenance/orchestration-db-maintenance'
 import {
   checkpointOffMainThread,
   type OrchestrationCheckpointThread
@@ -208,7 +211,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       await import('./maintenance/orchestration-db-incremental-conversion')
     const liveBytes = legacyLiveBytes(db.db)
     if (liveBytes === null) {
-      const reclaimed = await this.orchestrationDbMaintenance?.reclaimFreePagesAtQuit()
+      const reclaimed = this.orchestrationDbMaintenance
+        ? await this.orchestrationDbMaintenance.reclaimFreePagesAtQuit()
+        : await reclaimOrchestrationFreePagesAtQuit(db, this.orchestrationCheckpoints)
       return reclaimed ? { kind: 'reclaimed', ...reclaimed } : { kind: 'none' }
     }
     if (
