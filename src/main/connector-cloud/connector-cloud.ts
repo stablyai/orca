@@ -30,6 +30,7 @@ export class ConnectorCloud {
   // Calls that need the cloud to know this machine's bots before any has a connector.
   private readonly holds = { required: 0, provisional: 0 }
   private setupOnly = false
+  private connectionWanted: boolean | null = null
   // The signed-in account's outbox: one owner per process, replaced only when another account signs in.
   private events: ConnectorTurnEvents | null = null
   // While a sign-out runs: the account it removes is still readable, and a refresh may even renew it.
@@ -267,12 +268,12 @@ export class ConnectorCloud {
       this.stopClient()
     }
     const ongoing = this.holds.required > 0 || this.options.machine.wantsConnection()
-    const wanted = ongoing || this.holds.provisional > 0
+    this.connectionWanted = ongoing || this.holds.provisional > 0
     const { events } = this
     const hasOwedEvents = (events?.owed ?? 0) > 0
     this.setupOnly &&= !ongoing
     // Turn ends left on disk by an earlier run still go up, even with no connector left; it then settles.
-    if (!this.client && (wanted || hasOwedEvents) && seam && account && events) {
+    if (!this.client && (this.connectionWanted || hasOwedEvents) && seam && account && events) {
       const client = new ConnectorPollClient({
         transport: this.reach.tracked(this.transportFor(account)),
         events,
@@ -291,7 +292,7 @@ export class ConnectorCloud {
       this.setupOnly = !ongoing && !hasOwedEvents
       client.start()
     }
-    if (wanted || !this.client) {
+    if (this.connectionWanted || !this.client) {
       this.settling = null
     } else if (this.setupOnly && this.client.idle && !events?.hasWorkBeyondSnapshot()) {
       events?.resetLive()
@@ -314,6 +315,10 @@ export class ConnectorCloud {
       }
     })
   }
+
+  /** Use the last reconciliation so connector actions do not rescan bots and automations. */
+  readonly isIdle = (): boolean =>
+    this.connectionWanted === false && !this.client && (this.events?.owed ?? 0) === 0
 
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
   cloudFeatures(): ReadonlySet<string> | null {
