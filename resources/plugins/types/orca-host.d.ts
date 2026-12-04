@@ -238,7 +238,7 @@ declare module 'orca/host' {
       result: { closed: true }
       surfaces: "worker"
     }
-    /** Creates a workspace (a new branch and worktree) in a Git project, local or SSH, and returns its id; with `agent`, starts that agent there once setup has run, in the background unless `open`; if the agent fails after the workspace exists, the error names its id. With `parentWorkspaceId`, the new workspace is a child of that workspace of the same project, as `orca worktree create --parent-worktree` makes it; any other id is refused and nothing is created. Orca's workspace-create and agent hooks run as for any create. Since host API 1.8; `parentWorkspaceId` since 1.11. */
+    /** Creates a workspace (a new branch and worktree) in a Git project, local or SSH, and returns its id; with `agent`, starts that agent there once setup has run, in the background unless `open`; if the agent fails after the workspace exists, the error names its id. With `parentWorkspaceId` (host API 1.11), the new workspace is a child of that workspace of the same project, as `orca worktree create --parent-worktree` makes it; any other id is refused and nothing is created. Orca's workspace-create and agent hooks run as for any create. Since host API 1.8; `parentWorkspaceId` since 1.11. */
     "workspace.create": {
       params: { projectId: string; hostId?: string; name?: string; baseBranch?: string; parentWorkspaceId?: string; agent?: string; prompt?: string; setup?: "skip"; open?: boolean }
       result: { workspaceId: string; terminalId?: string }
