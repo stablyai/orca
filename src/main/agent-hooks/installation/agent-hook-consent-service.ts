@@ -144,39 +144,16 @@ export function createAgentHookConsentService(
 
   // Why serialize: a decline must never be overtaken by an install still in flight.
   let queue: Promise<unknown> = Promise.resolve()
-  function enqueue(
-    apply: () => Promise<AgentHookInstallStatus[]>
-  ): Promise<AgentHookInstallStatus[]> {
-    const next = queue.then(apply, apply)
-    queue = next.catch(() => undefined)
-    return next
-  }
-  const decide = (
+  function decide(
     agents: readonly AgentHookTarget[],
     decision: AgentHookConsentDecision
-  ): Promise<AgentHookInstallStatus[]> => enqueue(() => applyDecision(agents, decision))
-
-  /** A terminal answer. Checked in the queue, so it never overrides an answer given while it waited. */
-  function answerQuestion(
-    agent: AgentHookTarget,
-    choice: 'install' | 'install-all' | 'dont-ask-again'
   ): Promise<AgentHookInstallStatus[]> {
-    return enqueue(async () => {
-      const settings = store.getSettings()
-      if (
-        !isAgentHookConsentProfile(settings) ||
-        !isAgentStatusHooksEnabled(settings) ||
-        readAgentHookConsent(settings, agent) !== null ||
-        readAgentHookPrompt(settings) !== null
-      ) {
-        return []
-      }
-      if (choice !== 'install') {
-        const prompt = choice === 'install-all' ? 'all' : 'never'
-        store.updateSettings({ agentHookPrompt: prompt }, { notifyListeners: true })
-      }
-      return choice === 'dont-ask-again' ? [] : applyDecision([agent], 'granted')
-    })
+    const next = queue.then(
+      () => applyDecision(agents, decision),
+      () => applyDecision(agents, decision)
+    )
+    queue = next.catch(() => undefined)
+    return next
   }
 
   /** Don't ask again saves the answer and touches no agent file; Install for all also installs `agents`. */
@@ -191,5 +168,5 @@ export function createAgentHookConsentService(
   // Only the agents asked about.
   const statuses = (agents: readonly AgentHookTarget[]): Promise<AgentHookInstallStatus[]> =>
     agents.length === 0 ? Promise.resolve([]) : readManagedAgentHookStatusesOffMain(agents)
-  return { resolveOffer, decide, decideForAllAgents, answerQuestion, statuses }
+  return { resolveOffer, decide, decideForAllAgents, statuses }
 }
