@@ -23,6 +23,7 @@ import type {
 import { pairingAuthorizationForContext } from './pairing/relay-pairing-authorization'
 import { deriveRelayHostId } from './director/relay-http-client'
 import { RelayDemandLedger } from './demand/relay-demand-ledger'
+import { RelayRevokeFlusher } from './relay-revoke-flusher'
 import { createRelayRegionPreferenceReader } from './region-selection/relay-region-preference-reader'
 
 type DesktopRelayServiceOptions = {
@@ -40,8 +41,10 @@ const PAIRING_MINT_READINESS_WAIT_MS = 20_000
 const PHONE_REQUEST_READINESS_WAIT_MS = 10_000
 
 export class DesktopRelayService {
+  private readonly relayDirectorUrl: string
   private readonly coordinator: RelayAuthCoordinator
   private readonly revokeOutbox: RelayRevokeOutbox
+  private readonly revokeFlusher: RelayRevokeFlusher
   private readonly runtimeRpc: OrcaRuntimeRpcServer
   private readonly demandLedger: RelayDemandLedger
   private demandExpiryTimer: ReturnType<typeof setTimeout> | null = null
@@ -55,11 +58,16 @@ export class DesktopRelayService {
       throw new Error('mobile_runtime_not_ready')
     }
     this.runtimeRpc = options.runtimeRpc
+    this.relayDirectorUrl = options.authConfig.relayDirectorUrl
     this.revokeOutbox = options.runtimeRpc.getRelayRevokeOutbox()
+    this.revokeFlusher = new RelayRevokeFlusher(this.revokeOutbox, this.relayDirectorUrl, () =>
+      this.refreshDemand()
+    )
     this.demandLedger = new RelayDemandLedger({
       deviceRegistry: options.runtimeRpc.getDeviceRegistry()!,
       revokeOutbox: this.revokeOutbox,
-      relayHostId: deriveRelayHostId(keypair.publicKey)
+      relayHostId: deriveRelayHostId(keypair.publicKey),
+      relayDirectorUrl: this.relayDirectorUrl
     })
     const regionPreference = createRelayRegionPreferenceReader(options)
     this.coordinator = new RelayAuthCoordinator({
@@ -83,7 +91,7 @@ export class DesktopRelayService {
           onAssignedCellActive: regionPreference.noteAssignedCell,
           onStatus: options.onStatus
         })
-        void this.flushRevokeOutbox(broker)
+        void this.revokeFlusher.flushPending(broker)
         return broker
       },
       onStatus: options.onStatus
@@ -122,6 +130,7 @@ export class DesktopRelayService {
       return {
         relay,
         binding: {
+          relayDirectorUrl: this.relayDirectorUrl,
           relayHostId: broker.hostId,
           relayDeviceId,
           ownerIdentityKey: broker.ownerIdentityKey,
@@ -133,14 +142,7 @@ export class DesktopRelayService {
 
   onDeviceRevokeQueued(item: RelayRevokeOutboxItem): void {
     this.refreshDemand()
-    const broker = this.coordinator.getActiveBroker()
-    if (
-      broker instanceof RelaySessionBroker &&
-      broker.hostId === item.relayHostId &&
-      broker.ownerIdentityKey === item.ownerIdentityKey
-    ) {
-      void this.flushRevoke(broker, item)
-    }
+    this.revokeFlusher.flushQueued(this.coordinator.getActiveBroker(), item)
   }
 
   async getEndpoints(
@@ -158,7 +160,7 @@ export class DesktopRelayService {
       const broker = await this.requireActiveBroker(PHONE_REQUEST_READINESS_WAIT_MS).catch(
         () => null
       )
-      if (!broker?.endpoint) {
+      if (this.stopped || !broker?.endpoint) {
         return { v: 1, relay: null }
       }
       this.assertRelayHost(context, broker)
@@ -199,7 +201,8 @@ export class DesktopRelayService {
     }
     return await this.withTransientDemand(`provision:${context.deviceId}`, async () => {
       const broker = await this.requireActiveBroker(PHONE_REQUEST_READINESS_WAIT_MS)
-      if (!broker.endpoint) {
+      // Readiness may resolve after stop; never bind a surviving LAN device to the retired server.
+      if (this.stopped || !broker.endpoint) {
         throw new Error('relay_control_not_active')
       }
       this.assertRelayHost(context, broker)
@@ -211,6 +214,7 @@ export class DesktopRelayService {
       const relayDeviceId = this.resolveRelayBindingDeviceId(context.deviceId)
       if (
         !this.runtimeRpc.setMobileRelayBinding(relayDeviceId, {
+          relayDirectorUrl: this.relayDirectorUrl,
           relayHostId: broker.hostId,
           relayDeviceId,
           ownerIdentityKey: broker.ownerIdentityKey
@@ -250,12 +254,6 @@ export class DesktopRelayService {
     this.coordinator.stop()
   }
 
-  private async flushRevokeOutbox(broker: RelaySessionBroker): Promise<void> {
-    for (const item of this.revokeOutbox.pendingFor(broker.ownerIdentityKey, broker.hostId)) {
-      await this.flushRevoke(broker, item)
-    }
-  }
-
   private requireMobileDevice(deviceId: string): void {
     if (this.runtimeRpc.getDeviceRegistry()?.getDevice(deviceId)?.scope !== 'mobile') {
       throw new Error('mobile_device_not_found')
@@ -271,19 +269,6 @@ export class DesktopRelayService {
       context.transport.relayHostId !== broker.hostId
     ) {
       throw new Error('stale_relay_connection')
-    }
-  }
-
-  private async flushRevoke(
-    broker: RelaySessionBroker,
-    item: RelayRevokeOutboxItem
-  ): Promise<void> {
-    try {
-      await broker.revokeDevice(item.relayDeviceId, item.reqId)
-      this.revokeOutbox.remove(item.reqId)
-      this.refreshDemand()
-    } catch {
-      // Durable revoke reqId survives reconnect; remote retry must not delay local revocation.
     }
   }
 
