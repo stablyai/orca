@@ -23,6 +23,8 @@ import { captureProviderRelayInventory } from '../../../provider-relay/provider-
 import { PtyProcessListAdmission } from '../../../providers/pty/process-list-admission'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 
+const MAX_TARGET_ID_CHARS = 64 * 1024
+
 export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspection {
   async listProcesses(opts?: {
     deadlineMs?: number
@@ -38,10 +40,14 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
         try {
           // A target read skips unrelated rows and never reconciles them as absent.
           const requested = opts?.targetOwnerOnly && opts.ptyIds ? new Set(opts.ptyIds) : undefined
+          const target = requested && [...requested]
           const result = await this.client.request<ListSessionsResult>(
             'listSessions',
             // Daemons from earlier builds ignore the target and send every row, filtered below.
-            requested ? { sessionIds: [...requested] } : undefined,
+            // A target too long to send is not sent: the read costs what it did before.
+            target && target.join('').length <= MAX_TARGET_ID_CHARS
+              ? { sessionIds: target }
+              : undefined,
             remainingDaemonRequestTimeoutMs(opts?.deadlineMs)
           )
           const admission = new PtyProcessListAdmission()
