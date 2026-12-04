@@ -232,10 +232,9 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   publishAgentLaunchTab(
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
   ): Promise<AgentLaunchTabPublished> | null {
-    if (!this.notifier?.publishAgentLaunchTab || !this.hasAuthoritativeWindow()) {
-      return null
-    }
-    return this.notifier.publishAgentLaunchTab(request)
+    return this.hasAuthoritativeWindow()
+      ? (this.notifier?.publishAgentLaunchTab?.(request) ?? null)
+      : null
   }
 
   /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it. */
@@ -284,6 +283,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     store: () => this.store,
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
+    routeListingToken: () => this.resolvedWorktrees.peek(),
     ...this.paneFactSources()
   })
 

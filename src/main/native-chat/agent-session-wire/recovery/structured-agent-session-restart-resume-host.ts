@@ -79,13 +79,16 @@ export function createStructuredAgentSessionRestartResume(
     enqueue: enqueueRecoveryOperation
   })
   const newerOrca = createNewerOrcaChats(() => deps.journalDatabase.readOnly)
+  const isSessionClosed = (sessionId: string): boolean =>
+    !deps.journalDatabase.readOnly && deps.store.isSessionExplicitlyClosed(sessionId)
   const { derive, deriveAtSend } = createStructuredAgentSessionRestartCandidateReaders({
     sessions,
     getRecord: deps.store.getRecord,
     adapter: deps.adapter,
     agents: deps.agents,
     movedOn: withdrawal.movedOn,
-    savedByNewerOrca: newerOrca.has
+    savedByNewerOrca: newerOrca.has,
+    isSessionClosed
   })
   const failures = createStructuredAgentSessionRestartFailureLedger({
     ...(deps.recoveryCapsule ? { capsule: deps.recoveryCapsule } : {}),
@@ -121,7 +124,7 @@ export function createStructuredAgentSessionRestartResume(
     return restartRowsFor(candidates, audience)
   }
   const listFailures = async (audience?: StructuredAgentSessionRestartAudience) =>
-    restartRowsFor(await failures.list(), audience)
+    restartRowsFor(await failures.list(), audience).filter((row) => !isSessionClosed(row.sessionId))
 
   const continuationHost: StructuredAgentSessionContinuationHost = {
     ...surfaces,
@@ -147,7 +150,10 @@ export function createStructuredAgentSessionRestartResume(
   ) => {
     // Supersede captured witnesses; the mutation lane drains any publication already in flight.
     witnesses.clear(audience)
-    const markers = await readActionMarkers(sessionIds)
+    // Skip proven-closed chats before opening unloaded journals; leave markers intact on disk.
+    const markers = (await readActionMarkers(sessionIds)).filter(
+      (marker) => !isSessionClosed(marker.sessionId)
+    )
     await revealMarkers(markers)
     const requested = new Set(sessionIds ?? markers.map((marker) => marker.sessionId))
     const derived = await derive(markers, 'may-be-held')

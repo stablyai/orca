@@ -15,6 +15,7 @@ import {
   retireRuntimeBrowserClientPage
 } from '../../runtime/browser/client-pages/browser-client-page-close'
 import {
+  canPlacePairedPage,
   createBrowserClientPage,
   createBrowserPageOnPairedHost,
   DEFAULT_BROWSER_PROFILE_ID,
@@ -100,7 +101,19 @@ export function orcadClientPageCommand(
       }
       return engineAvailable()
         ? forward(args)
-        : closeBrowserPageWithoutEngine(host, params, browserUnavailableError)
+        : closeBrowserPageWithoutEngine(
+            host,
+            params,
+            canPlacePairedPage(host)
+              ? () =>
+                  params.page
+                    ? new BrowserError(
+                        'browser_tab_not_found',
+                        `Browser page ${params.page} was not found`
+                      )
+                    : new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
+              : browserUnavailableError
+          )
     }
   }
   if (name === 'browserTabAnnotations') {
@@ -163,7 +176,7 @@ export function orcadClientPageCommand(
   if (query) {
     return (...args: unknown[]) => {
       const hasClientPages = host.getRuntimeBrowserPageRegistry().listPages().length > 0
-      if (!hasClientPages && (engineAvailable() || !hasPairedPageHost(host))) {
+      if (!hasClientPages && (engineAvailable() || !canPlacePairedPage(host))) {
         return forward(args)
       }
       return callTabQuery(logicalTabs(), query, args)

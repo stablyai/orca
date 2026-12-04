@@ -2,6 +2,7 @@
 // workspace: the host window's report; another client's only when the host has no window or the window
 // has not reported that workspace. Among those, a live report outranks a reconnect refresh, then the later wins.
 
+import { KeyedChangeJournal } from '../../../shared/collections/keyed-change-journal'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import type {
   ReportedWorkspaceView,
@@ -23,6 +24,15 @@ export class WorkspaceViewReports {
   /** Paired desktop connection id → workspace key → its report. */
   private readonly fromClients = new Map<string, Map<string, ClientReport>>()
   private order = 0
+  private readonly changes = new KeyedChangeJournal()
+
+  get changeCursor(): number {
+    return this.changes.cursor()
+  }
+
+  changedWorkspacesSince(cursor: number): ReadonlySet<string> | null {
+    return this.changes.since(cursor)
+  }
 
   /** The window's changed workspaces, each whole; a new window generation starts from none. */
   recordWindow(
@@ -37,8 +47,14 @@ export class WorkspaceViewReports {
       this.windowGeneration = generation
       this.fromWindow = new Map()
     }
-    for (const [workspace, view] of Object.entries(views ?? {})) {
+    const entries = Object.entries(views ?? {})
+    for (const [workspace, view] of entries) {
       this.fromWindow.set(workspace, view)
+    }
+    if (reset) {
+      this.changes.publish(null)
+    } else if (entries.length > 0) {
+      this.changes.publish(new Set(entries.map(([workspace]) => workspace)))
     }
     return { reset }
   }
@@ -77,6 +93,9 @@ export class WorkspaceViewReports {
           : { view, tier: refresh ? 'refresh' : 'live', order: ++this.order }
       )
     }
+    if (workspaces.size > 0) {
+      this.changes.publish(workspaces)
+    }
     return known === undefined
   }
 
@@ -95,6 +114,9 @@ export class WorkspaceViewReports {
     }
     const reported = [...(this.fromClients.get(connectionId)?.keys() ?? [])]
     this.fromClients.delete(connectionId)
+    if (reported.length > 0) {
+      this.changes.publish(new Set(reported))
+    }
     return reported
   }
 

@@ -3,7 +3,6 @@ import {
   parseAgentBrowserJsonOutput,
   type AgentBrowserEnvelope
 } from './agent-browser-batch-command'
-import { maskPasswordValueLengths } from './agent-browser-password-mask'
 
 export function translateResult(
   stdout: string,
@@ -22,8 +21,7 @@ export function translateResult(
     }
   }
   if (parsed.success) {
-    // Why here: every agent-browser reply Orca hands an agent passes this one point.
-    return { ok: true, result: maskPasswordValueLengths(parsed.data) }
+    return { ok: true, result: parsed.data }
   }
   const message = parsed.error ?? 'Unknown browser error'
   return {

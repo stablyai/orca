@@ -43,6 +43,7 @@ export function createRecoveringPairingRelayCandidate(args: {
         return recoverThroughDirector(method, params, error)
       }
     },
+    getTranscriptHashB64: () => client.getTranscriptHashB64?.() ?? null,
     close() {
       closed = true
       client.close()
