@@ -140,7 +140,14 @@ it.each([
       },
       updater: { getVersion: vi.fn().mockResolvedValue('1.4.287') }
     })
-    useAppStore.setState({ setRuntimeEnvironments: () => {}, remoteServerUpdateDialogOpen: true })
+    // Admits every list as is, without the catalog's side effects; admission order has its own tests.
+    useAppStore.setState({
+      setRuntimeEnvironments: (environments) => {
+        useAppStore.setState({ runtimeEnvironments: [...environments] })
+        return true
+      },
+      remoteServerUpdateDialogOpen: true
+    })
     render(
       <Root>
         <TooltipProvider>

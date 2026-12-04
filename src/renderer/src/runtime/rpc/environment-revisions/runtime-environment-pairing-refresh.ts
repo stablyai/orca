@@ -18,17 +18,32 @@ export function setRuntimeEnvironmentCatalogRefresher(refresher: CatalogRefreshe
   refreshCatalog = refresher
 }
 
-/** Installs the catalog read and the publication of what it read. */
+// A read rejected this many times in a row is reported as a failed read rather than retried.
+const MAX_REJECTED_CATALOG_READS = 3
+
+/**
+ * Installs the catalog read and the publication of what it read. `publish` returns false when the
+ * catalog rejects the rows as older than a list it already published.
+ */
 export function setRuntimeEnvironmentCatalogSource<T extends { id: string }>(
-  source: { list: () => Promise<readonly T[]>; publish: (rows: readonly T[]) => void } | null
+  source: {
+    list: () => Promise<readonly T[]>
+    publish: (rows: readonly T[]) => boolean
+  } | null
 ): void {
   setRuntimeEnvironmentCatalogRefresher(
     source &&
       (async () => {
-        const rows = await source.list()
-        source.publish(rows)
-        // Same turn as the publication: a queued later one cannot lend recovery its registration.
-        return snapshotRuntimeEnvironmentRegistrations(rows.map(({ id }) => id))
+        for (let rejected = 0; rejected < MAX_REJECTED_CATALOG_READS; rejected += 1) {
+          const rows = await source.list()
+          if (source.publish(rows)) {
+            // Same turn as the publication: a queued later one cannot lend recovery its registration.
+            return snapshotRuntimeEnvironmentRegistrations(rows.map(({ id }) => id))
+          }
+          // Rejected: a newer writer's registrations are installed, so sampling now would claim
+          // them (or report its rows missing) as this read's. Read again for an admitted sample.
+        }
+        throw new Error('runtime environment catalog reads kept losing to newer lists')
       })
   )
 }

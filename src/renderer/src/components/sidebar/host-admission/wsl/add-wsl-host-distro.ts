@@ -22,8 +22,9 @@ export async function addWslHostDistro(args: {
   if (!result.ok) {
     return result
   }
-  const { setRuntimeEnvironments, readRuntimeHostStatusSnapshots } = useAppStore.getState()
-  setRuntimeEnvironments(await window.api.runtimeEnvironments.list())
+  const { listRuntimeEnvironments, setRuntimeEnvironments, readRuntimeHostStatusSnapshots } =
+    useAppStore.getState()
+  setRuntimeEnvironments(await listRuntimeEnvironments())
   await readRuntimeHostStatusSnapshots()
   toast.success(
     translate('auto.components.sidebar.AddWslHostDialogBody.added', '{{value0}} added.', {

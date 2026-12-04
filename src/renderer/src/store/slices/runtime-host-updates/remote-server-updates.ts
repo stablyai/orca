@@ -87,27 +87,19 @@ export const createRemoteServerUpdatesSlice: StateCreator<
       // An update that claimed a server after this mark, and still owns it, outranks this refresh;
       // every other targeted listed server this refresh owns and settles before it returns.
       const begun = writes.mark()
-      const listed = await window.api.runtimeEnvironments.list()
-      const beforeEnvironments = get().runtimeEnvironments
+      const listed = await get().listRuntimeEnvironments()
       withForegroundCatalogRefresh(environmentIds, () => get().setRuntimeEnvironments(listed))
-      const afterEnvironments = get().runtimeEnvironments
-      const catalog =
-        listed.length > 0 &&
-        afterEnvironments === beforeEnvironments &&
-        beforeEnvironments.length === 0
-          ? listed
-          : afterEnvironments
-      const environments = catalog.filter(isListedRemoteServer)
+      // Work comes only from the catalog the store admitted. Admitted, that is this list; rejected,
+      // a later-requested list already published, and this answer may still hold servers it
+      // removed or re-paired, so it must never seed a row or a pairing.
+      const environments = get().runtimeEnvironments.filter(isListedRemoteServer)
       const previous = get().remoteServerUpdates
       const owned: CheckItem[] = []
       const skippedExplicitIds: string[] = []
       const initial = new Map<string, RemoteServerUpdateEntry>()
       let changed = false
       for (const environment of environments) {
-        const pairing =
-          catalog === afterEnvironments
-            ? pairingRevisionOf(environment)
-            : pairingOf(get(), environment.id)
+        const pairing = pairingRevisionOf(environment)
         const existing = previous.get(environment.id)
         const recorded = writes.pairingOf(environment.id)
         const sameServer = existing !== undefined && (recorded == null || recorded === pairing)
