@@ -142,7 +142,7 @@ export function sendQueuedStructuredAgentMessage(
       }
       const picksOtherAgent = queuedPick.queuedCardPicksOtherAgent(context, record, row)
       const pickRefusal = picksOtherAgent
-        ? queuedPick.queuedSendPickRefusal(caller, row, work)
+        ? queuedPick.queuedSendPickRefusal(caller, record, row, work)
         : null
       if (pickRefusal) {
         return invalid(pickRefusal)
