@@ -82,11 +82,11 @@ export function applyLayoutCommand(
   command: LayoutCommand,
   context: LayoutContext
 ): Applied {
-  const result = applyCommand(
-    model,
-    clientLayoutCommand(model, command, context.visibility),
-    context
-  )
+  const translated = clientLayoutCommand(model, command, context.visibility, context.mintId)
+  if (translated.type === 'refused') {
+    return refuse(translated.code)
+  }
+  const result = applyCommand(model, translated, context)
   // An unchanged model stays the same object, so callers can tell a no-op from a write.
   if (!result.ok || (ORCA_LAYOUT_OWNER_IS_MAIN && result.model === model)) {
     return result
