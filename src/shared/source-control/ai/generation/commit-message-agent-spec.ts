@@ -65,6 +65,7 @@ export type CommitMessageAgentSpec = {
     strictMcp?: boolean
     /** Claude only: the tool-policy syntax older CLIs accept. */
     legacyToolPolicy?: boolean
+    omitSessionPersistence?: boolean
     toolFree?: boolean
     userArgs?: readonly string[]
   }) => (string | T)[]

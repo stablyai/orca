@@ -114,7 +114,11 @@ function insertAdditionalAgentArgs(args: {
 export function planCommitMessageGeneration(
   input: CommitMessagePlanInput,
   prompt: string,
-  options: { strictMcp?: boolean; legacyToolPolicy?: boolean } = {}
+  options: {
+    strictMcp?: boolean
+    legacyToolPolicy?: boolean
+    omitSessionPersistence?: boolean
+  } = {}
 ): CommitMessagePlanResult {
   if (isCustomAgentId(input.agentId)) {
     const command = input.customAgentCommand?.trim() ?? ''
@@ -203,8 +207,7 @@ export function planCommitMessageGeneration(
     prompt: argvPrompt,
     model: input.model,
     thinkingLevel: input.thinkingLevel,
-    strictMcp: options.strictMcp,
-    legacyToolPolicy: options.legacyToolPolicy,
+    ...options,
     toolFree: input.toolFree,
     userArgs: [...prefixArgs, ...recipeArgs]
   })
