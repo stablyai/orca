@@ -13,7 +13,7 @@ import {
   daemonRuntimeOwner,
   onDaemonRuntimeOwnerLoss,
   verifyDaemonRuntimeOwner
-} from './daemon-runtime-ownership'
+} from '../transport/client/daemon-client-socket-connect'
 import { terminateLaunchedDaemonChild } from './daemon-stale-kill'
 import { watchLaunchedDaemonExit } from './daemon-exit-record'
 

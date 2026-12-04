@@ -1,5 +1,5 @@
 import { daemonDiedRespawnMessage } from '../../launch/daemon-exit-record'
-import { daemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
+import { daemonRuntimeOwner } from '../../transport/client/daemon-client-socket-connect'
 import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { rebindLocalProviderListeners } from '../../../ipc/pty/provider/listener-lifecycle'
 import {

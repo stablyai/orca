@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from './daemon-respawn-throttle'
-import { daemonRuntimeOwner } from './daemon-runtime-ownership'
+import { daemonRuntimeOwner } from '../transport/client/daemon-client-socket-connect'
 
 import type { DaemonPidFile } from './daemon-endpoint-adoption'
 

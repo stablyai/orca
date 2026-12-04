@@ -4,12 +4,18 @@ import { formatProfileStateStartupFailure } from '../persistence/profile-state/s
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import { mainProcessState as state } from './main-process-state'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
+import { acquireOrcadInstanceLock } from '../orcad/instance-lock/orcad-instance-lock'
 import { acquireDesktopProfileInstanceLock } from './profile-startup/desktop-profile-instance-lock'
-import { onDaemonRuntimeOwnerLoss } from '../daemon/launch/daemon-runtime-ownership'
+import {
+  fenceDaemonRuntimeOwner,
+  onDaemonRuntimeOwnerLoss
+} from '../daemon/transport/client/daemon-client-socket-connect'
 
 /** False when orcad holds the profile; unlike a second desktop, nothing else would say why. */
 export function acquireDesktopProfileLockOrExplain(userDataPath: string): boolean {
-  const profileLock = acquireDesktopProfileInstanceLock(userDataPath)
+  const profileLock = acquireDesktopProfileInstanceLock(userDataPath, (path, hooks) =>
+    acquireOrcadInstanceLock(path, { ...hooks, onExclusivityLost: fenceDaemonRuntimeOwner })
+  )
   if (profileLock.state !== 'held') {
     return true
   }

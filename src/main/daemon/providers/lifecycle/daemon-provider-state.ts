@@ -34,7 +34,10 @@ import {
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonSessionInfo, SessionInfo } from '../../protocol/daemon-session-info'
 import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
-import { daemonRuntimeOwner, onDaemonRuntimeOwnerLoss } from '../../launch/daemon-runtime-ownership'
+import {
+  daemonRuntimeOwner,
+  onDaemonRuntimeOwnerLoss
+} from '../../transport/client/daemon-client-socket-connect'
 
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null

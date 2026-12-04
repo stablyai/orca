@@ -40,7 +40,10 @@ import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-end
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-state'
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
-import { daemonRuntimeOwner, verifyDaemonRuntimeOwner } from './daemon-runtime-ownership'
+import {
+  daemonRuntimeOwner,
+  verifyDaemonRuntimeOwner
+} from '../transport/client/daemon-client-socket-connect'
 
 // Carry the adapter's cause into launch reporting even if the outgoing daemon self-retires first.
 let attributedReplaceReason: DaemonReplaceReason | null = null

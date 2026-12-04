@@ -17,7 +17,7 @@ import {
   schedulePendingSessionTreeRemovals
 } from './terminal-history-session-tombstone'
 import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
-import { daemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
+import { daemonRuntimeOwner } from '../../transport/client/daemon-client-socket-connect'
 import {
   newTerminalHistoryMeta,
   stampTerminalHistoryResizeModelAsync,

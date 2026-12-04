@@ -2,7 +2,6 @@
 import { acquireOrcadInstanceLock } from '../../orcad/instance-lock/orcad-instance-lock'
 import type { OrcadInstanceLock } from '../../orcad/instance-lock/orcad-instance-lock-hold'
 import { OrcadInstanceLockError } from '../../orcad/instance-lock/orcad-data-root-privacy'
-import { fenceDaemonRuntimeOwner } from '../../daemon/launch/daemon-runtime-ownership'
 import {
   writeStartupDiagnosticLine,
   type StartupDiagnosticSink
@@ -20,10 +19,7 @@ export function acquireDesktopProfileInstanceLock(
   write?: StartupDiagnosticSink
 ): DesktopProfileLockResult {
   try {
-    const lock = acquire(userDataPath, {
-      role: 'desktop',
-      onExclusivityLost: fenceDaemonRuntimeOwner
-    })
+    const lock = acquire(userDataPath, { role: 'desktop' })
     // Best effort: a lock left by a dead pid is reclaimed on the next start anyway.
     process.once('exit', () => lock.release())
     return { state: 'acquired', lock }
