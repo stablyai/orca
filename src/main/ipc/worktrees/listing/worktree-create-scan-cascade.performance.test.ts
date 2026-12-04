@@ -1,6 +1,7 @@
 // Perf contracts from the internal desktop-catalog storm report, following #55593's shared catalog
 // owner: an Orca create costs one `git worktree list`, not one per trailing watcher echo (the .git
-// watcher mid-add and at add end, then the base marker poller a poll later).
+// watcher mid-add and at add end, then the base marker poller a poll later); workspace-cleanup
+// listings share the sidebar's owner instead of running their own.
 import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -42,6 +43,8 @@ import {
 import { EMPTY_HEAD_IDENTITY_SCOPE } from '../creation/worktree-head-identity-scope'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import { markLocalWorktreeMetadataPruneStarted } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import { listCleanupGitWorktrees } from '../../workspace-cleanup/workspace-cleanup-worktree-listing'
+import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -83,7 +86,7 @@ afterEach(async () => {
 
 const minimalStore = { getSettings: () => ({}), getRepos: () => [repo] }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these listings read only optional store methods.
-const store = minimalStore as unknown as Store
+const store = minimalStore as unknown as Store & RuntimeStore
 
 function rendererHarness() {
   const relists: Promise<void>[] = []
@@ -225,4 +228,15 @@ it('delivers an external add that lands among the echoes of an Orca create', asy
   expect(rendererLists.at(-1)).toEqual(
     expect.arrayContaining(['refs/heads/feature', 'refs/heads/external'])
   )
+})
+
+it('serves workspace-cleanup listings from the sidebar owner', async () => {
+  await listDetectedGitWorktrees(store, repo)
+  const before = worktreeListRuns.count
+  const first = await listCleanupGitWorktrees(store, repo, false)
+  // A cleanup run lists each repo once per target batch, seconds apart: past the reuse window, an admin probe vouches for the rows.
+  await vi.advanceTimersByTimeAsync(6_000)
+  const batches = [first, await listCleanupGitWorktrees(store, repo, false)]
+  expect(batches.map((batch) => batch.gitWorktrees.length)).toEqual([1, 1])
+  expect(worktreeListRuns.count - before).toBe(0)
 })
