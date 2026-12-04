@@ -144,21 +144,21 @@ export function hydrateOneShotNoticesSeen(
 ): Pick<
   UISlice,
   | 'usageEmptyStateDismissed'
-  | 'pluginsAlphaNoticeDismissed'
   | 'codexTerminalServerIsolationNoticeSeen'
   | 'codexSharedSettingsNoticeSeen'
-  | 'worktreeCardsUpdateNoticeSeen'
   | 'worktreeCardsIntroNoticeSeen'
+  | 'worktreeCardsV2IntroNoticeSeen'
+  | 'worktreeCardsMinimalDisplayIntroSeen'
   | 'claudeDiffPanelNoticeSeen'
 > {
   return {
     // Default false so existing users still see the usage CTA.
     usageEmptyStateDismissed: ui.usageEmptyStateDismissed === true,
-    pluginsAlphaNoticeDismissed: ui.pluginsAlphaNoticeDismissed === true,
     codexTerminalServerIsolationNoticeSeen: ui.codexTerminalServerIsolationNoticeSeen === true,
     codexSharedSettingsNoticeSeen: ui.codexSharedSettingsNoticeSeen === true,
-    worktreeCardsUpdateNoticeSeen: ui.worktreeCardsUpdateNoticeSeen === true,
     worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen === true,
+    worktreeCardsV2IntroNoticeSeen: ui.worktreeCardsV2IntroNoticeSeen === true,
+    worktreeCardsMinimalDisplayIntroSeen: ui.worktreeCardsMinimalDisplayIntroSeen === true,
     claudeDiffPanelNoticeSeen: ui.claudeDiffPanelNoticeSeen === true
   }
 }

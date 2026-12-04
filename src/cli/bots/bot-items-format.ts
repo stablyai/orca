@@ -1,4 +1,5 @@
 // `orca bot item`: one short line per write, one row per item, and an item with its activity.
+import { botItemReference } from '../../shared/bots/bot-item-references'
 import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
 import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
 import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wait-events'
@@ -172,7 +173,9 @@ const SHOWN_LINKS = 50
 function shownLinkLines(links: readonly BotItemLinkView[]): string[] {
   const earlier = links.length - SHOWN_LINKS
   return [
-    ...(earlier > 0 ? [`  ${earlier} earlier links; --json lists them all`] : []),
+    ...(earlier > 0
+      ? [`  ${earlier} earlier link${earlier === 1 ? '' : 's'}; --json lists them all`]
+      : []),
     ...links.slice(-SHOWN_LINKS).map((link) => `  ${linkLine(link)}`)
   ]
 }
@@ -219,6 +222,7 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
   const lines = [
     `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}`,
     `Version: ${item.version}`,
+    `Link as: ${botItemReference(item.title, item.number)}`,
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),

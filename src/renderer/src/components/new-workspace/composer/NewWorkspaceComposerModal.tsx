@@ -1,4 +1,4 @@
-import type { ComposerModalData } from './composer-modal-data'
+import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
 import { toast } from 'sonner'
 import {
   formatWorkspaceCreateError,
@@ -11,6 +11,10 @@ import type {
 import { agentChoicePending } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useManageHostsSettingsAction,
+  useManageProjectsSettingsAction
+} from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useAppStore } from '@/store/index'
 import {
   AgentSettingsDialog,
@@ -336,6 +340,10 @@ function QuickTabBody({
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [active, composerRef, createDisabled, handleCreate, nestedDialogOpen])
 
+  const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, pickerDraft)
+  const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
+  const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft)
+
   return (
     <>
       <DialogHeader className="gap-1">
@@ -393,6 +401,8 @@ function QuickTabBody({
         onAddProjectOverride={handleOpenAddProject}
         onAddProjectEntryRequest={handleOpenAddProjectEntryRequest}
         onNestedDialogOpenChange={handleNestedDialogOpenChange}
+        onManageProjects={handleManageProjects}
+        onManageHosts={handleManageHosts}
       />
       {agentSettingsMounted ? (
         <Suspense fallback={null}>

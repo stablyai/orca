@@ -2,13 +2,15 @@ import { closeRemoteRuntimeSocket } from '../remote-runtime-socket-close'
 import { throwIfSignalAborted, abortSignalReason } from '../../concurrency/abort-signal-reason'
 import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
-import { createEnvProxiedWebSocket } from '../../network/websocket/env-proxy-websocket-agent'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import {
   formatRemoteRuntimeCloseMessage,
   ignoreSettledRemoteRuntimeSocketError
 } from '../remote-runtime-client-handshake'
-import { createRemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
+import {
+  clearRemoteRuntimeHostAes256GcmSupport,
+  createRemoteRuntimeClientHandshake
+} from '../remote-runtime-client-framing'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import {
   remoteRuntimeConnectFailureMessage,
@@ -156,7 +158,11 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       ) {
         return false
       }
-      return outbound.enqueueBinary(ws, Buffer.from(handshake.channel.sealBinary(bytes)))
+      const sealed = handshake.channel.sealBinary(bytes)
+      return outbound.enqueueBinary(
+        ws,
+        Buffer.from(sealed.buffer, sealed.byteOffset, sealed.byteLength)
+      )
     }
 
     const succeed = (): void => {
@@ -201,15 +207,16 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       onAbort()
       return
     }
+    const disableDeflate = options?.perMessageDeflate === false || method === 'browser.screencast'
     const connectOptions = remoteRuntimeConnectOptions(
       {
         maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES,
-        ...(options?.perMessageDeflate === false ? { perMessageDeflate: false } : {})
+        ...(disableDeflate ? { perMessageDeflate: false } : {})
       },
       options?.connectTimeoutMs
     )
     try {
-      ws = createEnvProxiedWebSocket(connection.endpoint, connectOptions)
+      ws = new WebSocket(connection.endpoint, connectOptions)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       fail(new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`))
@@ -239,6 +246,9 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
         )
       )
       if (!settled) {
+        if (code === 4001) {
+          clearRemoteRuntimeHostAes256GcmSupport(connection.hostPublicKeyB64)
+        }
         settled = true
         reject(
           new RemoteRuntimeClientError(

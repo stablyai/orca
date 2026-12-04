@@ -2,7 +2,6 @@ import { constants } from 'node:fs'
 import { access, lstat, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, posix } from 'node:path'
 import type { CodexAppServerLaunch } from '../../app-server/codex-app-server-connection'
-import { codexLaunchArgsFolderSensitive } from '../../app-server/shared-servers/codex-shared-server-key'
 import type { CodexSharedServerFreshStartCheck } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
@@ -44,8 +43,7 @@ function systemHomeCandidate(
     (input.platform !== 'darwin' && input.platform !== 'linux') ||
     !input.codexVersion ||
     !cleanAbsolute(serverLaunch.command) ||
-    serverLaunch.command !== chatLaunch.command ||
-    codexLaunchArgsFolderSensitive(serverLaunch.args)
+    serverLaunch.command !== chatLaunch.command
   ) {
     return null
   }
@@ -57,6 +55,7 @@ function systemHomeCandidate(
     home === workspace ||
     basename(home) !== '.codex' ||
     home !== getSystemCodexHomePath() ||
+    // Folder-sensitive launches keep the chat's cwd in the shared server spec.
     serverLaunch.cwd !== home
   ) {
     return null

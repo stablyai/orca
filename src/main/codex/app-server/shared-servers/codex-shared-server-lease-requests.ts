@@ -1,14 +1,19 @@
-import { CodexAppServerRequestError } from '../codex-app-server-request-error'
-import { CodexAppServerTimeoutError } from '../codex-app-server-session'
-import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../codex-app-server-connection'
+import {
+  CodexAppServerRequestError,
+  CodexAppServerTimeoutError
+} from '../codex-app-server-request-error'
+import { withProviderRequestTimeout } from '../../../provider-process/provider-request-timeout'
 import {
   codexChildThreadIdsInHistory,
   codexOpenedThreadId,
   codexTurnId
 } from './codex-shared-server-frames'
 import type { CodexSharedLeaseHost } from './codex-shared-lease-host'
+import {
+  codexSharedRequestTimeoutMs,
+  opensCodexSharedThread
+} from './codex-shared-server-request-deadline'
 
-const OPENS_THREAD = new Set(['thread/start', 'thread/resume', 'thread/fork'])
 const CARRIES_HISTORY = new Set(['thread/resume', 'thread/read', 'thread/turns/list'])
 /** Reads of thread state, held to the server's few at once: every chat reopening at app start
  *  reads its threads, and together they mustn't burst into one Codex process. */
@@ -75,7 +80,8 @@ export async function sendCodexLeaseRequest(
   options: RequestOptions
 ): Promise<unknown> {
   const { host } = owner
-  const opensThread = OPENS_THREAD.has(method)
+  const opensThread = opensCodexSharedThread(method)
+  const timeoutMs = codexSharedRequestTimeoutMs(options.timeoutMs)
   const resumed =
     method === 'thread/resume' && typeof params?.threadId === 'string' ? params.threadId : null
   let resumedNewly = false
@@ -110,11 +116,7 @@ export async function sendCodexLeaseRequest(
     opensThread ? withLeaseTag(params, owner.id, owner.chatEnv) : params,
     {
       // An open is timed here, not by the transport, so a late answer still reaches onReply.
-      timeoutMs: opensThread
-        ? null
-        : options.timeoutMs === undefined
-          ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
-          : options.timeoutMs,
+      timeoutMs: opensThread ? null : timeoutMs,
       // Claimed before the reply's continuation, so frames Codex sent first reach this chat first.
       onReply: (result) => {
         const threadId = opensThread ? codexOpenedThreadId(result) : null
@@ -129,9 +131,10 @@ export async function sendCodexLeaseRequest(
           }
         }
         if (CARRIES_HISTORY.has(method) && owner.open && !callerGone) {
-          // A helper another chat already holds stays with it, with its liveness and cleanup.
-          for (const child of codexChildThreadIdsInHistory(result)) {
-            if (owner.open && !owner.heldByOther(child)) {
+          // A helper another chat already holds stays with it, with its liveness and cleanup; one
+          // this chat holds already has nothing waiting (a long history names it many times).
+          for (const child of new Set(codexChildThreadIdsInHistory(result))) {
+            if (owner.open && !owner.threads.has(child) && !owner.heldByOther(child)) {
               owner.claim(child, false, true)
             }
           }
@@ -156,11 +159,6 @@ export async function sendCodexLeaseRequest(
     }
     sent.then(settle, settle)
   }
-  const openTimeoutMs = opensThread
-    ? options.timeoutMs === undefined
-      ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
-      : options.timeoutMs
-    : null
   return await new Promise<unknown>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const giveUp = (error: Error): void => {
@@ -171,14 +169,17 @@ export async function sendCodexLeaseRequest(
     }
     owner.outstanding.add(giveUp)
     owner.noteWaiting()
-    if (openTimeoutMs !== null) {
-      timer = setTimeout(
-        () =>
-          giveUp(
-            new CodexAppServerTimeoutError(`codex app-server ${method} exceeded ${openTimeoutMs}ms`)
-          ),
-        openTimeoutMs
-      )
+    if (opensThread) {
+      timer = setTimeout(() => {
+        host.requestTimedOut(method, timeoutMs)
+        giveUp(
+          withProviderRequestTimeout(
+            new CodexAppServerTimeoutError(`codex app-server ${method} exceeded ${timeoutMs}ms`),
+            { method, timeoutMs }
+          )
+        )
+      }, timeoutMs)
+      timer.unref?.()
     }
     sent.then(
       (result) => {

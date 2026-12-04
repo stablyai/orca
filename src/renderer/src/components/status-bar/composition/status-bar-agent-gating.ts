@@ -5,6 +5,7 @@ import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-ty
 const CLI_GATED_ITEMS: ReadonlySet<StatusBarItem> = new Set([
   'claude',
   'codex',
+  'antigravity',
   'kimi',
   'grok',
   'zcode',
@@ -22,4 +23,12 @@ export function isStatusBarItemAvailable(
     return true
   }
   return detectedAgentIds.includes(id as TuiAgent)
+}
+
+/** A saved ZCode Coding Plan key establishes usage independently of CLI detection. */
+export function isZcodeStatusBarItemAvailable(
+  detectedAgentIds: TuiAgent[] | null,
+  zcodePlanApiKeyConfigured: boolean | undefined
+): boolean {
+  return zcodePlanApiKeyConfigured === true || isStatusBarItemAvailable('zcode', detectedAgentIds)
 }

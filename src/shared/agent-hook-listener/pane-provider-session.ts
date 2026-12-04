@@ -15,17 +15,24 @@ import {
   rememberDroidWorkerSession
 } from './providers/droid/droid-worker-sessions'
 import { isGrokSubagentEvent } from './providers/grok/grok-tool-fields'
+import { isDshSubagentProviderSession } from './providers/dsh/dsh-events'
 import { isHermesRootSessionEvent, withHermesPaneSessionId } from './providers/hermes/hermes-events'
 import { readString } from './tool-input-preview'
 import { readFirstTranscriptRecord } from './transcript-reader'
+import {
+  antigravityTranscriptReadsPrefetched,
+  classifyAndCacheAntigravityTranscriptOrigin,
+  prefetchedAntigravityTranscriptOrigin,
+  type AntigravityTranscriptOrigin
+} from './providers/antigravity/antigravity-transcript-prefetch-scope'
+
+export type { AntigravityTranscriptOrigin }
 
 export function hasSeparateHookSessionAdmission(
   source: string | undefined
 ): source is 'hermes' | 'antigravity' {
   return source === 'hermes' || source === 'antigravity'
 }
-
-export type AntigravityTranscriptOrigin = 'root' | 'child' | 'unknown'
 
 export function readPaneSessionContext(
   state: HookListenerState,
@@ -38,23 +45,19 @@ export function readPaneSessionContext(
     source === 'antigravity'
       ? readPathFromKeys(hookPayloadRecord, ['transcriptPath', 'transcript_path'])
       : undefined
-  const antigravityOrigin = antigravityTranscriptPath
-    ? readFirstTranscriptRecord(antigravityTranscriptPath)
+  const cachedAntigravityOrigin = antigravityTranscriptPath
+    ? state.antigravityTranscriptCache.origins.get(antigravityTranscriptPath)
     : undefined
-  const antigravityTranscriptOrigin: AntigravityTranscriptOrigin =
-    typeof antigravityOrigin === 'object' && antigravityOrigin !== null
-      ? 'source' in antigravityOrigin &&
-        'type' in antigravityOrigin &&
-        antigravityOrigin.source === 'USER_EXPLICIT' &&
-        antigravityOrigin.type === 'USER_INPUT'
-        ? 'root'
-        : 'source' in antigravityOrigin &&
-            'type' in antigravityOrigin &&
-            antigravityOrigin.source === 'SYSTEM' &&
-            antigravityOrigin.type === 'SYSTEM_MESSAGE'
-          ? 'child'
-          : 'unknown'
-      : 'unknown'
+  const antigravityTranscriptOrigin: AntigravityTranscriptOrigin = !antigravityTranscriptPath
+    ? 'unknown'
+    : (cachedAntigravityOrigin ??
+      (antigravityTranscriptReadsPrefetched()
+        ? (prefetchedAntigravityTranscriptOrigin(antigravityTranscriptPath) ?? 'unknown')
+        : classifyAndCacheAntigravityTranscriptOrigin(
+            state,
+            antigravityTranscriptPath,
+            readFirstTranscriptRecord(antigravityTranscriptPath)
+          )))
   return {
     providerSession: readPaneProviderSession(
       state,
@@ -128,6 +131,12 @@ function readPaneProviderSession(
       openDroidRootTurn(state, paneKey)
     }
   }
+  if (source === 'dsh') {
+    const owner = isDshSubagentProviderSession(state, paneKey, eventName, providerSession)
+    if (owner !== undefined) {
+      return owner
+    }
+  }
   if (source === 'antigravity' && antigravityTranscriptOrigin !== 'root') {
     return null
   }
@@ -139,8 +148,9 @@ function readPaneProviderSession(
     hookPayload
   )
   const cwd = readAgentCwd(source, hookPayload, continued)
-  const effort = readClaudeEffort(source, hookPayload, continued)
-  const permissionMode = readClaudeLivePermissionMode(source, hookPayload, continued)
+  const effort = source === 'claude' ? readClaudeEffort(hookPayload, continued) : undefined
+  const permissionMode =
+    source === 'claude' ? readClaudeLivePermissionMode(hookPayload, continued) : undefined
   return {
     ...providerSession,
     ...(cwd ? { cwd } : {}),
@@ -207,13 +217,9 @@ function readAgentCwd(
 
 /** Claude 2.1.133+ reports `effort.level` on tool and Stop hooks only, so other events keep the last one. */
 function readClaudeEffort(
-  source: AgentHookSource,
   hookPayload: Record<string, unknown>,
   continued: AgentProviderSessionMetadata | undefined
 ): string | undefined {
-  if (source !== 'claude') {
-    return undefined
-  }
   const effort = hookPayload.effort
   // Why skip subagents: their hooks name the parent session but report the subagent's own effort.
   const reported =
@@ -228,13 +234,9 @@ function readClaudeEffort(
 
 /** Claude names its permission mode on prompt, tool and Stop hooks, not SessionStart, so later events of one process keep the last one. */
 function readClaudeLivePermissionMode(
-  source: AgentHookSource,
   hookPayload: Record<string, unknown>,
   continued: AgentProviderSessionMetadata | undefined
 ): string | undefined {
-  if (source !== 'claude') {
-    return undefined
-  }
   // Why skip subagents: their hooks name the parent session but report the subagent's own mode.
   const reported = readString(hookPayload, 'agent_id')
     ? undefined

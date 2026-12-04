@@ -25,6 +25,7 @@ import {
   normalizeScreencastFrameBudget,
   hasScreencastViewportSize
 } from './browser-screencast-budget'
+import { attachScreencastBinaryControl } from './browser-screencast-binary-control'
 import type {
   BrowserScreencastParams,
   BrowserScreencastStartResult,
@@ -40,12 +41,15 @@ import {
   createScreencastLane,
   joinScreencastLane,
   leaveScreencastPage,
-  screencastLaneViewers
+  recordInitialScreencastPageViewport,
+  screencastLaneViewers,
+  startScreencastPageViewportUpdate
 } from './browser-screencast-page-lanes'
 
 export class RuntimeBrowserScreencasts {
   private readonly activeScreencastsByPageId = new Map<string, ActiveBrowserScreencastPage>()
   readonly guestSwaps = new BrowserScreencastGuestReplacements(this.activeScreencastsByPageId)
+  private cleanFrameMarks = 0
 
   constructor(
     private readonly host: Pick<RuntimeBrowserCommandHost, 'getAvailableAuthoritativeWindowId'>,
@@ -59,10 +63,22 @@ export class RuntimeBrowserScreencasts {
     >
   ) {}
 
+  /** Streams the page's viewers a frame captured from now on; frames carry the returned mark from that one on. */
+  emitCleanFrame(browserPageId: string): number | undefined {
+    const active = this.activeScreencastsByPageId.get(browserPageId)
+    if (!active?.session || active.stopping) {
+      return undefined
+    }
+    const cleanMark = ++this.cleanFrameMarks
+    active.session.emitCleanFrame(cleanMark)
+    return cleanMark
+  }
+
   async browserScreencast(
     params: BrowserScreencastParams,
     stream: {
       sendBinary: RpcBinarySender
+      registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       emit?: (event: BrowserScreencastResult) => void
       pairedDeviceId?: string
     }
@@ -189,7 +205,8 @@ export class RuntimeBrowserScreencasts {
       frameCredit: null,
       pointerEvents: params.pointerEvents === 1,
       contextMenus: params.contextMenus === 1,
-      stopViewerEvents: null
+      stopViewerEvents: null,
+      stopBinaryControl: null
     }
     if (params.frameAck === 1) {
       const credit = createBrowserScreencastFrameCredit({
@@ -200,6 +217,14 @@ export class RuntimeBrowserScreencasts {
         release: registerBrowserScreencastFrameCredit(subscriptionId, stream.pairedDeviceId, credit)
       }
     }
+    const binaryControlRegistered =
+      params.binaryControl === 1 &&
+      attachScreencastBinaryControl({
+        active,
+        subscriptionId,
+        subscriber,
+        registerBinaryMessageHandler: stream.registerBinaryMessageHandler
+      })
     active.subscribers.set(subscriptionId, subscriber)
     lane.subscriptionIds.add(subscriptionId)
     // A sizeless viewport owner would clear emulation for every viewer.
@@ -217,9 +242,11 @@ export class RuntimeBrowserScreencasts {
       throw error
     }
     try {
-      if (!createdPageStream) {
+      if (createdPageStream) {
+        recordInitialScreencastPageViewport(active, subscriptionId, viewport)
+      } else {
         if (active.viewportOwnerSubscriptionId === subscriptionId) {
-          await session.updateViewport(viewport)
+          await startScreencastPageViewportUpdate(active, session, viewport, subscriptionId).done
         }
         await lane.opened
         await applyScreencastLaneFrameBudget(active, lane)
@@ -273,6 +300,7 @@ export class RuntimeBrowserScreencasts {
         format: active.format,
         tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
         ...(subscriber.frameCredit ? { frameAck: true as const } : {}),
+        ...(binaryControlRegistered ? { binaryControl: true as const } : {}),
         ...(subscriber.pointerEvents ? { pointer: active.pointer() } : {}),
         ...(subscriber.contextMenus ? { contextMenus: true as const } : {})
       }

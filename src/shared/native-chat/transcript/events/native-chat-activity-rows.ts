@@ -34,6 +34,7 @@ export function nativeChatActivityEdges(message: NativeChatMessage): NativeChatA
 const ONE_LINE_CARDS: ReadonlySet<NativeChatBotCardKind> = new Set([
   'memoryUpdated',
   'botRequest',
+  'sentSessionRequest',
   'toolAdded'
 ])
 
