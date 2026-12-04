@@ -330,7 +330,7 @@ export function SplitPaneLanding({
                 <X className="size-3" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
+            <TooltipContent side="bottom" align="end" sideOffset={4}>
               {closePaneLabel}
             </TooltipContent>
           </Tooltip>
