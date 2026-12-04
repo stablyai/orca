@@ -154,6 +154,28 @@ describe('an In progress item nothing runs for', () => {
     expect(botIdleItemsNote(memo, 'chat', idle7, sessionForChat)?.text).toContain('Item 7')
     expect(botIdleItemsNote(memo, 'chat', idle7, sessionForChat)?.text).toContain('Item 7')
   })
+
+  it('points to worker-start --terminal --item when a terminal agent is already doing the work', () => {
+    const sessionForChat = (id: string) => id
+    const single = botIdleItemsNote(
+      new Map(),
+      'chat',
+      [{ number: 7, key: 'e10', chatId: 'chat' }],
+      sessionForChat
+    )?.text
+    expect(single).toContain('worker-start --terminal <handle> --item 7 --spec "..."')
+
+    const multiple = botIdleItemsNote(
+      new Map(),
+      'chat',
+      [
+        { number: 7, key: 'e10', chatId: 'chat' },
+        { number: 8, key: 'e11', chatId: 'chat' }
+      ],
+      sessionForChat
+    )?.text
+    expect(multiple).toContain('worker-start --terminal <handle> --item <n> --spec "..."')
+  })
 })
 
 describe('an owner chat whose own items are in Needs you', () => {

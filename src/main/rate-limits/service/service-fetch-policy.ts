@@ -282,28 +282,30 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       return
     }
     this.activeFailureStreakByProvider.claude = 0
-    this.updateState({
-      ...this.state,
-      claude: {
-        provider: 'claude',
-        session,
-        weekly,
-        // Statusline lacks Fable scope and credits; retain the latest OAuth values for this same login.
-        fableWeekly: sameLogin ? (inherited.fableWeekly ?? null) : null,
-        extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
-        ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
-        updatedAt: Date.now(),
-        error: null,
-        status: 'ok',
-        usageMetadata: {
-          source: 'live-session',
-          lastSuccessfulSource: 'live-session',
-          credentialSource: previous?.usageMetadata?.credentialSource,
-          retryAtMs: previous?.usageMetadata?.retryAtMs,
-          authProvenance: snapshot.provenance,
-          ...(readingAccount ? { readingAccount } : {})
-        }
+    const rateLimits: ProviderRateLimits = {
+      provider: 'claude',
+      session,
+      weekly,
+      // Statusline lacks Fable scope and credits; retain the latest OAuth values for this same login.
+      fableWeekly: sameLogin ? (inherited.fableWeekly ?? null) : null,
+      extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
+      ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
+      updatedAt: Date.now(),
+      error: null,
+      status: 'ok',
+      usageMetadata: {
+        source: 'live-session',
+        lastSuccessfulSource: 'live-session',
+        credentialSource: previous?.usageMetadata?.credentialSource,
+        retryAtMs: previous?.usageMetadata?.retryAtMs,
+        authProvenance: snapshot.provenance,
+        ...(readingAccount ? { readingAccount } : {})
       }
-    })
+    }
+    this.state = { ...this.state, claude: rateLimits }
+    this.publishAccountUsage(
+      { provider: 'claude', accountId: null, rateLimits, isFetching: false },
+      true
+    )
   }
 }

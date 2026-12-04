@@ -127,8 +127,8 @@ async function raceWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal)
 }
 
 /**
- * Spawns a PTY through the thin Rust `orca-terminal-host` stdio bridge when available,
- * falling back to `node-pty` only when the Rust host is disabled or absent in non-Bun dev.
+ * Spawns a PTY through the thin Rust `orca-terminal-host` stdio bridge when opted in
+ * (`ORCA_USE_RUST_PTY_HOST=1`) or running under standalone Bun, otherwise using `node-pty`.
  */
 export async function spawnUnifiedPty(
   file: string,

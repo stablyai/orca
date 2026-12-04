@@ -44,11 +44,24 @@ describe('RustPtyFrameDecoder', () => {
 })
 
 describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', () => {
+  const prevRustPtyHostEnv = process.env.ORCA_USE_RUST_PTY_HOST
+
   afterAll(async () => {
     await shutdownSharedRustPtyHostClient()
+    if (prevRustPtyHostEnv === undefined) {
+      delete process.env.ORCA_USE_RUST_PTY_HOST
+    } else {
+      process.env.ORCA_USE_RUST_PTY_HOST = prevRustPtyHostEnv
+    }
+  })
+
+  it('stays disabled by default until ORCA_USE_RUST_PTY_HOST=1 is set', async () => {
+    delete process.env.ORCA_USE_RUST_PTY_HOST
+    expect(await resolveRustPtyHostBinary()).toBeNull()
   })
 
   it('spawns fast-exit and interactive PTYs with exact output, UTF-8, resize, and exit codes', async () => {
+    process.env.ORCA_USE_RUST_PTY_HOST = '1'
     const bin = await resolveRustPtyHostBinary()
     if (!bin) {
       // Native Rust binary is built and tested by rust-native.yml; JS-only CI shards skip the live bridge check.
