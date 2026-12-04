@@ -1,11 +1,16 @@
-import { Fragment, type ReactNode, type Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { Check } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { CommandItem } from '@/components/ui/command'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
-import type { AgentPickerSetup } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
+import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import {
+  agentPickerSearchPattern,
+  type AgentPickerSetup
+} from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
+import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 /** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
@@ -78,6 +83,11 @@ export function AgentPickerSearchResults({
   onPick: (setup: AgentPickerSetup) => void
   onPickAgent: (entry: AgentPickerEntry) => void
 }) {
+  const pattern = agentPickerSearchPattern(query)
+  const highlight = (text: string) => (
+    <HighlightedText text={text} matchRanges={matchRanges(text, pattern)} />
+  )
+  const details = duplicateResultDetails(results)
   return (
     <>
       {agents.map((candidate) => (
@@ -114,10 +124,13 @@ export function AgentPickerSearchResults({
           >
             <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1 truncate">
-              {highlightText([setup.model.label, effort?.label].filter(Boolean).join(' · '), query)}
+              {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
+              {details.has(setup) ? (
+                <span className="ml-2 text-xs text-muted-foreground">{details.get(setup)}</span>
+              ) : null}
             </span>
             <span className="max-w-[110px] shrink-0 truncate text-[11.5px] leading-4 text-muted-foreground">
-              {highlightText(setup.entry.label, query)}
+              {highlight(setup.entry.label)}
             </span>
             <span className="flex size-3.5 shrink-0 items-center justify-center">
               {checked ? <Check className="size-3.5 text-muted-foreground" /> : null}
@@ -142,28 +155,29 @@ export function AgentPickerSearchResults({
   )
 }
 
-/** Bolds each typed word in a label, so the model and its agent stay independently scannable. */
-function highlightText(text: string, query: string): ReactNode {
-  const words = query.trim().split(/\s+/).filter(Boolean)
-  if (!words.length) {
-    return text
+const matchRanges = (text: string, pattern: RegExp | null): MatchRange[] =>
+  pattern
+    ? [...text.matchAll(pattern)].map((match) => ({
+        start: match.index,
+        end: match.index + match[0].length
+      }))
+    : []
+
+/** One agent's results that share a visible name (one model from two providers) show their source. */
+function duplicateResultDetails(
+  results: readonly AgentPickerSetup[]
+): ReadonlyMap<AgentPickerSetup, string> {
+  const key = (setup: AgentPickerSetup) =>
+    `${setup.entry.agent}\u0000${setup.model.label}\u0000${setup.choices.options?.effort ?? ''}`
+  const counts = new Map<string, number>()
+  for (const setup of results) {
+    counts.set(key(setup), (counts.get(key(setup)) ?? 0) + 1)
   }
-  const escaped = words
-    .sort((a, b) => b.length - a.length)
-    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  // The capture group keeps each match at an odd index of the split.
-  let offset = 0
-  return text.split(new RegExp(`(${escaped.join('|')})`, 'gi')).map((piece, index) => {
-    const at = offset
-    offset += piece.length
-    return index % 2 === 1 ? (
-      <mark key={`${at}:${piece}`} className="bg-transparent font-semibold text-foreground">
-        {piece}
-      </mark>
-    ) : (
-      <Fragment key={`${at}:${piece}`}>{piece}</Fragment>
-    )
-  })
+  return new Map(
+    results
+      .filter((setup) => (counts.get(key(setup)) ?? 0) > 1)
+      .map((setup) => [setup, setup.model.description?.trim() || setup.model.id])
+  )
 }
 
 /** The full-width rows under the card (ArrowUp from the first goes back to the search), or over

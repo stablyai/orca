@@ -12,6 +12,7 @@ import type {
   SessionOptionSelectChoice
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { nativeChatSessionChoiceLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { nativeChatModelDuplicateNameDetails } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   nativeChatModelSearchIndex,
   nativeChatModelSearchMatcher,
@@ -85,6 +86,9 @@ export function NativeChatModelCombobox({
   const needsUpdate = cliUpdate
     ? cliUpdate.models.filter((model) => !choices.some((choice) => choice.value === model.id))
     : []
+  const duplicateDetails = nativeChatModelDuplicateNameDetails(listed, (choice) =>
+    nativeChatSessionChoiceLabel(choice, say)
+  )
   const renderChoice = (choice: SessionOptionSelectChoice) => {
     const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
@@ -93,6 +97,7 @@ export function NativeChatModelCombobox({
         key={choice.value}
         value={choice.value}
         label={label}
+        detail={duplicateDetails.get(choice.value)}
         current={current}
         disabled={readOnly}
         onSelect={() => {

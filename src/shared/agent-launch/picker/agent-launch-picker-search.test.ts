@@ -1,30 +1,12 @@
 import { expect, it } from 'vitest'
-import { searchAgentPickerModels } from './agent-launch-picker-search'
-import type { AgentPickerEntry } from './agent-launch-picker'
+import { agentPickerSearchPattern } from './agent-launch-picker-search'
 
-const entry = (agent: 'claude' | 'codex', label: string, model: string): AgentPickerEntry => ({
-  agent,
-  label,
-  aliases: agent === 'claude' ? ['claude code'] : undefined,
-  rows: [],
-  surfaces: ['chat'],
-  defaultSurface: 'chat',
-  terminal: {},
-  structured: {},
-  catalog: {
-    origin: 'probe',
-    fetchedAt: 1,
-    models: [{ id: model, label: model, efforts: [], isDefault: false }]
-  },
-  catalogRead: 'settled'
-})
+const matched = (label: string, query: string) =>
+  [...label.matchAll(agentPickerSearchPattern(query) ?? /$^/g)].map((match) => match[0])
 
-it('finds a model under another agent and an agent alias', () => {
-  const entries = [entry('claude', 'Claude', 'Opus 5.5'), entry('codex', 'Codex', 'GPT 6.1')]
-  expect(searchAgentPickerModels(entries, 'gpt 6.1').map((result) => result.entry.agent)).toEqual([
-    'codex'
-  ])
-  expect(
-    searchAgentPickerModels(entries, 'claude code').map((result) => result.entry.agent)
-  ).toEqual(['claude'])
+it('highlights the words search matched, however the query is punctuated', () => {
+  expect(matched('Opus 5.5', 'opus-5.5')).toEqual(['Opus', '5.5'])
+  expect(matched('GPT-6.2-Sol', 'gpt 6.2')).toEqual(['GPT', '6.2'])
+  expect(matched('Claude (a+b)', 'a+b')).toEqual(['a+b'])
+  expect(agentPickerSearchPattern('  - ')).toBeNull()
 })

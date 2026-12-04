@@ -1,5 +1,4 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
 import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
@@ -60,7 +59,6 @@ export type AgentLaunchSetupPanelProps = {
   /** A surface can name its cross-agent search without changing normal model pickers. */
   searchPlaceholder?: string
   onSearchQueryChange?: (query: string) => void
-  searchSlot?: HTMLElement | null
   /** Select mode's bottom section, under the effort row. */
   children?: ReactNode
   /** Frames search and models, e.g. beside the agent rail; the rows under them stay full width. */
@@ -85,7 +83,6 @@ export function AgentLaunchSetupPanel({
   search,
   searchPlaceholder,
   onSearchQueryChange,
-  searchSlot,
   children,
   frame = unframed
 }: AgentLaunchSetupPanelProps) {
@@ -139,7 +136,7 @@ export function AgentLaunchSetupPanel({
     models.some((model) => model.id === currentModel && model.isLegacy)
   )
   const modelRows = agentLaunchSetupModelRows(
-    models,
+    searching ? [] : models,
     currentModel,
     modelQuery,
     legacyExpanded,
@@ -158,7 +155,8 @@ export function AgentLaunchSetupPanel({
         : undefined
       : modelRows.start,
     searching ? '' : modelQuery,
-    models.length
+    models.length,
+    searching
   )
   const handleUse = (surface: AgentPickerSurface) => {
     const current = getDraft()
@@ -184,9 +182,11 @@ export function AgentLaunchSetupPanel({
     modelList.current?.querySelector<HTMLElement>('[cmdk-input]')?.focus({ preventScroll: true })
   const isLevel = (row: (typeof state.optionRows)[number]) =>
     row.category === 'thought_level' && row.kind.type === 'select'
-  const optionRows = installed
-    ? [...state.optionRows.filter(isLevel), ...state.optionRows.filter((row) => !isLevel(row))]
-    : []
+  // Hidden while searching: a level set here would apply to this agent, not the results shown.
+  const optionRows =
+    installed && !searching
+      ? [...state.optionRows.filter(isLevel), ...state.optionRows.filter((row) => !isLevel(row))]
+      : []
   const searchInput = (
     <AgentLaunchSetupSearchInput
       entry={entry}
@@ -204,7 +204,6 @@ export function AgentLaunchSetupPanel({
         searchPlaceholder ??
         t('agentPicker.searchAgentModels', 'Search {{agent}} models…', { agent: entry.label })
       }
-      global={Boolean(searchSlot)}
       searching={searching}
     />
   )
@@ -238,7 +237,7 @@ export function AgentLaunchSetupPanel({
     >
       {frame(
         <Command
-          surface={searchSlot ? 'menu' : 'inline'}
+          surface="inline"
           density="model"
           shouldFilter={!search}
           ref={modelList}
@@ -284,7 +283,7 @@ export function AgentLaunchSetupPanel({
             }
           }}
         >
-          {searchSlot ? createPortal(searchInput, searchSlot) : searchInput}
+          {searchInput}
           {!installed && !searching ? (
             <AgentLaunchInstallPrompt entry={entry} />
           ) : (

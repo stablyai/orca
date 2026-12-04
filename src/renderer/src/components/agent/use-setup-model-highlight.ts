@@ -15,7 +15,9 @@ export function useSetupModelHighlight(
   start: string | undefined,
   query: string,
   /** Models in the catalog; rows that arrive late can push the start out of view. */
-  catalogSize: number
+  catalogSize: number,
+  /** A cross-agent search, whose results take the highlight as a typed query's would. */
+  searching = false
 ) {
   const [reassert, setReassert] = useState(false)
   const [returnTo, setReturnTo] = useState<string>()
@@ -39,7 +41,9 @@ export function useSetupModelHighlight(
   return {
     // The flag spans one event: set before cmdk handles it, cleared once it bubbles past the list.
     command: {
-      value: reassert ? undefined : (returnTo ?? value ?? (query ? undefined : NO_HIGHLIGHT)),
+      value: reassert
+        ? undefined
+        : (returnTo ?? value ?? (query || searching ? undefined : NO_HIGHLIGHT)),
       onValueChange: (next: string) => {
         if (!navigating.current && value !== undefined && next !== value) {
           setReassert(true)
@@ -59,7 +63,7 @@ export function useSetupModelHighlight(
         hovered.current = false
         const target =
           value ??
-          (query
+          (query || searching
             ? (root.current
                 ?.querySelector('[cmdk-item]:not([data-disabled="true"])')
                 ?.getAttribute('data-value') ?? undefined)
