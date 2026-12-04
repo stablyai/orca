@@ -4,7 +4,7 @@ import type { QueuedMessageRow } from '../../agent-session-journal/queued-messag
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { stageQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
-import { queuedCardOptionsSupersededByProviderSwitch } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
@@ -96,8 +96,8 @@ export function queuedSendPickRefusal(
     : null
 }
 
-/** A manual Send's options: a pick's own, filtered for its agent, never the outgoing agent's saved
- *  on the card; otherwise the card's, unless a later switch superseded them. */
+/** A manual Send's options: a pick's own, filtered for its agent, when Send switches to it;
+ *  otherwise the card's turn options, as the queue reads them. */
 export function queuedSendOptions(
   context: StructuredAgentSessionMutationContext,
   record: AgentSessionRecord | null,
@@ -111,10 +111,8 @@ export function queuedSendOptions(
       row.targetSelection.options
     )
   }
-  return row.options &&
-    !queuedCardOptionsSupersededByProviderSwitch(row.queuedAt, record?.providerSwitchedAt)
-    ? row.options
-    : undefined
+  // Main's one reader for a card's turn options (#56454), as claim and steer use it.
+  return queuedCardTurnOptions(row, context.deps.isProviderSwitchReleased?.(), record ?? undefined)
 }
 
 /** A Send whose hand-off never landed leaves no switch staged for it; one that committed keeps it. */
