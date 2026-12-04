@@ -347,7 +347,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(runtimeJoinedResult?.warning).toContain('archive hook skipped')
     })
 
-    it('reports archiveHookSkipped skipped (not checkout-missing) when force-deleting an existing orphan checkout directory', async () => {
+    it('reports archiveHookSkipped not-attempted (not checkout-missing) when force-deleting an existing orphan checkout directory', async () => {
       const repoPath = join(scratchDir, 'repo')
       const worktreePath = join(scratchDir, 'wt-orphan-existing')
       await initRepo(repoPath, 'scripts:\n  archive: |\n    echo should-not-run\n')
@@ -387,7 +387,7 @@ describe.skipIf(process.platform === 'win32')(
         'local'
       )
 
-      expect(result.archiveHookSkipped).toEqual({ reason: 'skipped' })
+      expect(result.archiveHookSkipped).toEqual({ reason: 'not-attempted' })
       expect(existsSync(worktreePath)).toBe(false)
     })
 
@@ -395,6 +395,7 @@ describe.skipIf(process.platform === 'win32')(
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       try {
         printHookWarning({ archiveHookSkipped: { reason: 'skipped' } }, false)
+        printHookWarning({ archiveHookSkipped: { reason: 'not-attempted' } }, false)
         printHookWarning({ archiveHookSkipped: { reason: 'checkout-missing' } }, false)
         printHookWarning(
           { warning: 'already warned', archiveHookSkipped: { reason: 'skipped' } },
@@ -402,16 +403,20 @@ describe.skipIf(process.platform === 'win32')(
         )
         printHookWarning({ archiveHookSkipped: { reason: 'skipped' } }, true)
 
-        expect(errSpy).toHaveBeenCalledTimes(3)
+        expect(errSpy).toHaveBeenCalledTimes(4)
         expect(errSpy).toHaveBeenNthCalledWith(
           1,
-          'warning: archive script skipped; pass --run-hooks to run it.'
+          "warning: archive script didn't run; pass --run-hooks to run it, or run it manually from the repository."
         )
         expect(errSpy).toHaveBeenNthCalledWith(
           2,
+          "warning: archive script didn't run because the unregistered worktree checkout was deleted directly; run the archive script manually from the repository if cleanup is still needed."
+        )
+        expect(errSpy).toHaveBeenNthCalledWith(
+          3,
           "warning: archive script didn't run because the worktree checkout was already missing."
         )
-        expect(errSpy).toHaveBeenNthCalledWith(3, 'warning: already warned')
+        expect(errSpy).toHaveBeenNthCalledWith(4, 'warning: already warned')
       } finally {
         errSpy.mockRestore()
       }

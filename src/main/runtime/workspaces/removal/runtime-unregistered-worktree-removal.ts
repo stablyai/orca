@@ -78,7 +78,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
 
     await deleteUnregisteredDirectory(args, deletionGuard)
     return (await hasEffectiveArchiveScriptAsync(repo))
-      ? { archiveHookSkipped: { reason: 'skipped' } }
+      ? { archiveHookSkipped: { reason: 'not-attempted' } }
       : {}
   }
   if (await isLocalRuntimeWorktreePathMissing(target.path, args.localOptions)) {

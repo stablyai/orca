@@ -160,4 +160,32 @@ describe('hasEffectiveArchiveScriptAsync performance contracts', () => {
     expect(results).toEqual(Array(20).fill(true))
     expect(boundedReadCounter.count).toBe(1)
   })
+
+  it('detects saved local archive scripts without waking blocked filesystems, while skipping shared YAML reads', async () => {
+    const blockedRepo = join(scratchDir, 'blocked-wsl-repo')
+    await mkdir(blockedRepo, { recursive: true })
+    await writeFile(join(blockedRepo, 'orca.yaml'), 'scripts:\n  archive: echo shared\n')
+    const canReadFilesystem = vi.fn(async () => false)
+
+    // Saved local script is resolved in memory without even consulting canReadFilesystem.
+    expect(
+      await hasEffectiveArchiveScriptAsync(
+        owner(blockedRepo, {
+          mode: 'auto',
+          scripts: { setup: '', archive: 'echo local' }
+        }),
+        undefined,
+        { canReadFilesystem }
+      )
+    ).toBe(true)
+    expect(canReadFilesystem).not.toHaveBeenCalled()
+    expect(boundedReadCounter.count).toBe(0)
+
+    // Shared-only repo respects canReadFilesystem === false without reading disk.
+    expect(
+      await hasEffectiveArchiveScriptAsync(owner(blockedRepo), undefined, { canReadFilesystem })
+    ).toBe(false)
+    expect(canReadFilesystem).toHaveBeenCalledTimes(1)
+    expect(boundedReadCounter.count).toBe(0)
+  })
 })

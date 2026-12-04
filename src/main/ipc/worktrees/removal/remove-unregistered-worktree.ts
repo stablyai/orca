@@ -120,7 +120,7 @@ export async function removeUnregisteredWorktree(
     )
     notifyWorktreesChanged(mainWindow, repoId)
     return (await hasEffectiveArchiveScriptAsync(repo))
-      ? { archiveHookSkipped: { reason: 'skipped' } }
+      ? { archiveHookSkipped: { reason: 'not-attempted' } }
       : {}
   }
   if (await isAlreadyRemovedWorktreePath(worktreePath, localWorktreeGitOptions)) {

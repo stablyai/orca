@@ -204,7 +204,8 @@ export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null
 
 export async function hasEffectiveArchiveScriptAsync(
   repo: WorkspaceHookOwner,
-  worktreePath?: string
+  worktreePath?: string,
+  options: { canReadFilesystem?: () => Promise<boolean> } = {}
 ): Promise<boolean> {
   const localArchive = repo.hookSettings?.scripts.archive?.trim()
   const archivePolicy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
@@ -215,6 +216,9 @@ export async function hasEffectiveArchiveScriptAsync(
   }
   if (archivePolicy === 'run-both' && localArchive) {
     return true
+  }
+  if (options.canReadFilesystem && !(await options.canReadFilesystem())) {
+    return false
   }
   const hooksRoot = worktreePath ?? repo.path
   const yamlHooks = await loadHooksAsync(hooksRoot)

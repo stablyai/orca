@@ -128,8 +128,9 @@ export async function deleteFolderWorkspaceRow(
         if (
           options.runHooks !== true &&
           isRepoOnCatalogHost(owner) &&
-          !(await blockedWslDistroForPath(owner.path)) &&
-          (await hasEffectiveArchiveScriptAsync(owner))
+          (await hasEffectiveArchiveScriptAsync(owner, undefined, {
+            canReadFilesystem: async () => !(await blockedWslDistroForPath(owner.path))
+          }))
         ) {
           archiveHookSkipped = { reason: 'skipped' }
         }

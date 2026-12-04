@@ -54,8 +54,9 @@ export async function removeFolderWorkspace(
   const archiveSkipped =
     args.skipArchive === true &&
     isRepoOnCatalogHost(repo) &&
-    !(await blockedWslDistroForPath(repo.path)) &&
-    (await hasEffectiveArchiveScriptAsync(repo))
+    (await hasEffectiveArchiveScriptAsync(repo, undefined, {
+      canReadFilesystem: async () => !(await blockedWslDistroForPath(repo.path))
+    }))
   const ownerHost = parseExecutionHostId(removalHostId)
   const gate = await runtime.acquireFileWatcherRemoval(
     repo.path,

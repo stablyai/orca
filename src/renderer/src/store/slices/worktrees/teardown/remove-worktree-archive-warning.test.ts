@@ -538,15 +538,15 @@ describe('removeWorktree archive hook warning', () => {
       setupRunPolicy: 'run-by-default',
       setupConfig: null
     })
-    await Promise.resolve()
-    await Promise.resolve()
 
-    expect(toastWarningSpy).toHaveBeenCalledWith(
-      "Archive script didn't run: the workspace host needs an update to run archive scripts.",
-      expect.objectContaining({
-        description:
-          'Update Orca on the workspace host, or run the archive script manually from the repository.'
-      })
-    )
+    await vi.waitFor(() => {
+      expect(toastWarningSpy).toHaveBeenCalledWith(
+        "Archive script didn't run: the workspace host needs an update to run archive scripts.",
+        expect.objectContaining({
+          description:
+            'Update Orca on the workspace host, or run the archive script manually from the repository.'
+        })
+      )
+    })
   })
 })

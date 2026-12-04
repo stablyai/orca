@@ -33,7 +33,7 @@ export type ArchiveHookFailure = {
 export type ArchiveHookOverride = ArchiveHookFailure & { overridden: true }
 
 /** Why a configured archive hook was not attempted before deletion finished. */
-export type ArchiveHookSkipReason = 'skipped' | 'checkout-missing'
+export type ArchiveHookSkipReason = 'skipped' | 'checkout-missing' | 'not-attempted'
 
 export type ArchiveHookSkipped = {
   reason: ArchiveHookSkipReason
