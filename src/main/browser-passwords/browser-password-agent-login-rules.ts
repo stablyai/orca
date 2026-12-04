@@ -144,6 +144,13 @@ export function browserPasswordAgentResultForVerdict(
         detail:
           'The site rejected the sign-in. Orca will not retry; ask the user to check the saved login.'
       }
+    case 'unconfirmed':
+      return {
+        status: 'timeout',
+        entryId,
+        detail:
+          'The sign-in form was still on the page a few seconds after the submit, so Orca could not tell whether it worked. Take a snapshot to see where the page is before trying again.'
+      }
     case 'abandoned':
       return {
         status: 'timeout',
