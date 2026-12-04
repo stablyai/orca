@@ -13,6 +13,7 @@ import { structuredAgentSessionChildHasOpenWork } from '../termination/structure
 import { agentSessionConversationCommandFields } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { randomUUID } from 'node:crypto'
+import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 
 export const IDLE_COMPACTION_MIN_CONTEXT_TOKENS = 200_000
@@ -25,8 +26,9 @@ export type StructuredAgentSessionIdleCompactionDeps = {
   subscribe: (subscriber: StructuredAgentSessionTurnCompletionSubscriber) => () => void
   clock: (sessionId: string) => AgentSessionPromptCacheClock | null
   enabled: () => boolean
-  /** Which account the chat runs on: another account can't read this one's cache. */
-  account: (sessionId: string) => string | null
+  /** The conversation the cache belongs to: its agent, options (the model), provider session and
+   *  last /clear. A cache is per model, and a cleared or switched chat has nothing to compact. */
+  conversation: (sessionId: string) => string | null
   /** Nothing ran, waits, or was queued in the chat since this turn ended. */
   stillIdle: (sessionId: string, turnId: string) => Promise<boolean>
   /** No agent is running for the chat, so compacting starts one. */
@@ -113,9 +115,9 @@ export class StructuredAgentSessionIdleCompaction {
     if (!due || this.tooLate(due.expiresAt)) {
       return
     }
-    const account = this.deps.account(sessionId)
+    const conversation = this.deps.conversation(sessionId)
     const timer = setTimeout(
-      () => void this.fire(sessionId, turnId, due.expiresAt, account),
+      () => void this.fire(sessionId, turnId, due.expiresAt, conversation),
       Math.max(0, due.dueAt - this.deps.now())
     )
     timer.unref?.()
@@ -130,14 +132,14 @@ export class StructuredAgentSessionIdleCompaction {
     sessionId: string,
     turnId: string,
     expiresAt: number,
-    account: string | null
+    conversation: string | null
   ): Promise<void> {
     this.timers.delete(sessionId)
     const wanted = () =>
       !this.disposed &&
       this.deps.enabled() &&
       !this.tooLate(expiresAt) &&
-      this.deps.account(sessionId) === account
+      this.deps.conversation(sessionId) === conversation
     try {
       // Ask again after the reads: the chat, the setting or the host may have moved meanwhile.
       if (!wanted() || !(await this.deps.stillIdle(sessionId, turnId)) || !wanted()) {
@@ -185,21 +187,38 @@ export function startStructuredAgentSessionIdleCompaction(
     'subscribeTurnCompletions' | 'conversationCommand' | 'releaseIdleSession'
   >
 ): StructuredAgentSessionIdleCompaction {
-  const deps = () => hostContext().deps
+  let built: StructuredAgentSessionMutationContext | undefined
+  const mutationContext = () => (built ??= hostContext())
+  const deps = () => mutationContext().deps
   const compaction = new StructuredAgentSessionIdleCompaction({
     subscribe: host.subscribeTurnCompletions,
     clock: (sessionId) => deps().adapter.promptCacheClock?.(sessionId) ?? null,
     enabled: () => deps().idleCompaction?.enabled() === true,
-    account: (sessionId) => {
-      const home = deps().store.getRecord(sessionId)?.accountHome
-      return home ? JSON.stringify(home) : null
+    conversation: (sessionId) => {
+      const record = deps().store.getRecord(sessionId)
+      return record
+        ? JSON.stringify([
+            record.provider,
+            record.options,
+            agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId,
+            record.providerContextBoundary?.operationId
+          ])
+        : null
     },
     stillIdle: async (sessionId, turnId) => {
-      const context = hostContext()
+      const context = mutationContext()
       const { store, usageLimitAutoContinue } = context.deps
       const record = store.getRecord(sessionId)
+      // A resumed agent runs on the account selected now; another account can't read this cache.
+      const launchHome =
+        context.sessions.get(sessionId)?.child || !record || !context.deps.launchAccountHome
+          ? undefined
+          : await context.deps.launchAccountHome(record, 'identity')
       if (
         !record ||
+        (launchHome &&
+          record.launchedAccount &&
+          JSON.stringify(launchHome) !== JSON.stringify(record.launchedAccount.accountHome)) ||
         store.isSessionExplicitlyClosed(sessionId) ||
         usageLimitAutoContinue?.isWorkspaceAsleep(
           record.location.workspaceId,
@@ -212,14 +231,15 @@ export function startStructuredAgentSessionIdleCompaction(
       const [turn, pending, queued] = await Promise.all([
         journal.reads.newestTurn(),
         journal.reads.pendingSubmissions(),
-        journal.queuedMessages.list()
+        journal.queuedMessages.waitingCount() ??
+          journal.queuedMessages.list().then((cards) => cards.length)
       ])
       const used = turn?.contextUsage?.used
       if (
         turn?.turnId !== turnId ||
         turn.state !== 'completed' ||
         pending.length > 0 ||
-        queued.length > 0 ||
+        queued > 0 ||
         // Claude's own auto-compact is off: this person doesn't want compaction they didn't ask for.
         (used?.kind === 'report' && used.autoCompactAtTokens === undefined)
       ) {
@@ -228,9 +248,9 @@ export function startStructuredAgentSessionIdleCompaction(
       const work = retainedStructuredAgentSessionWork(context, sessionId)
       return !structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
     },
-    atRest: (sessionId) => !hostContext().sessions.get(sessionId)?.child,
+    atRest: (sessionId) => !mutationContext().sessions.get(sessionId)?.child,
     compact: async (sessionId) => {
-      const context = hostContext()
+      const context = mutationContext()
       const fields = agentSessionConversationCommandFields('compact')
       const result = await host.conversationCommand(IDLE_COMPACTION_CALLER, {
         envelope: {
@@ -249,13 +269,18 @@ export function startStructuredAgentSessionIdleCompaction(
         command: 'compact',
         idle: true
       })
-      const refusal = result.ok ? result.value.error : result.refusal.message
+      // An unconfirmed handover may still run; only a refusal leaves no compaction to release after.
+      const refusal = !result.ok
+        ? result.refusal.message
+        : result.value.state === 'completed'
+          ? result.value.error
+          : undefined
       if (refusal) {
         throw new Error(refusal)
       }
     },
     release: (sessionId) => host.releaseIdleSession(sessionId),
-    now: () => hostContext().now(),
+    now: () => mutationContext().now(),
     logger: {
       warn: (...args) => deps().logger.warn(...args),
       error: (...args) => deps().logger.error(...args)

@@ -45,11 +45,12 @@ export class ClaudePromptCacheClock {
     const written = usage.cache_creation as Record<string, unknown> | undefined
     // A request served wholly from cache writes nothing but still renews the lifetime it read;
     // one that neither read nor wrote cache left nothing warm.
+    // Any five-minute write means part of the prompt lives only five minutes.
     const ttlMs =
-      tokens(written?.ephemeral_1h_input_tokens) > 0
-        ? ONE_HOUR_MS
-        : tokens(written?.ephemeral_5m_input_tokens) > 0
-          ? FIVE_MINUTES_MS
+      tokens(written?.ephemeral_5m_input_tokens) > 0
+        ? FIVE_MINUTES_MS
+        : tokens(written?.ephemeral_1h_input_tokens) > 0
+          ? ONE_HOUR_MS
           : tokens(usage.cache_read_input_tokens) > 0
             ? (this.clock?.ttlMs ?? null)
             : null
@@ -58,7 +59,8 @@ export class ClaudePromptCacheClock {
       return
     }
     this.clock = {
-      requestedAt: observedAt ?? Date.now(),
+      // The cache lives from the request; the frame arrives after its time to first token.
+      requestedAt: (observedAt ?? Date.now()) - tokens(message.ttft_ms),
       ttlMs,
       contextTokens:
         tokens(usage.input_tokens) +
