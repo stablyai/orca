@@ -7,7 +7,8 @@ import { slackMirrorDefault } from '../../shared/connectors/slack-mirror-default
 import {
   conversationOpener,
   slackMirrorAvailable,
-  slackMirrorMayPost
+  slackMirrorMayPost,
+  slackMirrorPosts
 } from '../../shared/connectors/slack-mirror-state'
 import {
   cloudConversation,
@@ -140,10 +141,24 @@ export class SlackMirror extends SlackMirrorPosts {
     if (!this.enabled() || !slackMirrorMayPost({ ...linked!.link, mirror: true })) {
       return false
     }
-    const { error: _error, ...kept } = post
     if (post.clientMessageId) {
+      if (!linked!.link.mirrorChosen && linked!.link.mirrorExternal === undefined) {
+        await this.status(sessionId)
+      }
+      const current = this.linkOfSession(sessionId)
+      const latest = current?.link.mirrorPosts?.[itemId]
+      if (
+        !current ||
+        current.link.externalId !== linked!.link.externalId ||
+        latest?.state !== 'failed' ||
+        latest.clientMessageId !== post.clientMessageId ||
+        !slackMirrorPosts(current.link)
+      ) {
+        return false
+      }
       // Moved from an earlier send: that send finishes, then shows what the message says now.
-      this.record(linked!, itemId, { ...kept, state: 'posting', at: Date.now() })
+      const { error: _error, ...kept } = latest
+      this.record(current, itemId, { ...kept, state: 'posting', at: Date.now() })
       await this.converge(sessionId, itemId, false)
       return true
     }
@@ -160,7 +175,8 @@ export class SlackMirror extends SlackMirrorPosts {
     ) {
       return false
     }
-    this.record(current, itemId, { state: 'posting', at: Date.now() })
+    const { error: _previousError, ...retrying } = latest
+    this.record(current, itemId, { ...retrying, state: 'posting', at: Date.now() })
     await this.postOnce(sessionId, itemId, clientMessageId, body)
     return true
   }

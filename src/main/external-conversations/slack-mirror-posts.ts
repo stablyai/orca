@@ -207,7 +207,7 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
       this.deps.readMessage(sessionId, cloudId),
       this.deps.readMessage(sessionId, visibleSendId)
     ]).catch(() => [null, null] as const)
-    if (!sent || !current) {
+    if (!sent || !current || (!posted && !this.isPostingToThread(sessionId))) {
       return this.convergeSettled(sessionId, itemId, cloudId, UNREADABLE)
     }
     const change = slackMirrorChange(sent, current, record.edited === true)

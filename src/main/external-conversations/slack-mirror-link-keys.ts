@@ -38,12 +38,13 @@ function rekeyPosts(
   return {
     ...link,
     mirrorPosts: posts,
-    ...(link.mirrorHeld
+    ...(Array.isArray(link.mirrorHeld)
       ? {
-          mirrorHeld: link.mirrorHeld.map((held) => ({
-            ...held,
-            waiting: held.waiting.map((key) => aliases.get(key) ?? key)
-          }))
+          mirrorHeld: link.mirrorHeld.map((held) =>
+            Array.isArray(held?.waiting)
+              ? { ...held, waiting: held.waiting.map((key: string) => aliases.get(key) ?? key) }
+              : held
+          )
         }
       : {})
   }
@@ -59,11 +60,14 @@ export function storeSlackMirrorKeys(link: ExternalConversationLink): ExternalCo
 }
 
 export function displaySlackMirrorKeys(link: ExternalConversationLink): ExternalConversationLink {
-  return rekeyPosts(link, (key, { visibleItemId, ...post }) => {
-    const clientMessageId = visibleItemId && clientMessageIdOf(key)
-    return clientMessageId && visibleItemId && clientMessageIdOf(visibleItemId)
-      ? [visibleItemId, { ...post, clientMessageId }]
-      : null
+  return rekeyPosts(link, (key, post) => {
+    const id = post?.visibleItemId
+    const clientMessageId = typeof id === 'string' && clientMessageIdOf(key)
+    if (!clientMessageId || typeof id !== 'string' || !clientMessageIdOf(id)) {
+      return null
+    }
+    const { visibleItemId: _storageKey, ...display } = post
+    return [id, { ...display, clientMessageId }]
   })
 }
 

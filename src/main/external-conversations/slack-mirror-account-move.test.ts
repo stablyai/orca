@@ -9,6 +9,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
 import { SlackMirror } from './slack-mirror'
 import type { SlackMirrorCloud } from './slack-mirror-cloud'
+import { displaySlackMirrorKeys } from './slack-mirror-link-keys'
 
 const workspace = { worktreeId: 'repo-1::/w', sshHostId: null }
 const original = agentJournalSubmissionKey('first-send')
@@ -49,6 +50,7 @@ function thread(failedFirst = false) {
   let deleteReply: Promise<void> | undefined
   let updateReply: Promise<void> | undefined
   let readReply: Promise<void> | undefined
+  let flushesUntilFailure = 0
   const cloud: SlackMirrorCloud = {
     cloudFeatures: () => new Set(['slack.mirror']),
     call: async (path, body, schema) => {
@@ -101,6 +103,11 @@ function thread(failedFirst = false) {
               }
             ]
           : [],
+      flush: async () => {
+        if (flushesUntilFailure > 0 && --flushesUntilFailure === 0) {
+          throw new Error('profile write interrupted')
+        }
+      },
       emitTurnEnd: () => true,
       signal: new AbortController().signal
     })
@@ -118,6 +125,9 @@ function thread(failedFirst = false) {
     mirror,
     restart,
     calls,
+    interruptFlush: (number: number) => {
+      flushesUntilFailure = number
+    },
     deferDeleteReply: () => {
       const reply = Promise.withResolvers<void>()
       deleteReply = reply.promise
@@ -158,6 +168,54 @@ function thread(failedFirst = false) {
     }
   }
 }
+
+it('keeps the next handover linked after Retry recovers an interrupted replacement', async () => {
+  const chat = thread()
+  chat.admit()
+  await expect.poll(() => chat.posts()?.[original]?.state).toBe('posted')
+  chat.interruptFlush(2)
+  chat.redeliver('Update production', true)
+  await expect.poll(() => chat.posts()?.[visible]?.state).toBe('failed')
+  expect(await chat.mirror.retry('s1', visible)).toBe(true)
+  chat.redeliver('Update staging', true, 'final-send')
+
+  await expect.poll(() => chat.posts()?.[final]?.state).toBe('posted')
+  expect(chat.calls).toMatchObject([
+    { path: '/post', body: { clientMessageId: 'first-send' } },
+    { path: '/delete', body: { clientMessageId: 'first-send' } },
+    { path: '/post', body: { clientMessageId: 'visible-send', text: 'Update production' } },
+    { path: '/update', body: { clientMessageId: 'visible-send', text: 'Update staging' } }
+  ])
+})
+
+it('leaves a moved Retry failed when the mirror is turned off while it reads', async () => {
+  const chat = thread(true)
+  chat.admit()
+  await expect.poll(() => chat.posts()?.[original]?.state).toBe('failed')
+  chat.redeliver('Update production')
+  const release = chat.deferRead()
+  const retry = chat.mirror.retry('s1', visible)
+  chat.mirror.setMirror('s1', false)
+  release()
+
+  await retry
+  expect(chat.link()?.mirror).toBe(false)
+  expect(chat.posts()?.[visible]?.state).toBe('failed')
+  expect(chat.calls).toHaveLength(1)
+})
+
+it('projects a valid stored alias even beside malformed old records', () => {
+  const link = thread().link()!
+  Object.assign(link, {
+    mirrorPosts: { broken: null, [original]: { state: 'posted', at: 1, visibleItemId: visible } },
+    mirrorHeld: [null]
+  })
+  expect(displaySlackMirrorKeys(link).mirrorPosts?.[visible]).toEqual({
+    state: 'posted',
+    at: 1,
+    clientMessageId: 'first-send'
+  })
+})
 
 it('keeps the original cloud key for a stable host and restores Retry on the new item after re-upgrade', async () => {
   const chat = thread(true)

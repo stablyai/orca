@@ -8,6 +8,7 @@ import type { SlackMirrorStatus } from '../../shared/connectors/connector-slack-
 import {
   slackMirrorAvailable,
   slackMirrorBlockOf,
+  slackMirrorPosts,
   withSlackMirrorPost
 } from '../../shared/connectors/slack-mirror-state'
 import {
@@ -203,6 +204,11 @@ export class SlackMirrorLinks {
       console.warn('[connectors] could not keep a Slack mirror fact', error)
       return false
     }
+  }
+
+  protected isPostingToThread(sessionId: string): boolean {
+    const linked = this.linkOfSession(sessionId)
+    return linked !== null && slackMirrorPosts(linked.link)
   }
 
   /** The chat's own Slack thread link; a bot's Chat (which answers DMs) has none. */
