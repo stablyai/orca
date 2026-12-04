@@ -86,43 +86,41 @@ export function renderProjectSettingsSections(
             description={repo.path}
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
           >
+            {view.isSectionMounted(repoSectionId) && !isFolderRepo(repo) && selectedSetup ? (
+              <RepositoryCheckoutsSection
+                repo={repo}
+                setups={settingsProject.setups}
+                selectedSetup={selectedSetup}
+                selectionKey={settingsProject.selectionKey}
+                removeCheckout={(setup) => model.removeProjectAllHosts([setup])}
+                searchQuery={model.settingsSearchQuery}
+              />
+            ) : null}
             {view.isSectionMounted(repoSectionId) ? (
-              <>
-                {!isFolderRepo(repo) && selectedSetup ? (
-                  <RepositoryCheckoutsSection
-                    repo={repo}
-                    setups={settingsProject.setups}
-                    selectedSetup={selectedSetup}
-                    selectionKey={settingsProject.selectionKey}
-                    removeCheckout={(setup) => model.removeProjectAllHosts([setup])}
-                    searchQuery={model.settingsSearchQuery}
-                  />
-                ) : null}
-                {/* Re-key by host so same-ID hosts cannot inherit drafts/effects. */}
-                <RepositoryPane
-                  key={repoHostIdentity}
-                  repo={repo}
-                  yamlHooks={repoHooksState?.hooks ?? null}
-                  hasHooksFile={repoHooksState?.hasHooks ?? false}
-                  hooksInspectionReady={Boolean(repoHooksState)}
-                  mayNeedUpdate={repoHooksState?.mayNeedUpdate ?? false}
-                  updateRepo={model.updateRepo}
-                  removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
-                  project={project}
-                  removalSetups={settingsProject.setups}
-                  isLocalWindowsProject={
-                    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-                    terminal.isWindowsTerminalHost
-                  }
-                  wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-                  wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-                  wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
-                  updateProject={(projectId, updates) =>
-                    model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
-                  }
-                  writeSourceControlAiSettings={interactions.writeSourceControlAiSettings}
-                />
-              </>
+              // Re-key by host so same-ID hosts cannot inherit drafts/effects.
+              <RepositoryPane
+                key={repoHostIdentity}
+                repo={repo}
+                yamlHooks={repoHooksState?.hooks ?? null}
+                hasHooksFile={repoHooksState?.hasHooks ?? false}
+                hooksInspectionReady={Boolean(repoHooksState)}
+                mayNeedUpdate={repoHooksState?.mayNeedUpdate ?? false}
+                updateRepo={model.updateRepo}
+                removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
+                project={project}
+                removalSetups={settingsProject.setups}
+                isLocalWindowsProject={
+                  getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+                  terminal.isWindowsTerminalHost
+                }
+                wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
+                wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
+                wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
+                updateProject={(projectId, updates) =>
+                  model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
+                }
+                writeSourceControlAiSettings={interactions.writeSourceControlAiSettings}
+              />
             ) : null}
           </SettingsSection>
         )
