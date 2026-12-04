@@ -110,6 +110,9 @@ beforeEach(() => {
       case 'studio:status.get':
         result = status
         break
+      case 'studio:agentSession.agents':
+        result = { agents: [] }
+        break
       case 'studio:bots.agentChoices':
         result = {
           agents: ['claude'],
@@ -198,6 +201,19 @@ it('opens the prefilled edit dialog from the header pencil by keyboard', async (
   await user.keyboard('{Enter}')
   expect(await screen.findByRole('dialog', { name: 'New bot' })).toBeTruthy()
   expect(screen.getByDisplayValue('Ledger')).toBeTruthy()
+})
+
+it('does not create an offer when Edit wins the same-frame race', async () => {
+  card()
+  const edit = screen.getByRole<HTMLButtonElement>('button', { name: 'Edit' })
+  const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
+  await waitFor(() => expect(create.disabled).toBe(false))
+  await act(async () => {
+    edit.click()
+    create.click()
+  })
+  await screen.findByRole('dialog', { name: 'New bot' })
+  expect(calls.some(({ method }) => method === 'bots.offer.reserve')).toBe(false)
 })
 
 it('keeps Edit and Create from racing, and reopens by the destination receipt even with a local ID and name collision', async () => {

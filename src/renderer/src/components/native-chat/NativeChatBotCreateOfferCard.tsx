@@ -1,6 +1,6 @@
 // The card a bot shows with `orca bot create --offer`: a new bot it proposes. Nothing is created until the
 // owner presses Create bot (or creates it from Edit); the card then reads Created, from the bots there are.
-import { Suspense, useRef, useState } from 'react'
+import { Suspense, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { ArrowUpRight, ChevronRight, Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -159,7 +159,7 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
   // Kept with the chat tab: a card released mid-create returns still creating.
   const guard = useNativeChatViewGuard(`bot-create:${messageId}`, false)
   const creating = guard[0]
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing, isEditing] = useNativeChatViewGuard(undefined, false)
   const card = useBotOfferCard({ ...props, editing, setEditing, creating: guard })
   const { state, created } = card
   const { open, setOpen } = useNativeChatDisclosure(
@@ -202,7 +202,7 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
   const createDisabled =
     creating || editing || (agent !== null && agent.create !== 'ready') || card.createBlocked
   const create = (): void => {
-    if (!createDisabled) {
+    if (!createDisabled && !isEditing()) {
       void card.accept().catch((error: unknown) => toast.error(botErrorMessage(error)))
     }
   }
@@ -241,7 +241,7 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
                   className="-my-1 opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-0 group-hover/card:disabled:opacity-50 [@media(hover:none)]:opacity-100 [@media(hover:none)]:disabled:opacity-50"
                   aria-label={editLabel}
                   disabled={creating}
-                  onClick={() => setEditing(true)}
+                  onClick={card.edit}
                 >
                   <Pencil aria-hidden />
                 </Button>
@@ -307,12 +307,7 @@ function OfferCard({ messageId, ...props }: OfferCardProps): React.JSX.Element {
                   {say('open')}
                 </Button>
               ) : view.open?.actions === 'rename' ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={creating}
-                  onClick={() => setEditing(true)}
-                >
+                <Button type="button" size="sm" disabled={creating} onClick={card.edit}>
                   {say('rename')}
                 </Button>
               ) : (
