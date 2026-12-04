@@ -284,6 +284,7 @@ it('shares the agent’s own connector methods by its id alone, and none of the 
     'bots.slack.remove',
     'bots.slack.setPostAs',
     'bots.slack.setUpApp',
+    'bots.slack.setUpAppForAccount',
     'bots.slack.state',
     'bots.tools.add',
     'bots.tools.cancelProblems',

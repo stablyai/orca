@@ -3,17 +3,24 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
-import { migrateSqliteSchema, type SqliteMigration } from '../sqlite/sqlite-schema-write-floor'
+import {
+  migrateSqliteSchema,
+  writeFloorAfter,
+  type SqliteMigration
+} from '../sqlite/sqlite-schema-write-floor'
 import { botFailureText, readBotFailure } from '../../shared/bots/bot-failure-copy'
 import { mapRuntimeError } from '../runtime/rpc/responses/rpc-response'
 import type { BotItemBotActor } from './bot-items-input'
 import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
-import { RESERVED_PREVIEW_STEP } from './bot-items-accounts-column'
+import {
+  BOT_ITEMS_PR_WATCH_STEP,
+  BOT_ITEMS_REASSIGN_STEP,
+  SHARING_PREVIEW_CATCHUP_STEP
+} from './bot-items-accounts-column'
 import { BotItemsStore } from './bot-items-store'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot', chatId: 'home' }
-// A newer build's steps start with the reserved step 5.
-const NEWER = [...BOT_ITEMS_MIGRATIONS, RESERVED_PREVIEW_STEP]
+const NO_OP_STEP: SqliteMigration = { raisesWriteFloor: false, sql: 'SELECT 1' }
 // A newer build's additive step: a nullable column, a trigger of its own, and a redefinition of a
 // trigger this build's open-time DDL also writes.
 const NEWER_OWED_TRIGGER = `CREATE TRIGGER trg_active_item_links_event_owed
@@ -128,23 +135,40 @@ describe('items write floor', () => {
   it("opens today's file, which has no floor, as before on this build and on older and newer ones", () => {
     for (const [migrations, access] of [
       [BOT_ITEMS_MIGRATIONS, 'current'],
-      [BOT_ITEMS_MIGRATIONS.slice(0, 3), 'read-only'],
-      [NEWER, 'current']
+      [BOT_ITEMS_MIGRATIONS.slice(0, -1), 'read-only'],
+      [[...BOT_ITEMS_MIGRATIONS, NO_OP_STEP], 'current']
     ] as const) {
       const db = memoryFileOf(BOT_ITEMS_MIGRATIONS)
       expect(migrateSqliteSchema(db, migrations)).toBe(access)
       db.close()
     }
     const newer = memoryFileOf(BOT_ITEMS_MIGRATIONS)
-    migrateSqliteSchema(newer, NEWER)
-    expect(newer.pragma('user_version', { simple: true })).toBe(NEWER.length)
-    expect(floorOf(newer)).toBe(4)
+    migrateSqliteSchema(newer, [...BOT_ITEMS_MIGRATIONS, NO_OP_STEP])
+    expect(newer.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length + 1)
+    expect(floorOf(newer)).toBe(5)
+    expect(floorOf(newer)).toBe(writeFloorAfter(BOT_ITEMS_MIGRATIONS, BOT_ITEMS_MIGRATIONS.length))
     newer.close()
+  })
+
+  it('lets 5-step (#56247) and 6-step (#56615) main builds keep writing a v7 file while keeping 4-step builds read-only', () => {
+    const { path } = itemsFile()
+    expect(readFile(path, floorOf)).toBe(5)
+    // A 4-step build (pre-#56247) is below floor 5 and stays read-only.
+    expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 4)))).toBe(
+      'read-only'
+    )
+    // Main #56247 (5 steps) and #56615 (6 steps) are at or above floor 5 and stay writable.
+    expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 5)))).toBe(
+      'newer'
+    )
+    expect(readFile(path, (db) => migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 6)))).toBe(
+      'newer'
+    )
   })
 
   it('keeps writing a file one additive step ahead, leaves its schema alone, and its rows round-trip', () => {
     const { path, uid: kept } = itemsFile()
-    migrateAs(path, [...NEWER, ADDITIVE])
+    migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE])
 
     const store = BotItemsStore.open(path)
     expect(store.readOnly).toBe(false)
@@ -153,7 +177,7 @@ describe('items write floor', () => {
     store.comment(kept, 'on the newer row', BOT)
     store.dispose()
 
-    migrateAs(path, [...NEWER, ADDITIVE])
+    migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE])
     const rows = readFile(path, (db) => ({
       owedTrigger: db
         .prepare("SELECT sql FROM sqlite_master WHERE name = 'trg_active_item_links_event_owed'")
@@ -168,7 +192,7 @@ describe('items write floor', () => {
         { uid: kept, note: null },
         { uid, note: '[]' }
       ],
-      version: NEWER.length + 1
+      version: BOT_ITEMS_MIGRATIONS.length + 1
     })
     const reopened = BotItemsStore.open(path)
     expect(reopened.get(uid)).toMatchObject({ title: 'Written by the older build' })
@@ -178,23 +202,31 @@ describe('items write floor', () => {
     reopened.dispose()
   })
 
-  it("keeps this build's file writable for v1.4.287, whose rows read as the owner's", () => {
-    const { path, uid } = itemsFile()
-    readFile(path, (db) => expect(openAsV1_4_287(db)).toBe(true))
-    const store = BotItemsStore.open(path)
-    expect(store.readOnly).toBe(false)
-    expect(store.get('older-row')).toMatchObject({ title: 'Older', actsForAccounts: null })
-    expect(store.get(uid)?.actsForAccounts).toBeNull()
-    store.dispose()
-  })
-
-  it("opens a preview's version-5 file read-write and returns it to v1.4.287", () => {
+  it("upgrades a v1.4.287 file with older rows reading as the owner's, and blocks v1.4.287 from writing a v6 file", () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-items-floor-'))
     dirs.push(dir)
     const path = join(dir, 'bot-items.sqlite')
-    // The preview ran the four steps, then added the column as step 5, recording no floor.
     readFile(path, (db) => {
-      for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.entries()) {
+      for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 4).entries()) {
+        db.exec(sql)
+        db.exec(`PRAGMA user_version = ${step + 1}`)
+      }
+      expect(openAsV1_4_287(db)).toBe(true)
+    })
+    const store = BotItemsStore.open(path)
+    expect(store.readOnly).toBe(false)
+    expect(store.get('older-row')).toMatchObject({ title: 'Older', actsForAccounts: null })
+    store.dispose()
+    readFile(path, (db) => expect(openAsV1_4_287(db)).toBe(false))
+  })
+
+  it("upgrades a preview's version-5 file to v7 with reassign columns, bot_pr_watches, and acts_for_accounts", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-items-floor-'))
+    dirs.push(dir)
+    const path = join(dir, 'bot-items.sqlite')
+    // The preview ran the four steps, then added the accounts column as step 5, recording no floor.
+    readFile(path, (db) => {
+      for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 4).entries()) {
         db.exec(sql)
         db.exec(`PRAGMA user_version = ${step + 1}`)
       }
@@ -219,19 +251,144 @@ describe('items write floor', () => {
     store.dispose()
 
     readFile(path, (db) => {
-      expect(db.pragma('user_version', { simple: true })).toBe(4)
-      expect(openAsV1_4_287(db)).toBe(true)
+      expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
+      expect(floorOf(db)).toBe(5)
+      expect(
+        db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_pr_watches'")
+          .get()
+      ).toBeTruthy()
     })
     const reopened = BotItemsStore.open(path)
-    expect(reopened.get(kim)?.actsForAccounts).toEqual(['acct-kim'])
-    expect(reopened.get('older-row')?.actsForAccounts).toBeNull()
+    expect(reopened.get(kim)).toMatchObject({
+      actsForAccounts: ['acct-kim'],
+      assigneeKind: null,
+      reassignEvent: null
+    })
     reopened.dispose()
   })
 
-  it("keeps step 5 reserved, so a version-5 file is only ever a preview's", () => {
-    expect(
-      BOT_ITEMS_MIGRATIONS.length === 4 || BOT_ITEMS_MIGRATIONS[4] === RESERVED_PREVIEW_STEP
-    ).toBe(true)
+  it('upgrades a prior sharing-numbered v6 file (missing bot_pr_watches) cleanly with no write lock', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-items-floor-'))
+    dirs.push(dir)
+    const path = join(dir, 'bot-items.sqlite')
+    // Prior sharing build (#56681): steps 1..4 + reserved step 5 + reassign at step 6 + acts_for_accounts, no bot_pr_watches.
+    readFile(path, (db) => {
+      const priorSharingSteps: readonly SqliteMigration[] = [
+        ...BOT_ITEMS_MIGRATIONS.slice(0, 4),
+        { raisesWriteFloor: true, sql: 'SELECT 1' },
+        { ...BOT_ITEMS_REASSIGN_STEP, raisesWriteFloor: false }
+      ]
+      expect(migrateSqliteSchema(db, priorSharingSteps)).toBe('current')
+      db.exec('ALTER TABLE items ADD COLUMN acts_for_accounts TEXT')
+    })
+
+    const store = BotItemsStore.open(path)
+    expect(store.readOnly).toBe(false)
+    const uid = add(store, 'From prior sharing v6')
+    store.dispose()
+
+    readFile(path, (db) => {
+      expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
+      expect(floorOf(db)).toBe(5)
+      expect(
+        db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_pr_watches'")
+          .get()
+      ).toBeTruthy()
+      expect(
+        db.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'assignee_kind'").get()
+      ).toBeTruthy()
+      expect(
+        db
+          .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'acts_for_accounts'")
+          .get()
+      ).toBeTruthy()
+    })
+    const reopened = BotItemsStore.open(path)
+    expect(reopened.get(uid)).toMatchObject({
+      title: 'From prior sharing v6',
+      actsForAccounts: null,
+      assigneeKind: null
+    })
+    reopened.dispose()
+  })
+
+  it("upgrades main's newest v6 file (#56615) cleanly without duplicating tables/columns or locking out main", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-items-floor-'))
+    dirs.push(dir)
+    const path = join(dir, 'bot-items.sqlite')
+    // Main (#56615): steps 1..6 (reassign at step 5, bot_pr_watches at step 6), no acts_for_accounts.
+    readFile(path, (db) => {
+      expect(migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 6))).toBe('current')
+    })
+
+    const store = BotItemsStore.open(path)
+    expect(store.readOnly).toBe(false)
+    const uid = add(store, 'From main v6')
+    store.dispose()
+
+    readFile(path, (db) => {
+      expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
+      expect(floorOf(db)).toBe(5)
+      expect(
+        db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_pr_watches'")
+          .get()
+      ).toBeTruthy()
+      expect(
+        db
+          .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'acts_for_accounts'")
+          .get()
+      ).toBeTruthy()
+      // Main's 6-step build can still write the upgraded v7 file (floor 5 <= 6).
+      expect(migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 6))).toBe('newer')
+    })
+    const reopened = BotItemsStore.open(path)
+    expect(reopened.get(uid)).toMatchObject({
+      title: 'From main v6',
+      actsForAccounts: null,
+      assigneeKind: null
+    })
+    reopened.dispose()
+  })
+
+  it('upgrades a main v5 file (#56247) that already has reassign columns without duplicating them', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-items-floor-'))
+    dirs.push(dir)
+    const path = join(dir, 'bot-items.sqlite')
+    // Main (#56247) ran steps 1..4 plus assignee_kind/reassign_event at step 5 without acts_for_accounts.
+    readFile(path, (db) => {
+      expect(migrateSqliteSchema(db, BOT_ITEMS_MIGRATIONS.slice(0, 5))).toBe('current')
+    })
+
+    const store = BotItemsStore.open(path)
+    expect(store.readOnly).toBe(false)
+    const uid = add(store, 'From main v5')
+    store.dispose()
+
+    readFile(path, (db) => {
+      expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
+      expect(floorOf(db)).toBe(5)
+      expect(
+        db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_pr_watches'")
+          .get()
+      ).toBeTruthy()
+    })
+    const reopened = BotItemsStore.open(path)
+    expect(reopened.get(uid)).toMatchObject({
+      title: 'From main v5',
+      actsForAccounts: null,
+      assigneeKind: null
+    })
+    reopened.dispose()
+  })
+
+  it('orders main steps 5-6 ahead of the sharing catch-up step 7', () => {
+    expect(BOT_ITEMS_MIGRATIONS[4]).toBe(BOT_ITEMS_REASSIGN_STEP)
+    expect(BOT_ITEMS_MIGRATIONS[5]).toBe(BOT_ITEMS_PR_WATCH_STEP)
+    expect(BOT_ITEMS_MIGRATIONS[6]).toBe(SHARING_PREVIEW_CATCHUP_STEP)
   })
 
   it('adds the column once when a second opener adds it first', () => {
@@ -275,8 +432,8 @@ describe('items write floor', () => {
 
   it('stays read-only on a file one floor-raising step ahead, and says why in words', () => {
     const { path, uid } = itemsFile()
-    migrateAs(path, [...NEWER, ADDITIVE, RAISING])
-    expect(readFile(path, floorOf)).toBe(NEWER.length + 2)
+    migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE, RAISING])
+    expect(readFile(path, floorOf)).toBe(BOT_ITEMS_MIGRATIONS.length + 2)
 
     const store = BotItemsStore.open(path)
     expect(store.readOnly).toBe(true)
@@ -306,14 +463,20 @@ describe('items write floor', () => {
       sql: 'ALTER TABLE items ADD COLUMN half_done TEXT; SELECT * FROM no_such_table'
     }
     const db = new SyncDatabase(path)
-    expect(() => migrateSqliteSchema(db, [...NEWER, ADDITIVE, failing])).toThrow(/no_such_table/)
+    expect(() => migrateSqliteSchema(db, [...BOT_ITEMS_MIGRATIONS, ADDITIVE, failing])).toThrow(
+      /no_such_table/
+    )
     expect({
       version: db.pragma('user_version', { simple: true }),
       floor: floorOf(db),
       halfDone: db
         .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'half_done'")
         .get()
-    }).toEqual({ version: NEWER.length + 1, floor: 4, halfDone: undefined })
+    }).toEqual({
+      version: BOT_ITEMS_MIGRATIONS.length + 1,
+      floor: 5,
+      halfDone: undefined
+    })
     db.close()
   })
 })

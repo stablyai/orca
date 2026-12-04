@@ -33,12 +33,21 @@ import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import { admitBotItemFiles } from './bots-items-bot-files'
 import { botItemMailId, sendBotItemMail } from './bots-items-mail'
+import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
 
 const ORIGINAL = 'eae99fff-0cb1-49a9-877d-b90ceb29375a'
 const HOME = '54889ba4-947c-4531-8221-8ab6aea262a9'
 const ANOTHER_BOT_HOME = '9745ea23-ea63-43d8-9a38-7ac457e021b7'
 const AGENT = { kind: 'bot', botId: 'repair-bot', chatId: ORIGINAL } as const
 const NOW = 1_800_000_000_000
+
+it('refuses retired in-chat answer parameters instead of converting them into item comments', () => {
+  const { params } = BOT_ITEM_OWNER_COMMENT_METHOD
+  const comment = { item: 'item-1', text: 'CSV', requestId: 'reply', questionId: 'e2' }
+  expect(params.safeParse(comment).success).toBe(true)
+  expect(params.safeParse({ ...comment, answersOpenQuestion: true }).success).toBe(false)
+  expect(params.safeParse({ ...comment, answerLine: 0 }).success).toBe(false)
+})
 
 it('claims an item answer for the chat it actually mails and replays the same answer after restart', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-item-answer-'))

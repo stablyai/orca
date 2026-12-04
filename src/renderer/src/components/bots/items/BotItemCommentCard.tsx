@@ -206,7 +206,7 @@ export function BotItemCommentCard({
               // On the card's edge: list markers stay inside it.
               className={
                 rows
-                  ? 'mb-2.5 text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
                   : undefined
               }
             />
@@ -231,7 +231,6 @@ export function BotItemCommentCard({
               onJump && liveAskId && liveAskId !== event.id ? () => onJump(liveAskId) : undefined
             }
             actions={quickReplies}
-            className={rows ? '' : undefined}
           />
         ) : null}
         {failed ? (

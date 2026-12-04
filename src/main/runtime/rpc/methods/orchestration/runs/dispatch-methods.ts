@@ -2,6 +2,12 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import {
+  buildWindowsDispatchBriefPointer,
+  resolveBriefPointerCliCommand,
+  shouldUseWindowsDispatchBriefPointer
+} from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
+import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
 import { resolveDispatchCliTarget } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
 import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
@@ -163,6 +169,10 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       })
 
       // Build after ctx so worker_done carries this Dispatch's real id.
+      const cliTarget = resolveDispatchCliTarget(
+        runtime.getTerminalOrchestrationCliTarget(to),
+        observedAgent
+      )
       const preamble = buildDispatchPreamble({
         taskId: task.id,
         dispatchId: ctx.id,
@@ -171,7 +181,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
         workerHandle: orcaSessionIdOrHandle(to, db),
         devMode: params.devMode,
-        ...resolveDispatchCliTarget(runtime.getTerminalOrchestrationCliTarget(to), observedAgent)
+        ...cliTarget
       })
 
       let injected = false
@@ -188,15 +198,33 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
             })
             await sendChatTask({ db, dispatch: ctx, from, preamble })
           } else {
+            const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
+              runsOnNativeWindows: cliTarget.runsOnNativeWindows
+            })
+            if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
+              db.recordDispatchBriefContext(ctx.id, {
+                runsInAntigravity: cliTarget.runsInAntigravity
+              })
+            }
+            const turn = usesBriefPointer
+              ? {
+                  purpose: 'dispatch-brief-pointer' as const,
+                  body: buildWindowsDispatchBriefPointer(
+                    ctx.id,
+                    resolveBriefPointerCliCommand(cliTarget, params.devMode)
+                  ),
+                  operationId: orchestrationMutation?.requestId ?? ctx.id
+                }
+              : {
+                  purpose: 'dispatch-preamble' as const,
+                  body: preamble,
+                  operationId: orchestrationMutation?.requestId ?? ctx.id
+                }
             prompt = await sendAgentTurn({
               kind: 'terminal',
               runtime,
               handle: to,
-              turn: {
-                purpose: 'dispatch-preamble',
-                body: preamble,
-                operationId: orchestrationMutation?.requestId ?? ctx.id
-              }
+              turn
             })
           }
           injected = true
@@ -262,5 +290,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
 
       return { dispatch: ctx ?? null }
     }
-  })
+  }),
+
+  ORCHESTRATION_BRIEF_METHOD
 ]

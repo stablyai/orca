@@ -94,7 +94,7 @@ async function restartWith(
     )
   )
   const store = createStore()
-  await registerRuntimeEnvironmentHandlers(store, Promise.resolve())
+  await registerRuntimeEnvironmentHandlers(store, () => null, Promise.resolve())
   const session = (environmentId: string) =>
     store.getWorkspaceSession(toRuntimeExecutionHostId(environmentId))
   return { shared: session(entry.environmentId), session }
@@ -177,7 +177,7 @@ describe('startup cleanup of removed hosts', () => {
     store.setWorkspaceSession(savedSelection(), shared)
     store.setWorkspaceSession(savedSelection(), toRuntimeExecutionHostId(GONE))
 
-    await registerRuntimeEnvironmentHandlers(store, Promise.resolve())
+    await registerRuntimeEnvironmentHandlers(store, () => null, Promise.resolve())
     expect(store.getWorkspaceSessionHostIds()).toContain(shared)
     expect(store.getWorkspaceSessionHostIds()).not.toContain(toRuntimeExecutionHostId(GONE))
 

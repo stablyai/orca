@@ -144,6 +144,14 @@ export class RelayE2eeLink {
     return !this.closed && this.channel.sendBinary(plaintext)
   }
 
+  getTranscriptHashB64(): string | null {
+    return this.channel.getTranscriptHashB64()
+  }
+
+  isDeviceKeyAuthenticated(): boolean {
+    return this.channel.getAuthKind() === 'device-key'
+  }
+
   close(): void {
     if (this.closed) {
       return

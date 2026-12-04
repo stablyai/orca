@@ -4,7 +4,7 @@ import type {
 } from '../../../shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
 import type { DeclareOrcaAccountParams } from '../../../shared/remote-runtime/pairing/paired-desktop-account-contract'
 import type { RuntimeClientCapabilities } from './callers/runtime-client-capabilities'
-import type { ZodError, ZodType } from 'zod'
+import type { ZodType } from 'zod'
 import type { AgentLaunchResult } from '../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { TerminalStreamFrame } from '../../../shared/terminal/stream/terminal-stream-protocol'
 import type { OrcaRuntimeService } from '../orca-runtime'
@@ -217,7 +217,11 @@ export type RpcContext = {
     list(
       reader?: RelayPhoneReader
     ): MobileRelayHostsListResult | Promise<MobileRelayHostsListResult>
-    worktrees(hostId: string, reader?: RelayPhoneReader): Promise<MobileRelayHostWorktreesResult>
+    worktrees(
+      hostId: string,
+      reader?: RelayPhoneReader,
+      options?: { coarseActivity: true }
+    ): Promise<MobileRelayHostWorktreesResult>
     releaseRowHolds?(connectionId: string): void
   }
   // Authenticated runtime devices see which other desktops share this server.
@@ -349,13 +353,11 @@ export function eraseRpcMethods(
 }
 
 // Unsubscribes that must not retire a registration created after their dispatch began.
-export function isRegistrationFencedUnsubscribe(method: string): boolean {
-  return method === 'terminal.unsubscribe' || method === 'session.tabs.unsubscribe'
-}
+export const isRegistrationFencedUnsubscribe = (method: string): boolean =>
+  method === 'terminal.unsubscribe' || method === 'session.tabs.unsubscribe'
 
-export function isStreamingMethod(method: RpcAnyMethod): method is RpcStreamingMethod {
-  return 'stream' in method && method.stream === true
-}
+export const isStreamingMethod = (method: RpcAnyMethod): method is RpcStreamingMethod =>
+  'stream' in method && method.stream === true
 
 export type RpcRegistry = ReadonlyMap<string, RpcAnyMethod>
 
@@ -374,13 +376,4 @@ export function buildRegistry(methods: readonly RpcAnyMethodDeclaration[]): RpcR
   return registry
 }
 
-export class InvalidArgumentError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'InvalidArgumentError'
-  }
-}
-
-// CLI displays the first schema-authored user-facing validation message.
-export const formatZodError = (error: ZodError): string =>
-  error.issues[0]?.message ?? 'invalid_argument'
+export { formatZodError, InvalidArgumentError } from './rpc-argument-errors'

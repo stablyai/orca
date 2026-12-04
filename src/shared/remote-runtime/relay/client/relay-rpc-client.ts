@@ -18,6 +18,7 @@ export type RelayRpcClient = {
   /** A host stream on this link; frames reach `listener` until the host ends it or `release`. A
    *  closed link ends it with a `{ type: 'error' }` frame. */
   subscribe(method: string, params: unknown, listener: (result: unknown) => void): () => void
+  getTranscriptHashB64(): string | null
   close(): void
 }
 
@@ -179,6 +180,7 @@ export function connectRelayRpcClient(
     subscribe(method, params, listener) {
       return streams.subscribe(method, params, listener).release
     },
+    getTranscriptHashB64: () => link.getTranscriptHashB64(),
     close: () => {
       intentionallyClosed = true
       fail(new Error('relay RPC client closed'))

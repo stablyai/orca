@@ -1,6 +1,6 @@
 export type RpcRequest = {
   id: string
-  deviceToken: string
+  deviceToken?: string
   method: string
   params?: unknown
 }

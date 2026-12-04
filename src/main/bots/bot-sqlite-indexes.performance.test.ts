@@ -164,7 +164,7 @@ describe('bot SQLite partial/covering index query plans', () => {
 
   it('adds the covering status indexes to a shipped bot-items file without changing its version', () => {
     const db = new SyncDatabase(':memory:')
-    for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 4).entries()) {
+    for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.entries()) {
       db.exec(sql)
       db.exec(`PRAGMA user_version = ${step + 1}`)
     }

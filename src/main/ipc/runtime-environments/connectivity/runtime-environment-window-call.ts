@@ -22,6 +22,12 @@ import {
   wslMoveUndoSpawnFencedResponse
 } from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-spawn-fence'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
+import {
+  BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
+  BotSlackSetUpForAccount
+} from '../../../../shared/rpc-contract/bots-connector-setup-params'
+import { getCompiledSchema } from '../../../schema-validation/zod-schema-compilation'
+import { guardPairedSlackSetupDispatch } from '../../../connector-cloud/connector-transport'
 
 export type RecordRuntimeEnvironmentAnswer = (
   environment: Awaited<ReturnType<typeof resolveEnvironment>>,
@@ -46,8 +52,20 @@ export async function callFromWindow(
   getUserDataPath: () => string,
   recordAnswer: RecordRuntimeEnvironmentAnswer | undefined,
   args: WindowCallArgs,
-  settingsReader?: RemoteServerPolicySettingsReader
+  settingsReader?: RemoteServerPolicySettingsReader,
+  readDesktopConnectorAccount: () => string | null = () => null
 ): Promise<RuntimeRpcResponse<unknown>> {
+  const slackSetup =
+    args.method === BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD
+      ? getCompiledSchema(BotSlackSetUpForAccount).safeParse(args.params)
+      : null
+  if (slackSetup && !slackSetup.success) {
+    return {
+      id: args.method,
+      ok: false,
+      error: { code: 'invalid_argument', message: 'Invalid Slack setup request.' }
+    }
+  }
   const environment = await resolveEnvironment(getUserDataPath(), args.selector)
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
     return manuallyDisconnectedResponse(environment)
@@ -55,7 +73,7 @@ export async function callFromWindow(
   if (isHostSpawnFencedForWslMoveUndo(environment.id, args.method)) {
     return wslMoveUndoSpawnFencedResponse(environment, args.method)
   }
-  let callParams = args.params
+  let callParams = slackSetup?.data ?? args.params
   let expectedPairingRevision = args.expectedEnvironmentPairingRevision
   let expectedRuntimeId = args.expectedEnvironmentRuntimeId
   if (
@@ -123,6 +141,12 @@ export async function callFromWindow(
       expectedPairingRevision,
       rendererOrchestrationEnvelope(args.method, accounts.params, args.orchestrationRequestId),
       {
+        prepareGuard: slackSetup
+          ? guardPairedSlackSetupDispatch(
+              slackSetup.data.expectedAccountId,
+              readDesktopConnectorAccount
+            )
+          : undefined,
         expectedEnvironmentRuntimeId: expectedRuntimeId,
         background: args.background === true,
         wake: args.wake === true

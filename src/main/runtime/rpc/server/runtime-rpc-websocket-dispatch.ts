@@ -183,24 +183,24 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       }
       const viewed = route.kind === 'view' ? route : null
       const deviceId = viewed?.deviceId ?? shareDevice.deviceId
-      if (this.stagedReplies.answerRead(request, deviceId, reply)) {
+      const admitted = this.stagedReplies.admit(
+        viewed?.request ?? request,
+        rawMessage,
+        deviceId,
+        reply
+      )
+      if (!admitted) {
         return
       }
-      await this.dispatchForDevice(
-        viewed?.request ?? request,
-        reply,
-        sendBinary,
-        ws,
-        authenticatedSocket,
-        {
-          deviceId,
-          parentDeviceId: shareDevice.parentDeviceId,
-          scope: shareDevice.scope,
-          principal: botSharePrincipalOf(shareDevice),
-          callerScope: viewed?.callerScope ?? callerScope,
-          ...(viewed ? { view: viewed.view } : {})
-        }
-      )
+      await this.dispatchForDevice(admitted.request, reply, sendBinary, ws, authenticatedSocket, {
+        deviceId,
+        parentDeviceId: shareDevice.parentDeviceId,
+        scope: shareDevice.scope,
+        principal: botSharePrincipalOf(shareDevice),
+        callerScope: viewed?.callerScope ?? callerScope,
+        stager: admitted.stager,
+        ...(viewed ? { view: viewed.view } : {})
+      })
       return
     }
     // E2EE already proves channel identity; request fields cannot substitute credentials.
@@ -232,20 +232,30 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       return
     }
     const viewed = route.kind === 'view' ? route : null
-    if (this.stagedReplies.answerRead(request, viewed?.deviceId ?? device.deviceId, reply)) {
+    // Part reads are answered here; `rpc.callInParts` continues as the wrapped request with `raw` as its text.
+    const admitted = this.stagedReplies.admit(
+      viewed?.request ?? request,
+      rawMessage,
+      viewed?.deviceId ?? device.deviceId,
+      reply
+    )
+    if (!admitted) {
       return
     }
     if (viewed) {
-      await this.dispatchForDevice(viewed.request, reply, sendBinary, ws, authenticatedSocket, {
+      await this.dispatchForDevice(admitted.request, reply, sendBinary, ws, authenticatedSocket, {
         deviceId: viewed.deviceId,
         parentDeviceId: device.parentDeviceId,
         scope: device.scope,
         principal,
         callerScope: viewed.callerScope,
-        view: viewed.view
+        view: viewed.view,
+        stager: admitted.stager
       })
       return
     }
+    request = admitted.request
+    const raw = admitted.rawMessage
     // Use authenticated scope for dispatcher permissions, never request scope.
     const transport = authenticatedSocket?.transport
     const callerScope = callerScopeOf(
@@ -257,10 +267,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
     if (device.scope === 'mobile' && MOBILE_RPC_METHOD_ALLOWLIST.has(request.method)) {
       // Forward desktop-negotiated capabilities to phone server sockets.
       if (authenticatedSocket && request.method === 'runtime.clientCapabilities.update') {
-        this.mobileDesktopRelay?.forwardClientCapabilities(
-          authenticatedSocket.connectionId,
-          rawMessage
-        )
+        this.mobileDesktopRelay?.forwardClientCapabilities(authenticatedSocket.connectionId, raw)
       }
       // A phone relayed in from another desktop already got that desktop's default host.
       if (isUntaggedTrackerCall(request) && authenticatedSocket && !device.parentDeviceId) {
@@ -268,7 +275,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       }
       const localRequest = this.relayMobileRequest(
         request,
-        rawMessage,
+        raw,
         reply,
         sendBinary,
         authenticatedSocket
@@ -294,7 +301,8 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         parentDeviceId: device.parentDeviceId,
         scope: device.scope,
         principal,
-        callerScope
+        callerScope,
+        stager: admitted.stager
       },
       this.pairedDeviceContext(device, authenticatedSocket, ws)
     )

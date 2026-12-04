@@ -20,6 +20,12 @@ import {
   sameBotItemActivityMarks
 } from '../../../../shared/bots/bot-item-activity-marks'
 import { defineMethod } from '../core'
+import {
+  currentBotItemMarkFacts,
+  prunedBotItemActivityMarks,
+  readBotItemMarkFacts,
+  withBotItemMarkWrites
+} from './bots-items-owner-mark-prune'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import {
@@ -251,13 +257,40 @@ const MARK = defineMethod({
   params: BotItemsOwnerMark,
   handler: async (params, context) => {
     ownerActor(context)
-    const bot = await context.runtime.bots.update(params.botId, (current) => {
-      const own = itemMarksOf(context, current)
-      const marks = mergeBotItemActivityMarks(own, params.marks, itemsSeenOf(context, current))
-      // Nothing changed: no bot write, and no bot notice making every client re-read the list.
-      return sameBotItemActivityMarks(own, marks) ? null : withItemMarks(context, current, marks)
+    // An item this call writes is the caller's to decide: never pruned in the same call.
+    const prune = (params.prune ?? []).filter((uid) => !Object.hasOwn(params.marks, uid))
+    return withBotItemMarkWrites(params.botId, async () => {
+      // Mark writes of this bot run one at a time here, so its saved marks are current: only items with a mark
+      // are read, and a call whose asks name none has nothing to verify.
+      const saved = context.runtime.bots.list().find((bot) => bot.id === params.botId)
+      const savedMarks = saved ? itemMarksOf(context, saved) : {}
+      const marked = prune.filter((uid) => Object.hasOwn(savedMarks, uid))
+      const host = context.runtime.botItems
+      const read = marked.length > 0 ? await readBotItemMarkFacts(host, params.botId, marked) : null
+      let verified = marked.length === 0
+      const bot = await context.runtime.bots.update(params.botId, (current) => {
+        // Checked at the write: an item written while this waited (unsnoozed, back in Needs you) may no longer be
+        // as read. Snoozes are told by the clock now.
+        const facts = currentBotItemMarkFacts(read, host)
+        verified ||= facts !== null
+        // Pruned before the merge, so past the cap a mark that no longer decides anything makes room, not an
+        // older one that still does. The call's own writes are never pruned, so nothing else changes.
+        const stored = itemMarksOf(context, current)
+        const pruned = facts
+          ? prunedBotItemActivityMarks(stored, marked, facts, current, Date.now())
+          : stored
+        const marks = mergeBotItemActivityMarks(pruned, params.marks, itemsSeenOf(context, current))
+        // Nothing changed: no bot write, and no bot notice making every client re-read the list.
+        return sameBotItemActivityMarks(stored, marks)
+          ? null
+          : withItemMarks(context, current, marks)
+      })
+      // The edits landed either way; an unverified prune is left for the device to ask again.
+      return {
+        marks: itemMarksOf(context, bot),
+        ...(verified ? {} : { pruneUnverified: true })
+      }
     })
-    return { marks: itemMarksOf(context, bot) }
   }
 })
 
