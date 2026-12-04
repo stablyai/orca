@@ -377,7 +377,7 @@ describe('monaco-lsp', () => {
     dispose()
   })
 
-  it('marks a document for status retry after an LSP request failure', async () => {
+  it('reopens on the next request after an LSP request failure without a cooldown', async () => {
     vi.resetModules()
     const api = createLspApi({
       completion: vi
@@ -394,8 +394,6 @@ describe('monaco-lsp', () => {
       documentArgs('int main(void);', { connectionId: 'ssh-1' })
     )
     await vi.waitFor(() => expect(api.openDocument).toHaveBeenCalledTimes(1))
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-05-15T12:00:00Z'))
     const provider = completionProviders.get('c')
     if (!provider) {
       throw new Error('expected C completion provider to be registered')
@@ -410,7 +408,6 @@ describe('monaco-lsp', () => {
       )
     ).resolves.toEqual({ suggestions: [] })
 
-    await vi.advanceTimersByTimeAsync(2_001)
     const result = await provider.provideCompletionItems(
       model,
       new monaco.Position(1, 7),
