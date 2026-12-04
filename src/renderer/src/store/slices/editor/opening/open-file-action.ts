@@ -138,7 +138,7 @@ export function createOpenFileAction(
       }
       const start = get()
       const group = start.activeGroupIdByWorktree[workspaceId]
-      const activeTab = group ? start.activeTabIdByGroup[group] : undefined
+      const activeTab = start.getActiveTab(workspaceId)?.id
       const activeFile = start.activeFileIdByWorktree[workspaceId]
       const activeType = start.activeTabTypeByWorktree[workspaceId]
       const activeWorktree = start.activeWorktreeId
@@ -154,7 +154,7 @@ export function createOpenFileAction(
           current.activeFileIdByWorktree[workspaceId] !== activeFile ||
           current.activeTabTypeByWorktree[workspaceId] !== activeType ||
           current.activeGroupIdByWorktree[workspaceId] !== group ||
-          (group && current.activeTabIdByGroup[group] !== activeTab) ||
+          current.getActiveTab(workspaceId)?.id !== activeTab ||
           current.activeWorktreeId !== activeWorktree
         // A delayed open must not replace the preview or focus the editor after the user moved on.
         if (options?.preview && background) {

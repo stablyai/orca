@@ -87,22 +87,27 @@ export function applyOpenFileToState(
           ? null
           : (s.settings?.activeRuntimeEnvironmentId?.trim() ?? undefined)))
   const reusableOpenFileModes = getReusableOpenFileModes(file.mode)
-  const exact = s.openFiles.find(
-    (f) =>
-      matchesEditorMode(f, reusableOpenFileModes) &&
-      isSameEditorOwner(f, worktreeId, runtimeEnvironmentId) &&
-      (f.filePath === file.filePath || canReuseLocalWslAlias(s, f, file, runtimeEnvironmentId))
-  )
+  let aliasInState: OpenFile | undefined
+  const exact = s.openFiles.find((open) => {
+    if (
+      !matchesEditorMode(open, reusableOpenFileModes) ||
+      !isSameEditorOwner(open, worktreeId, runtimeEnvironmentId)
+    ) {
+      return false
+    }
+    if (alias && open.id === alias.id && open.filePath === alias.filePath) {
+      aliasInState = open
+    }
+    return (
+      open.filePath === file.filePath || canReuseLocalWslAlias(s, open, file, runtimeEnvironmentId)
+    )
+  })
   const existing =
     exact ??
-    (alias && isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
-      ? s.openFiles.find(
-          (open) =>
-            open.id === alias.id &&
-            open.filePath === alias.filePath &&
-            open.worktreeId === worktreeId &&
-            isLocalEditorFile(s, open)
-        )
+    (aliasInState &&
+    isLocalEditorFile(s, aliasInState) &&
+    isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
+      ? aliasInState
       : undefined)
   // Already-open owner tabs outrank stale reopenId shapes; bare/namespaced drift otherwise points selection at no OpenFile.
   const id = existing

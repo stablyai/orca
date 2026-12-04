@@ -154,8 +154,7 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
 
   it('keeps a permanent open after a new selection supersedes its pending preview', async () => {
     const { decomposed, composed } = await writeAliasPair(composedName)
-    store.setState({ openFiles: [] })
-    const id = await open(decomposed, { preview: true })
+    await open(decomposed, { preview: true })
     const release = delayNextIdentity()
     const preview = open(composed, { preview: true })
     const permanent = open(composed, { preview: false })
@@ -164,12 +163,13 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
     release()
     expect(await preview).toBeUndefined()
     const kept = await permanent
-    expect(store.getState().openFiles).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: kept, isDirty: false })])
-    )
-    expect(store.getState().openFiles.find((file) => file.id === kept)?.isPreview).not.toBe(true)
+    expect(kept).toBe(composed)
+    const keptView = store
+      .getState()
+      .unifiedTabsByWorktree[worktreeId].find((tab) => tab.entityId === kept)
+    expect(keptView).toBeDefined()
+    expect(keptView?.isPreview).not.toBe(true)
     expect(store.getState().activeFileId).toBe(latest)
-    expect(id).toBe(decomposed)
   })
 
   it.each([100, 1000])('avoids filesystem probes for %d unrelated open files', async (count) => {
