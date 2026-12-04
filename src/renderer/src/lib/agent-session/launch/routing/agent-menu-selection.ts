@@ -1,4 +1,8 @@
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import {
+  applyAgentCopyById,
+  type AgentCopySettings
+} from '../../../../../../shared/agent-launch/catalog/agent-copies'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { AgentLaunchSurface } from './agent-session-launch-plan'
@@ -20,7 +24,9 @@ export function resolveAgentMenuSelection(input: {
   agent: TuiAgent | null
   surface?: AgentLaunchSurface
   preferredSurface?: 'chat'
-  settings: NewTabAgentMenuSettings | null | undefined
+  settings: (NewTabAgentMenuSettings & AgentCopySettings) | null | undefined
+  /** A saved copy of `agent` to start; its own Chat | CLI choice replaces the agent's. */
+  copyId?: string | null
   executionHostId?: ExecutionHostId
   inventoryReady: boolean
   /** No CLI was detected, so only a chat route can start this agent. */
@@ -39,10 +45,14 @@ export function resolveAgentMenuSelection(input: {
   if (agent === null) {
     return { ready: true, cli: false }
   }
+  const settings =
+    input.settings && input.copyId
+      ? applyAgentCopyById(input.settings, input.copyId)
+      : input.settings
   const wantsChat =
     surface === 'chat' ||
     (surface !== 'terminal' &&
-      (input.preferredSurface === 'chat' || nativeChatPreferenceFor(input.settings, agent)))
+      (input.preferredSurface === 'chat' || nativeChatPreferenceFor(settings, agent)))
   const canBeChat = ['yes', 'not-yet-known', 'not-on-host'].includes(answer)
   const pending =
     (surface !== 'terminal' && input.settings == null) ||

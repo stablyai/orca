@@ -16,6 +16,7 @@ export function useComposerRecoveryPicks(
     setAgentCopyPick(copy && quickAgent ? { agent: quickAgent, copy } : null)
   return {
     quickAgentPick,
+    quickAgentSurface: quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined,
     setQuickAgentPick,
     agentCopy,
     agentCopyProps: { agentCopy, onAgentCopyChange }

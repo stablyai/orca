@@ -213,16 +213,16 @@ function QuickTabBody({
     offeredAgentIds &&
     new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
   // Why keyed by agent: a pick repaired to another agent must not carry the old one's surface.
-  const { quickAgentPick, setQuickAgentPick, agentCopy, agentCopyProps } = useComposerRecoveryPicks(
-    modalData.recovery,
-    quickAgent
-  )
+  const { quickAgentPick, setQuickAgentPick, agentCopy, agentCopyProps, quickAgentSurface } =
+    useComposerRecoveryPicks(modalData.recovery, quickAgent)
   const pickerDraft =
     quickAgentPick.agent === quickAgent && quickAgentPick.contextKey === observation.contextKey
       ? quickAgentPick.draft
       : undefined
-  const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
-  const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
+  // A picked copy opens on its own saved Chat | CLI unless a surface was picked.
+  const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface, {
+    copyId: agentCopy
+  })
   const createDisabled = formDisabled || !launchSelection.ready
 
   const handleQuickAgentChange = useCallback(
