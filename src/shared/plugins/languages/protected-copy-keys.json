@@ -1,5 +1,11 @@
 {
   "keys": [
+    "accounts.automaticSwitch.acceptRisk",
+    "accounts.automaticSwitch.cancel",
+    "accounts.automaticSwitch.confirm",
+    "accounts.automaticSwitch.dialogTitle",
+    "accounts.automaticSwitch.risk",
+    "accounts.automaticSwitch.saveFailed",
     "accounts.managedData.add",
     "accounts.managedData.cancel",
     "accounts.managedData.copied",
@@ -949,6 +955,7 @@
     "bots.share.lines",
     "bots.share.memory",
     "bots.share.nothingFound",
+    "bots.share.oneLine",
     "bots.share.oneWarning",
     "bots.share.previewFile",
     "bots.share.receive.back",

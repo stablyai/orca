@@ -157,7 +157,7 @@ async function readMergeEvidence(
 }
 
 /** First resolvable of worktree base, project base, repo default; a pinned OID is not a branch the work could land in. */
-async function resolveWorkspaceCleanupBaseOid(
+export async function resolveWorkspaceCleanupBaseOid(
   worktree: Worktree,
   repo: Repo,
   repoRefs: WorkspaceCleanupRepoRefs

@@ -24,6 +24,17 @@ export function noticeLineText(
       say
     )
   }
+  if (notice.lookAroundOff) {
+    return t(
+      'chat.lookAroundOff.turnedOff',
+      'Look around turned off: the last {{count}} looks failed. Turn it back on in Settings.',
+      {
+        count: notice.lookAroundOff.count,
+        defaultValue_one:
+          'Look around turned off: the last {{count}} look failed. Turn it back on in Settings.'
+      }
+    )
+  }
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   if (failure?.kind === 'usageLimitReached') {
     return nativeChatUsageLimitText(failure.usageLimit, names.agentName, t)
@@ -34,6 +45,7 @@ export function noticeLineText(
     failure &&
     [
       'savedConversationMissing',
+      'claudeBackgroundSessionOwned',
       'pluginInputRequired',
       'modelUnavailable',
       'providerUnavailable',

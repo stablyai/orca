@@ -13,6 +13,8 @@ import {
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { refuse } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
 
 export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
@@ -53,6 +55,16 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     handler: async (params, ctx) => {
       const host = requireSessionHost(ctx, params.envelope.sessionId)
       requireStructuredAgentAudience(ctx, params.agent)
+      if (!isAgentSessionProviderSwitchReleased()) {
+        return {
+          ok: false as const,
+          refusal: refuse(
+            'structured_agent_session_unsupported',
+            { reason: 'hostUnsupported' },
+            'This host does not switch agents in a chat.'
+          )
+        }
+      }
       const record = host.deps.store.getRecord(params.envelope.sessionId)
       return host.mutations.switchProvider(callerFor(ctx), {
         ...params,

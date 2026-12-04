@@ -32,44 +32,29 @@ import type { deriveNativeChatRowContent } from '../../../../../../shared/native
 const USER_META_REVEAL =
   'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
 
-/** Sending replaces the timestamp without changing row height; image-only prompts offer no text copy. */
+/** Copy, time and rewind reveal on hover; a send still in flight keeps no rewind. Image-only prompts offer no text copy. */
 function UserMessageMeta({
   markdown,
   timestamp,
   sending,
-  receivedBy,
   rewind
 }: {
   markdown: string
   timestamp: number | null
   sending: boolean
-  receivedBy?: string
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
 }): React.JSX.Element | null {
-  const t = useTranslate()
-  if (!markdown && timestamp === null && !sending && !rewind) {
+  if (!markdown && timestamp === null && !rewind) {
     return null
   }
   return (
     <div
-      // Hover-only once sent, so find skips it; "Sending…" stays on screen and stays findable.
-      data-native-chat-find-skip={sending ? undefined : true}
-      className={cn('flex select-none items-center gap-1', !sending && USER_META_REVEAL)}
+      // Hover-only, so find skips it.
+      data-native-chat-find-skip
+      className={cn('flex select-none items-center gap-1', USER_META_REVEAL)}
     >
-      {markdown ? (
-        <NativeChatCopyButton text={markdown} className={sending ? USER_META_REVEAL : undefined} />
-      ) : null}
-      {sending ? (
-        <span className="text-xs whitespace-nowrap text-chat-foreground-faint">
-          {receivedBy
-            ? t('components.native-chat.messageReceivedBy', 'Received · {{agent}} is responding…', {
-                agent: receivedBy
-              })
-            : t('components.native-chat.messageSending', 'Sending…')}
-        </span>
-      ) : (
-        <NativeChatMessageTimestamp timestamp={timestamp} focusable />
-      )}
+      {markdown ? <NativeChatCopyButton text={markdown} /> : null}
+      <NativeChatMessageTimestamp timestamp={timestamp} focusable />
       {rewind && !sending ? (
         <NativeChatRewindAction itemId={rewind.itemId} rewind={rewind.surface} />
       ) : null}
@@ -150,7 +135,7 @@ export function NativeChatUserMessageRow({
           onRefolded={onRefolded}
         />
       ) : (
-        <NativeChatUserBubble>
+        <NativeChatUserBubble className="select-text">
           {markdown ? (
             <>
               <NativeChatImageAttachments
@@ -201,7 +186,6 @@ export function NativeChatUserMessageRow({
           markdown={markdown}
           timestamp={message.timestamp}
           sending={sending}
-          receivedBy={deliveryNotice?.receivedBy}
           {...(rewind ? { rewind: { itemId: message.id, surface: rewind } } : {})}
         />
       ) : null}
