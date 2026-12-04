@@ -690,15 +690,18 @@
   contain: paint;
 }
 
-/* Reserve the header row for titles, image chips, and every pane of an unzoomed split. */
+/* Reserve the header row plus vertical padding (at least 1px so subpixel header rounding never clips row 0). */
 :is(
     .pane[data-has-title],
     .pane[data-has-recent-images],
     .has-multiple-panes .pane:not([data-pane-zoomed])
   )
   .xterm-container {
-  margin-top: var(--orca-pane-title-height);
-  height: calc(100% - var(--orca-pane-title-height) - var(--pane-padding-y, 4px));
+  margin-top: calc(var(--orca-pane-title-height) + max(var(--pane-padding-y, 4px), 1px));
+  height: calc(
+    100% - var(--orca-pane-title-height) - max(var(--pane-padding-y, 4px), 1px) -
+      var(--pane-padding-y, 4px)
+  );
 }
 
 /* A pane-top banner takes real height: the terminal starts below it and refits. */
@@ -751,10 +754,13 @@
     .has-multiple-panes .pane:not([data-pane-zoomed])
   ):has(> .pane-top-banner)
   .xterm-container {
-  margin-top: calc(var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px));
+  margin-top: calc(
+    var(--orca-pane-title-height) + var(--orca-pane-top-banner-height, 0px) +
+      max(var(--pane-padding-y, 4px), 1px)
+  );
   height: calc(
     100% - var(--orca-pane-title-height) - var(--orca-pane-top-banner-height, 0px) -
-      var(--pane-padding-y, 4px)
+      max(var(--pane-padding-y, 4px), 1px) - var(--pane-padding-y, 4px)
   );
 }
 
