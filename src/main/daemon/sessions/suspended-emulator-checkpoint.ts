@@ -1,4 +1,3 @@
-import { gunzipSync, gzipSync } from 'node:zlib'
 import { HeadlessEmulator, type HeadlessEmulatorOptions } from '../emulation/headless-emulator'
 import type { HeadlessEmulatorExtraSuspendState } from '../emulation/headless-emulator-modes'
 import { projectTerminalVisibleLines } from '../emulation/terminal-screen-projection'
@@ -6,6 +5,7 @@ import type {
   TerminalSnapshot,
   TerminalVisibleProjectionSnapshot
 } from '../protocol/terminal-snapshot'
+import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 
 export const DEFAULT_DAEMON_IDLE_SUSPEND_MS = 60_000
 export const EXITED_SESSION_IDLE_SUSPEND_MS = 5_000
@@ -23,12 +23,13 @@ export type BaseVisibleProjectionSnapshot = Omit<
 
 type CompressedCheckpointPayload = {
   snapshot: TerminalSnapshot
-  visibleProjection: BaseVisibleProjectionSnapshot
   extraState?: HeadlessEmulatorExtraSuspendState
 }
 
 export type SuspendedEmulatorCheckpoint = {
-  readonly compressedPayloadJson: Buffer
+  readonly compressedPayloadJson: Uint8Array
+  readonly uncompressedByteLength: number
+  readonly visibleProjection: BaseVisibleProjectionSnapshot
   readonly cols: number
   readonly rows: number
   readonly cwd: string | null
@@ -75,14 +76,6 @@ export function resolveDaemonIdleSuspendMs(
   return Math.min(MAX_IDLE_SUSPEND_MS, parsed)
 }
 
-function detachPooledBuffer(buf: Buffer): Buffer {
-  // Detach small gzip slices from Node's 64 KiB Buffer pool slab so idle panes don't pin whole slabs.
-  if (buf.byteLength < buf.buffer.byteLength) {
-    return Buffer.from(Uint8Array.from(buf))
-  }
-  return buf
-}
-
 export function projectResidentVisibleProjection(
   emulator: HeadlessEmulator
 ): BaseVisibleProjectionSnapshot {
@@ -106,12 +99,14 @@ export function captureSuspendedEmulatorCheckpoint(
   }
   const payload: CompressedCheckpointPayload = {
     snapshot,
-    visibleProjection,
     extraState: emulator.captureExtraSuspendState()
   }
-  const compressed = detachPooledBuffer(gzipSync(JSON.stringify(payload), { level: 1 }))
+  const rawBytes = Buffer.from(JSON.stringify(payload), 'utf8')
+  const compressed = lz4CompressBlock(rawBytes)
   return {
     compressedPayloadJson: compressed,
+    uncompressedByteLength: rawBytes.byteLength,
+    visibleProjection,
     cols: snapshot.cols,
     rows: snapshot.rows,
     cwd: snapshot.cwd,
@@ -124,12 +119,15 @@ export function captureSuspendedEmulatorCheckpoint(
 function decompressCheckpointPayload(
   checkpoint: SuspendedEmulatorCheckpoint
 ): CompressedCheckpointPayload {
+  const rawBytes = lz4DecompressBlock(
+    checkpoint.compressedPayloadJson,
+    checkpoint.uncompressedByteLength
+  )
   const payload: CompressedCheckpointPayload = JSON.parse(
-    gunzipSync(checkpoint.compressedPayloadJson).toString('utf8')
+    Buffer.from(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength).toString('utf8')
   )
   // Match HeadlessEmulator.getSnapshotMetadata() own-property shape when lastTitle is undefined.
   payload.snapshot.lastTitle = payload.snapshot.lastTitle ?? undefined
-  payload.visibleProjection.lastTitle = payload.visibleProjection.lastTitle ?? undefined
   return payload
 }
 
@@ -142,7 +140,7 @@ export function decompressSuspendedSnapshot(
 export function decompressSuspendedVisibleProjection(
   checkpoint: SuspendedEmulatorCheckpoint
 ): BaseVisibleProjectionSnapshot {
-  return decompressCheckpointPayload(checkpoint).visibleProjection
+  return structuredClone(checkpoint.visibleProjection)
 }
 
 export function tryDecompressSuspendedSnapshot(

@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { Session } from './session'
 import { SessionOutputPlane } from './session-output-plane'
+import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 import {
   DEFAULT_DAEMON_IDLE_SUSPEND_MS,
   EXITED_SESSION_IDLE_SUSPEND_MS,
@@ -283,5 +284,23 @@ describe('idle emulator checkpoint suspension', () => {
     expect(resolveDaemonIdleSuspendMs(String(MAX_IDLE_SUSPEND_MS + 999))).toBe(MAX_IDLE_SUSPEND_MS)
     expect(resolveDaemonIdleSuspendMs('-5')).toBe(DEFAULT_DAEMON_IDLE_SUSPEND_MS)
     expect(resolveDaemonIdleSuspendMs('not-a-number')).toBe(DEFAULT_DAEMON_IDLE_SUSPEND_MS)
+  })
+
+  it('round-trips and bounds-checks LZ4 checkpoint blocks across empty, random, repetitive, and corrupt inputs', () => {
+    const cases: Uint8Array[] = [
+      new Uint8Array(0),
+      new Uint8Array([42]),
+      Uint8Array.from({ length: 1024 }, (_, i) => (i * 73 + 19) & 255),
+      Buffer.from('A'.repeat(100_000), 'utf8'),
+      Buffer.from('\x1b[38;5;196mbuild step ok\x1b[0m\r\n'.repeat(2_000), 'utf8')
+    ]
+    for (const input of cases) {
+      const compressed = lz4CompressBlock(input)
+      const decoded = lz4DecompressBlock(compressed, input.length)
+      expect(Buffer.compare(Buffer.from(input), Buffer.from(decoded))).toBe(0)
+    }
+    expect(() => lz4DecompressBlock(new Uint8Array([0xf0]), 10)).toThrow()
+    expect(() => lz4DecompressBlock(new Uint8Array([0x00, 0x00, 0x00]), 10)).toThrow()
+    expect(() => lz4DecompressBlock(new Uint8Array([0x10, 65]), 2)).toThrow()
   })
 })
