@@ -21,6 +21,7 @@ async function lstatIfPresent(path: string): Promise<BigIntStats | undefined> {
     if (!isDefinitiveAbsence(error)) {
       throw error
     }
+    return undefined
   }
 }
 
