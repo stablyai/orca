@@ -54,6 +54,20 @@ describe('scrubBrowserPasswordText', () => {
     expect(scrubBrowserPasswordText('a\\/b\\tc\\nd-4417', ['a/b\tc\nd-4417'])).toBe(R)
   })
 
+  it('replaces a control character or \\u escape JSON nested only doubles, and a quote it escapes again', () => {
+    // Made up for this test only.
+    const value = 'Abcd\tefgh\n"1234\u0001/'
+    let copy = value
+    for (let depth = 1; depth <= 3; depth++) {
+      copy = JSON.stringify(copy).slice(1, -1)
+      expect(scrubBrowserPasswordText(`x${copy}y`, [value])).toBe(`x${R}y`)
+    }
+    // A slash some encoder escaped once, then JSON nested twice, or escaped at every depth.
+    const slash = 'abc/defgh-4417'
+    expect(scrubBrowserPasswordText('abc\\\\\\\\/defgh-4417', [slash])).toBe(R)
+    expect(scrubBrowserPasswordText('abc\\\\\\\\\\\\\\/defgh-4417', [slash])).toBe(R)
+  })
+
   it('replaces URL encoded copies in either hex case, + for a space too', () => {
     const encoded = encodeURIComponent(SPECIAL)
     const form = new URLSearchParams({ p: SPECIAL }).toString().slice(2)
@@ -84,6 +98,18 @@ describe('scrubBrowserPasswordText', () => {
     for (const copy of [named, upperNamed, decimal, hex]) {
       expect(scrubBrowserPasswordText(`<p>${copy}</p>`, [SPECIAL])).toBe(`<p>${R}</p>`)
     }
+  })
+
+  it('replaces the C1 number HTML reads as a Windows-1252 character', () => {
+    // Made up for this test only.
+    const value = 'Pass€1234’x™'
+    for (const copy of ['Pass&#128;1234&#146;x&#153;', 'Pass&#x80;1234&#X92x&#x099;']) {
+      expect(scrubBrowserPasswordText(`<p>${copy}</p>`, [value])).toBe(`<p>${R}</p>`)
+    }
+    // &#129; is not remapped: it stays U+0081.
+    expect(scrubBrowserPasswordText('Pass&#129;1234&#146;x&#153;', [value])).toBe(
+      'Pass&#129;1234&#146;x&#153;'
+    )
   })
 
   it('replaces named references for punctuation and Latin-1 letters', () => {
