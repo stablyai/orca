@@ -18,6 +18,8 @@ type ChatPromptSuggestionsSettingProps = {
   title: string
   description: string
   promptSuggestionsEnabled: boolean
+  onDirtyChange?: (dirty: boolean) => void
+  forceVisible?: boolean
 }
 
 const NOOP_WRITE_AI_SETTINGS = async (): Promise<void> => {}
@@ -28,7 +30,9 @@ export function ChatPromptSuggestionsSetting({
   writeSourceControlAiSettings = NOOP_WRITE_AI_SETTINGS,
   title,
   description,
-  promptSuggestionsEnabled
+  promptSuggestionsEnabled,
+  onDirtyChange,
+  forceVisible = false
 }: ChatPromptSuggestionsSettingProps): React.JSX.Element {
   const t = useTranslate()
   const fallbackEnabled = settings.nativeChatPromptSuggestionsFallback === true
@@ -52,6 +56,7 @@ export function ChatPromptSuggestionsSetting({
     actionId: 'promptSuggestion',
     settings,
     writeSourceControlAiSettings,
+    onDirtyChange,
     onSaveError: (error) => {
       console.error('Failed to save prompt suggestion recipe', error)
       toast.error(
@@ -110,7 +115,7 @@ export function ChatPromptSuggestionsSetting({
             )}
             description={t(
               'settings.chat.promptSuggestions.fallbackDescription',
-              'For agents without native prediction, run an opt-in request with an auxiliary model or custom command after each turn.'
+              'For agents without native prediction, run an opt-in request with an auxiliary model or custom command after each turn. Each guess is an extra request that counts toward the selected provider’s usage and may incur charges.'
             )}
             checked={fallbackEnabled}
             onChange={() =>
@@ -118,7 +123,7 @@ export function ChatPromptSuggestionsSetting({
             }
           />
           {fallbackEnabled || dirty ? (
-            <SettingsGroupDisclosure forceOpen={dirty || isSaving}>
+            <SettingsGroupDisclosure forceOpen={dirty || isSaving || forceVisible}>
               <div className="space-y-3 pt-1 pb-2">
                 {recipe?.agentId === CUSTOM_AGENT_ID ||
                 cliAgent === CUSTOM_AGENT_ID ||

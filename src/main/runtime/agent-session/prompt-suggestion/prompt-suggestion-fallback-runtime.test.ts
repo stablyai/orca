@@ -98,7 +98,7 @@ describe('prompt suggestion fallback runtime', () => {
   })
 
   it('discards stale generation results if a new user turn starts while generating', async () => {
-    let resolveGeneration: (value: string | null) => void = () => {}
+    const deferred: { resolve: ((value: string | null) => void) | null } = { resolve: null }
     const publish = vi.fn()
     let controller!: ReturnType<typeof createPromptSuggestionFallbackController>
 
@@ -118,17 +118,48 @@ describe('prompt suggestion fallback runtime', () => {
       resolveTarget: async () => ({ kind: 'local', cwd: '/repo' }),
       generateWithAdapter: () =>
         new Promise<string | null>((resolve) => {
-          resolveGeneration = resolve
+          deferred.resolve = resolve
         }),
       generateWithTextAgent: vi.fn(async () => null)
     })
 
     const pending = controller.observeStatus(makeSummary())
-    await vi.waitFor(() => expect(resolveGeneration).not.toBeNull())
+    await vi.waitFor(() => expect(deferred.resolve).not.toBeNull())
     await controller.observeStatus(makeSummary({ status: 'working' }))
-    resolveGeneration('Stale suggestion')
+    deferred.resolve?.('Stale suggestion')
     await pending
 
+    expect(publish).not.toHaveBeenCalled()
+  })
+
+  it('regenerates on repeated identical turns while suppressing duplicate idle projections after a null result', async () => {
+    const generateWithAdapter = vi.fn(async () => null)
+    const publish = vi.fn()
+    const controller = createPromptSuggestionFallbackController({
+      getSettings: () => ({
+        nativeChatPromptSuggestionsFallback: true
+      }),
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'antigravity',
+        accountHome: { variable: 'GEMINI_HOME', path: '/home/me/.gemini' }
+      }),
+      isBotHome: () => false,
+      isWanted: () => true,
+      publish,
+      resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      resolveTarget: async () => ({ kind: 'local', cwd: '/repo' }),
+      generateWithAdapter,
+      generateWithTextAgent: vi.fn(async () => null)
+    })
+
+    await controller.observeStatus(makeSummary())
+    await controller.observeStatus(makeSummary({ updatedAt: 2000 }))
+    expect(generateWithAdapter).toHaveBeenCalledTimes(1)
+
+    await controller.observeStatus(makeSummary({ status: 'working' }))
+    await controller.observeStatus(makeSummary({ updatedAt: 3000 }))
+    expect(generateWithAdapter).toHaveBeenCalledTimes(2)
     expect(publish).not.toHaveBeenCalled()
   })
 })

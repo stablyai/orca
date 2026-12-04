@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatSection } from '../appearance/chat/AppearanceChatSection'
 import { ChatBehaviorSetting } from './ChatBehaviorSetting'
@@ -49,6 +50,8 @@ export function ChatSettingsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const query = useAppStore((state) => state.settingsSearchQuery)
+  const [promptSuggestionDirty, setPromptSuggestionDirty] = useState(false)
+  const [chatNamingDirty, setChatNamingDirty] = useState(false)
   const title = t('settings.appearance.chat.title', 'Chat UI')
   const appearanceTitle = t('auto.components.settings.Settings.2b4474780a', 'Appearance')
   const launchEntries = getChatLaunchEntriesByKey(t)
@@ -56,6 +59,14 @@ export function ChatSettingsSection({
     { title },
     { title: getChatBehaviorTitle(t) }
   ])
+  const handlePromptSuggestionDirtyChange = (dirty: boolean): void => {
+    setPromptSuggestionDirty(dirty)
+    onChatPromptDirtyChange?.(dirty || chatNamingDirty)
+  }
+  const handleChatNamingDirtyChange = (dirty: boolean): void => {
+    setChatNamingDirty(dirty)
+    onChatPromptDirtyChange?.(dirty || promptSuggestionDirty)
+  }
   return (
     <SettingsSection
       id="chat"
@@ -116,11 +127,14 @@ export function ChatSettingsSection({
             />
           ) : null}
           <ChatBehaviorSetting
+            key={chatPromptDiscardSignal}
             settings={settings}
             updateSettings={updateSettings}
             writeSourceControlAiSettings={writeSourceControlAiSettings}
             hostScope={hostScope}
-            forceVisible={showAllBehavior}
+            onPromptSuggestionDirtyChange={handlePromptSuggestionDirtyChange}
+            promptSuggestionDirty={promptSuggestionDirty}
+            forceVisible={showAllBehavior || promptSuggestionDirty}
           />
           {showDesktopOnlySettings ? (
             <ChatNamingSetting
@@ -129,7 +143,7 @@ export function ChatSettingsSection({
               updateSettings={updateSettings}
               writeSourceControlAiSettings={writeSourceControlAiSettings}
               hostScope={hostScope}
-              onDirtyChange={onChatPromptDirtyChange}
+              onDirtyChange={handleChatNamingDirtyChange}
               forceVisible={
                 matchesSettingsSearch(query, [{ title }]) || hasUnsavedChatPromptChanges
               }

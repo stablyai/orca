@@ -37,6 +37,8 @@ type ChatBehaviorSettingProps = {
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
   /** The host picked in Settings; host-run switches read and write it. */
   hostScope: SettingsHostScope
+  onPromptSuggestionDirtyChange?: (dirty: boolean) => void
+  promptSuggestionDirty?: boolean
   forceVisible?: boolean
 }
 
@@ -45,6 +47,8 @@ export function ChatBehaviorSetting({
   updateSettings,
   writeSourceControlAiSettings,
   hostScope,
+  onPromptSuggestionDirtyChange,
+  promptSuggestionDirty = false,
   forceVisible = false
 }: ChatBehaviorSettingProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -232,7 +236,7 @@ export function ChatBehaviorSetting({
       <SearchableSetting
         {...entries.promptSuggestions}
         id={entries.promptSuggestions.targetSectionId}
-        forceVisible={forceVisible}
+        forceVisible={forceVisible || promptSuggestionDirty}
         className="max-w-none"
       >
         <ChatPromptSuggestionsSetting
@@ -242,6 +246,8 @@ export function ChatBehaviorSetting({
           title={entries.promptSuggestions.title}
           description={entries.promptSuggestions.description}
           promptSuggestionsEnabled={promptSuggestions}
+          onDirtyChange={onPromptSuggestionDirtyChange}
+          forceVisible={promptSuggestionDirty}
         />
       </SearchableSetting>
       <SearchableSetting

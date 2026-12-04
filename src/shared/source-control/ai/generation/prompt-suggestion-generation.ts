@@ -66,13 +66,16 @@ export function renderPromptSuggestionPrompt(
   recipe: { commandInputTemplate?: string; customPrompt?: string }
 ): string {
   const clamped = clampPromptSuggestionContext(context)
+  const basePrompt = buildPromptSuggestionPrompt(clamped, recipe.customPrompt ?? '')
   return recipe.commandInputTemplate !== undefined
-    ? renderSourceControlActionCommandTemplate(recipe.commandInputTemplate, {
-        basePrompt: buildPromptSuggestionPrompt(clamped),
-        lastUserPrompt: clamped.lastUserPrompt,
-        lastAssistantMessage: clamped.lastAssistantMessage
-      })
-    : buildPromptSuggestionPrompt(clamped, recipe.customPrompt ?? '')
+    ? promptSuggestionTaskPrompt(
+        renderSourceControlActionCommandTemplate(recipe.commandInputTemplate, {
+          basePrompt,
+          lastUserPrompt: clamped.lastUserPrompt,
+          lastAssistantMessage: clamped.lastAssistantMessage
+        })
+      )
+    : basePrompt
 }
 
 export function sanitizeGeneratedPromptSuggestion(raw: string): string | null {

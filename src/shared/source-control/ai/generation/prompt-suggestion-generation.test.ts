@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { nativeChatUsesPromptSuggestionFallback } from '../../../native-chat/settings/native-chat-appearance-settings'
 import {
   buildPromptSuggestionPrompt,
+  PROMPT_SUGGESTION_TASK_INSTRUCTION,
   renderPromptSuggestionPrompt,
   sanitizeGeneratedPromptSuggestion
 } from './prompt-suggestion-generation'
@@ -41,6 +42,22 @@ describe('prompt suggestion generation and opt-in gate', () => {
 
     expect(prompt).toContain('Add retries to upload')
     expect(prompt).toContain('Added exponential backoff in uploader.ts and 2 unit tests.')
+    expect(prompt.trimEnd().endsWith(PROMPT_SUGGESTION_TASK_INSTRUCTION)).toBe(true)
+
+    const extended = renderPromptSuggestionPrompt(
+      {
+        lastUserPrompt: 'Run build',
+        lastAssistantMessage: 'Build succeeded cleanly.'
+      },
+      {
+        commandInputTemplate: '{basePrompt}\nUse Chinese.',
+        customPrompt: 'Prefer short verification steps.'
+      }
+    )
+    expect(extended).toContain('Prefer short verification steps.')
+    expect(extended).toContain('Use Chinese.')
+    expect(extended.trimEnd().endsWith(PROMPT_SUGGESTION_TASK_INSTRUCTION)).toBe(true)
+
     expect(
       buildPromptSuggestionPrompt({
         lastUserPrompt: 'Run build',

@@ -1,9 +1,8 @@
 import {
-  buildPromptSuggestionPrompt,
+  renderPromptSuggestionPrompt,
   sanitizeGeneratedPromptSuggestion,
   type PromptSuggestionContext
 } from '../../../shared/source-control/ai/generation/prompt-suggestion-generation'
-import { renderSourceControlActionCommandTemplate } from '../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { runGenerationRequest } from '../agent-generation-request'
 import { spawnSourceControlAgent } from '../execution/source-control-agent-launch'
@@ -19,17 +18,12 @@ export async function generatePromptSuggestion(input: {
   target: CommitMessageGenerationTarget
   shouldExecute?: () => boolean
 }): Promise<GeneratePromptSuggestionResult> {
-  const basePrompt = buildPromptSuggestionPrompt(input.context)
   const result = await runGenerationRequest({
     params: input.params,
-    prompt: renderSourceControlActionCommandTemplate(
-      input.params.commandInputTemplate ?? '{basePrompt}',
-      {
-        basePrompt,
-        lastUserPrompt: input.context.lastUserPrompt,
-        lastAssistantMessage: input.context.lastAssistantMessage
-      }
-    ),
+    prompt: renderPromptSuggestionPrompt(input.context, {
+      commandInputTemplate: input.params.commandInputTemplate ?? '{basePrompt}',
+      customPrompt: input.params.customPrompt
+    }),
     target: input.target,
     operation: 'prompt-suggestion',
     spawnAgent: spawnSourceControlAgent,

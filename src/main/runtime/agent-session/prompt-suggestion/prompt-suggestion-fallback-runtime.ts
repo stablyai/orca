@@ -85,12 +85,13 @@ export type PromptSuggestionFallbackDeps = {
     params: ResolvedSourceControlAiGenerationParams
     target: CommitMessageGenerationTarget
     shouldExecute?: () => boolean
-  }) => Promise<string | null>
+  }) => Promise<string | null | { suggestion: string | null; canceled?: boolean }>
   onWarn?: (message: string, context: Record<string, unknown>) => void
 }
 
 export function createPromptSuggestionFallbackController(deps: PromptSuggestionFallbackDeps) {
   const tokenBySession = new Map<string, number>()
+  const turnSequenceBySession = new Map<string, number>()
   const completedTurnBySession = new Map<string, string>()
   const inFlightTurnBySession = new Map<string, string>()
 
@@ -106,6 +107,8 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
       const { sessionId } = summary
       if (summary.status !== 'idle') {
         bumpToken(sessionId)
+        turnSequenceBySession.set(sessionId, (turnSequenceBySession.get(sessionId) ?? 0) + 1)
+        completedTurnBySession.delete(sessionId)
         return
       }
       if (
@@ -122,7 +125,8 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
       if (!lastUserPrompt || !lastAssistantMessage) {
         return
       }
-      const turnKey = `${lastUserPrompt}\0${lastAssistantMessage}`
+      const turnSeq = turnSequenceBySession.get(sessionId) ?? 0
+      const turnKey = `${turnSeq}\0${lastUserPrompt}\0${lastAssistantMessage}`
       if (
         completedTurnBySession.get(sessionId) === turnKey ||
         inFlightTurnBySession.get(sessionId) === turnKey
@@ -154,6 +158,7 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
         const context: PromptSuggestionContext = { lastUserPrompt, lastAssistantMessage }
 
         let raw: string | null = null
+        let wasCanceled = false
         if (useChatAgent && (record.provider === 'antigravity' || record.provider === 'grok')) {
           raw = await deps.generateWithAdapter({
             agent: record.provider,
@@ -196,19 +201,29 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
           if (!target || !isStillValid()) {
             return
           }
-          raw = await deps.generateWithTextAgent({
+          const textResult = await deps.generateWithTextAgent({
             context,
             params: resolved.params,
             target,
             shouldExecute: isStillValid
           })
+          const normalized =
+            textResult !== null && typeof textResult === 'object'
+              ? textResult
+              : { suggestion: textResult, canceled: false }
+          raw = normalized.suggestion
+          wasCanceled = Boolean(normalized.canceled)
+        } else {
+          // Chat agents without safe adapter generation record completion to avoid idle re-checks.
+          completedTurnBySession.set(sessionId, turnKey)
+          return
         }
 
-        if (!isStillValid() || raw === null) {
+        if (!isStillValid() || wasCanceled) {
           return
         }
         completedTurnBySession.set(sessionId, turnKey)
-        const text = sanitizeGeneratedPromptSuggestion(raw)
+        const text = raw === null ? null : sanitizeGeneratedPromptSuggestion(raw)
         if (text) {
           deps.publish(sessionId, { id: `fallback:${sessionId}:${token}`, text })
         }
@@ -233,6 +248,7 @@ export function createPromptSuggestionFallbackController(deps: PromptSuggestionF
     close(sessionId: string): void {
       bumpToken(sessionId)
       completedTurnBySession.delete(sessionId)
+      turnSequenceBySession.delete(sessionId)
     }
   }
 }
@@ -266,7 +282,16 @@ export function createStructuredPromptSuggestionFallback(
     },
     generateWithTextAgent: async (input) => {
       const result = await generatePromptSuggestion(input)
-      return result.success ? result.suggestion : null
+      if (result.success) {
+        return { suggestion: result.suggestion }
+      }
+      if (!result.canceled) {
+        logger.warn('Prompt suggestion generation failed', {
+          scope: 'prompt-suggestion',
+          error: result.error
+        })
+      }
+      return { suggestion: null, canceled: result.canceled }
     },
     onWarn: (message, context) => logger.warn(message, { scope: 'prompt-suggestion', ...context })
   })

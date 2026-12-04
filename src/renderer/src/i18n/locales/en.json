@@ -898,7 +898,7 @@
         "saveFailed": "Could not save prompt suggestion settings.",
         "defaultAgent": "Chat agent",
         "fallbackTitle": "Suggest follow-ups for Antigravity and other agents",
-        "fallbackDescription": "For agents without native prediction, run an opt-in request with an auxiliary model or custom command after each turn.",
+        "fallbackDescription": "For agents without native prediction, run an opt-in request with an auxiliary model or custom command after each turn. Each guess is an extra request that counts toward the selected provider’s usage and may incur charges.",
         "customCommandDescription": "Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.",
         "clearCliArguments": "Clear CLI arguments to use each chat’s agent.",
         "cliArgumentsPlaceholder": "Optional arguments for a configured suggestion agent",
