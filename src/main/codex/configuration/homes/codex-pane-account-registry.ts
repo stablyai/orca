@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
 import { getOrcaUserDataPath } from './codex-home-paths'
@@ -178,6 +179,22 @@ export function forgetCodexPaneAccount(ptyId: string): void {
 
 export function getCodexPaneAccount(ptyId: string): CodexPaneAccountRecord | null {
   return readRegistry().panes[ptyId] ?? null
+}
+
+export async function readCodexPaneSelectionKey(ptyId: string): Promise<string | undefined> {
+  let persisted: CodexPaneAccountRegistryFile | undefined
+  if (!cachedRegistry && mutations.getPendingRecord(ptyId) === undefined) {
+    try {
+      persisted = parseRegistry(parseRegistryJson(await readFile(getRegistryPath(), 'utf-8')))
+    } catch {
+      // Attribution may be unavailable until the registry's next read.
+    }
+  }
+  // A spawn or teardown may have changed attribution during the read.
+  const pending = mutations.getPendingRecord(ptyId)
+  return pending === undefined
+    ? (cachedRegistry ?? persisted)?.panes[ptyId]?.selectionKey
+    : pending?.selectionKey
 }
 
 export function isCodexPaneHomeRouteProvenAwayFromSharedHome(

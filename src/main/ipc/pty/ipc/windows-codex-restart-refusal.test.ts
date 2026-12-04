@@ -1,32 +1,35 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { runPtyIpcSpawn } from './spawn-run'
 import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
 import type { PtySpawnIpcDeps } from './spawn-types'
-
-vi.mock(
-  '../../../codex/configuration/homes/codex-pane-account-registry',
-  async (importOriginal) => ({
-    ...(await importOriginal<
-      typeof import('../../../codex/configuration/homes/codex-pane-account-registry')
-    >()),
-    getCodexPaneAccount: (ptyId: string) => {
-      if (ptyId === 'pty-host') {
-        return { selectionKey: 'host', accountId: null }
-      }
-      if (ptyId === 'pty-wsl') {
-        return { selectionKey: 'wsl:Ubuntu', accountId: null }
-      }
-      return null
-    }
-  })
-)
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 
 it('keeps the old native Windows Codex PTY when shared history is enabled', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-restart-'))
   const realPlatform = process.platform
-  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)
   try {
+    await writeFile(
+      join(dataDir, 'codex-pane-accounts.json'),
+      JSON.stringify({
+        version: 2,
+        panes: {
+          'pty-host': { selectionKey: 'host', accountId: null },
+          'pty-wsl': { selectionKey: 'wsl:Ubuntu', accountId: null }
+        }
+      })
+    )
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     const deps: PtySpawnIpcDeps = {
       ...makeRuntimePtySpawnTestDeps(),
+      getSettings: () => ({
+        ...getDefaultSettings(dataDir),
+        terminalWindowsShell: 'powershell.exe',
+        codexShareHistoryAcrossAccounts: true
+      }),
       transitionSpawnHiddenRendererPtyDeliveryState: () => {},
       syncPtyBackgroundedDelivery: () => {},
       stopReplacedPty: async () => {
@@ -75,5 +78,7 @@ it('keeps the old native Windows Codex PTY when shared history is enabled', asyn
     ).rejects.toThrow('Old PTY reached the replacement stop')
   } finally {
     Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+    vi.unstubAllEnvs()
+    await rm(dataDir, { recursive: true, force: true })
   }
 })

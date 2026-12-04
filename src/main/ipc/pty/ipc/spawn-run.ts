@@ -20,7 +20,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import { getCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { readCodexPaneSelectionKey } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { getCodexSelectionLaneKey } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 
 export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
@@ -113,7 +113,7 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
               !args.connectionId &&
               deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false
             ) {
-              const originalLane = getCodexPaneAccount(args.replacesPtyId!)?.selectionKey
+              const originalLane = await readCodexPaneSelectionKey(args.replacesPtyId!)
               const restartLane =
                 originalLane ??
                 getCodexSelectionLaneKey(
