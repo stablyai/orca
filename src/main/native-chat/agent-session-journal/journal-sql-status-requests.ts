@@ -20,6 +20,7 @@ import {
   type AgentSessionFailureFact
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { codexBrowserCompletionTitle } from '../../../shared/agent-session/journal/codex-browser-completion'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 import {
@@ -121,7 +122,10 @@ export function readJournalSqlRequestStatus(
     selects({ kind: 'users', floor })
   )) {
     const { item } = row
-    if (isStructuredAgentSessionCommandRow(item, commands)) {
+    if (
+      isStructuredAgentSessionCommandRow(item, commands) ||
+      codexBrowserCompletionTitle(item) !== null
+    ) {
       continue
     }
     assistant = latestStructuredAgentSessionAssistantMessage([item], bodyOf)
