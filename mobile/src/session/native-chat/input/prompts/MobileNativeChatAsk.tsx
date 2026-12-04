@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
 import { Check, MessageCircleQuestion } from 'lucide-react-native'
-import {
-  nativeChatAnswerOperationEvidence,
-  type NativeChatAnswerOperation,
-  type NativeChatAnswerSource,
-  type AskAnswerSelection
+import type {
+  NativeChatAnswerSendHooks,
+  NativeChatAnswerSource,
+  AskAnswerSelection
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
@@ -42,13 +41,17 @@ import {
 } from './MobileNativeChatAsk.styles'
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
 
 type Props = {
   prompt: AskPrompt
   answerSendSource?: NativeChatAnswerSource
   answerPending?: boolean
   // Use option indices so Claude’s selector can navigate without pasting labels.
-  onAnswer: (selections: AskAnswerSelection[], onCreated?: (id: string) => void) => Promise<boolean>
+  onAnswer: (
+    selections: AskAnswerSelection[],
+    hooks?: NativeChatAnswerSendHooks
+  ) => Promise<boolean>
   onCancel?: () => Promise<boolean>
   // Collapse writes nothing to the agent.
   onCollapse?: () => void
@@ -95,24 +98,16 @@ export function MobileNativeChatAsk({
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
   const [[selections, setSelections], [otherText, setOtherText], { setPicks, setOther, seeds }] =
     useMobileNativeChatAskAnswers(prompt, freeTextInputs, questionKeys, drafts)
-  const [operation, setOperation] = useState<NativeChatAnswerOperation | null>(null)
-  const operationRef = useRef<NativeChatAnswerOperation | null>(null)
-  const operationId = operation?.clientMessageId
-  const evidence = useMemo(
-    () =>
-      nativeChatAnswerOperationEvidence(
-        operationId,
-        answerSendSource?.messages ?? [],
-        answerSendSource?.submissions
-      ),
-    [operationId, answerSendSource?.messages, answerSendSource?.submissions]
-  )
-  const isLocalPending = (current: NativeChatAnswerOperation | null): boolean =>
-    current !== null &&
-    ((current.clientMessageId === operationId ? evidence : undefined) ?? current.inFlight)
-  const sending = operation?.inFlight === true && isLocalPending(operation)
-  const submitting = isLocalPending(operation) || answerPending
-  const cancelBusy = busyControl === 'cancel' && isLocalPending(operation)
+  const {
+    held,
+    sending,
+    requestOut,
+    answer: answerHeld,
+    cancel: cancelHeld
+  } = useMobileNativeChatAskHold(answerSendSource)
+  const busy = (): boolean => requestOut() || held || answerPending
+  const submitting = held || answerPending
+  const cancelBusy = busyControl === 'cancel' && held
   const confirmBusy = submitting && !cancelBusy
   const [shownKeys, setShownKeys] = useState(questionKeys)
   // Counts lines answered elsewhere while on screen: the line that takes over opens as showStep opens it.
@@ -158,7 +153,7 @@ export function MobileNativeChatAsk({
   // Tapping an option only selects it on mobile; Next/Send commits so a stray tap never answers.
   const toggle = (qi: number, optIndex: number, multi: boolean, choosing = false): void => {
     // Block same-frame taps before disabled state renders.
-    if (isLocalPending(operationRef.current) || answerPending) {
+    if (busy()) {
       return
     }
     const cur = selections[qi] ?? []
@@ -190,30 +185,17 @@ export function MobileNativeChatAsk({
   const anyAnswered = (sel = selections) => prompt.questions.some((_, i) => isAnswered(i, sel))
 
   const submit = async (sel: number[][]): Promise<void> => {
-    if (!anyAnswered(sel) || isLocalPending(operationRef.current) || answerPending) {
+    if (!anyAnswered(sel) || busy()) {
       return
     }
-    const current: NativeChatAnswerOperation = { inFlight: true }
-    operationRef.current = current
-    setOperation(current)
     setBusyControl('confirm')
     triggerSelection()
-    try {
-      await onAnswer(
+    await answerHeld((hooks) =>
+      onAnswer(
         prompt.questions.map((_, i) => selectionFor(i, sel)),
-        (id) => {
-          current.clientMessageId = id
-          if (operationRef.current === current) {
-            setOperation({ ...current })
-          }
-        }
+        hooks
       )
-    } finally {
-      current.inFlight = false
-      if (operationRef.current === current) {
-        setOperation({ ...current })
-      }
-    }
+    )
   }
 
   const advance = async (sel = selections): Promise<void> => {
@@ -224,20 +206,10 @@ export function MobileNativeChatAsk({
   }
 
   const cancel = async (control: 'confirm' | 'cancel'): Promise<void> => {
-    if (!(operationRef.current?.inFlight && isLocalPending(operationRef.current)) && onCancel) {
-      const current: NativeChatAnswerOperation = { inFlight: true }
-      operationRef.current = current
-      setOperation(current)
+    if (!requestOut() && onCancel) {
       setBusyControl(control)
       triggerSelection()
-      try {
-        await onCancel()
-      } finally {
-        current.inFlight = false
-        if (operationRef.current === current) {
-          setOperation({ ...current })
-        }
-      }
+      await cancelHeld(onCancel)
     }
   }
 

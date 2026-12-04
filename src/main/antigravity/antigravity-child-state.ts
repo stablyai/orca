@@ -2,6 +2,7 @@
 
 import type { NativeChatSubagentState } from '../../shared/native-chat/native-chat-types'
 import type { FileTail } from './antigravity-brain-paths'
+import type { SubagentKilledStat } from './antigravity-subagent-metadata'
 
 export type PendingChildEmit = {
   updates: Record<string, unknown>[]
@@ -29,6 +30,9 @@ export type TrackedAntigravityChild = {
   pendingForceStarted: boolean
   tail: FileTail
   stepCursor: number
+  subagentKilledStat?: SubagentKilledStat
+  killReadFailures?: number
+  stopAllFenceOffset?: number
 }
 
 export const isTerminalChildState = (state: NativeChatSubagentState): boolean =>

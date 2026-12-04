@@ -272,6 +272,8 @@ export type AiVaultListResult = {
   hiddenRowCount?: number
   issues: AiVaultScanIssue[]
   scannedAt: string
+  /** A WSL SQLite reader was still preparing during this scan; do not cache partial results. */
+  wslReaderPreparing?: true
   /** Set only by the desktop IPC boundary: this scan was superseded, so its empty body means "nothing to apply". */
   cancelled?: true
 }

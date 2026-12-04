@@ -12,6 +12,7 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalNewWorktreeCardStyle: true,
   experimentalWorktreeCardV2: true,
   experimentalAppRail: false,
+  experimentalAccountSwitching: false,
   experimentalActivityCenter: false,
   experimentalEphemeralVms: false,
   experimentalWslHosts: false,

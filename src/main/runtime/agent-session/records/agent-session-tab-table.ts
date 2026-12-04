@@ -304,6 +304,11 @@ export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublicati
     (this.transactions.state.sessionTabs?.isInBackground(id) ?? false) &&
     hasAgentSessionConversation(this.transactions.state, id)
 
+  /** Proven explicitly closed only once both the tab table and background backfill have settled. */
+  isSessionExplicitlyClosed = (id: string): boolean =>
+    this.transactions.state.sessionTabs?.backgroundBackfilled === true &&
+    !(this.isSessionTabVisible(id) || this.isSessionInBackground(id))
+
   /** TEMPORARY (delete after the next release): adds once the tabless chats `select` names that
    *  predate the background list. Returns the ids added. */
   backfillBackgroundSessions(
