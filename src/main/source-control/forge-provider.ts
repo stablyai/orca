@@ -1,3 +1,4 @@
+import { cnbForgeProvider } from '../cnb/review-client'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type {
   CreateHostedReviewInput,
@@ -304,6 +305,7 @@ const giteaForgeProvider = {
 
 // Preserve precedence when multiple providers can interpret a remote.
 export const FORGE_PROVIDERS = [
+  cnbForgeProvider,
   gitLabForgeProvider,
   gitHubForgeProvider,
   bitbucketForgeProvider,

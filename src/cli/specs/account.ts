@@ -4,6 +4,19 @@ import type { CommandSpec } from '../discovery/command-spec'
 // Terminal login lets headless hosts manage accounts without the desktop login UI.
 export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['account', 'cnb', 'set'],
+    summary: 'Save a CNB review token on a standalone Orca server',
+    usage: 'orca account cnb set [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS],
+    notes: ['Read the token from stdin. Run on the server that performs the CNB review requests.']
+  },
+  {
+    path: ['account', 'cnb', 'clear'],
+    summary: 'Remove the CNB review token from a standalone Orca server',
+    usage: 'orca account cnb clear [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS]
+  },
+  {
     path: ['account', 'add'],
     summary: 'Add a managed agent account by signing in on this Orca host',
     usage:

@@ -37,6 +37,7 @@ import {
   dropFailuresWithPrefix,
   noteFailure
 } from './hosted-review-lookup-backoff'
+import { getCnbReviewCredentialRevision } from '../host/cnb-review-credential'
 import { observeProviderRead } from './hosted-review-provider-read'
 import { scaleReviewRefreshInterval } from '../../shared/source-control/hosted-review/review-refresh-policy'
 import {
@@ -69,7 +70,8 @@ export function hostedReviewBranchCacheKey(identity: HostedReviewBranchCacheIden
     identity.linkedGiteaPR ?? '',
     identity.localGitExecOptions ? JSON.stringify(identity.localGitExecOptions) : '',
     // A selected-base miss cannot answer a branch-wide read or authorize another base.
-    identity.creationBaseBranch ?? ''
+    identity.creationBaseBranch ?? '',
+    getCnbReviewCredentialRevision()
   ].join(KEY_SEPARATOR)
 }
 

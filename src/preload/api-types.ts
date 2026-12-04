@@ -101,6 +101,8 @@ import type {
 // Flattens contracts that share one PreloadApi key: an intersection is not type-identical to the flat shape.
 type Merged<T> = { [K in keyof T]: T[K] }
 
+import type { CnbReviewApi } from '../shared/source-control/hosted-review/cnb-review-configuration'
+
 export type PreloadApi = {
   app: AppApi
   orcaProfiles: OrcaProfileApi
@@ -122,6 +124,7 @@ export type PreloadApi = {
   export: ExportApi
   gh: Merged<GithubPullRequestApi & GithubWorkItemApi & GithubAccountApi>
   hostedReview: HostedReviewApi
+  cnbReview?: CnbReviewApi
   gl: GitLabApi
   bitbucket: BitbucketApi
   linear: LinearApi

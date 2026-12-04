@@ -38,6 +38,9 @@ function providerForHost(host: string): ManualReviewProvider | null {
   if (host === 'github.com') {
     return 'github'
   }
+  if (host === 'cnb.cool') {
+    return 'cnb'
+  }
   if (host === 'gitlab.com') {
     return 'gitlab'
   }

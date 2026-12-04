@@ -29,7 +29,7 @@ import { feedbackApi } from './api/diagnostics/feedback-bridge'
 import { crashReportsApi } from './api/diagnostics/crash-reports-bridge'
 import { exportApi } from './api/document-preview/export-bridge'
 import { ghApi } from './api/github/gh-bridge'
-import { hostedReviewApi } from './api/hosted-review/hosted-review-bridge'
+import { cnbReviewSettingsApi, hostedReviewApi } from './api/hosted-review/hosted-review-bridge'
 import { glApi } from './api/gitlab/gitlab'
 import { bitbucketApi } from './api/hosted-review/bitbucket-bridge'
 import { linearApi } from './api/work-items/linear-bridge'
@@ -144,6 +144,7 @@ const api = {
   export: exportApi,
   gh: ghApi,
   hostedReview: hostedReviewApi,
+  cnbReview: cnbReviewSettingsApi,
   gl: glApi,
   bitbucket: bitbucketApi,
   linear: linearApi,
