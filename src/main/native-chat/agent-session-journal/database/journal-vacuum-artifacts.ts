@@ -12,11 +12,9 @@ import {
 } from './journal-domain-vacuum-paths'
 
 const RUN_DIRECTORY = /^run-([1-9][0-9]*)-[A-Za-z0-9]{6}$/
-const OWNED_DIRECTORY = /^(swap|reap)-([1-9][0-9]*)-[\da-f-]+$/
-const RETIRED_DIRECTORY = /^retired-[\da-f-]+$/
+const REAP_DIRECTORY = /^reap-([1-9][0-9]*)-[\da-f-]+$/
 const COPY_PRODUCER = /^copy-([1-9][0-9]*)$/
 const PENDING_MAX_AGE_MS = 24 * 60 * 60_000
-export const RETIRED_JOURNAL_FILE = 'retired.db'
 
 export type JournalVacuumRun = {
   directory: string
@@ -28,14 +26,14 @@ function compactionRoot(dbPath: string): string {
   return join(dirname(dbPath), '.journal-domain-compaction')
 }
 
-export function sameFileIdentity(
+function sameFileIdentity(
   left: Pick<BigIntStats, 'dev' | 'ino'>,
   right: Pick<BigIntStats, 'dev' | 'ino'>
 ): boolean {
   return left.dev === right.dev && left.ino === right.ino
 }
 
-export async function openJournalCompactionDirectory(path: string) {
+async function openJournalCompactionDirectory(path: string) {
   return open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
 }
 
@@ -47,7 +45,7 @@ export async function createJournalVacuumRun(dbPath: string): Promise<JournalVac
   return { directory, identity, compactPath: join(directory, JOURNAL_PENDING_COMPACT_FILE) }
 }
 
-export async function matchesJournalVacuumDirectory(
+async function matchesJournalVacuumDirectory(
   path: string,
   identity: JournalVacuumRun['identity']
 ): Promise<boolean> {
@@ -55,33 +53,24 @@ export async function matchesJournalVacuumDirectory(
   return current.isDirectory() && sameFileIdentity(identity, current)
 }
 
-/** A rename grants exclusive custody to either the swap or the invalidation. */
-export async function claimJournalVacuumRun(
-  run: JournalVacuumRun,
-  purpose: 'swap' | 'reap' | 'retired'
-): Promise<JournalVacuumRun | undefined> {
+/** Invalidation claims only this run, so a late cleanup cannot reach its successor. */
+export async function removeJournalVacuumRun(run: JournalVacuumRun): Promise<void> {
   try {
-    if (!(await matchesJournalVacuumDirectory(run.directory, run.identity))) {
+    if (
+      !RUN_DIRECTORY.test(basename(run.directory)) ||
+      !(await matchesJournalVacuumDirectory(run.directory, run.identity))
+    ) {
       return
     }
-    const owner = purpose === 'retired' ? purpose : `${purpose}-${process.pid}`
-    const directory = join(dirname(run.directory), `${owner}-${randomUUID()}`)
+    const directory = join(dirname(run.directory), `reap-${process.pid}-${randomUUID()}`)
     await rename(run.directory, directory)
     if (await matchesJournalVacuumDirectory(directory, run.identity)) {
-      return { ...run, directory, compactPath: join(directory, basename(run.compactPath)) }
+      await rm(directory, { recursive: true, force: true })
     }
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       throw error
     }
-  }
-  return undefined
-}
-
-export async function removeJournalVacuumRun(run: JournalVacuumRun): Promise<void> {
-  const claimed = await claimJournalVacuumRun(run, 'reap')
-  if (claimed) {
-    await rm(claimed.directory, { recursive: true, force: true })
   }
 }
 
@@ -98,7 +87,9 @@ export async function publishJournalVacuumRun(
     if (!sameFileIdentity(run.identity, await directory.stat({ bigint: true }))) {
       throw new Error('Journal compaction directory changed')
     }
-    const target = journalDomainPendingManifestPath(run.compactPath)
+    const target = journalDomainPendingManifestPath(
+      join(run.directory, JOURNAL_PENDING_COMPACT_FILE)
+    )
     const temporary = `${target}.tmp`
     const file = await open(temporary, 'wx', 0o600)
     try {
@@ -136,11 +127,18 @@ export async function listPendingJournalVacuumRuns(
   try {
     const pending: JournalVacuumRun[] = []
     for (const entry of await readdir(root, { withFileTypes: true })) {
-      const owner = entry.isDirectory() && RUN_DIRECTORY.exec(entry.name)
-      if (!owner) {
+      if (!entry.isDirectory()) {
         continue
       }
       const directory = join(root, entry.name)
+      if (reap && REAP_DIRECTORY.test(entry.name)) {
+        await rm(directory, { recursive: true, force: true })
+        continue
+      }
+      const owner = RUN_DIRECTORY.exec(entry.name)
+      if (!owner) {
+        continue
+      }
       try {
         const identity = await lstat(directory, { bigint: true })
         const run = {
@@ -171,54 +169,5 @@ export async function listPendingJournalVacuumRuns(
       return []
     }
     throw error
-  }
-}
-
-/** Runs outside startup. Keep retired inodes until the canonical rename is durable. */
-export async function sweepRetiredJournalVacuumRuns(
-  dbPath: string,
-  isDead = isProcessDead
-): Promise<void> {
-  const root = compactionRoot(dbPath)
-  try {
-    const entries = await readdir(root, { withFileTypes: true })
-    const state = await openJournalCompactionDirectory(dirname(dbPath))
-    try {
-      const stateIdentity = await state.stat({ bigint: true })
-      for (const entry of entries) {
-        const owner = OWNED_DIRECTORY.exec(entry.name)
-        if (
-          !entry.isDirectory() ||
-          (!RETIRED_DIRECTORY.test(entry.name) && (!owner || !isDead(Number(owner[2]))))
-        ) {
-          continue
-        }
-        const directory = join(root, entry.name)
-        const run = await openJournalCompactionDirectory(directory)
-        try {
-          await state.sync()
-          await run.sync()
-          if (
-            !(await matchesJournalVacuumDirectory(dirname(dbPath), stateIdentity)) ||
-            !(await lstat(dbPath)).isFile()
-          ) {
-            return
-          }
-          await removeJournalVacuumRun({
-            directory,
-            compactPath: join(directory, JOURNAL_PENDING_COMPACT_FILE),
-            identity: await run.stat({ bigint: true })
-          })
-        } finally {
-          await run.close()
-        }
-      }
-    } finally {
-      await state.close()
-    }
-  } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
-      throw error
-    }
   }
 }

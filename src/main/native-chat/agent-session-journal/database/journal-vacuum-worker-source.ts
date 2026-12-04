@@ -5,6 +5,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { Worker } = require('node:worker_threads');
 const { constants: osConstants, setPriority } = require('node:os');
 const { dirname, join } = require('node:path');
+const { pathToFileURL } = require('node:url');
 const {
   closeSync,
   fstatSync,
@@ -138,7 +139,10 @@ function readLogicalRevision(db) {
 
     let expectedCounts;
     let logicalRevision;
-    const source = new DatabaseSync(sourcePath, { readOnly: true });
+    // The caller owns a checkpointed, quiescent source. Immutable mode keeps SQLite from creating source sidecars.
+    const sourceUri = pathToFileURL(sourcePath);
+    sourceUri.searchParams.set('immutable', '1');
+    const source = new DatabaseSync(sourceUri.href, { readOnly: true });
     try {
       source.exec('PRAGMA busy_timeout = 0');
       expectedCounts = readCounts(source);

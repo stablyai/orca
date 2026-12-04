@@ -49,7 +49,7 @@ function readLogicalRevision(value: unknown): JournalDatabaseLogicalRevision | u
   return undefined
 }
 
-/** The parent owns the private directory until it hands off a verified copy. */
+/** The caller keeps the source quiescent. Temporary files stay within the parent-owned run. */
 export async function runBackgroundJournalVacuumWorker(params: {
   sourcePath: string
   doneStamp: string
@@ -72,7 +72,7 @@ export async function runBackgroundJournalVacuumWorker(params: {
     const result = await runProcess({
       program: params.program ?? process.execPath,
       args: ['-e', journalVacuumWorkerSource],
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', SQLITE_TMPDIR: run.directory },
       input: JSON.stringify({
         sourcePath: params.sourcePath,
         compactPath: run.compactPath,

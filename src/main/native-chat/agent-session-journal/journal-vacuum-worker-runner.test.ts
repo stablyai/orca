@@ -1,18 +1,34 @@
 import { once } from 'node:events'
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { it, expect } from 'vitest'
 import Database from '../../sqlite/sync-database'
-import { readJournalDatabaseStatRevision } from './database/journal-domain-vacuum-swap'
+import { readPendingSwapManifest } from './database/journal-domain-vacuum-manifest'
 import {
   JOURNAL_COMPACTION_V1_DONE,
   JOURNAL_PENDING_COMPACT_FILE
 } from './database/journal-domain-vacuum-paths'
-import { removeJournalVacuumRun } from './database/journal-vacuum-artifacts'
+import {
+  createJournalVacuumRun,
+  listPendingJournalVacuumRuns,
+  publishJournalVacuumRun,
+  removeJournalVacuumRun
+} from './database/journal-vacuum-artifacts'
 import { journalVacuumWorkerSource } from './database/journal-vacuum-worker-source'
 import { runBackgroundJournalVacuumWorker } from './journal-vacuum-worker-runner'
+
+async function sourceRevision(sourcePath: string) {
+  const { dev, ino, size, mtimeNs, ctimeNs } = await lstat(sourcePath, { bigint: true })
+  return {
+    dev: dev.toString(),
+    ino: ino.toString(),
+    size: size.toString(),
+    mtimeNs: mtimeNs.toString(),
+    ctimeNs: ctimeNs.toString()
+  }
+}
 
 async function withSource(
   bytes: number,
@@ -33,13 +49,11 @@ async function withSource(
         CREATE TABLE agent_session_store_meta (key TEXT PRIMARY KEY, value TEXT);
       `)
       db.prepare('INSERT INTO journal_items VALUES (zeroblob(?))').run(bytes)
+      db.exec('PRAGMA journal_mode = WAL')
     } finally {
       db.close()
     }
-    const expectedStatRevision = await readJournalDatabaseStatRevision(sourcePath)
-    if (!expectedStatRevision) {
-      throw new Error('Source revision unavailable')
-    }
+    const expectedStatRevision = await sourceRevision(sourcePath)
     await run(
       {
         sourcePath,
@@ -50,7 +64,7 @@ async function withSource(
       },
       join(folder, '.journal-domain-compaction')
     )
-    expect(await readJournalDatabaseStatRevision(sourcePath)).toEqual(expectedStatRevision)
+    expect(await sourceRevision(sourcePath)).toEqual(expectedStatRevision)
   } finally {
     await rm(folder, { recursive: true, force: true })
   }
@@ -87,6 +101,62 @@ it.skipIf(process.platform === 'win32')(
         SyntaxError
       )
       expect(await readdir(root)).toEqual([])
+    })
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'writes only private generations and preserves the canonical WAL database through cleanup',
+  async () => {
+    await withSource(16, async (args, root) => {
+      const profile = dirname(args.sourcePath)
+      const baseline = await readFile(args.sourcePath)
+      const unrelatedPath = join(profile, 'unrelated')
+      await writeFile(unrelatedPath, 'keep')
+      const outcome = await runBackgroundJournalVacuumWorker(args)
+      if (outcome.status !== 'done') {
+        throw new Error('No verified copy')
+      }
+      const { run, compactSize, changeCounter, logicalRevision } = outcome
+      await publishJournalVacuumRun(run, {
+        version: 1,
+        compactFile: JOURNAL_PENDING_COMPACT_FILE,
+        compactSize,
+        beforeBytes: baseline.length,
+        doneStamp: args.doneStamp,
+        fileRevision: { ...args.expectedStatRevision, changeCounter },
+        logicalRevision
+      })
+      const successor = await createJournalVacuumRun(args.sourcePath)
+      const producer = 2_147_483_646
+      await writeFile(join(successor.directory, `copy-${producer}`), '')
+      await writeFile(successor.compactPath, 'partial')
+
+      expect(await readPendingSwapManifest(run.compactPath)).toMatchObject({ compactSize })
+      expect((await readdir(profile)).sort()).toEqual([
+        '.journal-domain-compaction',
+        'journal.db',
+        'unrelated'
+      ])
+      expect(await readFile(args.sourcePath)).toEqual(baseline)
+      await removeJournalVacuumRun(run)
+      await removeJournalVacuumRun(run)
+      const now = (await stat(successor.directory)).mtimeMs + 25 * 60 * 60_000
+      await listPendingJournalVacuumRuns(args.sourcePath, { now, reap: true, isDead: () => false })
+      expect(await readFile(successor.compactPath, 'utf8')).toBe('partial')
+      await listPendingJournalVacuumRuns(args.sourcePath, {
+        now,
+        reap: true,
+        isDead: (pid) => pid === producer
+      })
+      expect(await readdir(root)).toEqual([])
+      expect(await readFile(args.sourcePath)).toEqual(baseline)
+      expect(await readFile(unrelatedPath, 'utf8')).toBe('keep')
+      expect((await readdir(profile)).sort()).toEqual([
+        '.journal-domain-compaction',
+        'journal.db',
+        'unrelated'
+      ])
     })
   }
 )

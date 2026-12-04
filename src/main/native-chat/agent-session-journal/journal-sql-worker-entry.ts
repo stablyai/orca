@@ -38,8 +38,6 @@ import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink
 import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
 import { setJournalTextTailWrites } from './journal-text-tail-writes'
 
-export { applyPendingJournalVacuumSwap } from './database/journal-domain-vacuum-swap'
-
 installWorkerSendLedger('orca-journal-sql-writer')
 
 function legacyDestinationMain(filename: string): string {

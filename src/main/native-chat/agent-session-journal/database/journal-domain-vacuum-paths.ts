@@ -76,7 +76,6 @@ export type JournalVacuumSnapshotStageRequest = {
 export type JournalPendingSwapApplyResult =
   | { status: 'none' }
   | { status: 'swapped'; beforeBytes: number; afterBytes: number; swapMs: number }
-  | { status: 'unconfirmed'; reason: string }
   | { status: 'discarded'; reason: string }
 
 export function journalDomainPendingCompactPath(dbPath: string): string {
