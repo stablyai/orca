@@ -1,11 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
-import {
-  buildWindowsDispatchBriefPointer,
-  resolveBriefPointerCliCommand,
-  shouldUseWindowsDispatchBriefPointer
-} from '../../workers/launch/dispatch-brief-delivery'
 import { sendAgentTurn } from '../../turn-delivery/send-agent-turn'
 import type { CoordinatorRuntime, WorktreeDrift } from '../coordinator-runtime-contract'
 import {
@@ -100,8 +95,6 @@ export async function dispatchTaskToWorker(params: {
   })
 
   // Dev workers need orca-dev to reach the dev socket.
-  const devMode = process.env.ORCA_USER_DATA_PATH?.includes('orca-dev')
-  const cliTarget = runtime.getTerminalOrchestrationCliTarget?.(targetHandle)
   const preamble = buildDispatchPreamble({
     taskId: task.id,
     dispatchId: dispatch.id,
@@ -109,8 +102,8 @@ export async function dispatchTaskToWorker(params: {
     taskSpec: strippedSpec,
     coordinatorHandle: params.coordinatorHandle,
     workerHandle: targetHandle,
-    devMode,
-    ...cliTarget,
+    devMode: process.env.ORCA_USER_DATA_PATH?.includes('orca-dev'),
+    ...runtime.getTerminalOrchestrationCliTarget?.(targetHandle),
     ...(baseDrift ? { baseDrift } : {})
   })
 
@@ -121,36 +114,12 @@ export async function dispatchTaskToWorker(params: {
     gateContext = `\n\n--- DECISION GATE RESOLVED ---\nQuestion: ${latest.question}\nResolution: ${latest.resolution}\n\n---\n`
   }
 
-  const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
-    runsOnNativeWindows: cliTarget?.runsOnNativeWindows
-  })
-  if (usesBriefPointer) {
-    db.recordDispatchBriefContext(dispatch.id, {
-      ...(strippedSpec !== task.spec ? { taskSpecOverride: strippedSpec } : {}),
-      ...(baseDrift ? { baseDrift } : {}),
-      ...(gateContext ? { gateContext } : {}),
-      ...(cliTarget?.runsInAntigravity !== undefined
-        ? { runsInAntigravity: cliTarget.runsInAntigravity }
-        : {}),
-      coordinatorHandle: params.coordinatorHandle
-    })
-  }
-
   try {
     await sendAgentTurn({
       kind: 'terminal',
       runtime,
       handle: targetHandle,
-      turn: usesBriefPointer
-        ? {
-            purpose: 'dispatch-brief-pointer',
-            body: buildWindowsDispatchBriefPointer(
-              dispatch.id,
-              resolveBriefPointerCliCommand(cliTarget ?? { cliCommand: 'orca' }, devMode)
-            ),
-            operationId: dispatch.id
-          }
-        : { purpose: 'dispatch-preamble', body: preamble + gateContext, operationId: dispatch.id }
+      turn: { purpose: 'dispatch-preamble', body: preamble + gateContext, operationId: dispatch.id }
     })
   } catch (err) {
     // Enter may already have landed; an unobserved turn must not requeue the preamble or revoke worker_done authority (#16095).

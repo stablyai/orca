@@ -310,7 +310,6 @@ const READ_ORCHESTRATION_METHODS: ReadonlySet<string> = new Set([
   'orchestration.workerList',
   'orchestration.workerShow',
   'orchestration.dispatchShow',
-  'orchestration.brief',
   'orchestration.gateList',
   'orchestration.callerShow',
   'orchestration.sessionAddress',

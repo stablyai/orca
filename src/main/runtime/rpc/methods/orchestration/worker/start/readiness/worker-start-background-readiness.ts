@@ -1,3 +1,4 @@
+import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { readTerminalStartFailure } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type {
@@ -13,7 +14,8 @@ import {
 } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import {
   freshLaunchPtyId,
-  waitForWorkerAgentReady
+  waitForWorkerAgentReady,
+  type TerminalReadinessCreation
 } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import type { WorkerSetupReceipt } from '../placement/worker-placement-topology'
 import type { SetupEndWatch } from './worker-setup-end-watch'
@@ -37,10 +39,11 @@ export function deadlineText(): string {
   return ms % 60_000 === 0 ? `${ms / 60_000} min` : `${Math.round(ms / 1000)} s`
 }
 
-export type WorkerReadinessWaitArgs = Omit<
-  Parameters<typeof waitForWorkerAgentReady>[2],
-  'timeoutMs' | 'signal'
->
+export type WorkerReadinessWaitArgs = {
+  agent: TuiAgent | undefined
+  reusesTerminal: boolean
+  creation?: TerminalReadinessCreation
+}
 
 /** Why the caller's readiness wait ended unready in a way waiting on can still fix: time ran out, or a
  *  screen only a person can answer is up. Null for a real failure (exit, launch error). */
