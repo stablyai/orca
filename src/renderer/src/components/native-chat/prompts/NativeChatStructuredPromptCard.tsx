@@ -15,11 +15,7 @@ import {
 } from '../pane/dock/native-chat-dock-joined-card'
 import type { useStructuredPromptResponseHold } from './use-structured-prompt-response-hold'
 import type { NativeChatQuestionAttachTo } from './use-native-chat-question-attachments'
-import { useStructuredAgentSessionHostCapability } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-
-const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 type PromptResponse = ReturnType<typeof useStructuredPromptResponseHold>
 type PromptItem = Parameters<PromptResponse['holds']>[0]
@@ -43,10 +39,6 @@ export function NativeChatStructuredPromptCard({
   attachTo?: NativeChatQuestionAttachTo & { target: RuntimeClientTarget }
 }): React.JSX.Element | null {
   const joined = useNativeChatDockJoinedCard('prompt')
-  const takesFiles = useStructuredAgentSessionHostCapability(
-    attachTo?.target ?? LOCAL_TARGET,
-    AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY
-  )
   const promptKey = prompt ? `${prompt.itemId}:${prompt.revision}` : undefined
   // Kept with the chat tab: a released chat returns with the question folded if the reader folded it.
   const [collapsed, setCollapsed] = useNativeChatViewState(
@@ -91,7 +83,8 @@ export function NativeChatStructuredPromptCard({
             // Detached while collapsed so a paste cannot edit the hidden draft.
             answerInputRef={collapsed ? undefined : answerInputRef}
             joinedAbove={collapsed ? null : joined}
-            attachTo={takesFiles ? attachTo : undefined}
+            attachTo={attachTo}
+            collapsed={collapsed}
           />
         </div>
         {/* No composer follows the strip, so it keeps the card's bottom gutter. */}

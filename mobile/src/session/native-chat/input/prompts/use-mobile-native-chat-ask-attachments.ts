@@ -1,10 +1,12 @@
 import { useCallback, useState } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useBotDraftImages } from '../../../../bots/use-bot-draft-images'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
 import { useMobileNativeChatFileAttachments } from '../../composer/attachments/use-mobile-native-chat-file-attachments'
 import {
+  closeMobileNativeChatEditInputs,
   readMobileNativeChatDraftInputs,
-  updateMobileNativeChatDraftInputs,
   useMobileNativeChatDraftInputs
 } from '../../composer/drafts/mobile-native-chat-draft-inputs'
 
@@ -29,6 +31,7 @@ export function useMobileNativeChatAskAttachments(
   question: number,
   questionCount: number
 ) {
+  const t = useMobileTranslation()
   const [notice, setNotice] = useState<string | null>(null)
   const key = draftKey(attachTo, question)
   const photos = useBotDraftImages({
@@ -54,14 +57,34 @@ export function useMobileNativeChatAskAttachments(
     },
     [attachTo]
   )
-  // A sent answer leaves no files behind for its card's next appearance.
+  // Every step's files, not only the one on screen: a step left mid-upload holds the answer too.
+  const uploadingAnywhere = useCallback((): boolean => {
+    for (let at = 0; at < questionCount; at += 1) {
+      const held = readMobileNativeChatDraftInputs(draftKey(attachTo, at))
+      if ((held.pending ?? 0) > 0 || [...held.images, ...held.files].some(({ path }) => !path)) {
+        return true
+      }
+    }
+    return false
+  }, [attachTo, questionCount])
+  // A pick can bring more files than an answer takes; the answer waits until some are removed.
+  const refuseOverLimit = useCallback((): boolean => {
+    for (let at = 0; at < questionCount; at += 1) {
+      if (pathsFor(at).length > AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS) {
+        setNotice(
+          t('chat.ask.tooManyFiles', 'An answer takes up to {{count}} files. Remove some.', {
+            count: AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS
+          })
+        )
+        return true
+      }
+    }
+    return false
+  }, [pathsFor, questionCount, t])
+  // A sent or cancelled answer retires its steps' drafts; a late upload lands nowhere.
   const clear = useCallback(() => {
     for (let at = 0; at < questionCount; at += 1) {
-      updateMobileNativeChatDraftInputs(draftKey(attachTo, at), (held) => ({
-        ...held,
-        images: [],
-        files: []
-      }))
+      closeMobileNativeChatEditInputs(draftKey(attachTo, at))
     }
   }, [attachTo, questionCount])
   if (!attachTo) {
@@ -82,6 +105,8 @@ export function useMobileNativeChatAskAttachments(
     removeImage: photos.remove,
     removeFile: (id: string) => files.removeFiles([id]),
     pathsFor,
+    uploadingAnywhere,
+    refuseOverLimit,
     clear,
     notice
   }

@@ -85,11 +85,13 @@ export function NativeChatQuestionCard({
   const isLast = index === total - 1
   const q = prompt.questions[index]!
   const questionAllowsOther = Array.isArray(allowOther) ? (allowOther[index] ?? false) : allowOther
-  useLayoutEffect(
-    () => attachments?.setQuestion(index, questionAllowsOther),
-    [attachments, index, questionAllowsOther]
-  )
   const freeTextInput = freeTextInputs?.[index]
+  // Files ride the typed answer, unless the agent checks that text against a type.
+  const takesFiles = questionAllowsOther && !freeTextInput?.typedValue
+  useLayoutEffect(
+    () => attachments?.setQuestion(index, takesFiles),
+    [attachments, index, takesFiles]
+  )
   const showsPreviews = askQuestionShowsPreviews(q)
   const answerPlaceholder =
     freeTextInput?.placeholder ??
@@ -162,7 +164,7 @@ export function NativeChatQuestionCard({
       return
     }
     const resolved: AskAnswerSelection[] = prompt.questions.map((_, i) => {
-      const files = attachedPaths(i)
+      const files = attachments?.sentPaths(i) ?? []
       return {
         indices: pickedOptions(i, sel),
         other: typedAnswerChosen(i, sel, oth) ? typedText(i, oth) : '',
@@ -389,7 +391,11 @@ export function NativeChatQuestionCard({
                     }
                   }}
                   onEnter={() => confirm(true)}
-                  files={attachments && { control: attachments, question: index }}
+                  files={
+                    attachments && takesFiles
+                      ? { control: attachments, question: index }
+                      : undefined
+                  }
                 />
               ) : null}
             </div>

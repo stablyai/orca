@@ -213,5 +213,18 @@ describe('ACP form answers with files', () => {
     })
     const choiceOnly = questions.map((question) => ({ ...question, freeTextQuestionId: undefined }))
     expect(isValidAgentSessionQuestionAnswers(choiceOnly, answers)).toBe(false)
+    // A number field's text is checked against its type, so a file line can't join it.
+    const numberForm = acpFormElicitationPresentation({
+      mode: 'form',
+      message: 'How many?',
+      requestedSchema: { type: 'object', properties: { count: { type: 'integer' } } }
+    })
+    const numberQuestions =
+      numberForm.body.kind === 'question' ? (numberForm.body.questions ?? []) : []
+    expect(
+      isValidAgentSessionQuestionAnswers(numberQuestions, [
+        { questionId: 'q1', optionIds: [], other: '3', attachments: ['/host/log.txt'] }
+      ])
+    ).toBe(false)
   })
 })

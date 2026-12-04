@@ -3,6 +3,7 @@ import type {
   AgentJournalQuestionItem
 } from '../../journal/agent-session-journal-types'
 import { isAgentInlineImagePath } from '../../../native-chat/input/composer/agent-inline-image-types'
+import { nativeChatQuestionOptionLabel } from '../../../native-chat/input/questions/native-chat-question-option-label'
 
 const GROUP_ANSWER_PREFIX = 'question-group:'
 
@@ -219,6 +220,9 @@ export function isValidAgentSessionQuestionAnswers(
     if ((hasOther || attachments > 0) && !question.freeTextQuestionId) {
       return false
     }
+    if (attachments > 0 && question.freeTextInput?.typedValue) {
+      return false
+    }
     if (
       attachments > AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS ||
       new Set(answer.attachments).size !== attachments
@@ -265,9 +269,13 @@ export function agentSessionProviderQuestionAnswers(
     const question = questions.find((entry) => entry.id === answer.questionId)
     const picked =
       question && !question.multiSelect
-        ? answer.optionIds.map((id) => question.options.find((option) => option.id === id)?.label)
+        ? answer.optionIds.flatMap((id) => {
+            const label = question.options.find((option) => option.id === id)?.label
+            return label === undefined ? [] : [nativeChatQuestionOptionLabel(label).shown]
+          })
         : []
-    const typed = [...picked, answer.other?.trim()].filter((text): text is string => !!text)
+    // Typed text goes as written: an editor's indentation is part of the answer.
+    const typed = [...picked, ...(answer.other?.trim() ? [answer.other] : [])]
     return {
       questionId: answer.questionId,
       optionIds: picked.length > 0 ? [] : answer.optionIds,

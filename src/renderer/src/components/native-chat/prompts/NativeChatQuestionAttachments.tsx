@@ -46,7 +46,7 @@ export function NativeChatQuestionAttachmentChips({
   onRemove,
   className
 }: {
-  files: readonly { id: string; name?: string; path: string | null }[]
+  files: readonly { id: string; name?: string; path: string | null; connectionId?: string }[]
   hostEnvironmentId?: string
   onRemove?: (id: string) => void
   className?: string
@@ -57,7 +57,7 @@ export function NativeChatQuestionAttachmentChips({
   }
   return (
     <div className={cn('flex flex-wrap gap-2', className)} data-native-chat-answer-attachments>
-      {files.map(({ id, name, path }) => {
+      {files.map(({ id, name, path, connectionId }) => {
         const shownName = name ?? basename(path ?? '')
         if (path === null || isAgentInlineImagePath(path)) {
           return (
@@ -66,7 +66,7 @@ export function NativeChatQuestionAttachmentChips({
               attachment={
                 path === null
                   ? { id, path: '', pending: true, pendingName: shownName }
-                  : { id, path }
+                  : { id, path, ...(connectionId ? { connectionId } : {}) }
               }
               hostEnvironmentId={hostEnvironmentId}
               onRemove={onRemove}

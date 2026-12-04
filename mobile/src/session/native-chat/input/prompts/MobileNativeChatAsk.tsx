@@ -42,14 +42,7 @@ import {
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
-import {
-  useMobileNativeChatAskAttachments,
-  type MobileNativeChatAskAttachTo
-} from './use-mobile-native-chat-ask-attachments'
-import {
-  MobileNativeChatAskAttachButton,
-  MobileNativeChatAskFileStrip
-} from './MobileNativeChatAskAttachButton'
+import type { MobileNativeChatAskFileControls } from './MobileNativeChatAskAttachButton'
 
 type Props = {
   prompt: AskPrompt
@@ -77,7 +70,9 @@ type Props = {
   /** False while the card is hidden/collapsed so a free-text box never steals focus mid-typing. */
   autoFocus?: boolean
   /** Where files on a typed answer upload; absent where the host takes none on an answer. */
-  attachTo?: MobileNativeChatAskAttachTo | null
+  /** Files on typed answers, where the host takes them; told which step is on screen. */
+  files?: MobileNativeChatAskFileControls | null
+  onStepChange?: (index: number) => void
 }
 
 // Sentinel index for the free-text "Other…" row (never a real option index).
@@ -97,7 +92,8 @@ export function MobileNativeChatAsk({
   drafts,
   answerLines,
   autoFocus = true,
-  attachTo = null
+  files: askFiles = null,
+  onStepChange
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -116,7 +112,7 @@ export function MobileNativeChatAsk({
     answer: answerHeld,
     cancel: cancelHeld
   } = useMobileNativeChatAskHold(answerSendSource)
-  const askFiles = useMobileNativeChatAskAttachments(attachTo, index, prompt.questions.length)
+  useEffect(() => onStepChange?.(index), [index, onStepChange])
   const busy = (): boolean => requestOut() || held || answerPending
   const submitting = held || answerPending
   const cancelBusy = busyControl === 'cancel' && held
@@ -184,8 +180,7 @@ export function MobileNativeChatAsk({
     const picked = (sel[qi] ?? []).filter((i) => i !== OTHER)
     const typed = typesOnly(qi) || (sel[qi] ?? []).includes(OTHER)
     const other = typed ? askTypedText(otherText[qi] ?? '', freeTextInputs?.[qi]) : ''
-    // Files ride the typed answer, so only a question that takes one carries them.
-    const files = allowOther?.[qi] === false ? [] : (askFiles?.pathsFor(qi) ?? [])
+    const files = takesFiles(qi) ? (askFiles?.pathsFor(qi) ?? []) : []
     return {
       indices: picked,
       ...(other || acceptsEmpty(qi) ? { other } : {}),
@@ -208,7 +203,12 @@ export function MobileNativeChatAsk({
   const anyAnswered = (sel = selections) => prompt.questions.some((_, i) => isAnswered(i, sel))
 
   const submit = async (sel: number[][]): Promise<void> => {
-    if (!anyAnswered(sel) || busy() || askFiles?.uploading) {
+    if (
+      !anyAnswered(sel) ||
+      busy() ||
+      askFiles?.uploadingAnywhere() ||
+      askFiles?.refuseOverLimit()
+    ) {
       return
     }
     setBusyControl('confirm')
@@ -224,6 +224,10 @@ export function MobileNativeChatAsk({
       return accepted
     })
   }
+  // Files ride the typed answer, unless the agent checks that text against a type.
+  function takesFiles(qi: number): boolean {
+    return allowOther?.[qi] !== false && !freeTextInputs?.[qi]?.typedValue
+  }
 
   const advance = async (sel = selections): Promise<void> => {
     const unanswered = askUnansweredRequired(prompt.questions, (i) => isAnswered(i, sel))
@@ -236,7 +240,13 @@ export function MobileNativeChatAsk({
     if (!requestOut() && onCancel) {
       setBusyControl(control)
       triggerSelection()
-      await cancelHeld(onCancel)
+      await cancelHeld(async () => {
+        const accepted = await onCancel()
+        if (accepted) {
+          askFiles?.clear()
+        }
+        return accepted
+      })
     }
   }
 
@@ -373,14 +383,10 @@ export function MobileNativeChatAsk({
             lines={answerLines}
             onSubmitEditing={confirm}
             autoFocus={autoFocus}
-            leading={
-              askFiles && otherAllowed ? (
-                <MobileNativeChatAskAttachButton files={askFiles} disabled={submitting} />
-              ) : undefined
-            }
+            leading={askFiles && takesFiles(index) ? askFiles.button(submitting) : undefined}
           />
         ) : null}
-        {askFiles ? <MobileNativeChatAskFileStrip files={askFiles} disabled={submitting} /> : null}
+        {askFiles?.strip(submitting)}
       </ScrollView>
 
       <View style={styles.footer}>

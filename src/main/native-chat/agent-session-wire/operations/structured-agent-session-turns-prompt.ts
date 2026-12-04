@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { basename, isAbsolute } from 'node:path'
+import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -75,8 +76,11 @@ function readPromptChoice(
     return null
   }
   const delivered = agentSessionProviderQuestionAnswers(questions, answers)
-  // Packed from the delivered answer, so older clients read the file lines in its text.
-  const selectedOptionId = legacyAgentSessionSelectedOptionId(prompt, delivered)
+  // A grouped answer packs whole (paths included); a lone question packs its delivered text.
+  const selectedOptionId = legacyAgentSessionSelectedOptionId(
+    prompt,
+    prompt.questions ? answers : delivered
+  )
   return selectedOptionId === null
     ? null
     : { response: { kind: 'answers', answers: delivered }, selectedOptionId, answers }
@@ -85,9 +89,12 @@ function readPromptChoice(
 async function missingAttachments(
   answers: readonly AgentSessionQuestionAnswer[] | undefined
 ): Promise<string[]> {
-  const paths = answers?.flatMap((answer) => answer.attachments ?? []) ?? []
+  const paths = [...new Set(answers?.flatMap((answer) => answer.attachments ?? []))]
   const found = await Promise.all(
-    paths.map(async (path) => isAbsolute(path) && (await stat(path).catch(() => null))?.isFile())
+    paths.map(
+      async (path) =>
+        isAbsolute(path) && (await stat(windowsFsPath(path)).catch(() => null))?.isFile()
+    )
   )
   return paths.filter((_, index) => !found[index])
 }

@@ -9,7 +9,12 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatAttachActions } from '../../composer/attachments/mobile-native-chat-attach-actions'
 import { MobileNativeChatComposerAttachments } from '../../composer/attachments/MobileNativeChatComposerAttachments'
 import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
-import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
+import {
+  useMobileNativeChatAskAttachments,
+  type MobileNativeChatAskAttachTo,
+  type MobileNativeChatAskFiles
+} from './use-mobile-native-chat-ask-attachments'
+import type { ReactNode } from 'react'
 
 /** The answer box's paperclip: Photos or Files, as the composer's + offers them. */
 export function MobileNativeChatAskAttachButton({
@@ -77,4 +82,26 @@ export function MobileNativeChatAskFileStrip({
       onRemoveFile={disabled ? undefined : files.removeFile}
     />
   )
+}
+
+/** What the ask card needs of a question's files: their paths, upload state and its two controls. */
+export type MobileNativeChatAskFileControls = MobileNativeChatAskFiles & {
+  button: (disabled: boolean) => ReactNode
+  strip: (disabled: boolean) => ReactNode
+}
+
+/** Kept outside the ask card, so the card draws files without carrying the upload and sheet code. */
+export function useMobileNativeChatAskFileControls(
+  attachTo: MobileNativeChatAskAttachTo | null,
+  question: number,
+  questionCount: number
+): MobileNativeChatAskFileControls | null {
+  const files = useMobileNativeChatAskAttachments(attachTo, question, questionCount)
+  return files
+    ? {
+        ...files,
+        button: (disabled) => <MobileNativeChatAskAttachButton files={files} disabled={disabled} />,
+        strip: (disabled) => <MobileNativeChatAskFileStrip files={files} disabled={disabled} />
+      }
+    : null
 }

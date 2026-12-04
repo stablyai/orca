@@ -15,7 +15,6 @@ import type { NativeChatResolvedPathOptions } from '../attachments/uploads/nativ
 import { saveNativeChatClipboardImage } from '../paste/native-chat-clipboard-image-save'
 import {
   clipboardEventCopiedFilePaths,
-  clipboardEventPastedText,
   readClipboardPasteText
 } from '../paste/native-chat-clipboard-payload'
 import { NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES } from '../paste/native-chat-context-paste-limit'
@@ -26,6 +25,8 @@ export type NativeChatQuestionAttachment = {
   question: number
   name: string
   path: string | null
+  /** The SSH connection a remote workspace's file is read through, for its preview. */
+  connectionId?: string
 }
 
 /** Where the card's files go: the chat behind it, as its composer would send them. */
@@ -39,6 +40,7 @@ export type NativeChatQuestionAttachTo = {
 
 export type NativeChatQuestionAttachments = {
   list: (question: number) => NativeChatQuestionAttachment[]
+  sentPaths: (question: number) => string[]
   /** A file is still uploading; the answer waits for it. */
   pending: boolean
   pick: () => void
@@ -61,9 +63,10 @@ function pastedImageName(): string {
   return translate('components.native-chat.composer.pastedImageLabel', 'Pasted image')
 }
 
+// One toast per notice, so a big drop past the limit shows it once.
 const notify = (notice: string | null): void => {
   if (notice) {
-    toast.error(notice)
+    toast.error(notice, { id: notice })
   }
 }
 
@@ -89,27 +92,39 @@ export function useNativeChatQuestionAttachments({
     itemsRef.current = items
   }, [items])
 
-  const update = useCallback(
-    (id: string, path: string | null): boolean => {
-      if (!itemsRef.current.some((item) => item.id === id)) {
-        return false
-      }
-      setItems((current) =>
-        path === null
-          ? current.filter((item) => item.id !== id)
-          : current.map((item) => (item.id === id ? { ...item, path } : item))
-      )
-      itemsRef.current =
-        path === null
-          ? itemsRef.current.filter((item) => item.id !== id)
-          : itemsRef.current.map((item) => (item.id === id ? { ...item, path } : item))
-      return true
+  const write = useCallback(
+    (next: (current: NativeChatQuestionAttachment[]) => NativeChatQuestionAttachment[]) => {
+      itemsRef.current = next(itemsRef.current)
+      setItems(next)
     },
     [setItems]
   )
+  // A file already on the question is attached once.
+  const update = useCallback(
+    (id: string, path: string | null, connectionId?: string | null): boolean => {
+      const item = itemsRef.current.find((entry) => entry.id === id)
+      if (!item) {
+        return false
+      }
+      const repeated = itemsRef.current.some(
+        (entry) => entry.id !== id && entry.question === item.question && entry.path === path
+      )
+      write((current) =>
+        path === null || repeated
+          ? current.filter((entry) => entry.id !== id)
+          : current.map((entry) =>
+              entry.id === id
+                ? { ...entry, path, ...(connectionId ? { connectionId } : {}) }
+                : entry
+            )
+      )
+      return true
+    },
+    [write]
+  )
 
   const begin = useCallback(
-    (name: string, path: string | null = null): string | null => {
+    (name: string): string | null => {
       const { at, takesFiles } = questionRef.current
       if (!takesFiles) {
         notify(
@@ -127,18 +142,17 @@ export function useNativeChatQuestionAttachments({
         notify(tooManyNotice())
         return null
       }
-      const item = { id: createNonSecureContextUuid(), question: at, name, path }
-      itemsRef.current = [...itemsRef.current, item]
-      setItems((current) => [...current, item])
+      const item = { id: createNonSecureContextUuid(), question: at, name, path: null }
+      write((current) => [...current, item])
       return item.id
     },
-    [setItems]
+    [write]
   )
 
   const pendingChips = useMemo<NativeChatPendingAttachmentChips>(
     () => ({
       begin: (_previewUrl, pendingName) => begin(pendingName ?? pastedImageName()),
-      resolve: (id, path) => update(id, path),
+      resolve: (id, path, connectionId) => update(id, path, connectionId),
       drop: (id) => update(id, null),
       attachReferences: (references) =>
         references.map(({ id, path }) => update(id, path)).some(Boolean)
@@ -148,16 +162,19 @@ export function useNativeChatQuestionAttachments({
 
   // Local files skip the upload: the intake hands their paths here, through its chips when it has them.
   const attachResolvedPaths = useCallback(
-    (paths: string[], _connectionId?: string | null, options?: NativeChatResolvedPathOptions) => {
+    (paths: string[], connectionId?: string | null, options?: NativeChatResolvedPathOptions) => {
       if (options?.operation) {
         options.operation.apply(null)
         return
       }
       for (const path of paths) {
-        begin(basename(path), path)
+        const id = begin(basename(path))
+        if (id) {
+          update(id, path, connectionId)
+        }
       }
     },
-    [begin]
+    [begin, update]
   )
 
   const structuredSession = useMemo(
@@ -190,10 +207,15 @@ export function useNativeChatQuestionAttachments({
         return
       }
       const image = clipboardEventImageFile(event)
-      if (!image || clipboardEventPastedText(event, true)) {
+      if (!image || event.clipboardData?.getData('text/plain')) {
         return
       }
       event.preventDefault()
+      // The chip first: a full answer refuses before the clipboard is read.
+      const id = begin(pastedImageName())
+      if (!id) {
+        return
+      }
       const attachFiles = captureExternalPaths()
       const owner = resolveAttachmentOwner()
       void (async () => {
@@ -202,11 +224,8 @@ export function useNativeChatQuestionAttachments({
           () => null
         )
         if (read && read.copiedFilePaths.length > 0) {
+          update(id, null)
           await attachFiles(read.copiedFilePaths)
-          return
-        }
-        const id = begin(pastedImageName())
-        if (!id) {
           return
         }
         const saved = await saveNativeChatClipboardImage(owner, {
@@ -220,8 +239,15 @@ export function useNativeChatQuestionAttachments({
   )
 
   const list = useCallback((at: number) => items.filter((item) => item.question === at), [items])
+  // Read at send time, so a pick's delayed advance sends the files as they are then.
+  const sentPaths = useCallback(
+    (at: number) =>
+      itemsRef.current.flatMap((item) => (item.question === at && item.path ? [item.path] : [])),
+    []
+  )
   return {
     list,
+    sentPaths,
     pending: items.some((item) => item.path === null),
     pick: drops.pickAttachments,
     paste,
