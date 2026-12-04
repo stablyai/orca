@@ -19648,6 +19648,7 @@
           "orphanEntryLabel": "未指派的舊版自動化"
         },
         "automationPageParts": {
+          "nextRunDue": "待執行",
           "never": "從未",
           "now": "剛剛",
           "runStatusPending": "已排隊",
