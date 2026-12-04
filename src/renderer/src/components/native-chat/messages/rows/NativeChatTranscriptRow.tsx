@@ -184,10 +184,10 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   ) : null
   // A settling quiet turn's bar fades alone, or with its whole row when nothing else draws in it.
   const leavesWhole = nativeChatSlotLeavesWhole(slot)
-  // Under its row, the bar meets the row below only when no timed row or "New" line comes between.
+  // A bar that ends its row meets the next row only when no timed row or "New" line comes between.
   const joinsBelow =
     slot.barJoinsBelow === true &&
-    (slot.statusAbove === true ||
+    ((slot.statusAbove === true && slot.drawsMessage) ||
       (!newRowsMarkerBelow && !members.some((member) => context.timedRows?.get(member.id)?.length)))
   const bar = status ? (
     <NativeChatWorkingStatus
