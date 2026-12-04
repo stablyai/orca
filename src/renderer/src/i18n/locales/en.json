@@ -30338,6 +30338,7 @@
         "releases": "Releases & CI",
         "support": "Support & triage",
         "planning": "Planning & docs",
+        "content": "Content & social",
         "ops": "Ops",
         "personal": "Personal assistant"
       },
@@ -30629,6 +30630,58 @@
           "monthly-list": {
             "when": "1st of each month at 9 AM",
             "what": "Cleanup list"
+          }
+        }
+      },
+      "content-repurposer": {
+        "name": "Content repurposer",
+        "line": "Turns one link, note or transcript into a post for each channel you use.",
+        "firstChat": "Asks which channels you post on and for two or three posts you liked, then turns the next link, notes or transcript you send into a draft for each channel. It never posts.",
+        "watches": "Links, notes and transcripts you send it",
+        "does": "Drafts an X post or thread, a LinkedIn post, carousel slides or a short-video script from one source, in your voice. Never posts.",
+        "reports": "Here, when you send it something",
+        "example1": "From your podcast notes: a LinkedIn post (5 lines) and an X thread (6 posts).",
+        "example2": "Carousel: 7 slides, hook on slide 1, caption separate.",
+        "events": {
+          "content-shared": {
+            "trigger": "When someone posts in a content channel",
+            "action": "Draft posts from it"
+          }
+        }
+      },
+      "content-plan": {
+        "name": "Weekly content plan",
+        "line": "Plans the week’s posts, then drafts each one on its day.",
+        "firstChat": "Asks which channels you post on, how often, and the three or four themes you post about, then writes this week’s plan. It never posts.",
+        "watches": "Your themes, your ideas and what you tell it worked",
+        "does": "Plans the week’s posts by channel and theme in a calendar file, then drafts each day’s posts that morning. Never posts.",
+        "reports": "Here, Mondays at 9 AM and weekdays at 10 AM",
+        "example1": "This week: 3 LinkedIn posts, 2 carousels, 1 newsletter, across your 3 themes.",
+        "example2": "Today’s LinkedIn draft is ready: 6 lines, hook first.",
+        "schedules": {
+          "weekly-plan": {
+            "when": "Mondays at 9 AM",
+            "what": "This week’s plan"
+          },
+          "daily-drafts": {
+            "when": "Weekdays at 10 AM",
+            "what": "Today’s posts"
+          }
+        }
+      },
+      "idea-scout": {
+        "name": "Idea scout",
+        "line": "Five post ideas each weekday, from sources you trust.",
+        "firstChat": "Asks for your niche and five to ten sources you trust, such as sites, newsletters and communities, then brings this morning’s ideas, each with a hook and its link.",
+        "watches": "The websites and communities you name",
+        "does": "Finds what’s new in your niche, picks five ideas with a hook and a source link each, and keeps the ones you like in an idea bank.",
+        "reports": "Here, weekdays at 8 AM",
+        "example1": "1. “The pricing page test nobody runs” (from a founder’s thread, linked).",
+        "example2": "5 ideas today, 2 skipped as already in your bank.",
+        "schedules": {
+          "morning-ideas": {
+            "when": "Weekdays at 8 AM",
+            "what": "Five post ideas"
           }
         }
       },
@@ -31811,6 +31864,9 @@
       "specFormat": "spec-format",
       "incidentTimeline": "incident-timeline",
       "workspaceHygiene": "workspace-hygiene",
+      "brandVoice": "brand-voice",
+      "channelFormats": "channel-formats",
+      "ideaBank": "idea-bank",
       "lines": {
         "pr-review-checklist": "Read a diff for behaviour changes, missing tests and risky edits; cite each finding.",
         "bug-reproduction": "Write down the exact steps that show the bug before looking for its cause.",
@@ -31824,7 +31880,10 @@
         "status-brief": "Changed, blocked, needs a decision: a brief in under ten lines.",
         "spec-format": "A one-page spec: problem, decision, scope, open questions.",
         "incident-timeline": "Keep a timestamped timeline, then draft a blameless write-up.",
-        "workspace-hygiene": "When a workspace is done or abandoned, and what to check before removing it."
+        "workspace-hygiene": "When a workspace is done or abandoned, and what to check before removing it.",
+        "brand-voice": "Learn the voice from posts your owner liked; never invent facts or post for them.",
+        "channel-formats": "The shape of a good post on X, LinkedIn, carousels, short videos and newsletters.",
+        "idea-bank": "Ideas from trusted sources, each with a hook and a link, kept in one file."
       }
     },
     "notices": {
