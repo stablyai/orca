@@ -78,29 +78,27 @@ describe('remote server updater invariants', () => {
       'latest-linux-arm64.yml'
     ])
 
-    // Legacy Linux Electron host omitting hostArch requires both Linux legs; explicit hostArch narrows live probes.
-    netRequestMock.mockImplementation(({ url }: { url: string }) => {
-      const req = Object.assign(new EventEmitter(), {
-        abort: () => {},
-        end: () => {
-          queueMicrotask(() => {
-            if (url.endsWith('/latest-linux-arm64.yml')) {
-              req.emit('redirect', 302, 'GET', 'https://objects.githubusercontent.com/asset')
-            } else {
-              req.emit('response', { statusCode: 404 })
-            }
-          })
-        }
+    // Explicit hostArch narrows live Linux probes to that arch; legacy hosts omitting hostArch keep any-leg fallback (matching baseline and win32).
+    const mockAssetResponses = (statuses: Record<string, number>) => {
+      netRequestMock.mockImplementation(({ url }: { url: string }) => {
+        const req = Object.assign(new EventEmitter(), {
+          abort: () => {},
+          end: () => {
+            queueMicrotask(() => {
+              const name = url.split('/').pop() ?? ''
+              const code = statuses[name] ?? 404
+              if (code === 302) {
+                req.emit('redirect', 302, 'GET', 'https://objects.githubusercontent.com/asset')
+              } else {
+                req.emit('response', { statusCode: code })
+              }
+            })
+          }
+        })
+        return req
       })
-      return req
-    })
-    await expect(
-      probeRemoteServerTagReadiness('v2.2.0', {
-        hostPlatform: 'linux',
-        installMode: 'supervised-headless-serve',
-        desktopWindowStatus: 'openable'
-      })
-    ).resolves.toEqual({ readiness: 'not-ready', daemonProtocolVersion: null })
+    }
+    mockAssetResponses({ 'latest-linux-arm64.yml': 302 })
     await expect(
       probeRemoteServerTagReadiness('v2.2.0', {
         hostPlatform: 'linux',
@@ -117,6 +115,20 @@ describe('remote server updater invariants', () => {
         desktopWindowStatus: 'openable'
       })
     ).resolves.toEqual({ readiness: 'ready', daemonProtocolVersion: null })
+    mockAssetResponses({ 'latest-linux.yml': 302, 'latest-linux-arm64.yml': 503 })
+    await expect(
+      probeRemoteServerTagReadiness('v2.1.0', {
+        hostPlatform: 'linux',
+        installMode: 'interactive'
+      })
+    ).resolves.toEqual({ readiness: 'ready', daemonProtocolVersion: null })
+    mockAssetResponses({ 'latest-linux.yml': 503, 'latest-linux-arm64.yml': 404 })
+    await expect(
+      probeRemoteServerTagReadiness('v2.1.0', {
+        hostPlatform: 'linux',
+        installMode: 'interactive'
+      })
+    ).resolves.toEqual({ readiness: 'unavailable', daemonProtocolVersion: null })
 
     // Malformed HTTP 200 YAML marks invalidManifest=true so Atom fallback can skip it while pinned and /releases/latest report unavailable.
     netFetchMock.mockResolvedValueOnce(new Response('version: [unterminated', { status: 200 }))
