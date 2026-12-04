@@ -121,8 +121,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   protected nextTitleObservationSequence(): number {
-    this.titleObservationSequence += 1
-    return this.titleObservationSequence
+    return ++this.titleObservationSequence
   }
 
   // Agent titles prove presence, but Claude management titles do not imply task activity.
@@ -188,7 +187,8 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   private get chatWorkerModelWait(): ChatWorkerModelWait {
     return (this.chatWorkerModelWaitWatch ??= new ChatWorkerModelWait({
       ...this.workerTurnStopReportDeps,
-      getDb: () => this.getExistingOrchestrationDb()
+      getDb: () => this.getExistingOrchestrationDb(),
+      isWaitingForQuestion: (dispatchId) => this.messageWaiters.hasQuestionAnswerWait(dispatchId)
     }))
   }
 
