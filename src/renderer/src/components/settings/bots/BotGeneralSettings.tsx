@@ -4,7 +4,7 @@ import { Check, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
-import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
+import { useBotSettingsAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { BotAgentLaunchPicker, type BotAgentSetup } from '@/components/bots/BotAgentLaunchPicker'
 import {
   botDefaultPermissionBadgeLabel,
@@ -51,7 +51,7 @@ type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 /** Agent and model: the picker, under its label at any width; switching agents asks first. */
 export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
   const t = useTranslate()
-  const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
+  const menu = useBotSettingsAgentMenu(bot.hostId, bot.agent)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
   const confirmAgentSwitch = useConfirmBotAgentSwitch()
