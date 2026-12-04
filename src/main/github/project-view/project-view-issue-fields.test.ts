@@ -53,7 +53,10 @@ it('decodes reported issue field values without confusing zero with an unset val
 
 it('selects issue-field identity without the project single-select option list', () => {
   const selection = fieldValuesSelection(false, true)
-  const issueFieldSelection = selection.slice(selection.indexOf('ProjectV2ItemIssueFieldValue'))
+  const marker = '... on ProjectV2ItemIssueFieldValue {'
+  const start = selection.indexOf(marker)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const issueFieldSelection = selection.slice(start)
   expect(issueFieldSelection).not.toMatch(/\.\.\.FieldConfig|options/)
 })
 
