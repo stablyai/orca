@@ -5,6 +5,19 @@ import {
   type CodexHookHashes
 } from './codex-hook-trust-derivation'
 
+export const CODEX_ANSWER_AWAITED: CodexHookAnswer = {
+  kind: 'pending',
+  failure: 'waiting for Codex to answer'
+}
+
+export function codexNotFoundAnswer(codexPath: string): CodexHookAnswer {
+  return {
+    kind: 'pending',
+    failure: `Orca could not find Codex at ${codexPath}`,
+    codexMissing: true
+  }
+}
+
 export type KnownCodexHookAnswer = {
   fingerprint: string
   command: string
@@ -12,9 +25,11 @@ export type KnownCodexHookAnswer = {
   retryAt?: number
 }
 
+type LatestPathAnswer = { known: KnownCodexHookAnswer }
+
 // Re-probe persisted binary versions once per process before trusting their answers.
 const answers = new Map<string, KnownCodexHookAnswer>()
-const latestAnswerByPath = new Map<string, KnownCodexHookAnswer>()
+const latestAnswerByPath = new Map<string, LatestPathAnswer>()
 
 function answerKey(codexPath: string, fingerprint: string): string {
   return `${codexBinaryKey(codexPath)}\0${fingerprint}`
@@ -27,9 +42,7 @@ export function getStoredCodexHookAnswer(
   return answers.get(answerKey(codexPath, fingerprint))
 }
 
-export function getLatestCodexHookAnswerForPath(
-  codexPath: string
-): KnownCodexHookAnswer | undefined {
+export function getLatestCodexHookAnswerForPath(codexPath: string): LatestPathAnswer | undefined {
   return latestAnswerByPath.get(codexBinaryKey(codexPath))
 }
 
@@ -37,7 +50,7 @@ export function markLatestCodexHookAnswerForPath(
   codexPath: string,
   known: KnownCodexHookAnswer
 ): void {
-  latestAnswerByPath.set(codexBinaryKey(codexPath), known)
+  latestAnswerByPath.set(codexBinaryKey(codexPath), { known })
 }
 
 export function storeCodexHookAnswer(
@@ -50,7 +63,7 @@ export function storeCodexHookAnswer(
     answers.delete(answers.keys().next().value!)
   }
   if (markLatest) {
-    latestAnswerByPath.set(codexBinaryKey(codexPath), known)
+    latestAnswerByPath.set(codexBinaryKey(codexPath), { known })
   }
 }
 
@@ -74,11 +87,23 @@ export async function resolveStableCodexFingerprint(codexPath: string): Promise<
     const seen = latestAnswerByPath.get(key)
     const fingerprint = await fingerprintCodex(codexPath)
     const latest = latestAnswerByPath.get(key)
-    if (latest === seen || !latest || latest.fingerprint === fingerprint) {
-      return { fingerprint, latest, contended: false }
+    if (latest === seen || !latest || latest.known.fingerprint === fingerprint) {
+      return { fingerprint, latest: latest?.known, contended: false }
     }
   }
-  return { fingerprint: null, latest: latestAnswerByPath.get(key), contended: true }
+  return { fingerprint: null, latest: latestAnswerByPath.get(key)?.known, contended: true }
+}
+
+export function pickContendedCodexHookAnswer<T>(
+  latest: KnownCodexHookAnswer | undefined,
+  command: string,
+  fallback: T,
+  refusedOnly = false
+): CodexHookAnswer | T {
+  if (!latest || latest.command !== command) {
+    return fallback
+  }
+  return !refusedOnly || latest.answer.kind === 'refused' ? latest.answer : fallback
 }
 
 export function listAnsweredCodexHookHashes(): CodexHookHashes[] {

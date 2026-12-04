@@ -628,3 +628,60 @@ it('re-fingerprints in readFreshCodexHookAnswerAsync when a symlink switches to 
     await _internals.drainDerivationsForTesting()
   }
 })
+
+it('re-fingerprints in lookupCodexHookAnswer and readKnownCodexHookAnswerAsync when a swap lands mid-stat', async () => {
+  const versionA = 'codex-cli initial-stat-a'
+  const versionB = 'codex-cli initial-stat-refused-b'
+  const targetA = await writeProbe('init-a', versionA)
+  const targetB = await writeProbe('init-b', versionB)
+  const otherA = await writeProbe('other-init-a', versionA)
+  const otherB = await writeProbe('other-init-b', versionB)
+  const linkPath = join(root, windows ? 'codex-init.cmd' : 'codex-init')
+  try {
+    await fs.symlink(targetA, linkPath)
+  } catch {
+    return
+  }
+  const answerA = { kind: 'hashes', codexVersion: versionA, hashes } as const
+  const refusalB = { kind: 'refused', codexVersion: versionB, failure: 'b refused' } as const
+  await memoizeCodexHookAnswerAsync(otherA, fingerprintCodexSync(otherA)!, command, answerA)
+  await memoizeCodexHookAnswerAsync(otherB, fingerprintCodexSync(otherB)!, command, refusalB)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  // Warm A's hashes into the in-memory store first.
+  expect(await resolveCodexHookAnswer(linkPath)).toEqual(answerA)
+
+  const realTargetA = await fs.realpath(targetA)
+  for (const runCheck of [
+    () => lookupCodexHookAnswer(linkPath, command),
+    () => readKnownCodexHookAnswerAsync(linkPath)
+  ]) {
+    const statPaused = Promise.withResolvers<void>()
+    const allowStat = Promise.withResolvers<void>()
+    memoRead.holdStat = {
+      path: realTargetA,
+      skip: 0,
+      pause: () => {
+        statPaused.resolve()
+        return allowStat.promise
+      }
+    }
+    const pendingRead = runCheck()
+    try {
+      await statPaused.promise
+      await fs.unlink(linkPath)
+      await fs.symlink(targetB, linkPath)
+      expect(await resolveCodexHookAnswer(linkPath, false, false)).toEqual(refusalB)
+      allowStat.resolve()
+      expect(await pendingRead).toEqual(refusalB)
+    } finally {
+      allowStat.resolve()
+      await pendingRead.catch(() => undefined)
+      await _internals.drainDerivationsForTesting()
+    }
+    // Reset symlink back to targetA and re-warm A as latest before the second reader check.
+    await fs.unlink(linkPath)
+    await fs.symlink(targetA, linkPath)
+    expect(await resolveCodexHookAnswer(linkPath)).toEqual(answerA)
+  }
+})

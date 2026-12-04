@@ -9,7 +9,6 @@ import { getManagedScriptPath } from '../../hooks/definitions/codex-hook-definit
 import { buildCodexHookCommand as getManagedCommand } from '../../hooks/definitions/codex-hook-command-form'
 import {
   deriveCodexHookHashes,
-  fingerprintCodex,
   fingerprintCodexSync,
   probeCodexVersion,
   sweepStaleCodexScratchHomes,
@@ -26,15 +25,20 @@ import {
 } from './codex-hook-trust-memo'
 import {
   clearCodexHookAnswerStore,
+  CODEX_ANSWER_AWAITED,
+  codexNotFoundAnswer as codexNotFound,
   getLatestCodexHookAnswerForPath,
   getStoredCodexHookAnswer,
   listAnsweredCodexHookHashes,
   markLatestCodexHookAnswerForPath,
+  pickContendedCodexHookAnswer,
   readCurrentCodexHookAnswer as readCurrentAnswer,
   resolveStableCodexFingerprint as resolveStableFingerprint,
   storeCodexHookAnswer as storeAnswer,
   type KnownCodexHookAnswer as KnownAnswer
 } from './codex-hook-answer-store'
+
+export { CODEX_ANSWER_AWAITED }
 
 // Cold hash derivation must not delay launches beyond this bound.
 export const CODEX_HOOK_LAUNCH_WAIT_MS = 3_000
@@ -64,7 +68,16 @@ export async function lookupCodexHookAnswer(
   waitForMemo = true
 ): Promise<CodexHookAnswer> {
   // A warm answer must still be able to beat the existing zero-wait timer.
-  const fingerprint = zeroWait ? fingerprintCodexSync(codexPath) : await fingerprintCodex(codexPath)
+  let fingerprint: string | null
+  if (zeroWait) {
+    fingerprint = fingerprintCodexSync(codexPath)
+  } else {
+    const stable = await resolveStableFingerprint(codexPath)
+    if (stable.contended) {
+      return pickContendedCodexHookAnswer(stable.latest, command, CODEX_ANSWER_AWAITED)
+    }
+    fingerprint = stable.fingerprint
+  }
   if (fingerprint === null) {
     // Do not cache absence: PATH hydration or an install may make the binary available.
     return codexNotFound(codexPath)
@@ -75,6 +88,7 @@ export async function lookupCodexHookAnswer(
     known.command === command &&
     (known.retryAt ?? Infinity) > Date.now()
   ) {
+    markLatestCodexHookAnswerForPath(codexPath, known)
     return known.answer
   }
   if (!appPathReady) {
@@ -169,7 +183,7 @@ async function resolvePersistedHashAnswer(
     contended
   } = await resolveStableFingerprint(codexPath)
   if (contended) {
-    return latest && latest.command === command ? latest.answer : CODEX_ANSWER_AWAITED
+    return pickContendedCodexHookAnswer(latest, command, CODEX_ANSWER_AWAITED)
   }
   if (currentFingerprint === known.fingerprint) {
     markLatestCodexHookAnswerForPath(codexPath, known)
@@ -237,9 +251,7 @@ export async function readFreshCodexHookAnswerAsync(
   const command = getManagedCommand(getManagedScriptPath())
   const { fingerprint, latest, contended } = await resolveStableFingerprint(codexPath)
   if (contended) {
-    return latest && latest.command === command && latest.answer.kind === 'refused'
-      ? latest.answer
-      : null
+    return pickContendedCodexHookAnswer(latest, command, null, true)
   }
   if (fingerprint === null) {
     return null
@@ -253,11 +265,15 @@ export async function readKnownCodexHookAnswerAsync(
   codexPath?: string
 ): Promise<CodexHookAnswer | null> {
   codexPath ??= await resolveCodexCommandForHookLookup()
-  const fingerprint = await fingerprintCodex(codexPath)
+  const command = getManagedCommand(getManagedScriptPath())
+  const initial = await resolveStableFingerprint(codexPath)
+  if (initial.contended) {
+    return pickContendedCodexHookAnswer(initial.latest, command, CODEX_ANSWER_AWAITED)
+  }
+  const fingerprint = initial.fingerprint
   if (fingerprint === null) {
     return codexNotFound(codexPath)
   }
-  const command = getManagedCommand(getManagedScriptPath())
   const current = readCurrentAnswer(codexPath, command, fingerprint)
   if (current && current.kind !== 'pending') {
     return current
@@ -268,12 +284,9 @@ export async function readKnownCodexHookAnswerAsync(
   const refreshedState =
     memoized !== null || knownAfter !== knownBefore
       ? await resolveStableFingerprint(codexPath)
-      : { fingerprint, latest: knownAfter, contended: false }
+      : { fingerprint, latest: knownAfter?.known, contended: false }
   if (refreshedState.contended) {
-    const contendedAnswer = refreshedState.latest
-    return contendedAnswer && contendedAnswer.command === command
-      ? contendedAnswer.answer
-      : CODEX_ANSWER_AWAITED
+    return pickContendedCodexHookAnswer(refreshedState.latest, command, CODEX_ANSWER_AWAITED)
   }
   const refreshed = refreshedState.fingerprint
   if (refreshed === null) {
@@ -288,19 +301,6 @@ export async function readKnownCodexHookAnswerAsync(
     return latest
   }
   return memoized ?? (derivations.has(fingerprint) ? CODEX_ANSWER_AWAITED : latest)
-}
-
-export const CODEX_ANSWER_AWAITED: CodexHookAnswer = {
-  kind: 'pending',
-  failure: 'waiting for Codex to answer'
-}
-
-function codexNotFound(codexPath: string): CodexHookAnswer {
-  return {
-    kind: 'pending',
-    failure: `Orca could not find Codex at ${codexPath}`,
-    codexMissing: true
-  }
 }
 
 /** Return null when the answer exceeds the launch wait budget; never blocks launch on advisory memo writes. */
