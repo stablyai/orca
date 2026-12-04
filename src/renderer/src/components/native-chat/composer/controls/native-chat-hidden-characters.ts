@@ -20,7 +20,7 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-function reportNativeChatHiddenCharacters(
+export function reportNativeChatHiddenCharacters(
   scopeKey: string | undefined,
   removed: HiddenCharacterRemoval | null
 ): void {

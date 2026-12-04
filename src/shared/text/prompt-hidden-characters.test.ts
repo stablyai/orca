@@ -19,7 +19,7 @@ describe('stripHiddenPromptCharacters', () => {
     ['Scotland and Wales', `🏴${tags('gbsct')}\u{E007F}🏴${tags('gbwls')}\u{E007F}`],
     ['Persian ZWNJ', 'می\u200Cخواهم'],
     ['Devanagari ZWJ', 'क\u094D\u200Dष'],
-    ['RTL mark after an emoji', '\u2764\uFE0F\u200F!'],
+    ['RTL mark after an emoji', '\u05E9 \u2764\uFE0F\u200F!'],
     ['RTL marks', '\u200Fשלום abc\u200E.\n\u061Cمرحبا'],
     ['CJK', '漢字かなカナ한국어'],
     ['ideographic variation', '葛\u{E0100}'],
@@ -33,15 +33,22 @@ describe('stripHiddenPromptCharacters', () => {
     ['zero-width run', 'he\u200B\u200C\u200Dllo', 'hello', ['zero-width']],
     ['joiner between ASCII', 'a\u200Db', 'ab', ['zero-width']],
     ['bidi override', 'a\u202Eevil\u202Cb\u2066c\u2069', 'aevilbc', ['direction']],
-    ['mark run', 'a\u200E\u200F\u200Eb', 'a\u200Eb', ['direction']],
-    ['variation selector run', 'x\uFE00\uFE01\u{E0101}', 'x\uFE00', ['variation-selector']],
+    ['mark run', '\u05D0\u200E\u200F\u200Eb', '\u05D0\u200Eb', ['direction']],
+    ['marks in left-to-right text', 'a\u200Eb\u200Fc', 'abc', ['direction']],
+    ['a selector on every letter', 'a\uFE00b\uFE0Fc\u{E0100}', 'abc', ['variation-selector']],
+    [
+      'variation selector run',
+      '\u2269\uFE00\uFE01\u{E0101}',
+      '\u2269\uFE00',
+      ['variation-selector']
+    ],
     ['controls', 'a\u0000b\u001Bc\u0085', 'abc', ['control']],
     ['tags shaped like a flag', `🏴${tags('ignorep')}\u{E007F}`, '🏴', ['tag']],
     ['filler', 'a\u3164b\uFFF9c', 'abc', ['other']],
     [
       'joiners between selectors',
-      'a\uFE0F\u200D\uFE0F\u200D\uFE0F',
-      'a\uFE0F',
+      '#\uFE0F\u200D\uFE0F\u200D\uFE0F',
+      '#\uFE0F',
       ['zero-width', 'variation-selector']
     ]
   ])('removes %s', (_name, raw, text, kinds) => {

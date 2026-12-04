@@ -33,7 +33,11 @@ const OTHER =
 // oxlint-disable-next-line no-misleading-character-class -- VS16 alone before a joiner
 const EMOJI_BEFORE_JOINER = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\uFE0F]/u
 const EMOJI = /\p{Extended_Pictographic}/u
-const NON_ASCII_LETTER = /(?![A-Za-z])[\p{L}\p{M}]/u
+// Scripts whose words need joiners: Arabic-script ZWNJ, Indic conjuncts and their kin.
+const JOINING_SCRIPT =
+  /[\p{sc=Arabic}\p{sc=Syriac}\p{sc=Nko}\p{sc=Devanagari}\p{sc=Bengali}\p{sc=Gurmukhi}\p{sc=Gujarati}\p{sc=Oriya}\p{sc=Tamil}\p{sc=Telugu}\p{sc=Kannada}\p{sc=Malayalam}\p{sc=Sinhala}\p{sc=Myanmar}\p{sc=Khmer}\p{sc=Tibetan}\p{sc=Mongolian}]/u
+// Direction marks only do anything in text that has right-to-left letters.
+const RTL_SCRIPT = /[\p{sc=Hebrew}\p{sc=Arabic}\p{sc=Syriac}\p{sc=Thaana}\p{sc=Nko}\p{sc=Adlam}]/u
 const LINE_BREAKS = /\r\n?|[\u2028\u2029]/g
 
 const INVISIBLE = new RegExp(
@@ -57,13 +61,31 @@ function joins(previous: string | undefined, character: string, next: string | u
   ) {
     return true
   }
-  return NON_ASCII_LETTER.test(previous ?? '') && (next === undefined || !invisible(next))
+  return JOINING_SCRIPT.test(previous ?? '') && (next === undefined || !invisible(next))
+}
+
+/** Whether a selector picks a form its base really has, so one per letter cannot carry a byte each. */
+function selects(previous: string | undefined, selector: string): boolean {
+  if (!visible(previous)) {
+    return false
+  }
+  if (selector === '\uFE0E' || selector === '\uFE0F') {
+    return /\p{Emoji}/u.test(previous!)
+  }
+  if (selector.codePointAt(0)! >= 0xe0100) {
+    return /\p{Ideographic}/u.test(previous!)
+  }
+  if (selector < '\uFE00') {
+    return /\p{sc=Mongolian}/u.test(previous!)
+  }
+  return previous!.codePointAt(0)! > 0x7f
 }
 
 function hiddenKind(
   previous: string | undefined,
   character: string,
-  next: string | undefined
+  next: string | undefined,
+  rightToLeft: boolean
 ): HiddenCharacterKind | null {
   if (CONTROL.test(character)) {
     return 'control'
@@ -76,7 +98,9 @@ function hiddenKind(
   }
   if (DIRECTION_MARK.test(character)) {
     // A selector belongs to the visible character before it; any other invisible one makes a run.
-    return invisible(previous) && !VARIATION_SELECTOR.test(previous!) ? 'direction' : null
+    return rightToLeft && !(invisible(previous) && !VARIATION_SELECTOR.test(previous!))
+      ? null
+      : 'direction'
   }
   if (JOINER.test(character)) {
     return joins(previous, character, next) ? null : 'zero-width'
@@ -85,7 +109,7 @@ function hiddenKind(
     return 'zero-width'
   }
   if (VARIATION_SELECTOR.test(character)) {
-    return visible(previous) ? null : 'variation-selector'
+    return selects(previous, character) ? null : 'variation-selector'
   }
   return OTHER.test(character) ? 'other' : null
 }
@@ -129,6 +153,9 @@ export function stripHiddenPromptCharacters(
   }
   const kinds = new Set<HiddenCharacterKind>()
   let count = 0
+  const rightToLeft = [normalized, around.before, around.after].some(
+    (text) => text !== undefined && RTL_SCRIPT.test(text)
+  )
   // What a match follows is the last character kept, so removed characters never bridge a run.
   let previousKept = around.before
   let scanned = 0
@@ -138,7 +165,7 @@ export function stripHiddenPromptCharacters(
     scanned = at + match.length
     const kind = flag
       ? null
-      : hiddenKind(previous, match, characterAt(normalized, scanned) ?? around.after)
+      : hiddenKind(previous, match, characterAt(normalized, scanned) ?? around.after, rightToLeft)
     if (!kind) {
       previousKept = flag ? '\u{1F3F4}' : match
       return match

@@ -28,8 +28,11 @@ import {
   resolveNativeChatPastedText,
   settleNativeChatPastedText
 } from './native-chat-composer-pasted-text-references'
-import { stripNativeChatAddedText } from '../composer/controls/native-chat-hidden-characters'
-import { textAround } from '../../../../../shared/text/prompt-hidden-characters'
+import { reportNativeChatHiddenCharacters } from '../composer/controls/native-chat-hidden-characters'
+import {
+  stripHiddenPromptCharacters,
+  textAround
+} from '../../../../../shared/text/prompt-hidden-characters'
 
 function pastedTextTooLargeNotice(): string {
   return translate(
@@ -71,15 +74,21 @@ export function useNativeChatPastedTextFile(args: {
   return useCallback(
     (pasted: string): boolean => {
       const input = scopeEditor?.()
-      const text = stripNativeChatAddedText(
-        scopeKey,
+      const { text, removed } = stripHiddenPromptCharacters(
         pasted,
         input
           ? textAround(input.value, input.selectionStart ?? 0, input.selectionEnd ?? 0)
           : undefined
       )
+      // Said only once the text is in, so a refused paste that falls back elsewhere never counts twice.
+      const landed = (inserted: boolean): boolean => {
+        if (inserted) {
+          reportNativeChatHiddenCharacters(scopeKey, removed)
+        }
+        return inserted
+      }
       if (!scopeEditor || !input?.stagePastedText || input.disabled) {
-        return insertTypedText(text)
+        return landed(insertTypedText(text))
       }
       const { value, selectionStart, selectionEnd } = input
       const tooLarge = nativeChatDraftTooLarge(
@@ -92,7 +101,7 @@ export function useNativeChatPastedTextFile(args: {
         owner.kind === 'runtime-session' ? cachedNativeChatPasteUploadTarget(owner) : null
       const canAttach = owner.kind === 'local' || target !== null
       if (!tooLarge && (!long || !canAttach)) {
-        return insertTypedText(text)
+        return landed(insertTypedText(text))
       }
       if (!canAttach) {
         setNotice(pastedTextTooLargeNotice())
@@ -102,6 +111,7 @@ export function useNativeChatPastedTextFile(args: {
       const id = createUuidV4()
       nativeChatPastedTextOperations.set(id, { scopeKey, text })
       input.stagePastedText(nativeChatPastedTextToken(id))
+      landed(true)
       const fail = (notice: string) => {
         if (settleNativeChatPastedText(id)) {
           setNotice(notice)
