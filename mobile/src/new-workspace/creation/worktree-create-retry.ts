@@ -102,7 +102,7 @@ export async function createWorktreeWithNameRetry(
     const launchOperationId = launch?.replay ? mintLaunchOperationId() : null
     const sent = await sendWorktreeCreateResilient(
       client,
-      launch?.agent ?? null,
+      launch,
       launchOperationId,
       params,
       worktreeCreateIdempotency
@@ -166,7 +166,7 @@ export async function createWorktreeWithNameRetry(
 async function resolveAgentLaunchRoute(
   launch: WorktreeCreateAgentLaunch | undefined,
   approvedSetupHash: string | undefined
-): Promise<{ agent: TuiAgent; replay: boolean } | null> {
+): Promise<{ agent: TuiAgent; replay: boolean; nativeChatDefault?: boolean } | null> {
   if (!launch) {
     return null
   }
@@ -181,7 +181,11 @@ async function resolveAgentLaunchRoute(
   ) {
     return null
   }
-  return { agent: launch.agent, replay: support.replay }
+  return {
+    agent: launch.agent,
+    replay: support.replay,
+    nativeChatDefault: launch.nativeChatDefault
+  }
 }
 
 // Launch lacks display name; use the candidate until the host resolves it, preserving warnings from either route.
@@ -222,13 +226,13 @@ function readCreateResult(
 // Legacy launch cache expires after 60s; only advertised launchOperationId provides durable ledger replay.
 function sendWorktreeCreateResilient(
   client: RpcClient,
-  launchAgent: TuiAgent | null,
+  launch: { agent: TuiAgent; nativeChatDefault?: boolean } | null,
   launchOperationId: string | null,
   params: WorkspaceCreateParams,
   worktreeCreateIdempotency: WorktreeCreateIdempotencySupport | false
 ): Promise<{ response: RpcResponse; replayed: boolean }> {
   // Only the selected method's receipt can authorize replay after an ambiguous delivery.
-  const replay: AmbiguousDeliveryReplay | null = launchAgent
+  const replay: AmbiguousDeliveryReplay | null = launch
     ? launchOperationId
       ? { kind: 'durable' }
       : null
@@ -238,19 +242,24 @@ function sendWorktreeCreateResilient(
   return sendReplayingAmbiguousDelivery(
     client,
     () =>
-      launchAgent
+      launch
         ? launchOperationId
           ? agentLaunchReplayRun.request(
               client,
               {
-                ...agentLaunchCreateParams(launchAgent, params),
+                ...agentLaunchCreateParams(launch.agent, params, null, launch.nativeChatDefault),
                 operationId: launchOperationId
               },
               { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
             )
           : agentLaunchRun.request(
               client,
-              agentLaunchCreateParams(launchAgent, params, launchOperationId),
+              agentLaunchCreateParams(
+                launch.agent,
+                params,
+                launchOperationId,
+                launch.nativeChatDefault
+              ),
               { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
             )
         : worktreeCreateRun.request(client, params, {

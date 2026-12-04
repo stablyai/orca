@@ -20,7 +20,7 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileNewTabAgentOption } from '../agent-launch/mobile-new-tab-agent-options'
-import type { NewTabAgentSurfaceChoice } from '../agent-launch/use-mobile-new-tab-agent-options'
+import type { NewTabAgentSurfaceChoice } from '../agent-launch/use-mobile-agent-surface-choice'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import {
   WINDOWS_GIT_BASH_SHELL,

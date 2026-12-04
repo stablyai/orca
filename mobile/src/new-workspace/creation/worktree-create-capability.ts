@@ -8,6 +8,7 @@ import { isLogicalClientCutoverError } from '../../transport/connection/logical-
 import { readMobileRuntimeHostPlatform } from '../../transport/connection/mobile-runtime-host-platform'
 import { worktreeCreateCapabilityRead } from './mobile-workspace-create-operations'
 import { MOBILE_TASKS_CAPABILITY } from '../../tasks/screen-state/mobile-tasks-capability'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY
@@ -30,6 +31,7 @@ export type NewWorktreeRuntimeCapabilities = {
   branchIntentV2: boolean
   branchIntentV2Request: boolean
   hostPlatform: NodeJS.Platform | null
+  structuredChat: boolean
 }
 
 // Settle the replay-safe status probe before create, independently of slower provider probes.
@@ -70,7 +72,8 @@ export async function readNewWorktreeRuntimeCapabilities(
                 )
               : { dedupeTtlMs: 0 }
           : false,
-        hostPlatform: readMobileRuntimeHostPlatform(result)
+        hostPlatform: readMobileRuntimeHostPlatform(result),
+        structuredChat: capabilities.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY)
       }
     } catch (error) {
       if (!isLogicalClientCutoverError(error) || migrationRetry >= STATUS_CUTOVER_MAX_RETRIES) {
@@ -86,6 +89,7 @@ export function useNewWorktreeRuntimeCapabilities(
 ): {
   tasksSupported: boolean
   hostPlatform: NodeJS.Platform | null
+  structuredChat: boolean
   getWorktreeCreateCutoverSupport: () => Promise<WorktreeCreateIdempotencySupport | false>
   getAgentLaunchSupport: () => Promise<AgentLaunchSupport | false>
   getBranchIntentSupport: (intent: 'open-existing-v2' | 'create-new') => Promise<boolean>
@@ -223,6 +227,7 @@ export function useNewWorktreeRuntimeCapabilities(
   return {
     tasksSupported: capabilities?.tasksSupported ?? false,
     hostPlatform: capabilities?.hostPlatform ?? null,
+    structuredChat: capabilities?.structuredChat ?? false,
     getWorktreeCreateCutoverSupport,
     getAgentLaunchSupport,
     getBranchIntentSupport

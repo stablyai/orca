@@ -21,11 +21,11 @@ export async function createBlankWorkspace(args: {
   // Only generated creature names may be permanently retired by the host.
   nameWasGenerated: boolean
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
-  agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
+  launch: Omit<WorktreeCreateAgentLaunch, 'agent'>
   parent?: WorktreeCreateParent
 }): Promise<WorktreeCreateResult> {
   const agentLaunch: WorktreeCreateAgentLaunch | undefined = args.createdWithAgentId
-    ? { agent: args.createdWithAgentId, supported: args.agentLaunchSupported }
+    ? { agent: args.createdWithAgentId, ...args.launch }
     : undefined
   return createWorktreeWithNameRetry({
     client: args.client,

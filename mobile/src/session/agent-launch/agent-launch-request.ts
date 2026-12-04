@@ -42,6 +42,7 @@ export function readAgentLaunchSupport(
 export type WorktreeCreateAgentLaunch = {
   agent: TuiAgent
   supported: AgentLaunchSupport | false | Promise<AgentLaunchSupport | false>
+  nativeChatDefault?: boolean
 }
 
 export type AgentLaunchCreateOutcome = {
@@ -52,10 +53,12 @@ export type AgentLaunchCreateOutcome = {
 export function agentLaunchCreateParams(
   agent: TuiAgent,
   create: WorkspaceCreateParams,
-  operationId?: string | null
+  operationId?: string | null,
+  nativeChatDefault?: boolean
 ): RpcSendParams<'agent.launch'> {
   return {
     agent,
+    ...(nativeChatDefault !== undefined ? { nativeChatDefault } : {}),
     ...(operationId ? { operationId } : {}),
     target: { kind: 'create-worktree', create: withoutReservedAgentCreateFields(create) }
   }
