@@ -141,6 +141,11 @@ export function* retireSettledRun(
   }
   watchRetiringRun(orchestrationDb, runId)
   try {
+    // Read now: the paged deletes below remove the Dispatch rows before the Run's own.
+    const dispatchIds = db
+      .prepare(DISPATCH_IDS)
+      .all(runId)
+      .map((row) => String(row.id))
     const parties = new Set(partyKeys(db.prepare(RUN_PARTIES_EXCEPT_SENDER_PANES).all(runId)))
     for (let after = 0; ;) {
       yield
@@ -220,6 +225,7 @@ export function* retireSettledRun(
     })
     if (deleted) {
       orchestrationDb.hasAnyDispatchContextsCache = undefined
+      orchestrationDb.workerDockSources.forgetRun(runId, dispatchIds)
     }
     return deleted
   } finally {

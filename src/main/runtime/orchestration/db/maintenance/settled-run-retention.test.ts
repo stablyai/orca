@@ -175,6 +175,28 @@ describe('settled Run retention', () => {
     expect(count('worker_presence WHERE dispatch_id = ?', live.dispatchId)).toBe(1)
   })
 
+  it('forgets a deleted Run and its Dispatches in the worker dock source index', () => {
+    const settled = createRunWithWorker('settled')
+    const live = createRunWithWorker('live')
+    settle(settled.run.id)
+    ageEveryTimestamp()
+    const sources = db!.workerDockSources
+    sources.rememberElsewhereDispatches([
+      { source: 'session_settled', dispatchId: settled.dispatchId },
+      { source: 'session_live', dispatchId: live.dispatchId }
+    ])
+
+    expect(deleteRetiredRun(db!, live.run.id, nobodyIsLive)).toBe(false)
+    expect(deleteRetiredRun(db!, settled.run.id, nobodyIsLive)).toBe(true)
+
+    const settledVersion = sources.version('session_settled')
+    const liveVersion = sources.version('session_live')
+    sources.changedDispatch(settled.dispatchId)
+    sources.changedDispatch(live.dispatchId)
+    expect(sources.version('session_settled')).toBe(settledVersion)
+    expect(sources.version('session_live')).toBeGreaterThan(liveVersion)
+  })
+
   it('deletes a large settled Run a bounded page at a time, its Run row last', () => {
     const { run } = createRunWithWorker('large')
     for (let n = 0; n < 1_000; n++) {

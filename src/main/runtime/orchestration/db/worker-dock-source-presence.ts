@@ -112,6 +112,15 @@ export class WorkerDockSourcePresence {
     }
   }
 
+  /** Drops a deleted Run and its deleted Dispatches, which nothing can change or read again. */
+  forgetRun(runId: string, dispatchIds: Iterable<string>): void {
+    this.runs.delete(runId)
+    this.fallbackByRun.delete(runId)
+    for (const id of dispatchIds) {
+      this.dispatchSources.delete(id)
+    }
+  }
+
   forgetWorkers(): void {
     this.changedHistory()
     this.dispatchSources.clear()
