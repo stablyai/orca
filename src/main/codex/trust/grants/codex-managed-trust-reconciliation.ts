@@ -94,11 +94,11 @@ type CodexManagedHookTrustOwnershipOptions = {
   codexHashes?: readonly CodexHookHashes[]
 }
 
-export function getCodexManagedHookTrustEntryKeys(
+function getCodexManagedHookTrustEntryKeys(
   existingEntries: ReadonlyMap<string, CodexHookTrustState>,
-  options: CodexManagedHookTrustOwnershipOptions,
-  ledgerHome = readCodexTrustGrantLedgerHomeForReconciliation(options.runtimeHomePath)
+  options: CodexManagedHookTrustOwnershipOptions
 ): string[] {
+  const ledgerHome = readCodexTrustGrantLedgerHomeForReconciliation(options.runtimeHomePath)
   const [sourcePath, ...aliases] = options.sourcePaths
   const expectedSourcePath = options.sourceUsesExplicitCodexHome
     ? getCodexExplicitHomeHookSourcePath(sourcePath)

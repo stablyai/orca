@@ -4,6 +4,7 @@ import {
   DaemonRequestTimeoutError
 } from '../daemon/protocol/daemon-errors'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
+import { beginProviderRelaySpawn, retainProviderRelay } from './provider-relay-ownership'
 
 type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
 
@@ -89,11 +90,20 @@ export async function spawnSettlingUnanswered(
   chatKey: string,
   spawn: () => Promise<Spawned>
 ): Promise<Spawned> {
+  const instance = channel.daemonInstance ?? null
+  const finish = beginProviderRelaySpawn(instance)
   try {
-    return await spawn()
+    const reply = await spawn()
+    if ('relayId' in reply) {
+      retainProviderRelay(reply.daemonInstance ?? instance, reply.relayId)
+    }
+    finish(false)
+    return reply
   } catch (error) {
+    const unanswered = spawnMayHaveStarted(error)
+    finish(unanswered)
     // A daemon's own refusal, or a request never sent, started nothing: the chat starts as before.
-    if (!spawnMayHaveStarted(error)) {
+    if (!unanswered) {
       return { refused: 'unavailable' }
     }
     const now = Date.now()

@@ -71,7 +71,7 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
           refs: new Set([rowShareRef(surface.parentTabId)])
         })
         accepted.push(surface)
-        if (exit) {
+        if (ORCA_LAYOUT_OWNER_IS_MAIN && exit) {
           fenceExitClosedPane(`${surface.parentTabId}:${surface.leafId}`)
         }
       } catch (error) {

@@ -114,8 +114,7 @@ function parseCsvRecords(text: string): (string[] | null)[] | null {
   return records.filter((r) => r === null || r.length > 1 || r[0] !== '')
 }
 
-function resolveColumnIndexes(header: string[]): Partial<Record<CsvColumn, number>> {
-  const normalized = header.map((h) => h.trim().toLowerCase())
+function resolveColumnIndexes(normalized: string[]): Partial<Record<CsvColumn, number>> {
   const indexes: Partial<Record<CsvColumn, number>> = {}
   for (const column of COLUMNS) {
     // Alias order is priority: Proton Pass has both `email` and a later `username` column.
@@ -148,7 +147,9 @@ export function parseBrowserPasswordCsv(text: string): BrowserPasswordCsvParseRe
     return { rows: [], invalid: 0, error: 'malformed-csv' }
   }
   const [header, ...dataRecords] = records
-  const indexes = resolveColumnIndexes(header ?? [])
+  const normalizedHeader = (header ?? []).map((h) => h.trim().toLowerCase())
+  const indexes = resolveColumnIndexes(normalizedHeader)
+  const emailIndex = normalizedHeader.indexOf('email')
   if (
     indexes.url === undefined ||
     indexes.username === undefined ||
@@ -172,7 +173,8 @@ export function parseBrowserPasswordCsv(text: string): BrowserPasswordCsvParseRe
     }
     const row: BrowserPasswordCsvRow = {
       url: cell(record, 'url').trim(),
-      username: cell(record, 'username'),
+      // Proton Pass leaves `username` empty when a login has only an email.
+      username: cell(record, 'username') || (record[emailIndex] ?? ''),
       password: cell(record, 'password'),
       note: cell(record, 'note'),
       name: cell(record, 'name')

@@ -6,7 +6,9 @@ import {
   type InactiveCodexHome
 } from './service-types'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
+import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
   async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false): Promise<void> {
@@ -58,6 +60,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
           if (isCancelled()) {
             break
           }
+          const before = this.inactiveClaudeCache.get(account.id) ?? null
+          const startedAt = Date.now()
           const fresh = await fetchInactiveClaudeAccountUsage(account, {
             allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
             networkProxySettings: this.networkProxySettingsResolver?.(),
@@ -69,8 +73,11 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
             break
           }
           if (this.isCurrentInactiveClaudeAccount(account.id)) {
-            const cached = this.inactiveClaudeCache.get(account.id) ?? null
-            this.inactiveClaudeCache.set(account.id, this.applyStalePolicy(fresh, cached))
+            const current = this.inactiveClaudeCache.get(account.id) ?? null
+            this.inactiveClaudeCache.set(
+              account.id,
+              this.applyInactiveClaudeFetch(fresh, before, current, startedAt)
+            )
           } else {
             this.inactiveClaudeCache.delete(account.id)
           }
@@ -92,6 +99,49 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       this.inactiveClaudeFetchInFlight = false
       this.finishFetchCycle(controller)
     }
+  }
+
+  private applyInactiveClaudeFetch(
+    fresh: ProviderRateLimits,
+    before: ProviderRateLimits | null,
+    current: ProviderRateLimits | null,
+    startedAt: number
+  ): ProviderRateLimits {
+    if (!current || current === before) {
+      return this.applyStalePolicy(fresh, before)
+    }
+    const liveAccount = current.usageMetadata?.readingAccount
+    const fetchedAccount = fresh.usageMetadata?.readingAccount
+    if (
+      fresh.status !== 'ok' ||
+      current.status !== 'ok' ||
+      current.usageMetadata?.source !== 'live-session' ||
+      hasKnownProvenanceChange(current, fresh) ||
+      (liveAccount && fetchedAccount && !isSameUsageSlot(liveAccount, fetchedAccount))
+    ) {
+      return current
+    }
+    // Completion does not timestamp the provider's sample. A reused reading can be older still.
+    const fetchedObservedAt = Math.min(startedAt, fresh.updatedAt)
+    if (current.updatedAt < fetchedObservedAt) {
+      return this.applyStalePolicy(fresh, before)
+    }
+    const live = withoutResetWindows(current, Date.now())
+    // Native receipts only observe session/weekly. The shared merge distinguishes those changes
+    // from inherited windows and retains fetched-only fields such as Fable and the plan.
+    return this.applyFetchAlongsideLive(
+      {
+        ...fresh,
+        fableWeekly: fresh.fableWeekly === undefined ? live.fableWeekly : fresh.fableWeekly,
+        planType: fresh.planType === undefined ? live.planType : fresh.planType,
+        usageMetadata: {
+          authProvenance: live.usageMetadata?.authProvenance,
+          ...fresh.usageMetadata
+        }
+      },
+      before,
+      live
+    )
   }
 
   async fetchInactiveCodexAccountsOnOpen(): Promise<void> {

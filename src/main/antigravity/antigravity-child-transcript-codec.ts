@@ -64,24 +64,23 @@ export type ParentTranscriptDirective =
   | { kind: 'child-message'; id: string }
   | { kind: 'wake'; id: string }
   | { kind: 'idle'; id: string }
-  | { kind: 'stop-all' }
+  | { kind: 'stop-all'; endOffset?: number }
   | { kind: 'stop-ids'; ids: ReadonlySet<string> }
 
-export function parseTranscriptLines(lines: readonly string[]): TranscriptLine[] {
-  const entries: TranscriptLine[] = []
-  for (const line of lines) {
-    let raw: unknown
-    try {
-      raw = JSON.parse(line)
-    } catch {
-      continue
-    }
-    const parsed = transcriptLineSchema.safeParse(raw)
-    if (parsed.success) {
-      entries.push(parsed.data)
-    }
+export function parseTranscriptLine(line: string): TranscriptLine | null {
+  try {
+    const parsed = transcriptLineSchema.safeParse(JSON.parse(line))
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
   }
-  return entries
+}
+
+export function parseTranscriptLines(lines: readonly string[]): TranscriptLine[] {
+  return lines.flatMap((line) => {
+    const entry = parseTranscriptLine(line)
+    return entry ? [entry] : []
+  })
 }
 
 export function unquoteTranscriptArg(value: unknown): string {
@@ -165,7 +164,13 @@ export function isChildTriggerUpdate(update: unknown): boolean {
   return title?.startsWith('Run ') === true && CHILD_TRIGGER_TOOLS.has(title.slice(4).trim())
 }
 
-export function parseParentTranscriptEntry(entry: TranscriptLine): ParentTranscriptDirective[] {
+const stopAllDirective = (endOffset?: number): ParentTranscriptDirective =>
+  endOffset === undefined ? { kind: 'stop-all' } : { kind: 'stop-all', endOffset }
+
+export function parseParentTranscriptEntry(
+  entry: TranscriptLine,
+  lineEndOffset?: number
+): ParentTranscriptDirective[] {
   const directives: ParentTranscriptDirective[] = []
   const content = entry.content ?? ''
   if (entry.type === 'USER_INPUT') {
@@ -197,7 +202,7 @@ export function parseParentTranscriptEntry(entry: TranscriptLine): ParentTranscr
         } else if (call.name === 'manage_subagents' && call.args) {
           const action = unquoteTranscriptArg(call.args.Action)
           if (action === 'kill_all') {
-            directives.push({ kind: 'stop-all' })
+            directives.push(stopAllDirective(lineEndOffset))
           } else if (action === 'kill') {
             const ids = new Set(
               [...unquoteTranscriptArg(call.args.ConversationIds).matchAll(/[0-9a-f-]{36}/gi)].map(
@@ -234,7 +239,7 @@ export function parseParentTranscriptEntry(entry: TranscriptLine): ParentTranscr
       content.includes('stopped due to user force cancellation') ||
       content.includes('stopped due to server restart')
     ) {
-      directives.push({ kind: 'stop-all' })
+      directives.push(stopAllDirective(lineEndOffset))
     } else {
       const senderId = /\[Message\][^\n]*\bsender=([A-Za-z0-9-]+)(?=\s|$)/.exec(content)?.[1]
       if (senderId && senderId.toLowerCase() !== 'system') {

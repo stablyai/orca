@@ -6,6 +6,7 @@ import {
   isOrcadExecutableArtifact,
   orcadArtifactFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
@@ -133,17 +134,13 @@ export function executablePermissionsCommand(
   )
   if (standalone) {
     const standaloneBin = joinRemotePath(host, directory, orcadStandaloneExecutable(target))
-    const optionalExecutables = [
-      ...orcadArtifactFilenames(target, [])
-        .filter((artifact) => isOrcadExecutableArtifact(artifact) && !artifact.includes('node-pty'))
-        .map((artifact) =>
-          quotePosixShell(joinRemotePath(host, directory, ...artifact.split('/')))
-        ),
-      ...browsers
-    ]
+    const requiredStandalone = orcadStandaloneArtifactFilenames(target, [])
+      .filter(isOrcadExecutableArtifact)
+      .map((artifact) => quotePosixShell(joinRemotePath(host, directory, ...artifact.split('/'))))
+    const allRequired = [...new Set([quotePosixShell(standaloneBin), ...requiredStandalone])]
     return (
-      `chmod 755 ${quotePosixShell(standaloneBin)} && ` +
-      `for executable in ${optionalExecutables.join(' ')}; do ` +
+      `chmod 755 ${allRequired.join(' ')} && ` +
+      `for executable in ${[...browsers].join(' ')}; do ` +
       'if [ -f "$executable" ]; then chmod 755 "$executable" || exit $?; fi; done'
     )
   }

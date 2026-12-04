@@ -25,6 +25,7 @@ import {
   orcadTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
+  isOrcadNativeBinaryArtifact,
   orcadStandaloneTemplateCommonFilenames,
   orcadStandaloneTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
@@ -46,6 +47,7 @@ import { runProcess } from '@orca/process-host'
 import { verifyPackagedOrcadTemplate } from './verify-packaged-orcad-template.cjs'
 import { readOrcadMobileWebAssetFilenames } from '../server-bundle/orcad-mobile-web-bundle.mjs'
 import { assertNotDarkBuild, darkBuildMarkers } from '../../../dark-build-switches.cjs'
+import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
 
 const root = resolve(import.meta.dirname, '../../../..')
 const outputDir = join(root, 'out', 'orcad-template')
@@ -64,7 +66,9 @@ function sha256(path) {
 }
 
 const isStandaloneBunMode =
-  process.argv.includes('--standalone-bun') || process.env.ORCA_ORCAD_STANDALONE_BUN === '1'
+  process.argv.includes('--standalone-bun') ||
+  process.env.ORCA_ORCAD_STANDALONE_BUN === '1' ||
+  process.env.ORCA_ORCAD_STANDALONE_BUN === 'true'
 
 function prebuiltSlotsDir() {
   const index = process.argv.indexOf('--prebuilt-slots-dir')
@@ -135,17 +139,23 @@ async function buildTargetPackagesInParallel(targets, concurrency = 4) {
 function stageTarget(target, packageDir) {
   const destination = join(outputDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
   const files = {}
+  const [targetPlatform, targetArch, targetLibc] = target.split('-')
+  const formatOptions = targetLibc ? { libc: targetLibc } : {}
   const targetFilenames = isStandaloneBunMode
     ? orcadStandaloneTemplateTargetFilenames(target)
     : orcadTemplateTargetFilenames(target)
   for (const filename of targetFilenames) {
     const staged = join(destination, ...filename.split('/'))
-    copy(join(packageDir, ...filename.split('/')), staged, isOrcadExecutableArtifact(filename))
+    const executable = isOrcadExecutableArtifact(filename)
+    copy(join(packageDir, ...filename.split('/')), staged, executable)
+    if (isOrcadNativeBinaryArtifact(filename)) {
+      verifyNativeBinaryFormat(staged, targetPlatform, targetArch, formatOptions)
+    }
     files[filename] = sha256(staged)
   }
   const browserName = orcadAgentBrowserNativeName(
-    target.split('-')[0],
-    target.split('-')[1],
+    targetPlatform,
+    targetArch,
     target.endsWith('-musl') ? 'musl' : 'glibc'
   )
   const browserSource = join(packageDir, browserName)
@@ -154,6 +164,7 @@ function stageTarget(target, packageDir) {
   }
   const browserDestination = join(destination, browserName)
   copy(browserSource, browserDestination, true)
+  verifyNativeBinaryFormat(browserDestination, targetPlatform, targetArch, formatOptions)
   return { files, browserName, browserSha256: sha256(browserDestination) }
 }
 
