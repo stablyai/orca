@@ -79,7 +79,10 @@ function connect(launch: ProviderProcessLaunch) {
     })
   )
   child.agent.on('session/list', (frame) => {
-    if (existsSync(join(data, 'antigravity-oauth-token'))) {
+    const configPath = join(home, 'config', 'config.json')
+    const hasConfigGateway =
+      existsSync(configPath) && Boolean(JSON.parse(readFileSync(configPath, 'utf8')).gateway?.url)
+    if (existsSync(join(data, 'antigravity-oauth-token')) || hasConfigGateway) {
       child.agent.reply(frame, { sessions: [] })
     } else {
       child.agent.fail(frame, -32000, 'Authentication required')
@@ -308,4 +311,58 @@ it('preserves another host’s in-flight probe under the same profile', async ()
     )
   ).toBe('ready')
   expect(existsSync(state)).toBe(true)
+})
+
+it('copies ~/.gemini/config/config.json into personal discovery homes only and detects gateway sign-in', async () => {
+  const host = fakeHost()
+  rmSync(host.login)
+  const command = join(host.root, 'fake-agy')
+  writeFileSync(command, 'binary')
+  mkdirSync(join(host.home, 'config'), { recursive: true })
+  writeFileSync(
+    join(host.home, 'config', 'config.json'),
+    JSON.stringify({ gateway: { url: 'http://127.0.0.1:4000' } })
+  )
+  // Personal home discovery copies config.json so agy acp sees the user's gateway without OAuth.
+  expect(
+    await antigravityAgySignIn({
+      command,
+      homePath: host.root,
+      stateDirectory: host.root,
+      env: host.env,
+      envToDelete: [],
+      settings: {},
+      startsProgram: true
+    })
+  ).toBe('signedIn')
+
+  // Enterprise probes must not copy ~/.gemini/config/config.json and must not share personal gateway cache.
+  expect(
+    await checkAntigravityHostAcp(
+      {
+        command,
+        homePath: host.root,
+        stateDirectory: host.root,
+        env: host.env,
+        envToDelete: []
+      },
+      { sessions: true, includeUserGatewayConfig: false }
+    )
+  ).toBe('signedOut')
+
+  // Orca-owned homes must not inherit config/config.json.
+  const orca = join(host.root, 'antigravity-agy-chat')
+  mkdirSync(join(orca, 'config'), { recursive: true })
+  writeFileSync(
+    join(orca, 'config', 'config.json'),
+    JSON.stringify({ gateway: { url: 'http://127.0.0.1:4000' } })
+  )
+  const folder = mkdtempSync(join(host.root, 'probe-orca-'))
+  const [, discoveryHome] = await agyDiscoveryHomeArgs(folder, orca)
+  expect(existsSync(join(discoveryHome!, 'config', 'config.json'))).toBe(false)
+
+  // Oversized config/config.json (>1 MiB) fails staging instead of copying unbounded bytes.
+  writeFileSync(join(host.home, 'config', 'config.json'), 'x'.repeat(1024 * 1024 + 16))
+  const oversizedFolder = mkdtempSync(join(host.root, 'probe-oversized-'))
+  await expect(agyDiscoveryHomeArgs(oversizedFolder, host.home)).rejects.toThrow('File too large')
 })

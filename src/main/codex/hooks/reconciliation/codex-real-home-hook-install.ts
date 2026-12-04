@@ -5,10 +5,6 @@ import { writeManagedScript } from '../../../agent-hooks/installation/scripts/ma
 import { readHooksJsonWithRaw } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
 import {
-  getHookConfigFailure,
-  type HookConfigFailure
-} from '../../../agent-hooks/installation/configuration/hook-config-failure'
-import {
   assertHooksJsonGeneration,
   backupRealHomeHooksJsonOnce,
   HooksJsonChangedError,
@@ -74,17 +70,15 @@ type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
 const MAX_PASSES = 4
 
 /** Approve before writing entries; roll back approvals if the entry write fails. */
-export function reconcileRealHomeCodexHookEntries(
-  args: ReconcileArgs
-): Promise<HookConfigFailure | undefined> {
-  return reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
+export async function reconcileRealHomeCodexHookEntries(args: ReconcileArgs): Promise<void> {
+  await reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
 }
 
 export async function reconcileCodexHookEntriesInHome(
   home: CodexHookHome,
   args: ReconcileArgs,
   options: { pristineBackup: boolean } = { pristineBackup: false }
-): Promise<HookConfigFailure | undefined> {
+): Promise<void> {
   try {
     return await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
       if (!args.isEnabled()) {
@@ -96,13 +90,11 @@ export async function reconcileCodexHookEntriesInHome(
         return
       }
       invalidateSettledCodexHookHome(home.tomlPath)
-      let conflict = false
       let verifiedWrite = false
       for (let pass = 0; pass < MAX_PASSES; pass += 1) {
         if (!args.isEnabled()) {
           return
         }
-        conflict = false
         const passStamp =
           pass === 0
             ? beforeStamp
@@ -129,12 +121,7 @@ export async function reconcileCodexHookEntriesInHome(
           if (!(error instanceof HooksJsonChangedError)) {
             throw error
           }
-          conflict = true
         }
-      }
-      if (conflict) {
-        console.warn(`[codex-real-home-hooks] ${home.hooksJsonPath} kept changing`)
-        return { configPath: home.hooksJsonPath, failureKind: 'race' }
       }
       throw new Error(`Orca entries in ${home.homePath} did not settle`)
     })
@@ -143,7 +130,6 @@ export async function reconcileCodexHookEntriesInHome(
       `[codex-real-home-hooks] could not reconcile Orca entries in ${home.homePath}:`,
       error
     )
-    return getHookConfigFailure(error) ?? { configPath: home.hooksJsonPath }
   }
 }
 
