@@ -11,6 +11,7 @@ import {
   BROWSER_PASSWORD_AGENT_LOGIN_STATUSES,
   type BrowserPasswordAgentLoginResult
 } from '../../shared/browser/passwords/browser-password-agent-login'
+import { SEALED_AUDIT_STARTED, SEALED_AUDIT_USE_ID_MAX } from '../agent-secrets/sealed-audit-log'
 import type { BrowserPasswordAgentDecision } from './browser-password-agent-approval'
 
 /** What a login call learned along the way, filled in as it goes. */
@@ -19,10 +20,12 @@ export type BrowserPasswordAgentAuditTrail = {
   pageOrigin: string | null
   browserProfileId: string | null
   approval: BrowserPasswordAgentAuditApproval
+  /** Set once the call is approved and its `started` line is due. */
+  useId: string | null
 }
 
 export function newBrowserPasswordAgentAuditTrail(): BrowserPasswordAgentAuditTrail {
-  return { entryId: null, pageOrigin: null, browserProfileId: null, approval: 'none' }
+  return { entryId: null, pageOrigin: null, browserProfileId: null, approval: 'none', useId: null }
 }
 
 /** The e2e stand-in answers in the dialog's place, so its record says `dialog`. */
@@ -35,27 +38,48 @@ export function auditApprovalOf(
   return decision.via === 'touch-id' ? 'touch-id' : 'dialog'
 }
 
+function recordOf(
+  trail: BrowserPasswordAgentAuditTrail,
+  caller: BrowserPasswordAgentAuditCaller,
+  entryId: string | null,
+  result: BrowserPasswordAgentAuditRecord['result'],
+  at: number
+): BrowserPasswordAgentAuditRecord {
+  return {
+    at,
+    entryId,
+    pageOrigin: trail.pageOrigin,
+    browserProfileId: trail.browserProfileId,
+    caller: { kind: caller.kind, id: caller.id, verified: caller.verified },
+    action: 'login',
+    approval: trail.approval,
+    ...(trail.useId !== null ? { useId: trail.useId } : {}),
+    result
+  }
+}
+
+/** The call's line once it ends, whatever its result. */
 export function browserPasswordAgentAuditRecord(
   trail: BrowserPasswordAgentAuditTrail,
   caller: BrowserPasswordAgentAuditCaller,
   result: BrowserPasswordAgentLoginResult | null,
   at: number
 ): BrowserPasswordAgentAuditRecord {
-  return {
-    at,
-    entryId: result?.entryId ?? trail.entryId,
-    pageOrigin: trail.pageOrigin,
-    browserProfileId: trail.browserProfileId,
-    caller: { kind: caller.kind, id: caller.id, verified: caller.verified },
-    action: 'login',
-    approval: trail.approval,
-    result: result?.status ?? 'error'
-  }
+  return recordOf(trail, caller, result?.entryId ?? trail.entryId, result?.status ?? 'error', at)
+}
+
+/** The line written before the password goes to the page; the trail must have its `useId`. */
+export function browserPasswordAgentAuditAttempt(
+  trail: BrowserPasswordAgentAuditTrail,
+  caller: BrowserPasswordAgentAuditCaller,
+  at: number
+): BrowserPasswordAgentAuditRecord {
+  return recordOf(trail, caller, trail.entryId, SEALED_AUDIT_STARTED, at)
 }
 
 const CALLER_KINDS = ['bot', 'paired-device', 'agent-session', 'local-cli', 'desktop'] as const
 export const AGENT_AUDIT_APPROVALS = ['touch-id', 'dialog', 'allow-rule', 'denied', 'none'] as const
-const RESULTS = [...BROWSER_PASSWORD_AGENT_LOGIN_STATUSES, 'error'] as const
+const RESULTS = [...BROWSER_PASSWORD_AGENT_LOGIN_STATUSES, 'error', SEALED_AUDIT_STARTED] as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -67,6 +91,16 @@ function oneOf<T extends string>(options: readonly T[], value: unknown): T | nul
 
 function nullableString(value: unknown): string | null | undefined {
   return value === null || typeof value === 'string' ? value : undefined
+}
+
+/** A use id field from an unsealed line: absent, an id, or null when it is not one. */
+export function readAgentAuditUseId(value: unknown): string | undefined | null {
+  if (value === undefined) {
+    return undefined
+  }
+  return typeof value === 'string' && value.length > 0 && value.length <= SEALED_AUDIT_USE_ID_MAX
+    ? value
+    : null
 }
 
 /** A caller field from an unsealed line; shared with the API key record. */
@@ -98,6 +132,7 @@ export function readBrowserPasswordAgentAuditRecord(
   const entryId = nullableString(value.entryId)
   const pageOrigin = nullableString(value.pageOrigin)
   const browserProfileId = nullableString(value.browserProfileId)
+  const useId = readAgentAuditUseId(value.useId)
   if (
     typeof value.at !== 'number' ||
     value.action !== 'login' ||
@@ -106,7 +141,8 @@ export function readBrowserPasswordAgentAuditRecord(
     !result ||
     entryId === undefined ||
     pageOrigin === undefined ||
-    browserProfileId === undefined
+    browserProfileId === undefined ||
+    useId === null
   ) {
     return null
   }
@@ -118,6 +154,7 @@ export function readBrowserPasswordAgentAuditRecord(
     caller,
     action: 'login',
     approval,
+    ...(useId !== undefined ? { useId } : {}),
     result
   }
 }
