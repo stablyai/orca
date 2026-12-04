@@ -6,6 +6,7 @@ import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { RpcContext, RpcRequest } from '../core'
 import type { DeviceEntry } from './pairing/device-entry'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
+import { closeWebSocketWithinFlushBound } from '../transports/websocket/ws-bounded-close'
 import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
 import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
@@ -311,6 +312,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device),
         signal: abortRegistration?.signal,
         sendBinary,
+        closeConnection: ws
+          ? (code, reason) => closeWebSocketWithinFlushBound(ws, code, reason)
+          : undefined,
         registerBinaryStreamHandler: (streamId, handler) =>
           this.registerBinaryStreamHandler(connectionId, streamId, handler),
         registerBinaryMessageHandler: (handler) =>
