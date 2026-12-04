@@ -53,10 +53,13 @@ test('agent access per saved login: allow-listed bots, ask, never, and the seale
     }
   })
   const site = await startLoginSite(GOOD_PASSWORD)
-  const { cli, resultOf, openTab, transcript, userDataDir } = await createAgentCli(
+  const { cli, resultOf, openTab, transcript, userDataDir, removeCliHome } = await createAgentCli(
     electronApp,
     seededRepoPath
-  )
+  ).catch(async (error) => {
+    await site.close()
+    throw error
+  })
   const asBot = (bot: { token: string }) => ({ ORCA_BOT_TOOLS_TOKEN: bot.token })
   const login = async (args: string[], env: NodeJS.ProcessEnv = {}) => {
     const page = await openTab(`${site.origin}/login`)
@@ -183,5 +186,6 @@ test('agent access per saved login: allow-listed bots, ask, never, and the seale
     expect(countSecrets(agentVisible)).toBe(0)
   } finally {
     await site.close()
+    removeCliHome()
   }
 })
