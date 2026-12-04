@@ -16,6 +16,7 @@ import type {
   RuntimeTargetUsageProvider,
   CodexRateLimitResetResult
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { clearCodexCredentialStoreSignedOut } from '../providers/codex/codex-credential-store-signed-out-backoff'
 
 export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceInactiveAccounts {
   /** Unselected accounts on the selected login's home (System default, legacy accounts) reuse its reading. */
@@ -35,6 +36,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       displayedAccounts.includes('claude') && !this.isProviderUsageEnabled('claude')
     const refreshCodex =
       displayedAccounts.includes('codex') && !this.isProviderUsageEnabled('codex')
+    clearCodexCredentialStoreSignedOut()
     await Promise.all([
       this.fetchAll({ force: true }),
       refreshClaude && this.fetchClaudeOnly({ force: true, allowDisabled: true }),
@@ -183,11 +185,35 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.updateState({ ...this.state, zcode: this.pendingOrDisabledSnapshot('zcode') })
   }
 
+  private async finishCodexRefresh(
+    nextTarget: ReturnType<typeof normalizeCodexAccountSelectionTarget>,
+    options: { clearReadingAccount: boolean; explicit?: boolean }
+  ): Promise<RateLimitState> {
+    this.codexFetchTarget = nextTarget
+    this.codexFetchGeneration += 1
+    this.activeFailureStreakByProvider.codex = 0
+    if (options.clearReadingAccount) {
+      this.usageReadingAccounts.codex = undefined
+    }
+    this.providerUsageGate.clearSuspendedReading('codex')
+    if (!options.explicit && !this.isProviderUsageEnabled('codex')) {
+      this.updateState({ ...this.state, codex: providerDisabledUsageSnapshot('codex') })
+      return this.getState()
+    }
+    this.updateState({
+      ...this.state,
+      codex: this.withFetchingStatus(options.clearReadingAccount ? null : this.state.codex, 'codex')
+    })
+    await this.fetchCodexOnly({ force: true, allowDisabled: options.explicit })
+    return this.getState()
+  }
+
   async refreshForCodexAccountChange(
     outgoingAccountId?: string | null,
     target?: CodexAccountSelectionTarget
   ): Promise<RateLimitState> {
     const nextTarget = normalizeCodexAccountSelectionTarget(target)
+    clearCodexCredentialStoreSignedOut()
     // Weekly-only and monthly-only plans still need outgoing switcher snapshots.
     if (
       outgoingAccountId &&
@@ -197,22 +223,10 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     ) {
       this.inactiveCodexCache.set(outgoingAccountId, this.state.codex)
     }
-    this.codexFetchTarget = nextTarget
-    this.codexFetchGeneration += 1
-    this.activeFailureStreakByProvider.codex = 0
-    this.usageReadingAccounts.codex = undefined
-    this.providerUsageGate.clearSuspendedReading('codex')
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
-    if (!this.isProviderUsageEnabled('codex')) {
-      this.updateState({ ...this.state, codex: providerDisabledUsageSnapshot('codex') })
-      return this.getState()
-    }
     // Preserve inactive debounce: probing every live credential home on each switch risks rotating tokens.
-    // Clear active usage immediately so outgoing figures cannot appear under the new account.
-    this.updateState({ ...this.state, codex: this.withFetchingStatus(null, 'codex') })
-    await this.fetchCodexOnly({ force: true })
-    return this.getState()
+    return this.finishCodexRefresh(nextTarget, { clearReadingAccount: true })
   }
 
   async refreshCodexForTarget(
@@ -220,24 +234,11 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     explicit = false
   ): Promise<RateLimitState> {
     const nextTarget = normalizeCodexAccountSelectionTarget(target)
+    if (explicit) {
+      clearCodexCredentialStoreSignedOut()
+    }
     const targetChanged = !this.isSameCodexTarget(this.codexFetchTarget, nextTarget)
-    this.codexFetchTarget = nextTarget
-    this.codexFetchGeneration += 1
-    this.activeFailureStreakByProvider.codex = 0
-    if (targetChanged) {
-      this.usageReadingAccounts.codex = undefined
-    }
-    this.providerUsageGate.clearSuspendedReading('codex')
-    if (!explicit && !this.isProviderUsageEnabled('codex')) {
-      this.updateState({ ...this.state, codex: providerDisabledUsageSnapshot('codex') })
-      return this.getState()
-    }
-    this.updateState({
-      ...this.state,
-      codex: this.withFetchingStatus(targetChanged ? null : this.state.codex, 'codex')
-    })
-    await this.fetchCodexOnly({ force: true, allowDisabled: explicit })
-    return this.getState()
+    return this.finishCodexRefresh(nextTarget, { clearReadingAccount: targetChanged, explicit })
   }
 
   async consumeCodexRateLimitResetCredit(options: {

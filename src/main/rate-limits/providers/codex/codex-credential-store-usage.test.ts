@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { httpFetch, spawn } = vi.hoisted(() => ({ httpFetch: vi.fn(), spawn: vi.fn() }))
 vi.mock('../../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: httpFetch }) }))
@@ -11,8 +11,13 @@ vi.mock('../../../worker-thread-child-process/worker-thread-child-process', () =
 }))
 
 import { fetchCodexRateLimits } from './codex-fetcher'
+import { clearCodexCredentialStoreSignedOut } from './codex-credential-store-signed-out-backoff'
 
 const homes: string[] = []
+const SIGN_IN_MISSING = {
+  error: { code: -32600, message: 'codex account authentication required to read rate limits' }
+}
+afterEach(() => vi.useRealTimers())
 afterAll(() => homes.forEach((home) => rmSync(home, { recursive: true, force: true })))
 
 function homeWithoutAuthJson(config: string): string {
@@ -52,6 +57,7 @@ function fakeAppServer(reply: { result?: unknown; error?: { code: number; messag
 }
 
 beforeEach(() => {
+  clearCodexCredentialStoreSignedOut()
   spawn.mockReset()
   httpFetch.mockReset()
   httpFetch.mockRejectedValue(new Error('no network in tests'))
@@ -73,14 +79,7 @@ describe('Codex usage for a sign-in kept in the OS credential store', () => {
   })
 
   it('reports not signed in when Codex finds no sign-in in the credential store', async () => {
-    spawn.mockImplementation(() =>
-      fakeAppServer({
-        error: {
-          code: -32600,
-          message: 'codex account authentication required to read rate limits'
-        }
-      })
-    )
+    spawn.mockImplementation(() => fakeAppServer(SIGN_IN_MISSING))
     const result = await fetchCodexRateLimits({
       codexHomePath: homeWithoutAuthJson('cli_auth_credentials_store = "auto"\n')
     })
@@ -93,5 +92,27 @@ describe('Codex usage for a sign-in kept in the OS credential store', () => {
     })
     expect(result).toMatchObject({ status: 'unavailable', error: 'Codex not signed in' })
     expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it('starts Codex at most once per backoff window for a signed-out home', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    spawn.mockImplementation(() => fakeAppServer(SIGN_IN_MISSING))
+    const codexHomePath = homeWithoutAuthJson('cli_auth_credentials_store = "auto"\n')
+    const poll = () => fetchCodexRateLimits({ codexHomePath })
+
+    for (let i = 0; i < 5; i++) {
+      expect(await poll()).toMatchObject({ status: 'unavailable', error: 'Codex not signed in' })
+      vi.advanceTimersByTime(30_000)
+    }
+    expect(spawn).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(5 * 60_000)
+    await poll()
+    await poll()
+    expect(spawn).toHaveBeenCalledTimes(2)
+
+    writeFileSync(join(codexHomePath, 'config.toml'), 'cli_auth_credentials_store = "keyring"\n')
+    await poll()
+    expect(spawn).toHaveBeenCalledTimes(3)
   })
 })

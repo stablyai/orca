@@ -2,7 +2,7 @@ import type { CodexSystemDefaultIdentity } from '../../../shared/agent-accounts/
 import { runCodexAppServerSession } from '../../codex/app-server/codex-app-server-session'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
 import { resolveCodexCommandAsync } from '../../codex-cli/command'
-import { resolveHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
+import { resolveHiddenProbeCwdAsync } from '../../lib/hidden-probe-cwd'
 
 const ACCOUNT_STATUS_TTL_MS = 30_000
 const ACCOUNT_READ_TIMEOUT_MS = 15_000
@@ -46,12 +46,15 @@ export function parseCodexAccountReadResponse(
 }
 
 async function readSystemCodexAccount(): Promise<unknown> {
-  const command = await resolveCodexCommandAsync()
+  const [command, cwd] = await Promise.all([
+    resolveCodexCommandAsync(),
+    resolveHiddenProbeCwdAsync()
+  ])
   return runCodexAppServerSession(
     {
       command,
       args: [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS],
-      cwd: resolveHiddenProbeCwd(),
+      cwd,
       cliPath: command,
       // The system default is the real ~/.codex, whatever CODEX_HOME Orca itself inherited.
       envToDelete: ['CODEX_HOME'],

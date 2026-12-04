@@ -4,12 +4,18 @@ import { join } from 'node:path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { codexCredentialStoreMayBypassAuthJson } from '../../../codex/configuration/settings/codex-credential-store-setting'
 import {
+  codexCredentialStoreHome,
+  isCodexCredentialStoreSignedOutBackedOff,
+  type CodexCredentialStoreHome
+} from './codex-credential-store-signed-out-backoff'
+import {
   createAuthFilesystemOperation,
   type SharedAuthFilesystemOperation
 } from '../auth-filesystem-operation'
 
 const AUTH_PRESENCE_TIMEOUT_MS = 5_000
-const authPresenceProbeByPath = new Map<string, SharedAuthFilesystemOperation<CodexAuthPresence>>()
+type RawPathPresence = Exclude<CodexAuthPresence, 'credential-store'>
+const authPresenceProbeByPath = new Map<string, SharedAuthFilesystemOperation<RawPathPresence>>()
 
 /** `credential-store`: no auth.json, but config lets Codex keep the sign-in in the OS credential store. */
 export type CodexAuthPresence =
@@ -18,6 +24,10 @@ export type CodexAuthPresence =
   | 'absent'
   | 'timeout'
   | 'unavailable'
+
+export type CodexAuthPresenceProbe =
+  | { presence: Exclude<CodexAuthPresence, 'credential-store'> }
+  | { presence: 'credential-store'; credentialStore: CodexCredentialStoreHome }
 
 type CodexAuthPresenceOptions = {
   signal?: AbortSignal
@@ -29,7 +39,7 @@ function isMissingPathError(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
-function getAuthPresenceProbe(authPath: string): SharedAuthFilesystemOperation<CodexAuthPresence> {
+function getAuthPresenceProbe(authPath: string): SharedAuthFilesystemOperation<RawPathPresence> {
   const existing = authPresenceProbeByPath.get(authPath)
   if (existing) {
     return existing
@@ -74,7 +84,7 @@ export function codexAuthPresenceRefusal(
 export async function probeCodexAuthPresence(
   codexHomePath?: string | null,
   options: CodexAuthPresenceOptions = {}
-): Promise<CodexAuthPresence> {
+): Promise<CodexAuthPresenceProbe> {
   const home = codexHomePath ?? process.env.CODEX_HOME ?? join(homedir(), '.codex')
   const authPath = join(home, 'auth.json')
   const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? AUTH_PRESENCE_TIMEOUT_MS)
@@ -83,33 +93,40 @@ export async function probeCodexAuthPresence(
     // UNC stat can block while WSL wakes/reconnects; async bounded waits keep other accounts refreshing.
     const authPresence = await getAuthPresenceProbe(authPath).wait(signal)
     if (authPresence !== 'absent') {
-      return authPresence
+      return { presence: authPresence }
     }
     if (parseWslUncPath(home)) {
       // Missing UNC auth can mean a down distro; only an accessible home proves signed-out.
       const homePresence = await getAuthPresenceProbe(home).wait(signal)
       if (homePresence !== 'present') {
-        return 'unavailable'
+        return { presence: 'unavailable' }
       }
     }
     // Only Codex can read a keyring sign-in; Orca never reads the OS credential store itself.
-    return (await credentialStoreMayBypassAuthJson(home, signal)) ? 'credential-store' : 'absent'
+    const credentialStore = await readCredentialStoreHome(home, signal)
+    return credentialStore && !isCodexCredentialStoreSignedOutBackedOff(credentialStore)
+      ? { presence: 'credential-store', credentialStore }
+      : { presence: 'absent' }
   } catch {
-    return timeoutSignal.aborted && !options.signal?.aborted ? 'timeout' : 'unavailable'
+    return {
+      presence: timeoutSignal.aborted && !options.signal?.aborted ? 'timeout' : 'unavailable'
+    }
   }
 }
 
-async function credentialStoreMayBypassAuthJson(
+async function readCredentialStoreHome(
   home: string,
   signal: AbortSignal
-): Promise<boolean> {
+): Promise<CodexCredentialStoreHome | null> {
   try {
     const config = await readFile(join(home, 'config.toml'), { encoding: 'utf-8', signal })
     return codexCredentialStoreMayBypassAuthJson(config)
+      ? codexCredentialStoreHome(home, config)
+      : null
   } catch (error) {
     if (signal.aborted) {
       throw error
     }
-    return false
+    return null
   }
 }

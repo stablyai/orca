@@ -11,6 +11,7 @@ import {
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../managed-homes/host-codex-managed-home-ownership'
 import { codexCredentialStoreMayBypassAuthJson } from '../../codex/configuration/settings/codex-credential-store-setting'
 import { createCodexCliAccountStatusReader } from './codex-cli-account-status'
+import { clearCodexCredentialStoreSignedOut } from '../../rate-limits/providers/codex/codex-credential-store-signed-out-backoff'
 
 const PROVIDERS_WITHOUT_OPENAI_AUTH = new Set([
   'amazon-bedrock',
@@ -129,6 +130,10 @@ export class CodexAccountIdentity {
         if (!usesProviderAuth && (await this.systemConfigMayBypassAuthJson())) {
           // Keyring sign-ins leave no auth.json; Codex reads its own credential store for us.
           const fromCodex = await this.readCredentialStoreAccount()
+          if (fromCodex?.hasAuth) {
+            // A sign-in made outside Orca (`codex login`) ends the usage signed-out backoff.
+            clearCodexCredentialStoreSignedOut()
+          }
           if (fromCodex && (fromCodex.hasAuth || !this.hasEnvApiKey())) {
             return fromCodex
           }
