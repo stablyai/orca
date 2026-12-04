@@ -9160,7 +9160,10 @@
       "sendFailed": "Couldn't send that to the agent",
       "removed": "Card removed",
       "fileUnavailable": "{{file}} could not be read from the chat folder",
-      "remoteImageBlocked": "Image not shown: cards show only images embedded in the card"
+      "remoteImageBlocked": "Image not shown: cards show only images embedded in the card",
+      "trendUp": "Up",
+      "trendDown": "Down",
+      "trendFlat": "Flat"
     }
   }
 }

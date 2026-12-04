@@ -153,7 +153,14 @@ export function MobileNativeChatCardMetric({
 }: MobileNativeChatCardNodeProps): React.JSX.Element {
   const styles = useThemedStyles(cardStyles)
   const colors = useMobileColors()
+  const t = useMobileTranslation()
   const trend = component.trend
+  const trendLabel =
+    trend === 'up'
+      ? t('nativeChat.cards.trendUp', 'Up')
+      : trend === 'down'
+        ? t('nativeChat.cards.trendDown', 'Down')
+        : t('nativeChat.cards.trendFlat', 'Flat')
   const tone =
     trend === 'up' ? colors.statusGreen : trend === 'down' ? colors.statusRed : colors.textMuted
   const TrendIcon =
@@ -174,7 +181,7 @@ export function MobileNativeChatCardMetric({
               ? createElement(TrendIcon, {
                   size: 12,
                   color: tone,
-                  accessibilityLabel: String(trend)
+                  accessibilityLabel: trendLabel
                 })
               : null}
             <Text style={[styles.metricDelta, { color: tone }]}>{delta}</Text>

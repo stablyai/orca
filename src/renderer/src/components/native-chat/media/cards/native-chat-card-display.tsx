@@ -145,17 +145,24 @@ export function NativeChatCardImage({
   )
 }
 
-const TREND: Record<string, { icon: LucideIcon; className: string; label: string }> = {
-  up: { icon: ArrowUp, className: 'text-status-success', label: 'Up' },
-  down: { icon: ArrowDown, className: 'text-destructive', label: 'Down' },
-  flat: { icon: ArrowRight, className: 'text-muted-foreground', label: 'Flat' }
+const TREND: Record<string, { icon: LucideIcon; className: string }> = {
+  up: { icon: ArrowUp, className: 'text-status-success' },
+  down: { icon: ArrowDown, className: 'text-destructive' },
+  flat: { icon: ArrowRight, className: 'text-muted-foreground' }
 }
 
 export function NativeChatCardMetric({
   component,
   scope
 }: NativeChatCardNodeProps): React.JSX.Element {
+  const t = useTranslate()
   const trend = typeof component.trend === 'string' ? TREND[component.trend] : undefined
+  const trendLabel =
+    component.trend === 'up'
+      ? t('components.native-chat.cards.trendUp', 'Up')
+      : component.trend === 'down'
+        ? t('components.native-chat.cards.trendDown', 'Down')
+        : t('components.native-chat.cards.trendFlat', 'Flat')
   const delta = component.delta === undefined ? '' : resolveOrcaUiString(component.delta, scope)
   const caption =
     component.caption === undefined ? '' : resolveOrcaUiString(component.caption, scope)
@@ -173,7 +180,7 @@ export function NativeChatCardMetric({
           <span
             className={cn('inline-flex items-center gap-0.5 text-xs font-medium', trend?.className)}
           >
-            {TrendIcon ? <TrendIcon aria-label={trend?.label} className="size-3" /> : null}
+            {TrendIcon ? <TrendIcon aria-label={trendLabel} className="size-3" /> : null}
             {delta}
           </span>
         ) : null}
