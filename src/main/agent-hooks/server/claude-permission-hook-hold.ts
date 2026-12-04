@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import { CLAUDE_MEMORY_PERMISSION_DECISION } from '../../claude/claude-profile-memory-permission'
 import { AGENT_TOOL_DECISION_HEADER } from '../tool-events/agent-tool-plugin-hooks'
 
 /** Sent by hook scripts that wait for, and print, Orca's answer to a Claude Code PermissionRequest. */
@@ -112,10 +113,12 @@ export class ClaudePermissionHookHolds {
   hold(req: IncomingMessage, res: ServerResponse, event: AgentHookEventPayload): boolean {
     const holds = this.holds
     holds?.observe(event)
+    const decision = req.headers[AGENT_TOOL_DECISION_HEADER]
     if (
       !holds ||
       event.hookEventName !== 'PermissionRequest' ||
-      req.headers[AGENT_TOOL_DECISION_HEADER] !== CLAUDE_PERMISSION_REQUEST_DECISION
+      (decision !== CLAUDE_PERMISSION_REQUEST_DECISION &&
+        decision !== CLAUDE_MEMORY_PERMISSION_DECISION)
     ) {
       return false
     }
