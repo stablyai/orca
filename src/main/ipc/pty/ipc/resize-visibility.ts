@@ -63,12 +63,16 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     if (!provider) {
       return
     }
+    const previousSize = ptySizes.get(args.id)
     try {
       provider.resize(args.id, args.cols, args.rows)
     } catch {
       return
     }
     ptySizes.set(args.id, { cols: args.cols, rows: args.rows })
+    if (previousSize && (previousSize.cols !== args.cols || previousSize.rows !== args.rows)) {
+      invalidateHiddenRendererPtyTail(session, args.id)
+    }
     runtime?.onExternalPtyResize(args.id, args.cols, args.rows)
   })
 

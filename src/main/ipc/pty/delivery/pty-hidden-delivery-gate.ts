@@ -14,7 +14,9 @@ import {
 
 export type HiddenPtyDeliveryGateSettings = Pick<
   GlobalSettings,
-  'terminalMainSideEffectAuthority' | 'terminalHiddenDeliveryGate'
+  | 'terminalMainSideEffectAuthority'
+  | 'terminalHiddenDeliveryGate'
+  | 'terminalHiddenOutputTailReplay'
 >
 
 const hiddenRendererPtys = new Set<string>()
@@ -33,6 +35,8 @@ const runtimeOwnedHiddenRendererPtys = new Set<string>()
 // A pane's own hidden claim outranks its visible report; only its release may reveal the PTY.
 const rendererClaimedHiddenPtys = new Set<string>()
 const rendererRetainingGraphicsPtys = new Set<string>()
+// Only still-mounted panes can replay a delta; parked watchers cannot and must not hold tail budget.
+const rendererRetainingTailPtys = new Set<string>()
 // A visible report already sent this episode's 'unhide'; the pane's follow-up release must not resend it mid-restore.
 const visibleReportUnhideEpisodes = new Map<string, number>()
 
@@ -48,6 +52,14 @@ export function isHiddenPtyDeliveryGateEnabled(
   return (
     settings?.terminalMainSideEffectAuthority !== false &&
     settings?.terminalHiddenDeliveryGate !== false
+  )
+}
+
+export function isHiddenPtyTailReplayEnabled(
+  settings: HiddenPtyDeliveryGateSettings | null | undefined
+): boolean {
+  return (
+    isHiddenPtyDeliveryGateEnabled(settings) && settings?.terminalHiddenOutputTailReplay !== false
   )
 }
 
@@ -93,9 +105,13 @@ export function releaseWithheldHiddenDropMarker(id: string): number | undefined 
   return latch.episode
 }
 
-// A runtime-owned mark hides a PTY no pane has painted, so only a renderer's own claim proves a view to continue from.
+// Only a mounted renderer pane's hidden claim proves a live view to continue from.
 function canRetainHiddenTail(id: string): boolean {
-  return rendererClaimedHiddenPtys.has(id) && !runtimeOwnedHiddenRendererPtys.has(id)
+  return (
+    rendererClaimedHiddenPtys.has(id) &&
+    rendererRetainingTailPtys.has(id) &&
+    !runtimeOwnedHiddenRendererPtys.has(id)
+  )
 }
 
 /** Only a painted-restore ACK for the revealed episode can retire its drop memory. */
@@ -121,11 +137,21 @@ export function isRuntimeOwnedHiddenRendererPty(id: string): boolean {
   return runtimeOwnedHiddenRendererPtys.has(id)
 }
 
-export function setRendererHiddenClaim(id: string, hidden: boolean, retainGraphics = false): void {
+export function setRendererHiddenClaim(
+  id: string,
+  hidden: boolean,
+  retainGraphics = false,
+  retainTail = false
+): void {
   if (hidden && retainGraphics) {
     rendererRetainingGraphicsPtys.add(id)
   } else {
     rendererRetainingGraphicsPtys.delete(id)
+  }
+  if (hidden && retainTail) {
+    rendererRetainingTailPtys.add(id)
+  } else {
+    rendererRetainingTailPtys.delete(id)
   }
   if (hidden) {
     rendererClaimedHiddenPtys.add(id)
@@ -251,6 +277,7 @@ export function resetRendererScopedHiddenPtyDeliveryState(): void {
   deliveryInterestRendererPtys.clear()
   rendererClaimedHiddenPtys.clear()
   rendererRetainingGraphicsPtys.clear()
+  rendererRetainingTailPtys.clear()
   visibleReportUnhideEpisodes.clear()
   // The dead page's xterm is gone, so its tails have nothing to continue; the episodes restore from a snapshot.
   clearHiddenPtyTails()
@@ -268,6 +295,7 @@ export function clearHiddenRendererPtyDeliveryState(id: string): void {
   runtimeOwnedHiddenRendererPtys.delete(id)
   rendererClaimedHiddenPtys.delete(id)
   rendererRetainingGraphicsPtys.delete(id)
+  rendererRetainingTailPtys.delete(id)
   visibleReportUnhideEpisodes.delete(id)
   deliveryInterestRendererPtys.delete(id)
   droppedSinceHiddenPtys.delete(id)
@@ -301,6 +329,7 @@ export function _resetHiddenRendererPtyDeliveryGateForTest(): void {
   runtimeOwnedHiddenRendererPtys.clear()
   rendererClaimedHiddenPtys.clear()
   rendererRetainingGraphicsPtys.clear()
+  rendererRetainingTailPtys.clear()
   visibleReportUnhideEpisodes.clear()
   deliveryInterestRendererPtys.clear()
   droppedSinceHiddenPtys.clear()

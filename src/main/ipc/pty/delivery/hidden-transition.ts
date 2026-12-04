@@ -75,7 +75,7 @@ export function revealHiddenRendererPty(
   caller: string,
   sentEpisode?: number
 ): number | undefined {
-  const transition = transitionHiddenRendererPtyDeliveryState(session, id, false)
+  const transition = session.transitionHiddenRendererPtyDeliveryState(id, false)
   if (transition.policyChanged) {
     invalidatePendingPtyDrainPolicy(id)
   }
@@ -110,7 +110,12 @@ export function dropHiddenPendingPtyData(
   return drop
 }
 
-export type HiddenRendererPtyClaim = { id: string; hidden: boolean; retainGraphics?: boolean }
+export type HiddenRendererPtyClaim = {
+  id: string
+  hidden: boolean
+  retainGraphics?: boolean
+  retainTail?: boolean
+}
 
 export function updateHiddenRendererPtyClaim(
   session: PtyIpcSession,
@@ -124,7 +129,16 @@ export function updateHiddenRendererPtyClaim(
   })
   const wasRetainingGraphics = isRendererRetainingGraphics(args.id)
   const wasDroppable = shouldDropHiddenRendererPtyData(args.id, session.getSettings?.())
-  setRendererHiddenClaim(args.id, args.hidden === true, args.retainGraphics === true)
+  setRendererHiddenClaim(
+    args.id,
+    args.hidden === true,
+    args.retainGraphics === true,
+    args.retainTail === true
+  )
+  if (args.hidden === true && args.retainTail !== true) {
+    // Transitioning from mounted hidden pane to parked-only drops tail eligibility and flushes any withheld marker.
+    invalidateHiddenRendererPtyTail(session, args.id)
+  }
   if (args.hidden !== true) {
     revealHiddenRendererPty(
       session,

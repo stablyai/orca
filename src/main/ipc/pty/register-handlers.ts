@@ -26,6 +26,7 @@ import {
 import { installPtyWriteIpcHandlers } from './ipc/write'
 import { installPtySpawnIpcHandler } from './ipc/spawn'
 import { installPtyLeafMoveIpcHandler } from './ipc/leaf-move'
+import { invalidateHiddenRendererPtyTail } from './delivery/hidden-transition'
 import { installPtyRuntimeController } from './runtime/controller'
 import { installPtySnapshotIpcHandlers } from './ipc/snapshot'
 import {
@@ -261,6 +262,7 @@ export function registerPtyHandlers(
     mainWindow,
     transitionSpawnHiddenRendererPtyDeliveryState:
       session.transitionSpawnHiddenRendererPtyDeliveryState,
+    invalidateHiddenRendererPtyTail: (id) => invalidateHiddenRendererPtyTail(session, id),
     syncPtyBackgroundedDelivery: session.syncPtyBackgroundedDelivery
   })
 

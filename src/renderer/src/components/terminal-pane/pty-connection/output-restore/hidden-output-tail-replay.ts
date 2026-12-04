@@ -1,9 +1,11 @@
 /** Replays the bytes main dropped while a still-mounted pane was hidden when xterm can continue them exactly; any doubt leaves the reveal to the snapshot restore. */
 import type { PtyHiddenOutputTail } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 import { queuedByTerminal } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
-import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
+import { isXtermInstanceDisposed } from '@/lib/pane-manager/terminal-output/xterm-instance-disposed'
+import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
+import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
 import { isPaneReplaying, waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from '../output/hidden-graphics-delivery'
@@ -45,6 +47,9 @@ function canContinueFromHiddenTail(
     session.pendingReplayData !== null ||
     isPaneReplaying(session.deps.replayingPanesRef, session.pane.id) ||
     isTerminalWritePipelineCertifiedDead(terminal) ||
+    isXtermInstanceDisposed(terminal) ||
+    // Unflushed pre-hide bytes are not yet parsed; engaging the replay guard ahead of them could mask live replies or span a flush failure.
+    queuedByTerminal.has(terminal) ||
     terminal.cols !== tail.cols ||
     terminal.rows !== tail.rows ||
     !session.streamPosition.continuesExactlyAt(ptyId, tail.startSeq)
@@ -58,9 +63,7 @@ function canContinueFromHiddenTail(
   ) {
     return false
   }
-  // Bytes admitted before the hide must parse first; a held frame cannot be flushed ahead of the tail.
-  flushTerminalOutput(terminal)
-  return !queuedByTerminal.has(terminal)
+  return true
 }
 
 /** True when the tail was written and the episode needs no snapshot; its ACK follows the parse. */
@@ -77,7 +80,9 @@ export function replayHiddenOutputTail(
   // The transport never saw these bytes, so its cross-chunk carry cannot span them.
   session.transport.resetCrossChunkParserState?.()
   if (tail.data) {
+    session.hasReceivedPtyOutput = true
     session.kittyKeyboardModes.scan(tail.data)
+    observeTerminalBracketedPasteModeOutput(terminal, tail.data)
     // Why the replay guard: main already answered the tail's queries at ingestion.
     session.writeReplayData(tail.data)
     recordTerminalOutput(terminal)
@@ -101,9 +106,13 @@ export function replayHiddenOutputTail(
       session.disposed ||
       session.transport.getPtyId() !== ptyId ||
       session.transportStreamGeneration !== streamGeneration ||
-      isTerminalWritePipelineCertifiedDead(terminal)
+      isTerminalWritePipelineCertifiedDead(terminal) ||
+      isXtermInstanceDisposed(terminal)
     ) {
       return
+    }
+    if (session.deps.isVisibleRef.current && session.pane.container) {
+      presentPaneViewport(session.pane)
     }
     session.ackHiddenOutputRestoreApplied(ptyId, hiddenDropEpisode)
   })

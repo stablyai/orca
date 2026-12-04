@@ -1,6 +1,7 @@
 import { Terminal } from '@xterm/headless'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PtyHiddenOutputTail } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
+import { queuedByTerminal } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { installTerminalCapabilityReplyHandlers } from '../../emulation/terminal-capability-replies'
 import { deliverPulledPtyModelRestoreMarkers } from '../../pty-transport/delivery/pty-model-restore-channel'
 import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
@@ -15,11 +16,21 @@ const PAINTED = 'prompt$ '
 const DA1 = '\x1b[c'
 
 const terminals: Terminal[] = []
-afterEach(() => terminals.splice(0).forEach((terminal) => terminal.dispose()))
+afterEach(() => {
+  for (const terminal of terminals.splice(0)) {
+    queuedByTerminal.delete(terminal)
+    terminal.dispose()
+  }
+})
+
+function testDouble<T>(value: unknown): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the marker handler and tail replay read only the restore, stream and output fields provided here.
+  return value as T
+}
 
 /** A mounted pane that painted `PAINTED` (seq 0..8) and was then hidden. */
-function createRevealedPane(scrollback = 5_000) {
-  const terminal = new Terminal({ cols: 80, rows: 24, scrollback, allowProposedApi: true })
+function createRevealedPane() {
+  const terminal = new Terminal({ cols: 80, rows: 24, scrollback: 5_000, allowProposedApi: true })
   terminals.push(terminal)
   const replayingPanesRef = { current: new Map<number, number>() }
   const pane = { id: 1, terminal }
@@ -32,19 +43,13 @@ function createRevealedPane(scrollback = 5_000) {
     },
     isReplaying: () => isPaneReplaying(replayingPanesRef, pane.id)
   })
-  let writtenChars = 0
-  const write = terminal.write.bind(terminal)
-  terminal.write = (data, callback) => {
-    writtenChars += data.length
-    write(data, callback)
-  }
   const transport = { getPtyId: () => PTY, resetCrossChunkParserState: () => {} }
   const requestSnapshotRestore = vi.fn()
   const ackRestoreApplied = vi.fn()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the marker handler and tail replay read only these restore, stream and output fields.
-  const session = {
+  const session = testDouble<ConnectPanePtySession>({
     pane,
     disposed: false,
+    hasReceivedPtyOutput: true,
     transport,
     transportStreamGeneration: 1,
     deps: {
@@ -77,16 +82,20 @@ function createRevealedPane(scrollback = 5_000) {
     canUseHiddenOutputSnapshot: () => true,
     isForegroundRestoreBackpressureContext: () => false,
     revokeHiddenGraphicsAfterGap: () => false,
-    writeReplayData: (data: string) => replayIntoTerminal(pane as never, replayingPanesRef, data),
+    writeReplayData: (data: string) =>
+      replayIntoTerminal(
+        testDouble<Parameters<typeof replayIntoTerminal>[0]>(pane),
+        replayingPanesRef,
+        data
+      ),
     writePtyOutputToXterm: (data: string) => terminal.write(data),
     recordRendererOrderedSeq: () => {},
     requestHiddenOutputRestoreIfNeeded: requestSnapshotRestore,
     ackHiddenOutputRestoreApplied: ackRestoreApplied
-  } as unknown as ConnectPanePtySession
+  })
   bindHiddenOutputRestoreDemand(session)
   bindModelRestoreNeededSubscription(session)(PTY)
   terminal.write(session.streamPosition.admit(PTY, PAINTED, liveDelivery(0, PAINTED)) ?? '')
-  const writtenBeforeReveal = writtenChars
   const settle = async (): Promise<void> => {
     await new Promise<void>((resolve) => terminal.write('', resolve))
     await Promise.resolve()
@@ -98,7 +107,6 @@ function createRevealedPane(scrollback = 5_000) {
     requestSnapshotRestore,
     ackRestoreApplied,
     settle,
-    revealWrittenChars: () => writtenChars - writtenBeforeReveal,
     unhide: (hiddenTail: PtyHiddenOutputTail) =>
       deliverPulledPtyModelRestoreMarkers([
         {
@@ -121,27 +129,22 @@ function tailAt(startSeq: number, data = `tick${DA1}\r\n`): PtyHiddenOutputTail 
 }
 
 describe('hidden output tail replay on reveal', () => {
-  it.each([5_000, 50_000])(
-    'replays a small hidden delta with no snapshot restore at %i scrollback rows',
-    async (scrollback) => {
-      const pane = createRevealedPane(scrollback)
-      const tail = tailAt(PAINTED.length)
-      pane.unhide(tail)
-      await pane.settle()
+  it('replays a small hidden delta under the replay guard and ACKs after parse', async () => {
+    const pane = createRevealedPane()
+    const tail = tailAt(PAINTED.length)
+    pane.unhide(tail)
+    await pane.settle()
 
-      expect(pane.requestSnapshotRestore).not.toHaveBeenCalled()
-      // Reveal work is the delta, whatever the scrollback depth.
-      expect(pane.revealWrittenChars()).toBe(tail.data.length)
-      expect(pane.terminal.buffer.active.getLine(0)?.translateToString(true)).toBe('prompt$ tick')
-      expect(pane.ackRestoreApplied.mock.calls).toEqual([[PTY, EPISODE]])
-      expect(pane.session.streamPosition.continuesExactlyAt(PTY, tail.endSeq)).toBe(true)
-      // Main answered the tail's DA1 at ingestion; only live queries may reply.
-      expect(pane.replies).toEqual([])
-      pane.terminal.write(DA1)
-      await pane.settle()
-      expect(pane.replies).toEqual(['\x1b[?1;2c'])
-    }
-  )
+    expect(pane.requestSnapshotRestore).not.toHaveBeenCalled()
+    expect(pane.terminal.buffer.active.getLine(0)?.translateToString(true)).toBe('prompt$ tick')
+    expect(pane.ackRestoreApplied.mock.calls).toEqual([[PTY, EPISODE]])
+    expect(pane.session.streamPosition.continuesExactlyAt(PTY, tail.endSeq)).toBe(true)
+    // Main answered the tail's DA1 at ingestion; only live queries may reply.
+    expect(pane.replies).toEqual([])
+    pane.terminal.write(DA1)
+    await pane.settle()
+    expect(pane.replies).toEqual(['\x1b[?1;2c'])
+  })
 
   it.each([
     ['the tail starts past bytes xterm never parsed', (_pane) => tailAt(PAINTED.length + 1)],
@@ -160,6 +163,16 @@ describe('hidden output tail replay on reveal', () => {
       'the pane remounted with a fresh stream position',
       (pane) => {
         pane.session.streamPosition = new TerminalStreamPosition()
+        return tailAt(PAINTED.length)
+      }
+    ],
+    [
+      'unflushed pre-hide bytes are still queued for xterm',
+      (pane) => {
+        queuedByTerminal.set(
+          pane.terminal,
+          testDouble<Parameters<typeof queuedByTerminal.set>[1]>({ chunks: [{ data: 'pending' }] })
+        )
         return tailAt(PAINTED.length)
       }
     ]

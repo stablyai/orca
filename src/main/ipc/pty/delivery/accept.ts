@@ -1,4 +1,5 @@
 import {
+  isHiddenPtyTailReplayEnabled,
   recordHiddenRendererPtyDataDrop,
   shouldDropHiddenRendererPtyData
 } from './pty-hidden-delivery-gate'
@@ -100,10 +101,15 @@ export function acceptPtyDataForRenderer(
   if (session.rendererExitingPtyIds.has(payload.id)) {
     return
   }
-  if (shouldDropHiddenRendererPtyData(payload.id, session.getSettings?.())) {
+  const settings = session.getSettings?.()
+  if (shouldDropHiddenRendererPtyData(payload.id, settings)) {
     // Bytes still queued are dropped with this chunk, so a tail starting here would skip them.
     const tailChunk =
-      preservesSeq && startSeq !== undefined && !isQueryCopy && !session.pendingData.get(payload.id)
+      isHiddenPtyTailReplayEnabled(settings) &&
+      preservesSeq &&
+      startSeq !== undefined &&
+      !isQueryCopy &&
+      !session.pendingData.get(payload.id)
         ? { data: payload.data, startSeq, startsAtGround: startEscapeBoundary === '' }
         : undefined
     discardPendingPtyDataAcrossGap(session, payload.id)

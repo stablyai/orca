@@ -4,7 +4,7 @@ import type { PtyModelRestoreNeededEvent } from '../../../../shared/terminal/rep
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { createPtyIpcSession, type PtyRendererDelivery } from '../session'
 import { acceptPtyDataForRenderer } from './accept'
-import { updateHiddenRendererPtyClaim } from './hidden-transition'
+import { invalidateHiddenRendererPtyTail, updateHiddenRendererPtyClaim } from './hidden-transition'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   clearHiddenRendererPtyDeliveryState,
@@ -17,21 +17,37 @@ import { wirePtyIpcSession } from './wire-session'
 
 const PTY = 'pty-hidden-tail'
 
-function createPane() {
+function testDouble<T>(value: unknown): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the fields read by the hidden delivery path under test.
+  return value as T
+}
+
+function isRestoreMarker(value: unknown): value is PtyModelRestoreNeededEvent {
+  return typeof value === 'object' && value !== null && 'reason' in value
+}
+
+function isDataPayload(value: unknown): value is { data: string } {
+  return (
+    typeof value === 'object' && value !== null && 'data' in value && typeof value.data === 'string'
+  )
+}
+
+function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean } = {}) {
+  const { tailReplayEnabled = true, retainTail = true } = options
   const sent: { channel: string; payload: unknown }[] = []
   let seq = 0
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delivery only sends on this window and reads the runtime's output seq.
   const session = createPtyIpcSession({
-    mainWindow: {
+    mainWindow: testDouble<PtyRendererDelivery>({
       isDestroyed: () => false,
       webContents: { send: (channel: string, payload: unknown) => sent.push({ channel, payload }) }
-    } as unknown as PtyRendererDelivery,
-    runtime: { getPtyOutputSequence: () => seq } as unknown as OrcaRuntimeService,
+    }),
+    runtime: testDouble<OrcaRuntimeService>({ getPtyOutputSequence: () => seq }),
     getSettings: () =>
-      ({
+      testDouble<GlobalSettings>({
         terminalMainSideEffectAuthority: true,
-        terminalHiddenDeliveryGate: true
-      }) as GlobalSettings
+        terminalHiddenDeliveryGate: true,
+        terminalHiddenOutputTailReplay: tailReplayEnabled
+      })
   })
   wirePtyIpcSession(session)
   session.rendererPtyDispatcherReady = true
@@ -47,15 +63,19 @@ function createPane() {
   const pane = {
     session,
     print,
-    setHidden: (hidden: boolean) => updateHiddenRendererPtyClaim(session, { id: PTY, hidden }),
-    markers: () =>
+    setHidden: (hidden: boolean, mountedTail = retainTail) =>
+      updateHiddenRendererPtyClaim(session, { id: PTY, hidden, retainTail: mountedTail }),
+    markers: (): PtyModelRestoreNeededEvent[] =>
       sent
         .filter((message) => message.channel === 'pty:modelRestoreNeeded')
-        .map((message) => message.payload as PtyModelRestoreNeededEvent),
-    deliveredData: () =>
+        .map((message) => message.payload)
+        .filter(isRestoreMarker),
+    deliveredData: (): string =>
       sent
         .filter((message) => message.channel === 'pty:data')
-        .map((message) => (message.payload as { data: string }).data)
+        .map((message) => message.payload)
+        .filter(isDataPayload)
+        .map((payload) => payload.data)
         .join('')
   }
   // The pane painted this much before it was hidden.
@@ -132,6 +152,18 @@ describe('hidden delivery tail', () => {
         markRuntimeOwnedHiddenRendererPty(PTY)
         pane.print('more\r\n')
       }
+    ],
+    [
+      'transitions from mounted hidden pane to parked watcher',
+      (pane) => {
+        pane.setHidden(true, false)
+      }
+    ],
+    [
+      'is invalidated by resize A->B->A or exit before teardown',
+      (pane) => {
+        invalidateHiddenRendererPtyTail(pane.session, PTY)
+      }
     ]
   ] satisfies [string, (pane: ReturnType<typeof createPane>) => void][])(
     'falls back to the drop marker and a plain unhide when hidden output %s',
@@ -152,14 +184,34 @@ describe('hidden delivery tail', () => {
     }
   )
 
-  it('sends no tail that would end inside an escape sequence', () => {
-    const pane = createPane()
-    pane.print('tick\x1b[3')
-    pane.setHidden(false)
-
-    expect(pane.markers().map(({ reason, hiddenTail }) => ({ reason, hiddenTail }))).toEqual([
+  it('sends no tail that ends inside an escape sequence or contains Kitty graphics APC', () => {
+    const escaped = createPane()
+    escaped.print('tick\x1b[3')
+    escaped.setHidden(false)
+    expect(escaped.markers().map(({ reason, hiddenTail }) => ({ reason, hiddenTail }))).toEqual([
       { reason: 'unhide', hiddenTail: undefined }
     ])
+
+    clearHiddenRendererPtyDeliveryState(PTY)
+    const graphics = createPane()
+    graphics.print('img \x1b_Ga=T,f=24;AAAA\x1b\\ done\r\n')
+    graphics.setHidden(false)
+    expect(graphics.markers().map(({ reason, hiddenTail }) => ({ reason, hiddenTail }))).toEqual([
+      { reason: 'unhide', hiddenTail: undefined }
+    ])
+  })
+
+  it('retains no tail for parked watchers or when the kill switch is off', () => {
+    const parked = createPane({ retainTail: false })
+    parked.print('parked output\r\n')
+    expect(getRetainedHiddenPtyTailChars()).toBe(0)
+    expect(parked.markers().map((marker) => marker.reason)).toEqual(['hidden-drop'])
+
+    clearHiddenRendererPtyDeliveryState(PTY)
+    const disabled = createPane({ tailReplayEnabled: false })
+    disabled.print('disabled output\r\n')
+    expect(getRetainedHiddenPtyTailChars()).toBe(0)
+    expect(disabled.markers().map((marker) => marker.reason)).toEqual(['hidden-drop'])
   })
 
   it('releases retained bytes on renderer reload and PTY teardown, keeping the reload episode restorable', () => {
