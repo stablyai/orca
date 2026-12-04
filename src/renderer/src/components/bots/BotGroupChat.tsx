@@ -62,9 +62,14 @@ export function BotGroupChat({
   const t = useTranslate()
   const groups = useBotGroups()
   const place = findBotGroupRoom(groups, roomId)
+  const placeGroup = place?.group
   const threadId = place?.threadId
-  const found = place ? botGroupRoom(place.group, threadId) : undefined
-  const roomName = place ? botGroupRoomLabel(place.group, threadId) : undefined
+  // Thread rooms derive a `{ ...group, members }` view; memoize so `readers` stays stable while transcript data is loading.
+  const found = useMemo(
+    () => (placeGroup ? botGroupRoom(placeGroup, threadId) : undefined),
+    [placeGroup, threadId]
+  )
+  const roomName = placeGroup ? botGroupRoomLabel(placeGroup, threadId) : undefined
   useEffect(() => {
     if (roomName) {
       useAppStore.getState().setTabLabel(tabId, roomName)
@@ -77,6 +82,9 @@ export function BotGroupChat({
   const report = useCallback(
     (sessionId: string, session: BotGroupSession | null) =>
       setSessions((current) => {
+        if (session ? current.get(sessionId) === session : !current.has(sessionId)) {
+          return current
+        }
         const next = new Map(current)
         if (session) {
           next.set(sessionId, session)
@@ -119,7 +127,7 @@ export function BotGroupChat({
     }
     for (const message of messages) {
       for (const turn of message.turns) {
-        if (!turn.revoked) {
+        if (!turn.revoked && !turn.frozenItems && turn.error === undefined) {
           bySession.set(turn.sessionId, {
             sessionId: turn.sessionId,
             agent: turn.agent,

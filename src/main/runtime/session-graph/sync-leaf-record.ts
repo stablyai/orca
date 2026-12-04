@@ -1,4 +1,8 @@
 import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  EMPTY_TAIL_LINE_RING,
+  EMPTY_TRANSCRIPT_LINE_RING
+} from '../terminal/output/tail/terminal-line-ring'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -55,15 +59,15 @@ export function buildSyncedLeafRecord(input: SyncLeafRecordInput): RuntimeLeafRe
     lastOutputAt: tailSource?.lastOutputAt ?? null,
     lastExitCode: tailSource?.lastExitCode ?? null,
     lastExitCause: tailSource?.lastExitCause ?? null,
-    tailBuffer: tailSource?.tailBuffer ?? [],
-    tailTranscriptBuffer: tailSource?.tailTranscriptBuffer ?? [],
+    tailBuffer: tailSource?.tailBuffer ?? EMPTY_TAIL_LINE_RING,
+    tailTranscriptBuffer: tailSource?.tailTranscriptBuffer ?? EMPTY_TRANSCRIPT_LINE_RING,
     tailTranscriptChars: tailSource?.tailTranscriptChars ?? 0,
     tailPartialLine: tailSource?.tailPartialLine ?? '',
     tailPendingAnsi: tailSource?.tailPendingAnsi ?? '',
     tailRedrawCursor: tailSource?.tailRedrawCursor ?? null,
     tailTruncated: tailSource?.tailTruncated ?? false,
     tailLinesTotal: tailSource?.tailLinesTotal ?? 0,
-    preview: tailSource?.preview ?? '',
+    tailPreview: tailSource ? tailSource.tailPreview : '',
     waitBlockedAt: tailSource?.waitBlockedAt ?? null,
     lastAgentStatus: tailSource?.lastAgentStatus ?? null,
     lastAgentStatusObservedLive: tailSource?.lastAgentStatusObservedLive ?? false,
@@ -71,4 +75,28 @@ export function buildSyncedLeafRecord(input: SyncLeafRecordInput): RuntimeLeafRe
     lastOscTitleAt,
     paneTitleUpdatedAt
   }
+}
+
+/** True when mounted/parked pane membership or PTY binding changed enough to move orchestration pane keys. */
+export function haveOrchestrationRelevantLeavesChanged(
+  previous: ReadonlyMap<string, RuntimeLeafRecord>,
+  next: ReadonlyMap<string, RuntimeLeafRecord>
+): boolean {
+  if (previous.size !== next.size) {
+    return true
+  }
+  for (const [key, leaf] of next) {
+    const prev = previous.get(key)
+    if (
+      !prev ||
+      prev.ptyId !== leaf.ptyId ||
+      prev.ptyGeneration !== leaf.ptyGeneration ||
+      prev.connected !== leaf.connected ||
+      prev.writable !== leaf.writable ||
+      prev.worktreeId !== leaf.worktreeId
+    ) {
+      return true
+    }
+  }
+  return false
 }

@@ -1,8 +1,17 @@
+import { ORCAD_MOBILE_WEB_MANIFEST } from './orcad-mobile-web-artifacts.ts'
 import {
   ORCAD_LANGUAGE_PLUGIN_INDEX,
   ORCAD_TYPESCRIPT_PLUGIN_COMMON_ARTIFACTS,
   ORCAD_TYPESCRIPT_PLUGIN_DIRECTORY
 } from './orcad-typescript-plugin-artifacts.ts'
+
+export {
+  ORCAD_MOBILE_WEB_DIR,
+  ORCAD_MOBILE_WEB_MANIFEST,
+  compareCodeUnits,
+  isOrcadMobileWebAssetPath,
+  orcadMobileWebAssetFilenames
+} from './orcad-mobile-web-artifacts.ts'
 
 /** Build, hash and install probe share this manifest; order determines the hash. Keep erasable-only TypeScript:
  * Node build scripts import via type stripping, which rejects enums, namespaces and parameter properties. */
@@ -26,7 +35,9 @@ export const ORCAD_PROVIDER_EXEC_SLOT_FILE = 'provider-exec/orca-provider-exec'
 
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
 export function isOrcadExecutableArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:rg|spawn-helper|orca-provider-exec|journal-file-lock|tsc)$/.test(filename)
+  return /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar|tsc)$/.test(
+    filename
+  )
 }
 
 export function orcadBunRuntimeFilename(target: string): string {
@@ -175,7 +186,7 @@ export function orcadTemplatePackagedRipgrep(
   if (
     reference !== true ||
     (schemaVersion === 4 && target.startsWith('darwin-')) ||
-    (schemaVersion !== 4 && schemaVersion !== 5)
+    (schemaVersion !== 4 && schemaVersion !== 5 && schemaVersion !== 6)
   ) {
     throw new Error(`Invalid packaged ripgrep reference for ${target}`)
   }
@@ -200,113 +211,73 @@ export const ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS = [
   'native-chat-visuals/skills/orca-chat-visuals/SKILL.md'
 ] as const
 
-/** Phones load this page via mobileWeb.bundle.*; its content-addressed assets are listed only in the manifest. */
-export const ORCAD_MOBILE_WEB_DIR = 'out/mobile-web'
-export const ORCAD_MOBILE_WEB_MANIFEST = `${ORCAD_MOBILE_WEB_DIR}/manifest.json`
-
-// Mirrors manifest-contract ASSET_PATH_PATTERN; cannot import under type stripping.
-const MOBILE_WEB_ASSET_PATH = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/
-
-/** A bundle-relative asset path that stays inside the page directory. */
-export function isOrcadMobileWebAssetPath(path: string): boolean {
-  return (
-    MOBILE_WEB_ASSET_PATH.test(path) &&
-    !path.split('/').some((segment) => segment === '.' || segment === '..')
-  )
+export type OrcadArtifact = {
+  filename: string
+  /** Missing optional agent-browser means no headless browser, not a torn install; the remote probe must allow it. */
+  optional?: boolean
 }
 
-/** Slot paths of every asset `manifestText` lists, their brotli copies and the host-only catalogs, sorted; throws rather than ship a partial page. */
-export function orcadMobileWebAssetFilenames(manifestText: string): string[] {
-  const manifest: unknown = JSON.parse(manifestText)
-  const assets =
-    manifest && typeof manifest === 'object' && 'assets' in manifest ? manifest.assets : undefined
-  if (!Array.isArray(assets) || assets.length === 0) {
-    throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} lists no assets`)
-  }
-  const catalogs =
-    manifest && typeof manifest === 'object' && 'catalogs' in manifest ? manifest.catalogs : []
-  if (!Array.isArray(catalogs)) {
-    throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} catalogs is not a list`)
-  }
-  const filenames = [...assets, ...catalogs].flatMap((asset: unknown) => {
-    const entry = asset && typeof asset === 'object' ? asset : {}
-    const path = 'path' in entry ? entry.path : undefined
-    if (typeof path !== 'string' || !isOrcadMobileWebAssetPath(path)) {
-      throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} names an unsafe asset path: ${String(path)}`)
-    }
-    const slotPath = `${ORCAD_MOBILE_WEB_DIR}/${path}`
-    // Compressed non-entrypoint assets ship only as .br; entrypoint stays raw for direct HTML checks.
-    if ('brotliByteLength' in entry) {
-      return path === 'index.html' ? [slotPath, `${slotPath}.br`] : [`${slotPath}.br`]
-    }
-    return [slotPath]
-  })
-  return filenames.sort(compareCodeUnits)
-}
-
-/** Code-unit order: page asset lists feed the install hash, so they must not depend on locale. */
-export function compareCodeUnits(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0
-}
-
-export const ORCAD_ARTIFACTS: readonly string[] = [
-  ORCAD_CLI_ENTRY_FILENAME,
-  ORCAD_CLI_PACKAGE_FILENAME,
-  ORCAD_LAUNCHER_FILENAME,
-  ORCAD_SERVER_ENTRY_FILENAME,
+export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
+  { filename: ORCAD_CLI_ENTRY_FILENAME },
+  { filename: ORCAD_CLI_PACKAGE_FILENAME },
+  { filename: ORCAD_LAUNCHER_FILENAME },
+  { filename: ORCAD_SERVER_ENTRY_FILENAME },
   // Forked so a native @parcel/watcher fault kills the child, not the server.
-  'parcel-watcher-process-entry.js',
+  { filename: 'parcel-watcher-process-entry.js' },
   // Forked so PTYs outlive the runtime process; its absence makes every restart destructive.
-  'daemon-entry.js',
-  'runtime-environment-store-worker-entry.js',
-  'profile-state-writer-worker-entry.js',
-  'profile-state-backup-worker-entry.js',
-  'command-path-directory-worker-entry.js',
+  { filename: 'daemon-entry.js' },
+  { filename: 'runtime-environment-store-worker-entry.js' },
+  { filename: 'profile-state-writer-worker-entry.js' },
+  { filename: 'profile-state-backup-worker-entry.js' },
+  { filename: 'command-path-directory-worker-entry.js' },
   // Worker thread that reads other apps' SQLite (the OpenCode binder and history) off the event loop.
-  ORCAD_FOREIGN_SQLITE_READER_ENTRY,
-  'journal-sql-worker-entry.js',
-  'journal-sql-reader-entry.js',
+  { filename: ORCAD_FOREIGN_SQLITE_READER_ENTRY },
+  { filename: 'journal-sql-worker-entry.js' },
+  { filename: 'journal-sql-reader-entry.js' },
   // Terminal agent identity SQL runs in this worker thread, off the hook server's loop.
-  'agent-identity-worker-entry.js',
+  { filename: 'agent-identity-worker-entry.js' },
   // Bot stores' SQL (items) runs in this worker thread, off the event loop.
-  'bots-db-worker-entry.js',
+  { filename: 'bots-db-worker-entry.js' },
   // Codex launch trust grants edit configs and the ownership ledger in this worker thread.
-  'codex-project-trust-worker-entry.js',
+  { filename: 'codex-project-trust-worker-entry.js' },
+  { filename: 'codex-history-disk-usage-worker-entry.js' },
+  { filename: 'codex-account-copies-worker-entry.js' },
+  { filename: 'codex-rollout-history-references-worker-entry.js' },
   // Orchestration read queries (connector worker activity) run in this worker thread, off the event loop.
-  'orchestration-reader-entry.js',
-  ORCAD_PORT_SCAN_COMMAND_WORKER_ENTRY,
+  { filename: 'orchestration-reader-entry.js' },
+  { filename: ORCAD_PORT_SCAN_COMMAND_WORKER_ENTRY },
   // Forked so transcript parsing stays off the server's event loop.
-  ORCAD_SESSION_SCANNER_SERVICE_ENTRY,
+  { filename: ORCAD_SESSION_SCANNER_SERVICE_ENTRY },
   // Session search queries run in a worker thread, also off the event loop.
-  ORCAD_SESSION_SEARCH_WORKER_ENTRY,
+  { filename: ORCAD_SESSION_SEARCH_WORKER_ENTRY },
   // Account worker threads keep CLI probes and Claude setup off the event loop.
-  'worker-thread-child-process-entry.js',
-  'claude-profile-setup-worker-entry.js',
+  { filename: 'worker-thread-child-process-entry.js' },
+  { filename: 'claude-profile-setup-worker-entry.js' },
   // Claude fork and rewind copy a transcript in a worker thread, off the event loop.
-  'claude-conversation-fork-worker-entry.js',
+  { filename: 'claude-conversation-fork-worker-entry.js' },
   // Stats & Usage scans this host's agent transcripts in a worker thread, off the event loop.
-  'usage-scan-worker-entry.js',
+  { filename: 'usage-scan-worker-entry.js' },
   // Dictation loads the recognizer named by orca serve (#31174).
-  'stt-worker.js',
+  { filename: 'stt-worker.js' },
   // Reads a Drive PDF's text off the event loop for `orca drive read`.
-  'google-pdf-text-worker-entry.js',
+  { filename: 'google-pdf-text-worker-entry.js' },
   // The forked computer sidecar finds platform runtimes beside itself (#31777).
-  ORCAD_COMPUTER_SIDECAR_ENTRY,
-  ...ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
+  { filename: ORCAD_COMPUTER_SIDECAR_ENTRY },
+  ...ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS.map((filename) => ({ filename })),
   // Target-specific even when the JavaScript bundle is shared across packaged slots.
-  ORCAD_SERVER_TARGET_FILENAME,
+  { filename: ORCAD_SERVER_TARGET_FILENAME },
   // orcad never depends on a host runtime or host-installed native module.
-  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
-  ORCAD_PARCEL_WATCHER_ENTRY,
-  ORCAD_PARCEL_WATCHER_NATIVE,
-  ORCAD_EMOJI_SHORTCODE_DATASET,
-  ORCAD_LINEAR_SDK_ENTRY,
-  ...ORCAD_NODE_PTY_JS_ARTIFACTS,
-  ...ORCAD_RIPGREP_LICENSE_ARTIFACTS,
-  ...ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS,
-  ...ORCAD_TYPESCRIPT_PLUGIN_COMMON_ARTIFACTS,
+  { filename: ORCAD_NODE_RUNTIME_MARKER_FILENAME },
+  { filename: ORCAD_PARCEL_WATCHER_ENTRY },
+  { filename: ORCAD_PARCEL_WATCHER_NATIVE },
+  { filename: ORCAD_EMOJI_SHORTCODE_DATASET },
+  { filename: ORCAD_LINEAR_SDK_ENTRY },
+  ...ORCAD_NODE_PTY_JS_ARTIFACTS.map((filename) => ({ filename })),
+  ...ORCAD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),
+  ...ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((filename) => ({ filename })),
+  ...ORCAD_TYPESCRIPT_PLUGIN_COMMON_ARTIFACTS.map((filename) => ({ filename })),
   // Missing page suppresses mobileWeb.bundle.v1, leaving paired phones without a page.
-  ORCAD_MOBILE_WEB_MANIFEST
+  { filename: ORCAD_MOBILE_WEB_MANIFEST }
 ]
 
 /** Written after the artifacts, so it is never an input to its own hash. */
@@ -354,33 +325,39 @@ export function orcadArtifactFilenames(
   target: string,
   mobileWebAssets: readonly string[]
 ): string[] {
-  const platformFiles = isWindowsTarget(target)
-    ? [
-        ORCAD_WINDOWS_PROCESS_TREE_FILENAME,
-        ORCAD_WINDOWS_SECURITY_FILENAME,
-        ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME
-      ]
-    : [ORCAD_PROVIDER_EXEC_FILENAME]
-  return [
-    ...ORCAD_ARTIFACTS,
-    ...orcadNodePtyNativeArtifacts(target),
-    orcadRipgrepArtifact(target),
+  const filenames = ORCAD_ARTIFACTS.filter((artifact) => !artifact.optional).map(
+    (artifact) => artifact.filename
+  )
+  filenames.push(...orcadNodePtyNativeArtifacts(target), orcadRipgrepArtifact(target))
+  filenames.push(
     ORCAD_LANGUAGE_PLUGIN_INDEX,
     `${ORCAD_TYPESCRIPT_PLUGIN_DIRECTORY}/orca-plugin.json`,
-    `${ORCAD_TYPESCRIPT_PLUGIN_DIRECTORY}/${orcadTypescriptServerCommand(target)}`,
-    ...platformFiles,
-    ...mobileWebAssets
-  ]
+    `${ORCAD_TYPESCRIPT_PLUGIN_DIRECTORY}/${orcadTypescriptServerCommand(target)}`
+  )
+  if (isWindowsTarget(target)) {
+    filenames.push(
+      ORCAD_WINDOWS_PROCESS_TREE_FILENAME,
+      ORCAD_WINDOWS_SECURITY_FILENAME,
+      ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME
+    )
+  } else {
+    filenames.push(ORCAD_PROVIDER_EXEC_FILENAME)
+  }
+  filenames.push(...mobileWebAssets)
+  return filenames
 }
 
 /** Files shared by every template target; the rest live under `targets/<target>/`. */
 export function orcadTemplateCommonFilenames(mobileWebAssets: readonly string[]): string[] {
-  return ORCAD_ARTIFACTS.filter(
-    (filename) =>
-      filename !== ORCAD_SERVER_TARGET_FILENAME &&
-      filename !== ORCAD_NODE_RUNTIME_MARKER_FILENAME &&
-      filename !== ORCAD_PARCEL_WATCHER_NATIVE
-  ).concat(mobileWebAssets)
+  const filenames = ORCAD_ARTIFACTS.filter(
+    (artifact) =>
+      !artifact.optional &&
+      artifact.filename !== ORCAD_SERVER_TARGET_FILENAME &&
+      artifact.filename !== ORCAD_NODE_RUNTIME_MARKER_FILENAME &&
+      artifact.filename !== ORCAD_PARCEL_WATCHER_NATIVE
+  ).map((artifact) => artifact.filename)
+  filenames.push(...mobileWebAssets)
+  return filenames
 }
 
 /** Files stored under the template's `targets/<target>/`, at their slot-relative paths. */

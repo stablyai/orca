@@ -18,6 +18,36 @@ describe('parseArgs', () => {
     expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
   })
 
+  it.each([
+    [['linear', 'issue', '--activity', 'ENG-123'], 'activity', 'id', 'ENG-123'],
+    [['google', 'bot', '--on', 'Scout'], 'on', 'bot', 'Scout'],
+    [['plugin', 'shot', '--window', 'acme.todos'], 'window', 'plugin', 'acme.todos'],
+    [['automations', 'edit', '--once', '2f9e1c'], 'once', 'id', '2f9e1c'],
+    [['automations', 'edit', '--disabled', '2f9e1c'], 'disabled', 'id', '2f9e1c'],
+    [['agent', 'send', '--now', 'orca_session_id:abc', 'Run again'], 'now', 'text', 'Run again']
+  ])('keeps the positional that follows a switch in %j', (argv, switchFlag, positional, value) => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
+
+    expect(parsed.flags.get(switchFlag)).toBe(true)
+    expect(parsed.flags.get(positional)).toBe(value)
+  })
+
+  it.each([
+    [['terminal', 'send', '--text', 'hi', '--enter=true'], 'enter'],
+    [['orchestration', 'reset', '--all=false'], 'all'],
+    [['bot', 'reply', '--leave-thread=false'], 'leave-thread'],
+    [['orchestration', 'send', '--subject', 'hi', '--interrupt=yes'], 'interrupt'],
+    [['worktree', 'set', '--worktree', 'active', '--unread=x'], 'unread']
+  ])('refuses a value for the switch in %j', (argv, flag) => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const parsed = parseArgs(argv, paths, COMMAND_SPECS)
+
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).toThrow(
+      `--${flag} does not take a value.`
+    )
+  })
+
   it('preserves a selector value that is also a registered command', () => {
     const parsed = parseArgs(
       ['--environment', 'status', 'worktree', 'list'],

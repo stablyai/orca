@@ -7,7 +7,7 @@ import {
   proposalIdentity,
   type BotProposal
 } from '../../../../shared/bots/bot-proposal'
-import { botTemplate } from '../../../../shared/bots/bot-templates'
+import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
 import { botTemplateText } from '../../../../shared/bots/bot-template-text'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { finalSentenceStop, joinSentences } from '../../../../shared/text/sentence-joining'
@@ -111,9 +111,16 @@ export function canonicalDraft(
   }
 }
 
-/** Whether the dialog's fields differ from what it opened with, so leaving must confirm the discard. */
+/** Whether the dialog differs from what it opened with — a typed field, a picture, agent or
+ *  permission choice (`setupDirty`), or a template skill switched off — so leaving must confirm
+ *  the discard. */
 export function hasUnsavedNewBotDraft(
-  current: { typedName: string | null; draft: NewBotDraft },
+  current: {
+    typedName: string | null
+    draft: NewBotDraft
+    setupDirty: boolean
+    skills: ReadonlySet<BotTemplateSkill>
+  },
   opened: {
     proposal: BotProposal | undefined
     fromShare: boolean
@@ -122,7 +129,11 @@ export function hasUnsavedNewBotDraft(
   }
 ): boolean {
   const initial = draftOf(opened.proposal, opened.initialPurpose)
+  const skills = botTemplate(opened.proposal?.templateId)?.skills ?? []
   return (
+    current.setupDirty ||
+    current.skills.size !== skills.length ||
+    skills.some((skill) => !current.skills.has(skill)) ||
     current.typedName !==
       (opened.fromShare ? null : (opened.proposal?.name ?? opened.initialName ?? '')) ||
     current.draft.purpose !== initial.purpose ||

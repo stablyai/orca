@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import {
   _resetSecretStoreForTests,
   getSecretStore,
-  setSecretStore
+  setSecretStore,
+  type SecretStore
 } from '../../shared/secure-storage/secret-store'
 import { createEncryptedAntigravityAccountStore } from './native-account-store'
 import { AntigravityAccountService } from './native-account-service'
@@ -26,6 +27,7 @@ beforeEach(() => {
   setSecretStore({
     isEncryptionAvailable: () => true,
     describeProtectionGap: () => null,
+    describeSealing: () => ({ kind: 'os-keychain' }),
     encryptString: (value) => Buffer.from(`sealed:${Buffer.from(value).toString('base64')}`),
     decryptString: (value) => {
       if (!value.toString().startsWith('sealed:')) {
@@ -44,6 +46,46 @@ afterEach(() => {
 })
 
 describe('protected Antigravity account snapshots', () => {
+  it('persists a complete reorder without changing the selected login or another vault', async () => {
+    const native = harness(credential('alpha', 1))
+    const path = join(dir, 'host')
+    const reopen = () =>
+      new AntigravityAccountService(
+        createEncryptedAntigravityAccountStore(path),
+        native.backend,
+        undefined,
+        undefined,
+        undefined,
+        () => true
+      )
+    const service = reopen()
+    const alpha = (await service.addCurrentAccount()).activeAccountId!
+    native.setNative(credential('bravo', 2))
+    const bravo = (await service.addCurrentAccount()).activeAccountId!
+    await service.selectAccount(alpha)
+    const otherStore = createEncryptedAntigravityAccountStore(join(dir, 'distro'))
+    await otherStore.write(await createEncryptedAntigravityAccountStore(path).read())
+    await service.reorderAccounts([bravo, alpha])
+    expect(await reopen().readSelection()).toEqual({
+      selectedAccountId: alpha,
+      accountIds: [bravo, alpha]
+    })
+    expect((await otherStore.read()).accounts.map(({ id }) => id)).toEqual([alpha, bravo])
+    expect(native.getNative()).toBe(credential('alpha', 1))
+
+    native.setNative(credential('charlie', 3))
+    const adding = service.addCurrentAccount()
+    const staleOrder = service.reorderAccounts([alpha, bravo])
+    const charlie = (await adding).activeAccountId!
+    await expect(staleOrder).rejects.toThrow('accounts changed')
+    await expect(service.reorderAccounts([alpha, alpha, charlie])).rejects.toThrow(
+      'accounts changed'
+    )
+    expect((await reopen().readSelection()).accountIds).toEqual([bravo, alpha, charlie])
+    await service.removeAccount(bravo)
+    expect((await reopen().listAccounts()).accounts.map(({ id }) => id)).toEqual([alpha, charlie])
+  })
+
   it.skipIf(process.platform === 'win32').each([
     [
       '{"auth_method":"consumer","access_token":"fixture-access","refresh_token":"typed-grant"}',
@@ -217,32 +259,98 @@ describe('protected Antigravity account snapshots', () => {
     }
   })
 
-  it.each([false, true])(
-    'refuses unavailable or weak encryption without changing saved bytes (available=%s)',
-    async (available) => {
-      const h = harness()
-      await h.service.addCurrentAccount()
-      const path = join(dir, 'vault')
-      const store = createEncryptedAntigravityAccountStore(path)
-      await store.write(h.getVault())
-      const before = readFileSync(path)
-      setSecretStore({
-        isEncryptionAvailable: () => available,
-        describeProtectionGap: () => 'unprotected',
+  it('refuses unavailable encryption without changing saved bytes', async () => {
+    const h = harness()
+    await h.service.addCurrentAccount()
+    const path = join(dir, 'vault')
+    const store = createEncryptedAntigravityAccountStore(path)
+    await store.write(h.getVault())
+    const before = readFileSync(path)
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      describeProtectionGap: () => 'unprotected',
+      encryptString: () => {
+        throw new Error('must not encrypt')
+      },
+      decryptString: () => {
+        throw new Error('must not decrypt')
+      }
+    })
+    await expect(store.write({ accounts: [], selectedAccountId: null })).rejects.toThrow(
+      'Protected secret storage'
+    )
+    await expect(store.read()).rejects.toThrow('Protected secret storage')
+    expect(readFileSync(path).equals(before)).toBe(true)
+  })
+
+  it('saves through a host-key seal that reports a protection gap', async () => {
+    // The headless server keeps its key beside the vault and always reports that gap; refusing it
+    // left Antigravity accounts unsaveable there while every other credential saved fine (#50266).
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      describeProtectionGap: () => 'sealed with a key kept beside the vault',
+      describeSealing: () => ({
+        kind: 'host-key',
+        warning: 'sealed with a key kept beside the vault'
+      }),
+      encryptString: (value) => Buffer.from(`sealed:${Buffer.from(value).toString('base64')}`),
+      decryptString: (value) => {
+        if (!value.toString().startsWith('sealed:')) {
+          throw new Error('synthetic decrypt failure')
+        }
+        return Buffer.from(value.toString().slice(7), 'base64').toString()
+      }
+    })
+    const h = harness()
+    await h.service.addCurrentAccount()
+    const vault = h.getVault()
+    const path = join(dir, 'vault')
+    await createEncryptedAntigravityAccountStore(path).write(vault)
+    const saved = readFileSync(path).toString()
+    expect(saved).not.toContain(vault.accounts[0].credentials)
+    expect(await createEncryptedAntigravityAccountStore(path).read()).toEqual(vault)
+  })
+
+  it.each<[string, SecretStore]>([
+    [
+      'the Linux basic_text built-in key',
+      {
+        isEncryptionAvailable: () => true,
+        describeProtectionGap: () => 'Secrets are obfuscated with a built-in key',
+        describeSealing: () => ({ kind: 'none', reason: 'built-in key' }),
         encryptString: () => {
           throw new Error('must not encrypt')
         },
         decryptString: () => {
           throw new Error('must not decrypt')
         }
-      })
-      await expect(store.write({ accounts: [], selectedAccountId: null })).rejects.toThrow(
-        'Protected secret storage'
-      )
-      await expect(store.read()).rejects.toThrow('Protected secret storage')
-      expect(readFileSync(path).equals(before)).toBe(true)
-    }
-  )
+      }
+    ],
+    [
+      'a store that cannot describe its seal',
+      {
+        isEncryptionAvailable: () => true,
+        describeProtectionGap: () => null,
+        encryptString: () => {
+          throw new Error('must not encrypt')
+        },
+        decryptString: () => {
+          throw new Error('must not decrypt')
+        }
+      }
+    ]
+  ])('still refuses %s, leaving saved bytes unchanged', async (_label, weakStore) => {
+    const h = harness()
+    await h.service.addCurrentAccount()
+    const path = join(dir, 'vault')
+    await createEncryptedAntigravityAccountStore(path).write(h.getVault())
+    const before = readFileSync(path)
+    setSecretStore(weakStore)
+    await expect(
+      createEncryptedAntigravityAccountStore(path).write({ accounts: [], selectedAccountId: null })
+    ).rejects.toThrow('Protected secret storage')
+    expect(readFileSync(path).equals(before)).toBe(true)
+  })
 
   it('keeps the selected account launchable across refreshes and a verified grant rotation', async () => {
     const h = harness()

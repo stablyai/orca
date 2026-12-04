@@ -96,8 +96,8 @@ export function getRemoteServerManualUpdateHelp(
 ): string {
   if (entry.managedOverSsh) {
     return t(
-      'auto.components.settings.RemoteServerUpdateStatus.managedOverSshHelp',
-      'This desktop updates this server over SSH. Use Update on its row in Remote Orca Servers.'
+      'auto.components.settings.RemoteServerUpdateStatus.managedOverSshRowMenuHelp',
+      'This desktop updates this server over SSH. In Remote Orca Servers, choose Update Orca on this host in its ⋯ menu.'
     )
   }
   // Name why remote updates are off, then what to do instead.
@@ -125,6 +125,18 @@ export function getRemoteServerManualUpdateHelp(
           'auto.components.settings.RemoteServerUpdateStatus.systemPackageHelp',
           'Remote updates are off: Orca on this server was installed by a system package or another installer that has to update it. Update it the way it was installed, for example with apt or dnf for a .deb or .rpm.'
         )
+  }
+  if (support?.reason === 'pinned-update-unsupported') {
+    return t(
+      'auto.components.settings.RemoteServerUpdateStatus.pinnedUpdateUnsupportedHelp',
+      'Remote updates are off: this server is too old to enforce your team’s update policy. Update Orca on the server manually once to enable automatic updates.'
+    )
+  }
+  if (support?.reason === 'updates-disabled-by-policy') {
+    return t(
+      'auto.components.settings.RemoteServerUpdateStatus.updatesDisabledByPolicyHelp',
+      'Remote updates are off: your team disabled Orca updates.'
+    )
   }
   if (support?.reason === 'unpackaged-build') {
     return t(

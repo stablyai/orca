@@ -1,21 +1,17 @@
 /** Capability-gated surface routing; callers must inspect outcome.kind and receipt for fallback reasons.
  * Keep worktree.create's PTY/handle contract for older clients.
  * operationId adds durable at-most-once execution and recorded replay; unknown outcomes refuse, while stranded-surface recovery remains separate. */
-
 import { agentLaunchFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
 import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { agentSessionOperationKey } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import {
-  WorktreeCreateCollisionError,
-  WORKTREE_CREATE_COLLISION_CODE
-} from '../../../../../shared/new-workspace/worktree-create-collision'
 import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
 import { trackTerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { defineMethod, type RpcContext } from '../../core'
-import type { HostLaunchContext } from './agent-launch-host-context'
+import type { RpcContext } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
+import { pluginAgentLaunchPolicy, type HostLaunchContext } from './agent-launch-host-context'
 import {
   admitAgentLaunchOperation,
   agentLaunchOperationCallerKey,
@@ -24,6 +20,7 @@ import {
 import {
   AgentLaunchExecutionError,
   agentLaunchRefusalError,
+  agentLaunchReplayAnswer,
   agentLaunchTabClosedAnswer,
   settleLaunchWhoseTabWasClosed,
   settleQuietly,
@@ -258,7 +255,7 @@ function runReplaySafeAgentLaunch(
 }
 
 export const AGENT_LAUNCH_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agent.launchReplay',
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
@@ -271,31 +268,17 @@ export const AGENT_LAUNCH_METHODS = [
       try {
         return await runReplaySafeAgentLaunch(params, context)
       } catch (error) {
-        // Nested failures cannot authorize another workspace, regardless of their message or code.
-        if (error instanceof AgentLaunchExecutionError) {
-          if (error.cause instanceof WorktreeCreateCollisionError) {
-            throw Object.assign(new Error(error.cause.message, { cause: error.cause }), {
-              code: WORKTREE_CREATE_COLLISION_CODE
-            })
-          }
-          if (error.cause instanceof AgentLaunchTabClosedError) {
-            throw agentLaunchTabClosedAnswer(context)
-          }
-          if (error.failedWithoutEffects) {
-            throw error.cause
-          }
-          throw new Error('agent_session_operation_unknown', { cause: error.cause })
-        }
-        throw error
+        throw agentLaunchReplayAnswer(error, context)
       }
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agent.launch',
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
     params: AgentLaunch,
-    handler: (params, context) => launchAgentOnHost(params, context)
+    handler: (params, context) =>
+      launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))
   })
 ]
 
