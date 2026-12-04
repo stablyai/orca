@@ -28,6 +28,7 @@ import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-i
 import { restoreActiveTabIdByWorktree } from '../../terminals/hydration/workspace-terminal-active-tabs'
 import { buildWorkspaceTerminalLayoutPlan } from '../../terminals/hydration/workspace-terminal-layout-plan'
 import { buildWorkspaceTerminalRowPlan } from '../../terminals/hydration/workspace-terminal-row-plan'
+import { withFrameBrowserHydration } from './frame-browser-hydration'
 import type { AppState } from '../../types'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
@@ -244,7 +245,10 @@ export function buildLayoutFrameSlices({
     {
       layout: workspaceLayoutModelFromPublished(LOCAL_EXECUTION_HOST_ID, layouts),
       desktopView: withFrameEditorDrafts(view, layouts),
-      facts: withEditorTabLabels(withLiveTitles(facts, liveTitles), layouts),
+      facts: withFrameBrowserHydration(
+        withEditorTabLabels(withLiveTitles(facts, liveTitles), layouts),
+        layouts
+      ),
       carried: NOTHING_CARRIED
     },
     // Main's empty split groups are drawn until their first tab.

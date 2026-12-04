@@ -11,6 +11,7 @@ import {
   workspaceKeyOfRow
 } from '../../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
 import {
   collectOwnedTabAndLeafIds,
   filterRecordByKeys,
@@ -36,6 +37,7 @@ export function projectWindowSessionForRead(
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
   const ownsWorkspace = (ws: string): boolean =>
     isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
+  const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(stored, ownsWorkspace)
   const { ownedTabIds } = collectOwnedTabAndLeafIds(stored, ownerOf, senderWindowKey, partition)
   const ownsTab = (tabId: string): boolean => ownedTabIds.has(tabId)
 
@@ -104,7 +106,10 @@ export function projectWindowSessionForRead(
       : {}),
     ...(stored.browserPagesByWorkspace !== undefined
       ? {
-          browserPagesByWorkspace: filterRecordByKeys(stored.browserPagesByWorkspace, ownsWorkspace)
+          browserPagesByWorkspace: filterRecordByKeys(
+            stored.browserPagesByWorkspace,
+            ownsBrowserWorkspace
+          )
         }
       : {}),
     ...(stored.activeBrowserTabIdByWorktree !== undefined

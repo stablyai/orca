@@ -3,7 +3,14 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { savedWorkspaceCatalog } from '../../../persistence/profile-save-domains'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import type {
+  BrowserTabLiveState,
+  EditorDraft
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import type {
+  PersistedBrowserPage,
+  WorkspaceSessionState
+} from '../../../../shared/workspace-session/workspace-session-state-types'
 import { stableJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
   LoadedWorkspaceLayoutRead,
@@ -136,6 +143,77 @@ export function recordPendingRouteKeys(
   const target = existing ?? new Set<string>()
   keys.forEach((key) => target.add(key))
   pending.set(hostId, target)
+}
+
+export type WorkspaceBrowserHydration = {
+  readonly browserTabStates?: Record<string, BrowserTabLiveState>
+  readonly browserPagesByWorkspace?: Record<string, PersistedBrowserPage[]>
+}
+
+export function readPartitionBrowserHydration(
+  loaded: LoadedWorkspaceLayoutRead | null | undefined,
+  key: string,
+  session?: WorkspaceSessionState | null
+): WorkspaceBrowserHydration | undefined {
+  const tabs = loaded?.layout.workspaces[key]?.browserTabs
+  if (!loaded || !tabs || tabs.length === 0) {
+    return undefined
+  }
+  const storedTabs = loaded.facts.browserTabs[key]
+  const storedPages = session?.browserPagesByWorkspace
+  let browserTabStates: Record<string, BrowserTabLiveState> | undefined
+  let browserPagesByWorkspace: Record<string, PersistedBrowserPage[]> | undefined
+  for (const tab of tabs) {
+    const tabState = storedTabs?.[tab.id]
+    if (tabState) {
+      browserTabStates ??= {}
+      browserTabStates[tab.id] = tabState
+    }
+    const pages = storedPages?.[tab.id]
+    if (pages && pages.length > 0) {
+      browserPagesByWorkspace ??= {}
+      browserPagesByWorkspace[tab.id] = pages
+    }
+  }
+  if (!browserTabStates && !browserPagesByWorkspace) {
+    return undefined
+  }
+  return {
+    ...(browserTabStates ? { browserTabStates } : {}),
+    ...(browserPagesByWorkspace ? { browserPagesByWorkspace } : {})
+  }
+}
+
+export type StreamBrowserHydrationSource = {
+  readonly projection: {
+    loaded: (hostId: ExecutionHostId, cached: boolean) => LoadedWorkspaceLayoutRead | null
+  }
+  readonly store: () => Pick<RuntimeStore, 'getWorkspaceSession'> | null
+}
+
+export function createStreamBrowserHydrationReader(
+  source: StreamBrowserHydrationSource | undefined,
+  homeHostId: (key: string) => ExecutionHostId | null
+): ((key: string) => WorkspaceBrowserHydration | undefined) | undefined {
+  if (!source) {
+    return undefined
+  }
+  return (key) => {
+    let home: ExecutionHostId | null = null
+    try {
+      home = homeHostId(key)
+    } catch {
+      return undefined
+    }
+    if (!home) {
+      return undefined
+    }
+    return readPartitionBrowserHydration(
+      source.projection.loaded(home, true),
+      key,
+      source.store()?.getWorkspaceSession?.(home)
+    )
+  }
 }
 
 export function readPartitionEditorDrafts(

@@ -256,7 +256,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     return this.ptysById.get(ptyId)?.worktreeId ?? null
   }
 
-  ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
+  override ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
     return this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(workspaceKey))
   }
 

@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { EmulatorSessionInfo } from '../../../emulator/emulator-types'
 import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
 import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
@@ -219,6 +220,8 @@ export type RuntimeNotifier = {
   browserDriverChanged?(browserPageId: string, driver: RuntimeTerminalDriverState): void
   browserRemoteViewersChanged?(browserPageId: string, hasRemoteViewers: boolean): void
   clientHostedBrowserRowsChanged?(event: ClientHostedBrowserRowsEvent): void
+  emulatorAutoAttach?(worktreeId: string, info: EmulatorSessionInfo): boolean | void
+  emulatorPaneFocus?(worktreeId: string): boolean | void
   /** The CLI, a phone or another client switched an agent's account on this host. */
   accountSelectedElsewhere?<A extends keyof AccountSelectedElsewhere>(
     agent: A,

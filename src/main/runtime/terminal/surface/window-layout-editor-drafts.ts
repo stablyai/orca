@@ -15,6 +15,7 @@ import type {
   WorkspaceLayoutRecordChange
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceBrowserHydration } from './projected-layout-partition'
 
 let activeDraftWriteWindowKey: string | null = null
 
@@ -33,15 +34,29 @@ export function currentDraftWriteWindowKey(): string | null {
   return activeDraftWriteWindowKey
 }
 
-/** Attach non-empty editor drafts onto a desktop window's layout without mutating the shared base layout. */
+/** Attach desktop-window-only editor drafts and browser hydration onto a full layout without mutating the shared base layout. */
 export function attachEditorDrafts(
   layout: PublishedWorkspaceLayout,
-  drafts: Record<string, EditorDraft> | undefined
+  drafts: Record<string, EditorDraft> | undefined,
+  browserHydration?: WorkspaceBrowserHydration
 ): PublishedWorkspaceLayout {
-  if (!drafts || Object.keys(drafts).length === 0) {
+  const hasDrafts = Boolean(drafts && Object.keys(drafts).length > 0)
+  const hasBrowser = Boolean(
+    browserHydration?.browserTabStates || browserHydration?.browserPagesByWorkspace
+  )
+  if (!hasDrafts && !hasBrowser) {
     return layout
   }
-  return { ...layout, editorDrafts: drafts }
+  return {
+    ...layout,
+    ...(hasDrafts ? { editorDrafts: drafts } : {}),
+    ...(browserHydration?.browserTabStates
+      ? { browserTabStates: browserHydration.browserTabStates }
+      : {}),
+    ...(browserHydration?.browserPagesByWorkspace
+      ? { browserPagesByWorkspace: browserHydration.browserPagesByWorkspace }
+      : {})
+  }
 }
 
 function sameDraft(a: EditorDraft | undefined, b: EditorDraft | undefined): boolean {
@@ -192,6 +207,7 @@ export function createWindowDraftSync(params: {
   readonly ownsWorkspaceKey: (key: string) => boolean
   readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
   readonly getWorkspaceEditorDrafts?: (key: string) => Record<string, EditorDraft> | undefined
+  readonly getWorkspaceBrowserHydration?: (key: string) => WorkspaceBrowserHydration | undefined
   readonly nextSeq: () => number
   readonly onEvent: (event: WorkspaceLayoutStreamEvent) => void
 }) {
@@ -200,7 +216,7 @@ export function createWindowDraftSync(params: {
     attach(key: string, layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout {
       const drafts = params.getWorkspaceEditorDrafts?.(key)
       lastSentByKey.set(key, drafts)
-      return attachEditorDrafts(layout, drafts)
+      return attachEditorDrafts(layout, drafts, params.getWorkspaceBrowserHydration?.(key))
     },
     forget(key: string): void {
       lastSentByKey.delete(key)

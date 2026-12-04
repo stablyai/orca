@@ -87,6 +87,7 @@ export class WorkspaceLayoutStream {
       epoch: this.epoch,
       getShownLayout: (key) => this.shown.get(key)?.layout,
       getWorkspaceEditorDrafts: (key) => this.projection.editorDraftsOf(key),
+      browserHydrationSource: { projection: this.projection, store: deps.store },
       homeHostId: deps.homeHostId,
       logFailure: (what, error) => this.logFailure(what, error)
     })

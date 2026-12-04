@@ -26,6 +26,7 @@ import {
   RUNTIME_LAYOUT_WORKSPACE_FIELD_SET,
   SECONDARY_PRESERVED_GLOBAL_FIELD_SET
 } from './window-view-global-field-fence'
+import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
 import {
   collectOwnedTabAndLeafIds,
   filterRecordByKeys,
@@ -42,8 +43,7 @@ const WORKSPACE_KEYED_FIELD_SET: ReadonlySet<string> = new Set([
   'activeTabTypeByWorktree',
   'activeTabIdByWorktree',
   'activeGroupIdByWorktree',
-  'lastVisitedAtByWorktreeId',
-  'browserPagesByWorkspace'
+  'lastVisitedAtByWorktreeId'
 ])
 
 const UNKEYED_SELECTION_KEYS: readonly (keyof WorkspaceSessionPatch)[] = [
@@ -259,21 +259,28 @@ export function fenceWindowSessionEntriesPatch(
       }
       continue
     }
+    const rawSet: unknown = diff.set
     const keepKey =
       WORKSPACE_KEYED_FIELD_SET.has(field) ||
       (isRuntimePartition && RUNTIME_LAYOUT_WORKSPACE_FIELD_SET.has(field))
         ? ownsWorkspace
-        : field === 'localOnlyScrollbackByTabId' ||
-            (isRuntimePartition && field === 'terminalLayoutsByTabId')
-          ? ownsTab
-          : field === 'markdownFrontmatterVisible'
-            ? (fileId: string) => classifyMarkdownFile(fileId) !== 'foreign'
-            : null
+        : field === 'browserPagesByWorkspace'
+          ? createBrowserWorkspaceOwnershipPredicate(
+              stored,
+              ownsWorkspace,
+              incoming.fields,
+              isPlainRecord(rawSet) ? rawSet : undefined
+            )
+          : field === 'localOnlyScrollbackByTabId' ||
+              (isRuntimePartition && field === 'terminalLayoutsByTabId')
+            ? ownsTab
+            : field === 'markdownFrontmatterVisible'
+              ? (fileId: string) => classifyMarkdownFile(fileId) !== 'foreign'
+              : null
     if (!keepKey) {
       Object.assign(fencedEntries, { [field]: diff })
       continue
     }
-    const rawSet: unknown = diff.set
     const filteredSet = isPlainRecord(rawSet) ? filterRecordByKeys(rawSet, keepKey) : undefined
     const filteredRemove = diff.remove?.filter(keepKey)
     const hasSet = filteredSet !== undefined && Object.keys(filteredSet).length > 0

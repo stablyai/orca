@@ -1,4 +1,7 @@
 import { EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import {
   acceptedEmulatorStreamSession,
@@ -19,6 +22,7 @@ type SimulatorTabReference = {
 type SimulatorPaneShutdownOptions = {
   getTabsForWorktree?: (worktreeId: string) => SimulatorTabReference[]
   shutdownManagedSimulator?: (worktreeId: string) => unknown
+  isWorkspaceOwned?: (worktreeId: string) => boolean
 }
 
 type ScheduleSimulatorPaneShutdownOptions = SimulatorPaneShutdownOptions & {
@@ -31,6 +35,12 @@ const pendingShutdownTimersByWorktree = new Map<string, ReturnType<typeof setTim
 
 function getUnifiedTabsForWorktree(worktreeId: string): SimulatorTabReference[] {
   return useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []
+}
+
+function isWorkspaceOwnedForSimulatorShutdown(worktreeId: string): boolean {
+  const environmentId = runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId)
+  const executionHostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
+  return isWorkspaceOwnedByThisWindow(worktreeId, executionHostId)
 }
 
 async function shutdownManagedSimulator(worktreeId: string): Promise<void> {
@@ -72,6 +82,10 @@ export async function shutdownManagedSimulatorIfNoPane(
   tabId?: string,
   options: SimulatorPaneShutdownOptions = {}
 ): Promise<boolean> {
+  const isWorkspaceOwned = options.isWorkspaceOwned ?? isWorkspaceOwnedForSimulatorShutdown
+  if (!isWorkspaceOwned(worktreeId)) {
+    return false
+  }
   const getTabsForWorktree = options.getTabsForWorktree ?? getUnifiedTabsForWorktree
   if (!shouldShutdownSimulatorForPaneUnmountFromTabs(getTabsForWorktree(worktreeId), tabId)) {
     return false
@@ -95,6 +109,11 @@ export function scheduleSimulatorPaneManagedShutdown(
   tabId?: string,
   options: ScheduleSimulatorPaneShutdownOptions = {}
 ): boolean {
+  const isWorkspaceOwned = options.isWorkspaceOwned ?? isWorkspaceOwnedForSimulatorShutdown
+  if (!isWorkspaceOwned(worktreeId)) {
+    cancelPendingSimulatorPaneShutdown(worktreeId)
+    return false
+  }
   const getTabsForWorktree = options.getTabsForWorktree ?? getUnifiedTabsForWorktree
   if (!shouldShutdownSimulatorForPaneUnmountFromTabs(getTabsForWorktree(worktreeId), tabId)) {
     return false
@@ -105,13 +124,17 @@ export function scheduleSimulatorPaneManagedShutdown(
   const shutdown = options.shutdownManagedSimulator ?? shutdownManagedSimulator
   const timer = setTimeout(() => {
     pendingShutdownTimersByWorktree.delete(worktreeId)
+    if (!isWorkspaceOwned(worktreeId)) {
+      return
+    }
     if (!shouldShutdownSimulatorForPaneUnmountFromTabs(getTabsForWorktree(worktreeId))) {
       return
     }
     // Delay shutdown across brief close/reopen/move unmounts so replacement panes can reuse the stream.
     void shutdownManagedSimulatorIfNoPane(worktreeId, undefined, {
       getTabsForWorktree,
-      shutdownManagedSimulator: shutdown
+      shutdownManagedSimulator: shutdown,
+      isWorkspaceOwned
     })
   }, delayMs)
   pendingShutdownTimersByWorktree.set(worktreeId, timer)

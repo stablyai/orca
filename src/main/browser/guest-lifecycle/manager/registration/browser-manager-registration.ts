@@ -264,7 +264,8 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       }
     }
     for (const browserTabId of ownedTabs) {
-      this.unregisterGuest(browserTabId)
+      // Window teardown moves workspaces back to main; treat guests as destroyed, not user-closed tabs.
+      this.unregisterGuest(browserTabId, 'guest-destroyed')
     }
   }
 

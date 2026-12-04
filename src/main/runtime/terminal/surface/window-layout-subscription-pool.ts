@@ -12,6 +12,10 @@ import {
   resolveOwnerChangeEntries,
   type WorkspaceLayoutOwnerChangeEntry
 } from './window-layout-editor-drafts'
+import {
+  createStreamBrowserHydrationReader,
+  type StreamBrowserHydrationSource
+} from './projected-layout-partition'
 
 export type { WorkspaceLayoutOwnerChangeEntry } from './window-layout-editor-drafts'
 
@@ -58,6 +62,7 @@ export class WindowLayoutSubscriptionPool {
       readonly epoch: string | undefined
       readonly getShownLayout: (key: string) => PublishedWorkspaceLayout | undefined
       readonly getWorkspaceEditorDrafts?: (key: string) => Record<string, EditorDraft> | undefined
+      readonly browserHydrationSource?: StreamBrowserHydrationSource
       readonly homeHostId: (key: string) => ExecutionHostId | null
       readonly logFailure: (what: string, error: unknown) => void
     }
@@ -95,6 +100,10 @@ export class WindowLayoutSubscriptionPool {
       ownsWorkspaceKey: options.ownsWorkspaceKey,
       getShownLayout: this.deps.getShownLayout,
       getWorkspaceEditorDrafts: this.deps.getWorkspaceEditorDrafts,
+      getWorkspaceBrowserHydration: createStreamBrowserHydrationReader(
+        this.deps.browserHydrationSource,
+        this.deps.homeHostId
+      ),
       nextSeq: () => ++localSeq,
       onEvent: options.onEvent
     })

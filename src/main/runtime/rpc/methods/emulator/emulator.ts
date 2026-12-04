@@ -107,7 +107,8 @@ export const EMULATOR_METHODS = [
     name: 'emulator.shutdown',
     permission: 'workspace',
     params: ShutdownParams,
-    handler: async (params, { runtime }) => runtime.emulatorShutdown(params)
+    handler: async (params, { runtime, windowKey }) =>
+      runtime.emulatorShutdown(params, windowKey ? { callerWindowKey: windowKey } : undefined)
   }),
   defineMethod({
     name: 'emulator.listSimulators',
