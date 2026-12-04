@@ -60,6 +60,7 @@ it.each([
     }
     let stopping = false
     const store = {
+      profileBornThisLoad: false,
       getSettings: () => settings,
       updateSettings: (updates: Partial<GlobalSettings>) => {
         settings = { ...settings, ...updates }

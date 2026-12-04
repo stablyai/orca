@@ -74,7 +74,6 @@ export function layoutFrameApplyErrors({
   fullBuilt,
   rowFieldsTaken,
   held,
-  hidesHosted,
   selectTakenMovedTabs
 }: LayoutFrameApplyObservation): string[] {
   const keys = changed.filter((key) => key in cache && !fullBuilt.includes(key))
@@ -86,7 +85,6 @@ export function layoutFrameApplyErrors({
     ...before,
     ...fullLayoutFrameBuildPatch(before, cache, keys, {
       keepsTerminalLayout: isTabPaneTreeHeld,
-      hidesHosted,
       newRowFields: (tabId) => rowFieldsTaken.get(tabId) ?? null,
       held
     })

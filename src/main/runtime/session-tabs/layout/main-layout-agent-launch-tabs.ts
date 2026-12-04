@@ -1,4 +1,3 @@
-import { noteRequestWrite } from '../../../persistence/request-write-scope'
 // Main-owned early launch tabs are written before launch and withdrawn through main close; paired-runtime workspaces retain window relay.
 import { OrcaRuntimeWithCloseStructuredAgentSessionTab } from '../chat/structured-session-tab-close'
 import type {
@@ -126,10 +125,7 @@ export abstract class OrcaRuntimeWithMainLayoutAgentLaunchTabs extends OrcaRunti
       return false
     }
     // The verdict is a report: a failed take-back leaves an idle pane, never a failed launch.
-    const takingBack = this.takeBackLaunchPane(pane)
-    // Both steps, close and its last-pane fallback, count as the withdrawing request's write.
-    noteRequestWrite(takingBack)
-    void takingBack.catch((error: unknown) => {
+    void this.takeBackLaunchPane(pane).catch((error: unknown) => {
       console.warn('[agent-launch] could not take back a withdrawn launch pane', error)
     })
     return true

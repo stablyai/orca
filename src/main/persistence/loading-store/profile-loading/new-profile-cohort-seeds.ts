@@ -26,7 +26,8 @@ export const NEW_PROFILE_COHORT_SEEDS = {
 export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsIntroNoticeSeen: true,
   worktreeCardsUpdateNoticeSeen: true,
-  worktreeCardsV2IntroNoticeSeen: true
+  worktreeCardsV2IntroNoticeSeen: true,
+  worktreeCardsMinimalDisplayIntroSeen: false
 } as const satisfies Partial<PersistedState['ui']>
 
 export const TELEMETRY_ONLY_PROFILE_COHORT_SEEDS = {

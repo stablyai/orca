@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import { pairedServerMirrors } from '@/runtime/workspace-layout/frames/paired-server-workspace'
@@ -18,7 +18,6 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
     expandedPaneIdRef,
     isolatedPaneKey,
     managerRef,
-    paneTransportsRef,
     terminalManager,
     persistLayoutSnapshot,
     restoredLayout,
@@ -44,8 +43,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
     }
     wasZoomed.current = zoomed
   }, [zoomed, tabId])
-  // Before paint: a pane main's frame adds is drawn in the frame that brought it, not one later.
-  useLayoutEffect(() => {
+  useEffect(() => {
     const manager = managerRef.current
     if (
       !terminalManager ||
@@ -72,8 +70,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
           manager.closePane(paneId)
         }
       },
-      isExpanded: expandedPaneIdRef.current !== null || zoomed,
-      isAttached: (paneId) => Boolean(paneTransportsRef.current.get(paneId)?.getPtyId())
+      isExpanded: expandedPaneIdRef.current !== null || zoomed
     })
     if (changed) {
       persistLayoutSnapshot()
@@ -87,7 +84,6 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
     worktreeId,
     terminalManager,
     managerRef,
-    paneTransportsRef,
     expandedPaneIdRef
   ])
 }

@@ -75,9 +75,7 @@ export function buildHydratedTabState(
   validWorktreeIds: Set<string>,
   /** A diff, conflict or check tab a frame build keeps: its frame carries the tab's view. */
   keepsTransientTab: (worktreeId: string, entityId: string) => boolean = () => false,
-  chatOnlyWorktreeIds: ReadonlySet<string> = new Set(),
-  /** A frame build draws main's empty split groups; a saved session never holds one. */
-  keepsEmptyGroups = false
+  chatOnlyWorktreeIds: ReadonlySet<string> = new Set()
 ): HydratedTabState {
   const tabsByWorktree: Record<string, Tab[]> = {}
   const groupsByWorktree: Record<string, TabGroup[]> = {}
@@ -199,9 +197,6 @@ export function buildHydratedTabState(
       if (group.tabOrder.length > 0) {
         return true
       }
-      if (keepsEmptyGroups && !hadTabsBeforeHydration) {
-        return true
-      }
       if (hadTabsBeforeHydration) {
         return false
       }
@@ -217,8 +212,7 @@ export function buildHydratedTabState(
     groupsByWorktree[worktreeId] = hydratedGroups
     const activeGroupId = selectHydratedActiveGroupId(
       hydratedGroups,
-      session.activeGroupIdByWorktree?.[worktreeId],
-      keepsEmptyGroups
+      session.activeGroupIdByWorktree?.[worktreeId]
     )
     if (activeGroupId) {
       activeGroupIdByWorktree[worktreeId] = activeGroupId

@@ -150,7 +150,6 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
 
   readonly serveBrowserTabs = new ServeBrowserTabs({
     backend: () => (this.hasAuthoritativeWindow() ? null : this.offscreenBrowserBackend),
-    windowless: () => !this.hasAuthoritativeWindow(),
     livePageIds: (worktreeId) =>
       new Set(
         (this.agentBrowserBridge?.tabList?.(worktreeId).tabs ?? []).map((tab) => tab.browserPageId)

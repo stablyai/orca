@@ -1,9 +1,7 @@
 // Apply binding-only changes directly to pane trees and resolve focus like full builds; fall back when direct binding cannot reproduce a build.
-// Every tab is compared, not only those the frame rebound: a pane's own binding write can run ahead of the frames, and a build replaces it.
 
 import { resolvePtyBoundActiveLeafId } from '../../../components/terminal-pane/layout/ownership/terminal-layout-active-leaf'
 import type { AppState } from '@/store/types'
-import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import { layoutContainsLeafId } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { isDrawnTabHeld } from '../intents/layout-owner-drawn-tab-holds'
@@ -22,16 +20,18 @@ function sharesATerminal(layout: PublishedWorkspaceLayout): boolean {
 export function terminalLayoutsWithFrameBindings(
   layouts: TerminalLayouts,
   workspace: string,
-  frame: PublishedWorkspaceLayout
+  frame: PublishedWorkspaceLayout,
+  rebound: ReadonlySet<string>
 ): TerminalLayouts | null {
   if (sharesATerminal(frame)) {
     return null
   }
-  const next = recordDraft(layouts)
+  let next = layouts
   for (const tab of frame.tabs) {
     const panes = tab.terminal?.panes
     if (
       !panes ||
+      !rebound.has(tab.entityId) ||
       isTabPaneTreeHeld(tab.entityId) ||
       isDrawnTabHeld(workspace, tab.id) ||
       isDrawnTabHeld(workspace, tab.entityId)
@@ -40,8 +40,7 @@ export function terminalLayoutsWithFrameBindings(
     }
     const current = layouts[tab.entityId]
     const bound = current?.ptyIdsByLeafId ?? {}
-    // A layout whose last binding cleared has no map; the full build writes an empty one.
-    if (current?.ptyIdsByLeafId && panes.every((pane) => bound[pane.leafId] === pane.ptyId)) {
+    if (panes.every((pane) => bound[pane.leafId] === pane.ptyId)) {
       continue
     }
     const leafIds = new Set(panes.map((pane) => pane.leafId))
@@ -60,7 +59,7 @@ export function terminalLayoutsWithFrameBindings(
       activeLeafId: current.activeLeafId,
       ptyIdsByLeafId
     })
-    next.set(tab.entityId, { ...current, ptyIdsByLeafId, activeLeafId })
+    next = { ...next, [tab.entityId]: { ...current, ptyIdsByLeafId, activeLeafId } }
   }
-  return next.finish()
+  return next
 }

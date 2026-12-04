@@ -17,8 +17,6 @@ import { retireTerminalSurfaceFromPersistence } from '../../terminal/surface/mob
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 import { attachRetirementProofsToSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { fenceExitClosedPane } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
-import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 
 export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends OrcaRuntimeWithTouchMobileSessionTabsForWorktree {
   protected abstract findHandleForPtyRecord(
@@ -65,15 +63,9 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         continue
       }
       try {
-        // The existing catch handles a missing store setter. The write touches only this workspace and the row's records.
-        this.store!.setWorkspaceSession!(next, hostId, {
-          workspaces: new Set([surface.worktreeId]),
-          refs: new Set([rowShareRef(surface.parentTabId)])
-        })
+        // The existing catch handles a missing store setter.
+        this.store!.setWorkspaceSession!(next, hostId)
         accepted.push(surface)
-        if (exit) {
-          fenceExitClosedPane(`${surface.parentTabId}:${surface.leafId}`)
-        }
       } catch (error) {
         // The process is gone even when quit/maintenance prevents profile writes.
         console.error('[runtime] could not stage terminal retirement:', error)
@@ -90,12 +82,7 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
     }
     try {
       // Write only if dirty; earlier/concurrent exits may already have persisted retirement.
-      // The staged writes published their own workspaces; this only makes them durable.
-      await this.store.runDurableMutation(() => ({
-        value: undefined,
-        persist: 'if-dirty',
-        writtenHostIds: []
-      }))
+      await this.store.runDurableMutation(() => ({ value: undefined, persist: 'if-dirty' }))
     } catch (error) {
       console.error('[runtime] terminal retirement is not yet durable:', error)
     }

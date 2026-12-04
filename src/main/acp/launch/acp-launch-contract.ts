@@ -156,6 +156,8 @@ export type AcpLaunchSpec = {
     fullAccessAnswersRequests?: true
     /** A reopen reports the mode the session enforces, so a matching mode is not written again. */
     reopenReportsEnforcedMode?: true
+    /** Refuse `auto` with `autoPermissionUnavailable` when the session selector omits it. */
+    checkAutoOffered?: true
   }
   /** Enables /compact as a prompt command. */
   compaction?: true
