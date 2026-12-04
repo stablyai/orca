@@ -102,6 +102,7 @@ type QueueBatchRow = {
   options?: AgentSessionExecutionOptions
   unattended?: boolean
   recovers?: string
+  targetSelection?: { agent: string }
 }
 
 const ordinaryBatchFields = {
@@ -123,7 +124,9 @@ function batchOptions(card: QueueBatchRow, switchedAt: AgentSessionJournalPositi
 
 export function queueBatchCompatibility(
   cards: readonly QueueBatchRow[],
-  switchedAt: AgentSessionJournalPosition | undefined
+  switchedAt: AgentSessionJournalPosition | undefined,
+  /** A card picked for another agent switches as it dispatches, so it never joins a batch. */
+  currentAgent: string | undefined
 ):
   | { options: ReturnType<typeof batchOptions>; block?: never }
   | { block: AgentSessionQueueBatchBlock } {
@@ -139,6 +142,7 @@ export function queueBatchCompatibility(
     if (
       card.unattended ||
       card.recovers ||
+      (card.targetSelection && card.targetSelection.agent !== currentAgent) ||
       Object.entries(card.body).some(
         ([field, value]) => Boolean(value) && !Object.hasOwn(ordinaryBatchFields, field)
       )
