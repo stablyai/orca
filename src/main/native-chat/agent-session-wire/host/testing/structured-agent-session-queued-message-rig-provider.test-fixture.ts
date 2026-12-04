@@ -1,6 +1,7 @@
 import type { AgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { vi, type Mock } from 'vitest'
 import { parseAgentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -277,6 +278,7 @@ export type RigSendOptions = {
   from?: AgentMessageSource
   carried?: Readonly<Record<string, string>>
   optionsAgent?: 'claude' | 'codex'
+  targetSelection?: StructuredAgentSessionTargetSelection
   /** The runtime fence the client last saw; the rig's first one otherwise. */
   fence?: number
 }

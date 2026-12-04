@@ -54,3 +54,12 @@ export function holdsWatchedWorktreeStructure(repoId: string, now = Date.now()):
   // Past the cap, notices flow until the repo fully settles and a later write starts a new hold.
   return hold !== null && now - hold.since < ORCA_WORKTREE_MUTATION_MAX_HOLD_MS
 }
+
+/** A create's notice keeps its repo settling a while longer, so the rearm it fires next joins one release. */
+export function extendOrcaWorktreeSettle(repoId: string): void {
+  const hold = liveHold(repoId, Date.now())
+  // Only a settling hold stretches; the cap from `since` still bounds it.
+  if (hold && hold.settleUntil > 0) {
+    hold.settleUntil = Math.max(hold.settleUntil, Date.now() + ORCA_WORKTREE_MUTATION_SETTLE_MS)
+  }
+}

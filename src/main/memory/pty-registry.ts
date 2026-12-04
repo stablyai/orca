@@ -1,11 +1,5 @@
 // Only local PTYs belong here; remote PIDs cannot be sampled by this host.
 
-import {
-  isProvenProcessExit,
-  isUnobservedTerminalExit,
-  type TerminalExitCause
-} from '../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-
 export type PtyRegistration = {
   ptyId: string
   worktreeId: string | null
@@ -15,9 +9,6 @@ export type PtyRegistration = {
   pid: number | null
   /** From startup restore, before any pane mounted; only this machine's Resource Manager reads it. */
   restoredPaneKey?: string
-  rootStartedAtMs?: number
-  incarnationId?: string
-  lifetime?: { awaitingExit?: true; exit?: { atMs: number; kind: TerminalExitCause['kind'] } }
 }
 
 const registry = new Map<string, PtyRegistration>()
@@ -28,46 +19,11 @@ export function registerPty(entry: PtyRegistration): void {
   // Re-registering keeps the entry's place: attribution of overlapping trees follows that order.
   const previous = registry.get(entry.ptyId)
   registeredWithPid += (entry.pid != null ? 1 : 0) - (previous?.pid != null ? 1 : 0)
-  const sameIncarnation =
-    entry.incarnationId &&
-    previous?.pid === entry.pid &&
-    previous.incarnationId === entry.incarnationId
-  const rootStartedAtMs =
-    entry.rootStartedAtMs ?? (sameIncarnation ? previous?.rootStartedAtMs : undefined)
-  const lifetime = entry.incarnationId
-    ? ((sameIncarnation && previous?.rootStartedAtMs === rootStartedAtMs
-        ? previous.lifetime
-        : undefined) ?? {})
-    : undefined
-  registry.set(entry.ptyId, { ...entry, rootStartedAtMs, lifetime })
+  registry.set(entry.ptyId, entry)
 }
 
-export function noteObservedPtyProcessExit(
-  ptyId: string,
-  incarnationId: string | undefined,
-  code: number,
-  cause?: TerminalExitCause
-): void {
-  const pty = registry.get(ptyId)
-  if (
-    pty?.lifetime &&
-    pty.incarnationId === incarnationId &&
-    isProvenProcessExit(code) &&
-    !(cause && isUnobservedTerminalExit(cause))
-  ) {
-    pty.lifetime.exit ??= { atMs: Date.now(), kind: cause?.kind ?? 'unknown' }
-    if (pty.lifetime.awaitingExit) {
-      unregisterPty(ptyId)
-    }
-  }
-}
-
-export function unregisterPty(ptyId: string, awaitObservedExit = false): void {
+export function unregisterPty(ptyId: string): void {
   const existing = registry.get(ptyId)
-  if (awaitObservedExit && existing?.lifetime && !existing.lifetime.exit) {
-    existing.lifetime.awaitingExit = true
-    return
-  }
   if (existing && registry.delete(ptyId) && existing.pid != null) {
     registeredWithPid -= 1
   }
