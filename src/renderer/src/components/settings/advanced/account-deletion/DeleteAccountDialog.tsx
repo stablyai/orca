@@ -187,15 +187,10 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         const signedOut = Boolean(signOutResult && signOutResult.auth.state !== 'connected')
         toast.success(t('settings.deleteAccount.toast.title', 'Deleting your Orca account'), {
           description: signedOut
-            ? t(
-                'settings.deleteAccount.toast.description',
-                'You’re signed out. We emailed {{email}}.',
-                { email: confirmedEmail }
-              )
+            ? t('settings.deleteAccount.toast.description', 'You’re signed out.')
             : t(
                 'settings.deleteAccount.toast.descriptionSignOutFailed',
-                'We emailed {{email}}. Sign out manually to clear this device.',
-                { email: confirmedEmail }
+                'Sign out manually to clear this device.'
               )
         })
         return
@@ -215,7 +210,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
             {
               description: t(
                 'settings.deleteAccount.error.afterFreezeToast',
-                'We’ve been notified. Check your email or contact help@stably.ai.'
+                'We’ve been notified. Contact help@stably.ai if you need help.'
               )
             }
           )
