@@ -95,12 +95,38 @@ const effortTokens = (effort: Effort): string[] => {
   return words
 }
 
+// Why per entry: each catalog's exact words and level words are gathered once, not per keystroke.
+type EntryIndex = { exact: Map<string, number[]>; effortWords: string[] }
+const entryIndexes = new WeakMap<AgentPickerEntry, EntryIndex>()
+const entryIndex = (entry: AgentPickerEntry): EntryIndex => {
+  let index = entryIndexes.get(entry)
+  if (!index) {
+    const exact = new Map<string, number[]>()
+    const effortWords = new Set<string>()
+    pickerModels(entry).forEach((model, at) => {
+      for (const word of new Set(modelTokens(model))) {
+        const models = exact.get(word)
+        if (models) {
+          models.push(at)
+        } else {
+          exact.set(word, [at])
+        }
+      }
+      for (const effort of model.efforts) {
+        effortTokens(effort).forEach((word) => effortWords.add(word))
+      }
+    })
+    index = { exact, effortWords: [...effortWords] }
+    entryIndexes.set(entry, index)
+  }
+  return index
+}
+
+const fullAt = (best: Match[], limit: number, total: number): boolean =>
+  best.length >= limit && total <= (best.at(-1)?.score ?? -1)
+
 // Kept in score order; an equal score stays after earlier ones, as a stable sort would.
 function keepBest(best: Match[], match: Match, limit: number): void {
-  // Full, a match no stronger than the last kept one can't displace it: one comparison, not a scan.
-  if (best.length >= limit && match.score <= (best.at(-1)?.score ?? -1)) {
-    return
-  }
   const at = best.findIndex((kept) => kept.score < match.score)
   if (at !== -1) {
     best.splice(at, 0, match)
@@ -126,25 +152,40 @@ function rankEntryMatches(
   if (agentScores.every((value) => value === 2)) {
     return
   }
-  for (const model of pickerModels(entry)) {
+  const index = entryIndex(entry)
+  const models = pickerModels(entry)
+  // Every word names the agent, so only an exact model word can beat it: look those up, in catalog order.
+  const candidates = agentScores.every((value) => value > 0)
+    ? [
+        ...new Set(
+          words.flatMap((word, i) => (agentScores[i] === 1 ? (index.exact.get(word) ?? []) : []))
+        )
+      ]
+        .sort((a, b) => a - b)
+        .map((at) => models[at])
+    : models
+  // A level can only add a word some level of this agent matches.
+  const effortScores = words.map((word) => score(word, index.effortWords))
+  for (const model of candidates) {
     const modelWords = modelTokens(model)
     const shown = words.map((word, i) => Math.max(agentScores[i], score(word, modelWords)))
     if (!shown.some((value, i) => value > agentScores[i])) {
       continue
     }
-    // An effort can only add a word the agent and model don't already match exactly.
-    const effortQuery = shown.every((value) => value === 2)
-      ? []
-      : model.efforts.filter((effort) =>
+    const effortQuery = shown.some((value, i) => effortScores[i] > value)
+      ? model.efforts.filter((effort) =>
           words.some((word, i) => score(word, effortTokens(effort)) > shown[i])
         )
+      : []
     const efforts = effortQuery.length ? effortQuery : [undefined]
     for (const effort of efforts) {
       const values = effort
         ? words.map((word, i) => Math.max(shown[i], score(word, effortTokens(effort))))
         : shown
-      if (!values.includes(0)) {
-        keepBest(best, { entry, model, effort, score: values.reduce((a, b) => a + b, 0) }, limit)
+      const total = values.reduce((a, b) => a + b, 0)
+      // Full, a match no stronger than the last kept one can't displace it: one comparison, no record.
+      if (!values.includes(0) && !fullAt(best, limit, total)) {
+        keepBest(best, { entry, model, effort, score: total }, limit)
       }
     }
   }

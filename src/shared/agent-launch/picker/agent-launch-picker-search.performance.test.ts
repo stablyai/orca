@@ -65,3 +65,38 @@ it('normalizes effort labels once, not on every keystroke', () => {
   // 2,000 models with four levels each reuse their words instead of splitting 8,000 labels.
   expect(split.mock.calls.length).toBeLessThan(20)
 })
+
+const catalog = (agent: 'codex' | 'claude', label: string, ids: (i: number) => string) =>
+  ({
+    ...wide,
+    agent,
+    label,
+    catalog: {
+      origin: 'probe',
+      fetchedAt: 1,
+      models: Array.from({ length: 2000 }, (_, i) => ({
+        id: ids(i),
+        label: ids(i),
+        isDefault: false,
+        efforts: ['low', 'medium', 'high', 'xhigh'].map((value) => ({ value, label: value }))
+      }))
+    }
+  }) satisfies AgentPickerEntry
+
+it('looks up only exact model words when every typed word names the agent', () => {
+  const codex = catalog('codex', 'Codex', (i) => `gpt-${i}`)
+  searchAgentPickerModels([codex], 'code')
+  const scores = vi.spyOn(Array.prototype, 'includes')
+  searchAgentPickerModels([codex], 'code')
+  // `code` names Codex by prefix and no model has the exact word, so no model is visited.
+  expect(scores.mock.calls.length).toBeLessThan(100)
+})
+
+it('skips levels when no level of the agent matches a typed word', () => {
+  const claude = catalog('claude', 'Claude', (i) => `sonnet-${i}`)
+  searchAgentPickerModels([claude], 'son')
+  const scores = vi.spyOn(Array.prototype, 'includes')
+  searchAgentPickerModels([claude], 'son')
+  // Two checks per model; its four levels match nothing typed, so they are never scored (12,000 before).
+  expect(scores.mock.calls.length).toBeLessThan(5000)
+})
