@@ -6,8 +6,9 @@ import { ensureJournalRetirePending } from './journal-retire-pending'
 import { ensureJournalTextTailTable } from './journal-text-tail-schema'
 import { ensureJournalLookupIndexes } from './journal-submission-window-indexes'
 import { ensureJournalPromptEligibility } from './journal-prompt-eligibility'
+import { JOURNAL_DOMAIN_SCHEMA_VERSION } from './journal-domain-schema-version'
 
-export const JOURNAL_DOMAIN_SCHEMA_VERSION = 2
+export { JOURNAL_DOMAIN_SCHEMA_VERSION } from './journal-domain-schema-version'
 
 /** The domain database starts at one frozen schema; shipped source formats import separately. */
 export function migrateJournalDomainSchema(db: Database.Database): void {

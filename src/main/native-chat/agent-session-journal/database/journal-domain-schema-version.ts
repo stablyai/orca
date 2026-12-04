@@ -1,0 +1,1 @@
+export const JOURNAL_DOMAIN_SCHEMA_VERSION = 2
