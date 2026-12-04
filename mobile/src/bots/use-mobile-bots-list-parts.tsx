@@ -13,6 +13,8 @@ import {
 } from './MobileBotsSectionHeader'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
+import { MobileBotSquadRow } from './MobileBotSquadRow'
+import { openMobileBotSquadFold, toggleMobileBotSquadFold } from './bot-squad-fold-store'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
 
@@ -26,8 +28,29 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
       view.botWorkspace ||
       view.botChat ||
       view.botChatPaging ||
-      view.botsShowMore)
+      view.botsShowMore ||
+      view.botSquad)
   )
+}
+
+type OpenWorktreeRow = (
+  row: Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>,
+  paneKey?: string
+) => void
+
+/** Expands a folded Squad when opening a flat search result that belongs to it. */
+export function withBotSquadRevealOpen(
+  view: WorktreeRowView,
+  open: OpenWorktreeRow
+): OpenWorktreeRow {
+  const reveal = view.botSquadReveal
+  if (!reveal) {
+    return open
+  }
+  return (row, paneKey) => {
+    openMobileBotSquadFold(reveal.hostKey, reveal.squadId)
+    open(row, paneKey)
+  }
 }
 
 /** The host list's bot parts: the Bots header and its "+", its end lines, group rows, and the group sheets. */
@@ -85,7 +108,7 @@ export function useMobileBotsListParts(controller: HostScreenController) {
           facts={view.botChat}
           dimmed={view.dimmed === true}
           isReadOnly={isReadOnly}
-          onOpen={controller.actions.openWorktreeSession}
+          onOpen={withBotSquadRevealOpen(view, controller.actions.openWorktreeSession)}
         />
       )
     }
@@ -100,6 +123,16 @@ export function useMobileBotsListParts(controller: HostScreenController) {
     if (view.botChatPaging) {
       return <MobileBotChatPaging facts={view.botChatPaging} dimmed={view.dimmed === true} />
     }
+    if (view.botSquad) {
+      const squadFacts = view.botSquad
+      return (
+        <MobileBotSquadRow
+          facts={squadFacts}
+          divider={view.botDivider === true}
+          onToggle={() => toggleMobileBotSquadFold(squadFacts.hostKey, squadFacts.squadId)}
+        />
+      )
+    }
     const groupFacts = view.botGroupFacts
     return groupFacts ? (
       <MobileBotGroupRow
@@ -107,7 +140,12 @@ export function useMobileBotsListParts(controller: HostScreenController) {
         facts={groupFacts}
         isReadOnly={isReadOnly}
         divider={view.botDivider === true}
-        onPress={() => groupEditor.open(groupFacts.group, groupFacts.host?.id)}
+        onPress={() => {
+          if (view.botSquadReveal) {
+            openMobileBotSquadFold(view.botSquadReveal.hostKey, view.botSquadReveal.squadId)
+          }
+          groupEditor.open(groupFacts.group, groupFacts.host?.id)
+        }}
         onLongPress={() => groupEditor.showActions(groupFacts.group, groupFacts.host?.id)}
       />
     ) : null

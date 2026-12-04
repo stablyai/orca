@@ -3,11 +3,17 @@ import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-h
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar-view'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
+import {
+  normalizeBotSquads,
+  pruneBotSquadFolds,
+  withBotSquadFold
+} from '../../../../../shared/bots/bot-squads'
+import { writeBotSquadFolds, writeBotSquadsAndFolds } from './bot-squads-write'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
 import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
-/** The bot sidebar's persisted preferences: its height, view, chat folds and hidden bot workspaces. */
+/** The bot sidebar's persisted preferences: its height, view, squads, chat folds and hidden bot workspaces. */
 export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
     hideBotCreatedWorkspaces: true,
@@ -35,6 +41,29 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       const botChatFolds = withBotChatFold(get().botChatFolds, key, fold)
       set({ botChatFolds })
       window.api.ui.set({ botChatFolds }).catch(console.error)
+    },
+    botSquads: [],
+    setBotSquads: (squads) => {
+      const normalized = normalizeBotSquads(squads)
+      const botSquadFolds = pruneBotSquadFolds(get().botSquadFolds, normalized)
+      set({ botSquads: normalized, botSquadFolds })
+      void writeBotSquadsAndFolds(normalized, botSquadFolds)
+    },
+    botSquadFolds: {},
+    setBotSquadFold: (squadId, fold) => {
+      const botSquadFolds = withBotSquadFold(get().botSquadFolds, squadId, fold)
+      set({ botSquadFolds })
+      void writeBotSquadFolds(botSquadFolds)
+    },
+    toggleBotSquadFold: (squadId) => {
+      const currentlyFolded = get().botSquadFolds[squadId] === 'folded'
+      const botSquadFolds = withBotSquadFold(
+        get().botSquadFolds,
+        squadId,
+        currentlyFolded ? 'open' : 'folded'
+      )
+      set({ botSquadFolds })
+      void writeBotSquadFolds(botSquadFolds)
     },
     botItemActivityMarks: {},
     applyBotItemActivityMarks: (patch) => {

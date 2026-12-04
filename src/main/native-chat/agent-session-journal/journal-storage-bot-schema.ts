@@ -2,6 +2,8 @@ import { BotMemoryUpdatedNoteSchema } from '../../../shared/bots/bot-memory-upda
 // What a bot's chat adds to a saved journal, declared so strict storage keeps it.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { storedBotCreateOffer } from './stored-bot-create-offer-schema'
+export { storedBotCreateOffer } from './stored-bot-create-offer-schema'
 import { SentSessionRequestSchema } from '../../../shared/native-chat/transcript/events/sent-session-request'
 import { storedRefusalReference } from './durable-rows/journal-storage-refusal-schema'
 import { storedBotSetupNotes } from './journal-storage-bot-setup-schema'
@@ -72,26 +74,6 @@ const legacyHandoffOffer = lazyZodSchema(() =>
     botId: z.string(),
     area: z.string(),
     workspaces: z.array(z.object({ id: z.string(), name: z.string(), detail: z.string() }))
-  })
-)
-
-export const storedBotCreateOffer = lazyZodSchema(() =>
-  z.object({
-    botId: z.string(),
-    offerId: z.string(),
-    proposal: z.object({
-      name: z.string(),
-      purpose: z.string(),
-      watches: text,
-      does: text,
-      reports: text,
-      automations: z.array(z.string()).optional(),
-      templateId: text,
-      mascot: text,
-      worktrees: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
-      agent: text
-    }),
-    offeredAt: z.number()
   })
 )
 

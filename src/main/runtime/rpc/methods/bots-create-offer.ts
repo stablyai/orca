@@ -15,6 +15,11 @@ import {
   type BotCreateOfferRecord,
   type BotOfferDestination
 } from '../../../../shared/bots/bot-proposal'
+import { BOT_SQUAD_MAX_MEMBERS, normalizeBotSquads } from '../../../../shared/bots/bot-squads'
+import {
+  formatBotSquadSelectorError,
+  resolveBotSquadSelector
+} from '../../../../shared/bots/bot-squad-selector'
 import { RuntimeHostDescriptorSchema } from '../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
 import { RuntimeEnvironmentStoreError } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
@@ -208,6 +213,10 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
   params: BotCreateOfferRequest,
   handler: async ({ callerSessionId, on, ...proposal }, { runtime, pairedDeviceId }) => {
     runtime.bots.assertEnabled()
+    // A squad id names a squad only on its own host.
+    if (on !== undefined && proposal.squadId !== undefined) {
+      throw new InvalidArgumentError('--on cannot be combined with --squad.')
+    }
     // A session id names a chat only on its own host.
     const bot = pairedDeviceId === undefined ? botOfSession(runtime.bots, callerSessionId) : null
     if (!bot) {
@@ -233,6 +242,24 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     if (!host || !chat) {
       throw new InvalidArgumentError('Run this from your chat in Orca.')
     }
+    let targetSquad: { id: string; name: string } | null = null
+    if (proposal.squadId) {
+      // Let UI-store unavailability propagate instead of masking it as a missing squad.
+      if (typeof runtime.getUIState !== 'function') {
+        throw new Error('runtime_unavailable')
+      }
+      const squads = normalizeBotSquads(runtime.getUIState().botSquads)
+      const resolved = resolveBotSquadSelector(squads, proposal.squadId)
+      if (!resolved.ok) {
+        throw new InvalidArgumentError(formatBotSquadSelectorError(proposal.squadId, resolved))
+      }
+      if (resolved.squad.memberKeys.length >= BOT_SQUAD_MAX_MEMBERS) {
+        throw new InvalidArgumentError(
+          `Squad "${resolved.squad.name}" already has the maximum of ${BOT_SQUAD_MAX_MEMBERS} members`
+        )
+      }
+      targetSquad = { id: resolved.squad.id, name: resolved.squad.name }
+    }
     const agent = proposal.agent ?? bot.agent
     const remote =
       on === undefined ? null : await checkBotOfferDestination(runtime, on, proposal.name, agent)
@@ -248,7 +275,11 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     const offer = {
       botId: bot.id,
       offerId,
-      proposal: { ...proposal, ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {}) },
+      proposal: {
+        ...proposal,
+        ...(targetSquad ? { squadId: targetSquad.id } : {}),
+        ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {})
+      },
       offeredAt
     }
     const appended = await host.appendAgentStart(
@@ -273,12 +304,9 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
         message: `Your owner now sees an offer for ${proposal.name} on ${remote.destination.label}. Accepting it requires remote bot creation support.`
       }
     }
-    const agentLabel = proposal.agent
-      ? ` on ${tuiAgentDisplayName(proposal.agent) ?? proposal.agent}`
-      : ''
     return {
       offered: true,
-      message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`
+      message: `Your owner now sees a card proposing ${proposal.name}${proposal.agent ? ` on ${tuiAgentDisplayName(proposal.agent) ?? proposal.agent}` : ''}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}${targetSquad ? `, and will be added to squad "${targetSquad.name}"` : ''}.`
     }
   }
 })

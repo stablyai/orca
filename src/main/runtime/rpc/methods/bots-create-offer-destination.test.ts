@@ -290,6 +290,16 @@ describe('a bot offering to create on a paired server', () => {
     expect(appendAgentStart).not.toHaveBeenCalled()
   })
 
+  it('rejects --on combined with a squad before contacting the destination or squad lookup', async () => {
+    const { offer, methods } = pairedFixture()
+    expect(await offer({ on: 'server', squadId: 'sq-1' })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument', message: '--on cannot be combined with --squad.' }
+    })
+    expect(methods).toEqual([])
+    expect(appendAgentStart).not.toHaveBeenCalled()
+  })
+
   it('keeps the local name check, card and workspace handoff when no destination is named', async () => {
     const { offer, methods } = pairedFixture({ unavailable: true })
     expect(await offer({})).toMatchObject({ ok: true, result: { offered: false } })

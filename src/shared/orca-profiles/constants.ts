@@ -162,6 +162,8 @@ export function getDefaultUIState(): PersistedUIState {
     hideBotCreatedWorkspaces: true,
     botSidebarView: DEFAULT_BOT_SIDEBAR_VIEW,
     botsVisibleHostIds: null,
+    botSquads: [],
+    botSquadFolds: {},
     agentsShowChildAgents: false,
     agentsCompactMode: true,
     agentsShowSearch: true,

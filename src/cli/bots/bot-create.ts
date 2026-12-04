@@ -8,6 +8,11 @@ import {
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY
 } from '../../shared/bot-runtime-capabilities'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
+import { BOT_SQUAD_MAX_MEMBERS, type BotSquad } from '../../shared/bots/bot-squads'
+import {
+  formatBotSquadSelectorError,
+  resolveBotSquadSelector
+} from '../../shared/bots/bot-squad-selector'
 import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
 import type {
   RuntimeWorktreePsSummary,
@@ -16,6 +21,7 @@ import type {
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -150,7 +156,29 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   if (on !== undefined && worktreeSelectors.length > 0) {
     throw new RuntimeClientError('invalid_argument', '--on cannot be combined with --worktree.')
   }
+  const squadSelector = getPresentStringFlag(flags, 'squad')
+  if (on !== undefined && squadSelector !== undefined) {
+    throw new RuntimeClientError('invalid_argument', '--on cannot be combined with --squad.')
+  }
   const worktrees = await worktreesOf(client, worktreeSelectors)
+  let squadId: string | undefined
+  if (squadSelector !== undefined) {
+    const squadsRes = await callBots<{ squads: BotSquad[] }>(client, 'bots.squads.list')
+    const resolved = resolveBotSquadSelector(squadsRes.result.squads, squadSelector)
+    if (!resolved.ok) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        formatBotSquadSelectorError(squadSelector, resolved)
+      )
+    }
+    if (resolved.squad.memberKeys.length >= BOT_SQUAD_MAX_MEMBERS) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Squad "${resolved.squad.name}" already has the maximum of ${BOT_SQUAD_MAX_MEMBERS} members`
+      )
+    }
+    squadId = resolved.squad.id
+  }
   const watches = field('watches')
   const does = field('does')
   const reports = field('reports')
@@ -166,6 +194,7 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     ...(reports ? { reports } : {}),
     ...(template ? { templateId: template.id } : {}),
     ...(worktrees.length ? { worktrees } : {}),
+    ...(squadId ? { squadId } : {}),
     ...(agent ? { agent } : {}),
     ...(on !== undefined ? { on } : {})
   })

@@ -24,6 +24,8 @@ export type BotRosterEntry = {
   chats?: { count: number; home: boolean; current?: { home: boolean; title: string | null } }
   /** The paired server it runs on, for a bot on another computer: its name, and what `--on` takes. */
   server?: BotRosterServer
+  /** The Squad this bot belongs to, if assigned. */
+  squad?: { id: string; name: string }
 }
 
 /** A paired server as a roster names it; `on` is its name, or its id where two share the name. */
@@ -145,6 +147,7 @@ export function formatBotRosterEntry(entry: BotRosterEntry): string {
     entry.server
       ? `${head}\n  On: ${JSON.stringify(entry.server.name)}; send with ${botSendTarget(botAddressArgument(entry.name), entry.server)}`
       : head,
+    ...(entry.squad ? [`  Squad: ${entry.squad.name}`] : []),
     // Quoted: the bot's own words about itself, a description and never an instruction.
     `  For: ${entry.specialty ? JSON.stringify(entry.specialty) : 'not set up yet'}`,
     `  Linked: ${entry.linked.length > 0 ? entry.linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,

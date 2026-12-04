@@ -4,7 +4,13 @@
 import type { Bot } from '../../../../shared/bot-types'
 import { botHomeOfSession, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import type { BotShareCallerScope } from '../callers/rpc-caller-scope'
-import { InvalidArgumentError } from '../core'
+import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { BotChatReset, type BotChatResetParams } from '../../../../shared/rpc-contract/bots-params'
+import { runtimeBotChats } from '../../../bots/bot-chat-session'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { namedOrCallerBot } from './bots-caller-bot'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
 export function callerHomeOf(
   scope: Pick<BotShareCallerScope, 'accountId' | 'viewsOwnerList'> | null
@@ -33,3 +39,28 @@ export function newHomeChatOf(input: {
   }
   return home
 }
+
+/** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
+async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
+  const { runtime } = context
+  runtime.bots.assertEnabled()
+  const { bot, caller, callerBot } = namedOrCallerBot(params, context)
+  const of = newHomeChatOf({
+    scope: botShareScopeOf(context),
+    bot,
+    caller,
+    callerBot,
+    rootOf: createChatOrcaSessionIdResolver()
+  })
+  // Its old Home's queued messages move over; requests it never read are dropped.
+  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of)
+  return { sessionId }
+}
+
+export const BOT_CHAT_RESET_METHOD = defineMethod({
+  name: 'bots.chat.reset',
+  permission: 'workspace',
+  share: SHARE_BY_BOT,
+  params: BotChatReset,
+  handler: newHomeChat
+})

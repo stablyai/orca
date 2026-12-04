@@ -81,6 +81,18 @@ describe('orca bot create --offer --on', () => {
     expect(sent).toEqual([])
     expect(failure).toMatchObject({ code: 'invalid_argument' })
   })
+
+  it('orca bot create --offer --on <host> --squad <name> refuses before resolving squads or sending', async () => {
+    const { sent, failure } = await offerOn(['bots.create-offer-destination.v1'], undefined, [
+      ['on', 'Saved server'],
+      ['squad', 'Support']
+    ])
+    expect(sent).toEqual([])
+    expect(failure).toMatchObject({
+      code: 'invalid_argument',
+      message: '--on cannot be combined with --squad.'
+    })
+  })
 })
 
 afterEach(() => {

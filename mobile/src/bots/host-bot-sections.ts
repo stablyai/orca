@@ -3,6 +3,7 @@ import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW
 } from '../../../src/shared/bots/bot-sidebar-view'
+import { buildMobileBotEntryRows } from './host-bot-squad-rows'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -188,19 +189,21 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
           : []),
         ...endLines
       ]
+  const now = Date.now()
+  const hostSquads = local?.kind === 'listed' ? (local.squads ?? []) : []
   const entryRows = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
     ? []
-    : arranged.map((entry, index) => ({
-        entry,
-        // Each bot or group after the first draws the divider above it.
-        items: entry.items.map((item, at) =>
-          index > 0 && at === 0
-            ? { row: item.row, view: { ...item.view, botDivider: true as const } }
-            : item
-        )
-      }))
+    : buildMobileBotEntryRows(
+        arranged,
+        searching ? [] : hostSquads,
+        view,
+        inputs.pairedHostId,
+        inputs.squadFolds ?? {},
+        now,
+        searching ? hostSquads : []
+      )
   // A search shows every match.
-  const capped = searching ? null : capHostBotEntries(entryRows, Date.now())
+  const capped = searching ? null : capHostBotEntries(entryRows, now)
   return {
     sections: [
       botsSection(t, {

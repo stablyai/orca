@@ -5,13 +5,12 @@ import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-histo
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
 import {
   applyBotUpdates,
-  type BotCreateParams,
   type BotDeleteParams,
   type BotSessionStartParams,
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -66,6 +65,7 @@ import { structuredAgentSessionDraftScopeKey } from '../components/native-chat/d
 import { revealSharedBotChat } from './agent-session/open/shared-bot-chat-open'
 
 export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
+export { createBot } from './bot-catalog-create'
 
 const NO_BOTS: readonly Bot[] = []
 
@@ -206,18 +206,6 @@ function botsEnabled(state: AppState): boolean {
 }
 
 type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
-
-/** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
-export async function createBot(
-  hostId: ExecutionHostId,
-  params: BotCreateParams,
-  options?: BotRpcOptions
-): Promise<Bot> {
-  const target = botHostTarget(hostId)
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
-  await refreshBotHost(hostId)
-  return stampBotHost(hostId, bot)
-}
 
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {

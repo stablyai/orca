@@ -10,6 +10,7 @@ import type {
   MobileBotGroupRowFacts,
   MobileBotRowFacts
 } from '../../bots/host-bot-row-facts'
+import type { MobileBotSquadRowFacts } from '../../bots/MobileBotSquadRow'
 
 /** Fields every host the phone pairs with sends; the rest are optional because older hosts omit them. */
 type AlwaysSentHostRowField =
@@ -70,6 +71,10 @@ export type WorktreeRowView = WorktreeHostContextView & {
   botChatPaging?: MobileBotChatPagingFacts
   /** The Bots list's "Show {n} more" row after its first bots, drawn over the first bot's home row. */
   botsShowMore?: { hidden: number }
+  /** Collapsible Squad header row in the Bots list. */
+  botSquad?: MobileBotSquadRowFacts
+  /** Set on flat search hits belonging to a Squad so opening them expands a folded Squad. */
+  botSquadReveal?: { hostKey: string; squadId: string }
   /** A bot worker's workspace under its chat, drawn as one line. */
   botChatLine?: MobileBotChatLineFacts
   /** Drawn faded, as a paused bot and its workspaces are. */

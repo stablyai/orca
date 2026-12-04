@@ -64,6 +64,8 @@ export const BotCreate = lazyZodSchema(() =>
     takingOver: z.literal(true).optional(),
     /** What the new bot is for, from a template or a proposal: seeded into its SOUL.md before its first turn. */
     seed: BotProposalSeedSchema.optional(),
+    /** Optional Squad id to assign the created bot into (`orca bot create --offer --squad`). */
+    squadId: z.string().trim().min(1).optional(),
     /** The bot-create card the owner accepted: the proposing bot and that card's id. */
     fromOffer: z.object({ botId: z.string().min(1), offerId: z.string().min(1) }).optional(),
     /** A built-in template the owner reviewed: the host applies its own catalog's package, keeping only the
