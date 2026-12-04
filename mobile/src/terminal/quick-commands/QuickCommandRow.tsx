@@ -19,6 +19,7 @@ type QuickCommandRowProps = {
   command: TerminalQuickCommand
   first: boolean
   onLaunch: (command: TerminalQuickCommand) => void
+  onInsertPrompt?: (prompt: string) => void
   onEdit: (command: TerminalQuickCommand) => void
   onDelete: (command: TerminalQuickCommand) => void
   disabled: boolean
@@ -33,6 +34,7 @@ export function QuickCommandRow({
   command,
   first,
   onLaunch,
+  onInsertPrompt,
   onEdit,
   onDelete,
   disabled
@@ -116,71 +118,91 @@ export function QuickCommandRow({
         : colors.textSecondary
 
   return (
-    <View style={[styles.row, !first && styles.rowBorder, disabled && styles.disabled]}>
-      <Pressable
-        style={({ pressed }) => [styles.rowMain, pressed && !disabled && styles.pressed]}
-        disabled={disabled}
-        onPress={() => onLaunch(command)}
-        accessibilityRole="button"
-        accessibilityLabel={t('session.quickCommandRow.runCommand', 'Run {{label}}', {
-          label: command.label
-        })}
-      >
-        <View style={styles.rowIcon}>
-          {isAgent ? (
-            <MobileAgentIcon agentId={command.agent} size={16} />
+    <View style={[!first && styles.rowBorder, disabled && styles.disabled]}>
+      <View style={styles.row}>
+        <Pressable
+          style={({ pressed }) => [styles.rowMain, pressed && !disabled && styles.pressed]}
+          disabled={disabled}
+          onPress={() => onLaunch(command)}
+          accessibilityRole="button"
+          accessibilityLabel={t('session.quickCommandRow.runCommand', 'Run {{label}}', {
+            label: command.label
+          })}
+        >
+          <View style={styles.rowIcon}>
+            {isAgent ? (
+              <MobileAgentIcon agentId={command.agent} size={16} />
+            ) : (
+              <Play size={14} color={colors.textPrimary} fill={colors.textPrimary} />
+            )}
+          </View>
+          <View style={styles.rowText}>
+            <Text style={styles.rowLabel} numberOfLines={1}>
+              {command.label}
+            </Text>
+            <Text style={[styles.rowPreview, !isAgent && styles.mono]} numberOfLines={1}>
+              {getQuickCommandDisplayPreview(command)}
+            </Text>
+          </View>
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [
+            styles.rowAction,
+            // Why: row already dims when `disabled`; only dim again for empty body.
+            !canCopy && styles.disabled,
+            pressed && !copyDisabled && styles.pressed
+          ]}
+          disabled={copyDisabled}
+          onPress={() => void handleCopy()}
+          accessibilityRole="button"
+          accessibilityLabel={copyLabel}
+          accessibilityState={{ disabled: copyDisabled }}
+        >
+          {copyStatus === 'copied' ? (
+            <Check size={15} color={copyIconColor} />
           ) : (
-            <Play size={14} color={colors.textPrimary} fill={colors.textPrimary} />
+            <Copy size={15} color={copyIconColor} />
           )}
-        </View>
-        <View style={styles.rowText}>
-          <Text style={styles.rowLabel} numberOfLines={1}>
-            {command.label}
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
+          disabled={disabled}
+          onPress={() => onEdit(command)}
+          accessibilityLabel={t('session.quickCommandRow.editCommand', 'Edit {{label}}', {
+            label: command.label
+          })}
+        >
+          <Pencil size={15} color={colors.textSecondary} />
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
+          disabled={disabled}
+          onPress={() => onDelete(command)}
+          accessibilityLabel={t('session.quickCommandRow.deleteCommand', 'Delete {{label}}', {
+            label: command.label
+          })}
+        >
+          <Trash2 size={15} color={colors.statusRed} />
+        </Pressable>
+      </View>
+      {isAgent && onInsertPrompt ? (
+        <Pressable
+          style={({ pressed }) => [styles.insertPrompt, pressed && !disabled && styles.pressed]}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityState={{ disabled }}
+          accessibilityLabel={t(
+            'session.quickCommandRow.insertPromptLabel',
+            'Insert {{label}} into current chat',
+            { label: command.label }
+          )}
+          onPress={() => onInsertPrompt(command.prompt)}
+        >
+          <Text style={styles.rowLabel}>
+            {t('session.quickCommandRow.insertPrompt', 'Insert into current chat')}
           </Text>
-          <Text style={[styles.rowPreview, !isAgent && styles.mono]} numberOfLines={1}>
-            {getQuickCommandDisplayPreview(command)}
-          </Text>
-        </View>
-      </Pressable>
-      <Pressable
-        style={({ pressed }) => [
-          styles.rowAction,
-          // Why: row already dims when `disabled`; only dim again for empty body.
-          !canCopy && styles.disabled,
-          pressed && !copyDisabled && styles.pressed
-        ]}
-        disabled={copyDisabled}
-        onPress={() => void handleCopy()}
-        accessibilityRole="button"
-        accessibilityLabel={copyLabel}
-        accessibilityState={{ disabled: copyDisabled }}
-      >
-        {copyStatus === 'copied' ? (
-          <Check size={15} color={copyIconColor} />
-        ) : (
-          <Copy size={15} color={copyIconColor} />
-        )}
-      </Pressable>
-      <Pressable
-        style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
-        disabled={disabled}
-        onPress={() => onEdit(command)}
-        accessibilityLabel={t('session.quickCommandRow.editCommand', 'Edit {{label}}', {
-          label: command.label
-        })}
-      >
-        <Pencil size={15} color={colors.textSecondary} />
-      </Pressable>
-      <Pressable
-        style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
-        disabled={disabled}
-        onPress={() => onDelete(command)}
-        accessibilityLabel={t('session.quickCommandRow.deleteCommand', 'Delete {{label}}', {
-          label: command.label
-        })}
-      >
-        <Trash2 size={15} color={colors.statusRed} />
-      </Pressable>
+        </Pressable>
+      ) : null}
     </View>
   )
 }
@@ -189,6 +211,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pressed: { backgroundColor: colors.translucentFill },
   disabled: { opacity: 0.45 },
   row: { flexDirection: 'row', alignItems: 'center' },
+  insertPrompt: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm
+  },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle },
   rowMain: {
     flex: 1,
