@@ -65,16 +65,15 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     )
   }
   const { card, steer } = selected
-  // A pick's options belong to its agent: unreleased, the pick is ignored and so are they.
-  const picked = card?.targetSelection !== undefined
+  // Released, a picked card's options are its pick's; unreleased, the pick is ignored as before.
+  const picksApply = card?.targetSelection !== undefined && selection.cardPicksApply === true
   const effectiveCardOptions =
     card &&
-    (picked
-      ? selection.cardPicksApply === true
-      : !queuedCardOptionsSupersededByProviderSwitch(
-          card.queuedAt,
-          selection.ignoreCardOptionsBefore
-        ))
+    (picksApply ||
+      !queuedCardOptionsSupersededByProviderSwitch(
+        card.queuedAt,
+        selection.ignoreCardOptionsBefore
+      ))
       ? card.options
       : undefined
   if (

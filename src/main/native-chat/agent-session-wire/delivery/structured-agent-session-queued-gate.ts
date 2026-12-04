@@ -66,14 +66,10 @@ export function canSteerStructuredQueuedMessage(
   },
   card: QueuedMessageRow
 ): boolean {
-  // A pick's options belong to its agent: unreleased, the pick is ignored and so are they.
+  // Released, a picked card's options are its pick's; unreleased, the pick is ignored as before.
   const keepsOptions =
-    card.targetSelection !== undefined
-      ? isAgentSessionProviderSwitchReleased()
-      : !queuedCardOptionsSupersededByProviderSwitch(
-          card.queuedAt,
-          input.record?.providerSwitchedAt
-        )
+    (card.targetSelection !== undefined && isAgentSessionProviderSwitchReleased()) ||
+    !queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, input.record?.providerSwitchedAt)
   const effectiveOptions = keepsOptions ? (card.options ?? undefined) : undefined
   return Boolean(
     input.record &&
