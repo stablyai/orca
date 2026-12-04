@@ -140,6 +140,11 @@ describe('readLocalAgentHookFootprint', () => {
       'present'
     ],
     [
+      '.factory/hooks.json',
+      '\uFEFF{"Stop":[{"hooks":[{"type":"command","command":"/bin/sh /old/agent-hooks/droid-hook.sh"}]}]}',
+      'present'
+    ],
+    [
       '.dsh/cordis.patch.yml',
       "# >>> orca-managed-dsh-hooks (managed by Orca; do not edit) >>>\n- insert:\n    - id: orca-agent-hooks\n      config:\n        configPath: '/old/.orca/agent-hooks/dsh-hooks.json'\n# <<< orca-managed-dsh-hooks <<<\n",
       'present'
