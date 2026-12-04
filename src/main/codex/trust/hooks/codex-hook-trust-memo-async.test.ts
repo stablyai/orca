@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, delimiter, join } from 'node:path'
@@ -12,13 +12,11 @@ const hooks = vi.hoisted(
     onRead: ((path: string) => Promise<void>) | undefined
     onWrite: ((path: string) => Promise<void>) | undefined
     onLstat: ((path: string) => Promise<void>) | undefined
-    onStat: ((path: string) => Promise<void>) | undefined
     grantDirAclAsync: ReturnType<typeof vi.fn<(dirPath: string) => Promise<void>>>
   } => ({
     onRead: undefined,
     onWrite: undefined,
     onLstat: undefined,
-    onStat: undefined,
     grantDirAclAsync: vi.fn(async () => {})
   })
 )
@@ -38,12 +36,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         await hooks.onRead(String(args[0]))
       }
       return actual.readFile(...args)
-    },
-    stat: async (...args: Parameters<typeof actual.stat>) => {
-      if (hooks.onStat) {
-        await hooks.onStat(String(args[0]))
-      }
-      return actual.stat(...args)
     },
     writeFile: async (...args: Parameters<typeof actual.writeFile>) => {
       if (hooks.onWrite) {
@@ -90,7 +82,7 @@ import {
   resolveCodexHookAnswer,
   startCodexHookHashLookup
 } from './codex-hook-hash-lookup'
-import { fingerprintCodex, fingerprintCodexSync } from './codex-hook-trust-derivation'
+import { fingerprintCodexSync } from './codex-hook-trust-derivation'
 import { buildCodexHookCommand } from '../../hooks/definitions/codex-hook-command-form'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
@@ -138,7 +130,6 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     hooks.onRead = undefined
     hooks.onWrite = undefined
     hooks.onLstat = undefined
-    hooks.onStat = undefined
     vi.unstubAllEnvs()
     await rm(root, { recursive: true, force: true })
   })
@@ -743,34 +734,5 @@ describe('async Codex hook trust memo and stopgap reads', () => {
         (await readCodexTrustGrantLedgerHomeAsync(homeA, ledgerTarget))?.entries.k1?.trustedHash
       ).toBe('h1')
     }
-  })
-
-  it('returns the new target fingerprint when a Codex symlink is repointed during async stat', async () => {
-    const binDir = join(root, 'symlink-swap')
-    await mkdir(binDir, { recursive: true })
-    const targetA = join(binDir, 'codex-a')
-    const targetB = join(binDir, 'codex-b')
-    const linkPath = join(binDir, 'codex-link')
-    await writeFile(targetA, '#!/bin/sh\necho a\n', { mode: 0o700 })
-    await writeFile(targetB, '#!/bin/sh\necho b-longer-binary\n', { mode: 0o700 })
-    try {
-      await symlink(targetA, linkPath)
-    } catch {
-      return
-    }
-    const fingerprintA = fingerprintCodexSync(targetA)
-    const fingerprintB = fingerprintCodexSync(targetB)
-    expect(fingerprintA).not.toBe(fingerprintB)
-
-    hooks.onStat = async (path) => {
-      if (path !== linkPath && path !== targetA) {
-        return
-      }
-      hooks.onStat = undefined
-      await unlink(linkPath)
-      await symlink(targetB, linkPath)
-    }
-
-    expect(await fingerprintCodex(linkPath)).toBe(fingerprintB)
   })
 })

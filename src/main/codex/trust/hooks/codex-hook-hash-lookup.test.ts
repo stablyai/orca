@@ -351,10 +351,11 @@ it('prefers a refusal remembered during post-memo re-fingerprinting over stale m
   await memoizeCodexHookAnswerAsync(other, fingerprintCodexSync(other)!, command, refusal)
   startCodexHookHashLookup(Promise.resolve(), noMaintenance)
 
+  const realShim = await fs.realpath(shim)
   const statPaused = Promise.withResolvers<void>()
   const allowStat = Promise.withResolvers<void>()
   memoRead.holdStat = {
-    path: shim,
+    path: realShim,
     skip: 1,
     pause: () => {
       statPaused.resolve()
@@ -384,6 +385,47 @@ it('prefers a refusal remembered during post-memo re-fingerprinting over stale m
     allowWrite.resolve()
     await pending.catch(() => undefined)
     await derivation?.catch(() => undefined)
+    await _internals.drainDerivationsForTesting()
+  }
+})
+
+it('waits for memo persistence before exposing newly derived hashes to launch callers', async () => {
+  const codexVersion = 'codex-cli hashes-persist-first'
+  const codexBin = await writeProbe('codex', codexVersion)
+  const other = await writeProbe('other-hashes', codexVersion)
+  const expected = { kind: 'hashes', codexVersion, hashes } as const
+  await memoizeCodexHookAnswerAsync(other, fingerprintCodexSync(other)!, command, expected)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  const writePaused = Promise.withResolvers<void>()
+  const allowWrite = Promise.withResolvers<void>()
+  memoRead.holdWrite = {
+    prefix: `${getCodexHookTrustMemoPath()}.`,
+    pause: () => {
+      writePaused.resolve()
+      return allowWrite.promise
+    }
+  }
+
+  let launchSettled = false
+  const launchAnswer = resolveCodexHookAnswerForLaunch(1_500).then((result) => {
+    launchSettled = true
+    return result
+  })
+  try {
+    await writePaused.promise
+    for (let i = 0; i < 6; i += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
+    expect(launchSettled).toBe(false)
+    expect(readKnownCodexHookAnswer(codexBin)).not.toEqual(expected)
+    allowWrite.resolve()
+    expect(await launchAnswer).toEqual(expected)
+    const memoRaw = await readFile(getCodexHookTrustMemoPath(), 'utf-8')
+    expect(memoRaw).toContain(fingerprintCodexSync(codexBin)!)
+  } finally {
+    allowWrite.resolve()
+    await launchAnswer.catch(() => undefined)
     await _internals.drainDerivationsForTesting()
   }
 })

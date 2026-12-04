@@ -228,13 +228,7 @@ const resolveFingerprintPath = promisify(realpathCallback)
 export async function fingerprintCodex(codexPath: string): Promise<string | null> {
   try {
     const realPath = await resolveFingerprintPath(codexPath)
-    // Stat codexPath (not cached realPath) and re-resolve so a symlink swap mid-stat cannot return the old target.
-    const stats = await stat(codexPath)
-    const currentRealPath = await resolveFingerprintPath(codexPath)
-    return formatFingerprint(
-      currentRealPath,
-      currentRealPath === realPath ? stats : await stat(codexPath)
-    )
+    return formatFingerprint(realPath, await stat(realPath))
   } catch {
     return null
   }

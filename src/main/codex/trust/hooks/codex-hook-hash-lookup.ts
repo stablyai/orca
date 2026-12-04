@@ -140,9 +140,17 @@ async function askCodexForHookHashes(
     onAnswer(answer)
     return answer
   }
+  if (answer.kind === 'refused') {
+    // Publish refusals before memo persistence so a slow memo write cannot make launch install stopgap hashes.
+    remember(codexPath, { fingerprint, command, answer })
+    onAnswer(answer)
+    await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
+    return answer
+  }
+  // Persist hashes before exposing them so a crash after install never strands unrecognized approvals.
+  await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
   remember(codexPath, { fingerprint, command, answer })
   onAnswer(answer)
-  await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
   return answer
 }
 
