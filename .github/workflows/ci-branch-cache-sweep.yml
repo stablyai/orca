@@ -112,7 +112,7 @@ jobs:
             let closedPrCount = 0
             let closedPrBytes = 0
             const prErrors = []
-            for (const [prNumber, entries] of prCaches) {
+            prSweep: for (const [prNumber, entries] of prCaches) {
               let pr
               try {
                 ({ data: pr } = await github.rest.pulls.get({
@@ -123,7 +123,7 @@ jobs:
                 const detail = `PR #${prNumber} lookup failed (${error?.status ?? error?.message ?? String(error)})`
                 prErrors.push(detail)
                 core.error(detail)
-                if (error?.status === 403 || error?.status === 429) break
+                if (error?.status === 403 || error?.status === 429) break prSweep
                 continue
               }
               if (pr.state !== 'closed') continue
@@ -140,6 +140,7 @@ jobs:
                       const detail = `PR #${prNumber} cache ${cache.id} delete failed (${error?.status ?? error?.message ?? String(error)})`
                       prErrors.push(detail)
                       core.error(detail)
+                      if (error?.status === 403 || error?.status === 429) break prSweep
                       continue
                     }
                   }
