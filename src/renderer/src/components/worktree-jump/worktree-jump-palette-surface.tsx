@@ -15,10 +15,7 @@ import type { WorktreeJumpPaletteController } from './use-worktree-jump-palette-
 import { WorktreeJumpPaletteEntry } from './rows/worktree-jump-palette-entry'
 import { WorktreeJumpPaletteLoadingSkeleton } from './rows/worktree-jump-palette-loading-skeleton'
 import { FooterKey, PaletteState } from './rows/worktree-jump-palette-row-content'
-import {
-  getWorktreeJumpPaletteEmptyState,
-  getWorktreeJumpPaletteResultCount
-} from './results/worktree-jump-palette-empty-state'
+import { getWorktreeJumpPaletteResultCount } from './results/worktree-jump-palette-empty-state'
 
 const RESULT_KEYS = new Set(['Enter', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'])
 
@@ -36,8 +33,12 @@ export function WorktreeJumpPaletteSurface({
     (item) => item.id === controller.commandSelectedItemId
   )
   const modKey = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl'
-  const emptyState = getWorktreeJumpPaletteEmptyState(controller, t)
   const resultCount = getWorktreeJumpPaletteResultCount(controller)
+  const showLoadingSkeleton =
+    !resultsReady ||
+    (controller.isLoading &&
+      controller.selectableItems.length === 0 &&
+      !controller.showCreateAction)
   const { scoped, botsEnabled } = controller.botScope
   const scopeHintId = 'worktree-jump-palette-bot-scope-hint'
   const placeholder = scoped
@@ -172,20 +173,18 @@ export function WorktreeJumpPaletteSurface({
         ref={controller.listRef}
         variant="palette"
         animateHeight
+        aria-busy={showLoadingSkeleton || undefined}
         onPointerDownCapture={() => {
           controller.selectionMovedByUserRef.current = true
         }}
         className="h-[min(calc(var(--cmdk-list-height,388px)+18px),600px,calc(100vh-14rem))] max-h-[min(600px,calc(100vh-14rem))]"
       >
         {/* The opening frame paints input + skeleton; results glide in once ready. */}
-        {!resultsReady ||
-        (controller.isLoading &&
-          controller.selectableItems.length === 0 &&
-          !controller.showCreateAction) ? (
+        {showLoadingSkeleton ? (
           <WorktreeJumpPaletteLoadingSkeleton />
         ) : controller.selectableItems.length === 0 && !controller.showCreateAction ? (
           <CommandEmpty className="py-0">
-            <PaletteState title={emptyState.title} />
+            <PaletteState title={t('worktreeJumpPalette.noMatches', 'No matches')} />
           </CommandEmpty>
         ) : (
           <>
@@ -210,6 +209,7 @@ export function WorktreeJumpPaletteSurface({
           onRetry={controller.retryTaskSearch}
         />
       </CommandList>
+      {/* 25px padding + 1px dialog border = 26px right inset, matching Filter and row right edges. */}
       <div className="flex items-center justify-end border-t border-border/60 px-[25px] py-2.5 text-[11px] text-muted-foreground/82">
         {/* Wraps on narrow windows and long translations instead of clipping its first keys. */}
         <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">

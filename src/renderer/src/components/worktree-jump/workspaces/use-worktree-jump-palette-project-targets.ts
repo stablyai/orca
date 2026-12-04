@@ -2,10 +2,7 @@ import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindin
 import { useAppStore } from '@/store/index'
 import { useMemo } from 'react'
 import { buildImportedWorktreesCardCandidates } from '@/components/sidebar/worktree-list/listing/imported-worktrees-card-candidates'
-import {
-  hasCmdJProjectSearchCandidates,
-  searchCmdJProjectResults
-} from '@/components/cmd-j/palette-project-results'
+import { searchCmdJProjectResults } from '@/components/cmd-j/palette-project-results'
 import {
   buildCmdJActionResults,
   buildCmdJSettingsResults
@@ -93,17 +90,6 @@ export function useWorktreeJumpPaletteProjectTargets({
     worktreesByRepo,
     pendingVmRepoIds
   ])
-  const hasAnyProjectSearchCandidates = useMemo(
-    () =>
-      hasCmdJProjectSearchCandidates({
-        projectGroups,
-        repos,
-        projects,
-        projectHostSetups,
-        renderableRepoIds: renderableProjectRepoIds
-      }),
-    [projectGroups, projectHostSetups, projects, renderableProjectRepoIds, repos]
-  )
   const projectTargetItems = useMemo<ProjectTargetPaletteItem[]>(
     () =>
       hasQuery
@@ -144,7 +130,6 @@ export function useWorktreeJumpPaletteProjectTargets({
   return {
     settingsResults,
     actionResults,
-    hasAnyProjectSearchCandidates,
     projectTargetItems
   }
 }

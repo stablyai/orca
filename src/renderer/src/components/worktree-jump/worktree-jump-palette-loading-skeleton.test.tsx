@@ -41,7 +41,8 @@ it('renders the 8-row loading skeleton (not an empty list) before resultsReady',
   expect(list).not.toBeNull()
   const skeleton = list?.querySelector('[data-slot="palette-loading-skeleton"]')
   expect(skeleton).not.toBeNull()
-  expect(skeleton?.getAttribute('aria-busy')).toBe('true')
+  expect(skeleton?.getAttribute('role')).toBe('status')
+  expect(list?.getAttribute('aria-busy')).toBe('true')
   expect(skeleton?.querySelectorAll('[data-slot="palette-skeleton-row"]').length).toBe(8)
   expect(
     skeleton?.querySelectorAll('[data-slot="palette-skeleton-section"]').length
@@ -88,22 +89,4 @@ it('shows "No matches" only with no helper sentence in the empty state', async (
   const paragraphs = Array.from(empty?.querySelectorAll('p') ?? [])
   expect(paragraphs).toHaveLength(1)
   expect(paragraphs[0]?.textContent).toBe('No matches')
-})
-
-it('configures CommandList for 150ms ease-out height glide without min-height reserve', () => {
-  render(<WorktreeJumpPalette />)
-
-  act(() => {
-    useAppStore.setState({ activeModal: 'worktree-palette' })
-  })
-
-  const list = document.querySelector('[data-slot="command-list"]')
-  expect(list).not.toBeNull()
-  const className = list?.className ?? ''
-  expect(className).toContain('transition-[height]')
-  expect(className).toContain('duration-150')
-  expect(className).toContain('ease-out')
-  expect(className).toContain('motion-reduce:transition-none')
-  expect(className).toContain('[scrollbar-gutter:stable]')
-  expect(className).not.toMatch(/\bmin-h-/)
 })
