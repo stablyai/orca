@@ -238,6 +238,7 @@ export async function openWorkspaceBrowserTab(
       ),
       ...(session ? { profileId: session.sessionProfileId } : {}),
       ...(request.linkContext ? { isCurrentRequest: request.linkContext.isCurrentRequest } : {}),
+      initialNavigationSignal: request.linkContext?.initialNavigationSignal,
       ...(request.placementWorkspaceId
         ? {
             onMaterialized: (pageId: string, browserWorkspaceId?: string) => {
@@ -256,9 +257,7 @@ export async function openWorkspaceBrowserTab(
       ...(request.afterTabId ? { clientAfterTabId: request.afterTabId } : {}),
       // Owner-pinned links need the host tab published before client reconciliation.
       ...(expectedEnvironmentId !== null ? { waitForRegistration: true } : {}),
-      ...(request.placementPreference !== undefined
-        ? { placementPreference: request.placementPreference }
-        : {}),
+      placementPreference: request.placementPreference,
       // Tab-bar opens must surface their workspace or background creates appear to do nothing.
       ...(request.focusOnCreate !== undefined ? { focusOnCreate: request.focusOnCreate } : {}),
       selectWorktree: !request.placementWorkspaceId && request.selectWorktree !== false,

@@ -60,9 +60,10 @@ export function botChatTreeSlice(
   }
 }
 
-/** More than a step remains, so the link reads "Show 8 more · N …" rather than "Show N …". */
+/** A step shows fewer than remain, so the link reads "Show 8 more · N …" rather than "Show N …"; with
+ *  one past a step left, the step shows that row too. */
 export function botChatTreeStepIsPartial(remaining: number): boolean {
-  return remaining > CHAT_TREE_CAPS.step
+  return shownRowCount(remaining, CHAT_TREE_CAPS.step) < remaining
 }
 
 /** The next step of finished workers, and whether the host must be asked for them first. */

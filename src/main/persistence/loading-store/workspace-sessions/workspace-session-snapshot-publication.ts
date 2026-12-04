@@ -64,7 +64,11 @@ export function setLocalWorkspaceSession(
     rewrites?.worktreeIds
   )
   session = sanitizeWorkspaceSessionTerminalRetirements(session, prior, rewrites)
-  session = pruneWorkspaceSessionBrowserHistory(pruneScrollback(session))
+  const afterFirstPrune = pruneScrollback(session)
+  const tabsAfterFirstPrune = afterFirstPrune.tabsByWorktree
+  const layoutsAfterFirstPrune = afterFirstPrune.terminalLayoutsByTabId
+  const scrollbackAfterFirstPrune = afterFirstPrune.localOnlyScrollbackByTabId
+  session = pruneWorkspaceSessionBrowserHistory(afterFirstPrune)
 
   // Recover bindings from stale pre-spawn snapshots without reviving proven closes.
   const normalized = normalizeWorkspaceSessionPaneIdentities(session, prior?.terminalLayoutsByTabId)
@@ -117,7 +121,14 @@ export function setLocalWorkspaceSession(
     context.runtime.state.sshRemotePtyLeases = remappedLeases.leases
   }
   session = preserveMissingWorkspaceSessionTerminalBindings(session, prior, context.bindingRecovery)
-  session = pruneScrollback(session)
+  // Re-prune only when pane normalization or binding recovery actually changed a prune input.
+  if (
+    session.tabsByWorktree !== tabsAfterFirstPrune ||
+    session.terminalLayoutsByTabId !== layoutsAfterFirstPrune ||
+    session.localOnlyScrollbackByTabId !== scrollbackAfterFirstPrune
+  ) {
+    session = pruneScrollback(session)
+  }
   let migratedTabIds: readonly string[] = []
   if (!deferSnapshotFiles) {
     const migratedScrollback = migrateWorkspaceSessionTerminalScrollbackSnapshots(

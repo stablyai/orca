@@ -12,4 +12,6 @@ export type MobileSessionTabSubscription = {
   acceptsWorktree?: (worktree: string) => boolean
   /** Reads chat tabs only, so a terminal pane's hook status builds no frame for it. */
   scope?: 'agent-sessions'
+  /** False when the stream strips tabs[].chatStatus (non-mobile inventory streams). */
+  readsChatStatus?: boolean
 }

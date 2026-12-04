@@ -1,10 +1,12 @@
 import type { BotTidyUpNote } from '../bots/bot-tidy-up'
+import type { LookAroundOffNote, TidyUpOffNote } from '../bots/bot-look-around-off-note'
 import type { TookOverNotice } from './took-over-notice'
 import type {
   NativeChatBotCardFields,
   NativeChatBotMessageCardFields
 } from './bot-cards/native-chat-bot-card-fields'
 import type { AgentSessionForkedFromMark } from '../agent-session/conversation-naming/agent-session-fork-name'
+import type { AgentSessionHarnessSwitchRow } from '../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionProviderContextBoundary } from '../agent-session/conversation-context/agent-session-provider-context'
 // IPC-serializable conversation contract: plain JSON only, no classes/Maps/Dates. Sources prefer transcripts, then hooks,
 // then degraded scrollback; docs/plans/2026-06-17-001-feat-native-chat-view-plan.md (KTD2).
@@ -79,6 +81,8 @@ export type NativeChatTextBlock = {
   orcaStop?: AgentSessionOrcaStop & { turnItemId?: string }
   /** On the "Forked from" divider: the source chat it links to. */
   forkedFrom?: AgentSessionForkedFromMark
+  /** On a harness-switched divider: which harnesses the chat switched between. */
+  harnessSwitch?: AgentSessionHarnessSwitchRow
   /** On a usage-limit line: the turn the limit ended, which its Continue picks up. */
   usageLimitTurnItemId?: string
   /** On an automation's result note: the run and its result. */
@@ -89,6 +93,10 @@ export type NativeChatTextBlock = {
   botContext?: BotContextNote
   /** A tidy-up changed the bot's memory: the line offers its summary. */
   tidyUp?: BotTidyUpNote
+  /** Failed looks turned Look around off: the line says how many. */
+  lookAroundOff?: LookAroundOffNote
+  /** Failed tidy-ups turned Tidy-up off: the line says how many and the last error. */
+  tidyUpOff?: TidyUpOffNote
 } & NativeChatBotCardFields
 
 /** Tool arguments remain unknown because provider shapes differ; renderers preview the serialized payload. */

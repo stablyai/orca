@@ -67,7 +67,8 @@ export function workspaceBrowserLinkDestination(
     browserRuntimeEnvironmentId: runtimeId,
     profileHostId: sessionHostId,
     ...resolveBrowserLinkSession(state, request.workspaceId, sessionHostId),
-    resource: { kind: 'website', url: request.url }
+    resource: { kind: 'website', url: request.url },
+    reuseWebsite: request.linkContext?.reuseWebsite
   }
 }
 

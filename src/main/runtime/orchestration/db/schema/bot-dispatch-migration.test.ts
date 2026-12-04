@@ -33,7 +33,8 @@ const BOT_TABLES = [
   'bot_requests',
   'bot_request_outcomes',
   'bot_conversation_acts_for',
-  'bot_run_resends'
+  'bot_run_resends',
+  'bot_request_pending_notices'
 ]
 
 describe('v47-v48 bot dispatch migrations', () => {
@@ -66,18 +67,27 @@ describe('v47-v48 bot dispatch migrations', () => {
       .get(name)
   }
 
+  function hasTable(db: OrchestrationDb, name: string): boolean {
+    return !!db.db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+      .get(name)
+  }
+
   function expectCurrentSchema(path: string, seededTaskId?: string): void {
     const db = new OrchestrationDb(path)
     try {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(52)
+      expect(db.db.pragma('user_version', { simple: true })).toBe(53)
       expect(db.hasColumn('dispatch_contexts', 'chat_lineage')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_note')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'progress_updated_at')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'brief_fetched_at')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'brief_context')).toBe(true)
       expect(TAKE_COLUMNS.filter(([table, column]) => !db.hasColumn(table, column))).toEqual([])
       expect(db.hasColumn('dispatch_contexts', 'creator_turn_source')).toBe(true)
       expect(db.hasColumn('dispatch_contexts', 'origin_ref')).toBe(true)
       expect(db.hasColumn('bot_requests', 'send_key')).toBe(true)
       expect(NEW_INDEXES.filter((name) => !hasIndex(db, name))).toEqual([])
+      expect(BOT_TABLES.filter((table) => !hasTable(db, table))).toEqual([])
       if (seededTaskId) {
         expect(db.getDispatchContext(seededTaskId)?.assignee_handle).toBe('term_seeded')
       }
@@ -126,10 +136,21 @@ describe('v47-v48 bot dispatch migrations', () => {
     const path = dbPath()
     const taskId = seedWithDispatch(path)
     const raw = new Database(path)
+    raw.exec('DROP TRIGGER trg_peer_run_dispatch_progress')
     for (const column of ['progress_note', 'progress_updated_at'] as const) {
       raw.exec(`ALTER TABLE dispatch_contexts DROP COLUMN ${column}`)
     }
     raw.pragma('user_version = 51')
+    raw.close()
+
+    expectCurrentSchema(path, taskId)
+  })
+
+  it('adds the pending-notice table to a current-version database a build before it wrote', () => {
+    const path = dbPath()
+    const taskId = seedWithDispatch(path)
+    const raw = new Database(path)
+    raw.exec('DROP TABLE bot_request_pending_notices')
     raw.close()
 
     expectCurrentSchema(path, taskId)

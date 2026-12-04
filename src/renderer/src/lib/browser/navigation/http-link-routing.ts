@@ -24,7 +24,9 @@ import type { BrowserLinkSelectionSubscriber } from './browser-link-reveal'
 import {
   isHttpLinkBackgroundOpen,
   openLocalHttpLinkTab,
-  prepareRemoteHttpLinkTab
+  prepareRemoteHttpLinkTab,
+  resolveHttpLinkBrowserPlacement,
+  showWorkspaceTabs
 } from './http-link-browser-placement'
 import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
 import { resolveModifierRouting } from './http-link-modifier-routing'
@@ -40,14 +42,10 @@ function settleHttpLinkBrowserOpen(
   background: boolean,
   onComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
 ): void {
-  if (onComplete) {
-    void opening
-      .then((pageId) => onComplete({ pageId: pageId ?? null, background }))
-      .catch(showBrowserOpenFailure)
-      .finally(reveal.dispose)
-    return
-  }
-  void opening.catch(showBrowserOpenFailure).finally(reveal.dispose)
+  void opening
+    .then((pageId) => onComplete?.({ pageId: pageId ?? null, background }))
+    .catch(showBrowserOpenFailure)
+    .finally(reveal.dispose)
 }
 
 export type HttpLinkSourceOwner =
@@ -217,7 +215,14 @@ function executeHttpLink(
 
   if (wantsOrca && allowRemoteInApp && worktreeId && !sourceIsLocal) {
     if (workspaceHttpLinkBrowserOpener && state) {
-      const fields = prepareRemoteHttpLinkTab(state, placementWorkspaceId ?? worktreeId)
+      const destinationWorkspaceId = placementWorkspaceId ?? worktreeId
+      const foreground = opts.linkContext?.foreground === true
+      const fields = foreground
+        ? resolveHttpLinkBrowserPlacement(state, destinationWorkspaceId)
+        : prepareRemoteHttpLinkTab(state, destinationWorkspaceId)
+      if (foreground) {
+        showWorkspaceTabs(state, destinationWorkspaceId)
+      }
       const reveal = captureBrowserLinkReveal(
         () => storeAccessor?.() ?? state,
         storeSubscriber,
@@ -246,7 +251,7 @@ function executeHttpLink(
       settleHttpLinkBrowserOpen(
         opening,
         reveal,
-        opts.onBrowserOpenComplete ? isHttpLinkBackgroundOpen(state) : false,
+        !foreground && isHttpLinkBackgroundOpen(state),
         opts.onBrowserOpenComplete
       )
       return 'orca-browser'
@@ -302,16 +307,15 @@ function executeHttpLink(
   }
 
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
-  if (!localhostRoute) {
+  if (localhostRoute) {
+    void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
+      if (opts.linkContext?.isCurrentRequest?.() !== false) {
+        void openSystemHttpLink(labeledUrl)
+      }
+    })
+  } else {
     openOwnedSystemHttpLink(url, sourceOwner, sourceWorktreeId, openSystemHttpLink)
-    return 'system-browser'
   }
-  void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
-    if (opts.linkContext?.isCurrentRequest?.() === false) {
-      return
-    }
-    void openSystemHttpLink(labeledUrl)
-  })
   return 'system-browser'
 }
 

@@ -10,6 +10,7 @@ on:
       - 'config/scripts/native-build/rust-clippy.mjs'
       - 'config/scripts/native-build/build-orca-sidecar.mjs'
       - 'config/scripts/native-build/build-orca-terminal-host.mjs'
+      - 'config/scripts/native-build/rustup-target.mjs'
       - '.github/workflows/rust-native.yml'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -21,6 +22,7 @@ on:
       - 'config/scripts/native-build/rust-clippy.mjs'
       - 'config/scripts/native-build/build-orca-sidecar.mjs'
       - 'config/scripts/native-build/build-orca-terminal-host.mjs'
+      - 'config/scripts/native-build/rustup-target.mjs'
       - '.github/workflows/rust-native.yml'
   workflow_dispatch:
 permissions:

@@ -129,7 +129,12 @@ export function ImportBotDialog({
   }
 
   const handleManageHosts = useManageHostsSettingsAction(
-    (typedName !== null && typedName.trim().length > 0) || exportPaths !== null || picked !== null,
+    (typedName !== null && typedName.trim().length > 0) ||
+      exportPaths !== null ||
+      picked !== null ||
+      exported.reply.trim().length > 0 ||
+      picture.dirty ||
+      agentSetup.dirty,
     close
   )
 
