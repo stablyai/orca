@@ -1,4 +1,8 @@
-import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
+import {
+  BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
+  BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY
+} from '../../shared/browser/runtime/browser-runtime-capabilities'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/workspace/identity/floating-workspace-id'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
@@ -59,12 +63,45 @@ async function getEnforceableExpectUrl(
   return expectUrl
 }
 
+// Why refuse before sending: runtimes older than browser.floating-workspace.v1 answer the Floating
+// Workspace selector with selector_not_found (#36050), and a desktop with the panel disabled could
+// not mount the tab. Nothing here falls back to a worktree: --floating names one workspace only.
+export async function getFloatingWorkspaceTarget(
+  flags: Map<string, string | boolean>,
+  client: RuntimeClient
+): Promise<string | undefined> {
+  if (!flags.has('floating')) {
+    return undefined
+  }
+  if (getOptionalStringFlag(flags, 'worktree') !== undefined) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--floating already names the Floating Workspace, so drop --worktree or drop --floating.'
+    )
+  }
+  const status = await client.call<RuntimeStatus>('status.get')
+  if (!status.result.capabilities?.includes(BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY)) {
+    const host = client.environmentSelector ? ` on ${client.environmentSelector}` : ''
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      status.result.floatingWorkspaceEnabled
+        ? `This Orca host${host} cannot open Floating Workspace browser tabs yet. Update Orca on it or drop --floating.`
+        : `Floating Workspace browser tabs are unavailable${host || ' on this Orca host'}. Enable Settings → Floating Workspace (update Orca if it is already enabled), or drop --floating.`
+    )
+  }
+  return `id:${FLOATING_TERMINAL_WORKTREE_ID}`
+}
+
 /** Unscoped commands fall back to the tab a person is looking at, so remote callers and chat agents must name their target. */
 export async function getScopedBrowserWorktreeSelector(
   flags: Map<string, string | boolean>,
   cwd: string,
   client: RuntimeClient
 ): Promise<string | undefined> {
+  const floating = await getFloatingWorkspaceTarget(flags, client)
+  if (floating !== undefined) {
+    return floating
+  }
   const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
   if (worktree !== undefined) {
     return worktree
@@ -105,14 +142,16 @@ async function getBrowserPageTarget(
   client: RuntimeClient
 ): Promise<BrowserCliTarget> {
   const pageFlag = getOptionalStringFlag(flags, 'page')
+  const floating = await getFloatingWorkspaceTarget(flags, client)
   if (!pageFlag) {
-    return { worktree: await getScopedBrowserWorktreeSelector(flags, cwd, client) }
+    return { worktree: floating ?? (await getScopedBrowserWorktreeSelector(flags, cwd, client)) }
   }
   const page = normalizeBrowserPageReference(pageFlag)
 
   const explicitWorktree = getOptionalStringFlag(flags, 'worktree')
   if (!explicitWorktree || explicitWorktree === 'all') {
-    return { page }
+    // --floating with --page keeps the workspace check instead of silently dropping it.
+    return floating ? { page, worktree: floating } : { page }
   }
   if (explicitWorktree === 'active' || explicitWorktree === 'current') {
     assertLocalCwdWorktreeSelector(explicitWorktree, client)
