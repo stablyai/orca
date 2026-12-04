@@ -135,11 +135,17 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
           return []
         }
         const request = beginLspNavigationRequest(context.modelUri)
-        const locations = await window.api.lsp.references({
-          ...documentIdentityPayload(context),
-          position: lspPosition(position),
-          includeDeclaration: referenceContext.includeDeclaration
-        })
+        let locations
+        try {
+          locations = await window.api.lsp.references({
+            ...documentIdentityPayload(context),
+            position: lspPosition(position),
+            includeDeclaration: referenceContext.includeDeclaration
+          })
+        } catch {
+          markLspContextStale(context)
+          return []
+        }
         markLspServerStarted(context)
         return token.isCancellationRequested
           ? []
@@ -150,7 +156,7 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
               () => !token.isCancellationRequested && findLspModelContext(model) === context,
               (filePath) => findOpenLspNavigationModel(monaco, context, filePath),
               request
-            )
+            ).catch(() => [])
       }
     })
 
@@ -170,6 +176,7 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
           if (token.isCancellationRequested) {
             return []
           }
+          // A preview limit or binary target is not a server failure; keep the session as is.
           return await prepareLspNavigationModels(
             monaco,
             context,
@@ -177,7 +184,7 @@ export function ensureMonacoLspProviders(monaco: Monaco): void {
             () => !token.isCancellationRequested && findLspModelContext(model) === context,
             (filePath) => findOpenLspNavigationModel(monaco, context, filePath),
             request
-          )
+          ).catch(() => [])
         } catch {
           if (context) {
             markLspContextStale(context)

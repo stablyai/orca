@@ -26,6 +26,14 @@ export function lspPathToUri(filePath: string): string {
   return pathToFileURL(filePath).toString()
 }
 
+// Servers may send a lowercase drive letter (file:///c:/...); fold it so both spellings hit one document.
+export function lspDocumentKey(filePath: string): string {
+  return lspPathToUri(filePath).replace(
+    /^file:\/\/\/([A-Za-z]):/,
+    (_, drive: string) => `file:///${drive.toLowerCase()}:`
+  )
+}
+
 export function lspUriToPath(uri: string): string {
   const parsed = new URL(uri)
   const isWindowsFileUri =

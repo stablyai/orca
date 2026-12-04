@@ -15,6 +15,7 @@ import {
   buildInitializeParams,
   endPosition,
   extractTextDocumentSync,
+  lspDocumentKey,
   lspPathToUri,
   lspUriToPath,
   parseCompletionResult,
@@ -110,12 +111,12 @@ export class LspProcessSession {
   async openDocument(filePath: string, languageId: string, text: string): Promise<void> {
     await this.ensureInitialized()
     const uri = lspPathToUri(filePath)
-    const existing = this.documents.get(uri)
-    if (existing) {
+    const key = lspDocumentKey(filePath)
+    if (this.documents.has(key)) {
       await this.changeDocument(filePath, text)
       return
     }
-    this.documents.set(uri, { filePath, languageId, text, version: 1 })
+    this.documents.set(key, { filePath, languageId, text, version: 1 })
     if (!this.textDocumentSync.openClose) {
       return
     }
@@ -132,7 +133,7 @@ export class LspProcessSession {
   async changeDocument(filePath: string, text: string): Promise<void> {
     await this.ensureInitialized()
     const uri = lspPathToUri(filePath)
-    const existing = this.documents.get(uri)
+    const existing = this.documents.get(lspDocumentKey(filePath))
     if (!existing) {
       await this.openDocument(filePath, this.languageId, text)
       return
@@ -171,10 +172,9 @@ export class LspProcessSession {
     }
     await this.ensureInitialized().catch(() => undefined)
     const uri = lspPathToUri(filePath)
-    if (!this.documents.has(uri)) {
+    if (!this.documents.delete(lspDocumentKey(filePath))) {
       return
     }
-    this.documents.delete(uri)
     if (!this.textDocumentSync.openClose) {
       return
     }
@@ -311,7 +311,7 @@ export class LspProcessSession {
       return
     }
     const filePath = lspUriToPath(params.uri)
-    const document = this.documents.get(lspPathToUri(filePath))
+    const document = this.documents.get(lspDocumentKey(filePath))
     // An optional version older than the synced text describes an earlier edit.
     if (params.version !== undefined && document && params.version < document.version) {
       return

@@ -4,7 +4,7 @@ import type { StartupFailureDiagnosisContext } from './lsp-jdtls-startup-diagnos
 export const STARTUP_FAILURE_COOLDOWN_MS = 60_000
 const MAX_DETAIL_CHARS = 200
 const MAX_STDERR_LINES = 20
-// Servers can stream stderr without newlines; keep the tail bounded either way.
+// Servers can stream stderr without newlines; keep each line's head (the exception type) bounded.
 const MAX_STDERR_LINE_CHARS = 2_000
 
 const JVM_NOISE_PATTERNS = [
@@ -62,7 +62,7 @@ export class LspStderrTail {
   private appendText(raw: string): void {
     this.buffer += raw
     const parts = this.buffer.split(/\r?\n/)
-    this.buffer = (parts.pop() ?? '').slice(-MAX_STDERR_LINE_CHARS)
+    this.buffer = (parts.pop() ?? '').slice(0, MAX_STDERR_LINE_CHARS)
     for (const part of parts) {
       const trimmed = part.trim()
       if (trimmed) {
