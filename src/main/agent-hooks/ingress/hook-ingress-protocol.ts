@@ -25,10 +25,7 @@ export type HookIngressOutput =
   | { type: 'request'; id: number; request: HookHttpRequest }
   | { type: 'closed'; id: number; delivered: boolean }
 
-export type HookIngressStart = {
-  token: string
-  generation: number
-}
+export type HookIngressStart = { token: string; generation: number }
 
 export const HOOK_INGRESS_HOST_NAME = 'Orca Hook Ingress'
 
