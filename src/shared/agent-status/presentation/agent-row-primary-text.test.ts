@@ -62,18 +62,13 @@ describe('sidebar and tab labels for brief-pointer prompts and legacy saved prom
         })
       }
       expect(orchestrationLabelsMatchLiveDispatch(mismatched)).toBe(false)
-      expect(getAgentRowPrimaryText(mismatched)).toBe('Worker task (ctx_7a1e3c9b4d2f)')
-      expect(
-        generatedTabTitleForStatus(mismatched, { generatedTitle: 'Old Completed Task' })
-      ).toEqual({
-        title: 'Worker task ctx 7a1e3c9b4d2f',
-        replaceExisting: true
-      })
+      expect(getAgentRowPrimaryText(mismatched)).toBe('')
+      expect(generatedTabTitleForStatus(mismatched, {})).toBeNull()
 
-      // Missing orchestration context renders a concise non-blank fallback instead of raw boilerplate.
+      // Missing orchestration context matches main's behavior and does not leak raw pointer boilerplate.
       const noOrchestration = { prompt: pointer, orchestration: undefined }
       expect(orchestrationLabelsMatchLiveDispatch(noOrchestration)).toBe(false)
-      expect(getAgentRowPrimaryText(noOrchestration)).toBe('Worker task (ctx_7a1e3c9b4d2f)')
+      expect(getAgentRowPrimaryText(noOrchestration)).toBe('')
     }
 
     // Ordinary prompts that merely quote the brief command must not be treated as dispatch pointers.

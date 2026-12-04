@@ -14,6 +14,7 @@ import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-d
 import { buildDispatchPreamble } from '../../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import { createWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import { resolveWindowsWorkerStartupPrompt } from './launch/windows-worker-startup-prompt'
+import { createCarriedWorkerReadiness } from './readiness/carried-worker-readiness'
 import { deliverWorkerDispatchPreamble } from './readiness/deliver-worker-dispatch-preamble'
 import { handOverWhenReady } from './readiness/placed-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
@@ -457,6 +458,14 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
         })
     )
 
+    const carried = createCarriedWorkerReadiness({
+      runtime,
+      db,
+      dispatchId: dispatch.id,
+      handle: 'term_worker',
+      agent: 'codex',
+      requestId: 'req_carried'
+    })
     const effects: WorkerEffect[] = []
     const settlePromise = deliverAndSettleWorkerStartReadiness({
       runtime,
@@ -473,6 +482,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       agent: 'codex',
       launchedAgent: 'codex',
       startupPromptCarried: true,
+      carriedPromptDelivery: carried.promptDelivery(),
       setupReceipt: EXISTING_WORKTREE_SETUP,
       launchReceipt: createWorkerLaunchReceipt({ agent: 'codex' }),
       mode: TERMINAL_MODE,
@@ -494,28 +504,24 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
     expect(db.getDispatchContextById(dispatch.id)?.brief_fetched_at).toEqual(expect.any(String))
   })
 
-  it('keeps agent-ready wait and awaiting_agent background path for carried launches across both non-hook and hook-observed agent classes', async () => {
+  it('uses brief fetch or real turn-start observation for carried readiness without waiting on composer idle, and keeps the 10-minute never-ready report', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(FIXED_TEST_TIME_MS)
 
-    const runCarriedReadinessCase = async (args: {
-      agent: 'pi' | 'opencode' | 'copilot' | 'grok' | 'claude' | 'codex' | 'antigravity'
-      readyOutcome: 'timeout' | 'ready'
-      hookObservesTurn?: boolean
-    }) => {
+    const createCarriedFixture = (agent: 'pi' | 'codex') => {
       const db = new OrchestrationDb(':memory:')
       openDbs.push(db)
       const run = db.createRun({
-        objective: `Carried readiness (${args.agent})`,
+        objective: `Carried readiness (${agent})`,
         coordinatorHandle: 'term_coord',
         coordinatorPaneKey: 'tab_c:leaf_c'
       })
       const started = db.createStartingWorkerDispatch({
         creator: { kind: 'terminal', handle: 'term_coord', paneKey: 'tab_c:leaf_c' },
         maxDepth: 4,
-        taskSpec: `Verify readiness for ${args.agent}`,
+        taskSpec: `Verify real carried readiness for ${agent}`,
         taskRunId: run.id,
-        startOptions: { agent: args.agent },
+        startOptions: { agent },
         runtimeEpoch: 'epoch_1'
       })
       const { task, dispatch } = started
@@ -534,140 +540,171 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
       const runtime = new OrcaRuntimeService(null)
       runtime.setOrchestrationDb(db)
       const sendSpy = vi.spyOn(runtime, 'sendTerminalAgentPrompt')
-      const waitComposerSpy = vi
-        .spyOn(runtime, 'waitForFreshWorkerComposer')
-        .mockImplementation(() =>
-          args.readyOutcome === 'timeout'
-            ? Promise.reject(new Error('timeout'))
-            : Promise.resolve({
-                handle: 'term_worker',
-                condition: 'tui-idle',
-                satisfied: true,
-                status: 'running',
-                exitCode: null
-              })
-        )
-      const waitTerminalSpy = vi.spyOn(runtime, 'waitForTerminal').mockImplementation(() =>
-        args.readyOutcome === 'timeout'
-          ? Promise.reject(new Error('timeout'))
-          : Promise.resolve({
-              handle: 'term_worker',
-              condition: 'tui-idle',
-              satisfied: true,
-              status: 'running',
-              exitCode: null
+      // Simulate a live mid-turn agent: tui-idle never resolves until aborted.
+      vi.spyOn(runtime, 'waitForTerminal').mockImplementation(
+        (_handle, opts) =>
+          new Promise((_resolve, reject) => {
+            opts?.signal?.addEventListener('abort', () => reject(new Error('request_aborted')), {
+              once: true
             })
+          })
       )
       vi.spyOn(runtime, 'getTerminalPromptRequestBinding').mockReturnValue({
         ptyId: 'pty_1',
         processIncarnation: 'inc_1',
         generation: 1
       })
-      vi.spyOn(runtime, 'observeTerminalAgentPrompt').mockImplementation((_handle, prompt) =>
-        Promise.resolve({
-          ...prompt,
-          stages: args.hookObservesTurn ? ['input_accepted', 'turn_started'] : ['input_accepted']
-        })
-      )
-      vi.spyOn(runtime, 'reportUnconfirmedWorkerStart').mockResolvedValue(undefined)
+      let activity: {
+        generation: number
+        permissionSequence: number
+        workingSequence: number
+        explicitWorkingStartedAt: number | null
+        outputSequence: number
+        status: 'working' | 'permission' | 'idle' | null
+      } = {
+        generation: 1,
+        permissionSequence: 0,
+        workingSequence: 0,
+        explicitWorkingStartedAt: null,
+        outputSequence: 0,
+        status: null
+      }
+      // Exercise real OrcaRuntimeWithAgentPromptRequestCorrelation.observeTerminalAgentPrompt (not mocked).
+      vi.spyOn(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests spy on the protected activity reader used by real observeTerminalAgentPrompt.
+        runtime as unknown as { getAgentPromptActivity: () => typeof activity },
+        'getAgentPromptActivity'
+      ).mockImplementation(() => activity)
+      vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => undefined)
 
-      const effects: WorkerEffect[] = []
-      const launchReceipt = createWorkerLaunchReceipt({ agent: args.agent })
-      const outcome = await handOverWhenReady({
+      const requestId = `req_${agent}_${dispatch.id}`
+      const carried = createCarriedWorkerReadiness({
         runtime,
-        structuredSession: null,
-        workerChat: false,
-        setupStage: {
-          db,
-          dispatchId: dispatch.id,
-          worktreeId: 'repo_1::C:\\Users\\alice\\repo',
-          terminalHandle: 'term_worker',
-          setup: EXISTING_WORKTREE_SETUP,
-          effects
-        },
-        readiness: {
-          agent: args.agent,
-          reusesTerminal: false
-        },
-        timeoutMs: 10_000,
-        readinessDeadline: FIXED_TEST_TIME_MS + 10_000,
-        launchedAt: FIXED_TEST_TIME_MS,
-        receipt: {
-          runId: run.id,
-          taskId: task.id,
-          launch: launchReceipt,
-          mode: TERMINAL_MODE,
-          warning: undefined
-        },
-        onSetupFailed: () => undefined,
-        handOver: (deliveryDeadline = FIXED_TEST_TIME_MS + 10_000) =>
-          deliverAndSettleWorkerStartReadiness({
-            runtime,
+        db,
+        dispatchId: dispatch.id,
+        handle: 'term_worker',
+        agent,
+        requestId
+      })
+      const effects: WorkerEffect[] = []
+      const launchReceipt = createWorkerLaunchReceipt({ agent })
+      const runHandOver = () =>
+        handOverWhenReady({
+          runtime,
+          structuredSession: null,
+          workerChat: false,
+          setupStage: {
             db,
-            run,
-            task,
             dispatchId: dispatch.id,
-            dispatchDepth: dispatch.depth,
-            structuredSession: null,
+            worktreeId: 'repo_1::C:\\Users\\alice\\repo',
             terminalHandle: 'term_worker',
-            coordinatorHandle: 'term_coord',
-            devMode: false,
-            requestId: `req_${args.agent}`,
-            agent: args.agent,
-            launchedAgent: args.agent,
-            startupPromptCarried: true,
-            setupReceipt: EXISTING_WORKTREE_SETUP,
-            launchReceipt,
+            setup: EXISTING_WORKTREE_SETUP,
+            effects
+          },
+          readiness: {
+            agent,
+            reusesTerminal: false,
+            carriedPrompt: carried.carriedPrompt
+          },
+          timeoutMs: 10_000,
+          readinessDeadline: FIXED_TEST_TIME_MS + 10_000,
+          launchedAt: FIXED_TEST_TIME_MS,
+          receipt: {
+            runId: run.id,
+            taskId: task.id,
+            launch: launchReceipt,
             mode: TERMINAL_MODE,
-            timeoutMs: 10_000,
-            readinessDeadline: deliveryDeadline,
-            effects,
-            terminalRevealWarning: undefined,
-            onStage: () => undefined
-          }),
-        bindTerminal: () => undefined,
-        onHandedOver: () => undefined,
-        fail: async () => undefined
-      })
+            warning: undefined
+          },
+          onSetupFailed: () => undefined,
+          handOver: (deliveryDeadline = FIXED_TEST_TIME_MS + 10_000) =>
+            deliverAndSettleWorkerStartReadiness({
+              runtime,
+              db,
+              run,
+              task,
+              dispatchId: dispatch.id,
+              dispatchDepth: dispatch.depth,
+              structuredSession: null,
+              terminalHandle: 'term_worker',
+              coordinatorHandle: 'term_coord',
+              devMode: false,
+              requestId,
+              agent,
+              launchedAgent: agent,
+              startupPromptCarried: true,
+              carriedPromptDelivery: carried.promptDelivery(),
+              setupReceipt: EXISTING_WORKTREE_SETUP,
+              launchReceipt,
+              mode: TERMINAL_MODE,
+              timeoutMs: 10_000,
+              readinessDeadline: deliveryDeadline,
+              effects,
+              terminalRevealWarning: undefined,
+              onStage: () => undefined
+            }),
+          bindTerminal: () => undefined,
+          onHandedOver: () => undefined,
+          fail: async () => undefined
+        })
 
-      expect(waitComposerSpy.mock.calls.length + waitTerminalSpy.mock.calls.length).toBeGreaterThan(
-        0
-      )
-      expect(sendSpy).not.toHaveBeenCalled()
-      return outcome
+      return {
+        db,
+        run,
+        dispatch,
+        sendSpy,
+        runHandOver,
+        setHookWorking: () => {
+          activity = {
+            ...activity,
+            workingSequence: 1,
+            explicitWorkingStartedAt: FIXED_TEST_TIME_MS + 200,
+            status: 'working'
+          }
+        }
+      }
     }
 
-    // Class 1: non-hook agents (Pi, OpenCode, Copilot, Grok) must not skip readiness and must stay awaiting_agent when unready.
-    for (const agent of ['pi', 'opencode', 'copilot', 'grok'] as const) {
-      expect(await runCarriedReadinessCase({ agent, readyOutcome: 'timeout' })).toMatchObject({
-        state: 'starting',
-        stage: 'awaiting_agent'
-      })
-      expect(await runCarriedReadinessCase({ agent, readyOutcome: 'ready' })).toMatchObject({
-        state: 'ready',
-        turnStart: 'unsupported'
-      })
-    }
+    // 1. tui-idle agent (Pi): mid-turn Pi never reaches tui-idle, yet brief_fetched_at settles immediately without 60s wait.
+    const piReady = createCarriedFixture('pi')
+    const piReadyPromise = piReady.runHandOver()
+    await vi.advanceTimersByTimeAsync(100)
+    piReady.db.recordDispatchBriefFetched(piReady.dispatch.id)
+    expect(await piReadyPromise).toMatchObject({ state: 'ready', turnStart: 'observed' })
+    expect(piReady.sendSpy).not.toHaveBeenCalled()
 
-    // Class 2: hook-observed agents (Claude, Codex, Antigravity) must never report ready at spawn or without observed turn start.
-    for (const agent of ['claude', 'codex', 'antigravity'] as const) {
-      expect(await runCarriedReadinessCase({ agent, readyOutcome: 'timeout' })).toMatchObject({
-        state: 'starting',
-        stage: 'awaiting_agent'
-      })
-      expect(
-        await runCarriedReadinessCase({ agent, readyOutcome: 'ready', hookObservesTurn: false })
-      ).toMatchObject({
-        state: 'outcome_unknown',
-        turnStart: 'unobserved'
-      })
-      expect(
-        await runCarriedReadinessCase({ agent, readyOutcome: 'ready', hookObservesTurn: true })
-      ).toMatchObject({
-        state: 'ready',
-        turnStart: 'observed'
-      })
-    }
+    // 2. tui-idle agent (Pi) that never fetches its brief: enters awaiting_agent at foreground timeout, then fires 10-min never-ready report.
+    const piHung = createCarriedFixture('pi')
+    const piHungPromise = piHung.runHandOver()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await piHungPromise).toMatchObject({ state: 'starting', stage: 'awaiting_agent' })
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(piHung.db.getWorkerDispatch(piHung.dispatch.id)).toMatchObject({
+      state: 'failed',
+      stage: 'agent_readiness'
+    })
+    expect(piHung.db.getWorkerDispatch(piHung.dispatch.id)?.last_error).toContain('10 min')
+
+    // 3. Hook agent (Codex): mid-turn Codex never reaches tui-idle, yet real observeTerminalAgentPrompt settles immediately on working hook.
+    const codexReady = createCarriedFixture('codex')
+    const codexReadyPromise = codexReady.runHandOver()
+    await vi.advanceTimersByTimeAsync(100)
+    codexReady.setHookWorking()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await codexReadyPromise).toMatchObject({ state: 'ready', turnStart: 'observed' })
+    expect(codexReady.sendSpy).not.toHaveBeenCalled()
+
+    // 4. Hook agent (Codex) that never starts a turn or fetches brief: never ready at spawn, enters awaiting_agent, then fails at 10 min.
+    const codexHung = createCarriedFixture('codex')
+    const codexHungPromise = codexHung.runHandOver()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await codexHungPromise).toMatchObject({ state: 'starting', stage: 'awaiting_agent' })
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(codexHung.db.getWorkerDispatch(codexHung.dispatch.id)).toMatchObject({
+      state: 'failed',
+      stage: 'agent_readiness'
+    })
+    expect(codexHung.db.getWorkerDispatch(codexHung.dispatch.id)?.last_error).toContain('10 min')
   })
 
   it('builds valid launch plans without altering non-Windows empty-prompt launches', () => {

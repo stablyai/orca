@@ -46,6 +46,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   launchedAgent: string | null
   /** True when the Windows brief pointer rode the fresh terminal's launch command line (no PTY paste). */
   startupPromptCarried?: boolean
+  /** Spawn-registered (or already-observed) delivery receipt for a carried launch. */
+  carriedPromptDelivery?: RuntimeTerminalPromptDelivery
   setupReceipt: WorkerSetupReceipt
   launchReceipt: OrchestrationWorkerLaunchReceipt
   mode: WorkerStartModeReceipt
@@ -66,7 +68,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   const deliveryStartedAt = Date.now()
   const delivery = args.startupPromptCarried
     ? {
-        prompt: buildCarriedPromptBaseline(runtime, terminalHandle, args.agent, args.requestId)
+        prompt: args.carriedPromptDelivery
       }
     : await deliverWorkerDispatchPreamble({
         runtime,
@@ -221,34 +223,5 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     ...(deliveredPrompt ? { prompt: deliveredPrompt } : {}),
     residualResources: [],
     ...(args.terminalRevealWarning ? { warning: args.terminalRevealWarning } : {})
-  }
-}
-
-function buildCarriedPromptBaseline(
-  runtime: OrcaRuntimeService,
-  terminalHandle: string,
-  agent: string | null,
-  requestId: string
-): RuntimeTerminalPromptDelivery | undefined {
-  try {
-    const binding = runtime.getTerminalPromptRequestBinding?.(terminalHandle)
-    if (!binding) {
-      return undefined
-    }
-    const settlementAgent =
-      agent === 'antigravity' || agent === 'claude' || agent === 'codex' ? agent : null
-    return {
-      requestId,
-      stages: ['input_accepted'],
-      provider: settlementAgent ?? 'unsupported',
-      observation: settlementAgent ? 'supported' : 'unsupported',
-      processIncarnation: binding.processIncarnation,
-      generation: binding.generation,
-      baselineWorkingSequence: 0,
-      baselineExplicitWorkingStartedAt: null,
-      baselinePermissionSequence: 0
-    }
-  } catch {
-    return undefined
   }
 }

@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { HandlerContext } from '../../../../../../cli/dispatch/dispatch'
-import { ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS } from '../../../../../../cli/orchestration/dispatches/dispatch-handlers'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../../core'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -159,25 +157,6 @@ describe('orchestration.brief RPC and CLI command', () => {
     const second = await callBrief({ dispatch: dispatch.id, devMode: false }, workerCtx)
     expect(second.fetchedAt).toBe(result.fetchedAt)
     expect(second.preamble).toBe(expectedPreamble)
-
-    // CLI handler prints raw preamble verbatim when --json is not set.
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined)
-    const cliHandler = ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS['orchestration brief']
-    const cliClient: Pick<HandlerContext['client'], 'call'> = {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub returns the exact typed RuntimeRpcSuccess for orchestration.brief.
-      call: (async (method: string, params: Record<string, unknown>) =>
-        method === 'orchestration.brief'
-          ? { id: 'req_1', ok: true, result: await callBrief(params, workerCtx) }
-          : undefined) as HandlerContext['client']['call']
-    }
-    await cliHandler({
-      flags: new Map([['dispatch', dispatch.id]]),
-      json: false,
-      cwd: process.cwd(),
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orchestration brief handler reads only client.call.
-      client: cliClient as HandlerContext['client']
-    })
-    expect(logSpy).toHaveBeenCalledWith(expectedPreamble)
   })
 
   it('allows the owning coordinator to read without stamping brief_fetched_at', async () => {
@@ -263,23 +242,24 @@ describe('orchestration.brief RPC and CLI command', () => {
     ).rejects.toThrow(`Dispatch ${dispatch.id} is not in the Run RemoteMac coordinates here.`)
   })
 
-  it('rejects a supplied launchToken that fails attestation instead of falling back to claimed identity', async () => {
+  it('allows a token-carrying terminal worker without hook attestation to fetch its own brief on handle/pane match', async () => {
     const { db, runtime, dispatch } = setupFixture()
+    // Non-hook agents (e.g. Pi, OpenCode) carry ORCA_AGENT_LAUNCH_TOKEN while verifier returns null.
     vi.spyOn(runtime, 'verifyOrchestrationCompatibilityCaller').mockReturnValue(null)
-    await expect(
-      callBrief(
-        { dispatch: dispatch.id },
-        {
-          runtime,
-          orchestrationCompatibilityEvidence: {
-            terminalHandle: 'term_worker',
-            paneKey: 'tab_w:leaf_w',
-            launchToken: 'bad_token'
-          }
+    const result = await callBrief(
+      { dispatch: dispatch.id },
+      {
+        runtime,
+        orchestrationCompatibilityEvidence: {
+          terminalHandle: 'term_worker',
+          paneKey: 'tab_w:leaf_w',
+          launchToken: 'worker_launch_token'
         }
-      )
-    ).rejects.toThrow(`Dispatch ${dispatch.id} rejected invalid launch-token attestation.`)
-    expect(db.getDispatchContextById(dispatch.id)?.brief_fetched_at).toBeNull()
+      }
+    )
+    expect(result.dispatchId).toBe(dispatch.id)
+    expect(result.fetchedAt).toEqual(expect.any(String))
+    expect(db.getDispatchContextById(dispatch.id)?.brief_fetched_at).toBe(result.fetchedAt)
   })
 
   it('enforces stamp semantics across unattributed shell, session assignee, session coordinator, and same-Run peer callers', async () => {

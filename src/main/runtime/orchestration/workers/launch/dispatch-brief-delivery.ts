@@ -149,19 +149,13 @@ export function authorizeDispatchBriefAccess(args: {
 
   const evidence = ctx.orchestrationCompatibilityEvidence
   const authority = ctx.orchestrationCompatibilityCallerAuthority
-  const attested = evidence ? runtime.verifyOrchestrationCompatibilityCaller?.(evidence) : null
-  if (evidence?.launchToken && !attested) {
-    throw new OrchestrationError(
-      'forbidden',
-      `Dispatch ${dispatch.id} rejected invalid launch-token attestation.`
-    )
-  }
+  const attested = evidence ? runtime.verifyOrchestrationCompatibilityCaller(evidence) : null
   const callerHandle =
     attested?.terminalHandle ?? authority?.terminalHandle ?? evidence?.terminalHandle ?? null
   const callerPaneKey =
     attested?.paneKey ??
     authority?.paneKey ??
-    (callerHandle ? (runtime.getTerminalPaneKey?.(callerHandle) ?? null) : null) ??
+    (callerHandle ? runtime.getTerminalPaneKey(callerHandle) : null) ??
     evidence?.paneKey ??
     null
 

@@ -39,6 +39,7 @@ import {
 } from '../release/retried-worker-terminal-release'
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
+import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
 import type { WorkerStartMutation } from './worker-start-mutation'
@@ -228,11 +229,14 @@ export async function startLocalWorker(args: {
     // A structured worker's setup gate and its preamble's wait share one deadline: the timeout.
     const timeoutMs = params.timeoutMs ?? 60_000
     const readinessDeadline = Date.now() + timeoutMs
-    const readiness = {
+    const { requestId, readiness, carriedDelivery } = buildWorkerReadinessState({
+      runtime,
+      setupStage,
       agent,
       reusesTerminal: Boolean(params.terminal),
-      creation: placed.terminalCreation
-    }
+      placed,
+      requestId: orchestrationMutation?.requestId ?? started.dispatch.id
+    })
     const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const placement = placed
@@ -268,10 +272,10 @@ export async function startLocalWorker(args: {
         terminalHandle: handle,
         coordinatorHandle: params.from,
         devMode: params.devMode,
-        requestId: orchestrationMutation?.requestId ?? started.dispatch.id,
+        requestId,
         agent: agent ?? null,
         launchedAgent: external || workerChat ? null : (agent ?? null),
-        ...(placement.startupPromptCarried ? { startupPromptCarried: true } : {}),
+        ...carriedDelivery(),
         setupReceipt,
         launchReceipt: placement.launch,
         mode,
