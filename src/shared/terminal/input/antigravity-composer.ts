@@ -32,7 +32,7 @@ type AntigravityComposerFrame = {
   bottom: number
 }
 
-function isAntigravityComposerRule(row: string | undefined): boolean {
+export function isAntigravityComposerRule(row: string | undefined): boolean {
   const trimmed = row?.trim() ?? ''
   if (trimmed.length < 8) {
     return false

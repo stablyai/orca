@@ -255,7 +255,7 @@ describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts',
     expect(await readDraft(20, CYCLE_NAMED_DRAFT, '? for shortcuts', 3)).toBe(true)
     expect(await readDraft(20, LISTED_MODE_CYCLE_DRAFT, '? for shortcuts', 3)).toBe(true)
 
-    // Text-tail fallback: wrapped official placeholder matches; wrapped and single-row drafts return null.
+    // Text-tail fallback: wrapped official placeholder matches; wrapped, trailing-row, and single-row drafts return null.
     const wrappedTail = (body: readonly string[]) =>
       ['Antigravity CLI 1.5.24', '~/repo', ...body, '? for shortcuts'].join('\n').toLowerCase()
     expect(
@@ -268,6 +268,46 @@ describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts',
         ])
       )
     ).not.toBeNull()
+    expect(
+      findAntigravityComposerIndex(
+        wrappedTail([
+          rule20,
+          '> Auto mode: edits &',
+          'safe commands auto-',
+          'approved (shift+tab',
+          'to cycle)',
+          rule20
+        ])
+      )
+    ).not.toBeNull()
+    expect(
+      findAntigravityComposerIndex(
+        [
+          'Antigravity CLI 1.5.24',
+          '> Auto mode: edits &',
+          'safe commands auto-',
+          'approved (shift+tab',
+          'to cycle)',
+          '~/finish this change',
+          '? for shortcuts'
+        ]
+          .join('\n')
+          .toLowerCase()
+      )
+    ).toBeNull()
+    expect(
+      findAntigravityComposerIndex(
+        wrappedTail([
+          rule20,
+          '> Auto mode: edits &',
+          'safe commands auto-',
+          'approved (shift+tab',
+          'to cycle)',
+          '~/finish this change',
+          rule20
+        ])
+      )
+    ).toBeNull()
     expect(
       findAntigravityComposerIndex(
         wrappedTail([

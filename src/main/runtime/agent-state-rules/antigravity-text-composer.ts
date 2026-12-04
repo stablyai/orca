@@ -1,21 +1,42 @@
-import { isAntigravityIdleComposerBody } from '../../../shared/terminal/input/antigravity-composer'
+import {
+  isAntigravityComposerRule,
+  isAntigravityIdleComposerBody
+} from '../../../shared/terminal/input/antigravity-composer'
 import { findAntigravityAnnouncementBannerIndex } from '../terminal/wait/antigravity-readiness-screen'
 import { isTerminalWaitWhitespace } from '../terminal/wait/terminal-wait-tail-window'
 
 const MAX_WRAPPED_MODE_HINT_ROWS = 5
 
+function hasValidComposerTailBoundary(
+  lines: readonly { value: string }[],
+  index: number,
+  span: number
+): boolean {
+  const after = lines[index + span]?.value
+  if (after === undefined) {
+    return true
+  }
+  if (index > 0 && isAntigravityComposerRule(lines[index - 1].value)) {
+    return isAntigravityComposerRule(after)
+  }
+  if (span === 1 && lines[index].value === '>') {
+    return true
+  }
+  return after === '' || isAntigravityComposerRule(after) || after.includes('for shortcuts')
+}
+
 /** Row count (1..5) of an idle Antigravity composer starting at `index`, or 0. */
 function idleComposerSpanAt(lines: readonly { value: string }[], index: number): number {
   const first = lines[index].value
   if (first === '>') {
-    return 1
+    return hasValidComposerTailBoundary(lines, index, 1) ? 1 : 0
   }
   if (!first.startsWith('> ')) {
     return 0
   }
   const candidate = [first]
   if (isAntigravityIdleComposerBody(candidate)) {
-    return 1
+    return hasValidComposerTailBoundary(lines, index, 1) ? 1 : 0
   }
   for (
     let offset = 1;
@@ -23,12 +44,12 @@ function idleComposerSpanAt(lines: readonly { value: string }[], index: number):
     offset += 1
   ) {
     const next = lines[index + offset].value
-    if (!next || next.startsWith('>')) {
+    if (!next || next.startsWith('>') || isAntigravityComposerRule(next)) {
       break
     }
     candidate.push(next)
     if (isAntigravityIdleComposerBody(candidate)) {
-      return candidate.length
+      return hasValidComposerTailBoundary(lines, index, candidate.length) ? candidate.length : 0
     }
   }
   return 0
@@ -39,6 +60,7 @@ function isModelRow(line: string): boolean {
   if (
     !trimmed ||
     trimmed === '>' ||
+    isAntigravityComposerRule(trimmed) ||
     trimmed.includes('antigravity cli') ||
     /^resume with -c|^agy --conversation=/i.test(trimmed)
   ) {
