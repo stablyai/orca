@@ -96,11 +96,14 @@ export class RuntimeRpcStagedReplies {
     if (bytes > RUNTIME_RPC_MAX_STAGED_REPLY_BYTES) {
       return null
     }
-    if (caller) {
-      this.makeRoomForCallerRead(deviceId)
-    }
-    if (this.stagedBytes + bytes > MAX_STAGED_BYTES) {
+    const displaced = caller ? this.displacedByCallerRead(deviceId) : []
+    const freed = displaced.reduce((sum, [, reply]) => sum + reply.bytes, 0)
+    // Checked first: a reply that still would not fit must not cost the device one it is reading.
+    if (this.stagedBytes - freed + bytes > MAX_STAGED_BYTES) {
       return null
+    }
+    for (const [replyId] of displaced) {
+      this.drop(replyId)
     }
     const replyId = randomUUID()
     this.replies.set(replyId, {
@@ -254,14 +257,13 @@ export class RuntimeRpcStagedReplies {
     return true
   }
 
-  private makeRoomForCallerRead(deviceId: string): void {
+  /** The device's replies longest unread that one more would push past its cap. */
+  private displacedByCallerRead(deviceId: string): [string, StagedReply][] {
     const held = [...this.replies].filter(
       ([, reply]) => reply.callerRead && reply.deviceId === deviceId
     )
     const excess = held.length - (MAX_CALLER_READ_REPLIES_PER_DEVICE - 1)
-    for (const [replyId] of held.slice(0, Math.max(0, excess))) {
-      this.drop(replyId)
-    }
+    return held.slice(0, Math.max(0, excess))
   }
 
   private meta(): RpcEnvelopeMeta {

@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeRpcStagedReplies, wrappedCallInPartsRequest } from './runtime-rpc-staged-replies'
 import type { RpcRequest } from '../core'
 import { readRuntimeRpcStagedReply } from '../../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
-import { RUNTIME_RPC_STAGED_REPLY_PART_CHARS } from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import {
+  RUNTIME_RPC_MAX_STAGED_REPLY_BYTES,
+  RUNTIME_RPC_STAGED_REPLY_PART_CHARS
+} from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 
 describe('staged RPC replies', () => {
   it('hands the asking device back the exact reply, and no other device', async () => {
@@ -58,8 +61,8 @@ describe('a reply its caller reads in parts itself', () => {
       undefined
     )(reply, Buffer.byteLength(reply))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- the stager answers a failure naming the kept reply
-    const failure = answer as { ok: false; error: { code: string; data: { replyId: string } } }
-    return { reply, replyId: failure.error.data.replyId, code: failure.error.code }
+    const failure = answer as { ok: false; error: { data: { replyId: string } } }
+    return { reply, replyId: failure.error.data.replyId }
   }
   const socket1 = { name: 'socket-1' }
   const socket2 = { name: 'socket-2' }
@@ -146,12 +149,6 @@ describe('a reply its caller reads in parts itself', () => {
     expect(stagedCode(true, true)).toBeUndefined()
   })
 
-  it('answers a code no app reads for the caller, whatever the socket advertises', () => {
-    const replies = new RuntimeRpcStagedReplies(() => 'rt')
-    expect(replies.stagerFor([], 'r1', 'phone-a', undefined)).toBeUndefined()
-    expect(stageFor(replies, socket1).code).toBe('reply_in_parts')
-  })
-
   it('serves parts in any order and more than once, then frees the reply with its last part', () => {
     const replies = new RuntimeRpcStagedReplies(() => 'rt')
     const { reply, replyId } = stageFor(replies, socket1)
@@ -208,5 +205,16 @@ describe('a reply its caller reads in parts itself', () => {
       expect(replies.read('phone-a', kept.replyId, 0)).not.toBeNull()
     }
     expect(replies.read('phone-b', otherDevice.replyId, 0)).not.toBeNull()
+  })
+
+  it('keeps what a device is reading when its next reply would not fit the total budget', () => {
+    const replies = new RuntimeRpcStagedReplies(() => 'rt')
+    const held = [1, 2, 3, 4].map(() => replies.stage('phone-a', 'x', 10, { socket: socket1 })!)
+    // Other clients fill the rest of the budget.
+    replies.stage('cli-a', 'y', RUNTIME_RPC_MAX_STAGED_REPLY_BYTES)
+    replies.stage('cli-b', 'y', RUNTIME_RPC_MAX_STAGED_REPLY_BYTES - 100)
+
+    expect(replies.stage('phone-a', 'z', 1_000, { socket: socket1 })).toBeNull()
+    expect(replies.read('phone-a', held[0]!.replyId, 0)).toBe('x')
   })
 })

@@ -9,6 +9,7 @@ import { useFocusEffect } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
+import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
 import {
   startHostWorktreeRefresh,
   type BotsChangeScope
@@ -27,10 +28,11 @@ import {
   NO_SERVER_WORKSPACES
 } from '../../worktree/execution-hosts/server-workspaces'
 import { relayHostsFeed, useRelayHosts } from '../../worktree/execution-hosts/relay-hosts-feed'
+import { WorktreeCatalogReadError } from '../../worktree/catalog/worktree-catalog-snapshot-client'
 import { useHostQuery } from '../../query/host-query'
-import { catalogErrorCode, isOversizeCatalogError } from './host-catalog-read-errors'
 import { hostReadClient } from '../../query/host-read-client'
 import { hostScopeKey } from '../../query/host-query-key'
+import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
 import {
   isHostListQuery,
@@ -43,6 +45,17 @@ import {
   hostWorktreeCatalogQuery,
   NO_HOST_LIST_INPUT
 } from './host-list-queries'
+
+// Shown verbatim so broken remote hosts stay diagnosable instead of looking empty (STA-3123).
+function catalogErrorCode(error: unknown): string | null {
+  if (isHostNotConnectedError(error)) {
+    return null
+  }
+  if (error instanceof WorktreeCatalogReadError) {
+    return error.code
+  }
+  return error instanceof RpcIncompatibleReplyError ? 'invalid_response' : 'network_error'
+}
 
 export function useHostWorktreeCatalog(args: {
   client: RpcClient | null
@@ -99,11 +112,8 @@ export function useHostWorktreeCatalog(args: {
   const subscribed = embedded || focused
 
   const host = { hostId: hostId ?? '', client }
-  // Why: a timed re-read of a list too large to carry only downloads megabytes again to fail again.
-  const [catalogTooLarge, setCatalogTooLarge] = useState(false)
   // The host's sidebar feed replaces the poll: its notices say when a row changed.
   const pollMs = sidebarFeed ? false : HOST_LIST_POLL_MS
-  const catalogPollMs = catalogTooLarge ? false : pollMs
   const catalog = useHostQuery(
     hostWorktreeCatalogQuery,
     host,
@@ -113,9 +123,9 @@ export function useHostWorktreeCatalog(args: {
       enabled: !!hostId,
       subscribed,
       refetchInterval:
-        catalogPollMs && hostCapabilities.includes(WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY)
+        pollMs && hostCapabilities.includes(WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY)
           ? HOST_LIST_BACKSTOP_POLL_MS
-          : catalogPollMs
+          : pollMs
     }
   )
   // An older desktop or shell lists no server rows, rather than rows that could not open.
@@ -213,7 +223,6 @@ export function useHostWorktreeCatalog(args: {
   }, [readingFirstPage, client])
 
   useEffect(() => {
-    setCatalogTooLarge(catalog.status === 'error' && isOversizeCatalogError(catalog.error))
     // errorUpdatedAt outlives the error: a later success clears only `error`.
     if (catalog.status !== 'error') {
       return

@@ -67,7 +67,8 @@ function inventedRows(count: number): Row[] {
       isPinned: index % 50 === 0,
       linkedPR: null,
       lastActivityAt: 1_796_000_000_000 + index,
-      preview: 'p'.repeat(200),
+      // The desktop blanks the terminal preview before replying.
+      preview: '',
       parent: { kind: 'none', detail: 'd'.repeat(150) },
       workspaceLineage: { parent: null, origin: 'o'.repeat(90) },
       notes: 'f'.repeat(1400),
@@ -173,7 +174,9 @@ describe('a phone page listing a desktop with thousands of workspaces', () => {
 
     const catalog = await readWorktreeCatalogSnapshot(page, undefined)
     expect(catalog.worktrees).toHaveLength(WORKSPACES)
-    expect(catalog.worktrees[7]).toMatchObject({ worktreeId: list.rows[7]!.worktreeId })
+    // The desktop orders pinned and unread rows first, so the busiest workspace is found by id.
+    const busiest = catalog.worktrees.find((row) => row.worktreeId === list.rows[7]!.worktreeId)
+    expect(busiest?.agents).toHaveLength(940)
 
     list.rows = [...list.rows, ...inventedRows(WORKSPACES + 1).slice(-1)]
     const next = await readWorktreeCatalogSnapshot(page, catalog)
@@ -210,7 +213,7 @@ describe('a phone page listing a desktop with thousands of workspaces', () => {
         listRequests += args[0] === 'rpc.callInParts' ? 1 : 0
         const sent = send(...args)
         if (args[0] === 'rpc.readStagedReply' && (partReads += 1) === 2) {
-          // After two part requests left the phone, the network drops: the desktop frees the kept reply.
+          // The network drops under the part requests: they fail, and the desktop frees the kept reply.
           appSockets.at(-1)!.close()
         }
         return sent
@@ -228,19 +231,12 @@ describe('a phone page listing a desktop with thousands of workspaces', () => {
     const app = await connectApp(await startDesktop(list))
     const asked: string[] = []
     // What a desktop without the method answers a phone.
-    const refusal = (id: string): RpcResponse => ({
-      id,
-      ok: false,
-      error: {
-        code: 'forbidden',
-        message: "Method 'rpc.callInParts' is not available to mobile clients"
-      },
-      _meta: { runtimeId: 'older-desktop' }
-    })
+    const message = "Method 'rpc.callInParts' is not available to mobile clients"
+    const refusal: RpcResponse = { id: 'older', ok: false, error: { code: 'forbidden', message } }
     const page = await openPage(
       appClientWith(app, (send) => async (...args) => {
         asked.push(args[0])
-        return args[0] === 'rpc.callInParts' ? refusal('older') : send(...args)
+        return args[0] === 'rpc.callInParts' ? refusal : send(...args)
       })
     )
 
