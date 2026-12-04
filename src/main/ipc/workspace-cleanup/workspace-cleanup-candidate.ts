@@ -29,6 +29,7 @@ import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { WorkspaceCleanupReleasedWorker } from './workspace-cleanup-orchestration-workers'
 import type { WorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
+import type { WorkspaceCleanupRepoEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
 
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
@@ -42,6 +43,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
   releasedWorker?: WorkspaceCleanupReleasedWorker
   signal?: AbortSignal
   repoRefs: WorkspaceCleanupRepoRefs
+  /** Background runner only: reuses a kept row's unchanged evidence. */
+  gitEvidenceReuse?: WorkspaceCleanupRepoEvidenceReuse
 }): Promise<WorkspaceCleanupCandidate> {
   const {
     repo,
@@ -78,17 +81,22 @@ export async function buildWorkspaceCleanupCandidate(args: {
     forceGitCheck
   })
 
+  const coordinatorBranch = releasedWorker?.coordinatorBranch
+  const readGit = () =>
+    readWorkspaceCleanupGitEvidence(
+      worktree,
+      repo,
+      route,
+      prCache,
+      repoRefs,
+      signal,
+      coordinatorBranch
+    )
   const gitEvidence = !shouldReadGit
     ? createEmptyWorkspaceCleanupGitEvidence()
-    : await readWorkspaceCleanupGitEvidence(
-        worktree,
-        repo,
-        route,
-        prCache,
-        repoRefs,
-        signal,
-        releasedWorker?.coordinatorBranch
-      )
+    : args.gitEvidenceReuse
+      ? await args.gitEvidenceReuse.read(worktree, coordinatorBranch, readGit)
+      : await readGit()
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
   appendWorkspaceCleanupItems(

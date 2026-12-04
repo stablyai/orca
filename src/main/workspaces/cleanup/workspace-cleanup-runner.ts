@@ -6,7 +6,6 @@ import {
   mergeWorkspaceCleanupRulesInput,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupRuleReason } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type {
   WorkspaceCleanupPreview,
@@ -16,7 +15,7 @@ import type {
   WorkspaceCleanupRunTrigger
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
-import { keptRunOutcome, summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
+import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
 import {
   appendWorkspaceCleanupRun,
   readWorkspaceCleanupRunHistory
@@ -24,8 +23,10 @@ import {
 import {
   evaluateWorkspaceCleanupPass,
   hasNewCleanupEntry,
+  hasSameCleanupEntries,
   isWorkspaceCleanupRulesChangeEvent,
   listEnabledWorkspaceCleanupRules,
+  partitionDecidedWorkspaceCleanups,
   shouldRecordWorkspaceCleanupRun,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
@@ -35,6 +36,10 @@ import {
 } from './workspace-cleanup-bot-automation-index'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 import { runWithGitCause } from '../../observability/git-operation-cause'
+import {
+  WorkspaceCleanupGitEvidenceReuse,
+  type WorkspaceCleanupGitEvidencePass
+} from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 import {
   reportedWorkspaceCleanupNextRunAt,
   scheduledDelayAfterRun,
@@ -65,6 +70,7 @@ export class WorkspaceCleanupRunner {
   private chatHistoryParts: ReadonlySet<string> = new Set()
   private unsubscribe: (() => void) | null = null
   private readonly abort = new AbortController()
+  private readonly evidenceReuse = new WorkspaceCleanupGitEvidenceReuse()
 
   private readonly chatHistory: ChatHistorySweepSchedule
 
@@ -206,6 +212,9 @@ export class WorkspaceCleanupRunner {
     const chatHistoryWasOn = this.chatHistoryParts
     this.enabledRules = listEnabledWorkspaceCleanupRules(this.deps.store)
     this.chatHistoryParts = this.chatHistory.enabledParts()
+    if (!hasSameCleanupEntries(this.enabledRules, previous)) {
+      this.evidenceReuse.clear()
+    }
     if (
       hasNewCleanupEntry(this.enabledRules, previous) ||
       hasNewCleanupEntry(this.chatHistoryParts, chatHistoryWasOn)
@@ -229,7 +238,8 @@ export class WorkspaceCleanupRunner {
   private evaluate(
     globalRules: WorkspaceCleanupRules,
     now: number,
-    readAutomationIndex?: () => BotAutomationIndex
+    readAutomationIndex?: () => BotAutomationIndex,
+    gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
   ): Promise<DecidedCleanupWorkspace[]> {
     return runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
       evaluateWorkspaceCleanupPass({
@@ -240,6 +250,7 @@ export class WorkspaceCleanupRunner {
         now,
         reviewNow: () => Date.now(),
         readAutomationIndex,
+        gitEvidenceReuse,
         signal: this.abort.signal
       })
     )
@@ -251,19 +262,24 @@ export class WorkspaceCleanupRunner {
     let error: string | undefined
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
-      const removals: (DecidedCleanupWorkspace & { reason: WorkspaceCleanupRuleReason })[] = []
+      // Startup and user-asked runs read everything fresh; hourly runs reuse unchanged kept rows.
+      const evidencePass = this.evidenceReuse.beginPass({
+        reuse: trigger === 'hourly',
+        now: startedAt
+      })
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided =
         this.enabledRules.size > 0
-          ? await this.evaluate(this.globalRules(), startedAt, passAutomationIndex.read)
+          ? await this.evaluate(
+              this.globalRules(),
+              startedAt,
+              passAutomationIndex.read,
+              evidencePass
+            )
           : []
-      for (const { workspace, ref, evaluation } of decided) {
-        if (evaluation.action === 'delete') {
-          removals.push({ workspace, ref, evaluation, reason: evaluation.reason })
-        } else {
-          rows.push({ ...ref, ...keptRunOutcome(evaluation) })
-        }
-      }
+      const { keptRows, keptIds, removals } = partitionDecidedWorkspaceCleanups(decided)
+      rows.push(...keptRows)
+      evidencePass.commit(keptIds)
       // Nested checkouts first, so a parent's removal never sweeps a child it did not re-check.
       removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
       const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
