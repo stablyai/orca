@@ -10,6 +10,24 @@ describe('scrubApiKeyText', () => {
     expect(scrubApiKeyText(text, [KEY, odd])).toBe('[redacted] x [redacted] y k=[redacted]')
   })
 
+  it('replaces a copy escaped in a JSON string, with or without its slashes escaped', () => {
+    const odd = 'zq/odd"key\\1188'
+    const json = JSON.stringify(odd).slice(1, -1)
+    const text = `{"a":"${json}","b":"${json.replaceAll('/', '\\/')}"}`
+    expect(scrubApiKeyText(text, [odd])).toBe('{"a":"[redacted]","b":"[redacted]"}')
+  })
+
+  it('replaces overlapping copies of one key as one, leaving no part of the second', () => {
+    const key = 'abcdefgh!abcdefgh'
+    expect(scrubApiKeyText('pre abcdefgh!abcdefgh%21abcdefgh post', [key])).toBe(
+      'pre [redacted] post'
+    )
+  })
+
+  it('replaces a key that overlaps itself as one', () => {
+    expect(scrubApiKeyText('x A123456A123456A y', ['A123456A'])).toBe('x [redacted] y')
+  })
+
   it('ignores empty values', () => {
     expect(scrubApiKeyText('abc', [''])).toBe('abc')
   })
@@ -33,6 +51,38 @@ describe('ApiKeyStreamScrubber', () => {
     const scrubber = new ApiKeyStreamScrubber([KEY])
     const parts = [...Buffer.from(`>${KEY}<`)].map((byte) => scrubber.push(Buffer.from([byte])))
     expect(Buffer.concat([...parts, scrubber.finish()]).toString()).toBe('>[redacted]<')
+  })
+
+  it('replaces overlapping copies as one however the stream is cut', () => {
+    const key = 'abcdefgh!abcdefgh'
+    const text = 'pre abcdefgh!abcdefgh%21abcdefgh mid abcdefgh%21abcdefgh!abcdefgh post'
+    for (let cut = 0; cut <= text.length; cut += 1) {
+      const scrubber = new ApiKeyStreamScrubber([key])
+      const out = Buffer.concat([
+        scrubber.push(Buffer.from(text.slice(0, cut))),
+        scrubber.push(Buffer.from(text.slice(cut))),
+        scrubber.finish()
+      ]).toString()
+      expect(out).toBe('pre [redacted] mid [redacted] post')
+    }
+    const scrubber = new ApiKeyStreamScrubber([key])
+    const parts = [...Buffer.from(text)].map((byte) => scrubber.push(Buffer.from([byte])))
+    expect(Buffer.concat([...parts, scrubber.finish()]).toString()).toBe(
+      'pre [redacted] mid [redacted] post'
+    )
+  })
+
+  it('replaces a key that overlaps itself as one however the stream is cut', () => {
+    const text = 'x A123456A123456A y A123456A123456A123456A z'
+    for (let cut = 0; cut <= text.length; cut += 1) {
+      const scrubber = new ApiKeyStreamScrubber(['A123456A'])
+      const out = Buffer.concat([
+        scrubber.push(Buffer.from(text.slice(0, cut))),
+        scrubber.push(Buffer.from(text.slice(cut))),
+        scrubber.finish()
+      ]).toString()
+      expect(out).toBe('x [redacted] y [redacted] z')
+    }
   })
 
   it('passes text without a key through unchanged', () => {

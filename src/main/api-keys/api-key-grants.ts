@@ -4,8 +4,9 @@
  * request, and carries who it is for and how that was approved. It holds no value.
  *
  * A `keys run` grant is a lease its CLI renews while the child runs and ends when the child exits; a
- * CLI that dies stops renewing, so the grant lapses. A bot launch's grant lasts until that chat
- * launches again or the time limit. No grant lives past {@link API_KEY_GRANT_MAX_MS}.
+ * CLI that dies stops renewing, so the grant lapses. A bot launch's grant lasts until that launch's
+ * agent is closed by a person or dies while idle, the chat launches again, or the time limit. No grant
+ * lives past {@link API_KEY_GRANT_MAX_MS}.
  */
 import { randomBytes } from 'node:crypto'
 import type { ApiKeyAuditRecord, ApiKeyEnvLaunch } from '../../shared/api-keys/api-keys-types'
@@ -35,6 +36,8 @@ export type ApiKeyGrant = {
   /** How the grant was approved; each request under it records the same. */
   approval: ApiKeyAuditRecord['approval']
   launch: ApiKeyEnvLaunch
+  /** A bot launch's: the chat's launch fence, which the stop of that launch's agent reports. */
+  fence?: number
   program?: string
   /** When it lapses unless renewed. */
   expiresAt: number
@@ -102,6 +105,15 @@ export class ApiKeyGrants {
     // Deleting the entry a Map iterator is on is safe.
     for (const grant of this.byToken.values()) {
       if (grant.owner === owner) {
+        this.byToken.delete(grant.token)
+      }
+    }
+  }
+
+  /** Ends the owner's grants from launches up to `fence`; a later launch's stay. */
+  endLaunch(owner: string, fence: number): void {
+    for (const grant of this.byToken.values()) {
+      if (grant.owner === owner && grant.fence !== undefined && grant.fence <= fence) {
         this.byToken.delete(grant.token)
       }
     }
