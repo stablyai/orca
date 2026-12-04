@@ -13,6 +13,8 @@ import {
 import {
   armDaemonSocketCloseHandlers,
   connectDaemonSocket,
+  daemonRuntimeOwner,
+  onDaemonRuntimeOwnerLoss,
   waitForDaemonConnectionAttempt,
   watchControlSocketBootstrap
 } from './daemon-client-socket-connect'
@@ -25,7 +27,6 @@ import {
 } from './daemon-client-ndjson-readers'
 import { writeNotifyWithSettlement } from './daemon-client-notify-settlement'
 import { requestDaemonRpc } from './daemon-client-rpc-request'
-import { daemonRuntimeOwner, onDaemonRuntimeOwnerLoss } from './daemon-client-socket-connect'
 
 const CONNECT_TIMEOUT_MS = 5000
 const CONNECTION_ATTEMPT_WAIT_MS = CONNECT_TIMEOUT_MS * 4
