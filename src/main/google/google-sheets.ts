@@ -13,7 +13,7 @@ import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-c
 import { requireDriveId } from './google-drive-files'
 import { requireUniqueUpsertKeys } from './google-sheets-upsert-keys'
 
-const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
+export const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
 const READ_BUDGET_CHARS = TOOL_OUTPUT_MAX_CHARS - 2_000
 
@@ -37,7 +37,7 @@ const SpreadsheetSchema = z.object({
     .default([])
 })
 type Spreadsheet = z.infer<typeof SpreadsheetSchema>
-const ValuesSchema = z.object({
+export const ValuesSchema = z.object({
   range: z.string(),
   values: z.array(z.array(z.unknown())).default([])
 })
@@ -88,7 +88,7 @@ function pickTab(sheet: Spreadsheet, wanted: string | undefined): string {
 const valuesUrl = (id: string, range: string, suffix = '') =>
   new URL(`${SHEETS}/${encodeURIComponent(id)}/values/${encodeURIComponent(range)}${suffix}`)
 
-const asText = (value: unknown) =>
+export const asText = (value: unknown) =>
   value === null || value === undefined
     ? ''
     : typeof value === 'string'
@@ -153,31 +153,6 @@ export async function readSheet(
           nextRange: `${columnLetters(where.column)}${nextRow}:${end?.[1] || columnLetters(where.column + rows.reduce((max, row) => Math.max(max, row.length), 0) - 1)}${end?.[2] ?? ''}`
         }
       : {})
-  }
-}
-
-/** Every tab as a table, for `orca drive read` of a spreadsheet. */
-export async function readAllTabs(
-  api: GoogleApi,
-  ref: string
-): Promise<{ title: string; tabs: { title: string; values: string[][]; range: string }[] }> {
-  const sheet = await getSpreadsheet(api, ref)
-  const url = new URL(`${SHEETS}/${encodeURIComponent(sheet.spreadsheetId)}/values:batchGet`)
-  for (const entry of sheet.sheets) {
-    url.searchParams.append('ranges', quotedTab(entry.properties.title))
-  }
-  const answer = await api.get(
-    'sheets',
-    url.toString(),
-    parseGoogleJson(z.object({ valueRanges: z.array(ValuesSchema).default([]) }))
-  )
-  return {
-    title: sheet.properties.title,
-    tabs: answer.valueRanges.map((range, index) => ({
-      title: sheet.sheets[index]?.properties.title ?? splitA1(range.range).tab ?? '',
-      range: range.range,
-      values: range.values.map((row) => row.map(asText))
-    }))
   }
 }
 
