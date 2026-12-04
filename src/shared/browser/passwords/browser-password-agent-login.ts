@@ -32,7 +32,8 @@ export type BrowserPasswordAgentLoginsResult = {
  * - needs_human: the site wants something only a person can give (passkey, SMS or email code,
  *   CAPTCHA, new-device check), or the form pins another account's username.
  * - denied: the person declined, or the confirmation could not be shown. Nothing was filled.
- * - failed: submitted and the site rejected it. Orca never resubmits.
+ * - failed: submitted and the site rejected it, or Orca could not write the record of this use
+ *   and filled nothing. Orca never resubmits.
  * - page_tainted: agent script ran in, or network capture/interception is on for, this document.
  * - timeout: submitted but no verdict before the deadline, or the page left mid-check.
  */
