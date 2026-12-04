@@ -1,6 +1,6 @@
 import { ShortcutKeyCombo } from '../ui/ShortcutKeyCombo'
 import { WorktreeJumpPaletteTaskSearchStatus } from './tasks/worktree-jump-palette-task-search-status'
-import type React from 'react'
+import { useCallback, useRef, type JSX, type KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
 import { CommandDialog, CommandEmpty, CommandInput, CommandList } from '@/components/ui/command'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -30,8 +30,36 @@ export function WorktreeJumpPaletteSurface({
   controller: WorktreeJumpPaletteController
   resultsReady: boolean
   revealResultsNow: () => void
-}): React.JSX.Element {
+}): JSX.Element {
   const t = useTranslate()
+  const gutterCleanupRef = useRef<(() => void) | null>(null)
+  const setListRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      controller.listRef.current = node
+      gutterCleanupRef.current?.()
+      gutterCleanupRef.current = null
+      if (!node) {
+        return
+      }
+      const dialog = node.closest<HTMLElement>('[data-slot="command-dialog-content"]')
+      if (!dialog) {
+        return
+      }
+      let lastGutter = -1
+      const syncGutter = (): void => {
+        const gutter = Math.max(0, node.offsetWidth - node.clientWidth)
+        if (gutter !== lastGutter) {
+          lastGutter = gutter
+          dialog.style.setProperty('--palette-scrollbar-gutter', `${gutter}px`)
+        }
+      }
+      syncGutter()
+      const observer = new ResizeObserver(syncGutter)
+      observer.observe(node)
+      gutterCleanupRef.current = () => observer.disconnect()
+    },
+    [controller.listRef]
+  )
   const selectedTask = controller.taskItems.find(
     (item) => item.id === controller.commandSelectedItemId
   )
@@ -75,7 +103,7 @@ export function WorktreeJumpPaletteSurface({
         onValueChange: controller.handleCommandSelectionChange,
         className:
           'jump-palette-command bg-transparent [&_[cmdk-item]]:px-3 [&_[cmdk-item]]:py-2.5',
-        onKeyDownCapture: (event: React.KeyboardEvent) => {
+        onKeyDownCapture: (event: KeyboardEvent) => {
           // Ctrl/Cmd chords include cmdk's Ctrl+N/J/P/K list navigation.
           if (!resultsReady && (RESULT_KEYS.has(event.key) || event.ctrlKey || event.metaKey)) {
             revealResultsNow()
@@ -174,7 +202,7 @@ export function WorktreeJumpPaletteSurface({
         />
       )}
       <CommandList
-        ref={controller.listRef}
+        ref={setListRef}
         variant="palette"
         animateHeight
         aria-busy={showLoadingSkeleton || undefined}
@@ -213,8 +241,8 @@ export function WorktreeJumpPaletteSurface({
           onRetry={controller.retryTaskSearch}
         />
       </CommandList>
-      {/* 25px padding + 1px dialog border = 26px right inset, matching Filter and row right edges. */}
-      <div className="flex items-center justify-end border-t border-border/60 px-[25px] py-2.5 text-[11px] text-muted-foreground/82">
+      {/* 25px padding + 1px dialog border + list scrollbar gutter = unified right inset with Filter and rows. */}
+      <div className="flex items-center justify-end border-t border-border/60 py-2.5 pl-[25px] pr-[calc(25px+var(--palette-scrollbar-gutter,0px))] text-[11px] text-muted-foreground/82">
         {/* Wraps on narrow windows and long translations instead of clipping its first keys. */}
         <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
           {selectedTask ? (
