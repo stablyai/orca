@@ -92,7 +92,6 @@ export function useStructuredAgentSessionOptionState(args: {
   const accountSwitchingEnabled = useAppStateValue((state) =>
     target.kind === 'local' ? state.settings?.experimentalAccountSwitching === true : undefined
   )
-  const [staleAccountSupport, setStaleAccountSupport] = useState<typeof acceptedSupport>(null)
   // Projected once per accepted answer so consumers keep stable references between answers.
   const conversationSupport = useMemo(
     () =>
@@ -111,7 +110,7 @@ export function useStructuredAgentSessionOptionState(args: {
             canSwitchAntigravityAccount:
               acceptedSupport.result.canSwitchAntigravityAccount === true,
             accountRecovery:
-              accountSwitchingEnabled !== false && acceptedSupport !== staleAccountSupport
+              accountSwitchingEnabled !== false
                 ? acceptedSupport.result.accountRecovery
                 : undefined,
             rewind: acceptedSupport.result.rewind ?? {
@@ -122,7 +121,7 @@ export function useStructuredAgentSessionOptionState(args: {
             fence: acceptedSupport.fence
           }
         : null,
-    [acceptedSupport, accountSwitchingEnabled, staleAccountSupport]
+    [acceptedSupport, accountSwitchingEnabled]
   )
   const contextRefresh = conversationSupport?.contextUsage ? (args.unloadedTurnRevisions ?? 0) : 0
   const {
@@ -169,7 +168,6 @@ export function useStructuredAgentSessionOptionState(args: {
         coherentCatalog,
         authority: () => structuredSessionSelectionAuthority(target),
         isCurrent: () => isCurrentContext() && controller.isCurrent(),
-        accepted: () => setStaleAccountSupport(null),
         request: () =>
           controller.request((options) =>
             callStructuredAgentSession<AgentSessionOptionsResult>(
@@ -217,12 +215,12 @@ export function useStructuredAgentSessionOptionState(args: {
   useEffect(
     () =>
       environmentId
-        ? onProviderAccountOrderChanged(() => {
-            setStaleAccountSupport(reader.supportFor(owner))
-            rereadOptions()
-          }, toRuntimeExecutionHostId(environmentId))
+        ? onProviderAccountOrderChanged(
+            () => rereadOptions({ accountRecoveryOwner: owner }),
+            toRuntimeExecutionHostId(environmentId)
+          )
         : undefined,
-    [environmentId, owner, reader, rereadOptions]
+    [environmentId, owner, rereadOptions]
   )
   useEffect(() => {
     if (contextRefresh !== seenContextRefresh.current) {

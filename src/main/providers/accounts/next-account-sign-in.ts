@@ -37,11 +37,12 @@ export function claudeRecoveryLogin(
   launchEnv: NodeJS.ProcessEnv
 ) {
   const system = router.systemDefaultHome()
-  const systemHome = claudeLaunchDestinationHome(
+  const systemKeychainHome = claudeLaunchDestinationHome(
     { provenance: 'system', configDir: system },
     launchEnv,
-    system
+    router.userConfigDir()
   )
+  const systemHome = systemKeychainHome ?? system
   const readIdentity = async (home: string) =>
     readClaudeFolderLoginAsync(await claudeStateFileAsync(home, router.userHome))
   let systemLogin: ReturnType<typeof readIdentity> | undefined
@@ -57,7 +58,7 @@ export function claudeRecoveryLogin(
     const checkLogin = () =>
       readClaudeOAuthCredentials({
         credentialsFileConfigDir: home,
-        keychainConfigDir: login ? home : router.userConfigDir(),
+        keychainConfigDir: login ? home : systemKeychainHome,
         unsuffixedKeychainFallback: !login
       }).then((credential) => Boolean(credential.token || credential.hasRefreshableCredentials))
     return {
