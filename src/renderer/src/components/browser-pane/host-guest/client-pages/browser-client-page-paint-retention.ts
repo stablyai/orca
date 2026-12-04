@@ -91,7 +91,7 @@ function innerCornerRadius(radius: string, borderWidth: string): string {
 
 /** Bottom [right, left] radii of the enclosing card where the page reaches that corner, else '0'. */
 function framedCardBottomRadii(container: HTMLElement, bounds: DOMRect): [string, string] {
-  const overlay = container.closest<HTMLElement>('[data-pane-card], [data-framed-group-overlay]')
+  const overlay = container.closest<HTMLElement>('[data-pane-card]')
   if (!overlay) {
     return ['0', '0']
   }

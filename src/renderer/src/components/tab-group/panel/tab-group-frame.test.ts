@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { resolveTabGroupEdgesById, seamCornersFromEdges } from './tab-group-frame'
+import { resolveTabGroupEdgesById, tabGroupPaneFrameAttributes } from './tab-group-frame'
 
 const SAMPLE_TREES: readonly TabGroupLayoutNode[] = [
   { type: 'leaf', groupId: 'single' },
@@ -33,51 +33,33 @@ const SAMPLE_TREES: readonly TabGroupLayoutNode[] = [
   }
 ]
 
-describe('tab-group split seam edge derivation', () => {
-  it('derives seam corners from outer edge touch invariants across any tree and caches per layout', () => {
+describe('tab-group split edge derivation', () => {
+  it('flushes exactly the pane-card sides that touch the workspace edge, cached per layout', () => {
     for (const layout of SAMPLE_TREES) {
       const firstPass = resolveTabGroupEdgesById(layout)
       expect(resolveTabGroupEdgesById(layout)).toBe(firstPass)
-
       for (const edges of firstPass.values()) {
-        const corners = seamCornersFromEdges(edges)
-        expect(corners.topLeft).toBe(!edges.top || !edges.left)
-        expect(corners.topRight).toBe(!edges.top || !edges.right)
-        expect(corners.bottomRight).toBe(!edges.bottom || !edges.right)
-        expect(corners.bottomLeft).toBe(!edges.bottom || !edges.left)
+        const frame = tabGroupPaneFrameAttributes(edges, layout.type === 'split')
+        expect(frame['data-flush-right'] === '').toBe(edges.right)
+        expect(frame['data-flush-bottom'] === '').toBe(edges.bottom)
+        expect(frame['data-flush-left'] === '').toBe(edges.left)
+        expect(frame['data-hide-single-pane-border'] === '').toBe(layout.type === 'leaf')
       }
     }
 
-    const grid2x2: TabGroupLayoutNode = {
-      type: 'split',
-      direction: 'horizontal',
-      ratio: 0.5,
-      first: {
-        type: 'split',
-        direction: 'vertical',
-        ratio: 0.5,
-        first: { type: 'leaf', groupId: 'tl' },
-        second: { type: 'leaf', groupId: 'bl' }
-      },
-      second: {
-        type: 'split',
-        direction: 'vertical',
-        ratio: 0.5,
-        first: { type: 'leaf', groupId: 'tr' },
-        second: { type: 'leaf', groupId: 'br' }
-      }
-    }
-    const gridEdges = resolveTabGroupEdgesById(grid2x2)
-    const cornerKeys = ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'] as const
-    for (const [id, expectedSquareCorner] of [
-      ['tl', 'topLeft'],
-      ['tr', 'topRight'],
-      ['br', 'bottomRight'],
-      ['bl', 'bottomLeft']
-    ] as const) {
-      const corners = seamCornersFromEdges(gridEdges.get(id)!)
-      const squareCorners = cornerKeys.filter((key) => !corners[key])
-      expect(squareCorners).toEqual([expectedSquareCorner])
-    }
+    const tJunction = resolveTabGroupEdgesById(SAMPLE_TREES[3])
+    expect(tJunction.get('left')).toEqual({ top: true, right: false, bottom: true, left: true })
+    expect(tJunction.get('top-right')).toEqual({
+      top: true,
+      right: true,
+      bottom: false,
+      left: false
+    })
+    expect(tJunction.get('bottom-right')).toEqual({
+      top: false,
+      right: true,
+      bottom: true,
+      left: false
+    })
   })
 })

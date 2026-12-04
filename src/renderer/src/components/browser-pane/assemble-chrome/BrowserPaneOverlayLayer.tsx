@@ -58,7 +58,7 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
   chromeShortcutScope,
   onFocusOwningGroup
 }: BrowserOverlaySlotProps): React.JSX.Element {
-  const { overlayCornerClass, hideSinglePaneBorder } = useTabGroupOverlayFrame(worktreeId, groupId)
+  const paneFrame = useTabGroupOverlayFrame(worktreeId, groupId)
   // Why: persistent page viewports (webview guests) live under this root so they survive BrowserPane chrome unmounts without reparenting.
   const setSlotViewportRef = useCallback(
     (node: HTMLDivElement | null): void => {
@@ -110,11 +110,10 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
     <div
       style={style}
       // Clip without scrolling: a squeezed toolbar must neither cover the divider nor slide when a hidden control takes focus.
-      className={`relative flex min-h-0 flex-1 flex-col overflow-clip${overlayCornerClass ? ` ${overlayCornerClass}` : ''}`}
+      className="relative flex min-h-0 flex-1 flex-col overflow-clip"
       data-browser-overlay-tab-id={browserTab.id}
-      data-framed-group-overlay={overlayCornerClass ? '' : undefined}
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
-      data-hide-single-pane-border={hideSinglePaneBorder ? '' : undefined}
+      {...paneFrame}
       onPointerDown={handleFocus}
       onFocusCapture={handleFocus}
     >
@@ -272,10 +271,7 @@ function ClientHostedBrowserRowOverlaySlot({
     selection?.worktreeId === worktreeId && isClientHostedBrowserRowSelectionLive(selection, groups)
       ? selection
       : null
-  const { overlayCornerClass, hideSinglePaneBorder } = useTabGroupOverlayFrame(
-    worktreeId,
-    liveSelection?.groupId
-  )
+  const paneFrame = useTabGroupOverlayFrame(worktreeId, liveSelection?.groupId)
   const selectedRow = liveSelection
     ? rows.find((row) => row.browserPageId === liveSelection.browserPageId)
     : undefined
@@ -301,13 +297,12 @@ function ClientHostedBrowserRowOverlaySlot({
   return (
     <div
       style={style}
-      className={`flex min-h-0 flex-col${overlayCornerClass ? ` overflow-clip ${overlayCornerClass}` : ''}`}
+      className="flex min-h-0 flex-col overflow-clip"
       data-client-hosted-browser-host-row-pane={selectedRow.browserPageId}
-      data-framed-group-overlay={overlayCornerClass ? '' : undefined}
       data-unfocused-split-group={
         groups.length > 1 && liveSelection?.groupId !== focusedGroupId ? '' : undefined
       }
-      data-hide-single-pane-border={hideSinglePaneBorder ? '' : undefined}
+      {...paneFrame}
     >
       <PaneCard clip="clip" surfaceClassName="bg-background">
         <ClientHostedBrowserHostRowPane row={selectedRow} />

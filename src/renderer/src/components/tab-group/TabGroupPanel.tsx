@@ -110,8 +110,6 @@ export default function TabGroupPanel({
   isVisible,
   isFocused,
   hasSplitGroups,
-  hasSeam = false,
-  seamCornerClass = '',
   tabStrip = 'attached',
   markdownAnnotationsEnabled = true,
   reserveClosedExplorerToggleSpace,
@@ -124,10 +122,6 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
-  /** Main-window split group tile facing a 6px inner seam. */
-  hasSeam?: boolean
-  /** Seam-facing corner radius classes; outer corners stay flush and square. */
-  seamCornerClass?: string
   tabStrip?: TabGroupPanelTabStrip
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
@@ -214,9 +208,7 @@ export default function TabGroupPanel({
       data-unfocused-split-group={hasSplitGroups && !isFocused ? '' : undefined}
       data-split-group={hasSplitGroups ? '' : undefined}
       data-hide-single-pane-border={hideSinglePaneBorder ? '' : undefined}
-      className={`group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden${
-        hasSeam ? ` tab-group-card${seamCornerClass ? ` ${seamCornerClass}` : ''}` : ''
-      }`}
+      className="tab-group-canvas group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
       onPointerDown={focusGroup}
       // Why: keyboard/AT focus can enter a split group without a pointer event.
       onFocusCapture={focusGroup}
@@ -233,10 +225,7 @@ export default function TabGroupPanel({
           hoveredTabInsertion={hoveredTabInsertion}
         />
       ) : (
-        <div
-          className="h-(--app-header-height) shrink-0 border-b border-border bg-tab-bar"
-          aria-hidden="true"
-        />
+        <div className="h-(--app-header-height) shrink-0 bg-app-canvas" aria-hidden="true" />
       )}
 
       {bot?.paused ? <BotPausedBanner bot={bot} /> : null}

@@ -18,8 +18,7 @@ export function useTabStripSlotProps(tabId: string, isActive: boolean): TabStrip
       TAB_CONTAINER_WIDTH_CLASSES,
       TAB_RENAME_WIDTH_CLASSES,
       // Paint the strip's own surface behind the sticky dock so translucent pills never bleed scrolling tabs through.
-      docks &&
-        'sticky inset-x-0 z-10 bg-tab-bar [[data-unfocused-split-group]_&]:bg-strip-bg-unfocused-group'
+      docks && 'sticky inset-x-0 z-10 bg-app-canvas'
     ),
     'data-tab-strip-slot': tabId,
     'data-active-tab-dock': docks ? '' : undefined

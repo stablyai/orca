@@ -202,8 +202,7 @@
     --tab-unfocused-active-foreground,
     color-mix(in srgb, var(--tab-active-foreground, var(--foreground)) 82%, transparent)
   );
-  --color-strip-bg-unfocused-group: var(--strip-bg-unfocused-group);
-  --color-toolbar-field-unfocused-group: var(--toolbar-field-unfocused-group);
+  --color-app-canvas: var(--app-canvas);
   --color-strip-border: var(--strip-border);
   --color-pane-card-border: var(--orca-pane-title-border);
   --color-pane-card-border-active: var(--orca-pane-title-border-active);
@@ -250,7 +249,6 @@
   --radius-4xl: calc(var(--radius) * 2.6);
   --spacing-card-gutter: var(--card-gutter);
   --spacing-pane-card-gap: var(--pane-card-gap);
-  --spacing-pane-card-inset: var(--pane-card-inset);
   --spacing-tab-strip-gap: var(--tab-strip-gap);
   --spacing-tab-strip-inset: var(--tab-strip-inset);
   --spacing-pill: var(--pill-height);
@@ -284,8 +282,7 @@
 :root {
   --workspace-tab-row-height: 32px;
   --card-gutter: 6px;
-  --pane-card-gap: 4px;
-  --pane-card-inset: 4px;
+  --pane-card-gap: 6px;
   --tab-strip-gap: 6px;
   --tab-strip-inset: 6px;
   --pill-height: 26px;
@@ -458,19 +455,17 @@
     var(--foreground) var(--tab-contrast-mix),
     var(--tab-bar, var(--card))
   );
-  /* Group tiles have no border, so light themes recess the canvas below even the unfocused tile fill.
-     Black, like the unfocused tint, keeps that step on themes with soft or tinted ink. */
-  --card-canvas: color-mix(in srgb, black 9%, var(--tab-bar, var(--card)));
+  /* One app canvas behind the tab strips, the seams between groups and the pane cards. */
+  --app-canvas: var(--tab-bar, var(--sidebar));
   --pill-hover-mix: 5%;
   --pill-active-unfocused-mix: 65%;
+  /* Mix base for the selected pill in an unfocused group. */
   --strip-bg-unfocused-group: color-mix(in srgb, black 4%, var(--tab-bar, var(--card)));
   --pill-active-bg-unfocused-group: color-mix(
     in srgb,
     var(--tab-active) var(--pill-active-unfocused-mix),
     var(--strip-bg-unfocused-group)
   );
-  /* Light --muted equals the unfocused strip tint, so fields on that tint step one shade further. */
-  --toolbar-field-unfocused-group: color-mix(in srgb, black 8%, var(--tab-bar, var(--card)));
   --strip-border: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
@@ -638,7 +633,6 @@
     var(--tab-bar, var(--card))
   );
   --tab-decoration-deleted: color-mix(in srgb, white 35%, var(--git-decoration-deleted));
-  --card-canvas: var(--background);
   --pill-hover-mix: 6%;
   --pill-active-unfocused-mix: 40%;
   --strip-bg-unfocused-group: color-mix(
@@ -651,7 +645,6 @@
     var(--tab-active) var(--pill-active-unfocused-mix),
     var(--strip-bg-unfocused-group)
   );
-  --toolbar-field-unfocused-group: var(--muted);
   --strip-border: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 
@@ -1765,26 +1758,17 @@ html.native-shell .app-layout {
   z-index: 11;
 }
 
-/* Framed groups: borderless tiles take their strip's fill over a recessed canvas (the gutters). */
-.tab-group-card-canvas {
-  background-color: var(--card-canvas);
+/* Groups draw no frame: the canvas behind them shows in the seams and around pane cards. */
+.tab-group-canvas {
+  background-color: var(--app-canvas);
 }
 
-.tab-group-card {
-  background-color: var(--tab-bar, var(--card));
-}
-
-.tab-group-card[data-unfocused-split-group] {
-  background-color: var(--strip-bg-unfocused-group);
-}
-
-/* Window material and theme backgrounds show through the gutters and translucent bodies, as before framing. */
-:root:is([data-window-material], [data-theme-background])
-  :is(.tab-group-card-canvas, .tab-group-card) {
+/* Window material and theme backgrounds show through the seams and translucent bodies. */
+:root:is([data-window-material], [data-theme-background]) .tab-group-canvas {
   background-color: transparent;
 }
 
-/* Framed groups: the whole gutter between cards is the grab area, with no resting line. */
+/* Main-window splits: the whole gutter between cards is the grab area, with no resting line. */
 .tab-group-split-resize-handle.is-gutter.is-vertical {
   width: var(--card-gutter);
 }

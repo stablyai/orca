@@ -5,8 +5,6 @@ import {
   ALL_OUTER_EDGES,
   hasTabGroupSplitSeam,
   resolveTabGroupEdgesById,
-  seamCornersFromEdges,
-  tabGroupSeamCornerClasses,
   type TabGroupEdgeTouch
 } from './panel/tab-group-frame'
 import type { HoveredTabInsertion } from './drag/tab-insertion'
@@ -48,7 +46,6 @@ function SplitNode({
 
   if (node.type === 'leaf') {
     const edges = edgesByGroupId.get(node.groupId) ?? ALL_OUTER_EDGES
-    const seamCornerClass = hasSeam ? tabGroupSeamCornerClasses(seamCornersFromEdges(edges)) : ''
     return (
       <TabGroupPanel
         groupId={node.groupId}
@@ -57,8 +54,6 @@ function SplitNode({
         // Retain hidden PTYs/layouts, but grant global terminal shortcuts only to the visible focused group.
         isFocused={isWorktreeActive && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
-        hasSeam={hasSeam}
-        seamCornerClass={seamCornerClass}
         tabStrip={tabStrip}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         reserveClosedExplorerToggleSpace={edges.top && edges.right}

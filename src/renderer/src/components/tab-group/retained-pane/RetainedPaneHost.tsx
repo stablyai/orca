@@ -149,17 +149,17 @@ export function RetainedPaneHost({
     }
   }, [groupId, onFocusOwningGroup])
 
-  const { overlayCornerClass, hideSinglePaneBorder } = useTabGroupOverlayFrame(worktreeId, groupId)
+  const paneFrame = useTabGroupOverlayFrame(worktreeId, groupId)
 
   return (
     <div
       ref={overlayRef}
       style={style}
       // Pane-local layers cannot compete with app notifications or escape their split rectangle.
-      className={`isolate z-10 min-h-0 min-w-0 overflow-hidden${overlayCornerClass ? ` ${overlayCornerClass}` : ''}`}
+      className="isolate z-10 min-h-0 min-w-0 overflow-hidden"
       data-retained-pane-host=""
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
-      data-hide-single-pane-border={hideSinglePaneBorder ? '' : undefined}
+      {...paneFrame}
       {...identity}
       inert={!isVisible}
       aria-hidden={!isVisible}
