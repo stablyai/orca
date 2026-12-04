@@ -182,12 +182,11 @@ export async function startGitCommonNarrowWatch(
   })
 
   const trySubscribe = async (): Promise<boolean> => {
-    try {
-      const result = await readWorktreeStats({ type: 'directory', path: worktreesDir }, stop.signal)
-      if (disposed || result.type !== 'directory' || !result.exists) {
-        return false
-      }
-    } catch {
+    const result = await readWorktreeStats(
+      { type: 'directory', path: worktreesDir },
+      stop.signal
+    ).catch(() => null)
+    if (disposed || result?.type !== 'directory' || !result.exists) {
       return false
     }
     const generation = ++nativeSubscriptionGeneration
