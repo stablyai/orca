@@ -48,7 +48,8 @@ export class LanguageServerStdioConnection {
     args: readonly string[],
     cwd: string,
     private readonly handleServerRequest: LanguageServerRequestHandler,
-    private readonly onFailure: (error: Error) => void
+    private readonly onFailure: (error: Error) => void,
+    private readonly onNotification?: (method: string, params: unknown) => void
   ) {
     this.child = spawnProcess({
       program,
@@ -185,6 +186,8 @@ export class LanguageServerStdioConnection {
         void this.answer(id, method, params).catch((error: unknown) => {
           this.fail(error instanceof Error ? error : new Error('Language server reply failed'))
         })
+      } else {
+        this.onNotification?.(method, params)
       }
       return
     }

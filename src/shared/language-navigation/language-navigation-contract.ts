@@ -56,11 +56,12 @@ export const languageNavigationServerQuerySchema = lazyZodSchema(() =>
       workspaceId,
       providerId,
       relativePath,
-      position: languageNavigationPositionSchema,
-      kind: z.enum(['references', 'implementation', 'definition']),
+      position: languageNavigationPositionSchema.optional(),
+      kind: z.enum(['references', 'implementation', 'definition', 'diagnostic']),
       includeDeclaration: z.boolean().optional(),
       documents: z.array(document).max(LANGUAGE_NAVIGATION_MAX_DOCUMENTS)
     })
+    .refine(({ kind, position }) => kind === 'diagnostic' || position !== undefined)
     .refine(
       ({ documents }) =>
         new Set(documents.map((entry) => entry.relativePath)).size === documents.length &&
@@ -89,12 +90,26 @@ export const languageNavigationRemoteReleaseSchema = lazyZodSchema(() =>
   z.strictObject({ workspaceId, clientSession, providerId: providerId.optional() })
 )
 
+export const languageDiagnosticSchema = lazyZodSchema(() =>
+  z.object({
+    range,
+    severity: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+    code: z.union([z.string().max(128), z.number()]).optional(),
+    source: z.string().max(128).optional(),
+    message: z.string().min(1).max(16_384)
+  })
+)
+
 export const languageNavigationResultSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.strictObject({
       kind: z.literal('ok'),
       locations: z.array(location).max(10_000),
       truncated: z.literal(true).optional()
+    }),
+    z.strictObject({
+      kind: z.literal('diagnostics'),
+      items: z.array(languageDiagnosticSchema).max(1_000)
     }),
     z.strictObject({ kind: z.literal('unavailable') })
   ])
@@ -113,4 +128,5 @@ export type LanguageNavigationProviderMetadata = {
   revision?: string
   extensions: string[]
   documents: Record<string, string>
+  diagnostics?: boolean
 }

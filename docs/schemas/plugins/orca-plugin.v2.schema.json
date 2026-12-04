@@ -1711,6 +1711,11 @@
           "minProperties": 1,
           "maxProperties": 32
         },
+        "diagnostics": {
+          "description": "Run LSP pull diagnostics automatically for open editor documents.",
+          "x-orca-since": "1.4.278",
+          "type": "boolean"
+        },
         "command": {
           "type": "string",
           "minLength": 1,
@@ -1745,7 +1750,7 @@
         "command"
       ],
       "additionalProperties": false,
-      "description": "A stdio language server for workspace code navigation."
+      "description": "A stdio language server for workspace code navigation and diagnostics."
     },
     "Capability": {
       "type": "object",

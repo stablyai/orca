@@ -11,7 +11,7 @@ export function getFormatOnSaveSearchEntry(t: Translate = translate) {
     title: t('settings.editorFormatOnSave.47b45a6179', 'Format on save'),
     description: t(
       'settings.editorFormatOnSave.description',
-      'Format text before manual saves and auto save. Configure a formatter command in Settings > Projects. Off by default.'
+      'Format text before manual saves and auto save. Uses the detected or configured project formatter. Off by default.'
     ),
     keywords: translateSearchKeyword(
       'settings.editorFormatOnSave.keywords',

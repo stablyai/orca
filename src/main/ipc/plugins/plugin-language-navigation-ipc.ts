@@ -165,7 +165,8 @@ export function registerPluginLanguageNavigationHandlers(
                 id: providerId(plugin, server),
                 revision: plugin.consentFingerprint,
                 extensions: Object.keys(server.documents),
-                documents: server.documents
+                documents: server.documents,
+                diagnostics: server.diagnostics
               }))
             : []
         })
@@ -210,7 +211,12 @@ export function registerPluginLanguageNavigationHandlers(
       const server = plugin?.manifest.contributes.languageServers.find(
         ({ id }) => id === contributionId
       )
-      if (!plugin || !server || owner.requests.has(requestId)) {
+      if (
+        !plugin ||
+        !server ||
+        (input.kind === 'diagnostic' && !server.diagnostics) ||
+        owner.requests.has(requestId)
+      ) {
         return LANGUAGE_NAVIGATION_UNAVAILABLE
       }
       const scope = {
@@ -262,6 +268,7 @@ export function registerPluginLanguageNavigationHandlers(
               command,
               args: server.args ?? [],
               documents: server.documents,
+              diagnostics: server.diagnostics,
               revision: plugin.consentFingerprint,
               verifyBeforeSpawn: async () => {
                 await (plugin.isDev

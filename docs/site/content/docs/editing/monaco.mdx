@@ -8,6 +8,12 @@ Orca's code editor is Monaco — the same editor VS Code uses — with a few Orc
 
 Files save on blur and after short idle periods. There is no "dirty" dot because there are no unsaved changes in normal flow.
 
+## Formatting
+
+Orca detects project-installed Oxfmt or Prettier from configuration files in the workspace. It checks from the file's directory toward the workspace root and prefers Oxfmt when both tools are configured in the same directory. Set a command in **Settings → Projects** to override detection, or clear the include patterns to disable formatting for that project.
+
+Use **Format Document with Project Formatter** on the current buffer. Enable **Format on Save** in **Settings → General → Editor** to use the same formatter on save.
+
 ## Final newline
 
 Enable **Insert Final Newline** under [Settings → General → Editor](/docs/settings) to add a missing line break when saving a non-empty file from the code editor. It is off by default, keeps the file's LF or CRLF line endings, and leaves the cursor in place. Rich Markdown, notebook, and CSV editors are unchanged.
@@ -22,13 +28,15 @@ New files, and files that have no line breaks yet, use the line ending of the sy
 - `Cmd-F` / `Cmd-Shift-F` — file find / worktree find. File find seeds the search box from the current selection when text is selected.
 - `Cmd-Click` — go to definition (where supported by language extensions).
 
-## TypeScript navigation
+## TypeScript diagnostics and navigation
 
 In **Settings → Plugins**, enable **TypeScript Navigation** to search your TypeScript project from a desktop editor. Use **Go to References** (`Shift+F12`) to find uses in `.ts` and `.tsx` files. Use **Go to Implementations** (`Cmd+F12` on macOS, `Ctrl+F12` on Windows and Linux) on an interface or abstract member. Double-click a Peek result to open the file at that symbol.
 
 Cmd+Click (Ctrl+Click on Windows and Linux) jumps to the definition. Using it on the definition opens its references.
 
-The language server uses the project's `tsconfig.json` and the current text in open editor buffers. Without a config, TypeScript uses an inferred project. SSH and paired workspaces need a server version that ships the TypeScript language server.
+Type and syntax errors in open TypeScript and TSX files appear as you edit. Hover a marked range to read the diagnostic. When the workspace has an Oxlint configuration and a local Oxlint executable, lint findings appear alongside TypeScript diagnostics.
+
+The language server uses the project's `tsconfig.json` and the current text in open editor buffers. Without a config, TypeScript uses an inferred project. Paired workspaces need a server that ships the matching TypeScript plugin version.
 
 ## Changes view mode
 
@@ -48,4 +56,4 @@ By default the editor and diff views use the same font as the terminal. Leave **
 
 ## Language support
 
-Syntax highlighting ships for the languages Monaco supports out of the box. Orca is intentionally editor-first, not IDE-first — run type-checkers and linters in a terminal pane.
+Syntax highlighting ships for the languages Monaco supports out of the box. Run additional project-wide type checks and linters in a terminal pane.

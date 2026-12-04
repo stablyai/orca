@@ -55,6 +55,7 @@ export async function resolveBundledLanguageNavigationProvider(
     command,
     args: contribution.args ?? [],
     documents: contribution.documents,
+    diagnostics: contribution.diagnostics,
     verifyBeforeSpawn: () =>
       verifier.verifyNow({ pluginKey, rootDir, contentHash: entry.contentHash })
   }

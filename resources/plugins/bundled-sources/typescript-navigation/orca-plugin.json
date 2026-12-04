@@ -4,14 +4,15 @@
   "id": "typescript-navigation",
   "publisher": "stablyai",
   "name": "TypeScript Navigation",
-  "version": "0.1.0",
-  "description": "Find references and go to implementations across TypeScript and TSX files.",
-  "engines": { "orca": ">=1.4.277" },
+  "version": "0.1.2",
+  "description": "Check TypeScript and TSX as you edit, navigate across files, and run project-installed Oxlint when configured.",
+  "engines": { "orca": ">=1.4.278" },
   "contributes": {
     "languageServers": [
       {
         "id": "typescript",
         "documents": { ".ts": "typescript", ".tsx": "typescriptreact" },
+        "diagnostics": true,
         "command": "bin/tsc",
         "args": ["--lsp", "--stdio"]
       }

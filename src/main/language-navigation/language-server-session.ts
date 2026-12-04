@@ -11,6 +11,7 @@ import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { normalizeLanguageServerLocations, workspaceDocumentUri } from './language-navigation-paths'
 import { asLanguageServerRecord, LanguageServerStdioConnection } from './lsp-stdio-connection'
+import { PublishedLanguageDiagnostics, pullLanguageDiagnostics } from './languageServerDiagnostics'
 import { LanguageServerWorkspaceWatch } from './lsp-workspace-watch'
 import type { LanguageNavigationServiceQuery } from './language-navigation-service'
 
@@ -32,10 +33,13 @@ export class LanguageServerSession {
   private readonly connection: LanguageServerStdioConnection
   private readonly rootUri: string
   private readonly folders: { uri: string; name: string }[]
+  private readonly diagnosticsEnabled: boolean
   private incremental = false
   private supportsReferences = false
   private supportsImplementation = false
   private supportsDefinition = false
+  private readonly publishedDiagnostics?: PublishedLanguageDiagnostics
+  private diagnosticProvider?: Record<string, unknown>
 
   static async start(
     input: LanguageNavigationServiceQuery,
@@ -69,6 +73,10 @@ export class LanguageServerSession {
     onFailure: (error: Error) => void,
     onWatchInvalidated: () => void
   ) {
+    this.diagnosticsEnabled = provider.diagnostics === true
+    this.publishedDiagnostics = provider.publishesDiagnostics
+      ? new PublishedLanguageDiagnostics()
+      : undefined
     this.rootUri = pathToFileURL(root).href
     this.folders = [{ uri: this.rootUri, name: basename(root) || root }]
     this.watch = new LanguageServerWorkspaceWatch(
@@ -81,21 +89,24 @@ export class LanguageServerSession {
       provider.args,
       root,
       (method, params) => this.handleServerRequest(method, params),
-      onFailure
+      onFailure,
+      (method, params) => this.publishedDiagnostics?.receive(method, params)
     )
   }
 
   async query(
     input: LanguageNavigationServiceQuery,
     signal: AbortSignal
-  ): Promise<Extract<LanguageNavigationResult, { kind: 'ok' }>> {
+  ): Promise<Extract<LanguageNavigationResult, { kind: 'ok' | 'diagnostics' }>> {
     const supported = {
       references: this.supportsReferences,
       implementation: this.supportsImplementation,
-      definition: this.supportsDefinition
+      definition: this.supportsDefinition,
+      diagnostic:
+        input.provider.diagnostics && (this.diagnosticProvider || this.publishedDiagnostics)
     }
     if (!supported[input.kind]) {
-      throw new Error('Language server does not provide the requested navigation')
+      throw new Error('Language server does not provide the requested capability')
     }
     const sourceUri = await workspaceDocumentUri(this.root, input.relativePath)
     const sourceLanguage = input.provider.documents[extname(input.relativePath).toLowerCase()]
@@ -103,6 +114,18 @@ export class LanguageServerSession {
       throw new Error('Language server source is unavailable')
     }
     await this.syncDocuments(input, sourceUri, sourceLanguage, signal)
+    if (input.kind === 'diagnostic') {
+      const items = this.publishedDiagnostics
+        ? await this.publishedDiagnostics.wait(sourceUri, signal)
+        : await pullLanguageDiagnostics(
+            this.connection,
+            sourceUri,
+            this.diagnosticProvider?.identifier,
+            QUERY_TIMEOUT_MS,
+            signal
+          )
+      return { kind: 'diagnostics', items }
+    }
     const params = { textDocument: { uri: sourceUri }, position: input.position }
     const result = await this.connection.request(
       `textDocument/${input.kind}`,
@@ -135,7 +158,15 @@ export class LanguageServerSession {
               workspaceFolders: true,
               didChangeWatchedFiles: { dynamicRegistration: true, relativePatternSupport: true }
             },
-            textDocument: { references: {}, implementation: { linkSupport: true } }
+            textDocument: {
+              references: {},
+              implementation: { linkSupport: true },
+              ...(this.publishedDiagnostics
+                ? { publishDiagnostics: { versionSupport: true } }
+                : this.diagnosticsEnabled
+                  ? { diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false } }
+                  : {})
+            }
           }
         },
         INITIALIZE_TIMEOUT_MS,
@@ -160,6 +191,7 @@ export class LanguageServerSession {
     this.supportsDefinition =
       capabilities.definitionProvider === true ||
       asLanguageServerRecord(capabilities.definitionProvider) !== undefined
+    this.diagnosticProvider = asLanguageServerRecord(capabilities.diagnosticProvider)
     this.connection.notify('initialized', {})
   }
 
@@ -208,6 +240,7 @@ export class LanguageServerSession {
       if (next.get(uri)?.languageId !== previous.languageId) {
         this.connection.notify('textDocument/didClose', { textDocument: { uri } })
         this.documents.delete(uri)
+        this.publishedDiagnostics?.close(uri)
       }
     }
     for (const [uri, doc] of next) {
@@ -225,6 +258,7 @@ export class LanguageServerSession {
     }
     const version = (previous?.version ?? -1) + 1
     const { text, languageId } = doc
+    this.publishedDiagnostics?.expect(uri, version, !previous)
     if (!previous) {
       this.connection.notify('textDocument/didOpen', {
         textDocument: { uri, version, text, languageId }

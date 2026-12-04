@@ -246,12 +246,13 @@ An MCP server Orca offers to the agents it launches, beside the user’s own.
 
 ## LanguageServerContribution
 
-A stdio language server for workspace code navigation.
+A stdio language server for workspace code navigation and diagnostics.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
 | `id` | string | yes | 1.4.277 | Language server id, unique within the plugin. |
 | `documents` | object | yes | 1.4.277 | File extensions and the LSP language id to send for each extension. Example: `{".ts":"typescript",".tsx":"typescriptreact"}` |
+| `diagnostics` | boolean | no | 1.4.278 | Run LSP pull diagnostics automatically for open editor documents. |
 | `command` | string | yes | 1.4.277 | Executable for the standard I/O language server. Runs with workspace access. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"bin/tsc"` |
 | `args` | string[] | no | 1.4.277 | Literal arguments passed to the executable without a shell. Example: `["--lsp","--stdio"]` |
 
