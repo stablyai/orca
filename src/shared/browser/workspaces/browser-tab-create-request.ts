@@ -19,3 +19,9 @@ export type BrowserTabCreateRequest = {
   /** Layout owner: the tab-bar entry the new tab follows in its group. */
   afterTabId?: string
 }
+
+/**
+ * The renderer's answer when it cannot tell whether main's layout opened the tab (the call to main
+ * failed): not a refusal, so main keeps the page's opening mark rather than free it.
+ */
+export const BROWSER_TAB_CREATE_UNCONFIRMED = 'browser_tab_create_unconfirmed'

@@ -2,6 +2,8 @@ import { BrowserManagerGuestNavigationPolicy } from '../navigation/browser-manag
 import { webContents } from 'electron'
 import { clearBrowserGuestUserAgentDemand } from '../../../identity/requests/browser-session-ua-demand'
 import { clearBrowserPageMemoryInvalidation } from '../../browser-page-memory'
+import { retireBrowserGuestAttachment } from '../../prompts/browser-external-app-guest-state'
+import { noteBrowserPageDrive } from '../../prompts/browser-page-drive-expectations'
 
 export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavigationPolicy {
   protected completeGuestCleanup(stage: string, cleanup: () => void): void {
@@ -9,6 +11,13 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
       cleanup()
     } catch {
       console.warn('[BrowserManager] Guest cleanup failed:', stage)
+    }
+  }
+
+  /** The page's next guest starts as driven as an agent left this one, until the desktop user's input. */
+  protected carryAgentLeadToPage(browserTabId: string, guestWebContentsId: number): void {
+    if (this.agentLedGuestIds.has(guestWebContentsId)) {
+      noteBrowserPageDrive(browserTabId, { agentOpened: true, cdpProxy: false })
     }
   }
 
@@ -26,6 +35,10 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
     const policyCleanup = this.policyCleanupByGuestId.get(guestWebContentsId)
     this.policyCleanupByGuestId.delete(guestWebContentsId)
     this.policyAttachedGuestIds.delete(guestWebContentsId)
+    retireBrowserGuestAttachment(guestWebContentsId)
+    if (browserTabId) {
+      this.carryAgentLeadToPage(browserTabId, guestWebContentsId)
+    }
     this.releaseAgentLead(guestWebContentsId)
     this.offscreenGuestIds.delete(guestWebContentsId)
     this.popupOwnerContextByGuestId.delete(guestWebContentsId)

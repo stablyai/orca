@@ -16,6 +16,7 @@ import { browserPopupPageId, browserPopupPageWebContentsId } from '../popups/bro
 import { resolveBrowserRouteGuestPopupOpener } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
 import type { RpcCallerIdentity } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import { printForBrowserViewer } from '../prompts/browser-print-viewers'
+import { inheritBrowserGuestDrive } from '../prompts/browser-external-app-guest-state'
 
 export abstract class BrowserManagerVisibility extends BrowserManagerState {
   protected readonly capturePaintHolds = new Map<Electron.WebContents, Map<string, number>>()
@@ -103,13 +104,11 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     }
   }
 
-  /** A popup opened from a page the agent leads starts led too. */
-  protected inheritAgentLead(openerWebContentsId: number, popupWebContentsId: number): void {
-    if (
-      this.agentLedGuestIds.has(openerWebContentsId) &&
-      this.policyAttachedGuestIds.has(popupWebContentsId)
-    ) {
-      this.leadAgent(popupWebContentsId)
+  /** A popup opened from a page the agent leads, or a CDP proxy client reached, starts marked too. */
+  protected inheritAgentLead(opener: Electron.WebContents, popup: Electron.WebContents): void {
+    inheritBrowserGuestDrive(opener, popup)
+    if (this.agentLedGuestIds.has(opener.id) && this.policyAttachedGuestIds.has(popup.id)) {
+      this.leadAgent(popup.id)
     }
   }
 

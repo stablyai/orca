@@ -2,6 +2,17 @@
 
 /** The tab main's frame shows (its own id for a repeat open), or null when main refused. */
 type Outcome = string | null
+/**
+ * `unconfirmed`: main may hold a tab a null outcome hides: its call failed, the id is taken, or an
+ * earlier open under the id may still show one.
+ */
+type Waiter = (outcome: Outcome, unconfirmed: boolean) => void
+/**
+ * Why an open settled with no tab: 'absent', main refused it in a way that shows no tab holds its
+ * ids; 'unconfirmed', main may hold one (its call failed, or it said the id is taken). Without a
+ * reason (the window drew it as today, or main was not asked) the outcome says neither.
+ */
+export type NoTabReason = 'absent' | 'unconfirmed'
 
 /** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it. */
 type PendingAsk = { kind: 'open'; groupId?: string } | { kind: 'close'; cleansFile?: true }
@@ -10,12 +21,66 @@ type PendingTab = {
   worktreeId: string
   entityId: string
   ask: PendingAsk
-  waiters: ((outcome: Outcome) => void)[]
+  waiters: Waiter[]
 }
 
 const pending = new Map<string, PendingTab>()
 const byEntity = new Map<string, Map<string, Set<string>>>()
 let revision = 0
+// What this window learned of main's opens, by tab id. Absent: main refused the open in a way that
+// shows no tab holds the id (`isLayoutOpenAbsenceRefusal`), or deleted its workspace; it goes once a
+// cancel takes it or the id opens again. Held: main may hold a tab under the id (an open it
+// applied, a refusal saying the id is taken, a failed call, or an open a later one for the same id
+// replaced before main answered), so no later refusal or deletion shows absence for it.
+// Past the cap absent facts go first, as a dropped one only makes a cancel answer "unconfirmed".
+// Only when every fact is held does the oldest go, and then no answer shows absence again until
+// nothing is pending and no fact is left: the dropped id may still be held.
+export const MAX_OPEN_FACTS = 512
+const absentIds = new Set<string>()
+const heldIds = new Set<string>()
+let heldOverflowed = false
+
+function capOpenFacts(): void {
+  if (absentIds.size + heldIds.size <= MAX_OPEN_FACTS) {
+    return
+  }
+  const oldestAbsent = absentIds.values().next().value
+  if (oldestAbsent !== undefined) {
+    absentIds.delete(oldestAbsent)
+    return
+  }
+  const oldestHeld = heldIds.values().next().value
+  if (oldestHeld !== undefined) {
+    heldIds.delete(oldestHeld)
+    heldOverflowed = true
+  }
+}
+
+function noteHeldOpen(tabId: string): void {
+  absentIds.delete(tabId)
+  heldIds.delete(tabId)
+  heldIds.add(tabId)
+  capOpenFacts()
+}
+
+/** Records that no tab holds this id, when that can be known; false when main may hold one. */
+function noteAbsentOpen(tabId: string): boolean {
+  if (heldOverflowed && pending.size === 0 && absentIds.size === 0 && heldIds.size === 0) {
+    heldOverflowed = false
+  }
+  if (heldOverflowed || heldIds.has(tabId)) {
+    return false
+  }
+  absentIds.delete(tabId)
+  absentIds.add(tabId)
+  capOpenFacts()
+  return true
+}
+
+/** Whether main's answer showed no tab will appear under this id; true only once. */
+export function takeRefusedTabOpen(tabId: string): boolean {
+  return absentIds.delete(tabId)
+}
 
 function forgetPendingTab(tabId: string, entry: PendingTab): void {
   pending.delete(tabId)
@@ -37,11 +102,16 @@ export function beginPendingTab(
   worktreeId: string,
   entityId: string,
   ask: PendingAsk
-): (outcome: Outcome) => void {
+): (outcome: Outcome, reason?: NoTabReason) => void {
   const entry: PendingTab = { worktreeId, entityId, ask, waiters: [] }
+  absentIds.delete(tabId)
   const replaced = pending.get(tabId)
   if (replaced) {
     forgetPendingTab(tabId, replaced)
+    // Main may yet apply the replaced open, and its answer no longer reaches this window.
+    if (replaced.ask.kind === 'open') {
+      noteHeldOpen(tabId)
+    }
   }
   pending.set(tabId, entry)
   revision++
@@ -50,14 +120,23 @@ export function beginPendingTab(
   tabs.add(tabId)
   workspaces.set(worktreeId, tabs)
   byEntity.set(entityId, workspaces)
-  return (outcome) => {
+  return (outcome, reason) => {
     if (pending.get(tabId) !== entry) {
       return
     }
     forgetPendingTab(tabId, entry)
+    let unconfirmed = reason === 'unconfirmed'
+    if (entry.ask.kind === 'open') {
+      if (outcome !== null || unconfirmed) {
+        noteHeldOpen(tabId)
+      } else if (reason === 'absent' && !noteAbsentOpen(tabId)) {
+        // Main refused this open, yet an earlier one under the id may still show a tab.
+        unconfirmed = true
+      }
+    }
     for (const run of entry.waiters) {
       try {
-        run(outcome)
+        run(outcome, unconfirmed)
       } catch (error) {
         console.warn('[layout-owner] pending tab waiter threw:', error)
       }
@@ -66,12 +145,12 @@ export function beginPendingTab(
 }
 
 /** Runs `run` once main answered for this tab; at once with its own id when nothing is pending. */
-export function afterPendingTab(tabId: string, run: (outcome: Outcome) => void): void {
+export function afterPendingTab(tabId: string, run: Waiter): void {
   const entry = pending.get(tabId)
   if (entry) {
     entry.waiters.push(run)
   } else {
-    run(tabId)
+    run(tabId, false)
   }
 }
 
@@ -83,6 +162,11 @@ export function isPendingTab(tabId: string): boolean {
 export function pendingTabGroupId(tabId: string): string | undefined {
   const ask = pending.get(tabId)?.ask
   return ask?.kind === 'open' ? ask.groupId : undefined
+}
+
+/** Whether main has yet to answer this tab's open: it is not in the store until main does. */
+export function isTabOpenPending(tabId: string): boolean {
+  return pending.get(tabId)?.ask.kind === 'open'
 }
 
 /** Whether main has yet to answer this tab's close: a repeat close joins it, sending nothing. */
@@ -165,6 +249,9 @@ export function afterPendingTabs(
 
 export function _resetPendingTabsForTests(): void {
   pending.clear()
+  absentIds.clear()
+  heldIds.clear()
+  heldOverflowed = false
   revision++
   byEntity.clear()
 }
@@ -177,9 +264,11 @@ export function retirePendingWorkspaceTabs(
   for (const [id, entry] of pending) {
     if (workspaceIds.has(entry.worktreeId) || entityIds.has(entry.entityId)) {
       forgetPendingTab(id, entry)
+      // The workspace went, yet an earlier open under the id may still show a tab elsewhere.
+      const unconfirmed = entry.ask.kind === 'open' && !noteAbsentOpen(id)
       queueMicrotask(() => {
         for (const waiter of entry.waiters) {
-          waiter(null)
+          waiter(null, unconfirmed)
         }
       })
     }

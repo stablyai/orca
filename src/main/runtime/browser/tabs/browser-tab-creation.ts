@@ -4,7 +4,7 @@ import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
 } from '../../../../shared/browser/navigation/browser-url'
-import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
+import { createDrivenBrowserTabInRenderer } from './browser-tab-renderer-create'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { BrowserPageCreationPlacement } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
@@ -159,7 +159,9 @@ export class RuntimeBrowserTabCreation {
       }
       return createOffscreen()
     }
-    const { browserPageId } = await createBrowserTabInRenderer(
+    // Runtime-created tabs (agents, paired devices) load before any command leads them, so they
+    // start marked and ask until the desktop user's own input.
+    const { browserPageId } = await createDrivenBrowserTabInRenderer(
       this.host,
       redactKagiSessionToken(url),
       worktreeId,

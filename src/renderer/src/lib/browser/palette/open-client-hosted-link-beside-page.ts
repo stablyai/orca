@@ -74,6 +74,8 @@ export function openClientHostedUrlBesideBrowserPage(args: {
   worktreeId: string
   url: string
   activate: boolean
+  /** The id main named a driven tab by, used if it opens locally. */
+  browserPageId?: string
   onOpened?: (pageId: string) => void
 }): void {
   const store = useAppStore.getState()
@@ -83,8 +85,14 @@ export function openClientHostedUrlBesideBrowserPage(args: {
     handle?.environmentId?.trim() || sourcePage?.browserRuntimeEnvironmentId?.trim() || null
   // A client-hosted row with no named runtime cannot ask the paired host, so keep the local opener.
   if (!environmentId) {
-    openUrlInTabBesideBrowserPage(args)
+    if (!openUrlInTabBesideBrowserPage(args) && args.browserPageId) {
+      void window.api.browser.releaseExpectedPageDrive({ browserPageId: args.browserPageId })
+    }
     return
+  }
+  // The paired server names its tab, which this desktop marks as it attaches; main's id goes unused.
+  if (args.browserPageId) {
+    void window.api.browser.releaseExpectedPageDrive({ browserPageId: args.browserPageId })
   }
   // Why not createBrowserTab: that lands in the streamed pane, which a headless runtime cannot show.
   // Omit placementPreference so preparation uses the same auto choice as the new-tab button.

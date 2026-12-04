@@ -137,15 +137,22 @@ export const browserPageInteractionAndSessionsApi = {
     return () => ipcRenderer.removeListener('browser:pane-focus', listener)
   },
   onOpenLinkInOrcaTab: (
-    callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
+    callback: (event: {
+      browserPageId: string
+      url: string
+      activate?: boolean
+      newPageId?: string
+    }) => void
   ): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      data: { browserPageId: string; url: string; activate?: boolean }
+      data: { browserPageId: string; url: string; activate?: boolean; newPageId?: string }
     ) => callback(data)
     ipcRenderer.on('browser:open-link-in-orca-tab', listener)
     return () => ipcRenderer.removeListener('browser:open-link-in-orca-tab', listener)
   },
+  releaseExpectedPageDrive: (args: { browserPageId: string }): Promise<void> =>
+    ipcRenderer.invoke('browser:releaseExpectedPageDrive', args),
   cancelDownload: (args: { downloadId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:cancelDownload', args),
   copyServerDownload: (

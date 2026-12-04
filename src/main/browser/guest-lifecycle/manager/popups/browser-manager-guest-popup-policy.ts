@@ -32,7 +32,9 @@ import type {
 import { browserPopupPageId } from '../../popups/browser-popup-page-id'
 import { watchBrowserPopupSiteFrameRemoval } from '../navigation/browser-guest-frame-user-agent-demand'
 import { isBrowserRouteGuestPopup } from '../../../routing/guest-authority/browser-route-guest-popup-ownership'
-import { requestBrowserExternalAppLaunch } from '../../prompts/browser-external-app-launch'
+import { requestBrowserExternalAppLaunchForGuest } from '../../prompts/browser-external-app-launch'
+import { newTabDrive } from '../../prompts/browser-external-app-guest-state'
+import type { BrowserExternalAppRequestSource } from '../../prompts/browser-external-app-attribution'
 import { installBrowserJavaScriptDialogs } from '../../prompts/browser-javascript-dialogs'
 import {
   isLocalFileLinkFromLocalPage,
@@ -62,7 +64,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       // Popups inherit ownership without replacing the primary guest registration.
       if (!isBrowserRouteGuestPopup(window.webContents.id)) {
         this.attachPopupGuestPolicies(window.webContents, this.resolvePopupOwnerContext(guest.id))
-        this.inheritAgentLead(guest.id, window.webContents.id)
+        this.inheritAgentLead(guest, window.webContents)
       }
     }
     guest.on('did-create-window', handleDidCreateWindow)
@@ -131,7 +133,12 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         }
       } else if (externalUrl && !postBody && !shownToViewers && observed?.byAgent === false) {
         openExternal(externalUrl)
-      } else if (!this.requestExternalAppLaunch(guest, url, () => referrer.url || null)) {
+      } else if (
+        !this.requestExternalAppLaunch(guest, url, {
+          kind: 'window-open',
+          referrerUrl: referrer.url || null
+        })
+      ) {
         // Report only the origin: popup URLs can contain one-time tokens.
         this.forwardOrQueuePopupEvent(guest.id, {
           origin: safeOrigin(url),
@@ -187,7 +194,8 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
           ownerContext.browserTabId,
           url,
           request.disposition !== 'background-tab',
-          agentOpened
+          // An agent's or raw CDP client's page marks the tab it opens until the user's own input.
+          newTabDrive(guest, agentOpened)
         )
       ) {
         this.forwardOrQueuePopupEvent(guest.id, {
@@ -217,17 +225,10 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
   requestExternalAppLaunch(
     guest: Electron.WebContents,
     rawUrl: string | undefined,
-    requestingUrl: () => string | null,
-    pageInitiated?: boolean
+    source: BrowserExternalAppRequestSource
   ): boolean {
     // Credit the requesting frame, not the trusted top-level site.
-    return requestBrowserExternalAppLaunch({
-      requester: guest,
-      target: this.resolvePagePromptTarget(guest),
-      rawUrl,
-      requestingUrl,
-      pageInitiated
-    })
+    return requestBrowserExternalAppLaunchForGuest(this, guest, rawUrl, source)
   }
 
   reportRouteGuestPopupBlocked(input: { openerWebContentsId: number; url: string }): void {
@@ -311,7 +312,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         return false
       }
       this.attachPopupGuestPolicies(contents, owner)
-      this.inheritAgentLead(openerGuest.id, contents.id)
+      this.inheritAgentLead(openerGuest, contents)
       return true
     })
     const opened = Boolean(options.webContents || options.nativeWindow)

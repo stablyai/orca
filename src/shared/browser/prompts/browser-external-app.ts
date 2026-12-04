@@ -6,8 +6,10 @@ export type BrowserExternalAppPrompt = {
   scheme: string
   /** Origin of the asking page; null for opaque or unparseable pages. */
   origin: string | null
-  /** The site an "Always allow" answer is saved for; null offers no checkbox. */
+  /** The site the request is credited to and an "Always allow" answer is saved for; null offers no checkbox. */
   rememberSite: string | null
+  /** The site already has "Always allow", so the prompt names it without offering the checkbox again. */
+  alreadyAllowed?: boolean
   /** Set for a streamed server page: the viewer opens the link on its own computer. */
   url?: string
 }
