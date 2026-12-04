@@ -5,7 +5,13 @@ import {
   readPromotedSettingValuesFromContent,
   type TopLevelSettingValue
 } from '../toml/config-toml-promoted-setting-values'
-import { readCodexRegistrationBaseline } from './config-plugin-registration-promotion'
+import {
+  applyCodexRegistrationPromotions,
+  planCodexRegistrationPromotion,
+  readCodexRegistrationBaseline
+} from './config-plugin-registration-promotion'
+import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
+import { extractOrdinaryCodexSettings } from '../toml/config-toml-runtime-owned-sections'
 
 export type PromotionCollectionContext = {
   baseline: CodexSettingsBaseline
@@ -85,4 +91,24 @@ export function buildCodexSettingsBaselineFromRuntimeConfig(
     mcpServerRoot: options.mirroredMcpServerRoot ?? false,
     nativeSource: options.nativeSource
   }
+}
+
+export function buildNextPromotedSystemContent(
+  computedFrom: string | null,
+  runtimeContent: string,
+  updates: Map<string, string>,
+  baselineRegistrations: ReadonlyMap<string, ReadonlyMap<string, string>>
+): { systemContent: string; nextContent: string } {
+  // Seed missing or blank sources with all ordinary runtime settings so the next mirror retains them.
+  const systemContent =
+    computedFrom !== null && computedFrom.trim() !== ''
+      ? computedFrom
+      : extractOrdinaryCodexSettings(runtimeContent)
+  const withPromotedSettings = upsertPromotedSettingsInContent(systemContent, updates)
+  // Plan against the seeded content to avoid appending registration tables already copied from runtime.
+  const nextContent = applyCodexRegistrationPromotions(
+    withPromotedSettings,
+    planCodexRegistrationPromotion(runtimeContent, withPromotedSettings, baselineRegistrations)
+  )
+  return { systemContent, nextContent }
 }

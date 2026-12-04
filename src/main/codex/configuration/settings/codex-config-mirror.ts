@@ -11,7 +11,11 @@ import {
   type CodexSettingsPromotionHomes,
   type CodexSettingsPromotionPlan
 } from './config-settings-promotion'
-import { observeCodexSettingsBaseline, readCodexSettingsBaseline } from './config-settings-baseline'
+import {
+  matchesObservedCodexSettingsBaseline,
+  observeCodexSettingsBaseline,
+  readCodexSettingsBaseline
+} from './config-settings-baseline'
 import { getCodexConfigSyncStatus, reportCodexConfigSyncOutcome } from './config-sync-stall'
 import {
   applyMeasuredRuntimeOwnedConfig,
@@ -89,7 +93,8 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
       !seeded ||
       snapshotCodexRuntimeSettingsBaseline(homes.runtimeHomePath, {
         ...promotionPlan,
-        runtimeConfig: mirrorResult.runtimeConfig
+        runtimeConfig: mirrorResult.runtimeConfig,
+        publishedRuntime: mirrorResult.wroteRuntime
       })
     return { ran: true, complete }
   }
@@ -103,7 +108,8 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
     mirroredRegistrations: true,
     mirroredMcpServers: mirrorResult.mirroredMcpServerNames,
     mirroredMcpServerRoot: mirrorResult.mirroredMcpServerRoot,
-    runtimeConfig: mirrorResult.runtimeConfig
+    runtimeConfig: mirrorResult.runtimeConfig,
+    publishedRuntime: mirrorResult.wroteRuntime
   })
   return { ran: true, complete }
 }
@@ -204,7 +210,7 @@ function readLegacySharedHomeMcpOwnership(
 }
 
 type CodexConfigMirrorResult =
-  | { status: 'skipped-missing-source'; runtimeConfig: string }
+  | { status: 'skipped-missing-source'; runtimeConfig: string; wroteRuntime: boolean }
   | { status: 'superseded' }
   | { status: 'refused-indeterminate'; error: unknown }
   | {
@@ -213,6 +219,7 @@ type CodexConfigMirrorResult =
       mirroredMcpServerNames: ReadonlySet<string>
       mirroredMcpServerRoot: boolean
       runtimeConfig: string
+      wroteRuntime: boolean
     }
 
 function syncSystemConfigIntoManagedCodexHomeUnsafe(
@@ -233,10 +240,12 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
   }
   const runtimeConfig =
     runtimeConfigObservation.kind === 'present' ? runtimeConfigObservation.value : null
-  // Refuse to mirror over a runtime save that landed after promotion read it; the next pass promotes it first.
+  // Refuse to mirror over a runtime save or baseline advance that landed after promotion read it.
   if (
-    promotionPlan.observedRuntimeConfig !== undefined &&
-    runtimeConfig !== promotionPlan.observedRuntimeConfig
+    (promotionPlan.observedRuntimeConfig !== undefined &&
+      runtimeConfig !== promotionPlan.observedRuntimeConfig) ||
+    (promotionPlan.observedBaseline &&
+      !matchesObservedCodexSettingsBaseline(runtimeHomePath, promotionPlan.observedBaseline))
   ) {
     return { status: 'superseded' }
   }
@@ -248,14 +257,16 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
     if (!guard.written) {
       return { status: 'superseded' }
     }
+    const wroteRuntime = guard.content !== (runtimeConfig ?? '')
     return runtimeConfig !== null
-      ? { status: 'skipped-missing-source', runtimeConfig: guard.content }
+      ? { status: 'skipped-missing-source', runtimeConfig: guard.content, wroteRuntime }
       : {
           status: 'mirrored',
           preservedConflictKeys: new Set(),
           mirroredMcpServerNames: new Set(),
           mirroredMcpServerRoot: false,
-          runtimeConfig: guard.content
+          runtimeConfig: guard.content,
+          wroteRuntime
         }
   }
 
@@ -280,7 +291,8 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
       preservedConflictKeys: new Set(),
       mirroredMcpServerNames: fresh.mirroredMcpServerNames,
       mirroredMcpServerRoot: fresh.mirroredMcpServerRoot,
-      runtimeConfig: fresh.content
+      runtimeConfig: fresh.content,
+      wroteRuntime: true
     }
   }
 
@@ -295,8 +307,9 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
   )
   // Why: hook passes on the trust worker write this file too; a save made since this read wins,
   // and the next pass merges again.
+  const wroteRuntime = merged.content !== runtimeConfig
   if (
-    merged.content !== runtimeConfig &&
+    wroteRuntime &&
     !writeFileAtomicallyIfUnchanged(
       runtimeConfigPath,
       runtimeConfig,
@@ -311,6 +324,7 @@ function syncSystemConfigIntoManagedCodexHomeUnsafe(
     preservedConflictKeys: merged.preservedConflictKeys,
     mirroredMcpServerNames: merged.mirroredMcpServerNames,
     mirroredMcpServerRoot: merged.mirroredMcpServerRoot,
-    runtimeConfig: merged.content
+    runtimeConfig: merged.content,
+    wroteRuntime
   }
 }

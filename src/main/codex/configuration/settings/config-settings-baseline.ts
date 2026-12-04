@@ -1,86 +1,30 @@
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import {
-  assertJsonTextStructureWithinLimits,
-  JsonTextStructureCapacityError
-} from '../../../../shared/json-stream/json-text-structure-limit'
-import { NodeFileReadTooLargeError } from '../../../../shared/file-content/node-bounded-file-reader'
 import { join } from 'node:path'
-import {
-  MAX_AGENT_STATE_JSON_NESTING_DEPTH,
-  MAX_AGENT_STATE_JSON_STRUCTURAL_TOKENS,
-  readAgentStateFileSync
-} from '../agent-state-file-reader'
+import { readAgentStateFileSync } from '../agent-state-file-reader'
 import { observeAgentStateFile } from '../codex-path-observation'
 import {
   writeFileAtomically,
   writeFileAtomicallyIfUnchanged
 } from '../../../filesystem/atomic-file-publication'
-import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
+import {
+  hasValidStoredBaseline,
+  isRebuildableBaselineError,
+  isStoredSettingsBaseline,
+  parseStoredCodexSettingsBaseline,
+  serializeCodexSettingsBaseline,
+  type CodexSettingsBaseline
+} from './config-settings-baseline-codec'
 
-/**
- * Tab edits a one-way WSL build (v1.4.27x) kept as marked lines in the managed copy instead of
- * writing the distro's config. Read for one release so the first two-way pass promotes them.
- */
-export type CodexGuestCarryForward = {
-  /** Structured key -> runtime raw, plus the distro raw it overrides. */
-  settings: ReadonlyMap<string, { raw: string; system: string | null }>
-  /** `system` is the distro's normalized field value (null for appends or an absent field) and `identity` its source. */
-  registrations: readonly CodexGuestCarriedRegistration[]
-}
-
-export type CodexGuestCarriedRegistration = {
-  promotion: CodexRegistrationPromotion
-  system: string | null
-  identity: string | null
-}
-
-export const EMPTY_GUEST_CARRY_FORWARD: CodexGuestCarryForward = {
-  settings: new Map(),
-  registrations: []
-}
-
-export function isGuestCarryForwardEmpty(carry: CodexGuestCarryForward): boolean {
-  return carry.settings.size === 0 && carry.registrations.length === 0
-}
+export {
+  EMPTY_GUEST_CARRY_FORWARD,
+  isGuestCarryForwardEmpty,
+  type CodexGuestCarriedRegistration,
+  type CodexGuestCarryForward,
+  type CodexSettingsBaseline,
+  type CodexSettingsConflict
+} from './config-settings-baseline-codec'
 
 const SETTINGS_BASELINE_FILE = '.orca-config-settings-baseline.json'
-
-export type CodexSettingsConflict = {
-  runtime: string | null
-  system: string | null
-}
-
-export type CodexSettingsBaseline = {
-  settings: ReadonlyMap<string, string | null>
-  conflicts: ReadonlyMap<string, CodexSettingsConflict>
-  /** Absent registrations were never mirrored, so runtime-only tables count as additions. */
-  registrations: ReadonlyMap<string, ReadonlyMap<string, string>>
-  /** MCP server names the last mirror copied from the canonical source. */
-  mcpServers: ReadonlySet<string>
-  mcpServerRoot: boolean
-  /** False for baselines from before Orca recorded which plugin tables it mirrored. */
-  tracksRegistrations?: boolean
-  /** Read-only: kept values a one-way WSL build left; the next two-way pass promotes them and drops this. */
-  guestCarryForward?: CodexGuestCarryForward
-  /** Set once a pass found ~/.codex outside any WSL distro, so clean passes need not resolve it again. */
-  nativeSource?: boolean
-}
-
-type StoredGuestCarryForward = {
-  settings?: Record<string, { raw: string; system: string | null }>
-  registrations?: CodexGuestCarriedRegistration[]
-}
-
-type StoredSettingsBaseline = {
-  version: 1 | 2 | 3
-  settings: Record<string, string | null>
-  conflicts?: Record<string, CodexSettingsConflict>
-  registrations?: Record<string, Record<string, string>>
-  mcpServers?: string[]
-  mcpServerRoot?: boolean
-  guestCarryForward?: StoredGuestCarryForward
-  nativeSource?: boolean
-}
 
 /** Unreadable baselines stall the mirror; absent or invalid baselines can be rebuilt. */
 export type CodexSettingsBaselineObservation =
@@ -88,15 +32,37 @@ export type CodexSettingsBaselineObservation =
   | { kind: 'absent' }
   | { kind: 'indeterminate' }
 
+export type ObservedCodexSettingsBaselineState =
+  | { kind: 'absent' }
+  | { kind: 'content'; raw: string }
+  | { kind: 'rebuildable' }
+
 export type CodexSettingsBaselineContentObservation =
-  | { kind: 'present'; baseline: CodexSettingsBaseline; rawContent: string }
-  | { kind: 'absent'; rawContent: string | null | undefined }
+  | { kind: 'present'; baseline: CodexSettingsBaseline; state: ObservedCodexSettingsBaselineState }
+  | { kind: 'absent'; state: ObservedCodexSettingsBaselineState }
   | { kind: 'indeterminate' }
 
 export function observeCodexSettingsBaselineWithContent(
   runtimeHomePath: string
 ): CodexSettingsBaselineContentObservation {
   return readParsedCodexSettingsBaseline(getCodexSettingsBaselinePath(runtimeHomePath))
+}
+
+export function matchesObservedCodexSettingsBaseline(
+  runtimeHomePath: string,
+  expected: ObservedCodexSettingsBaselineState
+): boolean {
+  const observation = observeAgentStateFile(getCodexSettingsBaselinePath(runtimeHomePath))
+  if (observation.kind === 'absent') {
+    return expected.kind === 'absent' || expected.kind === 'rebuildable'
+  }
+  if (observation.kind === 'indeterminate') {
+    return expected.kind === 'rebuildable' && isRebuildableBaselineError(observation.error)
+  }
+  if (expected.kind === 'content') {
+    return observation.value === expected.raw
+  }
+  return expected.kind === 'rebuildable' && !hasValidStoredBaseline(observation.value)
 }
 
 export function observeCodexSettingsBaseline(
@@ -119,163 +85,35 @@ function readParsedCodexSettingsBaseline(
 ): CodexSettingsBaselineContentObservation {
   const observation = observeAgentStateFile(baselinePath)
   if (observation.kind === 'absent') {
-    return { kind: 'absent', rawContent: null }
+    return { kind: 'absent', state: { kind: 'absent' } }
   }
   if (observation.kind === 'indeterminate') {
     return isRebuildableBaselineError(observation.error)
-      ? { kind: 'absent', rawContent: undefined }
+      ? { kind: 'absent', state: { kind: 'rebuildable' } }
       : { kind: 'indeterminate' }
   }
-  const rawContent = observation.value
   try {
-    assertJsonTextStructureWithinLimits(rawContent, {
-      structuralTokens: MAX_AGENT_STATE_JSON_STRUCTURAL_TOKENS,
-      nestingDepth: MAX_AGENT_STATE_JSON_NESTING_DEPTH
-    })
-    const parsed: unknown = JSON.parse(rawContent)
-    if (!isStoredSettingsBaseline(parsed)) {
-      return { kind: 'absent', rawContent }
-    }
-    const settings = new Map(
-      Object.entries(parsed.settings).filter((entry): entry is [string, string | null] => {
-        return typeof entry[1] === 'string' || entry[1] === null
-      })
-    )
-    const conflicts = new Map<string, CodexSettingsConflict>()
-    for (const [key, conflict] of Object.entries(parsed.conflicts ?? {})) {
-      if (
-        conflict &&
-        (typeof conflict.runtime === 'string' || conflict.runtime === null) &&
-        (typeof conflict.system === 'string' || conflict.system === null)
-      ) {
-        conflicts.set(key, conflict)
-      }
-    }
-    return {
-      kind: 'present',
-      rawContent,
-      baseline: {
-        settings,
-        conflicts,
-        registrations: readStoredRegistrations(parsed.registrations),
-        mcpServers: readStoredMcpServers(parsed.mcpServers),
-        // Older mirrors owned the whole MCP root; retain that removal policy for one pass.
-        mcpServerRoot: parsed.mcpServers === undefined || parsed.mcpServerRoot === true,
-        // Version 3 came with registration tracking.
-        tracksRegistrations: parsed.version === 3,
-        nativeSource: parsed.nativeSource === true,
-        ...(parsed.guestCarryForward !== undefined && {
-          guestCarryForward: readStoredGuestCarryForward(parsed.guestCarryForward)
-        })
-      }
-    }
+    const baseline = parseStoredCodexSettingsBaseline(observation.value)
+    return baseline
+      ? { kind: 'present', state: { kind: 'content', raw: observation.value }, baseline }
+      : { kind: 'absent', state: { kind: 'rebuildable' } }
   } catch (error) {
     return isRebuildableBaselineError(error)
-      ? { kind: 'absent', rawContent }
+      ? { kind: 'absent', state: { kind: 'rebuildable' } }
       : { kind: 'indeterminate' }
   }
-}
-
-// A malformed record still marks the home as regenerated, so nothing is carried twice.
-function readStoredGuestCarryForward(stored: unknown): CodexGuestCarryForward {
-  if (!isRecord(stored)) {
-    return EMPTY_GUEST_CARRY_FORWARD
-  }
-  const { settings, registrations } = stored
-  return {
-    settings: new Map(
-      Object.entries(isRecord(settings) ? settings : {}).filter(
-        (entry): entry is [string, { raw: string; system: string | null }] =>
-          isRecord(entry[1]) &&
-          typeof entry[1].raw === 'string' &&
-          (typeof entry[1].system === 'string' || entry[1].system === null)
-      )
-    ),
-    registrations: (Array.isArray(registrations) ? registrations : []).filter(
-      (entry: unknown): entry is CodexGuestCarriedRegistration =>
-        isRecord(entry) &&
-        (typeof entry.system === 'string' || entry.system === null) &&
-        (typeof entry.identity === 'string' || entry.identity === null) &&
-        isStoredRegistrationPromotion(entry.promotion)
-    )
-  }
-}
-
-function isStoredRegistrationPromotion(value: unknown): value is CodexRegistrationPromotion {
-  if (!isRecord(value) || typeof value.key !== 'string') {
-    return false
-  }
-  return value.kind === 'append'
-    ? typeof value.block === 'string'
-    : value.kind === 'field' &&
-        typeof value.field === 'string' &&
-        (typeof value.raw === 'string' || value.raw === null)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
-function readStoredMcpServers(stored: string[] | undefined): ReadonlySet<string> {
-  return new Set((stored ?? []).filter((name): name is string => typeof name === 'string'))
-}
-
-function readStoredRegistrations(
-  stored: Record<string, Record<string, string>> | undefined
-): Map<string, ReadonlyMap<string, string>> {
-  const registrations = new Map<string, ReadonlyMap<string, string>>()
-  for (const [key, fields] of Object.entries(stored ?? {})) {
-    if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
-      continue
-    }
-    registrations.set(
-      key,
-      new Map(
-        Object.entries(fields).filter((entry): entry is [string, string] => {
-          return typeof entry[1] === 'string'
-        })
-      )
-    )
-  }
-  return registrations
-}
-
-/** Invalid or oversized derived state can be rebuilt after a successful read. */
-function isRebuildableBaselineError(error: unknown): boolean {
-  return (
-    error instanceof SyntaxError ||
-    error instanceof JsonTextStructureCapacityError ||
-    error instanceof NodeFileReadTooLargeError
-  )
 }
 
 export function writeCodexSettingsBaseline(
   runtimeHomePath: string,
   baseline: CodexSettingsBaseline,
-  expectedContent?: string | null
+  expectedBaseline?: ObservedCodexSettingsBaselineState,
+  canAdvanceDivergedBaseline?: () => boolean
 ): boolean {
-  const file: StoredSettingsBaseline = {
-    version: 3,
-    settings: Object.fromEntries(baseline.settings),
-    mcpServers: [...baseline.mcpServers]
-  }
-  if (baseline.conflicts.size > 0) {
-    file.conflicts = Object.fromEntries(baseline.conflicts)
-  }
-  if (baseline.registrations.size > 0) {
-    file.registrations = Object.fromEntries(
-      [...baseline.registrations].map(([key, fields]) => [key, Object.fromEntries(fields)])
-    )
-  }
-  if (baseline.mcpServerRoot) {
-    file.mcpServerRoot = true
-  }
-  if (baseline.nativeSource) {
-    file.nativeSource = true
-  }
   const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
-  const serialized = `${JSON.stringify(file, null, 2)}\n`
+  const serialized = serializeCodexSettingsBaseline(baseline)
   let existing: string | null = null
+  let unreadableRebuildable = false
   try {
     existing = readAgentStateFileSync(baselinePath)
   } catch (error) {
@@ -283,18 +121,33 @@ export function writeCodexSettingsBaseline(
     if (!isDefinitiveAbsence(error) && !isRebuildableBaselineError(error)) {
       throw error
     }
+    unreadableRebuildable = isRebuildableBaselineError(error)
   }
-  if (expectedContent !== undefined && existing !== expectedContent) {
-    return false
+  let casExpected: string | null | undefined
+  if (expectedBaseline) {
+    const isInvalidExisting =
+      unreadableRebuildable || (existing !== null && !hasValidStoredBaseline(existing))
+    const matchesExpected =
+      expectedBaseline.kind === 'absent'
+        ? existing === null && !unreadableRebuildable
+        : expectedBaseline.kind === 'content'
+          ? !unreadableRebuildable && existing === expectedBaseline.raw
+          : existing === null || isInvalidExisting
+    if (matchesExpected) {
+      casExpected = expectedBaseline.kind === 'rebuildable' ? undefined : existing
+    } else {
+      if (!canAdvanceDivergedBaseline?.()) {
+        return false
+      }
+      casExpected = isInvalidExisting ? undefined : existing
+    }
   }
   // Avoid disk metadata churn during repeated launch preparation.
   if (existing === serialized) {
     return true
   }
-  if (expectedContent !== undefined) {
-    return writeFileAtomicallyIfUnchanged(baselinePath, expectedContent, serialized, {
-      mode: 0o600
-    })
+  if (casExpected !== undefined) {
+    return writeFileAtomicallyIfUnchanged(baselinePath, casExpected, serialized, { mode: 0o600 })
   }
   // Atomic: a cut-off write must leave the previous file whole.
   writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
@@ -321,17 +174,4 @@ export function retireCodexNativeSourceMark(runtimeHomePath: string): void {
 
 export function getCodexSettingsBaselinePath(runtimeHomePath: string): string {
   return join(runtimeHomePath, SETTINGS_BASELINE_FILE)
-}
-
-function isStoredSettingsBaseline(value: unknown): value is StoredSettingsBaseline {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return false
-  }
-  const candidate = value as Partial<StoredSettingsBaseline>
-  return (
-    (candidate.version === 1 || candidate.version === 2 || candidate.version === 3) &&
-    !!candidate.settings &&
-    typeof candidate.settings === 'object' &&
-    !Array.isArray(candidate.settings)
-  )
 }

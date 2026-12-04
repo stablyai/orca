@@ -338,3 +338,143 @@ it('refuses to let a slower mirror pass overwrite a newer baseline written by a 
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('refuses to mirror v2 when a concurrent pass already advanced the baseline after promotion', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-baseline-advance-mid-pass-')))
+  try {
+    const runtimeHomePath = join(root, 'managed')
+    const systemHomePath = join(root, 'system')
+    const runtimeConfig = join(runtimeHomePath, 'config.toml')
+    const systemConfig = join(systemHomePath, 'config.toml')
+    const homes = { runtimeHomePath, systemHomePath, guestHome: true }
+    mkdirSync(runtimeHomePath)
+    mkdirSync(systemHomePath)
+    realFs.writeFileSync(runtimeConfig, 'model = "v0"\n')
+    realFs.writeFileSync(systemConfig, 'model = "v0"\n')
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
+
+    // Keep runtime-owned sections intact so Pass Q advances the baseline while leaving runtime byte-identical.
+    realFs.writeFileSync(
+      runtimeConfig,
+      readFileSync(runtimeConfig, 'utf-8').replace('model = "v0"', 'model = "v1"')
+    )
+    hooks.onOpen = (path) => {
+      if (path === systemConfig && readFileSync(systemConfig, 'utf-8').includes('model = "v1"')) {
+        hooks.onOpen = undefined
+        // Pass P finished promoting v1; Pass Q advances baseline to v1, then user changes system to v2.
+        expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+        expect(JSON.parse(readFileSync(baselinePath, 'utf-8'))).toMatchObject({
+          settings: { model: '"v1"' }
+        })
+        realFs.writeFileSync(systemConfig, 'model = "v2"\n')
+      }
+    }
+
+    // Pass P must detect that the baseline moved to v1 and refuse to mirror v2 over it.
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(false)
+    expect(readFileSync(runtimeConfig, 'utf-8')).toContain('model = "v1"')
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(runtimeConfig, 'utf-8')).toContain('model = "v2"')
+    expect(JSON.parse(readFileSync(baselinePath, 'utf-8'))).toMatchObject({
+      settings: { model: '"v2"' }
+    })
+
+    // Selecting v1 back in runtime must be detected as a change from baseline v2 and promoted.
+    realFs.writeFileSync(
+      runtimeConfig,
+      readFileSync(runtimeConfig, 'utf-8').replace('model = "v2"', 'model = "v1"')
+    )
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(systemConfig, 'utf-8')).toContain('model = "v1"')
+    expect(readFileSync(runtimeConfig, 'utf-8')).toContain('model = "v1"')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('advances a diverged baseline when mirror still wins publication of runtime v2', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-baseline-advance-micro-')))
+  try {
+    const runtimeHomePath = join(root, 'managed')
+    const systemHomePath = join(root, 'system')
+    const runtimeConfig = join(runtimeHomePath, 'config.toml')
+    const systemConfig = join(systemHomePath, 'config.toml')
+    const homes = { runtimeHomePath, systemHomePath, guestHome: true }
+    mkdirSync(runtimeHomePath)
+    mkdirSync(systemHomePath)
+    realFs.writeFileSync(runtimeConfig, 'model = "v0"\n')
+    realFs.writeFileSync(systemConfig, 'model = "v0"\n')
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
+
+    realFs.writeFileSync(
+      runtimeConfig,
+      readFileSync(runtimeConfig, 'utf-8').replace('model = "v0"', 'model = "v1"')
+    )
+    hooks.onOpen = (path) => {
+      if (path === systemConfig && readFileSync(systemConfig, 'utf-8').includes('model = "v1"')) {
+        hooks.onOpen = undefined
+        // System moves to v2 after Pass P promoted v1, so Pass P proceeds to publish v2 into runtime.
+        realFs.writeFileSync(systemConfig, 'model = "v2"\n')
+      }
+    }
+    hooks.onWrite = (path) => {
+      if (path.startsWith(`${runtimeConfig}.`) && path.endsWith('.tmp')) {
+        hooks.onWrite = undefined
+        // Right before Pass P replaces runtime with v2, a concurrent pass advances baseline to v1.
+        expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)).toBe(true)
+        expect(JSON.parse(readFileSync(baselinePath, 'utf-8'))).toMatchObject({
+          settings: { model: '"v1"' }
+        })
+      }
+    }
+
+    // Pass P published v2 and runtime still holds v2, so baseline must advance to v2 instead of stranding at v1.
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(runtimeConfig, 'utf-8')).toContain('model = "v2"')
+    expect(JSON.parse(readFileSync(baselinePath, 'utf-8'))).toMatchObject({
+      settings: { model: '"v2"' }
+    })
+
+    // Selecting v1 back in runtime must be detected as a change from baseline v2 and promoted.
+    realFs.writeFileSync(
+      runtimeConfig,
+      readFileSync(runtimeConfig, 'utf-8').replace('model = "v2"', 'model = "v1"')
+    )
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(systemConfig, 'utf-8')).toContain('model = "v1"')
+    expect(readFileSync(runtimeConfig, 'utf-8')).toContain('model = "v1"')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('recovers a malformed non-UTF-8 baseline so subsequent runtime edits promote cleanly', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-non-utf8-baseline-')))
+  try {
+    const runtimeHomePath = join(root, 'managed')
+    const systemHomePath = join(root, 'system')
+    const runtimeConfig = join(runtimeHomePath, 'config.toml')
+    const systemConfig = join(systemHomePath, 'config.toml')
+    const homes = { runtimeHomePath, systemHomePath, guestHome: true }
+    mkdirSync(runtimeHomePath)
+    mkdirSync(systemHomePath)
+    realFs.writeFileSync(runtimeConfig, 'model = "v1"\n')
+    realFs.writeFileSync(systemConfig, 'model = "v1"\n')
+    const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
+    realFs.writeFileSync(baselinePath, Buffer.from([0xff]))
+
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(JSON.parse(readFileSync(baselinePath, 'utf-8'))).toMatchObject({
+      settings: { model: '"v1"' }
+    })
+
+    realFs.writeFileSync(runtimeConfig, 'model = "v2"\n')
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(systemConfig, 'utf-8')).toContain('model = "v2"')
+    expect(readFileSync(runtimeConfig, 'utf-8')).toContain('model = "v2"')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
