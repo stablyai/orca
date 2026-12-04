@@ -14,6 +14,7 @@ import {
 import type { Store } from '../../../persistence/loading-store/store'
 import { buildDetectedGitWorktreesAsync } from '../../../ipc/worktrees/listing/hosted-detected-git-worktrees'
 import { buildDetectedGitWorktrees } from '../../../ipc/worktrees/listing/ssh-worktree-fallback'
+import { isCapturedRepoCurrent } from '../../../ipc/worktrees/listing/worktree-host-ownership'
 import {
   META_FLAG_EXISTS,
   META_FLAG_STRONG_ORCA,
@@ -744,5 +745,104 @@ describe('worktree-catalog-host-transport', () => {
       collapsedDuplicates: false
     })
     await listing
+  })
+
+  it('keeps repo-list scans constant O(1) across N and 10N discovery backfills while aborting if removed mid-backfill', async () => {
+    const workers: FakeWorker[] = []
+    setWorktreeCatalogWorkerSpawner(() => {
+      const next = new FakeWorker()
+      const processor = createWorktreeCatalogWorkerProcessor()
+      next.onRequest = (request) => {
+        void processor.process(structuredClone(request)).then((response) => {
+          next.emit('message', structuredClone(response))
+        })
+      }
+      workers.push(next)
+      return next
+    })
+
+    const measureBackfill = async (worktreeCount: number, removeAtWrite?: number) => {
+      const extraRepos: Repo[] = Array.from({ length: 20 }, (_, i) => ({
+        ...sampleRepo,
+        id: `other-${i}`,
+        path: `/tmp/other-${i}`
+      }))
+      const liveRepos = [sampleRepo, ...extraRepos]
+      const getReposSpy = vi.fn(() => [...liveRepos])
+      const stateListeners = new Set<(domains?: readonly string[]) => void>()
+      const metaByHost: Record<string, WorktreeMeta> = {}
+      const allMeta: Record<string, WorktreeMeta> = {}
+      let writes = 0
+      const partialStore = {
+        getSettings: () => sampleSettings,
+        getRepos: getReposSpy,
+        getRepo: (id: string) => liveRepos.find((r) => r.id === id),
+        getRepoRegistrations: (id: string) => liveRepos.filter((r) => r.id === id),
+        getProjectHostSetups: () => [],
+        getAllWorktreeMeta: () => allMeta,
+        getWorktreeMeta: (id: string) => allMeta[id],
+        getWorktreeMetaForHost: (id: string) => metaByHost[id],
+        setWorktreeMeta: (target: { id: string }, updates: Partial<WorktreeMeta>) => {
+          writes += 1
+          const next = makeMeta({ ...(metaByHost[target.id] ?? allMeta[target.id]), ...updates })
+          metaByHost[target.id] = next
+          allMeta[target.id] = next
+          for (const listener of stateListeners) {
+            listener(['worktreeMeta', 'worktreeMetaByIdentity', 'worktreeIdentityAliases'])
+          }
+          if (removeAtWrite !== undefined && writes === removeAtWrite) {
+            liveRepos.shift()
+            for (const listener of stateListeners) {
+              listener(['repos', 'projects', 'worktreeMeta'])
+            }
+          }
+          return next
+        },
+        onStateWritten: (listener: (domains?: readonly string[]) => void) => {
+          stateListeners.add(listener)
+          return () => {
+            stateListeners.delete(listener)
+          }
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture implements all Store methods exercised by buildDetectedGitWorktreesAsync and isCapturedRepoCurrent
+      const store = partialStore as unknown as Store
+      const rows: GitWorktreeInfo[] = Array.from({ length: worktreeCount }, (_, i) => ({
+        path: `/tmp/repo-1/wt-${i}`,
+        head: `head-${i}`,
+        branch: `refs/heads/b-${i}`,
+        isBare: false,
+        isMainWorktree: i === 0
+      }))
+      const isCurrentSpy = vi.fn(() => isCapturedRepoCurrent(store, sampleRepo))
+      const result = await buildDetectedGitWorktreesAsync(store, sampleRepo, rows, {
+        isCurrent: isCurrentSpy,
+        fallback: () => buildDetectedGitWorktrees(store, sampleRepo, rows)
+      })
+      return {
+        result,
+        writes,
+        getReposCalls: getReposSpy.mock.calls.length,
+        isCurrentCalls: isCurrentSpy.mock.calls.length
+      }
+    }
+
+    const small = await measureBackfill(10)
+    const large = await measureBackfill(100)
+    expect(small.result).toHaveLength(10)
+    expect(large.result).toHaveLength(100)
+    expect(small.writes).toBe(10)
+    expect(large.writes).toBe(100)
+    // Indexed repo lookup avoids full getRepos() copies/scans completely at both N and 10N.
+    expect(small.getReposCalls).toBe(0)
+    expect(large.getReposCalls).toBe(0)
+    // Guard runs at entry + after await (plus after >100 yield if applicable), never per backfilled row.
+    expect(small.isCurrentCalls).toBe(2)
+    expect(large.isCurrentCalls).toBe(2)
+
+    // Synchronous repo removal mid-backfill increments repoRev and aborts before the next row writes.
+    const abortedMidBackfill = await measureBackfill(10, 2)
+    expect(abortedMidBackfill.result).toBeNull()
+    expect(abortedMidBackfill.writes).toBe(2)
   })
 })
