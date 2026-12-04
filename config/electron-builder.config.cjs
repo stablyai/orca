@@ -445,6 +445,7 @@ module.exports = {
     'out/main/agent-identity-worker-entry.js',
     'out/main/bots-db-worker-entry.js',
     'out/main/orchestration-reader-entry.js',
+    'out/main/hw-run-storage-worker-entry.js',
     'out/main/session-search-worker-entry.js',
     'out/main/journal-sql-worker-entry.js',
     'out/main/journal-sql-reader-entry.js',

@@ -8,7 +8,7 @@ import {
 import type { OrchestrationDb } from './db/orchestration-db'
 import { createRuntimeFencedMailboxBackend } from './fenced-mailbox-runtime'
 import type { HwRunPrincipal, HwRunReceipt } from './hw-run-admission'
-import type { createHwRunJobJournal } from './hw-run-job-journal'
+import type { HwRunJournalAccess } from './hw-run-storage-protocol'
 import { requireHwRunWorker } from './hw-run-job-reader'
 
 export function createHwRunJobMail(runtime: OrcaRuntimeService) {
@@ -69,7 +69,7 @@ export function createHwRunJobMail(runtime: OrcaRuntimeService) {
       const current = currentRecipient(db, receipt)
       return current && fencedDispatchRecipientKey(current)
     },
-    send(
+    async send(
       db: OrchestrationDb,
       request: {
         actor: HwRunPrincipal
@@ -78,8 +78,9 @@ export function createHwRunJobMail(runtime: OrcaRuntimeService) {
         requestKey: string
         message: string
       },
-      journal: Pick<ReturnType<typeof createHwRunJobJournal>, 'recipientKey' | 'bindRecipient'>
-    ): Record<string, string> {
+      journal: Pick<HwRunJournalAccess, 'recipientKey' | 'bindRecipient'>,
+      checkAdmission: () => Promise<void>
+    ): Promise<Record<string, string>> {
       const actor = { ...request.actor, label: 'Alfredo' }
       const operationId = createHash('sha256')
         .update(
@@ -93,8 +94,9 @@ export function createHwRunJobMail(runtime: OrcaRuntimeService) {
         )
         .digest('hex')
       const body = request.message
-      const boundKey = journal.recipientKey(request.jobId)
+      const boundKey = await journal.recipientKey(request.jobId)
       if (boundKey) {
+        await checkAdmission()
         const prior = getFencedDispatchMailReplay(db, {
           operationId,
           actor,
@@ -111,18 +113,25 @@ export function createHwRunJobMail(runtime: OrcaRuntimeService) {
         return { state: 'target_changed' }
       }
       const key = fencedDispatchRecipientKey(recipient)
-      if (!journal.bindRecipient(request.jobId, key)) {
+      if (boundKey ? key !== boundKey : !(await journal.bindRecipient(request.jobId, key))) {
         return { state: 'target_changed' }
       }
+      await checkAdmission()
       const prior = getFencedDispatchMailReplay(db, { operationId, actor, recipientKey: key, body })
       if (prior) {
         return { state: 'queued', message_id: prior }
       }
-      const result = backend.enqueue({ operationId, actor, recipient, body })
+      const fresh = currentRecipient(db, request.receipt)
+      if (!fresh || fencedDispatchRecipientKey(fresh) !== key) {
+        return { state: 'target_changed' }
+      }
+      const result = backend.enqueue({ operationId, actor, recipient: fresh, body })
       if (result.state !== 'queued') {
         return { state: result.state }
       }
-      deliverToWorker(db, request.receipt, result.messageId, body)
+      if (!result.replayed) {
+        deliverToWorker(db, request.receipt, result.messageId, body)
+      }
       return { state: 'queued', message_id: result.messageId }
     }
   }

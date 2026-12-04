@@ -52,7 +52,7 @@ it.skipIf(process.platform !== 'linux')(
       journal: createHwRunJobJournal(journalDb),
       runtime,
       launch: async (request, _repo, checkAdmission) => {
-        checkAdmission()
+        await checkAdmission()
         launches += 1
         const run = db.createRun({
           objective: 'lab',
@@ -120,8 +120,12 @@ it.skipIf(process.platform !== 'linux')(
       await once(server, 'listening')
       const job = { actor, jobId: 'job_1' }
       const start = { ...job, op: 'submit', requestKey: 'start', projectRef, description: 'lab' }
-      const first = await exchange(start)
+      const concurrent = await Promise.all([exchange(start), exchange(start)])
+      const first = concurrent.find((reply) => reply.ok === true)
       expect(first).toMatchObject({ ok: true, result: { dispatch_id: expect.any(String) } })
+      for (const reply of concurrent) {
+        expect(reply).toEqual(reply.ok ? first : { ok: false, error: 'unavailable' })
+      }
       expect(await exchange(start)).toEqual(first)
       expect(launches).toBe(1)
       const receipt = {
@@ -185,11 +189,12 @@ it.skipIf(process.platform !== 'linux')(
       }
       expect(await exchange(send)).toEqual({ ok: true, result: { state: 'target_changed' } })
       mailVisible = true
-      const queued = await exchange(send)
+      const [queued, duplicate] = await Promise.all([exchange(send), exchange(send)])
       expect(queued).toMatchObject({
         ok: true,
         result: { state: 'queued', message_id: expect.any(String) }
       })
+      expect(duplicate).toEqual(queued)
       expect(
         journalDb
           .prepare('SELECT recipient_key FROM hw_run_job_journal WHERE job_id = ?')

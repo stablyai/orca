@@ -31,34 +31,34 @@ function fixture() {
 }
 
 describe('HW-run admission', () => {
-  it('resolves only a unique approved reference for the allowed subject', () => {
+  it('resolves only a unique approved reference for the allowed subject', async () => {
     const { admission, ids } = fixture()
     expect(hwRunProjectRef('native-repo')).toBe(ref)
-    expect(admission.start(actor, ref)).toBe('native-repo')
-    expect(admission.start(actor, 'native-repo')).toBeUndefined()
-    expect(admission.start(actor, hwRunProjectRef('unapproved'))).toBeUndefined()
-    expect(admission.start(other, ref)).toBeUndefined()
+    expect(await admission.start(actor, ref)).toBe('native-repo')
+    expect(await admission.start(actor, 'native-repo')).toBeUndefined()
+    expect(await admission.start(actor, hwRunProjectRef('unapproved'))).toBeUndefined()
+    expect(await admission.start(other, ref)).toBeUndefined()
     ids.push('native-repo')
-    expect(admission.start(actor, ref)).toBeUndefined()
+    expect(await admission.start(actor, ref)).toBeUndefined()
   })
 
-  it('rechecks ownership, all receipt fields and current authorization', () => {
+  it('rechecks ownership, all receipt fields and current authorization', async () => {
     const { admission, pause, revoke } = fixture()
-    expect(admission.job(actor, 'cancel', 'own-job', receipt)).toEqual({
+    expect(await admission.job(actor, 'cancel', 'own-job', receipt)).toEqual({
       nativeRepoId: 'native-repo',
       receipt
     })
-    expect(admission.job(actor, 'send', 'someone-elses-job', receipt)).toBeUndefined()
+    expect(await admission.job(actor, 'send', 'someone-elses-job', receipt)).toBeUndefined()
     for (const key of ['runId', 'taskId', 'dispatchId'] as const) {
       expect(
-        admission.job(actor, 'cancel', 'own-job', { ...receipt, [key]: 'other' })
+        await admission.job(actor, 'cancel', 'own-job', { ...receipt, [key]: 'other' })
       ).toBeUndefined()
     }
     pause()
-    expect(admission.start(actor, ref)).toBeUndefined()
-    expect(admission.job(actor, 'send', 'own-job', receipt)).toBeUndefined()
-    expect(admission.job(actor, 'result', 'own-job', receipt)?.receipt).toEqual(receipt)
+    expect(await admission.start(actor, ref)).toBeUndefined()
+    expect(await admission.job(actor, 'send', 'own-job', receipt)).toBeUndefined()
+    expect((await admission.job(actor, 'result', 'own-job', receipt))?.receipt).toEqual(receipt)
     revoke()
-    expect(admission.job(actor, 'result', 'own-job', receipt)).toBeUndefined()
+    expect(await admission.job(actor, 'result', 'own-job', receipt)).toBeUndefined()
   })
 })

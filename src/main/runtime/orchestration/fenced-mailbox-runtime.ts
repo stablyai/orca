@@ -46,7 +46,7 @@ export function createRuntimeFencedMailboxBackend(
         const result = enqueueFencedDispatchMail(runtime.getOrchestrationDb(), request, () =>
           readLiveProcess(request.recipient.handle)
         )
-        return { state: 'queued' as const, messageId: result.messageId }
+        return { state: 'queued' as const, ...result }
       } catch (error) {
         if (error instanceof OrchestrationError && error.code === 'consumer_fenced') {
           return { state: 'target_changed' as const }

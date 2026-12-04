@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import { OrchestrationError } from '../../orchestration-error'
-import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { OrchestrationDb } from '../orchestration-db'
 
 export type LocalDispatchProcess = {
@@ -156,7 +155,7 @@ export function enqueueFencedDispatchMail(
   args: { operationId: string; actor: Actor; recipient: FencedDispatchRecipient; body: string },
   getLiveProcess: () => LocalDispatchProcess | undefined
 ): { messageId: string; replayed: boolean } {
-  return runLifecycleWriteTransaction(db.db, 'fenced_dispatch_enqueue', () => {
+  return db.commitMessageMutation('fencedDispatch', () => {
     const { actor, operationId, recipient, body } = args
     const key = fencedDispatchRecipientKey(recipient)
     const prior = getFencedDispatchMailReplay(db, { operationId, actor, recipientKey: key, body })

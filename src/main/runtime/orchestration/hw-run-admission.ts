@@ -4,11 +4,15 @@ export type HwRunPrincipal = Readonly<{ issuer: string; subject: string }>
 export type HwRunProjectState = 'active' | 'paused' | 'revoked'
 export type HwRunReceipt = Readonly<{ runId: string; taskId: string; dispatchId: string }>
 type OwnedJob = Readonly<{ owner: HwRunPrincipal; projectRef: string; receipt: HwRunReceipt }>
+type AdmissionLookup<T> = T | undefined | Promise<T | undefined>
 type AdmissionInputs = {
   allowedPrincipal: HwRunPrincipal
-  projectState: (principal: HwRunPrincipal, nativeRepoId: string) => HwRunProjectState | undefined
+  projectState: (
+    principal: HwRunPrincipal,
+    nativeRepoId: string
+  ) => AdmissionLookup<HwRunProjectState>
   nativeRepoIds: () => readonly string[]
-  ownedJob: (jobId: string) => OwnedJob | undefined
+  ownedJob: (jobId: string) => AdmissionLookup<OwnedJob>
 }
 type JobAction = 'status' | 'result' | 'cancel' | 'send'
 
@@ -26,7 +30,7 @@ export function hwRunProjectRef(nativeRepoId: string): string {
 export function createHwRunAdmission(inputs: AdmissionInputs) {
   const allowedPrincipal = { ...inputs.allowedPrincipal }
 
-  function resolveProject(principal: HwRunPrincipal, ref: string, readOnly: boolean) {
+  async function resolveProject(principal: HwRunPrincipal, ref: string, readOnly: boolean) {
     if (!samePrincipal(principal, allowedPrincipal) || !PROJECT_REF.test(ref)) {
       return undefined
     }
@@ -36,7 +40,7 @@ export function createHwRunAdmission(inputs: AdmissionInputs) {
     if (matches.length !== 1) {
       return undefined
     }
-    const state = inputs.projectState(principal, matches[0])
+    const state = await inputs.projectState(principal, matches[0])
     return state === 'active' || (readOnly && state === 'paused') ? matches[0] : undefined
   }
 
@@ -44,7 +48,7 @@ export function createHwRunAdmission(inputs: AdmissionInputs) {
     start(principal: HwRunPrincipal, ref: string) {
       return resolveProject(principal, ref, false)
     },
-    job(principal: HwRunPrincipal, action: JobAction, jobId: string, claimed: HwRunReceipt) {
+    async job(principal: HwRunPrincipal, action: JobAction, jobId: string, claimed: HwRunReceipt) {
       if (
         !samePrincipal(principal, allowedPrincipal) ||
         !ID.test(jobId) ||
@@ -52,7 +56,7 @@ export function createHwRunAdmission(inputs: AdmissionInputs) {
       ) {
         return undefined
       }
-      const job = inputs.ownedJob(jobId)
+      const job = await inputs.ownedJob(jobId)
       if (
         !job ||
         !samePrincipal(principal, job.owner) ||
@@ -63,7 +67,7 @@ export function createHwRunAdmission(inputs: AdmissionInputs) {
         return undefined
       }
       const readOnly = action === 'status' || action === 'result'
-      const nativeRepoId = resolveProject(principal, job.projectRef, readOnly)
+      const nativeRepoId = await resolveProject(principal, job.projectRef, readOnly)
       return nativeRepoId === undefined ? undefined : { nativeRepoId, receipt: { ...job.receipt } }
     }
   }

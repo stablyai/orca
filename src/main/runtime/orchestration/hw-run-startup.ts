@@ -1,8 +1,7 @@
 import { createPublicKey } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import Database from '../../sqlite/sync-database'
+import { readFile } from 'node:fs/promises'
 import type { OrcaRuntimeService } from '../orca-runtime'
-import { createHwRunJobJournal } from './hw-run-job-journal'
+import { createHwRunStorage } from './hw-run-storage-client'
 import { createHwRunLauncher } from './hw-run-launch'
 import { startInheritedHwRunRuntimeSocket } from './hw-run-runtime-socket'
 
@@ -63,20 +62,21 @@ export async function startConfiguredHwRunRuntime(
   if (!config) {
     return
   }
-  let openedJournal: InstanceType<typeof Database> | undefined
+  let storage: ReturnType<typeof createHwRunStorage> | undefined
   try {
-    const publicKey = createPublicKey(readFileSync(config.publicKeyPath))
-    const journalDb = new Database(config.journalPath, { timeout: 5000 })
-    openedJournal = journalDb
+    const publicKey = createPublicKey(await readFile(config.publicKeyPath))
+    const worker = createHwRunStorage(config)
+    storage = worker
+    await worker.open()
     const server = await startInheritedHwRunRuntimeSocket(
       {
         publicKey,
         policy: {
           allowedPrincipal: { issuer: config.issuer, subject: config.subject },
           nativeRepoIds: () => runtime.listRepos().map((repo) => repo.id),
-          databasePath: config.policyPath
+          projectState: worker.projectState
         },
-        journal: createHwRunJobJournal(journalDb),
+        journal: worker,
         runtime,
         launch: createHwRunLauncher(runtime)
       },
@@ -86,12 +86,14 @@ export async function startConfiguredHwRunRuntime(
       try {
         await server.closeAndDrain()
       } finally {
-        journalDb.close()
+        await worker.close()
       }
     })
     console.error('[hw-run] Signed HW-run socket is listening.')
   } catch (error) {
-    openedJournal?.close()
+    await storage?.close().catch((closeError: unknown) => {
+      console.error('[hw-run] Storage worker did not retire.', closeError)
+    })
     console.error('[hw-run] Signed HW-run socket did not start; HW-run jobs disabled.', error)
   }
 }

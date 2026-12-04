@@ -84,8 +84,8 @@ export function createHwRunSocket(options: {
     const req = requestSchema.parse(JSON.parse(utf8.decode(payload)))
     const nativeRepoId =
       req.op === 'submit'
-        ? admission.start(req.actor, req.projectRef)
-        : admission.job(req.actor, req.op, req.jobId, req.receipt)?.nativeRepoId
+        ? await admission.start(req.actor, req.projectRef)
+        : (await admission.job(req.actor, req.op, req.jobId, req.receipt))?.nativeRepoId
     if (nativeRepoId === undefined) {
       return undefined
     }

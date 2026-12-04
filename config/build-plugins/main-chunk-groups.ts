@@ -21,6 +21,7 @@ export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
   'agent-identity-worker-entry',
   'bots-db-worker-entry',
   'orchestration-reader-entry',
+  'hw-run-storage-worker-entry',
   'session-search-worker-entry',
   'journal-sql-worker-entry',
   'journal-sql-reader-entry',

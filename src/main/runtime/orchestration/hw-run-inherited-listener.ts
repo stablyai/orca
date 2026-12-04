@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { createReadStream, fstatSync } from 'node:fs'
+import { createReadStream, fstat, type BigIntStats } from 'node:fs'
 import { lstat } from 'node:fs/promises'
 import type { Server } from 'node:net'
 import { dirname, isAbsolute, normalize } from 'node:path'
@@ -25,7 +25,9 @@ async function requireProtectedSocket(path: string): Promise<void> {
 }
 
 async function requireBoundListener(fd: number, path: string): Promise<void> {
-  const info = fstatSync(fd, { bigint: true })
+  const info = await new Promise<BigIntStats>((resolve, reject) => {
+    fstat(fd, { bigint: true }, (error, stats) => (error ? reject(error) : resolve(stats)))
+  })
   if (!info.isSocket()) {
     throw new Error('HW-run inherited descriptor is not a socket.')
   }

@@ -40,10 +40,10 @@ function hwRunCaller(jobId: string): OrchestrationSessionCaller {
 }
 
 export function createHwRunLauncher(runtime: OrcaRuntimeService) {
-  return async (request: Submit, nativeRepoId: string, checkAdmission: () => void) => {
+  return async (request: Submit, nativeRepoId: string, checkAdmission: () => Promise<void>) => {
     const caller = hwRunCaller(request.jobId)
     // The Run is bound to the job's chat, so admission must still hold when the worker starts.
-    checkAdmission()
+    await checkAdmission()
     const receipt: HwRunReceipt = receiptSchema.parse(
       await startWorker(
         {
