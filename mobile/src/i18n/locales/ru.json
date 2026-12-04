@@ -3408,7 +3408,9 @@
       "pasteFromClipboard": "Вставить из буфера обмена",
       "control": "Control",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Только для следующей клавиши",
+      "latchLocked": "Зафиксировано"
     },
     "activeContent": {
       "creatingTab": "Создание…",
