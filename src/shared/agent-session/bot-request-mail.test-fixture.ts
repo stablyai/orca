@@ -18,7 +18,8 @@ export function botRequestMailFixture({
   subject = 'Is the 2.14 install page ready to publish?',
   body = 'Check the Linux tarball steps against the new layout.',
   notes,
-  delivered
+  delivered,
+  mailbox = `orca_session_id:${BOT_REQUEST_FIXTURE_CHAT}`
 }: {
   purpose?: BotRequestMailPurpose | 'status'
   messageId?: string
@@ -29,6 +30,8 @@ export function botRequestMailFixture({
   /** What Orca adds below the mail as it delivers it to a chat: its agent-mail rule, where the
    *  chat's answer goes (a Slack thread here), or both. */
   delivered?: 'rule' | 'answers-there' | 'rule-and-stays'
+  /** The mailbox Orca delivered it from: this chat's own by default, or a Run's. */
+  mailbox?: string
 } = {}): NativeChatMessage & { from: AgentMessageSource } {
   const sender = 'Release Captain'
   const reply = `orca orchestration reply --id ${messageId} --body "<your answer>"`
@@ -51,7 +54,6 @@ export function botRequestMailFixture({
               : `${sender}'s conversation, where your owner reads it`
         }
   const payload = notes ?? JSON.stringify({ botRequest: view })
-  const to = `orca_session_id:${BOT_REQUEST_FIXTURE_CHAT}`
   const header = `──── From: ${BOT_REQUEST_FIXTURE_SENDER.toUpperCase()} (${BOT_REQUEST_FIXTURE_SENDER}) (${purpose}) ────`
   // Orca writes no body line for a subject alone.
   const lines = [header, `Subject: ${subject}`, ...(body ? [body] : []), `[Payload: ${payload}]`]
@@ -70,7 +72,8 @@ export function botRequestMailFixture({
           : null
   const text = [
     ...lines,
-    `[Reply: orca orchestration reply --id ${messageId} --from ${to} --body "..."]`,
+    // A Run's or Dispatch's mailbox names no `--from`; the reply goes from it on its own.
+    `[Reply: orca orchestration reply --id ${messageId}${/^(?:run|dispatch):/.test(mailbox) ? '' : ` --from ${mailbox}`} --body "..."]`,
     '─'.repeat(60),
     ...(note ? ['', note] : [])
   ].join('\n')
@@ -95,7 +98,7 @@ export function botRequestMailFixture({
       ],
       orchestration: {
         message: 'mail-notice',
-        mailbox: to,
+        mailbox,
         dispatchId: null,
         messages: [
           {

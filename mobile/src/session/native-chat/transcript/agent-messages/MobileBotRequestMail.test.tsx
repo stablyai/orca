@@ -14,10 +14,11 @@ import {
   MobileAgentMessageContext
 } from './mobile-agent-message-context'
 
-// The chat the host names for the request; undefined is a host from before it named one.
+// What the host says of the request; an older host says only the chat, or nothing.
+type Reading = { chatId?: string | null; admitted?: boolean }
 const host = vi.hoisted(() => {
-  const reading: { chatId: string | null | undefined } = { chatId: null }
-  return reading
+  const said: { reading: Reading } = { reading: {} }
+  return said
 })
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
@@ -35,8 +36,8 @@ vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
 }))
 vi.mock('../bot-cards/mobile-bot-card-operations', () => ({
   botRequestOutcomeRead: {
-    request: async () => ({ chatId: host.chatId }),
-    interpret: (reading: { chatId?: string | null }) => reading
+    request: async () => host.reading,
+    interpret: (reading: Reading) => reading
   }
 }))
 
@@ -61,10 +62,14 @@ afterEach(() => {
 })
 
 let next = 0
-async function open(purpose: 'question' | 'handoff' | 'status', chatId: string | null | undefined) {
-  host.chatId = chatId
+async function open(
+  purpose: 'question' | 'handoff' | 'status',
+  reading: Reading,
+  mailbox?: string
+) {
+  host.reading = reading
   next += 1
-  const message = botRequestMailFixture({ purpose, messageId: `msg_mobile_${next}` })
+  const message = botRequestMailFixture({ purpose, messageId: `msg_mobile_${next}`, mailbox })
   await act(async () => {
     tree = create(
       <MobileAgentMessageContext.Provider value={SENDERS}>
@@ -95,9 +100,18 @@ async function open(purpose: 'question' | 'handoff' | 'status', chatId: string |
 const NOTE = 'Copy includes hidden notes.'
 const HANDOFF = 'This chat now owns the job.'
 
+const ADMITTED = { chatId: BOT_REQUEST_FIXTURE_CHAT, admitted: true }
+
 it("shows a question and a handoff this chat's host holds without Orca's notes; Copy keeps them", async () => {
-  for (const purpose of ['question', 'handoff'] as const) {
-    const row = await open(purpose, BOT_REQUEST_FIXTURE_CHAT)
+  for (const [purpose, reading, mailbox] of [
+    ['question', ADMITTED, undefined],
+    ['handoff', ADMITTED, undefined],
+    // A Run's coordinator reads it through the Run's mailbox, so the record names no chat.
+    ['question', { chatId: null, admitted: true }, 'run:run_docs'],
+    // An older host, naming this chat.
+    ['question', { chatId: BOT_REQUEST_FIXTURE_CHAT }, undefined]
+  ] as const) {
+    const row = await open(purpose, reading, mailbox)
     expect(row.shown).toBe(
       'Is the 2.14 install page ready to publish?\n\nCheck the Linux tarball steps against the new layout.'
     )
@@ -108,13 +122,20 @@ it("shows a question and a handoff this chat's host holds without Orca's notes; 
   }
 })
 
-it('shows the whole mail as today for an FYI, another chat or an older host', async () => {
-  for (const [purpose, chatId] of [
-    ['status', BOT_REQUEST_FIXTURE_CHAT],
-    ['question', 'another-chat'],
-    ['question', undefined]
+it('shows the whole mail as today for an FYI, an unknown request, another chat or an older host', async () => {
+  for (const [purpose, reading, mailbox] of [
+    ['status', ADMITTED, undefined],
+    ['question', { chatId: null, admitted: false }, undefined],
+    [
+      'question',
+      { chatId: null, admitted: true },
+      'orca_session_id:33333333-3333-4333-8333-333333333333'
+    ],
+    ['question', { chatId: 'another-chat' }, undefined],
+    ['question', {}, undefined],
+    ['question', { chatId: null }, 'run:run_docs']
   ] as const) {
-    const row = await open(purpose, chatId)
+    const row = await open(purpose, reading, mailbox)
     expect(row.shown).toContain('"botRequest"')
     expect(row.shown).toBe(row.copied)
     expect(row.said(NOTE)).toBe(false)

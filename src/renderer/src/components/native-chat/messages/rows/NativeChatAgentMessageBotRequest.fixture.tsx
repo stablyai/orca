@@ -5,7 +5,8 @@ import {
 } from '../../../../../../shared/agent-session/bot-request-mail.test-fixture'
 import { NativeChatVisualOwnerContext } from '../../media/visuals/native-chat-visual-owner'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
-import { rememberBotRequestMailChat } from './use-bot-request-mail'
+import { botRequestMail } from '../../../../../../shared/agent-session/view/messages/bot-request-mail'
+import { rememberBotRequestMailReading } from './use-bot-request-mail'
 
 // Another bot's question and handoff, which this chat's host holds for it, read without Orca's notes;
 // one the host doesn't hold for this chat and an FYI read as they always have.
@@ -29,13 +30,14 @@ const botRequests = [
     subject: 'Docs build is green'
   })
 ]
-// The host's answer for each: held for this chat, and not.
-for (const [id, chatId] of [
-  ['msg_question', BOT_REQUEST_FIXTURE_CHAT],
-  ['msg_handoff', BOT_REQUEST_FIXTURE_CHAT],
-  ['msg_unconfirmed', null]
-] as const) {
-  rememberBotRequestMailChat(botRequestOwner.target, BOT_REQUEST_FIXTURE_CHAT, id, chatId)
+// The host's answer for each: admitted as a request, and not.
+for (const message of botRequests) {
+  const request = botRequestMail(message.blocks, message.from)
+  if (request) {
+    rememberBotRequestMailReading(botRequestOwner.target, BOT_REQUEST_FIXTURE_CHAT, request, {
+      admitted: request.messageId !== 'msg_unconfirmed'
+    })
+  }
 }
 const shown = {
   render: () => (

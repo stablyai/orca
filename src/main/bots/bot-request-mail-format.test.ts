@@ -113,22 +113,28 @@ describe('bot request mail format', () => {
 
   it('reads the mail exactly as Orca delivers it to the chat, with each note Orca adds', () => {
     const place = 'the Slack thread in #docs'
-    for (const [purpose, delivered, conversation] of [
-      ['question', 'rule', null],
-      ['handoff', 'answers-there', { place, answersThere: true }],
-      ['question', 'rule-and-stays', { place, answersThere: false }]
+    const chat = `orca_session_id:${BOT_REQUEST_FIXTURE_CHAT}`
+    // A Run's coordinator reads mail through the Run's mailbox.
+    const run = 'run:run_docs'
+    for (const [purpose, delivered, conversation, mailbox] of [
+      ['question', 'rule', null, chat],
+      ['handoff', 'answers-there', { place, answersThere: true }, chat],
+      ['question', 'rule-and-stays', { place, answersThere: false }, chat],
+      ['question', 'rule', null, run],
+      ['handoff', 'answers-there', { place, answersThere: true }, run]
     ] as const satisfies readonly (readonly [
       'question' | 'handoff',
       'rule' | 'answers-there' | 'rule-and-stays',
-      ChatMailPlace | null
+      ChatMailPlace | null,
+      string
     ])[]) {
       const db = new OrchestrationDb(':memory:')
       try {
-        const fixture = botRequestMailFixture({ purpose, delivered })
+        const fixture = botRequestMailFixture({ purpose, delivered, mailbox })
         const message = db.insertMessage({
           id: ID,
           from: BOT_REQUEST_FIXTURE_SENDER,
-          to: `orca_session_id:${BOT_REQUEST_FIXTURE_CHAT}`,
+          to: mailbox,
           subject: 'Is the 2.14 install page ready to publish?',
           body: 'Check the Linux tarball steps against the new layout.',
           type: purpose,
@@ -137,7 +143,7 @@ describe('bot request mail format', () => {
         })
         const { body } = structuredMailMessage({
           db,
-          mailboxHandle: `orca_session_id:${BOT_REQUEST_FIXTURE_CHAT}`,
+          mailboxHandle: mailbox,
           dispatchId: null,
           message,
           cliCommand: 'orca',
@@ -150,6 +156,7 @@ describe('bot request mail format', () => {
         expect(botRequestMail(body.blocks, body.from)).toEqual({
           purpose,
           messageId: ID,
+          mailbox,
           text: 'Is the 2.14 install page ready to publish?\n\nCheck the Linux tarball steps against the new layout.'
         })
       } finally {

@@ -54,6 +54,8 @@ export type BotRequestCardReading = {
   mailIds: string[]
   /** The receiving bot's chat the request was mailed to; absent from hosts before it. */
   chatId?: string | null
+  /** True when Orca admitted the message as a bot request; absent from hosts before it. */
+  admitted?: boolean
 }
 
 /** The line a client that can't draw the card shows instead. */

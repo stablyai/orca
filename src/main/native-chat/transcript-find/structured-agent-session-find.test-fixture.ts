@@ -1,4 +1,5 @@
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { messageFixture, target } from '../agent-session-journal/journal-sql-message.test-fixture'
 import { readJournalSqlPoint } from '../agent-session-journal/journal-sql-point-read'
 import type { JournalSqlFindReads } from '../agent-session-journal/journal-find-reads'
@@ -14,7 +15,9 @@ export function findJournal() {
     sequence: number,
     role: AgentJournalMessageItem['role'],
     text: string,
-    state?: AgentJournalMessageItem['state']
+    state?: AgentJournalMessageItem['state'],
+    /** Mail Orca delivered, from whom. */
+    from?: AgentMessageSource
   ) => {
     fixture.seedItem({
       itemId: `m${sequence}`,
@@ -25,7 +28,8 @@ export function findJournal() {
         kind: 'message',
         role,
         blocks: [{ type: 'text', text }],
-        ...(state ? { state } : {})
+        ...(state ? { state } : {}),
+        ...(from ? { from } : {})
       },
       turnScope: { kind: 'thread' }
     })
