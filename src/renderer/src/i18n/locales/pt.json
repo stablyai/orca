@@ -21476,7 +21476,8 @@
           "dispatchedAgents_other": "{{agentType}} - {{count}} agentes enviados",
           "dispatchedAgents_many": "{{agentType}} - {{count}} agentes enviados",
           "startedAgo": "iniciado {{time}}",
-          "doneAgo": "concluído {{time}}"
+          "doneAgo": "concluído {{time}}",
+          "noUpdateIn": "Sem atualizações há {{duration}}"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "interrompido",
@@ -23381,7 +23382,6 @@
       "dismissDeliveryNotice": "Dispensar",
       "addSelectionToChat": "Adicionar ao chat",
       "messageNotSent": "Mensagem não enviada",
-      "messageSending": "Enviando…",
       "userMessage": {
         "showFull": "Mostrar mensagem completa",
         "showLess": "Mostrar menos"
@@ -26427,7 +26427,6 @@
         "localOnlyOnly": "Arquivos somente locais serão excluídos",
         "uncommittedShort": "{{count}} não confirmadas",
         "uncountedShort": "Não confirmadas",
-        "unsavedShort": "{{count}} não salvos",
         "uncommittedPlusShort_one": "{{count}}+ não confirmadas",
         "uncommittedPlusShort_other": "{{count}}+ não confirmadas",
         "uncommittedPlusShort_many": "{{count}}+ não confirmadas"

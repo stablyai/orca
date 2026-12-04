@@ -18159,7 +18159,8 @@
           "dispatchedAgents_one": "{{agentType}} - 에이전트 {{count}}개 보냄",
           "dispatchedAgents_other": "{{agentType}} - 에이전트 {{count}}개 배정됨",
           "startedAgo": "{{time}} 시작",
-          "doneAgo": "{{time}} 완료"
+          "doneAgo": "{{time}} 완료",
+          "noUpdateIn": "{{duration}} 동안 업데이트 없음"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "중단됨",
@@ -21484,7 +21485,6 @@
       "editDeliveryNotice": "편집",
       "addSelectionToChat": "채팅에 추가",
       "messageNotSent": "메시지가 전송되지 않음",
-      "messageSending": "전송 중…",
       "userMessage": {
         "showFull": "전체 메시지 표시",
         "showLess": "접기"
@@ -25943,7 +25943,6 @@
         "localOnlyOnly": "로컬 전용 파일이 삭제됩니다",
         "uncommittedShort": "미커밋 {{count}}",
         "uncountedShort": "미커밋",
-        "unsavedShort": "미저장 {{count}}",
         "uncommittedPlusShort_one": "미커밋 {{count}}+",
         "uncommittedPlusShort_other": "미커밋 {{count}}+"
       },

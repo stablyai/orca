@@ -18803,7 +18803,8 @@
           "dispatchedAgents_other": "{{agentType}} - {{count}} agents envoyés",
           "dispatchedAgents_many": "{{agentType}} - {{count}} agents envoyés",
           "startedAgo": "démarré {{time}}",
-          "doneAgo": "terminé {{time}}"
+          "doneAgo": "terminé {{time}}",
+          "noUpdateIn": "Aucune mise à jour depuis {{duration}}"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "interrompu",
@@ -22102,7 +22103,6 @@
       "editDeliveryNotice": "Modifier",
       "addSelectionToChat": "Ajouter au chat",
       "messageNotSent": "Message non envoyé",
-      "messageSending": "Envoi…",
       "userMessage": {
         "showFull": "Afficher le message complet",
         "showLess": "Afficher moins"
@@ -26466,7 +26466,6 @@
         "localOnlyOnly": "Les fichiers locaux uniquement seront supprimés",
         "uncommittedShort": "{{count}} non validés",
         "uncountedShort": "Non validés",
-        "unsavedShort": "{{count}} non enregistrés",
         "uncommittedPlusShort_one": "{{count}}+ non validés",
         "uncommittedPlusShort_other": "{{count}}+ non validés",
         "uncommittedPlusShort_many": "{{count}}+ non validés"

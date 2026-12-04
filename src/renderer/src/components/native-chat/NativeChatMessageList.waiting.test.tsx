@@ -66,6 +66,7 @@ it.each([
   // The first frame after Send: the host has not heard of the turn yet.
   const view = render(list(agent, [sent], false, sending))
   expect(activity()).toBe(`Waiting for ${name}…`)
+  expect(screen.queryByText('Sending…')).toBeNull()
 
   view.rerender(list(agent, [sent], true))
   expect(activity()).toBe(`Waiting for ${name}…`)
@@ -89,13 +90,18 @@ function userRow(deliveryNotice: NativeChatDeliveryNotice): React.JSX.Element {
   )
 }
 
-it('shows a failed send its error and no spinner', () => {
+it('shows a failed send its error and no spinner, and a send in flight no Sending…', () => {
   render(list('claude', [sent], false, new Map([[sent.id, { text: "Couldn't send" }]])))
   expect(activity()).toBeNull()
   cleanup()
 
   render(userRow({ text: "Couldn't send" }))
   expect(screen.getByText("Couldn't send")).toBeTruthy()
+  cleanup()
+
+  render(userRow({ sending: true }))
+  expect(screen.getByText('Fix the parser.')).toBeTruthy()
+  expect(screen.queryByText('Sending…')).toBeNull()
 })
 
 it('waits on the agent for a queued message only once it is dispatched', () => {

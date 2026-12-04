@@ -12,6 +12,7 @@ import {
   type AgentSessionFailureFact
 } from '../failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
+import { codexBrowserCompletionTitle } from '../journal/codex-browser-completion'
 import { connectorMessageShownBlocks } from '../../connector-asker-prompt'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import {
@@ -306,7 +307,10 @@ export function latestStructuredAgentSessionReportedMessage(
  *  empty for any other row. */
 export function rootAssistantProse(item: AgentJournalRenderItem): string {
   const { body } = item
-  return isRootAgentJournalItem(item) && body.kind === 'message' && body.role === 'assistant'
+  return isRootAgentJournalItem(item) &&
+    body.kind === 'message' &&
+    body.role === 'assistant' &&
+    codexBrowserCompletionTitle(item) === null
     ? withoutNativeChatVisualDirectiveLines(assistantProse(body.blocks))
     : ''
 }
