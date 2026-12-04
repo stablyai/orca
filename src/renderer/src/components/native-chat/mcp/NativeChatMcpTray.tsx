@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -36,7 +36,12 @@ import { useStableMcpTarget } from '@/components/settings/mcp-servers/use-mcp-se
 import { useSettingsHostLabel } from '@/components/settings/host-scope/use-host-setting'
 import { NativeChatComposerTabStrip } from '../composer/controls/NativeChatComposerTabStrip'
 import { useStructuredAgentSessionHostExecutionPhase } from '../session/status/structured-agent-session-status-hooks'
-import { mcpSourceLabel, mcpTraySummary } from './native-chat-mcp-server-text'
+import { isTrayAtRest, mcpSourceLabel, mcpTraySummary } from './native-chat-mcp-server-text'
+import {
+  NativeChatMcpTrayFailure,
+  McpTrayFailureStatus,
+  McpTrayLiveStatus
+} from './NativeChatMcpTrayFailure'
 import {
   NativeChatMcpServerRow,
   PendingLabel,
@@ -179,6 +184,11 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
   const t = useTranslate()
   const title = t('components.native-chat.mcp.title', 'MCP servers')
   const closeLabel = t('components.native-chat.mcp.close', 'Close')
+  const [openFailure, setOpenFailure] = useState<AgentSessionMcpPanelState['result']>(null)
+  const failureOpen = openFailure !== null && openFailure === props.state.result
+  const failureId = useId()
+  const failureMessage = props.state.result?.status === 'failed' ? props.state.result.message : null
+  const hasDetails = Boolean(failureMessage?.trim())
   // An agent at rest lists what its next start gets under the line saying it isn't running.
   const listed = props.state.result !== null && props.state.servers.length > 0
   return (
@@ -194,30 +204,62 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
           props.onClose()
         }}
       >
-        <div className="flex h-8 items-center gap-2 pr-1 pl-3">
-          <p className="min-w-0 flex-1 truncate" aria-live="polite">
+        <div
+          className={cn(
+            'flex min-h-8 gap-2 pr-1 pl-3',
+            props.state.result?.status === 'failed' ? 'items-start py-1' : 'items-center'
+          )}
+        >
+          <div
+            className={cn(
+              'min-w-0 flex-1 break-words',
+              props.state.result?.status !== 'failed' && 'truncate'
+            )}
+          >
             <span className="font-medium text-foreground">{title}</span>
-            <McpTrayStatus {...props} />
-          </p>
-          {props.state.result?.status === 'failed' ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={props.retrying}
-              onClick={props.retry}
+            {props.state.result?.status === 'failed' ? (
+              <span className="text-muted-foreground">{SEPARATOR}</span>
+            ) : null}
+            <McpTrayLiveStatus
+              failed={props.state.result?.status === 'failed'}
+              hasDetails={hasDetails}
+              title={title}
             >
-              <PendingLabel pending={props.retrying}>
-                {t('components.native-chat.mcp.retry', 'Retry')}
-              </PendingLabel>
-            </Button>
-          ) : null}
+              {props.state.result?.status !== 'failed' ? <McpTrayStatus {...props} /> : null}
+            </McpTrayLiveStatus>
+            {props.state.result?.status === 'failed' && hasDetails ? (
+              <McpTrayFailureStatus
+                hasDetails={hasDetails}
+                open={failureOpen}
+                detailsId={failureId}
+                onToggle={() => setOpenFailure(failureOpen ? null : props.state.result)}
+              />
+            ) : null}
+            {props.state.result?.status === 'failed' ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="align-middle"
+                disabled={props.retrying}
+                onClick={() => {
+                  setOpenFailure(null)
+                  props.retry()
+                }}
+              >
+                <PendingLabel pending={props.retrying}>
+                  {t('components.native-chat.mcp.retry', 'Retry')}
+                </PendingLabel>
+              </Button>
+            ) : null}
+          </div>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-xs"
+                className="shrink-0"
                 aria-label={closeLabel}
                 onClick={props.onClose}
               >
@@ -229,6 +271,11 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
             </TooltipContent>
           </Tooltip>
         </div>
+        {props.state.result?.status === 'failed' && hasDetails ? (
+          <div id={failureId} hidden={!failureOpen}>
+            {failureOpen ? <NativeChatMcpTrayFailure message={failureMessage!} /> : null}
+          </div>
+        ) : null}
         {listed && props.state.servers.some((server) => server.status === 'unreported') ? (
           <p className="border-t border-border px-3 py-1.5 text-muted-foreground">
             {t(
@@ -258,14 +305,6 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
 
 const SEPARATOR = ' · '
 
-/** An agent that hasn't started yet: Claude returns `not-running`, while Codex returns `ok` with all
- *  servers `not-started` when none of its user-level servers connected in a cold read. */
-const isTrayAtRest = (state: AgentSessionMcpPanelState): boolean =>
-  state.result?.status === 'not-running' ||
-  (state.result?.status === 'ok' &&
-    state.servers.length > 0 &&
-    state.servers.every((server) => server.status === 'not-started'))
-
 /** The header's words after the title: the counts, or the one line a panel-level state needs. */
 function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -291,11 +330,9 @@ function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element
     ? t('components.native-chat.mcp.notRunning', 'Connect when you send your next message')
     : state.result.status === 'unsupported'
       ? t('components.native-chat.mcp.notAvailable', 'Not available for this chat')
-      : state.result.status === 'failed'
-        ? (state.result.message ?? t('components.native-chat.mcp.readFailed', 'Couldn’t load'))
-        : state.servers.length === 0
-          ? t('components.native-chat.mcp.empty', 'None set up for this chat')
-          : null
+      : state.servers.length === 0
+        ? t('components.native-chat.mcp.empty', 'None set up for this chat')
+        : null
   if (line !== null) {
     return (
       <>
