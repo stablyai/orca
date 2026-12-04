@@ -96,16 +96,16 @@ it.skipIf(process.platform === 'win32')(
       const failure = Object.assign(new Error('temporary stat failure'), { code: 'EIO' })
       vi.mocked(lstat).mockRejectedValueOnce(failure)
       await expect(verifyDaemonRuntimeOwner()).resolves.toBeUndefined()
-
-      for (let attempt = 0; attempt < 3; attempt++) {
-        vi.mocked(lstat).mockRejectedValueOnce(failure)
-      }
-      await expect(verifyDaemonRuntimeOwner()).rejects.toBe(failure)
       expect(daemonRuntimeOwner.aborted).toBe(false)
       await expect(acquireRuntimeOwnerLock(profile, () => {}, 0)).rejects.toThrow(
         'owns this profile'
       )
-      await expect(verifyDaemonRuntimeOwner()).resolves.toBeUndefined()
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        vi.mocked(lstat).mockRejectedValueOnce(failure)
+      }
+      await expect(verifyDaemonRuntimeOwner()).rejects.toThrow('no longer owns this profile')
+      expect(daemonRuntimeOwner.aborted).toBe(true)
     } finally {
       installDaemonRuntimeOwnerVerification(async () => {})
       await lock.release()
