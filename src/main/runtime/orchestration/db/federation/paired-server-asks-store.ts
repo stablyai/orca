@@ -1,7 +1,8 @@
 // What this computer keeps about asks from agents on servers it is paired to: whether a person lets
 // each server's agents message agents here, the asks waiting for that choice or for admission, and
-// which pairing it last announced itself under. The introductions and per-agent allowances tables
-// are no longer read: no old grant turns a server on, and an older build can still open them.
+// which pairing it last announced itself under. The old per-agent allowances table is read once by
+// the access migration so prior Always grants carry over; both legacy tables stay untouched for
+// older builds.
 // A server is known by its host key's fingerprint, which outlives a re-pair and no other server can
 // claim; `environment_id` is only the pairing to reach it by, rewritten when it answers under another.
 import type { OrchestrationDb } from '../orchestration-db'
@@ -55,6 +56,10 @@ CREATE TABLE IF NOT EXISTS paired_server_announced (
   environment_id          TEXT NOT NULL,
   pairing_fingerprint     TEXT NOT NULL,
   server_seen_fingerprint TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS paired_server_access_migration (
+  id                      INTEGER PRIMARY KEY CHECK(id = 1),
+  migrated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );
 `
 

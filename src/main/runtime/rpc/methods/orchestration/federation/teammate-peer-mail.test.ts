@@ -707,17 +707,23 @@ describe("a teammate's bots and the agent shared with them", () => {
     expect(owner.db.getUnreadMessages(RANGER_ASKS)).toEqual([])
   })
 
-  it("opens an older build's per-agent grants with every computer off, its first message asking, and the old rows unchanged", async () => {
+  it("carries over an older build's Always grants for shared hosts and paired servers, keeps unallowed ones off, stays off when turned off, and leaves old rows unchanged", async () => {
+    kept = [SHARED_ENVIRONMENT, BUILDER_ENVIRONMENT]
     const server = await dana.runtime.resolveOrchestrationWorkerServer(SHARED_ENVIRONMENT)
-    // As the build before this one left Dana's database: Docs always allowed the share's host and a
-    // paired server, and was introduced to Ranger's chat.
+    const builder = await dana.runtime.resolveOrchestrationWorkerServer(BUILDER_ENVIRONMENT)
+    // As the build before this one left Dana's database: Docs always allowed Ranger's share host
+    // and a paired server, removed Builder's share host, and was introduced to Ranger's chat.
     dana.db.db.exec(`
       INSERT INTO paired_server_allowances (server_key, bot_id, environment_id, always)
         VALUES ('${server.peerFingerprint}', 'docs', '${SHARED_ENVIRONMENT}', 1),
+               ('${builder.peerFingerprint}', 'docs', '${BUILDER_ENVIRONMENT}', 0),
                ('paired_server_key', 'docs', 'env_paired', 1);
       INSERT INTO paired_server_introductions (server_key, root_session, bot_id, environment_id)
         VALUES ('${server.peerFingerprint}', '${RANGER_ASKS}', 'docs', '${SHARED_ENVIRONMENT}');
+      DROP TABLE paired_server_access;
+      DROP TABLE paired_server_access_migration;
     `)
+    dana.db.db.pragma('user_version = 52')
     const oldRows = (db: OrchestrationDb) => [
       db.db.prepare('SELECT * FROM paired_server_allowances ORDER BY server_key').all(),
       db.db.prepare('SELECT * FROM paired_server_introductions').all()
@@ -728,19 +734,50 @@ describe("a teammate's bots and the agent shared with them", () => {
     dana = { ...dana, db: new OrchestrationDb(path) }
     dana.runtime.setOrchestrationDb(dana.db)
 
-    expect(dana.db.db.prepare('SELECT * FROM paired_server_access').all()).toEqual([])
+    expect(
+      dana.db.db
+        .prepare(
+          'SELECT server_key, environment_id, state FROM paired_server_access ORDER BY environment_id'
+        )
+        .all()
+    ).toEqual([
+      { server_key: server.peerFingerprint, environment_id: SHARED_ENVIRONMENT, state: 'allowed' },
+      { server_key: 'paired_server_key', environment_id: 'env_paired', state: 'allowed' }
+    ])
     await vi.waitFor(async () =>
       expect((await serverRows()).map((row) => [row.sharedAgentName, row.access])).toEqual([
-        ['Ranger', null]
+        ['Ranger', 'allowed'],
+        ['Builder', null]
       ])
     )
-    await danaListens()
-    expect(connectedClientRosters(owner.runtime)[0]?.bots).toEqual([])
+    await danaListens(2)
+    expect(
+      listeningClients(owner.runtime, 'install_dana')
+        .map((client) => [client.sharedBotId, client.bots])
+        .sort(([a], [b]) => String(a).localeCompare(String(b)))
+    ).toEqual([
+      ['builder', []],
+      ['ranger', [{ id: 'docs', name: 'Docs' }]]
+    ])
     const sent = await ask('Review this PR?')
-    await vi.waitFor(async () =>
-      expect((await prompts()).map((card) => card.messageId)).toEqual([sent.message.id])
+    await vi.waitFor(() =>
+      expect(dana.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.id)).toEqual([sent.message.id])
     )
-    expect(dana.db.getUnreadMessages(DOCS_HOME)).toEqual([])
+    expect(await prompts()).toEqual([])
+    expect(oldRows(dana.db)).toEqual(before)
+
+    // Turning the migrated shared host off persists across a restart.
+    await setSwitch(SHARED_ENVIRONMENT, false)
+    dana.runtime.stopOrchestrationFederationRelay()
+    dana.db.close()
+    dana = { ...dana, db: new OrchestrationDb(path) }
+    dana.runtime.setOrchestrationDb(dana.db)
+    await vi.waitFor(async () =>
+      expect((await serverRows()).map((row) => [row.sharedAgentName, row.access])).toEqual([
+        ['Ranger', 'dismissed'],
+        ['Builder', null]
+      ])
+    )
     expect(oldRows(dana.db)).toEqual(before)
   })
 
