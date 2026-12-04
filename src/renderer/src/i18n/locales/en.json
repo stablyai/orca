@@ -2651,6 +2651,7 @@
         "param": "Parameter name",
         "prefix": "Before the key",
         "save": "Save",
+        "saveFailed": "Could not save this key.",
         "service": "Service",
         "value": "Key",
         "valueKeep": "Leave empty to keep the saved key",

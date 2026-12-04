@@ -1718,6 +1718,7 @@
     "settings.apiKeys.form.prefix",
     "settings.apiKeys.form.prefixPlaceholder",
     "settings.apiKeys.form.save",
+    "settings.apiKeys.form.saveFailed",
     "settings.apiKeys.form.service",
     "settings.apiKeys.form.servicePlaceholder",
     "settings.apiKeys.form.usedToday",

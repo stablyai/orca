@@ -29,6 +29,13 @@ export function ApiKeysPane(): React.JSX.Element {
   const openEditor = (entry: ApiKeyEntry | null): void =>
     setEditing({ entry, opening: ++openings.current })
   const [shown, setShown] = useState<{ id: string; value: string } | null>(null)
+  // Each reveal and each hide is numbered: a reveal that ends after a later one, or after the key
+  // was hidden, must not show the key again.
+  const shownTurn = useRef(0)
+  const hideKey = (): void => {
+    shownTurn.current += 1
+    setShown(null)
+  }
 
   const reload = useCallback(async () => {
     const result = await window.api.apiKeys.list()
@@ -52,10 +59,14 @@ export function ApiKeysPane(): React.JSX.Element {
 
   const reveal = async (entry: ApiKeyEntry): Promise<void> => {
     if (shown?.id === entry.id) {
-      setShown(null)
+      hideKey()
       return
     }
+    const turn = ++shownTurn.current
     const result = await window.api.apiKeys.reveal({ id: entry.id })
+    if (turn !== shownTurn.current) {
+      return
+    }
     if (result.ok) {
       setShown({ id: entry.id, value: result.value })
     } else {
@@ -91,7 +102,7 @@ export function ApiKeysPane(): React.JSX.Element {
     if (!result.ok) {
       toast.error(t('settings.apiKeys.deleteFailed', 'Could not delete the key.'))
     }
-    setShown(null)
+    hideKey()
     await reload()
   }
 
@@ -224,7 +235,7 @@ export function ApiKeysPane(): React.JSX.Element {
                 const opening = editing.opening
                 setEditing((now) => (now?.opening === opening ? null : now))
                 if (saved) {
-                  setShown(null)
+                  hideKey()
                   void reload()
                 }
               }}
