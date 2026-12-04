@@ -122,7 +122,11 @@ async function gmailAttachmentData(
 
 /** The message's text: its plain parts, else its HTML as text, either of which Gmail may store
  * behind an attachment id. */
-export async function gmailBodyText(api: GoogleApi, message: Message): Promise<string> {
+export async function gmailBodyText(
+  api: GoogleApi,
+  message: Message,
+  options: { preserveWhitespace?: boolean } = {}
+): Promise<string> {
   const texts: string[] = []
   for (const part of bodyParts(message.payload)) {
     const { data, attachmentId } = part.body ?? {}
@@ -130,7 +134,8 @@ export async function gmailBodyText(api: GoogleApi, message: Message): Promise<s
       !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
     texts.push(partText(part, stored))
   }
-  return texts.join('\n').trim()
+  const text = texts.join('\n')
+  return options.preserveWhitespace ? text : text.trim()
 }
 
 /** A thread or message as text; `offset` pages through its bodies, oldest first. */

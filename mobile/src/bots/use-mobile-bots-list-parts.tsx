@@ -144,9 +144,9 @@ export function useMobileBotsListParts(controller: HostScreenController) {
           if (view.botSquadReveal) {
             openMobileBotSquadFold(view.botSquadReveal.hostKey, view.botSquadReveal.squadId)
           }
-          groupEditor.open(groupFacts.group)
+          groupEditor.open(groupFacts.group, groupFacts.host?.id)
         }}
-        onLongPress={() => groupEditor.showActions(groupFacts.group)}
+        onLongPress={() => groupEditor.showActions(groupFacts.group, groupFacts.host?.id)}
       />
     ) : null
   }

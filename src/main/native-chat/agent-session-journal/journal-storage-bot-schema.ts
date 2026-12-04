@@ -2,6 +2,9 @@ import { BotMemoryUpdatedNoteSchema } from '../../../shared/bots/bot-memory-upda
 // What a bot's chat adds to a saved journal, declared so strict storage keeps it.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { storedBotCreateOffer } from './stored-bot-create-offer-schema'
+export { storedBotCreateOffer } from './stored-bot-create-offer-schema'
+import { SentSessionRequestSchema } from '../../../shared/native-chat/transcript/events/sent-session-request'
 import { storedRefusalReference } from './durable-rows/journal-storage-refusal-schema'
 
 const text = lazyZodSchema(() => z.string().optional())
@@ -69,27 +72,6 @@ const legacyHandoffOffer = lazyZodSchema(() =>
     botId: z.string(),
     area: z.string(),
     workspaces: z.array(z.object({ id: z.string(), name: z.string(), detail: z.string() }))
-  })
-)
-
-export const storedBotCreateOffer = lazyZodSchema(() =>
-  z.object({
-    botId: z.string(),
-    offerId: z.string(),
-    proposal: z.object({
-      name: z.string(),
-      purpose: z.string(),
-      watches: text,
-      does: text,
-      reports: text,
-      automations: z.array(z.string()).optional(),
-      templateId: text,
-      mascot: text,
-      worktrees: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
-      agent: text,
-      squadId: text
-    }),
-    offeredAt: z.number()
   })
 )
 
@@ -248,6 +230,7 @@ export const storedBotItemNote = {
         fields: z.array(z.string()).optional(),
         doneMeans: z.string().nullable().optional(),
         text,
+        question: z.object({ id: z.string(), text: z.string() }).optional(),
         images: z
           .array(z.object({ path: z.string(), name: z.string(), bytes: z.number() }))
           .optional(),
@@ -267,13 +250,24 @@ export const storedBotItemNote = {
   )
 }
 
-/** On a status line: a bot's automation result, context note, tidy-up line, Connect card, new-bot offer,
- *  request to another bot, or setup card. */
+/** Structured notes that ride on a status line. */
 export const storedBotStatusNotes = {
   automationResult: lazyZodSchema(() => storedAutomationResultNote.optional()),
   botContext: lazyZodSchema(() => storedBotContextNote.optional()),
   botMemoryUpdated: lazyZodSchema(() => BotMemoryUpdatedNoteSchema.optional()),
   tidyUp: lazyZodSchema(() => z.object({ botId: z.string(), changes: z.number() }).optional()),
+  lookAroundOff: lazyZodSchema(() => z.object({ botId: z.string(), count: z.number() }).optional()),
+  tidyUpOff: lazyZodSchema(() =>
+    z
+      .object({
+        botId: z.string(),
+        count: z.number(),
+        error: z.string(),
+        // The reader validates it with readBotFailure; strict storage carries it whole.
+        failure: z.unknown().optional()
+      })
+      .optional()
+  ),
   connectorOffer: lazyZodSchema(() => storedConnectorOffer.optional()),
   handoffOffer: lazyZodSchema(() => legacyHandoffOffer.optional()),
   botCreateOffer: lazyZodSchema(() => storedBotCreateOffer.optional()),
@@ -281,6 +275,7 @@ export const storedBotStatusNotes = {
   botImportPlan: lazyZodSchema(() => storedBotImportPlan.optional()),
   botImportDone: lazyZodSchema(() => storedBotImportDone.optional()),
   botRequest: lazyZodSchema(() => storedBotRequestCard.optional()),
+  sentSessionRequest: lazyZodSchema(() => SentSessionRequestSchema.optional()),
   googleSetup: lazyZodSchema(() =>
     z
       .object({

@@ -4,6 +4,12 @@ import { BOT_SQUAD_MAX_MEMBERS } from '../../../shared/bots/bot-squads'
 
 export type BotSquadAssignmentSkipReason = 'squad_not_found' | 'squad_full' | 'ui_unavailable'
 
+/** Fields `bots.create` returns when a requested Squad placement is skipped. */
+export type SquadNotice = {
+  squadAssignmentSkipped?: BotSquadAssignmentSkipReason
+  squadName?: string
+}
+
 /** Shows a localized warning when a newly created bot could not be placed in its requested Squad. */
 export function notifyBotSquadAssignmentSkipped(
   reason: BotSquadAssignmentSkipReason,

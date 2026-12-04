@@ -1,21 +1,16 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
-import {
-  notifyBotSquadAssignmentSkipped,
-  type BotSquadAssignmentSkipReason
-} from './bot-squad-assignment-notice'
 import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
 import {
   applyBotUpdates,
-  type BotCreateParams,
   type BotDeleteParams,
   type BotSessionStartParams,
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -54,7 +49,7 @@ import {
   refreshBotHost,
   refreshBots
 } from './bot-host-refresh'
-import { botHostTarget, botTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { botTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   getRuntimeTargetHostId,
@@ -66,6 +61,7 @@ import { requestNativeChatComposerFocus } from '../components/native-chat/compos
 import { structuredAgentSessionDraftScopeKey } from '../components/native-chat/drafts/native-chat-draft-scope'
 
 export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
+export { createBot } from './bot-catalog-create'
 
 const NO_BOTS: readonly Bot[] = []
 
@@ -203,20 +199,7 @@ function botsEnabled(state: AppState): boolean {
   return selectBotsEnabled(state)
 }
 
-/** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
-export async function createBot(hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot> {
-  const { bot, squadAssignmentSkipped, squadName } = await callRuntimeRpc<{
-    bot: Bot
-    squadAssignmentSkipped?: BotSquadAssignmentSkipReason
-    squadName?: string
-    warning?: string
-  }>(botHostTarget(hostId), 'bots.create', params)
-  if (squadAssignmentSkipped) {
-    notifyBotSquadAssignmentSkipped(squadAssignmentSkipped, squadName)
-  }
-  await refreshBotHost(hostId)
-  return stampBotHost(hostId, bot)
-}
+type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
 
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
@@ -272,10 +255,9 @@ export async function undoBotMemoryChange(bot: BotRef, id: string): Promise<bool
 }
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
-export async function openBotChat(bot: BotRef): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.open', {
-    botId: bot.id
-  })
+export async function openBotChat(bot: BotRef, rpc?: BotRpcOptions): Promise<string> {
+  const params = { botId: bot.id }
+  const { sessionId } = await callBotRpc<{ sessionId: string }>(bot, 'bots.chat.open', params, rpc)
   await refreshBotHost(bot.hostId)
   return sessionId
 }
@@ -337,10 +319,16 @@ export function openBotHome(bot: Bot): boolean {
  * The bot's page on its Home tab, whatever tab was last open there. False when its home can't open yet.
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
-export async function openBotHomeTab(bot: Bot, options?: { draft?: string }): Promise<boolean> {
+export async function openBotHomeTab(
+  bot: Bot,
+  options?: { draft?: string; rpc?: BotRpcOptions }
+): Promise<boolean> {
   cancelPendingBotThreadOpen()
   // Home exists before the page opens, so the page lands on it rather than on a new terminal.
-  const chatSessionId = await openBotChat(bot).catch((error: unknown) => {
+  const chatSessionId = await openBotChat(bot, options?.rpc).catch((error: unknown) => {
+    if (options?.rpc) {
+      throw error
+    }
     console.error('Failed to open the bot chat:', error)
     return null
   })
