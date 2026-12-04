@@ -139,15 +139,16 @@ export async function collectBotCleanupPreGitContext(args: {
   readAutomationIndex?: () => BotAutomationIndex
 }): Promise<BotCleanupPreGitContext> {
   const { store, runtime, summaries, anyRuleEnabled } = args
-  const bots = store.getBots?.() ?? []
+  const readBots = () => store.getBots?.() ?? []
   const orchestrationSnapshot = anyRuleEnabled
     ? await readBotOrchestrationSnapshotOffThread({
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
         worktreeIds: summaries.map((summary) => summary.worktreeId),
-        bots
+        readBots
       })
     : { status: 'absent' as const }
-  // Read after the await so an automation started during the orchestration read is seen.
+  // Read after the await so a bot or automation created during the orchestration read is seen.
+  const bots = readBots()
   const botHomeKeys = new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
   const automationIndex = args.readAutomationIndex
     ? args.readAutomationIndex()

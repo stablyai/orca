@@ -89,7 +89,10 @@ export function readBotOrchestrationSnapshot(
 
 /** The same snapshot with its queries on the reader thread, for reads spanning many workspaces. */
 export async function readBotOrchestrationSnapshotOffThread(
-  args: BotOrchestrationSnapshotArgs
+  args: Omit<BotOrchestrationSnapshotArgs, 'bots'> & {
+    /** Called once the rows arrive, so a bot created during the read is counted. */
+    readBots: () => BotOrchestrationSnapshotArgs['bots']
+  }
 ): Promise<BotOrchestrationSnapshot> {
   const opened = openForBotOrchestrationSnapshot(args)
   if ('settled' in opened) {
@@ -99,7 +102,7 @@ export async function readBotOrchestrationSnapshotOffThread(
     const raw = await orchestrationReader().read(opened.db, 'botOrchestrationRows', {
       worktreeIds: args.worktreeIds
     })
-    return botOrchestrationSnapshotOf(raw, args)
+    return botOrchestrationSnapshotOf(raw, { ...args, bots: args.readBots() })
   } catch (error) {
     console.warn('[workspace-cleanup] Orchestration query failed; holding candidates', error)
     return { status: 'unverified' }
@@ -107,7 +110,7 @@ export async function readBotOrchestrationSnapshotOffThread(
 }
 
 function openForBotOrchestrationSnapshot(
-  args: BotOrchestrationSnapshotArgs
+  args: Pick<BotOrchestrationSnapshotArgs, 'getOrchestrationDb' | 'worktreeIds'>
 ): { db: OrchestrationDb } | { settled: BotOrchestrationSnapshot } {
   let db: OrchestrationDb | null
   try {
