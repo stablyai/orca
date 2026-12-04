@@ -17,7 +17,7 @@ export const ALL_OUTER_EDGES: TabGroupEdgeTouch = {
 const EMPTY_EDGES_BY_ID: ReadonlyMap<string, TabGroupEdgeTouch> = new Map()
 const edgesByLayoutCache = new WeakMap<TabGroupLayoutNode, ReadonlyMap<string, TabGroupEdgeTouch>>()
 
-/** Derive which outer workspace edges each leaf group touches once per layout tree (shared across tree and overlays). */
+/** Derive which outer workspace edges each leaf group touches once per layout tree (for the strip's header-space reservations). */
 export function resolveTabGroupEdgesById(
   layout: TabGroupLayoutNode | undefined
 ): ReadonlyMap<string, TabGroupEdgeTouch> {
