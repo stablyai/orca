@@ -13,9 +13,13 @@ pipelines, timelines and "how do these parts connect".
 
 ## Build it in SVG
 
-- One `<svg viewBox="0 0 W H" width="100%">` with W about 680 and H fitted to the content (the
-  lowest element plus about 24). Keep everything inside the viewBox; nothing at negative
-  coordinates, and measure text that ends at `text-anchor="end"`.
+- One `<svg viewBox="0 0 W H" width="100%">` with H fitted to the content (the lowest element plus
+  about 24). Keep everything inside the viewBox; nothing at negative coordinates, and measure text
+  that ends at `text-anchor="end"`.
+- The SVG scales to the reply's width, down to about 330px on a phone, and its text scales with it:
+  13-unit labels in a 680-wide viewBox shrink to about 6px there. Keep W at 400 or less and lay
+  the diagram out top to bottom so labels stay at least 11px on a phone; use a wider viewBox only
+  for a diagram that can't be read as a column, and then make its labels 18 units or more.
 - Text never wraps in SVG. Size each box from its label: about 7.5px per character at 13px plus
   24px of padding. If a label won't fit, shorten it; break deliberate lines with `<tspan x dy>`.
 - Labels at 13px, secondary notes at 12px in `--muted-foreground`. Box titles at weight 500.

@@ -116,14 +116,19 @@ it('carries the gesture key once per trusted press inside the visual, never othe
   expect(await ask(2)).toBe('key')
   // One press, one key: a second call from the same click goes out without it.
   expect(await ask(3)).toBeNull()
+  // A timer the visual starts from a press runs after that press's task, without the key.
+  visual.press(true)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(await ask(4)).toBeNull()
 })
 
-it('never hands the gesture key to the visual through a setter it plants', async () => {
+it('never hands the gesture key to the visual through accessors it plants', async () => {
   const visual = bootVisual('chan')
   visual.runVisual(`
     var leaked = []
     ;['channel', 'gesture', 'type', 'id', 'params', 'url'].forEach(function (name) {
       Object.defineProperty(Object.prototype, name, {
+        get: function () { leaked.push(this.gesture) },
         set: function () { leaked.push(this.gesture) },
         configurable: true
       })

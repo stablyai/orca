@@ -88,11 +88,12 @@ function readUserText(params: unknown): string | null {
     }
     texts.push(block.text)
   }
-  const text = texts.join('\n\n').trim()
-  // A visual speaks as the user but never runs the chat's slash commands.
-  return text.length > 0 &&
+  // Sent as written; the trimmed copy only decides whether it is empty or a slash command.
+  const text = texts.join('\n\n')
+  const meaningful = text.trim()
+  return meaningful.length > 0 &&
     text.length <= NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH &&
-    !text.startsWith('/')
+    !meaningful.startsWith('/')
     ? text
     : null
 }
