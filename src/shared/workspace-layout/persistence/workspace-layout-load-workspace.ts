@@ -223,8 +223,8 @@ export function loadWorkspace(
   return placeHeldEmptyGroups(workspace, heldEmpty).workspace
 }
 
-function loadEditorViews(
-  args: WorkspaceLoadArgs,
+export function loadEditorViews(
+  args: Pick<WorkspaceLoadArgs, 'context' | 'key'>,
   tabs: WorkspaceLayout['tabs']
 ): WorkspaceLayout['editorViews'] {
   const held = args.context.editorViewsOf?.(args.key)

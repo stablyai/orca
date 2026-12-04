@@ -8,6 +8,7 @@ import { structuredChatDisplayName } from '../../../../shared/agent-session/view
 import { agentSessionRecordShownName } from '../../agent-session/records/agent-session-record-shown-name'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 
 export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends OrcaRuntimeWithScheduleMobileSessionTabsChanged {
   private labelChangesTracker?: StructuredConversationLabelChanges
@@ -43,9 +44,10 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
 
   override storeMobileSessionSnapshot(
     workspaceId: string,
-    snapshot: RuntimeMobileSessionTabsSnapshot
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    projectedOrder?: MainSessionTabRows
   ): RuntimeMobileSessionTabsSnapshot {
-    const stored = super.storeMobileSessionSnapshot(workspaceId, snapshot)
+    const stored = super.storeMobileSessionSnapshot(workspaceId, snapshot, projectedOrder)
     if (stored.tabs.some((tab) => tab.type === 'agent-session')) {
       this.labelChanges.seed(workspaceId)
     } else {

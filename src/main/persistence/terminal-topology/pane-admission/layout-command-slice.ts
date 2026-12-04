@@ -8,14 +8,19 @@ import type {
   LoadedWorkspaceLayout,
   WorkspaceLayoutLoadContext
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
+import { pruneClosedTerminalTabTombstones } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 import { patchSlicedSession } from './pane-admission-change'
 import { loadPaneCommandSlice, type PaneCommandIds } from './pane-admission-slice-load'
-import { isReplayingFullSlicedOracle, noteSliceUsedForOracle } from './sliced-command-load-oracle'
+import {
+  isReplayingFullSlicedOracle,
+  noteSliceUsedForOracle,
+  oracleNow
+} from './sliced-command-load-oracle'
 
 function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
   const { workspace } = command
@@ -160,4 +165,21 @@ export function withSliceViews(
     delete next[key]
   }
   return Object.assign(next, changed)
+}
+
+export function pruneClosedTabTombstonesForCommand(
+  command: LayoutCommand,
+  session: WorkspaceSessionState
+): { session: WorkspaceSessionState; pruned: boolean } {
+  if (command.type !== 'closeTabs' || !command.recordClose) {
+    return { session, pruned: false }
+  }
+  const records = session.closedTerminalTabTombstonesByTabId
+  const now =
+    import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test' ? oracleNow() : Date.now()
+  const kept = pruneClosedTerminalTabTombstones(records, now)
+  return {
+    session: { ...session, closedTerminalTabTombstonesByTabId: kept },
+    pruned: Object.keys(kept).length !== Object.keys(records ?? {}).length
+  }
 }

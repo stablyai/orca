@@ -145,8 +145,8 @@ export class WorkspaceLayoutStream {
   }
 
   /** Mark cached workspace-to-host routing dirty after non-catalog changes (terminal registration, listing refresh). */
-  invalidateRoutes(): void {
-    this.projection.invalidateRoutes()
+  invalidateRoutes(keys?: Iterable<string>): void {
+    this.projection.invalidateRoutes(keys)
   }
 
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */

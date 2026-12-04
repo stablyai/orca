@@ -6,7 +6,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import {
+  getDefaultSettings,
+  getDefaultWorkspaceSession
+} from '../../../../shared/orca-profiles/constants'
 import {
   diffJsonValues,
   diffStringOrder,
@@ -41,10 +44,16 @@ import {
 import { runWithSlicedOracle } from '../../../persistence/terminal-topology/pane-admission/sliced-command-load-oracle'
 import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-session-snapshot-equality'
-import { MainOwnedSessionRows } from './main-owned-session-rows'
+import { MobileSessionSnapshotsByWorktree } from '../../session-tabs/publication/mobile-session-snapshots-by-worktree'
+import { createMainRowExternalChangeReader, MainOwnedSessionRows } from './main-owned-session-rows'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
-import type { WorkspaceViewReport } from '../../view-facts/workspace-view-reports'
+import {
+  WorkspaceViewReports,
+  type WorkspaceViewReport
+} from '../../view-facts/workspace-view-reports'
 import { mainLeavesBindingPty } from './pty-pane-query'
+import { composeMainTerminalSurfaces } from './main-terminal-surface-compose'
+import { mainTerminalSurfaces } from './main-terminal-surfaces'
 import { TerminalSurfaceIndex } from './terminal-surface-index'
 import { WorkspaceLayoutStream, type WorkspaceLayoutReads } from './workspace-layout-stream'
 
@@ -642,5 +651,234 @@ describe('layout cache oracle at scale (> MAX_LAYOUT_CACHE_ORACLE_WORKSPACES)', 
 
     index.stop()
     unsubscribe()
+  })
+
+  it('scopes routing invalidation and owned-row refreshes to changed workspaces using the real external change reader', async () => {
+    let session = seedLargeSession(WORKSPACE_COUNT)
+    const writeListeners = new Set<
+      (hostId: ExecutionHostId, workspaces?: ReadonlySet<string>) => void
+    >()
+    const opListeners = new Set<(hostIds: readonly ExecutionHostId[] | null) => void>()
+    const stateListeners = new Set<(domains?: readonly string[]) => void>()
+    const store = {
+      getWorkspaceSession: (_hostId?: ExecutionHostId | null) => session,
+      getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
+      getSettings: () => ({ ...getDefaultSettings('/tmp'), tabAutoGenerateTitle: false }),
+      onWorkspaceSessionWritten: (
+        listener: (hostId: ExecutionHostId, workspaces?: ReadonlySet<string>) => void
+      ) => {
+        writeListeners.add(listener)
+        return () => writeListeners.delete(listener)
+      },
+      onWorkspaceSessionOperationEnded: (
+        listener: (hostIds: readonly ExecutionHostId[] | null) => void
+      ) => {
+        opListeners.add(listener)
+        return () => opListeners.delete(listener)
+      },
+      onStateWritten: (listener: (domains?: readonly string[]) => void) => {
+        stateListeners.add(listener)
+        return () => stateListeners.delete(listener)
+      }
+    }
+
+    let homeCalls = 0
+    const rehomedOffLocal = new Set<string>()
+    const homeHostId = (wsKey: string): ExecutionHostId | null => {
+      homeCalls++
+      return rehomedOffLocal.has(wsKey) ? null : LOCAL_EXECUTION_HOST_ID
+    }
+    const stream = new WorkspaceLayoutStream({
+      store: () => store,
+      homeHostId,
+      routeListingToken: () => 1,
+      liveTitle: () => null,
+      paneStartFact: () => null
+    })
+    const sub = stream.subscribe(() => {})
+
+    const ptys = new Map<string, { worktreeId: string; incarnationId: string | null }>()
+    const heldRows = new MobileSessionSnapshotsByWorktree()
+    const viewReports = new WorkspaceViewReports()
+    const instanceIds = new Map<string, string>()
+    let hasWindow = true
+    const rendererGen: string | null = 'gen-1'
+    const externalRowChanges = createMainRowExternalChangeReader({
+      store: () => store,
+      viewReports,
+      heldRows,
+      hasHostWindow: () => hasWindow,
+      rendererGeneration: () => rendererGen
+    })
+    let viewOfCalls = 0
+    const fakeRuntime = {}
+    const publisher = mainTerminalSurfaces(fakeRuntime, () => ({
+      store: () => store,
+      reads: () => stream,
+      homeHostId,
+      registered: (id) => ptys.get(id) ?? null,
+      exited: () => false,
+      paneStartFact: () => null,
+      readyGraphPublisher: () => 1,
+      publish: (_win, graph) => {
+        publisher.withMainSurfaces(1, graph)
+      },
+      heldRows: () => heldRows,
+      replaceHeldRows: (worktreeId, next) => {
+        heldRows.set(worktreeId, next)
+      },
+      fenceRows: (rows) => rows,
+      viewOf: (worktreeId) => {
+        viewOfCalls++
+        return viewReports.viewOf(worktreeId, hasWindow)
+      },
+      publicationEpoch: (prev) => prev ?? 'epoch-1',
+      worktreeInstanceId: (worktreeId) => instanceIds.get(worktreeId),
+      keepsRuntimePage: () => false,
+      runtimePageIds: () => new Set(),
+      livePage: () => ({ certificateFailure: null }),
+      externalRowChanges
+    }))
+
+    const baseGraph = {
+      tabs: [],
+      leaves: [],
+      mountedLeaves: [
+        {
+          tabId: 'tab-12-a',
+          leafId: leaf(12 * 4 + 1),
+          paneRuntimeId: 1,
+          paneTitle: 'shell',
+          paneTitleAuthoritativeRevision: 1
+        }
+      ]
+    }
+    publisher.withMainSurfaces(1, baseGraph)
+    viewReports.recordWindow(rendererGen, {})
+    publisher.refreshOwnedRows()
+
+    // Commit split + PTY bind + register PTY on workspace 12.
+    const splitLeaf = leaf(9501)
+    const splitRes = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, {
+      type: 'splitPane',
+      workspace: key(12),
+      tabId: 'tab-12-a',
+      leafId: leaf(12 * 4 + 1),
+      newLeafId: splitLeaf,
+      direction: 'vertical'
+    })
+    session = splitRes.session!
+    for (const l of writeListeners) {
+      l(LOCAL_EXECUTION_HOST_ID, splitRes.workspaces)
+    }
+    for (const l of opListeners) {
+      l([LOCAL_EXECUTION_HOST_ID])
+    }
+
+    const bound = applyPtyBinding(
+      {
+        worktreeId: key(12),
+        tabId: 'tab-12-a',
+        leafId: splitLeaf,
+        ptyId: 'pty-scoped-12',
+        incarnationId: 'inc-scoped-12'
+      },
+      session,
+      key(12),
+      `tab-12-a:${splitLeaf}`
+    )
+    session = bound.session
+    for (const l of writeListeners) {
+      l(LOCAL_EXECUTION_HOST_ID, bound.workspaces)
+    }
+    for (const l of opListeners) {
+      l([LOCAL_EXECUTION_HOST_ID])
+    }
+
+    // Scoped terminalRegistered must NOT re-route all 220 workspaces.
+    homeCalls = 0
+    ptys.set('pty-scoped-12', { worktreeId: key(12), incarnationId: 'inc-scoped-12' })
+    publisher.terminalRegistered('pty-scoped-12', key(12))
+    expect(homeCalls).toBeLessThan(10)
+    expect(publisher.findPaneForPty('pty-scoped-12')).toEqual({
+      worktreeId: key(12),
+      tabId: 'tab-12-a',
+      leafId: splitLeaf
+    })
+
+    const refreshScoped = (): void => {
+      viewOfCalls = 0
+      publisher.refreshOwnedRows(undefined, true)
+      expect(viewOfCalls).toBeLessThan(10)
+    }
+
+    // Scoped refreshOwnedRows(undefined, true) with unchanged external inputs inspects only workspace 12.
+    refreshScoped()
+
+    // Real WorkspaceViewReports update for workspace 30 refreshes only workspace 30 without scanning all 220.
+    viewReports.recordWindow(rendererGen, {
+      [key(30)]: { activeGroupId: 'grp-30-1', activeTabByGroup: { 'grp-30-1': 'tab-30-b' } }
+    })
+    refreshScoped()
+    expect(heldRows.get(key(30))?.activeTabId).toBe(`tab-30-b::${leaf(30 * 4 + 3)}`)
+
+    // Real paired-client view report + drop on workspace 60 refresh only workspace 60 and update its active tab.
+    viewReports.reportFromClient(
+      'paired-client-1',
+      { [key(60)]: 'grp-60-1' },
+      { [key(60)]: { activeGroupId: 'grp-60-1', activeTabByGroup: { 'grp-60-1': 'tab-60-b' } } }
+    )
+    refreshScoped()
+    expect(heldRows.get(key(60))?.activeTabId).toBe(`tab-60-b::${leaf(60 * 4 + 3)}`)
+    viewReports.dropClient('paired-client-1')
+    refreshScoped()
+    expect(heldRows.get(key(60))?.activeTabId).not.toBe(`tab-60-b::${leaf(60 * 4 + 3)}`)
+
+    // Real held-row write (ws 40) and delete (ws 41) refresh only those workspaces and restore main's authoritative rows.
+    const held40 = heldRows.get(key(40))!
+    heldRows.set(key(40), {
+      ...held40,
+      tabs: [],
+      activeTabId: null,
+      snapshotVersion: held40.snapshotVersion + 1
+    })
+    refreshScoped()
+    expect(heldRows.get(key(40))?.tabs.length).toBe(held40.tabs.length)
+    expect(heldRows.get(key(40))?.activeTabId).toBe(held40.activeTabId)
+    const held41 = heldRows.get(key(41))!
+    heldRows.delete(key(41))
+    refreshScoped()
+    expect(heldRows.get(key(41))?.tabs.length).toBe(held41.tabs.length)
+    expect(heldRows.get(key(41))?.activeTabId).toBe(held41.activeTabId)
+
+    // Real worktreeMeta store write triggers a global refresh so workspace 50 gets its new instanceId.
+    instanceIds.set(key(50), 'inst-50-v2')
+    for (const l of stateListeners) {
+      l(['worktreeMeta'])
+    }
+    publisher.refreshOwnedRows(undefined, true)
+    expect(heldRows.get(key(50))?.worktreeInstanceId).toBe('inst-50-v2')
+
+    // Host window detachment drops window view precedence on workspace 30.
+    hasWindow = false
+    publisher.refreshOwnedRows(undefined, true)
+    expect(heldRows.get(key(30))?.activeTabId).not.toBe(`tab-30-b::${leaf(30 * 4 + 3)}`)
+
+    // Scoped terminalRegistered when a workspace DOES re-home off local must drop ownership immediately.
+    rehomedOffLocal.add(key(12))
+    publisher.terminalRegistered('pty-scoped-12', key(12))
+    expect(publisher.ownsWorkspace(key(12))).toBe(false)
+
+    // Verify composeMainTerminalSurfaces parity on mounted + bound leaves.
+    const composed = composeMainTerminalSurfaces(
+      baseGraph,
+      publisher.surfaces(),
+      (id) => ptys.get(id) ?? null,
+      () => false
+    )
+    expect(composed.tabs.length).toBe(publisher.surfaces().tabs.length)
+    expect(composed.leaves.length).toBe(publisher.surfaces().leaves.length)
+
+    sub.unsubscribe()
   })
 })
