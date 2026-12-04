@@ -323,20 +323,19 @@ function PromptWithNewLine() {
   }
   return (
     <div className="native-chat-appearance flex flex-col gap-4 bg-chat-pane p-4">
-      {slots.map((slot, index) => (
-        <NativeChatTranscriptRow
-          key={slot.kind === 'message' ? slot.message.id : index}
-          slot={slot}
-          context={staticContext}
-          newRowsMarker={
-            slot.kind === 'message' && slot.message.id === marker.key ? marker : undefined
-          }
-          newRowsMarkerBelow={
-            slots[index + 1]?.kind === 'message' &&
-            (slots[index + 1] as { message: NativeChatMessage }).message.id === marker.key
-          }
-        />
-      ))}
+      {slots.map((slot, index) => {
+        const next = slots[index + 1]
+        const id = slot.kind === 'message' ? slot.message.id : slot.agentId
+        return (
+          <NativeChatTranscriptRow
+            key={id}
+            slot={slot}
+            context={staticContext}
+            newRowsMarker={id === marker.key ? marker : undefined}
+            newRowsMarkerBelow={next?.kind === 'message' && next.message.id === marker.key}
+          />
+        )
+      })}
     </div>
   )
 }
