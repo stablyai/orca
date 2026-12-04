@@ -46,22 +46,24 @@ internal object UsageWidgetRenderer {
         // The launcher picks the largest layout that fits as the widget is resized, without waking the app.
         RemoteViews(
           WidgetSize.ALL.associate { size ->
-            val width = if (size.stacked) 110f else WIDE_MIN_WIDTH_DP.toFloat()
-            SizeF(width, size.minHeightDp.toFloat()) to build(context, widgetId, payload, size, now)
+            SizeF(size.minWidthDp.toFloat(), size.minHeightDp.toFloat()) to build(context, widgetId, payload, size, now)
           }
         )
       } else {
-        build(context, widgetId, payload, sizeFor(manager.getAppWidgetOptions(widgetId)), now)
+        // Before API 31 the provider redraws on resize: portrait is min width x max height, landscape the reverse.
+        val options = manager.getAppWidgetOptions(widgetId)
+        RemoteViews(
+          build(context, widgetId, payload, sizeFor(options, AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT), now),
+          build(context, widgetId, payload, sizeFor(options, AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT), now)
+        )
       }
     manager.updateAppWidget(widgetId, views)
   }
 
-  // Before API 31 the provider redraws on resize; portrait uses the minimum width and maximum height.
-  private fun sizeFor(options: Bundle): WidgetSize {
-    val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-    val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+  private fun sizeFor(options: Bundle, widthKey: String, heightKey: String): WidgetSize {
+    val width = options.getInt(widthKey)
     // Unknown before the launcher reports a size: the widget's default 4x2.
-    return if (width == 0) WidgetSize.forDp(WIDE_MIN_WIDTH_DP, 180) else WidgetSize.forDp(width, height)
+    return if (width == 0) WidgetSize.forDp(TWO_COLUMN_MIN_WIDTH_DP, 180) else WidgetSize.forDp(width, options.getInt(heightKey))
   }
 
   private fun build(context: Context, widgetId: Int, payload: UsagePayload?, size: WidgetSize, now: Long): RemoteViews {

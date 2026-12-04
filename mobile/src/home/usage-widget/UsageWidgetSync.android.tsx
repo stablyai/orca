@@ -24,6 +24,8 @@ export function UsageWidgetSync({ hosts, hostsLoaded, accountsByHost }: UsageWid
   // The last summary built, so a desktop that goes offline keeps the numbers it last sent.
   const latest = useRef<UsageWidgetSummary | null>(null)
   const lastPayload = useRef<string | null>(null)
+  // Saved apart from the native write, so a failed save is retried even when the widget is current.
+  const lastSaved = useRef<string | null>(null)
 
   // A failed read is not an empty summary: writing one would drop the offline desktops' numbers, so
   // the widget keeps what it shows and the next Home update reads again.
@@ -60,17 +62,23 @@ export function UsageWidgetSync({ hosts, hostsLoaded, accountsByHost }: UsageWid
     const payload = JSON.stringify(
       buildAndroidUsageWidgetPayload({ summary, display, paired: hosts.length > 0, t })
     )
-    if (payload === lastPayload.current) {
-      return
+    if (payload !== lastPayload.current) {
+      try {
+        OrcaUsageWidget.updateSummary(payload)
+        lastPayload.current = payload
+      } catch (error) {
+        console.warn('Usage widget could not be updated', error)
+      }
     }
-    try {
-      OrcaUsageWidget.updateSummary(payload)
-      lastPayload.current = payload
-    } catch (error) {
-      console.warn('Usage widget could not be updated', error)
-      return
+    const saved = JSON.stringify(summary)
+    if (saved !== lastSaved.current) {
+      AsyncStorage.setItem(SUMMARY_KEY, saved).then(
+        () => {
+          lastSaved.current = saved
+        },
+        () => undefined
+      )
     }
-    AsyncStorage.setItem(SUMMARY_KEY, JSON.stringify(summary)).catch(() => undefined)
   }, [hosts, hostsLoaded, accountsByHost, restored, appActive, display, t])
 
   return null

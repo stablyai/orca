@@ -53,14 +53,22 @@ class OrcaUsageWidgetConfigActivity : Activity() {
   /** Fills a radio group and returns a reader for the picked value; a value no longer offered picks the first. */
   private fun <T> options(groupId: Int, options: List<Pair<T, String>>, current: T): () -> T {
     val group = findViewById<RadioGroup>(groupId)
-    val buttons = options.map { (_, label) ->
+    // Ids stable across recreation, so a rotation restores the pick not yet saved.
+    val firstId = if (groupId == R.id.orca_usage_widget_config_desktops) DESKTOP_IDS else LIMIT_IDS
+    val buttons = options.mapIndexed { index, (_, label) ->
       RadioButton(this).apply {
-        id = android.view.View.generateViewId()
+        id = firstId + index
         text = label
         group.addView(this)
       }
     }
     group.check(buttons[options.indexOfFirst { it.first == current }.coerceAtLeast(0)].id)
     return { options[buttons.indexOfFirst { it.id == group.checkedRadioButtonId }.coerceAtLeast(0)].first }
+  }
+
+  private companion object {
+    // Below the 0x7f… range aapt gives resource ids.
+    const val DESKTOP_IDS = 0x00100000
+    const val LIMIT_IDS = 0x00200000
   }
 }

@@ -22,7 +22,14 @@ export type AndroidUsageWidgetPayload = {
       id: string
       title: string
       updatedAt: number
-      windows: { kind: string; label: string; usedPercent: number; resetsAt: number | null }[]
+      windows: {
+        kind: string
+        label: string
+        usedPercent: number
+        /** Lets a 5h or 7d pick match pools of that length. */
+        windowMinutes: number
+        resetsAt: number | null
+      }[]
     }[]
   }[]
   labels: ReturnType<typeof widgetLabels>
@@ -87,6 +94,7 @@ export function buildAndroidUsageWidgetPayload(input: {
           kind: window.kind,
           label: window.label,
           usedPercent: window.usedPercent,
+          windowMinutes: window.windowMinutes,
           resetsAt: window.resetsAt
         }))
       }))

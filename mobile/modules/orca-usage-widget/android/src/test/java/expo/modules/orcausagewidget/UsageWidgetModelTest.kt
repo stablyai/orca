@@ -48,6 +48,10 @@ class UsageWidgetModelTest {
     val reset = window("fableWeekly", 95.0, resetsAt = now)
     assertEquals(listOf(session, weekly), orderWindows(listOf(session, weekly, reset), WindowChoice.AUTOMATIC, now).take(2))
     assertEquals(weekly, orderWindows(listOf(session, weekly, fable), WindowChoice.WEEKLY, now).first())
+    // Pool-only agents: pinning 5h leads with the 5-hour pool even when a weekly pool is more used.
+    val fiveHourPool = UsageWindow("bucket", "Flash · 5h", 8.0, null, windowMinutes = 300)
+    val weeklyPool = UsageWindow("bucket", "Pro · 7d", 45.0, null, windowMinutes = 10_080)
+    assertEquals(listOf(fiveHourPool), pickWindows(listOf(weeklyPool, fiveHourPool), WindowChoice.SESSION, 1, now))
     assertEquals(listOf(fable), pickWindows(listOf(session, weekly, fable), WindowChoice.AUTOMATIC, 1, now))
   }
 

@@ -12,6 +12,9 @@ private const val MINUTE_MS = 60_000L
 private const val SLOT = "%s"
 private const val SESSION = "session"
 private const val WEEKLY = "weekly"
+private const val BUCKET = "bucket"
+private const val SESSION_MINUTES = 300
+private const val WEEKLY_MINUTES = 10_080
 // A model or pool limit at least this used takes the weekly slot even when weekly is higher.
 private const val PROMOTE_PERCENT = 60.0
 private const val PAYLOAD_VERSION = 1
@@ -29,16 +32,33 @@ internal enum class WindowChoice(val stored: String) {
   }
 }
 
-internal const val WIDE_MIN_WIDTH_DP = 220
+// Below this a wide row can't fit its title and a limit with "Resets in 2d 23h", so agents stack.
+internal const val WIDE_MIN_WIDTH_DP = 250
+// Two limits side by side from here; between the two, one limit per row.
+internal const val TWO_COLUMN_MIN_WIDTH_DP = 300
 private const val WIDE_CHROME_DP = 56
 private const val WIDE_ROW_DP = 50
 private const val STACKED_CHROME_DP = 68
 private const val STACKED_ROW_DP = 66
 
 /** A layout and how many agents it has room for; rows are as tall as the layouts draw them. */
-internal data class WidgetSize(val stacked: Boolean, val maxProviders: Int) {
-  /** Two limits per agent, except where stacked agents share a narrow widget. */
-  fun meters(providerCount: Int): Int = if (stacked && (providerCount > 1 || maxProviders < 2)) 1 else 2
+internal data class WidgetSize(val stacked: Boolean, val maxProviders: Int, val twoColumns: Boolean = !stacked) {
+  /** Two limits per agent where they fit: side by side, or stacked under a lone agent. */
+  fun meters(providerCount: Int): Int =
+    when {
+      stacked -> if (providerCount > 1 || maxProviders < 2) 1 else 2
+      twoColumns -> 2
+      else -> 1
+    }
+
+  /** The narrowest widget, in dp, this layout fits. */
+  val minWidthDp: Int
+    get() =
+      when {
+        stacked -> 110
+        twoColumns -> TWO_COLUMN_MIN_WIDTH_DP
+        else -> WIDE_MIN_WIDTH_DP
+      }
 
   /** The smallest widget, in dp, this layout fits. */
   val minHeightDp: Int
@@ -51,18 +71,30 @@ internal data class WidgetSize(val stacked: Boolean, val maxProviders: Int) {
 
   companion object {
     /** Every layout a resizable widget can take: up to 4 stacked agents when narrow, 5 rows when wide. */
-    val ALL: List<WidgetSize> = (1..4).map { WidgetSize(true, it) } + (1..5).map { WidgetSize(false, it) }
+    val ALL: List<WidgetSize> =
+      (1..4).map { WidgetSize(true, it) } +
+        listOf(false, true).flatMap { two -> (1..5).map { WidgetSize(false, it, twoColumns = two) } }
 
     fun forDp(widthDp: Int, heightDp: Int): WidgetSize =
       if (widthDp < WIDE_MIN_WIDTH_DP) {
         WidgetSize(true, ((heightDp - STACKED_CHROME_DP) / STACKED_ROW_DP).coerceIn(1, 4))
       } else {
-        WidgetSize(false, ((heightDp - WIDE_CHROME_DP) / WIDE_ROW_DP).coerceIn(1, 5))
+        WidgetSize(
+          stacked = false,
+          maxProviders = ((heightDp - WIDE_CHROME_DP) / WIDE_ROW_DP).coerceIn(1, 5),
+          twoColumns = widthDp >= TWO_COLUMN_MIN_WIDTH_DP
+        )
       }
   }
 }
 
-internal data class UsageWindow(val kind: String, val label: String, val usedPercent: Double, val resetsAt: Long?)
+internal data class UsageWindow(
+  val kind: String,
+  val label: String,
+  val usedPercent: Double,
+  val resetsAt: Long?,
+  val windowMinutes: Int = 0
+)
 
 internal data class UsageProvider(val id: String, val title: String, val updatedAt: Long, val windows: List<UsageWindow>)
 
@@ -132,7 +164,7 @@ private fun parseWindow(json: JSONObject): UsageWindow? {
     return null
   }
   val resetsAt = if (json.isNull("resetsAt")) null else json.optLong("resetsAt")
-  return UsageWindow(json.text("kind") ?: "", json.text("label") ?: "", used, resetsAt)
+  return UsageWindow(json.text("kind") ?: "", json.text("label") ?: "", used, resetsAt, json.optInt("windowMinutes"))
 }
 
 private fun parseProvider(json: JSONObject): UsageProvider? {
@@ -191,13 +223,16 @@ internal fun orderWindows(windows: List<UsageWindow>, choice: WindowChoice, now:
       ?.takeIf { it.usedPercent >= weeklyUsed || it.usedPercent >= PROMOTE_PERCENT }
   val lead = listOfNotNull(session, promoted ?: weekly)
   val automatic = lead + windows.filter { window -> lead.none { it === window } }.sortedByDescending { activeUsed(it, now) }
-  val pinned =
+  // A pool of the same length counts too, so 5h or 7d also leads for pool-only agents.
+  val (pinnedKind, pinnedMinutes) =
     when (choice) {
       WindowChoice.AUTOMATIC -> return automatic
-      WindowChoice.SESSION -> SESSION
-      WindowChoice.WEEKLY -> WEEKLY
+      WindowChoice.SESSION -> SESSION to SESSION_MINUTES
+      WindowChoice.WEEKLY -> WEEKLY to WEEKLY_MINUTES
     }
-  return automatic.sortedBy { if (it.kind == pinned) 0 else 1 }
+  return automatic.sortedBy {
+    if (it.kind == pinnedKind || (it.kind == BUCKET && it.windowMinutes == pinnedMinutes)) 0 else 1
+  }
 }
 
 internal fun pickWindows(windows: List<UsageWindow>, choice: WindowChoice, count: Int, now: Long): List<UsageWindow> =
