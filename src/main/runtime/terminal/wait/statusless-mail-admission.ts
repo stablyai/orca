@@ -6,7 +6,10 @@ import {
   type DeferredReservedTypesByMailbox
 } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import { hasImmediateReadyIdleRules } from '../../agent-state-rules/agent-state-rules-engine'
+import {
+  hasImmediateReadyIdleRules,
+  hasQuietReadyRules
+} from '../../agent-state-rules/agent-state-rules-engine'
 import type { RuledScreen } from './screen-input-veto'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { hasQuietReadyScreen } from './tui-idle-evidence'
@@ -106,9 +109,9 @@ export function isStatuslessPty(
   return !pty.lastAgentStatusObservedLive || pty.lastAgentStatus === null
 }
 
-/** Statusless panes that prove readiness on their own screen: agy's quiet composer, or a rule that needs no quiet. */
+/** Statusless panes whose own strong idle rule proves rest: from the paint itself, or once the screen is quiet. */
 export function admitsStatuslessMail(agent: TerminalAgent | null): agent is TuiAgent {
-  return isTuiAgent(agent) && (agent === 'antigravity' || hasImmediateReadyIdleRules(agent))
+  return isTuiAgent(agent) && (hasImmediateReadyIdleRules(agent) || hasQuietReadyRules(agent))
 }
 
 /** Whether a statusless pane shows a composer its own rules read as ready. */
@@ -123,8 +126,8 @@ export function hasStatuslessReadyComposer(
   const evidence = ptyTuiIdleEvidence(deps.tuiIdleEvidenceSource, pty, () =>
     readTerminalWaitText(pty)
   )
-  // agy's own ready paint must also wait for quiet; its rule requires it.
-  return agent === 'antigravity'
+  // A rule that needs quiet (agy, Codex) waits for the paint to settle; an immediate one reads rest itself.
+  return hasQuietReadyRules(agent)
     ? hasQuietReadyScreen(
         evidence.record,
         agent,

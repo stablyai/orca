@@ -50,7 +50,19 @@ function vibeComposer(statusRows: readonly string[] = []): string {
   return `\x1b[H\x1b[2J\x1b]0;Vibe\x07\x1b[21;1H${lines.join('\r\n')}`
 }
 
-it('only admits an Antigravity ready screen without title status', async () => {
+// Codex paints its own empty composer and idle header, but never repeats the idle title.
+function codexComposer(statusRow = ''): string {
+  const lines = [
+    'openai codex (v0.158)',
+    ...(statusRow ? [statusRow] : []),
+    '',
+    '› ask codex to do anything',
+    '  ? for shortcuts'
+  ]
+  return `\x1b[H\x1b[2J\x1b]0;Inspect queued mail\x07\x1b[30;1H${lines.join('\r\n')}`
+}
+
+it('only admits a statusless screen its own rules read as ready', async () => {
   for (const agent of ['claude', 'codex', 'antigravity'] as const) {
     vi.useFakeTimers()
     const db = createDatabase('orca-agy-mail-admission-')
@@ -136,6 +148,60 @@ it('holds mail for a statusless Vibe pane whose turn is still generating', async
 
     expect(pointerCount(write)).toBe(0)
     expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+    expect(runtime.readTerminalMailHold(`run:${run.id}`)?.kind).toBe('unverified')
+  } finally {
+    db.close()
+  }
+})
+
+it('delivers queued mail to a statusless Codex pane once its own quiet composer returns', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-codex-quiet-mail-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'codex',
+    foregroundProcess: 'codex',
+    size: { cols: 120, rows: 40 }
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, codexComposer(), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    const run = createBoundRun(db, 'Restored Codex pane')
+    const message = insertDirectRunMessage(db, run.id, 'Read this after a restart')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    expect(pointerCount(write)).toBe(1)
+    expect(runtime.readTerminalMailHold(`run:${run.id}`)).toBeNull()
+  } finally {
+    db.close()
+  }
+})
+
+it('holds statusless Codex mail while its composer shows a running turn', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-codex-busy-mail-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'codex',
+    foregroundProcess: 'codex',
+    size: { cols: 120, rows: 40 }
+  })
+  try {
+    await runtime.listTerminals()
+    runtime.onPtyData(PTY_ID, codexComposer('• Working (12s • esc to interrupt)'), 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    const run = createBoundRun(db, 'Busy Codex pane')
+    const message = insertDirectRunMessage(db, run.id, 'Do not type into a running turn')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
+    expect(pointerCount(write)).toBe(0)
     expect(runtime.readTerminalMailHold(`run:${run.id}`)?.kind).toBe('unverified')
   } finally {
     db.close()
