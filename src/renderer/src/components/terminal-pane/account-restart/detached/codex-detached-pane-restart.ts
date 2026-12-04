@@ -19,6 +19,7 @@ import { collectLeafIds } from '../../../../../../shared/workspace-layout/termin
 import { buildPaneIdentityEnv, getWorkspacePath } from './detached-pane-restart-spawn-context'
 import { restartPaneOwner } from '../pane-ownership/codex-restart-main-pane'
 import { hasFreeDetachedRestartSlot, holdDetachedRestartSlot } from './detached-pane-restart-slots'
+import { restartsDetachedPaneInMain } from './detached-pane-restart-through-main'
 import {
   killReplacedCodexPanePty,
   reapUnboundCodexPty,
@@ -185,6 +186,14 @@ async function executeDetachedCodexPaneRestart(
   if (paneOwner === 'missing') {
     // A pane main's layout lacks has no tab to start into; a graft would invent one (L197).
     reopenCurrentCodexRestartPrompt(located, ptyId)
+    return
+  }
+  // A pane main starts restarts in main, as its mounted Restart does; the window spawns none.
+  const reopen = () => reopenCurrentCodexRestartPrompt(located, ptyId)
+  if (
+    paneOwner === 'held' &&
+    (await restartsDetachedPaneInMain(currentState, tab, leafId, ptyId, reopen))
+  ) {
     return
   }
 

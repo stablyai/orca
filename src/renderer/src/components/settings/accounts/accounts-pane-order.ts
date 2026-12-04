@@ -19,7 +19,7 @@ import type { SavedAccountReorder } from './sortable-account-rows'
 export type AccountsPaneOrder = {
   value: ProviderAccountOrder
   saving?: boolean
-  save: (provider: OrderedAccountProvider, ids: string[]) => void
+  save?: (provider: OrderedAccountProvider, ids: string[]) => void
 }
 
 const EMPTY_ORDER: ProviderAccountOrder = {}
@@ -100,12 +100,17 @@ export function orderedAccountList<
     return { accounts: visible }
   }
   const ids = ordering.value[provider]
+  const accounts = normalizeProviderAccountOrder(visible, ids)
+  const { save } = ordering
+  if (!save) {
+    return { accounts }
+  }
   return {
-    accounts: normalizeProviderAccountOrder(visible, ids),
+    accounts,
     reorder: {
       label: getManagedAccountPrimaryLabel,
       saving: disabled || ordering.saving,
-      move: (next) => ordering.save(provider, applyProviderAccountViewOrder(roster, ids, next))
+      move: (next) => save(provider, applyProviderAccountViewOrder(roster, ids, next))
     }
   }
 }

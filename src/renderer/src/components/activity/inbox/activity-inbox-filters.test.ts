@@ -40,6 +40,7 @@ function makeAgentEntry(
         }
       : {})
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fixture holding only the fields the filters read.
   const thread = {
     paneKey: 'tab-1:leaf-1',
     paneTitle: overrides.paneTitle ?? 'PR 55196 stable QA lead',
@@ -109,6 +110,7 @@ describe('matchesActivityInboxStatusFilter', () => {
   })
 
   it('classifies bot items and access requests under attention', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fixture holding only the fields the filters read.
     const itemEntry = {
       kind: 'item',
       key: 'item:1',
@@ -117,6 +119,7 @@ describe('matchesActivityInboxStatusFilter', () => {
       bot: { id: 'bot-1', hostId: 'local', name: 'Eng - Jeff Dean' },
       item: { uid: 'u1', number: 42, title: 'Review PR #42', lastActivityAt: 1_000 }
     } as unknown as ActivityInboxEntry
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial fixture holding only the fields the filters read.
     const accessEntry = {
       kind: 'access',
       key: 'access:1',

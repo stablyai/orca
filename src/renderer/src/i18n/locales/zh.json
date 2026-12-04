@@ -18112,7 +18112,8 @@
           "timeAgo": "{{duration}} 前",
           "dispatchedAgents_other": "{{agentType}} - 已分派 {{count}} 个智能体",
           "startedAgo": "开始于 {{time}}",
-          "doneAgo": "完成于 {{time}}"
+          "doneAgo": "完成于 {{time}}",
+          "noUpdateIn": "已 {{duration}} 未更新"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "被打断",
@@ -21232,7 +21233,6 @@
       "dismissDeliveryNotice": "关闭",
       "addSelectionToChat": "添加到聊天",
       "messageNotSent": "消息未发送",
-      "messageSending": "正在发送…",
       "userMessage": {
         "showFull": "显示完整消息",
         "showLess": "收起"
@@ -31343,17 +31343,5 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办"
-  },
-  "agentHookConsent": {
-    "safe": {
-      "remove": "在支持“移除”的情况下，可随时在“设置 › 代理”中移除钩子"
-    },
-    "settings": {
-      "installing": "正在安装…",
-      "removing": "正在移除…",
-      "hostTitle": "{{host}} 上的代理状态钩子",
-      "hostUnavailable": "主机不可用",
-      "hostDescription": "“安装”和“移除”修改的是 {{host}} 上的智能体设置，而非此电脑上的设置"
-    }
   }
 }

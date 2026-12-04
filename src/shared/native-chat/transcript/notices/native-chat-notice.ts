@@ -16,6 +16,7 @@ import {
 } from '../../../agent-session/view/agent-session-host-status-rows'
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../pending-sends/native-chat-stopped-before-start'
+import { LOOK_AROUND_OFF_NOTE_PRESENTATION } from '../../../bots/bot-look-around-off-note'
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../../../agent-session/lifecycle/records/agent-session-fork'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
@@ -127,7 +128,10 @@ export function nativeChatNoticeLook(block: NativeChatTextBlock): NativeChatNoti
   if (presentation === 'plan-document') {
     return { kind: 'plan' }
   }
-  if (presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION) {
+  if (
+    presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION ||
+    presentation === LOOK_AROUND_OFF_NOTE_PRESENTATION
+  ) {
     return { kind: 'aside' }
   }
   if (presentation === AGENT_SESSION_MODEL_SWITCH_PRESENTATION) {

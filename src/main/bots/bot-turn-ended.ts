@@ -138,17 +138,19 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         ])
       ),
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
-    unansweredQuestionNote: async (sessionId, botId, clientMessageId) => {
+    unansweredQuestionNote: async (sessionId, botId, { automationRun }, clientMessageId) => {
       const [unanswered, work] = await Promise.all([
-        withTimeout(
-          unansweredQuestionNote(sessionId).catch(() => null),
-          BOT_WORK_NOTE_TIMEOUT_MS,
-          null
-        ),
+        automationRun
+          ? null
+          : withTimeout(
+              unansweredQuestionNote(sessionId).catch(() => null),
+              BOT_WORK_NOTE_TIMEOUT_MS,
+              null
+            ),
         activeWorkSlot(runtime, botId)
       ])
       const needsYou =
-        work?.needsYou && ownerChat(sessionId)
+        !automationRun && work?.needsYou && ownerChat(sessionId)
           ? botNeedsYouInChatNote(needsYouSaid, sessionId, work.needsYou)
           : null
       const items = work?.idle
