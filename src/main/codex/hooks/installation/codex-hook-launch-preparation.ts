@@ -207,10 +207,10 @@ export class CodexHookLaunchPreparation {
     return this.runLaunchPrep(key, configPreparation, () =>
       runExclusivelyForRuntimeAndSystemTrustConfig(runtimeHomePath, async () => {
         const answer = await readKnownCodexHookAnswerAsync()
-        const refresh = (onComplete?: () => void): Promise<AgentHookInstallStatus> => {
-          // Recheck inside the queue so an Off->On flip runs the enabled install + user-hook refresh.
+        const refresh = async (onComplete?: () => void): Promise<AgentHookInstallStatus> => {
+          // Recheck inside the queue so an Off->On flip runs the enabled install with the latest answer.
           if (isHooksEnabled?.()) {
-            const resolved = answer ?? CODEX_ANSWER_AWAITED
+            const resolved = (await readKnownCodexHookAnswerAsync()) ?? CODEX_ANSWER_AWAITED
             const hasHashes = resolved.kind === 'hashes'
             if (configPreparation && !hasHashes) {
               configPreparation.run()

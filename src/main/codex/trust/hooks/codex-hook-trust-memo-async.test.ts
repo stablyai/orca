@@ -76,6 +76,7 @@ import {
 } from './codex-hook-hash-lookup'
 import { fingerprintCodexSync } from './codex-hook-trust-derivation'
 import { buildCodexHookCommand } from '../../hooks/definitions/codex-hook-command-form'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
   getCodexTrustGrantLedgerPath,
   writeCodexTrustGrantLedgerHome
@@ -327,7 +328,9 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     allowStopgap.resolve()
     const status = await installPromise
     expect(status.managedHooksPresent).toBe(false)
-    await expect(readFile(join(runtimeHome, 'hooks.json'), 'utf-8')).rejects.toThrow()
+    expect(JSON.parse(await readFile(join(runtimeHome, 'hooks.json'), 'utf-8'))).toEqual({
+      hooks: {}
+    })
   })
 
   it('does not let an older Off refresh with configPreparation strip hooks installed by a newer On launch', async () => {
@@ -409,7 +412,7 @@ describe('async Codex hook trust memo and stopgap reads', () => {
 
   it('still mirrors updated system user hooks when hooks flip Off to On during refresh with no second launch', async () => {
     const runtimeHome = join(root, 'solo-refresh-runtime-home')
-    const systemCodexHome = join(root, 'codex-home')
+    const systemCodexHome = getSystemCodexHomePath()
     const binDir = join(root, 'solo-refresh-bin')
     await mkdir(runtimeHome, { recursive: true })
     await mkdir(systemCodexHome, { recursive: true })
@@ -475,5 +478,74 @@ describe('async Codex hook trust memo and stopgap reads', () => {
 
     const runtimeHooks = await readFile(join(runtimeHome, 'hooks.json'), 'utf-8')
     expect(runtimeHooks).toContain('echo user-hook-b')
+  })
+
+  it('uses a newly remembered refusal instead of stale hashes when refresh flips Off to On', async () => {
+    const runtimeHome = join(root, 'stale-hash-refresh-home')
+    const binDir = join(root, 'stale-hash-bin')
+    await mkdir(runtimeHome, { recursive: true })
+    await mkdir(binDir, { recursive: true })
+    const windows = process.platform === 'win32'
+    const codexVersion = 'codex-cli stale-hash-refused'
+    const codexBin = join(binDir, windows ? 'codex.cmd' : 'codex')
+    const otherBin = join(binDir, windows ? 'other-codex.cmd' : 'other-codex')
+    const script = windows
+      ? `@echo ${codexVersion}\r\n`
+      : `#!/bin/sh\nprintf '%s\\n' '${codexVersion}'\n`
+    await writeFile(codexBin, script, { mode: 0o700 })
+    await writeFile(otherBin, script, { mode: 0o700 })
+    vi.stubEnv('PATH', [binDir, process.env.PATH].join(delimiter))
+
+    const command = buildCodexHookCommand(getManagedScriptPath())
+    await memoizeCodexHookAnswerAsync(codexBin, fingerprintCodexSync(codexBin)!, command, {
+      kind: 'hashes',
+      codexVersion: 'codex-cli previous-ok',
+      hashes: {
+        session_start: 'sha256:4444444444444444444444444444444444444444444444444444444444444444'
+      }
+    })
+    const refusal = { kind: 'refused', codexVersion, failure: 'refused after probe' } as const
+    await memoizeCodexHookAnswerAsync(otherBin, fingerprintCodexSync(otherBin)!, command, refusal)
+    startCodexHookHashLookup(Promise.resolve(), new Promise<void>(() => {}))
+
+    const runtimeHooksPath = join(runtimeHome, 'hooks.json')
+    await writeFile(runtimeHooksPath, '{"hooks":{}}\n')
+    const snapshotPaused = Promise.withResolvers<void>()
+    const allowSnapshot = Promise.withResolvers<void>()
+    hooks.onRead = async (path) => {
+      if (path !== runtimeHooksPath) {
+        return
+      }
+      hooks.onRead = undefined
+      snapshotPaused.resolve()
+      await allowSnapshot.promise
+    }
+
+    let enabled = false
+    const prep = new CodexHookLaunchPreparation()
+    const getStatus = (homePath: string) => ({
+      agent: 'codex' as const,
+      state: 'not_installed' as const,
+      configPath: join(homePath, 'hooks.json'),
+      managedHooksPresent: false,
+      detail: null
+    })
+
+    const offRefresh = prep.refreshRuntimeUserHooksForLaunchPrep(
+      runtimeHome,
+      getStatus,
+      undefined,
+      () => enabled
+    )
+    await snapshotPaused.promise
+
+    // Probe finishes with a refusal and hooks flip On while reuseCompletedPreparation is mid-snapshot.
+    expect(await resolveCodexHookAnswer(codexBin)).toEqual(refusal)
+    enabled = true
+    allowSnapshot.resolve()
+    const status = await offRefresh
+
+    expect(status.managedHooksPresent).toBe(false)
+    expect(JSON.parse(await readFile(runtimeHooksPath, 'utf-8'))).toEqual({ hooks: {} })
   })
 })
