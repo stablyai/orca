@@ -89,16 +89,23 @@ export function createFolderWorkspaceCatalogActions(
     return applied
   }
 
-  // Reads out per host catalog. A read a newer one fenced out can wait for the next rows to land,
-  // so its caller (a just-created bot's home opening) never sees a store older than its own read.
-  const readsOut = new Map<string, { count: number; waiters: ((landed: boolean) => void)[] }>()
+  // Reads per host catalog. A read a newer one fenced out waits for newer rows to land, so its
+  // caller (a just-created bot's home opening) never sees a store older than its own read.
+  type HostReads = {
+    out: number
+    newest: number
+    landed: number
+    waiters: ((landed: boolean) => void)[]
+  }
+  const readsByHost = new Map<string, HostReads>()
   const readCatalog = async (
     target: RuntimeClientTarget,
     fence: HostCatalogFence
   ): Promise<{ applied: boolean; newerLanded?: Promise<boolean> }> => {
-    const reads = readsOut.get(fence.key) ?? { count: 0, waiters: [] }
-    readsOut.set(fence.key, reads)
-    reads.count += 1
+    const reads = readsByHost.get(fence.key) ?? { out: 0, newest: 0, landed: 0, waiters: [] }
+    readsByHost.set(fence.key, reads)
+    reads.out += 1
+    reads.newest = Math.max(reads.newest, fence.generation)
     let applied = false
     try {
       applied = applyCatalog(
@@ -106,20 +113,27 @@ export function createFolderWorkspaceCatalogActions(
         fence
       )
     } finally {
-      reads.count -= 1
-      if (applied || reads.count === 0) {
+      reads.out -= 1
+      if (applied) {
+        reads.landed = fence.generation
+      }
+      if (applied || reads.out === 0) {
         for (const settle of reads.waiters.splice(0)) {
           settle(applied)
         }
       }
-      if (reads.count === 0) {
-        readsOut.delete(fence.key)
-      }
     }
-    if (applied || reads.count === 0) {
+    // Dropped for another reason than a newer read (the host changed): as before, nothing to wait for.
+    if (applied || reads.landed > fence.generation || reads.newest === fence.generation) {
       return { applied }
     }
-    return { applied, newerLanded: new Promise((resolve) => reads.waiters.push(resolve)) }
+    return {
+      applied,
+      newerLanded:
+        reads.out > 0
+          ? new Promise((resolve) => reads.waiters.push(resolve))
+          : Promise.resolve(false)
+    }
   }
 
   return {

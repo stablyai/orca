@@ -11,6 +11,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (...args: unknown[]) => callRuntimeRpcMock(...args)
 }))
 
+type Answer = { folderWorkspaces: FolderWorkspace[] }
 const SERVER = { runtimeEnvironmentId: 'env-remote' }
 
 beforeEach(() => {
@@ -23,12 +24,34 @@ beforeEach(() => {
   })
 })
 
-it('settles a read that a newer read fenced out only once the newer rows are in the store', async () => {
-  type Answer = { folderWorkspaces: FolderWorkspace[] }
+function holdAnswers(): ((rows: Answer) => void)[] {
   const answers: ((rows: Answer) => void)[] = []
   callRuntimeRpcMock.mockImplementation(
     () => new Promise<Answer>((resolve) => answers.push(resolve))
   )
+  return answers
+}
+
+it('settles a fenced-out read at once when newer rows landed before it answered', async () => {
+  const answers = holdAnswers()
+  const store = useAppStore.getState()
+  const strict = { ...SERVER, throwOnError: true }
+
+  const first = store.fetchFolderWorkspaces(strict)
+  void store.fetchFolderWorkspaces(strict)
+  const third = store.fetchFolderWorkspaces(strict)
+  answers[2]({ folderWorkspaces: [makeFolderWorkspace({ id: 'bot-home' })] })
+  await third
+  answers[0]({ folderWorkspaces: [] })
+
+  await expect(first).resolves.toBeUndefined()
+  expect(useAppStore.getState().folderWorkspaces.map((workspace) => workspace.id)).toEqual([
+    'bot-home'
+  ])
+})
+
+it('settles a read that a newer read fenced out only once the newer rows are in the store', async () => {
+  const answers = holdAnswers()
   const store = useAppStore.getState()
   const shownIds = (): string[] =>
     useAppStore.getState().folderWorkspaces.map((workspace) => workspace.id)
@@ -45,6 +68,7 @@ it('settles a read that a newer read fenced out only once the newer rows are in 
     await Promise.resolve()
   }
   expect(settled).toBe(false)
+  expect(shownIds()).toEqual([])
 
   answers[1]({
     folderWorkspaces: [
