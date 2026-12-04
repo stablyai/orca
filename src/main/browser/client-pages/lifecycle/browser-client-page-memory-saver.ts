@@ -1,10 +1,10 @@
 import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { canFreeBrowserGuest } from '../../guest-lifecycle/browser-guest-freeing'
+import { canAttemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import {
   abortAllClientPageUnloadProbes,
   abortClientPageUnloadProbe,
   probeAndFreeBrowserClientPage,
-  waitClientPageUnloadProbe,
   type ClientPageUnloadProbe
 } from './browser-client-page-free-probe'
 import { assertBrowserClientPageCommandNotAborted } from '../execution/browser-client-page-command-admission'
@@ -91,7 +91,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       !page.reconciling &&
       page.inventory.state === 'active' &&
       !this.busy.has(browserPageId) &&
-      (checking || !this.probing.has(browserPageId)) &&
+      (checking || (!this.probing.has(browserPageId) && canAttemptBrowserGuestUnload(guest))) &&
       this.host.isSettled(browserPageId) &&
       canFreeBrowserGuest(guest)
     )
@@ -147,7 +147,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     const pageId = event.browserPageId
     this.busy.set(pageId, (this.busy.get(pageId) ?? 0) + 1)
     try {
-      await waitClientPageUnloadProbe(this.probing, pageId, signal)
+      await abortClientPageUnloadProbe(this.probing, pageId)
       await this.waitWaking(pageId, signal)
       assertBrowserClientPageCommandNotAborted(signal)
       const freed = this.freed.get(pageId)

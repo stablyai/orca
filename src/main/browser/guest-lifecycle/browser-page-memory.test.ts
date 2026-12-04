@@ -11,10 +11,9 @@ import {
   closeBrowserMemoryPage
 } from './browser-page-memory'
 
-const { caller, throttle, protectUnload } = vi.hoisted(() => ({
+const { caller, throttle } = vi.hoisted(() => ({
   caller: { agent: false },
-  throttle: vi.fn(() => vi.fn()),
-  protectUnload: vi.fn()
+  throttle: vi.fn(() => vi.fn())
 }))
 vi.mock('../../runtime/rpc/callers/active-call', () => ({
   getActiveRpcCaller: () => ({ kind: caller.agent ? 'local-cli' : 'desktop' })
@@ -24,7 +23,6 @@ vi.mock('../../window/visibility/renderer-publication-throttle', () => ({
 }))
 vi.mock('./manager/registration/browser-guest-discard-protection', () => ({
   readBrowserGuestDiscardProtection: () => ({ protection: 'discardable' }),
-  protectBrowserGuestUnload: protectUnload,
   noteBrowserGuestFormData: () => {}
 }))
 function startNavigation(guest: Electron.WebContents, url = 'https://example.test/b'): void {
@@ -36,7 +34,6 @@ afterEach(() => {
   vi.useRealTimers()
   caller.agent = false
   throttle.mockClear()
-  protectUnload.mockClear()
 })
 function attach(
   id: number,
@@ -150,7 +147,7 @@ it('returns a safe private attach failure while keeping ordinary load diagnostic
   await expect(pending).rejects.toThrow('Private navigation failed.')
 })
 
-it('keeps the guest alive and marks unload protection when beforeunload prevents discard', async () => {
+it('keeps the guest alive when beforeunload prevents discard', async () => {
   const first = attach(85)
   first.finishLoad()
   await waitForBrowserPageReady(pageId, first.guest)
@@ -164,7 +161,6 @@ it('keeps the guest alive and marks unload protection when beforeunload prevents
   expect(first.guest.close).toHaveBeenCalledWith({ waitForBeforeUnload: true })
   expect(preventEvent.preventDefault).not.toHaveBeenCalled()
   expect(first.guest.isDestroyed()).toBe(false)
-  expect(protectUnload).toHaveBeenCalledWith(first.guest)
 })
 
 it('aborts an in-flight discard probe when the page closes explicitly', async () => {

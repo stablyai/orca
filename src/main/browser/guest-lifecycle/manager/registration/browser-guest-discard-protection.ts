@@ -1,13 +1,10 @@
 import {
   installBrowserGuestIdleProtection,
-  isBrowserGuestUnloadProtected,
   readBrowserGuestIdleProtection
 } from './browser-guest-idle-protection'
 export {
-  clearBrowserGuestUnloadProtection,
-  protectBrowserGuestUnload,
-  registerBrowserSessionNotificationGrant,
-  setBrowserGuestSemanticVisibility
+  setBrowserGuestSemanticVisibility,
+  registerBrowserSessionNotificationGrant
 } from './browser-guest-idle-protection'
 import { randomUUID } from 'node:crypto'
 import {
@@ -63,9 +60,6 @@ export function readBrowserGuestDiscardProtection(
   }
   if (owner.dirty) {
     return result('protected', 'edits')
-  }
-  if (isBrowserGuestUnloadProtected(guest)) {
-    return result('protected', 'beforeunload')
   }
   // Restore reloads a POST entry as a plain GET, so reopening a POST result would show another page.
   if (owner.currentPost) {

@@ -15,6 +15,7 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser
 import { parkBrowserPageViewport } from '../viewport/browser-page-viewport'
 import { subscribeBrowserSystemResume } from '../recovery/browser-system-resume'
 import {
+  BROWSER_GUEST_DISCARDED,
   isBrowserPageRendererRecoveryPending,
   moveFocusToRendererBeforeWebviewDetach
 } from '../webview-registry'
@@ -158,6 +159,12 @@ export function bindBrowserPageWebviewListeners({
   webview.addEventListener('dom-ready', handleDomReady)
   webview.addEventListener('render-process-gone', guestRecovery.recoverRenderer)
   webview.addEventListener('destroyed', handleGuestDestroyed)
+  const restoreVisibleDiscard = (): void => {
+    if (isPaintableRef.current) {
+      setGuestRecoveryGeneration((generation) => generation + 1)
+    }
+  }
+  webview.addEventListener(BROWSER_GUEST_DISCARDED, restoreVisibleDiscard)
   webview.addEventListener('focus', dismissAddressBarSuggestions)
   webview.addEventListener('did-start-navigation', handleDidStartNavigation)
   webview.addEventListener('did-redirect-navigation', handleDidRedirectNavigation)
@@ -267,6 +274,7 @@ export function bindBrowserPageWebviewListeners({
     webview.removeEventListener('dom-ready', handleDomReady)
     webview.removeEventListener('render-process-gone', guestRecovery.recoverRenderer)
     webview.removeEventListener('destroyed', handleGuestDestroyed)
+    webview.removeEventListener(BROWSER_GUEST_DISCARDED, restoreVisibleDiscard)
     webview.removeEventListener('focus', dismissAddressBarSuggestions)
     webview.removeEventListener('did-start-navigation', handleDidStartNavigation)
     webview.removeEventListener('did-redirect-navigation', handleDidRedirectNavigation)

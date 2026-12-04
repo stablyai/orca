@@ -2,13 +2,17 @@ import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
 import { browserGuestShowsFormPost, canFreeBrowserGuest } from './browser-guest-freeing'
 import { pages, retiredGuests, type History, type Page } from './browser-page-memory-state'
-import { protectBrowserGuestUnload } from './manager/registration/browser-guest-discard-protection'
-import { attemptBrowserGuestUnload } from './navigation/browser-guest-unload-policy'
+import {
+  attemptBrowserGuestUnload,
+  canAttemptBrowserGuestUnload
+} from './navigation/browser-guest-unload-policy'
 
 /** Whether a discard reservation would be granted right now, without taking one. */
 export function canReserveBrowserPageDiscard(pageId: string, guest: Electron.WebContents): boolean {
   const page = pages.get(pageId)
-  return Boolean(page && !page.discardAbort && isDiscardable(page, guest))
+  return Boolean(
+    page && !page.discardAbort && canAttemptBrowserGuestUnload(guest) && isDiscardable(page, guest)
+  )
 }
 
 function isDiscardable(page: Page, guest: Electron.WebContents): boolean {
@@ -83,10 +87,6 @@ export async function reserveBrowserPageDiscard(
         }
       }
     })
-    if (outcome === 'prevented') {
-      protectBrowserGuestUnload(guest)
-      return false
-    }
     return outcome === 'destroyed' && committed
   } finally {
     if (page.discardAbort === abortController) {

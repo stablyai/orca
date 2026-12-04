@@ -2,12 +2,11 @@ import type { BrowserWindow, WebContents } from 'electron'
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import { getBrowserJavaScriptDialog } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
+import { readBrowserGuestDiscardAdmission } from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import {
-  clearBrowserGuestUnloadProtection,
-  protectBrowserGuestUnload,
-  readBrowserGuestDiscardAdmission
-} from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
-import { attemptBrowserGuestUnload } from '../guest-lifecycle/navigation/browser-guest-unload-policy'
+  attemptBrowserGuestUnload,
+  canAttemptBrowserGuestUnload
+} from '../guest-lifecycle/navigation/browser-guest-unload-policy'
 import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { rendererPublicationThrottle } from '../../window/visibility/renderer-publication-throttle'
 import {
@@ -80,16 +79,26 @@ export class OffscreenPageIdleClock {
     }
     const stopObserving = rendererPublicationThrottle.observe(contents, (leased) => {
       if (leased) {
-        clearBrowserGuestUnloadProtection(contents)
         this.clear(browserPageId)
       } else {
         idleSince = this.now()
         arm()
       }
     })
+    const navigated = (): void => {
+      // A refused unload stays idle until navigation or another publication lease.
+      if (!this.timers.has(browserPageId)) {
+        idleSince = this.now()
+        arm()
+      }
+    }
+    contents.on('did-navigate', navigated)
     this.untracks.set(browserPageId, () => {
       stopObserving()
       this.clear(browserPageId)
+      if (!contents.isDestroyed()) {
+        contents.off('did-navigate', navigated)
+      }
     })
     arm()
   }
@@ -154,7 +163,12 @@ export function probeOffscreenPageIdleFree(input: {
   releasePage: (browserPageId: string) => void
 }): void {
   const { browserPageId, worktreeId, win, onIdle, isSaved } = input
-  if (!input.isCurrent() || win.isDestroyed() || input.unloadProbes.has(browserPageId)) {
+  if (
+    !input.isCurrent() ||
+    win.isDestroyed() ||
+    input.unloadProbes.has(browserPageId) ||
+    !canAttemptBrowserGuestUnload(win.webContents)
+  ) {
     return
   }
   if (!isSaved) {
@@ -208,10 +222,11 @@ export function probeOffscreenPageIdleFree(input: {
     if (input.unloadProbes.get(browserPageId) === controller) {
       input.unloadProbes.delete(browserPageId)
     }
-    if (outcome === 'prevented' && !win.isDestroyed()) {
-      protectBrowserGuestUnload(win.webContents)
-    }
-    if (outcome !== 'destroyed' && input.isCurrent() && !win.isDestroyed()) {
+    if (
+      (outcome === 'failed' || outcome === 'aborted') &&
+      input.isCurrent() &&
+      !win.isDestroyed()
+    ) {
       input.idleClock.restart(browserPageId, win.webContents, onIdle)
     }
   })

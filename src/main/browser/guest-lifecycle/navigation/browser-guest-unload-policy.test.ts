@@ -76,7 +76,7 @@ describe('browser-guest-unload-policy', () => {
     expect(onDestroyed).not.toHaveBeenCalled()
     expect(events.listenerCount('will-prevent-unload')).toBe(1)
     expect(events.listenerCount('destroyed')).toBe(0)
-    expect(events.listenerCount('render-process-gone')).toBe(0)
+    expect(events.listenerCount('render-process-gone')).toBe(1)
     expect(events.listenerCount('did-start-navigation')).toBe(0)
 
     // Subsequent ordinary navigation unload is allowed again.
@@ -126,7 +126,7 @@ describe('browser-guest-unload-policy', () => {
     expect(onDestroyed).not.toHaveBeenCalled()
     expect(events.listenerCount('will-prevent-unload')).toBe(1)
     expect(events.listenerCount('destroyed')).toBe(0)
-    expect(events.listenerCount('render-process-gone')).toBe(0)
+    expect(events.listenerCount('render-process-gone')).toBe(1)
     expect(events.listenerCount('did-start-navigation')).toBe(0)
 
     const laterEvent = createElectronEvent()
@@ -145,12 +145,17 @@ describe('browser-guest-unload-policy', () => {
     crashed.events.emit('render-process-gone')
     expect(await crashPending).toBe('aborted')
     expect(onDestroyedCrash).not.toHaveBeenCalled()
+    crashed.close.mockImplementation(crashed.markDestroyed)
+    expect(await attemptBrowserGuestUnload(crashed.guest)).toBe('destroyed')
 
     // 2. Main-frame navigation starts mid-probe
     const navigating = createGuestFixture()
     const navPending = attemptBrowserGuestUnload(navigating.guest)
     navigating.events.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
     expect(await navPending).toBe('aborted')
+    navigating.events.emit('did-navigate')
+    navigating.close.mockImplementation(navigating.markDestroyed)
+    expect(await attemptBrowserGuestUnload(navigating.guest)).toBe('destroyed')
 
     // 3. External abort (e.g. explicit close or shutdown)
     const aborted = createGuestFixture()
@@ -158,5 +163,8 @@ describe('browser-guest-unload-policy', () => {
     const abortPending = attemptBrowserGuestUnload(aborted.guest, { signal: controller.signal })
     controller.abort()
     expect(await abortPending).toBe('aborted')
+    const lateReply = createElectronEvent()
+    aborted.events.emit('-before-unload-fired', lateReply, true)
+    expect(lateReply.defaultPrevented).toBe(true)
   })
 })

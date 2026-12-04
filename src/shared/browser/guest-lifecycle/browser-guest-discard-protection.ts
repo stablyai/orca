@@ -1,6 +1,7 @@
 import type { BrowserLoadStallEvent } from './browser-guest-events'
 export const BROWSER_GUEST_PROTECTION_CHALLENGE = 'browser:guest-protection-challenge'
 export const BROWSER_GUEST_PROTECTION_REPORT = 'browser:guest-protection-report'
+export const BROWSER_GUEST_UNLOAD_TIMEOUT_MS = 5_000
 
 export type BrowserGuestDiscardProtection = {
   webContentsId: number
@@ -22,7 +23,6 @@ export type BrowserGuestDiscardProtection = {
     | 'url'
     | 'notifications'
     | 'background-activity'
-    | 'beforeunload'
 }
 
 export type BrowserGuestDiscardProtectionChange = BrowserGuestDiscardProtection & {

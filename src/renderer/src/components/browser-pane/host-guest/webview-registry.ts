@@ -1,6 +1,10 @@
-import type { BrowserGuestIdleDiscardToken } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import {
+  BROWSER_GUEST_UNLOAD_TIMEOUT_MS,
+  type BrowserGuestIdleDiscardToken
+} from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { clearLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
 import { retireBrowserGuestMetadata } from './metadata/browser-guest-metadata-cache'
+import { releaseBrowserPageMount } from './retention/browser-page-mount-admission'
 import {
   registerBrowserGuestActivity,
   unregisterBrowserGuestActivity,
@@ -15,6 +19,8 @@ import {
 // Keep guest coordination outside React to break the store/slices → components → store cleanup cycle.
 export const webviewRegistry = new Map<string, Electron.WebviewTag>()
 export const registeredWebContentsIds = new Map<string, number>()
+export const BROWSER_GUEST_DISCARDED = 'orca-browser-guest-discarded'
+const pendingDiscards = new WeakMap<Electron.WebviewTag, () => void>()
 
 export type BrowserWebviewMemoryProfile = {
   browserWebviewCount: number
@@ -172,7 +178,11 @@ export function registerPersistentWebview(
     invalidateBrowserGuestActivity(browserTabId)
   }
   const onGuestDestroyed = (): void => {
-    // The guest can close before Memory Saver's IPC reply arrives.
+    const finishDiscard = pendingDiscards.get(webview)
+    if (finishDiscard) {
+      finishDiscard()
+      return
+    }
     if (webview.isConnected) {
       rendererRecoveryPendingPageIds.add(browserTabId)
       invalidateBrowserGuestActivity(browserTabId)
@@ -237,6 +247,10 @@ export function isBrowserPageRendererRecoveryPending(browserTabId: string): bool
   return rendererRecoveryPendingPageIds.has(browserTabId)
 }
 
+export function isBrowserGuestDiscardPending(webview: Electron.WebviewTag): boolean {
+  return pendingDiscards.has(webview)
+}
+
 function moveFocusToRendererIfWebviewOwnsFocus(webview: Electron.WebviewTag): boolean {
   if (typeof document === 'undefined' || typeof window === 'undefined') {
     return false
@@ -275,14 +289,26 @@ export async function discardPersistentWebview(
 ): Promise<boolean> {
   if (
     webviewRegistry.get(browserTabId) !== webview ||
-    webview.getWebContentsId() !== webContentsId
+    webview.getWebContentsId() !== webContentsId ||
+    pendingDiscards.has(webview)
   ) {
     return false
   }
-  const reserved = await window.api.browser.reserveGuestDiscard({
-    browserPageId: browserTabId,
-    webContentsId,
-    ...(policyToken ? { policyToken } : {})
+  let deadline: ReturnType<typeof setTimeout> | undefined
+  const nativeRetirement = new Promise<boolean>((resolve) => {
+    pendingDiscards.set(webview, () => resolve(true))
+    deadline = setTimeout(() => resolve(false), BROWSER_GUEST_UNLOAD_TIMEOUT_MS + 1_000)
+  })
+  const reserved = await Promise.race([
+    nativeRetirement,
+    window.api.browser.reserveGuestDiscard({
+      browserPageId: browserTabId,
+      webContentsId,
+      policyToken
+    })
+  ]).finally(() => {
+    clearTimeout(deadline)
+    pendingDiscards.delete(webview)
   })
   if (!reserved) {
     return false
@@ -297,6 +323,8 @@ export async function discardPersistentWebview(
     unregisterPersistentWebview(browserTabId)
     registeredWebContentsIds.delete(browserTabId)
     clearLiveBrowserUrl(browserTabId)
+    releaseBrowserPageMount(browserTabId)
+    webview.dispatchEvent(new Event(BROWSER_GUEST_DISCARDED))
   }
   void window.api.browser
     .acknowledgeGuestRemoval({ browserPageId: browserTabId, webContentsId })

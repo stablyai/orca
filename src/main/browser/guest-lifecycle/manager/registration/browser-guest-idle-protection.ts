@@ -1,11 +1,6 @@
 import type { BrowserGuestDiscardProtection } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 
-type IdleProtection = {
-  audibleChangedAt: number | null
-  backgroundActivity: boolean
-  unloadProtected: boolean
-  changed: () => void
-}
+type IdleProtection = { audibleChangedAt: number | null; backgroundActivity: boolean }
 const idleProtection = new WeakMap<Electron.WebContents, IdleProtection>()
 // Orca's page visibility, not the native window's: a page shown in a minimized window stays visible.
 const semanticVisibility = new WeakMap<Electron.WebContents, boolean>()
@@ -14,34 +9,10 @@ const RECENT_AUDIO_MS = 60_000
 
 const semanticVisibilityListeners = new Set<(guest: Electron.WebContents) => void>()
 
-export function isBrowserGuestUnloadProtected(guest: Electron.WebContents): boolean {
-  return idleProtection.get(guest)?.unloadProtected === true
-}
-
-/** A native beforeunload check prevented discard; keep the page until navigation or visibility. */
-export function protectBrowserGuestUnload(guest: Electron.WebContents): void {
-  const owner = idleProtection.get(guest)
-  if (owner && !owner.unloadProtected) {
-    owner.unloadProtected = true
-    owner.changed()
-  }
-}
-
-export function clearBrowserGuestUnloadProtection(guest: Electron.WebContents): void {
-  const owner = idleProtection.get(guest)
-  if (owner?.unloadProtected) {
-    owner.unloadProtected = false
-    owner.changed()
-  }
-}
-
 export function setBrowserGuestSemanticVisibility(
   guest: Electron.WebContents,
   visible: boolean | null
 ): void {
-  if (visible === true) {
-    clearBrowserGuestUnloadProtection(guest)
-  }
   if (visible === null) {
     semanticVisibility.delete(guest)
   } else {
@@ -117,12 +88,7 @@ export function installBrowserGuestIdleProtection(
   guest: Electron.WebContents,
   changed: () => void
 ): () => void {
-  const owner: IdleProtection = {
-    audibleChangedAt: null,
-    backgroundActivity: false,
-    unloadProtected: false,
-    changed
-  }
+  const owner: IdleProtection = { audibleChangedAt: null, backgroundActivity: false }
   idleProtection.set(guest, owner)
   const audioChanged = (): void => {
     owner.audibleChangedAt = performance.now()
@@ -152,7 +118,6 @@ export function installBrowserGuestIdleProtection(
   // Keep the baselines: unchanged titles and favicons aren't re-sent after a commit.
   const committed = (): void => {
     owner.backgroundActivity = false
-    owner.unloadProtected = false
   }
   guest.on('audio-state-changed', audioChanged)
   guest.on('page-title-updated', titleUpdated)
