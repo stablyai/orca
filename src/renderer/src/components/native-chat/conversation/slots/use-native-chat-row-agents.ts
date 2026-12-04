@@ -8,12 +8,13 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 /** The label of the agent each row before the chat's latest switch ran under. Switch dividers never stream, so a
  *  streaming reply keeps this across its text-only revisions. */
 export function useNativeChatRowAgents(messages: readonly NativeChatMessage[]) {
-  const structure = projectionBesideStreamedText(messages)
   // No chat switches while switching is off, so there are no dividers to scan for.
-  const released = isAgentSessionProviderSwitchReleased()
+  const structure = isAgentSessionProviderSwitchReleased()
+    ? projectionBesideStreamedText(messages)
+    : null
   return useMemo(
     () =>
-      released
+      structure
         ? new Map(
             [...nativeChatRowAgents(structure)].map(([id, agent]) => [
               id,
@@ -21,7 +22,7 @@ export function useNativeChatRowAgents(messages: readonly NativeChatMessage[]) {
             ])
           )
         : NO_ROW_AGENTS,
-    [released, structure]
+    [structure]
   )
 }
 

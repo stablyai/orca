@@ -233,15 +233,6 @@ export function persistNativeChatComposerDraft(
   flushTimer ??= setTimeout(flushNativeChatComposerDrafts, PERSIST_DEBOUNCE_MS)
 }
 
-/** A deletion also applies to drafts a load still in flight brings back. */
-export function deleteLoadingNativeChatComposerDraftsWhere(
-  matches: (scopeKey: string, draft: StoredNativeChatComposerDraft) => boolean
-): void {
-  if (!load.hydrated) {
-    load.deletionsBeforeLoad.push(matches)
-  }
-}
-
 // Adopt another window’s write; with an unsaved local change, adopt only its pick.
 function adoptForeignChange(message: unknown): void {
   const scopeKey =
@@ -252,13 +243,17 @@ function adoptForeignChange(message: unknown): void {
     return
   }
   // Only a pick joins unsaved local text, and drafts carry none while switching is off.
-  if (hasLocalChange(scopeKey) && !isAgentSessionProviderSwitchReleased()) {
+  const pickOnly = () => hasLocalChange(scopeKey) && !isAgentSessionProviderSwitchReleased()
+  if (pickOnly()) {
     return
   }
   void nativeChatComposerDraftStorage()
     .read(scopeKey)
     .then((value) => {
       if (hasLocalChange(scopeKey)) {
+        if (pickOnly()) {
+          return
+        }
         // Unsaved text here still takes the other window's pick, so this save never drops it.
         const pick = parseStoredNativeChatComposerDraft(value)?.targetSelection
         if (!isNativeChatSetupDraft(scopeKey) && adoptSavedNativeChatComposerPick(scopeKey, pick)) {

@@ -196,3 +196,12 @@ export function resetNativeChatComposerDraftLoadForTests(): void {
   hydration = null
   failedLoads = 0
 }
+
+/** A deletion also applies to drafts a load still in flight brings back. */
+export function deleteLoadingNativeChatComposerDraftsWhere(
+  matches: (scopeKey: string, draft: StoredNativeChatComposerDraft) => boolean
+): void {
+  if (!load.hydrated) {
+    load.deletionsBeforeLoad.push(matches)
+  }
+}

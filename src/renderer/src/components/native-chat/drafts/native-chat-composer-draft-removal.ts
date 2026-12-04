@@ -6,10 +6,8 @@ import {
   retireNativeChatComposerSubmissionsWhere,
   scopeListeners
 } from './native-chat-composer-draft-memory'
-import {
-  deleteLoadingNativeChatComposerDraftsWhere,
-  persistNativeChatComposerDraft
-} from './native-chat-composer-draft-persistence'
+import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
+import { deleteLoadingNativeChatComposerDraftsWhere } from './native-chat-composer-draft-load'
 import { releaseNativeChatStagedFiles } from './native-chat-draft-attachment-staging'
 import type {
   StoredNativeChatComposerDraft,
