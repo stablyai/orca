@@ -4,6 +4,8 @@ import {
   isPageStorageKeyForRoute,
   pageRouteWorkspace,
   pageStorageEntriesForInit,
+  pageStorageForReader,
+  pageStorageKeysForRoute,
   PAGE_STORAGE_MAX_VALUE_CHARS
 } from './page-storage-keys'
 
@@ -99,5 +101,16 @@ describe('what init may carry', () => {
   it('keeps a value of exactly the bound, so the drop above discriminates', () => {
     const at = { 'orca:custom-accessory-keys': 'x'.repeat(PAGE_STORAGE_MAX_VALUE_CHARS) }
     expect(pageStorageEntriesForInit(at)).toEqual({ entries: at, dropped: [], oversize: [] })
+  })
+
+  it('negotiates orca:hostSidebarAutoCollapse only to pages that declare it', () => {
+    const key = 'orca:hostSidebarAutoCollapse'
+    expect(isPageStorageKey(key)).toBe(true)
+    expect(pageStorageKeysForRoute('host-1', HOST_ROUTE)).toContain(key)
+
+    const held = { storage: { [key]: 'true' }, storageOversize: [] }
+    expect(pageStorageForReader(held, null).storage).toEqual({})
+    expect(pageStorageForReader(held, []).storage).toEqual({})
+    expect(pageStorageForReader(held, [key]).storage).toEqual({ [key]: 'true' })
   })
 })
