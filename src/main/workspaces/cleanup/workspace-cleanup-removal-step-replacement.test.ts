@@ -10,6 +10,7 @@ import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-clean
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type * as WorkerEntryPath from '../../worker-threads/worker-thread-entry-path'
+import type * as WorkspaceSpaceWorker from '../space-analysis/workspace-space-scan-worker-client'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
@@ -34,10 +35,23 @@ vi.mock('./workspace-cleanup-terminal-activity', () => ({
 }))
 
 let bundleRoot: string
+const { measurementStarting } = vi.hoisted(() => ({ measurementStarting: vi.fn() }))
 vi.mock('../../worker-threads/worker-thread-entry-path', async (importOriginal) => ({
   ...(await importOriginal<typeof WorkerEntryPath>()),
   resolveWorkerThreadEntryPath: (_layout: unknown, filename: string) => join(bundleRoot, filename)
 }))
+vi.mock('../space-analysis/workspace-space-scan-worker-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof WorkspaceSpaceWorker>()
+  return {
+    ...actual,
+    measureWorkspaceReclaimableSizeViaWorker: async (
+      ...args: Parameters<typeof actual.measureWorkspaceReclaimableSizeViaWorker>
+    ) => {
+      await measurementStarting(...args)
+      return actual.measureWorkspaceReclaimableSizeViaWorker(...args)
+    }
+  }
+})
 
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 
@@ -59,13 +73,18 @@ beforeAll(async () => {
 afterAll(() => rm(bundleRoot, { recursive: true, force: true }))
 
 beforeEach(async () => {
+  measurementStarting.mockReset()
   fixtureRoot = await mkdtemp(join(tmpdir(), 'orca-cleanup-checkout-'))
   checkout = join(fixtureRoot, 'checkout')
   await mkdir(checkout)
 })
 afterEach(() => rm(fixtureRoot, { recursive: true, force: true }))
 
-async function runCleanup(removeManagedWorktree: () => Promise<RemoveWorktreeResult>) {
+async function runCleanup(
+  removeManagedWorktree: () => Promise<RemoveWorktreeResult>,
+  wasReplaced?: () => boolean,
+  count = 1
+) {
   const worktreeId = `repo-1::${checkout}`
   const ref = {
     worktreeId,
@@ -104,7 +123,9 @@ async function runCleanup(removeManagedWorktree: () => Promise<RemoveWorktreeRes
     findPairedHeldFolders: async () => new Set<string>()
   } as unknown as WorkspaceCleanupWorkspace
 
-  collectWorkspacesMock.mockResolvedValue([workspace])
+  collectWorkspacesMock.mockImplementation(async () => [
+    wasReplaced?.() ? { ...workspace, input: { ...workspace.input, reasons: [] } } : workspace
+  ])
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removeWorkspacesForCleanup only calls removeManagedWorktree and getExistingOrchestrationDb here.
   const runtime = {
@@ -112,13 +133,13 @@ async function runCleanup(removeManagedWorktree: () => Promise<RemoveWorktreeRes
     removeManagedWorktree
   } as unknown as OrcaRuntimeService
 
-  const { removals } = partitionDecidedWorkspaceCleanups([
-    {
+  const { removals } = partitionDecidedWorkspaceCleanups(
+    Array.from({ length: count }, () => ({
       workspace,
       ref: { ...ref, sizeBytes: 1_000_000 },
       evaluation: { action: 'delete', reason: 'merged' }
-    }
-  ])
+    }))
+  )
   const results = await removeWorkspacesForCleanup({
     runtime,
     store: partialRuntimeStore({ getGitHubCache: () => ({ pr: {}, issue: {} }) }),
@@ -160,12 +181,12 @@ it('reports reclaimed blocks once and leaves shared package storage and symlink 
   await mkdir(kept)
   await mkdir(virtualStore, { recursive: true })
   await writeFile(manifest, `storeDir: ${JSON.stringify(kept)}\nvirtualStoreDir: .pnpm\n`)
-  await writeFile(join(virtualStore, 'shared-package'), randomBytes(128 * 1024))
   await writeFile(payload, randomBytes(32 * 1024))
   await writeFile(internalLink, randomBytes(64 * 1024))
   await link(internalLink, join(checkout, 'another-internal-link'))
   await writeFile(externalLink, randomBytes(128 * 1024))
   await link(externalLink, join(checkout, 'external-link'))
+  await link(externalLink, join(virtualStore, 'package-import'))
   await symlink(kept, join(checkout, 'link-to-kept'), 'junction')
 
   const allocations = await Promise.all(
@@ -217,3 +238,44 @@ it('does not report measured bytes if a replacement checkout kept the workspace'
   expect(run.rows[0]).not.toHaveProperty('sizeBytes')
   expect(run.freedBytes).toBe(0)
 })
+
+it('keeps a replacement discovered by the eligibility recheck after measurement', async () => {
+  let replaced = false
+  measurementStarting.mockImplementationOnce(async () => {
+    await rm(checkout, { recursive: true })
+    await mkdir(checkout)
+    await writeFile(join(checkout, 'replacement'), 'new checkout')
+    replaced = true
+  })
+  const run = await runCleanup(
+    async () => {
+      await rm(checkout, { recursive: true })
+      return {}
+    },
+    () => replaced
+  )
+
+  expect(run.rows[0]).toMatchObject({ outcome: 'kept', keptOnRecheck: true })
+  expect(run.freedBytes).toBe(0)
+  expect((await lstat(join(checkout, 'replacement'))).size).toBe(12)
+})
+
+it.each([750, 7_500])(
+  'continues %i removals when the measurement budget is exhausted',
+  async (count) => {
+    let clock = 0
+    let measurements = 0
+    const monotonic = vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    try {
+      measurementStarting.mockImplementation(() => {
+        clock += 2_500
+        measurements += 1
+      })
+      const run = await runCleanup(async () => ({}), undefined, count)
+      expect(run.counts.removed).toBe(count)
+      expect(measurements).toBe(4)
+    } finally {
+      monotonic.mockRestore()
+    }
+  }
+)

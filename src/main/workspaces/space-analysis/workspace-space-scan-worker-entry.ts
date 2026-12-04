@@ -18,7 +18,7 @@ async function handleRequest(
 ): Promise<WorkspaceSpaceScanWorkerResponse> {
   if (request.kind === 'measure-reclaimable') {
     const { measureWorkspaceReclaimableSize } = await import('./workspace-space-reclaimable-size')
-    const sizeBytes = await measureWorkspaceReclaimableSize(request.path)
+    const sizeBytes = await measureWorkspaceReclaimableSize(request.path, request.windowsInventory)
     return { id: request.id, ok: true, sizeBytes }
   }
   const row = await scanLocalWorkspaceSpaceWorktree(

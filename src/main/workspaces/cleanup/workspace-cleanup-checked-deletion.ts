@@ -11,7 +11,6 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { measureWorkspaceReclaimableSizeViaWorker } from '../space-analysis/workspace-space-scan-worker-client'
 import {
   collectWorktreeBotItemsCleanupQuery,
   readBotItemsCleanupHolds
@@ -57,18 +56,16 @@ export async function deleteCheckedWorkspace(args: {
   store: RuntimeStore
   workspace: WorkspaceCleanupWorkspace
   recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>
+  sizeBytes?: number
   readAutomationIndex: () => BotAutomationIndex
   signal?: AbortSignal
 }): Promise<RemovalOutcome> {
-  const { runtime, store, workspace, recheck, readAutomationIndex, signal } = args
+  const { runtime, store, workspace, recheck, sizeBytes, readAutomationIndex, signal } = args
   const { worktreeId, repoId, path, executionHostId } = workspace.ref
   const selector = `id:${worktreeId}`
   // Cleanup only collects checkouts owned by this execution host.
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
-    assertCleanupRunning(signal)
-    // Leave the live bot hold checks immediately before the removal.
-    const sizeBytes = await measureWorkspaceReclaimableSizeViaWorker(path, signal)
     assertCleanupRunning(signal)
     const measuredSize = sizeBytes === undefined ? {} : { sizeBytes }
     const readOrchestration = () =>

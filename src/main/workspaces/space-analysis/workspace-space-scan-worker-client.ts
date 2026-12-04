@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { spawnHeavyWorker } from '../../utility-worker-host/heavy-worker-spawn'
 import type { HostedWorkerThread } from '../../utility-worker-host/utility-worker-host-protocol'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -21,9 +20,6 @@ const IDLE_TEARDOWN_MS = 10_000
 
 function createWorker(): HostedWorkerThread {
   const path = resolveWorkerThreadEntryPath(currentWorkerEntryLayout(__dirname), WORKER_FILENAME)
-  if (!existsSync(path)) {
-    throw new Error(`Workspace space scan worker entry not found: ${path}`)
-  }
   return spawnHeavyWorker(path, { name: 'orca-workspace-space-scan' })
 }
 
@@ -73,15 +69,27 @@ export async function scanLocalWorkspaceSpaceWorktreeViaWorker(
 
 export async function measureWorkspaceReclaimableSizeViaWorker(
   path: string,
+  budgetMs: number,
   signal?: AbortSignal
 ): Promise<number | undefined> {
   // A cleanup timeout must never retire the worker serving interactive storage scans.
-  const deadline = AbortSignal.timeout(RECLAIMABLE_SIZE_TIMEOUT_MS)
+  const timeoutMs = Math.min(RECLAIMABLE_SIZE_TIMEOUT_MS, budgetMs)
+  const deadline = AbortSignal.timeout(timeoutMs)
+  const measurementSignal = signal ? AbortSignal.any([deadline, signal]) : deadline
   try {
+    measurementSignal.throwIfAborted()
+    let windowsInventory: string | undefined
+    if (process.platform === 'win32') {
+      const { readWindowsWorkspaceInventory } = await import('./workspace-space-windows-inventory')
+      windowsInventory = await readWindowsWorkspaceInventory(path, timeoutMs, measurementSignal)
+      if (windowsInventory === undefined) {
+        return undefined
+      }
+    }
     const response = await (measurementQueue ??= createQueue()).dispatch(
-      (id) => ({ id, kind: 'measure-reclaimable', path }),
-      RECLAIMABLE_SIZE_TIMEOUT_MS,
-      signal ? AbortSignal.any([deadline, signal]) : deadline
+      (id) => ({ id, kind: 'measure-reclaimable', path, windowsInventory }),
+      timeoutMs,
+      measurementSignal
     )
     return response.ok && 'sizeBytes' in response ? response.sizeBytes : undefined
   } catch {

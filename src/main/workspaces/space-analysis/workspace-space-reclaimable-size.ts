@@ -1,6 +1,6 @@
 import { constants, type BigIntStats } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
-import { basename, isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 import { parseDocument } from 'yaml'
 import { openDirectory } from '../../../shared/open-directory'
 
@@ -18,16 +18,17 @@ async function pnpmStoreDevice(path: string): Promise<bigint | undefined> {
     return undefined
   }
   if (process.platform === 'win32') {
-    // The manifest belongs to the checkout. Never follow a UNC path, junction or symlink from it.
+    // The checkout controls this path. Do not follow a UNC path, junction or symlink.
     if (!/^[a-z]:[\\/][^:]*$/i.test(path)) {
       return undefined
     }
     path = resolve(path)
     const { root } = parse(path)
-    let current = root
-    for (const component of path.slice(root.length).split(sep).filter(Boolean)) {
-      current = join(current, component)
-      if (!(await lstat(current, { throwIfNoEntry: false }))?.isDirectory()) {
+    const components = path.slice(root.length).split(sep)
+    let parent = root
+    for (const component of components.slice(0, -1)) {
+      parent = join(parent, component)
+      if (!(await lstat(parent, { throwIfNoEntry: false }))?.isDirectory()) {
         return undefined
       }
     }
@@ -59,7 +60,12 @@ async function sharedPnpmVirtualStore(
   )
   try {
     const current = await file.stat()
-    if (!current.isFile() || current.size > MAX_PNPM_MANIFEST_BYTES) {
+    if (
+      !current.isFile() ||
+      current.dev !== stats.dev ||
+      current.ino !== stats.ino ||
+      current.size > MAX_PNPM_MANIFEST_BYTES
+    ) {
       throw new Error('Package manifest could not be inspected')
     }
     const contents = Buffer.alloc(current.size + 1)
@@ -98,7 +104,11 @@ function allocatedBytes(stats: BigIntStats): bigint {
   return stats.blocks >= 0n ? stats.blocks * 512n : stats.size
 }
 
-export async function measureWorkspaceReclaimableSize(path: string): Promise<number | undefined> {
+// Neither stat nor link counts expose the sharing state of arbitrary cloned extents.
+export async function measureWorkspaceReclaimableSize(
+  path: string,
+  windowsInventory?: string
+): Promise<number | undefined> {
   try {
     const rootStats = await lstat(path, { bigint: true })
     if (!rootStats.isDirectory()) {
@@ -106,10 +116,8 @@ export async function measureWorkspaceReclaimableSize(path: string): Promise<num
     }
     const root = await realpath(path)
     const { dev: device } = rootStats
-    const pending = [root]
     const virtualStores = new Set<string>()
     const hardlinks = new Map<bigint, { seen: bigint; links: bigint; bytes: bigint }>()
-    let entries = 1
     let bytes = 0n
     const inspectFiles = async (paths: string[]): Promise<void> => {
       const results = await Promise.all(paths.map((file) => lstat(file, { bigint: true })))
@@ -134,17 +142,16 @@ export async function measureWorkspaceReclaimableSize(path: string): Promise<num
         }
       }
     }
-    while (pending.length > 0) {
-      const directory = pending.pop()!
+    const inspectDirectory = async (directory: string): Promise<boolean> => {
       const stats = await lstat(directory, { bigint: true })
       if (directory === root && (stats.dev !== device || stats.ino !== rootStats.ino)) {
-        return undefined
+        throw new Error('Checkout changed during measurement')
       }
       if (!stats.isDirectory() || stats.dev !== device) {
-        continue
+        return false
       }
-      if ((await realpath(directory)) !== directory) {
-        return undefined
+      if (pathKey(await realpath(directory)) !== pathKey(directory)) {
+        throw new Error('Directory changed during measurement')
       }
       if (pathKey(basename(directory)) === 'node_modules') {
         const virtualStore = await sharedPnpmVirtualStore(root, directory, device)
@@ -153,18 +160,34 @@ export async function measureWorkspaceReclaimableSize(path: string): Promise<num
         }
       }
       bytes += allocatedBytes(stats)
+      return true
+    }
+    if (process.platform === 'win32') {
+      if (windowsInventory === undefined) {
+        return undefined
+      }
+      await inspectDirectory(root)
       const files: string[] = []
-      for await (const entry of await openDirectory(directory)) {
-        if (++entries > MAX_ENTRIES) {
-          return undefined
-        }
-        const child = join(directory, entry.name)
-        if (entry.isSymbolicLink() || virtualStores.has(pathKey(child))) {
+      const skipped = new Set<string>()
+      for (const record of windowsInventory.split('\0')) {
+        if (!record) {
           continue
         }
-        if (entry.isDirectory()) {
-          pending.push(child)
-        } else if (entry.isFile()) {
+        const kind = record[0]
+        const child = resolve(root, record.slice(1))
+        if ((kind !== 'd' && kind !== 'f') || !isInside(root, child)) {
+          return undefined
+        }
+        const path = pathKey(child)
+        if (skipped.has(pathKey(dirname(child))) || virtualStores.has(path)) {
+          if (kind === 'd') {
+            skipped.add(path)
+          }
+        } else if (kind === 'd') {
+          if (!(await inspectDirectory(child))) {
+            skipped.add(path)
+          }
+        } else {
           files.push(child)
           if (files.length === STAT_BATCH_SIZE) {
             await inspectFiles(files)
@@ -172,6 +195,34 @@ export async function measureWorkspaceReclaimableSize(path: string): Promise<num
         }
       }
       await inspectFiles(files)
+    } else {
+      const pending = [root]
+      let entries = 1
+      while (pending.length > 0) {
+        const directory = pending.pop()!
+        if (!(await inspectDirectory(directory))) {
+          continue
+        }
+        const files: string[] = []
+        for await (const entry of await openDirectory(directory)) {
+          if (++entries > MAX_ENTRIES) {
+            return undefined
+          }
+          const child = join(directory, entry.name)
+          if (entry.isSymbolicLink() || virtualStores.has(pathKey(child))) {
+            continue
+          }
+          if (entry.isDirectory()) {
+            pending.push(child)
+          } else if (entry.isFile()) {
+            files.push(child)
+            if (files.length === STAT_BATCH_SIZE) {
+              await inspectFiles(files)
+            }
+          }
+        }
+        await inspectFiles(files)
+      }
     }
     for (const group of hardlinks.values()) {
       if (group.seen === group.links) {

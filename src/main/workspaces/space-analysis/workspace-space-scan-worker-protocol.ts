@@ -4,7 +4,7 @@ import type { WorkspaceSpaceWorktree } from '../../../shared/workspace-disk-spac
 
 export type WorkspaceSpaceScanWorkerRequest = { id: number } & (
   | { kind: 'scan'; repo: Repo; worktree: Worktree; scannedAt: number; duOutput: string | null }
-  | { kind: 'measure-reclaimable'; path: string }
+  | { kind: 'measure-reclaimable'; path: string; windowsInventory?: string }
 )
 
 export type WorkspaceSpaceScanWorkerResponse =
