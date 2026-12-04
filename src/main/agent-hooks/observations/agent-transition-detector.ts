@@ -1,6 +1,4 @@
-import { isOwnerFiled } from '../../runtime/terminal/records/pty-audience'
-import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { isHostListAgentPane } from '../../runtime/terminal/records/pty-audience'
 import { resolveAgentStatusWorktreeId } from '../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -304,13 +302,18 @@ export class AgentTransitionDetector {
     return latest
   }
 
+  /** Whether `row` belongs to the owner's host lists, using the same rule as `subscribeHostLists`. */
+  isHostListRow(
+    row: Pick<AgentStatusIpcPayload, 'paneKey' | 'worktreeId' | 'orchestration' | 'connectionId'>
+  ): boolean {
+    const worktreeId = resolveAgentStatusWorktreeId(row, { get: this.deps.resolveTabWorktreeId })
+    return isHostListAgentPane(row.paneKey, worktreeId)
+  }
+
   private emit(change: AgentPaneChange): void {
     // A chat's change is the owner's; a terminal's when filed under a workspace not a teammate's own.
     // One no one can place is no one's news.
-    const filed = change.workspace?.worktreeId
-    const hostList =
-      structuredAgentSessionIdOfTab(parsePaneKey(change.paneKey)?.tabId ?? '') !== null ||
-      (filed !== undefined && isOwnerFiled(filed))
+    const hostList = isHostListAgentPane(change.paneKey, change.workspace?.worktreeId)
     for (const [listener, hostListsOnly] of this.listeners) {
       if (hostListsOnly && !hostList) {
         continue
