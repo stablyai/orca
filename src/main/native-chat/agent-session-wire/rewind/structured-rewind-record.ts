@@ -25,8 +25,7 @@ export function persistRewindRecord(
   return store.updateRecord(sessionId, { kind: 'rewind', fence, rewind: current })
 }
 
-/** Rewinds that never ran (pre-fork Claude ones, portable ones cut short before the old agent was
- *  stopped); refuse them without blocking the already-attached chat. */
+/** Refuse rewinds that never ran (pre-fork Claude, interrupted portable) without blocking the chat. */
 export async function settleUnranRewind(
   { store, logger }: RewindRecoveryDeps,
   sessionId: string,

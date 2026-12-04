@@ -13,7 +13,6 @@ import {
   type JournalRewindMembership
 } from './journal-domain-rewind-membership'
 
-/** `portable`: the chat continues in a fresh agent session, so the cut needs no provider identity. */
 export type JournalRewindSelection = {
   itemId: string
   provider: string
@@ -51,19 +50,10 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
   }
   scope.examined(selected)
   const providerItemId = String(selected.provider_item_id)
-  if (target.portable) {
-    const membership: JournalRewindMembership = {
-      floor,
-      boundary: rewindPosition(selected),
-      nativeId: target.nativeId,
-      byTurnRecord: true
-    }
-    const cut: JournalRewindCut = { floor, providerItemId, freshSession: true }
-    return { cut, membership }
-  }
   const key = parseAgentJournalItemKey(providerItemId)
   const claude = key?.provider === 'claude' && target.provider === 'claude'
   if (
+    !target.portable &&
     !claude &&
     (key?.provider !== 'codex' || target.provider !== 'codex' || key.threadId !== target.nativeId)
   ) {
@@ -73,7 +63,11 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
     floor,
     boundary: rewindPosition(selected),
     nativeId: target.nativeId,
-    byTurnRecord: claude
+    byTurnRecord: claude || target.portable === true
+  }
+  if (target.portable) {
+    const cut: JournalRewindCut = { floor, providerItemId, freshSession: true }
+    return { cut, membership }
   }
   if (claude && key?.provider === 'claude') {
     const cut: JournalRewindCut = {

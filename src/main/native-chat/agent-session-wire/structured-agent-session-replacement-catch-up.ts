@@ -30,9 +30,8 @@ export function replacementOwingCatchUp(record: AgentSessionRecord | null | unde
     : undefined
 }
 
-/** A fresh agent session still owed the chat's kept history: Antigravity's replacement of a lost
- *  conversation, or the session a portable rewind or fork continues in. `linkId` names the receipt;
- *  `beforeFence` absent carries everything before the send. `announce` names the agent in a notice. */
+/** A fresh session owed the chat's kept history: Antigravity's replacement of a lost one, or one a
+ *  portable rewind or fork continues in, which gets everything before the send and a visible notice. */
 export function owedHistoryCatchUp(
   record: AgentSessionRecord | null | undefined
 ): { linkId: string; beforeFence?: number; announce?: string } | undefined {
@@ -40,19 +39,15 @@ export function owedHistoryCatchUp(
   if (replacement) {
     return { linkId: replacement.linkId, beforeFence: replacement.mintedAtFence }
   }
-  if (!record) {
-    return undefined
-  }
   // Owed by the context itself: a later /clear or harness switch replaces it, a refused rewind does not.
-  const context = record.providerContextBoundary?.operationId
-  const announce = formatAgentTypeLabel(record.provider)
+  const context = record?.providerContextBoundary?.operationId
   const rewound = portableRewindOfContext(context)
-  if (rewound) {
-    return { linkId: `rewind-${rewound}`, announce }
-  }
-  return record.forkedFrom?.portable && context === undefined
-    ? { linkId: `fork-${record.sessionId}`, announce }
-    : undefined
+  const linkId = rewound
+    ? `rewind-${rewound}`
+    : record?.forkedFrom?.portable && context === undefined
+      ? `fork-${record.sessionId}`
+      : undefined
+  return record && linkId ? { linkId, announce: formatAgentTypeLabel(record.provider) } : undefined
 }
 
 type CatchUp = {
@@ -92,9 +87,6 @@ function withoutLaterSends(context: JournalContinuationContext): JournalContinua
       .filter((submission) => submission.dispatchState === 'pending')
       .map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
   )
-  if (later.size === 0 || !context.items.some((item) => later.has(item.itemId))) {
-    return context
-  }
   const indexes = new Map<number, number>()
   const items = context.items.filter((item, index) => {
     if (later.has(item.itemId)) {
@@ -147,11 +139,7 @@ export async function readReplacementCatchUp(
       }
       if (!previous || !refusedBeforeWrite(previous)) {
         failedAttempts.delete(key)
-        if (
-          !previous ||
-          previous.dispatchState === 'accepted' ||
-          previous.dispatchState === 'rejected'
-        ) {
+        if (!previous || ['accepted', 'rejected'].includes(previous.dispatchState)) {
           deliveredCatchUps.set(key, true)
         }
         return null
@@ -189,7 +177,7 @@ export async function readReplacementCatchUp(
       sessionId: input.sessionId,
       linkId: input.linkId,
       clientMessageId,
-      ...(input.announce ? { announce: input.announce } : {}),
+      announce: input.announce,
       text: buildAgentSessionContinuationPrompt(
         {
           capturedText: snapshot.capturedText ?? '',

@@ -114,15 +114,11 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
 export type AgentSessionRewindRecord = z.infer<typeof AgentSessionRewindRecordSchema>
 export type AgentSessionRewindFork = NonNullable<AgentSessionRewindRecord['providerFork']>
 
-const PORTABLE_REWIND_CONTEXT = 'rewind:'
-/** The provider context a portable rewind starts; a later /clear or switch replaces it. */
-export const portableRewindContextId = (operationId: string) =>
-  `${PORTABLE_REWIND_CONTEXT}${operationId}`
-/** The portable rewind that started this provider context, if one did. */
+const REWIND_CONTEXT = 'rewind:'
+/** The provider context a portable rewind starts (a later /clear or switch replaces it), and back. */
+export const portableRewindContextId = (operationId: string) => REWIND_CONTEXT + operationId
 export const portableRewindOfContext = (contextId: string | undefined) =>
-  contextId?.startsWith(PORTABLE_REWIND_CONTEXT)
-    ? contextId.slice(PORTABLE_REWIND_CONTEXT.length)
-    : undefined
+  contextId?.startsWith(REWIND_CONTEXT) ? contextId.slice(REWIND_CONTEXT.length) : undefined
 
 // Accepted messages keep Orca's key until a rewind rebuilds the epoch with provider keys.
 export function savedRewindKeys(submissions: readonly AgentJournalSubmission[]) {

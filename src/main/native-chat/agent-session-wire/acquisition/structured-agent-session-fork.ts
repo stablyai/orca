@@ -72,7 +72,7 @@ export async function prepareStructuredAgentSessionFork(
       ...inherited
     }
   }
-  if (!sourceHead || !metadata || !providerSessionId) {
+  if (!sourceHead || !metadata || !transcriptImport || !providerSessionId) {
     throw new Error('a native fork requires the source conversation')
   }
   const copy = await host.deps.adapter.copyConversation!({
@@ -121,7 +121,7 @@ export async function prepareStructuredAgentSessionFork(
   const providerHandle = {
     transport: metadata.definition.handleTransport,
     agent: input.agent,
-    nativeId: transcriptImport?.handleNamesTranscript ? copy.filePath! : copy.sessionId,
+    nativeId: transcriptImport.handleNamesTranscript ? copy.filePath! : copy.sessionId,
     ...(copy.resumeCursor ? { resumeCursor: copy.resumeCursor } : {})
   }
   const prepared = await host.deps.journalDatabase.prepareForkCopy({

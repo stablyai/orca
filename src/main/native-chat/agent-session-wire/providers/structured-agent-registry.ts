@@ -3,7 +3,6 @@
 import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
 import type { StructuredAgentDefinition } from './structured-agent-definition'
 import type { StructuredAgentSessionAdapter } from './structured-agent-session-adapter'
-import type { AgentSessionRewindSupport } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 
 export type StructuredAgentRegistration = {
   definition: StructuredAgentDefinition
@@ -27,20 +26,6 @@ function requiredAdapterMethods(
       ? (['rewind', 'recoverRewind'] as const)
       : [])
   ]
-}
-
-/** Session support may narrow the owner’s declared rewind, never widen it. */
-export function declaredRewindSupport(
-  owner: StructuredAgentRegistration | null | undefined,
-  sessionId: string
-): AgentSessionRewindSupport {
-  const declared = owner?.definition.capabilities
-  if (!owner || !declared?.rewind) {
-    return { supported: false, reason: 'unsupported' }
-  }
-  return declared.portableRewind
-    ? { supported: true, portable: true }
-    : (owner.adapter.rewindSupport?.(sessionId) ?? { supported: true })
 }
 
 export class StructuredAgentRegistry {

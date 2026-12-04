@@ -49,7 +49,8 @@ export function structuredAgentSessionForkBoundary(
   const nextIdentity = next && keys.nativeIdentity(nextTurn?.userItemId ?? next.itemId)
   const identity = keys.nativeIdentity(selected.itemId)
   const opener = turn?.userItemId ? keys.nativeIdentity(turn.userItemId) : undefined
-  const head = record.providerHandleChain.at(-1)
+  // A portable fork never reads the agent's conversation, so its session may move on.
+  const head = capability === 'portable' ? undefined : record.providerHandleChain.at(-1)
   const settled = Boolean(
     next ||
     (turn && (turn.state === 'completed' || turn.state === 'interrupted')) ||
@@ -81,13 +82,7 @@ export function structuredAgentSessionForkBoundary(
       opener,
       floor: record.providerContextBoundary,
       rewind: record.rewind,
-      // A portable fork never reads the agent's conversation, so its session may move on.
-      head:
-        capability === 'portable'
-          ? undefined
-          : capability === 'tip'
-            ? head
-            : head && agentSessionProviderHandleRoot(head.handle)
+      head: capability === 'tip' ? head : head && agentSessionProviderHandleRoot(head.handle)
     })
   }
 }

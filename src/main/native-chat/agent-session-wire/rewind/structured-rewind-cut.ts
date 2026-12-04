@@ -62,7 +62,7 @@ export async function rewindJournalCut(
           itemId: rewind.itemId,
           provider: record.provider,
           nativeId: head?.nativeId ?? '',
-          ...(rewind.portable ? { portable: true } : {})
+          portable: rewind.portable
         })
   return { alreadyReplaced, cut }
 }

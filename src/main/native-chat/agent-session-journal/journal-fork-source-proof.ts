@@ -39,9 +39,8 @@ export function validateJournalForkSource(db: Database.Database, proof: JournalF
   const record = decodePersistedAgentSessionRecord(value).record
   const context = activeProviderContext(record)
   // A portable fork copies Orca's own history, so the source needs no saved agent conversation.
-  const portable = proof.capability === 'portable'
   if (
-    (!portable && (!context.head || context.pendingClear)) ||
+    (proof.capability !== 'portable' && (!context.head || context.pendingClear)) ||
     record.rewind?.phase === 'prepared' ||
     record.rewind?.phase === 'provider-succeeded' ||
     (record.conversationCommand?.command === 'clear' &&
