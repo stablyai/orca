@@ -132,7 +132,6 @@ it('names no level for a value outside the stops, and keeps Arguments out of the
     effortSliderLevels(['arguments', 'low', 'high'].map(level)).stops.map((stop) => stop.value)
   ).toEqual(['low', 'high'])
   const { slider, onValueChange } = renderSlider({ value: undefined, unsetLabel: 'Unknown' })
-  expect(slider.hasAttribute('aria-valuenow')).toBe(false)
   expect(slider.getAttribute('aria-valuetext')).toBe('Unknown')
   expect(screen.getByText('—')).toBeTruthy()
   fireEvent.keyDown(slider, { key: 'ArrowRight' })
@@ -156,4 +155,22 @@ it('lets only the pointer that started a drag end it', () => {
   fireEvent.pointerCancel(slider, { pointerId: 1 })
   fireEvent.pointerUp(slider, { clientX: 11, pointerId: 1 })
   expect(onValueChange).not.toHaveBeenCalled()
+})
+
+it('drops a drag released while a keyed level is still being applied', () => {
+  const onValueChange = vi.fn()
+  const props = { stops: STOPS, value: 'medium', onValueChange, ariaLabel: 'Effort' }
+  const { rerender } = render(<NativeChatEffortSlider {...props} />)
+  const slider = screen.getByRole('slider', { name: 'Effort' })
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 222, 28))
+  fireEvent.pointerDown(slider, { clientX: 111, button: 0, pointerId: 1 })
+  rerender(<NativeChatEffortSlider {...props} busy />)
+  fireEvent.pointerUp(slider, { clientX: 111, pointerId: 1 })
+  expect(onValueChange).not.toHaveBeenCalled()
+})
+
+it('keeps an enabled slider’s position numeric when its value is unknown', () => {
+  const { slider } = renderSlider({ value: 'unknown', unsetLabel: 'Not set' })
+  expect(slider.getAttribute('aria-valuenow')).toBe('0')
+  expect(slider.getAttribute('aria-valuetext')).toBe('Not set')
 })

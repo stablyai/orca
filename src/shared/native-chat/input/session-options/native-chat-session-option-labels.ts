@@ -28,6 +28,7 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   xhighShort: 'XHigh',
   fast: 'Fast',
   noEffortLevels: 'No effort levels',
+  notSet: 'Not set',
   toggleOption: 'Toggle {{value0}}',
   chooseInAgentPicker: 'Choose in agent picker…',
   setWhenSessionStarts: 'Set when the session starts.',

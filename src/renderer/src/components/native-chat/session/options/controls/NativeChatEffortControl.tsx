@@ -111,7 +111,11 @@ export function NativeChatEffortControl({
         ariaLabel={nativeChatSessionOptionLabel(descriptor, say)}
         emptyReason={reason ?? noEffortReason()}
         unsetLabel={
-          unsetChoice ? nativeChatSessionChoiceLabel(unsetChoice, say, descriptor.id) : undefined
+          unsetChoice
+            ? nativeChatSessionChoiceLabel(unsetChoice, say, descriptor.id)
+            : stops.length && !gone
+              ? say('notSet')
+              : undefined
         }
         disabled={off}
         dimmed={ultracodeOn}
@@ -127,6 +131,9 @@ export function NativeChatEffortControl({
         pressed={ultracodeOn}
         disabled={off}
         onPressedChange={(pressed) => {
+          if (busy) {
+            return
+          }
           const next = pressed ? ULTRACODE_EFFORT : effortLevelUnderUltracode(stops, remembered)
           if (next) {
             onSet(next)

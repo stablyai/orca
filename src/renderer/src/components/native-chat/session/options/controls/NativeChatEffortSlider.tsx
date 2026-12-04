@@ -110,9 +110,9 @@ export function NativeChatEffortSlider({
         aria-disabled={off || undefined}
         aria-valuemin={empty ? undefined : 0}
         aria-valuemax={empty ? undefined : count - 1}
-        aria-valuenow={current ? index : undefined}
-        aria-valuetext={current?.label ?? (empty ? emptyReason : unsetLabel)}
-        title={empty ? emptyReason : undefined}
+        aria-valuenow={empty ? undefined : Math.max(0, index)}
+        aria-valuetext={current?.label ?? unsetLabel ?? emptyReason}
+        title={empty ? (unsetLabel ?? emptyReason) : undefined}
         tabIndex={off ? undefined : 0}
         data-dragging={drag?.moved || undefined}
         className={cn(
@@ -156,7 +156,10 @@ export function NativeChatEffortSlider({
             return
           }
           setDrag(null)
-          commit(drag.index)
+          // A level applied by key mid-drag is still landing; this release would be dropped.
+          if (!busy) {
+            commit(drag.index)
+          }
         }}
         // A cancelled or lost drag writes nothing; only its own pointer can end it.
         onPointerCancel={(event) => {
