@@ -37,6 +37,7 @@ import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { useAccountOwnerUsage, type OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { useResetCountdownClock } from './useResetCountdownClock'
+import { finishMountedRefresh } from './finish-mounted-refresh'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const EMPTY_ROSTERS: ProviderAccountsSnapshot = {
@@ -51,7 +52,13 @@ export type RenderHostUsageRow = (
   usage: OwnerUsageRateLimits
 ) => React.ReactNode
 
-function rowCaption(row: HostUsageRow, t: Translate, locale: string, now: number): string | null {
+function rowCaption(
+  row: HostUsageRow,
+  t: Translate,
+  locale: string,
+  now: number,
+  rosterPending: boolean
+): string | null {
   const reading = row.resetReading
   const sections = reading
     ? [
@@ -78,7 +85,13 @@ function rowCaption(row: HostUsageRow, t: Translate, locale: string, now: number
         (row.limits.provider === 'claude' || row.limits.provider === 'codex'
           ? t('usage.allHosts.unknownAccount', 'Unknown account')
           : null),
-      row.inactive ? t('usage.allHosts.notSelected', 'not selected') : null,
+      row.selectionUnknown
+        ? rosterPending
+          ? t('usage.allHosts.selectionUpdating', 'Selection updating')
+          : t('usage.allHosts.selectionUnavailable', 'Selection unavailable')
+        : row.inactive
+          ? t('usage.allHosts.notSelected', 'not selected')
+          : null,
       row.limits.provider === 'claude' || row.limits.provider === 'codex'
         ? row.lastUpdatedAt
           ? t('auto.components.stats.usageFormatters.updatedAt', 'Updated {{time}}', {
@@ -131,6 +144,7 @@ function HostUsageSection({
   environmentId,
   label,
   localAccounts,
+  localRosterPending,
   display,
   mode,
   renderRow,
@@ -139,6 +153,7 @@ function HostUsageSection({
   environmentId: string | null
   label: string
   localAccounts: ProviderAccountsSnapshot | null
+  localRosterPending: boolean
   display: UsagePercentageDisplay
   mode: StatusBarUsageMode
   renderRow: RenderHostUsageRow
@@ -235,7 +250,7 @@ function HostUsageSection({
             showSignInAction={false}
             now={now}
             mode={mode}
-            caption={rowCaption(row, t, locale, now)}
+            caption={rowCaption(row, t, locale, now, (!remote || !!distro) && localRosterPending)}
           />
         )
         if (isOwnerNotSetUpPlaceholder(row.limits)) {
@@ -295,10 +310,16 @@ export function AllHostsUsagePanel({
     )
   )
   const refreshLocal = useAppStore((s) => s.refreshRateLimits)
-  const [localAccounts, setLocalAccounts] = useState<ProviderAccountsSnapshot | null>(null)
+  const [localState, setLocalState] = useState<{
+    key: string
+    snapshot: ProviderAccountsSnapshot | null
+  } | null>(null)
   const claudeSyncKey = useAppStore((s) => getClaudeAccountRosterSyncKey(s.settings))
   const codexSyncKey = useAppStore((s) => getCodexAccountRosterSyncKey(s.settings))
   const [rosterRevision, setRosterRevision] = useState(0)
+  const rosterKey = JSON.stringify([claudeSyncKey, codexSyncKey, rosterRevision])
+  const localRosterPending = localState?.key !== rosterKey
+  const localAccounts = localRosterPending ? null : localState.snapshot
   const [refreshing, setRefreshing] = useState(false)
   const mounted = useRef(false)
   useEffect(() => {
@@ -312,14 +333,14 @@ export function AllHostsUsagePanel({
   useEffect(
     () =>
       watchProviderAccounts(LOCAL_TARGET, {
-        onSnapshot: setLocalAccounts,
+        onSnapshot: (snapshot) => setLocalState({ key: rosterKey, snapshot }),
         onError: (error) => {
           if (error instanceof AggregateError) {
-            setLocalAccounts(null)
+            setLocalState({ key: rosterKey, snapshot: null })
           }
         }
       }).close,
-    [claudeSyncKey, codexSyncKey, rosterRevision]
+    [rosterKey]
   )
   const refreshAll = () => {
     setRosterRevision((revision) => revision + 1)
@@ -328,9 +349,7 @@ export function AllHostsUsagePanel({
       refreshLocal(),
       ...[...refreshers.values()].map((refresh) => refresh())
     ]).then(() => {
-      if (mounted.current) {
-        setRefreshing(false)
-      }
+      finishMountedRefresh(mounted, () => setRefreshing(false))
     })
   }
   return (
@@ -348,6 +367,7 @@ export function AllHostsUsagePanel({
           environmentId={null}
           label={t('usage.allHosts.thisComputer', 'This computer')}
           localAccounts={localAccounts}
+          localRosterPending={localRosterPending}
           display={display}
           mode={statusBarUsageMode}
           renderRow={renderRow}
@@ -359,6 +379,7 @@ export function AllHostsUsagePanel({
             environmentId={environment.id}
             label={environment.name}
             localAccounts={localAccounts}
+            localRosterPending={localRosterPending}
             display={display}
             mode={statusBarUsageMode}
             renderRow={renderRow}

@@ -23,19 +23,19 @@ import {
 type CodexStatusAccount = CodexRateLimitAccountsState['accounts'][number]
 
 function getSingleConcreteCodexWslDistro(state: CodexRateLimitAccountsState): string | null {
-  const keys = new Set<string>()
+  const keys = new Map<string, string>()
   for (const [key, accountId] of Object.entries(state.activeAccountIdsByRuntime?.wsl ?? {})) {
     if (accountId && key !== '__default__') {
-      keys.add(key)
+      keys.set(key.toLowerCase(), key)
     }
   }
   for (const account of state.accounts) {
     const key = getCodexStatusWslKey(account.wslDistro)
     if (account.managedHomeRuntime === 'wsl' && key !== '__default__') {
-      keys.add(key)
+      keys.set(key.toLowerCase(), key)
     }
   }
-  return keys.size === 1 ? Array.from(keys)[0] : null
+  return keys.size === 1 ? Array.from(keys.values())[0] : null
 }
 
 export function normalizeCodexStatusRuntimeTarget(
@@ -57,8 +57,13 @@ export function getCodexStatusActiveId(
   if (target.runtime === 'host') {
     return selection?.host ?? state.activeAccountId ?? null
   }
-  const distroSelection = selection?.wsl?.[getCodexStatusWslKey(target.wslDistro)]
-  if (target.wslDistro || distroSelection) {
+  const distroKey = getCodexStatusWslKey(target.wslDistro).toLowerCase()
+  const matching = Object.entries(selection?.wsl ?? {}).filter(
+    ([key]) => key.toLowerCase() === distroKey
+  )
+  const matchingIds = new Set(matching.map(([, id]) => id))
+  const distroSelection = matchingIds.size === 1 ? matching[0]?.[1] : null
+  if (target.wslDistro || matching.length > 0) {
     return distroSelection ?? null
   }
   const selectedIds = Array.from(new Set(Object.values(selection?.wsl ?? {}).filter(Boolean)))
@@ -99,7 +104,8 @@ export function getCodexStatusAccountsForTarget(
   return state.accounts.filter(
     (account) =>
       account.managedHomeRuntime === 'wsl' &&
-      getCodexStatusWslKey(account.wslDistro) === getCodexStatusWslKey(target.wslDistro)
+      getCodexStatusWslKey(account.wslDistro).toLowerCase() ===
+        getCodexStatusWslKey(target.wslDistro).toLowerCase()
   )
 }
 

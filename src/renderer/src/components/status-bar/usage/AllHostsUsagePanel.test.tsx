@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { AppState } from '../../../store/types'
+import type * as RefreshCompletion from './finish-mounted-refresh'
 import type { ClaudeRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 
 type TestState = Pick<
@@ -18,7 +19,10 @@ type TestState = Pick<
   | 'refreshRateLimits'
 >
 
-const mocks = vi.hoisted<{ state: TestState | null }>(() => ({ state: null }))
+const mocks = vi.hoisted<{ state: TestState | null; completions: number }>(() => ({
+  state: null,
+  completions: 0
+}))
 function state(): TestState {
   if (!mocks.state) {
     throw new Error('Test state not initialized')
@@ -28,6 +32,17 @@ function state(): TestState {
 vi.mock('../../../store', () => ({
   useAppStore: (select: (state: TestState) => unknown) => select(state())
 }))
+vi.mock('./finish-mounted-refresh', async (importOriginal) => {
+  const actual = await importOriginal<typeof RefreshCompletion>()
+  return {
+    ...actual,
+    finishMountedRefresh: (mounted: { current: boolean }, complete: () => void) =>
+      actual.finishMountedRefresh(mounted, () => {
+        mocks.completions += 1
+        complete()
+      })
+  }
+})
 vi.mock('./use-wsl-owner-usage', () => ({ useWslOwnerUsage: () => ({ state: null }) }))
 vi.mock('@/i18n/use-ui-language-revision', () => ({ useUiLanguageRevision: () => 0 }))
 vi.mock('./UsagePopoverHeader', () => ({
@@ -71,6 +86,7 @@ const props = {
 
 const FIXED_NOW = 1_800_000_000_000
 beforeEach(() => {
+  mocks.completions = 0
   vi.spyOn(Date, 'now').mockReturnValue(FIXED_NOW)
   mocks.state = {
     runtimeEnvironments: [],
@@ -155,6 +171,7 @@ it('rereads roster on account changes and refresh, discarding older replies and 
     await pendingRefresh.promise
   })
   expect(errors).not.toHaveBeenCalled()
+  expect(mocks.completions).toBe(0)
 })
 
 it('closes a host subscription on removal and opens a fresh one on reconnect', async () => {
@@ -215,4 +232,61 @@ it('names every reset window even when a reading has both regular and named wind
   })
   render(<AllHostsUsagePanel {...props} />)
   expect(await screen.findByText(/5h, Model pool awaiting refresh/)).toBeTruthy()
+})
+
+it('does not mark a newly selected account as unselected while its roster reread is pending', async () => {
+  const pending = deferred<ClaudeRateLimitAccountsState>()
+  const a = {
+    id: 'a',
+    email: 'a@example.com',
+    displayName: 'A',
+    authMethod: 'subscription-oauth' as const,
+    createdAt: 0,
+    updatedAt: 0,
+    lastAuthenticatedAt: 0
+  }
+  const b = { ...a, id: 'b', email: 'b@example.com', displayName: 'B' }
+  const oldRoster = {
+    ...empty(),
+    accounts: [a, b],
+    activeAccountId: 'a',
+    activeAccountIdsByRuntime: { host: 'a', wsl: {} }
+  }
+  window.api.claudeAccounts.list = vi
+    .fn()
+    .mockResolvedValueOnce(oldRoster)
+    .mockReturnValueOnce(pending.promise)
+  const view = render(<AllHostsUsagePanel {...props} />)
+  await screen.findByText(/A · Updated/)
+  state().settings = { ...state().settings!, activeClaudeManagedAccountId: 'b' }
+  const prev = state().rateLimits.claude!
+  state().rateLimits = createEmptyRateLimitState({
+    claude: {
+      ...prev,
+      usageMetadata: { readingAccount: { accountId: 'b', runtime: 'host', wslDistro: null } }
+    }
+  })
+  view.rerender(<AllHostsUsagePanel {...props} />)
+  await waitFor(() => expect(window.api.claudeAccounts.list).toHaveBeenCalledTimes(2))
+  expect(screen.queryByText(/B · not selected/)).toBeNull()
+  expect(screen.getByText(/Selection updating/)).toBeTruthy()
+})
+
+it('commits a refresh completion while the panel is still mounted', async () => {
+  const pending = deferred<void>()
+  state().refreshRateLimits = vi.fn().mockReturnValue(pending.promise)
+  render(<AllHostsUsagePanel {...props} />)
+  fireEvent.click(screen.getByText('Refresh all'))
+  await act(async () => {
+    pending.resolve()
+    await pending.promise
+  })
+  await waitFor(() => expect(mocks.completions).toBe(1))
+})
+
+it('marks selection unavailable after a partial provider roster failure', async () => {
+  window.api.claudeAccounts.list = vi.fn().mockRejectedValue(new Error('unavailable'))
+  render(<AllHostsUsagePanel {...props} />)
+  expect(await screen.findByText(/Selection unavailable/)).toBeTruthy()
+  expect(screen.queryByText(/not selected/)).toBeNull()
 })

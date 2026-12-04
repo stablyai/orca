@@ -30969,6 +30969,8 @@
   },
   "usage": {
     "allHosts": {
+      "selectionUpdating": "Auswahl wird aktualisiert",
+      "selectionUnavailable": "Auswahl nicht verfügbar",
       "creditsAwaitingRefresh": "Zurücksetzungsguthaben wartet auf Aktualisierung",
       "awaitingRefresh": "{{windows}} wartet auf Aktualisierung",
       "stale": "Veraltet",

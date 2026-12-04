@@ -30563,6 +30563,8 @@
   },
   "usage": {
     "allHosts": {
+      "selectionUpdating": "選択を更新中",
+      "selectionUnavailable": "選択を利用できません",
       "creditsAwaitingRefresh": "リセットクレジットの更新を待機中",
       "awaitingRefresh": "{{windows}} の更新を待機中",
       "stale": "古いデータ",

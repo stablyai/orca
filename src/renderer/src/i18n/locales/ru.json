@@ -31969,6 +31969,8 @@
   },
   "usage": {
     "allHosts": {
+      "selectionUpdating": "Обновление выбора",
+      "selectionUnavailable": "Выбор недоступен",
       "creditsAwaitingRefresh": "Кредиты сброса ожидают обновления",
       "awaitingRefresh": "{{windows}} ожидает обновления",
       "stale": "Устарело",

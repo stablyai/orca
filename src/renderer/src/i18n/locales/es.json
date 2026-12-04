@@ -31469,6 +31469,8 @@
   },
   "usage": {
     "allHosts": {
+      "selectionUpdating": "Actualizando selección",
+      "selectionUnavailable": "Selección no disponible",
       "creditsAwaitingRefresh": "Créditos de reinicio pendientes de actualización",
       "awaitingRefresh": "{{windows}} espera una actualización",
       "stale": "Desactualizado",

@@ -16,7 +16,9 @@ it('provides host-view labels and reset-credit plural forms in every supported l
       'unknownAccount',
       'stale',
       'awaitingRefresh',
-      'creditsAwaitingRefresh'
+      'creditsAwaitingRefresh',
+      'selectionUpdating',
+      'selectionUnavailable'
     ]) {
       expect(catalog.usage.allHosts[key], `${locale}: allHosts.${key}`).toBeTruthy()
     }

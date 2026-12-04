@@ -31329,6 +31329,8 @@
   },
   "usage": {
     "allHosts": {
+      "selectionUpdating": "선택 업데이트 중",
+      "selectionUnavailable": "선택을 사용할 수 없음",
       "creditsAwaitingRefresh": "초기화 크레딧 업데이트 대기 중",
       "awaitingRefresh": "{{windows}} 업데이트 대기 중",
       "stale": "오래된 데이터",

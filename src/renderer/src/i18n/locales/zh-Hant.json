@@ -30568,6 +30568,8 @@
   },
   "usage": {
     "allHosts": {
+      "selectionUpdating": "正在更新選擇",
+      "selectionUnavailable": "選擇無法使用",
       "creditsAwaitingRefresh": "重設額度正在等待更新",
       "awaitingRefresh": "{{windows}} 正在等待更新",
       "stale": "已過時",

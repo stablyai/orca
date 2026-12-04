@@ -32304,6 +32304,8 @@
       "retry": "Refresh"
     },
     "allHosts": {
+      "selectionUpdating": "Selection updating",
+      "selectionUnavailable": "Selection unavailable",
       "creditsAwaitingRefresh": "Reset credits awaiting refresh",
       "awaitingRefresh": "{{windows}} awaiting refresh",
       "stale": "Stale",

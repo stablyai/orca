@@ -31161,6 +31161,8 @@
   },
   "usage": {
     "allHosts": {
+      "selectionUpdating": "正在更新选择",
+      "selectionUnavailable": "选择不可用",
       "creditsAwaitingRefresh": "重置额度正在等待更新",
       "awaitingRefresh": "{{windows}} 正在等待更新",
       "stale": "已过期",

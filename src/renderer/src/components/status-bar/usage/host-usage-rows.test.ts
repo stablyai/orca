@@ -63,7 +63,7 @@ it('names the account each reading came from, once per account', () => {
       0,
       1
     )
-  ).toEqual([['claude', null, null, false]])
+  ).toEqual([['claude', null, null, true]])
   // A verified default can be named even if it is the only login.
   const single = {
     claude: { roster: { ...roster, accounts: [], activeAccountId: null }, inactiveAccounts: [] }
@@ -318,6 +318,7 @@ it('does not use a cached reading stamped for another runtime or account', () =>
   const foreign = {
     ...reading('claude', 'a'),
     updatedAt: now,
+    session: { ...reading('claude').session!, resetsAt: now + 60_000 },
     usageMetadata: {
       readingAccount: { accountId: 'a', runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
     }
@@ -410,3 +411,333 @@ it.each([0, 1, 2])('does not claim %s credits remain after a credit expiry', (co
     expect(row.limits.rateLimitResetCredits).toBeNull()
   }
 })
+
+it.each(['claude', 'codex'] as const)(
+  'keeps a metadata-free host default cache for %s only on host',
+  (provider) => {
+    const now = 1_800_000_000_000
+    const legacy = {
+      ...reading(provider),
+      updatedAt: now,
+      session: { ...reading(provider).session!, resetsAt: now + 60_000 }
+    }
+    const cache = [
+      {
+        accountId: `${provider}-system-default`,
+        rateLimits: legacy,
+        updatedAt: now,
+        isFetching: false
+      }
+    ]
+    const own = {
+      roster,
+      inactiveAccounts: cache,
+      usageTarget: { runtime: 'host' as const, wslDistro: null }
+    }
+    const host = hostUsageRows([], { [provider]: own }, now)
+    expect(
+      host.find((row) => row.key === `${provider}:${provider}-system-default`)?.limits.session
+        ?.usedPercent
+    ).toBe(10)
+    const wsl = hostUsageRows(
+      [],
+      { [provider]: { ...own, usageTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' } } },
+      now
+    )
+    expect(wsl.some((row) => row.key === `${provider}:${provider}-system-default`)).toBe(false)
+    const stampedWsl = {
+      ...legacy,
+      usageMetadata: {
+        readingAccount: { accountId: null, runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+      }
+    }
+    const wslStamped = hostUsageRows(
+      [],
+      {
+        [provider]: {
+          ...own,
+          usageTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' },
+          inactiveAccounts: [{ ...cache[0], rateLimits: stampedWsl }]
+        }
+      },
+      now
+    )
+    expect(wslStamped.some((row) => row.key === `${provider}:${provider}-system-default`)).toBe(
+      false
+    )
+  }
+)
+
+it.each(['claude', 'codex'] as const)(
+  'matches %s WSL distro names case-insensitively for roster, selection and reading',
+  (provider) => {
+    const now = 1_800_000_000_000
+    const a = {
+      ...account('wsl', 'wsl@example.com'),
+      managedAuthRuntime: 'wsl' as const,
+      managedHomeRuntime: 'wsl' as const,
+      wslDistro: 'Ubuntu'
+    }
+    const r = {
+      accounts: [a],
+      activeAccountId: null,
+      activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'wsl' } }
+    }
+    const limits = {
+      ...reading(provider, 'wsl'),
+      updatedAt: now,
+      session: { ...reading(provider).session!, resetsAt: now + 60_000 },
+      usageMetadata: {
+        readingAccount: { accountId: 'wsl', runtime: 'wsl' as const, wslDistro: 'ubuntu' }
+      }
+    }
+    const [row] = hostUsageRows(
+      [limits],
+      {
+        [provider]: {
+          roster: r,
+          usageTarget: { runtime: 'wsl', wslDistro: 'UBUNTU' },
+          inactiveAccounts: []
+        }
+      },
+      now
+    )
+    expect(row.limits.session?.usedPercent).toBe(10)
+    expect(row.accountLabel).toBe('wsl@example.com')
+    expect(row.inactive).toBe(false)
+  }
+)
+
+it('retains an unknown WSL target reading without guessing an ambiguous distro', () => {
+  const now = 1_800_000_000_000
+  const ubuntu = {
+    ...account('u', 'u@example.com'),
+    managedAuthRuntime: 'wsl' as const,
+    wslDistro: 'Ubuntu'
+  }
+  const debian = {
+    ...account('d', 'd@example.com'),
+    managedAuthRuntime: 'wsl' as const,
+    wslDistro: 'Debian'
+  }
+  const r = {
+    accounts: [ubuntu, debian],
+    activeAccountId: null,
+    activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'u', Debian: 'd' } }
+  }
+  const limits = {
+    ...reading('claude', 'u'),
+    updatedAt: now,
+    session: { ...reading('claude').session!, resetsAt: now + 60_000 },
+    usageMetadata: { readingAccount: { accountId: 'u', runtime: 'wsl' as const, wslDistro: null } }
+  }
+  const [row] = hostUsageRows(
+    [limits],
+    {
+      claude: { roster: r, usageTarget: { runtime: 'wsl', wslDistro: null }, inactiveAccounts: [] }
+    },
+    now
+  )
+  expect(row.limits.session?.usedPercent).toBe(10)
+  expect(row.accountLabel).toBeNull()
+  expect(row.selectionUnknown).toBe(true)
+  expect(row.inactive).toBe(true)
+})
+
+it('withholds a host reading whose known account belongs to WSL', () => {
+  const now = 1_800_000_000_000
+  const r = {
+    ...roster,
+    accounts: [
+      {
+        ...account('wsl', 'wsl@example.com'),
+        managedAuthRuntime: 'wsl' as const,
+        wslDistro: 'Ubuntu'
+      }
+    ]
+  }
+  const limits = {
+    ...reading('claude', 'wsl'),
+    updatedAt: now,
+    session: { ...reading('claude').session!, resetsAt: now + 60_000 }
+  }
+  const [row] = hostUsageRows(
+    [limits],
+    {
+      claude: { roster: r, usageTarget: { runtime: 'host', wslDistro: null }, inactiveAccounts: [] }
+    },
+    now
+  )
+  expect(row.limits.session).toBeNull()
+  expect(row.accountLabel).toBeNull()
+})
+
+it('withholds a cache entry whose stamped account differs from its cache key', () => {
+  const now = 1_800_000_000_000
+  const foreign = {
+    ...reading('claude', 'b'),
+    updatedAt: now,
+    session: { ...reading('claude').session!, resetsAt: now + 60_000 }
+  }
+  const rows = hostUsageRows(
+    [],
+    {
+      claude: {
+        roster,
+        usageTarget: { runtime: 'host', wslDistro: null },
+        inactiveAccounts: [
+          { accountId: 'a', rateLimits: foreign, updatedAt: now, isFetching: false }
+        ]
+      }
+    },
+    now
+  )
+  expect(rows.find((row) => row.accountId === 'a')?.limits.session).toBeNull()
+  expect(rows.find((row) => row.accountId === 'b')?.limits.session).toBeNull()
+})
+
+it('does not guess a default Codex selection for an ambiguous WSL target', () => {
+  const now = 1_800_000_000_000
+  const ubuntu = {
+    ...account('u', 'u@example.com'),
+    managedHomeRuntime: 'wsl' as const,
+    wslDistro: 'Ubuntu'
+  }
+  const debian = {
+    ...account('d', 'd@example.com'),
+    managedHomeRuntime: 'wsl' as const,
+    wslDistro: 'Debian'
+  }
+  const r = {
+    accounts: [ubuntu, debian],
+    activeAccountId: null,
+    activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'u', Debian: 'd' } }
+  }
+  const limits = {
+    ...reading('codex', null),
+    updatedAt: now,
+    session: { ...reading('codex').session!, resetsAt: now + 60_000 },
+    usageMetadata: { readingAccount: { accountId: null, runtime: 'wsl' as const, wslDistro: null } }
+  }
+  const [row] = hostUsageRows(
+    [limits],
+    {
+      codex: { roster: r, usageTarget: { runtime: 'wsl', wslDistro: null }, inactiveAccounts: [] }
+    },
+    now
+  )
+  expect(row.limits.session?.usedPercent).toBe(10)
+  expect(row.accountLabel).toBeNull()
+  expect(row.selectionUnknown).toBe(true)
+  expect(row.inactive).toBe(true)
+})
+
+it('does not guess between conflicting case variants for the same Codex distro', () => {
+  const now = 1_800_000_000_000
+  const r = {
+    accounts: [
+      { ...account('u', 'u@example.com'), managedHomeRuntime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    ],
+    activeAccountId: null,
+    activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'u', ubuntu: 'different' } }
+  }
+  const limits = {
+    ...reading('codex', 'u'),
+    updatedAt: now,
+    session: { ...reading('codex').session!, resetsAt: now + 60_000 },
+    usageMetadata: {
+      readingAccount: { accountId: 'u', runtime: 'wsl' as const, wslDistro: 'ubuntu' }
+    }
+  }
+  const [row] = hostUsageRows(
+    [limits],
+    {
+      codex: {
+        roster: r,
+        usageTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' },
+        inactiveAccounts: []
+      }
+    },
+    now
+  )
+  expect(row.selectionUnknown).toBe(true)
+  expect(row.inactive).toBe(true)
+})
+
+it.each(['claude', 'codex'] as const)(
+  'retains a default-WSL reading for %s without a confirmed mismatch',
+  (provider) => {
+    const now = 1_800_000_000_000
+    const item = {
+      ...account('wsl', 'wsl@example.com'),
+      managedAuthRuntime: 'wsl' as const,
+      managedHomeRuntime: 'wsl' as const,
+      wslDistro: 'Ubuntu'
+    }
+    const r = {
+      accounts: [item],
+      activeAccountId: null,
+      activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'wsl' } }
+    }
+    const limits = {
+      ...reading(provider, 'wsl'),
+      updatedAt: now,
+      session: { ...reading(provider).session!, resetsAt: now + 60_000 },
+      usageMetadata: {
+        readingAccount: { accountId: 'wsl', runtime: 'wsl' as const, wslDistro: null }
+      }
+    }
+    const [row] = hostUsageRows(
+      [limits],
+      {
+        [provider]: {
+          roster: r,
+          usageTarget: { runtime: 'wsl', wslDistro: null },
+          inactiveAccounts: []
+        }
+      },
+      now
+    )
+    expect(row.limits.session?.usedPercent).toBe(10)
+  }
+)
+
+it.each(['claude', 'codex'] as const)(
+  'keeps the explicit %s default WSL selection separate from a named distro',
+  (provider) => {
+    const now = 1_800_000_000_000
+    const item = {
+      ...account('wsl', 'wsl@example.com'),
+      managedAuthRuntime: 'wsl' as const,
+      managedHomeRuntime: 'wsl' as const,
+      wslDistro: 'Ubuntu'
+    }
+    const roster = {
+      accounts: [item],
+      activeAccountId: null,
+      activeAccountIdsByRuntime: { host: null, wsl: { __default__: null, Ubuntu: 'wsl' } }
+    }
+    const limits = {
+      ...reading(provider, null),
+      updatedAt: now,
+      session: { ...reading(provider).session!, resetsAt: now + 60_000 },
+      usageMetadata: {
+        readingAccount: { accountId: null, runtime: 'wsl' as const, wslDistro: null }
+      }
+    }
+    const [row] = hostUsageRows(
+      [limits],
+      {
+        [provider]: {
+          roster,
+          usageTarget: { runtime: 'wsl', wslDistro: null },
+          inactiveAccounts: []
+        }
+      },
+      now
+    )
+    expect(row.limits.session?.usedPercent).toBe(10)
+    expect(row.inactive).toBe(false)
+    expect(row.selectionUnknown).toBe(false)
+  }
+)
