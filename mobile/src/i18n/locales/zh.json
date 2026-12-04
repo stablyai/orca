@@ -572,9 +572,7 @@
       "pausedState": "已暂停",
       "queuedState": "已排队",
       "resume": "继续",
-      "resumeSending": "继续发送排队的消息",
-      "foldedNextFrom": "{{summary}}，下一条来自 {{sender}}：{{message}}",
-      "foldedNext": "{{summary}}，下一条：{{message}}"
+      "resumeSending": "继续发送排队的消息"
     },
     "offlineQueue": {
       "failed": "无法发送 — 点按“发送”重试",

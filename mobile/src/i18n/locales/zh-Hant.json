@@ -572,9 +572,7 @@
       "pausedState": "已暫停",
       "queuedState": "已排隊",
       "resume": "繼續",
-      "resumeSending": "繼續傳送排隊的訊息",
-      "foldedNextFrom": "{{summary}}，下一則來自 {{sender}}：{{message}}",
-      "foldedNext": "{{summary}}，下一則：{{message}}"
+      "resumeSending": "繼續傳送排隊的訊息"
     },
     "offlineQueue": {
       "failed": "無法傳送 — 點按「傳送」重試",

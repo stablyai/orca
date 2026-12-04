@@ -84,20 +84,10 @@
       "expand": "展開 {{title}}"
     },
     "worktreeCardsIntroNotice": {
-      "title": "有新的卡片樣式可用",
       "dismiss": "暫不",
-      "body": "正在側邊欄中即時預覽。",
       "switchLabel": "卡片樣式",
-      "classic": "經典",
-      "current": "目前",
-      "new": "新樣式",
-      "keep": "保留新樣式",
-      "keepCurrent": "保留目前樣式",
-      "useClassic": "使用經典",
-      "laterToast": "可隨時在 工作區選項 › 卡片樣式 中試用新卡片",
-      "saveFailedToast": "無法儲存卡片樣式。請再試一次。",
-      "keptTitle": "已啟用新卡片",
-      "keptBody": "可在這裡的「卡片樣式」中變更。"
+      "laterToast": "可隨時在 工作區選項 › 卡片樣式 中試用 Minimal 卡片",
+      "saveFailedToast": "無法儲存卡片樣式。請再試一次。"
     },
     "revealFiltered": {
       "title": "顯示隱藏的工作區？",
@@ -2204,6 +2194,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行內 git blame",
+      "diffFileEncoding": "檔案編碼",
+      "diffFileEncodingDescription": "選擇 Git 差異檢視如何顯示以 GBK 等舊式編碼儲存的檔案。",
+      "diffGuessFileEncoding": "自動偵測檔案編碼",
+      "diffGuessFileEncodingDescription": "開啟 Git 差異檢視時，嘗試偵測非 UTF-8 檔案的編碼。",
+      "diffEncodingKeywordDiff": "差異",
+      "diffEncodingKeywordEncoding": "編碼",
+      "diffEncodingKeywordCharset": "字元集",
+      "searchFileEncodings": "搜尋編碼",
       "inlineBlameDescription": "在游標所在行的行尾顯示最後修改這一行的人與時間。",
       "inlineBlameKeywordBlame": "追溯",
       "inlineBlameKeywordGit": "git",
@@ -9459,8 +9457,6 @@
           },
           "worktreeCardStyle": {
             "title": "卡片樣式",
-            "copy": "選擇側邊欄中工作區卡片的外觀。",
-            "ariaLabel": "卡片樣式",
             "classic": "經典"
           },
           "appRail": {
@@ -12936,9 +12932,6 @@
                   "793a06e899": "重新檢查",
                   "1a9475dace": "瞭解更多",
                   "19fb419c12": "Gitea 憑證已設定但無法通過身分驗證。請檢查權杖、API 基礎 URL 和存放庫權限；如果環境變數已變更，請重新啟動 Orca。",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "公開存放庫會從其 git remote 偵測。設定",
                   "0613928cb3": "此執行環境尚無法提供 Gitea 狀態。",
                   "05863d2599": "透過 Gitea REST API 取得 PR 和提交狀態。",
                   "52f75876be": "已偵測存放庫的 PR 和提交狀態",

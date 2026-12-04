@@ -186,7 +186,9 @@
         "gitBlameKeywordAuthor": "作者",
         "gitBlameKeywordCommit": "提交",
         "gitBlameToggleDescription": "显示光标所在行的作者和修改时间，点击可打开对应的提交",
-        "antigravityToggleDescription": "显示当前工作区的 Antigravity 订阅使用情况"
+        "antigravityToggleDescription": "显示当前工作区的 Antigravity 订阅使用情况",
+        "deepseekToggleDescription": "显示 DeepSeek API 预付余额",
+        "copilotToggleDescription": "显示你的 GitHub Copilot CLI 账户剩余的 AI 额度"
       },
       "menuBarIcon": {
         "description": "在 macOS 菜单栏中保留 Orca 快捷方式和活动指示器",
@@ -1000,6 +1002,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行内 Git blame",
+      "diffFileEncoding": "文件编码",
+      "diffFileEncodingDescription": "选择 Git 差异视图如何显示以 GBK 等旧编码保存的文件",
+      "diffGuessFileEncoding": "自动检测文件编码",
+      "diffGuessFileEncodingDescription": "打开 Git 差异视图时，尝试检测非 UTF-8 文件的编码",
+      "diffEncodingKeywordDiff": "差异",
+      "diffEncodingKeywordEncoding": "编码",
+      "diffEncodingKeywordCharset": "字符集",
+      "searchFileEncodings": "搜索编码",
       "inlineBlameDescription": "在行尾显示光标所在行的最后修改者和修改时间",
       "inlineBlameKeywordBlame": "追溯",
       "inlineBlameKeywordGit": "git",
@@ -1370,7 +1380,9 @@
       "teamDisabled": "你的团队已关闭浏览器使用"
     },
     "artifacts": {
-      "teamDisabled": "你的团队已关闭产物分享"
+      "teamDisabled": "你的团队已关闭产物分享",
+      "hostReadFailed": "无法从 {{host}} 加载产物发布设置",
+      "hostUnsupported": "{{host}} 上的产物发布不可用"
     },
     "mcpServers": {
       "custom": {
@@ -3572,6 +3584,7 @@
           "participant": "参与者",
           "teamMember": "团队成员"
         },
+        "markReadyFailed": "无法标记为可供评审",
         "eb722a5a8c": "全部展开",
         "dd94111c18": "全部折叠"
       },
@@ -5382,7 +5395,9 @@
             "signedOutAccounts": "已退出登录",
             "addAnotherAccount": "添加其他账户…",
             "museUsageMenu": "Muse 使用情况",
-            "antigravityUsageMenu": "Antigravity 用量"
+            "antigravityUsageMenu": "Antigravity 用量",
+            "deepseekUsageMenu": "DeepSeek 余额",
+            "copilotUsageMenu": "Copilot 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "连接账户",
@@ -5580,6 +5595,11 @@
             "notYetUpdated": "尚未更新",
             "rateLimitResetsAvailable_other": "可重置速率限制 {{count}} 次",
             "unsupportedOwner": "{{server}} 的使用量不可用",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API 密钥被拒绝，请在“设置”中替换"
+              }
+            },
             "fbc80d8be2": "Zen 余额",
             "c03c61f53f": "余额",
             "f6a27a3c0a": "可用 {{value0}}",
@@ -5785,6 +5805,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "显示剩余用量",
             "showUsed": "显示已用用量"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "余额",
+            "noBalanceEntries": "未返回余额信息",
+            "insufficientBalance": "余额不足，无法调用 API",
+            "currencyBalance": "余额（{{currency}}）",
+            "toppedUp": "充值余额 {{amount}}",
+            "granted": "赠金余额 {{amount}}",
+            "splitShort": "（充值 {{toppedUp}} · 赠金 {{granted}}）",
+            "insufficientShort": "余额不足"
           }
         }
       },
@@ -7256,6 +7286,8 @@
           "b667b59632": "部分项目无法从 Orca 中移除",
           "groupDeleteFailed": "删除分组失败",
           "groupDeleteFailedDesc": "删除分组时出现问题，没有项目被移除",
+          "groupCreateFailed": "无法创建项目组",
+          "groupCreateFailedDesc": "Orca 无法向项目所在的主机确认新项目组。请在重新连接后先核对项目组，再重试",
           "7a8b9c0d1e": "需要更新",
           "hostAuthNeeded": "需要身份验证",
           "hostDisconnected": "已断开连接",
@@ -8474,7 +8506,8 @@
           "c5a273a809": "从 {{value0}}",
           "80bffd32bf": "导入 Cookie",
           "bd7d68f138": "从文件...",
-          "removeProfile": "删除配置文件"
+          "removeProfile": "删除配置文件",
+          "removeFailed": "无法删除配置文件“{{value0}}”"
         },
         "BrowserUseComputerUseNotice": {
           "79209b37b9": "如果 cookie 导入不合适，“计算机使用”可以控制本地应用程序，并可以在适用的情况下使用现有的登录浏览器会话。安装 Orca Computer Use 技能； macOS 还需要隐私权限",
@@ -8721,8 +8754,6 @@
           },
           "worktreeCardStyle": {
             "title": "卡片样式",
-            "copy": "选择侧边栏中工作区卡片的样式",
-            "ariaLabel": "卡片样式",
             "classic": "经典"
           },
           "appRail": {
@@ -10289,7 +10320,20 @@
             "54c541fc6e": "Codex 账户",
             "4518496456": "活跃 Codex 账户",
             "be3a748ebb": "Claude 账户",
-            "9b6ce52c36": "MiniMax 使用情况"
+            "9b6ce52c36": "MiniMax 使用情况",
+            "deepseek": {
+              "description": "在状态栏和手机上查看你的 DeepSeek API 预付余额",
+              "kw": {
+                "balance": "余额"
+              }
+            },
+            "copilot": {
+              "title": "GitHub Copilot 用量",
+              "description": "从此电脑上的 Copilot CLI 登录信息读取的 AI 额度",
+              "kw": {
+                "credits": "AI 额度"
+              }
+            }
           }
         },
         "advanced": {
@@ -10570,7 +10614,17 @@
             "ba1f9d39a6": "Antigravity 用量",
             "antigravityUsageDescription": "在状态栏中显示 Antigravity 订阅使用情况",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "deepseekTitle": "DeepSeek 余额",
+            "deepseekDescription": "在状态栏中显示你的 DeepSeek API 预付余额",
+            "balance": "余额",
+            "copilot": {
+              "title": "GitHub Copilot 用量",
+              "description": "在状态栏中显示 GitHub Copilot CLI 的 AI 额度",
+              "kw": {
+                "aic": "AI 额度"
+              }
+            }
           }
         },
         "auto": {
@@ -12242,9 +12296,6 @@
                   "793a06e899": "重新检查",
                   "1a9475dace": "了解更多",
                   "19fb419c12": "Gitea 凭据已配置但无法通过身份验证，请检查 token、API 基础 URL 和仓库权限，如果环境变量已更改，请重启 Orca",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "公开仓库会根据 Git 远程地址自动检测，请设置",
                   "0613928cb3": "此运行时暂不支持 Gitea 状态",
                   "05863d2599": "通过 Gitea REST API 获取拉取请求和提交状态",
                   "52f75876be": "已检测仓库的拉取请求和提交状态",
@@ -13337,7 +13388,7 @@
               "description": "Bitbucket Cloud 的拉取请求和构建状态",
               "edit": "编辑凭据",
               "connect": "连接",
-              "accountUnknown": "比特桶云",
+              "accountUnknown": "Bitbucket Cloud",
               "authModeToken": "访问令牌",
               "authModeBasic": "电子邮件和 API 令牌",
               "disconnect": "断开 Bitbucket 连接",
@@ -14382,6 +14433,58 @@
           "cancel": "取消",
           "confirm": "移除",
           "unknownHost": "未知主机"
+        },
+        "DeepSeekAccountsSection": {
+          "subtitle": "在状态栏和手机上查看你的 DeepSeek API 预付余额",
+          "consoleLink": "获取 API 密钥",
+          "detailsUnavailable": "DeepSeek API 密钥详情仅可在运行 Orca 的电脑上读取",
+          "keyStored": "API 密钥已保存",
+          "keyStoredHelp": "保存在本地，只会发送到 api.deepseek.com 用于查询余额，优先级高于 DEEPSEEK_API_KEY",
+          "keyStoredOnHostHelp": "保存在 {{host}} 上，只会从该主机发送到 api.deepseek.com 用于查询余额，优先级高于 DEEPSEEK_API_KEY",
+          "usingEnv": "正在使用环境变量中的 DEEPSEEK_API_KEY",
+          "usingEnvHelp": "Orca 从此电脑的环境变量读取 DEEPSEEK_API_KEY。在下方保存密钥即可覆盖它",
+          "usingEnvOnHostHelp": "Orca 从 {{host}} 的环境变量读取 DEEPSEEK_API_KEY。在下方保存密钥即可覆盖它",
+          "notConfigured": "尚未关联 DeepSeek API 密钥",
+          "notConfiguredHelp": "在下方保存 DeepSeek API 密钥，或在环境变量中设置 DEEPSEEK_API_KEY",
+          "notConfiguredOnHostHelp": "在下方保存 DeepSeek API 密钥，或在 {{host}} 上设置 DEEPSEEK_API_KEY",
+          "refreshBalance": "刷新余额",
+          "hostOnly": "请在运行 Orca 的电脑上的桌面应用中更改 DeepSeek API 密钥",
+          "keyTitle": "API 密钥",
+          "saved": "已保存",
+          "notSaved": "未保存",
+          "keyPlaceholder": "粘贴你的 DeepSeek API 密钥（sk-...）",
+          "replace": "替换",
+          "save": "保存",
+          "forgetKey": "忘记密钥",
+          "keyHelp": "仅以只读方式请求 GET api.deepseek.com/user/balance，用于显示你剩余的美元或人民币余额",
+          "balanceTitle": "账户余额",
+          "balanceDescription": "已关联 DeepSeek API 账户的实时预付余额",
+          "keyDescription": "粘贴来自 platform.deepseek.com 的 API 密钥。密钥保存在本地（系统支持时加密），只会发送到 api.deepseek.com 用于查询余额",
+          "keyOnHostDescription": "粘贴来自 platform.deepseek.com 的 API 密钥。密钥保存在 {{host}} 上，只会从该主机发送到 api.deepseek.com 用于查询余额",
+          "keySaved": "DeepSeek API 密钥已保存",
+          "keySaveFailed": "DeepSeek API 密钥更新失败"
+        },
+        "CopilotAccountsSection": {
+          "source": {
+            "cliCache": "Copilot CLI 缓存"
+          },
+          "subtitle": "显示此电脑上 Copilot CLI 登录账户的 AI 额度用量。Orca 绝不会使用或存储你的 GitHub 令牌",
+          "settingsLink": "Copilot 设置",
+          "loading": "加载中…",
+          "signedIn": "已登录",
+          "signedInFrom": "已登录。Orca 从 {{source}} 读取 AI 额度",
+          "signedInGeneric": "已通过此电脑上的 Copilot CLI 登录",
+          "ghMismatch": "GitHub CLI 已以 @{{ghLogin}} 身份登录；当前使用 @{{copilotLogin}} 的 Copilot CLI 缓存",
+          "signedOut": "在此电脑上未找到 GitHub Copilot CLI 登录信息",
+          "signedOutHelp": "请在终端中运行 copilot login，然后点击此处的“刷新用量”",
+          "refreshUsage": "刷新用量",
+          "usageTitle": "AI 额度",
+          "usageDescription": "状态栏显示你剩余的 AI 额度。Chat 和 Completions 会显示在用量详情中",
+          "aicRemaining": "剩余 AI 额度",
+          "resets": "{{when}} 重置",
+          "staleUsage": "上次已知用量 — 最近一次刷新失败：{{reason}}",
+          "usageLabel": "用量",
+          "noAllowance": "Copilot 报告此账户没有 AI 额度"
         }
       },
       "right": {
@@ -19843,6 +19946,9 @@
           "accounts": {
             "signInHostOnly": "添加或重新登录账户仅在运行 Orca 的计算机上的桌面应用中可用",
             "claudeWslDefaultUnavailable": "将 WSL 账户切换回系统默认仅在桌面应用中可用"
+          },
+          "copilotAccounts": {
+            "hostOnly": "Copilot CLI 登录详情仅可在运行 Orca 的电脑上读取"
           }
         }
       },
@@ -21221,6 +21327,9 @@
       "visualUnavailable": "可视化不可用",
       "visualLoading": "正在加载可视化",
       "visualOpenInNewTab": "在新标签页中打开",
+      "promptSuggestion": {
+        "accept": "接受建议"
+      },
       "resumeCommand": {
         "description": "打开代理会话历史",
         "argumentHint": "[搜索]",
@@ -21551,7 +21660,9 @@
         "deleted": "创建后已删除",
         "does": "负责",
         "willPropose": "将提议",
-        "details": "{{name}} 的详情"
+        "details": "{{name}} 的详情",
+        "pairedComputer": "已配对的计算机",
+        "recover": "检查创建结果"
       },
       "cardKindHidden": {
         "description": "你可以随时在此处更改",
@@ -23257,6 +23368,7 @@
         }
       },
       "hostScope": {
+        "loadFailed": "无法加载此主机的设置",
         "updateHostToChange": "请更新 {{host}} 上的 Orca 以在那里更改此设置",
         "updateFailed": "无法更新 {{host}} 上的设置"
       },
@@ -24076,6 +24188,9 @@
       "noHover": "没有悬停的元素",
       "copyFailed": "无法复制"
     },
+    "annotateSelection": {
+      "multiPlaceholder": "描述智能体应如何修改这 {{count}} 个元素..."
+    },
     "claimedDownload": {
       "saved": "已保存到 {{place}}"
     }
@@ -24139,20 +24254,10 @@
   },
   "sidebar": {
     "worktreeCardsIntroNotice": {
-      "title": "有新的卡片样式可用",
       "dismiss": "暂不",
-      "body": "正在侧边栏中实时预览。",
       "switchLabel": "卡片样式",
-      "classic": "经典",
-      "current": "当前",
-      "new": "新样式",
-      "keep": "保留新样式",
-      "keepCurrent": "保留当前样式",
-      "useClassic": "使用经典",
-      "laterToast": "可随时在 工作区选项 › 卡片样式 中试用新卡片",
-      "saveFailedToast": "无法保存卡片样式。请重试",
-      "keptTitle": "已启用新卡片",
-      "keptBody": "可在这里的“卡片样式”中更改"
+      "laterToast": "可随时在 工作区选项 › 卡片样式 中试用 Minimal 卡片",
+      "saveFailedToast": "无法保存卡片样式。请重试"
     },
     "botsSplit": {
       "resize": "调整 bots 和项目区域的大小"
@@ -28256,7 +28361,9 @@
       },
       "hostSleeping": "休眠中 · 使用时唤醒",
       "wslWaking": "正在唤醒 {{distro}}…",
-      "hostWaking": "正在唤醒…"
+      "hostWaking": "正在唤醒…",
+      "offerUnavailable": "无法在 {{host}} 上接受该提议。请在该主机上检查其名称、智能体和账户",
+      "staysBehind": "留在发起提议的主机上"
     },
     "googleSetup": {
       "otherAccount": "切换账号",
@@ -28862,6 +28969,11 @@
         "notSentYet": "尚未发送",
         "recommended": "推荐",
         "suggested": "建议",
+        "other": "其他…",
+        "yourAnswer": "你的回答…",
+        "otherLabel": "其他回答",
+        "otherToBox": "按 Shift+Enter 改在评论框中回答，以便附加文件",
+        "sendOther": "发送回答",
         "replaced": "智能体提出了新问题。请先阅读，再回复",
         "replacedByNewer": "已由较新的问题取代",
         "skipped": "已跳过",
@@ -29954,6 +30066,7 @@
       "sortManualDescription": "拖动 bots 进行排列。新 bots 会放在最上方",
       "sortSmartDescription": "需要你处理的 bots 优先，其次按最近活动排序",
       "hidePaused": "隐藏已暂停的 bots",
+      "hideSleepingBotsAria": "隐藏没有运行中任务、没有待你处理事项、也没有未读内容的 bots",
       "hideSleepingWorkers": "隐藏休眠的工作者",
       "hideSleepingWorkersAria": "隐藏没有任何内容在运行的 bot 工作者工作区"
     },
@@ -31230,5 +31343,17 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办"
+  },
+  "agentHookConsent": {
+    "safe": {
+      "remove": "在支持“移除”的情况下，可随时在“设置 › 代理”中移除钩子"
+    },
+    "settings": {
+      "installing": "正在安装…",
+      "removing": "正在移除…",
+      "hostTitle": "{{host}} 上的代理状态钩子",
+      "hostUnavailable": "主机不可用",
+      "hostDescription": "“安装”和“移除”修改的是 {{host}} 上的智能体设置，而非此电脑上的设置"
+    }
   }
 }

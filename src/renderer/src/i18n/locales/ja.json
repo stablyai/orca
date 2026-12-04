@@ -774,6 +774,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "インライン Git blame",
+      "diffFileEncoding": "ファイルの文字コード",
+      "diffFileEncodingDescription": "GBK などの従来の文字コードで保存されたファイルを Git の差分でどのように表示するかを選択します。",
+      "diffGuessFileEncoding": "ファイルの文字コードを推定",
+      "diffGuessFileEncodingDescription": "Git の差分を開くときに、UTF-8 以外のファイルの文字コードの検出を試みます。",
+      "diffEncodingKeywordDiff": "差分",
+      "diffEncodingKeywordEncoding": "エンコーディング",
+      "diffEncodingKeywordCharset": "文字セット",
+      "searchFileEncodings": "文字コードを検索",
       "inlineBlameDescription": "カーソル行を最後に変更した人と日時を、行の末尾に表示します。",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -8719,8 +8727,6 @@
           },
           "worktreeCardStyle": {
             "title": "カードのスタイル",
-            "copy": "サイドバーでのワークスペースカードの見た目を選択します。",
-            "ariaLabel": "カードのスタイル",
             "classic": "クラシック"
           },
           "appRail": {
@@ -12220,9 +12226,6 @@
                   "793a06e899": "再確認",
                   "1a9475dace": "詳しく見る",
                   "19fb419c12": "Gitea の認証情報は設定されていますが、認証できませんでした。トークン、API ベース URL、リポジトリの権限を確認し、環境変数を変更した場合は Orca を再起動してください。",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "パブリックリポジトリは git リモートから検出されます。設定:",
                   "0613928cb3": "このランタイムでは、Gitea の状態をまだ取得できません。",
                   "05863d2599": "Gitea REST API 経由の PR とコミットステータス。",
                   "52f75876be": "検出されたリポジトリの PR とコミットステータス",
@@ -18267,7 +18270,7 @@
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "操作を取り戻す",
-            "f4ecd61552": "このタブはスマートフォンから制御されています。持ち帰ってデスクトップで使用します。",
+            "f4ecd61552": "このタブはスマートフォンから操作されています。デスクトップで使うには、操作を取り戻してください。",
             "d9768ec642": "ブラウザ入力が一時停止されています",
             "20539eca03": "モバイルがこのブラウザを操作しています",
             "7c31b0da94": "このタブを元に戻すことができませんでした。電話セッションを確認して、もう一度試してください。"
@@ -23779,7 +23782,7 @@
       "hostRowCloseFailed": "このページを閉じることができませんでした。ホストしているデバイスがビジー状態である可能性があります。もう一度試してください。",
       "hostRowOfflineNamed": "オフライン — {{device}} にホストされました",
       "hostRowOffline": "オフライン — ホストしているデバイスが終了しました",
-      "hostRowNamed": "{{device}} で開催",
+      "hostRowNamed": "{{device}} でホスト中",
       "hostRow": "別のデバイスでホストされている"
     },
     "navigation": {
@@ -24124,20 +24127,10 @@
       "expand": "{{title}} を展開"
     },
     "worktreeCardsIntroNotice": {
-      "title": "新しいカードスタイルを利用できます",
       "dismiss": "後で",
-      "body": "サイドバーでライブプレビュー中です。",
       "switchLabel": "カードのスタイル",
-      "classic": "クラシック",
-      "current": "現在",
-      "new": "新しい",
-      "keep": "新しいものを使う",
-      "keepCurrent": "現在のままにする",
-      "useClassic": "クラシックを使う",
-      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも新しいカードを試せます",
-      "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。",
-      "keptTitle": "新しいカードを使用中です",
-      "keptBody": "ここの カードのスタイル で変更できます。"
+      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも Minimal カードを試せます",
+      "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。"
     },
     "revealFiltered": {
       "title": "隠されたワークスペースを明らかにしますか?",

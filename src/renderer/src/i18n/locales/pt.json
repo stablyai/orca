@@ -503,20 +503,10 @@
       "expand": "Expandir {{title}}"
     },
     "worktreeCardsIntroNotice": {
-      "title": "Novo estilo de cartão disponível",
       "dismiss": "Agora não",
-      "body": "Pré-visualização ao vivo na sua barra lateral.",
       "switchLabel": "Estilo dos cartões",
-      "classic": "Clássico",
-      "current": "Atual",
-      "new": "Novo",
-      "keep": "Manter novo",
-      "keepCurrent": "Manter atual",
-      "useClassic": "Usar clássico",
-      "laterToast": "Experimente os novos cartões quando quiser em Opções do espaço de trabalho › Estilo dos cartões",
-      "saveFailedToast": "Não foi possível salvar o estilo dos cartões. Tente novamente.",
-      "keptTitle": "Os novos cartões estão ativados",
-      "keptBody": "Altere aqui, em Estilo dos cartões."
+      "laterToast": "Experimente os cartões Minimal quando quiser em Opções do espaço de trabalho › Estilo dos cartões",
+      "saveFailedToast": "Não foi possível salvar o estilo dos cartões. Tente novamente."
     },
     "revealFiltered": {
       "title": "Exibir espaço de trabalho oculto?",
@@ -2560,6 +2550,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame em linha",
+      "diffFileEncoding": "Codificação de arquivos",
+      "diffFileEncodingDescription": "Escolha como os diffs do Git exibem arquivos salvos em uma codificação antiga, como GBK.",
+      "diffGuessFileEncoding": "Detectar a codificação de arquivos",
+      "diffGuessFileEncodingDescription": "Ao abrir diffs do Git, tenta detectar a codificação de arquivos que não usam UTF-8.",
+      "diffEncodingKeywordDiff": "diferenças",
+      "diffEncodingKeywordEncoding": "codificação",
+      "diffEncodingKeywordCharset": "conjunto de caracteres",
+      "searchFileEncodings": "Buscar codificações",
       "inlineBlameDescription": "Mostrar no fim da linha quem alterou por último a linha do cursor e quando.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -7450,8 +7448,6 @@
           },
           "worktreeCardStyle": {
             "title": "Estilo dos cartões",
-            "copy": "Escolha a aparência dos cartões de espaço de trabalho na barra lateral.",
-            "ariaLabel": "Estilo do cartão",
             "classic": "Clássico"
           },
           "appRail": {
@@ -7905,9 +7901,6 @@
                   "793a06e899": "Verificar novamente",
                   "1a9475dace": "Saiba mais",
                   "19fb419c12": "As credenciais do Gitea estão configuradas, mas não foi possível autenticar. Verifique o token, a URL base da API e as permissões do repositório, depois reinicie o Orca se as variáveis de ambiente mudaram.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Repositórios públicos são detectados a partir do seu remote git. Defina",
                   "0613928cb3": "O status do Gitea ainda não está disponível neste runtime.",
                   "05863d2599": "Pull requests e status de commit via a API REST do Gitea.",
                   "52f75876be": "Pull requests e status de commit para repositórios detectados",

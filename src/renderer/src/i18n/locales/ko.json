@@ -1356,6 +1356,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "인라인 Git blame",
+      "diffFileEncoding": "파일 인코딩",
+      "diffFileEncodingDescription": "GBK와 같은 레거시 인코딩으로 저장된 파일을 Git diff 보기에서 어떻게 표시할지 선택합니다.",
+      "diffGuessFileEncoding": "파일 인코딩 감지",
+      "diffGuessFileEncodingDescription": "Git diff를 열 때 UTF-8로 저장되지 않은 파일의 인코딩 감지를 시도합니다.",
+      "diffEncodingKeywordDiff": "차이점",
+      "diffEncodingKeywordEncoding": "인코딩",
+      "diffEncodingKeywordCharset": "문자 집합",
+      "searchFileEncodings": "인코딩 검색",
       "inlineBlameDescription": "커서가 있는 줄을 마지막으로 변경한 사람과 시점을 줄 끝에 표시합니다.",
       "inlineBlameKeywordBlame": "블레임",
       "inlineBlameKeywordGit": "git",
@@ -8837,8 +8845,6 @@
           },
           "worktreeCardStyle": {
             "title": "카드 스타일",
-            "copy": "사이드바에서 워크스페이스 카드가 보이는 방식을 선택합니다.",
-            "ariaLabel": "카드 스타일",
             "classic": "클래식"
           },
           "appRail": {
@@ -12338,9 +12344,6 @@
                   "793a06e899": "다시 확인",
                   "1a9475dace": "자세히 알아보기",
                   "19fb419c12": "Gitea 자격 증명이 구성되어 있지만 인증할 수 없습니다. 토큰, API 기본 URL, 저장소 권한을 확인하고, 환경 변수가 변경되었다면 Orca를 다시 시작하세요.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "공개 저장소는 Git 원격에서 감지됩니다. 비공개 저장소에는",
                   "0613928cb3": "이 런타임에서는 아직 Gitea 상태를 사용할 수 없습니다.",
                   "05863d2599": "Gitea REST API를 통한 PR 및 커밋 상태입니다.",
                   "52f75876be": "감지된 저장소의 PR 및 커밋 상태",
@@ -24420,20 +24423,10 @@
       "expand": "{{title}} 확장"
     },
     "worktreeCardsIntroNotice": {
-      "title": "새 카드 스타일을 사용할 수 있습니다",
       "dismiss": "나중에",
-      "body": "사이드바에서 실시간으로 미리 보는 중입니다.",
       "switchLabel": "카드 스타일",
-      "classic": "클래식",
-      "current": "현재",
-      "new": "새 카드",
-      "keep": "새 카드 유지",
-      "keepCurrent": "현재 스타일 유지",
-      "useClassic": "클래식 사용",
-      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 새 카드를 사용해 볼 수 있습니다",
-      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요.",
-      "keptTitle": "새 카드가 켜졌습니다",
-      "keptBody": "여기 카드 스타일에서 변경하세요."
+      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 Minimal 카드를 사용해 볼 수 있습니다",
+      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요."
     },
     "revealFiltered": {
       "title": "숨겨진 워크스페이스를 표시하시겠습니까?",

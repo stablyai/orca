@@ -1389,6 +1389,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame en línea",
+      "diffFileEncoding": "Codificación de archivos",
+      "diffFileEncodingDescription": "Elige cómo se muestran en las diferencias de Git los archivos guardados con una codificación antigua, como GBK.",
+      "diffGuessFileEncoding": "Detectar la codificación de archivos",
+      "diffGuessFileEncodingDescription": "Intenta detectar la codificación de los archivos que no usan UTF-8 al abrir las diferencias de Git.",
+      "diffEncodingKeywordDiff": "diferencias",
+      "diffEncodingKeywordEncoding": "codificación",
+      "diffEncodingKeywordCharset": "juego de caracteres",
+      "searchFileEncodings": "Buscar codificaciones",
       "inlineBlameDescription": "Muestra al final de la línea quién cambió por última vez la línea del cursor y cuándo.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -9037,8 +9045,6 @@
           },
           "worktreeCardStyle": {
             "title": "Estilo de tarjeta",
-            "copy": "Elige cómo se ven las tarjetas de espacios de trabajo en la barra lateral.",
-            "ariaLabel": "Estilo de tarjeta",
             "classic": "Clásico"
           },
           "appRail": {
@@ -12529,9 +12535,6 @@
                   "793a06e899": "Volver a comprobar",
                   "1a9475dace": "Más información",
                   "19fb419c12": "Las credenciales de Gitea están configuradas, pero no se pudo autenticar. Comprueba el token, la URL base de la API y los permisos del repositorio; después reinicia Orca si cambiaron las variables de entorno.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Los repositorios públicos se detectan desde su remote de git. Configura",
                   "0613928cb3": "El estado de Gitea aún no está disponible en este runtime.",
                   "05863d2599": "Pull requests y estados de commit mediante la API REST de Gitea.",
                   "52f75876be": "Pull requests y estados de commit para los repositorios detectados",
@@ -25432,20 +25435,10 @@
       "expand": "Expandir {{title}}"
     },
     "worktreeCardsIntroNotice": {
-      "title": "Nuevo estilo de tarjeta disponible",
       "dismiss": "Ahora no",
-      "body": "Vista previa en vivo en tu barra lateral.",
       "switchLabel": "Estilo de tarjeta",
-      "classic": "Clásico",
-      "current": "Actual",
-      "new": "Nuevo",
-      "keep": "Mantener nuevo",
-      "keepCurrent": "Mantener actual",
-      "useClassic": "Usar clásico",
-      "laterToast": "Prueba las nuevas tarjetas cuando quieras en Opciones de espacio de trabajo › Estilo de tarjeta",
-      "saveFailedToast": "No se pudo guardar el estilo de tarjeta. Inténtalo de nuevo.",
-      "keptTitle": "Las nuevas tarjetas están activas",
-      "keptBody": "Cámbialo aquí, en Estilo de tarjeta."
+      "laterToast": "Prueba las tarjetas Minimal cuando quieras en Opciones de espacio de trabajo › Estilo de tarjeta",
+      "saveFailedToast": "No se pudo guardar el estilo de tarjeta. Inténtalo de nuevo."
     },
     "revealFiltered": {
       "title": "¿Mostrar el espacio de trabajo oculto?",

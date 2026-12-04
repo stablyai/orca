@@ -158,10 +158,6 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
       return { browserPageId }
     },
     browserTabClose: async () => ({ closed: true }),
-    answerLayoutWrite: async (request: () => Promise<object>) => ({
-      ...(await request()),
-      frameSeq: 0
-    }),
     browserScreencast: async (
       params: { page: string },
       context: { emit: (event: unknown) => void; signal?: AbortSignal }
