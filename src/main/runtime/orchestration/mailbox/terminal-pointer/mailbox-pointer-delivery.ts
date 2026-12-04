@@ -92,7 +92,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     const deferredEnter = this.state.takeResumableDeferredEnter(ptyId, terminal.lastAgentStatus)
     if (deferredEnter) {
       this.state.parkDelivery(ptyId, mailboxHandle, options.reservedTypes)
-      deferredEnter()
+      deferredEnter({ deferred: true })
       return
     }
     if (this.state.hasFlight(ptyId)) {
@@ -209,7 +209,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       this.deps.armDeliveryRecheck?.(ptyId)
       return
     }
-    this.state.takeDeferredEnter(ptyId)?.()
+    this.state.takeDeferredEnter(ptyId)?.({ deferred: true })
   }
 
   markPtyColdParked(ptyId: string): void {
@@ -285,7 +285,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       return 'none'
     }
     onResumed()
-    deferredEnter()
+    deferredEnter({ deferred: true })
     return 'resumed'
   }
 
