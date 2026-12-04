@@ -223,6 +223,7 @@ export async function syncForkDefaultBranch(
     originRemote?: string
     upstreamRemote?: string
     expectedUpstream?: GitForkSyncExpectedUpstream | null
+    resolveForkParent?: (originPath: string) => Promise<GitForkSyncExpectedUpstream | null>
   } = {}
 ): Promise<GitForkSyncResult> {
   const originRemote = options.originRemote ?? DEFAULT_ORIGIN_REMOTE
@@ -241,11 +242,18 @@ export async function syncForkDefaultBranch(
     const expectedPath = `${expectedUpstream.owner}/${expectedUpstream.repo}`.toLowerCase()
     const upstreamPath = await readGitHubRemotePath(runGit, upstreamRemote)
     if (upstreamPath !== expectedPath) {
-      // Why: a fork linked as its own project saves itself as repo.upstream (#55938), so no parent is
-      // recorded; only a GitHub repo other than origin can be the parent, so accept such an upstream remote.
-      const parentUnrecorded =
-        upstreamPath !== null && (await readGitHubRemotePath(runGit, originRemote)) === expectedPath
-      if (!parentUnrecorded) {
+      // A fork linked as its own project saves itself as repo.upstream; verify the real GitHub parent.
+      const parent =
+        upstreamPath !== null &&
+        options.resolveForkParent &&
+        (await readGitHubRemotePath(runGit, originRemote)) === expectedPath
+          ? await options.resolveForkParent(expectedPath)
+          : null
+      const parentOwner = parent?.owner.trim()
+      const parentRepo = parent?.repo.trim()
+      const parentPath =
+        parentOwner && parentRepo ? `${parentOwner}/${parentRepo}`.toLowerCase() : null
+      if (!parentPath || parentPath !== upstreamPath) {
         return { ...baseResult, status: 'blocked', reason: 'upstream-mismatch' }
       }
     }

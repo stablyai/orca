@@ -268,6 +268,16 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
       ? READY_STRONG
       : { kind: 'pending', quietForeground: 'closed' }
   }
+  // Vibe's OSC 7501 says working while a queued prompt awaits its turn under a spinner-free
+  // composer; on Windows it sends none and its composer rule decides alone (#56911).
+  if (
+    input.agent === 'mistral-vibe' &&
+    ((input.firstPartyStatus?.state === 'working' &&
+      hasFreshWorkingFirstPartyStatus(input.firstPartyStatus)) ||
+      input.record.lastAgentStatus === 'working')
+  ) {
+    return WORKING
+  }
   // Both settle at tier 1; prefer memoized title lookup over a multi-KB body scan.
   if (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence()) {
     return READY_STRONG
