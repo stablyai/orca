@@ -17,10 +17,7 @@ import {
   type RetiredMacDaemonJob
 } from './macos-retired-daemon-jobs'
 import { terminateShutdownDescendants } from '../../sessions/terminal-descendant-shutdown'
-import {
-  daemonRuntimeOwner,
-  verifyDaemonRuntimeOwner
-} from '../../transport/client/daemon-client-socket-connect'
+import { daemonRuntimeOwner, verifyDaemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
 
 async function pidRecordWasRetired(path: string): Promise<boolean> {
   try {

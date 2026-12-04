@@ -29,51 +29,6 @@ afterEach(() => {
 })
 
 describe('terminal-history-metadata concurrent sync and async writes', () => {
-  it.each(['cwd', 'resize model'] as const)(
-    'drops a staged %s change after ownership loss and leaves the successor stage alone',
-    async (field) => {
-      vi.resetModules()
-      const { fenceDaemonRuntimeOwner } =
-        await import('../../transport/client/daemon-client-socket-connect')
-      const { updateTerminalHistoryProbedCwd, stampTerminalHistoryResizeModelAsync } =
-        await import('./terminal-history-metadata')
-      const dir = createTempDir()
-      const metaPath = join(dir, 'meta.json')
-      const stagePath = `${metaPath}.tmp`
-      const original = newTerminalHistoryMeta({ cwd: '/before', cols: 100, rows: 30 }, 'old')
-      const successor = { ...original, cwd: '/new-owner', resizeModel: 'new-owner' }
-      const successorStage = JSON.stringify({ ...successor, lastProbedCwd: '/newer-directory' })
-      writeTerminalHistoryMeta(dir, original)
-
-      const staged = Promise.withResolvers<void>()
-      const continuePublish = Promise.withResolvers<void>()
-      const realWrite = fsPromises.writeFile.bind(fsPromises)
-      vi.spyOn(fsPromises, 'writeFile').mockImplementationOnce(async (path, data, options) => {
-        await realWrite(path, data, options)
-        staged.resolve()
-        await continuePublish.promise
-      })
-      const mutation =
-        field === 'cwd'
-          ? updateTerminalHistoryProbedCwd(dir, '/old-owner')
-          : stampTerminalHistoryResizeModelAsync(dir, 'old-owner')
-      try {
-        await staged.promise
-        fenceDaemonRuntimeOwner()
-        // These writes represent the new runtime, which has independent in-memory metadata versions.
-        await realWrite(metaPath, JSON.stringify(successor))
-        await fsPromises.rm(stagePath)
-        await realWrite(stagePath, successorStage)
-      } finally {
-        continuePublish.resolve()
-        await mutation
-      }
-
-      expect(JSON.parse(readFileSync(metaPath, 'utf-8'))).toEqual(successor)
-      expect(readFileSync(stagePath, 'utf-8')).toBe(successorStage)
-    }
-  )
-
   it('never corrupts meta.json or loses reopen fields when async resize-model stamping overlaps sync updates', async () => {
     const dir = createTempDir()
     const metaPath = join(dir, 'meta.json')

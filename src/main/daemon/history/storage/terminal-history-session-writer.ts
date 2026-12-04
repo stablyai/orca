@@ -21,7 +21,7 @@ import {
   tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
 import { tightenTerminalHistorySessionDirMode } from './terminal-history-session-files'
-import { daemonRuntimeOwner } from '../../transport/client/daemon-client-socket-connect'
+import { daemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
 
 // Bound replay work and disk use; a full log requests a checkpoint before accepting more output.
 const LOG_MAX_BYTES = 5 * 1024 * 1024

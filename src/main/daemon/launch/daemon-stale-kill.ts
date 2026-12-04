@@ -25,7 +25,7 @@ import {
   daemonRuntimeOwner,
   onDaemonRuntimeOwnerLoss,
   verifyDaemonRuntimeOwner
-} from '../transport/client/daemon-client-socket-connect'
+} from './daemon-runtime-ownership'
 
 const DAEMON_CHILD_TERMINATION_GRACE_MS = 5_000
 const DAEMON_CHILD_FORCE_EXIT_WAIT_MS = 1_000

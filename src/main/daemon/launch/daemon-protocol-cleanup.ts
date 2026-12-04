@@ -7,10 +7,7 @@ import { killStaleDaemon } from './daemon-stale-kill'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
 import { setTimeout as delay } from 'node:timers/promises'
-import {
-  daemonRuntimeOwner,
-  verifyDaemonRuntimeOwner
-} from '../transport/client/daemon-client-socket-connect'
+import { daemonRuntimeOwner, verifyDaemonRuntimeOwner } from './daemon-runtime-ownership'
 
 const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
 

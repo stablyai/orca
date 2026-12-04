@@ -92,6 +92,14 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.client.disconnect()
   }
 
+  fenceOwnershipLoss(): void {
+    this.respawnAdoptionClosed = true
+    this.releasePendingRespawnAdoptionLease()
+    this.stopCheckpointTimer()
+    this.dirtySessionVersions.clear()
+    this.client.disconnect()
+  }
+
   async establishLifecycleLease(): Promise<void> {
     if (this.protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION) {
       return

@@ -1,16 +1,8 @@
 import { awaitDaemonWorkWithinCallerDeadline } from '../../launch/daemon-request-deadline'
 import { DaemonPtyConnectionLifecycle } from '../adapter/daemon-pty-connection-lifecycle'
-import { daemonRuntimeOwner } from '../../transport/client/daemon-client-socket-connect'
+import { daemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
 
 export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLifecycle {
-  fenceOwnershipLoss(): void {
-    this.respawnAdoptionClosed = true
-    this.releasePendingRespawnAdoptionLease()
-    this.stopCheckpointTimer()
-    this.dirtySessionVersions.clear()
-    this.client.disconnect()
-  }
-
   protected stopCheckpointTimer(): void {
     if (!this.checkpointTimer) {
       return

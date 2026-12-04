@@ -1,9 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
-import {
-  daemonRuntimeOwner,
-  verifyDaemonRuntimeOwner
-} from '../../transport/client/daemon-client-socket-connect'
+import { daemonRuntimeOwner, verifyDaemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
 
 const JOB_REMOVAL_TIMEOUT_MS = 3_000
 const JOB_REMOVAL_POLL_MS = 50

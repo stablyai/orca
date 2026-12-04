@@ -4,10 +4,7 @@ import { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { readDaemonProcessIncarnation } from '../endpoint/identity/daemon-ready-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
-import {
-  daemonRuntimeOwner,
-  verifyDaemonRuntimeOwner
-} from '../transport/client/daemon-client-socket-connect'
+import { daemonRuntimeOwner, verifyDaemonRuntimeOwner } from './daemon-runtime-ownership'
 import {
   type DaemonProcessHandle,
   type DaemonSpawner,

@@ -52,7 +52,7 @@ afterEach(async () => {
 
 it('keeps owner-loss subscriptions bounded when tokens cannot be read', async () => {
   const { DaemonClient } = await import('../transport/client/daemon-client')
-  const { daemonRuntimeOwner } = await import('../transport/client/daemon-client-socket-connect')
+  const { daemonRuntimeOwner } = await import('./daemon-runtime-ownership')
   const client = new DaemonClient({ socketPath: join(directory, 'unused'), tokenPath: directory })
   const baseline = getEventListeners(daemonRuntimeOwner, 'abort').length
   for (let attempt = 0; attempt < 24; attempt++) {
@@ -63,8 +63,7 @@ it('keeps owner-loss subscriptions bounded when tokens cannot be read', async ()
 })
 
 it('leaves successor history intact when an admitted checkpoint finishes serialization', async () => {
-  const { fenceDaemonRuntimeOwner } =
-    await import('../transport/client/daemon-client-socket-connect')
+  const { fenceDaemonRuntimeOwner } = await import('./daemon-runtime-ownership')
   const { TerminalHistorySessionWriter } =
     await import('../history/storage/terminal-history-session-writer')
   const writer = new TerminalHistorySessionWriter(directory, true)
@@ -101,8 +100,7 @@ it('leaves successor history intact when an admitted checkpoint finishes seriali
 })
 
 it('uses process identity observed after ownership verification for TERM', async () => {
-  const { installDaemonRuntimeOwnerVerification } =
-    await import('../transport/client/daemon-client-socket-connect')
+  const { installDaemonRuntimeOwnerVerification } = await import('./daemon-runtime-ownership')
   const { killStaleDaemon } = await import('./daemon-stale-kill')
   const { getDaemonPidPath } = await import('./daemon-spawner')
   const pid = 89_761
@@ -128,8 +126,7 @@ it('uses process identity observed after ownership verification for TERM', async
 it.each(['inspection', 'TERM grace'])(
   'stops PID-based cleanup after loss during %s',
   async (phase) => {
-    const { fenceDaemonRuntimeOwner } =
-      await import('../transport/client/daemon-client-socket-connect')
+    const { fenceDaemonRuntimeOwner } = await import('./daemon-runtime-ownership')
     const { killStaleDaemon } = await import('./daemon-stale-kill')
     const { getDaemonPidPath } = await import('./daemon-spawner')
     const pid = 89_761
@@ -169,8 +166,7 @@ it.each(['inspection', 'TERM grace'])(
 )
 
 it('closes the temporary adoption connection and leaves replacement unstarted on a lost reply', async () => {
-  const { fenceDaemonRuntimeOwner } =
-    await import('../transport/client/daemon-client-socket-connect')
+  const { fenceDaemonRuntimeOwner } = await import('./daemon-runtime-ownership')
   const { createOutOfProcessLauncher } = await import('./daemon-out-of-process-launcher')
   const { DaemonSpawner, getDaemonSocketPath, getDaemonTokenPath } =
     await import('./daemon-spawner')
@@ -213,8 +209,7 @@ it('closes the temporary adoption connection and leaves replacement unstarted on
 })
 
 it('prevents an in-flight replacement from reaching PID cleanup or publishing a daemon', async () => {
-  const { fenceDaemonRuntimeOwner } =
-    await import('../transport/client/daemon-client-socket-connect')
+  const { fenceDaemonRuntimeOwner } = await import('./daemon-runtime-ownership')
   const { createOutOfProcessLauncher } = await import('./daemon-out-of-process-launcher')
   const { DaemonSpawner, getDaemonPidPath } = await import('./daemon-spawner')
   const entered = Promise.withResolvers<void>()
@@ -243,8 +238,7 @@ it('prevents an in-flight replacement from reaching PID cleanup or publishing a 
 it.each([false, true])(
   'keeps checkpoint retries bound to ownership (fenced = %s)',
   async (fenced) => {
-    const { fenceDaemonRuntimeOwner } =
-      await import('../transport/client/daemon-client-socket-connect')
+    const { fenceDaemonRuntimeOwner } = await import('./daemon-runtime-ownership')
     const { DaemonPtyAdapter } = await import('../providers/adapter/daemon-pty-adapter')
     const { DaemonSpawner } = await import('./daemon-spawner')
     const { getDaemonSpawner, installDaemonProvider, shutdownDaemon } =

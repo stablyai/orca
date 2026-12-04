@@ -1,8 +1,5 @@
 import { writeFile } from 'node:fs/promises'
-import {
-  daemonRuntimeOwner,
-  verifyDaemonRuntimeOwner
-} from '../../transport/client/daemon-client-socket-connect'
+import { daemonRuntimeOwner, verifyDaemonRuntimeOwner } from '../../launch/daemon-runtime-ownership'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'

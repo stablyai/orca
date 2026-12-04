@@ -25,7 +25,7 @@ import {
 } from './daemon-client-ndjson-readers'
 import { writeNotifyWithSettlement } from './daemon-client-notify-settlement'
 import { requestDaemonRpc } from './daemon-client-rpc-request'
-import { daemonRuntimeOwner, onDaemonRuntimeOwnerLoss } from './daemon-client-socket-connect'
+import { daemonRuntimeOwner, onDaemonRuntimeOwnerLoss } from '../../launch/daemon-runtime-ownership'
 
 const CONNECT_TIMEOUT_MS = 5000
 const CONNECTION_ATTEMPT_WAIT_MS = CONNECT_TIMEOUT_MS * 4
