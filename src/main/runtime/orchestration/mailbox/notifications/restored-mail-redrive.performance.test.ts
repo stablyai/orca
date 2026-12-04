@@ -168,6 +168,7 @@ it('stops production recovery on host shutdown with zero target resolutions or r
         hostInstalled
           ? {
               agentRunning: () => true,
+              reads: { agentReady: () => true },
               deps: { store: { getRecord: () => undefined } }
             }
           : null

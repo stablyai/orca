@@ -20,6 +20,8 @@ type HostState = {
   /** Mirrors structured-agent-session-conversation-reads.ts: startFlights.has(id) || child != null */
   startFlight: boolean
   childPhase: 'starting' | 'ready' | null
+  targetUnresolved?: boolean
+  beforeAdmission?: () => void
   lease: {
     ownerProcess: number | null
     claimStatus: 'live' | 'released' | 'stale'
@@ -38,7 +40,8 @@ function makeRig(state: HostState) {
   const fakeHost = {
     agentRunning: (id: string) => (id === SESSION ? agentRunning() : false),
     reads: {
-      agentStarting: (id: string) => (id === SESSION ? agentStarting() : false)
+      agentStarting: (id: string) => (id === SESSION ? agentStarting() : false),
+      agentReady: (id: string) => id === SESSION && state.childPhase === 'ready'
     },
     deps: {
       store: {
@@ -84,6 +87,7 @@ function makeRig(state: HostState) {
       }
     ) => {
       await params.beforeRun?.()
+      state.beforeAdmission?.()
       params.admitting?.()
       admittedOperations.push(params.envelope.clientOperationId)
       return {
@@ -104,9 +108,11 @@ function makeRig(state: HostState) {
     getDb: () => db,
     getMessageWaiters: () => undefined,
     resolveStructuredTarget: (handle) =>
-      handle === MAILBOX ? { sessionId: SESSION, dispatchId: null } : null,
+      handle === MAILBOX && !state.targetUnresolved
+        ? { sessionId: SESSION, dispatchId: null }
+        : null,
     mailboxEnded: () => false,
-    unresolvedCustody: () => 'elsewhere',
+    unresolvedCustody: () => (state.targetUnresolved ? 'unverifiable' : 'elsewhere'),
     getCliCommand: () => 'orca',
     senderSnapshot: () => ({ name: 'coordinator', agent: null }),
     host: createStructuredMailboxPointerHost()
@@ -158,6 +164,19 @@ function putMail(db: OrchestrationDb, type: 'status' | 'worker_done') {
     body: 'worker mail',
     type
   })
+}
+
+function runtimeStatusEdge(rig: ReturnType<typeof makeRig>) {
+  // Exercise the real mailbox discovery and delivery owners through the status callback.
+  const runtime: Pick<OrcaRuntimeWithGetPtyRecordForPaneKey, 'onStructuredSessionStatusForMail'> =
+    Object.assign(Object.create(OrcaRuntimeWithGetPtyRecordForPaneKey.prototype), {
+      orchestrationMailboxNotifications: rig.coordinator,
+      orchestrationStructuredMailboxPointerDelivery: rig.structuredPointerDelivery,
+      chatWorkerModelWaitWatch: { observe: () => {} },
+      deliverPendingMessagesForHandle: (handle: string) => rig.coordinator.deliverForHandle(handle),
+      getExistingOrchestrationDb: () => rig.db
+    })
+  return runtime.onStructuredSessionStatusForMail.bind(runtime)
 }
 
 describe('structured mail after restart', () => {
@@ -212,24 +231,51 @@ describe('structured mail after restart', () => {
     expect(rig.db.getMessageById(fresh.id)?.delivered_at).toBeTruthy()
   })
 
+  it('refuses restored mail if the provider stops before the journal admits it', async () => {
+    const state: HostState = {
+      startFlight: false,
+      childPhase: 'ready',
+      lease: null,
+      beforeAdmission: () => {
+        state.childPhase = null
+      }
+    }
+    rig = makeRig(state)
+    const message = putMail(rig.db, 'worker_done')
+    await rig.coordinator.deliverRestoredForHandle(MAILBOX)
+
+    expect(rig.admittedOperations).toEqual([])
+    expect(rig.db.getMessageById(message.id)?.read).toBe(0)
+  })
+
   it('keeps unread mail parked on the older idle status retry when the agent is stopped', async () => {
     rig = makeRig({ startFlight: false, childPhase: null, lease: null })
     const message = putMail(rig.db, 'worker_done')
-    // Exercise the real idle-edge mailbox discovery, with the same delivery dependencies as the runtime.
-    const runtime: Pick<OrcaRuntimeWithGetPtyRecordForPaneKey, 'onStructuredSessionStatusForMail'> =
-      Object.assign(Object.create(OrcaRuntimeWithGetPtyRecordForPaneKey.prototype), {
-        orchestrationMailboxNotifications: rig.coordinator,
-        orchestrationStructuredMailboxPointerDelivery: rig.structuredPointerDelivery,
-        chatWorkerModelWaitWatch: { observe: () => {} },
-        deliverPendingMessagesForHandle: (handle: string) => rig.coordinator.deliverForHandle(handle),
-        getExistingOrchestrationDb: () => rig.db
-      })
     await rig.coordinator.deliverRestoredForHandle(MAILBOX)
-    runtime.onStructuredSessionStatusForMail({ sessionId: SESSION, status: 'idle' })
+    runtimeStatusEdge(rig)({ sessionId: SESSION, status: 'idle' })
     await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
 
     expect(rig.admittedOperations).toEqual([])
     expect(rig.db.getMessageById(message.id)?.read).toBe(0)
+  })
+
+  it('keeps a fresh FYI eligible through temporary ownership loss', async () => {
+    const state: HostState = { startFlight: false, childPhase: null, lease: null }
+    rig = makeRig(state)
+    const message = putMail(rig.db, 'status')
+    rig.coordinator.deliverForHandle(MAILBOX)
+    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
+    expect(rig.admittedOperations).toEqual([])
+
+    state.targetUnresolved = true
+    await rig.coordinator.deliverRestoredForHandle(MAILBOX)
+    await vi.advanceTimersByTimeAsync(STRUCTURED_MAIL_COALESCE_MS)
+    expect(rig.admittedOperations).toEqual([])
+
+    state.targetUnresolved = false
+    await rig.coordinator.deliverRestoredForHandle(MAILBOX)
+    expect(rig.admittedOperations).toHaveLength(1)
+    expect(rig.db.getMessageById(message.id)?.delivered_at).toBeTruthy()
   })
 
   it('offers unread mail after a retained agent reconnects to the new host', async () => {
@@ -248,6 +294,26 @@ describe('structured mail after restart', () => {
 
     state.childPhase = 'ready'
     await vi.advanceTimersByTimeAsync(10_000)
+    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
+
+    expect(rig.admittedOperations).toHaveLength(1)
+  })
+
+  it('delivers mail on a quiet ready edge after the restart retry window', async () => {
+    const state: HostState = { startFlight: true, childPhase: null, lease: null }
+    rig = makeRig(state)
+    putMail(rig.db, 'worker_done')
+    const onStatus = runtimeStatusEdge(rig)
+    const starting = { sessionId: SESSION, status: 'idle', hostExecutionPhase: 'starting' } as const
+    onStatus(starting)
+    rig.redrive.start([MAILBOX])
+    await vi.advanceTimersByTimeAsync(103_000)
+    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
+    expect(rig.redrive.pending).toBe(0)
+    expect(rig.admittedOperations).toEqual([])
+
+    state.childPhase = 'ready'
+    onStatus({ ...starting, hostExecutionPhase: 'ready' })
     await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
 
     expect(rig.admittedOperations).toHaveLength(1)

@@ -259,7 +259,7 @@ export function createStructuredMailboxPointerHost(
         return { kind: 'unattached' }
       }
       const requireRunningAgent = () => {
-        if (!host.agentRunning(input.sessionId) || host.reads.agentStarting(input.sessionId)) {
+        if (!host.reads.agentReady(input.sessionId)) {
           throw new StructuredMailNoRunningAgentError()
         }
       }

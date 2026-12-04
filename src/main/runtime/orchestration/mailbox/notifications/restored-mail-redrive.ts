@@ -296,8 +296,11 @@ export function createRuntimeRestoredMailRedrive(deps: {
       if (sessionId === undefined) {
         return 'none'
       }
+      if (host.reads.agentReady(sessionId)) {
+        return 'running'
+      }
       if (host.agentRunning(sessionId)) {
-        return host.reads?.agentStarting?.(sessionId) ? 'unknown' : 'running'
+        return 'unknown'
       }
       const lease = host.deps.store.getRecord(sessionId)?.lease
       if (!lease || lease.ownerProcess === null || lease.claimStatus === 'released') {
