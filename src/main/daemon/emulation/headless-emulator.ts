@@ -206,7 +206,11 @@ export class HeadlessEmulator {
   }
 
   get canSuspendSynchronously(): boolean {
-    return canSuspendHeadlessTerminal(this.terminal, this.disposed, this.pendingAsyncWrites)
+    // Defer if partialEscapeTail is non-empty (even when xterm returned to ground state on a malformed sequence).
+    return (
+      this.partialEscapeTail.length === 0 &&
+      canSuspendHeadlessTerminal(this.terminal, this.disposed, this.pendingAsyncWrites)
+    )
   }
 
   /** Apply cold-restore bytes before snapshotting; return false if the private sync API is unavailable. */

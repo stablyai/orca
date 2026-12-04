@@ -355,10 +355,11 @@ describe('idle emulator checkpoint suspension', () => {
     // Explicit ASCII ESC(B designation must persist so a later DECSC/DECRC does not leave DEC graphics stuck.
     checkPair('\x1b(B', '\x1b7\x1b(0lqk\x1b8abc', 20, 4)
 
-    // Non-ground parser state (CSI / C1), pending high surrogate, active/saved DECSCA, and open OSC 8 link defer cleanly.
+    // Non-ground parser state (CSI / C1), malformed partial escape tail, pending high surrogate, active/saved DECSCA, and open OSC 8 link defer cleanly.
     for (const deferredInput of [
       '\x1b[38;5;',
       '\x9b3',
+      '\x1b[字幕',
       '\uD83D',
       '\x1b[1"qABC',
       '\x1b[1"q\x1b7\x1b[0"q',

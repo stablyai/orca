@@ -252,8 +252,6 @@ export function rehydrateHeadlessEmulatorFromCheckpoint(
     if (!extraState?.kitty && Number.isInteger(kittyFlags) && kittyFlags > 0) {
       writeRequired(`\x1b[=${kittyFlags};1u`)
     }
-    // Restore the partial escape tail last so the next live chunk completes it.
-    writeRequired(snapshot.pendingEscapeTailAnsi ?? '')
     emulator.setCwd(snapshot.cwd)
     if (snapshot.lastTitle !== undefined) {
       emulator.setLastTitle(snapshot.lastTitle)
