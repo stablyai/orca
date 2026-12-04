@@ -25,6 +25,7 @@ import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journa
 import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionJournalPosition } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 
@@ -166,13 +167,14 @@ const batchMemos = new WeakMap<
 function publishBatchBlock(
   { list, rows }: ListMemo,
   paused: boolean,
-  switchedAt: AgentSessionJournalPosition | undefined,
+  record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAt'> | null,
   currentBlock: AgentSessionQueueBatchBlock | undefined
 ): AgentSessionQueuedMessage[] {
   const first = list[0]
   if (!first?.batchRevision) {
     return list
   }
+  const switchedAt = record?.providerSwitchedAt
   const prior = batchMemos.get(list)
   const same =
     prior &&
@@ -190,7 +192,8 @@ function publishBatchBlock(
     )
     compatibility = queueBatchCompatibility(
       rows.filter((row) => shown.has(row.messageId)),
-      switchedAt
+      switchedAt,
+      record?.provider
     ).block
   }
   const block = currentBlock ?? compatibility
@@ -287,12 +290,7 @@ export async function readQueuePublication(
           : journal.queuedMessages.editLeases.hasActiveLease()
             ? 'editing'
             : undefined
-    const queuedMessages = publishBatchBlock(
-      memo,
-      resumable !== null,
-      record?.providerSwitchedAt,
-      batchBlock
-    )
+    const queuedMessages = publishBatchBlock(memo, resumable !== null, record, batchBlock)
     const previous = publications.get(journal)
     if (
       previous &&

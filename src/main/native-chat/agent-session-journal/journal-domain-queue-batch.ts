@@ -186,7 +186,11 @@ export function admitJournalQueueBatch(
     refuseBatch('editing')
   }
   const cards = rows.map(({ card }) => card)
-  const compatible = queueBatchCompatibility(cards, work.record.providerSwitchedAt)
+  const compatible = queueBatchCompatibility(
+    cards,
+    work.record.providerSwitchedAt,
+    work.record.provider
+  )
   if (compatible.block) {
     refuseBatch(compatible.block)
   }
