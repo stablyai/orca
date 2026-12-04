@@ -31,8 +31,12 @@ export function NativeChatAgentControls({
   )
   return (
     // Row chrome, not transcript: find skips it. A 20px row right under the words; its 24px buttons
-    // overhang it evenly, so every reply ends the same distance above the next block.
-    <div data-native-chat-find-skip className={cn('flex h-5 items-center gap-1', className)}>
+    // overhang it evenly, so every reply ends the same distance above the next block. Pulled left by
+    // a button's 5px inset so the first 14px glyph sits on the reply's edge.
+    <div
+      data-native-chat-find-skip
+      className={cn('-ml-1.25 flex h-5 items-center gap-1', className)}
+    >
       {/* A visual line means nothing pasted outside Orca, so the copy leaves it out. An image-only
           response has nothing to copy, so it has no Copy. */}
       {markdown.length > 0 ? (

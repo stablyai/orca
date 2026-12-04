@@ -8,6 +8,13 @@ import type { NativeChatTranscriptRowContext } from '../../messages/rows/NativeC
 import { buildNativeChatTranscriptSlots } from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatTranscriptRowStack } from './NativeChatTranscriptItems'
 import { workerDockFixturePane } from '../../tools/tasks/dock/worker-dock-pane-fixture'
+import { NativeChatMessageList } from '../../NativeChatMessageList'
+import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
+import {
+  NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+  nativeChatAppearanceStyle,
+  type NativeChatAppearanceStyle
+} from '../../appearance/native-chat-appearance-style'
 import {
   RealComposer,
   Tray,
@@ -207,3 +214,53 @@ export const dockIslandMany = dockScene(340, { island: 'many' })
 
 /** No neighbours: the transcript's end right above the message box. */
 export const dockBare = dockScene(725, {})
+
+// The chat's real message list, ending on a turn whose subagent summary opens: a reader at the end
+// must stay there, clear of the room a floating worker pill reserves.
+const listMessages: NativeChatMessage[] = [
+  ...Array.from({ length: 6 }, (_, index) => [
+    row(`earlier-ask-${index}`, 'user', [text(`Check step ${index + 1} of the parser change.`)]),
+    row(`earlier-reply-${index}`, 'assistant', [
+      text(`Step ${index + 1} is done; the parser keeps its tokens in order.`)
+    ])
+  ]).flat(),
+  row('list-ask', 'user', [text('Review the parser change with two subagents.')]),
+  row('list-spawn', 'system', [subagents]),
+  row('list-reply', 'assistant', [
+    text(
+      'The gate is running on the final change. Once it reports, I will commit, push and open the PR.'
+    )
+  ])
+]
+
+function RealList() {
+  const session: NativeChatLiveSession = {
+    agent: 'claude',
+    sessionId: 'rhythm-list',
+    status: 'ready',
+    readPhase: 'ready',
+    hasMore: false,
+    loadingEarlier: false,
+    olderHistoryGeneration: 0,
+    loadEarlier: async () => 'applied',
+    messages: listMessages
+  }
+  const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+  // The room a folded worker pill reserves at the transcript's end.
+  const style: NativeChatAppearanceStyle = {
+    ...nativeChatAppearanceStyle({ theme }),
+    '--native-chat-worker-chip-room': '44px'
+  }
+  return (
+    <div
+      data-fixture-real-list=""
+      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} flex h-[420px] flex-col`}
+      style={style}
+    >
+      <NativeChatMessageList session={session} isWorking={false} expandSignal={false} />
+    </div>
+  )
+}
+
+/** The real list at its end, a pill's room reserved, with the last turn's subagent summary to open. */
+export const listRosterAtEnd = defineFixture({ width: 640, render: () => <RealList /> })
