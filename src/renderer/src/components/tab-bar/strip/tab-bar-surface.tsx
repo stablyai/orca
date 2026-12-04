@@ -153,11 +153,10 @@ export function renderTabBarSurface(
         sortableIds={sortableIds}
         activeVisibleTabId={activeVisibleTabId}
         renderStrip={(segments) => (
-          // Why no-drag: tab interactions must work inside the titlebar's drag region (outer container stays window-draggable).
+          // Why pills own no-drag instead of this full-height wrapper: the gaps above and below the pills stay window-draggable.
           <div
             // Why: tabs are the only drag source, so a narrow pane clips the "+" before the last tab sliver.
             className={`group/tab-strip relative flex min-h-0 w-max max-w-full ${stripSizeClassName(strip)}`}
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
           >
             <div
               ref={tabStripRef}

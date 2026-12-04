@@ -36,8 +36,8 @@ export default function TabGroupSplitLayout({
   return (
     <WorkspaceTabDragLayer worktreeId={worktreeId} enabled={isWorktreeActive}>
       {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
-        /* Keep the drag strip outside resize panes: 4px aligns the 36px header; framed, it is the top gutter.
-           Unframed, the wrapper owns the theme-gated sidebar seam; framed cards sit on a recessed canvas instead. */
+        /* Framed groups get an outer top gutter; an unframed strip owns the full --app-header-height so its pills center vertically.
+           Unframed, the wrapper owns the theme-gated sidebar seam; framed tiles sit on a recessed canvas instead. */
         <div
           ref={setDragRootNode}
           className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden ${
@@ -48,7 +48,7 @@ export default function TabGroupSplitLayout({
         >
           {framed ? (
             <div
-              className="workspace-tab-drag-strip is-card-gutter flex h-card-gutter shrink-0 justify-between"
+              className="flex h-card-gutter shrink-0 justify-between"
               data-terminal-focus-release-surface="true"
             >
               {/* Why: app regions resolve in DOM order, so this later drag strip would take the top edge of the
@@ -56,12 +56,7 @@ export default function TabGroupSplitLayout({
               <div style={sidebarOpen ? undefined : COLLAPSED_SIDEBAR_HEADER_CAP_STYLE} />
               <div style={rightSidebarOpen ? undefined : RIGHT_TITLEBAR_CAP_STYLE} />
             </div>
-          ) : (
-            <div
-              className="workspace-tab-drag-strip h-[4px] shrink-0 bg-tab-bar"
-              data-terminal-focus-release-surface="true"
-            />
-          )}
+          ) : null}
           <div
             className={`flex flex-1 min-w-0 min-h-0 overflow-hidden${
               framed ? ' px-card-gutter pb-card-gutter' : ''

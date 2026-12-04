@@ -288,7 +288,7 @@
 
 :root {
   --workspace-tab-row-height: 32px;
-  --card-gutter: 8px;
+  --card-gutter: 6px;
   --pane-card-gap: 4px;
   --pane-card-inset: 4px;
   --tab-strip-gap: 6px;
@@ -1762,7 +1762,7 @@ html.native-shell .app-layout {
   background-color: transparent;
 }
 
-/* Framed groups: the whole 8px gutter between cards is the grab area, with no resting line. */
+/* Framed groups: the whole gutter between cards is the grab area, with no resting line. */
 .tab-group-split-resize-handle.is-gutter.is-vertical {
   width: var(--card-gutter);
 }
@@ -1978,7 +1978,7 @@ html.native-shell .app-layout {
   border-right-color: transparent;
 }
 
-/* Reserve the same 36px baseline (4px drag strip + 32px tabs) for macOS traffic lights and sidebar chrome. */
+/* Reserve the same 36px header height for macOS traffic lights and sidebar chrome. */
 .titlebar-left {
   height: var(--app-header-height);
   min-height: var(--app-header-height);
@@ -2086,9 +2086,8 @@ html.native-shell .app-layout {
   -webkit-app-region: drag;
 }
 
-/* A framed group's top gutter is layout, not just a drag surface; it stays (tiling mode makes it no-drag below). */
-.app-layout[data-linux-tiling-window-mode]
-  :is(.workspace-tab-drag-strip:not(.is-card-gutter), .workspace-tab-drag-handle) {
+/* Tiling window managers own window movement, so hide the extra strip drag handle. */
+.app-layout[data-linux-tiling-window-mode] .workspace-tab-drag-handle {
   display: none;
 }
 
