@@ -82,7 +82,7 @@ const repo = () => ({
   displayName: 'repo',
   badgeColor: '',
   addedAt: 0,
-  hookSettings: { scripts: { archive: 'teardown' } }
+  hookSettings: { mode: 'override' as const, scripts: { setup: '', archive: 'teardown' } }
 })
 const gate = async () => ({
   finish: async (removed: boolean) => void calls.push(`gate:${removed}`)
