@@ -88,5 +88,5 @@ export const terminalAgent: ApiKeyAgentCaller = {
 }
 export const bot = (botId: string): ApiKeyAgentCaller => ({
   ...terminalAgent,
-  bot: { kind: 'bot', botId }
+  bot: { kind: 'bot', botId, name: botId }
 })
