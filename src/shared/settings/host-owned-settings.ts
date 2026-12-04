@@ -35,6 +35,25 @@ export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitchHistory?: AutomaticAccountSwitchHistory
 }
 export const automaticAccountSwitchHistoryWrites = new WeakSet<object>()
+export const AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS = ['claude', 'codex', 'antigravity'] as const
+
+export function cancelAutomaticAccountSwitchCuts(
+  settings: AutomaticAccountSwitchSettings,
+  providers: readonly AutomaticAccountSwitchProvider[],
+  now = Date.now()
+) {
+  const history = { ...settings.automaticAccountSwitchHistory }
+  for (const provider of providers) {
+    const previous = history[provider]
+    history[provider] = {
+      through: Math.max(previous?.through ?? 0, now),
+      advances: previous?.advances ?? []
+    }
+  }
+  const patch = { automaticAccountSwitchHistory: history }
+  automaticAccountSwitchHistoryWrites.add(patch)
+  return patch
+}
 export function automaticAccountSwitchAcceptedAt(settings?: AutomaticAccountSwitching) {
   const timestamp = settings?.acceptedAt
   return timestamp && Number.isSafeInteger(timestamp) && timestamp > 0 ? timestamp : undefined
