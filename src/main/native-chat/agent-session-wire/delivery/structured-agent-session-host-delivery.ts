@@ -101,12 +101,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     | 'publishGenerationEnded'
     | 'subscribers'
   >
-  captureTurnBaseline?: (
-    sessionId: string,
-    clientMessageId: string,
-    signal?: AbortSignal,
-    skipSnapshot?: boolean
-  ) => Promise<void>
+  captureTurnBaseline?: StructuredAgentSessionDeliveryLoopDeps['captureTurnBaseline']
 }): StructuredAgentSessionConversationDelivery {
   const { deps, sessions, runtimeState } = input
   const { acquireAborts, deliveryOrder, startFlights, reconcileLeases } = runtimeState

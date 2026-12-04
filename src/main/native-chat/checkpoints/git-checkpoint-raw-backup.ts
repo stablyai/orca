@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { copyFile, lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
+import { chmod, copyFile, lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import {
   assertParentContainedInRoot,
@@ -26,6 +26,7 @@ type BackupEntry =
   | (EntryLocation & {
       kind: 'file'
       backupPath: string
+      mode: number
       preFingerprint: string
       expectedBlobOid?: string
       blockingAncestor?: boolean
@@ -138,6 +139,7 @@ export class RawWorkspaceBackup {
         ...loc,
         kind: 'file',
         backupPath,
+        mode: Number(info.mode & 0o7777n),
         preFingerprint,
         ...(expectedBlobOid ? { expectedBlobOid } : {}),
         ...(blockingAncestor ? { blockingAncestor: true } : {})
@@ -268,13 +270,10 @@ export class RawWorkspaceBackup {
     if (diskOid === entry.expectedBlobOid) {
       return 'overwrite'
     }
-    if (
-      entry.commitOid &&
+    return entry.commitOid &&
       (await matchesExpectedCheckoutBytes({ ...entry, commitOid: entry.commitOid }))
-    ) {
-      return 'overwrite'
-    }
-    return 'conflict'
+      ? 'overwrite'
+      : 'conflict'
   }
 
   /** Best-effort per-entry rollback (LIFO); enforces workspace containment and byte-exact ownership. */
@@ -306,6 +305,7 @@ export class RawWorkspaceBackup {
           await symlink(entry.target, entry.hostPath)
         } else {
           await copyFile(entry.backupPath, entry.hostPath)
+          await chmod(entry.hostPath, entry.mode)
         }
       } catch (error) {
         errors.push(error)
