@@ -77,15 +77,14 @@ type TerminalTab = TabsByWorktree[string][number]
 type UnifiedTabsByWorktree = AppState['unifiedTabsByWorktree']
 type UnifiedTab = UnifiedTabsByWorktree[string][number]
 
-function changedOutsideTitle<T extends object>(
-  previous: T,
-  next: T,
-  ignored: readonly (keyof T)[]
+function changedOutsideTitle(
+  previous: Record<string, unknown>,
+  next: Record<string, unknown>,
+  ignored: readonly string[]
 ): boolean {
-  return [...Object.keys(previous), ...Object.keys(next)].some((name) => {
-    const key = name as keyof T
-    return !ignored.includes(key) && previous[key] !== next[key]
-  })
+  return [...Object.keys(previous), ...Object.keys(next)].some(
+    (key) => !ignored.includes(key) && previous[key] !== next[key]
+  )
 }
 
 export function createTerminalSessionTabsProjection() {

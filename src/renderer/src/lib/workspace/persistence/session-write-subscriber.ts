@@ -62,6 +62,8 @@ export function createSessionWriteSubscriber({
   let writing = false
   // Every store update fires this subscriber; gate unrelated ticks before debounce/payload work (formerly 70–110ms). Durable tab projections retain identity for display-only frames but refresh on real session changes; null permits the first write.
   let prev: Record<string, unknown> | null = null
+  let prevTerminalTabs: TabsByWorktree | null = null
+  let prevUnifiedTabs: UnifiedTabsByWorktree | null = null
   // prev holds projected maps; retain raw identities separately for the allocation-free scan.
   let prevTabsSource: TabsByWorktree | null = null
   let prevUnifiedTabsSource: UnifiedTabsByWorktree | null = null
@@ -232,14 +234,16 @@ export function createSessionWriteSubscriber({
       return
     }
     const worktreesByRepo = selectWorktreesByRepo(state)
+    const terminalTabs = terminalTabsProjection.project(state.tabsByWorktree)
+    const unifiedTabs = unifiedTabsProjection.project(state.unifiedTabsByWorktree)
     const next: Record<string, unknown> = {}
     for (const key of SESSION_RELEVANT_FIELDS) {
       const value = state[key]
       next[key] =
         key === 'tabsByWorktree'
-          ? terminalTabsProjection.project(value as TabsByWorktree)
+          ? terminalTabs
           : key === 'unifiedTabsByWorktree'
-            ? unifiedTabsProjection.project(value as UnifiedTabsByWorktree)
+            ? unifiedTabs
             : key === 'remoteBrowserPageHandlesByPageId'
               ? browserHandlesProjection(state.remoteBrowserPageHandlesByPageId)
               : key === 'repos'
@@ -257,16 +261,16 @@ export function createSessionWriteSubscriber({
         persistKeyed && field === TERMINAL_TITLE_SCOPE
           ? changedTitleBuckets(
               'terminal',
-              prev?.[field] as TabsByWorktree | null,
-              next[field] as TabsByWorktree,
+              prevTerminalTabs,
+              terminalTabs,
               prevTabsSource,
               state.tabsByWorktree
             )
           : persistKeyed && field === UNIFIED_TITLE_SCOPE
             ? changedTitleBuckets(
                 'unified',
-                prev?.[field] as UnifiedTabsByWorktree | null,
-                next[field] as UnifiedTabsByWorktree,
+                prevUnifiedTabs,
+                unifiedTabs,
                 prevUnifiedTabsSource,
                 state.unifiedTabsByWorktree
               )
@@ -276,6 +280,8 @@ export function createSessionWriteSubscriber({
     // Equivalent projections still consume the new source identities.
     prevTabsSource = state.tabsByWorktree
     prevUnifiedTabsSource = state.unifiedTabsByWorktree
+    prevTerminalTabs = terminalTabs
+    prevUnifiedTabs = unifiedTabs
     prevBrowserHandlesSource = state.remoteBrowserPageHandlesByPageId
     prevReposSource = state.repos
     prevWorktreesSource = worktreesByRepo
