@@ -1,11 +1,5 @@
 import { isPunctAt, isWordAt } from './markdown-emphasis-boundaries'
-import {
-  countEdgeChar,
-  encodeEdgeChar,
-  findNonEmpty,
-  hasOddBackslashBefore,
-  resolvePreservedUnderMarks
-} from './html-emphasis-delimiter'
+import { edgeRun, encodeEdge, nonEmpty, oddBsAt, resolveUnder } from './html-emphasis-delimiter'
 
 // Local numeric constants allow esbuild to constant-fold offsets in the mobile web eager bundle.
 const PART_PLAIN = 0
@@ -21,7 +15,7 @@ const M_LAST = 4
 
 // Single O(N) finalizer over emitted parts: resolves preserved `_` marks, coalesces touching identical
 // marks (preserving code/URL/link boundaries), protects literal delimiters, and encodes word/punct boundaries.
-export function finalizeEmittedMarks(
+export function finalizeMarks(
   parts: string[],
   partKinds: number[],
   marks: number[],
@@ -34,7 +28,7 @@ export function finalizeEmittedMarks(
     markAt[marks[b + M_OPEN]!] = markAt[marks[b + M_CLOSE]!] = b
   }
   if (hasPreservedUnder) {
-    resolvePreservedUnderMarks(parts, partKinds, marks, markAt)
+    resolveUnder(parts, partKinds, marks, markAt)
   }
 
   // Coalesce touching identical `*`/`**`/`~~` delimiters across transparent wrappers & fallbacks in O(N),
@@ -56,7 +50,7 @@ export function finalizeEmittedMarks(
       parts[prevIdx] === p
     ) {
       const beforeClose = active.length > 1 ? active.at(-2)! : -1
-      const afterOpen = findNonEmpty(parts, i, 1)
+      const afterOpen = nonEmpty(parts, i, 1)
       const left = beforeClose !== -1 ? parts[beforeClose]! : ''
       const right = afterOpen !== -1 ? parts[afterOpen]! : ''
       const collide =
@@ -91,11 +85,11 @@ export function finalizeEmittedMarks(
       // Keep colliding code/bare-URL boundaries separated by switching the right mark to `_`/`__` when safe.
       if (rightB !== -1 && p !== '~~') {
         const rc = marks[rightB + M_CLOSE]!
-        const afterRight = findNonEmpty(parts, rc, 1)
+        const afterRight = nonEmpty(parts, rc, 1)
         const wordAfter = afterRight !== -1 && isWordAt(parts[afterRight]!, 0, false)
         if (!wordAfter || partKinds[afterRight] === PART_PLAIN) {
           if (wordAfter) {
-            parts[afterRight] = encodeEdgeChar(parts[afterRight]!, false)
+            parts[afterRight] = encodeEdge(parts[afterRight]!, false)
           }
           for (let j = Math.max(i + 1, underEncodedEnd); j < rc; j++) {
             if (partKinds[j] === PART_PLAIN && parts[j]!.includes('_')) {
@@ -128,19 +122,19 @@ export function finalizeEmittedMarks(
     if (isStar(openDelim)) {
       hasStarMark = true
     }
-    const prevIdx = findNonEmpty(parts, oi, -1)
-    const nextIdx = findNonEmpty(parts, ci, 1)
+    const prevIdx = nonEmpty(parts, oi, -1)
+    const nextIdx = nonEmpty(parts, ci, 1)
     const prev = prevIdx !== -1 ? parts[prevIdx]! : ''
     const next = nextIdx !== -1 ? parts[nextIdx]! : ''
     const dChar = openDelim[0]!
     const dCode = dChar.charCodeAt(0)
     const prevRun =
       prevIdx !== -1 && partKinds[prevIdx] === PART_PLAIN && prev.endsWith(dChar)
-        ? countEdgeChar(prev, dCode, true)
+        ? edgeRun(prev, dCode, true)
         : 0
     const nextRun =
       nextIdx !== -1 && partKinds[nextIdx] === PART_PLAIN && next.startsWith(dChar)
-        ? countEdgeChar(next, dCode, false)
+        ? edgeRun(next, dCode, false)
         : 0
     if (prevRun === 0 && nextRun === 0) {
       continue
@@ -176,7 +170,7 @@ export function finalizeEmittedMarks(
     }
     if (prevRun > 0) {
       const bs = prev.length - prevRun
-      if (!hasOddBackslashBefore(prev, bs)) {
+      if (!oddBsAt(prev, bs)) {
         const curNext = nextIdx !== -1 ? parts[nextIdx]! : ''
         const mergedLen = openDelim.length + prevRun
         const closerIntra =
@@ -193,7 +187,7 @@ export function finalizeEmittedMarks(
           prevRun === 1 &&
           bs === 0 &&
           prevIdx > 0 &&
-          partKinds[findNonEmpty(parts, prevIdx, -1)] === PART_CLOSE_DELIM
+          partKinds[nonEmpty(parts, prevIdx, -1)] === PART_CLOSE_DELIM
         if (bothShort || (bs > 0 && isWordAt(prev, bs, true)) || between || rule9) {
           parts[prevIdx] = prev.slice(0, bs) + entity.repeat(prevRun)
         }
@@ -239,7 +233,7 @@ export function finalizeEmittedMarks(
       if (fi !== -1 && fi < ci && punct(parts[fi]!, false)) {
         const li = leftIdx[oi]!
         if (li !== -1 && partKinds[li] === PART_PLAIN && word(parts[li]!, true)) {
-          parts[li] = encodeEdgeChar(parts[li]!, true)
+          parts[li] = encodeEdge(parts[li]!, true)
           changed = true
         }
       }
@@ -248,7 +242,7 @@ export function finalizeEmittedMarks(
         if (ri !== -1) {
           const rp = parts[ri]!
           if (partKinds[ri] === PART_PLAIN && word(rp, false)) {
-            parts[ri] = encodeEdgeChar(rp, false)
+            parts[ri] = encodeEdge(rp, false)
             changed = true
           } else if (partKinds[ri] === PART_OTHER && /^https?:\/\//i.test(rp)) {
             parts[ri] = `[${rp}](${rp})`

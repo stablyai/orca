@@ -1,12 +1,6 @@
-import { canBareUrlCloseDelimiter, findMatchingOpener } from './markdown-emphasis-boundaries'
-import {
-  compactDelimiterSuffix,
-  materializeDelimiterParts,
-  MAX_EMPHASIS_DEPTH
-} from './markdown-emphasis-emit'
+import { urlClosesDelim, matchOpener } from './markdown-emphasis-boundaries'
+import { compactDelims, emitDelims, MAX_DEPTH } from './markdown-emphasis-emit'
 import type { SearchCursor } from './markdown-inline-scanners'
-
-export { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
 
 const DELIM_STRIDE = 15
 const PAIR_STRIDE = 5
@@ -138,7 +132,7 @@ function createDelimiterStream(): InlineDelimiterStream {
       if (ch === 2 ? closeStrong : closeStrong && (cFlags & FLAG_CLOSE_EM) !== 0) {
         break
       }
-      const [found, use, bottomSlot] = findMatchingOpener(d, closerIdx, openersBottom)
+      const [found, use, bottomSlot] = matchOpener(d, closerIdx, openersBottom)
       if (found === -1) {
         recordBottom(bottomSlot, closerIdx - 1)
         break
@@ -180,17 +174,7 @@ function createDelimiterStream(): InlineDelimiterStream {
     }
     if (d.length > 0) {
       const hasStar = p.length > 0 && (hasAnyStar ??= text.includes('*'))
-      materializeDelimiterParts(
-        text,
-        parts,
-        d,
-        p,
-        hasStar,
-        starCursor,
-        0,
-        0,
-        assumeFutureUnderClose
-      )
+      emitDelims(text, parts, d, p, hasStar, starCursor, 0, 0, assumeFutureUnderClose)
     }
     const result = parts.join('')
     resetBatch()
@@ -201,8 +185,8 @@ function createDelimiterStream(): InlineDelimiterStream {
     if (activeOpeners === 0) {
       return flush(hasUnderLeftover)
     }
-    if (activeOpeners < MAX_EMPHASIS_DEPTH && tail >= 0) {
-      compactedPartsEnd = compactDelimiterSuffix(
+    if (activeOpeners < MAX_DEPTH && tail >= 0) {
+      compactedPartsEnd = compactDelims(
         text,
         parts,
         d,
@@ -243,7 +227,7 @@ function createDelimiterStream(): InlineDelimiterStream {
       if (liveCharOpen[ch] === 0) {
         return false
       }
-      const res = canBareUrlCloseDelimiter(
+      const res = urlClosesDelim(
         text,
         allowLineBreaks,
         d,
@@ -311,9 +295,6 @@ function createDelimiterStream(): InlineDelimiterStream {
   return stream
 }
 
-export function acquireDelimiterStream(
-  text: string,
-  allowLineBreaks: boolean
-): InlineDelimiterStream {
+export function getDelimStream(text: string, allowLineBreaks: boolean): InlineDelimiterStream {
   return (streamPool.pop() ?? createDelimiterStream()).init(text, allowLineBreaks)
 }

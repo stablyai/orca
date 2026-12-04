@@ -12,7 +12,7 @@ const M_STRONG = 1
 const M_PRESERVED = 2
 const M_BLOCKED = 4
 
-export function countEdgeChar(s: string, code: number, fromEnd: boolean): number {
+export function edgeRun(s: string, code: number, fromEnd: boolean): number {
   let n = 0
   const len = s.length
   while (s.charCodeAt(fromEnd ? len - 1 - n : n) === code) {
@@ -22,7 +22,7 @@ export function countEdgeChar(s: string, code: number, fromEnd: boolean): number
 }
 
 // Returns [lead, trail, firstBodyIdx, lastBodyIdx].
-export function trimPartRangeEdges(
+export function trimEdges(
   parts: string[],
   start: number,
   end: number,
@@ -63,7 +63,7 @@ export function trimPartRangeEdges(
   return [lead, trail, i, j]
 }
 
-export function isBareUrlAnchor(node: Element): boolean {
+export function isBareUrl(node: Element): boolean {
   const href = node.getAttribute('href') ?? ''
   return (
     node.tagName.toLowerCase() === 'a' &&
@@ -73,7 +73,7 @@ export function isBareUrlAnchor(node: Element): boolean {
   )
 }
 
-export function hasOddBackslashBefore(s: string, index: number): boolean {
+export function oddBsAt(s: string, index: number): boolean {
   let bs = 0
   while (s.charCodeAt(index - 1 - bs) === 92 /* \ */) {
     bs++
@@ -81,9 +81,9 @@ export function hasOddBackslashBefore(s: string, index: number): boolean {
   return bs % 2 === 1
 }
 
-export function textHasUnescapedUnderscore(text: string): boolean {
+export function hasRawUnder(text: string): boolean {
   for (let i = text.indexOf('_'); i !== -1; i = text.indexOf('_', i + 1)) {
-    if (!hasOddBackslashBefore(text, i)) {
+    if (!oddBsAt(text, i)) {
       return true
     }
   }
@@ -91,7 +91,7 @@ export function textHasUnescapedUnderscore(text: string): boolean {
 }
 
 // Encode unescaped `*` runs inside a star mark that could close the mark or pair inside it.
-export function encodeConflictingStars(
+export function encodeStars(
   text: string,
   skipSameCloseLen: 0 | 1 | 2 = 0,
   skipLeadingUnderWord = false
@@ -102,7 +102,7 @@ export function encodeConflictingStars(
   let out = ''
   let last = 0
   for (let i = text.indexOf('*'); i !== -1; i = text.indexOf('*', i + 1)) {
-    if (hasOddBackslashBefore(text, i)) {
+    if (oddBsAt(text, i)) {
       continue
     }
     let runEnd = i + 1
@@ -125,21 +125,16 @@ export function encodeConflictingStars(
 }
 
 // Edge state across emitted chunks: 0=none, 1=word, 2=underscore-run, 3=word+underscore-run.
-export type EdgeState = 0 | 1 | 2 | 3
+type EdgeState = 0 | 1 | 2 | 3
 
-export function advanceEdge(
-  prev: EdgeState,
-  chunk: string,
-  kind: number,
-  fromEnd: boolean
-): EdgeState {
+function advanceEdge(prev: EdgeState, chunk: string, kind: number, fromEnd: boolean): EdgeState {
   if (!chunk) {
     return prev
   }
   if (kind === PART_BREAK) {
     return 0
   }
-  const under = countEdgeChar(chunk, 95 /* _ */, fromEnd)
+  const under = edgeRun(chunk, 95 /* _ */, fromEnd)
   if (under === chunk.length) {
     return prev === 1 || prev === 3 ? 3 : 2
   }
@@ -148,21 +143,21 @@ export function advanceEdge(
 }
 
 // Encoding a word char places `;` beside adjacent `_` runs, so protect every touching `_` (`<b>.</b>x__y__`).
-export function encodeEdgeChar(value: string, trailing: boolean): string {
+export function encodeEdge(value: string, trailing: boolean): string {
   const idx = trailing ? value.length - 1 : 0
   const low = value.charCodeAt(idx)
   const isTrailPair =
     trailing && (low & 0xfc00) === 0xdc00 && (value.charCodeAt(idx - 1) & 0xfc00) === 0xd800
   const cp = trailing ? (isTrailPair ? value.codePointAt(idx - 1)! : low) : value.codePointAt(0)!
   const rest = trailing ? value.slice(0, isTrailPair ? -2 : -1) : value.slice(cp > 0xffff ? 2 : 1)
-  const u = countEdgeChar(rest, 95 /* _ */, trailing)
+  const u = edgeRun(rest, 95 /* _ */, trailing)
   const ent = u > 0 ? '&#95;'.repeat(u) : ''
   return trailing
     ? `${rest.slice(0, rest.length - u)}${ent}&#${cp};`
     : `&#${cp};${ent}${rest.slice(u)}`
 }
 
-export function findNonEmpty(parts: string[], start: number, step: -1 | 1): number {
+export function nonEmpty(parts: string[], start: number, step: -1 | 1): number {
   for (let i = start + step; i >= 0 && i < parts.length; i += step) {
     if (parts[i]) {
       return i
@@ -193,7 +188,7 @@ function lastRenderedLeaf(node: Node): Node | null {
   return null
 }
 
-export function resolvePreservedUnderMarks(
+export function resolveUnder(
   parts: string[],
   partKinds: number[],
   marks: number[],
@@ -232,7 +227,7 @@ export function resolvePreservedUnderMarks(
         blockedDepth += kind === PART_OPEN_DELIM ? 1 : -1
       }
     } else if (blockedDepth > 0 && kind === PART_PLAIN && parts[i]!.includes('*')) {
-      parts[i] = encodeConflictingStars(parts[i]!)
+      parts[i] = encodeStars(parts[i]!)
     }
   }
 }
@@ -245,7 +240,7 @@ function trailingBsInRange(parts: string[], first: number, last: number): [numbe
     if (!p) {
       continue
     }
-    const r = countEdgeChar(p, 92 /* \ */, true)
+    const r = edgeRun(p, 92 /* \ */, true)
     run += r
     if (r < p.length) {
       return [run, false]
@@ -254,22 +249,18 @@ function trailingBsInRange(parts: string[], first: number, last: number): [numbe
   return [run, true]
 }
 
-export function hasOddTrailingBackslashFrom(
-  parts: string[],
-  from: number,
-  priorOdd: boolean
-): boolean {
+export function oddTrailBs(parts: string[], from: number, priorOdd: boolean): boolean {
   const [run, reached] = trailingBsInRange(parts, from, parts.length - 1)
   return (run + (reached && priorOdd ? 1 : 0)) % 2 === 1
 }
 
-export function escapeTrailingMarkBackslash(parts: string[], first: number, last: number): void {
+export function escapeTrailBs(parts: string[], first: number, last: number): void {
   if (trailingBsInRange(parts, first, last)[0] % 2 === 1) {
     parts[last] = `${parts[last]!.slice(0, -1)}&#92;`
   }
 }
 
-export function endsWithLineBreak(node: Node): boolean {
+export function endsBreak(node: Node): boolean {
   const leaf =
     node instanceof Element && node.tagName.toLowerCase() === 'br' ? node : lastRenderedLeaf(node)
   return leaf instanceof Element && leaf.tagName.toLowerCase() === 'br'

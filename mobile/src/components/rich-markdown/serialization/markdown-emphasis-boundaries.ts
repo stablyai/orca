@@ -40,13 +40,9 @@ function charSlice(text: string, i: number, before: boolean, code: number): stri
   if (!before) {
     return text.slice(i, i + 2)
   }
-  if (code >= 0xdc00 && code <= 0xdfff && i >= 2) {
-    const h = text.charCodeAt(i - 2)
-    if (h >= 0xd800 && h <= 0xdbff) {
-      return text.slice(i - 2, i)
-    }
-  }
-  return text.slice(i - 1, i)
+  return (code & 0xfc00) === 0xdc00 && (text.charCodeAt(i - 2) & 0xfc00) === 0xd800
+    ? text.slice(i - 2, i)
+    : text.slice(i - 1, i)
 }
 
 export const isSpaceAt = (text: string, i: number, before: boolean, force: boolean): boolean =>
@@ -67,7 +63,7 @@ export function isPunctAt(text: string, i: number, before: boolean, force: boole
 
 // CommonMark punctuation-aware flanking for `*` and `_`, and whitespace flanking for `~~`.
 // Returns bitmask: 1 = canOpen, 2 = canClose.
-export function classifyFlanking(
+export function flanking(
   text: string,
   start: number,
   end: number,
@@ -150,7 +146,7 @@ const slotFor = (ch: number, mode: number, lenMod: number, canOpen: boolean) =>
   ch === 2 ? 48 : ch * 24 + mode * 6 + lenMod * 2 + (canOpen ? 1 : 0)
 
 // Returns -2 if matched, -1 if not a closer, or bottomSlot >= 0 on miss.
-export function canBareUrlCloseDelimiter(
+export function urlClosesDelim(
   text: string,
   allowLineBreaks: boolean,
   d: number[],
@@ -167,7 +163,7 @@ export function canBareUrlCloseDelimiter(
   if (ch === 2 && runLen !== 2 && runLen !== 4) {
     return -1
   }
-  const flank = classifyFlanking(text, start, end, char, allowLineBreaks, false)
+  const flank = flanking(text, start, end, char, allowLineBreaks, false)
   if ((flank & 2) === 0) {
     return -1
   }
@@ -201,7 +197,7 @@ export function canBareUrlCloseDelimiter(
 }
 
 // Returns [foundIdx, use, bottomSlot].
-export function findMatchingOpener(
+export function matchOpener(
   d: number[],
   closerIdx: number,
   openersBottom: number[] | null

@@ -1,5 +1,5 @@
 import { LINE_BREAK_TAG, type InlineLineBreaks } from './html-inline-elements'
-import { runInlineSerialization } from './html-inline-marks'
+import { runInline } from './html-inline-marks'
 
 export {
   LINE_BREAK_TAG,
@@ -30,16 +30,16 @@ export function inlineMarkdown(
   node: Node | null | undefined,
   breaks: InlineLineBreaks = 'newline'
 ): string {
-  return node ? runInlineSerialization([node], breaks) : ''
+  return node ? runInline([node], breaks) : ''
 }
 
 export function inlineChildren(element: Element, breaks: InlineLineBreaks = 'newline'): string {
-  return runInlineSerialization(element.childNodes, breaks)
+  return runInline(element.childNodes, breaks)
 }
 
 export function inlineNodesMarkdown(
   nodes: Iterable<Node>,
   breaks: InlineLineBreaks = 'newline'
 ): string {
-  return runInlineSerialization(nodes, breaks)
+  return runInline(nodes, breaks)
 }

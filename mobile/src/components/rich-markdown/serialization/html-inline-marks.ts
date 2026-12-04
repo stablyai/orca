@@ -1,22 +1,22 @@
 import {
-  endsWithLineBreak,
-  escapeTrailingMarkBackslash,
-  hasOddTrailingBackslashFrom,
-  textHasUnescapedUnderscore,
-  trimPartRangeEdges
+  endsBreak,
+  escapeTrailBs,
+  oddTrailBs,
+  hasRawUnder,
+  trimEdges
 } from './html-emphasis-delimiter'
 import {
   LINE_BREAK_TAG,
   codeMarkdown,
-  encodeStarRunText,
-  formatAnchorMarkdown,
-  imageMarkdown,
-  markKindForTag,
-  singleLineText,
+  encodeStarRun,
+  anchorMd,
+  imgMd,
+  markTag,
+  oneLine,
   textContent,
   type InlineLineBreaks
 } from './html-inline-elements'
-import { finalizeEmittedMarks } from './html-mark-boundaries'
+import { finalizeMarks } from './html-mark-boundaries'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-inline-render'
 
 const PART_PLAIN = 0
@@ -29,7 +29,7 @@ const M_PRESERVED = 2
 const M_BLOCKED = 4
 
 // Single-pass closure serializer: keeps all state in lexical locals (zero per-call state object).
-export function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLineBreaks): string {
+export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): string {
   const parts: string[] = []
   const kinds: number[] = []
   let marks: number[] | null = null
@@ -81,7 +81,7 @@ export function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLine
 
   const hasOddBs = (): boolean => {
     if (parts.length !== bsIdx) {
-      bsOdd = hasOddTrailingBackslashFrom(parts, bsIdx, bsOdd)
+      bsOdd = oddTrailBs(parts, bsIdx, bsOdd)
       bsIdx = parts.length
     }
     return bsOdd
@@ -94,15 +94,15 @@ export function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLine
     const raw = text.replace(/\u00a0/g, ' ')
     text = ''
     if (breaks === 'item' && /^[ \t\r\n]*$/.test(raw)) {
-      ws += singleLineText(raw)
+      ws += oneLine(raw)
       return
     }
-    let value = breaks === 'newline' ? raw : singleLineText(raw)
-    if (underDepth > 0 && value.includes('_') && textHasUnescapedUnderscore(value)) {
+    let value = breaks === 'newline' ? raw : oneLine(raw)
+    if (underDepth > 0 && value.includes('_') && hasRawUnder(value)) {
       hasUnder = true
     }
     if (starDepth > 0 && value.includes('*')) {
-      value = encodeStarRunText(
+      value = encodeStarRun(
         value,
         parts.at(-1) ?? '',
         kinds.at(-1) ?? PART_OTHER,
@@ -175,7 +175,7 @@ export function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLine
     hasUnder = sUnder || innerUnder
     markKind = sMark
 
-    const [lead, trail, fBody, lBody] = trimPartRangeEdges(
+    const [lead, trail, fBody, lBody] = trimEdges(
       parts,
       openIdx + 1,
       parts.length,
@@ -200,7 +200,7 @@ export function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLine
       lastIdx = preIdx
       emitted = true
       prevBlock = false
-      prevBreak = breaks === 'item' && endsWithLineBreak(el)
+      prevBreak = breaks === 'item' && endsBreak(el)
       return
     }
 
@@ -212,7 +212,7 @@ export function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLine
     parts[openIdx] = delim
     bsIdx = Math.min(bsIdx, preIdx)
     if (kind !== 'strike') {
-      escapeTrailingMarkBackslash(parts, fBody, lBody)
+      escapeTrailBs(parts, fBody, lBody)
     }
 
     const closeIdx = parts.length
@@ -232,7 +232,7 @@ export function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLine
     ;(marks ??= []).push(openIdx, closeIdx, flags, fIdx, lIdx)
     emitted = true
     prevBlock = false
-    prevBreak = breaks === 'item' && endsWithLineBreak(el)
+    prevBreak = breaks === 'item' && endsBreak(el)
   }
 
   const visit = (list: Iterable<Node>) => {
@@ -267,12 +267,12 @@ export function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLine
         )
       } else if (tag === 'img') {
         flushPending()
-        emitChunk(imageMarkdown(child), false, false, PART_OTHER)
+        emitChunk(imgMd(child), false, false, PART_OTHER)
       } else if (tag === 'a') {
         flushPending()
-        const [md, resetBsAt] = formatAnchorMarkdown(
+        const [md, resetBsAt] = anchorMd(
           child,
-          runInlineSerialization(child.childNodes, breaks),
+          runInline(child.childNodes, breaks),
           parts,
           kinds,
           !ws && !(prevBlock && emitted && !prevBreak),
@@ -283,13 +283,13 @@ export function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLine
         }
         emitChunk(md, false, false, PART_OTHER)
       } else if (breaks === 'item' && (tag === 'p' || tag === 'div')) {
-        const md = runInlineSerialization(child.childNodes, breaks).trim()
+        const md = runInline(child.childNodes, breaks).trim()
         if (md) {
           flushPending()
-          emitChunk(md, true, endsWithLineBreak(child), PART_OTHER)
+          emitChunk(md, true, endsBreak(child), PART_OTHER)
         }
       } else {
-        const mk = markKindForTag(tag)
+        const mk = markTag(tag)
         if (mk) {
           emitMark(mk, child)
         } else {
@@ -305,7 +305,7 @@ export function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLine
     pushChunk(ws, PART_PLAIN)
   }
   if (marks) {
-    finalizeEmittedMarks(parts, kinds, marks, hasPreservedUnder)
+    finalizeMarks(parts, kinds, marks, hasPreservedUnder)
   }
   return parts.join('')
 }

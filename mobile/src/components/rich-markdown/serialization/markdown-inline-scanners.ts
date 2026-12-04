@@ -26,7 +26,7 @@ function nextCharPos(text: string, ch: string, from: number, cursor: SearchCurso
 }
 
 // O(n)-total image scanner matching `!\[[^\]]*\]\([^)]+\)` using monotonic `]` and `)` cursors.
-export function scanImageEnd(
+export function scanImg(
   text: string,
   start: number,
   bracketCursor: SearchCursor,
@@ -67,7 +67,7 @@ function findShortCodeSpanEnd(text: string, start: number): number | null {
 }
 
 // O(n)-total link scanner matching `[label](target)` with nested `![alt](url)` and code spans.
-export function scanLinkEnd(
+export function scanLink(
   text: string,
   start: number,
   getCodeSpans: () => MarkdownCodeSpanScanner,
@@ -142,7 +142,7 @@ export function scanLinkEnd(
 }
 
 // Fast native sticky regex when no emphasis is open; O(URL length) delimiter-aware loop when open.
-export function scanBareUrlEnd(
+export function scanUrl(
   text: string,
   schemeEnd: number,
   canCloseAt: ((char: '*' | '_' | '~', start: number, end: number) => boolean) | null

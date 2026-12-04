@@ -1,4 +1,4 @@
-import { encodeConflictingStars, isBareUrlAnchor } from './html-emphasis-delimiter'
+import { encodeStars, isBareUrl } from './html-emphasis-delimiter'
 import { codeFenceFor } from './markdown-code-fence'
 import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
 
@@ -41,10 +41,10 @@ export function titleMarkdown(node: Element): string {
   return title === null || /[")\n\\]/.test(title) ? '' : ` "${title}"`
 }
 
-export const singleLineText = (text: string): string =>
+export const oneLine = (text: string): string =>
   text.replace(/\r\n?|\n/g, ' ').replace(/<(?=[bB][rR][ \t]*\/?>)/g, '&lt;')
 
-export function markKindForTag(tag: string): 'strong' | 'em' | 'strike' | null {
+export function markTag(tag: string): 'strong' | 'em' | 'strike' | null {
   return tag === 'strong' || tag === 'b'
     ? 'strong'
     : tag === 'em' || tag === 'i'
@@ -54,12 +54,12 @@ export function markKindForTag(tag: string): 'strong' | 'em' | 'strike' | null {
         : null
 }
 
-export function imageMarkdown(el: Element): string {
+export function imgMd(el: Element): string {
   const path = el.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? el.getAttribute('src')
   return `![${el.getAttribute('alt') ?? ''}](${path ?? ''}${titleMarkdown(el)})`
 }
 
-export function formatAnchorMarkdown(
+export function anchorMd(
   el: Element,
   label: string,
   parts: string[],
@@ -67,7 +67,7 @@ export function formatAnchorMarkdown(
   canTouchPrev: boolean,
   hasOddBs: () => boolean
 ): [string, number] {
-  if (isBareUrlAnchor(el)) {
+  if (isBareUrl(el)) {
     return [label, -1]
   }
   let resetBsAt = -1
@@ -86,7 +86,7 @@ export function formatAnchorMarkdown(
   return [`[${label}](${el.getAttribute('href') ?? ''}${titleMarkdown(el)})`, resetBsAt]
 }
 
-export function encodeStarRunText(
+export function encodeStarRun(
   value: string,
   prev: string,
   prevKind: number,
@@ -96,9 +96,5 @@ export function encodeStarRunText(
   const exp: 0 | 1 | 2 = markKind === 'strong' ? 2 : markKind === 'em' ? 1 : 0
   const skipClose: 0 | 1 | 2 =
     !hasWs && prevKind === 3 && exp !== 0 && prev.length === exp && prev[0] === '*' ? exp : 0
-  return encodeConflictingStars(
-    value,
-    skipClose,
-    !hasWs && prevKind === 2 && (prev === '_' || prev === '__')
-  )
+  return encodeStars(value, skipClose, !hasWs && prevKind === 2 && (prev === '_' || prev === '__'))
 }

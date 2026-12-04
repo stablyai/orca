@@ -5,7 +5,7 @@ import type { SearchCursor } from './markdown-inline-scanners'
 export const UNDERSCORE_DELIMITER_ATTRIBUTE = 'data-emphasis-delimiter'
 
 // Well below Chromium/WebKit's ~512-level HTML parser flattening limit so deep runs never lose source delimiters.
-export const MAX_EMPHASIS_DEPTH = 16
+export const MAX_DEPTH = 16
 
 const DELIM_STRIDE = 15
 const PAIR_STRIDE = 5
@@ -31,9 +31,9 @@ const FLAG_CAN_CLOSE = 2
 
 const CHAR_STR = ['*', '_', '~'] as const
 
-// Materialize matched delimiter runs into `parts` in one outer-to-inner pass, enforcing MAX_EMPHASIS_DEPTH
+// Materialize matched delimiter runs into `parts` in one outer-to-inner pass, enforcing MAX_DEPTH
 // and attaching `UNDERSCORE_DELIMITER_ATTRIBUTE` only where saving as `*`/`**` would change meaning.
-export function materializeDelimiterParts(
+export function emitDelims(
   text: string,
   parts: string[],
   d: number[],
@@ -164,7 +164,7 @@ export function materializeDelimiterParts(
         continue
       }
       const pb = oi * PAIR_STRIDE
-      if (depth >= MAX_EMPHASIS_DEPTH) {
+      if (depth >= MAX_DEPTH) {
         p[pb + P_SKIPPED] = 1
         if (o2Tag) {
           o1Skip = p[pb + P_USE]!
@@ -187,7 +187,7 @@ export function materializeDelimiterParts(
 
 // Collapse resolved pairs strictly after the last live opener so an unclosed opener
 // (e.g. `_open ` + 100k `**a** `) never retains millions of resolved delimiter slots until EOF.
-export function compactDelimiterSuffix(
+export function compactDelims(
   text: string,
   parts: string[],
   d: number[],
@@ -262,7 +262,7 @@ export function compactDelimiterSuffix(
   }
   const fromPart = d[fromDelim * DELIM_STRIDE + D_PART]!
   const hasStar = pairCount > fromPair && getHasStar()
-  materializeDelimiterParts(text, parts, d, p, hasStar, suffixStarCursor, fromDelim, fromPair)
+  emitDelims(text, parts, d, p, hasStar, suffixStarCursor, fromDelim, fromPair)
   const chunk = parts.slice(fromPart).join('')
   parts.length = fromPart
   parts.push(chunk)
