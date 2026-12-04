@@ -9,6 +9,7 @@ import { getSshConnectionHealth } from '../../../../../../shared/execution-host/
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
@@ -92,20 +93,18 @@ export function RepositoryCheckoutsSection({
     getProjectHostSetupProjectionFromState(state)
   )
   const projectHostSetups = useMemo(
-    () =>
-      projectHostSetupProjection.setups.filter(
-        (setup) => setup.projectId === selectedSetup.projectId
-      ),
-    [projectHostSetupProjection, selectedSetup.projectId]
+    () => [
+      ...setups,
+      ...projectHostSetupProjection.setups.filter(
+        (setup) =>
+          setup.projectId === selectedSetup.projectId &&
+          !setup.repoId.trim() &&
+          !isFolderRepo(setup)
+      )
+    ],
+    [setups, projectHostSetupProjection, selectedSetup.projectId]
   )
-  const groups = useMemo(
-    () =>
-      groupSettingsCheckoutsByHost([
-        ...setups,
-        ...projectHostSetups.filter((setup) => !setup.repoId.trim())
-      ]),
-    [setups, projectHostSetups]
-  )
+  const groups = useMemo(() => groupSettingsCheckoutsByHost(projectHostSetups), [projectHostSetups])
   const hostLabels = useAppStore(
     useShallow((state) => groups.map(([setup]) => selectSettingsCheckoutHostLabel(state, setup, t)))
   )
