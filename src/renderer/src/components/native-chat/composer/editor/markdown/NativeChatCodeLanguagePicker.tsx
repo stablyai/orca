@@ -33,7 +33,7 @@ export function NativeChatCodeLanguagePicker({
   return (
     <Popover open onOpenChange={(open) => !open && onClose()}>
       <PopoverAnchor virtualRef={anchor} />
-      <PopoverContent align="end" sideOffset={4} className="w-52 p-0">
+      <PopoverContent align="end" sideOffset={4} className="w-52">
         <Command>
           <CommandInput
             placeholder={t('components.native-chat.composer.codeLanguageSearch', 'Language')}

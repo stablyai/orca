@@ -15,6 +15,7 @@ function drawn(state: EditorState): string[] {
   return sets
     .flatMap((set) => set.find())
     .map((deco) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads ProseMirror's own decoration type to compare what is drawn; a test-only view of internals.
       const spec = deco as unknown as {
         type: { attrs?: Record<string, string>; spec?: { key?: string } }
       }

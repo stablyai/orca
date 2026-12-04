@@ -6,8 +6,8 @@ import { revealDecorations } from './native-chat-composer-markdown-decorations'
 import {
   applyStyling,
   EMPTY_STYLING,
-  type Styling,
-  type StylingMeta
+  readStylingMeta,
+  type Styling
 } from './native-chat-composer-markdown-state'
 import { mountedEditorView } from '../native-chat-mounted-editor-view'
 import './native-chat-composer-markdown.css'
@@ -98,7 +98,7 @@ export const NativeChatComposerMarkdown = Extension.create({
             applyStyling(
               tr,
               previous,
-              tr.getMeta(stylingKey) as StylingMeta | undefined,
+              readStylingMeta(tr.getMeta(stylingKey)),
               state,
               settings()?.enabled === true,
               highlights

@@ -24,6 +24,16 @@ export type Styling = {
  *  composition); an object only reports focus. */
 export type StylingMeta = true | 'edited' | { focused: boolean }
 
+/** The meta a transaction carries for the styling plugin, if any it understands. */
+export function readStylingMeta(meta: unknown): StylingMeta | undefined {
+  if (meta === true || meta === 'edited') {
+    return meta
+  }
+  return typeof meta === 'object' && meta !== null && 'focused' in meta
+    ? { focused: meta.focused === true }
+    : undefined
+}
+
 export const EMPTY_STYLING: Styling = {
   enabled: false,
   focused: false,

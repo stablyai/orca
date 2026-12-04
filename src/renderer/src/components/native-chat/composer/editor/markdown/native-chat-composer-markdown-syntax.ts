@@ -223,6 +223,8 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
       case 'code':
       case 'html':
         return
+      default:
+        break
     }
     if ('children' in node) {
       for (const child of node.children) {
@@ -230,7 +232,8 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
       }
     }
   }
-  visit(parser.parse(source) as Root)
+  const tree: Root = parser.parse(source)
+  visit(tree)
   return block
 }
 
