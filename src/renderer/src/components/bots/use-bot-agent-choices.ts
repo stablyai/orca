@@ -63,6 +63,12 @@ export function useBotAgentChoices(
   return useBotAgentMenu(hostId, open, current).choices
 }
 
+/** An existing bot's Settings picker: only the agents enabled in Agent settings and installed on the
+ *  host, not the chats that would install one first; the bot's own agent stays listed regardless. */
+export function useBotSettingsAgentMenu(hostId: ExecutionHostId, current: BotAgent): BotAgentMenu {
+  return useBotAgentMenu(hostId, true, current, true)
+}
+
 /** New bot's menu: on a WSL host, whose install chats offer agents only Windows has, only installed agents. */
 export function useNewBotAgentMenu(hostId: ExecutionHostId, open: boolean): BotAgentMenu {
   return useBotAgentMenu(hostId, open, undefined, useWslHostDistro(hostId) !== null)
