@@ -1,8 +1,16 @@
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { JsonTextStructureCapacityError } from '../../../../shared/json-stream/json-text-structure-limit'
+import {
+  assertJsonTextStructureWithinLimits,
+  JsonTextStructureCapacityError
+} from '../../../../shared/json-stream/json-text-structure-limit'
 import { NodeFileReadTooLargeError } from '../../../../shared/file-content/node-bounded-file-reader'
 import { join } from 'node:path'
-import { readAgentStateFileSync, readAgentStateJsonFileSync } from '../agent-state-file-reader'
+import {
+  MAX_AGENT_STATE_JSON_NESTING_DEPTH,
+  MAX_AGENT_STATE_JSON_STRUCTURAL_TOKENS,
+  readAgentStateFileSync
+} from '../agent-state-file-reader'
+import { observeAgentStateFile } from '../codex-path-observation'
 import {
   writeFileAtomically,
   writeFileAtomicallyIfUnchanged
@@ -80,15 +88,24 @@ export type CodexSettingsBaselineObservation =
   | { kind: 'absent' }
   | { kind: 'indeterminate' }
 
+export type CodexSettingsBaselineContentObservation =
+  | { kind: 'present'; baseline: CodexSettingsBaseline; rawContent: string }
+  | { kind: 'absent'; rawContent: string | null | undefined }
+  | { kind: 'indeterminate' }
+
+export function observeCodexSettingsBaselineWithContent(
+  runtimeHomePath: string
+): CodexSettingsBaselineContentObservation {
+  return readParsedCodexSettingsBaseline(getCodexSettingsBaselinePath(runtimeHomePath))
+}
+
 export function observeCodexSettingsBaseline(
   runtimeHomePath: string
 ): CodexSettingsBaselineObservation {
-  const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
-  const baseline = readParsedCodexSettingsBaseline(baselinePath)
-  if (baseline === 'unreadable') {
-    return { kind: 'indeterminate' }
-  }
-  return baseline ? { kind: 'present', baseline } : { kind: 'absent' }
+  const observation = observeCodexSettingsBaselineWithContent(runtimeHomePath)
+  return observation.kind === 'present'
+    ? { kind: 'present', baseline: observation.baseline }
+    : { kind: observation.kind }
 }
 
 /** Absent and unreadable both collapse to `null`; use the observation to tell them apart. */
@@ -99,11 +116,25 @@ export function readCodexSettingsBaseline(runtimeHomePath: string): CodexSetting
 
 function readParsedCodexSettingsBaseline(
   baselinePath: string
-): CodexSettingsBaseline | null | 'unreadable' {
+): CodexSettingsBaselineContentObservation {
+  const observation = observeAgentStateFile(baselinePath)
+  if (observation.kind === 'absent') {
+    return { kind: 'absent', rawContent: null }
+  }
+  if (observation.kind === 'indeterminate') {
+    return isRebuildableBaselineError(observation.error)
+      ? { kind: 'absent', rawContent: undefined }
+      : { kind: 'indeterminate' }
+  }
+  const rawContent = observation.value
   try {
-    const parsed: unknown = readAgentStateJsonFileSync(baselinePath)
+    assertJsonTextStructureWithinLimits(rawContent, {
+      structuralTokens: MAX_AGENT_STATE_JSON_STRUCTURAL_TOKENS,
+      nestingDepth: MAX_AGENT_STATE_JSON_NESTING_DEPTH
+    })
+    const parsed: unknown = JSON.parse(rawContent)
     if (!isStoredSettingsBaseline(parsed)) {
-      return null
+      return { kind: 'absent', rawContent }
     }
     const settings = new Map(
       Object.entries(parsed.settings).filter((entry): entry is [string, string | null] => {
@@ -121,21 +152,27 @@ function readParsedCodexSettingsBaseline(
       }
     }
     return {
-      settings,
-      conflicts,
-      registrations: readStoredRegistrations(parsed.registrations),
-      mcpServers: readStoredMcpServers(parsed.mcpServers),
-      // Older mirrors owned the whole MCP root; retain that removal policy for one pass.
-      mcpServerRoot: parsed.mcpServers === undefined || parsed.mcpServerRoot === true,
-      // Version 3 came with registration tracking.
-      tracksRegistrations: parsed.version === 3,
-      nativeSource: parsed.nativeSource === true,
-      ...(parsed.guestCarryForward !== undefined && {
-        guestCarryForward: readStoredGuestCarryForward(parsed.guestCarryForward)
-      })
+      kind: 'present',
+      rawContent,
+      baseline: {
+        settings,
+        conflicts,
+        registrations: readStoredRegistrations(parsed.registrations),
+        mcpServers: readStoredMcpServers(parsed.mcpServers),
+        // Older mirrors owned the whole MCP root; retain that removal policy for one pass.
+        mcpServerRoot: parsed.mcpServers === undefined || parsed.mcpServerRoot === true,
+        // Version 3 came with registration tracking.
+        tracksRegistrations: parsed.version === 3,
+        nativeSource: parsed.nativeSource === true,
+        ...(parsed.guestCarryForward !== undefined && {
+          guestCarryForward: readStoredGuestCarryForward(parsed.guestCarryForward)
+        })
+      }
     }
   } catch (error) {
-    return isDefinitiveAbsence(error) || isRebuildableBaselineError(error) ? null : 'unreadable'
+    return isRebuildableBaselineError(error)
+      ? { kind: 'absent', rawContent }
+      : { kind: 'indeterminate' }
   }
 }
 
@@ -214,8 +251,9 @@ function isRebuildableBaselineError(error: unknown): boolean {
 
 export function writeCodexSettingsBaseline(
   runtimeHomePath: string,
-  baseline: CodexSettingsBaseline
-): void {
+  baseline: CodexSettingsBaseline,
+  expectedContent?: string | null
+): boolean {
   const file: StoredSettingsBaseline = {
     version: 3,
     settings: Object.fromEntries(baseline.settings),
@@ -246,12 +284,21 @@ export function writeCodexSettingsBaseline(
       throw error
     }
   }
+  if (expectedContent !== undefined && existing !== expectedContent) {
+    return false
+  }
   // Avoid disk metadata churn during repeated launch preparation.
   if (existing === serialized) {
-    return
+    return true
+  }
+  if (expectedContent !== undefined) {
+    return writeFileAtomicallyIfUnchanged(baselinePath, expectedContent, serialized, {
+      mode: 0o600
+    })
   }
   // Atomic: a cut-off write must leave the previous file whole.
   writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
+  return true
 }
 
 /**

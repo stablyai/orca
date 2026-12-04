@@ -2,8 +2,10 @@ import { resolveUntrackedCodexSetting } from './config-settings-conflict-resolut
 import type { CodexSettingsBaseline, CodexSettingsConflict } from './config-settings-baseline'
 import {
   PROMOTED_STRUCTURED_KEYS,
+  readPromotedSettingValuesFromContent,
   type TopLevelSettingValue
 } from '../toml/config-toml-promoted-setting-values'
+import { readCodexRegistrationBaseline } from './config-plugin-registration-promotion'
 
 export type PromotionCollectionContext = {
   baseline: CodexSettingsBaseline
@@ -51,4 +53,36 @@ function getComparableRaw(value: TopLevelSettingValue | undefined): string | nul
     return null
   }
   return value.multiline ? undefined : value.raw
+}
+
+export function buildCodexSettingsBaselineFromRuntimeConfig(
+  runtimeConfig: string,
+  options: {
+    conflicts?: ReadonlyMap<string, CodexSettingsConflict>
+    mirroredRegistrations?: boolean
+    mirroredMcpServers?: ReadonlySet<string>
+    mirroredMcpServerRoot?: boolean
+    nativeSource?: boolean
+  }
+): CodexSettingsBaseline {
+  const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
+  const runtimeValues = readPromotedSettingValuesFromContent(runtimeConfig)
+  const settings = new Map<string, string | null>()
+  for (const key of PROMOTED_STRUCTURED_KEYS) {
+    const value = runtimeValues.get(key)
+    if (!conflicts.has(key) && !value?.multiline) {
+      // Null distinguishes known absence from keys added by a later schema.
+      settings.set(key, value?.raw ?? null)
+    }
+  }
+  return {
+    settings,
+    conflicts,
+    registrations: options.mirroredRegistrations
+      ? readCodexRegistrationBaseline(runtimeConfig)
+      : new Map(),
+    mcpServers: options.mirroredMcpServers ?? new Set(),
+    mcpServerRoot: options.mirroredMcpServerRoot ?? false,
+    nativeSource: options.nativeSource
+  }
 }

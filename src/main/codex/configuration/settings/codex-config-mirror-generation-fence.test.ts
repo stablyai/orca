@@ -289,3 +289,52 @@ it('retries promotion when a newer runtime edit lands before canonical publish',
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('refuses to let a slower mirror pass overwrite a newer baseline written by a concurrent pass', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-stale-baseline-overwrite-')))
+  try {
+    const runtimeHomePath = join(root, 'managed')
+    const systemHomePath = join(root, 'system')
+    const runtimeConfig = join(runtimeHomePath, 'config.toml')
+    const systemConfig = join(systemHomePath, 'config.toml')
+    const homes = { runtimeHomePath, systemHomePath, guestHome: true }
+    mkdirSync(runtimeHomePath)
+    mkdirSync(systemHomePath)
+    realFs.writeFileSync(runtimeConfig, 'model = "v1"\n')
+    realFs.writeFileSync(systemConfig, 'model = "v1"\n')
+    expect(snapshotCodexRuntimeSettingsBaseline(runtimeHomePath)).toBe(true)
+    // Converge runtime-owned sections so Pass A skips rewriting runtimeConfig and reaches baseline snapshot.
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
+
+    // Pass A finishes mirroring v1; right before its baseline snapshot, canonical changes to v2 and Pass B mirrors v2.
+    let runtimeCloses = 0
+    hooks.onClosePath = (path) => {
+      if (path === runtimeConfig) {
+        runtimeCloses += 1
+        if (runtimeCloses === 2) {
+          hooks.onClosePath = undefined
+          realFs.writeFileSync(systemConfig, 'model = "v2"\n')
+          expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+          expect(JSON.parse(readFileSync(baselinePath, 'utf-8'))).toMatchObject({
+            settings: { model: '"v2"' }
+          })
+        }
+      }
+    }
+
+    // Pass A must detect that the baseline moved to v2 and refuse to overwrite it with v1.
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(false)
+    expect(JSON.parse(readFileSync(baselinePath, 'utf-8'))).toMatchObject({
+      settings: { model: '"v2"' }
+    })
+
+    // A later runtime edit to v3 must still promote cleanly over v2.
+    realFs.writeFileSync(runtimeConfig, 'model = "v3"\n')
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    expect(readFileSync(systemConfig, 'utf-8')).toContain('model = "v3"')
+    expect(readFileSync(runtimeConfig, 'utf-8')).toContain('model = "v3"')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
