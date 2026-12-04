@@ -10,6 +10,7 @@ export const styles = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm,
     paddingHorizontal: LIST_ROW_PADDING
   },
+  workerStart: { alignItems: 'center', paddingVertical: spacing.xs },
   // The glyph sits on the rows' text edge; its words start 8 after it.
   eventIcon: { width: 14, height: 20, alignItems: 'center', justifyContent: 'center' },
   eventBody: { flex: 1, minWidth: 0 },

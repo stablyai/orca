@@ -78,15 +78,15 @@ export const BOT_CHAT_TREE_METHODS = [
     }
   }),
   // Each bot's own side chats, pane and title, so its row's line says what any of them is doing.
+  // A host that can't tell refuses rather than answer none: a client treats none as none of the
+  // person's, and would keep a chat of theirs from going unread.
   defineMethod({
     name: 'bots.chats.own',
     permission: 'workspace',
     share: SHARE_SCOPED,
     params: BotChatsOwn,
     handler: async (params, context) => {
-      if (!context.runtime.bots.enabled()) {
-        return { chats: [] }
-      }
+      context.runtime.bots.assertEnabled()
       const host = runtimeBotChatTreeHost(context.runtime)
       const share = botShareScopedView(context)?.['bots.chats.own']
       // Only the reader's own chats, and every piece of others' work, so status counts only theirs.

@@ -239,7 +239,8 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                     store.terminalLayoutsByTabId?.[tab.id],
                     leafId,
                     ptyId,
-                    paneTitle
+                    paneTitle,
+                    { activateLeaf: shouldSurfaceOwner }
                   )
                 : null
               if (existingLayout) {

@@ -22,7 +22,8 @@ export type PanePtyBinding = IDisposable & {
   /** Mobile wake resumes hidden panes without reveal’s size/process reads; return the provider-session claim for started or latched wakes to prevent generic duplicate resume. */
   wakeHibernatedAgentIfArmed: (
     claimedProviderSessions?: Set<string>,
-    paneKey?: string
+    paneKey?: string,
+    skipDeferredRetry?: boolean
   ) => string | null
   /** Focus changes resample active-leaf identity because a live agent with stale shell state may emit no correcting command boundary. */
   sampleForegroundAgentOnFocus: () => void
@@ -118,8 +119,8 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.claimPendingVisibleRemoteViewport()
       session.ptySizeReassertion.request({ fit: false })
     },
-    wakeHibernatedAgentIfArmed(claimedProviderSessions, paneKey) {
-      return wakeHibernatedPaneIfArmed(session, claimedProviderSessions, paneKey)
+    wakeHibernatedAgentIfArmed(claimedProviderSessions, paneKey, skipDeferredRetry) {
+      return wakeHibernatedPaneIfArmed(session, claimedProviderSessions, paneKey, skipDeferredRetry)
     },
     sampleForegroundAgentOnFocus() {
       session.requestKnownWindowsShiftEnterReconfirmation()

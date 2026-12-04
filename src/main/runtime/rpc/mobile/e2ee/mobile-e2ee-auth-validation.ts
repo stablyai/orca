@@ -34,11 +34,21 @@ const V2_DEVICE_KEY_KEYS = new Set([
   'deviceProofB64',
   'teammateView'
 ])
+// Bound unauthenticated bearer candidates before registry lookup (tokens are 48-128 hex chars).
+const MAX_E2EE_AUTH_DEVICE_TOKEN_LENGTH = 512
+
+function isValidAuthDeviceToken(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_E2EE_AUTH_DEVICE_TOKEN_LENGTH
+  )
+}
 
 /** The one parser for e2ee_auth: every accepted shape, nothing mixed. */
 export function classifyE2EEAuth(
   plaintext: string,
-  v2Session: DesktopMobileE2EEV2Session | null,
+  v2Session: Pick<DesktopMobileE2EEV2Session, 'transcriptHashB64'> | null,
   // Direct sockets; over Relay only for the test pairing (runtime-relay-endpoint.ts).
   v2TokenCapabilities = false
 ): ClassifiedE2EEAuth {
@@ -58,8 +68,7 @@ export function classifyE2EEAuth(
   if (!v2Session) {
     // Why: legacy framing keeps today's token shape; key auth and a teammate view exist only
     // inside a v2 transcript, so a legacy auth naming a view never signs in as the plain device.
-    return typeof auth.deviceToken === 'string' &&
-      auth.deviceToken &&
+    return isValidAuthDeviceToken(auth.deviceToken) &&
       !('teammateView' in auth) &&
       auth.v === undefined &&
       auth.transcriptHashB64 === undefined &&
@@ -83,7 +92,7 @@ export function classifyE2EEAuth(
     .filter((key) => !(v2TokenCapabilities && key === 'clientCapabilities'))
     .filter((key) => !(teammateView && key === 'teammateView'))
     .join(',')
-  if (tokenKeys === V2_TOKEN_KEYS && typeof auth.deviceToken === 'string' && auth.deviceToken) {
+  if (tokenKeys === V2_TOKEN_KEYS && isValidAuthDeviceToken(auth.deviceToken)) {
     return {
       kind: 'token',
       deviceToken: auth.deviceToken,
