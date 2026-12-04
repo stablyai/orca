@@ -13,6 +13,7 @@ import {
 } from '../host-catalog/remote-server-update'
 import { SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY } from '../ssh/ssh-target-management'
 import { ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY } from '../../workspace-setup/environment-doctor/environment-doctor-runtime'
+import { HOST_RESOURCES_RUNTIME_CAPABILITY } from '../../host-resources'
 
 export const REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY = 'remote-runtime.shared-control.v1' as const
 // Why conditional: only a desktop runtime holds the SSH registry managed servers are run from.
@@ -53,5 +54,6 @@ export const HOST_RUNTIME_CAPABILITIES = [
   SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY,
   ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY,
   USAGE_ANALYTICS_RUNTIME_CAPABILITY,
-  HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY
+  HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY,
+  HOST_RESOURCES_RUNTIME_CAPABILITY
 ] as const
