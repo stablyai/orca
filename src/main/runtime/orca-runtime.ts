@@ -66,6 +66,7 @@ import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mai
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
+import { publishActivityMarkChanges } from './client/activity-marks/activity-mark-registry'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends RuntimeAgentOverviewProjection {
@@ -204,6 +205,7 @@ class OrcaRuntimeService extends RuntimeAgentOverviewProjection {
     publishBotSidebarViewChanges(this.store, () => this.notifyBotsChanged({ kinds: ['bot'] }))
     publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
+    publishActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
     this.botSessions = botSessionHooks(this)
     this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
@@ -230,10 +232,9 @@ class OrcaRuntimeService extends RuntimeAgentOverviewProjection {
   publishAgentLaunchTab(
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
   ): Promise<AgentLaunchTabPublished> | null {
-    if (!this.notifier?.publishAgentLaunchTab || !this.hasAuthoritativeWindow()) {
-      return null
-    }
-    return this.notifier.publishAgentLaunchTab(request)
+    return this.hasAuthoritativeWindow()
+      ? (this.notifier?.publishAgentLaunchTab?.(request) ?? null)
+      : null
   }
 
   /** The window follows a listed active chat only on its own intent (#5435), so a focused launch names it. */
@@ -282,6 +283,7 @@ class OrcaRuntimeService extends RuntimeAgentOverviewProjection {
     store: () => this.store,
     homeHostId: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     liveTitle: (ptyId) => this.getTrackedDisplayTitleForPty(ptyId) || null,
+    routeListingToken: () => this.resolvedWorktrees.peek(),
     ...this.paneFactSources()
   })
 
@@ -329,12 +331,16 @@ class OrcaRuntimeService extends RuntimeAgentOverviewProjection {
         { ...this.layoutCommandRun(command), ...run }
       )
     // Order sleep/wake after previously accepted hook statuses.
-    const reply = await (ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
-      ? this.inResumeRecordOrder(apply)
-      : (placing?.then(apply) ?? apply()))
-    // The frame precedes the reply so the window can wait for its visible change.
-    return { ...reply, frameSeq: this.workspaceLayoutStream.settledSeq() }
+    return this.answerLayoutWrite(() =>
+      ORCA_LAYOUT_OWNER_IS_MAIN && ['sleep', 'wake'].includes(command.type)
+        ? this.inResumeRecordOrder(apply)
+        : this.recordingLayoutClose(command, () => placing?.then(apply) ?? apply())
+    )
   }
+
+  /** Answers a layout-changing request once the writes it queued commit, naming the frame that shows them. */
+  answerLayoutWrite = <T extends object>(request: () => Promise<T>) =>
+    this.workspaceLayoutStream.replyAfterCommit(request)
 
   /** Display-only copies of paired-server layouts. */
   getRemoteLayoutSnapshots(

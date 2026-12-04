@@ -19,7 +19,8 @@ export type BotSlackView =
 export { slackTeamState }
 
 const awaitsInstall = (slack: ConnectorBotSlackState): boolean =>
-  slack.state === 'created' || (slack.state === 'installed' && slack.postAsPending !== undefined)
+  (slack.state === 'created' && slack.oauthFailure !== 'other_user') ||
+  (slack.state === 'installed' && slack.postAsPending !== undefined)
 
 const LOADING: BotSlackView = { status: 'loading' }
 // How often a shown bot whose app waits for its install asks whether Slack finished it, and for how
@@ -71,6 +72,16 @@ function readOnShow(bot: BotRef): Promise<BotSlackView> {
 
 // The account each bot's shown answer was read as.
 const readAs = new Map<string, string | null>()
+
+/** Reuse a ready snapshot for display only if it was read as the current account. */
+export function readCachedBotSlack(bot: BotRef): BotSlackView {
+  const key = botRefKey(bot)
+  return readAs.get(key) === hostConnectorAccount(bot.hostId) ? readBotSlack(bot) : LOADING
+}
+
+export function readBotSlackOnDemand(bot: BotRef): Promise<BotSlackView> {
+  return readOnShow(bot)
+}
 
 async function askBotSlack(
   bot: BotRef,
@@ -213,13 +224,13 @@ function useStableBotRefOrNull(bot: BotRef | null): BotRef | null {
  */
 export function useBotSlack(
   bot: BotRef | null,
-  awaitInstall = false,
+  awaitInstall: boolean | ((view: BotSlackView) => boolean) = false,
   returnUrl: string | null = null
 ): BotSlackView {
   const ref = useStableBotRefOrNull(bot)
   const view = useShownBotSlack(ref)
   const following =
-    awaitInstall ||
+    (typeof awaitInstall === 'function' ? awaitInstall(view) : awaitInstall) ||
     (view.status === 'ready' && [view.slack, ...(view.slack.teams ?? [])].some(awaitsInstall))
   useEffect(
     () => (ref && following ? follow(ref, returnUrl) : undefined),

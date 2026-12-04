@@ -30,7 +30,14 @@ const presentation = () => () => true
 export function useMobileStructuredAgentRewind<A extends unknown[]>(
   args: Pick<
     MobileStructuredAgentSessionArgs,
-    'client' | 'sessionId' | 'enabled' | 'connected' | 'hostSupport' | 'agent' | 'composerScopeKey'
+    | 'client'
+    | 'sessionId'
+    | 'sourceIdentity'
+    | 'enabled'
+    | 'connected'
+    | 'hostSupport'
+    | 'agent'
+    | 'composerScopeKey'
   > & {
     onSendError: (text: string) => void
     state: StructuredAgentSessionState
@@ -48,6 +55,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
   }
 ) {
   const { client, composerScopeKey, onSendError: notify, sessionId, state, stateRef } = args
+  const { sourceIdentity } = args
   const { connected } = args
   const enabled = args.enabled && connected
   const agentName = args.agent ? (tuiAgentDisplayName(args.agent) ?? args.agent) : undefined
@@ -94,6 +102,8 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
   const input = useMemo<AgentSessionRewindInput>(
     () => ({
       sessionId: sessionId ?? '',
+      // One phone view moves between chats and hosts, where one session id can name a chat on each.
+      conversationKey: JSON.stringify([sourceIdentity ?? null, sessionId]),
       capturePresentation: presentation,
       ...(composerScopeKey
         ? {
@@ -122,6 +132,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       rewindSend,
       rewindSupport,
       sessionId,
+      sourceIdentity,
       state
     ]
   )

@@ -19,6 +19,11 @@ import {
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
+import {
+  readActiveBotItemCleanupHolds,
+  type BotItemsCleanupHoldsQuery,
+  type BotItemsCleanupHoldsResult
+} from './bot-items-cleanup-holds-read'
 
 export type BotItemListQuery = {
   botId: string
@@ -50,6 +55,11 @@ export class BotItemsReads extends BotItemsTables {
       .flatMap((row) => linkRecordOf(row) ?? [])
   }
 
+  /** Active (open or owed-mail) item links matching the requested cleanup refs, plus active file links. */
+  activeCleanupHolds(query: BotItemsCleanupHoldsQuery): BotItemsCleanupHoldsResult {
+    return readActiveBotItemCleanupHolds(this.db, query)
+  }
+
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
   itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit?: number): string[] {
     if (refs.length === 0) {
@@ -77,6 +87,18 @@ export class BotItemsReads extends BotItemsTables {
       .get(uid)
     const startedIn = made?.started_in
     return { item, startedIn: typeof startedIn === 'string' && startedIn ? startedIn : null }
+  }
+
+  /** Whom the item was added for, as its `made` event kept it; null when the add could not tell. */
+  madeActsFor(uid: string): BotRequestAsker[] | null {
+    const made = this.db
+      .prepare(
+        "SELECT json_extract(data, '$.actsFor') AS acts_for FROM item_events WHERE item_uid = ? AND kind = 'made' ORDER BY id LIMIT 1"
+      )
+      .get(uid)
+    const actsFor: unknown = typeof made?.acts_for === 'string' ? JSON.parse(made.acts_for) : null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host writes actsFor, from a turn's askers.
+    return Array.isArray(actsFor) ? (actsFor as BotRequestAsker[]) : null
   }
 
   /** Every Dispatch any item links. */
@@ -165,6 +187,36 @@ export class BotItemsReads extends BotItemsTables {
         botId: String(row.owner_bot_id),
         lastActivityAt: Number(row.last_activity_at),
         snoozedUntil: optionalInteger(row, 'snoozed_until'),
+        othersLastEventId: Number(row.others_last_event_id)
+      }))
+  }
+
+  /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but
+   *  the owner), by the owner-and-status index; an item not listed is deleted or another bot's. */
+  markFacts(
+    botId: string,
+    uids: readonly string[]
+  ): {
+    uid: string
+    status: BotItemStatus
+    snoozedUntil: number | null
+    lastActivityAt: number
+    othersLastEventId: number
+  }[] {
+    if (uids.length === 0) {
+      return []
+    }
+    return this.db
+      .prepare(
+        `SELECT uid, status, snoozed_until, last_activity_at, others_last_event_id FROM items
+           WHERE owner_bot_id = ? AND uid IN (SELECT value FROM json_each(?))`
+      )
+      .all(botId, JSON.stringify(uids))
+      .map((row) => ({
+        uid: text(row, 'uid'),
+        status: statusOf(row.status),
+        snoozedUntil: optionalInteger(row, 'snoozed_until'),
+        lastActivityAt: Number(row.last_activity_at),
         othersLastEventId: Number(row.others_last_event_id)
       }))
   }

@@ -26,28 +26,32 @@ import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structu
 import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
+import { noteBotGroupMemberReply } from './bot-group-latest'
 
-/** A bot session's turn ended: settle the request it answered, and raise its group room. */
+/** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
   runtime: OrcaRuntimeService,
   sessionId: string,
   turnId: string,
   ended?: TurnEndedVerdict
 ): void {
-  markBotGroupRoomUnread(runtime, sessionId)
-  void import('./bot-group-latest')
-    .then(({ noteBotGroupMemberReply }) => noteBotGroupMemberReply(runtime, sessionId, turnId))
-    .catch((error: unknown) =>
-      console.warn('[bot-groups] could not note a reply for the sidebar', error)
-    )
   void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
     .then(({ settleBotRequestTurn }) => settleBotRequestTurn(runtime, sessionId, turnId, ended))
     .catch((error: unknown) => console.warn('[bots] could not settle a bot request turn', error))
 }
 
+/** A bot session's reply is final: raise its group room and note the reply there. */
+function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: string): void {
+  markBotGroupRoomUnread(runtime, sessionId)
+  void noteBotGroupMemberReply(runtime, sessionId, turnId).catch((error: unknown) =>
+    console.warn('[bot-groups] could not note a reply for the sidebar', error)
+  )
+}
+
 /** Bot session work the runtime base needs but only the whole runtime can do. */
 export type BotSessionHooks = {
   turnEnded: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
+  turnReplied: (sessionId: string, turnId: string) => void
   /** A chat's request failed; only a bot's tells its senders why. */
   requestFailed: (failure: StructuredAgentSessionRequestFailure) => void
   groupRoomOf: (sessionId: string) => BotGroupRoomOfSession | null
@@ -106,6 +110,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const routeIdleItem = createBotIdleItemChatRouter()
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
+    turnReplied: (sessionId, turnId) => botTurnReplied(runtime, sessionId, turnId),
     requestFailed: (failure) =>
       void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
@@ -133,17 +138,19 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         ])
       ),
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
-    unansweredQuestionNote: async (sessionId, botId, clientMessageId) => {
+    unansweredQuestionNote: async (sessionId, botId, { automationRun }, clientMessageId) => {
       const [unanswered, work] = await Promise.all([
-        withTimeout(
-          unansweredQuestionNote(sessionId).catch(() => null),
-          BOT_WORK_NOTE_TIMEOUT_MS,
-          null
-        ),
+        automationRun
+          ? null
+          : withTimeout(
+              unansweredQuestionNote(sessionId).catch(() => null),
+              BOT_WORK_NOTE_TIMEOUT_MS,
+              null
+            ),
         activeWorkSlot(runtime, botId)
       ])
       const needsYou =
-        work?.needsYou && ownerChat(sessionId)
+        !automationRun && work?.needsYou && ownerChat(sessionId)
           ? botNeedsYouInChatNote(needsYouSaid, sessionId, work.needsYou)
           : null
       const items = work?.idle

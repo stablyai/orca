@@ -4,21 +4,7 @@ export type CatalogSource = { url: string; ref: string }
 
 /** Same catalog: one repository at one ref, however its URL is spelled. */
 export function isSameCatalogSource(left: CatalogSource, right: CatalogSource): boolean {
-  return (
-    left.ref === right.ref &&
-    isSameGitRepository(left.url, right.url) &&
-    // Why: isSameGitRepository compares hostnames only, and another port can be another server.
-    gitUrlPort(left.url) === gitUrlPort(right.url)
-  )
-}
-
-function gitUrlPort(url: string): string {
-  try {
-    return new URL(url.trim()).port
-  } catch {
-    // Why: the scp form (`git@host:owner/repo`) cannot name a port.
-    return ''
-  }
+  return left.ref === right.ref && isSameGitRepository(left.url, right.url)
 }
 
 /**

@@ -21,7 +21,7 @@ export const McpServersList = lazyZodSchema(() => z.object({}))
 
 // A server's URL or start command, an mcpServers block, or `claude/codex mcp add` lines.
 const PasteSource = lazyZodSchema(() =>
-  z.string().trim().min(1, 'Paste a URL or the command that starts the server').max(4096)
+  z.string().trim().min(1, 'Paste a URL or the command that starts the server').max(65_536)
 )
 
 // `workspaces`: where it's on from the start, in the same write (a repo's "Add a server for this

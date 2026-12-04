@@ -3,6 +3,7 @@ import { BrowserTarget } from '../../../../../shared/rpc-contract/rpc-param-prim
 import {
   GrabAwait,
   GrabCancel,
+  GrabNavigate,
   GrabPickedPresent,
   GrabCaptureSelection,
   GrabSetMode,
@@ -46,6 +47,12 @@ export const BROWSER_GRAB_METHODS = [
     permission: 'workspace',
     params: BrowserTarget,
     handler: async (params, { runtime }) => runtime.browserGrabExtractHover(params)
+  }),
+  defineMethod({
+    name: 'browser.grab.navigate',
+    permission: 'workspace',
+    params: GrabNavigate,
+    handler: async (params, { runtime }) => runtime.browserGrabNavigate(params)
   }),
   defineMethod({
     name: 'browser.grab.viewportBridge',

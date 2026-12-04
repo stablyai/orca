@@ -1,3 +1,7 @@
+import type {
+  MobileNotificationDispatchEvent,
+  MobileNotificationEvent
+} from './runtime-mobile-notification-events'
 import type { MobilePushRegistrar } from './mobile-push-registrar'
 export type { MobilePushRegistrar } from './mobile-push-registrar'
 import type { LiveActivityRegistration } from '../../../../shared/notifications/live-activity-contract'
@@ -6,17 +10,13 @@ import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
 } from '../../../../shared/notifications/notification-attention-acknowledgement'
-import type {
-  NotificationAttentionAcknowledgement,
-  NotificationSettings
+import {
+  getEffectiveNotificationSoundId,
+  type NotificationAttentionAcknowledgement,
+  type NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type {
-  StructuredAttentionOrigin,
-  StructuredAttentionState
-} from '../../../../shared/agent-session/view/agent-session-attention'
+import type { StructuredAttentionState } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
   MobilePushTestResult,
   MobilePushRegisterInput,
@@ -31,43 +31,11 @@ import { MobileNotificationDismissalStore } from './mobile-notification-dismissa
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
 
-export type MobileNotificationDispatchEvent = {
-  type: 'notification'
-  legacySocketAllowed?: boolean
-  desktopAllowed?: boolean
-  desktopAway?: boolean
-  emittedAt?: number
-  source: 'agent-task-complete' | 'terminal-bell' | 'test' | 'plugin'
-  title: string
-  body: string
-  worktreeId?: string
-  workspaceExecutionHostId?: ExecutionHostId | null
-  /** The pane the phone opens on tap; old phones ignore it and open the workspace's default tab. */
-  paneKey?: string
-  /** See `NotificationDispatchRequest.executionHost`; old phones ignore it and open the desktop's. */
-  executionHost?: `runtime:${string}`
-  notificationId?: string
-  notificationSeq?: number
-  notificationEpoch?: string
-  // Additive state distinguishes input-needed from finished in push; old clients ignore it.
-  agentState?: AgentStatusState
-  /** See `NotificationDispatchRequest.attentionKey`: cooldowns key on it instead of the workspace. */
-  attentionKey?: string
-  structuredOrigin?: StructuredAttentionOrigin
-}
-
-export type MobileNotificationDismissEvent = {
-  type: 'dismiss'
-  notificationId: string
-  notificationSeq?: number
-  notificationEpoch?: string
-  dismissedDelivery?: DeliveredNotificationIdentity
-}
-
-export type MobileNotificationEvent =
-  | MobileNotificationDispatchEvent
-  | MobileNotificationDismissEvent
-
+export type {
+  MobileNotificationDispatchEvent,
+  MobileNotificationDismissEvent,
+  MobileNotificationEvent
+} from './runtime-mobile-notification-events'
 /** Host news for its owner with no agent turn behind it; `id` keys its cooldown and its phone notice. */
 export type OwnerNotice = {
   id: string
@@ -309,7 +277,12 @@ export class RuntimeMobileNotificationController {
    */
   dispatchOwnerNotice(
     notice: OwnerNotice,
-    settings: Pick<NotificationSettings, 'enabled'> | undefined
+    settings:
+      | Pick<
+          NotificationSettings,
+          'enabled' | 'customSoundId' | 'customSoundPath' | 'customSoundVolume'
+        >
+      | undefined
   ): void {
     const now = Date.now()
     if (
@@ -320,8 +293,12 @@ export class RuntimeMobileNotificationController {
     }
     const { id, title, body, worktreeId, paneKey } = notice
     if (notice.desktop !== false) {
+      const sound = settings && {
+        id: getEffectiveNotificationSoundId(settings),
+        volume: settings.customSoundVolume
+      }
       try {
-        getRuntimeDesktopSurface().showNotification({ title, body })
+        getRuntimeDesktopSurface().showNotification({ title, body, sound })
       } catch {
         // Headless runtimes still relay the notice to phones.
       }

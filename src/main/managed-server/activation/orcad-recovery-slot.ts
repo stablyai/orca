@@ -7,6 +7,7 @@ import { readRemoteOrcadBuildHash } from '../install/orcad-remote-build-hash'
 import {
   launchOrcadSlotAndAwaitReadiness,
   OrcadActiveReadinessError,
+  OrcadLaunchReadinessError,
   probeActiveOrcadReadiness
 } from './orcad-active-readiness'
 import {
@@ -25,9 +26,11 @@ import {
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
 import { orcadActivationTransactionRoot } from './orcad-activation-transaction'
+import { heldDataRootPidFromOrcadLog } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import {
   initialOrcadActivationAdmissionCommand,
-  parseInitialOrcadActivationAdmission
+  parseInitialOrcadActivationAdmission,
+  type OrcadInitialActivationAdmission
 } from './orcad-initial-activation-admission'
 
 export const ORCAD_SLOT_STOP_WAIT_SECONDS = 20
@@ -102,7 +105,36 @@ export async function ensureOrcadSlotServing(
       `orcad ${identity.version} process state is unverifiable.`
     )
   }
-  return launchOrcadSlot(options, identity)
+  try {
+    return await launchOrcadSlot(options, identity)
+  } catch (error) {
+    throw await withHeldDataRootCode(options, identity, error)
+  }
+}
+
+/** orcad refused the data root to a live owner that still holds it, so retrying cannot succeed. Usually one this app didn't start; an orphan of ours is stopped the same way. */
+async function withHeldDataRootCode(
+  options: OrcadSlotOptions,
+  identity: OrcadSlotIdentity,
+  error: unknown
+): Promise<unknown> {
+  if (!(error instanceof OrcadLaunchReadinessError)) {
+    return error
+  }
+  const pid = heldDataRootPidFromOrcadLog(error.message)
+  if (!pid) {
+    return error
+  }
+  try {
+    // orcad.log is append-only, so the refusal may predate this launch; the owner it named must still be live.
+    const admission = await dataRootOwnerAdmission(options, identity.remoteDir)
+    if (admission.decision !== 'defer' || admission.livePid !== pid) {
+      return error
+    }
+    return new OrcadLaunchReadinessError(error.verdict, error.message, admission.code)
+  } catch {
+    return error
+  }
 }
 
 /** `justLaunched` only for a slot this run started; otherwise the readiness PID must agree. */
@@ -161,18 +193,7 @@ export async function quiesceInterruptedOrcadSlot(
     }
   }
   if (!exited && stopped === 'no-pid' && remoteDir !== null) {
-    const admission = parseInitialOrcadActivationAdmission(
-      await execOrcadRemote(
-        options,
-        initialOrcadActivationAdmissionCommand(
-          options.host,
-          options.userDataDir,
-          remoteDir,
-          options.nodePath
-        )
-      )
-    )
-    exited = admission.decision === 'proceed'
+    exited = (await dataRootOwnerAdmission(options, remoteDir)).decision === 'proceed'
   }
   if (!exited) {
     throw new OrcadActiveReadinessError(
@@ -181,6 +202,23 @@ export async function quiesceInterruptedOrcadSlot(
     )
   }
   return 'exited'
+}
+
+export async function dataRootOwnerAdmission(
+  options: OrcadSlotOptions,
+  remoteDir: string
+): Promise<OrcadInitialActivationAdmission> {
+  return parseInitialOrcadActivationAdmission(
+    await execOrcadRemote(
+      options,
+      initialOrcadActivationAdmissionCommand(
+        options.host,
+        options.userDataDir,
+        remoteDir,
+        options.nodePath
+      )
+    )
+  )
 }
 
 export async function slotLiveness(

@@ -3,8 +3,7 @@ import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/
 import { isHostShuttingDown } from '../quit/host-shutdown-state'
 import { mainProcessState as state } from '../main-process-state'
 import { provideManagedAgentDetection } from '../../runtime/rpc/methods/host-management/managed-copy-detection'
-import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
-import { app } from 'electron'
+import { bindOrcadStopTerminalAdmission } from '../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 
 // Background chat-journal maintenance waits for this Electron host's serving milestone.
 const serving = Promise.withResolvers<void>()
@@ -13,19 +12,16 @@ let windowFence: Promise<unknown> = Promise.resolve()
 
 /** Serve boots the saved-chat writer now; desktop waits for the first-window fence, so window creation keeps the disk. */
 export function beginChatJournalStartup(
-  runtime: Pick<OrcaRuntimeService, 'beginStructuredAgentSessionStartupOpen'>,
+  runtime: Pick<
+    OrcaRuntimeService,
+    'beginStructuredAgentSessionStartupOpen' | 'terminalUpdateAdmission'
+  >,
   serveMode: boolean
 ): void {
   // Detection counts Orca's copies from launch, before the release reclaim in chatJournalHostServing.
   provideManagedAgentDetection()
   if (serveMode) {
-    // Before the journal opens: kept chats are judged against the daemon from their first read.
-    installHostDaemonProviderRelayRoute({
-      daemonReady: () => state.localPtyProviderStartupReady,
-      appVersion: app.getVersion(),
-      settings: () => state.store?.getSettings(),
-      bots: () => state.store?.getBots() ?? null
-    })
+    bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
     runtime.beginStructuredAgentSessionStartupOpen(serving.promise)
     return
   }

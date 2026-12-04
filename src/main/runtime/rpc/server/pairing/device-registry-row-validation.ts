@@ -8,6 +8,7 @@ import { RUNTIME_DEVICE_GRANTS, type RuntimeDeviceGrant } from '../../callers/rp
 import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { NETWORK_SOURCE_CLASSES } from '../../transports/websocket/source-admission/network-source-class'
 import { readSavedLiveActivities } from '../../../../../shared/notifications/live-activity-contract'
+import { isPairingTokenHash } from './device-token-hash'
 
 const GRANTABLE: ReadonlySet<string> = new Set(RUNTIME_DEVICE_GRANTS)
 
@@ -83,6 +84,7 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     name: typeof device.name === 'string' ? device.name : '',
     // Why: a non-string bearer can never match, so the row stays listed but inert.
     token: typeof device.token === 'string' ? device.token : undefined,
+    tokenHash: isPairingTokenHash(device.tokenHash) ? device.tokenHash : undefined,
     pairedAt: device.pairedAt,
     lastSeenAt: device.lastSeenAt,
     lastSourceClass: NETWORK_SOURCE_CLASSES.find((value) => value === device.lastSourceClass),
@@ -97,6 +99,7 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     // Bad push metadata must not fail registry load and strand all devices.
     pushRegistration: parseMobilePushRegistration(device.pushRegistration),
     liveActivities: readSavedLiveActivities(device.liveActivities),
+    hasRegisteredOwnPush: device.hasRegisteredOwnPush === true ? true : undefined,
     parentDeviceId: typeof device.parentDeviceId === 'string' ? device.parentDeviceId : undefined,
     orcaAccount: validOrcaAccount(device.orcaAccount),
     phoneKey: typeof device.phoneKey === 'string' ? device.phoneKey : undefined,
@@ -113,7 +116,11 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     // Unreadable expiry fails open to today's never-expiring offer.
     offerExpiresAt: isTimestamp(device.offerExpiresAt) ? device.offerExpiresAt : undefined,
     ticket: device.ticket === true ? true : undefined,
+    bearerRetired: device.bearerRetired === true ? true : undefined,
     exchangeToken: isExchangeDeviceToken(device.exchangeToken) ? device.exchangeToken : undefined,
+    exchangeTokenHash: isPairingTokenHash(device.exchangeTokenHash)
+      ? device.exchangeTokenHash
+      : undefined,
     ticketFirstSeenAt: isTimestamp(device.ticketFirstSeenAt) ? device.ticketFirstSeenAt : undefined,
     servesSessionBrowsers: device.servesSessionBrowsers === true ? true : undefined,
     createdByDeviceId:

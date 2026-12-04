@@ -13,17 +13,16 @@ function linkUrl(href: string): URL | null {
   }
 }
 
-// URL parsing trims only leading and trailing C0 controls and ASCII space.
+// URL parsing trims only leading and trailing C0 controls and ASCII space. A leading Unicode space
+// or control would make the URL fail to parse, so it is padding; a trailing one is encoded into the link.
+const LEADING_URL_PADDING = /^[\s\p{Cc}]+/u
+
 function trimUrlPadding(href: string): string {
-  let start = 0
   let end = href.length
-  while (start < end && href.charCodeAt(start) <= 0x20) {
-    start++
-  }
-  while (end > start && href.charCodeAt(end - 1) <= 0x20) {
+  while (end > 0 && href.charCodeAt(end - 1) <= 0x20) {
     end--
   }
-  return href.slice(start, end)
+  return href.slice(0, end).replace(LEADING_URL_PADDING, '')
 }
 
 function markdownLink(label: string, href: string): string {

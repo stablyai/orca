@@ -8,12 +8,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { BotToolServer } from '../../shared/bot-tools'
-import { ensureNodePtySpawnHelperExecutable } from '../providers/local-pty/local-pty-executable-spawn'
 import { codexToolProblems, isTakenByCodexStdio } from './bot-tools-codex'
 import { redactBotToolText } from './bot-tool-redaction'
 import { readBotToolServers } from './bot-tools-file'
 import {
-  claudeSignInFolder,
   codexSession,
   codexStdioToolNames,
   codexThread,
@@ -21,6 +19,7 @@ import {
   type BotToolsCli,
   type BotToolsHome
 } from './bot-tools-host'
+import { claudeSignInFolder } from './bot-tools-claude-sign-in-folder'
 import { cliWithLaunchTools } from './bot-launch-tools'
 import { advanceBotToolsEpoch } from './bot-tools-revision'
 
@@ -215,9 +214,8 @@ async function claudeLogin(
   if (capture) {
     await writeFile(helper, LINK_HELPER, { mode: 0o700 })
   }
-  ensureNodePtySpawnHelperExecutable()
-  const pty = await import('node-pty')
-  const child = pty.spawn(cli.command, [...cli.prefixArgs, 'mcp', 'login', name], {
+  const { spawnUnifiedPty } = await import('../pty/rust-pty-host/pty-backend')
+  const child = await spawnUnifiedPty(cli.command, [...cli.prefixArgs, 'mcp', 'login', name], {
     cwd: folder,
     env: { ...cli.env, ...(capture ? { BROWSER: helper } : {}) },
     cols: 120,

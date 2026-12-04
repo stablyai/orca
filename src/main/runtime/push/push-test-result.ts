@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import type { DeviceRegistry } from '../rpc/server/pairing/device-registry'
-import type { PushGatewayClient, PushSendResult } from './push-gateway-client'
-import type { MobilePushDeliveryMode } from './mobile-push-delivery-policy'
-import type { MobilePushTestResult } from '../../../shared/notifications/mobile-push-contract'
+import type {
+  MobilePushRegistration,
+  MobilePushTestResult
+} from '../../../shared/notifications/mobile-push-contract'
 import type { PushGatewayResult } from './push-gateway-response'
+import type { PushGatewayClient, PushSendResult } from './push-gateway-client'
 
 /** What the phone's "send test notification" reports for the gateway's answer to its one registration. */
 export function pushTestResult(
@@ -33,29 +34,21 @@ export function unregisteredTestResult(clockSkewMs: number | null): MobilePushTe
   return { accepted: false, reason: 'not_registered', ...clockSkew(clockSkewMs ?? undefined) }
 }
 
-function clockSkew(skewMs: number | undefined): { clockSkewSeconds?: number } {
-  return skewMs === undefined ? {} : { clockSkewSeconds: Math.round(skewMs / 1000) }
-}
-
-export async function sendPushTest(
-  client: PushGatewayClient,
-  registry: DeviceRegistry,
-  deviceId: string,
-  stopped: boolean,
-  deliveryMode: MobilePushDeliveryMode
-): Promise<MobilePushTestResult> {
-  const device = registry.getDevice(deviceId)
-  const registration = device?.pushRegistration
-  if (device?.scope !== 'mobile' || !registration || registration.expiresAt <= Date.now()) {
-    const live = !stopped && deliveryMode !== 'disabled'
-    return unregisteredTestResult(live ? await client.currentClockSkewMs() : null)
+/** Sends an explicit test notification to one mobile device registration. */
+export async function sendMobilePushTestNotification(args: {
+  client: Pick<PushGatewayClient, 'send' | 'currentClockSkewMs'>
+  registration: MobilePushRegistration | undefined
+  isMobile: boolean
+  active: boolean
+}): Promise<MobilePushTestResult> {
+  if (!args.isMobile || !args.registration || args.registration.expiresAt <= Date.now()) {
+    return unregisteredTestResult(args.active ? await args.client.currentClockSkewMs() : null)
   }
-  if (stopped || deliveryMode === 'disabled') {
+  if (!args.active) {
     return { accepted: false, reason: 'unavailable' }
   }
-  // Explicit tests target only the caller and bypass automatic activity filters.
-  const result = await client.send({
-    registrationIds: [registration.registrationId],
+  const result = await args.client.send({
+    registrationIds: [args.registration.registrationId],
     notification: {
       source: 'terminal-bell',
       agentState: null,
@@ -65,8 +58,12 @@ export async function sendPushTest(
       notificationEpoch: randomUUID(),
       notificationSeq: 0,
       expiresAt: Date.now() + 300_000,
-      sound: registration.filter.sound !== false
+      sound: args.registration.filter.sound !== false
     }
   })
-  return pushTestResult(result, registration.registrationId)
+  return pushTestResult(result, args.registration.registrationId)
+}
+
+function clockSkew(skewMs: number | undefined): { clockSkewSeconds?: number } {
+  return skewMs === undefined ? {} : { clockSkewSeconds: Math.round(skewMs / 1000) }
 }

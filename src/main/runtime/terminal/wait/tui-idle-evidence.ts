@@ -143,8 +143,11 @@ export type TuiIdleEvaluationInput = {
   readScreenInputVeto: () => boolean | null
   /** Reused-pane waits only: Claude's caught-up composer, painted by the running command, holds no text. */
   readReusableComposer?: () => boolean
+  readLaunchUnexpectedComposerText?: () => boolean
   /** Whether the tail rests at a screen where a human must sign in (agy's login menu). */
   readProgramSignInWaitScreen: () => boolean
+  /** Whether the screen or tail is actively showing agy's transient `Signing in...` splash. */
+  readProgramSigningIn?: () => boolean
   /** When the PTY's own current title was observed; null when it has none or no clock. */
   titleObservedAtEpochMs: number | null
   agent: TuiAgent | null | undefined
@@ -200,11 +203,21 @@ export function hasQuietReadyScreen(
 /** The one place the tiers are combined; every settle site branches only on the verdict. */
 export function evaluateTuiIdle(input: TuiIdleEvaluationInput): TuiIdleVerdict {
   const verdict = rankTuiIdleEvidence(input)
-  // Why over the verdict rather than per lane: an overlay refuses input whichever lane would
-  // settle, and only a ready verdict pays for the screen read.
-  return isTuiIdleReadyVerdict(verdict) && input.readScreenInputVeto() === true
-    ? { kind: 'pending', quietForeground: 'closed' }
-    : verdict
+  const ready = isTuiIdleReadyVerdict(verdict)
+  // Why over the verdict rather than per lane: an overlay or sign-in splash refuses input whichever lane
+  // would settle, and only a ready verdict pays for the screen read.
+  if (ready && (input.readScreenInputVeto() === true || input.readProgramSigningIn?.() === true)) {
+    return { kind: 'pending', quietForeground: 'closed' }
+  }
+  if (input.launchReadiness && verdict.kind !== 'blocked' && verdict.kind !== 'working') {
+    const quiet = hasQuietOutput(input.record, input.quiescenceMs)
+    if ((ready || quiet) && input.readLaunchUnexpectedComposerText?.()) {
+      return quiet
+        ? { kind: 'blocked', reason: 'agent-unexpected-composer-text' }
+        : { kind: 'pending', quietForeground: 'closed' }
+    }
+  }
+  return verdict
 }
 
 function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
@@ -230,7 +243,8 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
         ? resolveTerminalTitlePolicyAgentType(input.record.lastOscTitle)
         : null)
     // Why scoped to agy: only agy's slow saved-credential sign-in spins under blocked:auth (#44603).
-    return signInAgent === 'antigravity' && !input.readProgramSignInWaitScreen()
+    return (signInAgent === 'antigravity' || input.readProgramSigningIn?.() === true) &&
+      !input.readProgramSignInWaitScreen()
       ? { kind: 'pending', quietForeground: 'closed' }
       : { kind: 'blocked', reason: 'agent-sign-in-prompt' }
   }
@@ -253,6 +267,16 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
     return input.readPositiveBodyEvidence()
       ? READY_STRONG
       : { kind: 'pending', quietForeground: 'closed' }
+  }
+  // Vibe's OSC 7501 says working while a queued prompt awaits its turn under a spinner-free
+  // composer; on Windows it sends none and its composer rule decides alone (#56911).
+  if (
+    input.agent === 'mistral-vibe' &&
+    ((input.firstPartyStatus?.state === 'working' &&
+      hasFreshWorkingFirstPartyStatus(input.firstPartyStatus)) ||
+      input.record.lastAgentStatus === 'working')
+  ) {
+    return WORKING
   }
   // Both settle at tier 1; prefer memoized title lookup over a multi-KB body scan.
   if (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence()) {

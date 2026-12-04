@@ -84,8 +84,6 @@ export function planOrcadUpdate(input: {
         'then update.'
     }
   }
-  // Kept chats count in liveSessions like terminals, so a candidate that can't attach strands them too.
-  const { liveSessions } = input.census
   const crossing = assessOrcadLiveDaemonCrossing(
     input.census,
     input.candidateDaemonProtocol,
@@ -99,12 +97,14 @@ export function planOrcadUpdate(input: {
       reason:
         `A terminal daemon on this host speaks ${describeDaemonProtocols(crossing.unattachable)}, ` +
         `which orcad ${input.candidateVersion} cannot attach to. Restarting now would leave ` +
-        'any terminals or chats it runs unreachable. Update when no terminals or chats are running.'
+        'any terminals or kept chats it runs unreachable. Update when both have finished.'
     }
   }
+  const { liveSessions } = input.census
   // The census answered and the candidate proved every daemon generation dead: no daemon terminal can be stranded.
   if (
     liveSessions === null &&
+    input.census.liveRelays !== null &&
     input.force === true &&
     input.hostDaemonProtocols?.length === 0 &&
     isAnsweredOrcadTerminalCensus(input.census)
@@ -121,7 +121,10 @@ export function planOrcadUpdate(input: {
     }
   }
   // Only an uncounted census the server answered can pass on a later force; a counted one never can.
-  const forceable = liveSessions === null && isAnsweredOrcadTerminalCensus(input.census)
+  const forceable =
+    liveSessions === null &&
+    input.census.liveRelays !== null &&
+    isAnsweredOrcadTerminalCensus(input.census)
   // A census that never reached a daemon names the check that blocked it, not a silent daemon (#51014).
   if (liveSessions === null && input.census.unansweredBecause && input.force !== true) {
     return {

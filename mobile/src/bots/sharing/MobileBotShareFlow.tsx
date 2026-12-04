@@ -1,7 +1,6 @@
 // Share bot as a page of the bot's Settings: the bot as the link shows it, then either its contents and
 // Publish link, or its live link and what Update link would send. The desktop's BotShareFlow.
 import { useMemo, useState, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
 import { CloudOff, Link2, ShieldAlert } from 'lucide-react-native'
 import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/bot-share-errors'
 import { botShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
@@ -13,12 +12,11 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotAvatar } from '../MobileBotAvatar'
+import { BOT_HERO_FACE, BOT_INLINE_FACE } from '../MobileBotAvatar'
+import { MobileBotShareHero } from './MobileBotShareHero'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import {
   botShareDate,
@@ -43,6 +41,7 @@ import {
   type ShareContext,
   type SharePage
 } from './mobile-share-pages'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 export type ShareFlowProps = {
   client: RpcClient | null
@@ -60,7 +59,6 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const { client, bot, linkState } = props
   const { read, setLink, reread } = linkState
   const link = read.kind === 'read' ? read.link : null
@@ -191,201 +189,192 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   const page = nav.at(-1)
   const pageTitle = (entry: SharePage) =>
     entry.kind === 'part' ? entry.title : shareListTitle(entry.list, t)
-  if (page && ctx) {
-    const backLabel =
-      nav.length > 1 ? pageTitle(nav.at(-2)!) : t('bots.share.shareBot', 'Share bot…')
+  // Each list or part slides in over the one it opened from.
+  const levelNode = (): ReactNode => {
+    if (page && ctx) {
+      const backLabel =
+        nav.length > 1 ? pageTitle(nav.at(-2)!) : t('bots.share.shareBot', 'Share bot…')
+      return (
+        <>
+          <SheetHeader
+            title={pageTitle(page)}
+            subtitle={
+              page.kind === 'part'
+                ? page.detail
+                : page.list === 'memory'
+                  ? t('bots.share.countOf', '{{picked}} of {{all}}', {
+                      picked: ctx.selection.memory?.length ?? 0,
+                      all: ctx.candidate.available.memory.length
+                    })
+                  : undefined
+            }
+            onBack={{ label: backLabel, onPress: () => setNav((current) => current.slice(0, -1)) }}
+          />
+          {page.kind === 'part' ? (
+            <SharePartFiles
+              client={client}
+              botId={bot.id}
+              candidateId={ctx.candidate.candidateId}
+              part={page.part}
+              showNames={page.showNames === true}
+            />
+          ) : (
+            <ShareListPage list={page.list} ctx={ctx} />
+          )}
+        </>
+      )
+    }
+
+    const done = phase.kind === 'done'
     return (
       <>
-        <SheetHeader
-          title={pageTitle(page)}
-          subtitle={
-            page.kind === 'part'
-              ? page.detail
-              : page.list === 'memory'
-                ? t('bots.share.countOf', '{{picked}} of {{all}}', {
-                    picked: ctx.selection.memory?.length ?? 0,
-                    all: ctx.candidate.available.memory.length
-                  })
-                : undefined
+        <SheetHeader title={t('bots.share.title', 'Share bot')} onBack={props.onBack} />
+        {props.banner}
+        <MobileBotShareHero
+          avatar={props.avatar}
+          faceSize={link && !done ? BOT_INLINE_FACE : BOT_HERO_FACE}
+          name={bot.name}
+          purpose={
+            candidate ? candidate.bot.purpose || t('bots.share.noPurpose', 'No purpose yet') : null
           }
-          onBack={{ label: backLabel, onPress: () => setNav((current) => current.slice(0, -1)) }}
+          purposeLines={2}
         />
-        {page.kind === 'part' ? (
-          <SharePartFiles
-            client={client}
-            botId={bot.id}
-            candidateId={ctx.candidate.candidateId}
-            part={page.part}
-            showNames={page.showNames === true}
-          />
-        ) : (
-          <ShareListPage list={page.list} ctx={ctx} />
+        {read.kind === 'offline' ? (
+          <SettingsSection>
+            <ListRow
+              leading={<CloudOff size={18} color={colors.textSecondary} />}
+              title={
+                read.error ?? t('bots.share.linkStatusUnavailable', 'Couldn’t check the share link')
+              }
+              wrapTitle
+              accessory={
+                <MobileBotTextButton label={t('settings.bots.retry', 'Retry')} onPress={reread} />
+              }
+            />
+          </SettingsSection>
+        ) : link ? (
+          <SettingsSection>
+            <ListRow
+              leading={<Link2 size={18} color={colors.textSecondary} />}
+              title={botShareUrlText(link.url)}
+              subtitle={
+                done
+                  ? phase.updated
+                    ? t('bots.share.updatedJustNow', 'Updated just now')
+                    : `${t('bots.share.publishedJustNow', 'Published just now')} · ${t(
+                        'bots.share.description',
+                        'Anyone with the link can make a copy.'
+                      )}`
+                  : [
+                      t('bots.share.updatedAt', 'Updated {{date}}', {
+                        date: botShareDate(link.updatedAt, intlLocale, true)
+                      }),
+                      upToDate === null
+                        ? null
+                        : upToDate
+                          ? t('bots.share.upToDate', 'Up to date')
+                          : t('bots.share.changedSince', 'Bot changed since')
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+              }
+              accessory={
+                <MobileBotTextButton
+                  label={t('bots.share.copy', 'Copy')}
+                  accessibilityLabel={t('bots.share.copyLink', 'Copy link')}
+                  onPress={() => void copy(link.url)}
+                />
+              }
+            />
+          </SettingsSection>
+        ) : null}
+        {done ? null : (
+          <>
+            {secret ? (
+              <SettingsSection>
+                <ListRow
+                  leading={<ShieldAlert size={18} color={colors.statusRed} />}
+                  title={t('bots.share.secretFoundTitle', 'Secret found')}
+                  subtitle={t('bots.share.secretWhere', '{{flag}} in {{where}}, line {{line}}', {
+                    flag: botShareFlagLabel(secret.flag.kind, t),
+                    where: secret.where,
+                    line: secret.flag.line ?? 1
+                  })}
+                  accessory={
+                    shareFlagPage(secret, t) ? (
+                      <MobileBotTextButton
+                        label={t('bots.share.view', 'View')}
+                        onPress={() => {
+                          const target = shareFlagPage(secret, t)
+                          if (target) {
+                            open(target)
+                          }
+                        }}
+                      />
+                    ) : undefined
+                  }
+                />
+              </SettingsSection>
+            ) : null}
+            {link ? <SectionHeader title={t('bots.share.nextUpdate', 'Next update')} /> : null}
+            {state.error ? (
+              <SettingsSection>
+                <ListRow
+                  title={state.error}
+                  wrapTitle
+                  accessory={
+                    <MobileBotTextButton
+                      label={t('settings.bots.retry', 'Retry')}
+                      onPress={state.rebuild}
+                    />
+                  }
+                />
+              </SettingsSection>
+            ) : null}
+            <ShareOverview ctx={ctx} online={props.online} first={Boolean(link)} />
+            {link ? (
+              <SettingsNote>
+                {t(
+                  'bots.share.sameLink',
+                  'Goes to the same link. Copies already made stay as they are.'
+                )}
+              </SettingsNote>
+            ) : null}
+          </>
         )}
+        <ShareFoot
+          read={read}
+          link={link}
+          phase={phase}
+          error={error}
+          secret={secret !== null}
+          upToDate={upToDate}
+          ready={
+            candidate !== null &&
+            !candidate.blocked &&
+            state.committed &&
+            props.online &&
+            read.kind === 'read'
+          }
+          building={state.building}
+          signIn={signIn}
+          hostName={props.hostName}
+          onPublish={() => void publish()}
+          onReload={() => {
+            setError(null)
+            reread()
+          }}
+          onDone={props.onBack.onPress}
+        />
       </>
     )
   }
-
-  const done = phase.kind === 'done'
   return (
-    <>
-      <SheetHeader title={t('bots.share.title', 'Share bot')} onBack={props.onBack} />
-      {props.banner}
-      <View style={styles.hero}>
-        <MobileBotAvatar avatar={props.avatar} size={link && !done ? 48 : 64} />
-        <Text style={styles.name} numberOfLines={2}>
-          {bot.name}
-        </Text>
-        {candidate ? (
-          <Text style={styles.purpose} numberOfLines={2}>
-            {candidate.bot.purpose || t('bots.share.noPurpose', 'No purpose yet')}
-          </Text>
-        ) : null}
-      </View>
-      {read.kind === 'offline' ? (
-        <SettingsSection>
-          <ListRow
-            leading={<CloudOff size={18} color={colors.textSecondary} />}
-            title={
-              read.error ?? t('bots.share.linkStatusUnavailable', 'Couldn’t check the share link')
-            }
-            wrapTitle
-            accessory={
-              <MobileBotTextButton label={t('settings.bots.retry', 'Retry')} onPress={reread} />
-            }
-          />
-        </SettingsSection>
-      ) : link ? (
-        <SettingsSection>
-          <ListRow
-            leading={<Link2 size={18} color={colors.textSecondary} />}
-            title={botShareUrlText(link.url)}
-            subtitle={
-              done
-                ? phase.updated
-                  ? t('bots.share.updatedJustNow', 'Updated just now')
-                  : `${t('bots.share.publishedJustNow', 'Published just now')} · ${t(
-                      'bots.share.description',
-                      'Anyone with the link can make a copy.'
-                    )}`
-                : [
-                    t('bots.share.updatedAt', 'Updated {{date}}', {
-                      date: botShareDate(link.updatedAt, intlLocale, true)
-                    }),
-                    upToDate === null
-                      ? null
-                      : upToDate
-                        ? t('bots.share.upToDate', 'Up to date')
-                        : t('bots.share.changedSince', 'Bot changed since')
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
-            }
-            accessory={
-              <MobileBotTextButton
-                label={t('bots.share.copy', 'Copy')}
-                accessibilityLabel={t('bots.share.copyLink', 'Copy link')}
-                onPress={() => void copy(link.url)}
-              />
-            }
-          />
-        </SettingsSection>
-      ) : null}
-      {done ? null : (
-        <>
-          {secret ? (
-            <SettingsSection>
-              <ListRow
-                leading={<ShieldAlert size={18} color={colors.statusRed} />}
-                title={t('bots.share.secretFoundTitle', 'Secret found')}
-                subtitle={t('bots.share.secretWhere', '{{flag}} in {{where}}, line {{line}}', {
-                  flag: botShareFlagLabel(secret.flag.kind, t),
-                  where: secret.where,
-                  line: secret.flag.line ?? 1
-                })}
-                accessory={
-                  shareFlagPage(secret, t) ? (
-                    <MobileBotTextButton
-                      label={t('bots.share.view', 'View')}
-                      onPress={() => {
-                        const target = shareFlagPage(secret, t)
-                        if (target) {
-                          open(target)
-                        }
-                      }}
-                    />
-                  ) : undefined
-                }
-              />
-            </SettingsSection>
-          ) : null}
-          {link ? <SectionHeader title={t('bots.share.nextUpdate', 'Next update')} /> : null}
-          {state.error ? (
-            <SettingsSection>
-              <ListRow
-                title={state.error}
-                wrapTitle
-                accessory={
-                  <MobileBotTextButton
-                    label={t('settings.bots.retry', 'Retry')}
-                    onPress={state.rebuild}
-                  />
-                }
-              />
-            </SettingsSection>
-          ) : null}
-          <ShareOverview ctx={ctx} online={props.online} first={Boolean(link)} />
-          {link ? (
-            <SettingsNote>
-              {t(
-                'bots.share.sameLink',
-                'Goes to the same link. Copies already made stay as they are.'
-              )}
-            </SettingsNote>
-          ) : null}
-        </>
-      )}
-      <ShareFoot
-        read={read}
-        link={link}
-        phase={phase}
-        error={error}
-        secret={secret !== null}
-        upToDate={upToDate}
-        ready={
-          candidate !== null &&
-          !candidate.blocked &&
-          state.committed &&
-          props.online &&
-          read.kind === 'read'
-        }
-        building={state.building}
-        signIn={signIn}
-        hostName={props.hostName}
-        onPublish={() => void publish()}
-        onReload={() => {
-          setError(null)
-          reread()
-        }}
-        onDone={props.onBack.onPress}
-      />
-    </>
+    <PushLevels
+      level={page && ctx ? nav.map((entry) => entry.kind).join('/') : 'share'}
+      depth={page && ctx ? nav.length : 0}
+    >
+      {levelNode()}
+    </PushLevels>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  hero: {
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm
-  },
-  name: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    marginTop: spacing.sm,
-    textAlign: 'center'
-  },
-  purpose: { fontSize: 14, lineHeight: 19, color: colors.textSecondary, textAlign: 'center' }
-}))

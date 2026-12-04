@@ -18,6 +18,8 @@ import {
   type ListSessionsResult
 } from '../../protocol/daemon-rpc-contract'
 import type { SessionInfo } from '../../protocol/daemon-session-info'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import { captureProviderRelayInventory } from '../../../provider-relay/provider-relay-ownership'
 import { PtyProcessListAdmission } from '../../../providers/pty/process-list-admission'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 
@@ -127,28 +129,57 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
     return (await this.listSessionsAndRelays()).sessions
   }
 
-  /** Live sessions plus the chat relays a restart would also end (zero on daemons before them), and
-   *  of those relays the ones whose agent still runs (undefined from a daemon before that count). */
-  async listSessionsAndRelays(): Promise<{
+  /** Live sessions plus the chat relays a restart would also end (zero on daemons before them). */
+  async listSessionsAndRelays(options?: { deadlineMs: number; signal?: AbortSignal }): Promise<{
     sessions: SessionInfo[]
     liveRelays: number
-    runningRelays?: number
+    outstandingRelays?: number
+    relayCountReported?: true
+    identity: DaemonEndpointIdentity | null
   }> {
-    await this.ensureConnected()
-    const result = await this.client.request<ListSessionsResult>('listSessions', undefined)
+    await this.ensureConnected(options?.deadlineMs)
+    const identity = this.client.getDaemonIdentity()
+    const settleRelays =
+      options && identity?.launchNonce ? captureProviderRelayInventory(identity.launchNonce) : null
+    const result = await this.client.request<ListSessionsResult>(
+      'listSessions',
+      undefined,
+      remainingDaemonRequestTimeoutMs(options?.deadlineMs),
+      options?.signal
+    )
+    if (
+      options &&
+      (!this.client.isConnected() ||
+        identity?.launchNonce !== this.client.getDaemonIdentity()?.launchNonce)
+    ) {
+      throw new Error('Daemon changed during session inventory')
+    }
     const sessions = result.sessions
       .filter((s) => s.isAlive)
       .map((session) => ({
         ...session,
         ...this.validatedAgentSessionOwners(session.agentSessionOwners)
       }))
-    const running = result.runningRelays
+    const liveRelays = countLiveDaemonSessions({ sessions: [], liveRelays: result.liveRelays })
+    const outstanding = result.outstandingRelays
+    const validCount = (count: number | undefined): count is number =>
+      typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
+    if (
+      options &&
+      ((result.liveRelays !== undefined && !validCount(result.liveRelays)) ||
+        (outstanding !== undefined && (!validCount(outstanding) || outstanding > liveRelays)))
+    ) {
+      throw new Error('Daemon returned an invalid relay count')
+    }
+    if (result.liveRelays === 0) {
+      settleRelays?.()
+    }
     return {
       sessions,
-      liveRelays: countLiveDaemonSessions({ sessions: [], liveRelays: result.liveRelays }),
-      ...(typeof running === 'number' && Number.isSafeInteger(running) && running >= 0
-        ? { runningRelays: running }
-        : {})
+      liveRelays,
+      identity,
+      ...(validCount(outstanding) ? { outstandingRelays: outstanding } : {}),
+      ...(!validCount(result.liveRelays) ? {} : { relayCountReported: true })
     }
   }
 
