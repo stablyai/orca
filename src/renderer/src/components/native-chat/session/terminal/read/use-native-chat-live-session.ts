@@ -30,6 +30,7 @@ import { takeNativeChatOpenWake } from '../../../pane/routing/native-chat-open-w
 
 // Keep the base axis stable through non-ready reads.
 const EMPTY_MESSAGES: readonly NativeChatMessage[] = []
+const NO_UPDATES: ReadonlyMap<string, NativeChatMessage> = new Map()
 
 let subscriptionCounter = 0
 
@@ -60,6 +61,8 @@ export function useNativeChatLiveSession(
 
   // Separate live appends from snapshots so pagination cannot lose in-flight content.
   const [appended, setAppended] = useState<NativeChatMessage[]>([])
+  // In-place rewrites of rows this generation already holds; a new generation starts empty.
+  const [updates, setUpdates] = useState(NO_UPDATES)
   // Cache the id index so each frame costs O(incoming), not O(existing).
   const appendMergerRef = useRef<ReturnType<typeof createNativeChatMerger>>(undefined!)
   if (appendMergerRef.current == null) {
@@ -101,22 +104,17 @@ export function useNativeChatLiveSession(
     if (sourceChanged) {
       limitRef.current = NATIVE_CHAT_INITIAL_LIMIT
     }
-    if (!enabled) {
-      if (sourceChanged) {
-        transcriptLifecycleControl.reset()
-        setRead({ phase: 'loading' })
-        replaceList(appendMergerRef.current, [])
-        setAppended([])
-        setHasMore(false)
-      }
+    // A suspended pane keeps its committed transcript until its source changes.
+    if (!enabled && !sourceChanged) {
       return () => undefined
     }
     transcriptLifecycleControl.reset()
-    if (!sessionId) {
-      setRead({ phase: 'ready', messages: [] })
-      replaceList(appendMergerRef.current, [])
-      setAppended([])
-      setHasMore(false)
+    setRead(enabled && !sessionId ? { phase: 'ready', messages: [] } : { phase: 'loading' })
+    replaceList(appendMergerRef.current, [])
+    setAppended([])
+    setUpdates(NO_UPDATES)
+    setHasMore(false)
+    if (!enabled || !sessionId) {
       return () => undefined
     }
 
@@ -128,10 +126,6 @@ export function useNativeChatLiveSession(
     const retryTimer = createNativeChatReadRetryTimer()
     const retryStartedAt = Date.now()
     const activeSessionId = sessionId
-    setRead({ phase: 'loading' })
-    replaceList(appendMergerRef.current, [])
-    setAppended([])
-    setHasMore(false)
     const wake = { wakeWslDistro: takeNativeChatOpenWake(latestPaneKey.current, sourceKey) }
 
     // Seed independently for silent streams, but never overwrite an authoritative frame.
@@ -210,8 +204,15 @@ export function useNativeChatLiveSession(
           const messages = boundNativeChatWindow(frame.messages, limitRef.current)
           replaceList(appendMergerRef.current, messages)
           setAppended([])
+          setUpdates(NO_UPDATES)
           setRead({ phase: 'ready', messages: appendMergerRef.current.list })
           setHasMore(frame.hasMore || messages !== frame.messages)
+          return
+        }
+        if (frame.type === 'updated') {
+          // Same generation: paging, the window and every other row's identity survive the rewrite.
+          const rewrites = frame.messages.map((message) => [message.id, message] as const)
+          setUpdates((current) => new Map([...current, ...rewrites]))
           return
         }
         transcriptLifecycleControl.append(frame.lifecycle)
@@ -291,7 +292,8 @@ export function useNativeChatLiveSession(
     agent,
     sessionId,
     baseMessages,
-    appended
+    appended,
+    updates
   })
 
   return useMemo<NativeChatLiveSession>(() => {

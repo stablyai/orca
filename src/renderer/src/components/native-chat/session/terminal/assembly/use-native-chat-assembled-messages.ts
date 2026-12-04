@@ -44,14 +44,20 @@ export function useNativeChatAssembledMessages(args: {
   sessionId: string | null
   baseMessages: readonly NativeChatMessage[]
   appended: NativeChatMessage[]
+  /** Newest in-place rewrite per id; replaces the copies already held, never adds a row. */
+  updates?: ReadonlyMap<string, NativeChatMessage>
 }): { assembledMessages: NativeChatMessage[]; normalizedMessages: NativeChatMessage[] } {
   const committedCacheRef = useRef<AssemblyCache | null>(null)
-  const { agent, sessionId, baseMessages, appended } = args
+  const { agent, sessionId, baseMessages, appended, updates } = args
 
   const assembly = useMemo<AssemblyCache>(() => {
     const committed = committedCacheRef.current
-    const transcript =
+    const held =
       appended.length > 0 ? [...baseMessages, ...appended] : (baseMessages as NativeChatMessage[])
+    // The assembler keeps the first same-source copy of an id, so a rewrite must take its place first.
+    const transcript = updates?.size
+      ? held.map((message) => updates.get(message.id) ?? message)
+      : held
     const baseSignature = `${agent}\u0000${sessionId ?? ''}`
     const baseChanged =
       !committed ||
@@ -73,7 +79,7 @@ export function useNativeChatAssembledMessages(args: {
         : assembler.messages
       : resetAssembler(assembler, transcript)
     return { assembler, baseSignature, baseMessages, transcript, assembledMessages }
-  }, [agent, appended, baseMessages, sessionId])
+  }, [agent, appended, baseMessages, sessionId, updates])
 
   useLayoutEffect(() => {
     committedCacheRef.current = assembly
