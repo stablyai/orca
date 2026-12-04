@@ -139,7 +139,9 @@ export class DrainedLegacyRetirementMonitor<T> {
       // Read-only inventory pre-check avoids fencing busy legacy daemons with requestIdleRetirement.
       const inventory = await this.hooks.listSessionsAndRelays(target)
       if (inventory.sessions.length > 0) {
-        this.relayMonitored.delete(target)
+        if (this.hooks.alwaysMonitorRecheck !== true) {
+          this.relayMonitored.delete(target)
+        }
         return
       }
       if (inventory.liveRelays > 0) {

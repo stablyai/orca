@@ -8,7 +8,10 @@ import {
   PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
   PROTOCOL_VERSION
 } from '../protocol/daemon-protocol-version'
-import { LEGACY_RELAY_RECHECK_MS } from '../providers/routing/daemon-legacy-idle-retirement'
+import {
+  DrainedLegacyRetirementMonitor,
+  LEGACY_RELAY_RECHECK_MS
+} from '../providers/routing/daemon-legacy-idle-retirement'
 import {
   adoptExistingLazyRelayClients,
   ensureLazyRelayClient,
@@ -38,6 +41,7 @@ async function startFakeRelayServer(
   options: {
     protocolVersion?: number
     launchNonce?: string
+    sessions?: () => { id: string; isAlive: boolean }[]
     liveRelays?: () => number
     omitLiveRelaysField?: boolean
     failListSessionsOnce?: boolean
@@ -93,14 +97,15 @@ async function startFakeRelayServer(
                 `${JSON.stringify({ id: msg.id, ok: false, error: 'transient listSessions error' })}\n`
               )
             } else {
+              const sessions = options.sessions?.() ?? []
               const liveRelays = options.liveRelays?.() ?? 0
               socket.write(
                 `${JSON.stringify({
                   id: msg.id,
                   ok: true,
                   payload: options.omitLiveRelaysField
-                    ? { sessions: [] }
-                    : { sessions: [], liveRelays, runningRelays: liveRelays }
+                    ? { sessions }
+                    : { sessions, liveRelays, runningRelays: liveRelays }
                 })}\n`
               )
             }
@@ -318,6 +323,71 @@ describeUnix('lazy-relay-daemon-host', () => {
       },
       { timeout: 5_000 }
     )
+  })
+
+  it('keeps monitoring a relay host busy by inventory until it drains while primary targets drop recheck', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-busy-inv-'))
+    tempDirs.push(primaryDir)
+    const relayDir = relayRuntimeDirFor(primaryDir)
+    await mkdir(relayDir, { recursive: true, mode: 0o700 })
+
+    let sessions: { id: string; isAlive: boolean }[] = [{ id: 's1', isAlive: true }]
+    const legacySrv = await startFakeRelayServer(
+      getDaemonSocketPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
+      getDaemonTokenPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
+      {
+        protocolVersion: PREVIOUS_PROTOCOL_VERSION,
+        sessions: () => sessions,
+        liveRelays: () => 0
+      }
+    )
+    closers.push(legacySrv.close)
+
+    const adopted = await adoptExistingLazyRelayClients(primaryDir)
+    const legacyClient = adopted.find((c) => c.protocolVersion === PREVIOUS_PROTOCOL_VERSION)
+    await vi.waitFor(() => expect(legacySrv.listSessionsCalls()).toBe(1), { timeout: 5_000 })
+    expect(legacySrv.shutdownIfIdleCalls()).toBe(0)
+    expect(legacyClient?.isConnected()).toBe(true)
+
+    sessions = []
+    await vi.advanceTimersByTimeAsync(LEGACY_RELAY_RECHECK_MS)
+    await vi.waitFor(
+      () => {
+        expect(legacySrv.shutdownIfIdleCalls()).toBe(1)
+        expect(legacyClient?.isConnected()).toBe(false)
+      },
+      { timeout: 5_000 }
+    )
+
+    // Primary targets (alwaysMonitorRecheck unset) still drop relay recheck once live sessions appear.
+    let primaryChecks = 0
+    let primaryState: 'relay' | 'session' | 'idle' = 'relay'
+    const primaryMonitor = new DrainedLegacyRetirementMonitor<string>({
+      isActive: () => true,
+      isEligible: () => true,
+      listSessionsAndRelays: async () => {
+        primaryChecks += 1
+        if (primaryState === 'relay') {
+          return { sessions: [], liveRelays: 1 }
+        }
+        return { sessions: primaryState === 'session' ? [{ id: 'p1' }] : [], liveRelays: 0 }
+      },
+      requestIdleRetirement: async () => ({ state: 'retiring' }),
+      onRetired: () => {}
+    })
+    try {
+      await primaryMonitor.check('primary-legacy')
+      expect(primaryChecks).toBe(1)
+      primaryState = 'session'
+      await vi.advanceTimersByTimeAsync(LEGACY_RELAY_RECHECK_MS)
+      expect(primaryChecks).toBe(2)
+      primaryState = 'idle'
+      await vi.advanceTimersByTimeAsync(LEGACY_RELAY_RECHECK_MS * 4)
+      expect(primaryChecks).toBe(2)
+    } finally {
+      primaryMonitor.dispose()
+    }
   })
 
   it('aborts and shuts down a relay launch superseded by shutdownLazyRelayClient({ killDaemon: true })', async () => {
