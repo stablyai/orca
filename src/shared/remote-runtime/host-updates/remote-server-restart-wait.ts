@@ -5,6 +5,7 @@ import type {
 } from '../host-catalog/remote-server-update'
 import { readRemoteServerInstallFailure } from './remote-server-install-failure-probe'
 import { RemoteServerUpdaterStatusError } from './remote-server-updater-polling'
+import { isRemoteServerUpdateInvalidated } from './remote-server-update-invalidation'
 
 /** Just what tells a replacement process apart: its id and the version it runs. */
 export type RemoteServerRuntimeIdentity = { runtimeId: string; appVersion?: string | null }
@@ -67,8 +68,12 @@ export async function waitForReplacementRuntime<Status extends RemoteServerRunti
             )
           : null
       probed = true
-    } catch {
-      // A refused connection is expected while the server process is being replaced.
+    } catch (error) {
+      // A refused connection is expected while the server process is being replaced; a lost
+      // pairing or superseded update is not, and waiting again would act for another pairing.
+      if (isRemoteServerUpdateInvalidated(error)) {
+        throw error
+      }
     }
     // Why: thrown outside the try so the loop's own catch cannot swallow the reason we came for.
     if (installFailure !== null) {
@@ -91,7 +96,10 @@ export async function waitForReplacementRuntime<Status extends RemoteServerRunti
     ) {
       return status
     }
-  } catch {
+  } catch (error) {
+    if (isRemoteServerUpdateInvalidated(error)) {
+      throw error
+    }
     // Still away.
   }
   throw new Error('remote_update_reconnect_timeout')

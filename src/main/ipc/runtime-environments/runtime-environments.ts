@@ -12,7 +12,10 @@ import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { observeWslOrcadHostResponse } from '../../wsl/orcad/wsl-orcad-host-environments'
 import { manuallyDisconnectedResponse } from './requests/runtime-environment-call-failure'
-import { getRuntimeEnvironmentStatus } from './status/runtime-environment-status-probe'
+import {
+  getPassiveRuntimeEnvironmentStatus,
+  type RuntimeEnvironmentPassiveStatusArgs
+} from './status/runtime-environment-status-probe'
 import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment-registry-root'
 import {
   listEnvironments,
@@ -243,18 +246,14 @@ function registerPassiveRuntimeEnvironmentStatusHandler(): void {
     'runtimeEnvironments:getStatus',
     async (
       _event,
-      args: { selector: string; timeoutMs?: number; observeOnly?: true; force?: true }
+      args: RuntimeEnvironmentPassiveStatusArgs
     ): Promise<RuntimeRpcResponse<RuntimeStatus>> => {
-      const environment = await resolveEnvironment(getUserDataPath(), args.selector)
+      const userDataPath = getUserDataPath()
+      const environment = await resolveEnvironment(userDataPath, args.selector)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
         return manuallyDisconnectedResponse(environment)
       }
-      const response = await getRuntimeEnvironmentStatus(
-        getUserDataPath(),
-        environment.id,
-        args.timeoutMs,
-        { observeOnly: args.observeOnly, force: args.force }
-      )
+      const response = await getPassiveRuntimeEnvironmentStatus(userDataPath, environment.id, args)
       observeWslOrcadHostResponse(environment.id, 'status.get', response)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
         return manuallyDisconnectedResponse(environment)

@@ -82,7 +82,9 @@ export async function callRuntimeEnvironment(
         userDataPath,
         selector,
         timeoutMs,
-        statusOptions,
+        expectedEnvironmentPairingRevision === undefined
+          ? statusOptions
+          : { ...statusOptions, expectedEnvironmentPairingRevision },
         expectedEnvironmentPairingRevision === undefined
       )
     )

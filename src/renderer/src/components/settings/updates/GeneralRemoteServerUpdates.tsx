@@ -17,6 +17,7 @@ import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runti
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
 import { remoteServerUpdateCheckCovers } from '@/store/slices/runtime-host-updates/remote-server-update-check-coverage'
 import { isRemoteServerUpdateRetry } from '@/store/slices/runtime-host-updates/remote-server-update-eligibility'
+import { pairingRevisionOf } from '@/store/slices/runtime-status/runtime-environment-peer-replacement'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { AboutDisclosureRow } from './AboutDisclosureRow'
@@ -66,6 +67,7 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
   const checking = useAppStore((state) => state.remoteServerUpdatesChecking)
   const running = useAppStore((state) => state.remoteServerUpdatesRunning)
   const revision = useAppStore((state) => state.remoteServerUpdatesCheckRevision)
+  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
   const refresh = useAppStore((state) => state.refreshRemoteServerUpdates)
   const start = useAppStore((state) => state.startRemoteServerUpdates)
   const setDialogOpen = useAppStore((state) => state.setRemoteServerUpdateDialogOpen)
@@ -121,12 +123,22 @@ export function GeneralRemoteServerUpdates(): React.JSX.Element | null {
   const busy = checking || running
   const authorizedCheck =
     snapshot.phase === 'ready' && snapshot.check.revision === revision ? snapshot.check : null
-  // Start's rule: actionable, and observed by the check it is bound to. The header action and the
-  // Restart question use it, so neither offers a server Start would skip. Rows and counts show
-  // every actionable server and only disable what Start can't act on yet, so a check in flight
-  // never makes buttons and counts vanish and come back.
+  // Start's rule: actionable, and observed by the check it is bound to on the pairing the server
+  // has now. The header action and the Restart question use it, so neither offers a server Start
+  // would skip. Rows and counts show every actionable server and only disable what Start can't act
+  // on yet, so a check in flight never makes buttons and counts vanish and come back.
+  const pairingById = authorizedCheck?.checkedPairingsByEnvironmentId
+    ? new Map(
+        runtimeEnvironments.map((environment) => [environment.id, pairingRevisionOf(environment)])
+      )
+    : null
   const startable = (entry: RemoteServerUpdateEntry): boolean =>
-    actionable(entry) && remoteServerUpdateCheckCovers(authorizedCheck, entry.environmentId)
+    actionable(entry) &&
+    remoteServerUpdateCheckCovers(
+      authorizedCheck,
+      entry.environmentId,
+      pairingById?.get(entry.environmentId) ?? null
+    )
   const eligible = entries.filter(startable)
   const updatesBlocked = busy || !authorizedCheck
   // The compact header has one control. If its check failed or went stale, offer a fresh check.

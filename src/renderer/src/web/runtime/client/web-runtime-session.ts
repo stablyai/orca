@@ -57,27 +57,55 @@ export function readWebRuntimeStatusSnapshots(): RuntimeHostStatusSnapshot[] {
   const snapshot = webRuntimeState.activeClient?.statusOwner?.read()
   return snapshot ? [snapshot] : []
 }
+function pairingChangedStatusResponse(): RuntimeHostStatusResponse {
+  return {
+    id: 'status.get',
+    ok: false,
+    error: {
+      code: 'runtime_environment_changed',
+      message: PAIRING_CHANGED_MESSAGE
+    }
+  }
+}
+
 export async function observeWebRuntimeStatus(
   selector: string,
   timeoutMs?: number,
-  force?: true
+  force?: true,
+  expectedEnvironmentPairingRevision?: number
 ): Promise<RuntimeHostStatusResponse> {
   const environment = resolveEnvironment(selector)
+  if (
+    expectedEnvironmentPairingRevision !== undefined &&
+    pairingRevisionOf(environment) !== expectedEnvironmentPairingRevision
+  ) {
+    return pairingChangedStatusResponse()
+  }
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
   }
   const existing = webRuntimeState.activeClient?.statusOwner
   if (existing) {
-    return existing.refresh({ timeoutMs, observeOnly: true, ...(force ? { force } : {}) })
+    const response = await existing.refresh({
+      timeoutMs,
+      observeOnly: true,
+      ...(force ? { force } : {})
+    })
+    return expectedEnvironmentPairingRevision !== undefined && !isActivePairing(environment)
+      ? pairingChangedStatusResponse()
+      : response
   }
   const transient = new WebRuntimeClient(getPreferredWebRuntimeConnection(environment), {
     reconnect: false,
     credential: credentialFor(environment)
   })
   try {
-    return (await transient.call('status.get', undefined, {
+    const response = (await transient.call('status.get', undefined, {
       timeoutMs
     })) as RuntimeHostStatusResponse
+    return expectedEnvironmentPairingRevision !== undefined && !isActivePairing(environment)
+      ? pairingChangedStatusResponse()
+      : response
   } finally {
     transient.close()
   }

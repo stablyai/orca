@@ -345,7 +345,8 @@ describe('R-01: explicit feed results and refresh purposes stay intact', () => {
         selector: ID,
         method: 'updater.check',
         params: { includePrerelease: true, includePerfPrerelease: false },
-        timeoutMs: 15_000
+        timeoutMs: 15_000,
+        expectedEnvironmentPairingRevision: 1
       }
     ])
     expect(store.getState().remoteServerUpdates.get(ID)).toMatchObject({
@@ -749,7 +750,8 @@ describe('R-03: queued passes settle with independent completion contracts', () 
       revision: 1,
       options: undefined,
       fullInventory: true,
-      checkedEnvironmentIds: [ID]
+      checkedEnvironmentIds: [ID],
+      checkedPairingsByEnvironmentId: { [ID]: 1 }
     })
     await expect(second).rejects.toThrow('catalog failed on pass 2')
     expect(store.getState().remoteServerUpdatesChecking).toBe(false)
@@ -783,7 +785,8 @@ describe('R-03: queued passes settle with independent completion contracts', () 
       revision: 2,
       options: undefined,
       fullInventory: true,
-      checkedEnvironmentIds: [ID]
+      checkedEnvironmentIds: [ID],
+      checkedPairingsByEnvironmentId: { [ID]: 1 }
     })
     expect(store.getState().remoteServerUpdates.get(ID)?.phase).toBe('available')
     expect(store.getState().remoteServerUpdatesChecking).toBe(false)
