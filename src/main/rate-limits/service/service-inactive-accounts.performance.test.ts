@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
@@ -75,3 +76,56 @@ it.each([100, 1000])(
     })
   }
 )
+
+it('keeps a newer live reading when an inactive Claude fetch completes', async () => {
+  const service = new RateLimitService()
+  const home = resolve('fixture-inactive-claude')
+  const account = { accountId: 'team', runtime: 'host' as const, wslDistro: null }
+  const resetsAt = Date.now() + 3_600_000
+  const started = Promise.withResolvers<void>()
+  const reading = Promise.withResolvers<ProviderRateLimits>()
+  service.setAccountUsageDeltasEnabled(() => true)
+  service.setProviderUsagePolicyResolver(() => 'enabled')
+  service.setInactiveClaudeAccountsResolver(() => [{ id: 'team' }])
+  service.setLiveUsageAccountResolver(() => ({
+    account,
+    credentialRevision: 1,
+    selectedOnHost: false
+  }))
+  vi.mocked(fetchInactiveClaudeAccountUsage).mockImplementationOnce(() => {
+    started.resolve()
+    return reading.promise
+  })
+  try {
+    const report = service.bindClaudeRateLimits(home, 'team')
+    expect(report).toBeTypeOf('function')
+    const fetch = service.fetchInactiveClaudeAccountsOnOpen()
+    await started.promise
+    report?.({
+      configDir: home,
+      fiveHour: { used_percentage: 71, resets_at: resetsAt / 1_000 },
+      sevenDay: null
+    })
+    reading.resolve({
+      provider: 'claude',
+      session: { usedPercent: 20, windowMinutes: 300, resetsAt, resetDescription: null },
+      weekly: null,
+      updatedAt: Date.now(),
+      error: null,
+      status: 'ok'
+    })
+    await fetch
+    expect((await service.getState()).inactiveClaudeAccounts).toMatchObject([
+      {
+        accountId: 'team',
+        isFetching: false,
+        rateLimits: {
+          session: { usedPercent: 71 },
+          usageMetadata: { source: 'live-session', readingAccount: account }
+        }
+      }
+    ])
+  } finally {
+    service.stop()
+  }
+})

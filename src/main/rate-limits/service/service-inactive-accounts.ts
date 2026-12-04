@@ -58,6 +58,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
           if (isCancelled()) {
             break
           }
+          const before = this.inactiveClaudeCache.get(account.id)
           const fresh = await fetchInactiveClaudeAccountUsage(account, {
             allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
             networkProxySettings: this.networkProxySettingsResolver?.(),
@@ -69,8 +70,10 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
             break
           }
           if (this.isCurrentInactiveClaudeAccount(account.id)) {
-            const cached = this.inactiveClaudeCache.get(account.id) ?? null
-            this.inactiveClaudeCache.set(account.id, this.applyStalePolicy(fresh, cached))
+            // A live report may have replaced this reading while the preview was in flight.
+            if (this.inactiveClaudeCache.get(account.id) === before) {
+              this.inactiveClaudeCache.set(account.id, this.applyStalePolicy(fresh, before ?? null))
+            }
           } else {
             this.inactiveClaudeCache.delete(account.id)
           }

@@ -128,7 +128,7 @@ export class ClaudeAccountSelection {
   }
 
   private summarize(account: ClaudeManagedAccount): ClaudeManagedAccountSummary {
-    const summary = this.savedSummary(account)
+    let summary = this.savedSummary(account)
     if (account.managedAuthRuntime === 'wsl') {
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
     }
@@ -141,17 +141,15 @@ export class ClaudeAccountSelection {
           ? observedClaudeManagedLogin(settings.claudeManagedAccounts, account, login)
           : null
       if (observed) {
-        this.saveSettings({
-          claudeManagedAccounts: observed
-        })
+        try {
+          this.saveSettings({ claudeManagedAccounts: observed })
+        } catch (error) {
+          console.warn('[claude-accounts] Could not save the observed login:', error)
+        }
+        // Settings can commit before a listener throws.
+        summary = this.savedSummary(this.findAccount(account.id) ?? account)
       }
-      return {
-        ...summary,
-        home,
-        email: login.email,
-        organizationUuid: login.organizationUuid,
-        organizationName: login.organizationName
-      }
+      return { ...summary, ...login, home }
     }
     return this.runtimeAuth.router.coveredBySystemDefault(account.id)
       ? { ...summary, home, runsOnSystemDefault: true }
