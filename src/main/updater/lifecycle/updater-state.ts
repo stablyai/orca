@@ -114,6 +114,7 @@ export abstract class UpdaterState {
     pinned: boolean
     variant: UpdateCheckVariant
     localJoined?: boolean
+    prereleaseFallback?: { primaryTag: string; candidateTags: string[] }
   } | null = null
   protected activeUpdateCheckLaunchAttemptId: number | null = null
   protected activeUpdateCheckEventAttemptId: number | null = null

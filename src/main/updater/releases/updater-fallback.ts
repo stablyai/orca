@@ -139,7 +139,23 @@ export function isBenignCheckFailure(message: string): boolean {
   )
 }
 
-export function createPrereleaseFallbackContext(primaryTag: string, fallbackTag: string) {
+export type PrereleaseFallbackContext = {
+  primaryTag: string
+  fallbackTag: string
+  userInitiated: boolean
+  suppressedPrimaryPromiseFailureKey: string | null
+  suppressedPrimaryEventFailure: { failureKey: string; error: unknown } | null
+  suppressedFallbackPromiseFailureKey: string | null
+  suppressedFallbackEventFailureKey: string | null
+  fallbackResultHandled: boolean
+  fallbackCheckingForUpdateSeen: boolean
+  retryLaunched: boolean
+}
+
+export function createPrereleaseFallbackContext(
+  primaryTag: string,
+  fallbackTag: string
+): PrereleaseFallbackContext {
   return {
     primaryTag,
     fallbackTag,
@@ -152,4 +168,73 @@ export function createPrereleaseFallbackContext(primaryTag: string, fallbackTag:
     fallbackCheckingForUpdateSeen: false,
     retryLaunched: false
   }
+}
+
+export function isPrereleaseFallbackSettled(fb: PrereleaseFallbackContext | null): boolean {
+  return Boolean(
+    fb?.fallbackResultHandled &&
+    !fb.suppressedPrimaryPromiseFailureKey &&
+    !fb.suppressedPrimaryEventFailure &&
+    !fb.suppressedFallbackPromiseFailureKey &&
+    !fb.suppressedFallbackEventFailureKey
+  )
+}
+
+export function consumeSuppressedPrereleaseFallbackEvent(
+  fb: PrereleaseFallbackContext,
+  failureKey: string,
+  error: unknown
+): boolean {
+  const primary = fb.suppressedPrimaryEventFailure
+  if (
+    primary?.failureKey === failureKey &&
+    (primary.error === error || !fb.fallbackCheckingForUpdateSeen)
+  ) {
+    // After fallback starts, identical messages may be its own errors; message matching alone is unsafe.
+    fb.suppressedPrimaryEventFailure = null
+    return true
+  }
+  if (fb.suppressedFallbackEventFailureKey === failureKey) {
+    fb.suppressedFallbackEventFailureKey = null
+    return true
+  }
+  return false
+}
+
+export function getPublishingWindowCandidateTags(result: {
+  tags: string[]
+  publishingWindowCandidateTags?: string[]
+}): string[] {
+  return result.publishingWindowCandidateTags ?? []
+}
+
+export function resolveLatePrereleaseFallbackContext(
+  context: {
+    localJoined?: boolean
+    prereleaseFallback?: { primaryTag: string; candidateTags: string[] }
+  } | null
+): PrereleaseFallbackContext | null {
+  const late = context?.localJoined ? context.prereleaseFallback : undefined
+  return late?.candidateTags[0]
+    ? createPrereleaseFallbackContext(late.primaryTag, late.candidateTags[0])
+    : null
+}
+
+export function armPrereleaseFallbackRetry(
+  fb: PrereleaseFallbackContext,
+  userInitiated: boolean | undefined,
+  source: 'event' | 'promise' | 'fallback-promise',
+  failureKey: string,
+  sourceError: unknown
+): void {
+  fb.retryLaunched = true
+  fb.userInitiated = Boolean(userInitiated)
+  fb.suppressedPrimaryPromiseFailureKey = source === 'event' ? failureKey : null
+  fb.suppressedPrimaryEventFailure =
+    source === 'promise' ? { failureKey, error: sourceError } : null
+  fb.fallbackCheckingForUpdateSeen = false
+}
+
+export function appendApprovedFallbackTag(tags: string[], fallbackTag: string | null): string[] {
+  return fallbackTag && !tags.includes(fallbackTag) ? [...tags, fallbackTag] : tags
 }

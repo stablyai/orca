@@ -59,7 +59,7 @@ export type FetchNewerReleaseTagOptions = {
 }
 
 type FetchNewerReleaseTagsBaseResult =
-  | { tags: string[]; state: 'ready' }
+  | { tags: string[]; state: 'ready'; publishingWindowCandidateTags?: string[] }
   | {
       tags: string[]
       state: 'no-newer'
@@ -70,7 +70,7 @@ type FetchNewerReleaseTagsBaseResult =
       tags: string[]
       state: 'not-ready'
       lastGoodTag?: string
-      publishingWindowCandidateTag?: string
+      publishingWindowCandidateTags?: string[]
     }
   | { tags: string[]; state: 'unavailable'; unavailableReason: 'feed' | 'manifest' }
 
@@ -256,6 +256,12 @@ async function resolveNewerReleaseTags(
     return { tags: [], state: 'no-newer', daemonProtocolHeldTag }
   }
 
+  const publishingWindowCandidateTags = !includePublishingWindowFallback
+    ? probeWindow
+        .filter(({ version }) => compareVersions(version, currentVersion) <= 0)
+        .map(({ tag }) => tag)
+    : []
+
   const primaryIndex = manifestResults.findIndex(
     ({ readiness, version }) =>
       readiness === 'ready' && compareVersions(version, currentVersion) > 0
@@ -267,13 +273,10 @@ async function resolveNewerReleaseTags(
     const lastGoodTag = includePublishingWindowFallback
       ? manifestResults.find(({ readiness }) => readiness === 'ready')?.tag
       : undefined
-    const publishingWindowCandidateTag = !includePublishingWindowFallback
-      ? probeWindow.find(({ version }) => compareVersions(version, currentVersion) <= 0)?.tag
-      : undefined
     return lastGoodTag
       ? { tags: [], state: 'not-ready', lastGoodTag }
-      : publishingWindowCandidateTag
-        ? { tags: [], state: 'not-ready', publishingWindowCandidateTag }
+      : publishingWindowCandidateTags.length > 0
+        ? { tags: [], state: 'not-ready', publishingWindowCandidateTags }
         : { tags: [], state: 'not-ready' }
   }
 
@@ -284,12 +287,16 @@ async function resolveNewerReleaseTags(
     return { tags: [], state: 'not-ready', lastGoodTag: manifestResults[primaryIndex].tag }
   }
 
+  const readyTags = manifestResults
+    .slice(primaryIndex)
+    .filter(({ readiness }) => readiness === 'ready')
+    .slice(0, maxTags)
+    .map(({ tag }) => tag)
   return {
-    tags: manifestResults
-      .slice(primaryIndex)
-      .filter(({ readiness }) => readiness === 'ready')
-      .slice(0, maxTags)
-      .map(({ tag }) => tag),
-    state: 'ready'
+    tags: readyTags,
+    state: 'ready',
+    ...(readyTags.length < maxTags && publishingWindowCandidateTags.length > 0
+      ? { publishingWindowCandidateTags }
+      : {})
   }
 }

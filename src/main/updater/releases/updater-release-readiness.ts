@@ -268,3 +268,19 @@ export async function getPlatformManifestStatus(
     return status('unavailable')
   }
 }
+
+export async function resolveFirstReadyManifestTag(
+  candidates: readonly string[],
+  isStillActive: () => boolean
+): Promise<string | null> {
+  for (const tag of candidates) {
+    const manifest = await getPlatformManifestStatus(tag)
+    if (!isStillActive()) {
+      return null
+    }
+    if (manifest.readiness === 'ready') {
+      return tag
+    }
+  }
+  return null
+}
