@@ -22,12 +22,16 @@ import { RightSidebarToggle } from './RightSidebarToggle'
 import {
   useMoveBackAction,
   useWorkspaceHeaderIdentity,
-  WindowHeaderLeadingChrome
+  WindowHeaderLeadingChrome,
+  type SingleWorkspaceHeaderLayout
 } from './single-workspace-window-chrome'
-import type { AppChromeLayout } from './use-app-chrome-layout'
 
 /** Compact header for a popped-out tab window: where its tabs came from, and Move back to that window. */
-export function TabWindowHeader({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
+export function TabWindowHeader({
+  layout
+}: {
+  layout: SingleWorkspaceHeaderLayout
+}): React.JSX.Element {
   const t = useTranslate()
   const { movingBack, moveBack } = useMoveBackAction()
   const snapshot = useWindowOwnershipSnapshot()

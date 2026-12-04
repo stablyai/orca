@@ -33,9 +33,9 @@ import { RightSidebarToggle } from './RightSidebarToggle'
 import {
   useMoveBackAction,
   useWorkspaceHeaderIdentity,
-  WindowHeaderLeadingChrome
+  WindowHeaderLeadingChrome,
+  type SingleWorkspaceHeaderLayout
 } from './single-workspace-window-chrome'
-import type { AppChromeLayout } from './use-app-chrome-layout'
 
 const MAX_HEADER_AGENT_CHIPS = 3
 
@@ -90,7 +90,11 @@ function WorkspaceHeaderAgentChips({
 }
 
 /** Slim top header for a popped-out workspace window: workspace identity, live status, and Move back. */
-export function WorkspaceWindowHeader({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
+export function WorkspaceWindowHeader({
+  layout
+}: {
+  layout: SingleWorkspaceHeaderLayout
+}): React.JSX.Element {
   const t = useTranslate()
   const { movingBack, moveBack: handleMoveBack } = useMoveBackAction()
   const snapshot = useWindowOwnershipSnapshot()

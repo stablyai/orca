@@ -19,6 +19,13 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import logo from '../../../../../resources/logo.svg'
 import { hasCustomTitleBar, hasMacTrafficLights } from './app-window-chrome'
+import type { AppChromeLayout } from './use-app-chrome-layout'
+
+/** The chrome facts a workspace or tab window header reads. */
+export type SingleWorkspaceHeaderLayout = Pick<
+  AppChromeLayout,
+  'isFullScreen' | 'showRightSidebarControls' | 'rightSidebarOpen'
+>
 
 /** Traffic-light pad on macOS, logo and app menu on custom title bars, else a small inset. */
 export function WindowHeaderLeadingChrome({

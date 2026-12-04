@@ -5,14 +5,14 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { WindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { TabWindowHeader } from './TabWindowHeader'
 import { WorkspaceWindowHeader } from './WorkspaceWindowHeader'
-import type { AppChromeLayout } from './use-app-chrome-layout'
+import type { SingleWorkspaceHeaderLayout } from './single-workspace-window-chrome'
 
 const WORKSPACE_KEY = 'repo-orca::/repo/orca/acme-api'
-const LAYOUT = {
+const LAYOUT: SingleWorkspaceHeaderLayout = {
   isFullScreen: false,
   showRightSidebarControls: false,
   rightSidebarOpen: false
-} as AppChromeLayout
+}
 
 function seed(windowKind: 'workspace' | 'tab', claim: WindowClaim): void {
   const ownership = window.api.ownership
