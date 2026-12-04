@@ -265,12 +265,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   clearing={controller.contextClear.clearing && viewState.kind !== 'error'}
                   overlay={
                     <NativeChatHostFindContext value={hostFind}>
-                      {/* A slot can swap conversations in place; a pending landing or result must not follow. */}
-                      <NativeChatSurfaceFindBar
-                        key={props.sessionId}
-                        surface={surface}
-                        isVisible={props.isVisible}
-                      />
+                      <NativeChatSurfaceFindBar surface={surface} isVisible={props.isVisible} />
                     </NativeChatHostFindContext>
                   }
                 >
@@ -309,7 +304,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                 railOutline={controller.railOutline}
                                 isVisible={props.isVisible}
                                 isWorking={controller.isWorking}
-                                runningTurnId={controller.turnId}
                                 expandSignal={false}
                                 workingStartedAt={controller.workingStartedAt}
                                 settledTurns={controller.settledTurns}

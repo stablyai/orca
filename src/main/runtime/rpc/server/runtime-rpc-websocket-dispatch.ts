@@ -25,7 +25,7 @@ import { createPairingDirectEndpointsReader } from './pairing/network/pairing-di
 import { socketPairingRpcContext } from './runtime-rpc-socket-pairing-context'
 
 export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
-  private readonly stagedReplies = new RuntimeRpcStagedReplies(() => this.runtime.getRuntimeId())
+  protected readonly stagedReplies = new RuntimeRpcStagedReplies(() => this.runtime.getRuntimeId())
   private readonly readPairingDirectEndpoints = createPairingDirectEndpointsReader(
     () => this.transports.find((transport) => transport.kind === 'websocket')?.endpoint ?? null
   )
@@ -174,21 +174,27 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device token')))
       return
     }
-    const principal = devicePrincipalOf(device)
-    if (this.stagedReplies.answerRead(request, device.deviceId, reply)) {
+    const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)
+    // Part reads are answered here; a request sent through `rpc.callInParts` continues as the one it
+    // wraps, and `raw` is that request's text.
+    const admitted = this.stagedReplies.admit(request, rawMessage, device.deviceId, reply)
+    if (!admitted) {
       return
     }
+    request = admitted.request
+    const raw = admitted.rawMessage
     // Use authenticated scope for dispatcher permissions, never request scope.
-    const callerScope = callerScopeOf(device)
+    const transport = authenticatedSocket?.transport
+    const callerScope = callerScopeOf(
+      device,
+      transport?.transport === 'direct' && transport.hasUpgradeOrigin === true
+    )
 
     // Relay bypasses local dispatcher checks; admit only mobile-allowlisted methods.
     if (device.scope === 'mobile' && MOBILE_RPC_METHOD_ALLOWLIST.has(request.method)) {
       // Forward desktop-negotiated capabilities to phone server sockets.
       if (authenticatedSocket && request.method === 'runtime.clientCapabilities.update') {
-        this.mobileDesktopRelay?.forwardClientCapabilities(
-          authenticatedSocket.connectionId,
-          rawMessage
-        )
+        this.mobileDesktopRelay?.forwardClientCapabilities(authenticatedSocket.connectionId, raw)
       }
       // A phone relayed in from another desktop already got that desktop's default host.
       if (isUntaggedTrackerCall(request) && authenticatedSocket && !device.parentDeviceId) {
@@ -196,7 +202,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       }
       const localRequest = this.relayMobileRequest(
         request,
-        rawMessage,
+        raw,
         reply,
         sendBinary,
         authenticatedSocket
@@ -229,7 +235,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       request.id,
       reply,
       (id, code, message) => this.buildError(id, code, message),
-      this.stagedReplies.stagerFor(caps, request.id, device.deviceId, abortRegistration?.signal)
+      admitted.stager(caps, relayed, abortRegistration?.signal, ws)
     )
     const replyForRequest =
       request.method === 'status.get'
@@ -266,7 +272,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           authenticatedSocket && this.deviceRegistry
             ? {
                 registerDeviceKey: (params) =>
-                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params),
+                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params, () =>
+                    this.announcePairedDevicesChanged()
+                  ),
                 exchangePairingTicket: (params) =>
                   exchangeSocketPairingTicket(this.deviceRegistry!, authenticatedSocket, params),
                 ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)

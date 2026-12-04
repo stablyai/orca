@@ -32,7 +32,9 @@ function recordStatusBarToggleInteraction(
     id === 'minimax' ||
     id === 'grok' ||
     id === 'cursor' ||
-    id === 'muse'
+    id === 'zcode' ||
+    id === 'muse' ||
+    id === 'deepseek'
   ) {
     recordFeatureInteraction('usage-tracking')
   }

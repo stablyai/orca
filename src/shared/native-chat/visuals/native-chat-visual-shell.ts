@@ -123,6 +123,8 @@ function bootstrapScript(channel: string): string {
     pong: NATIVE_CHAT_VISUAL_PONG_TYPE,
     scroll: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE
   })
+  // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
+  // A column-reverse scroller's range is [-remaining, 0]; scrollTop may be fractional at either end.
   // Plain ES5 so it runs before, and independent of, anything the visual loads.
   return `(function () {
 'use strict'
@@ -164,10 +166,23 @@ window.addEventListener('message', function (event) {
   themeStyle.textContent = data.css
   document.documentElement.classList.toggle('dark', data.colorScheme === 'dark')
 })
-// The host pairs uncancelled input with actual transcript movement; only the browser knows
-// whether a visual's nested scroller takes it. Wait for handlers that cancel chart gestures.
+function wheelCanLeaveVisual(event) {
+  var path = event.composedPath()
+  for (var i = 0; i < path.length; i++) {
+    var node = path[i]
+    if (node.nodeType !== 1) continue
+    var style = window.getComputedStyle(node), overflow = style.overflowY
+    if (node !== document.scrollingElement && overflow !== 'auto' && overflow !== 'scroll' && overflow !== 'overlay') continue
+    if (style.overscrollBehaviorY === 'contain' || style.overscrollBehaviorY === 'none') return false
+    if (overflow === 'hidden' || overflow === 'clip') continue
+    var remaining = node.scrollHeight - node.clientHeight
+    var top = /flex/.test(style.display) && style.flexDirection === 'column-reverse' ? -remaining : 0
+    if (remaining > 0 && (event.deltaY < 0 ? node.scrollTop > top + 1 : node.scrollTop < top + remaining - 1)) return false
+  }
+  return true
+}
 window.addEventListener('wheel', function (event) {
-  if (event.ctrlKey || !event.deltaY) return
+  if (event.ctrlKey || !event.deltaY || !wheelCanLeaveVisual(event)) return
   setTimeout(function () {
     if (!event.defaultPrevented) send({ type: C.scroll, input: 'wheel', deltaY: event.deltaY })
   }, 0)
@@ -243,7 +258,7 @@ ${args.html}`
 export type NativeChatVisualFrameMessage =
   | { kind: 'size'; height: number }
   | { kind: 'open-link'; url: string }
-  /** Uncancelled input; the host checks whether the transcript actually moved. */
+  /** Forwarded input; the host checks whether the transcript actually moved. */
   | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
   | { kind: 'reader-scroll'; input: 'touch' }
 

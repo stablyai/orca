@@ -3,13 +3,21 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
+import { getAccountsCommandCodeSearchEntries } from './accounts-command-code-search'
+import { getAccountsZcodePlanSearchEntries } from './accounts-zcode-plan-search'
+import {
+  ACCOUNTS_COPILOT_SECTION_ID,
+  getAccountsCopilotSearchEntries
+} from './accounts-copilot-search'
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
   minimax: 'accounts-minimax',
   grok: 'accounts-grok',
   antigravity: 'accounts-antigravity',
-  cursor: 'accounts-cursor'
+  cursor: 'accounts-cursor',
+  copilot: ACCOUNTS_COPILOT_SECTION_ID,
+  deepseek: 'accounts-deepseek'
 } as const
 
 export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
@@ -229,35 +237,26 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
+export const getAccountsDeepSeekSearchEntries = createLocalizedCatalog(() => [
   {
-    title: translate(
-      'auto.components.settings.accounts.search.zcodePlan.0db9d0465f',
-      'GLM coding plan'
-    ),
+    targetSectionId: ACCOUNTS_SECTION_IDS.deepseek,
+    title: translate('auto.components.settings.accounts.search.deepseek.title', 'DeepSeek API'),
     description: translate(
-      'auto.components.settings.accounts.search.zcodePlan.description',
-      'Track Z.AI or Zhipu (BigModel) GLM Coding Plan usage. Pick the site and save the plan API key.'
+      'auto.components.settings.accounts.search.deepseek.description',
+      'Track your DeepSeek API prepaid balance in the status bar and on mobile.'
     ),
     keywords: [
-      ...translateSearchKeyword('auto.components.settings.accounts.search.zcodePlan.kw.glm', 'glm'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.zcodePlan.kw.zai', 'zai'),
       ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.zhipu',
-        'zhipu'
+        'auto.components.settings.accounts.search.deepseek.kw.deepseek',
+        'deepseek'
       ),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.deepseek.kw.dsh', 'dsh'),
       ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.bigmodel',
-        'bigmodel'
+        'auto.components.settings.accounts.search.deepseek.kw.balance',
+        'balance'
       ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.codingPlan',
-        'coding plan'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.rateLimit',
-        'rate limit'
-      )
+      ...translateSearchKeyword('auto.components.settings.accounts.search.3a9b6d2c4e', 'api key'),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
     ]
   }
 ])
@@ -271,34 +270,8 @@ export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsS
   ...getAccountsGrokSearchEntries(),
   ...getAccountsAntigravitySearchEntries(),
   ...getAccountsCursorSearchEntries(),
+  ...getAccountsCopilotSearchEntries(),
   ...getAccountsZcodePlanSearchEntries(),
-  ...getAccountsCommandCodeSearchEntries()
-])
-
-export const getAccountsCommandCodeSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate('auto.components.settings.accounts.search.commandCode.title', 'Command Code'),
-    description: translate(
-      'auto.components.settings.accounts.search.commandCode.description',
-      'Save a Command Code API key, or sign in with the Command Code CLI, to see plan usage and credits below.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.commandCode.kw.name',
-        'command code'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.commandCode.kw.key',
-        'api key'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.commandCode.kw.usage',
-        'usage'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.commandCode.kw.credits',
-        'credits'
-      )
-    ]
-  }
+  ...getAccountsCommandCodeSearchEntries(),
+  ...getAccountsDeepSeekSearchEntries()
 ])

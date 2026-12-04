@@ -9,7 +9,7 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callCommandCodeCredentials } from '@/runtime/provider-accounts/usage/runtime-usage-credentials-client'
 import { matchesSettingsSearch } from '../../search/settings-search'
-import { getAccountsCommandCodeSearchEntries } from '../accounts-search'
+import { getAccountsCommandCodeSearchEntries } from '../accounts-command-code-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'

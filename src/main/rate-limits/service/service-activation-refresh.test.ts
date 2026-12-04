@@ -54,6 +54,12 @@ vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: unavailable('muse')
 }))
+vi.mock('../providers/copilot/copilot-fetcher', () => ({
+  fetchCopilotRateLimits: async () => ({
+    configured: false,
+    rateLimits: await unavailable('copilot')()
+  })
+}))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
 }))
@@ -61,6 +67,9 @@ vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async 
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 vi.mock('../../command-code/command-code-api-key-store', () => ({
   hasCommandCodeApiKey: async () => false
+}))
+vi.mock('../../command-code/command-code-cli-credentials', () => ({
+  hasCommandCodeUsageCredential: async () => false
 }))
 
 const start = Date.parse('2026-11-22T12:00:00Z')

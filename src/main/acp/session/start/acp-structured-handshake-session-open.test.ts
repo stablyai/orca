@@ -104,7 +104,7 @@ async function openCursorChat(
     launch,
     connection,
     options: new AcpStructuredOptions(),
-    prompts: { withdrawAll: () => {} },
+    prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
     child: {
       ended: false,
       closeRequested: false,
@@ -233,7 +233,7 @@ async function openAntigravityChat(
     },
     connection,
     options,
-    prompts: { withdrawAll: () => {} },
+    prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
     child,
     abandoned: () => false,
     lanes: {
@@ -517,7 +517,7 @@ describe('pre-session authenticate failure on reopen', () => {
       launch,
       connection,
       options: new AcpStructuredOptions(),
-      prompts: { withdrawAll: () => {} },
+      prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
       child: {
         ended: false,
         closeRequested: false,
@@ -584,7 +584,7 @@ describe('pre-session authenticate failure on reopen', () => {
     expect(opened.link).toMatchObject({
       origin: 'created',
       handle: { nativeId: 'replacement-conv' },
-      replaces: { key: 'k', reason: 'restore-failed', replacedAt: 42 }
+      replaces: { key: 'k', reason: 'restore-failed-catch-up', replacedAt: 42 }
     })
   })
 
@@ -603,6 +603,27 @@ describe('pre-session authenticate failure on reopen', () => {
     })
     await tracked.result
     expect(tracked.calls).toEqual(['session/resume'])
+  })
+
+  it('goes straight to restore-failed-catch-up replacement without calling session/load when session/resume fails', async () => {
+    const { result, calls } = await reopenAntigravityWithApiKey({
+      request: async (method) => {
+        if (method === 'session/resume') {
+          throw new AcpAgentError(
+            -32603,
+            'Failed to read session saved-conv-1; retry, or load it with session/load'
+          )
+        }
+        return method === 'session/new' ? { sessionId: 'replacement-conv' } : {}
+      }
+    })
+    const replaced = await result
+    expect(calls).toEqual(['authenticate', 'session/resume', 'authenticate', 'session/new'])
+    expect(replaced.link).toMatchObject({
+      origin: 'created',
+      handle: { nativeId: 'replacement-conv' },
+      replaces: { key: 'k', reason: 'restore-failed-catch-up', replacedAt: 42 }
+    })
   })
 
   it('clears stale signedOut Antigravity auth state once a Google-login session handshake succeeds', async () => {

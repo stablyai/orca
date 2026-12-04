@@ -10,6 +10,7 @@ import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text
 import { writeHooksJsonRemote } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
@@ -33,7 +34,7 @@ import {
   type ZCodeConfig
 } from './hook-settings'
 import {
-  readZCodeConfigSnapshot,
+  readZCodeConfigSource,
   serializeZCodeConfig,
   toZCodeConfigSource,
   type ZCodeConfigSource
@@ -43,9 +44,9 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
+      'setlocal DisableDelayedExpansion',
       // Refresh port/token from the endpoint file so retained PTYs reach the restarted server.
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookEnvironmentGuardLines(),
       buildWindowsAgentHookCurlPostCommand('zcode'),
       'exit /b 0',
@@ -102,12 +103,7 @@ function buildStatus(
 }
 
 /** Null source means the file exists but could not be read or parsed. */
-type ZCodeHookFile = {
-  path: string
-  source: ZCodeConfigSource | null
-  readError?: string
-  failureKind?: AgentHookInstallStatus['failureKind']
-}
+type ZCodeHookFile = { path: string; source: ZCodeConfigSource | null; readError?: string }
 
 // zcode-app-cli creates setting.json on first launch and migrates config.json into it; a stub would pre-empt that.
 function withExistingSettingsFile(config: ZCodeHookFile, settings: ZCodeHookFile): ZCodeHookFile[] {
@@ -117,20 +113,17 @@ function withExistingSettingsFile(config: ZCodeHookFile, settings: ZCodeHookFile
 }
 
 function readLocalHookFiles(): ZCodeHookFile[] {
-  const read = (path: string): ZCodeHookFile => {
-    const { config, raw, failureKind } = readZCodeConfigSnapshot(path)
-    return { path, source: config && { text: raw, config }, failureKind }
-  }
+  const read = (path: string): ZCodeHookFile => ({ path, source: readZCodeConfigSource(path) })
   return withExistingSettingsFile(read(getZCodeConfigPath()), read(getZCodeAppCliSettingsPath()))
 }
 
 function readHookFileStatus(
-  { path, source, failureKind }: ZCodeHookFile,
+  { path, source }: ZCodeHookFile,
   scriptFileName: string
 ): AgentHookInstallStatus {
   return source
     ? buildStatus(source.config, path, scriptFileName)
-    : { ...zcodeHookError(path, `Could not read ZCode ${basename(path)}`), failureKind }
+    : zcodeHookError(path, `Could not read ZCode ${basename(path)}`)
 }
 
 // Upstream ZCode and zcode-app-cli each read only their own file, so both must carry the hooks.

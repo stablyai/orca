@@ -82,7 +82,10 @@ async function createClientBrowserTab(
   ownerHostId: ExecutionHostId = hostId
 ): Promise<string | null> {
   if (request.linkContext) {
-    const destination = workspaceBrowserLinkDestination(request, ownerHostId, null, hostId)
+    const destination = {
+      ...workspaceBrowserLinkDestination(request, ownerHostId, null, hostId),
+      reuseWebsite: request.linkContext.reuseWebsite
+    }
     const outcome = await openClientWorkspaceBrowserLink(request, destination, presentation.title)
     request.onLinkOutcome?.(outcome)
     return outcome.status === 'opened' ? outcome.result.browserPageId : null
@@ -149,12 +152,8 @@ export async function openWorkspaceBrowserTab(
     return null
   }
   const environmentId = route.runtimeEnvironmentId?.trim() || null
-  const expectedEnvironmentId =
-    request.expectedRuntimeEnvironmentId === undefined
-      ? null
-      : request.expectedRuntimeEnvironmentId.trim()
-  const expectedSshConnectionId =
-    request.expectedSshConnectionId === undefined ? null : request.expectedSshConnectionId.trim()
+  const expectedEnvironmentId = request.expectedRuntimeEnvironmentId?.trim() ?? null
+  const expectedSshConnectionId = request.expectedSshConnectionId?.trim() ?? null
   if (expectedEnvironmentId !== null && expectedSshConnectionId !== null) {
     throw routeFailure(
       presentation.error,
@@ -234,12 +233,15 @@ export async function openWorkspaceBrowserTab(
   }
   const destination =
     request.linkContext && route.executionHostId
-      ? workspaceBrowserLinkDestination(
-          request,
-          route.executionHostId,
-          environmentId,
-          route.executionHostId
-        )
+      ? {
+          ...workspaceBrowserLinkDestination(
+            request,
+            route.executionHostId,
+            environmentId,
+            route.executionHostId
+          ),
+          reuseWebsite: request.linkContext.reuseWebsite
+        }
       : null
   const placement = destination
     ? prepareRuntimeBrowserLink(request, destination)
@@ -263,6 +265,7 @@ export async function openWorkspaceBrowserTab(
       ),
       ...(destination ? { profileId: destination.sessionProfileId } : {}),
       ...(request.linkContext ? { isCurrentRequest: request.linkContext.isCurrentRequest } : {}),
+      initialNavigationSignal: request.linkContext?.initialNavigationSignal,
       ...(destination
         ? {
             onMaterialized: (pageId: string) =>
@@ -272,9 +275,7 @@ export async function openWorkspaceBrowserTab(
       ...(request.afterTabId ? { clientAfterTabId: request.afterTabId } : {}),
       // Owner-pinned links need the host tab published before client reconciliation.
       ...(expectedEnvironmentId !== null ? { waitForRegistration: true } : {}),
-      ...(request.placementPreference !== undefined
-        ? { placementPreference: request.placementPreference }
-        : {}),
+      placementPreference: request.placementPreference,
       // Tab-bar opens must surface their workspace or background creates appear to do nothing.
       ...(request.focusOnCreate !== undefined ? { focusOnCreate: request.focusOnCreate } : {}),
       selectWorktree: request.selectWorktree !== false,

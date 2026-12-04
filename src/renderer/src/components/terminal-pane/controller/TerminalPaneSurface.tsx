@@ -48,6 +48,7 @@ export function TerminalPaneSurface({
     chatPane,
     contextMenu,
     contextMenuCanContinueInNewSession,
+    contextMenuCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
     cwd,
@@ -58,6 +59,7 @@ export function TerminalPaneSurface({
     handleCancelClose,
     handleConfirmClose,
     handleContextMenuToggleNativeChat,
+    handleContextMenuResumeInChat,
     handlePrimarySelectionAuxClick,
     handlePrimarySelectionMiddleMouseDown,
     handleRemoveTitle,
@@ -233,6 +235,8 @@ export function TerminalPaneSurface({
             canToggleNativeChat={contextMenuCanToggleChat}
             isNativeChatView={contextMenuIsChatView}
             onToggleNativeChat={handleContextMenuToggleNativeChat}
+            canResumeInNewNativeChat={contextMenuCanResumeInChat}
+            onResumeInNewNativeChat={handleContextMenuResumeInChat}
             onCopyAgentSessionContext={() => void contextMenu.onCopyAgentSessionContext()}
             quickCommandHosts={visibleQuickCommandHosts}
             quickCommandHostLoadFailed={quickCommandHostLoadFailed}

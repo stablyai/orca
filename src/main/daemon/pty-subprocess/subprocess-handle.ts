@@ -24,6 +24,15 @@ export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOw
 // Normal exit also retires the master first; let the exit report win before calling input closed.
 export const MASTER_CLOSE_EXIT_GRACE_MS = 1_000
 
+function hasAsyncForegroundGroupReader(
+  proc: pty.IPty
+): proc is pty.IPty & { getForegroundProcessGroupAsync(): Promise<number | null> } {
+  return (
+    'getForegroundProcessGroupAsync' in proc &&
+    typeof proc.getForegroundProcessGroupAsync === 'function'
+  )
+}
+
 export function createDaemonPtySubprocessHandle(args: {
   process: pty.IPty
   physicalOwner?: DaemonPtyPhysicalOwner
@@ -132,6 +141,10 @@ export function createDaemonPtySubprocessHandle(args: {
 
   const slavePath = readPtySlavePath(proc)
   const readForegroundGroup = ptyForegroundGroupReader(proc)
+  const readForegroundGroupAsync =
+    process.platform !== 'win32' && hasAsyncForegroundGroupReader(proc)
+      ? () => proc.getForegroundProcessGroupAsync()
+      : undefined
   return {
     pid: proc.pid,
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
@@ -163,6 +176,7 @@ export function createDaemonPtySubprocessHandle(args: {
     shellPathEnv: args.env.PATH,
     ...(slavePath ? { slavePath } : {}),
     ...(readForegroundGroup ? { readForegroundGroup } : {}),
+    ...(readForegroundGroupAsync ? { readForegroundGroupAsync } : {}),
     ...(args.startupCommandDeliveredInShellArgs
       ? { startupCommandDeliveredInShellArgs: true }
       : {}),
@@ -260,42 +274,6 @@ export function createDaemonPtySubprocessHandle(args: {
     },
     onData: (cb) => events.onData(cb),
     onExit: (cb) => events.onExit(cb),
-    getMasterFd: () => {
-      if (process.platform === 'win32' || dead || masterRetired || !('fd' in proc)) {
-        return null
-      }
-      const fd = proc.fd
-      return typeof fd === 'number' && Number.isInteger(fd) && fd >= 0 ? fd : null
-    },
-    releaseMasterFdAfterHandover: () => {
-      if (dead) {
-        return
-      }
-      dead = true
-      masterRetired = true
-      if (
-        '_writeStream' in proc &&
-        typeof proc._writeStream === 'object' &&
-        proc._writeStream !== null &&
-        'dispose' in proc._writeStream &&
-        typeof proc._writeStream.dispose === 'function'
-      ) {
-        try {
-          proc._writeStream.dispose()
-        } catch {}
-      }
-      if (
-        '_socket' in proc &&
-        typeof proc._socket === 'object' &&
-        proc._socket !== null &&
-        'destroy' in proc._socket &&
-        typeof proc._socket.destroy === 'function'
-      ) {
-        try {
-          proc._socket.destroy()
-        } catch {}
-      }
-    },
     dispose: () => {
       if (disposed) {
         return

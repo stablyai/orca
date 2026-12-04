@@ -4,6 +4,10 @@ import {
   type AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
+  assertAutoPermissionOffered,
+  reconcileAcpHandshakePermissionChild
+} from '../launch/acp-launch-permission-modes'
+import {
   ACP_OPTION_WRITE_TIMEOUT_MS,
   type AcpStructuredSessionAdapterDeps
 } from '../session/acp-structured-session-adapter-deps'
@@ -129,9 +133,20 @@ export async function applyAcpHandshakePermissionMode(input: {
   agentName: string
   reopen: boolean
   wanted: AgentChatPermissionChoice | undefined
+  launchVersion?: string
+  agentVersion?: string
   assertStarting: () => void
 }): Promise<AgentChatPermissionMode | undefined> {
   const { child, connection, options, agentName, reopen, assertStarting } = input
+  reconcileAcpHandshakePermissionChild({
+    child,
+    options,
+    launchVersion: input.launchVersion,
+    agentVersion: input.agentVersion,
+    wanted: input.wanted,
+    kept: Boolean(connection.kept),
+    agentName
+  })
   const mode = child.spec.permissionModeConfig
   // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
   if (!mode || input.wanted === 'own' || connection.kept) {
@@ -142,7 +157,10 @@ export async function applyAcpHandshakePermissionMode(input: {
   if (requested === undefined) {
     throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
   }
-  const configId = options.modeConfigId()
+  const configId = options.permissionConfigId()
+  if (mode.checkAutoOffered && wanted === 'auto') {
+    assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
+  }
   const current = (configOptions: typeof options.configOptions) =>
     configOptions.find((option) => option.id === configId)?.currentValue
   // A reopen already enforcing the mode needs no write, which an agent mid-turn can refuse.
@@ -214,7 +232,7 @@ export function acpModeTakesLive(
   }
   return session.spec.permissionModeConfig
     ? session.permissionModes?.[mode] !== undefined
-    : !session.launchArgsGrantFullAccess
+    : !session.launchArgsGrantFullAccess && mode !== 'auto'
 }
 
 /** Settles once every mode write queued for this chat, including writes appended while waiting, has settled. */
@@ -285,7 +303,7 @@ async function writeAcpSessionMode(
     applyConfirmedCommandPermission(session, mode, expectedVersion)
     return
   }
-  const configId = session.options.modeConfigId()
+  const configId = session.options.permissionConfigId()
   // Not the shared option writer: its revision would supersede a send's model or effort write.
   const reply = await session.connection
     .setConfigOption(configId, value, undefined, undefined, timeoutMs)

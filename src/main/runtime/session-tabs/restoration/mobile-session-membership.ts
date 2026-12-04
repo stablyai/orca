@@ -91,10 +91,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       return
     }
     this.mobileSessionTabsAgentStatusHeartbeat.observeWorktreeRefresh(worktreeId)
-    this.storeMobileSessionSnapshot(worktreeId, {
-      ...snapshot,
-      snapshotVersion: snapshot.snapshotVersion + 1
-    })
+    this.bumpMobileSessionSnapshotVersion(worktreeId, snapshot)
     if (options.immediate) {
       // Emit structural exits immediately; coalesce ready flips with spawn graph updates.
       this.notifyMobileSessionTabsChanged(worktreeId)
@@ -114,10 +111,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     }
     return (
       this.mobileSessionTabsByWorktree.payOwedVersion(worktreeId, () =>
-        this.storeMobileSessionSnapshot(worktreeId, {
-          ...snapshot,
-          snapshotVersion: snapshot.snapshotVersion + 1
-        })
+        this.bumpMobileSessionSnapshotVersion(worktreeId, snapshot)
       ) ?? snapshot
     )
   }

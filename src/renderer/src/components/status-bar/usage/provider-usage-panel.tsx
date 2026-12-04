@@ -8,15 +8,16 @@ import {
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { Command } from 'lucide-react'
-import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
+import { ProviderIcon } from './provider-usage-icon'
+
+export { ProviderIcon }
 import {
   getProviderDisplayName,
   getUsageWindowSections,
+  hasUsageData,
   type UsageWindowSection
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
@@ -30,6 +31,7 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
+import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
 import { formatWindowLabel } from './rate-limit-window-localized-label'
 import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
@@ -71,46 +73,6 @@ export function formatResetCreditExpiry(
     : t('auto.components.status.bar.tooltip.20ad66aed1', 'Expires in {{value0}}', {
         value0: duration
       })
-}
-
-export function ProviderIcon({
-  provider,
-  size = 13
-}: {
-  provider: string
-  size?: number
-}): React.JSX.Element {
-  if (provider === 'codex') {
-    return <OpenAIIcon size={size} />
-  }
-  if (provider === 'opencode-go') {
-    return <OpenCodeGoIcon size={size} />
-  }
-  if (provider === 'kimi') {
-    return <AgentIcon agent="kimi" size={size} />
-  }
-  if (provider === 'antigravity') {
-    return <AgentIcon agent="antigravity" size={size} />
-  }
-  if (provider === 'minimax') {
-    return <MiniMaxIcon size={size} />
-  }
-  if (provider === 'grok') {
-    return <AgentIcon agent="grok" size={size} />
-  }
-  if (provider === 'zcode') {
-    return <AgentIcon agent="zcode" size={size} />
-  }
-  if (provider === 'muse') {
-    return <AgentIcon agent="muse" size={size} />
-  }
-  if (provider === 'command-code') {
-    return <Command size={13} aria-hidden />
-  }
-  if (provider === 'cursor') {
-    return <AgentIcon agent="cursor" size={size} />
-  }
-  return <ClaudeIcon size={size} />
 }
 
 function ErrorMessage({
@@ -297,11 +259,7 @@ export function ProviderPanel({
     )
   }
 
-  if (
-    p.status === 'error' &&
-    (signInRequired ||
-      (!p.session && !p.weekly && !p.fableWeekly && !p.monthly && !p.buckets?.length))
-  ) {
+  if (p.status === 'error' && (signInRequired || !hasUsageData(p))) {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
@@ -395,10 +353,29 @@ export function ProviderPanel({
         />
       ) : null}
 
+      {p.prepaidBalance ? (
+        <PrepaidBalanceDetails
+          balance={p.prepaidBalance}
+          textClass={textClass}
+          mutedClass={mutedClass}
+          faintClass={faintClass}
+        />
+      ) : null}
+
       {p.error ? (
         <ErrorMessage
-          message={formatKimiSessionExpired(p, t) ?? p.error}
-          stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly || p.buckets?.length)}
+          label={
+            p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+              ? getProviderUsageStatusLabel(p, t)
+              : undefined
+          }
+          message={
+            formatKimiSessionExpired(p, t) ??
+            (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+              ? getProviderUsageErrorMessage(p, t)
+              : p.error)
+          }
+          stale={hasUsageData(p)}
           inverted={inverted}
         />
       ) : null}
