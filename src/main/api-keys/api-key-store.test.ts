@@ -153,28 +153,47 @@ describe('ApiKeyStore', () => {
     expect(listed.ok && listed.value[0].agentAccess).toEqual(revoked)
     expect(await store.note(before.id)).toEqual({ ok: true, value: 'billing account 7' })
     const now = listed.ok ? listed.value[0] : before
-    await store.countUse(before.id, 100)
+    await store.countUse(before.id, 'within-limit')
     expect(
       (await store.update({ ...fields, id: before.id, agentAccess: revoked, note: 'n' }, now)).ok
     ).toBe(true)
   })
 
   it('counts uses in flight together one at a time, so none goes past the limit', async () => {
-    const added = await newStore().add(input)
+    const added = await newStore().add({ ...input, dailyLimit: 5 })
     const id = added.ok ? added.entry.id : ''
     // Two stores on one file, as two windows or two requests would have.
     const [first, second] = [newStore(), newStore()]
     const counts = await Promise.all(
-      Array.from({ length: 8 }, (_, at) => (at % 2 ? first : second).countUse(id, 5))
+      Array.from({ length: 8 }, (_, at) => (at % 2 ? first : second).countUse(id, 'within-limit'))
     )
     expect(counts.filter((count) => count.ok).map((count) => count.ok && count.count)).toEqual([
       1, 2, 3, 4, 5
     ])
     expect(counts.filter((count) => !count.ok)).toEqual(
-      Array.from({ length: 3 }, () => ({ ok: false, reason: 'over-limit', count: 5 }))
+      Array.from({ length: 3 }, () => ({ ok: false, reason: 'over-limit', count: 5, limit: 5 }))
     )
     const listed = await newStore().list()
     expect(listed.ok && listed.value[0].usage).toMatchObject({ count: 5 })
+  })
+
+  it('counts a use against the limit stored when it is counted, not one read before', async () => {
+    const added = await newStore().add({ ...input, dailyLimit: 3 })
+    const before = added.ok ? added.entry : null
+    const store = newStore()
+    expect(await store.countUse(before?.id ?? '', 'within-limit')).toEqual({ ok: true, count: 1 })
+    // Settings lowers the limit while a request that read the key at 3 waits for its approval.
+    const { value: _value, note: _note, ...fields } = input
+    expect((await newStore().update({ ...fields, id: before?.id ?? '', dailyLimit: 1 })).ok).toBe(
+      true
+    )
+    expect(await store.countUse(before?.id ?? '', 'within-limit')).toEqual({
+      ok: false,
+      reason: 'over-limit',
+      count: 1,
+      limit: 1
+    })
+    expect(await store.countUse(before?.id ?? '', 'no-limit')).toEqual({ ok: true, count: 2 })
   })
 
   it('fails closed on a file it cannot read, and never writes over it', async () => {
@@ -183,7 +202,10 @@ describe('ApiKeyStore', () => {
     writeFileSync(filePath, broken)
     const store = newStore()
     expect(await store.list()).toMatchObject({ ok: false, reason: 'unavailable' })
-    expect(await store.countUse('id-1', null)).toMatchObject({ ok: false, reason: 'unavailable' })
+    expect(await store.countUse('id-1', 'no-limit')).toMatchObject({
+      ok: false,
+      reason: 'unavailable'
+    })
     expect(await store.add({ ...input, name: 'OTHER_KEY' })).toMatchObject({
       ok: false,
       reason: 'unavailable'
