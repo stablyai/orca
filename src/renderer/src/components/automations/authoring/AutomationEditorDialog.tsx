@@ -103,6 +103,7 @@ type AutomationEditorDialogProps = {
   getAutomationHooksCacheKey: (repoId: string) => string
   repoMap: Map<string, Repo>
   worktrees: Worktree[]
+  missingWorkspace?: boolean
   settings: GlobalSettings | null
   draft: AutomationDraft
   bots: readonly Bot[]
@@ -136,6 +137,7 @@ export function AutomationEditorDialog({
   getAutomationHooksCacheKey,
   repoMap,
   worktrees,
+  missingWorkspace = false,
   settings,
   draft,
   bots,
@@ -277,6 +279,7 @@ export function AutomationEditorDialog({
             onSetupDecisionTouched={onSetupDecisionTouched}
             bots={bots}
             isEditing={isEditing}
+            missingWorkspace={missingWorkspace}
             onClose={() => onOpenChange(false)}
             onManageProjects={handleManageProjects}
           />

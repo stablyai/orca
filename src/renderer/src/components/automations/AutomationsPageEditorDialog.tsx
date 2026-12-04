@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { AutomationEditorDialog } from './authoring/AutomationEditorDialog'
 import { getAutomationAuthorityTarget } from './hosts/automation-host-client'
 import type { AutomationsPageController } from './use-automations-page-controller'
@@ -23,7 +24,7 @@ export function AutomationsPageEditorDialog({
     editorActions,
     saveAutomation
   } = controller
-  const { projectHostSetups, repoMap, settings } = store
+  const { projectHostSetups, repoMap, settings, worktreesByRepo, folderWorkspaces } = store
   const {
     createOpen,
     editingAutomationId,
@@ -44,6 +45,18 @@ export function AutomationsPageEditorDialog({
     [botsEnabled, bots, editingBotId]
   )
   const { hostCatalog } = list
+  const parsedWorkspace = draft.workspaceId ? parseWorkspaceKey(draft.workspaceId) : null
+  const missingWorkspace =
+    editingAutomationId !== null &&
+    !draft.bot &&
+    draft.workspaceMode === 'existing' &&
+    Boolean(draft.workspaceId) &&
+    !destinationForm.recordedTargetSelected &&
+    (parsedWorkspace?.type === 'folder'
+      ? !folderWorkspaces.some((workspace) => workspace.id === parsedWorkspace.folderWorkspaceId)
+      : Boolean(draft.projectId) &&
+        Object.hasOwn(worktreesByRepo, draft.projectId) &&
+        !destinationForm.dialogWorktrees.some((worktree) => worktree.id === draft.workspaceId))
   return (
     <AutomationEditorDialog
       open={createOpen}
@@ -73,6 +86,7 @@ export function AutomationsPageEditorDialog({
       getAutomationHooksCacheKey={setup.getAutomationHooksCacheKey}
       repoMap={repoMap}
       worktrees={destinationForm.dialogWorktrees}
+      missingWorkspace={missingWorkspace}
       settings={settings}
       draft={draft}
       bots={editorBots}

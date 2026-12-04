@@ -15,11 +15,17 @@ export async function resolveLocalExistingWorkspace(
   automation: Automation,
   target: AutomationRepoRunTarget
 ) {
-  const unavailable = new AutomationDispatchRefusedError(automationRunFailure('targetUnavailable'))
+  const unavailable = new AutomationDispatchRefusedError(
+    automationRunFailure('workspaceUnavailable')
+  )
+  const workspaceId = automation.workspaceId?.trim()
+  if (!workspaceId) {
+    throw unavailable
+  }
   const selected = await runtime
     .resolveManagedTerminalWorkspaceTarget(
-      `id:${requireWorkspaceId(automation)}`,
-      parseWorkspaceKey(automation.workspaceId ?? '')?.type === 'folder'
+      `id:${workspaceId}`,
+      parseWorkspaceKey(workspaceId)?.type === 'folder'
         ? undefined
         : getRepoExecutionHostId(target.repo),
       false

@@ -14,6 +14,7 @@ type AutomationWorkspaceFieldProps = {
   draft: AutomationDraft
   worktrees: Worktree[]
   repoMap: Map<string, Repo>
+  missingWorkspace?: boolean
   pickerTriggerClassName: string
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
 }
@@ -22,6 +23,7 @@ export function AutomationWorkspaceField({
   draft,
   worktrees,
   repoMap,
+  missingWorkspace = false,
   pickerTriggerClassName,
   onDraftChange
 }: AutomationWorkspaceFieldProps): React.JSX.Element {
@@ -79,14 +81,38 @@ export function AutomationWorkspaceField({
           </ToggleGroupItem>
         </ToggleGroup>
         {draft.workspaceMode === 'existing' ? (
-          <WorkspaceCombobox
-            worktrees={worktrees}
-            value={draft.workspaceId}
-            triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
-            onValueChange={(workspaceId) =>
-              onDraftChange((current) => ({ ...current, workspaceId }))
-            }
-          />
+          <>
+            <WorkspaceCombobox
+              worktrees={worktrees}
+              value={draft.workspaceId}
+              invalid={missingWorkspace}
+              placeholder={
+                missingWorkspace
+                  ? t(
+                      'auto.components.automations.WorkspaceCombobox.deletedPlaceholder',
+                      'Deleted workspace — select another'
+                    )
+                  : undefined
+              }
+              triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
+              onValueChange={(workspaceId) =>
+                onDraftChange((current) => ({ ...current, workspaceId }))
+              }
+            />
+            {missingWorkspace ? (
+              <p className="text-xs text-status-warning-text">
+                {worktrees.length > 0
+                  ? t(
+                      'auto.components.automations.AutomationWorkspaceField.deletedHint',
+                      'Previous workspace was deleted. Choose another workspace or switch to New run.'
+                    )
+                  : t(
+                      'auto.components.automations.AutomationWorkspaceField.deletedEmptyHint',
+                      'Previous workspace was deleted and this project has no workspaces. Switch to New run or pick another project.'
+                    )}
+              </p>
+            ) : null}
+          </>
         ) : (
           <CreateFromPicker
             // Reset project-specific branch search before paint when the project changes.

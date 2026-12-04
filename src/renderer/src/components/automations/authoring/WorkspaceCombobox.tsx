@@ -162,11 +162,15 @@ function WorkspaceComboboxList({
 export function WorkspaceCombobox({
   worktrees,
   value,
+  placeholder,
+  invalid = false,
   triggerClassName,
   onValueChange
 }: {
   worktrees: Worktree[]
   value: string
+  placeholder?: string
+  invalid?: boolean
   triggerClassName?: string
   onValueChange: (workspaceId: string) => void
 }): React.JSX.Element {
@@ -227,10 +231,21 @@ export function WorkspaceCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          className={cn('h-9 w-full justify-between px-3 text-sm font-normal', triggerClassName)}
+          aria-invalid={invalid || undefined}
+          className={cn(
+            'h-9 w-full justify-between px-3 text-sm font-normal',
+            triggerClassName,
+            invalid && 'border-status-warning-border'
+          )}
         >
-          <span className={cn('truncate', !selected && 'text-muted-foreground')}>
+          <span
+            className={cn(
+              'truncate',
+              !selected && (invalid ? 'text-status-warning-text' : 'text-muted-foreground')
+            )}
+          >
             {selected?.displayName ??
+              placeholder ??
               t('auto.components.automations.WorkspaceCombobox.66a0cd9628', 'Select workspace')}
           </span>
           <ChevronsUpDown className="size-4 opacity-50" />

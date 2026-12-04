@@ -136,6 +136,15 @@ export function useAutomationEditorActions({
     setDraftAtOpen(nextDraft)
     setTargetEdited(movingToServer)
     setCreateOpen(!headless)
+    if (!headless && !latest.bot && latest.projectId) {
+      const fetchOptions =
+        initialDestination?.authority.kind === 'runtime'
+          ? {
+              executionHostId: toRuntimeExecutionHostId(initialDestination.authority.environmentId)
+            }
+          : undefined
+      void fetchWorktrees(latest.projectId, fetchOptions)
+    }
     return true
   }
 

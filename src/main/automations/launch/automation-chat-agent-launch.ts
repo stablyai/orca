@@ -9,6 +9,8 @@ import { AutomationLaunchWithdrawnError, type AutomationLaunchGate } from './aut
 import { buildHeadlessAutomationWorkspaceName } from './automation-workspace-create'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
+import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
+import { resolveLocalExistingWorkspace } from './automation-existing-workspace'
 import {
   publishedLaunchTarget,
   enrichAutomationRunTarget,
@@ -42,6 +44,7 @@ export async function launchAutomationChatAgent(
   } catch (error) {
     // A disabled agent refuses before anything starts, so its own words say what to change.
     if (
+      error instanceof AutomationDispatchRefusedError ||
       error instanceof AutomationLaunchWithdrawnError ||
       error instanceof AutomationRunLaunchError ||
       (error instanceof Error && 'code' in error && error.code === 'agent_unconfigured')
@@ -60,6 +63,9 @@ async function launchChat(
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
   const { automation, run, target, gate } = request
+  if (automation.workspaceMode === 'existing') {
+    await resolveLocalExistingWorkspace(runtime, automation, target)
+  }
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
     const reused = await reuseAutomationChat(runtime, request)

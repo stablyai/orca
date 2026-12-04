@@ -319,6 +319,13 @@ export function AutomationListLocalRow({
             nextRunTitle={nextRunTitle}
             movedToDistro={movedToDistro}
             needsMigration={needsMigration?.(row)}
+            missingTarget={
+              automationRunAvailability.reason === 'missing-workspace'
+                ? 'workspace'
+                : automationRunAvailability.reason === 'missing-project'
+                  ? 'project'
+                  : null
+            }
             setupSkipped={Boolean(setupReview)}
           />
           <AutomationListLastRunCell snapshot={lastRunSnapshot} now={relativeNow} />

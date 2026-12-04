@@ -56,6 +56,7 @@ type AutomationEditorSettingsSidebarProps = {
   /** Bots this computer can run an automation as. */
   bots: readonly Bot[]
   isEditing: boolean
+  missingWorkspace?: boolean
   onClose: () => void
   onManageProjects?: (repoId: string | null) => void
 }
@@ -83,6 +84,7 @@ export function AutomationEditorSettingsSidebar({
   onSetupDecisionTouched,
   bots,
   isEditing,
+  missingWorkspace = false,
   onClose,
   onManageProjects
 }: AutomationEditorSettingsSidebarProps): React.JSX.Element {
@@ -268,6 +270,7 @@ export function AutomationEditorSettingsSidebar({
             draft={draft}
             worktrees={worktrees}
             repoMap={repoMap}
+            missingWorkspace={missingWorkspace}
             pickerTriggerClassName={pickerTriggerClassName}
             onDraftChange={onDraftChange}
           />

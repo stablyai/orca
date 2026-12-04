@@ -41,10 +41,12 @@ const DRAFT: AutomationDraft = {
 // dialog takes the same 2rem inset from it.
 function Stage({
   windowWidth,
-  draft
+  draft,
+  missingWorkspace = false
 }: {
   windowWidth: number
   draft: AutomationDraft
+  missingWorkspace?: boolean
 }): React.JSX.Element {
   const [box, setBox] = useState<HTMLElement | null>(null)
   return (
@@ -66,6 +68,7 @@ function Stage({
             getAutomationHooksCacheKey={(repoId) => repoId}
             repoMap={new Map([[REPO.id, REPO]])}
             worktrees={[]}
+            missingWorkspace={missingWorkspace}
             settings={getDefaultSettings('/tmp')}
             draft={draft}
             bots={[]}
@@ -82,11 +85,17 @@ function Stage({
   )
 }
 
-function editorFixture(windowWidth: number, draft: AutomationDraft = DRAFT) {
+function editorFixture(
+  windowWidth: number,
+  draft: AutomationDraft = DRAFT,
+  missingWorkspace = false
+) {
   return defineFixture({
     width: windowWidth,
     setup: () => stubBots([]),
-    render: () => <Stage windowWidth={windowWidth} draft={draft} />
+    render: () => (
+      <Stage windowWidth={windowWidth} draft={draft} missingWorkspace={missingWorkspace} />
+    )
   })
 }
 
@@ -105,3 +114,14 @@ export const narrowLongName = editorFixture(360, {
 
 /** The default 1080px dialog keeps its two columns. */
 export const wide = editorFixture(1112)
+
+/** Editing an automation whose saved workspace was deleted prompts retargeting inline. */
+export const missingWorkspace = editorFixture(
+  1112,
+  {
+    ...DRAFT,
+    workspaceMode: 'existing',
+    workspaceId: 'repo-1::/tmp/deleted-workspace'
+  },
+  true
+)

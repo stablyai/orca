@@ -183,6 +183,7 @@ export function AutomationsDetailPane({
         onRecoverHistory={recoverSelectedRuns}
         onOpenRun={(run) => openAutomationRunPage(run, 'automation')}
         onShowAllRuns={showAllRuns}
+        onEdit={openEditDialog}
         projectName={selectedRepoDisplayName}
         projectDefaultBaseRef={selectedRepoDefaultBaseRef}
         workspaceName={selectedWorkspaceName}

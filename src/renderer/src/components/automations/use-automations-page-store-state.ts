@@ -84,6 +84,7 @@ export function useAutomationsPageStoreState() {
     projectGroups,
     projectHostSetups,
     worktreesByRepo,
+    folderWorkspaces,
     unifiedTabsByWorktree,
     terminalLayoutsByTabId,
     ptyIdsByTabId,
