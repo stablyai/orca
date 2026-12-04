@@ -1,12 +1,17 @@
 // Bounded, stat-cached reader for Antigravity's .system_generated/subagents/<id>.json metadata.
 
-import { open, stat } from 'node:fs/promises'
+import { open, readdir, stat } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   antigravitySubagentMetadataPath,
+  antigravitySubagentsDirPath,
+  antigravityTranscriptPath,
+  emptyFileTail,
   isMissingFsError,
-  isSafeAntigravityConversationId
+  isSafeAntigravityConversationId,
+  seedFileTailAtEnd,
+  type FileTail
 } from './antigravity-brain-paths'
 
 const MAX_SUBAGENT_META_BYTES = 16 * 1024
@@ -122,4 +127,64 @@ export async function readAntigravitySubagentLabel(
     return null
   }
   return meta.role?.trim() || meta.typeName?.trim() || null
+}
+
+export async function readSubagentWakeSnapshot(
+  brainDir: string,
+  rootSessionId: string,
+  childSessionId: string
+): Promise<{ id: string; label: string; tail: FileTail } | null> {
+  if (
+    !isSafeAntigravityConversationId(rootSessionId) ||
+    !isSafeAntigravityConversationId(childSessionId) ||
+    childSessionId === rootSessionId
+  ) {
+    return null
+  }
+  const transcriptPath = antigravityTranscriptPath(brainDir, childSessionId)
+  try {
+    const st = await stat(transcriptPath)
+    if (!st.isFile()) {
+      return null
+    }
+  } catch {
+    return null
+  }
+  const tail = emptyFileTail()
+  await seedFileTailAtEnd(transcriptPath, tail)
+  const label =
+    (await readAntigravitySubagentLabel(brainDir, rootSessionId, childSessionId)) ?? 'Subagent'
+  return { id: childSessionId, label, tail }
+}
+
+export async function readExistingSubagentSnapshots(
+  brainDir: string,
+  rootSessionId: string,
+  maxCount = 256
+): Promise<{ id: string; label: string; tail: FileTail }[]> {
+  if (!isSafeAntigravityConversationId(rootSessionId)) {
+    return []
+  }
+  const dir = antigravitySubagentsDirPath(brainDir, rootSessionId)
+  let entries: string[]
+  try {
+    entries = await readdir(dir)
+  } catch {
+    return []
+  }
+  const results: { id: string; label: string; tail: FileTail }[] = []
+  for (const name of entries) {
+    if (results.length >= maxCount || !name.endsWith('.json')) {
+      continue
+    }
+    const id = name.slice(0, -5)
+    if (!isSafeAntigravityConversationId(id) || id === rootSessionId) {
+      continue
+    }
+    const tail = emptyFileTail()
+    await seedFileTailAtEnd(antigravityTranscriptPath(brainDir, id), tail)
+    const label = (await readAntigravitySubagentLabel(brainDir, rootSessionId, id)) ?? 'Subagent'
+    results.push({ id, label, tail })
+  }
+  return results
 }

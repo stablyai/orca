@@ -2,13 +2,15 @@
 
 import { stat } from 'node:fs/promises'
 import {
-  readAntigravitySubagentLabel,
   readAppendedLinesResult,
-  readExistingSubagentSnapshots,
-  readSubagentWakeSnapshot,
   seedFileTailAtEnd,
   type FileTail
 } from './antigravity-brain-paths'
+import {
+  readAntigravitySubagentLabel,
+  readExistingSubagentSnapshots,
+  readSubagentWakeSnapshot
+} from './antigravity-subagent-metadata'
 import type { AntigravityChildRoster, TrackedAntigravityChild } from './antigravity-child-roster'
 import {
   parseParentTranscriptEntry,

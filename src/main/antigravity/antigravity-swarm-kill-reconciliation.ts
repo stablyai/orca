@@ -4,10 +4,12 @@ import { stat } from 'node:fs/promises'
 import {
   isMissingFsError,
   isSafeAntigravityConversationId,
-  readAntigravitySubagentMetadata,
-  type FileTail,
-  type SubagentKilledStat
+  type FileTail
 } from './antigravity-brain-paths'
+import {
+  readAntigravitySubagentMetadata,
+  type SubagentKilledStat
+} from './antigravity-subagent-metadata'
 import { isTerminalChildState } from './antigravity-child-state'
 import type { AntigravityChildRoster } from './antigravity-child-roster'
 import type { DirectiveApplyContext, SwarmSyncState } from './antigravity-child-directive-handler'
