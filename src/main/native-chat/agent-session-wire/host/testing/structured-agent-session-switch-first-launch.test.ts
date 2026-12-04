@@ -6,6 +6,7 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
+import { StructuredAgentSessionQueuedMessageDrain } from '../../delivery/structured-agent-session-queued-messages'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
 vi.mock(
@@ -15,6 +16,7 @@ vi.mock(
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  vi.restoreAllMocks()
   await rig?.dispose()
   rig = undefined
 })
@@ -115,7 +117,10 @@ it('never makes Stop wait on a pick resolving its account, and a late account st
   expect(await next.result).toMatchObject({ ok: true })
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
   expect(failures).toBe(2)
+  // The drain reschedules once the stale pick's settlement has finished, landed or not.
+  const scheduled = vi.spyOn(StructuredAgentSessionQueuedMessageDrain.prototype, 'schedule')
   release(codexHome)
+  await eventually(() => expect(scheduled).toHaveBeenCalled())
   await eventually(() =>
     expect(
       current.host.collaboratorsForTests().sessions.get(SESSION)?.pickResolving
