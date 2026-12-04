@@ -1,4 +1,4 @@
-import type { ChildProcess, ExecFileOptions } from 'node:child_process'
+import { execFile, type ChildProcess, type ExecFileOptions } from 'node:child_process'
 import { recordSubprocessSpawn } from '../../../diagnostics/main-thread-churn-probe'
 import { endSubprocessStdin } from '../../../../shared/process-streams/subprocess-stdin-write'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
@@ -12,8 +12,7 @@ import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-co
 
 import {
   capturesOnWorker,
-  execFileWithExitDrain,
-  observeCapturedStderr,
+  observeCapturedOutput,
   spawnedExecFile,
   workerExecFile,
   type ExitDrainOptions
@@ -177,7 +176,6 @@ export function execFileCapture(
           encoding: options.encoding,
           maxBuffer: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
           env: options.env,
-          boundOutputAfterExit: options.boundOutputAfterExit,
           ...(ownedPosixGroup
             ? {
                 detached: true,
@@ -248,7 +246,7 @@ export function execFileCapture(
             ...(process.platform === 'win32' ? { onOverflow: stop } : {})
           }
           child = useWorker
-            ? workerExecFile(command, args, workerOptions, complete)
+            ? workerExecFile(command, args, workerOptions, complete, options.boundOutputAfterExit)
             : ownedPosixGroup
               ? spawnedExecFile(command, captureOptions, complete, () =>
                   spawnNativeProcess(
@@ -259,7 +257,7 @@ export function execFileCapture(
                     recordSubprocessSpawn
                   )
                 )
-              : execFileWithExitDrain(command, args, captureOptions, complete)
+              : execFile(command, args, captureOptions, complete)
           if (useWorker || !ownedPosixGroup) {
             recordSubprocessSpawn(command, args, performance.now() - spawnStartedAt)
           }
@@ -304,7 +302,7 @@ export function execFileCapture(
       } else {
         child.once('close', reportChildTerminated)
       }
-      observeCapturedStderr(child, options.onStderr)
+      observeCapturedOutput(child, options)
 
       // Non-interactive signers must see EOF instead of waiting on an open pipe.
       if ('id' in child) {
