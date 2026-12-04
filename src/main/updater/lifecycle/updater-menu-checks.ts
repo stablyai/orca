@@ -104,6 +104,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
         !remoteCheck &&
         !hasExplicitCheckOptions &&
         this.activeCheckContext?.remote === true &&
+        this.activeCheckContext.variant === checkVariant &&
         !hasPinnedTarget &&
         !this.pendingUserInitiatedCheckAfterInFlight
       if (
@@ -129,7 +130,11 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     // Set only for a fresh launch so an unconsumed bypass cannot leak into a later background check.
     this.ignoreUpdateDelayOnce = Boolean(options?.ignoreUpdateDelay)
     const attemptId = this.beginUpdateCheckAttempt()
-    this.activeCheckContext = { remote: remoteCheck, pinned: targetTag !== undefined }
+    this.activeCheckContext = {
+      remote: remoteCheck,
+      pinned: targetTag !== undefined,
+      variant: checkVariant
+    }
     const autoUpdater = this.getAutoUpdater()
     const launch = (): Promise<unknown> | undefined => {
       if (

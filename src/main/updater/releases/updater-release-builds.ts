@@ -178,7 +178,7 @@ async function fetchReleaseBuildsPage(
   platform: NodeJS.Platform,
   page: ReleasePage,
   budget?: AbortSignal,
-  arch: string | undefined = platform === process.platform ? process.arch : undefined,
+  arch?: string,
   requiredAsset?: string
 ): Promise<{ builds: ReleaseBuild[]; isLastPage: boolean }> {
   const repo = getReleaseRepoForChannel(channel)
