@@ -3,30 +3,65 @@ import { boundNativeChatWindow } from '../../../../../../../shared/native-chat/t
 import type { ReadState } from './native-chat-live-session-contract'
 
 export const NO_NATIVE_CHAT_ROW_UPDATES: ReadonlyMap<string, NativeChatMessage> = new Map()
-const EMPTY_MESSAGES: readonly NativeChatMessage[] = []
+export const EMPTY_NATIVE_CHAT_MESSAGES: readonly NativeChatMessage[] = []
 
-/** Applies in-place row rewrites, keeping the map bounded to the live window size. */
+let subscriptionCounter = 0
+
+export function nextNativeChatSubscriptionId(): string {
+  subscriptionCounter += 1
+  return `native-chat-${subscriptionCounter}-${Date.now()}`
+}
+
+export function formatNativeChatSourceKey(args: {
+  paneKey: string
+  runtimeEnvironmentId?: string | null
+  agent: string
+  sessionId: string | null
+  transcriptPath?: string | null
+}): string {
+  return JSON.stringify([
+    args.paneKey,
+    args.runtimeEnvironmentId ?? null,
+    args.agent,
+    args.sessionId,
+    args.transcriptPath ?? null
+  ])
+}
+
+/** Applies in-place row rewrites for currently held rows only, pruning any ids evicted from the window. */
 export function mergeBoundedRowUpdates(
   current: ReadonlyMap<string, NativeChatMessage>,
   incoming: readonly NativeChatMessage[],
-  maxEntries: number
+  baseMessages: readonly NativeChatMessage[],
+  liveIndexById: ReadonlyMap<string, number>
 ): ReadonlyMap<string, NativeChatMessage> {
   if (incoming.length === 0) {
     return current
   }
-  const next = new Map(current)
-  for (const message of incoming) {
-    next.delete(message.id)
-    next.set(message.id, message)
+  const baseIds = new Set<string>()
+  for (const message of baseMessages) {
+    baseIds.add(message.id)
   }
-  while (next.size > maxEntries) {
-    const oldest = next.keys().next()
-    if (oldest.done) {
-      break
+  const isHeld = (id: string): boolean => liveIndexById.has(id) || baseIds.has(id)
+  let changed = false
+  const next = new Map<string, NativeChatMessage>()
+  for (const [id, message] of current) {
+    if (isHeld(id)) {
+      next.set(id, message)
+    } else {
+      changed = true
     }
-    next.delete(oldest.value)
   }
-  return next
+  for (const message of incoming) {
+    if (isHeld(message.id)) {
+      next.set(message.id, message)
+      changed = true
+    }
+  }
+  if (!changed) {
+    return current
+  }
+  return next.size === 0 ? NO_NATIVE_CHAT_ROW_UPDATES : next
 }
 
 /** Trims a ready read state back to the initial window (dropping base when appends were trimmed). */
@@ -56,7 +91,7 @@ export function pruneRowUpdates(
   const survivingBase =
     read.phase === 'ready' && !trimmedAppend
       ? boundNativeChatWindow(read.messages, limit)
-      : EMPTY_MESSAGES
+      : EMPTY_NATIVE_CHAT_MESSAGES
   const survivingIds = new Set<string>()
   for (const message of survivingBase) {
     survivingIds.add(message.id)
