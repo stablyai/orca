@@ -20,6 +20,7 @@ export {
 
 import {
   providerRelayAgentShared,
+  providerRelayLaunchClaimed,
   registerSharedProviderRelayAgent,
   type SharedProviderRelayAgent
 } from './provider-relay-shared-agents'
@@ -125,6 +126,7 @@ async function keep(channel: ProviderRelayChannel, relays: readonly ProviderRela
     if (
       !newer &&
       !info.attached &&
+      !providerRelayLaunchClaimed(info.chatKey) &&
       typeof info.agent === 'string' &&
       !reattachableAgents.has(info.agent)
     ) {

@@ -16,6 +16,7 @@ import { resolveSharedServerTempRoot } from '../shared-server/acp-shared-server-
 
 export const ACP_KEPT_TEMP_OWNER_FILE = '.orca-owner.json'
 const activeFolders = new Set<string>()
+const heldFolders = new Map<string, () => void>()
 const ownerSchema = lazyZodSchema(() => {
   const nonEmptyString = z.string().min(1).max(256)
   return z.object({
@@ -41,6 +42,14 @@ const ownerSchema = lazyZodSchema(() => {
 export type AcpKeptTempOwner = z.infer<typeof ownerSchema>
 
 export const acpKeptTempFolderActive = (path: string): boolean => activeFolders.has(path)
+
+export function keptTempExitObserved(path: string): void {
+  const settle = heldFolders.get(path)
+  if (settle) {
+    heldFolders.delete(path)
+    settle()
+  }
+}
 
 export function acpSharedRelayChatKeyForAttempt(agent: string, attemptId: string): string {
   return `acp-shared:${agent}:${attemptId}`
@@ -111,6 +120,7 @@ export async function allocateAcpKeptTempFolder(input: {
       if (proven) {
         await removeKeptAcpFolder(path, input.logger)
         await rmdir(root).catch(() => {})
+        heldFolders.delete(path)
       }
       activeFolders.delete(path)
     })())
@@ -130,6 +140,10 @@ export async function allocateAcpKeptTempFolder(input: {
       owner = { ...owner, ...patch }
       await save()
     },
+    holdUntilSwept(onSettled: () => void) {
+      activeFolders.delete(path)
+      heldFolders.set(path, onSettled)
+    },
     removeIfProvenExited: release,
     removeUnused: () => release(true)
   }
@@ -137,10 +151,19 @@ export async function allocateAcpKeptTempFolder(input: {
 
 export type AcpKeptTempFolder = Awaited<ReturnType<typeof allocateAcpKeptTempFolder>>
 
-export function listAcpSpawnFences(client: DaemonClient, timeoutMs: number, relayIds?: string[]) {
+export function listAcpSpawnFences(
+  client: DaemonClient,
+  timeoutMs: number,
+  filter?: string[] | { relayIds?: string[]; chatKeys?: string[] }
+) {
+  const scope = Array.isArray(filter) ? { relayIds: filter } : filter
   return client.request<ProviderRelayListResult>(
     'relayList',
-    { spawnFenceProof: true, relayIds },
+    {
+      spawnFenceProof: true,
+      ...(scope?.relayIds !== undefined ? { relayIds: scope.relayIds } : {}),
+      ...(scope?.chatKeys !== undefined ? { chatKeys: scope.chatKeys } : {})
+    },
     timeoutMs
   )
 }
@@ -154,7 +177,7 @@ export async function reserveAcpKeptTempFolder(
   client: DaemonClient,
   input: Pick<
     Parameters<typeof allocateAcpKeptTempFolder>[0],
-    'dataDirectory' | 'agent' | 'accountKey' | 'poolKey' | 'logger'
+    'dataDirectory' | 'agent' | 'accountKey' | 'poolKey' | 'attemptId' | 'logger'
   >
 ) {
   const identity = client.getDaemonIdentity()
