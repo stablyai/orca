@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatSection } from '../appearance/chat/AppearanceChatSection'
 import { ChatBehaviorSetting } from './ChatBehaviorSetting'
@@ -59,14 +59,9 @@ export function ChatSettingsSection({
     { title },
     { title: getChatBehaviorTitle(t) }
   ])
-  const handlePromptSuggestionDirtyChange = (dirty: boolean): void => {
-    setPromptSuggestionDirty(dirty)
-    onChatPromptDirtyChange?.(dirty || chatNamingDirty)
-  }
-  const handleChatNamingDirtyChange = (dirty: boolean): void => {
-    setChatNamingDirty(dirty)
-    onChatPromptDirtyChange?.(dirty || promptSuggestionDirty)
-  }
+  useEffect(() => {
+    onChatPromptDirtyChange?.(promptSuggestionDirty || chatNamingDirty)
+  }, [onChatPromptDirtyChange, promptSuggestionDirty, chatNamingDirty])
   return (
     <SettingsSection
       id="chat"
@@ -132,7 +127,7 @@ export function ChatSettingsSection({
             updateSettings={updateSettings}
             writeSourceControlAiSettings={writeSourceControlAiSettings}
             hostScope={hostScope}
-            onPromptSuggestionDirtyChange={handlePromptSuggestionDirtyChange}
+            onPromptSuggestionDirtyChange={setPromptSuggestionDirty}
             promptSuggestionDirty={promptSuggestionDirty}
             forceVisible={showAllBehavior || promptSuggestionDirty}
           />
@@ -143,7 +138,7 @@ export function ChatSettingsSection({
               updateSettings={updateSettings}
               writeSourceControlAiSettings={writeSourceControlAiSettings}
               hostScope={hostScope}
-              onDirtyChange={handleChatNamingDirtyChange}
+              onDirtyChange={setChatNamingDirty}
               forceVisible={
                 matchesSettingsSearch(query, [{ title }]) || hasUnsavedChatPromptChanges
               }
