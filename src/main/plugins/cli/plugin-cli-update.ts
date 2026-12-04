@@ -62,11 +62,15 @@ async function updateCandidate(
         }
       }
       // Why: an install from a version tag follows the newest version tag, like a fresh install.
-      const followsTags = isValidAppVersion(source.ref)
+      const followsTags = source.refKind !== 'branch' && isValidAppVersion(source.ref)
       const stopped: { settled: PluginCliSettledCandidate | null } = { settled: null }
       const candidate = await gitInstallCandidate(
         host,
-        { url: source.url, ref: followsTags ? '' : source.ref },
+        {
+          url: source.url,
+          ref: followsTags ? '' : source.ref,
+          requiredRefKind: source.refKind === 'branch' ? 'branch' : undefined
+        },
         (resolved) => {
           if (resolved.commit === entry.resolvedCommit) {
             stopped.settled = { status: 'up-to-date', reason: `${resolved.ref} is installed.` }

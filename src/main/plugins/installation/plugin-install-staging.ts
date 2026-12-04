@@ -24,7 +24,10 @@ import type {
 import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
-import { publishPluginInstall } from './plugin-install-publication'
+import {
+  PLUGIN_INSTALL_CANDIDATE_CHANGED,
+  publishPluginInstall
+} from './plugin-install-publication'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
@@ -148,6 +151,8 @@ export async function installStagedPluginTree(input: {
   /** Trusted bundled bytes may restore an immutable directory damaged on disk. */
   repairCorruptedVersion?: boolean
   blockedPluginReason?: (pluginKey: string) => string | null
+  expectedContent?: { pluginKey: string; contentHash: string }
+  canReplace?: (previous: PluginLockEntry | undefined) => boolean
   /** A refusal decided by the inspected manifest itself, e.g. full access being off. */
   manifestError?: (manifest: PluginManifest) => string | null
 }): Promise<PluginInstallResult> {
@@ -161,6 +166,13 @@ export async function installStagedPluginTree(input: {
   })
   if (!sourceInspection.ok) {
     return sourceInspection
+  }
+  if (
+    input.expectedContent &&
+    (input.expectedContent.pluginKey !== sourceInspection.pluginKey ||
+      input.expectedContent.contentHash !== sourceInspection.contentHash)
+  ) {
+    return { ok: false, error: PLUGIN_INSTALL_CANDIDATE_CHANGED }
   }
   const trustError = pluginInstallTrustError(sourceInspection.pluginKey, input.source)
   if (trustError) {
@@ -193,6 +205,7 @@ export async function installStagedPluginTree(input: {
   const pluginKey = sourceInspection.pluginKey
   const pluginDir = join(input.pluginsDir, pluginKey)
   const versionDir = join(pluginDir, sourceInspection.contentHash)
+  let createdVersion = false
   if (existsSync(versionDir) && input.repairCorruptedVersion) {
     const existingHash = await hashPluginTree(versionDir)
     if (!existingHash.ok || existingHash.hash !== sourceInspection.contentHash) {
@@ -239,6 +252,7 @@ export async function installStagedPluginTree(input: {
         return { ok: false, error: `copied artifact validation failed: ${copiedArtifacts.error}` }
       }
       await renameWithWindowsRetry(stagedVersionDir, versionDir)
+      createdVersion = true
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     } finally {
@@ -290,7 +304,8 @@ export async function installStagedPluginTree(input: {
         ?.installedAt ?? Date.now()
   }
   try {
-    await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
+    const { pluginsDir, canReplace } = input
+    await publishPluginInstall({ pluginsDir, pluginDir, entry, canReplace, createdVersion })
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }

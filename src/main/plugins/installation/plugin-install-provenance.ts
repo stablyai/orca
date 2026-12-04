@@ -21,6 +21,13 @@ function provenancePath(pluginDir: string, contentHash: string): string {
   return join(pluginDir, PROVENANCE_DIRECTORY, `${contentHash}.json`)
 }
 
+export async function removePluginInstallProvenance(
+  pluginDir: string,
+  contentHash: string
+): Promise<void> {
+  await rm(provenancePath(pluginDir, contentHash), { force: true })
+}
+
 /** Prewrites immutable provenance before the executable current pointer moves. */
 export async function writePluginInstallProvenance(
   pluginDir: string,

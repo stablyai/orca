@@ -14,7 +14,11 @@ import {
   localInstallSourceInfo,
   type PluginInstallSourceInfo
 } from '../../../shared/plugins/installation/plugin-install-source-info'
-import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import type {
+  PluginInstallSource,
+  PluginLockEntry
+} from '../../../shared/plugins/installation/plugin-install-lockfile'
+import type { PluginGitResolution } from '../../../shared/plugins/installation/plugin-git-resolution'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import type { PluginVmRecipeIdentities } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import type { PluginMarketplaceInstallResult } from '../catalog/plugin-marketplace-installer'
@@ -42,7 +46,9 @@ export type PluginCliInstallCandidate = {
   vmRecipeIdentities?: PluginVmRecipeIdentities
   source: PluginInstallSourceInfo
   location: PluginInstallLocation
-  install: () => Promise<PluginMarketplaceInstallResult>
+  install: (
+    canReplace?: (previous: PluginLockEntry | undefined) => boolean
+  ) => Promise<PluginMarketplaceInstallResult>
   dispose: () => Promise<void>
 }
 
@@ -110,9 +116,9 @@ export function assertInstallAllowed(
 /** Pins a Git input to one commit (no ref: the newest version tag) and stages that commit. */
 export async function gitInstallCandidate(
   host: PluginCliCandidateHost,
-  input: { url: string; ref: string },
+  input: Parameters<typeof resolvePluginGitSource>[0],
   /** Sees the pinned ref and commit before anything downloads; 'stop' skips the download. */
-  onResolved?: (resolved: { ref: string; commit: string }) => 'stop' | 'continue'
+  onResolved?: (resolved: PluginGitResolution) => 'stop' | 'continue'
 ): Promise<PluginCliInstallCandidate | null> {
   const resolution = await resolvePluginGitSource(input)
   if (!resolution.ok) {
@@ -132,6 +138,12 @@ export async function gitInstallCandidate(
     pluginsDir: getUserPluginsDir(host.userDataPath),
     url: input.url,
     ref: resolution.ref,
+    refKind:
+      resolution.kind === 'latest-tag'
+        ? 'tag'
+        : resolution.kind === 'tag' || resolution.kind === 'branch'
+          ? resolution.kind
+          : undefined,
     commit: resolution.commit,
     hostVersion: host.hostVersion,
     blockedPluginReason: host.blockedPluginReason
