@@ -108,18 +108,24 @@ export function isGitHubReleaseTransitionFailure(normalizedMessage: string): boo
 }
 
 const HTTP_STATUS_CODE_PATTERN =
-  /\b(?:httperror:\s*|http(?:\/[\d.]+)?\s+|status(?:\s+code)?\s*(?:=|:)?\s*)(\d{3})\b/i
+  /(?:^[ \t]*|\b(?:httperror:\s*|http(?:\/[\d.]+)?\s+|status(?:\s+code)?\s*(?:=|:)?\s*))(\d{3})\b/im
 const BARE_404_NOT_FOUND_PATTERN = /(?:^|[\s:(=])404\s+not\s+found\b/i
 
-function hasHttp404Status(normalizedMessage: string): boolean {
-  const statusMatch = normalizedMessage.match(HTTP_STATUS_CODE_PATTERN)
-  return statusMatch ? statusMatch[1] === '404' : BARE_404_NOT_FOUND_PATTERN.test(normalizedMessage)
+function hasHttp404Status(normalizedMessage: string, sourceError?: unknown): boolean {
+  if (typeof sourceError === 'object' && sourceError !== null && 'statusCode' in sourceError) {
+    if (typeof sourceError.statusCode === 'number') {
+      return sourceError.statusCode === 404
+    }
+  }
+  const headerBlock = normalizedMessage.split(/\r?\n(?:headers|data):/, 1)[0] ?? ''
+  const statusMatch = headerBlock.match(HTTP_STATUS_CODE_PATTERN)
+  return statusMatch ? statusMatch[1] === '404' : BARE_404_NOT_FOUND_PATTERN.test(headerBlock)
 }
 
-export function isMissingUpdateManifestFailure(message: string): boolean {
+export function isMissingUpdateManifestFailure(message: string, sourceError?: unknown): boolean {
   const normalizedMessage = message.toLowerCase()
   return (
-    hasHttp404Status(normalizedMessage) &&
+    hasHttp404Status(normalizedMessage, sourceError) &&
     (normalizedMessage.includes('cannot find channel') ||
       normalizedMessage.includes('latest.yml') ||
       normalizedMessage.includes('latest-arm64.yml') ||

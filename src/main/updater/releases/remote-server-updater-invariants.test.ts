@@ -36,6 +36,16 @@ describe('remote server updater invariants', () => {
         'HttpError: 503 "https://github.com/stablyai/orca/releases/download/v2.1.0/latest-mac.yml" Upstream error 404 while processing request'
       )
     ).toBe(false)
+    const multiline503With404Body =
+      '503 Service Unavailable\n"https://github.com/stablyai/orca/releases/download/v2.1.0/latest-mac.yml"\nHeaders: {}\nData:\nupstream returned 404 Not Found'
+    expect(isMissingUpdateManifestFailure(multiline503With404Body)).toBe(false)
+    expect(isMissingUpdateManifestFailure(multiline503With404Body, { statusCode: 503 })).toBe(false)
+    expect(
+      isMissingUpdateManifestFailure(
+        '404 Not Found\n"https://github.com/stablyai/orca/releases/download/v2.1.0/latest-mac.yml"',
+        { statusCode: 404 }
+      )
+    ).toBe(true)
     const linux404 =
       'Cannot find latest-linux-arm64.yml in the latest release artifacts: HttpError: 404'
     expect(isMissingUpdateManifestFailure(linux404)).toBe(true)
@@ -65,7 +75,7 @@ describe('remote server updater invariants', () => {
       async () => new Response(JSON.stringify(arm64OnlyRelease), { status: 200 })
     )
     const now = Date.UTC(2026, 11, 20)
-    // Omitted remote linux arch stays arch-agnostic; omitted remote win32 arch stays x64-safe (latest.yml).
+    // Omitted remote linux arch stays arch-agnostic; omitted remote win32 arch preserves base win32 parity.
     const remoteLinuxOmitted = await fetchOlderReleaseTags(() => false, now, {
       platform: 'linux'
     })
@@ -79,7 +89,9 @@ describe('remote server updater invariants', () => {
       arch: 'x64'
     })
     expect(remoteLinuxOmitted?.map((t) => t.tag)).toEqual(['v2.1.0'])
-    expect(remoteWinOmitted?.map((t) => t.tag)).toEqual([])
+    expect(remoteWinOmitted?.map((t) => t.tag)).toEqual(
+      process.platform === 'win32' && process.arch === 'arm64' ? ['v2.1.0'] : []
+    )
     expect(remoteWinArm64?.map((t) => t.tag)).toEqual(['v2.1.0'])
     expect(remoteLinuxX64?.map((t) => t.tag)).toEqual([])
 
@@ -158,22 +170,22 @@ describe('remote server updater invariants', () => {
       }
     )
 
-    const setFeedURL = vi.fn()
-    let resolveCheck!: () => void
-    const checkForUpdates = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveCheck = resolve
-        })
-    )
-    const autoUpdater = {
-      setFeedURL,
-      checkForUpdates,
-      allowDowngrade: false,
-      disableDifferentialDownload: false,
-      allowPrerelease: false
-    }
     class InvariantUpdater extends UpdaterSetup {
+      readonly setFeedURL = vi.fn()
+      resolveCheck!: () => void
+      readonly checkForUpdates = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            this.resolveCheck = resolve
+          })
+      )
+      readonly updaterStub = {
+        setFeedURL: this.setFeedURL,
+        checkForUpdates: this.checkForUpdates,
+        allowDowngrade: false,
+        disableDifferentialDownload: false,
+        allowPrerelease: false
+      }
       constructor() {
         super()
         this.autoUpdaterInitialized = true
@@ -181,7 +193,7 @@ describe('remote server updater invariants', () => {
       }
       protected override getAutoUpdater() {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests feed pinning and allowPrerelease state transitions.
-        return autoUpdater as unknown as ReturnType<UpdaterSetup['getAutoUpdater']>
+        return this.updaterStub as unknown as ReturnType<UpdaterSetup['getAutoUpdater']>
       }
       protected override scheduleAutomaticUpdateCheck(): void {}
       override getRemoteServerUpdateSupport() {
@@ -234,24 +246,22 @@ describe('remote server updater invariants', () => {
     const pinnedUpdater = new InvariantUpdater()
     pinnedUpdater.checkForRemoteServerUpdate('rt_1', { targetTag: 'v2.1.0-rc.1' })
     await vi.waitFor(() => {
-      expect(checkForUpdates).toHaveBeenCalledTimes(1)
+      expect(pinnedUpdater.checkForUpdates).toHaveBeenCalledTimes(1)
     })
-    expect(autoUpdater.allowPrerelease).toBe(true)
+    expect(pinnedUpdater.updaterStub.allowPrerelease).toBe(true)
     pinnedUpdater.checkForRemoteServerUpdate('rt_1', {})
-    expect(autoUpdater.allowPrerelease).toBe(true)
+    expect(pinnedUpdater.updaterStub.allowPrerelease).toBe(true)
     pinnedUpdater.checkForRemoteServerUpdate('rt_1', { includePerfPrerelease: true })
     expect(pinnedUpdater.getPendingCheck()?.options.includePerfPrerelease).toBe(true)
-    resolveCheck()
+    pinnedUpdater.resolveCheck()
     pinnedUpdater.settleNotAvailable()
 
     // 2. Plain local click during remote prerelease check sets localJoined, skips daemon-protocol-held v2.0.0,
     //    retries v1.9.9, and consumes concurrent event+promise primary 404s without leaking pendingPrereleaseFallback.
-    setFeedURL.mockClear()
-    checkForUpdates.mockClear()
     const lateJoinUpdater = new InvariantUpdater()
     lateJoinUpdater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
     await vi.waitFor(() => {
-      expect(setFeedURL).toHaveBeenCalledTimes(1)
+      expect(lateJoinUpdater.setFeedURL).toHaveBeenCalledTimes(1)
     })
     lateJoinUpdater.checkFromLocalMenu()
     expect(lateJoinUpdater.isLocalJoined()).toBe(true)
@@ -261,21 +271,19 @@ describe('remote server updater invariants', () => {
       lateJoinUpdater.triggerFailure(missing404, 'event', sharedErr),
       lateJoinUpdater.triggerFailure(missing404, 'promise', sharedErr)
     ])
-    expect(setFeedURL).toHaveBeenLastCalledWith(
+    expect(lateJoinUpdater.setFeedURL).toHaveBeenLastCalledWith(
       expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
     )
     lateJoinUpdater.settleNotAvailable()
     expect(lateJoinUpdater.hasPendingPrereleaseFallback()).toBe(false)
 
     // 3. Preflight localJoined skips daemon-protocol-held v2.0.0 and pins ready v1.9.9 when v2.1.0 is unready.
-    setFeedURL.mockClear()
-    checkForUpdates.mockClear()
     feedTags = ['v2.1.0', 'v2.0.0', 'v1.9.9']
     const preflightJoinUpdater = new InvariantUpdater()
     preflightJoinUpdater.checkForRemoteServerUpdate('rt_1', {})
     preflightJoinUpdater.checkFromLocalMenu()
     await vi.waitFor(() => {
-      expect(setFeedURL).toHaveBeenCalledWith(
+      expect(preflightJoinUpdater.setFeedURL).toHaveBeenCalledWith(
         expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
       )
     })
@@ -287,12 +295,11 @@ describe('remote server updater invariants', () => {
     })
 
     // 4. Local join during the 0ms queued-check handoff tick survives into the launched check context.
-    setFeedURL.mockClear()
     const handoffUpdater = new InvariantUpdater()
     handoffUpdater.launchQueuedRemoteHandoff()
     handoffUpdater.checkFromLocalMenu()
     await vi.waitFor(() => {
-      expect(setFeedURL).toHaveBeenCalledWith(
+      expect(handoffUpdater.setFeedURL).toHaveBeenCalledWith(
         expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
       )
     })
@@ -300,30 +307,28 @@ describe('remote server updater invariants', () => {
 
     // 5. Queued unpinned remote check carries localJoined both when queued during a local check
     //    and when a local click arrives while an unpinned remote check is already queued.
-    setFeedURL.mockClear()
     const localThenRemoteUpdater = new InvariantUpdater()
     localThenRemoteUpdater.checkFromLocalMenu()
     localThenRemoteUpdater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
     await vi.waitFor(() => {
-      expect(setFeedURL).toHaveBeenCalledTimes(1)
+      expect(localThenRemoteUpdater.setFeedURL).toHaveBeenCalledTimes(1)
     })
     localThenRemoteUpdater.settleNotAvailable()
     await vi.waitFor(() => {
-      expect(setFeedURL).toHaveBeenCalledTimes(2)
+      expect(localThenRemoteUpdater.setFeedURL).toHaveBeenCalledTimes(2)
     })
     expect(localThenRemoteUpdater.isLocalJoined()).toBe(true)
-    expect(setFeedURL).toHaveBeenLastCalledWith(
+    expect(localThenRemoteUpdater.setFeedURL).toHaveBeenLastCalledWith(
       expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
     )
 
-    setFeedURL.mockClear()
     const queuedThenLocalUpdater = new InvariantUpdater()
     queuedThenLocalUpdater.checkForRemoteServerUpdate('rt_1', {})
     queuedThenLocalUpdater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
     queuedThenLocalUpdater.checkFromLocalMenu()
     queuedThenLocalUpdater.settleNotAvailable()
     await vi.waitFor(() => {
-      expect(setFeedURL).toHaveBeenCalledWith(
+      expect(queuedThenLocalUpdater.setFeedURL).toHaveBeenCalledWith(
         expect.objectContaining({ url: `${RELEASES}/download/v1.9.9` })
       )
     })

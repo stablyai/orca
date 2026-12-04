@@ -86,7 +86,7 @@ export abstract class UpdaterCheckFailure extends UpdaterReleaseFeed {
             state: 'error',
             ...updaterCodedMessage(
               this.isStableReleaseNotReadyFailure(sourceError) ||
-                (wasRemoteCheck && isMissingUpdateManifestFailure(message))
+                (wasRemoteCheck && isMissingUpdateManifestFailure(message, sourceError))
                 ? 'releaseNotReady'
                 : 'updateServerUnreachable'
             ),

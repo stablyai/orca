@@ -262,7 +262,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     sourceError?: unknown
   ): Promise<boolean> {
     const attemptId = this.activeUpdateCheckAttemptId
-    if (attemptId === null || !isMissingUpdateManifestFailure(message)) {
+    if (attemptId === null || !isMissingUpdateManifestFailure(message, sourceError)) {
       return false
     }
     const isActive = () => this.isActiveUpdateCheckAttempt(attemptId)

@@ -635,35 +635,36 @@ describe('resolveRemoteServerReleaseTarget', () => {
       return { updater: new TestRemoteUpdater(), autoUpdater, setFeedURL, checkForUpdates }
     }
 
+    const allPlatformManifests = [
+      'latest-mac.yml',
+      'latest.yml',
+      'latest-arm64.yml',
+      'latest-linux.yml',
+      'latest-linux-arm64.yml'
+    ]
+
     it('reports releaseNotReady on direct remote updater.check without targetTag when newer assets are missing', async () => {
       serveFeedAndAssets(['v2.1.0-rc.1', 'v2.0.0'], {
         'v2.1.0-rc.1': [],
-        'v2.0.0': ['latest-mac.yml', 'latest.yml', 'latest-linux.yml', 'latest-linux-arm64.yml']
+        'v2.0.0': allPlatformManifests
       })
       const { updater, setFeedURL, checkForUpdates } = createRemoteUpdaterHarness()
       updater.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
-      await vi.waitFor(() => {
+      await vi.waitFor(() =>
         expect(updater.getUpdateStatus()).toMatchObject({
           state: 'error',
           messageCode: 'releaseNotReady',
           userInitiated: true
         })
-      })
-      expect(setFeedURL).not.toHaveBeenCalled()
-      expect(checkForUpdates).not.toHaveBeenCalled()
+      )
+      expect([setFeedURL.mock.calls.length, checkForUpdates.mock.calls.length]).toEqual([0, 0])
     })
 
     it('preserves a queued or in-flight policy-pinned targetTag when an unpinned remote check arrives', async () => {
       const tags = ['v2.2.0', 'v2.1.0', 'v2.0.0']
-      const manifests = [
-        'latest-mac.yml',
-        'latest.yml',
-        'latest-linux.yml',
-        'latest-linux-arm64.yml'
-      ]
       serveFeedAndAssets(
         tags,
-        Object.fromEntries(tags.map((t) => [t, [...manifests, `Orca-${t}.zip`]]))
+        Object.fromEntries(tags.map((t) => [t, [...allPlatformManifests, `Orca-${t}.zip`]]))
       )
       const { updater, autoUpdater, setFeedURL } = createRemoteUpdaterHarness()
       // A bare remote check behind an in-flight local check must not suppress the local result.
