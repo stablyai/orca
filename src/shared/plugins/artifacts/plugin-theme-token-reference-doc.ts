@@ -4,7 +4,10 @@ import {
   PLUGIN_APP_THEME_TOKENS
 } from './plugin-theme-artifact'
 import { pluginAppThemeCssFallback } from './plugin-theme-css-fallbacks'
-import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../frames/plugin-panel-design-tokens'
+import {
+  PANEL_DESIGN_TOKEN_ALLOWLIST,
+  PANEL_DESIGN_TOKEN_SOURCES
+} from '../frames/plugin-panel-design-tokens'
 
 const REQUIRED = new Set<string>(PLUGIN_APP_THEME_REQUIRED_TOKENS)
 
@@ -161,19 +164,25 @@ function omittedValue(token: PluginAppThemeToken): string {
 
 const APP_THEME_TOKENS: ReadonlySet<string> = new Set(PLUGIN_APP_THEME_TOKENS)
 const isAppThemeToken = (token: string): token is PluginAppThemeToken => APP_THEME_TOKENS.has(token)
-// Frame variables that are not colours of an app theme.
 const FRAME_ONLY_ROLES: Record<string, string> = {
   '--radius': 'Corner radius of cards and controls',
   '--font-sans':
     'Interface font stack. Fonts Orca loads itself (the default Geist, plugin fonts) are not in frames, so the next installed font in the stack is used',
-  '--font-mono': 'Monospace font stack for code'
+  '--font-mono': 'Monospace font stack for code',
+  '--menu-border': 'Outlines of dropdown and context menus',
+  '--floating-surface': 'Popover, select list and hover card surfaces',
+  '--dialog-surface': 'Dialog and sheet surfaces',
+  '--status-success': 'Success indicators',
+  '--status-warning': 'Warning indicators',
+  '--notice-surface': 'Toast and notification card surfaces',
+  '--notice-border': 'Toast and notification card outlines'
 }
 
 /** The `--orca-*` CSS variables panel and editor frames get, with what each paints. */
 export function pluginFrameThemeVariables(): { variable: string; token: string; paints: string }[] {
   return PANEL_DESIGN_TOKEN_ALLOWLIST.map((token) => ({
     variable: `--orca-${token.slice(2)}`,
-    token,
+    token: PANEL_DESIGN_TOKEN_SOURCES[token] ?? token,
     paints: isAppThemeToken(token) ? TOKEN_ROLES[token] : (FRAME_ONLY_ROLES[token] ?? '')
   }))
 }

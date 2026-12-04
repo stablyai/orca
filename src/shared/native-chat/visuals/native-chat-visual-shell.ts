@@ -1,4 +1,4 @@
-import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
+import { PANEL_AND_CHAT_VISUAL_DESIGN_TOKENS } from '../../plugins/frames/plugin-panel-design-tokens'
 
 /** Shared Electron-free sandbox document. Parse CSP before visual markup so later HTML cannot loosen it.
  * Allow pinned-CDN scripts/styles/fonts/images only; block fetch/sockets/frames/forms. Allowed-CDN requests can still carry data: disclosed accepted risk, not a no-egress guarantee. */
@@ -56,9 +56,9 @@ export const NATIVE_CHAT_VISUAL_MIN_HEIGHT = 80
 export const NATIVE_CHAT_VISUAL_MAX_HEIGHT = 2000
 const MAX_LINK_LENGTH = 2048
 
-/** Theme variables a visual may style against: the plugin panel set plus the chart series. */
+/** Theme variables a visual may style against, including the chart series. */
 export const NATIVE_CHAT_VISUAL_THEME_TOKENS = [
-  ...PANEL_DESIGN_TOKEN_ALLOWLIST,
+  ...PANEL_AND_CHAT_VISUAL_DESIGN_TOKENS,
   '--chart-1',
   '--chart-2',
   '--chart-3',

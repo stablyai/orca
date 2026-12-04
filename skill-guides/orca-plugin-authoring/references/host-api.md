@@ -68,6 +68,15 @@ HTML panels and custom editors get these CSS variables from Orca's active theme 
 - `--orca-radius`: Corner radius of cards and controls
 - `--orca-font-sans`: Interface font stack. Fonts Orca loads itself (the default Geist, plugin fonts) are not in frames, so the next installed font in the stack is used
 - `--orca-font-mono`: Monospace font stack for code
+- `--orca-floating-border`: Outlines of menus, popovers, select lists, hover cards, dialogs, sheets and the command palette
+- `--orca-menu-border`: Outlines of dropdown and context menus
+- `--orca-menu-separator`: Separator lines inside menus and menu-style command lists
+- `--orca-floating-surface`: Popover, select list and hover card surfaces
+- `--orca-dialog-surface`: Dialog and sheet surfaces
+- `--orca-status-success`: Success indicators
+- `--orca-status-warning`: Warning indicators
+- `--orca-notice-surface`: Toast and notification card surfaces
+- `--orca-notice-border`: Toast and notification card outlines
 
 ## Methods
 

@@ -28,7 +28,7 @@ export function usePluginPanelThemeRevision(): number {
     })
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['class', 'style']
+      attributeFilter: ['class', 'style', 'data-reduce-effects']
     })
     return () => observer.disconnect()
   }, [])
