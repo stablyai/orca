@@ -206,6 +206,8 @@ export function ActivityInboxToolbar({
                         type="button"
                         variant={statusFilter === 'all' ? 'outline' : 'default'}
                         size="xs"
+                        // A long label ("Needs you") truncates before it pushes Search out of the row.
+                        className={statusFilter === 'all' ? undefined : 'min-w-0 shrink'}
                         aria-label={
                           statusFilter === 'all'
                             ? t('activityInbox.filterByStatus', 'Filter by status')
@@ -217,7 +219,9 @@ export function ActivityInboxToolbar({
                         <ListFilter className="size-3" />
                         {/* A filter restored from last time names itself; the narrow sidebar keeps the icon only. */}
                         {statusFilter === 'all' ? null : (
-                          <span className="@max-[232px]:sr-only">{statusLabels[statusFilter]}</span>
+                          <span className="min-w-0 truncate @max-[232px]:sr-only">
+                            {statusLabels[statusFilter]}
+                          </span>
                         )}
                         <ChevronDown className="size-3" />
                       </Button>
