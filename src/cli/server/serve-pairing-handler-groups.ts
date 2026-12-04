@@ -4,7 +4,7 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 export const SERVE_PAIRING_HANDLER_GROUPS: readonly HandlerGroup[] = [
   {
     name: 'serve-restore',
-    keys: ['serve restore resume'],
+    keys: ['serve restore status', 'serve restore resume'],
     load: async () => (await import('./serve-restore.js')).SERVE_RESTORE_HANDLERS
   },
   {
