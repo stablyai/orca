@@ -7,17 +7,8 @@ import type {
   PendingRuntimeSubscription
 } from './subscriptions/runtime-environment-subscription-setup'
 import { ipcMain } from 'electron'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import { observeWslOrcadHostResponse } from '../../wsl/orcad/wsl-orcad-host-environments'
-import { manuallyDisconnectedResponse } from './requests/runtime-environment-call-failure'
-import { getRuntimeEnvironmentStatus } from './status/runtime-environment-status-probe'
 import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment-registry-root'
-import {
-  listEnvironments,
-  resolveEnvironment
-} from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
@@ -41,7 +32,7 @@ import { resetSharedControlSupport } from './connections/runtime-environment-sha
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environment-handlers'
 import { reconcileOrphanedRuntimeSessions } from './catalog/runtime-environment-session-reconcile'
-import { readSavedRuntimeEnvironmentIds } from './catalog/runtime-environment-saved-ids'
+import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { hasLoadedPairedRuntimeBrowserClientHosts } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   forgetPortForwardsOfRemovedEnvironments,
@@ -142,9 +133,9 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
 }
 
-/** One registry read proves which servers are gone; their sessions and port forwards go with them. */
+/** The known hosts prove which are gone; their sessions and port forwards go with them. */
 async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
-  const known = await readSavedRuntimeEnvironmentIds(getUserDataPath())
+  const known = await readKnownRuntimeHostIds(getUserDataPath())
   try {
     reconcileOrphanedRuntimeSessions(store, known)
   } catch (error) {
@@ -155,6 +146,12 @@ async function retireStateOfRemovedEnvironments(store: Store): Promise<void> {
 
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
+let retireRemovedHosts: (() => Promise<void>) | null = null
+
+/** A share ended or was removed: its host's saved session goes now, not at a later restart. */
+export function retireStateOfEndedSharedHosts(): Promise<void> {
+  return retireRemovedHosts?.() ?? Promise.resolve()
+}
 
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
@@ -162,6 +159,7 @@ export async function registerRuntimeEnvironmentHandlers(
   hostInitialization?: Promise<void>
 ): Promise<void> {
   stopPreferenceWatch?.()
+  retireRemovedHosts = () => retireStateOfRemovedEnvironments(store)
   stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), async () => {
     // CLI and recipe removals skip the Settings path; drop their session partitions here too.
     await retireStateOfRemovedEnvironments(store)
@@ -183,7 +181,6 @@ export async function registerRuntimeEnvironmentHandlers(
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
   registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
-  registerPassiveRuntimeEnvironmentStatusHandler()
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
     readDesktopConnectorAccount,
@@ -235,40 +232,5 @@ export async function registerRuntimeEnvironmentHandlers(
         }
       }
     })
-  )
-}
-
-function registerPassiveRuntimeEnvironmentStatusHandler(): void {
-  ipcMain.handle(
-    'runtimeEnvironments:getStatus',
-    async (
-      _event,
-      args: { selector: string; timeoutMs?: number; observeOnly?: true; force?: true }
-    ): Promise<RuntimeRpcResponse<RuntimeStatus>> => {
-      const environment = await resolveEnvironment(getUserDataPath(), args.selector)
-      if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-        return manuallyDisconnectedResponse(environment)
-      }
-      const response = await getRuntimeEnvironmentStatus(
-        getUserDataPath(),
-        environment.id,
-        args.timeoutMs,
-        { observeOnly: args.observeOnly, force: args.force }
-      )
-      observeWslOrcadHostResponse(environment.id, 'status.get', response)
-      if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-        return manuallyDisconnectedResponse(environment)
-      }
-      if (
-        response.ok &&
-        response.result.remoteUpdateSupport?.automatic &&
-        getActiveTeamCapabilities()?.teamPolicy !== undefined
-      ) {
-        const { gateStatusResponseWithClientPolicy } =
-          await import('../../updater/releases/remote-server-release-policy')
-        return gateStatusResponseWithClientPolicy(response)
-      }
-      return response
-    }
   )
 }
