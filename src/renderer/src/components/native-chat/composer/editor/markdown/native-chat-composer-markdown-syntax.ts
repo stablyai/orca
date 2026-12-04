@@ -181,7 +181,7 @@ function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
       }
     } else if (node.type === 'heading') {
       // At the node, so a heading inside a quote or list item finds its hashes too.
-      const atx = /^[ \t]*#{1,6}(?:[ \t]+|$)/.exec(source.slice(from))
+      const atx = /^[ \t]*#{1,6}(?:[ \t]+|$)/.exec(source.slice(from, to))
       const style = node.depth === 1 ? 'h1' : node.depth === 2 ? 'h2' : 'h3'
       if (atx) {
         block.lines.push({ line: firstLine, style, marker: { from, to: from + atx[0].length } })
@@ -245,7 +245,11 @@ function literalDelimiter(text: string, from: number, to: number): boolean {
   while (end < text.length && !/\s/.test(text[end])) {
     end++
   }
-  const word = text.slice(start, end).replace(/[.,;:!?)\]'"]+$/, '')
+  // Brackets and quotes around a word are not part of it: `(_src/app.ts_)` is still emphasis.
+  while (start < from && `([{"'`.includes(text[start])) {
+    start++
+  }
+  const word = text.slice(start, end).replace(/[.,;:!?)\]}'"]+$/, '')
   if (from === start || to >= start + word.length) {
     return false
   }

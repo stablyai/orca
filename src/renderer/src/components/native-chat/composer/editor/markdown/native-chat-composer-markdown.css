@@ -167,6 +167,10 @@
   position: absolute;
   inset-inline-end: 0.5rem;
   top: 0.25rem;
+  max-width: calc(100% - 1rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-radius: var(--radius-sm, 0.375rem);
   padding: 0 0.375rem;
   color: var(--chat-foreground-faint);

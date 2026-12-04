@@ -12,6 +12,8 @@ import { NativeChatCodeLanguagePicker } from './NativeChatCodeLanguagePicker'
 export function useNativeChatComposerMarkdown(editor: Editor | null): React.JSX.Element {
   const enabled = useAppStore((s) => s.settings?.nativeChatComposerMarkdown !== false)
   const [request, setRequest] = useState<ComposerCodeLanguageRequest | null>(null)
+  // A request belongs to the editor it was opened in.
+  useLayoutEffect(() => setRequest(null), [editor])
   useLayoutEffect(() => {
     if (editor) {
       configureComposerMarkdown(editor, { enabled, onPickLanguage: setRequest })

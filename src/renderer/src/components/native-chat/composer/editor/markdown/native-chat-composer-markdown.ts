@@ -72,12 +72,16 @@ export const NativeChatComposerMarkdown = Extension.create({
     const settings = (): ComposerMarkdownSettings | undefined => settingsByEditor.get(editor)
     let view: EditorView | null = null
     let refreshQueued = false
+    // A redraw due mid-composition waits for it to end, so the preedit keeps its layout.
+    let refreshAfterComposition = false
     const highlights = createComposerCodeHighlights(() => {
       if (!refreshQueued) {
         refreshQueued = true
         queueMicrotask(() => {
           refreshQueued = false
-          if (view && !view.isDestroyed) {
+          if (view?.composing) {
+            refreshAfterComposition = true
+          } else if (view && !view.isDestroyed) {
             view.dispatch(view.state.tr.setMeta(stylingKey, true))
           }
         })
@@ -146,7 +150,10 @@ export const NativeChatComposerMarkdown = Extension.create({
             compositionend: (target) => {
               setTimeout(() => {
                 if (!target.isDestroyed) {
-                  target.dispatch(target.state.tr.setMeta(stylingKey, 'edited'))
+                  target.dispatch(
+                    target.state.tr.setMeta(stylingKey, refreshAfterComposition || 'edited')
+                  )
+                  refreshAfterComposition = false
                 }
               })
               return false

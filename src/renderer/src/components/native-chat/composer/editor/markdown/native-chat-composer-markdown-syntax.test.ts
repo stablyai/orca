@@ -34,13 +34,14 @@ describe('composer Markdown syntax', () => {
 
   it('leaves delimiters inside paths and filenames as text', () => {
     expect(
-      styled('edit src/__init__.py, __init__.py and src/*.ts or lib/*.js, but _src/app.ts_ is')
+      styled('edit src/__init__.py, __init__.py and src/*.ts or lib/*.js, but (_src/app.ts_) is')
         .marks
     ).toEqual(['emphasis:_src/app.ts_'])
   })
 
   it('finds headings inside quotes and lists, and survives a bare carriage return', () => {
     expect(styled('> # Title\n- ## Sub').lines).toEqual(['0:quote', '0:h1', '1:h2'])
+    expect(styled('#\ntext').lines).toEqual(['0:h1'])
     expect(styled('progress\r# done').marks).toEqual([])
   })
 
