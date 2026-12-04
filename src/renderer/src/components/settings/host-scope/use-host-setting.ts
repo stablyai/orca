@@ -27,9 +27,6 @@ export type HostSetting<V> =
   | { state: 'error' }
   | { state: 'ready'; value: V }
 
-/** `read-only`: the host reports its value but would refuse a write (an older host). */
-export type HostOwnedSetting<V> = HostSetting<V> | { state: 'read-only'; value: V }
-
 /** What settings.get/update answer with: this host's client-visible settings. */
 export type HostSettingsReply = Partial<GlobalSettings> & {
   hostNotifications?: Partial<HostNotificationSettings>
@@ -203,7 +200,9 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   updateLocalSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
   updateFailedMessage: string
 }): {
-  setting: HostOwnedSetting<HostOwnedSettings[K]>
+  setting: HostSetting<HostOwnedSettings[K]>
+  /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
+  readOnly: boolean
   update: (value: HostOwnedSettings[K]) => Promise<void>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
@@ -227,6 +226,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   if (!environmentId) {
     return {
       setting: { state: 'ready', value: resolveHostOwnedSetting(localSettings, settingKey) },
+      readOnly: false,
       update: async (value) => {
         try {
           await updateLocalSettings({ [settingKey]: value })
@@ -237,14 +237,13 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
     }
   }
   if (gone) {
-    return { setting: { state: 'error' }, update: async () => {} }
+    return { setting: { state: 'error' }, readOnly: false, update: async () => {} }
   }
   const reported = remote.setting
   return {
     setting:
-      reported.state === 'ready'
-        ? { state: reported.value.writable ? 'ready' : 'read-only', value: reported.value.value }
-        : reported,
+      reported.state === 'ready' ? { state: 'ready', value: reported.value.value } : reported,
+    readOnly: reported.state === 'ready' && !reported.value.writable,
     update: (value) => remote.update({ [settingKey]: value }, { value, writable: true })
   }
 }

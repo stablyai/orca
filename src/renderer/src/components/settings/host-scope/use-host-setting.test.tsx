@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStore } from '@/store'
 import { clearRuntimeEnvironmentConnectionGenerations } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { useServerSettingValue, type HostSettingsReply } from './use-host-setting'
+import { useHostSetting, useServerSettingValue, type HostSettingsReply } from './use-host-setting'
 
 type HostCall = { environmentId: string; method: string }
 
@@ -204,6 +204,25 @@ describe('useServerSettingValue host reads', () => {
     await flush()
     expect(sent('host-a', 'settings.get')).toBe(2)
     expect(shown.result.current.setting).toEqual({ state: 'ready', value: false })
+  })
+
+  it('still reports the value of a setting the host would refuse to change', async () => {
+    hostCall.mockImplementation(async () => ({
+      ok: true,
+      result: { settings: { nestWorkspaces: true, hostSettingWrites: [] } }
+    }))
+    const row = renderHook(() =>
+      useHostSetting({
+        owner: { kind: 'environment', environmentId: 'host-a' },
+        settingKey: 'nestWorkspaces',
+        localSettings: { nestWorkspaces: false },
+        updateLocalSettings: () => {},
+        updateFailedMessage: 'failed'
+      })
+    )
+    await flush()
+    expect(row.result.current.setting).toEqual({ state: 'ready', value: true })
+    expect(row.result.current.readOnly).toBe(true)
   })
 
   it('reads again when contact returns, not when it is lost', async () => {

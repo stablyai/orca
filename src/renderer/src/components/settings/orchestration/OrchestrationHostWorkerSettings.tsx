@@ -55,8 +55,8 @@ export function OrchestrationHostWorkerSettings({
       : state === 'unsupported' || state === 'read-only'
         ? updateNote
         : undefined
-  const depthState = depth.setting.state
-  const autoReleaseState = autoRelease.setting.state
+  const depthState = depth.readOnly ? 'read-only' : depth.setting.state
+  const autoReleaseState = autoRelease.readOnly ? 'read-only' : autoRelease.setting.state
   return (
     <>
       <NumberField

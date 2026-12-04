@@ -33,7 +33,11 @@ export function ShareSkillsSettingsPane({
   const isWebClient = isWebClientLocation()
   const hostLabel = usePickedSettingsHostName() ?? getLocalExecutionHostLabel()
   // The host that runs an agent or the CLI checks its own switch, so the row edits that host's.
-  const { setting: agentSharing, update: updateAgentSharing } = useHostSetting({
+  const {
+    setting: agentSharing,
+    readOnly: agentSharingReadOnly,
+    update: updateAgentSharing
+  } = useHostSetting({
     owner: hostScope.target,
     available: hostScope.available,
     settingKey: 'agentSkillSharingEnabled',
@@ -41,10 +45,9 @@ export function ShareSkillsSettingsPane({
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
-  const agentSharingEnabled =
-    (agentSharing.state === 'ready' || agentSharing.state === 'read-only') && agentSharing.value
+  const agentSharingEnabled = agentSharing.state === 'ready' && agentSharing.value
   const canChangeAgentSharing =
-    !isWebClient && hostScope.available && agentSharing.state === 'ready'
+    !isWebClient && hostScope.available && agentSharing.state === 'ready' && !agentSharingReadOnly
 
   function agentSharingDescription(): string {
     if (isWebClient) {
@@ -69,7 +72,7 @@ export function ShareSkillsSettingsPane({
         }
       )
     }
-    if (agentSharing.state === 'read-only') {
+    if (agentSharingReadOnly) {
       return getHostSettingUnsupportedNote(hostLabel, t)
     }
     return t(
