@@ -59,6 +59,12 @@ async function assertRestoredTerminal(
   expectedTabId: string,
   expectedOutput: string
 ): Promise<void> {
+  await page.evaluate((id) => {
+    const store = window.__store!.getState()
+    store.setActiveView('terminal')
+    store.setActiveWorktree(id)
+  }, worktreeId)
+
   await expect
     .poll(
       () =>
@@ -99,6 +105,11 @@ async function assertReadmeDraftInStoreAndEditor(
   sentinel: string,
   label: string
 ): Promise<void> {
+  // Visiting the workspace activates its frame-drawn tabs, openFiles, and editorDrafts in Zustand.
+  await page.evaluate((id) => {
+    window.__store!.getState().setActiveWorktree(id)
+  }, worktreeId)
+
   let readmeFileId: string | null = null
   await expect
     .poll(
