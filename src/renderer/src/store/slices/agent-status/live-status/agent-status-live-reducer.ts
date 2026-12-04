@@ -4,7 +4,7 @@ import { projectAgentPaneConversation } from '../conversation/agent-pane-convers
 import type { AppState } from '../../../types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { MAX_LIVE_AGENT_STATUSES } from './agent-status-capacity-eviction'
-import { removePaneKeys } from '../pane-authority/agent-status-pane-keyed-records'
+import type { AgentLaunchConfigRegistryEntry } from '../contracts/agent-status-contract'
 import type { AgentStatusLiveEntryBuild } from './agent-status-live-entry-contract'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { liveResumeRecordChange } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
@@ -36,9 +36,16 @@ export function reduceAgentStatusLiveUpdate(
     sortRelevantChange
   } = build
   const paneKey = entry.paneKey
-  let nextSleepingAgentSessions = state.sleepingAgentSessionsByPaneKey
-  let nextLaunchConfigs = state.agentLaunchConfigByPaneKey
+  const previousLive = state.agentStatusByPaneKey
+  let launchConfig: AgentLaunchConfigRegistryEntry | null | undefined
   if (
+    (providerSessionChanged ||
+      (entry.state === 'done' && entry.sessionBoundary !== true) ||
+      retiresLaunch(previousLive.get(paneKey), entry)) &&
+    paneKey in state.agentLaunchConfigByPaneKey
+  ) {
+    launchConfig = null
+  } else if (
     registryMatched &&
     registryEntry &&
     providerSession &&
@@ -48,20 +55,7 @@ export function reduceAgentStatusLiveUpdate(
       providerSession
     )
   ) {
-    nextLaunchConfigs = {
-      ...nextLaunchConfigs,
-      [paneKey]: { ...registryEntry, identity: { ...registryEntry.identity, providerSession } }
-    }
-  }
-  // A completed turn, changed provider id or the owner retiring the launch consumes its token.
-  if (
-    (providerSessionChanged ||
-      (entry.state === 'done' && entry.sessionBoundary !== true) ||
-      retiresLaunch(state.agentStatusByPaneKey.get(paneKey), entry)) &&
-    paneKey in state.agentLaunchConfigByPaneKey
-  ) {
-    nextLaunchConfigs = { ...state.agentLaunchConfigByPaneKey }
-    delete nextLaunchConfigs[paneKey]
+    launchConfig = { ...registryEntry, identity: { ...registryEntry.identity, providerSession } }
   }
   const recordChange = liveResumeRecordChange(
     existingSleepingRecord,
@@ -69,18 +63,6 @@ export function reduceAgentStatusLiveUpdate(
     entry,
     conversationReset
   )
-  if (recordChange === 'clear') {
-    nextSleepingAgentSessions = replaceRecordEntries<SleepingAgentSessionRecord>(
-      state.sleepingAgentSessionsByPaneKey,
-      [[paneKey, null]]
-    )
-  } else if (recordChange) {
-    nextSleepingAgentSessions = replaceRecordEntries<SleepingAgentSessionRecord>(
-      state.sleepingAgentSessionsByPaneKey,
-      [[paneKey, recordChange.set]]
-    )
-  }
-  const previousLive = state.agentStatusByPaneKey
   const nextLive = previousLive.replace([[paneKey, entry]])
   const evictedPaneKeys = nextLive.projection.evictionKeys(
     nextLive,
@@ -94,11 +76,18 @@ export function reduceAgentStatusLiveUpdate(
     const row = nextLive.get(key)
     return row ? [row] : []
   })
-  if (evictedOrphans) {
-    const evicted = new Set(evictedPaneKeys)
-    nextSleepingAgentSessions = removePaneKeys(nextSleepingAgentSessions, evicted)
-    nextLaunchConfigs = removePaneKeys(nextLaunchConfigs, evicted)
-  }
+  const launchConfigReplacements = paneRecordReplacements(
+    state.agentLaunchConfigByPaneKey,
+    paneKey,
+    launchConfig,
+    evictedPaneKeys
+  )
+  const sleepingRecordReplacements = paneRecordReplacements<SleepingAgentSessionRecord>(
+    state.sleepingAgentSessionsByPaneKey,
+    paneKey,
+    recordChange === 'clear' ? null : recordChange?.set,
+    evictedPaneKeys
+  )
   nextLive.replace(evictedPaneKeys.map((key) => [key, null] as const))
   const nextConversations = projectConversation(
     state,
@@ -112,8 +101,12 @@ export function reduceAgentStatusLiveUpdate(
     ...(nextConversations !== state.agentConversationsByPaneKey
       ? { agentConversationsByPaneKey: nextConversations }
       : {}),
-    sleepingAgentSessionsByPaneKey: nextSleepingAgentSessions,
-    agentLaunchConfigByPaneKey: nextLaunchConfigs,
+    sleepingAgentSessionsByPaneKey: sleepingRecordReplacements
+      ? replaceRecordEntries(state.sleepingAgentSessionsByPaneKey, sleepingRecordReplacements)
+      : state.sleepingAgentSessionsByPaneKey,
+    agentLaunchConfigByPaneKey: launchConfigReplacements
+      ? replaceRecordEntries(state.agentLaunchConfigByPaneKey, launchConfigReplacements)
+      : state.agentLaunchConfigByPaneKey,
     migrationUnsupportedByPtyId: migrationUnsupported.next,
     agentStatusEpoch:
       aggregateRelevantChange || migrationUnsupported.changed || evictedOrphans
@@ -125,4 +118,23 @@ export function reduceAgentStatusLiveUpdate(
         : state.sortEpoch
   }
   return { patch, evictedEntries }
+}
+
+function paneRecordReplacements<V>(
+  record: Record<string, V>,
+  paneKey: string,
+  incoming: V | null | undefined,
+  evictedPaneKeys: readonly string[]
+): [string, V | null][] | undefined {
+  let replacements: [string, V | null][] | undefined
+  if (incoming !== undefined) {
+    replacements = [[paneKey, incoming]]
+  }
+  for (const key of evictedPaneKeys) {
+    if (Object.prototype.propertyIsEnumerable.call(record, key)) {
+      replacements ??= []
+      replacements.push([key, null])
+    }
+  }
+  return replacements
 }
