@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { MarkdownDocument } from './file-document'
 import { RipgrepFilenameDecoder } from '../ripgrep/ripgrep-filename-decoder'
@@ -54,28 +54,33 @@ export function markdownDocumentListingArgs(ignoreFile?: string | null): string[
 }
 
 /** --no-require-git keeps ripgrep from following a worktree's `.git` file, so name the common `info/exclude` it would miss. */
-export async function resolveLinkedWorktreeExcludeFile(rootPath: string): Promise<string | null> {
+export async function resolveLinkedWorktreeExcludeFile(
+  rootPath: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  // A stalled network or WSL path must not hold the listing past its own limit.
+  const lookup = AbortSignal.any([
+    ...(signal ? [signal] : []),
+    AbortSignal.timeout(MARKDOWN_LISTING_TIMEOUT_MS)
+  ])
+  // Only readFile takes the signal; a directory, a missing or an unreadable file fails the read.
+  const read = (filePath: string) => readFile(filePath, { encoding: 'utf8', signal: lookup })
   try {
-    const dotGitFile = path.join(rootPath, '.git')
-    if (!(await stat(dotGitFile)).isFile()) {
-      return null
-    }
     const gitDir = resolveGitPointer(
       rootPath,
-      parseGitdirMarkerPayload(await readFile(dotGitFile, 'utf8'))
+      parseGitdirMarkerPayload(await read(path.join(rootPath, '.git')))
     )
     if (!gitDir) {
       return null
     }
-    const commondir = (await readFile(path.join(gitDir, 'commondir'), 'utf8'))
-      .split(/\r?\n/, 1)[0]
-      ?.trim()
+    const commondir = (await read(path.join(gitDir, 'commondir'))).split(/\r?\n/, 1)[0]?.trim()
     const commonDir = resolveGitPointer(gitDir, commondir)
     if (!commonDir) {
       return null
     }
     const excludeFile = path.join(commonDir, 'info', 'exclude')
-    return (await stat(excludeFile)).isFile() ? excludeFile : null
+    await read(excludeFile)
+    return excludeFile
   } catch {
     // Any unreadable or unexpected layout leaves the listing as it is.
     return null

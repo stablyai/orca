@@ -19,7 +19,7 @@ export async function listMarkdownDocuments(
     rootPath,
     options.wslDistro
   )
-  const excludeFile = await resolveLinkedWorktreeExcludeFile(rootPath)
+  const excludeFile = await resolveLinkedWorktreeExcludeFile(rootPath, options.signal)
   options.signal?.throwIfAborted()
   // rg inside WSL probes a drive path's mount first and quits when it is missing, so it gets the distro's spelling.
   const ignoreFile = distro && excludeFile ? toLinuxPath(excludeFile) : excludeFile
