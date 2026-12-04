@@ -67,7 +67,7 @@ export type CommitMessagePlan<Argument = string> = {
   label: string
   /** Leading command assignments, applied on the execution host. */
   env?: Record<string, string>
-  outputFormat?: 'cursor-text' | 'opencode-json' | 'antigravity-stream-json' | 'kimi-stream-json'
+  outputFormat?: 'opencode-json' | 'antigravity-stream-json' | 'kimi-stream-json'
   /** Resolved native-task inputs; the receiving execution runtime owns the server. */
   openCodeTask?: { prefixArgs: string[]; runArgs: string[] }
 }
@@ -305,7 +305,6 @@ export function planCommitMessageGeneration(
             }
           }
         : {}),
-      ...(input.agentId === 'cursor' ? { outputFormat: 'cursor-text' as const } : {}),
       ...(formatOption?.value === 'json' ? { outputFormat: 'opencode-json' as const } : {}),
       ...(kimiFormatOption?.value === 'stream-json'
         ? { outputFormat: 'kimi-stream-json' as const }
