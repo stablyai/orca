@@ -12,8 +12,13 @@ export function useComposerRecoveryPicks(
   // A copy belongs to its agent, so picking another agent starts that agent itself.
   const [agentCopyPick, setAgentCopyPick] = useState(recovered.copy)
   const agentCopy = agentCopyPick?.agent === quickAgent ? agentCopyPick.copy : null
-  const onAgentCopyChange = (copy: string | null): void =>
+  const onAgentCopyChange = (copy: string | null): void => {
     setAgentCopyPick(copy && quickAgent ? { agent: quickAgent, copy } : null)
+    // A surface named for one runner is not another's: each opens on its own until one is named.
+    setQuickAgentPick((pick) =>
+      pick.agent === quickAgent ? { ...pick, surface: undefined } : pick
+    )
+  }
   return {
     quickAgentPick,
     quickAgentSurface: quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined,

@@ -9,21 +9,26 @@ test.use({ launchEnv: getGoldenStubAgentLaunchEnv() })
 
 async function openComposerWithCopy(
   page: Parameters<Parameters<typeof test>[2]>[0]['orcaPage'],
-  base: 'chat' | 'terminal'
+  base: 'chat' | 'terminal',
+  extraCopies: { id: string; name: string; agent: 'claude'; chat: boolean }[] = []
 ) {
   await waitForSessionReady(page)
   await waitForActiveWorktree(page)
-  await page.evaluate(async (surface) => {
-    await window.__store?.getState().updateSettings({
-      agentDefaultSurface: surface,
-      defaultTuiAgent: 'claude',
-      // The copy saves the other surface than its base agent.
-      agentCopies: [
-        { id: 'claude.copy', name: 'Claude Copy', agent: 'claude', chat: surface !== 'chat' }
-      ]
-    })
-    window.__store?.getState().openModal('new-workspace-composer')
-  }, base)
+  await page.evaluate(
+    async ([surface, extra]) => {
+      await window.__store?.getState().updateSettings({
+        agentDefaultSurface: surface,
+        defaultTuiAgent: 'claude',
+        // The copy saves the other surface than its base agent.
+        agentCopies: [
+          { id: 'claude.copy', name: 'Claude Copy', agent: 'claude', chat: surface !== 'chat' },
+          ...extra
+        ]
+      })
+      window.__store?.getState().openModal('new-workspace-composer')
+    },
+    [base, extraCopies] as const
+  )
   const dialog = page.getByRole('dialog')
   const runsAs = dialog.getByRole('radiogroup', { name: 'Runs as' })
   await expect(runsAs).toBeVisible({ timeout: 20_000 })
@@ -92,4 +97,23 @@ test('a Chat copy of a CLI agent shows Chat once picked', async ({ orcaPage: pag
 
   await runsAs.getByRole('radio', { name: 'Claude Copy' }).click({ force: true })
   await expect(trigger).toHaveAccessibleName(/\(Chat\)/)
+})
+
+test('a surface named for one copy does not carry over to another copy', async ({
+  orcaPage: page
+}) => {
+  // A second CLI copy beside the first.
+  const { runsAs, trigger } = await openComposerWithCopy(page, 'chat', [
+    { id: 'claude.other', name: 'Claude Other', agent: 'claude', chat: false }
+  ])
+  // The field reads the agent's Chat once its setup has loaded and the picker can open.
+  await expect(trigger).toHaveAccessibleName(/\(Chat\)/, { timeout: 20_000 })
+  await runsAs.getByRole('radio', { name: 'Claude Copy' }).click({ force: true })
+  await expect(trigger).toHaveAccessibleName(/\(CLI\)/)
+  await trigger.click({ force: true })
+  await page.getByRole('button', { name: /Launch chat|Open as chat/ }).click({ force: true })
+  await expect(trigger).toHaveAccessibleName(/\(Chat\)/)
+
+  await runsAs.getByRole('radio', { name: 'Claude Other' }).click({ force: true })
+  await expect(trigger).toHaveAccessibleName(/\(CLI\)/)
 })
