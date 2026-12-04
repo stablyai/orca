@@ -27,10 +27,9 @@ export async function runWslGuestHookRemoval<T>(
   remove: () => Promise<T>
 ): Promise<T> {
   // Capture earlier writers before later installs start waiting for this removal.
-  const preceding = agents.flatMap((agent) => [
-    activeRemovals.get(agent),
-    ...(activeWriters.get(agent) ?? [])
-  ])
+  const preceding = agents
+    .flatMap((agent) => [activeRemovals.get(agent), ...(activeWriters.get(agent) ?? [])])
+    .filter((operation) => operation !== undefined)
   const removal = Promise.allSettled(preceding).then(remove)
   for (const agent of agents) {
     activeRemovals.set(agent, removal)
