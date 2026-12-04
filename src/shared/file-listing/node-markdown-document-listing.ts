@@ -7,7 +7,7 @@ import {
   isRipgrepMissingCwdExit,
   ripgrepMissingCwdError
 } from '../ripgrep/ripgrep-process-availability'
-import { abortSignalReason } from '../concurrency/abort-signal-reason'
+import { abortSignalReason, waitForPromiseWithSignal } from '../concurrency/abort-signal-reason'
 import { GUEST_ROOTED_PATH, resolveGitMetadataPath } from '../git/metadata/git-metadata-path'
 import { parseGitdirMarkerPayload } from '../git/metadata/gitdir-marker-payload'
 import { markdownDocumentFromRelativePath, isMarkdownDocumentName } from './markdown-document-paths'
@@ -53,18 +53,29 @@ export function markdownDocumentListingArgs(ignoreFile?: string | null): string[
   ]
 }
 
+/** One time budget for the whole listing: the worktree lookup and the ripgrep collection after it. */
+export function startMarkdownDocumentListingDeadline(): {
+  signal: AbortSignal
+  remainingMs: () => number
+} {
+  const startedAt = performance.now()
+  return {
+    signal: AbortSignal.timeout(MARKDOWN_LISTING_TIMEOUT_MS),
+    remainingMs: () => MARKDOWN_LISTING_TIMEOUT_MS - (performance.now() - startedAt)
+  }
+}
+
 /** --no-require-git keeps ripgrep from following a worktree's `.git` file, so name the common `info/exclude` it would miss. */
 export async function resolveLinkedWorktreeExcludeFile(
   rootPath: string,
+  deadline: AbortSignal,
   signal?: AbortSignal
 ): Promise<string | null> {
-  // A stalled network or WSL path must not hold the listing past its own limit.
-  const lookup = AbortSignal.any([
-    ...(signal ? [signal] : []),
-    AbortSignal.timeout(MARKDOWN_LISTING_TIMEOUT_MS)
-  ])
-  // Only readFile takes the signal; a directory, a missing or an unreadable file fails the read.
-  const read = (filePath: string) => readFile(filePath, { encoding: 'utf8', signal: lookup })
+  // A stalled network or WSL path must not hold the listing past its deadline.
+  const lookup = signal ? AbortSignal.any([signal, deadline]) : deadline
+  // A directory, a missing or an unreadable file fails the read, which is all the checks need.
+  // A read blocked in the OS cannot be cancelled, so the lookup only stops waiting for it.
+  const read = (filePath: string) => waitForPromiseWithSignal(readFile(filePath, 'utf8'), lookup)
   try {
     const gitDir = resolveGitPointer(
       rootPath,
@@ -100,7 +111,12 @@ export function collectMarkdownDocuments(
   rootPath: string,
   windowsOutput = false,
   signal?: AbortSignal,
-  options: { allowPartialListing?: boolean; stopProcess?: () => void } = {}
+  options: {
+    allowPartialListing?: boolean
+    stopProcess?: () => void
+    /** Time left from a shared deadline; omitted, the listing gets the full timeout on its own. */
+    timeoutMs?: number
+  } = {}
 ): Promise<MarkdownDocument[]> {
   return new Promise((resolveListing, reject) => {
     const filenameDecoder = new RipgrepFilenameDecoder((error) => finish(error), windowsOutput)
@@ -207,10 +223,9 @@ export function collectMarkdownDocuments(
         finish(carry ? new Error('Incomplete path in Markdown document listing') : undefined)
       }
     }
-    const timer = setTimeout(
-      () => finish(new Error('Markdown document listing timed out')),
-      MARKDOWN_LISTING_TIMEOUT_MS
-    )
+    const onTimeout = (): void => finish(new Error('Markdown document listing timed out'))
+    const timeoutMs = options.timeoutMs ?? MARKDOWN_LISTING_TIMEOUT_MS
+    const timer = setTimeout(onTimeout, Math.max(1, timeoutMs))
     timer.unref?.()
     child.stderr?.setEncoding('utf8')
     child.stdout?.on('data', onData)
@@ -222,6 +237,10 @@ export function collectMarkdownDocuments(
     signal?.addEventListener('abort', onAbort, { once: true })
     if (signal?.aborted) {
       onAbort()
+    }
+    // A worktree lookup that stalled can leave no time for ripgrep.
+    if (timeoutMs <= 0) {
+      onTimeout()
     }
   })
 }
