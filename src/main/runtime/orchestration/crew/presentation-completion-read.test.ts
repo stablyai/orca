@@ -462,7 +462,12 @@ it('replays a local completion acknowledged before a transactional preview', asy
   expect(read()).toEqual(['burst-0'])
   deliver()
   await vi.advanceTimersByTimeAsync(0)
-  expect(db.db.transaction(read)()).toEqual(['seed', 'burst-0'])
+  db.db.exec('BEGIN')
+  try {
+    expect(read()).toEqual(['seed', 'burst-0'])
+  } finally {
+    db.db.exec('ROLLBACK')
+  }
 })
 
 it('publishes rows at the rewound clock after a response from the previous clock sequence', async () => {
