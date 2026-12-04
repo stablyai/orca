@@ -5,6 +5,7 @@ import type { KeybindingActionId } from '../../../../../shared/keybindings/types
 import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { getWorktreeIdFromVisitKey } from './worktree-visit-recency'
 import { activateAndRevealWorkspace } from './worktree-activation'
 
@@ -64,14 +65,20 @@ export function switchToRecentWorkspace(state: RecentWorkspaceState): void {
   }
 }
 
-/** Shortcut handler: inert while creating a workspace, behind a modal, or with nothing to switch to. */
+/** Shortcut handler: inert while creating a workspace, behind a modal or dialog, or with nothing to switch to. */
 export function recentWorkspaceShortcut(
   creationLayoutActive: boolean,
   claim: (actionId: KeybindingActionId, run: () => void) => boolean
 ): () => boolean {
   return () => {
     const state = useAppStore.getState()
-    if (creationLayoutActive || state.activeModal !== 'none' || !findRecentWorkspaceTarget(state)) {
+    if (
+      creationLayoutActive ||
+      state.activeModal !== 'none' ||
+      // Locally controlled dialogs don't set activeModal.
+      hasVisibleOverlay() ||
+      !findRecentWorkspaceTarget(state)
+    ) {
       return false
     }
     return claim('worktree.switchRecent', () => switchToRecentWorkspace(useAppStore.getState()))
