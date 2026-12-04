@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import os from 'node:os'
 import { readSystemMemoryLevel } from './system-memory-pressure'
 
 const MIB = 1024
@@ -25,5 +26,24 @@ describe('readSystemMemoryLevel', () => {
         throw new Error('unavailable')
       })
     ).toBe('none')
+  })
+
+  // The default reader falls back to Node's freemem on hosts without Electron's getSystemMemoryInfo
+  // (e.g. orcad), so the memory gate still reports pressure there rather than silently never running.
+  it.each([
+    ['linux', 300 * 1024 * 1024, 'critical'],
+    ['linux', 700 * 1024 * 1024, 'moderate'],
+    ['linux', 2 * 1024 * 1024 * 1024, 'none'],
+    ['darwin', 700 * 1024 * 1024, 'critical'],
+    ['win32', 300 * 1024 * 1024, 'critical']
+  ] as const)('falls back to Node freemem on %s (%d bytes)', (platform, freeBytes, level) => {
+    const freemem = vi.spyOn(os, 'freemem').mockReturnValue(freeBytes)
+    const totalmem = vi.spyOn(os, 'totalmem').mockReturnValue(16 * 1024 ** 3)
+    try {
+      expect(readSystemMemoryLevel(platform)).toBe(level)
+    } finally {
+      freemem.mockRestore()
+      totalmem.mockRestore()
+    }
   })
 })

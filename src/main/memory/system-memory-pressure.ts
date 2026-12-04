@@ -1,3 +1,5 @@
+import os from 'node:os'
+
 export type SystemMemoryLevel = 'none' | 'moderate' | 'critical'
 
 // Available physical memory thresholds in KiB, from Chromium's threshold evaluator: Windows 1000/400 MiB,
@@ -22,10 +24,21 @@ export function availablePhysicalKB(platform: NodeJS.Platform, info: MemoryInfo)
   return Number.isFinite(kb) && kb >= 0 ? kb : null
 }
 
+/** Electron reports free/available/fileBacked in KiB; on hosts without it (orcad) Node's freemem
+ *  stands in for available as a conservative underestimate, so a genuinely low host still reads
+ *  pressure rather than the gate silently never running. */
+function readSystemMemoryInfo(): MemoryInfo {
+  if (typeof process.getSystemMemoryInfo === 'function') {
+    return process.getSystemMemoryInfo()
+  }
+  const free = Math.floor(os.freemem() / 1024)
+  return { total: Math.floor(os.totalmem() / 1024), free, available: free, fileBacked: 0 }
+}
+
 /** An unknown platform or a failed reading never counts as pressure. */
 export function readSystemMemoryLevel(
   platform: NodeJS.Platform = process.platform,
-  read: () => MemoryInfo = () => process.getSystemMemoryInfo()
+  read: () => MemoryInfo = readSystemMemoryInfo
 ): SystemMemoryLevel {
   const thresholds = THRESHOLDS_KB[platform]
   if (!thresholds) {
