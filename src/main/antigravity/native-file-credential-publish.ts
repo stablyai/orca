@@ -209,16 +209,18 @@ export async function publishPosixCredentialFile(
         return metaAfter.size !== metaBefore.size || metaAfter.mtimeNs !== metaBefore.mtimeNs
       }
       if (await lstatOrNull(path)) {
-        const displacedMutated = await hasDisplacedMutation()
-        await releaseHeldHandle(true)
         if (await readValidLiveCredential(path, readRaw, parseCredential)) {
           await bestEffortFsyncDirectory(paths.dir)
+          const displacedMutated = await hasDisplacedMutation()
+          await releaseHeldHandle(true)
           if (!isCompromised()) {
             await (displacedMutated
               ? archiveWithoutOverwrite(held, paths, 'conflict')
               : rm(held, { force: true }))
             await bestEffortFsyncDirectory(paths.stageDir)
           }
+        } else {
+          await releaseHeldHandle(true)
         }
         throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
       }
@@ -226,7 +228,7 @@ export async function publishPosixCredentialFile(
         if (isCompromised()) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
-        // Single atomic kernel rename: publishes the replacement AND removes `<id>.tmp` together.
+        // Single atomic rename publishes B and deletes `<id>.tmp` together (Node lacks RENAME_NOREPLACE; lstat above guards the normal race).
         await rename(temp, path)
         published = true
         tempConsumed = true

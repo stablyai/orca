@@ -122,7 +122,7 @@ export async function restoreHeldAtomic(
       throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
     }
     try {
-      // Single atomic syscall installs `targetPath` and deletes `heldPath` together (no logout-resurrection window).
+      // Single atomic rename installs `targetPath` and deletes `heldPath` together (Node lacks RENAME_NOREPLACE; lstat above guards the normal race).
       await rename(heldPath, targetPath)
     } catch (error) {
       if (errnoCodeOrUnknown(error) === 'EISDIR') {
