@@ -7,11 +7,11 @@ import type { NativeChatProviderChoices } from './native-chat-providers'
 export type NativeChatAppearanceSettings = {
   /** Absent: the system UI font while the IDE font is the default, else the IDE font. */
   fontFamily?: string
-  /** Chat text size in px, 12–20; absent = 13. Explicit 14 was stored as absent before 13. */
+  /** Chat text size in px, 12–28; absent = 13. Explicit 14 was stored as absent before 13. */
   fontSize?: number
   /** Message body weight: 300, 400 or 500; absent = 400. */
   fontWeight?: number
-  /** Code text size in px, 10–18; absent = 12. */
+  /** Code text size in px, 10–24; absent = 12. */
   codeFontSize?: number
   /** Transcript and composer width; absent = comfortable (46rem). */
   width?: 'comfortable' | 'wide' | 'full'
@@ -80,7 +80,11 @@ export function nativeChatShowsCiResultLines(
   return settings?.nativeChatCiResultLines !== false
 }
 
+export const MIN_NATIVE_CHAT_FONT_SIZE = 12
+export const MAX_NATIVE_CHAT_FONT_SIZE = 28
 export const DEFAULT_NATIVE_CHAT_FONT_SIZE = 13
+export const MIN_NATIVE_CHAT_CODE_FONT_SIZE = 10
+export const MAX_NATIVE_CHAT_CODE_FONT_SIZE = 24
 export const DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE = 12
 export const DEFAULT_NATIVE_CHAT_CONTRAST = 100
 
@@ -100,8 +104,8 @@ export function normalizeNativeChatAppearanceSettings(
     'fontFamily' in value && typeof value.fontFamily === 'string' ? value.fontFamily.trim() : ''
   const fontSize = normalizeSize(
     'fontSize' in value ? value.fontSize : undefined,
-    12,
-    20,
+    MIN_NATIVE_CHAT_FONT_SIZE,
+    MAX_NATIVE_CHAT_FONT_SIZE,
     DEFAULT_NATIVE_CHAT_FONT_SIZE
   )
   const fontWeight = normalizeNativeChatFontWeight(
@@ -109,9 +113,9 @@ export function normalizeNativeChatAppearanceSettings(
   )
   const codeFontSize = normalizeSize(
     'codeFontSize' in value ? value.codeFontSize : undefined,
-    10,
-    18,
-    12
+    MIN_NATIVE_CHAT_CODE_FONT_SIZE,
+    MAX_NATIVE_CHAT_CODE_FONT_SIZE,
+    DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE
   )
   const contrast = normalizeSize('contrast' in value ? value.contrast : undefined, 50, 150, 100)
   const matchTerminalInterface =
@@ -156,6 +160,29 @@ export function resolveNativeChatAppearanceSettings(
     width: normalized?.width ?? 'comfortable',
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
     matchTerminalInterface: normalized?.matchTerminalInterface ?? false
+  }
+}
+
+/** Effective prose, code and line-height sizes, honoring Match terminal interface. */
+export function resolveNativeChatFontSizes(
+  settings:
+    | {
+        readonly nativeChatAppearance?: NativeChatAppearanceSettings
+        readonly terminalFontSize?: number
+      }
+    | null
+    | undefined
+): { fontSize: number; codeFontSize: number; lineHeightPx: number; matching: boolean } {
+  const appearance = resolveNativeChatAppearanceSettings(settings?.nativeChatAppearance)
+  const matching = appearance.matchTerminalInterface
+  const terminalFontSize = settings?.terminalFontSize ?? 14
+  const fontSize = matching ? terminalFontSize : appearance.fontSize
+  const codeFontSize = matching ? terminalFontSize : appearance.codeFontSize
+  return {
+    fontSize,
+    codeFontSize,
+    lineHeightPx: Math.round((fontSize * 20) / DEFAULT_NATIVE_CHAT_FONT_SIZE),
+    matching
   }
 }
 

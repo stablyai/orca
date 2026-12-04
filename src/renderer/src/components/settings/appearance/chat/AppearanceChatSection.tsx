@@ -1,5 +1,10 @@
 import {
+  DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
   DEFAULT_NATIVE_CHAT_FONT_SIZE,
+  MAX_NATIVE_CHAT_CODE_FONT_SIZE,
+  MAX_NATIVE_CHAT_FONT_SIZE,
+  MIN_NATIVE_CHAT_CODE_FONT_SIZE,
+  MIN_NATIVE_CHAT_FONT_SIZE,
   normalizeNativeChatAppearanceSettings,
   resetNativeChatAppearanceSettings,
   resolveNativeChatAppearanceSettings,
@@ -81,8 +86,8 @@ export function AppearanceChatSection({
           defaultValue={matching ? undefined : DEFAULT_NATIVE_CHAT_FONT_SIZE}
           disabled={matching}
           disabledReason={chatTerminalControlledTooltip(t)}
-          min={12}
-          max={20}
+          min={MIN_NATIVE_CHAT_FONT_SIZE}
+          max={MAX_NATIVE_CHAT_FONT_SIZE}
           integer
           suffix={t('settings.appearance.chat.pixels', 'px')}
           onChange={(fontSize) => update({ fontSize })}
@@ -102,11 +107,11 @@ export function AppearanceChatSection({
           label={entries.codeTextSize.title}
           description={matching ? chatTerminalControlledHint(t) : entries.codeTextSize.description}
           value={appearance.codeFontSize}
-          defaultValue={matching ? undefined : 12}
+          defaultValue={matching ? undefined : DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE}
           disabled={matching}
           disabledReason={chatTerminalControlledTooltip(t)}
-          min={10}
-          max={18}
+          min={MIN_NATIVE_CHAT_CODE_FONT_SIZE}
+          max={MAX_NATIVE_CHAT_CODE_FONT_SIZE}
           integer
           suffix={t('settings.appearance.chat.pixels', 'px')}
           onChange={(codeFontSize) => update({ codeFontSize })}
