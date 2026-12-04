@@ -9,6 +9,8 @@ import {
   listCodexProjectTrustOwnedConfigs,
   removeOrcaCreatedProjectTrust
 } from './codex-project-trust-transaction'
+import { readCodexHookStatusAt } from './codex-hook-status-worker-read'
+import { readAgentHookStatusesHere } from '../../../agent-hooks/installation/managed-agent-hook-worker-status'
 import { removeOrcaCreatedAntigravityTrust } from '../../../agent-launch/trust/antigravity-workspace-trust-removal'
 import type {
   CodexProjectTrustWorkerRequest,
@@ -37,6 +39,22 @@ export function handleCodexProjectTrustRequest(
       case 'removeOwned':
         removeOrcaCreatedProjectTrust(request.configPath, request.projectPath, request.ledgerPath)
         return { id: request.id, ok: true }
+      case 'hookStatus':
+        return { id: request.id, ok: true, hookStatus: readCodexHookStatusAt(request.target) }
+      case 'agentHookStatuses':
+        return { id: request.id, ok: true, hookStatuses: readAgentHookStatusesHere(request.agents) }
+      case 'agentHookFootprint':
+        return import('../../../agent-hooks/installation/local-agent-hook-footprint')
+          .then(({ readLocalAgentHookFootprint }) => ({
+            id: request.id,
+            ok: true as const,
+            hookFootprint: readLocalAgentHookFootprint(request.paths)
+          }))
+          .catch((error: unknown) => ({
+            id: request.id,
+            ok: false as const,
+            error: toTransportedError(error)
+          }))
       case 'removeAntigravityOwned':
         removeOrcaCreatedAntigravityTrust(request.ledgerPath, request.workspacePath)
         return { id: request.id, ok: true }

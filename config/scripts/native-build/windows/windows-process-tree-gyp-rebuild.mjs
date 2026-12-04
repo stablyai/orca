@@ -28,6 +28,7 @@ const CREATION_TIME_PATCH_MARKERS = [
   ['src/process.h', 'CREATIONTIME = 4'],
   ['src/process.h', 'ULONGLONG creationTimeMs'],
   ['src/process.cc', 'GetProcessCreationTime(pinfo)'],
+  ['src/process.cc', 'WithholdsCommandLine'],
   ['src/process.cc', 'GetProcessTimes(hProcess, &creationTime'],
   ['src/process_worker.cc', 'object.Set("creationTimeMs"'],
   // A walk that stops early must fail, not return a partial list read as proof of absence.
@@ -123,6 +124,10 @@ export function windowsProcessTreeAddonHasWalkCompletion(addonPath) {
 
 /** Only an addon built with the job patch registers this export (shared Codex servers need it). */
 export const KILL_ON_CLOSE_JOB_EXPORT = 'createKillOnCloseJob'
+/** Only an addon built with the release patch registers this (Windows chat relays need it). */
+export const RELEASE_JOB_EXPORT = 'releaseJob'
+/** Only an addon built with the suspended-spawn patch registers this (Windows chat relays need it). */
+export const SPAWN_IN_JOB_EXPORT = 'spawnSuspendedInJob'
 
 /**
  * Why this binary cannot ship as the `arch` relay addon, or null when it can.
@@ -149,8 +154,11 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
   if (!windowsProcessTreeAddonHasBreakawayLauncher(addonPath)) {
     return `it does not export ${RELAY_LAUNCHER_EXPORT}, so it predates the relay launcher patch`
   }
-  if (!readFileSync(addonPath).includes(KILL_ON_CLOSE_JOB_EXPORT)) {
-    return `it does not export ${KILL_ON_CLOSE_JOB_EXPORT}, so it predates the job patch`
+  const binary = readFileSync(addonPath)
+  for (const name of [KILL_ON_CLOSE_JOB_EXPORT, RELEASE_JOB_EXPORT, SPAWN_IN_JOB_EXPORT]) {
+    if (!binary.includes(name)) {
+      return `it does not export ${name}, so it predates the job patch`
+    }
   }
   if (!windowsProcessTreeAddonHasWalkCompletion(addonPath)) {
     return 'it can return a partial process list, so it predates the walk-completion patch'

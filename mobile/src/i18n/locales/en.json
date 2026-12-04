@@ -1,4 +1,18 @@
 {
+  "queueBatch": {
+    "changed": "The queue changed. Check the latest messages and try again.",
+    "stopping": "Wait for the agent to stop before sending the queue.",
+    "working": "Wait for the agent to finish before sending the queue.",
+    "unavailable": "Wait for the conversation to be ready before sending the queue.",
+    "prompt": "Answer the pending request before sending the queue.",
+    "editing": "Finish editing the queued message before sending the queue.",
+    "held": "A queued message is held and must be sent on its own.",
+    "command": "Queued slash commands must be sent on their own.",
+    "separate": "A queued message must be delivered separately.",
+    "settings": "Queued messages use different settings.",
+    "limits": "The queued messages exceed the limits for one message.",
+    "incomplete": "The full queue must be loaded to send all messages."
+  },
   "settings": {
     "appearance": {
       "theme": {
@@ -317,6 +331,8 @@
       "download": "Download",
       "failedGeneric": "The update stopped before it finished.",
       "failedManual": "This computer has to be updated by hand.",
+      "failedPolicy": "This update is not allowed by your update policy.",
+      "failedVersionMismatch": "The downloaded update changed before installation. Check again before retrying.",
       "failedGone": "The computer no longer offers this update.",
       "failedDownload": "The download was interrupted.",
       "failedTimeout": "The computer stopped answering about the update.",
@@ -495,7 +511,12 @@
       "usageSignInLabel": "Signed out"
     },
     "usage": {
-      "percentLeft": "{{value}}% left"
+      "percentLeft": "{{value}}% left",
+      "noBalanceReported": "No balance reported",
+      "insufficientBalance": "Insufficient balance for API calls",
+      "currencyBalance": "Balance ({{currency}})",
+      "balance": "Balance",
+      "balanceBreakdown": "Topped up {{toppedUp}} · Granted {{granted}}"
     },
     "hostSignIn": {
       "errors": {
@@ -2571,6 +2592,8 @@
       "images_other": "{{count}} images",
       "sendAgainHint": "Send this message again",
       "steerHint": "Submit without interrupting the model",
+      "interrupt": "Interrupt & send",
+      "interruptHint": "Stop the agent's current turn and send this message now",
       "moreActions": "More actions",
       "you": "You",
       "sendNow": "Send now"
@@ -3145,6 +3168,7 @@
       "usageLimitSendAfterReset": "Send a message once it resets to continue.",
       "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
       "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
+      "sessionRestoredWithHistory": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
       "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
       "providerExitedRow": "{{agent}} stopped while this response was in progress. You can continue in this conversation.",
       "providerExitedRejection": "{{agent}} stopped before this message was sent.",
@@ -3187,6 +3211,7 @@
       "theAgent": "The agent",
       "providerStartFailed": "{{agent}} stopped before it finished starting.",
       "savedConversationMissing": "{{agent}} couldn't find this chat's saved conversation.",
+      "claudeBackgroundSessionOwned": "Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.",
       "runCommandAgain": "Run /{{command}} again.",
       "sendToTryAgain": "Send your message to try again.",
       "sendAgainToTryOnceMore": "Send your message again to try once more.",
@@ -3230,6 +3255,7 @@
       "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must be a program path or name Orca can find, with no arguments or variables. Change it or reset it.",
       "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
       "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
+      "autoPermissionUnavailable": "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
       "fullAccessAsRoot": "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
       "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
       "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
@@ -3310,6 +3336,7 @@
       "shortenMessage": "Shorten or split it, then send it again.",
       "optionRejected": "The agent didn't accept this setting.",
       "goalsUnsupported": "This agent doesn't support goals.",
+      "goalsDisabled": "Goals are turned off in this agent's config, so the goal wasn't changed.",
       "agentRefused": "The agent turned this down.",
       "ownerUnproven": "The previous agent in this chat may still be running.",
       "reopenChat": "Reopen the chat to check again.",
@@ -3563,6 +3590,7 @@
     },
     "queuedMessages": {
       "deleteAll": "Delete all",
+      "sendAll": "Send all",
       "resumeSending": "Resume sending the queued messages",
       "resume": "Resume",
       "pausedState": "Paused",
@@ -3571,9 +3599,7 @@
       "deleteMessage": "Delete message",
       "queuedCount_one": "{{count}} queued message",
       "queuedCount_other": "{{count}} queued messages",
-      "foldNeedsAttention": "{{more}}, a message needs attention",
-      "foldedNextFrom": "{{summary}}, next from {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, next: {{message}}"
+      "foldNeedsAttention": "{{more}}, a message needs attention"
     },
     "offlineQueue": {
       "failed": "Couldn't send — tap Send to retry",
@@ -3672,6 +3698,7 @@
       "thinking": "Thinking",
       "working": "Working…",
       "stopping": "Stopping…",
+      "waitingFor": "Waiting for {{agent}}…",
       "queueAfterStop": "Queue a message to run after the stop",
       "sendAfterStop": "Send a message to run after the stop",
       "workingFor": "Working for {{value0}}",
@@ -4189,7 +4216,9 @@
         "notOnComputer": "Not on {{computer}}",
         "checkFailed": "Couldn’t check {{computer}}",
         "agentOff": "Off in Agent settings on {{computer}}",
-        "cantRunOn": "Can’t run on {{computer}}"
+        "cantRunOn": "Can’t run on {{computer}}",
+        "remoteDesktop": "Runs on {{host}}. Open this chat on desktop to respond.",
+        "remoteUpdate": "Runs on {{host}}. Update the proposing server and open this chat on desktop."
       },
       "toolAdded": {
         "added": "Added",
@@ -6720,7 +6749,8 @@
         "showMore": "Show more",
         "placeOf": "{{index}} of {{total}}",
         "previous": "Previous item",
-        "next": "Next item"
+        "next": "Next item",
+        "numberLabel": "Item {{number}}"
       },
       "readFailedShort": "Couldn’t load items.",
       "lastRead": "Showing the last items read.",
@@ -6826,7 +6856,11 @@
       "connectorFix": "Sign in or fix it",
       "questions": "{{count}} questions",
       "signInApps": "Sign in to {{count}} apps",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "Sent “{{answer}}”",
+      "answer": "Answer…",
+      "changed": "It changed before your answer went. Check it again.",
+      "alreadySent": "It was already sent."
     },
     "chat": {
       "nothingToReport": "Nothing to report",
@@ -8075,6 +8109,7 @@
       }
     },
     "failures": {
+      "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
       "lookUnfinished": "The last look didn't finish.",
       "lookTimedOut": "The last look was stopped after {{minutes}} min.",
       "lookInterrupted": "Orca stopped during the last look.",
@@ -8576,7 +8611,12 @@
             "c06c1d215d": "Claude usage could not be refreshed because the network request failed.",
             "cabdc2a9e0": "Claude sign-in credentials could not be read.",
             "a7517cccb6": "Claude usage is unavailable right now.",
-            "8418ec448d": "{{value0}} usage could not be refreshed. Agent sessions may still be signed in."
+            "8418ec448d": "{{value0}} usage could not be refreshed. Agent sessions may still be signed in.",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
+              }
+            }
           },
           "StatusBar": {
             "c676918adc": "System default"
@@ -8606,7 +8646,9 @@
           "kimiCredentialsMissingToken": "Kimi credentials file is missing an access token",
           "kimiQuotaWindowsMissing": "Kimi usage response did not include quota windows",
           "wslKimiHomeUnavailable": "WSL Kimi home unavailable for {{distro}}",
-          "kimiSessionExpired": "Kimi session expired — run kimi {{where}}, then retry usage.",
+          "kimiSessionExpiredLocal": "Kimi session expired — run kimi on the computer running Orca, then retry usage.",
+          "kimiSessionExpiredWsl": "Kimi session expired — run kimi inside WSL ({{distro}}), then retry usage.",
+          "kimiSessionExpiredWslDefault": "Kimi session expired — run kimi in the default WSL distro, then retry usage.",
           "kimiUsageUnauthorizedHttp": "Kimi usage request unauthorized (HTTP {{status}})",
           "kimiUsageFailedHttp": "Kimi usage request failed (HTTP {{status}})",
           "grokNotSignedIn": "Not signed in to Grok — run grok login",
@@ -8916,6 +8958,8 @@
     "cloningName": "Cloning {{name}}",
     "cloneRepository": "Clone repository",
     "clone": "Clone",
+    "cancelClone": "Cancel clone",
+    "cancelCloneUnconfirmed": "Could not confirm cancellation. The clone may still be running.",
     "cloningElapsed": "Cloning… {{elapsed}}",
     "repositoryUrl": "Repository URL",
     "name": "Name",

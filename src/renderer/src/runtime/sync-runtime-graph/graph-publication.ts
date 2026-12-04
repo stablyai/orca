@@ -17,8 +17,8 @@ import { getProjectSectionCatalogFromState } from './project-section-catalog'
 import { addMountedPanes, mainListsWorkspaceTerminals } from './main-owned-terminal-list'
 import {
   collectAmbiguousTerminalTabIds,
+  findUniqueWorktreeTerminalTab,
   graphState,
-  indexTerminalTabsByWorktree,
   mobilePublicationEpoch,
   NO_TRANSPORT_GRACE_MS
 } from './graph-state'
@@ -49,7 +49,6 @@ export async function syncRuntimeGraph(): Promise<void> {
   const state = graphState.getStoreState()
   const systemPrefersDark = getSystemPrefersDark()
   const ambiguousTerminalTabIds = collectAmbiguousTerminalTabIds(state.tabsByWorktree)
-  const terminalTabsByWorktree = indexTerminalTabsByWorktree(state.tabsByWorktree)
   const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
   const mobileSessionTabs = buildMobileSessionTabSnapshots(
     state,
@@ -95,7 +94,11 @@ export async function syncRuntimeGraph(): Promise<void> {
     if (ambiguousTerminalTabIds.has(registeredTab.tabId)) {
       continue
     }
-    const tab = terminalTabsByWorktree.get(registeredTab.worktreeId)?.get(registeredTab.tabId)
+    const tab = findUniqueWorktreeTerminalTab(
+      state.tabsByWorktree,
+      registeredTab.worktreeId,
+      registeredTab.tabId
+    )
     if (!tab) {
       continue
     }

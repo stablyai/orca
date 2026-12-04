@@ -1,5 +1,6 @@
 import type { RuntimeDeviceGrant } from '../callers/rpc-method-permission'
 import type { DeviceRegistry } from './pairing/device-registry'
+import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TokenDeviceEntry } from './pairing/device-entry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
@@ -89,6 +90,13 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   // Why: only the desktop shell can surface UI; headless serve leaves this unset.
   setOnUnpairedDeviceAuthFailure(callback: (() => void) | null): void {
     this.onUnpairedDeviceAuthFailure = callback
+  }
+
+  // Why: only the desktop shell surfaces pairing notices; headless serve leaves this unset.
+  setOnDesktopPairingNotification(
+    callback: ((notification: DesktopPairingNotification) => void) | null
+  ): void {
+    this.onDesktopPairingNotification = callback
   }
 
   // Registry instances are replaced on restart, so the listener lives here and is rebound per instance.
@@ -243,6 +251,15 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     const advertised = resolveAdvertisedPairingEndpoint(rawEndpoint, args.address)
     if (!advertised.ok) {
       return pairingUnavailable(advertised.reason, advertised.guidance)
+    }
+    // Network and Relay preparation can yield. Check the creator at the synchronous mint boundary.
+    if (
+      args.createdByDeviceId &&
+      !this.deviceRegistry
+        .listDevices({ fresh: true })
+        .some((d) => d.deviceId === args.createdByDeviceId)
+    ) {
+      return pairingUnavailable('revoked', 'The device that requested this pairing was revoked.')
     }
     const endpoint = advertised.endpoint
     const deviceName = args.name ?? `CLI ${new Date().toLocaleDateString()}`

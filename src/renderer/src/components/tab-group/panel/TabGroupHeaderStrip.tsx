@@ -76,25 +76,20 @@ export function TabGroupHeaderStrip({
 
   return (
     <div
-      className="h-(--workspace-tab-row-height) shrink-0 border-b border-border bg-tab-bar"
+      className="flex h-(--workspace-tab-row-height) shrink-0 items-stretch border-b border-border bg-tab-bar"
       data-tab-group-strip-id={groupId}
-      data-terminal-focus-release-surface="true"
       data-worktree-id={worktreeId}
       onPointerDownCapture={holdTabStripPointerGesture}
     >
-      <div className="flex h-full items-stretch pr-1">
-        {/* Why: this no-drag spacer keeps the collapsed sidebar toggle clickable. */}
-        {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? (
-          <div
-            className="shrink-0"
-            style={
-              {
-                width: 'var(--collapsed-sidebar-header-width)',
-                WebkitAppRegion: 'no-drag'
-              } as React.CSSProperties
-            }
-          />
-        ) : null}
+      {/* Why: app regions apply in DOM order, ignoring z-index, so the floating header's drag area and no-drag
+          buttons only survive when this strip's drag surface starts after the spacer. */}
+      {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? (
+        <div className="shrink-0" style={{ width: 'var(--collapsed-sidebar-header-width)' }} />
+      ) : null}
+      <div
+        className="flex min-w-0 flex-1 items-stretch pr-1"
+        data-terminal-focus-release-surface="true"
+      >
         {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
         <div className="@container/tab-strip group/tab-strip-row flex min-w-0 flex-1 items-stretch">
           <div className="min-w-10 flex-1 h-full">

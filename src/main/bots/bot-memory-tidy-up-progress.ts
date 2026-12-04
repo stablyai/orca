@@ -1,5 +1,7 @@
 import { withBackgroundRun, type LookAroundRun } from './bot-look-around-state'
-import { TIDY_UP_FAILURES, type BotTidyUpState } from './bot-memory-tidy-up'
+import { TIDY_UP_FAILURES, tidyNowRefusal, type BotTidyUpState } from './bot-memory-tidy-up'
+import type { TidyNowRefusal } from '../../shared/bots/bot-tidy-up'
+import type { Bot } from '../../shared/bot-types'
 import { settleLateTidyUpApply, type Applying, type Run } from './bot-memory-tidy-up-completion'
 import type { TidyUpHistoryReads } from './bot-memory-tidy-up-reply'
 
@@ -15,6 +17,11 @@ export function firstScanStart(state: BotTidyUpState, scanStart: number): BotTid
   return state.through === undefined && state.firstFrom === undefined
     ? { ...state, firstFrom: scanStart }
     : state
+}
+
+/** Where a run's chat reading starts: its watermark, its first read's start, or the lookback. */
+export function scanStartOf(state: BotTidyUpState, startedAt: number, lookback: number): number {
+  return state.through ?? state.firstFrom ?? startedAt - lookback
 }
 
 /** End every run a restart cut off: recorded without an end, by a process that is not this one. */
@@ -103,4 +110,34 @@ export function reconcileLateApply(
     history,
     drop: () => slots.drop(run.bot.id)
   }).catch((error: unknown) => console.warn('[bots] could not reconcile a late Tidy-up', error))
+}
+
+/** Settings' and the phone's Tidy now: a run now, on whatever chats are new, even none. */
+export function beginTidyNow(
+  botId: string,
+  deps: { bots: () => readonly Bot[] },
+  slots: {
+    waiting: (botId: string) => boolean
+    holds: (botId: string) => boolean
+    promote: (botId: string) => void
+  },
+  busy: (bot: Bot) => boolean,
+  run: (bot: Bot) => void
+): { started: true } | { refused: TidyNowRefusal } {
+  const bot = deps.bots().find((entry) => entry.id === botId)
+  const waiting = bot !== undefined && slots.waiting(bot.id)
+  const refusal = tidyNowRefusal(bot, {
+    running: bot ? slots.holds(bot.id) && !waiting : false,
+    busy: bot ? busy(bot) : false
+  })
+  if (!bot || refusal) {
+    return { refused: refusal ?? 'not_found' }
+  }
+  // A run waiting for a slot becomes this Tidy now, and goes next.
+  if (waiting) {
+    slots.promote(bot.id)
+  } else {
+    run(bot)
+  }
+  return { started: true }
 }

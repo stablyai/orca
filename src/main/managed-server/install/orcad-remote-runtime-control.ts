@@ -54,7 +54,8 @@ export type OrcadRemoteExecTarget = {
 export async function execOrcadRemote(
   target: OrcadRemoteExecTarget,
   command: string,
-  signal = target.signal
+  signal = target.signal,
+  beforeDispatch?: () => void
 ): Promise<string> {
   const fence = currentOrcadFence()
   const run = (line: string): Promise<string> =>
@@ -64,15 +65,18 @@ export async function execOrcadRemote(
     })
   try {
     if (!fence) {
+      beforeDispatch?.()
       return await run(command)
     }
     if (!isWindowsRemoteHost(target.host)) {
+      beforeDispatch?.()
       return await run(`${posixOrcadFenceGuard(fence)} ${command}`)
     }
     // Host ops check ownership internally; other commands need a preceding check.
     if (!command.includes(ORCAD_WINDOWS_FENCE_ARG) && target.remoteHome) {
       await run(orcadWindowsHomeOpCommand(target.host, target.remoteHome, 'fence-check', []))
     }
+    beforeDispatch?.()
     return await run(command)
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {
@@ -108,9 +112,14 @@ export async function launchOrcadAndAwaitReadiness(
   target: OrcadRemoteExecTarget & {
     readinessTimeoutMs?: number
     sleep?: (ms: number) => Promise<void>
+    /** The deploy found no Orca folder on this host before its first write. */
+    agentHookFreshHost?: true
   },
-  spec: OrcadLaunchSpec
+  launchSpec: OrcadLaunchSpec
 ): Promise<OrcadReadinessParse> {
+  const spec: OrcadLaunchSpec = target.agentHookFreshHost
+    ? { ...launchSpec, agentHookFreshHost: true }
+    : launchSpec
   if (isWindowsRemoteHost(target.host)) {
     const slotAnswer = await execOrcadRemote(
       target,

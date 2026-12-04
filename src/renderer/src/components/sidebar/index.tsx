@@ -41,7 +41,6 @@ import { useBotsEnabled } from '@/lib/bot-catalog'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
-import { DefaultBranchHiddenNotice } from './workspace-visibility/DefaultBranchHiddenNotice'
 import {
   selectRailPageHidesWorkspaceList,
   selectWorkspaceListOpen,
@@ -50,7 +49,6 @@ import {
 import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-list-focus-loss'
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
 import { SidebarModalHost } from './SidebarModalHost'
-import { WorktreeCardsUpdateNotice } from './workspace-card/template/WorktreeCardsUpdateNotice'
 
 const SidebarBotsSection = lazyWithRetry(() =>
   import('@/components/bots/SidebarBotsSection').then((module) => ({
@@ -273,9 +271,7 @@ function Sidebar({
             <>
               <LocalGitToolchainScanBanner />
               <StartupWorktreeRefreshStatus />
-              <WorktreeCardsUpdateNotice />
               <WorktreeCardsIntroNotice />
-              <DefaultBranchHiddenNotice />
             </>
           )}
           <SidebarProjectsListSlot botsShown={botsShown} collapsed={projectsCollapsed}>

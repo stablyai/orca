@@ -1,5 +1,6 @@
 // Commit a staged or immediate in-chat harness switch once the outgoing harness owes no work.
 
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -19,6 +20,7 @@ import {
   canRestorePreviousProviderHandleChain,
   isProviderHandoffBoundaryIntact
 } from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
+import { holdProviderSwitchQueuedTurns } from '../delivery/structured-agent-session-queued-pause'
 import {
   appendHarnessSwitchDivider,
   buildProviderSwitchHandoff,
@@ -136,6 +138,11 @@ export async function commitProviderSwitchOnRecord(
           now
         })
       : undefined
+  // Hold pre-switch queued submissions/cards before committing the switch so a failed hold never leaves them runnable on the new provider.
+  const heldQueuedTurns = await holdProviderSwitchQueuedTurns(
+    session.journal,
+    record.lease.runtimeFence
+  )
   // Use physicalCursor so imported transcripts match the physical epoch stored on queued cards.
   const switchedAtPosition = session.journal.physicalCursor()
   const updated = await context.deps.store.updateRecord(sessionId, {
@@ -158,6 +165,7 @@ export async function commitProviderSwitchOnRecord(
       expectedRuntimeFence: updated.lease.runtimeFence
     })
   }
+  let publishedJournal = heldQueuedTurns
   if (hasHistory && dividerItemId) {
     await appendHarnessSwitchDivider(session.journal, {
       dividerItemId,
@@ -166,12 +174,15 @@ export async function commitProviderSwitchOnRecord(
       toModel: target.options?.model,
       fence: updated.lease.runtimeFence
     })
-    context.publish(sessionId, session.journal)
+    publishedJournal = true
   } else if (hadDividerId && fromProvider === target.provider) {
     await session.journal.appendTombstone(
       { provider: 'orca', clientMessageId: hadDividerId },
       { fence: updated.lease.runtimeFence }
     )
+    publishedJournal = true
+  }
+  if (publishedJournal) {
     context.publish(sessionId, session.journal)
   }
   context.publishWorkChanged(sessionId)
@@ -190,6 +201,18 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
     context.publish(sessionId, session.journal)
   }
   if (!record?.pendingProviderSwitch || !session) {
+    return false
+  }
+  // Unreleased, a switch staged by an earlier build is dropped and the chat stays on its agent.
+  if (
+    !isAgentSessionProviderSwitchReleased() ||
+    !hostSupportsTargetAgent(context.deps, record, record.pendingProviderSwitch.provider)
+  ) {
+    await context.deps.store.updateRecord(sessionId, {
+      kind: 'clear-pending-provider-switch',
+      now: context.now()
+    })
+    context.publishWorkChanged(sessionId)
     return false
   }
   // After a crash during a running turn, reconcile the dead live lease and resettle interrupted
@@ -225,14 +248,6 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
     latest.lease.claimStatus !== 'released' ||
     (await sessionOwesWorkForProviderSwitch(context, sessionId, session))
   ) {
-    return false
-  }
-  if (!hostSupportsTargetAgent(context.deps, latest, pending.provider)) {
-    await context.deps.store.updateRecord(sessionId, {
-      kind: 'clear-pending-provider-switch',
-      now: context.now()
-    })
-    context.publishWorkChanged(sessionId)
     return false
   }
   await commitProviderSwitchOnRecord(context, sessionId, session, latest, {

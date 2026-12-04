@@ -132,6 +132,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** A member's line for a worker report that landed after the request it served was stopped: a
      *  request of its own, as `fromItems` is. */
     fromReports: z.literal(true).optional(),
+    /** Kept for recovery of completion intents written by hosts with detached replies. */
+    mailFollowUp: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
     automationRun: AutomationRunMessageSchema.optional().catch(undefined),
     /** Beside `automationRun`: where the run's words came from and who did its event, so a hand-off

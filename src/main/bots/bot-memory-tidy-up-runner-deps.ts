@@ -23,6 +23,8 @@ export type BotTidyUpRunnerDeps = {
     until: number,
     sessionIds?: readonly string[]
   ) => Promise<(TidyUpChat & { sessionId: string })[]>
+  /** Cuts expired chat-attachment store paths in the formatted prompt down to their file names. */
+  stripExpiredAttachments?: (text: string) => Promise<string>
   /** Whether any of the bot's conversations is running a turn. */
   busy: (bot: Bot) => boolean
   memory: Pick<BotMemoryRecord, 'change' | 'history'>

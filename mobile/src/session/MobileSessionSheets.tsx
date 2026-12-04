@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
@@ -12,7 +13,7 @@ import { CustomKeyModal } from '../terminal/shortcuts/settings/CustomKeyModal'
 import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSetupSheet'
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
 import type { MobileSessionController } from './use-mobile-session-controller'
-import { MobileSessionBotSheet } from './MobileSessionBotSheet'
+import { MobileSessionBotItemsHost } from './MobileSessionBotItemsHost'
 import { MobileSessionLeaveDraftsSheet } from './MobileSessionLeaveDraftsSheet'
 import { MobileNewTabSheet } from './tabs/MobileNewTabSheet'
 import { MobileNewHomeChatConfirm } from './MobileNewHomeChatConfirm'
@@ -22,7 +23,11 @@ import {
 } from './tabs/MobileBrowserProfilePicker'
 import { useMobileWindowsShellChoices } from '../terminal/session/creation/mobile-windows-shell-choices'
 
-export function MobileSessionSheets({ controller }: { controller: MobileSessionController }) {
+export const MobileSessionSheets = memo(function MobileSessionSheets({
+  controller
+}: {
+  controller: MobileSessionController
+}) {
   const t = useMobileTranslation()
   const {
     worktreeId,
@@ -76,7 +81,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
   )
   return (
     <>
-      <MobileSessionBotSheet controller={controller} />
+      <MobileSessionBotItemsHost controller={controller} />
       <MobileSessionTerminalLayoutSheet
         controller={controller}
         visible={showTerminalLayout}
@@ -206,4 +211,4 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       />
     </>
   )
-}
+})

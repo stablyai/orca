@@ -6,7 +6,9 @@ import { updateHermesPluginDocument } from './hermes-config-document'
 
 export type HermesConfig = Record<string, unknown>
 
-export type ConfigParseResult = { ok: true; config: HermesConfig } | { ok: false; detail: string }
+export type ConfigParseResult =
+  | { ok: true; config: HermesConfig }
+  | { ok: false; detail: string; failureKind?: 'parse' }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -39,6 +41,7 @@ export function parseHermesConfig(content: string | null): ConfigParseResult {
   } catch (error) {
     return {
       ok: false,
+      failureKind: 'parse',
       detail: error instanceof Error ? error.message : String(error)
     }
   }

@@ -3,9 +3,9 @@
 import type { Bot } from '../../shared/bot-types'
 import type { TidyUpHistoryReads } from './bot-memory-tidy-up-reply'
 import type { UnsettledBotSessions } from './bot-unsettled-sessions'
-import { TIDY_UP_FAILURES, type BotTidyUpState, type TidyUpChat } from './bot-memory-tidy-up'
-import { endTidyUp } from './bot-memory-tidy-up-progress'
+import type { BotTidyUpState, TidyUpChat } from './bot-memory-tidy-up'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
+import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import {
   recordTidyUpEnd,
   settleLateTidyUpApply,
@@ -74,16 +74,15 @@ export function readTidyUpChats(
   })
 }
 
-/** End every run a restart cut off: recorded without an end, by a process that is not this one. */
-export function closeCutOffTidyUps(
-  abandoned: readonly { botId: string; sessionId: string }[],
-  now: number,
-  change: (botId: string, next: (state: BotTidyUpState) => BotTidyUpState) => void
-): void {
-  for (const { botId, sessionId } of abandoned) {
-    const cutOff = { error: TIDY_UP_FAILURES.unfinished, alerted: false }
-    change(botId, (state) => endTidyUp(state, sessionId, now, cutOff))
-  }
+/** The bot as it is now, when it still owes the run: an owner turn may have begun, it may be
+ *  paused or gone, or no longer owe a scheduled run. Null when the run must stop. */
+export function currentTidyUpBot(
+  deps: Pick<BotTidyUpRunnerDeps, 'bots'>,
+  bot: Bot,
+  owed: (entry: Bot) => boolean
+): Bot | null {
+  const entry = deps.bots().find((candidate) => candidate.id === bot.id)
+  return entry && !isHostShuttingDown() && owed(entry) ? entry : null
 }
 
 type Teardown = {

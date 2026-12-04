@@ -1,6 +1,5 @@
 import {
   activeWorkspaceRowFilterKeys,
-  hidingWorkspaceRowKeys,
   NO_WORKSPACE_ROW_FILTERS,
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
@@ -83,11 +82,6 @@ export function selectSidebarFilterState(
 
 export function sidebarHasActiveFilters(state: SidebarFilterState): boolean {
   return activeWorkspaceRowFilterKeys(sidebarWorkspaceRowFilters(state)).length > 0
-}
-
-/** Filters or saved preferences hiding rows; Clear filters ignores the preferences, reveal does not. */
-export function sidebarHidesWorkspaces(state: SidebarFilterState): boolean {
-  return hidingWorkspaceRowKeys(sidebarWorkspaceRowFilters(state)).length > 0
 }
 
 export type SidebarFilterSetters = Pick<
