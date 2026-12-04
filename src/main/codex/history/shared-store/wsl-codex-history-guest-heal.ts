@@ -7,6 +7,7 @@ import {
   type CodexAppServerRpc
 } from '../../app-server/codex-app-server-session'
 import { CodexHistoryGuestLock } from './codex-history-guest-lock'
+import type { WslCodexHistoryIndexerFence } from './wsl-codex-history-indexer-fence'
 import { FOREGROUND_DB } from './wsl-codex-history-publication'
 import type { WslHistoryResponse, WslHistoryResult } from './wsl-codex-history-protocol'
 
@@ -45,7 +46,8 @@ export async function serveHealBatch(
   batches: Map<number, GuestHealBatch>,
   request: AbortSignal,
   send: (response: WslHistoryResponse) => void,
-  indexerRetired: () => void
+  indexerRetired: () => void,
+  fence: WslCodexHistoryIndexerFence
 ): Promise<WslHistoryResult> {
   const foreground = new CodexHistoryGuestLock(FOREGROUND_DB)
   const preempted = new AbortController()
@@ -66,11 +68,10 @@ export async function serveHealBatch(
       signal.throwIfAborted()
       await runCodexAppServerSession(
         {
-          command: '/bin/sh',
-          args: [
-            '-c',
+          command: process.execPath,
+          args: await fence.launchArgs(
             buildWslCodexAppServerCommand(storeHome, CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS)
-          ],
+          ),
           cliPath: null,
           timeoutMs,
           signal,

@@ -23,8 +23,13 @@ import {
 import { serveHealBatch, type GuestHealBatch } from './wsl-codex-history-guest-heal'
 import { CodexHistoryGuestLock } from './codex-history-guest-lock'
 import { watchWslHistoryOwner } from './wsl-codex-history-owner'
+import {
+  WSL_HISTORY_INDEXER_MODE,
+  WslCodexHistoryIndexerFence
+} from './wsl-codex-history-indexer-fence'
 
 const STOPPED = { result: 'stopped' }
+const indexerFence = new WslCodexHistoryIndexerFence(IMPORT_STATE)
 class PublicationBusy extends Error {}
 
 type Request = Extract<WslHistoryCommand, { id: number }>
@@ -65,7 +70,7 @@ async function runRequest(
   if (command.op === 'has-markers' && !(await hasMarkers())) {
     return { result: 'pending', pending: [] }
   }
-  const publication = new CodexHistoryGuestLock(PUBLICATION_DB)
+  const publication = new CodexHistoryGuestLock(PUBLICATION_DB, 0, () => indexerFence.canPublish())
   try {
     let result: WslHistoryResult | null
     switch (command.op) {
@@ -105,7 +110,8 @@ async function runRequest(
             batches,
             signal,
             send,
-            indexerRetired
+            indexerRetired,
+            indexerFence
           )
         )
         break
@@ -197,11 +203,14 @@ async function main(): Promise<void> {
     )
     await Promise.allSettled([...active.values()].map(({ task }) => task))
   } finally {
+    indexerFence.close()
     owner.release()
   }
 }
 
-void main().catch((error: unknown) => {
+const run =
+  process.argv[2] === WSL_HISTORY_INDEXER_MODE ? indexerFence.exec(process.argv.slice(3)) : main()
+void run.catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : String(error))
   process.exitCode = 1
 })

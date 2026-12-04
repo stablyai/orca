@@ -5,7 +5,11 @@ import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure
 export class CodexHistoryGuestLock {
   private readonly connection: DatabaseSync
 
-  constructor(path: string, timeout = 0) {
+  constructor(
+    path: string,
+    timeout = 0,
+    private readonly canRun?: () => boolean
+  ) {
     this.connection = new DatabaseSync(path, { timeout })
   }
 
@@ -19,7 +23,7 @@ export class CodexHistoryGuestLock {
       throw error
     }
     try {
-      return await job()
+      return !this.canRun || this.canRun() ? await job() : null
     } finally {
       this.connection.exec('ROLLBACK')
     }

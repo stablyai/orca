@@ -78,8 +78,10 @@ it.skipIf(process.platform === 'win32')(
   15_000
 )
 
-it.skipIf(process.platform === 'win32').each(['normal', 'stalled-cleanup', 'unconfirmed-group'])(
-  'holds publication through the last indexer write and retires after disconnect (%s)',
+it
+  .skipIf(process.platform !== 'linux')
+  .each(['normal', 'stalled-cleanup', 'unconfirmed-group', 'owner-killed'])(
+  'holds guarded WSL publication through indexer retirement (%s)',
   async (scenario) => {
     const home = await mkdtemp(join(tmpdir(), 'orca-history-heal-'))
     try {
@@ -101,6 +103,7 @@ it.skipIf(process.platform === 'win32').each(['normal', 'stalled-cleanup', 'unco
       const indexerScript = join(home, 'indexer.cjs')
       const stalls = scenario === 'stalled-cleanup'
       const delaysGroupProof = scenario === 'unconfirmed-group'
+      const killsOwner = scenario === 'owner-killed'
       const shell = join(home, 'sh')
       await mkdir(storeHome)
       await writeFile(shell, '#!/bin/sh\nexec /bin/sh -c "$2"\n', { mode: 0o700 })
@@ -176,7 +179,7 @@ process.kill = (pid, signal) => {
       }
       const child = spawnProcess({
         program: process.execPath,
-        args: scenario === 'normal' ? [bundled] : ['--require', preload, bundled],
+        args: stalls || delaysGroupProof ? ['--require', preload, bundled] : [bundled],
         env: { ...process.env, HOME: home, PATH: `${home}:${process.env.PATH ?? ''}` }
       })
       const closed = once(child, 'close')
@@ -188,6 +191,43 @@ process.kill = (pid, signal) => {
           `${JSON.stringify({ id: 1, op: 'heal-open', storeHome, timeoutMs: 8000 })}\n`
         )
         expect((await entries.next()).value).toBe('{"id":1,"event":"ready"}')
+        if (killsOwner) {
+          const markers = join(home, '.local', 'share', 'orca', 'codex-index-pending')
+          await mkdir(markers, { recursive: true })
+          await writeFile(join(markers, 'rollout-active'), '')
+          expect(child.kill('SIGKILL')).toBe(true)
+          const successor = spawnProcess({
+            program: process.execPath,
+            args: [bundled],
+            env: { ...process.env, HOME: home }
+          })
+          const successorClosed = once(successor, 'close')
+          const successorLines = createInterface({ input: successor.stdout })
+          const replies = successorLines[Symbol.asyncIterator]()
+          const inspect = async (id: number): Promise<unknown> => {
+            successor.stdin.write(`${JSON.stringify({ id, op: 'has-markers', storeHome })}\n`)
+            return JSON.parse((await replies.next()).value)
+          }
+          try {
+            expect(JSON.parse((await replies.next()).value)).toEqual({ id: 0, event: 'ready' })
+            expect(await inspect(1)).toEqual({ id: 1, result: 'pending', pendingIncomplete: true })
+            await expect
+              .poll(() => readFile(retired, 'utf8').catch(() => ''), { timeout: 6000 })
+              .toMatch(/^(true|false)$/)
+            await expect
+              .poll(() => inspect(2), { timeout: 6000 })
+              .toEqual({
+                id: 2,
+                result: 'pending',
+                pending: ['rollout-active']
+              })
+          } finally {
+            successor.stdin.end()
+            successorLines.close()
+            await successorClosed
+          }
+          return
+        }
         if (stalls) {
           child.stdin.write('{"id":2,"op":"heal-clear","batchId":1,"names":["rollout-stalled"]}\n')
           await expect
