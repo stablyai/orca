@@ -154,7 +154,8 @@ export async function launchNewTabAgentThroughHost(args: {
   pendingSelectionRef.current = withLaunchReply(
     pendingSelectionRef.current,
     args.lock,
-    outcome.kind === 'structured' ? { sessionId: outcome.sessionId } : { handle: outcome.handle }
+    outcome.kind === 'structured' ? { sessionId: outcome.sessionId } : { handle: outcome.handle },
+    outcome.kind === 'terminal' && !terminalViewSet ? onTerminalLanded : undefined
   )
   // Refresh immediately because the host publishes the tab before replying.
   void args.fetchSessionTabs()

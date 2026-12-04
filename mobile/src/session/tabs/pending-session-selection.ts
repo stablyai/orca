@@ -42,7 +42,8 @@ export function launchedSelection(
 export function withLaunchReply(
   selection: PendingSessionSelection | null,
   lock: string,
-  reply: { handle: string } | { sessionId: string }
+  reply: { handle: string } | { sessionId: string },
+  onTerminalLanded?: (tabId: string) => void
 ): PendingSessionSelection | null {
   if (selection?.kind !== 'launched' || selection.lock !== lock) {
     return selection
@@ -50,7 +51,8 @@ export function withLaunchReply(
   return {
     ...selection,
     surface: { ...selection.surface, ...reply },
-    snapshotsLeft: LAUNCHED_SELECTION_SNAPSHOT_BUDGET
+    snapshotsLeft: LAUNCHED_SELECTION_SNAPSHOT_BUDGET,
+    onTerminalLanded
   }
 }
 
@@ -120,14 +122,19 @@ export function resolvePendingSelection(
     // A follow overrides navigation while the CLI view still needs the launched pane's ID.
     selection = { ...selection, selectOnLand: false }
   }
-  if (selection.snapshotsLeft === null) {
+  if (selection.snapshotsLeft === null || selection.snapshotsLeft === 0) {
     return { selection, landedTab: null }
   }
   const snapshotsLeft = selection.snapshotsLeft - 1
-  return {
-    selection: snapshotsLeft > 0 ? { ...selection, snapshotsLeft } : null,
-    landedTab: null
+  if (snapshotsLeft === 0) {
+    return {
+      selection: selection.onTerminalLanded
+        ? { ...selection, snapshotsLeft, selectOnLand: false }
+        : null,
+      landedTab: null
+    }
   }
+  return { selection: { ...selection, snapshotsLeft }, landedTab: null }
 }
 
 export function isLaunchedSurfaceListed(
