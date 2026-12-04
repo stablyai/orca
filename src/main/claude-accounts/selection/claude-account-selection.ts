@@ -147,7 +147,11 @@ export class ClaudeAccountSelection {
           console.warn('[claude-accounts] Could not save the observed login:', error)
         }
         // Settings can commit before a listener throws.
-        summary = this.savedSummary(this.findAccount(account.id) ?? account)
+        const saved = this.findAccount(account.id) ?? account
+        if (saved.email !== account.email || saved.organizationUuid !== account.organizationUuid) {
+          this.rateLimits.evictInactiveClaudeCache(account.id)
+        }
+        summary = this.savedSummary(saved)
       }
       return { ...summary, ...login, home }
     }
