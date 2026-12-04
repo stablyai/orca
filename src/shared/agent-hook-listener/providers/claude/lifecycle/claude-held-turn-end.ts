@@ -131,7 +131,9 @@ export function claudeLeadTurnStart(
   }
   const own =
     previousLead?.waitingAgentId !== undefined ? previousLead.stateBeforeWait : previousLead
+  // An on-time wakeup prompt carries the held end as person-origin so the wakeup's own Stop announces it with reply text.
   const heldEnd =
+    !event.isTaskWakeup &&
     previousLead?.unclassifiedTurnCompletedAt !== undefined &&
     previousLead.state === 'done' &&
     claudePaneHasRunningChildWork(state, paneKey)

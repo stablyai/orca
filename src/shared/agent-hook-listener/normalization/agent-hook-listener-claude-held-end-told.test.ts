@@ -130,6 +130,45 @@ describe.each([
     expect(end?.mainAgent?.taskWakeup).toBeUndefined()
   })
 
+  it('announces a held person end at the wakeup’s Stop rather than its prompt start when the shell finishes without a second Stop', () => {
+    told({
+      hook_event_name: 'PostToolUse',
+      prompt_id: FIRST,
+      tool_name: 'Bash',
+      tool_input: { command: SHELL.command, run_in_background: true },
+      tool_response: { backgroundTaskId: SHELL.id }
+    })
+    const personStop = told({
+      hook_event_name: 'Stop',
+      prompt_id: FIRST,
+      background_tasks: [SHELL],
+      last_assistant_message: 'STARTED-H2'
+    })
+    expect(personStop?.turnCompletedAt).toBeUndefined()
+
+    const wakeupStart = told({
+      hook_event_name: 'UserPromptSubmit',
+      prompt_id: SECOND,
+      prompt: notified(SHELL.id)
+    })
+    expect(wakeupStart?.state).toBe('working')
+    expect(wakeupStart?.turnCompletedAt).toBeUndefined()
+
+    const wakeupEnd = told({
+      hook_event_name: 'Stop',
+      prompt_id: SECOND,
+      background_tasks: [],
+      last_assistant_message: 'DONE-H2'
+    })
+    expect(wakeupEnd?.state).toBe('done')
+    expect(wakeupEnd?.mainAgent?.taskWakeup).toBeUndefined()
+    expect(wakeupEnd?.lastAssistantMessage).toBe('DONE-H2')
+
+    expect(
+      told({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'run sleep 2' })
+    ).toBeUndefined()
+  })
+
   it('announces it with the wakeup after the prompt event wait expires', () => {
     heldEndLeftOwed()
     expect(expire(5_000)).toEqual([])

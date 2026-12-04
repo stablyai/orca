@@ -14,8 +14,10 @@ import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobil
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { touchMobileSessionStatus } from './mobile-session-status-touch'
+import { StampOnlySessionTabsTracker } from '../publication/stamp-only-session-tabs-tracker'
 
 export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal {
+  protected readonly stampOnlySessionTabs = new StampOnlySessionTabsTracker()
   protected abstract createMobileSessionTabsDelivery(): ReturnType<
     SessionTabsPublication['createMobileSessionTabsDelivery']
   >
@@ -89,7 +91,14 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
       touchMobileSessionStatus(worktreeId, listened, {
         heartbeat: this.mobileSessionTabsAgentStatusHeartbeat,
         snapshots: this.mobileSessionTabsByWorktree,
-        schedule: (id) => this.scheduleMobileSessionTabsChanged(id)
+        schedule: (id) => {
+          const owed = this.pendingMobileSessionTabsChangeSequenceByWorktree.has(id)
+          this.scheduleMobileSessionTabsChanged(id)
+          // The frame stays stamp-only only while no full change is pending or awaiting async delivery.
+          if (options.stampOnly) {
+            this.stampOnlySessionTabs.markIfUncontested(id, owed)
+          }
+        }
       })
       return
     }
@@ -106,6 +115,32 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
     }
     // Coalesce spinner-driven title/status bursts instead of broadcasting every version.
     this.scheduleMobileSessionTabsChanged(worktreeId)
+  }
+
+  protected deliverMobileSessionTabsChange(
+    worktreeId: string,
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    changeSequence: number,
+    stampOnly: boolean
+  ): void {
+    if (!stampOnly) {
+      this.stampOnlySessionTabs.clear(worktreeId)
+    }
+    // A completion stamp alone is not news to a chat-only inventory, which reads no terminal rows.
+    const candidates = stampOnly
+      ? this.selectMobileSessionTabsListeners(worktreeId).filter(
+          ({ scope }) => scope !== 'agent-sessions'
+        )
+      : undefined
+    if (candidates && candidates.length === 0) {
+      return
+    }
+    this.createMobileSessionTabsDelivery()(
+      this.toMobileSessionTabsResult(snapshot),
+      changeSequence,
+      undefined,
+      candidates
+    )
   }
 
   /** Pays a deferred status bump before a stored snapshot is projected: at most one store per owed bump. */

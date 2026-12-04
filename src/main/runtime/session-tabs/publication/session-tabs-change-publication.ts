@@ -19,6 +19,7 @@ import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 
 export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab {
   protected scheduleMobileSessionTabsChanged(worktreeId: string): void {
+    this.stampOnlySessionTabs.clear(worktreeId)
     this.pendingMobileSessionTabsChangeSequenceByWorktree.set(
       worktreeId,
       ++this.mobileSessionTabsChangeSequence
@@ -29,6 +30,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
   protected cancelScheduledMobileSessionTabsChanged(worktreeId: string): void {
     this.mobileSessionTabsNotifyCoalescer.cancel(worktreeId)
     this.pendingMobileSessionTabsChangeSequenceByWorktree.delete(worktreeId)
+    this.stampOnlySessionTabs.clear(worktreeId)
   }
 
   protected flushScheduledMobileSessionTabsChanged(worktreeId: string): void {
@@ -37,19 +39,21 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
       return
     }
     this.pendingMobileSessionTabsChangeSequenceByWorktree.delete(worktreeId)
-    this.notifyMobileSessionTabsChangedNow(worktreeId, changeSequence)
+    const stampOnly = this.stampOnlySessionTabs.consume(worktreeId)
+    this.notifyMobileSessionTabsChangedNow(worktreeId, changeSequence, stampOnly)
   }
 
-  protected notifyMobileSessionTabsChangedNow(worktreeId: string, changeSequence: number): void {
-    if (this.mobileSessionTabListeners.size === 0) {
-      return
-    }
+  protected notifyMobileSessionTabsChangedNow(
+    worktreeId: string,
+    changeSequence: number,
+    stampOnly = false
+  ): void {
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
-    if (!snapshot) {
+    if (this.mobileSessionTabListeners.size === 0 || !snapshot) {
       return
     }
     // Browser events are workspace-scoped; navigation/churn must not broadcast every workspace.
-    this.createMobileSessionTabsDelivery()(this.toMobileSessionTabsResult(snapshot), changeSequence)
+    this.deliverMobileSessionTabsChange(worktreeId, snapshot, changeSequence, stampOnly)
   }
 
   protected notifyMobileSessionTabSnapshots(): void {
@@ -63,18 +67,20 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
   }
 
   protected createMobileSessionTabsDelivery() {
-    return createMobileSessionTabsDelivery({
-      senders: this.agentProjections.senders,
-      listeners: (worktree, navigation, candidates) =>
-        this.selectMobileSessionTabsListeners(worktree, navigation, candidates),
-      subscribed: (subscription) => this.mobileSessionTabListeners.has(subscription),
-      project: (frame, navigation) => this.projectMobileSessionTabsForClient(frame, navigation),
-      deliver: (subscription, frame, sequence, delivery) =>
-        this.deliverMobileSessionTabsFrame(subscription, frame, sequence, delivery),
-      source: (worktree) => this.mobileSessionTabsByWorktree.deliverySource(worktree),
-      epoch: () => this.getAuthoritativeSessionTabsInventoryEpoch(),
-      releaseHistory: () => this.releaseAgentSenderHistoryIfUnobserved()
-    })
+    return this.stampOnlySessionTabs.wrapDelivery(
+      createMobileSessionTabsDelivery({
+        senders: this.agentProjections.senders,
+        listeners: (worktree, navigation, candidates) =>
+          this.selectMobileSessionTabsListeners(worktree, navigation, candidates),
+        subscribed: (subscription) => this.mobileSessionTabListeners.has(subscription),
+        project: (frame, navigation) => this.projectMobileSessionTabsForClient(frame, navigation),
+        deliver: (subscription, frame, sequence, delivery) =>
+          this.deliverMobileSessionTabsFrame(subscription, frame, sequence, delivery),
+        source: (worktree) => this.mobileSessionTabsByWorktree.deliverySource(worktree),
+        epoch: () => this.getAuthoritativeSessionTabsInventoryEpoch(),
+        releaseHistory: () => this.releaseAgentSenderHistoryIfUnobserved()
+      })
+    )
   }
 
   protected agentSenderGraphReply(base: AgentSenderRevision | undefined) {
