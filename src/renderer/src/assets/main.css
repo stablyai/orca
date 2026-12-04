@@ -57,6 +57,13 @@
   --text-chat-code--line-height: calc(1 / 0.75);
 }
 
+/* Keep these aliases on the computed root for plugin frames while inlining them in utilities. */
+@theme static inline {
+  --color-floating-border: var(--floating-border, var(--floating-border-default));
+  --color-menu-border: var(--floating-border, var(--menu-border-default));
+  --color-menu-separator: var(--menu-separator, var(--menu-separator-default));
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -101,9 +108,6 @@
   --color-editor-surface: var(--editor-surface);
   --color-floating-surface: var(--floating-surface);
   --color-dialog-surface: var(--dialog-surface);
-  --color-floating-border: var(--floating-border, var(--floating-border-default));
-  --color-menu-border: var(--floating-border, var(--menu-border-default));
-  --color-menu-separator: var(--menu-separator, var(--menu-separator-default));
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
   --color-agent-working-text: var(--agent-working-text);

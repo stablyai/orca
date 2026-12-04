@@ -1,8 +1,4 @@
-/** Curated design-token subset injected into panel documents as `--orca-<name>`. Deliberately
- *  NOT all of main.css (~257 custom properties): freezing every token as
- *  public API would lock future refactors. Grow additively; renaming or
- *  dropping an entry here is a plugin-facing breaking change. */
-export const PANEL_DESIGN_TOKEN_ALLOWLIST = [
+export const PANEL_AND_CHAT_VISUAL_DESIGN_TOKENS = [
   '--background',
   '--foreground',
   '--card',
@@ -26,3 +22,25 @@ export const PANEL_DESIGN_TOKEN_ALLOWLIST = [
   '--font-sans',
   '--font-mono'
 ] as const
+
+/** Public design tokens injected into plugin frames as `--orca-<name>`. Grow additively. */
+export const PANEL_DESIGN_TOKEN_ALLOWLIST = [
+  ...PANEL_AND_CHAT_VISUAL_DESIGN_TOKENS,
+  '--floating-border',
+  '--menu-border',
+  '--menu-separator',
+  '--floating-surface',
+  '--dialog-surface',
+  '--status-success',
+  '--status-warning',
+  '--notice-surface',
+  '--notice-border'
+] as const
+
+export const PANEL_DESIGN_TOKEN_SOURCES: Partial<
+  Record<(typeof PANEL_DESIGN_TOKEN_ALLOWLIST)[number], string>
+> = {
+  '--floating-border': '--color-floating-border',
+  '--menu-border': '--color-menu-border',
+  '--menu-separator': '--color-menu-separator'
+}

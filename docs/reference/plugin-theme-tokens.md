@@ -114,3 +114,12 @@ Panel and custom editor frames get these stable variables, set from Orca's activ
 | `--orca-radius` | `--radius` |
 | `--orca-font-sans` | `--font-sans` |
 | `--orca-font-mono` | `--font-mono` |
+| `--orca-floating-border` | `--color-floating-border` |
+| `--orca-menu-border` | `--color-menu-border` |
+| `--orca-menu-separator` | `--color-menu-separator` |
+| `--orca-floating-surface` | `--floating-surface` |
+| `--orca-dialog-surface` | `--dialog-surface` |
+| `--orca-status-success` | `--status-success` |
+| `--orca-status-warning` | `--status-warning` |
+| `--orca-notice-surface` | `--notice-surface` |
+| `--orca-notice-border` | `--notice-border` |
