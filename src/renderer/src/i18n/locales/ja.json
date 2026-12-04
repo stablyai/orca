@@ -18971,6 +18971,7 @@
           "orphanEntryLabel": "未割り当ての旧オートメーション"
         },
         "automationPageParts": {
+          "nextRunDue": "実行待ち",
           "never": "なし",
           "now": "たった今",
           "runStatusPending": "キュー待ち",

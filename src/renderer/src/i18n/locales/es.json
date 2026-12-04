@@ -19432,6 +19432,7 @@
           "orphanEntryLabel": "Automatizaciones antiguas sin asignar"
         },
         "automationPageParts": {
+          "nextRunDue": "Pendiente",
           "never": "Nunca",
           "now": "ahora mismo",
           "runStatusPending": "En cola",

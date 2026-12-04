@@ -16775,6 +16775,7 @@
           "orphanEntryLabel": "Automações antigas não atribuídas"
         },
         "automationPageParts": {
+          "nextRunDue": "Pendente",
           "never": "Nunca",
           "now": "agora mesmo",
           "runStatusPending": "Na fila",

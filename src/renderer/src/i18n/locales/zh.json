@@ -19093,6 +19093,7 @@
           "orphanEntryLabel": "未分配的旧版自动化"
         },
         "automationPageParts": {
+          "nextRunDue": "待运行",
           "never": "从未",
           "now": "刚刚",
           "runStatusPending": "已排队",

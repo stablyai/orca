@@ -19150,6 +19150,7 @@
           "orphanEntryLabel": "할당되지 않은 기존 자동화"
         },
         "automationPageParts": {
+          "nextRunDue": "실행 대기",
           "never": "없음",
           "now": "방금",
           "runStatusPending": "대기 중",

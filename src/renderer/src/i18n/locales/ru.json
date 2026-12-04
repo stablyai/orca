@@ -20474,6 +20474,7 @@
           "orphanEntryLabel": "Неназначенные устаревшие автоматизации"
         },
         "automationPageParts": {
+          "nextRunDue": "Ожидает запуска",
           "never": "Никогда",
           "now": "только что",
           "runStatusPending": "В очереди",
