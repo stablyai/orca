@@ -212,9 +212,9 @@ export function MobileNativeChatView({
         cardId: '',
         timestamp: null,
         fallback: '',
-        fontScale: 1
+        fontScale
       }),
-    []
+    [fontScale]
   )
   const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
   // After failure require a tap; automatic near-top retries could spin forever.
