@@ -3,8 +3,9 @@ import Database from '../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 
-// A card whose payload isn't JSON is refused past a waiting pick, as it is anywhere else.
-it.each([1, 70])('refuses a corrupt card %i places past a waiting pick', (gap) => {
+// Past a waiting pick a corrupt card reads as no sender and waits, on the first page or a later one,
+// as the journal's other guarded payload filters read it; ahead of the pick the decoder refuses it.
+it.each([1, 70])('holds a corrupt card %i places past a waiting pick', (gap) => {
   const db = new Database(':memory:')
   try {
     migrateJournalDomainSchema(db)
@@ -31,13 +32,15 @@ it.each([1, 70])('refuses a corrupt card %i places past a waiting pick', (gap) =
       card(index)
     }
     insert.run('corrupt', gap, '{')
-    expect(() =>
+    const next = () =>
       nextJournalDomainQueueCard(
         db,
         { sessionId: 'chat', epoch: 'epoch' },
         { reopenFloor: null, now: 0, steer: false, automatic: true, picksWaitFor: 'claude' }
       )
-    ).toThrow(SyntaxError)
+    expect(next()).toEqual({ kind: 'selected', card: null })
+    insert.run('corrupt-head', -1, '{')
+    expect(next).toThrow(SyntaxError)
   } finally {
     db.close()
   }
