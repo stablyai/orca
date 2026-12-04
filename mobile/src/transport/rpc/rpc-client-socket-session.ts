@@ -2,6 +2,7 @@ import type { PairedE2EEFraming } from '../../../../src/shared/remote-runtime/e2
 import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
 import type { PairedE2EEFramingPolicy } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
 import { createDirectSocketFraming, type DirectSocketFraming } from './direct-socket-framing'
+import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
 import { isRpcResponse } from './rpc-response-shape'
 import { AUTH_REJECTED } from './rpc-client-authentication-retry'
 import { isStaleRpcSocketEvent, logRpcSocketClose } from './rpc-socket-close-evidence'
@@ -9,11 +10,7 @@ import {
   describeSocketEvent,
   redactSocketEndpoint
 } from '../../diagnostics/connection/socket-event-debug'
-import {
-  reportSocketDeadline,
-  type SocketDeadlineKind
-} from '../../diagnostics/connection/socket-deadline-suspension'
-import { startSocketDeadlineClock } from '../connection/socket-deadline-clock'
+import { RpcSocketDeadlineTimers } from './rpc-socket-deadline-timers'
 import { receiveBinaryAsBase64 } from '../encryption/websocket-payload-bytes'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
@@ -27,6 +24,9 @@ type SocketSessionOptions = {
   endpoint: string
   deviceToken: string
   serverPublicKeyB64: string
+  prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
+  shouldPreferBearerToken?: () => boolean
+  onDeviceKeyFallbackToToken?: () => void
   framingPolicy: PairedE2EEFramingPolicy
   getCurrentSocket: () => WebSocket | null
   getState: () => ConnectionState
@@ -50,16 +50,26 @@ export class RpcClientSocketSession {
   private framing: DirectSocketFraming | null = null
   // Why: chosen when the socket opens, so a latch recorded while it was dialing applies.
   private framingKind: PairedE2EEFraming | null = null
+  private authenticatedDeviceKeyId: string | null = null
   private readyAccepted = false
   private authenticated = false
   private lastInboundAt: number | null = null
-  private connectTimer: ReturnType<typeof setTimeout> | null = null
-  private handshakeTimer: ReturnType<typeof setTimeout> | null = null
+  private readonly deadlines: RpcSocketDeadlineTimers
 
   constructor(private readonly options: SocketSessionOptions) {
     this.socket = receiveBinaryAsBase64(new WebSocket(options.endpoint))
+    this.deadlines = new RpcSocketDeadlineTimers({
+      isPending: (kind) =>
+        this.options.getCurrentSocket() === this.socket &&
+        (kind === 'connect'
+          ? this.socket.readyState === WEBSOCKET_CONNECTING_STATE
+          : !this.authenticated),
+      getReconnectAttempt: this.options.getReconnectAttempt,
+      emitLog: this.options.emitLog,
+      onExpired: () => this.options.onForcedClose(this)
+    })
     this.attachHandlers()
-    this.armConnectTimeout()
+    this.deadlines.arm('connect', CONNECT_TIMEOUT_MS)
   }
 
   sendEncrypted(request: RpcRequest): boolean {
@@ -94,19 +104,20 @@ export class RpcClientSocketSession {
     return false
   }
 
+  getTranscriptHashB64(): string | null {
+    return this.framing?.getTranscriptHashB64?.() ?? null
+  }
+
+  isDeviceKeyAuthenticated(): boolean {
+    return this.authenticatedDeviceKeyId !== null && this.framing?.getAuthKind?.() === 'device-key'
+  }
+
   close(): void {
     this.socket.close()
   }
 
   clearTimers(): void {
-    if (this.connectTimer) {
-      clearTimeout(this.connectTimer)
-      this.connectTimer = null
-    }
-    if (this.handshakeTimer) {
-      clearTimeout(this.handshakeTimer)
-      this.handshakeTimer = null
-    }
+    this.deadlines.clearAll()
   }
 
   clearKey(): void {
@@ -120,7 +131,7 @@ export class RpcClientSocketSession {
         return
       }
       console.log('[net] ws.onopen', { attempt: this.options.getReconnectAttempt() })
-      this.clearConnectTimer()
+      this.deadlines.clearConnect()
       this.options.onHandshakeStarted()
       this.options.emitLog('success', 'WebSocket open', 'Starting E2EE handshake')
       this.startHandshake()
@@ -178,24 +189,35 @@ export class RpcClientSocketSession {
     const isCurrent = () => this.options.getCurrentSocket() === this.socket
     const policy = this.options.framingPolicy
     this.framingKind = policy.framingForNextDial()
+    const keyAuth = this.options.prepareDeviceKeyAuth?.(
+      this.framingKind === 'v2' && !this.options.shouldPreferBearerToken?.()
+    )
+    if (keyAuth?.credentialNotReady) {
+      // Wait for Keychain load instead of sending a migrated sentinel as a bearer token.
+      this.options.onForcedClose(this)
+      return
+    }
+    this.authenticatedDeviceKeyId = keyAuth?.deviceKeyId ?? null
     this.framing = createDirectSocketFraming({
       framing: this.framingKind,
       mayUseLegacy: policy.mayUseLegacy,
       socket: this.socket,
       serverPublicKeyB64: this.options.serverPublicKeyB64,
       deviceToken: this.options.deviceToken,
+      authCredential: keyAuth?.authCredential,
       emitLog: this.options.emitLog,
       events: {
         onReadyAccepted: () => {
           this.readyAccepted = true
         },
         onAuthenticated: () => {
-          this.clearHandshakeTimer()
+          this.deadlines.clearHandshake()
           this.authenticated = true
           // Why: latch only once the host proved its key; an unauthenticated ready is forgeable.
           if (this.framingKind === 'v2') {
             policy.noteV2Authenticated()
           }
+          keyAuth?.onAuthenticated()
           this.options.onAuthenticated(this)
         },
         onText: (plaintext) => {
@@ -210,11 +232,22 @@ export class RpcClientSocketSession {
             this.options.onBinary(plaintext)
           }
         },
-        onAuthRejected: () => {
-          if (isCurrent()) {
-            this.clearHandshakeTimer()
-            this.options.onAuthRejected(AUTH_REJECTED)
+        onAuthRejected: (error) => {
+          if (!isCurrent()) {
+            return
           }
+          this.deadlines.clearHandshake()
+          const disposition = keyAuth?.onAuthRejected(error) ?? 'reject'
+          if (disposition === 'fallback-to-token') {
+            this.options.onDeviceKeyFallbackToToken?.()
+            this.options.onForcedClose(this)
+            return
+          }
+          if (disposition === 'retry') {
+            this.options.onForcedClose(this)
+            return
+          }
+          this.options.onAuthRejected(AUTH_REJECTED)
         },
         onProtocolError: (error) => {
           if (isCurrent()) {
@@ -230,7 +263,7 @@ export class RpcClientSocketSession {
       this.options.onForcedClose(this)
       return
     }
-    this.armHandshakeTimeout()
+    this.deadlines.arm('handshake', PAIRED_E2EE_HANDSHAKE_DEADLINE_MS)
   }
 
   private deliverRpcText(plaintext: string): void {
@@ -242,62 +275,6 @@ export class RpcClientSocketSession {
     }
     if (isRpcResponse(response)) {
       this.options.onRpcResponse(this, response)
-    }
-  }
-
-  private armConnectTimeout(): void {
-    this.armSocketDeadline('connect', CONNECT_TIMEOUT_MS)
-  }
-
-  private armHandshakeTimeout(): void {
-    this.armSocketDeadline('handshake', PAIRED_E2EE_HANDSHAKE_DEADLINE_MS)
-  }
-
-  private armSocketDeadline(kind: SocketDeadlineKind, timeoutMs: number): void {
-    const elapsedMs = startSocketDeadlineClock()
-    const timer = setTimeout(() => {
-      if (kind === 'connect') {
-        this.connectTimer = null
-      } else {
-        this.handshakeTimer = null
-      }
-      if (
-        this.options.getCurrentSocket() !== this.socket ||
-        (kind === 'connect'
-          ? this.socket.readyState !== WEBSOCKET_CONNECTING_STATE
-          : this.authenticated)
-      ) {
-        return
-      }
-      reportSocketDeadline(
-        {
-          kind,
-          elapsedMs: elapsedMs(),
-          timeoutMs,
-          ...(kind === 'connect' ? { attempt: this.options.getReconnectAttempt() } : {})
-        },
-        this.options.emitLog,
-        () => this.options.onForcedClose(this)
-      )
-    }, timeoutMs)
-    if (kind === 'connect') {
-      this.connectTimer = timer
-    } else {
-      this.handshakeTimer = timer
-    }
-  }
-
-  private clearConnectTimer(): void {
-    if (this.connectTimer) {
-      clearTimeout(this.connectTimer)
-      this.connectTimer = null
-    }
-  }
-
-  private clearHandshakeTimer(): void {
-    if (this.handshakeTimer) {
-      clearTimeout(this.handshakeTimer)
-      this.handshakeTimer = null
     }
   }
 

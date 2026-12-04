@@ -1,4 +1,8 @@
-import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
+import {
+  credentialFileExists,
+  inCredentialFileOrder,
+  stageCredentialFile
+} from '../credentials/credential-file-io'
 import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
@@ -26,6 +30,8 @@ export type VerifiedAntigravityLogin = {
   subject: string | null
   authMethod: string
   accountId: string | null
+  /** Digest of the checked OAuth grant, retained only in the encrypted vault. */
+  oauthGrant?: string
   /** When the login's access token expires; absent where agy saved none, and in older vaults. */
   expiresAt?: number
   /** The login has no refresh token, so agy can't renew it once its access token expires. */
@@ -35,7 +41,9 @@ export type VerifiedAntigravityLogin = {
 }
 export type AntigravityAccountVault = {
   accounts: StoredAntigravityAccount[]
+  accountOrder?: string[]
   selectedAccountId: string | null
+  pendingAutomaticSelection?: string
   /** Older builds drop it when they write the vault; Orca then reads the login again on request. */
   verifiedLogin?: VerifiedAntigravityLogin
 }
@@ -74,6 +82,8 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
     nullableString(value.subject) &&
     typeof value.authMethod === 'string' &&
     nullableString(value.accountId) &&
+    (value.oauthGrant === undefined ||
+      (typeof value.oauthGrant === 'string' && /^[a-f0-9]{64}$/.test(value.oauthGrant))) &&
     (value.expiresAt === undefined || Number.isFinite(value.expiresAt)) &&
     (value.cannotRefresh === undefined || value.cannotRefresh === true) &&
     (value.expiryRead === undefined || value.expiryRead === true)
@@ -108,6 +118,8 @@ export function createEncryptedAntigravityAccountStore(
           return { accounts: [], selectedAccountId: null }
         }
         requireProtection()
+        let stage: 'file access' | 'decryption' | 'JSON parsing' | 'account validation' =
+          'file access'
         try {
           const stat = await lstat(path)
           if (
@@ -124,7 +136,11 @@ export function createEncryptedAntigravityAccountStore(
           if (!raw) {
             throw new Error('vault disappeared')
           }
-          const value: unknown = JSON.parse(getSecretStore().decryptString(raw))
+          stage = 'decryption'
+          const decrypted = getSecretStore().decryptString(raw)
+          stage = 'JSON parsing'
+          const value: unknown = JSON.parse(decrypted)
+          stage = 'account validation'
           if (
             !isRecord(value) ||
             !Array.isArray(value.accounts) ||
@@ -161,6 +177,14 @@ export function createEncryptedAntigravityAccountStore(
               }
             ),
             selectedAccountId: value.selectedAccountId,
+            ...(typeof value.pendingAutomaticSelection === 'string' &&
+            ids.has(value.pendingAutomaticSelection)
+              ? { pendingAutomaticSelection: value.pendingAutomaticSelection }
+              : {}),
+            ...(Array.isArray(value.accountOrder) &&
+            value.accountOrder.every((id): id is string => typeof id === 'string')
+              ? { accountOrder: value.accountOrder }
+              : {}),
             // A malformed cache only costs a read on request, so it never fails the vault.
             ...(isVerifiedLogin(value.verifiedLogin)
               ? {
@@ -170,6 +194,9 @@ export function createEncryptedAntigravityAccountStore(
                     subject: value.verifiedLogin.subject,
                     authMethod: value.verifiedLogin.authMethod,
                     accountId: value.verifiedLogin.accountId,
+                    ...(value.verifiedLogin.oauthGrant
+                      ? { oauthGrant: value.verifiedLogin.oauthGrant }
+                      : {}),
                     ...(value.verifiedLogin.expiresAt === undefined
                       ? {}
                       : { expiresAt: value.verifiedLogin.expiresAt }),
@@ -181,7 +208,7 @@ export function createEncryptedAntigravityAccountStore(
           }
         } catch {
           throw new Error(
-            'Antigravity account snapshots could not be read; the existing vault was preserved.'
+            `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
           )
         }
       })
@@ -195,7 +222,14 @@ export function createEncryptedAntigravityAccountStore(
           if (encrypted.length > MAX_VAULT_BYTES) {
             throw new Error('vault exceeds readable size')
           }
-          await writeCredentialFileAtomic(path, encrypted, undefined, true)
+          await (vault.pendingAutomaticSelection
+            ? inCredentialFileOrder(path, () =>
+                stageCredentialFile(path, encrypted, {
+                  durable: true,
+                  requirePrivateWindowsFile: true
+                })
+              )
+            : writeCredentialFileAtomic(path, encrypted, undefined, true))
           if (process.platform !== 'win32' && ((await stat(path)).mode & 0o077) !== 0) {
             throw new Error('unsafe permissions')
           }

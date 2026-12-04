@@ -6,22 +6,28 @@ import { getAntigravityAccountService } from '../../../../antigravity/native-acc
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antigravity-chat-sign-in'
 import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
-import { withAntigravityChatBackend } from './antigravity-chat-backend'
+import {
+  withAntigravityChatBackend,
+  type AgyLaunchSettingsRuntime
+} from './antigravity-chat-backend'
 import { forgetAgyLogin } from './agy-login-change'
 import { answerAntigravityTerminalsAsk } from './antigravity-terminals-ask-answer'
+import type { AntigravityAccountService } from '../../../../antigravity/native-account-service'
+import type { AntigravitySelectionGuard } from '../../../../antigravity/native-account-selection-commit'
+type SelectionRuntime = Pick<
+  OrcaRuntimeService,
+  'getUsageRateLimits' | 'onAntigravityAccountSwitched'
+> &
+  AgyLaunchSettingsRuntime
+type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
 
 /** Selects a saved Antigravity account: agy's login now, chats at their next send, and the host's
  *  agy terminals per the running-sessions setting. */
 export async function selectAntigravityAccount(
-  {
-    target,
-    accountId,
-    movesRunningSessions,
-    runningSessions,
-    answersAsk
-  }: z.infer<typeof AntigravityAccountSelectParams>,
+  params: AccountSelect,
   runtime: OrcaRuntimeService
 ): Promise<AntigravityAccountSelectResult> {
+  const { target, accountId, answersAsk } = params
   const service = await getAntigravityAccountService(target)
   if (answersAsk) {
     return answerAntigravityTerminalsAsk(runtime, target, accountId, service)
@@ -30,29 +36,37 @@ export async function selectAntigravityAccount(
   if (target.runtime === 'host' && antigravitySignInHoldsNativeLogin()) {
     throw new Error('Antigravity is signing in. Select an account after it finishes.')
   }
+  const result = await applyAntigravityAccountSelection(runtime, service, params)
+  return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
+}
+export async function applyAntigravityAccountSelection(
+  runtime: SelectionRuntime,
+  service: AntigravityAccountService,
+  { target, accountId, movesRunningSessions, runningSessions }: AccountSelect,
+  guard?: AntigravitySelectionGuard
+): Promise<AntigravityAccountSelectResult> {
   // Undefined until agy's login is written; then the selection it replaced, which agy already
   // running in a terminal still holds (read in the same serialized step).
   const switched: { previous?: string | null } = {}
-  // New chats use the account at once; running ones move at their next send (the selection
-  // noted by the host's vault drives that).
-  const state = await service
-    .selectAccount(accountId, (previous) => {
-      switched.previous = previous
-    })
-    .catch((error: unknown) => {
-      // agy's login changed even though a check after the write failed: drop what described the old one.
-      if (switched.previous !== undefined) {
-        if (target.runtime === 'host') {
-          forgetAgyLogin(runtime)
-        }
-        void runtime
-          .getUsageRateLimits?.()
-          ?.refreshForAntigravityAccountChange(target, { outgoingAccountId: switched.previous })
-          .catch(() => {})
-      }
-      throw error
-    })
+  const wrote = (previous: string | null) => {
+    switched.previous = previous
+  }
   const rateLimits = runtime.getUsageRateLimits?.()
+  const state = await service.selectAccount(accountId, wrote, guard).catch((error: unknown) => {
+    const from = switched.previous
+    if (from !== undefined) {
+      if (target.runtime === 'host') {
+        forgetAgyLogin(runtime)
+        if (guard) {
+          void runtime.onAntigravityAccountSwitched({ from, to: null, keepRunning: true })
+        }
+      }
+      void rateLimits
+        ?.refreshForAntigravityAccountChange(target, { outgoingAccountId: from })
+        .catch(() => {})
+    }
+    throw error
+  })
   // Clears stale active bars synchronously before background cache seed + fetch so terminal handling never waits on Keychain I/O.
   void (
     switched.previous !== undefined
@@ -67,7 +81,7 @@ export async function selectAntigravityAccount(
   }
   // Chats and terminals here run only on the host's agy; a WSL distro's run their own.
   if (target.runtime !== 'host' || switched.previous === undefined) {
-    return withAntigravityChatBackend(runtime, target, state)
+    return state
   }
   // What chats listed belongs to the previous account; bump sign-in revision so open chats refresh.
   forgetAgyLogin(runtime)
@@ -76,11 +90,12 @@ export async function selectAntigravityAccount(
     ...currentSignIn,
     auth: currentSignIn.auth === 'signedOut' ? 'unknown' : currentSignIn.auth
   })
-  const terminals = await runtime.onAntigravityAccountSwitched({
+  const terminals = runtime.onAntigravityAccountSwitched({
     from: switched.previous,
     to: accountId,
+    ...(guard ? { keepRunning: true } : {}),
     ...(movesRunningSessions ? { movesRunningSessions } : {}),
     ...(runningSessions ? { runningSessions } : {})
   })
-  return { ...(await withAntigravityChatBackend(runtime, target, state)), ...terminals }
+  return guard ? state : { ...state, ...(await terminals) }
 }

@@ -4,7 +4,10 @@ import { randomBytes } from 'node:crypto'
 import { serveLoopbackCallback } from '../orca-profiles/cloud-auth/loopback-callback'
 import { orcaCallbackSuccessPage } from '../orca-profiles/cloud-auth/profile-cloud-callback-page'
 import type { BotSlackResult } from '../../shared/connector-bot-slack-contract'
-import type { ConnectorConnectSource } from '../../shared/connectors/connector-cloud-contract'
+import {
+  CONNECT_ACCOUNT_CHANGED,
+  type ConnectorConnectSource
+} from '../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CONNECT_CODE_PATTERN,
   CONNECTOR_CONNECT_LOOPBACK_PATH,
@@ -53,9 +56,6 @@ const running = new Map<ConnectorConnectSource, AbortController>()
 // When a trip that ended at "Open Orca" stops accepting its deep link, and the key its login is
 // sealed to; only such a trip redeems one.
 const fallbacks = new Map<ConnectorConnectSource, { until: number; loginKey: LoginKey | null }>()
-
-/** A trip the host's Orca account changed under: its redeem would be refused, so it ends now. */
-export const CONNECT_ACCOUNT_CHANGED = 'account_changed'
 
 /** Stops a trip still waiting on the browser; its listener closes and its "Open Orca" link is refused. */
 export function cancelConnectorConnect(source: ConnectorConnectSource): void {

@@ -29,6 +29,11 @@ export function resolveTemplateArtifactSources(
   const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
   const targetManifest = manifest.targets[target]
   if (!targetManifest) {
+    if (isStandaloneBunTemplateManifest(manifest) && target === 'linux-x64-glibc217') {
+      throw new OrcadHostUnsupportedError(
+        'This host has Linux glibc below 2.28, which the standalone Orca server does not support (minimum glibc 2.28 required).'
+      )
+    }
     throw new OrcadHostUnsupportedError(`Packaged orcad template does not support ${target}`)
   }
   const packagedRipgrep = orcadTemplatePackagedRipgrep(
@@ -83,6 +88,11 @@ export function resolveExpectedTemplateSha256(
 ): Map<string, ExpectedSha256> {
   const targetManifest = manifest.targets[target]
   if (!targetManifest) {
+    if (isStandaloneBunTemplateManifest(manifest) && target === 'linux-x64-glibc217') {
+      throw new OrcadHostUnsupportedError(
+        'This host has Linux glibc below 2.28, which the standalone Orca server does not support (minimum glibc 2.28 required).'
+      )
+    }
     throw new OrcadHostUnsupportedError(`Packaged orcad template does not support ${target}`)
   }
   const standalone = isStandaloneBunTemplateManifest(manifest)

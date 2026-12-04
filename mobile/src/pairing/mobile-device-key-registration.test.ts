@@ -1,0 +1,224 @@
+import { describe, expect, it, vi } from 'vitest'
+import { verifyDeviceProof } from '../../../src/shared/remote-runtime/pairing/device-key-proof'
+import {
+  DEVICE_KEY_RUNTIME_CAPABILITY,
+  REGISTER_DEVICE_KEY_METHOD
+} from '../../../src/shared/remote-runtime/pairing/device-key-capability'
+
+vi.mock('expo-crypto', () => ({
+  getRandomBytes: (length: number) =>
+    Uint8Array.from({ length }, (_, index) => (index * 37 + 11) & 0xff)
+}))
+
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: vi.fn(async () => null),
+    setItem: vi.fn(async () => {}),
+    removeItem: vi.fn(async () => {})
+  }
+}))
+
+vi.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1,
+  getItemAsync: vi.fn(async () => null),
+  setItemAsync: vi.fn(async () => {}),
+  deleteItemAsync: vi.fn(async () => {})
+}))
+
+vi.mock('expo-constants', () => ({
+  default: { deviceName: "Test User's iPhone" }
+}))
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios', constants: { interfaceIdiom: 'phone' } }
+}))
+
+import {
+  generateMobileDeviceKeyPair,
+  isMigratedDeviceToken,
+  migratedDeviceTokenFor,
+  signMobileDeviceProof
+} from '../host-credentials/mobile-device-key'
+import { resolveMobileDeviceLabel } from '../host-credentials/mobile-device-label'
+import { registerFreshMobileDeviceKey } from './mobile-device-key-registration'
+import { formatHostKeyFingerprint, resolvePairingPeerIdentity } from './pairing-peer-identity'
+import {
+  activateHostDeviceKey,
+  evictHostDeviceKeyCache
+} from '../host-credentials/host-device-key-store'
+import {
+  clearMobileDeviceKeyBearerFallback,
+  prepareMobileDeviceKeyAuthSession
+} from '../transport/encryption/mobile-device-key-auth-session'
+import { MobileE2EEAuthenticationError } from '../transport/encryption/mobile-e2ee-v2-physical-channel'
+
+const TRANSCRIPT_HASH_B64 = Buffer.alloc(32, 0x42).toString('base64')
+const OTHER_TRANSCRIPT_HASH_B64 = Buffer.alloc(32, 0x99).toString('base64')
+
+describe('mobile Ed25519 device key proofs and peer identity', () => {
+  it('generates Ed25519 proofs accepted by desktop verifyDeviceProof and bound to purpose + transcript', () => {
+    const pair = generateMobileDeviceKeyPair()
+    const registerProof = signMobileDeviceProof(pair.secretKeyB64, 'register', TRANSCRIPT_HASH_B64)
+    const authProof = signMobileDeviceProof(pair.secretKeyB64, 'auth', TRANSCRIPT_HASH_B64)
+
+    expect(
+      verifyDeviceProof({
+        devicePublicKeyB64: pair.publicKeyB64,
+        deviceProofB64: registerProof,
+        purpose: 'register',
+        transcriptHashB64: TRANSCRIPT_HASH_B64
+      })
+    ).toBe(true)
+    expect(
+      verifyDeviceProof({
+        devicePublicKeyB64: pair.publicKeyB64,
+        deviceProofB64: authProof,
+        purpose: 'auth',
+        transcriptHashB64: TRANSCRIPT_HASH_B64
+      })
+    ).toBe(true)
+    // Wrong purpose and replayed transcript must fail verification.
+    expect(
+      verifyDeviceProof({
+        devicePublicKeyB64: pair.publicKeyB64,
+        deviceProofB64: registerProof,
+        purpose: 'auth',
+        transcriptHashB64: TRANSCRIPT_HASH_B64
+      })
+    ).toBe(false)
+    expect(
+      verifyDeviceProof({
+        devicePublicKeyB64: pair.publicKeyB64,
+        deviceProofB64: authProof,
+        purpose: 'auth',
+        transcriptHashB64: OTHER_TRANSCRIPT_HASH_B64
+      })
+    ).toBe(false)
+    expect(resolveMobileDeviceLabel()).toBe("Test User's iPhone")
+    expect(isMigratedDeviceToken(migratedDeviceTokenFor('dev-1'))).toBe(true)
+    expect(isMigratedDeviceToken('raw-bearer-token')).toBe(false)
+  })
+
+  it('registers a fresh Ed25519 device key with verifiable proof and falls back cleanly when unsupported', async () => {
+    const sendRequest = vi.fn(async (method: string, params?: unknown) => {
+      expect(method).toBe(REGISTER_DEVICE_KEY_METHOD)
+      expect(params && typeof params === 'object').toBe(true)
+      const hasFields =
+        params !== null &&
+        typeof params === 'object' &&
+        'devicePublicKeyB64' in params &&
+        typeof params.devicePublicKeyB64 === 'string' &&
+        'deviceProofB64' in params &&
+        typeof params.deviceProofB64 === 'string' &&
+        'deviceLabel' in params &&
+        typeof params.deviceLabel === 'string'
+      expect(hasFields).toBe(true)
+      if (hasFields) {
+        expect(
+          verifyDeviceProof({
+            devicePublicKeyB64: params.devicePublicKeyB64,
+            deviceProofB64: params.deviceProofB64,
+            purpose: 'register',
+            transcriptHashB64: TRANSCRIPT_HASH_B64
+          })
+        ).toBe(true)
+        expect(params.deviceLabel).toBe("Test User's iPhone")
+      }
+      return { id: '1', ok: true as const, result: { deviceId: 'fork-123', credentialRevision: 0 } }
+    })
+
+    const registered = await registerFreshMobileDeviceKey({
+      client: { sendRequest, getTranscriptHashB64: () => TRANSCRIPT_HASH_B64 },
+      capabilities: [DEVICE_KEY_RUNTIME_CAPABILITY]
+    })
+    expect(registered?.deviceId).toBe('fork-123')
+    expect(sendRequest).toHaveBeenCalledTimes(1)
+
+    // Host without pairing.device-key.v1 must skip RPC and return null.
+    sendRequest.mockClear()
+    const unsupported = await registerFreshMobileDeviceKey({
+      client: { sendRequest, getTranscriptHashB64: () => TRANSCRIPT_HASH_B64 },
+      capabilities: []
+    })
+    expect(unsupported).toBeNull()
+    expect(sendRequest).not.toHaveBeenCalled()
+  })
+
+  it('formats a deterministic host key fingerprint and redacts endpoint credentials/queries', () => {
+    const publicKeyB64 = Buffer.alloc(32, 0xab).toString('base64')
+    const fingerprint = formatHostKeyFingerprint(publicKeyB64)
+    expect(fingerprint).toMatch(/^[0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{4} [0-9A-F]{4}$/)
+    expect(formatHostKeyFingerprint('not-a-key')).toBeNull()
+
+    const identity = resolvePairingPeerIdentity({
+      v: 2,
+      endpoint: 'ws://192.168.1.42:48321/rpc?secret=do-not-show',
+      deviceToken: 'secret-token',
+      publicKeyB64
+    })
+    expect(identity).toEqual({
+      endpointHost: '192.168.1.42:48321',
+      fingerprint,
+      usesRelay: false
+    })
+  })
+
+  it('latches bearer fallback across dials on key rejection, retries on registry_unavailable, and guards unloaded migrated keys', async () => {
+    const hostId = 'host-fallback-test'
+    clearMobileDeviceKeyBearerFallback(hostId)
+    evictHostDeviceKeyCache(hostId)
+
+    // Unloaded key with an already-scrubbed token must not dial with the migrated sentinel.
+    const cold = prepareMobileDeviceKeyAuthSession({
+      hostId,
+      allowDeviceKey: true,
+      deviceToken: migratedDeviceTokenFor('fork-1')
+    })
+    expect(cold.credentialNotReady).toBe(true)
+    expect(cold.authCredential).toBeUndefined()
+
+    const pair = generateMobileDeviceKeyPair()
+    await activateHostDeviceKey(hostId, pair, 'fork-1')
+
+    const active = prepareMobileDeviceKeyAuthSession({
+      hostId,
+      allowDeviceKey: true,
+      deviceToken: 'live-bearer-token'
+    })
+    expect(active.credentialNotReady).toBe(false)
+    expect(active.authCredential?.kind).toBe('device-key')
+    // Non-auth transport errors must never latch bearer fallback.
+    expect(active.onAuthRejected(new Error('E2EE v2 outbound buffer overflow'))).toBe('reject')
+    expect(
+      prepareMobileDeviceKeyAuthSession({
+        hostId,
+        allowDeviceKey: true,
+        deviceToken: 'live-bearer-token'
+      }).authCredential?.kind
+    ).toBe('device-key')
+    expect(active.onAuthRejected(new MobileE2EEAuthenticationError('registry_unavailable'))).toBe(
+      'retry'
+    )
+    expect(active.onAuthRejected(new MobileE2EEAuthenticationError('bad_auth'))).toBe(
+      'fallback-to-token'
+    )
+
+    // Next dial (Direct or Relay) must fall back to the live bearer token until a new key is activated.
+    const nextDial = prepareMobileDeviceKeyAuthSession({
+      hostId,
+      allowDeviceKey: true,
+      deviceToken: 'live-bearer-token'
+    })
+    expect(nextDial.authCredential).toBeUndefined()
+    expect(nextDial.deviceKeyId).toBeNull()
+
+    await activateHostDeviceKey(hostId, pair, 'fork-2')
+    const afterReActivate = prepareMobileDeviceKeyAuthSession({
+      hostId,
+      allowDeviceKey: true,
+      deviceToken: 'live-bearer-token'
+    })
+    expect(afterReActivate.authCredential?.kind).toBe('device-key')
+    expect(afterReActivate.deviceKeyId).toBe('fork-2')
+  })
+})
