@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 
-import { renderHook } from '@testing-library/react'
-import type { MouseEvent } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { WorkspaceHttpLinkBrowserOpener } from '@/lib/browser/navigation/http-link-destinations'
 import {
@@ -12,13 +11,11 @@ import {
   type HttpLinkStoreState
 } from '@/lib/browser/navigation/http-link-routing'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
+import { createGlobalSettingsFixture } from '../../../../../../shared/settings/global-settings-test-fixture'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 
 // Owner resolution is not under test here.
-const store = vi.hoisted(() => ({
-  owner: { kind: 'local' } as { kind: string; connectionId?: string }
-}))
+const store = vi.hoisted((): { owner: HttpLinkSourceOwner } => ({ owner: { kind: 'local' } }))
 vi.mock('./native-chat-http-link-source-owner', () => ({
   resolveNativeChatHttpLinkSourceOwner: () => store.owner
 }))
@@ -52,12 +49,11 @@ beforeEach(() => {
   store.owner = { kind: 'local' }
   Object.assign(window, { api: { ...window.api, shell: { ...window.api?.shell, openUrl } } })
   // Link settings as a user who opens links in Orca, with the link chooser on, has them.
-  const settings = {
-    ...useAppStore.getState().settings,
+  const settings = createGlobalSettingsFixture({
     openLinksInApp: true,
     openLinksInAppInBackground: false,
     terminalLinkClickBehavior: 'actions'
-  } as AppState['settings']
+  })
   useAppStore.setState({ settings })
   registerHttpLinkStoreAccessor((): HttpLinkStoreState => ({
     settings,
@@ -74,6 +70,8 @@ beforeEach(() => {
   }))
   registerWorkspaceHttpLinkBrowserOpener(opener)
 })
+
+afterEach(cleanup)
 
 function linkActions(context: NativeChatFileLinkContext) {
   const actions = nativeChatLinkActions(URL, context)
@@ -108,24 +106,19 @@ describe('web links from a link context that opens them in the background', () =
 
   it('a link click in the item text goes through the chooser and stays in the background', () => {
     const requests: LinkActionRequest[] = []
-    const { result } = renderHook(() =>
-      useNativeChatLinkClick(POPOVER_CONTEXT, (next) => requests.push(next), { current: null })
-    )
-    const anchor = document.createElement('a')
-    const click = {
-      button: 0,
-      altKey: false,
-      ctrlKey: false,
-      metaKey: false,
-      shiftKey: false,
-      clientX: 10,
-      clientY: 20,
-      detail: 1,
-      currentTarget: anchor,
-      preventDefault: () => {}
-    } as unknown as MouseEvent<HTMLElement>
+    function ItemTextLink(): React.JSX.Element {
+      const onLinkClick = useNativeChatLinkClick(POPOVER_CONTEXT, (next) => requests.push(next), {
+        current: null
+      })
+      return (
+        <a href={URL} onClick={(event) => onLinkClick?.(event, URL)}>
+          PR #7
+        </a>
+      )
+    }
+    render(<ItemTextLink />)
 
-    result.current?.(click, URL)
+    fireEvent.click(screen.getByText('PR #7'), { button: 0, detail: 1 })
     expect(requests).toHaveLength(1)
     void requests[0]?.primary.run()
 
@@ -133,7 +126,7 @@ describe('web links from a link context that opens them in the background', () =
   })
 
   it('a remote-owned link does not bring the workspace tabs on screen', () => {
-    store.owner = { kind: 'ssh', connectionId: 'ssh-1' } satisfies HttpLinkSourceOwner
+    store.owner = { kind: 'ssh', connectionId: 'ssh-1' }
 
     void linkActions(POPOVER_CONTEXT).primary.run()
 
