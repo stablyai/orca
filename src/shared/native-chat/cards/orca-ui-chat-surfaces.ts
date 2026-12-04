@@ -5,9 +5,40 @@ import { parseOrcaUiBlock } from './orca-ui-block'
 import { orcaUiMessageSurfaceId, type OrcaUiMessage } from './orca-ui-catalog'
 import { orcaUiBlocksOf } from './orca-ui-fence'
 import type { OrcaUiObject } from './orca-ui-data-model'
+import type { NativeChatMessage } from '../native-chat-types'
 import { applyOrcaUiMessages, type OrcaUiSavedState, type OrcaUiSurfaces } from './orca-ui-surface'
 
 export type OrcaUiChatReply = { id: string; text: string; final: boolean }
+
+type ReplyMessage = Pick<NativeChatMessage, 'id' | 'role' | 'blocks' | 'state'>
+
+// Per message object: a transcript re-renders on every streamed delta, but only the growing
+// message is a new object, so the rest are read once.
+const replyOf = new WeakMap<ReplyMessage, OrcaUiChatReply | null>()
+
+/** The chat's replies that hold cards, in order. */
+export function orcaUiChatReplies(messages: readonly ReplyMessage[]): OrcaUiChatReply[] {
+  const replies: OrcaUiChatReply[] = []
+  for (const message of messages) {
+    let reply = replyOf.get(message)
+    if (reply === undefined) {
+      const text =
+        message.role === 'assistant'
+          ? message.blocks
+              .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+              .join('\n\n')
+          : ''
+      reply = text.includes('orca-ui')
+        ? { id: message.id, text, final: message.state !== 'running' }
+        : null
+      replyOf.set(message, reply)
+    }
+    if (reply) {
+      replies.push(reply)
+    }
+  }
+  return replies
+}
 
 /** Parsed blocks per reply, reused while a reply's text is unchanged (streaming re-reads it all). */
 export type OrcaUiChatParseCache = Map<
@@ -34,9 +65,6 @@ export function orcaUiChatSurfaces(
   const madeIn = new Map<string, string>()
   const seen = new Set<string>()
   for (const reply of replies) {
-    if (!reply.text.includes('orca-ui')) {
-      continue
-    }
     seen.add(reply.id)
     let entry = cache.get(reply.id)
     const sources = orcaUiBlocksOf(reply.text)

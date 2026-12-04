@@ -4,10 +4,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 import {
+  orcaUiChatReplies,
   orcaUiChatSurfaces,
   orcaUiSavedStates,
-  type OrcaUiChatParseCache,
-  type OrcaUiChatReply
+  type OrcaUiChatParseCache
 } from '../../../../../src/shared/native-chat/cards/orca-ui-chat-surfaces'
 import type {
   OrcaUiSavedState,
@@ -41,18 +41,6 @@ export function useMobileNativeChatCards(): MobileNativeChatCards | null {
 }
 
 const WRITE_DELAY_MS = 400
-
-function repliesOf(messages: readonly NativeChatMessage[]): OrcaUiChatReply[] {
-  return messages.flatMap((message) => {
-    if (message.role !== 'assistant') {
-      return []
-    }
-    const text = message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-    return text.length > 0
-      ? [{ id: message.id, text: text.join('\n\n'), final: message.state !== 'running' }]
-      : []
-  })
-}
 
 /** Saved edits: read once per chat; a host that refuses the read (older) keeps edits on screen. */
 function useSavedStates(source: MobileNativeChatVisualSource | null) {
@@ -160,8 +148,8 @@ export function MobileNativeChatMedia({
   children: React.ReactNode
 }): React.JSX.Element {
   const visuals = useMobileNativeChatVisualRenderer(source)
-  const replies = useMemo(() => repliesOf(messages), [messages])
-  const hasCards = replies.some((reply) => reply.text.includes('orca-ui'))
+  const replies = useMemo(() => orcaUiChatReplies(messages), [messages])
+  const hasCards = replies.length > 0
   const saved = useSavedStates(hasCards ? source : null)
   const file = useCardFiles(hasCards ? source : null)
   const [local, setLocal] = useState<ReadonlyMap<string, OrcaUiSavedState>>(new Map())

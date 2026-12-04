@@ -4,9 +4,9 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import {
+  orcaUiChatReplies,
   orcaUiChatSurfaces,
-  type OrcaUiChatParseCache,
-  type OrcaUiChatReply
+  type OrcaUiChatParseCache
 } from '../../../../../../shared/native-chat/cards/orca-ui-chat-surfaces'
 import type {
   OrcaUiSavedState,
@@ -30,18 +30,6 @@ export function useNativeChatCards(): NativeChatCards | null {
   return useContext(NativeChatCardsContext)
 }
 
-function repliesOf(messages: readonly NativeChatMessage[]): OrcaUiChatReply[] {
-  return messages.flatMap((message) => {
-    if (message.role !== 'assistant') {
-      return []
-    }
-    const text = message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-    return text.length > 0
-      ? [{ id: message.id, text: text.join('\n\n'), final: message.state !== 'running' }]
-      : []
-  })
-}
-
 /** Around a chat's own transcript; a subagent sheet or a group room draws cards without it. */
 export function NativeChatCardsProvider({
   messages,
@@ -51,8 +39,8 @@ export function NativeChatCardsProvider({
   children: React.ReactNode
 }): React.JSX.Element {
   const owner = useNativeChatVisualOwner()
-  const replies = useMemo(() => repliesOf(messages), [messages])
-  const hasCards = replies.some((reply) => reply.text.includes('orca-ui'))
+  const replies = useMemo(() => orcaUiChatReplies(messages), [messages])
+  const hasCards = replies.length > 0
   const saved = useNativeChatCardSavedStates(hasCards ? owner : null)
   const files = useNativeChatCardFiles(hasCards ? owner : null)
   const [local, setLocal] = useState<ReadonlyMap<string, OrcaUiSavedState>>(new Map())
