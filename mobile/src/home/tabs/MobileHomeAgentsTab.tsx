@@ -86,9 +86,10 @@ export function MobileHomeAgentsTab(props: {
   const unreadRows = listed.filter((row) => row.unread === true)
   const clearableRows = listed.filter((row) => row.clearable)
   const clearFinished = () => props.handlers.onClear(clearableRows)
-  // The Done heading's Clear acts on Done alone; a failed agent under Failed stays.
+  // The Done heading's Clear reaches Done and the idle fold under it; a failed agent under Failed stays.
   const clearSection = (section: AgentListSection) => {
-    const rows = agentListRowsIn([section]).filter((row) => row.clearable)
+    const idle = list.sections.filter((entry) => entry.kind === 'idle')
+    const rows = agentListRowsIn([section, ...idle]).filter((row) => row.clearable)
     return rows.length > 0 ? () => props.handlers.onClear(rows) : undefined
   }
   const pullToRefresh = () => {
@@ -180,8 +181,8 @@ export function MobileHomeAgentsTab(props: {
               onClear={section.kind === 'done' ? clearSection(section) : undefined}
             />
             <MobileAgentListRows
-              rows={section.rows}
-              idleRows={section.idleRows}
+              rows={section.kind === 'idle' ? [] : section.rows}
+              idleRows={section.kind === 'idle' ? section.rows : undefined}
               idleKey={view.groupBy}
               footer={section.footer}
               nameDesktop={section.nameDesktop}
@@ -298,6 +299,7 @@ function AgentListSectionHeading(props: {
     failed: t('agents.sections.failed', 'Failed'),
     working: t('agents.sections.working', 'Working'),
     done: t('agents.sections.done', 'Done'),
+    search: t('agents.sections.results', 'Results'),
     desktop
   }
   const counted = section.kind !== 'workspace' && section.kind !== 'project'

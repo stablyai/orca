@@ -7,7 +7,12 @@ import { selectActiveAgents, selectAgentsNeedingYou } from './agent-list-rows'
 
 const NOW = 1_000_000
 
-function entry(paneKey: string, status: AgentListStatus, childOf?: string): HomeAgentEntry {
+function entry(
+  paneKey: string,
+  status: AgentListStatus,
+  childOf?: string,
+  sortAt = NOW
+): HomeAgentEntry {
   const agent: RuntimeWorktreeAgentRow = {
     paneKey,
     parentPaneKey: childOf ?? null,
@@ -27,7 +32,7 @@ function entry(paneKey: string, status: AgentListStatus, childOf?: string): Home
       status,
       unread: false,
       clearable: false,
-      sortAt: NOW,
+      sortAt,
       title: paneKey,
       ...(childOf ? { childOf } : {})
     }
@@ -40,14 +45,16 @@ describe('buildAgentList Status grouping', () => {
     const agents = [
       entry('lead', 'waiting'),
       entry('worker-working', 'working', 'lead'),
-      entry('worker-done', 'done', 'lead'),
+      // Finished after the interrupted agent, so it leads Done.
+      entry('worker-done', 'done', 'lead', NOW + 1),
       entry('worker-blocked', 'blocked', 'lead'),
       entry('worker-failed', 'failed', 'lead'),
       entry('asks', 'permission'),
       entry('failed', 'failed'),
       entry('unconfirmed', 'unconfirmed'),
       entry('interrupted', 'interrupted'),
-      entry('working', 'monitoring')
+      entry('working', 'monitoring'),
+      entry('resting', 'idle')
     ]
     const input = {
       hosts: [{ id: 'host' }],
@@ -78,8 +85,8 @@ describe('buildAgentList Status grouping', () => {
       [
         'failed',
         [
-          ['worker-failed', 0],
           ['failed', 0],
+          ['worker-failed', 0],
           ['unconfirmed', 0]
         ]
       ],
@@ -93,10 +100,11 @@ describe('buildAgentList Status grouping', () => {
       [
         'done',
         [
-          ['interrupted', 0],
-          ['worker-done', 0]
+          ['worker-done', 0],
+          ['interrupted', 0]
         ]
-      ]
+      ],
+      ['idle', [['resting', 0]]]
     ])
 
     expect(selectAgentsNeedingYou(input).map((row) => row.key.slice('host:'.length))).toEqual([
