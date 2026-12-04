@@ -3,7 +3,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import * as WorkspaceLayoutLoadReport from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import { stableJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   applyWorkspaceLayoutRecordChange,
@@ -25,6 +24,8 @@ import type {
   PaneLaunchStatus,
   PaneResumeOutcome
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+
+const stableJson = WorkspaceLayoutLoadReport.stableJson
 
 /** Independent full-recompute oracle using stableJson on every record, matching the pre-optimization contract. */
 function stableJsonIndexKind<T>(

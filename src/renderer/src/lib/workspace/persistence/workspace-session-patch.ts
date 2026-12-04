@@ -20,7 +20,7 @@ import {
 } from './workspace-session-unified-tabs'
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { assignChangedEditorSessionFields } from './workspace-session-editor-filters'
+import { assignSelectedEditorSessionFields } from './workspace-session-editor-filters'
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 
 type SessionRelevantField = keyof WorkspaceSessionSnapshot
@@ -131,16 +131,15 @@ export function buildWorkspaceSessionPatch(
       buildTerminalSessionData(snapshot).remoteSessionIdsByTabId ?? null
     )
   }
-  if (
-    hasAnyChangedField(changed, [
-      'openFiles',
-      'editorDrafts',
-      'markdownFrontmatterVisible',
-      'activeFileIdByWorktree',
-      'activeTabTypeByWorktree',
-      'strandedEditorDrafts'
-    ] as const)
-  ) {
+  const editorFields = [
+    'openFiles',
+    'editorDrafts',
+    'markdownFrontmatterVisible',
+    'activeFileIdByWorktree',
+    'activeTabTypeByWorktree',
+    'strandedEditorDrafts'
+  ] as const
+  if (hasAnyChangedField(changed, editorFields)) {
     const editorData = buildEditorSessionData(
       snapshot.openFiles,
       snapshot.editorDrafts,
@@ -150,7 +149,15 @@ export function buildWorkspaceSessionPatch(
       snapshot.strandedEditorDrafts
     )
     if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      assignChangedEditorSessionFields(patch, editorData, changed)
+      const [fOpen, fDrafts, fFrontmatter, fActiveFile, fActiveType, fStranded] = editorFields
+      const openFilesChanged = changed.has(fOpen)
+      const activeFileChanged = changed.has(fActiveFile)
+      assignSelectedEditorSessionFields(patch, editorData, [
+        openFilesChanged || changed.has(fDrafts) || changed.has(fStranded),
+        openFilesChanged || activeFileChanged,
+        openFilesChanged || activeFileChanged || changed.has(fActiveType),
+        openFilesChanged || changed.has(fFrontmatter)
+      ])
     } else {
       Object.assign(patch, editorData)
     }

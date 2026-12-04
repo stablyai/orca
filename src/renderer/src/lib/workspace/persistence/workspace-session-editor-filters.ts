@@ -3,29 +3,28 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import type { SessionRelevantField } from './workspace-session'
 
 /** Keep only valid persisted tab types, returning the input map directly when nothing is dropped. */
 export function filterPersistedActiveTabTypes(
-  activeTabTypeByWorktree: Record<string, WorkspaceVisibleTabType>,
-  persistedActiveFileIdByWorktree: Record<string, string>
+  activeTabTypes: Record<string, WorkspaceVisibleTabType>,
+  persistedFileIds: Record<string, string>
 ): Record<string, WorkspaceVisibleTabType> {
   let filtered: Record<string, WorkspaceVisibleTabType> | null = null
-  for (const worktreeId in activeTabTypeByWorktree) {
-    if (!Object.hasOwn(activeTabTypeByWorktree, worktreeId)) {
+  for (const worktreeId in activeTabTypes) {
+    if (!Object.hasOwn(activeTabTypes, worktreeId)) {
       continue
     }
-    const tabType = activeTabTypeByWorktree[worktreeId]!
-    const keep = tabType !== 'editor' || Boolean(persistedActiveFileIdByWorktree[worktreeId])
+    const tabType = activeTabTypes[worktreeId]!
+    const keep = tabType !== 'editor' || Boolean(persistedFileIds[worktreeId])
     if (!keep) {
       if (!filtered) {
         filtered = {}
-        for (const prevKey in activeTabTypeByWorktree) {
+        for (const prevKey in activeTabTypes) {
           if (prevKey === worktreeId) {
             break
           }
-          if (Object.hasOwn(activeTabTypeByWorktree, prevKey)) {
-            filtered[prevKey] = activeTabTypeByWorktree[prevKey]!
+          if (Object.hasOwn(activeTabTypes, prevKey)) {
+            filtered[prevKey] = activeTabTypes[prevKey]!
           }
         }
       }
@@ -35,7 +34,7 @@ export function filterPersistedActiveTabTypes(
       filtered[worktreeId] = tabType
     }
   }
-  return filtered ?? activeTabTypeByWorktree
+  return filtered ?? activeTabTypes
 }
 
 type EditorSessionOutput = Pick<
@@ -46,25 +45,22 @@ type EditorSessionOutput = Pick<
   | 'markdownFrontmatterVisible'
 >
 
-const EDITOR_OUTPUT_INPUTS: readonly [
-  keyof EditorSessionOutput,
-  readonly SessionRelevantField[]
-][] = [
-  ['openFilesByWorktree', ['openFiles', 'editorDrafts', 'strandedEditorDrafts']],
-  ['activeFileIdByWorktree', ['openFiles', 'activeFileIdByWorktree']],
-  ['activeTabTypeByWorktree', ['openFiles', 'activeFileIdByWorktree', 'activeTabTypeByWorktree']],
-  ['markdownFrontmatterVisible', ['openFiles', 'markdownFrontmatterVisible']]
-]
-
 /** Copy only the editor session outputs whose source inputs actually changed. */
-export function assignChangedEditorSessionFields(
+export function assignSelectedEditorSessionFields(
   patch: WorkspaceSessionPatch,
   editorData: EditorSessionOutput,
-  changed: ReadonlySet<SessionRelevantField>
+  include: readonly [
+    includeFiles: boolean,
+    includeActiveFile: boolean,
+    includeActiveType: boolean,
+    includeFrontmatter: boolean
+  ]
 ): void {
-  for (const [outputKey, inputFields] of EDITOR_OUTPUT_INPUTS) {
-    if (inputFields.some((field) => changed.has(field))) {
-      Reflect.set(patch, outputKey, editorData[outputKey])
+  const entries = Object.entries(editorData)
+  for (let i = 0; i < entries.length; i++) {
+    if (include[i]) {
+      const [key, value] = entries[i]!
+      Reflect.set(patch, key, value)
     }
   }
 }
