@@ -17,7 +17,7 @@
 7 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
 2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
 1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
-2 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
+3 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 1 src/main/agent-hooks/installation/scripts/managed-hook-script-refresh.ts
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
@@ -94,7 +94,7 @@
 21 src/main/bots/bot-tools-file.ts # +1 changeBotToolEntries: the same tools-file write changeBotToolServers now wraps, adding per-server extra keys; +1 botOwnTools and changeSnapshot: one credential store read per list and write instead of one per row
 11 src/main/bots/bot-tools-host.ts # +1 botOwnTools and botToolCredentialsReader: one credential store read per tools list and check instead of one per row
 4 src/main/bots/bot-tools-removal.ts
-5 src/main/bots/bot-tools-sign-in.ts
+4 src/main/bots/bot-tools-sign-in.ts
 1 src/main/bots/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
 2 src/main/bots/bot-work-runtime.ts
 1 src/main/bots/sharing/bot-share-client.ts
@@ -173,7 +173,6 @@
 3 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
-1 src/main/claude-accounts/profiles/routing/claude-profile-routed-home.ts
 11 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
 3 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 14 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
@@ -185,10 +184,9 @@
 1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-entry.ts
 1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-provision.ts
 1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-router.ts
-2 src/main/claude-accounts/runtime-auth/keychain.ts
-5 src/main/claude-accounts/selection/claude-account-selection.ts
+4 src/main/claude-accounts/selection/claude-account-selection.ts
 1 src/main/claude-accounts/service.ts
-6 src/main/claude-accounts/sign-in/claude-account-folder.ts
+3 src/main/claude-accounts/sign-in/claude-account-folder.ts
 2 src/main/claude-accounts/sign-in/claude-account-registration.ts
 7 src/main/claude-accounts/sign-in/claude-command-process.ts
 2 src/main/claude-usage/store.ts
@@ -241,7 +239,7 @@
 7 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
 4 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 2 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
-5 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
+1 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
 3 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-core.ts
 1 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-provenance.ts
 4 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
@@ -335,7 +333,7 @@
 11 src/main/codex/trust/grants/codex-managed-trust-reconciliation.ts
 3 src/main/codex/trust/grants/codex-trust-grant-host.ts
 6 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
-7 src/main/codex/trust/hooks/codex-hook-approval-first-write.ts
+6 src/main/codex/trust/hooks/codex-hook-approval-first-write.ts
 13 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts
 11 src/main/codex/trust/hooks/codex-hook-orca-approvals.ts
 11 src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
@@ -407,9 +405,9 @@
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
-19 src/main/daemon/launch/daemon-out-of-process-launcher.ts
-5 src/main/daemon/launch/daemon-protocol-cleanup.ts
-13 src/main/daemon/launch/daemon-replacement-preflight.ts
+18 src/main/daemon/launch/daemon-out-of-process-launcher.ts
+1 src/main/daemon/launch/daemon-protocol-cleanup.ts
+12 src/main/daemon/launch/daemon-replacement-preflight.ts
 6 src/main/daemon/launch/daemon-spawner.ts
 8 src/main/daemon/launch/daemon-stale-kill.ts
 4 src/main/daemon/launch/local-terminal-daemon-stop.ts
@@ -425,12 +423,12 @@
 1 src/main/daemon/providers/adapter/daemon-pty-runtime-state.ts
 1 src/main/daemon/providers/adapter/daemon-pty-session-control.ts
 5 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts
-16 src/main/daemon/providers/lifecycle/daemon-provider-init.ts
+15 src/main/daemon/providers/lifecycle/daemon-provider-init.ts
 7 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts
 5 src/main/daemon/providers/lifecycle/daemon-provider-state.ts
 4 src/main/daemon/providers/lifecycle/daemon-severed-restart.ts
 1 src/main/daemon/providers/lifecycle/daemon-uninstall-shutdown.ts
-2 src/main/daemon/providers/routing/daemon-legacy-adapters.ts
+1 src/main/daemon/providers/routing/daemon-legacy-adapters.ts
 8 src/main/daemon/providers/routing/daemon-newer-protocol-hold.ts
 2 src/main/daemon/providers/routing/daemon-unlisted-session.ts
 1 src/main/daemon/providers/wsl/daemon-wsl-bridge-boot-identity.ts
@@ -870,7 +868,7 @@
 4 src/main/orcad/host-lifecycle/managed-stop/orcad-managed-stop-request.ts
 3 src/main/orcad/host-lifecycle/managed-stop/orcad-stop-request-listener.ts
 5 src/main/orcad/host-lifecycle/orcad-lifecycle.ts
-3 src/main/orcad/host-runtime/orcad-entry.ts
+4 src/main/orcad/host-runtime/orcad-entry.ts # one-shot at process entry, consent builds only: a hand-started server must read Orca's folders before it writes into them
 5 src/main/orcad/host-runtime/orcad-host-adapters.ts
 2 src/main/orcad/host-runtime/orcad-runtime-rpc.ts
 2 src/main/orcad/host-runtime/orcad-session-scanner-idle.ts
@@ -1062,8 +1060,6 @@
 2 src/main/qoder/workspace-trust.ts
 3 src/main/qwen-code/workspace-trust.ts # Qwen fresh-launch trust (#43989): sync read-modify-write like qoder/workspace-trust.ts so concurrent launches and the sync Qwen hook install cannot lose entries
 1 src/main/rate-limits/providers/antigravity/antigravity-usage-fetcher.ts # Restored opt-in WSL usage probe calls runWslProcess (which resolves wsl.exe via wsl-executable-path.ts)
-1 src/main/rate-limits/providers/claude/claude-active-usage-fetch.ts
-5 src/main/rate-limits/providers/claude/claude-oauth-credentials.ts
 8 src/main/rate-limits/providers/codex/codex-fetcher.ts
 4 src/main/rate-limits/providers/codex/codex-rpc-rate-limit-probe.ts
 4 src/main/rate-limits/providers/cursor/cursor-auth.ts
@@ -1084,7 +1080,6 @@
 4 src/main/ripgrep/bundled-ripgrep-path.ts
 1 src/main/ripgrep/bundled-ripgrep-spawn.ts
 1 src/main/ripgrep/bundled-ripgrep-text-search.ts
-1 src/main/runtime/agent-session/environment/structured-agent-account-home.ts
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
 3 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts # claudeStructuredLaunchPart now names claudeOwnServerNames (one config lookup per launch with host servers)
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
@@ -1326,7 +1321,7 @@
 1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
-24 src/main/startup/main-process-preflight.ts # +1: one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
+23 src/main/startup/main-process-preflight.ts # +1: one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 13 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 4 src/main/startup/main-process-ready.ts
@@ -1484,6 +1479,7 @@
 3 src/main/zcode/zcode-plan-credential-commands.ts
 3 src/main/zcode/zcode-v2-plan-credentials.ts
 2 src/shared/agent-hook-listener/command-code-transcript.ts
+1 src/shared/agent-hook-listener/configuration/orca-root-trace-read.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 3 src/shared/agent-hook-listener/grok-result-discovery.ts
 1 src/shared/agent-hook-listener/normalization/normalize-hook-payload.ts
 4 src/shared/agent-hook-listener/pane-provider-session.ts

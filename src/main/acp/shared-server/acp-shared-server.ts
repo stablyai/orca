@@ -5,12 +5,7 @@ import type {
 } from '../../provider-process/managed-provider-process'
 import type { ProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
-import type {
-  AuthenticateResponse,
-  ClientCapabilities,
-  Implementation,
-  InitializeResponse
-} from '../generated/acp-protocol.generated'
+import type { AuthenticateResponse, InitializeResponse } from '../generated/acp-protocol.generated'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import { callAcpSession } from '../protocol/acp-session-call'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
@@ -30,9 +25,10 @@ import {
 } from './acp-shared-server-process'
 import { AcpSharedServerSessionRouter } from './acp-shared-server-session-router'
 import type {
+  AcpSharedServerConfig,
   AcpSharedServerHost,
   AcpSharedServerProcess,
-  SpawnAcpSharedServerProcess
+  AcpSharedServerRetireMode
 } from './acp-shared-server-types'
 
 const HANDSHAKE_TIMEOUT_MS = 60_000
@@ -48,7 +44,7 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
   private initialized?: Promise<InitializeResponse>
   private initializeInFlight = false
   private authInFlightCount = 0
-  private retiredFlag = false
+  private retireMode: AcpSharedServerRetireMode | null = null
   private closing = false
   private closeInFlight: Promise<boolean> | null = null
   private error?: Error
@@ -60,18 +56,7 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
 
   constructor(
     readonly spec: AcpSharedServerSpec,
-    private readonly config: {
-      clientInfo?: Implementation
-      clientCapabilities?: ClientCapabilities
-      onFreed: (server: AcpSharedServer) => void
-      onRetired?: (server: AcpSharedServer) => void
-      onStopping?: (server: AcpSharedServer, done: Promise<boolean>) => void
-      onDiagnostic?: (message: string) => void
-      spawnProcess?: SpawnAcpSharedServerProcess
-      cleanupTemp?: () => Promise<void>
-      handshakeTimeoutMs?: number
-      sessionCloseTimeoutMs?: number
-    }
+    private readonly config: AcpSharedServerConfig
   ) {
     this.managed = startSharedServerProcess(spec.launch, config.spawnProcess)
     const { child } = this.managed
@@ -94,7 +79,7 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     return this.closing || this.peer.closed || this.exited
   }
   get retired(): boolean {
-    return this.retiredFlag
+    return this.retireMode !== null
   }
   get hasActiveLeases(): boolean {
     return [...this.leases].some((lease) => !lease.closed)
@@ -131,10 +116,24 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     this.markRetired()
   }
 
-  retireForOrphan = (): void => this.markRetired()
+  drain = (): void => this.markRetired('drain')
+
+  retireForOrphan = (): void => this.markRetired('guard')
+
+  retireForUnprovenClose(): Promise<boolean> {
+    this.markRetired('drain')
+    return !this.exited && !this.hasActiveLeases ? this.close() : Promise.resolve(this.exited)
+  }
+
+  waitForStop(): Promise<boolean> {
+    if (this.exited) {
+      return Promise.resolve(true)
+    }
+    return this.closeInFlight ?? (!this.hasActiveLeases ? this.close() : Promise.resolve(false))
+  }
 
   onLeaseDetached = (): void => {
-    if ((this.retiredFlag || this.closed) && !this.hasActiveLeases) {
+    if ((this.retireMode !== null || this.closed) && !this.hasActiveLeases) {
       this.config.onFreed(this)
     }
   }
@@ -255,12 +254,15 @@ export class AcpSharedServer implements AcpSharedServerHost, ProviderAcquisition
     return done
   }
 
-  private markRetired(): void {
-    if (this.retiredFlag) {
+  private markRetired(mode: AcpSharedServerRetireMode = 'guard'): void {
+    if (this.retireMode === mode || this.retireMode === 'drain') {
       return
     }
-    this.retiredFlag = true
-    this.config.onRetired?.(this)
+    if (this.retireMode === 'guard' && (mode !== 'drain' || this.closed || !this.hasActiveLeases)) {
+      return
+    }
+    this.retireMode = mode
+    this.config.onRetired?.(this, mode)
   }
 
   private onPeerClosed(err: Error): void {

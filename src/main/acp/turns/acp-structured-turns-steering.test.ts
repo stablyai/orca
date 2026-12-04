@@ -4,6 +4,7 @@ import type { ProviderTimelineEvent } from '../../native-chat/agent-session-time
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
+import { ACP_PROMPT_REQUIRED_GRACE_MS } from './acp-pending-steers'
 import { AcpStructuredTurns } from './acp-structured-turns'
 
 it('injects mail when journal backpressure releases the already running prompt turn', async () => {
@@ -257,6 +258,270 @@ it('never marks a steer-cancel whose session the agent lost as steered', async (
     expect(ends.at(-1)).toMatchObject({ outcome: 'cancellation' })
     expect(ends.at(-1)).not.toHaveProperty('steered')
   } finally {
+    lane.dispose()
+  }
+})
+
+it('cancels on promptRequired only after the settle grace and clears the timer on stop or dispose', async () => {
+  vi.useFakeTimers()
+  const open = () => {
+    const lane = new AcpStructuredLane({
+      sink: { tryAppendTransition: () => ({ accepted: true }) },
+      sessionId: 'chat',
+      providerSessionId: 'omp-session',
+      agent: 'omp',
+      agentName: 'OMP',
+      generation: 'generation',
+      dialect: OMP_ACP_DIALECT,
+      logger: createStructuredAgentSessionLogger(),
+      onInputAccepted: (id) => turns.accept(id),
+      onFailed: expect.unreachable
+    })
+    const first = Promise.withResolvers<{ stopReason: 'end_turn' | 'cancelled' }>()
+    const prompt = vi.fn(() => first.promise)
+    const cancel = vi.fn(async () => {})
+    const requestExtension = vi.fn(async () => ({ outcome: 'promptRequired', queue: 'steering' }))
+    const turns = new AcpStructuredTurns({
+      connection: { prompt, cancel, requestExtension },
+      lane,
+      steeringSessionId: 'omp-session',
+      withdrawRequests: () => {},
+      agentName: 'OMP',
+      now: () => 10,
+      settle: () => {},
+      sessionLost: () => expect.unreachable()
+    })
+    turns.dispatch({ clientMessageId: 'turn-1', requestedAt: 1, prompt: [] }, 'cancel')
+    turns.dispatch(
+      { clientMessageId: 'steer-1', requestedAt: 2, prompt: [{ type: 'text', text: 'Next' }] },
+      'steer'
+    )
+    return { lane, first, cancel, requestExtension, turns }
+  }
+  try {
+    // Stuck prompt: no cancel before the grace expires, one cancel when it does.
+    const stuck = open()
+    await Promise.resolve()
+    expect(stuck.requestExtension).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS - 1)
+    expect(stuck.cancel).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(stuck.cancel).toHaveBeenCalledTimes(1)
+    stuck.first.resolve({ stopReason: 'cancelled' })
+    await Promise.resolve()
+    stuck.lane.dispose()
+
+    // Clearing on settle, stop(), and end() leaves no timer to fire later.
+    for (const action of ['settle', 'stop', 'end'] as const) {
+      const chat = open()
+      await Promise.resolve()
+      expect(chat.requestExtension).toHaveBeenCalledTimes(1)
+      if (action === 'settle') {
+        chat.first.resolve({ stopReason: 'end_turn' })
+        await Promise.resolve()
+      } else if (action === 'stop') {
+        chat.turns.stop(20)
+      } else {
+        chat.turns.end('disposed')
+      }
+      await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS)
+      expect(chat.cancel).not.toHaveBeenCalled()
+      chat.first.resolve({ stopReason: 'end_turn' })
+      chat.lane.dispose()
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('does not cancel a promptRequired turn while an OMP async follow-up has an in_progress tool call or recent session/update', async () => {
+  vi.useFakeTimers()
+  const lane = new AcpStructuredLane({
+    sink: { tryAppendTransition: () => ({ accepted: true }) },
+    sessionId: 'chat',
+    providerSessionId: 'omp-session',
+    agent: 'omp',
+    agentName: 'OMP',
+    generation: 'generation',
+    dialect: OMP_ACP_DIALECT,
+    logger: createStructuredAgentSessionLogger(),
+    onInputAccepted: (id) => turns.accept(id),
+    onFailed: expect.unreachable
+  })
+  const first = Promise.withResolvers<{ stopReason: 'end_turn' | 'cancelled' }>()
+  const second = Promise.withResolvers<{ stopReason: 'end_turn' }>()
+  const prompt = vi
+    .fn<() => Promise<{ stopReason: 'end_turn' | 'cancelled' }>>()
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+  const cancel = vi.fn(async () => {
+    first.resolve({ stopReason: 'cancelled' })
+  })
+  const requestExtension = vi.fn(async () => ({ outcome: 'promptRequired', queue: 'steering' }))
+  const settle = vi.fn()
+  const turns = new AcpStructuredTurns({
+    connection: { prompt, cancel, requestExtension },
+    lane,
+    steeringSessionId: 'omp-session',
+    withdrawRequests: () => {},
+    agentName: 'OMP',
+    now: () => Date.now(),
+    settle,
+    sessionLost: () => expect.unreachable()
+  })
+  const notify = (update: Record<string, unknown>) =>
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        { sessionId: 'omp-session', update },
+        Date.now()
+      )
+    )
+  try {
+    turns.dispatch(
+      { clientMessageId: 'turn-1', requestedAt: 1, prompt: [{ type: 'text', text: 'Run bg' }] },
+      'cancel'
+    )
+    // Post-agent_end follow-up starts a foreground bash tool lasting 5s (real OMP wire shape).
+    notify({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'STARTED_BG' }
+    })
+    notify({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'followup-bash',
+      name: 'bash',
+      title: '$ sleep 5 && echo FOLLOWUP_DONE',
+      kind: 'execute',
+      status: 'pending'
+    })
+    turns.dispatch(
+      {
+        clientMessageId: 'send-now-1',
+        requestedAt: 2,
+        prompt: [{ type: 'text', text: 'Reply with AFTER_SEND_NOW only.' }]
+      },
+      'steer'
+    )
+    await Promise.resolve()
+    expect(requestExtension).toHaveBeenCalledTimes(1)
+
+    // Tool transitions to in_progress and runs well past the 1.5s grace.
+    notify({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'followup-bash',
+      status: 'in_progress'
+    })
+    await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS * 3)
+    expect(cancel).not.toHaveBeenCalled()
+    expect(prompt).toHaveBeenCalledTimes(1)
+
+    // Tool completes, then follow-up streams final text within 1.5s and settles as end_turn.
+    notify({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'followup-bash',
+      status: 'completed'
+    })
+    await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS - 300)
+    expect(cancel).not.toHaveBeenCalled()
+    notify({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'FOLLOWUP_COMPLETE' }
+    })
+    await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS - 300)
+    expect(cancel).not.toHaveBeenCalled()
+
+    first.resolve({ stopReason: 'end_turn' })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(cancel).not.toHaveBeenCalled()
+    expect(prompt).toHaveBeenCalledTimes(2)
+
+    second.resolve({ stopReason: 'end_turn' })
+    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS)
+    expect(cancel).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+    first.resolve({ stopReason: 'end_turn' })
+    second.resolve({ stopReason: 'end_turn' })
+    lane.dispose()
+  }
+})
+
+it('cancels once a promptRequired follow-up finishes its tool and goes quiet past the grace', async () => {
+  vi.useFakeTimers()
+  const lane = new AcpStructuredLane({
+    sink: { tryAppendTransition: () => ({ accepted: true }) },
+    sessionId: 'chat',
+    providerSessionId: 'omp-session',
+    agent: 'omp',
+    agentName: 'OMP',
+    generation: 'generation',
+    dialect: OMP_ACP_DIALECT,
+    logger: createStructuredAgentSessionLogger(),
+    onInputAccepted: (id) => turns.accept(id),
+    onFailed: expect.unreachable
+  })
+  const first = Promise.withResolvers<{ stopReason: 'end_turn' | 'cancelled' }>()
+  const second = Promise.withResolvers<{ stopReason: 'end_turn' }>()
+  const prompt = vi
+    .fn<() => Promise<{ stopReason: 'end_turn' | 'cancelled' }>>()
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise)
+  const cancel = vi.fn(async () => {
+    first.resolve({ stopReason: 'cancelled' })
+  })
+  const requestExtension = vi.fn(async () => ({ outcome: 'promptRequired', queue: 'steering' }))
+  const turns = new AcpStructuredTurns({
+    connection: { prompt, cancel, requestExtension },
+    lane,
+    steeringSessionId: 'omp-session',
+    withdrawRequests: () => {},
+    agentName: 'OMP',
+    now: () => Date.now(),
+    settle: () => {},
+    sessionLost: () => expect.unreachable()
+  })
+  const notify = (update: Record<string, unknown>) =>
+    lane.apply(
+      lane.translator.notification(
+        'session/update',
+        { sessionId: 'omp-session', update },
+        Date.now()
+      )
+    )
+  try {
+    turns.dispatch({ clientMessageId: 'turn-1', requestedAt: 1, prompt: [] }, 'cancel')
+    notify({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call-1',
+      title: '$ sleep 5',
+      name: 'bash',
+      kind: 'execute',
+      status: 'in_progress'
+    })
+    turns.dispatch(
+      { clientMessageId: 'send-now-1', requestedAt: 2, prompt: [{ type: 'text', text: 'Next' }] },
+      'steer'
+    )
+    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS * 2)
+    expect(cancel).not.toHaveBeenCalled()
+
+    // Tool finishes, then the turn wedges with no further updates or prompt response.
+    notify({ sessionUpdate: 'tool_call_update', toolCallId: 'call-1', status: 'completed' })
+    await vi.advanceTimersByTimeAsync(ACP_PROMPT_REQUIRED_GRACE_MS - 1)
+    expect(cancel).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(prompt).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+    first.resolve({ stopReason: 'end_turn' })
+    second.resolve({ stopReason: 'end_turn' })
     lane.dispose()
   }
 })

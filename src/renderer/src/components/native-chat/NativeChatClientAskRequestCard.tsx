@@ -1,7 +1,6 @@
 // The bot-request card for an ask to an agent on a computer paired to the chat's host: the same row,
 // naming that computer, its state read from the chat's host as its mail lands.
 import { useEffect, useState } from 'react'
-import { Send } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -13,6 +12,7 @@ import { BotMentionHostText } from '@/components/bots/BotMentionHostBadge'
 import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
+import { REQUEST_ICON } from './messages/events/NativeChatSentSessionRequest'
 import {
   NATIVE_CHAT_INLINE_NAME,
   NATIVE_CHAT_ROW_SHARE
@@ -108,7 +108,7 @@ export function NativeChatClientAskRequestCard({
         : null
   return (
     <NativeChatEventRow
-      icon={<Send aria-hidden className="size-3.5" />}
+      icon={REQUEST_ICON}
       badge={!sent || reading.outcome === 'dropped' ? 'failed' : reading.outcome ? null : 'running'}
       label={[`${heading} ${card.toBotName}`, card.subject, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
