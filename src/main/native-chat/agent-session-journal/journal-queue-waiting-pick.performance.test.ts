@@ -33,6 +33,17 @@ it.each([100, 1_000])(
           })
         )
       }
+      // Agent cards already dispatched stay in the journal; the index never visits them.
+      const dispatched = db.prepare(`INSERT INTO journal_queue_cards(session_id,epoch,message_id,
+        revision,state,position,payload_json) VALUES('chat','epoch',?,1,'dispatched',?,?)`)
+      for (let index = 0; index < count; index++) {
+        const messageId = `d${String(index).padStart(5, '0')}`
+        dispatched.run(
+          messageId,
+          count + 1 + index,
+          JSON.stringify({ messageId, body: { text: 'done', from: { kind: 'agent' } } })
+        )
+      }
       card(0, { agent: 'codex' })
       for (let index = 1; index <= count; index++) {
         card(index)
@@ -56,6 +67,11 @@ it.each([100, 1_000])(
         .prepare(`EXPLAIN QUERY PLAN ${later}`)
         .all(...Array.from({ length: (later.match(/\?/g) ?? []).length }, () => null))
       expect(JSON.stringify(plan)).toContain('journal_queue_agent_cards')
+      // Only queued cards are indexed, so dispatched agent cards never pile up behind a pick.
+      const index = db
+        .prepare(`SELECT sql FROM sqlite_master WHERE name='journal_queue_agent_cards'`)
+        .get()
+      expect(String(index?.sql)).toContain("state IN ('waiting','returned')")
     } finally {
       db.close()
     }
