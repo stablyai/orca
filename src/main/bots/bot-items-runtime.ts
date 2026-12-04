@@ -20,12 +20,14 @@ import {
   type BotItemGitHubCache
 } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
+import { botItemListScope, botItemsOfPeople } from './bot-item-access'
 import type { ItemWaitEnded } from '../../shared/automations/item-wait-events'
 import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
+import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 
 export type BotItemsHostDeps = {
@@ -254,7 +256,7 @@ export class BotItemsHost {
     this.mailing ??= (async () => {
       while (this.mailAgain) {
         this.mailAgain = false
-        await this.sendOwedOnce(store)
+        await sendOwedBotItemMailOnce(store, this.deps.sendMail, warn)
       }
     })().finally(() => {
       this.mailing = null
@@ -262,36 +264,16 @@ export class BotItemsHost {
     return this.mailing
   }
 
-  /** Every page, moving past a mail that fails so the rest still go. */
-  private async sendOwedOnce(store: BotItemsRemote): Promise<void> {
-    let after = 0
-    for (;;) {
-      const { mails, through } = await store.owedMail(after)
-      if (through === null) {
-        return
-      }
-      const sent: number[] = []
-      for (const mail of mails) {
-        try {
-          if (await this.deps.sendMail(mail)) {
-            sent.push(...mail.changes.map(({ event }) => event.id))
-          }
-        } catch (error) {
-          // Left owed: the next write or startup sends it under the same id.
-          warn(error)
-        }
-      }
-      if (sent.length > 0) {
-        await store.markMailSent(sent)
-      }
-      after = through
-    }
-  }
-
-  /** Each bot's unstale Needs you items, counted at `now`; null when unreadable, never a false zero. */
-  async needsYouCounts(now: number): Promise<BotNeedsYouCounts | null> {
+  /** Each bot's unstale Needs you items, counted at `now`; null when unreadable, never a false zero.
+   *  One person's own, as their list's default shows: the owner's (null), or a teammate's. */
+  async needsYouCounts(
+    now: number,
+    account: string | null = null
+  ): Promise<BotNeedsYouCounts | null> {
     const bots = this.deps.bots()
-    const read = (s: BotItemsRemote | null) => (s ? s.needsYou(botNeedsYouCutoffs(bots, now)) : [])
+    const scope = botItemListScope(botItemsOfPeople(account === null ? null : [account]))
+    const read = (s: BotItemsRemote | null) =>
+      s ? s.needsYou(scope, botNeedsYouCutoffs(bots, now)) : []
     const rows = bots.length ? await this.existingStore().then(read).catch(warn) : []
     return rows && { ...botItemsNeedingOwnerByBot(rows, bots, now), at: now }
   }
@@ -302,14 +284,17 @@ export class BotItemsHost {
     items: readonly BotItemRecord[],
     summary = false,
     /** Each Needs you item's waiting ask too: for the item's own view. */
-    withWaitingAsks = false
+    withWaitingAsks = false,
+    /** Whose unseen marks `othersLastEventId` carries (`botItemAuthorViewer`): the owner's by default. */
+    viewer?: string
   ): Promise<BotItem[]> {
     if (items.length === 0) {
       return []
     }
     const rows = await this.store().viewRows(
       items.map((item) => item.uid),
-      withWaitingAsks
+      withWaitingAsks,
+      viewer
     )
     return botItemViewsFromRows(this.viewDeps(), items, rows, summary)
   }
