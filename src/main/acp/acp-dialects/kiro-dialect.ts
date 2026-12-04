@@ -10,48 +10,26 @@ const skillMetaSchema = lazyZodSchema(() =>
   })
 )
 
-function finiteNonNegative(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
-}
+const UsagePercentage = lazyZodSchema(() => z.number().finite().nonnegative())
 
-function readKiroContextPercentage(kiro: object): number | undefined {
-  const kind = Reflect.get(kiro, 'kind')
-  if (kind !== undefined && kind !== 'context_usage') {
-    return undefined
-  }
-  const topLevel =
-    kind === 'context_usage' ? finiteNonNegative(Reflect.get(kiro, 'usagePercentage')) : undefined
-  if (topLevel !== undefined) {
-    return Math.round(topLevel)
-  }
-  const nested = Reflect.get(kiro, 'contextUsage')
-  const nestedPct =
-    typeof nested === 'object' && nested !== null
-      ? finiteNonNegative(Reflect.get(nested, 'usagePercentage'))
-      : undefined
-  return nestedPct === undefined ? undefined : Math.round(nestedPct)
-}
-
-function rawKiroSessionInfo(params: unknown): object | undefined {
-  if (
-    typeof params !== 'object' ||
-    params === null ||
-    typeof Reflect.get(params, 'sessionId') !== 'string'
-  ) {
-    return undefined
-  }
-  const update = Reflect.get(params, 'update')
-  if (
-    typeof update !== 'object' ||
-    update === null ||
-    Reflect.get(update, 'sessionUpdate') !== 'session_info_update'
-  ) {
-    return undefined
-  }
-  const meta = Reflect.get(update, '_meta')
-  const kiro = typeof meta === 'object' && meta !== null ? Reflect.get(meta, 'kiro') : undefined
-  return typeof kiro === 'object' && kiro !== null ? kiro : undefined
-}
+const kiroContextUsageEnvelopeSchema = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string(),
+    update: z.object({
+      sessionUpdate: z.literal('session_info_update'),
+      _meta: z.object({
+        kiro: z.object({
+          kind: z.unknown().optional(),
+          usagePercentage: UsagePercentage.optional().catch(undefined),
+          contextUsage: z
+            .object({ usagePercentage: UsagePercentage.optional().catch(undefined) })
+            .optional()
+            .catch(undefined)
+        })
+      })
+    })
+  })
+)
 
 // Kiro's V3 engine reports context only as a share of the window, read as its own TUI reads it.
 function contextUsage(
@@ -62,11 +40,20 @@ function contextUsage(
   if (method !== 'session/update') {
     return undefined
   }
-  const kiro = rawKiroSessionInfo(params)
-  const percentage = kiro ? readKiroContextPercentage(kiro) : undefined
-  return percentage === undefined
+  const kiro = kiroContextUsageEnvelopeSchema.safeParse(params).data?.update._meta.kiro
+  if (!kiro || (kiro.kind !== undefined && kiro.kind !== 'context_usage')) {
+    return undefined
+  }
+  const raw =
+    kiro.kind === 'context_usage'
+      ? (kiro.usagePercentage ?? kiro.contextUsage?.usagePercentage)
+      : kiro.contextUsage?.usagePercentage
+  return raw === undefined
     ? undefined
-    : { disposition: 'map', usage: { used: { kind: 'percentage', percentage, capturedAt: at } } }
+    : {
+        disposition: 'map',
+        usage: { used: { kind: 'percentage', percentage: Math.round(raw), capturedAt: at } }
+      }
 }
 
 // Kiro's V3 engine names a diff's file with a file:// URI where ACP expects a path.

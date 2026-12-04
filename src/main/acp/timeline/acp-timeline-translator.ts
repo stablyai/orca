@@ -5,7 +5,7 @@ import {
   readAcpSessionEvent,
   type AcpSessionEvent
 } from '../protocol/acp-session-events'
-import { AcpContextTimeline, acpWindowUsage } from './acp-context-usage'
+import { AcpContextTimeline } from './acp-context-usage'
 import { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
 import { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
 import { AcpAgentTurns } from './acp-agent-turns'
@@ -245,9 +245,6 @@ export class AcpTimelineTranslator {
       }
       return events
     }
-    if (standard?.update.sessionUpdate === 'usage_update') {
-      return [...events, ...this.context.update(acpWindowUsage(standard.update, at), join)]
-    }
     if (standard) {
       const messageKey =
         this.dialect.injectedPromptIdentity || this.options.numbersMessages
@@ -262,6 +259,7 @@ export class AcpTimelineTranslator {
         ...events,
         ...acpSessionUpdate(standard, turn, at, {
           tools: this.ownership.tools,
+          usage: this.context,
           dialect: this.dialect,
           backgroundTasks: this.backgroundTasks,
           subagents: this.subagents,
