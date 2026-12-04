@@ -21,7 +21,7 @@ import { syncClaudeProfileSettings } from './claude-profile-settings'
 const dir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-'))
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-it('keeps the account copy’s own theme and an edit saved between its read and the write', () => {
+it('keeps an account edit saved between the sync’s read and its write', () => {
   const source = join(dir, 'default-settings.json')
   const target = join(dir, 'account-settings.json')
   const record = join(dir, 'settings-sync.json')
@@ -40,9 +40,10 @@ it('keeps the account copy’s own theme and an edit saved between its read and 
   }
   expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
+  // A changed default theme still replaces the account's, as on main.
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
     model: 'haiku',
     effort: 'high',
-    theme: 'custom:orca'
+    theme: 'dark'
   })
 })

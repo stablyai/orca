@@ -43,12 +43,6 @@ function mergeSettings(
       }
     }
   }
-  // Theme sync owns `theme` in each existing copy, so the default home's pick must not replace it.
-  if (Object.hasOwn(current.value, 'theme')) {
-    settings.theme = current.value.theme
-  } else {
-    delete settings.theme
-  }
   return settings
 }
 
