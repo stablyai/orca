@@ -278,17 +278,34 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       ])
       starts.set('t1:l2', { status: 'failed', reason: 'exit 1' })
       step({ liveRefs: ['t1:l2'] })
+      // Changing only failed reason must emit an updated binding record
+      starts.set('t1:l2', { status: 'failed', reason: 'timeout' })
+      const c5b = step({ liveRefs: ['t1:l2'] })
+      expect(c5b[0]!.change === 'records' && c5b[0]!.bindings?.set).toEqual([
+        { leafId: 'l2', status: 'failed', statusReason: 'timeout' }
+      ])
       starts.set('t1:l2', null)
       const c5c = step({ liveRefs: ['t1:l2'] })
       expect(c5c[0]!.change === 'records' && c5c[0]!.bindings?.removed).toEqual(['l2'])
 
-      // 6. Bound pane l1 gains resumeOutcome + launchStatus + liveTitle in same flush, then clears them (keeps ptyId binding)
+      // 6. Bound pane l1 gains resumeOutcome + launchStatus + liveTitle in same flush, changes only prompt, then clears them (keeps ptyId binding)
       titles.set('pty-1', 'Working...')
       resumes.set('t1:l1', 'restored')
       launches.set('t1:l1', { agent: 'claude', prompt: 'fix bug' })
       const c6a = step({ liveRefs: ['pty-1', 't1:l1'] })
       expect(c6a[0]!.change === 'records' && Boolean(c6a[0]!.paneTrees?.set)).toBe(true)
       expect(c6a[0]!.change === 'records' && Boolean(c6a[0]!.bindings?.set)).toBe(true)
+      launches.set('t1:l1', { agent: 'claude', prompt: 'add test' })
+      const c6Prompt = step({ liveRefs: ['t1:l1'] })
+      expect(c6Prompt[0]!.change === 'records' && c6Prompt[0]!.bindings?.set).toEqual([
+        {
+          leafId: 'l1',
+          ptyId: 'pty-1',
+          ptyGeneration: 1,
+          resumeOutcome: 'restored',
+          launchStatus: { agent: 'claude', prompt: 'add test' }
+        }
+      ])
       resumes.set('t1:l1', null)
       launches.set('t1:l1', null)
       const c6b = step({ liveRefs: ['t1:l1'] })

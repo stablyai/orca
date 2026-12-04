@@ -370,6 +370,166 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       expect(afterRemove).toEqual([])
     })
 
+    it('re-evaluates ownership for both window views and mobile snapshots when active workspace host changes', () => {
+      const store = createTestStore()
+      const remoteTwinRepo = {
+        ...TEST_REPO,
+        executionHostId: 'runtime:env-1' as const
+      }
+      const wtLocal = makeWorktree({
+        id: `${TEST_REPO.id}::/wt-local`,
+        repoId: TEST_REPO.id,
+        path: '/wt-local',
+        hostId: 'local'
+      })
+      const wtTwinId = `${TEST_REPO.id}::/wt-twin`
+      const wtTwinLocal = makeWorktree({
+        id: wtTwinId,
+        repoId: TEST_REPO.id,
+        path: '/wt-twin',
+        hostId: 'local'
+      })
+      const wtTwinRemote = makeWorktree({
+        id: wtTwinId,
+        repoId: TEST_REPO.id,
+        path: '/wt-twin',
+        hostId: 'runtime:env-1',
+        runtimeOwnerEnvironmentId: 'env-1'
+      })
+      seedStore(store, {
+        repos: [TEST_REPO, remoteTwinRepo],
+        worktreesByRepo: {
+          [TEST_REPO.id]: [wtLocal, wtTwinLocal, wtTwinRemote]
+        },
+        activeWorktreeId: wtLocal.id,
+        activeWorkspaceExecutionHostId: 'local',
+        tabsByWorktree: {
+          [wtLocal.id]: [
+            {
+              id: 'tab-local',
+              worktreeId: wtLocal.id,
+              ptyId: null,
+              title: 'Local',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1
+            }
+          ],
+          [wtTwinId]: [
+            {
+              id: 'tab-twin',
+              worktreeId: wtTwinId,
+              ptyId: null,
+              title: 'Twin',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 2
+            }
+          ]
+        },
+        groupsByWorktree: {
+          [wtLocal.id]: [
+            {
+              id: 'g-local',
+              worktreeId: wtLocal.id,
+              activeTabId: 'tab-local',
+              tabOrder: ['tab-local'],
+              recentTabIds: ['tab-local']
+            }
+          ],
+          [wtTwinId]: [
+            {
+              id: 'g-twin',
+              worktreeId: wtTwinId,
+              activeTabId: 'tab-twin',
+              tabOrder: ['tab-twin'],
+              recentTabIds: ['tab-twin']
+            }
+          ]
+        },
+        activeGroupIdByWorktree: {
+          [wtLocal.id]: 'g-local',
+          [wtTwinId]: 'g-twin'
+        },
+        activeTabTypeByWorktree: {
+          [wtLocal.id]: 'terminal',
+          [wtTwinId]: 'terminal'
+        }
+      })
+
+      // Baseline: wtTwin is inactive (ambiguous owner), so it belongs to mobile snapshots, not window views.
+      const initialViews = changedWindowWorkspaceViews(
+        store.getState(),
+        publicationFor(store.getState()),
+        EMPTY_AMBIGUOUS
+      )
+      expect(Object.keys(initialViews!.views)).toEqual([wtLocal.id])
+      commitWindowViewReport(initialViews)
+      expect(
+        buildMobileSessionTabSnapshots(store.getState(), true, EMPTY_AMBIGUOUS).map(
+          (s) => s.worktree
+        )
+      ).toEqual([wtTwinId])
+
+      // Selecting wtTwin on 'local' moves ownership to main on the incremental delta path.
+      store.setState({ activeWorktreeId: wtTwinId, activeWorkspaceExecutionHostId: 'local' })
+      const toLocalViews = changedWindowWorkspaceViews(
+        store.getState(),
+        publicationFor(store.getState()),
+        EMPTY_AMBIGUOUS
+      )
+      expect(toLocalViews?.sentDelta).toBeDefined()
+      expect(Object.keys(toLocalViews!.views)).toEqual([wtTwinId])
+      commitWindowViewReport(toLocalViews)
+      expect(graphState.publishedWindowViews.has(wtTwinId)).toBe(true)
+      expect(buildMobileSessionTabSnapshots(store.getState(), true, EMPTY_AMBIGUOUS)).toEqual([])
+
+      // Switching activeWorkspaceExecutionHostId on the active twin to remote moves it back out of main.
+      store.setState({ activeWorkspaceExecutionHostId: 'runtime:env-1' })
+      const toRemoteViews = changedWindowWorkspaceViews(
+        store.getState(),
+        publicationFor(store.getState()),
+        EMPTY_AMBIGUOUS
+      )
+      expect(toRemoteViews?.sentDelta?.get(wtTwinId)).toBeNull()
+      commitWindowViewReport(toRemoteViews)
+      expect(graphState.publishedWindowViews.has(wtTwinId)).toBe(false)
+      expect(
+        buildMobileSessionTabSnapshots(store.getState(), true, EMPTY_AMBIGUOUS).map(
+          (s) => s.worktree
+        )
+      ).toEqual([wtTwinId])
+
+      // Switching back to local, then leaving wtTwin re-checks the previous active worktree.
+      store.setState({ activeWorkspaceExecutionHostId: 'local' })
+      const backToLocal = changedWindowWorkspaceViews(
+        store.getState(),
+        publicationFor(store.getState()),
+        EMPTY_AMBIGUOUS
+      )
+      expect(backToLocal?.sentDelta).toBeDefined()
+      expect(Object.keys(backToLocal!.views)).toEqual([wtTwinId])
+      commitWindowViewReport(backToLocal)
+      expect(buildMobileSessionTabSnapshots(store.getState(), true, EMPTY_AMBIGUOUS)).toEqual([])
+
+      store.setState({ activeWorktreeId: wtLocal.id, activeWorkspaceExecutionHostId: 'local' })
+      const afterLeave = changedWindowWorkspaceViews(
+        store.getState(),
+        publicationFor(store.getState()),
+        EMPTY_AMBIGUOUS
+      )
+      expect(afterLeave?.sentDelta?.get(wtTwinId)).toBeNull()
+      commitWindowViewReport(afterLeave)
+      expect(graphState.publishedWindowViews.has(wtTwinId)).toBe(false)
+      expect(
+        buildMobileSessionTabSnapshots(store.getState(), true, EMPTY_AMBIGUOUS).map(
+          (s) => s.worktree
+        )
+      ).toEqual([wtTwinId])
+    })
+
     it('preserves unchanged map identities in buildActiveSurfacePatch and avoids cloning unchanged activeTabTypeByWorktree in buildEditorSessionData', () => {
       const store = createTestStore()
       const wt = `${TEST_REPO.id}::/wt-surface`

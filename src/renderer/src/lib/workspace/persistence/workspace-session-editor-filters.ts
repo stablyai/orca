@@ -45,21 +45,17 @@ type EditorSessionOutput = Pick<
   | 'markdownFrontmatterVisible'
 >
 
+type EditorSessionFieldFlags = Record<keyof EditorSessionOutput, boolean>
+
 /** Copy only the editor session outputs whose source inputs actually changed. */
 export function assignSelectedEditorSessionFields(
   patch: WorkspaceSessionPatch,
   editorData: EditorSessionOutput,
-  include: readonly [
-    includeFiles: boolean,
-    includeActiveFile: boolean,
-    includeActiveType: boolean,
-    includeFrontmatter: boolean
-  ]
+  include: EditorSessionFieldFlags
 ): void {
-  const entries = Object.entries(editorData)
-  for (let i = 0; i < entries.length; i++) {
-    if (include[i]) {
-      const [key, value] = entries[i]!
+  const flags: Readonly<Record<string, boolean>> = include
+  for (const [key, value] of Object.entries(editorData)) {
+    if (flags[key] === true) {
       Reflect.set(patch, key, value)
     }
   }

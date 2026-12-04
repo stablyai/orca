@@ -152,12 +152,17 @@ export function buildWorkspaceSessionPatch(
       const [fOpen, fDrafts, fFrontmatter, fActiveFile, fActiveType, fStranded] = editorFields
       const openFilesChanged = changed.has(fOpen)
       const activeFileChanged = changed.has(fActiveFile)
-      assignSelectedEditorSessionFields(patch, editorData, [
-        openFilesChanged || changed.has(fDrafts) || changed.has(fStranded),
-        openFilesChanged || activeFileChanged,
-        openFilesChanged || activeFileChanged || changed.has(fActiveType),
-        openFilesChanged || changed.has(fFrontmatter)
-      ])
+      const openFilesByWorktree = openFilesChanged || changed.has(fDrafts) || changed.has(fStranded)
+      const activeFileIdByWorktree = openFilesChanged || activeFileChanged
+      const activeTabTypeByWorktree =
+        openFilesChanged || activeFileChanged || changed.has(fActiveType)
+      const markdownFrontmatterVisible = openFilesChanged || changed.has(fFrontmatter)
+      assignSelectedEditorSessionFields(patch, editorData, {
+        openFilesByWorktree,
+        activeFileIdByWorktree,
+        activeTabTypeByWorktree,
+        markdownFrontmatterVisible
+      })
     } else {
       Object.assign(patch, editorData)
     }
