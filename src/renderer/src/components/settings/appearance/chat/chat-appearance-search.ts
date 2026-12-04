@@ -106,6 +106,26 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           )
         ]
       },
+      lineHeight: {
+        targetSectionId: 'chat-line-height',
+        title: translate('settings.appearance.chat.lineHeight', 'Line height'),
+        description: translate(
+          'settings.appearance.chat.lineHeightDescription',
+          'Line spacing for message paragraphs and lists.'
+        ),
+        keywords: [
+          translate('settings.appearance.chat.title', 'Chat UI'),
+          ...translateSearchKeyword(
+            'settings.appearance.chat.lineHeightKeywordLineHeight',
+            'line height'
+          ),
+          ...translateSearchKeyword(
+            'settings.appearance.chat.lineHeightKeywordLineSpacing',
+            'line spacing'
+          ),
+          ...translateSearchKeyword('settings.appearance.chat.lineHeightKeywordLeading', 'leading')
+        ]
+      },
       width: {
         targetSectionId: 'chat-width',
         title: translate('settings.appearance.chat.width', 'Width'),

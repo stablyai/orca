@@ -1,10 +1,13 @@
 import {
   DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
   DEFAULT_NATIVE_CHAT_FONT_SIZE,
+  DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
   MAX_NATIVE_CHAT_CODE_FONT_SIZE,
   MAX_NATIVE_CHAT_FONT_SIZE,
+  MAX_NATIVE_CHAT_LINE_HEIGHT,
   MIN_NATIVE_CHAT_CODE_FONT_SIZE,
   MIN_NATIVE_CHAT_FONT_SIZE,
+  MIN_NATIVE_CHAT_LINE_HEIGHT,
   normalizeNativeChatAppearanceSettings,
   resetNativeChatAppearanceSettings,
   resolveNativeChatAppearanceSettings,
@@ -115,6 +118,23 @@ export function AppearanceChatSection({
           integer
           suffix={t('settings.appearance.chat.pixels', 'px')}
           onChange={(codeFontSize) => update({ codeFontSize })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        id={entries.lineHeight.targetSectionId}
+        {...entries.lineHeight}
+        forceVisible={forceVisiblePrimary}
+      >
+        <NumberField
+          label={entries.lineHeight.title}
+          description={entries.lineHeight.description}
+          value={appearance.lineHeight}
+          defaultValue={DEFAULT_NATIVE_CHAT_LINE_HEIGHT}
+          min={MIN_NATIVE_CHAT_LINE_HEIGHT}
+          max={MAX_NATIVE_CHAT_LINE_HEIGHT}
+          step={0.1}
+          placeholder={`${MIN_NATIVE_CHAT_LINE_HEIGHT}-${MAX_NATIVE_CHAT_LINE_HEIGHT}`}
+          onChange={(lineHeight) => update({ lineHeight })}
         />
       </SearchableSetting>
       <SearchableSetting
