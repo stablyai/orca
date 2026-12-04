@@ -1,6 +1,7 @@
 import { access } from 'node:fs/promises'
 import { claudeProfileMarkerPath } from '../claude-profile-paths'
 import type { ClaudeProfileRouter } from './claude-profile-router'
+import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
 const exists = (path: string): Promise<boolean> =>
   access(path).then(
@@ -22,7 +23,12 @@ export class ClaudePreparedAccountRefresh {
     this.removing.add(accountId)
   }
 
-  async run(accountIds: string[]): Promise<void> {
+  run(accountIds: string[]): Promise<void> {
+    // One Claude command lookup for the whole pass, not one per account.
+    return withCliCommandLookupPass(() => this.refreshEach(accountIds))
+  }
+
+  private async refreshEach(accountIds: string[]): Promise<void> {
     for (const accountId of accountIds) {
       try {
         const profile = this.router.describe(accountId)
