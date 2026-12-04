@@ -1,4 +1,5 @@
 import { readFileSync, rmSync } from 'node:fs'
+import { readBrowserPasswordAgentAccess } from '../../shared/browser/passwords/browser-password-agent-access'
 import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords/browser-passwords-types'
 import { getSecretStore, hasSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
@@ -39,6 +40,8 @@ export type BrowserPasswordStoreFailure =
   | { ok: false; reason: 'not-found' }
   /** An origin that is not http(s), an empty password, or a username already saved for the site. */
   | { ok: false; reason: 'invalid-origin' | 'invalid-password' | 'duplicate' }
+  /** An agent access setting that is not one (too many callers, a hole, an unknown kind). */
+  | { ok: false; reason: 'invalid-access' }
 
 export type BrowserPasswordStoreResult<T> = { ok: true; value: T } | BrowserPasswordStoreFailure
 
@@ -145,6 +148,14 @@ function isEntrySummary(value: unknown): value is BrowserPasswordEntrySummary {
   )
 }
 
+/** A malformed or `ask` agent access reads as absent: a person confirms every agent use. */
+function withValidAgentAccess(entry: BrowserPasswordEntrySummary): BrowserPasswordEntrySummary {
+  const access = readBrowserPasswordAgentAccess(entry.agentAccess)
+  const next = { ...entry }
+  delete next.agentAccess
+  return access && access.mode !== 'ask' ? { ...next, agentAccess: access } : next
+}
+
 function parseIndex(json: string): BrowserPasswordVaultIndex | null {
   const value: unknown = JSON.parse(json)
   if (
@@ -156,7 +167,7 @@ function parseIndex(json: string): BrowserPasswordVaultIndex | null {
   ) {
     return null
   }
-  return { entries: value.entries, neverOrigins: value.neverOrigins }
+  return { entries: value.entries.map(withValidAgentAccess), neverOrigins: value.neverOrigins }
 }
 
 function parsePersistedVault(text: string): PersistedVault | null {
@@ -268,6 +279,20 @@ export type BrowserPasswordEntryChange = Partial<BrowserPasswordEntrySummary> & 
   sealedPassword?: string
   /** null removes the note. */
   sealedNote?: string | null
+}
+
+/**
+ * The change that stores an agent access setting: checked again here, not only at IPC, and copied,
+ * so the vault never keeps the caller's object. Ask is stored as absent.
+ */
+export function agentAccessChange(
+  access: unknown
+): BrowserPasswordStoreResult<BrowserPasswordEntryChange> {
+  const checked = readBrowserPasswordAgentAccess(access)
+  if (!checked) {
+    return { ok: false, reason: 'invalid-access' }
+  }
+  return { ok: true, value: { agentAccess: checked.mode === 'ask' ? undefined : checked } }
 }
 
 export function changeBrowserPasswordVaultEntry(
