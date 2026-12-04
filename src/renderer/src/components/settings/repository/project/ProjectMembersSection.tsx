@@ -116,7 +116,7 @@ export function ProjectMembersSection({
     )
   }
 
-  const handleBrowseFromDisk = (intent: 'git' | 'folder'): void => {
+  const handleBrowseFromDisk = (): void => {
     setErrorText(null)
     void window.api.repos
       .pickFolder()
@@ -139,7 +139,7 @@ export function ProjectMembersSection({
           ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
         }
         await persistMembers([...members, nextMember])
-        if (intent === 'folder' && probed.kind === 'git') {
+        if (probed.kind === 'git') {
           toast.info(
             t(
               'settings.project.members.upgradedToGit',
@@ -207,18 +207,15 @@ export function ProjectMembersSection({
                 <ChevronDown className="size-3 opacity-70" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuContent align="end" className="w-64">
               {isLocalHost ? (
-                <>
-                  <DropdownMenuItem onSelect={() => handleBrowseFromDisk('git')}>
-                    <GitBranch className="size-4" />
-                    {t('settings.project.members.addGitRepo', 'Open git repository…')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => handleBrowseFromDisk('folder')}>
-                    <FolderPlus className="size-4" />
-                    {t('settings.project.members.addPlainFolder', 'Add folder from disk…')}
-                  </DropdownMenuItem>
-                </>
+                <DropdownMenuItem onSelect={() => handleBrowseFromDisk()}>
+                  <FolderPlus className="size-4" />
+                  {t(
+                    'settings.project.members.addPlainFolder',
+                    'Add repository or folder from disk…'
+                  )}
+                </DropdownMenuItem>
               ) : null}
               {availableRepos.length > 0 ? (
                 <>
