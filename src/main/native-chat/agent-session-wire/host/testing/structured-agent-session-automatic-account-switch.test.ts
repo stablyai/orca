@@ -31,7 +31,7 @@ function reading(accountId: string, usedPercent: number): ProviderRateLimits {
   }
 }
 
-it('requires recorded acceptance and spends a settled limit event only once', async () => {
+it('keeps an accepted limit cut pending across restart until a backup has room', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-auto-switch-'))
   let settings = getDefaultSettings(root)
   const ids = ['current', 'later', 'next']
@@ -57,10 +57,7 @@ it('requires recorded acceptance and spends a settled limit event only once', as
   const projects = join(home.path, 'projects')
   const transcriptPath = join(projects, 'test.jsonl')
   const exhausted = reading('current', 100)
-  const observations = indexAccountUsageObservations(exhausted, [
-    { accountId: 'later', rateLimits: reading('later', 30) },
-    { accountId: 'next', rateLimits: reading('next', 20) }
-  ])
+  let observations = indexAccountUsageObservations(exhausted, [])
   const switches: string[] = []
   let accountQueueIdle = true
   let transcriptReads = 0
@@ -158,10 +155,18 @@ it('requires recorded acceptance and spends a settled limit event only once', as
     expect(transcriptReads).toBe(0)
     accountQueueIdle = true
     await host.usageLimitContinue.tick()
+    expect(switches).toEqual([])
+    expect(settings.automaticAccountSwitchHistory?.claude).toBeUndefined()
+    await rig.restartHostProcess()
+    observations = indexAccountUsageObservations(exhausted, [
+      { accountId: 'later', rateLimits: reading('later', 30) },
+      { accountId: 'next', rateLimits: reading('next', 20) }
+    ])
+    await rig.host.usageLimitContinue.tick()
     // The selected source remains A here: a later sweep cannot spend the same cut again.
-    await host.usageLimitContinue.tick()
+    await rig.host.usageLimitContinue.tick()
     expect(switches).toEqual(['next'])
-    expect(transcriptReads).toBe(1)
+    expect(transcriptReads).toBe(2)
     expect(settings.automaticAccountSwitchHistory?.claude).toEqual({
       through: NOW,
       advances: [{ accountId: 'current', spentUntil: RESET, exhaustedAt: NOW }]
