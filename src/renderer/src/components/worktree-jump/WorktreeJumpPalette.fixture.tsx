@@ -189,11 +189,6 @@ function scaleCase(partialStore: Partial<AppState>) {
       showSleepingWorkspaces: true,
       ...partialStore
     },
-    setup: () => {
-      Reflect.set(window, '__setFixtureStore', (next: Partial<AppState>) =>
-        useAppStore.setState(next)
-      )
-    },
     render: () => <WorktreeJumpPalette />
   })
 }
@@ -206,6 +201,42 @@ export const loading = scaleCase({
 export const noMatches = scaleCase({
   repos: [],
   worktreesByRepo: {},
+  openFiles: [],
+  tabsByWorktree: {},
+  unifiedTabsByWorktree: {}
+})
+
+export const emptyFilterActive = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {
+    'repo-1': [
+      makeWorktree('filter-wt-1', 'workspace-01', {
+        repoId: 'repo-1',
+        path: '/work/workspace-1',
+        branch: 'refs/heads/feat/item-1',
+        lastActivityAt: 1000
+      })
+    ]
+  },
+  filterRepoIds: ['repo-2'],
+  openFiles: [],
+  tabsByWorktree: {},
+  unifiedTabsByWorktree: {}
+})
+
+export const emptyNoOtherWorktrees = scaleCase({
+  repos: [repo],
+  activeWorktreeId: 'only-wt',
+  worktreesByRepo: {
+    'repo-1': [
+      makeWorktree('only-wt', 'only-workspace', {
+        repoId: 'repo-1',
+        path: '/work/only-workspace',
+        branch: 'refs/heads/main',
+        isMainWorktree: true
+      })
+    ]
+  },
   openFiles: [],
   tabsByWorktree: {},
   unifiedTabsByWorktree: {}

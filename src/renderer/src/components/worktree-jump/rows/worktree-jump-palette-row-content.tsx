@@ -279,12 +279,19 @@ export function PaletteLocationChip({
   )
 }
 
-export function PaletteState({ title }: { title: string }): React.JSX.Element {
+export function PaletteState({
+  title,
+  subtitle
+}: {
+  title: string
+  subtitle?: string
+}): React.JSX.Element {
   return (
     <div className="flex items-center justify-center px-5 py-9 text-center">
-      <p className="whitespace-nowrap text-sm font-medium leading-5 text-muted-foreground">
-        {title}
-      </p>
+      <div>
+        <p className="text-sm font-medium leading-5 text-muted-foreground">{title}</p>
+        {subtitle ? <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p> : null}
+      </div>
     </div>
   )
 }

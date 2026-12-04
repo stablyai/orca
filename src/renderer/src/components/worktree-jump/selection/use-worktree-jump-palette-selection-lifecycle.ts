@@ -32,6 +32,13 @@ type WorktreeJumpPaletteSelectionLifecycleInput = WorktreeJumpPaletteStoreState 
   WorktreeJumpPaletteWorktrees
 
 export function useWorktreeJumpPaletteSelectionLifecycle({
+  visibleWorktreesForState,
+  hasQuery,
+  searchScopeWorktrees,
+  browserPageEntries,
+  simulatorTabEntries,
+  workspaceTabEntries,
+  middleItems,
   taskItems,
   visible,
   wasVisibleRef,
@@ -67,6 +74,13 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   fallbackFocusInnerFrameRef,
   closeModal
 }: WorktreeJumpPaletteSelectionLifecycleInput) {
+  const hasAnyWorktrees = visibleWorktreesForState.length > 0
+  const hasAnySearchableWorktrees = hasQuery ? searchScopeWorktrees.length > 0 : hasAnyWorktrees
+  const hasAnyOpenTabs =
+    browserPageEntries.length > 0 ||
+    simulatorTabEntries.length > 0 ||
+    workspaceTabEntries.length > 0
+  const hasAnyMiddleResults = middleItems.length > 0
   useEffect(() => {
     if (visible && !wasVisibleRef.current) {
       recordFeatureInteraction('cmd-j')
@@ -258,6 +272,10 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     ]
   )
   return {
+    hasAnyWorktrees,
+    hasAnySearchableWorktrees,
+    hasAnyOpenTabs,
+    hasAnyMiddleResults,
     commandSelectedItemId,
     handleCommandSelectionChange,
     handleQueryChange,

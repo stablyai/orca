@@ -123,6 +123,36 @@ function buildCmdJProjectSearchCandidates(
   return candidates
 }
 
+export function hasCmdJProjectSearchCandidates(
+  {
+    projectGroups,
+    repos,
+    projects,
+    projectHostSetups,
+    renderableRepoIds
+  }: {
+    projectGroups: readonly ProjectGroup[]
+    repos: readonly Repo[]
+    projects: readonly Project[]
+    projectHostSetups: readonly ProjectHostSetup[]
+    renderableRepoIds?: ReadonlySet<string>
+  },
+  t?: Translate
+): boolean {
+  return (
+    buildCmdJProjectSearchCandidates(
+      {
+        projectGroups,
+        repos,
+        projects,
+        projectHostSetups,
+        renderableRepoIds
+      },
+      t
+    ).length > 0
+  )
+}
+
 function projectRankingForCandidate(
   query: string,
   queryTokens: readonly string[],

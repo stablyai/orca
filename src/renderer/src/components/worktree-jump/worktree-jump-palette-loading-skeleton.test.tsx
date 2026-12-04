@@ -3,9 +3,29 @@ import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import WorktreeJumpPalette from './WorktreeJumpPalette'
+import {
+  getWorktreeJumpPaletteEmptyState,
+  type WorktreeJumpPaletteEmptyStateInput
+} from './results/worktree-jump-palette-empty-state'
+import { PaletteState } from './rows/worktree-jump-palette-row-content'
 import { makeRepo, makeWorktree } from './worktree-jump-palette-test-fixtures'
 
 const initialState = useAppStore.getState()
+
+function makeEmptyStateInput(
+  overrides: Partial<WorktreeJumpPaletteEmptyStateInput> = {}
+): WorktreeJumpPaletteEmptyStateInput {
+  return {
+    filterActive: false,
+    hasQuery: false,
+    hasAnySearchableWorktrees: false,
+    hasAnyProjectSearchCandidates: false,
+    hasAnyMiddleResults: false,
+    hasAnyOpenTabs: false,
+    hasAnyWorktrees: false,
+    ...overrides
+  }
+}
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -65,7 +85,53 @@ it('uses "Jump to..." as the input placeholder', () => {
   expect(wrapper?.textContent).toContain('Jump to...')
 })
 
-it('shows "No matches" only with no helper sentence in the empty state', async () => {
+it('returns "No matches" only (no helper sentence) when a search query matches nothing', () => {
+  const state = getWorktreeJumpPaletteEmptyState(
+    makeEmptyStateInput({ hasQuery: true, hasAnySearchableWorktrees: true })
+  )
+  expect(state).toEqual({ title: 'No matches', subtitle: '' })
+
+  const { container } = render(<PaletteState title={state.title} subtitle={state.subtitle} />)
+  const paragraphs = Array.from(container.querySelectorAll('p'))
+  expect(paragraphs).toHaveLength(1)
+  expect(paragraphs[0]?.textContent).toBe('No matches')
+})
+
+it('preserves the active-filter empty state with title and helper sentence', () => {
+  const state = getWorktreeJumpPaletteEmptyState(
+    makeEmptyStateInput({ filterActive: true, hasQuery: true, hasAnySearchableWorktrees: true })
+  )
+  expect(state).toEqual({
+    title: 'No results match the active filter',
+    subtitle: 'Clear the filter above, or widen it to more hosts and projects.'
+  })
+
+  const { container } = render(<PaletteState title={state.title} subtitle={state.subtitle} />)
+  const paragraphs = Array.from(container.querySelectorAll('p'))
+  expect(paragraphs).toHaveLength(2)
+  expect(paragraphs[0]?.textContent).toBe('No results match the active filter')
+  expect(paragraphs[1]?.textContent).toBe(
+    'Clear the filter above, or widen it to more hosts and projects.'
+  )
+})
+
+it('preserves the no-query-with-worktrees empty state', () => {
+  const state = getWorktreeJumpPaletteEmptyState(
+    makeEmptyStateInput({ hasQuery: false, hasAnyWorktrees: true, hasAnyOpenTabs: false })
+  )
+  expect(state).toEqual({
+    title: 'No other worktrees to switch to',
+    subtitle: 'Type to search worktrees, settings, tabs, and actions.'
+  })
+
+  const { container } = render(<PaletteState title={state.title} subtitle={state.subtitle} />)
+  const paragraphs = Array.from(container.querySelectorAll('p'))
+  expect(paragraphs).toHaveLength(2)
+  expect(paragraphs[0]?.textContent).toBe('No other worktrees to switch to')
+  expect(paragraphs[1]?.textContent).toBe('Type to search worktrees, settings, tabs, and actions.')
+})
+
+it('preserves the nothing-at-all empty state when the palette has no worktrees or tabs', async () => {
   useAppStore.setState({
     repos: [],
     worktreesByRepo: {},
@@ -87,6 +153,7 @@ it('shows "No matches" only with no helper sentence in the empty state', async (
   const empty = document.querySelector('[data-slot="command-empty"]')
   expect(empty).not.toBeNull()
   const paragraphs = Array.from(empty?.querySelectorAll('p') ?? [])
-  expect(paragraphs).toHaveLength(1)
-  expect(paragraphs[0]?.textContent).toBe('No matches')
+  expect(paragraphs).toHaveLength(2)
+  expect(paragraphs[0]?.textContent).toBe('No active worktrees, settings, actions, or open tabs')
+  expect(paragraphs[1]?.textContent).toBe('Create a worktree or open a tab in Orca to get started.')
 })

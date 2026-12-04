@@ -2701,9 +2701,9 @@
     },
     "renderCapOverflow": "{{value0}} more",
     "seeMore": "See more",
-    "noMatches": "No matches",
-    "loadingResults": "Loading search results",
     "filter": {
+      "emptyTitle": "No results match the active filter",
+      "emptySubtitle": "Clear the filter above, or widen it to more hosts and projects.",
       "tabKey": "Tab",
       "label": "Filter",
       "activeCount": "{{value0}} active",
@@ -2733,7 +2733,9 @@
     "taskCreate": "Create workspace",
     "taskSearchLoading": "Searching tasks…",
     "taskSearchFailed": "Some task sources could not be searched",
-    "taskSearchRetry": "Retry"
+    "taskSearchRetry": "Retry",
+    "noMatches": "No matches",
+    "loadingResults": "Loading search results"
   },
   "auto": {
     "App": {
@@ -5146,6 +5148,10 @@
         "739bda980c": "primary",
         "556e7232ca": "Current",
         "4ee378034d": "Jump to...",
+        "f7fda8d562": "Create a worktree or open a tab in Orca to get started.",
+        "1628fd7dfa": "No active worktrees, settings, actions, or open tabs",
+        "b781ae05e3": "Type to search worktrees, settings, tabs, and actions.",
+        "f60f8730be": "No other worktrees to switch to",
         "2c38630a01": "Workspace no longer exists",
         "7726ce9970": "Mobile emulator tab no longer exists",
         "d7d496a451": "Browser page no longer exists",

@@ -15,7 +15,10 @@ import type { WorktreeJumpPaletteController } from './use-worktree-jump-palette-
 import { WorktreeJumpPaletteEntry } from './rows/worktree-jump-palette-entry'
 import { WorktreeJumpPaletteLoadingSkeleton } from './rows/worktree-jump-palette-loading-skeleton'
 import { FooterKey, PaletteState } from './rows/worktree-jump-palette-row-content'
-import { getWorktreeJumpPaletteResultCount } from './results/worktree-jump-palette-empty-state'
+import {
+  getWorktreeJumpPaletteEmptyState,
+  getWorktreeJumpPaletteResultCount
+} from './results/worktree-jump-palette-empty-state'
 
 const RESULT_KEYS = new Set(['Enter', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp'])
 
@@ -33,6 +36,7 @@ export function WorktreeJumpPaletteSurface({
     (item) => item.id === controller.commandSelectedItemId
   )
   const modKey = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl'
+  const emptyState = getWorktreeJumpPaletteEmptyState(controller, t)
   const resultCount = getWorktreeJumpPaletteResultCount(controller)
   const showLoadingSkeleton =
     !resultsReady ||
@@ -184,7 +188,7 @@ export function WorktreeJumpPaletteSurface({
           <WorktreeJumpPaletteLoadingSkeleton />
         ) : controller.selectableItems.length === 0 && !controller.showCreateAction ? (
           <CommandEmpty className="py-0">
-            <PaletteState title={t('worktreeJumpPalette.noMatches', 'No matches')} />
+            <PaletteState title={emptyState.title} subtitle={emptyState.subtitle} />
           </CommandEmpty>
         ) : (
           <>

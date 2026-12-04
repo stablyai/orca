@@ -1709,6 +1709,8 @@
       "automationItem": "Automatización"
     },
     "filter": {
+      "emptyTitle": "Ningún resultado coincide con el filtro activo",
+      "emptySubtitle": "Borra el filtro de arriba o amplíalo a más hosts y proyectos.",
       "tabKey": "Tab",
       "label": "Filtrar",
       "activeCount": "{{value0}} activos",
@@ -4117,6 +4119,10 @@
         "739bda980c": "primario",
         "556e7232ca": "Actual",
         "4ee378034d": "Saltar a...",
+        "f7fda8d562": "Crea un worktree o abre una pestaña en Orca para comenzar.",
+        "1628fd7dfa": "No hay worktrees activos, ajustes, acciones ni pestañas abiertas",
+        "b781ae05e3": "Escribe para buscar worktrees, ajustes, pestañas y acciones.",
+        "f60f8730be": "No hay otros worktrees a los que cambiar",
         "2c38630a01": "El espacio de trabajo ya no existe",
         "7726ce9970": "La pestaña del emulador móvil ya no existe",
         "d7d496a451": "La página del navegador ya no existe",
