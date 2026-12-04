@@ -26,7 +26,10 @@ export async function healPendingCodexAccountThreads(
   options: CodexSessionIndexHealOptions = {}
 ): Promise<CodexAccountSessionIndexHealSummary> {
   const summary = upToDateSummary()
-  const homeKey = normalizeRuntimePathForComparison(codexHomePath)
+  const normalizedHome = normalizeRuntimePathForComparison(codexHomePath)
+  const homeKey = options.failureCacheScope
+    ? `${options.failureCacheScope}\0${normalizedHome}`
+    : normalizedHome
   const failed = failedThreadIdsByHome.get(homeKey) ?? new Set<string>()
   failedThreadIdsByHome.set(homeKey, failed)
   // /resume hides unindexed threads once any are indexed; prioritize recent work during long heals.

@@ -22,6 +22,7 @@ export const PROCESS_ROW_TIMEOUT_MS = 2_000
 /** Linux /proc starts use clock ticks; ps lstart requires second-boundary PID-reuse checks. */
 export type ProviderProcessRow = Pick<ProcessTableRow, 'pid' | 'ppid' | 'pgid' | 'startedAt'> & {
   startResolution: 'clock-tick' | 'microsecond' | 'second'
+  zombie?: true
 }
 
 /** `null`: no such process. `'unverifiable'`: the read failed, which proves nothing. */
@@ -68,7 +69,14 @@ export function parseLinuxProcStat(pid: number, stat: string): ProviderProcessRo
   if (!Number.isSafeInteger(ppid) || !Number.isSafeInteger(pgid) || !/^\d+$/.test(ticks ?? '')) {
     return null
   }
-  return { pid, ppid, pgid, startedAt: `clock-tick:${ticks}`, startResolution: 'clock-tick' }
+  return {
+    pid,
+    ppid,
+    pgid,
+    startedAt: `clock-tick:${ticks}`,
+    startResolution: 'clock-tick',
+    ...(fields[0] === 'Z' || fields[0] === 'X' ? { zombie: true } : {})
+  }
 }
 
 async function readLinuxProcStatRow(pid: number): Promise<ProcessRowRead> {

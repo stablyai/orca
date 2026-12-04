@@ -22,14 +22,11 @@ import {
   hasCompletedCodexSessionBackfillMarker,
   markCodexSessionBackfillMarkerNeedsFullScan
 } from '../../../codex/history/backfill/codex-session-backfill-marker'
-import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
-import { LazyWslCodexAccountHistoryLaunches } from '../../../codex/history/shared-store/lazy-wsl-codex-account-history'
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import { CodexRuntimeHomeSync } from '../runtime-home-service-sync'
+import { CodexRuntimeHomeWslHistory } from './runtime-home-service-wsl-history'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
 
-export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
+export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeWslHistory {
   protected readonly accountHistoryPasses = new CodexAccountHistoryPasses({
     sharedHomes: () =>
       isCodexHistorySharedAcrossAccounts(this.store.getSettings())
@@ -38,7 +35,6 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     wslHomeCount: () =>
       this.store.getSettings().codexManagedAccounts.filter(this.getWslManagedHomePath, this).length
   })
-  private readonly wslAccountHistory = new LazyWslCodexAccountHistoryLaunches()
 
   // Host accounts refresh auth in separate homes so concurrent accounts cannot race one auth.json.
   protected getSelfContainedManagedHostAccount(): CodexManagedAccount | null {
@@ -295,48 +291,5 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       this.hostSystemDefaultSessionMigrationPending = true
     }
     return this.prepareHostSystemDefaultSessionMigrationPass()
-  }
-
-  // Inside the distro its ~/.codex is the store; host and guest stores stay separate.
-  /** The launched WSL account home's pass is awaited, ahead of the distro's other homes. */
-  protected prepareWslAccountHistory(
-    target: CodexAccountSelectionTarget,
-    runtimeHomePath: string | null
-  ): Promise<void> {
-    if (process.platform !== 'win32' || !runtimeHomePath) {
-      return Promise.resolve()
-    }
-    const distro =
-      target.wslDistro?.trim() || parseWslUncPath(runtimeHomePath)?.distro || getDefaultWslDistro()
-    const storeHome = distro
-      ? this.getWslSystemCodexHomePath({ runtime: 'wsl', wslDistro: distro })
-      : null
-    if (!distro || !storeHome) {
-      return Promise.resolve()
-    }
-    const linuxPathOf = (home: string): string => parseWslUncPath(home)?.linuxPath ?? home
-    const launched = linuxPathOf(runtimeHomePath)
-    const run = (accountHome: string, forLaunch: boolean): Promise<void> =>
-      this.wslAccountHistory.run(
-        {
-          distro,
-          accountHome,
-          storeHome: linuxPathOf(storeHome),
-          shared: isCodexHistorySharedAcrossAccounts(this.store.getSettings())
-        },
-        { forLaunch }
-      )
-    const accountHomes = this.store
-      .getSettings()
-      .codexManagedAccounts.flatMap(
-        (account) => this.getWslLaunchCodexHomePath(account, distro) ?? []
-      )
-      .map(linuxPathOf)
-    // The launched home first: the launch waits for it, never for its siblings' migrations.
-    const launch = accountHomes.includes(launched) ? run(launched, true) : Promise.resolve()
-    for (const home of accountHomes.filter((candidate) => candidate !== launched)) {
-      void run(home, false)
-    }
-    return launch
   }
 }

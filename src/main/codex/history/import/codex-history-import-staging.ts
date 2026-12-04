@@ -8,7 +8,6 @@ import { isHardLinkUnsupportedError } from '../rollouts/codex-rollout-copy'
 import {
   clearDarwinFileFlags,
   readingSource,
-  removeStagedCopy,
   stageRolloutCopy
 } from '../rollouts/codex-rollout-staged-copy'
 
@@ -123,25 +122,17 @@ export async function canWriteIn(folder: string, runId: string): Promise<boolean
  */
 export async function stageImportRollout(
   from: string,
-  staged: string
+  staged: string,
+  signal?: AbortSignal
 ): Promise<'staged' | 'source-changed'> {
   const readSource = (): Promise<BigIntStats> =>
     readingSource(from, () => stat(from, { bigint: true }))
+  signal?.throwIfAborted()
   const source = await readSource()
-  let kept = false
-  try {
-    await stageRolloutCopy(source, from, staged)
-    await makeStagedCopyWritable(staged)
-    if (!sameSource(source, await readSource())) {
-      return 'source-changed'
-    }
-    kept = true
-    return 'staged'
-  } finally {
-    if (!kept) {
-      await removeStagedCopy(staged).catch((error: unknown) =>
-        console.warn('[codex-history-import] Could not remove staged copy:', staged, error)
-      )
-    }
-  }
+  signal?.throwIfAborted()
+  await stageRolloutCopy(source, from, staged, signal)
+  signal?.throwIfAborted()
+  await makeStagedCopyWritable(staged)
+  signal?.throwIfAborted()
+  return sameSource(source, await readSource()) ? 'staged' : 'source-changed'
 }

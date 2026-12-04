@@ -32,7 +32,11 @@ import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 
-import type { ResolvedTerminalWorkspaceLaunchTarget } from './terminal-workspace-launch-target'
+import {
+  withoutWorktreeLineage,
+  type ResolvedTerminalWorkspaceLaunchTarget,
+  type TerminalWorkspaceLaunchOptions
+} from './terminal-workspace-launch-target'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { homedir } from 'node:os'
 import { getExplicitWorktreeIdSelector } from '../../workspaces/catalog/runtime-worktree-selection'
@@ -42,6 +46,7 @@ import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/t
 import { WorktreeIdRequiresFullPathError } from '../../workspaces/lineage/worktree-id-requires-full-path-error'
 import { triggerTerminalSpawnPushTargetMaterialization } from './runtime-terminal-spawn-push-target-materialization'
 import { resolveCreatedWorktreeTerminalTarget } from './runtime-created-worktree-terminal-target'
+import { checkSavedWorktreePrivateHistory } from './terminal-worktree-private-history'
 const AGENT_HOOK_RUNTIME_ENV_KEYS = [
   'ORCA_AGENT_HOOK_PORT',
   'ORCA_AGENT_HOOK_TOKEN',
@@ -56,23 +61,6 @@ export type TerminalWorkspaceCreationEvidence = [
   resolvedWorktree?: ResolvedWorktree,
   resolvedFolder?: FolderWorkspace
 ]
-
-// Why: folder and floating workspaces have no worktree row, so no parent, children or lineage.
-function withoutWorktreeLineage(worktree: Worktree): ResolvedWorktree {
-  return {
-    ...worktree,
-    parentWorktreeId: null,
-    childWorktreeIds: [],
-    lineage: null,
-    git: {
-      path: worktree.path,
-      head: worktree.head,
-      branch: worktree.branch,
-      isBare: worktree.isBare,
-      isMainWorktree: worktree.isMainWorktree
-    }
-  }
-}
 
 export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree extends OrcaRuntimeWithBrowserWorkspaceRouting {
   protected resolveBrowserNetworkExecutionHostForWorktree(worktree?: {
@@ -137,7 +125,7 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
   async resolveTerminalWorkspaceLaunchScope(
     selector: string,
     createdWorktree?: Worktree,
-    options: { wslUserAct?: boolean; readOnly?: boolean } = {},
+    options: TerminalWorkspaceLaunchOptions = {},
     resolvedWorktree?: ResolvedWorktree,
     resolvedFolder?: FolderWorkspace
   ): Promise<TerminalWorkspaceLaunchScope> {
@@ -155,7 +143,7 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
   protected async resolveTerminalWorkspaceLaunchTarget(
     selector: string,
     createdWorktree?: Worktree,
-    options: { wslUserAct?: boolean; readOnly?: boolean } = {},
+    options: TerminalWorkspaceLaunchOptions = {},
     resolvedWorktree?: ResolvedWorktree,
     resolvedFolder?: FolderWorkspace,
     checkPath = true
@@ -189,6 +177,10 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
     }
 
     const worktreeSelector = launchTargetGitSelector(selector) ?? selector
+    const historyHold = checkSavedWorktreePrivateHistory(this.store, worktreeSelector, options)
+    if (historyHold) {
+      await historyHold
+    }
     const worktree =
       resolvedWorktree ??
       resolveCreatedWorktreeTerminalTarget(this.store, selector, createdWorktree) ??

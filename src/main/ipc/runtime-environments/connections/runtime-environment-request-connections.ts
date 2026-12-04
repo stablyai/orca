@@ -1,8 +1,6 @@
 import { createRuntimeEnvironmentStatusOwnerRegistry } from '../status/runtime-environment-status-owner-registry'
 import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from './runtime-environment-capability-evidence'
-import type { RuntimeEnvironmentCall } from '../requests/runtime-environment-call'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type {
   RuntimeOrchestrationEnvelope,
@@ -33,18 +31,20 @@ import { declareWslHostClient } from '../../../wsl/host-lifecycle/wsl-host-clien
 import { onWslHostIdleStopCleared } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { declarePairedDesktopAccount } from './paired-desktop-account-declaration'
 
-type CachedRuntimeConnection = {
+type CachedRuntimeConnection<Connection> = {
   pairingKey: string
-  connection: RemoteRuntimeRequestConnection
+  connection: Connection
 }
 
-type CachedSharedControlConnection = {
-  pairingKey: string
-  connection: RemoteRuntimeSharedControlConnection
-  answeredAt: () => number | null
-}
+type CachedSharedControlConnection =
+  CachedRuntimeConnection<RemoteRuntimeSharedControlConnection> & {
+    answeredAt: () => number | null
+  }
 
-const requestConnections = new Map<string, CachedRuntimeConnection>()
+const requestConnections = new Map<
+  string,
+  CachedRuntimeConnection<RemoteRuntimeRequestConnection>
+>()
 const sharedControlConnections = new Map<string, CachedSharedControlConnection>()
 
 export const {
@@ -69,10 +69,36 @@ export function isRemoteRuntimeConnectionReady(
   environmentId: string,
   pairedConnection: PairedRuntimeConnection
 ): boolean {
+  return getReadyRuntimeConnection(environmentId, pairedConnection) !== undefined
+}
+
+function getReadyRuntimeConnection(
+  environmentId: string,
+  pairedConnection: PairedRuntimeConnection
+) {
   const pairingKey = getPairingKey(pairedConnection)
-  return [sharedControlConnections.get(environmentId), requestConnections.get(environmentId)].some(
+  return [sharedControlConnections.get(environmentId), requestConnections.get(environmentId)].find(
     (cached) => cached?.pairingKey === pairingKey && cached.connection.isReady()
-  )
+  )?.connection
+}
+
+/** An attach probe cannot wake a host or negotiate a replacement socket. */
+export function requestOnReadyRuntimeConnection<TResult>(
+  environmentId: string,
+  pairedConnection: PairedRuntimeConnection,
+  method: string,
+  params: unknown,
+  timeoutMs: number
+): Promise<RuntimeRpcResponse<TResult> | null> {
+  const ready = getReadyRuntimeConnection(environmentId, pairedConnection)
+  if (ready instanceof RemoteRuntimeSharedControlConnection) {
+    return ready.request<TResult>(method, params, timeoutMs, undefined, undefined, {
+      readyOnly: true,
+      idlePassive: true
+    })
+  }
+  // request() checks readiness synchronously and retires this request on socket close.
+  return ready?.request<TResult>(method, params, timeoutMs) ?? Promise.resolve(null)
 }
 
 export function sendRemoteRuntimeConnectionRequest<TResult>(
@@ -127,58 +153,6 @@ export function sendRemoteRuntimeSharedControlRequest<TResult>(
     responseTimeoutMs,
     idlePassive
   })
-}
-
-/** Send only on the shared socket that proved expectedRuntimeId; return null if it changed or is unproven. */
-export async function sendRemoteRuntimeSharedControlRequestOnRuntime<TResult>(
-  environmentId: string,
-  pairedConnection: PairedRuntimeConnection,
-  call: RuntimeEnvironmentCall,
-  expectedRuntimeId: string
-): Promise<RuntimeRpcResponse<TResult> | null> {
-  const shared = getSharedControlConnection(environmentId, pairedConnection)
-  let statusSocket: number | undefined
-  const status = await shared.request<RuntimeStatus>(
-    'status.get',
-    undefined,
-    call.timeoutMs,
-    undefined,
-    call.signal,
-    {
-      beforeSend: () => void (statusSocket = shared.socketGeneration.peek()),
-      idlePassive: call.idlePassive
-    }
-  )
-  if (!status.ok || status.result.runtimeId !== expectedRuntimeId) {
-    return null
-  }
-  let socketChanged = false
-  const beforeSend = (): void => {
-    socketChanged = shared.socketGeneration.peek() !== statusSocket
-    if (socketChanged) {
-      throw new Error('Runtime connection changed before sending')
-    }
-  }
-  try {
-    return await shared.request<TResult>(
-      call.method,
-      call.params,
-      call.timeoutMs,
-      call.envelope,
-      call.signal,
-      {
-        beforeSend,
-        prepareRequest: call.prepareRequest,
-        prepareGuard: call.prepareGuard,
-        idlePassive: call.idlePassive
-      }
-    )
-  } catch (error) {
-    if (socketChanged) {
-      return null
-    }
-    throw error
-  }
 }
 
 export function subscribeRemoteRuntimeSharedControlRequest<TResult>(
@@ -256,7 +230,7 @@ export function retryRemoteRuntimeSharedControlConnectionsNow(): void {
   probeAllRemoteRuntimeSocketsNow()
 }
 
-function getSharedControlConnection(
+export function getSharedControlConnection(
   environmentId: string,
   pairedConnection: PairedRuntimeConnection
 ): RemoteRuntimeSharedControlConnection {

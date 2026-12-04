@@ -292,8 +292,9 @@ export function createProviderSpawnSpec(
     closeRequest = 'stdin-end-and-sigterm',
     stdinEndGraceMs = PROVIDER_STDIN_END_GRACE_MS,
     sigtermGraceMs = PROVIDER_SIGTERM_GRACE_MS,
-    ownerExecutable
-  }: ProviderSupervisorOptions = {}
+    usePortableSupervisor = false,
+    ownerExecutable = usePortableSupervisor ? process.execPath : undefined
+  }: ProviderSupervisorOptions & { usePortableSupervisor?: boolean } = {}
 ) {
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
   assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
@@ -317,6 +318,7 @@ export function createProviderSpawnSpec(
     cwd: launch.cwd ?? process.cwd(),
     detached: supervised,
     supervised,
+    ...(usePortableSupervisor ? { usePortableSupervisor: true } : {}),
     lifetime,
     closeRequest,
     stdinEndGraceMs,

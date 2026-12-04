@@ -74,7 +74,7 @@ export function wrapWslCommandProcess(child: ChildProcessWithoutNullStreams): Re
     stdin: child.stdin,
     stderr: child.stderr,
     close: () => {
-      if (child.exitCode !== null || child.signalCode !== null) {
+      if (child.exitCode !== null || child.signalCode !== null || closingChildren.has(child)) {
         return
       }
       // EOF first: a guest that exits on its own ends its WSL session; a killed wsl.exe can leave

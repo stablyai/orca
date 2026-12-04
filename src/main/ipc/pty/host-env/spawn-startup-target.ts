@@ -2,23 +2,14 @@ import {
   isWslShellName,
   type LocalWindowsTerminalRuntimeOptions
 } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import {
   resolveTerminalStartupCwd,
   type TerminalStartupCwdMissingDirFallback
 } from '../../../../shared/shell/launch/terminal-startup-cwd'
-import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { isWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
-import {
-  resolvePlainTerminalWorkspace,
-  resolvePlainTerminalProjectRuntime,
-  type LaunchScopeRuntimeStore
-} from '../../../workspaces/execution-host/local-project-runtime-resolution'
-import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
-import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import {
   holdPassiveRestoreOfStoppedWslDistro,
@@ -32,18 +23,9 @@ import {
 } from '../../../../shared/shell/launch/windows-terminal-shell'
 import { isGitBashAvailableAsync } from '../../../pty/shell-startup/git-bash'
 import { getCodexSelectionTargetForPty } from './codex-home'
+import { resolveStartupRuntime, type PtySpawnStartupArgs } from './spawn-startup-runtime'
 import { probeLocalStartupCwdDirectory } from './startup-cwd-directory-exists'
-
-// Window runtime comes from the renderer; host runtime comes from persistence.
-export type PtySpawnProjectRuntimeSource =
-  | { kind: 'sent'; projectRuntime: ProjectExecutionRuntimeResolution | undefined }
-  | {
-      kind: 'store'
-      store: LaunchScopeRuntimeStore | undefined
-      workspace?: TerminalWorkspaceLaunchScope
-      connectionId?: string | null
-      tabId?: string
-    }
+import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
 
 export type PtySpawnStartupTarget = {
   cwd: string | undefined
@@ -60,46 +42,22 @@ export type PtySpawnStartupTarget = {
   wslHoldReadAnchor?: number
 }
 
-type PtySpawnStartupArgs = {
-  worktreeId: string | undefined
-  cwd: string | undefined
-  /** Its worktree can imply the WSL distro. */
-  sessionId: string | undefined
-  shellOverride: string | undefined
-  /** The PTY an agent launch's command was quoted for. */
-  plannedPty?: LocalWindowsTerminalRuntimeOptions
-  projectRuntimeSource: PtySpawnProjectRuntimeSource
-  /** A known live pane never uses the cwd, so it skips the existence probe. */
-  preAdopted: boolean
-  getSettings: (() => Parameters<typeof resolveLocalPtyOptions>[0]) | undefined
-  resolveStartupCwd: (
-    worktreeId: string | undefined,
-    cwd: string | undefined,
-    missingDirFallback?: TerminalStartupCwdMissingDirFallback
-  ) => string | undefined
-  /** A restore or background start the user did not ask for; held here, before any provider or cwd probe can boot WSL. */
-  wslStartHold?: Pick<
-    PtySpawnOptions,
-    'wslPassiveRestore' | 'wslBackgroundStart' | 'sessionId' | 'isNewSession' | 'attachOnly'
-  >
-}
-
 export async function resolvePtySpawnStartupTarget(
   args: PtySpawnStartupArgs
 ): Promise<PtySpawnStartupTarget> {
-  const source = args.projectRuntimeSource
-  // A live pane and a quoted launch already own their runtime; only a fresh plain start derives it.
-  const workspace =
-    source.kind === 'store'
-      ? args.preAdopted || args.plannedPty
-        ? source.workspace
-        : resolvePlainTerminalWorkspace(
-            source.store,
-            args.worktreeId,
-            source.connectionId,
-            source.workspace
-          )
+  const rawShellCandidate =
+    args.plannedPty?.shellOverride ??
+    args.shellOverride ??
+    args.getSettings?.()?.terminalWindowsShell
+  const gitBashAvailable =
+    process.platform === 'win32' && rawShellCandidate?.trim() === WINDOWS_GIT_BASH_SHELL
+      ? await isGitBashAvailableAsync()
       : undefined
+  const { workspace, terminalRuntimeOptions: resolvedRuntime } = resolveStartupRuntime(
+    args,
+    resolveLocalPtyOptions,
+    { gitBashAvailable }
+  )
   const startupArgs = workspace
     ? {
         ...args,
@@ -110,39 +68,14 @@ export async function resolvePtySpawnStartupTarget(
         ) => resolveTerminalStartupCwd(workspace.path, cwd, fallback)
       }
     : args
-  const rawShellCandidate =
-    args.plannedPty?.shellOverride ??
-    args.shellOverride ??
-    args.getSettings?.()?.terminalWindowsShell
-  const gitBashAvailable =
-    process.platform === 'win32' && rawShellCandidate?.trim() === WINDOWS_GIT_BASH_SHELL
-      ? await isGitBashAvailableAsync()
-      : undefined
   const plannedShellOverride = args.plannedPty
     ? (resolveAvailableWindowsTerminalShell(args.plannedPty.shellOverride, gitBashAvailable) ??
       undefined)
     : undefined
-  const terminalRuntimeOptions = args.plannedPty
-    ? plannedShellOverride === args.plannedPty.shellOverride
-      ? args.plannedPty
-      : { ...args.plannedPty, shellOverride: plannedShellOverride }
-    : resolveLocalPtyOptions(
-        args.getSettings?.(),
-        args.preAdopted
-          ? undefined
-          : source.kind === 'sent'
-            ? source.projectRuntime
-            : resolvePlainTerminalProjectRuntime(
-                source.store,
-                args.worktreeId,
-                workspace,
-                source.tabId,
-                source.connectionId
-              ),
-        args.shellOverride,
-        process.env.COMSPEC || 'powershell.exe',
-        { gitBashAvailable }
-      )
+  const terminalRuntimeOptions =
+    args.plannedPty && plannedShellOverride !== args.plannedPty.shellOverride
+      ? { ...resolvedRuntime, shellOverride: plannedShellOverride }
+      : resolvedRuntime
   const heldWslDistro =
     args.wslStartHold && !args.preAdopted
       ? resolveWslSessionContext({

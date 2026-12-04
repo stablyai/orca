@@ -13,15 +13,16 @@ import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pendin
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
 import { runPaneResumeAttempt } from '../startup/in-place-resume-hold'
-import type {
-  PendingStartupCommand,
-  FreshSpawnOptions,
-  ColdRestoreAgentResumeStartup
+import {
+  savedSpawnHistoryIntent,
+  type PendingStartupCommand,
+  type FreshSpawnOptions,
+  type ColdRestoreAgentResumeStartup
 } from '../startup/fresh-spawn-types'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
-import { releaseDeferredCwdFence } from './deferred-spawn-release'
+import { clearPendingSpawnSerializer, releaseDeferredCwdFence } from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
@@ -65,14 +66,8 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     const preSignalPromise = session.runtimeEnvironmentId
       ? Promise.resolve(null)
       : window.api.pty.declarePendingPaneSerializer(session.cacheKey).catch(() => null)
-    const clearPreSignaledSerializer = (): void => {
-      // Slow serializer declarations must not block successor spawns; finish disposed pre-bind cleanup independently.
-      void preSignalPromise.then((gen) => {
-        if (typeof gen === 'number') {
-          void window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
-        }
-      })
-    }
+    const clearPreSignaledSerializer = (): void =>
+      clearPendingSpawnSerializer(session.cacheKey, preSignalPromise)
 
     session.transportConnectInFlightSince = Date.now()
     session.pendingSpawnDeferral = null
@@ -114,8 +109,11 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       ...(coldRestoreOverride ? { launchAgent: coldRestoreOverride.agent } : {}),
       ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
       // Why: a restart swaps one live session for one, and main stops the old PTY before admission.
-      resumeSpawnIntent:
-        visibleAtSpawn || session.userRestart ? 'user-resume' : 'automatic-restore',
+      ...savedSpawnHistoryIntent(
+        coldRestoreOverride?.agent,
+        Boolean(session.userRestart || options.explicitWslHistoryResume),
+        visibleAtSpawn
+      ),
       ...(session.userRestart ? { claimReplacedPtyId: session.claimPendingReplacedPtyId } : {}),
       shouldContinue: () =>
         !session.disposed &&

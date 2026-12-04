@@ -14,9 +14,21 @@ export type PendingStartupCommand = {
 }
 
 export type FreshSpawnOptions = {
+  explicitWslHistoryResume?: true
   forceBlankRestoredViewport?: boolean
   /** Main started the pane without resuming the requested agent session. */
   onAgentResumeUnavailable?: () => void
+}
+
+export function savedSpawnHistoryIntent(
+  agent: string | undefined,
+  explicit: boolean,
+  visible: boolean
+): { wslHistoryPassiveRestore?: true; resumeSpawnIntent: 'user-resume' | 'automatic-restore' } {
+  return {
+    ...(agent === 'codex' && !explicit ? { wslHistoryPassiveRestore: true } : {}),
+    resumeSpawnIntent: visible || explicit ? 'user-resume' : 'automatic-restore'
+  }
 }
 
 export type ColdRestoreAgentResumeStartup = PendingStartupCommand & {

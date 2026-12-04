@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 
-type UserActScope = { distro: string; active: boolean }
+type UserActScope = { distro: string; active: boolean; settled: Promise<void> }
 
 // The distro a user act may start; reads and Git it triggers (e.g. a roots rebuild) pass for it alone.
 const userActScope = new AsyncLocalStorage<UserActScope>()
@@ -23,7 +23,8 @@ export async function runAsWslUserAct<T>(
   if (!distro) {
     return act()
   }
-  const scope: UserActScope = { distro: distroKey(distro), active: true }
+  const settled = Promise.withResolvers<void>()
+  const scope: UserActScope = { distro: distroKey(distro), active: true, settled: settled.promise }
   try {
     return await userActScope.run(scope, async () => {
       try {
@@ -34,12 +35,19 @@ export async function runAsWslUserAct<T>(
     })
   } finally {
     scope.active = false
+    settled.resolve()
   }
 }
 
 export function isWslUserActFor(distro: string): boolean {
   const scope = userActScope.getStore()
   return scope?.active === true && scope.distro === distroKey(distro)
+}
+
+/** A launch can hand off work to its already-open connection after its foreground prep ends. */
+export function wslUserActSettlement(distro: string): Promise<void> | null {
+  const scope = userActScope.getStore()
+  return scope?.active && scope.distro === distroKey(distro) ? scope.settled : null
 }
 
 /** Runs `work` outside any user act, so deferred or listener work never inherits one. */

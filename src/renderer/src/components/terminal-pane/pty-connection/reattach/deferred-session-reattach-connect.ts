@@ -24,10 +24,7 @@ import {
   declareReattachPendingSerializer
 } from './reattach-pending-serializer'
 
-import {
-  awaitAgentStatusStartupSnapshot,
-  isAgentStatusStartupSnapshotReady
-} from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
+import { whenRestoredSessionCanReattach } from './deferred-session-reattach-readiness'
 
 const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
@@ -40,39 +37,13 @@ export function startDeferredSessionReattach(
   deferredReattachSessionId: string,
   options: ReattachOptions = {}
 ): void {
-  void prepareDeferredSessionReattach(session, deferredReattachSessionId, options).catch(
-    (error: unknown) => {
-      if (!session.disposed) {
-        session.reportError(error instanceof Error ? error.message : String(error))
-      }
+  void whenRestoredSessionCanReattach(session, () => {
+    void connectDeferredSessionReattach(session, deferredReattachSessionId, options)
+  }).catch((error: unknown) => {
+    if (!session.disposed) {
+      session.reportError(error instanceof Error ? error.message : String(error))
     }
-  )
-}
-
-async function prepareDeferredSessionReattach(
-  session: ConnectPanePtySession,
-  deferredReattachSessionId: string,
-  options: ReattachOptions
-): Promise<void> {
-  const generation = session.transportStreamGeneration
-  let waitedForSnapshot = false
-  if (
-    !session.runtimeEnvironmentId &&
-    !session.buildColdRestoreAgentResumeStartup() &&
-    !isAgentStatusStartupSnapshotReady()
-  ) {
-    waitedForSnapshot = true
-    await awaitAgentStatusStartupSnapshot()
-  }
-  if (
-    session.disposed ||
-    generation !== session.transportStreamGeneration ||
-    (waitedForSnapshot &&
-      session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport)
-  ) {
-    return
-  }
-  void connectDeferredSessionReattach(session, deferredReattachSessionId, options)
+  })
 }
 
 /** Resolves to what the reattach did, which a held pane's release reports. */
@@ -152,6 +123,9 @@ function connectDeferredSessionReattach(
       attachOnlyView,
       afterMainStart: options.afterMainStart === true
     }),
+    ...(coldRestoreStartup?.agent === 'codex' && !options.userAct
+      ? { wslHistoryPassiveRestore: true as const }
+      : {}),
     callbacks: outputCallbacks.callbacks
   })
   const isCurrentReattach = (): boolean =>
@@ -161,7 +135,7 @@ function connectDeferredSessionReattach(
   const abandonPendingSerializer = (): Promise<void> =>
     pendingSerializer.abandon(outputCallbacks.generation)
   const startFreshInstead = (): Promise<HeldPaneReopenOutcome> =>
-    reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent)
+    reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent, options.userAct)
   const retrySameTarget = (extra?: ReattachOptions): Promise<HeldPaneReopenOutcome> =>
     connectDeferredSessionReattach(session, deferredReattachSessionId, { ...options, ...extra })
 
@@ -182,7 +156,11 @@ function connectDeferredSessionReattach(
         await abandonPendingSerializer()
         if (isCurrentReattach()) {
           const extra =
-            wslArgs.wslPassiveRestore !== true ? { ...options, wslUserAct: true as const } : options
+            deferral === 'user_resume_required'
+              ? { userAct: true as const }
+              : wslArgs.wslPassiveRestore !== true
+                ? { wslUserAct: true as const }
+                : undefined
           session.enterSpawnDeferredSleep(
             deferral,
             coldRestoreStartup,

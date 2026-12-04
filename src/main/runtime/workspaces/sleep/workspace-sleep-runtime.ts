@@ -54,7 +54,7 @@ export type WorkspaceSleepRuntime = {
   resumeSleptWorkspaceAgents: (worktreeId: string) => Promise<void>
   ensureRestoredPaneStarted: (
     pane: RestoredPane,
-    trigger?: { automatic?: boolean }
+    trigger?: { automatic?: boolean; wslUserAct?: true }
   ) => Promise<StartedPty | null>
   /** The window's wake of its own completed-agent hibernation, which main does not hold. */
   wakeWindowHibernatedAgents: (worktreeId: string) => void
@@ -269,13 +269,14 @@ export class WorkspaceSleepCoordinator {
   }
 
   /** A slept pane was opened: main resumes it, queued like any wake, and the opener attaches. */
-  resumePane(pane: RestoredPane, automatic = false): Promise<boolean> {
+  resumePane(pane: RestoredPane, automatic = false, wslUserAct?: true): Promise<boolean> {
     if (!automatic) {
       this.noteReopened(pane.worktreeId)
     }
     return queueTerminalWorkspaceCommand(this.runtime, `id:${pane.worktreeId}`, {
       kind: 'wake',
-      run: async () => (await this.runtime.ensureRestoredPaneStarted(pane, { automatic })) !== null
+      run: async () =>
+        (await this.runtime.ensureRestoredPaneStarted(pane, { automatic, wslUserAct })) !== null
     })
   }
 

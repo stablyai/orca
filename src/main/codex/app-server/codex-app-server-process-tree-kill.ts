@@ -4,6 +4,13 @@ import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { admitProcessTreeKill } from '@orca/process-host/process-tree-kill-gate'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { setTimeout as delay } from 'node:timers/promises'
+import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { providerGroupAbsent } from '../../provider-process/provider-group-orphan-guard'
+import { isTransientSqliteContention } from '../../sqlite/sqlite-read-failure'
+
+/** Bound guest-side wait; indexer.sqlite continues fencing successors if the group outlives it. */
+const PORTABLE_WRITER_RETIREMENT_WAIT_MS = 5_000
 
 /** Spawn seam for tests; production always goes through the hardened spawnProcess wrapper. */
 export type CodexAppServerSpawn = (
@@ -14,6 +21,55 @@ export type CodexAppServerSpawn = (
 
 export const spawnCodexAppServerProcess: CodexAppServerSpawn = (program, args, options) =>
   spawnProcess({ program, args, ...options } as ProcessSpec)
+
+export async function waitForPortableWriterRetirement(
+  managed: ManagedProviderProcess,
+  resolveMissingWriterGroup?: () => number | null
+): Promise<void> {
+  const { child } = managed
+  if (child.writerPid === undefined) {
+    await managed.exitPromise
+  }
+  if (managed.processless || child.groupVerdict === 'exited') {
+    return
+  }
+  const deadline = Date.now() + PORTABLE_WRITER_RETIREMENT_WAIT_MS
+  let group = child.writerPid
+  if (group === undefined) {
+    if (!resolveMissingWriterGroup) {
+      return
+    }
+    let resolved: number | null | undefined
+    for (
+      let waitMs = 50;
+      resolved === undefined && Date.now() < deadline;
+      waitMs = Math.min(waitMs * 2, 1_000)
+    ) {
+      try {
+        resolved = resolveMissingWriterGroup()
+      } catch (error) {
+        if (!isTransientSqliteContention(error)) {
+          throw error
+        }
+        await delay(Math.min(waitMs, Math.max(1, deadline - Date.now())))
+      }
+    }
+    if (resolved === undefined) {
+      throw new Error('WSL history indexer fence remained busy during writer retirement')
+    }
+    if (resolved === null) {
+      return
+    }
+    group = resolved
+  }
+  for (
+    let waitMs = 100;
+    !providerGroupAbsent(group) && Date.now() < deadline;
+    waitMs = Math.min(waitMs * 2, 1_000)
+  ) {
+    await delay(Math.min(waitMs, Math.max(1, deadline - Date.now())))
+  }
+}
 
 export function killCodexAppServerProcessTree(
   child: Pick<ChildProcess, 'pid' | 'kill' | 'exitCode' | 'signalCode'>,

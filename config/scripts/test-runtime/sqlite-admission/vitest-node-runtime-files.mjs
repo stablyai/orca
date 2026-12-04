@@ -6,6 +6,10 @@ const NODE_RUNTIME_INCLUDE = [
   'src/shared/agent-hook-listener/claude-session-continuation.performance.test.ts',
   // The parse cache persists through node:sqlite.
   'src/main/ai-vault/parse-cache/session-parse-cache-persistence.test.ts',
+  // The bundled WSL entry and lock peer run on pinned Node with SQLite.
+  'src/main/codex/history/shared-store/codex-account-history-wsl-entry.test.ts',
+  'src/main/codex/history/shared-store/codex-history-guest-lock.test.ts',
+  'src/main/codex/history/shared-store/wsl-codex-history-import-ledger.test.ts',
   // The relay's backpressure rides on Node's fetch; Bun's fetch reads a body ahead of its reader.
   'src/main/bots/tool-relay/bot-tool-relay.test.ts',
   // Forks the plugin host entry over Node's advanced-serialization IPC, as Electron main does.

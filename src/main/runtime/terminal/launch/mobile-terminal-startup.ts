@@ -13,6 +13,7 @@ import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/sta
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
 import { resolveResumeLaunchRecipe } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create'
 import {
   resolveWslHostAgentLaunchInputs,
   resolveWslHostAgentResumeInputs
@@ -63,6 +64,17 @@ function normalizeOriginConnectionId(connectionId: string | null | undefined): s
 }
 
 export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends OrcaRuntimeWithRunCreateMobileSessionTerminal {
+  protected resolveMobileTerminalLaunchScope(
+    worktreeId: string,
+    opts: OwnedMobileTerminalCreateOptions
+  ): Promise<TerminalWorkspaceLaunchScope> {
+    return this.resolveTerminalWorkspaceLaunchScope(`id:${worktreeId}`, undefined, {
+      wslUserAct: opts.wslUserAct === true,
+      passiveCodexRestore: opts.resumeOrigin === 'saved' && opts.launchAgent === 'codex',
+      restoreTabId: opts.identity?.tabId
+    })
+  }
+
   /** The `--resume` launch for a pane's recorded agent session, as the host window's cold restore builds it. */
   protected resolveMobileSessionResumeCommand(
     workspace: TerminalWorkspaceLaunchScope,

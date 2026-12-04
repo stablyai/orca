@@ -75,7 +75,11 @@ export async function attachToMainResumedSleepPane(
   const visibleAtSpawn = session.deps.isVisibleRef.current === true
   let resumed = false
   try {
-    resumed = await window.api.worktrees.resumeSleptPane(pane, automatic)
+    resumed = await window.api.worktrees.resumeSleptPane(
+      pane,
+      automatic,
+      options.explicitWslHistoryResume
+    )
   } catch (error: unknown) {
     if (!isCurrent() || generation !== session.transportStreamGeneration) {
       return null

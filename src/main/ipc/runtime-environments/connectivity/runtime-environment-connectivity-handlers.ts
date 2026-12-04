@@ -41,6 +41,7 @@ import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-statu
 import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
 import { withWslOrcadAccountEnv } from '../../../wsl/orcad/wsl-orcad-account-env'
+import { registerPairedCodexRestore } from './wsl-paired-codex-restore'
 import { clearSshCredentialDeclinedForEnvironment } from '../../../ssh/authentication/ssh-credential-decline'
 import {
   disconnectManagedHostOfEnvironmentForUser,
@@ -69,8 +70,9 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   ipcMain.handle('runtimeEnvironments:desktopCreatedChatIds', () =>
     desktopChatCreationHistory(getUserDataPath()).sessionIds()
   )
-  ipcMain.handle('runtimeEnvironments:getStatusSnapshots', () =>
-    getRuntimeEnvironmentStatusSnapshots()
+  ipcMain.handle('runtimeEnvironments:getStatusSnapshots', getRuntimeEnvironmentStatusSnapshots)
+  registerPairedCodexRestore(ipcMain.handle.bind(ipcMain), getUserDataPath, () =>
+    store.getSettings()
   )
   ipcMain.handle('runtimeEnvironments:list', async () => {
     const environments = (await listEnvironments(getUserDataPath())).filter(
@@ -183,6 +185,8 @@ function registerPassiveCallHandler(
         expectedEnvironmentRuntimeId?: string
         background?: boolean
         wake?: boolean
+        wslPassiveRestore?: boolean
+        nestedSshTargetId?: string
         /** An orchestration write's retry key, as local IPC's `orchestration.requestId`. */
         orchestrationRequestId?: string
       }
@@ -240,6 +244,9 @@ function registerPassiveCallHandler(
         environmentId: environment.id,
         method: args.method,
         params: callParams,
+        background: args.background,
+        wslPassiveRestore: args.wslPassiveRestore,
+        nestedSshTargetId: args.nestedSshTargetId,
         hostSupports: (capability) =>
           wslOrcadHostSupports(environment.id, capability, () =>
             callRuntimeEnvironment(

@@ -1,6 +1,7 @@
 import type {
   WslCodexAccountHistoryLaunches,
-  WslCodexAccountHistoryTarget
+  WslCodexHistoryImportTarget,
+  WslHistoryLaunch
 } from './wsl-codex-account-history'
 
 /** Lazy wrapper so Windows/WSL Codex account history stays off startup on non-WSL hosts. */
@@ -22,11 +23,19 @@ export class LazyWslCodexAccountHistoryLaunches {
     return this.instance
   }
 
-  async run(
-    target: WslCodexAccountHistoryTarget,
-    options?: { forLaunch?: boolean }
+  async prepareLaunch(
+    target: WslHistoryLaunch,
+    launchSettled: Promise<void> | null
   ): Promise<void> {
-    const launches = await this.load()
-    return launches.run(target, options)
+    const instance = launchSettled ? this.load() : this.instance
+    await (await instance)?.prepareLaunch(target, launchSettled)
+  }
+
+  cancelImports(isCurrent?: (target: WslCodexHistoryImportTarget) => boolean): void {
+    void this.instance
+      ?.then((launches) => launches.cancelImports(isCurrent))
+      .catch((error: unknown) => {
+        console.warn('[codex-account-history] Loading WSL history cancellation failed:', error)
+      })
   }
 }

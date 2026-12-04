@@ -168,11 +168,13 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
 export function reopenPaneAfterMissingReattach(
   session: ConnectPanePtySession,
   startup: ColdRestoreAgentResumeStartup | null,
-  resumedAgent: (ptyId: string) => boolean
+  resumedAgent: (ptyId: string) => boolean,
+  userAct = false
 ): Promise<HeldPaneReopenOutcome> {
   let resumeUnavailable = false
   return session
     .startFreshColdRestoreAgentResume(startup, {
+      ...(userAct ? { explicitWslHistoryResume: true } : {}),
       forceBlankRestoredViewport: true,
       onAgentResumeUnavailable: () => {
         resumeUnavailable = true

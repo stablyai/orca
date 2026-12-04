@@ -19,12 +19,24 @@ type DayFolderListing = {
 }
 
 /** Day folders under `sessions/`; an unreadable year or month skips only its own days. */
-export async function listDayFolders(home: string): Promise<DayFolderListing> {
+export async function listDayFolders(
+  home: string,
+  isCurrent: () => boolean = () => true
+): Promise<DayFolderListing> {
   let complete = true
   const childFolders = async (parts: string[]): Promise<string[]> => {
+    if (!isCurrent()) {
+      complete = false
+      return []
+    }
     const folder = join(home, SESSIONS, ...parts)
     try {
-      return (await readEntries(folder))
+      const entries = await readEntries(folder)
+      if (!isCurrent()) {
+        complete = false
+        return []
+      }
+      return entries
         .filter((entry) => entry.isDirectory())
         .map((entry) => entry.name)
         .sort((left, right) => right.localeCompare(left))

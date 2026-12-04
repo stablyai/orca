@@ -15,6 +15,7 @@ import type {
 import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as PtyExitFloor } from '../../terminal/layout/terminal-input-floor'
 import type { OrcaRuntimeWithStopTerminalsForWorktree as SessionEditHost } from '../../terminal/stop/worktree-terminal-stop'
 import { claimSleepRecordForPane, isUnclaimedRunningSleepRecord } from './sleep-record-pane-claim'
+import { TerminalSpawnDeferredError } from '../../../daemon/admission/terminal-spawn-deferred-error'
 import {
   AgentSessionResumeClaims,
   type AgentSessionResumeClaim,
@@ -71,7 +72,8 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
    */
   protected async resolvePaneOwnedResumeStartup(
     worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab
+    tab: RuntimeMobileSessionTerminalTab,
+    wslUserAct?: true
   ): Promise<PaneResumeStartup | Record<string, never> | undefined> {
     const stored = this.getPaneSleepingAgentRecord(worktreeId, tab)
     const identity = this.readPaneAgentIdentity(makePaneKey(tab.parentTabId, tab.leafId), stored)
@@ -119,8 +121,15 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
       worktreeId,
       stablePaneKey,
       record,
-      !stored
-    ).catch(() => null)
+      !stored,
+      wslUserAct
+    ).catch((error: unknown) => {
+      if (error instanceof TerminalSpawnDeferredError) {
+        resumeClaim.settleFailure(false)
+        throw error
+      }
+      return null
+    })
     if (!resume) {
       resumeClaim.settleFailure(false)
       return vetoed
@@ -132,7 +141,8 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     worktreeId: string,
     stablePaneKey: string,
     record: SleepingAgentSessionRecord,
-    fromHookRows: boolean
+    fromHookRows: boolean,
+    wslUserAct?: true
   ): Promise<MobileTerminalResumeCommand | null> {
     if (
       (await this.isProviderSessionLiveInAnotherPane(record, stablePaneKey, record.paneKey)) ||
@@ -140,7 +150,13 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     ) {
       return null
     }
-    const workspace = await this.resolveTerminalWorkspaceLaunchScope(`id:${worktreeId}`)
+    const workspace = await this.resolveTerminalWorkspaceLaunchScope(
+      `id:${worktreeId}`,
+      undefined,
+      record.agent === 'codex'
+        ? { wslUserAct, passiveCodexRestore: !wslUserAct, restoreTabId: record.tabId }
+        : {}
+    )
     const resume = this.resolveMobileSessionResumeCommand(workspace, record)
     if (!resume) {
       return null

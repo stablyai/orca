@@ -28,6 +28,8 @@ import { runtimePortForwardsApi } from './runtime-port-forwards-api'
 import { getWslHostsApi } from '../wsl/wsl-hosts-api'
 
 export const runtimeEnvironmentsApi = {
+  resolvePairedCodexRestore: (pane) =>
+    ipcRenderer.invoke('runtimeEnvironments:resolvePairedCodexRestore', pane),
   desktopCreatedChatIds: (): Promise<string[]> =>
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>
@@ -124,6 +126,8 @@ export const runtimeEnvironmentsApi = {
     expectedEnvironmentRuntimeId?: string
     background?: boolean
     wake?: boolean
+    wslPassiveRestore?: boolean
+    nestedSshTargetId?: string
     orchestrationRequestId?: string
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>

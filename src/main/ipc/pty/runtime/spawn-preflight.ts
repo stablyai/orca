@@ -17,6 +17,7 @@ import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment
 import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
+import { assertPrivateHistoryForLocalPtyRestore } from '../host-env/spawn-startup-runtime'
 import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
 import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -29,6 +30,35 @@ export async function prepareRuntimePtySpawn(
   ctx: RuntimePtySpawnState
 ): Promise<PtySpawnResult | null> {
   const args = ctx.args
+  if (
+    !args.connectionId &&
+    args.launchAgent === 'codex' &&
+    args.resumeOrigin === 'saved' &&
+    args.wslUserAct !== true
+  ) {
+    const hold = assertPrivateHistoryForLocalPtyRestore(
+      {
+        worktreeId: args.worktreeId,
+        cwd: args.cwd,
+        sessionId: args.sessionId,
+        shellOverride: args.shellOverride,
+        plannedPty: args.launchRuntime?.pty,
+        resolveStartupCwd: (id, cwd) =>
+          ctx.deps.resolvePtySpawnStartupCwd(id, cwd, undefined, args.connectionId),
+        projectRuntimeSource: {
+          kind: 'store',
+          store: ctx.deps.store,
+          workspace: args.resolvedWorkspace,
+          tabId: args.tabId
+        },
+        preAdopted: ctx.preAdoptedStablePane !== null
+      },
+      ctx.deps.getSettings?.()
+    )
+    if (hold) {
+      await hold
+    }
+  }
   if (!ctx.preAdoptedStablePane) {
     const admission = ctx.deps.assertWorkspaceAcceptsNewPty(
       args.worktreeId,
