@@ -8,7 +8,10 @@ import {
   getAgentPromptHeldSubmitBudgetMs,
   isHeldAgentPromptDraft
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { readCopilotBarPasteDraft } from '../../../../shared/terminal/input/copilot-composer-draft'
+import {
+  readCopilotBarPasteDraft,
+  readCopilotPromptDraftForRetry
+} from '../../../../shared/terminal/input/copilot-composer-draft'
 import {
   parseAgentStateRuleFiles,
   RAW_BUNDLED_AGENT_STATE_RULE_FILES
@@ -65,6 +68,12 @@ describe('Copilot held paste retry and Enable autopilot mode wait detection (#44
     expect(projectTerminalVisibleLines(borderless).draft).toBeUndefined()
     expect(readCopilotBarPasteDraft(borderless.getCursorLineContext())).toBe(
       '[Paste #1 - 68 lines]'
+    )
+    expect(readCopilotPromptDraftForRetry(undefined, borderless.getCursorLineContext())).toBe(
+      '[Paste #1 - 68 lines]'
+    )
+    expect(readCopilotPromptDraftForRetry('typed prompt', borderless.getCursorLineContext())).toBe(
+      'typed prompt'
     )
     expect(restoreProjectedComposerDraft(['────', '❯', '────', '┃', 'footer'], 'my draft')).toEqual(
       ['────', '❯ my draft', '────', '┃', 'footer']

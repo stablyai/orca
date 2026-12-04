@@ -17,3 +17,11 @@ export function readCopilotBarPasteDraft(
   const cursorRowText = `${context.beforeCursor}${context.afterCursor || context.rawAfterCursor}`
   return COPILOT_BAR_PASTE_CHIP.exec(cursorRowText)?.[1] ?? null
 }
+
+/** Prefer user-typed composer text, but retain Copilot's hidden paste chip for held-prompt retries. */
+export function readCopilotPromptDraftForRetry(
+  composerDraft: string | undefined,
+  context: TerminalCursorContext | null | undefined
+): string | undefined {
+  return composerDraft || readCopilotBarPasteDraft(context) || undefined
+}
