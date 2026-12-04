@@ -34,12 +34,44 @@ export function isWorkspaceReleasingInThisWindow(workspace: WorkspaceIdentity): 
   return false
 }
 
-function collectPtyWorkspaceMap(workspaceKeys: ReadonlySet<string>): Map<string, string> {
+type ReleaseScope = {
+  readonly groupIds?: readonly string[]
+  readonly tabIds?: readonly string[]
+}
+
+function isGroupScopedRelease(scope: ReleaseScope): boolean {
+  return (scope.groupIds?.length ?? 0) > 0 || (scope.tabIds?.length ?? 0) > 0
+}
+
+/** Terminal tab ids of the moving groups or tabs; null when the whole workspace moves. */
+function terminalTabIdsInScope(wsKey: string, scope: ReleaseScope): ReadonlySet<string> | null {
+  if (!isGroupScopedRelease(scope)) {
+    return null
+  }
+  const groupIds = new Set(scope.groupIds ?? [])
+  const tabIds = new Set(scope.tabIds ?? [])
+  const terminalTabIds = new Set<string>()
+  for (const tab of useAppStore.getState().unifiedTabsByWorktree[wsKey] ?? []) {
+    if (tab.contentType === 'terminal' && (groupIds.has(tab.groupId) || tabIds.has(tab.id))) {
+      terminalTabIds.add(tab.entityId)
+    }
+  }
+  return terminalTabIds
+}
+
+function collectPtyWorkspaceMap(
+  workspaceKeys: ReadonlySet<string>,
+  scope: ReleaseScope = {}
+): Map<string, string> {
   const state = useAppStore.getState()
   const workspaceByPtyId = new Map<string, string>()
   for (const wsKey of workspaceKeys) {
+    const inScope = terminalTabIdsInScope(wsKey, scope)
     const tabs = state.tabsByWorktree[wsKey] ?? []
     for (const tab of tabs) {
+      if (inScope && !inScope.has(tab.id)) {
+        continue
+      }
       if (tab.ptyId) {
         workspaceByPtyId.set(tab.ptyId, wsKey)
       }
@@ -163,11 +195,15 @@ export function installWindowOwnershipReleaseListener(deps: {
   })
 
   const unsubRelease = ownership.onRelease((request) => {
-    releasingWorkspacesByTransferId.set(request.transferId, new Set(request.workspaces))
+    // A group release keeps the workspace here, so agent launches for it must not wait on this move.
+    if (!isGroupScopedRelease(request)) {
+      releasingWorkspacesByTransferId.set(request.transferId, new Set(request.workspaces))
+    }
     const workspaceKeys = new Set(
       request.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
     )
-    const workspaceByPtyId = collectPtyWorkspaceMap(workspaceKeys)
+    // Only the moving groups' terminals stop forwarding keys; the rest of the workspace stays live.
+    const workspaceByPtyId = collectPtyWorkspaceMap(workspaceKeys, request)
     beginOwnershipReleaseHold(request.transferId, workspaceByPtyId.keys(), workspaceByPtyId)
 
     const { promise: flushWork, pendingLabels } = flushDraftsAndSessionForWorkspaces(

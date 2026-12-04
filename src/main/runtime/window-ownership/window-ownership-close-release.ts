@@ -24,6 +24,19 @@ export function resolveParentWindowKeyOfWindow(
   return parentWindowKeyOfClaim(primary, windows, roots, windowKey) ?? MAIN_WINDOW_KEY
 }
 
+/** A tab window's tabs in order, read before the commit can merge its groups back into their strips. */
+function tabIdsOfTabWindow(
+  ports: WindowOwnershipPorts,
+  claims: readonly WindowClaim[]
+): readonly string[] | undefined {
+  const primary = claims[0]
+  if (primary?.kind !== 'group' || !ports.layout.tabIdsOfGroups) {
+    return undefined
+  }
+  const groupIds = claims.flatMap((claim) => (claim.kind === 'group' ? [claim.groupId] : []))
+  return ports.layout.tabIdsOfGroups(primary.hostId, primary.workspaceKey, groupIds)
+}
+
 export async function runReleaseWindowClaims(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
@@ -44,6 +57,7 @@ export async function runReleaseWindowClaims(params: {
   const closesWindow = preview.windowsToClose.includes(windowKey)
   const closedItem = closesWindow ? cloneWindowClaim(claims[0]) : undefined
   const boundsBeforeClose = closesWindow ? ports.windows.getBounds(windowKey) : null
+  const closedTabIds = closesWindow ? tabIdsOfTabWindow(ports, claims) : undefined
   // Reopen a closed main window and wait until its renderer is subscribed so Move back never leaves zero windows or drops the toast (F1/F8).
   if (
     closesWindow &&
@@ -67,11 +81,11 @@ export async function runReleaseWindowClaims(params: {
     mutate: (current) => releaseWindowClaims(current, windowKey, item),
     reason: 'release',
     quiesceTimeoutMs,
-    ...(closedItem ? { closedItem, closingFromWindowKey: windowKey } : {})
+    ...(closedItem ? { closedItem, closedTabIds, closingFromWindowKey: windowKey } : {})
   })
   // Only record lastClosedWindow after commit succeeds so a failed release never points Reopen at a live window (F6).
   if (committed && closesWindow && !state.frozenForQuit) {
-    state.rememberClosedWindow(claims, boundsBeforeClose, windowKey)
+    state.rememberClosedWindow(claims, boundsBeforeClose, windowKey, closedTabIds)
   }
 }
 
@@ -90,6 +104,7 @@ export async function runWindowClosedTransfer(params: {
   }
   const closedItem = cloneWindowClaim(claims[0])
   const resolvedBounds = skipQuiesce ? bounds : (bounds ?? ports.windows.getBounds(windowKey))
+  const closedTabIds = tabIdsOfTabWindow(ports, claims)
   const committed = await executeClaimMutationReconcile({
     state,
     ports,
@@ -99,10 +114,11 @@ export async function runWindowClosedTransfer(params: {
     ...(skipQuiesce ? { skipQuiesceForWindows: new Set([windowKey]) } : {}),
     skipCloseWindows: true,
     closedItem,
+    closedTabIds,
     closingFromWindowKey: windowKey
   })
   if (committed && !state.frozenForQuit) {
-    state.rememberClosedWindow(claims, resolvedBounds, windowKey)
+    state.rememberClosedWindow(claims, resolvedBounds, windowKey, closedTabIds)
   }
 }
 

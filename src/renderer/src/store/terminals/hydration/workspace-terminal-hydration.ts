@@ -29,8 +29,8 @@ import { addHydratedSshWorktreePlaceholders } from './workspace-terminal-ssh-pla
 import { retainUnverifiedPtyLossTabIds } from '../pty/terminal-unverified-pty-loss'
 import { restoreActiveTabIdByWorktree } from './workspace-terminal-active-tabs'
 import {
-  isWorkspaceWindow,
-  primaryClaimForCurrentWindow
+  currentWindowWorkspaceRef,
+  isSingleWorkspaceWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { retainPairedTerminalTabCloseIntentsForCatalog } from '../../../runtime/web-session-tabs-sync/closing/paired-terminal-tab-close-intents'
 
@@ -88,13 +88,12 @@ export function createWorkspaceTerminalHydrationActions(
                 tabsByWorktree
               })?.id ?? null)
             : null
-        const workspaceWindowClaim = isWorkspaceWindow() ? primaryClaimForCurrentWindow() : null
+        const claimed = currentWindowWorkspaceRef()
         const activeWorktreeId = (() => {
-          if (isWorkspaceWindow()) {
-            // Never inherit main's active workspace in a pop-out window; wait for this window's own workspace claim.
-            return workspaceWindowClaim?.kind === 'workspace' &&
-              validWorktreeIds.has(workspaceWindowClaim.workspaceKey)
-              ? workspaceWindowClaim.workspaceKey
+          if (isSingleWorkspaceWindow()) {
+            // Never inherit main's active workspace in a pop-out window; wait for this window's own claim.
+            return claimed && validWorktreeIds.has(claimed.workspaceKey)
+              ? claimed.workspaceKey
               : null
           }
           if (session.activeWorktreeId && validWorktreeIds.has(session.activeWorktreeId)) {
@@ -110,10 +109,8 @@ export function createWorkspaceTerminalHydrationActions(
             : worktreeWorkspaceKey(activeWorktreeId)
           : null
         const activeWorkspaceExecutionHostId =
-          activeWorkspaceKey &&
-          workspaceWindowClaim?.kind === 'workspace' &&
-          activeWorktreeId === workspaceWindowClaim.workspaceKey
-            ? workspaceWindowClaim.hostId
+          activeWorkspaceKey && claimed && activeWorktreeId === claimed.workspaceKey
+            ? claimed.hostId
             : activeWorkspaceKey && session.activeWorkspaceExecutionHostId
               ? session.activeWorkspaceExecutionHostId
               : null

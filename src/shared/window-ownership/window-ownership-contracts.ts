@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import type {
   WindowClaim,
   WindowClaims,
@@ -56,6 +57,9 @@ export type TransferReason =
 export type OwnershipReleaseRequest = {
   readonly transferId: string
   readonly workspaces: readonly WorkspaceIdentity[]
+  /** Set for a group transfer: only these groups (or tabs not yet in their own group) of `workspaces` leave. */
+  readonly groupIds?: readonly string[]
+  readonly tabIds?: readonly string[]
 }
 
 export type OwnershipReleaseResponse = {
@@ -69,6 +73,8 @@ export type OwnershipMovedNotice = {
   readonly toWindowKey: string
   readonly reason: TransferReason
   readonly closedItem?: WindowClaim
+  /** Set for a group transfer: the moved tabs, in strip order. */
+  readonly tabIds?: readonly string[]
 }
 
 export type OwnershipMoveFailedNotice = {
@@ -91,16 +97,26 @@ export type WindowBoundsRect = {
   readonly height: number
 }
 
+/** A single tab popped out of a strip; a whole group is claimed with a GroupWindowClaim. */
+export type TabClaimItem = {
+  readonly kind: 'tab'
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly tabId: string
+}
+
 export type ClosedWindowRecord = {
   readonly windowKey?: string
-  readonly kind: 'project' | 'workspace'
+  readonly kind: 'project' | 'workspace' | 'tab'
   readonly claims: readonly WindowClaim[]
   readonly bounds: WindowBoundsRect | null
+  /** Tab windows: the tabs it held, in order; its groups may have merged back by reopen time. */
+  readonly tabIds?: readonly string[]
 }
 
 export type WindowListEntry = {
   readonly windowKey: string
-  readonly kind: 'main' | 'project' | 'workspace'
+  readonly kind: 'main' | 'project' | 'workspace' | 'tab'
   readonly title: string
   readonly focused: boolean
   readonly claims: readonly WindowClaim[]

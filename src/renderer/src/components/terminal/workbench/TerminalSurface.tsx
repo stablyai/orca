@@ -6,6 +6,8 @@ import { TerminalTitlebarTabs } from './TerminalTitlebarTabs'
 import { TerminalSplitWorkspaceSurfaces } from './TerminalSplitWorkspaceSurfaces'
 import { TerminalWorkspaceDialogs } from './TerminalWorkspaceDialogs'
 import { WslHostStoppedWorkspaceNotice } from '../../wsl-host-stopped/WslHostStoppedWorkspaceNotice'
+import { useAppStore } from '@/store'
+import { AllTabsElsewhereNotice } from './AllTabsElsewhereNotice'
 import type { TerminalController } from './use-terminal-controller'
 
 const TerminalLegacyWorkspaceSurface = lazy(() =>
@@ -20,6 +22,7 @@ export function TerminalSurface({
   controller: TerminalController
 }): React.JSX.Element {
   const { renderedActiveWorktreeId } = controller
+  const activeExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
   const retainBrowserGuestPaint = useAnyBrowserGuestNeedsPaint(!renderedActiveWorktreeId)
   const legacyLayoutFree =
     !controller.effectiveActiveLayout && !controller.anyMountedWorktreeHasLayout
@@ -52,6 +55,10 @@ export function TerminalSurface({
         </Suspense>
       ) : null}
       <WslHostStoppedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
+      <AllTabsElsewhereNotice
+        worktreeId={renderedActiveWorktreeId}
+        executionHostId={activeExecutionHostId}
+      />
       <TerminalWorkspaceDialogs controller={controller} />
     </div>
   )

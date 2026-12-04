@@ -2,8 +2,8 @@ import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   isWorkspaceOwnedByThisWindow,
-  isWorkspaceWindow,
-  primaryClaimForCurrentWindow,
+  currentWindowWorkspaceRef,
+  isSingleWorkspaceWindow,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
@@ -81,7 +81,7 @@ function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): Owned
 
 /**
  * Keep each window's active workspace aligned with live ownership:
- * - workspace windows always display their claimed workspace;
+ * - workspace and tab windows always display their claimed workspace;
  * - source windows switch to an owned successor (else empty) when their active workspace moves out.
  */
 export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): void {
@@ -96,12 +96,12 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
     }
     syncing = true
     try {
-      if (isWorkspaceWindow()) {
+      if (isSingleWorkspaceWindow()) {
         if (state.activeView !== 'terminal') {
           state.setActiveView('terminal')
         }
-        const claim = primaryClaimForCurrentWindow()
-        if (claim?.kind === 'workspace') {
+        const claim = currentWindowWorkspaceRef()
+        if (claim) {
           if (
             state.activeWorktreeId !== claim.workspaceKey ||
             (state.activeWorkspaceExecutionHostId ?? null) !== claim.hostId
@@ -140,7 +140,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
     if (
       next.workspaceSessionReady &&
       (!prev.workspaceSessionReady ||
-        (isWorkspaceWindow() &&
+        (isSingleWorkspaceWindow() &&
           (next.activeWorktreeId !== prev.activeWorktreeId ||
             next.activeView !== prev.activeView ||
             selectWorktreesByRepo(next) !== selectWorktreesByRepo(prev) ||

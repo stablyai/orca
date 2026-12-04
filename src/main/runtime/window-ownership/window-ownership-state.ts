@@ -262,19 +262,21 @@ export class WindowOwnershipState {
   rememberClosedWindow(
     claims: readonly WindowClaim[],
     bounds: WindowBoundsRect | null,
-    windowKey?: string
+    windowKey?: string,
+    tabIds?: readonly string[]
   ): void {
     // W11: Reopen must not steal the floating terminal back from whichever window opened it since.
     const persistentClaims = claims.filter((claim) => !isFloatingTerminalWindowClaim(claim))
     const primary = persistentClaims[0]
-    if (!primary || (primary.kind !== 'project' && primary.kind !== 'workspace')) {
+    if (!primary || (primary.kind === 'group' && (!tabIds || tabIds.length === 0))) {
       return
     }
     this.lastClosedWindow = {
       ...(windowKey ? { windowKey } : {}),
-      kind: primary.kind,
+      kind: primary.kind === 'group' ? 'tab' : primary.kind,
       claims: persistentClaims.map(cloneWindowClaim),
-      bounds
+      bounds,
+      ...(primary.kind === 'group' ? { tabIds: [...(tabIds ?? [])] } : {})
     }
     this.notifyStateChanged()
   }

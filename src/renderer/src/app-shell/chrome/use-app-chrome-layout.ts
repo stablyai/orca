@@ -5,7 +5,7 @@ import { canShowRightSidebarForView } from '@/components/right-sidebar/visibilit
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { resolveLeftTitlebarChromeLayout } from '@/app-shell/chrome/titlebar-left-chrome'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
-import { isWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { isSingleWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
@@ -23,7 +23,7 @@ export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 
 /** Derive titlebar, tab-strip ownership and surface mount decisions from store state. */
 export function useAppChromeLayout() {
-  const workspaceWindowMode = isWorkspaceWindow()
+  const workspaceWindowMode = isSingleWorkspaceWindow()
   const activeView = useAppStore((s) => s.activeView)
   const savedSidebarOpen = useAppStore((s) => s.sidebarOpen)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)

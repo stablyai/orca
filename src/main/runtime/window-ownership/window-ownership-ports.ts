@@ -67,6 +67,12 @@ export type WindowOwnershipPtyPort = {
 /** Layout stream port for synchronous atomic publication of ownership changes. */
 export type WindowOwnershipLayoutPort = {
   publishOwnerChange(workspaces: readonly WorkspaceIdentity[]): void
+  /** Tab ids of these groups in strip order, so Reopen can pop the same tabs out after they merged back. */
+  tabIdsOfGroups?(
+    hostId: ExecutionHostId,
+    workspaceKey: string,
+    groupIds: readonly string[]
+  ): readonly string[]
 }
 
 /** Persistence port backed by P4's AppWindowListCoordinator. */

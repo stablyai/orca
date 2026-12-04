@@ -37,7 +37,29 @@ function resolveWorkspaceKeyLabel(
   return label || workspaceKey
 }
 
+/** "zsh" for one returned tab, "3 tabs" for several; null when the notice moved a whole workspace. */
+function resolveMovedTabsLabel(notice: OwnershipMovedNotice): string | null {
+  const tabIds = notice.tabIds
+  if (!tabIds || tabIds.length === 0) {
+    return null
+  }
+  if (tabIds.length > 1) {
+    return translate('window.ownership.tabCount', '{{count}} tabs', { count: tabIds.length })
+  }
+  const workspace = resolveFirstReturnedWorkspace(notice)
+  const tab = workspace
+    ? useAppStore
+        .getState()
+        .unifiedTabsByWorktree[workspace.workspaceKey]?.find((entry) => entry.id === tabIds[0])
+    : undefined
+  return tab ? (tab.customLabel ?? tab.label) : translate('window.ownership.tabFallback', '1 tab')
+}
+
 export function resolveMovedItemLabel(notice: OwnershipMovedNotice): string {
+  const tabsLabel = resolveMovedTabsLabel(notice)
+  if (tabsLabel) {
+    return tabsLabel
+  }
   const state = useAppStore.getState()
   if (notice.closedItem?.kind === 'project') {
     const { repoId, hostId } = notice.closedItem
@@ -78,7 +100,7 @@ export function resolveFirstReturnedWorkspace(notice: OwnershipMovedNotice): {
       hostId: getExecutionHostIdFromWorktreeHostIdentity(firstIdentity)
     }
   }
-  if (notice.closedItem?.kind === 'workspace') {
+  if (notice.closedItem?.kind === 'workspace' || notice.closedItem?.kind === 'group') {
     return {
       workspaceKey: notice.closedItem.workspaceKey,
       hostId: notice.closedItem.hostId

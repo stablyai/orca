@@ -163,6 +163,7 @@ export function commitOwnershipTransferSync(params: {
   ) => { readonly windowKey: string; readonly view: WindowOwnershipView } | undefined
   readonly skipCloseWindows?: boolean
   readonly closedItem?: WindowClaim
+  readonly closedTabIds?: readonly string[]
   readonly closingFromWindowKey?: string
   readonly quiescedWorkspacesBySource?: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
   readonly skipQuiesceForWindows?: ReadonlySet<string>
@@ -320,6 +321,7 @@ export function commitOwnershipTransferSync(params: {
     batches: applicableBatches,
     reason: params.reason,
     closedItem: params.closedItem,
+    closedTabIds: params.closedTabIds,
     closingFromWindowKey: params.closingFromWindowKey
   })
 

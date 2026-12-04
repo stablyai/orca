@@ -176,6 +176,7 @@ export async function executeClaimMutationReconcile(params: {
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly skipCloseWindows?: boolean
   readonly closedItem?: WindowClaim
+  readonly closedTabIds?: readonly string[]
   readonly closingFromWindowKey?: string
 }): Promise<boolean> {
   const { state, ports, mutate, quiesceTimeoutMs } = params
@@ -201,6 +202,7 @@ export async function executeClaimMutationReconcile(params: {
           reason: params.reason,
           skipCloseWindows: params.skipCloseWindows,
           closedItem: params.closedItem,
+          closedTabIds: params.closedTabIds,
           closingFromWindowKey: params.closingFromWindowKey,
           quiescedWorkspacesBySource,
           skipQuiesceForWindows: params.skipQuiesceForWindows,

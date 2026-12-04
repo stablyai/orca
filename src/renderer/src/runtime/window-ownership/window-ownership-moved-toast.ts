@@ -157,6 +157,7 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
       }
       const name = resolveMovedItemLabel(notice)
       const returnedWorkspace = resolveFirstReturnedWorkspace(notice)
+      const movedTabIds = notice.tabIds && notice.tabIds.length > 0 ? notice.tabIds : null
       const toastId = `window-moved-back:${notice.fromWindowKey}`
       if (activeMovedBackToast && activeMovedBackToast.id !== toastId) {
         toast.dismiss(activeMovedBackToast.id)
@@ -179,18 +180,23 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
             activeMovedBackToast = null
           }
         },
-        action: {
-          label: translate('window.ownership.reopenAction', 'Reopen'),
-          onClick: () => {
-            if (activeMovedBackToast?.fromWindowKey !== notice.fromWindowKey) {
-              return
-            }
-            activeMovedBackToast = null
-            void ownership.reopenLastClosed(notice.fromWindowKey).catch((error: unknown) => {
-              console.warn('[ownership] Reopen closed window failed:', error)
-            })
-          }
-        },
+        // A group moved back while its tab window stays open has no closed window to reopen.
+        ...(movedTabIds && !notice.closedItem
+          ? {}
+          : {
+              action: {
+                label: translate('window.ownership.reopenAction', 'Reopen'),
+                onClick: () => {
+                  if (activeMovedBackToast?.fromWindowKey !== notice.fromWindowKey) {
+                    return
+                  }
+                  activeMovedBackToast = null
+                  void ownership.reopenLastClosed(notice.fromWindowKey).catch((error: unknown) => {
+                    console.warn('[ownership] Reopen closed window failed:', error)
+                  })
+                }
+              }
+            }),
         ...(returnedWorkspace
           ? {
               cancel: {
@@ -202,6 +208,12 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
                       ? { executionHostId: returnedWorkspace.hostId }
                       : undefined
                   )
+                  const firstTabId = movedTabIds?.[0]
+                  if (firstTabId) {
+                    useAppStore
+                      .getState()
+                      .activateTab(firstTabId, { worktreeId: returnedWorkspace.workspaceKey })
+                  }
                 }
               }
             }

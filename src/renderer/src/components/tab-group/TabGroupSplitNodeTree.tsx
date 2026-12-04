@@ -7,7 +7,7 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { setGroupRatioThroughLayoutOwner } from '../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 
-import { isWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { isSingleWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 
 function SplitNode({
@@ -47,7 +47,7 @@ function SplitNode({
   const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
 
   if (node.type === 'leaf') {
-    const hasTopWorkspaceHeader = isWorkspaceWindow()
+    const hasTopWorkspaceHeader = isSingleWorkspaceWindow()
     return (
       <TabGroupPanel
         groupId={node.groupId}

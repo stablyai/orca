@@ -12,9 +12,12 @@ export function sendOwnershipMovedNotices(params: {
   readonly batches: readonly WorkspaceOwnerTransferBatch[]
   readonly reason: TransferReason
   readonly closedItem?: WindowClaim
+  /** A closed tab window's tabs, so the receiver's toast can name and show them. */
+  readonly closedTabIds?: readonly string[]
   readonly closingFromWindowKey?: string
 }): void {
-  const { ports, batches, reason, closedItem, closingFromWindowKey } = params
+  const { ports, batches, reason, closedItem, closedTabIds, closingFromWindowKey } = params
+  const tabIdsField = closedTabIds && closedTabIds.length > 0 ? { tabIds: [...closedTabIds] } : {}
   const notifyReceivingWindow = reason === 'window-closed' || reason === 'release'
   for (const batch of batches) {
     const notice = {
@@ -22,7 +25,8 @@ export function sendOwnershipMovedNotices(params: {
       fromWindowKey: batch.fromWindowKey,
       toWindowKey: batch.toWindowKey,
       reason,
-      ...(closedItem ? { closedItem: cloneWindowClaim(closedItem) } : {})
+      ...(closedItem ? { closedItem: cloneWindowClaim(closedItem) } : {}),
+      ...tabIdsField
     }
     if (ports.windows.isLive(batch.fromWindowKey)) {
       ports.windows.sendMoved(batch.fromWindowKey, notice)
@@ -49,7 +53,8 @@ export function sendOwnershipMovedNotices(params: {
       fromWindowKey: closingFromWindowKey,
       toWindowKey: MAIN_WINDOW_KEY,
       reason,
-      closedItem: cloneWindowClaim(closedItem)
+      closedItem: cloneWindowClaim(closedItem),
+      ...tabIdsField
     })
   }
 }

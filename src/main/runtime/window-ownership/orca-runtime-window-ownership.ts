@@ -45,7 +45,13 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     this.windowOwnership.setPorts({
       layout: {
         publishOwnerChange: (workspaces) =>
-          this.getOwnershipLayoutStream().publishOwnerChange(workspaces)
+          this.getOwnershipLayoutStream().publishOwnerChange(workspaces),
+        tabIdsOfGroups: (hostId, workspaceKey, groupIds) => {
+          const groups =
+            this.getOwnershipLayoutStream().readPartition(hostId)?.layout.workspaces[workspaceKey]
+              ?.groups ?? []
+          return groupIds.flatMap((id) => groups.find((group) => group.id === id)?.tabOrder ?? [])
+        }
       },
       catalog: createRuntimeWindowOwnershipCatalog({
         getStore: () => this.store,

@@ -10,7 +10,8 @@ import {
   type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowWorkspaceRef,
-  type WorkspaceIdentity
+  type WorkspaceIdentity,
+  type WorkspaceSplitWindow
 } from '../../../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
@@ -33,6 +34,8 @@ const EMPTY_SNAPSHOT: WindowOwnershipSnapshot = {
   claims: [],
   ownerByWorkspace: {}
 }
+
+const NO_SPLIT_WINDOWS: readonly WorkspaceSplitWindow[] = []
 
 let currentSnapshot: WindowOwnershipSnapshot = EMPTY_SNAPSHOT
 const snapshotListeners = new Set<() => void>()
@@ -92,12 +95,44 @@ export function isMainWindow(): boolean {
   return currentWindowKind() === 'main'
 }
 
-export function isWorkspaceWindow(): boolean {
-  return currentWindowKind() === 'workspace'
-}
-
 export function isProjectWindow(): boolean {
   return currentWindowKind() === 'project'
+}
+
+export function isTabWindow(): boolean {
+  return currentWindowKind() === 'tab'
+}
+
+/** Workspace and tab windows draw one workspace: no sidebar, rail or status bar. */
+export function isSingleWorkspaceWindow(): boolean {
+  const kind = currentWindowKind()
+  return kind === 'workspace' || kind === 'tab'
+}
+
+/** The workspace a workspace or tab window draws, from its primary claim. */
+export function currentWindowWorkspaceRef(
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): WindowWorkspaceRef | null {
+  if (!isSingleWorkspaceWindow()) {
+    return null
+  }
+  const claim = primaryClaimForCurrentWindow(snapshot)
+  return claim?.kind === 'workspace' || claim?.kind === 'group'
+    ? { hostId: claim.hostId, workspaceKey: claim.workspaceKey }
+    : null
+}
+
+/** Tab windows holding groups of this workspace; empty when no tab of it is popped out. */
+export function splitWindowsOfWorkspace(
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): readonly WorkspaceSplitWindow[] {
+  const split = snapshot.splitByWorkspace
+  if (!split) {
+    return NO_SPLIT_WINDOWS
+  }
+  return split[workspaceIdentityForRenderer(workspaceKey, executionHostId)] ?? NO_SPLIT_WINDOWS
 }
 
 export function currentWindowProjectClaim(
