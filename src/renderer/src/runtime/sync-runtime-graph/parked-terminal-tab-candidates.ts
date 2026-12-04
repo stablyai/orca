@@ -33,38 +33,102 @@ export function indexUniqueTerminalTabsById(
   return byId
 }
 
-const terminalTabIdsByPtyIdBySource = new WeakMap<
-  AppState['terminalLayoutsByTabId'],
-  ReadonlyMap<string, readonly string[]>
->()
+type PtyIdsByLeafId = NonNullable<
+  NonNullable<AppState['terminalLayoutsByTabId'][string]>['ptyIdsByLeafId']
+>
+
+type TabPtyIdsEntry = {
+  ptyIdsByLeafId: PtyIdsByLeafId
+  ptyIds: readonly string[]
+}
+
+type TerminalTabIdsByPtyIdIndex = {
+  source: AppState['terminalLayoutsByTabId']
+  tabs: Map<string, TabPtyIdsEntry>
+  byPtyId: ReadonlyMap<string, readonly string[]>
+}
+
+let terminalTabIdsByPtyIdIndex: TerminalTabIdsByPtyIdIndex | null = null
+
+function collectTabPtyIds(ptyIdsByLeafId: PtyIdsByLeafId): string[] {
+  const ptyIds: string[] = []
+  for (const ptyId of Object.values(ptyIdsByLeafId)) {
+    if (typeof ptyId === 'string' && ptyId.length > 0 && !ptyIds.includes(ptyId)) {
+      ptyIds.push(ptyId)
+    }
+  }
+  return ptyIds
+}
+
+function samePtyIds(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((ptyId, i) => ptyId === b[i])
+}
+
+/** True when every saved tab still maps to the same PTY set; refreshes per-tab refs in place. */
+function reuseTerminalTabIdsByPtyIdIndex(
+  index: TerminalTabIdsByPtyIdIndex,
+  terminalLayoutsByTabId: AppState['terminalLayoutsByTabId']
+): boolean {
+  let visited = 0
+  for (const [tabId, layout] of Object.entries(terminalLayoutsByTabId)) {
+    const ptyIdsByLeafId = layout?.ptyIdsByLeafId
+    if (!ptyIdsByLeafId) {
+      continue
+    }
+    visited++
+    const prior = index.tabs.get(tabId)
+    if (!prior) {
+      return false
+    }
+    if (prior.ptyIdsByLeafId === ptyIdsByLeafId) {
+      continue
+    }
+    if (!samePtyIds(prior.ptyIds, collectTabPtyIds(ptyIdsByLeafId))) {
+      return false
+    }
+    prior.ptyIdsByLeafId = ptyIdsByLeafId
+  }
+  return visited === index.tabs.size
+}
 
 /** Saved layout reverse index (`ptyId -> tabIds`) so parked-tab sync visits only live PTYs. */
 export function indexTerminalTabIdsByPtyId(
   terminalLayoutsByTabId: AppState['terminalLayoutsByTabId']
 ): ReadonlyMap<string, readonly string[]> {
-  const cached = terminalTabIdsByPtyIdBySource.get(terminalLayoutsByTabId)
-  if (cached) {
-    return cached
+  const index = terminalTabIdsByPtyIdIndex
+  if (index?.source === terminalLayoutsByTabId) {
+    return index.byPtyId
   }
+  // Why: focus/active-leaf and divider-ratio updates replace the layouts record (and each
+  // tab's snapshot) without touching PTY membership; reuse the index instead of rebuilding
+  // the reverse map across every saved layout on each graph sync.
+  if (index && reuseTerminalTabIdsByPtyIdIndex(index, terminalLayoutsByTabId)) {
+    index.source = terminalLayoutsByTabId
+    return index.byPtyId
+  }
+  const tabs = new Map<string, TabPtyIdsEntry>()
   const byPtyId = new Map<string, string[]>()
   for (const [tabId, layout] of Object.entries(terminalLayoutsByTabId)) {
     const ptyIdsByLeafId = layout?.ptyIdsByLeafId
     if (!ptyIdsByLeafId) {
       continue
     }
-    for (const ptyId of Object.values(ptyIdsByLeafId)) {
-      if (typeof ptyId !== 'string' || ptyId.length === 0) {
-        continue
-      }
+    const ptyIds = collectTabPtyIds(ptyIdsByLeafId)
+    tabs.set(tabId, { ptyIdsByLeafId, ptyIds })
+    for (const ptyId of ptyIds) {
       const existing = byPtyId.get(ptyId)
       if (!existing) {
         byPtyId.set(ptyId, [tabId])
-      } else if (!existing.includes(tabId)) {
+      } else {
         existing.push(tabId)
       }
     }
   }
-  terminalTabIdsByPtyIdBySource.set(terminalLayoutsByTabId, byPtyId)
+  terminalTabIdsByPtyIdIndex = {
+    source: terminalLayoutsByTabId,
+    tabs,
+    byPtyId
+  }
   return byPtyId
 }
 
