@@ -13,6 +13,7 @@ import { structuredAgentSessionChildHasOpenWork } from '../termination/structure
 import { agentSessionConversationCommandFields } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { randomUUID } from 'node:crypto'
+import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 
 export const IDLE_COMPACTION_MIN_CONTEXT_TOKENS = 200_000
 const ONE_HOUR_CACHE_MS = 60 * 60_000
@@ -200,7 +201,7 @@ export function startStructuredAgentSessionIdleCompaction(
       const result = await host.conversationCommand(IDLE_COMPACTION_CALLER, {
         envelope: {
           sessionId,
-          clientOperationId: `${Date.now().toString().padStart(13, '0')}-idle-compact-${randomUUID().slice(0, 8)}`,
+          clientOperationId: createStructuredAgentSessionOperationId(randomUUID, context.now()),
           expectedRuntimeFence: structuredAgentSessionConversationFence(
             context.deps.store,
             sessionId
