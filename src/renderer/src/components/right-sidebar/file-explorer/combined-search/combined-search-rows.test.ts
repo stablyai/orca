@@ -8,13 +8,13 @@ import {
   TEXT_FIRST_ACTIVE_KEY,
   type CombinedSearchRowModel
 } from './combined-search-rows'
-import { findNameMatches } from './name-match-results'
+import { findNameMatches, prepareNameMatchCandidates } from './name-match-results'
 
 const NAMES = Array.from({ length: 7 }, (_, index) => `src/cart/cart${index}.ts`)
 
 function names(limit: number | null) {
   return findNameMatches({
-    relativePaths: NAMES,
+    candidates: prepareNameMatchCandidates(NAMES, '/repo'),
     query: 'cart',
     worktreePath: '/repo',
     displayRootPath: '/repo',
@@ -280,5 +280,39 @@ describe('combined search keyboard with Search text', () => {
     })
     expect(resolveActiveCombinedSearchIndex(pending, TEXT_FIRST_ACTIVE_KEY)).toBe(1)
     expect(resolveActiveCombinedSearchIndex(model, TEXT_FIRST_ACTIVE_KEY)).toBe(-1)
+  })
+})
+
+describe('combined search keyboard after Show all', () => {
+  it('resolves the highlighted key without rebuilding every row key per arrow press', () => {
+    const count = 2000
+    let keyReads = 0
+    const matches = Array.from({ length: count }, (_, index) => {
+      const relativePath = `src/cart/cart${index}.ts`
+      return {
+        get relativePath() {
+          keyReads += 1
+          return relativePath
+        },
+        name: `cart${index}.ts`,
+        dir: 'src/cart',
+        ranges: []
+      }
+    })
+    const model = createCombinedSearchRows({
+      names: { total: count, matches },
+      textResult: null,
+      textRows: [],
+      textPending: false
+    })
+    let active = resolveActiveCombinedSearchIndex(model, null)
+    for (let press = 0; press < count; press += 1) {
+      const next = moveActiveCombinedSearchIndex(model, active, 1)
+      active = resolveActiveCombinedSearchIndex(model, model.getKey(next))
+      expect(active).toBe(next)
+    }
+    expect(active).toBe(count)
+    // One key per press to remember the row, plus one index build per model; a scan per press is quadratic.
+    expect(keyReads).toBeLessThanOrEqual(3 * count)
   })
 })
