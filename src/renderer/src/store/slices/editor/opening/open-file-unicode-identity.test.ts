@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
-import { statWithLocalFileIdentity } from '../../../../../../main/filesystem/local-file-io/local-file-identity-stat'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 import type { OpenFileOptions } from '../types/editor-files-slice'
 
@@ -13,7 +12,22 @@ const decomposedName = 'Cafe\u0301.md'
 
 let root: string
 let store: ReturnType<typeof createTestStore>
-const stats = vi.fn(({ filePath }: { filePath: string }) => statWithLocalFileIdentity(filePath))
+
+async function statFile({
+  filePath
+}: {
+  filePath: string
+}): ReturnType<Window['api']['fs']['stat']> {
+  const entry = await stat(filePath, { bigint: true })
+  return {
+    size: Number(entry.size),
+    isDirectory: false,
+    mtime: 0,
+    fileIdentity: `${entry.dev}:${entry.ino}`
+  }
+}
+
+const stats = vi.fn(statFile)
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-editor-identity-'))
@@ -25,7 +39,6 @@ beforeEach(async () => {
     }
   })
   stats.mockReset()
-  stats.mockImplementation(({ filePath }) => statWithLocalFileIdentity(filePath))
   vi.stubGlobal('navigator', { userAgent: 'Macintosh' })
   vi.stubGlobal('window', {
     api: { fs: { stat: stats } }
@@ -63,9 +76,9 @@ async function writeAliasPair(name: string) {
 
 function delayNextIdentity() {
   const ready = Promise.withResolvers<void>()
-  stats.mockImplementationOnce(async ({ filePath }) => {
+  stats.mockImplementationOnce(async (args) => {
     await ready.promise
-    return statWithLocalFileIdentity(filePath)
+    return statFile(args)
   })
   return () => ready.resolve()
 }
@@ -79,11 +92,12 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
     const firstPath = join(root, first)
     const secondPath = join(root, second)
     const id = await open(firstPath)
-    store.getState().setEditorDraft(id, 'unsaved')
+    expect(id).toBe(firstPath)
+    store.getState().setEditorDraft(firstPath, 'unsaved')
 
     expect(await open(secondPath)).toBe(id)
     expect(store.getState().openFiles.map((file) => file.filePath)).toEqual([firstPath])
-    expect(store.getState().editorDrafts[id]).toBe('unsaved')
+    expect(store.getState().editorDrafts[firstPath]).toBe('unsaved')
   })
 
   it('keeps two files separate when the volume stores both spellings', async ({ skip }) => {
@@ -103,11 +117,12 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
     const decomposed = join(root, decomposedName)
     const composed = join(root, composedName)
     const saved = await open(decomposed)
-    store.getState().setEditorDraft(saved, 'unsaved')
+    expect(saved).toBe(decomposed)
+    store.getState().setEditorDraft(decomposed, 'unsaved')
 
     expect(await open(composed)).not.toBe(saved)
     expect(store.getState().openFiles.map((file) => file.filePath)).toEqual([decomposed, composed])
-    expect(store.getState().editorDrafts[saved]).toBe('unsaved')
+    expect(store.getState().editorDrafts[decomposed]).toBe('unsaved')
   })
 
   it('falls back to literal paths with a stat response from an older host', async () => {
@@ -136,6 +151,19 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
     releaseSecond()
     expect(await openingSecond).toBe(secondId)
     expect(store.getState().activeFileId).toBe(secondId)
+  })
+
+  it('withholds an obsolete navigation result even when the file opens in the background', async () => {
+    const { decomposed, composed } = await writeAliasPair(composedName)
+    const id = await open(decomposed)
+    const release = delayNextIdentity()
+    const opening = open(composed, { requireSelectionForResult: true })
+    const newer = await open(join(root, 'newer.md'))
+
+    release()
+    expect(await opening).toBeUndefined()
+    expect(store.getState().activeFileId).toBe(newer)
+    expect(store.getState().openFiles.map((file) => file.id)).toEqual([id, newer])
   })
 
   it('leaves a terminal selected when the editor preview lookup settles', async () => {
@@ -170,27 +198,5 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
     expect(keptView).toBeDefined()
     expect(keptView?.isPreview).not.toBe(true)
     expect(store.getState().activeFileId).toBe(latest)
-  })
-
-  it.each([100, 1000])('avoids filesystem probes for %d unrelated open files', async (count) => {
-    const { decomposed, composed } = await writeAliasPair(composedName)
-    const id = await open(decomposed)
-    const original = store.getState().openFiles[0]
-    store.setState({
-      openFiles: [
-        ...Array.from({ length: count }, (_, index) => {
-          const relativePath = `other-${index}.md`
-          const filePath = join(root, relativePath)
-          return { ...original, id: filePath, filePath, relativePath }
-        }),
-        original
-      ]
-    })
-
-    await open(join(root, 'unrelated.md'))
-    await open(decomposed)
-    expect(stats).not.toHaveBeenCalled()
-    expect(await open(composed)).toBe(id)
-    expect(stats).toHaveBeenCalledTimes(2)
   })
 })

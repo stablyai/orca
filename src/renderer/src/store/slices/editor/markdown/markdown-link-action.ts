@@ -136,7 +136,8 @@ export function createMarkdownLinkAction(
           {
             preview: true,
             targetGroupId: get().activeGroupIdByWorktree?.[ctx.worktreeId],
-            recordReplacedPreview: true
+            recordReplacedPreview: true,
+            requireSelectionForResult: line !== undefined
           }
         )
         if (line !== undefined) {
@@ -184,7 +185,8 @@ export function createMarkdownLinkAction(
         {
           preview: true,
           targetGroupId: get().activeGroupIdByWorktree?.[ctx.worktreeId],
-          recordReplacedPreview: true
+          recordReplacedPreview: true,
+          requireSelectionForResult: line !== undefined
         }
       )
 

@@ -29,7 +29,7 @@ export function openAnnotationLocation(params: {
 
   const fileId = store.openFile(
     { filePath: absolutePath, relativePath, worktreeId, language, mode: 'edit' },
-    { forceContentReload: true }
+    { forceContentReload: true, requireSelectionForResult: true }
   )
   const reveal = (id: string) => {
     if (language === 'markdown') {

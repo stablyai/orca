@@ -15,6 +15,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
 import type { OpenFileOptions } from '../types/editor-files-slice'
 import type { EditorOpenLinkIntent, EditorOpenResult } from '../types/editor-open-link-intent'
+import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
 import { editorFileAliasCandidates, findEditorFileAlias } from './local-editor-file-alias'
 
 export function createOpenFileAction(
@@ -116,10 +117,8 @@ export function createOpenFileAction(
     return { fileId: scratch.editorItemFileId, result: settled.ran ? settled.result : proposed }
   }
 
-  const resolveAlias = (file: Omit<OpenFile, 'id' | 'isDirty'>, options?: OpenFileOptions) => {
-    const candidates = editorFileAliasCandidates(get(), file, options)
-    return candidates && findEditorFileAlias(file, candidates)
-  }
+  const isStillOpen = (candidate: OpenFile): boolean =>
+    Object.hasOwn(get().editorBufferIdOf, candidate.id)
   const pendingOpens = new Map<string, symbol>()
   return {
     openFile: (file, options) => {
@@ -128,8 +127,8 @@ export function createOpenFileAction(
       if (selects) {
         pendingOpens.delete(workspaceId)
       }
-      const verifying = resolveAlias(file, options)
-      if (!verifying) {
+      const candidates = editorFileAliasCandidates(get(), file, options)
+      if (!candidates) {
         return open(file, options, null).fileId
       }
       const request = Symbol()
@@ -137,44 +136,54 @@ export function createOpenFileAction(
         pendingOpens.set(workspaceId, request)
       }
       const start = get()
+      const preview = resolveEditorPreviewIntent(start, options?.preview)
       const group = start.activeGroupIdByWorktree[workspaceId]
       const activeTab = start.getActiveTab(workspaceId)?.id
       const activeFile = start.activeFileIdByWorktree[workspaceId]
       const activeType = start.activeTabTypeByWorktree[workspaceId]
       const activeWorktree = start.activeWorktreeId
-      return verifying.then((alias) => {
+      const stillSelecting = () => {
         const current = get()
-        const latest = pendingOpens.get(workspaceId) === request
-        if (latest) {
+        return (
+          selects &&
+          pendingOpens.get(workspaceId) === request &&
+          current.activeFileIdByWorktree[workspaceId] === activeFile &&
+          current.activeTabTypeByWorktree[workspaceId] === activeType &&
+          current.activeGroupIdByWorktree[workspaceId] === group &&
+          current.activeWorktreeId === activeWorktree &&
+          current.getActiveTab(workspaceId)?.id === activeTab
+        )
+      }
+      const verifying = findEditorFileAlias(
+        file,
+        candidates,
+        () => !preview || stillSelecting(),
+        isStillOpen
+      )
+      return verifying.then((alias) => {
+        const background = !stillSelecting()
+        if (pendingOpens.get(workspaceId) === request) {
           pendingOpens.delete(workspaceId)
         }
-        const background =
-          !selects ||
-          !latest ||
-          current.activeFileIdByWorktree[workspaceId] !== activeFile ||
-          current.activeTabTypeByWorktree[workspaceId] !== activeType ||
-          current.activeGroupIdByWorktree[workspaceId] !== group ||
-          current.getActiveTab(workspaceId)?.id !== activeTab ||
-          current.activeWorktreeId !== activeWorktree
         // A delayed open must not replace the preview or focus the editor after the user moved on.
-        if (options?.preview && background) {
+        if (preview && background) {
           return undefined
         }
         const placement: OpenFileOptions = {
           ...options,
           targetGroupId: options?.targetGroupId ?? group ?? undefined,
-          ...(background ? { selection: 'none', focusEditor: false } : {})
+          ...(background ? { selection: 'none', focusEditor: false, preview: false } : {})
         }
         const opened = open(file, placement, null, undefined, alias)
-        if (background && !options?.preview) {
+        if (background && !preview) {
           get().makePreviewFilePermanent(opened.fileId, opened.result?.viewStateId)
         }
-        return opened.fileId
+        return background && options?.requireSelectionForResult ? undefined : opened.fileId
       })
     },
     openFileForLink: (file, options, intent, onShown, isCurrentRequest) => {
       pendingOpens.delete(options?.placementWorkspaceId ?? file.worktreeId)
-      const verifying = resolveAlias(file, options)
+      const candidates = editorFileAliasCandidates(get(), file, options)
       const show = (alias?: OpenFile) =>
         open(
           file,
@@ -189,9 +198,13 @@ export function createOpenFileAction(
           },
           alias
         ).result
-      return verifying
-        ? verifying.then((alias) => (isCurrentRequest?.() === false ? null : show(alias)))
-        : show()
+      if (!candidates) {
+        return show()
+      }
+      const isCurrent = isCurrentRequest ?? (() => true)
+      return findEditorFileAlias(file, candidates, isCurrent, isStillOpen).then((alias) =>
+        isCurrent() ? show(alias) : null
+      )
     }
   }
 }

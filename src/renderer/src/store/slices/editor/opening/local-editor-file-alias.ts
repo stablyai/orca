@@ -141,16 +141,25 @@ async function requestFileIdentity(
 
 export async function findEditorFileAlias(
   file: FileToOpen,
-  candidates: readonly OpenFile[]
+  candidates: readonly OpenFile[],
+  isCurrent: () => boolean,
+  isStillOpen: (file: OpenFile) => boolean
 ): Promise<OpenFile | undefined> {
   // A normalized name only narrows the search. Files on the same volume can still have distinct ids.
+  if (!isCurrent()) {
+    return undefined
+  }
   const identity = await readFileIdentity(file)
   if (identity === undefined) {
-    return
+    return undefined
   }
   for (const candidate of candidates) {
-    if ((await readFileIdentity(candidate)) === identity) {
+    if (!isCurrent()) {
+      return undefined
+    }
+    if (isStillOpen(candidate) && (await readFileIdentity(candidate)) === identity) {
       return candidate
     }
   }
+  return undefined
 }

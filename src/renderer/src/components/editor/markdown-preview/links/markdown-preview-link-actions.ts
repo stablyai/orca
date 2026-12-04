@@ -241,14 +241,17 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   if (lineTarget) {
-    const opened = openFile({
-      filePath: absolutePath,
-      relativePath,
-      worktreeId: targetWorktree.id,
-      runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
-      language,
-      mode: 'edit'
-    })
+    const opened = openFile(
+      {
+        filePath: absolutePath,
+        relativePath,
+        worktreeId: targetWorktree.id,
+        runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
+        language,
+        mode: 'edit'
+      },
+      { requireSelectionForResult: true }
+    )
     const openedState = useAppStore.getState()
     const targetFileId =
       typeof opened === 'string'
