@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { pluginPanelContributionSchema } from '../contributions/plugin-panel-contribution'
+import { pluginStatusBarItemContributionSchema } from '../contributions/plugin-status-bar-item-contribution'
 import { pluginEngineFloor } from './plugin-engine-floor'
 import {
   PLUGIN_PANEL_PATH_ICON_SINCE,
@@ -86,6 +87,14 @@ describe('pluginEngineFloor for real panel icons', () => {
     })
     expect(floor('link')).toEqual({ version: PLUGIN_PANEL_UI_SINCE, field: 'icon' })
     expect(floor('database')).toEqual({ version: PLUGIN_SCHEMA_SINCE_V1, field: 'icon' })
+  })
+
+  it('needs the newer status bar release for a status bar path icon', () => {
+    // Why newer: hosts from the panel path icon release refuse an object status bar icon.
+    const item = (icon: unknown) =>
+      pluginEngineFloor(pluginStatusBarItemContributionSchema, { id: 'prs', icon })
+    expect(item({ path: 'M4 4h16v16H4z' })).toEqual({ version: '1.4.291', field: 'icon' })
+    expect(item('bell')).toEqual({ version: '1.4.248', field: 'id' })
   })
 
   it('leaves an undrawable path icon to the raw-manifest floor check', () => {

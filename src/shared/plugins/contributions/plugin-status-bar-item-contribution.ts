@@ -5,9 +5,12 @@ import { pluginCommandIdSchema, pluginIdSchema } from '../manifest/plugin-manife
 import { pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
 import { PLUGIN_DECLARATIVE_TONES } from '../declarative/plugin-declarative-prop-schemas'
 import { PLUGIN_PANEL_ICONS } from './plugin-panel-contribution'
+import { pluginPanelPathIconSchema } from './plugin-panel-path-icon'
 
 /** First release that reads `contributes.statusBarItems` and `statusBar.update`. */
 export const PLUGIN_STATUS_BAR_SINCE = '1.4.248'
+/** First release that draws a status bar item `icon` given as inline SVG path data. */
+export const PLUGIN_STATUS_BAR_PATH_ICON_SINCE = '1.4.291'
 export const PLUGIN_STATUS_BAR_ITEM_LIMIT = 8
 export const PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH = 64
 export const PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH = 256
@@ -19,10 +22,21 @@ export const pluginStatusBarItemDisplayFields = {
   text: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH))
     .optional()
     .meta(pluginFieldDoc('Short label shown in the status bar.', SINCE, ['3 blocked'])),
+  // Why not pluginPanelIconSchema: its path option carries the panel release, and hosts of that
+  // release refuse an object status bar icon.
   icon: z
-    .enum(PLUGIN_PANEL_ICONS)
+    .union([
+      z.enum(PLUGIN_PANEL_ICONS),
+      pluginPanelPathIconSchema.meta({ 'x-orca-since': PLUGIN_STATUS_BAR_PATH_ICON_SINCE })
+    ])
     .optional()
-    .meta(pluginFieldDoc('Icon shown before the text, from the panel icon set.', SINCE, ['bell'])),
+    .meta(
+      pluginFieldDoc(
+        `Icon shown before the text: a name from the panel icon set, or (manifest format 2, needs \`engines.orca\` \`>=${PLUGIN_STATUS_BAR_PATH_ICON_SINCE}\`) the same inline SVG path object as \`contributes.panels[].icon\` (\`path\`, \`viewBox\`, \`mode\`), drawn in the item's colour. An object that isn't a valid path icon, a string ending in \`.svg\`, or (format 1) any object is left out with a warning, so only the text shows; a misspelled name is a manifest error. \`statusBar.update\` refuses an invalid one with \`invalid_params\`.`,
+        SINCE,
+        ['bell']
+      )
+    ),
   tone: z
     .enum(PLUGIN_DECLARATIVE_TONES)
     .optional()

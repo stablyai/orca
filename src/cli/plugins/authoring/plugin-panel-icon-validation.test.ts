@@ -191,6 +191,66 @@ it(
   60_000
 )
 
+it(
+  'drops a status bar icon Orca cannot draw, keeps its text, and needs the status bar release',
+  async () => {
+    const { panels } = templateSchema.parse(manifest).contributes
+    const write = (icon: unknown, orca: string, manifestVersion = 2) =>
+      writeFile(
+        join(dir, 'orca-plugin.json'),
+        JSON.stringify({
+          ...manifest,
+          manifestVersion,
+          engines: { orca },
+          contributes: { panels, statusBarItems: [{ id: 'prs', text: '3 PRs', icon }] }
+        })
+      )
+    const discoveredItem = async () => {
+      const [plugin] = await discoverPlugins({
+        pluginsDir: join(root, 'installed'),
+        devPluginPaths: [dir],
+        hostVersion: '99.0.0'
+      })
+      if (!plugin || isInvalidDiscoveredPlugin(plugin)) {
+        throw new Error('plugin did not load')
+      }
+      return plugin.manifest.contributes.statusBarItems[0]
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      for (const [icon, orca, manifestVersion, reason] of [
+        [{ path: 'M0 0L1' }, '>=1.4.291', 2, 'needs 2 numbers per segment'],
+        ['icons/item.svg', '>=1.4.291', 2, 'file icons are not supported'],
+        [{ path: 'M0 0' }, '>=1.4.160', 1, 'path icons require manifest format 2']
+      ] as const) {
+        await write(icon, orca, manifestVersion)
+        const report = await validatePluginTarget(dir)
+        expect(report.valid, JSON.stringify(icon)).toBe(true)
+        expect(report.warnings, JSON.stringify(icon)).toEqual([
+          expect.stringMatching(
+            /^Status bar item "prs": icon isn't used .*Showing it without an icon/
+          )
+        ])
+        expect(report.warnings?.[0]).toContain(reason)
+        expect(await discoveredItem()).toEqual({ id: 'prs', text: '3 PRs' })
+      }
+    } finally {
+      warn.mockRestore()
+    }
+    // Why: hosts from the panel path icon release refuse it outright, even though newer ones drop it.
+    await write({ path: 'nope' }, `>=${PLUGIN_PANEL_PATH_ICON_SINCE}`)
+    expect((await validatePluginTarget(dir)).errors.join('\n')).toContain(
+      'must be at least >=1.4.291, because contributes.statusBarItems[0].icon needs Orca 1.4.291'
+    )
+    await write('databse', '>=1.4.291')
+    expect((await validatePluginTarget(dir)).errors.join('\n')).toContain(
+      'contributes.statusBarItems[0].icon'
+    )
+  },
+  // Each case writes a plugin and runs full validation and discovery, slow on a loaded runner.
+  60_000
+)
+
 it('reports icon warnings through validate:plugin', async () => {
   await writeManifest({ path: 'M0 0L1' })
   const raw = JSON.parse(await readFile(join(dir, 'orca-plugin.json'), 'utf8'))

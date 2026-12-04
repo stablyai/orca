@@ -7,6 +7,7 @@ import {
   pluginPanelPathIconIssue,
   resolvePluginPanelPathIcon
 } from '../contributions/plugin-panel-path-icon'
+import { PLUGIN_STATUS_BAR_PATH_ICON_SINCE } from '../contributions/plugin-status-bar-item-contribution'
 import { stripUnsafeDisplayCharacters } from '../../text/display-text-safety'
 import { orcaEngineRangeSchema, satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 import { isPluginJsonObject } from './plugin-json-object'
@@ -39,16 +40,38 @@ function panelIconIssue(icon: unknown): string | null {
   return isObjectIcon(icon) ? pluginPanelPathIconIssue(icon) : null
 }
 
-function panelLabel(title: unknown): string {
-  return `Panel "${typeof title === 'string' ? loggable(title) : ''}"`
+type RawEntry = Record<PropertyKey, unknown>
+
+/** A contribution point whose entries take a panel-style icon, and what shows when it is dropped. */
+type IconPoint = {
+  key: 'panels' | 'statusBarItems'
+  label: (entry: RawEntry) => string
+  fallback: string
+  since: string
 }
 
-export function pluginPanelIconWarning(title: unknown, reason: string): string {
-  return `${panelLabel(title)}: icon isn't used (${loggable(reason)}). Showing the puzzle icon instead.`
+const quoted = (value: unknown) => `"${typeof value === 'string' ? loggable(value) : ''}"`
+
+const PANEL_ICONS: IconPoint = {
+  key: 'panels',
+  label: (panel) => `Panel ${quoted(panel.title)}`,
+  fallback: 'Showing the puzzle icon instead.',
+  since: PLUGIN_PANEL_PATH_ICON_SINCE
+}
+
+const STATUS_BAR_ICONS: IconPoint = {
+  key: 'statusBarItems',
+  label: (item) => `Status bar item ${quoted(item.id)}`,
+  fallback: 'Showing it without an icon.',
+  since: PLUGIN_STATUS_BAR_PATH_ICON_SINCE
+}
+
+function iconWarning(point: IconPoint, entry: RawEntry, reason: string): string {
+  return `${point.label(entry)}: icon isn't used (${loggable(reason)}). ${point.fallback}`
 }
 
 /** A stroke icon drawn in a large viewBox: Lucide's 2-unit stroke assumes about 24 units. */
-function thinStrokeWarning(title: unknown, icon: unknown): string | null {
+function thinStrokeWarning(label: string, icon: unknown): string | null {
   const resolved = resolvePluginPanelPathIcon(icon)
   if (!resolved || resolved.mode !== 'stroke') {
     return null
@@ -57,24 +80,24 @@ function thinStrokeWarning(title: unknown, icon: unknown): string | null {
   if (Math.max(width ?? 0, height ?? 0) <= PLUGIN_PANEL_PATH_ICON_STROKE_VIEW_BOX_MAX) {
     return null
   }
-  return `${panelLabel(title)}: icon strokes are 2 units wide, sized for a viewBox of about 24, so they look thin in "${resolved.viewBox}". Scale the path to a 24-unit viewBox or use mode "fill".`
+  return `${label}: icon strokes are 2 units wide, sized for a viewBox of about 24, so they look thin in "${resolved.viewBox}". Scale the path to a 24-unit viewBox or use mode "fill".`
 }
 
-function rawPanels(raw: unknown): unknown[] {
-  return isPluginJsonObject(raw) &&
-    isPluginJsonObject(raw.contributes) &&
-    Array.isArray(raw.contributes.panels)
-    ? raw.contributes.panels
-    : []
+function rawEntries(raw: unknown, point: IconPoint): unknown[] {
+  const entries =
+    isPluginJsonObject(raw) && isPluginJsonObject(raw.contributes)
+      ? raw.contributes[point.key]
+      : undefined
+  return Array.isArray(entries) ? entries : []
 }
 
 /** Format 1 drops every icon that isn't a built-in name; say so, since the panel shows `puzzle`. */
 function legacyPanelIconWarnings(raw: unknown): string[] {
-  return rawPanels(raw).flatMap((panel) => {
+  return rawEntries(raw, PANEL_ICONS).flatMap((panel) => {
     if (!isPluginJsonObject(panel) || panel.icon === undefined) {
       return []
     }
-    const { icon, title } = panel
+    const { icon } = panel
     if (typeof icon === 'string' && canonicalPluginPanelIcon(icon)) {
       return []
     }
@@ -83,46 +106,66 @@ function legacyPanelIconWarnings(raw: unknown): string[] {
       : isFileIcon(icon)
         ? 'file icons are not supported; use icon.path with manifest format 2'
         : "isn't a built-in icon name"
-    return [pluginPanelIconWarning(title, reason)]
+    return [iconWarning(PANEL_ICONS, panel, reason)]
   })
 }
 
-/** Drops format 2 panel icons Orca cannot draw, so the panel shows `puzzle` instead of the
- *  whole plugin failing to load, and warns about format 1 icons it drops on its own. */
-export function withDrawablePluginPanelIcons(raw: unknown): { raw: unknown; warnings: string[] } {
-  if (!isPluginJsonObject(raw) || raw.manifestVersion !== 2) {
-    return { raw, warnings: isPluginJsonObject(raw) ? legacyPanelIconWarnings(raw) : [] }
-  }
-  const panels = rawPanels(raw)
-  if (!isPluginJsonObject(raw.contributes) || panels.length === 0) {
+/** Drops the icons of one point that `issueOf` refuses; the entry itself stays. */
+function withDrawableIcons(
+  raw: unknown,
+  point: IconPoint,
+  issueOf: (icon: unknown) => string | null
+): { raw: unknown; warnings: string[] } {
+  const entries = rawEntries(raw, point)
+  if (!isPluginJsonObject(raw) || !isPluginJsonObject(raw.contributes) || entries.length === 0) {
     return { raw, warnings: [] }
   }
   const warnings: string[] = []
   let dropped = false
-  const drawable = panels.map((panel: unknown) => {
-    if (!isPluginJsonObject(panel)) {
-      return panel
+  const drawable = entries.map((entry: unknown) => {
+    if (!isPluginJsonObject(entry)) {
+      return entry
     }
-    const issue = panelIconIssue(panel.icon)
+    const issue = issueOf(entry.icon)
     if (!issue) {
-      const thin = thinStrokeWarning(panel.title, panel.icon)
+      const thin = thinStrokeWarning(point.label(entry), entry.icon)
       if (thin) {
         warnings.push(thin)
       }
-      return panel
+      return entry
     }
-    warnings.push(pluginPanelIconWarning(panel.title, issue))
+    warnings.push(iconWarning(point, entry, issue))
     dropped = true
-    const { icon: _dropped, ...rest } = panel
+    const { icon: _dropped, ...rest } = entry
     return rest
   })
   return dropped
-    ? { raw: { ...raw, contributes: { ...raw.contributes, panels: drawable } }, warnings }
+    ? { raw: { ...raw, contributes: { ...raw.contributes, [point.key]: drawable } }, warnings }
     : { raw, warnings }
 }
 
+const formatOneStatusBarIconIssue = (icon: unknown) =>
+  isObjectIcon(icon) || isFileIcon(icon) ? 'path icons require manifest format 2' : null
+
+/** Drops format 2 panel and status bar icons Orca cannot draw, so the panel shows `puzzle` and
+ *  the item its text instead of the whole plugin failing to load, and warns about format 1
+ *  icons it drops. */
+export function withDrawablePluginPanelIcons(raw: unknown): { raw: unknown; warnings: string[] } {
+  if (!isPluginJsonObject(raw)) {
+    return { raw, warnings: [] }
+  }
+  if (raw.manifestVersion !== 2) {
+    const items = withDrawableIcons(raw, STATUS_BAR_ICONS, formatOneStatusBarIconIssue)
+    return { raw: items.raw, warnings: [...legacyPanelIconWarnings(raw), ...items.warnings] }
+  }
+  const panels = withDrawableIcons(raw, PANEL_ICONS, panelIconIssue)
+  const items = withDrawableIcons(panels.raw, STATUS_BAR_ICONS, panelIconIssue)
+  return { raw: items.raw, warnings: [...panels.warnings, ...items.warnings] }
+}
+
 /** Why from the raw manifest: a dropped icon never reaches the engine-floor walk, yet Orca
- *  before the path icon release refuses any object or `.svg` icon, failing the whole plugin. */
+ *  before the path icon release refuses any object or `.svg` icon, failing the whole plugin.
+ *  Status bar items first: their release is the newer one. */
 export function pluginPanelIconEngineFloorError(raw: unknown): string | null {
   if (!isPluginJsonObject(raw) || raw.manifestVersion !== 2 || !isPluginJsonObject(raw.engines)) {
     return null
@@ -131,13 +174,16 @@ export function pluginPanelIconEngineFloorError(raw: unknown): string | null {
   if (typeof declared !== 'string' || !orcaEngineRangeSchema.safeParse(declared).success) {
     return null
   }
-  if (satisfiesOrcaEngineRange(declared.slice(2), `>=${PLUGIN_PANEL_PATH_ICON_SINCE}`)) {
-    return null
+  for (const point of [STATUS_BAR_ICONS, PANEL_ICONS]) {
+    if (satisfiesOrcaEngineRange(declared.slice(2), `>=${point.since}`)) {
+      continue
+    }
+    const index = rawEntries(raw, point).findIndex(
+      (entry) => isPluginJsonObject(entry) && (isObjectIcon(entry.icon) || isFileIcon(entry.icon))
+    )
+    if (index !== -1) {
+      return `engines.orca: must be at least >=${point.since}, because contributes.${point.key}[${index}].icon needs Orca ${point.since}`
+    }
   }
-  const index = rawPanels(raw).findIndex(
-    (panel) => isPluginJsonObject(panel) && (isObjectIcon(panel.icon) || isFileIcon(panel.icon))
-  )
-  return index === -1
-    ? null
-    : `engines.orca: must be at least >=${PLUGIN_PANEL_PATH_ICON_SINCE}, because contributes.panels[${index}].icon needs Orca ${PLUGIN_PANEL_PATH_ICON_SINCE}`
+  return null
 }

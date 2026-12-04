@@ -112,8 +112,10 @@ export type PluginHostListEntry = {
     /** Another plugin, installed earlier, replaces the same action, so this one does not. */
     replacedBy?: string
   }[]
-  /** The manifest's status bar items; a worker's changes arrive separately. Absent on older hosts. */
-  statusBarItems?: PluginStatusBarItemContribution[]
+  /** The manifest's status bar items, icons split like a panel's; a worker's changes arrive
+   *  separately. Absent on older hosts. */
+  statusBarItems?: (Omit<PluginStatusBarItemContribution, 'icon'> &
+    Pick<PluginHostPanel, 'icon' | 'iconPath'>)[]
   /** The hooks its manifest lists, so a window can skip asking when none applies. Absent on older
    *  hosts. */
   hooks?: string[]
