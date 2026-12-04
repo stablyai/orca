@@ -247,3 +247,23 @@ it('drops the editor document when a kept pick holds a cleared draft', async () 
   expect(disk.drafts.get(scope)).toMatchObject({ text: '', targetSelection: CODEX })
   expect(disk.drafts.get(scope)?.document).toBeUndefined()
 })
+
+it("keeps an unchanged pick's identity when another window saves only text", async () => {
+  ;(await pickCodex()).unmount()
+  await nativeChatComposerDraftWritesSettled()
+  installNativeChatComposerDraftBroadcast()
+  const before = readNativeChatComposerDraft(scope).targetSelection
+  await disk.write(scope, {
+    text: 'From the other window',
+    images: [],
+    savedAt: Date.now(),
+    targetSelection: { ...CODEX, modelLabel: 'GPT-6.2 Sol' }
+  })
+  const other = new BroadcastChannel('orca-native-chat-composer-drafts')
+  other.postMessage({ scopeKey: scope })
+  other.close()
+  await vi.waitFor(() =>
+    expect(readNativeChatComposerDraft(scope).text).toBe('From the other window')
+  )
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBe(before)
+})

@@ -15,7 +15,10 @@ import {
   reconcileRestoredImageChecks,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
-import { adoptSavedNativeChatComposerPick } from './native-chat-composer-draft-pick-merge'
+import {
+  adoptSavedNativeChatComposerPick,
+  sameNativeChatComposerTargetSelection
+} from './native-chat-composer-draft-pick-merge'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
 import {
   savedNativeChatComposerDraftForm,
@@ -260,7 +263,14 @@ function adoptForeignChange(message: unknown): void {
       if (isNativeChatSetupDraft(scopeKey) && value != null) {
         return
       }
-      const draft = parseStoredNativeChatComposerDraft(value)
+      const parsed = parseStoredNativeChatComposerDraft(value)
+      // An unchanged pick keeps its identity, so another window's text never re-renders the chat.
+      const kept = records.get(scopeKey)?.targetSelection
+      const draft =
+        parsed?.targetSelection &&
+        sameNativeChatComposerTargetSelection(kept, parsed.targetSelection)
+          ? { ...parsed, targetSelection: kept }
+          : parsed
       if (draft) {
         reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
         installNativeChatDraftRecord(scopeKey, draft)
