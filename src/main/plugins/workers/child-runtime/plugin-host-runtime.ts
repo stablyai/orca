@@ -165,7 +165,8 @@ export function createPluginWorkerRuntime(
       }
       return
     }
-    if (await answerWorkerTaskSourceRequest(taskSources, request, send, runningCommands)) {
+    if (request.method === WORKER_METHODS.invokeTaskSource) {
+      await answerWorkerTaskSourceRequest(taskSources, request, send, runningCommands)
       return
     }
     if (request.method === WORKER_METHODS.panelRequest) {
