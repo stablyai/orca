@@ -16,6 +16,7 @@ import type {
 
 const WORKER_FILENAME = 'workspace-space-scan-worker-entry.js'
 const WORKER_TIMEOUT_MS = 5 * 60_000
+const RECLAIMABLE_SIZE_TIMEOUT_MS = 2_500
 const IDLE_TEARDOWN_MS = 10_000
 
 function createWorker(): HostedWorkerThread {
@@ -26,16 +27,16 @@ function createWorker(): HostedWorkerThread {
   return spawnHeavyWorker(path, { name: 'orca-workspace-space-scan' })
 }
 
-let queue: WorkerThreadRequestQueue<
+type ScanQueue = WorkerThreadRequestQueue<
   WorkspaceSpaceScanWorkerRequest,
   WorkspaceSpaceScanWorkerResponse
-> | null = null
+>
 
-function getQueue(): WorkerThreadRequestQueue<
-  WorkspaceSpaceScanWorkerRequest,
-  WorkspaceSpaceScanWorkerResponse
-> {
-  queue ??= new WorkerThreadRequestQueue({
+let scanQueue: ScanQueue | undefined
+let measurementQueue: ScanQueue | undefined
+
+function createQueue(): ScanQueue {
+  return new WorkerThreadRequestQueue({
     factory: createWorker,
     idleTeardownMs: IDLE_TEARDOWN_MS,
     maxConsecutiveDeaths: 3,
@@ -47,7 +48,6 @@ function getQueue(): WorkerThreadRequestQueue<
     describeCrashLoop: (error) => `Workspace space worker crashed repeatedly: ${error}`,
     onUnavailable: (error) => console.warn('[workspace-space] Scan worker unavailable:', error)
   })
-  return queue
 }
 
 export async function scanLocalWorkspaceSpaceWorktreeViaWorker(
@@ -57,13 +57,34 @@ export async function scanLocalWorkspaceSpaceWorktreeViaWorker(
   duOutput: string | null,
   signal?: AbortSignal
 ): Promise<WorkspaceSpaceWorktree> {
-  const response = await getQueue().dispatch(
-    (id) => ({ id, repo, worktree, scannedAt, duOutput }),
+  const response = await (scanQueue ??= createQueue()).dispatch(
+    (id) => ({ id, kind: 'scan', repo, worktree, scannedAt, duOutput }),
     WORKER_TIMEOUT_MS,
     signal
   )
   if (!response.ok) {
     throw new Error(response.error)
   }
+  if (!('row' in response)) {
+    throw new Error('Workspace space worker did not return a scan row')
+  }
   return response.row
+}
+
+export async function measureWorkspaceReclaimableSizeViaWorker(
+  path: string,
+  signal?: AbortSignal
+): Promise<number | undefined> {
+  // A cleanup timeout must never retire the worker serving interactive storage scans.
+  const deadline = AbortSignal.timeout(RECLAIMABLE_SIZE_TIMEOUT_MS)
+  try {
+    const response = await (measurementQueue ??= createQueue()).dispatch(
+      (id) => ({ id, kind: 'measure-reclaimable', path }),
+      RECLAIMABLE_SIZE_TIMEOUT_MS,
+      signal ? AbortSignal.any([deadline, signal]) : deadline
+    )
+    return response.ok && 'sizeBytes' in response ? response.sizeBytes : undefined
+  } catch {
+    return undefined
+  }
 }

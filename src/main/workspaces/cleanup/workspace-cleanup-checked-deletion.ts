@@ -11,6 +11,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { measureWorkspaceReclaimableSizeViaWorker } from '../space-analysis/workspace-space-scan-worker-client'
 import {
   collectWorktreeBotItemsCleanupQuery,
   readBotItemsCleanupHolds
@@ -29,7 +30,14 @@ export function describeRemovalError(error: unknown): string {
 
 export type RemovalOutcome = Pick<
   WorkspaceCleanupRunRow,
-  'outcome' | 'reason' | 'keepCause' | 'waiting' | 'keptOnRecheck' | 'branchKept' | 'error'
+  | 'outcome'
+  | 'reason'
+  | 'keepCause'
+  | 'waiting'
+  | 'keptOnRecheck'
+  | 'branchKept'
+  | 'sizeBytes'
+  | 'error'
 >
 
 class WorkspaceCleanupHold extends Error {
@@ -59,6 +67,10 @@ export async function deleteCheckedWorkspace(args: {
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
+    // Leave the live bot hold checks immediately before the removal.
+    const sizeBytes = await measureWorkspaceReclaimableSizeViaWorker(path, signal)
+    assertCleanupRunning(signal)
+    const measuredSize = sizeBytes === undefined ? {} : { sizeBytes }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
@@ -125,7 +137,12 @@ export async function deleteCheckedWorkspace(args: {
     }
     if (recheck.action === 'archive') {
       const archived = await runtime.archiveManagedWorktree(selector, { hostId })
-      return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
+      return {
+        outcome: 'archived',
+        reason: recheck.reason,
+        branchKept: archived.branch,
+        ...measuredSize
+      }
     }
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
     const result = await runtime.removeManagedWorktree(selector, {
@@ -139,6 +156,7 @@ export async function deleteCheckedWorkspace(args: {
     return {
       outcome: 'removed',
       reason: recheck.reason,
+      ...measuredSize,
       ...(result.preservedBranch ? { branchKept: result.preservedBranch.branchName } : {})
     }
   }
