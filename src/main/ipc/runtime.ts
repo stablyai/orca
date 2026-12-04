@@ -25,8 +25,12 @@ import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 
-/** Unary calls that hold work while they wait, let go when the sender's document goes. */
-const DOCUMENT_BOUND_METHODS: ReadonlySet<string> = new Set(['bots.tools.problems'])
+/** Unary calls that hold work while they wait, let go when the sender's document goes: a bot's
+ *  Tools check and the host MCP list's check, which start their servers. */
+const DOCUMENT_BOUND_METHODS: ReadonlySet<string> = new Set([
+  'bots.tools.problems',
+  'mcpServers.problems'
+])
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -137,8 +141,8 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
       }
-      // A bot's Tools check holds its servers while it waits: the window's document going (close,
-      // reload, crash) lets go of its interest, as a socket closing does. Only that call.
+      // A servers check holds its servers while it waits: the window's document going (close,
+      // reload, crash) lets go of its interest, as a socket closing does. Only those calls.
       const held = DOCUMENT_BOUND_METHODS.has(args.method)
         ? desktopSenders.requestSignalFor(event.sender)
         : null
