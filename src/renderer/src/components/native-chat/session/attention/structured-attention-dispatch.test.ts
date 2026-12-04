@@ -67,6 +67,7 @@ vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', asy
   ...(await actual<object>()),
   getStructuredAgentSessionStatusFeed: () => ({
     getSnapshot: () => host.sessions,
+    getNamingSnapshot: () => new Map(),
     subscribe: () => () => {}
   })
 }))
