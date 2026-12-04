@@ -43,7 +43,7 @@ const AGENT_HOOK_CONSENT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'hosts'],
     notes: [
       'Without --agent it reads the one question a host holds for all its agents: this computer, a paired server with --environment, or all of them with `--hosts all`. The output names the exact answer command for each choice.',
-      'Exit codes: 0 means there is nothing to ask, or the question was just answered at the terminal; 10 means a question is open and unanswered. With --json, or without a terminal, it never asks, so 0 and 10 match the `open` field (false and true).',
+      'Without --agent, exit codes: 0 means there is nothing to ask, or the question was just answered at the terminal; 10 means a question is open and unanswered. With --json, or without a terminal, it never asks, so 0 and 10 match the `open` field (false and true). With --agent it always exits 0; read the `ask` field.',
       'At a terminal the question is asked there and no answer means Not now. Not now leaves the question open although that run exits 0; read `open` with --json to check.'
     ],
     examples: [
