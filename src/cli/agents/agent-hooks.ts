@@ -13,8 +13,10 @@ import {
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../shared/orca-profiles/orca-profiles'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { AgentHookSettingsUpdate } from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
-import type { ProfileStateOfflineLocation } from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
+import type {
+  AgentHookSettingsUpdate,
+  ProfileStateOfflineLocation
+} from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
 
 type AgentHookCommandResult = {
   enabled: boolean

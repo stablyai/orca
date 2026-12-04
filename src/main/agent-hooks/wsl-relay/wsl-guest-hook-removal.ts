@@ -15,7 +15,7 @@ import {
   readWslDistroRunningState
 } from '../../wsl/discovery/wsl-background-distro-gate'
 import { runWslGuestNodeHelper } from '../../wsl/execution/wsl-guest-node-helper'
-import { waitForWslGuestHookWriters } from './wsl-guest-hook-writers'
+import { runWslGuestHookRemoval } from './wsl-guest-hook-writers'
 
 type SavedWslHome = { linuxPath: string; accountId: string }
 
@@ -40,7 +40,8 @@ function groupSavedWslHomes(accounts: readonly CodexManagedAccount[]): Map<strin
 async function removeCodexHooksInDistro(
   distro: string,
   accounts: readonly SavedWslHome[],
-  requireRunning: () => Promise<void>
+  requireRunning: () => Promise<void>,
+  shouldRemove: () => boolean
 ): Promise<void> {
   const { guestHome, savedHomes, failed } = await readWslCodexRemovalHomes(
     distro,
@@ -54,6 +55,9 @@ async function removeCodexHooksInDistro(
   ]
   const failures: unknown[] = failed ? [new Error('Some saved homes failed ownership checks.')] : []
   for (const home of new Set(homes)) {
+    if (!shouldRemove()) {
+      return
+    }
     try {
       // The cleanup never needs a background canonical-path probe for an absent home.
       const plan = createCodexWslRuntimeHookInstallPlan(
@@ -62,9 +66,11 @@ async function removeCodexHooksInDistro(
         (_distro, linuxPath) => linuxPath
       )
       if (plan) {
-        await runExclusivelyForCodexTrustConfig(plan.tomlPath, () =>
-          runCodexHookRemovalOnTrustWorker({ mode: 'removeWslHome', plan })
-        )
+        await runExclusivelyForCodexTrustConfig(plan.tomlPath, async () => {
+          if (shouldRemove()) {
+            await runCodexHookRemovalOnTrustWorker({ mode: 'removeWslHome', plan })
+          }
+        })
       }
     } catch (error) {
       failures.push(error)
@@ -77,17 +83,30 @@ async function removeCodexHooksInDistro(
 
 export async function removeRunningWslGuestHooks(
   agents: readonly AgentHookTarget[],
-  accounts: readonly CodexManagedAccount[]
+  accounts: readonly CodexManagedAccount[],
+  shouldRemove: (agent: AgentHookTarget) => boolean = () => true
+): Promise<Set<AgentHookTarget>> {
+  const selected = [...new Set(agents)].filter(shouldRemove)
+  if (process.platform !== 'win32' || selected.length === 0) {
+    return new Set()
+  }
+  return runWslGuestHookRemoval(selected, () =>
+    removeHooksInRunningDistros(selected.filter(shouldRemove), accounts, shouldRemove)
+  )
+}
+
+async function removeHooksInRunningDistros(
+  agents: readonly AgentHookTarget[],
+  accounts: readonly CodexManagedAccount[],
+  shouldRemove: (agent: AgentHookTarget) => boolean
 ): Promise<Set<AgentHookTarget>> {
   const failed = new Set<AgentHookTarget>()
-  if (process.platform !== 'win32' || !agents.length) {
+  if (!agents.length) {
     return failed
   }
-  // An installer already writing must finish before the remover edits the same files.
-  await waitForWslGuestHookWriters([...new Set(agents)])
   const running = await readConfirmedRunningWslDistros({ startedAfter: performance.now() })
   if (running.status === 'unavailable') {
-    return new Set(agents)
+    return new Set(agents.filter(shouldRemove))
   }
   const otherAgents = agents.filter((agent) => agent !== 'codex')
   const codexHomes = agents.includes('codex') ? groupSavedWslHomes(accounts) : null
@@ -98,25 +117,27 @@ export async function removeRunningWslGuestHooks(
         throw new Error(`WSL distro ${distro} is no longer confirmed running.`)
       }
     }
-    if (codexHomes) {
+    if (codexHomes && shouldRemove('codex')) {
       try {
         await removeCodexHooksInDistro(
           distro,
           codexHomes.get(distro.toLowerCase()) ?? [],
-          requireRunning
+          requireRunning,
+          () => shouldRemove('codex')
         )
       } catch (error) {
         failed.add('codex')
         console.warn('[agent-hooks] Could not remove WSL Codex hooks:', error)
       }
     }
-    if (otherAgents.length) {
+    const guestAgents = otherAgents.filter(shouldRemove)
+    if (guestAgents.length) {
       try {
         const stdout = await runWslGuestNodeHelper({
           distro,
           helperFilename: WSL_AGENT_HOOK_REMOVAL_HELPER_FILENAME,
           helperLabel: 'agent hook removal',
-          helperArgs: otherAgents,
+          helperArgs: guestAgents,
           requireRunning,
           useExistingRuntime: true,
           timeoutMs: 15_000
@@ -129,7 +150,7 @@ export async function removeRunningWslGuestHooks(
           failed.add(agent)
         }
       } catch (error) {
-        for (const agent of otherAgents) {
+        for (const agent of guestAgents) {
           failed.add(agent)
         }
         console.warn('[agent-hooks] Could not remove WSL guest hooks:', error)

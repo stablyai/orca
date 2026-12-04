@@ -8,9 +8,10 @@ import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-
 import { runCodexHookRemovalOnTrustWorker } from '../../trust/project-trust/codex-project-trust-worker-client'
 
 export async function removeSavedHostCodexAccountHooks(
-  accounts: readonly CodexManagedAccount[]
+  accounts: readonly CodexManagedAccount[],
+  shouldRemove: () => boolean
 ): Promise<string[]> {
-  if (accounts.length === 0) {
+  if (accounts.length === 0 || !shouldRemove()) {
     return []
   }
   const managedAccountsRoot = join(getAppEnvironment().getPath('userData'), 'codex-accounts')
@@ -23,6 +24,9 @@ export async function removeSavedHostCodexAccountHooks(
   const hashes = [...answered, ...memoized]
   const failed: string[] = []
   for (const account of accounts) {
+    if (!shouldRemove()) {
+      break
+    }
     if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
       continue
     }
@@ -46,9 +50,12 @@ export async function removeSavedHostCodexAccountHooks(
       }
       const cleaned = await runExclusivelyForCodexTrustConfig(
         join(account.managedHomePath, 'config.toml'),
-        () => runCodexHookRemovalOnTrustWorker({ mode: 'removeSavedHome', ownership, hashes })
+        async () =>
+          shouldRemove()
+            ? runCodexHookRemovalOnTrustWorker({ mode: 'removeSavedHome', ownership, hashes })
+            : null
       )
-      if (cleaned.status !== 'removed') {
+      if (cleaned && cleaned.status !== 'removed') {
         failed.push(account.managedHomePath)
       }
     } catch {

@@ -11,6 +11,7 @@ import {
   type CodexTrustGrantLedgerHome
 } from '../../codex/trust/grants/codex-trust-grant-ledger'
 import { normalizeCodexTrustProjectPath } from '../../codex/trust/identity/codex-trust-identity'
+import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 
 let root: string
 let userData: string
@@ -18,6 +19,7 @@ const io = vi.hoisted<{
   ledgerPath: string
   publications: number
   afterHomeRemoval?: (homePath: string) => Promise<void>
+  afterHomeCheck?: () => void
 }>(() => ({
   ledgerPath: '',
   publications: 0
@@ -37,6 +39,9 @@ vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-spawn', asyn
       const result = await handleCodexProjectTrustRequest(request)
       if (request.kind === 'hookRemoval' && request.removal.mode === 'removeSavedHome') {
         await io.afterHomeRemoval?.(request.removal.ownership.candidatePath)
+      }
+      if (request.kind === 'hookRemoval' && request.removal.mode === 'checkSavedHome') {
+        io.afterHomeCheck?.()
       }
       return result
     }).factory
@@ -69,6 +74,7 @@ beforeEach(() => {
   io.ledgerPath = getCodexTrustGrantLedgerPath()
   io.publications = 0
   io.afterHomeRemoval = undefined
+  io.afterHomeCheck = undefined
 })
 
 afterEach(() => {
@@ -142,5 +148,43 @@ describe('Codex Remove ledger cost', () => {
     // A concurrent grant adds its own parse/write and one parse of the changed generation.
     expect(parsedLedgers.length).toBe(concurrentGrant === 'none' ? 1 : 3)
     expect(io.publications).toBe(concurrentGrant === 'none' ? 1 : 2)
+  })
+
+  it('preserves a saved home re-enabled while cleanup waits for its config lane', async () => {
+    const id = 'reenabled'
+    const managedHomePath = join(userData, 'codex-accounts', id, 'home')
+    const configPath = join(managedHomePath, 'config.toml')
+    mkdirSync(managedHomePath, { recursive: true })
+    writeFileSync(join(managedHomePath, '.orca-managed-home'), `${id}\n`)
+    await writeCodexTrustGrantLedgerHome(managedHomePath, homeGrant)
+    const checked = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<void>()
+    const lane = runExclusivelyForCodexTrustConfig(configPath, () => held.promise)
+    io.afterHomeCheck = checked.resolve
+    let enabled = false
+    const disabled = applyAgentStatusHooksEnabled(
+      true,
+      {
+        codexManagedAccounts: [
+          { id, managedHomePath, email: '', createdAt: 0, updatedAt: 0, lastAuthenticatedAt: 0 }
+        ],
+        disabledTuiAgents: ['codex']
+      },
+      { agents: ['codex'], shouldHydrateShellPath: false, shouldContinue: () => enabled }
+    )
+    try {
+      await Promise.race([
+        checked.promise,
+        disabled.then(() => {
+          throw new Error('Expected the saved home check')
+        })
+      ])
+      enabled = true
+    } finally {
+      held.resolve()
+      await Promise.all([lane, disabled])
+    }
+
+    expect(readCodexTrustGrantLedgerHome(managedHomePath)).toEqual(homeGrant)
   })
 })

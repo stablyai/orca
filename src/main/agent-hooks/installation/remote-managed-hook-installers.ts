@@ -40,8 +40,8 @@ export type RemoteManagedHookInstallOptions = {
   shouldContinue?: (agent: AgentHookTarget) => boolean
   trackWriter?: (
     agent: AgentHookTarget,
-    write: () => Promise<AgentHookInstallStatus>
-  ) => Promise<AgentHookInstallStatus>
+    write: () => Promise<AgentHookInstallStatus | null>
+  ) => Promise<AgentHookInstallStatus | null>
   /** Only positively detected, enabled agents may mutate configs; omitted/empty installs nothing. */
   agents?: readonly AgentHookTarget[]
 }
@@ -122,8 +122,12 @@ export async function installRemoteManagedAgentHooks(
     // Stop further config mutations when the owning relay request disappears.
     options?.signal?.throwIfAborted()
     try {
-      const write = () => install(sftp, remoteHome, options)
+      const write = async () =>
+        options?.shouldContinue?.(agent) === false ? null : install(sftp, remoteHome, options)
       const result = await (options?.trackWriter ? options.trackWriter(agent, write) : write())
+      if (!result) {
+        continue
+      }
       results.push(result)
       if (result.state === 'error') {
         console.warn(

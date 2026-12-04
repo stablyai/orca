@@ -7,7 +7,6 @@ import {
   isManagedAgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   isAgentStatusHooksEnabled,
@@ -15,6 +14,7 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
+import { removeHooksForDisabledAgents } from './managed-agent-hook-removal'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
   MANAGED_AGENT_HOOK_INSTALLERS,
@@ -48,7 +48,7 @@ type ApplyOptions = InstallOptions & {
 
 type RemoveOptions = {
   agents?: readonly AgentHookTarget[]
-  codexManagedAccounts?: readonly CodexManagedAccount[]
+  shouldRemove?: (agent: AgentHookTarget) => boolean
 }
 
 export type StartupManagedHookAction = 'install' | 'skip'
@@ -208,58 +208,10 @@ export async function installManagedAgentHooks(
 export async function removeManagedAgentHooks(
   options: RemoveOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
-  const agents = options.agents ?? MANAGED_AGENT_HOOK_REMOVERS.map(([agent]) => agent)
-  const accounts = options.codexManagedAccounts ?? []
-  const removeCodex = agents.includes('codex')
-  const remove = async (): Promise<AgentHookInstallStatus[]> => {
-    const results = await removeLocalAgentHooks(new Set(agents))
-    const failedAccounts =
-      removeCodex && accounts.length
-        ? await import('../../codex/hooks/installation/codex-saved-account-hook-removal').then(
-            ({ removeSavedHostCodexAccountHooks }) => removeSavedHostCodexAccountHooks(accounts)
-          )
-        : []
-    const failedGuests =
-      process.platform === 'win32'
-        ? await import('../wsl-relay/wsl-guest-hook-removal').then(
-            ({ removeRunningWslGuestHooks }) => removeRunningWslGuestHooks(agents, accounts)
-          )
-        : new Set<AgentHookTarget>()
-    return results.map((status) => {
-      if (status.state === 'error') {
-        return status
-      }
-      if (status.agent === 'codex' && failedAccounts.length) {
-        return {
-          ...status,
-          configPath: failedAccounts[0],
-          state: 'error',
-          detail: 'Could not remove hooks from every saved Codex account.'
-        }
-      }
-      return failedGuests.has(status.agent)
-        ? {
-            ...status,
-            state: 'error',
-            detail: 'Could not remove hooks from every running WSL distro.'
-          }
-        : status
-    })
-  }
-  if (!removeCodex) {
-    return remove()
-  }
-  const { withCodexTrustGrantLedgerCleanup } =
-    await import('../../codex/trust/grants/codex-trust-grant-ledger')
-  return withCodexTrustGrantLedgerCleanup(remove)
-}
-
-async function removeLocalAgentHooks(
-  allowed: ReadonlySet<AgentHookTarget>
-): Promise<AgentHookInstallStatus[]> {
+  const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
   for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {
-    if (!allowed.has(agent)) {
+    if ((allowed !== null && !allowed.has(agent)) || options.shouldRemove?.(agent) === false) {
       continue
     }
     try {
@@ -303,28 +255,28 @@ export async function applyAgentStatusHooksEnabled(
   settings: ManagedHookSettings = null,
   options: ApplyOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
+  const { shouldContinue } = options
+  const shouldRemove = shouldContinue && ((agent: AgentHookTarget) => !shouldContinue(agent))
+  const removeDisabled = (agents = MANAGED_AGENT_HOOK_REMOVERS.map(([agent]) => agent)) =>
+    removeHooksForDisabledAgents({
+      agents,
+      accounts: settings?.codexManagedAccounts ?? [],
+      shouldRemove,
+      removeLocal: () => removeManagedAgentHooks({ agents, shouldRemove })
+    })
   if (!enabled) {
-    return options.keepSharedEntries
-      ? getManagedAgentHookStatuses()
-      : await removeManagedAgentHooks({ codexManagedAccounts: settings?.codexManagedAccounts })
+    return options.keepSharedEntries ? getManagedAgentHookStatuses() : await removeDisabled()
   }
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents).filter(
     isManagedAgentHookTarget
   )
   const installed = await installManagedAgentHooks(settings, options)
-  const disabledToRemove = options.shouldContinue
-    ? disabled.filter((agent) => !options.shouldContinue?.(agent))
-    : disabled
+  const disabledToRemove = shouldRemove ? disabled.filter(shouldRemove) : disabled
   if (disabledToRemove.length === 0 || options.keepSharedEntries) {
     return installed
   }
   const removed = new Map(
-    (
-      await removeManagedAgentHooks({
-        agents: disabledToRemove,
-        codexManagedAccounts: settings?.codexManagedAccounts
-      })
-    ).map((status) => [status.agent, status])
+    (await removeDisabled(disabledToRemove)).map((status) => [status.agent, status])
   )
   return installed.map((status) => removed.get(status.agent) ?? status)
 }

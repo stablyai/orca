@@ -41,6 +41,9 @@ vi.mock('../installation/managed-agent-hook-registry', () => ({
   MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: [],
   MANAGED_AGENT_HOOK_REMOVERS: []
 }))
+vi.mock('../installation/local-agent-cli-presence', () => ({
+  detectLocalManagedAgentCliPresence: async () => ({})
+}))
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')
 let root: string
@@ -162,5 +165,17 @@ describe('WSL Remove operation counts', () => {
       await Promise.allSettled([writer, unrelated, conflicting])
     }
     expect(boundary.running).toHaveBeenCalledTimes(2)
+  })
+
+  it('skips a queued guest removal when its agent is re-enabled before the writer settles', async () => {
+    const held = Promise.withResolvers<void>()
+    const writer = trackWslGuestHookWriter('cursor', () => held.promise)
+    let disabled = true
+    const removal = removeRunningWslGuestHooks(['cursor'], [], () => disabled)
+    disabled = false
+    held.resolve()
+    await Promise.all([removal, writer])
+
+    expect(boundary.running).not.toHaveBeenCalled()
   })
 })

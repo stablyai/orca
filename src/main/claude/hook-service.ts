@@ -277,10 +277,8 @@ export class ClaudeHookService {
       return unparsableClaudeSettings(this.options, configPath)
     }
     if (this.options.agent === 'claude') {
-      for (const configDir of [
-        undefined,
-        ...listClaudeProfileHomes(getAppEnvironment().getPath('userData'))
-      ]) {
+      const profiles = listClaudeProfileHomes(getAppEnvironment().getPath('userData'))
+      for (const configDir of [undefined, ...profiles]) {
         removeClaudeAgentView(getConfigPath(this.options.settings, configDir))
       }
       try {
