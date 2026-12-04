@@ -19,6 +19,7 @@ import { antigravityChildUpdate } from './antigravity-child-sessions'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
+  antigravityVerificationPromptWords,
   isAntigravityMissingPlanModelError,
   isAntigravityPlaceholderModel,
   isAntigravityProviderFailureNotice,
@@ -182,7 +183,11 @@ function promptErrorDetail(error: AcpAgentError): string | undefined {
   if (isPoisonedModelError(error)) {
     return ANTIGRAVITY_POISONED_MODEL_MESSAGE
   }
-  const text = acpErrorDataWords(error.data) ?? error.message
+  const dataWords = acpErrorDataWords(error.data)
+  if (antigravityVerificationPromptWords(dataWords, error.message) !== undefined) {
+    return ANTIGRAVITY_VERIFICATION_REQUIRED
+  }
+  const text = dataWords ?? error.message
   const prefix = /^Cloud Code Assist API error \(\d{3}\):\s*/.exec(text)
   if (!prefix) {
     return undefined
@@ -285,8 +290,17 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (notice) =>
       noticeFailure(notice, at)
     ),
-  promptFailure: (error, at) =>
-    antigravityQuotaFailure([acpErrorDataWords(error.data), error.message].join('\n'), at),
+  promptFailure: (error, at) => {
+    const dataWords = acpErrorDataWords(error.data)
+    const quota = antigravityQuotaFailure([dataWords, error.message].join('\n'), at)
+    if (quota) {
+      return quota
+    }
+    const verificationFrame = antigravityVerificationPromptWords(dataWords, error.message)
+    return verificationFrame !== undefined
+      ? { stopReason: 'error', providerFailure: true, failureFrame: verificationFrame }
+      : undefined
+  },
   providerRetry: (update) => {
     const cause =
       update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text'

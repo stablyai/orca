@@ -165,6 +165,64 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
   })
 
+  it.each([
+    '\u26a0 PERMISSION_DENIED (code 403): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]',
+    '\u26a0 PERMISSION_DENIED (code 7): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]',
+    '\u26a0 request failed (code 403): Verify your account. Details: [map[reason:VALIDATION_REQUIRED validation_url:https://accounts.google.com/v3/signin/continue?plt=abc]]'
+  ])(
+    'classifies accepted provider verification notices and attaches their frame after the short notice: %s',
+    (providerNotice) => {
+      const standalone = translateTurn(providerNotice)
+      expect(standalone.rows).toMatchObject([
+        {
+          tone: 'error',
+          text: 'Verification Required',
+          providerFrame: { payload: { head: providerNotice } }
+        }
+      ])
+      expect(standalone.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+
+      const upgraded = translateTurn('\u26a0 Verification Required', providerNotice)
+      expect(upgraded.rows).toMatchObject([
+        { tone: 'error', text: 'Verification Required' },
+        {
+          tone: 'error',
+          text: 'Verification Required',
+          providerFrame: { payload: { head: providerNotice } }
+        }
+      ])
+      expect(upgraded.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+    }
+  )
+
+  it('classifies prompt RPC VALIDATION_REQUIRED errors with their frame', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    lane.openPrompt('prompt-1', 1)
+    const rpcDetails =
+      'Cloud Code Assist API error (403): {"error":{"code":403,"message":"Verify your account.","status":"PERMISSION_DENIED","details":[{"reason":"VALIDATION_REQUIRED","metadata":{"validation_url":"https://accounts.google.com/v3/signin/continue?plt=abc"}}]}}'
+    const failedEvents = lane.promptFailed(
+      'prompt-1',
+      new AcpAgentError(-32603, 'Internal error', { details: rpcDetails }),
+      2
+    )
+    const failedRows = failedEvents.flatMap((event) =>
+      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+    )
+    expect(failedRows).toMatchObject([
+      {
+        tone: 'error',
+        text: 'Verification Required',
+        providerFrame: {
+          payload: { head: expect.stringContaining('"reason":"VALIDATION_REQUIRED"') }
+        }
+      }
+    ])
+  })
+
   it('keeps other failure notices as they were, with no Details', () => {
     const notice =
       '⚠ agent executor error: failed to create Gemini client: failed to find default credentials'
