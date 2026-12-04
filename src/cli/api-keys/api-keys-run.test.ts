@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runWithGatewayEnv, type ApiKeyRunLease } from './api-keys-handlers'
 
 const ENV = {
@@ -29,6 +29,10 @@ function lease(
     }
   }
 }
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
 
 describe('runWithGatewayEnv', () => {
   it('renews the lease while the child runs, ends it once the child exits, and passes its code', async () => {
@@ -82,6 +86,38 @@ describe('runWithGatewayEnv', () => {
       run.lease
     )
     expect(code).toBe(127)
+    expect(run.events).toEqual(['end'])
+  })
+
+  it("keeps loopback out of the caller's proxy, beside the hosts it already skips", async () => {
+    vi.stubEnv('HTTPS_PROXY', 'http://proxy.corp.test:8080')
+    vi.stubEnv('NO_PROXY', 'intranet.corp.test')
+    vi.stubEnv('no_proxy', undefined)
+    const run = lease(10_000)
+    const script = [
+      'const both = [process.env.NO_PROXY, process.env.no_proxy]',
+      "const ok = both.every((v) => (v || '').split(',').includes('127.0.0.1') && v.includes('intranet.corp.test'))",
+      'process.exit(ok ? 0 : 5)'
+    ].join(';')
+    const code = await runWithGatewayEnv(
+      [process.execPath, '-e', script],
+      ENV,
+      process.cwd(),
+      run.lease
+    )
+    expect(code).toBe(0)
+  })
+
+  it('ends the lease when the spawn throws at once', async () => {
+    const run = lease(10_000)
+    // Node refuses an argument with a NUL byte before any process starts.
+    const code = await runWithGatewayEnv(
+      [process.execPath, 'a\u0000b'],
+      ENV,
+      process.cwd(),
+      run.lease
+    )
+    expect(code).toBe(126)
     expect(run.events).toEqual(['end'])
   })
 })

@@ -8,6 +8,7 @@ import { API_KEY_HANDLERS } from './api-keys-handlers'
 
 const dirs: string[] = []
 afterEach(() => {
+  vi.unstubAllEnvs()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -61,4 +62,30 @@ describe('orca http --data-file', () => {
     },
     5_000
   )
+})
+
+describe('orca http --key', () => {
+  it('refuses a valueless --output before the request is sent', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-keys-body-'))
+    dirs.push(dir)
+    const call = vi.fn()
+    const context = httpContext(join(dir, 'missing.json'), dir, call)
+    context.flags.delete('data-file')
+    context.flags.set('output', true)
+    await expect(API_KEY_HANDLERS.http(context)).rejects.toThrow('--output')
+    expect(call).not.toHaveBeenCalled()
+  })
+
+  it('refuses a shell that forwards orca to the Orca host, and sends nothing', async () => {
+    vi.stubEnv('ORCA_CLI_CWD', '/home/remote/project')
+    const call = vi.fn()
+    const context = httpContext('body.json', process.cwd(), call)
+    context.flags.delete('data-file')
+    for (const command of ['http', 'keys list', 'keys run'] as const) {
+      await expect(API_KEY_HANDLERS[command](context)).rejects.toMatchObject({
+        code: 'api_keys_unsupported'
+      })
+    }
+    expect(call).not.toHaveBeenCalled()
+  })
 })

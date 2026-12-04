@@ -15,9 +15,8 @@ import {
   type RelayFolders
 } from '../bots/tool-relay/bot-tool-relay'
 import { relayProcessUrl } from '../bots/tool-relay/bot-tool-relay-grants'
+import { withLoopbackNoProxy } from '../../shared/network/loopback-no-proxy'
 import type { ToolRelayKeep } from '../bots/tool-relay/bot-tool-relay-fronts'
-
-const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost', '::1']
 
 /** A bot's session, whose own tools and token come from its home folder; null for any other session. */
 export type SessionMcpBot = { botId: string; folder: string } | null
@@ -232,16 +231,6 @@ const hasHeaders = (server: BotToolServer): boolean =>
   'url' in server && Object.keys(server.headers ?? {}).length > 0
 
 const ENV_REFERENCING_AGENTS: ReadonlySet<string> = new Set(['claude', 'pi'])
-
-/** Ensures loopback hosts are listed in both NO_PROXY spellings so relayed MCP calls bypass proxies. */
-export function withLoopbackNoProxy(env: Readonly<Record<string, string>>): Record<string, string> {
-  const existing = [env.NO_PROXY, env.no_proxy]
-    .flatMap((value) => (value ?? '').split(','))
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-  const noProxy = [...new Set([...existing, ...LOOPBACK_HOSTS])].join(',')
-  return { ...env, NO_PROXY: noProxy, no_proxy: noProxy }
-}
 
 /** `env` with the tools' additions, and loopback added to both NO_PROXY spellings when needed. */
 export function withSessionMcpToolsEnv(
