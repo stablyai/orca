@@ -50,6 +50,18 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'rename'],
+    summary: 'Change a bot’s display name without changing its id or chats',
+    usage: 'orca bot rename <bot> --name <new-name> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'name'],
+    positionalArgs: ['bot'],
+    notes: [
+      'Select a bot by id or name on the receiving runtime. Use --environment for a paired server.',
+      'The new name is used for name-based bot addresses; the bot id stays the same.'
+    ],
+    examples: ['orca bot rename Scout --name "Release Scout"']
+  },
+  {
     path: ['bot', 'chats'],
     summary:
       "List a bot's chats: each one's id, title, last activity, and what it was last asked and said",
