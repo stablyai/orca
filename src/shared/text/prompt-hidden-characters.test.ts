@@ -67,6 +67,12 @@ describe('stripHiddenPromptCharacters', () => {
     })
     expect(stripHiddenCharactersFromEdit('a', `a\u200B\u200Bb`).text).toBe('ab')
     expect(stripHiddenCharactersFromEdit('AB', 'A\u200BB').text).toBe('AB')
+    const england = `\u{1F3F4}${tags('gbeng')}\u{E007F}`
+    const scotland = `\u{1F3F4}${tags('gbsct')}\u{E007F}`
+    expect(stripHiddenCharactersFromEdit(`a${england}b`, `a${scotland}b`).text).toBe(
+      `a${scotland}b`
+    )
+    expect(stripHiddenCharactersFromEdit('a', 'a\u2028b').text).toBe('a\nb')
     expect(stripHiddenCharactersFromEdit('\u0645\u06CC', '\u0645\u06CC\u200C').removed).toBeNull()
   })
 

@@ -41,7 +41,10 @@ export function stripNativeChatAddedText(
   return text
 }
 
-function stripSliceText(fragment: Fragment, removed: { total: HiddenCharacterRemoval | null }) {
+function stripSliceText(
+  fragment: Fragment,
+  removed: { total: HiddenCharacterRemoval | null; changed: boolean }
+) {
   const nodes: ProseMirrorNode[] = []
   fragment.forEach((node) => {
     if (!node.isText) {
@@ -50,6 +53,7 @@ function stripSliceText(fragment: Fragment, removed: { total: HiddenCharacterRem
     }
     const stripped = stripHiddenPromptCharacters(node.text ?? '')
     removed.total = mergeHiddenCharacterRemovals(removed.total, stripped.removed)
+    removed.changed ||= stripped.text !== node.text
     if (stripped.text) {
       nodes.push(node.type.schema.text(stripped.text, node.marks))
     }
@@ -75,10 +79,10 @@ export function nativeChatAddedSliceProps(scopeKey: string | undefined) {
       if (view.dragging) {
         return slice
       }
-      const removed = { total: null as HiddenCharacterRemoval | null }
+      const removed = { total: null as HiddenCharacterRemoval | null, changed: false }
       const content = stripSliceText(slice.content, removed)
       pending = removed.total
-      return pending ? new Slice(content, slice.openStart, slice.openEnd) : slice
+      return removed.changed ? new Slice(content, slice.openStart, slice.openEnd) : slice
     },
     handleDrop: (): false => settle(true),
     /** `sliceLands`: the paste inserts the parsed slice, not its own plain text. */

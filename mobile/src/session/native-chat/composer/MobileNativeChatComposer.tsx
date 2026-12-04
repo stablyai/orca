@@ -117,7 +117,8 @@ export function MobileNativeChatComposer({
   )
   const picker = pickerState[0]
   const files = structured?.files ?? NO_FILES
-  const hidden = useMobileNativeChatHiddenCharacters(draftScopeKey, value, files.length)
+  const attachmentCount = attachments.length + files.length
+  const hidden = useMobileNativeChatHiddenCharacters(draftScopeKey, value, attachmentCount)
   const onWebPaste = mobileNativeChatComposerPasteHandler({
     disabled: disabled || offline || editSession?.locked === true,
     onPasteImages,
@@ -191,7 +192,6 @@ export function MobileNativeChatComposer({
   const sending = delivery.sending
   const sessionOptionDispatching = sessionOptions?.controller.pendingId != null
   const filesUploading = files.some((file) => file.path === null)
-  const attachmentCount = attachments.length + files.length
   const micLive = micActive || micStarting === true || micProcessing === true
   // An attachment alone is a valid send (desktop parity), so it rides even with no text.
   const canSend =

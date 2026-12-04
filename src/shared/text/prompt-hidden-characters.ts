@@ -39,6 +39,8 @@ const JOINING_SCRIPT =
 // Direction marks only do anything in text that has right-to-left letters.
 const RTL_SCRIPT = /[\p{sc=Hebrew}\p{sc=Arabic}\p{sc=Syriac}\p{sc=Thaana}\p{sc=Nko}\p{sc=Adlam}]/u
 const LINE_BREAKS = /\r\n?|[\u2028\u2029]/g
+const LINE_BREAK = /[\r\u2028\u2029]/
+const FLAG_PART = /[\u{1F3F4}\u{E0020}-\u{E007F}]/u
 
 const INVISIBLE = new RegExp(
   [CONTROL, TAG, DIRECTION, DIRECTION_MARK, JOINER, ZERO_WIDTH, VARIATION_SELECTOR, OTHER]
@@ -185,7 +187,7 @@ export function stripHiddenCharactersFromEdit(
   after: string
 ): { text: string; removed: HiddenCharacterRemoval | null } {
   // Typing into a draft with nothing hidden in it costs one native scan, not a diff.
-  if (!INVISIBLE.test(after)) {
+  if (!INVISIBLE.test(after) && !LINE_BREAK.test(after)) {
     return { text: after, removed: null }
   }
   const shorter = Math.min(before.length, after.length)
@@ -206,6 +208,18 @@ export function stripHiddenCharactersFromEdit(
   }
   if (end > 0 && isLowSurrogate(after.charCodeAt(after.length - end))) {
     end--
+  }
+  // A flag's tags are judged whole, so swapping one flag for another is not read as loose tags.
+  for (
+    let c = characterBefore(after, start);
+    c && FLAG_PART.test(c);
+    c = characterBefore(after, start)
+  ) {
+    start -= c.length
+  }
+  for (let c = characterAt(after, after.length - end); end > 0 && c && FLAG_PART.test(c);) {
+    end -= c.length
+    c = characterAt(after, after.length - end)
   }
   const inserted = after.slice(start, after.length - end)
   const { text, removed } = stripHiddenPromptCharacters(
