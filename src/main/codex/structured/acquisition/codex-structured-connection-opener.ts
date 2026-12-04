@@ -81,9 +81,7 @@ export function codexConnectionOpener(
   // neither does a chat whose tools were given the daemon's front (a bot's): a shared server has
   // none, so its tools would end with this app.
   const canShare = (): boolean =>
-    !launch.customCommand &&
-    platform !== 'win32' &&
-    !providerRelayFrontPinned(sessionId)
+    !launch.customCommand && platform !== 'win32' && !providerRelayFrontPinned(sessionId)
   const pooled = wantsShared && canShare()
   if (!pooledRun && !pooled) {
     return own
