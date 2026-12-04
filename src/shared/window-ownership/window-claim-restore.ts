@@ -7,7 +7,6 @@ import {
   claimItemIdentity,
   decodeWindowOwnershipPayload,
   isFloatingTerminalWindowClaim,
-  isStage1WindowClaim,
   projectIdentityOf,
   workspaceIdentityOf,
   type ClaimItemIdentity,
@@ -37,13 +36,13 @@ export type RestoreCatalogSnapshot = {
 
 export type RestoredWindowClaimRecord = {
   readonly windowKey: string
-  readonly kind: 'project' | 'workspace'
+  readonly kind: 'project' | 'workspace' | 'tab'
   readonly parentWindowKey?: string
   readonly payload: WindowOwnershipPayload
 }
 
 export type PrunedRestoreClaimsResult = {
-  /** Restorable secondary windows, ordered parents first (project windows before workspace windows). */
+  /** Restorable secondary windows, ordered parents first: project, then workspace, then tab windows. */
   readonly restorable: readonly RestoredWindowClaimRecord[]
   /** Claims table ready to reserve initial applied owners before the first layout snapshot. */
   readonly windowClaims: readonly WindowClaims[]
@@ -54,13 +53,17 @@ function ownedByPairedHost(hostId: string): boolean {
   return parseExecutionHostId(hostId)?.kind === 'runtime'
 }
 
-/** Two-phase restore validity matching invalid-workspace-layout-purge: only an unregistered repo or contradicted instance proves a claim dead at load. */
+/** Two-phase restore validity matching invalid-workspace-layout-purge: only an unregistered repo or contradicted instance proves a claim dead at load.
+ * A group claim is restorable when its workspace would be; whether its group still exists is judged once the layout is read. */
 export function isWindowClaimRestorable(
   claim: WindowClaim,
   catalog: RestoreCatalogSnapshot
 ): boolean {
-  if (!isStage1WindowClaim(claim)) {
-    return false
+  if (claim.kind === 'group') {
+    return isWindowClaimRestorable(
+      { kind: 'workspace', hostId: claim.hostId, workspaceKey: claim.workspaceKey },
+      catalog
+    )
   }
   if (claim.kind === 'project') {
     return (
@@ -101,13 +104,20 @@ export function isWindowClaimRestorable(
   )
 }
 
-/** Prune persisted secondary window records parents first (projects before workspaces). */
+const CLAIM_KIND_OF_RECORD = { project: 'project', workspace: 'workspace', tab: 'group' } as const
+
+/** Prune persisted secondary window records parents first (projects, workspaces, then tab windows). */
 export function pruneRestoredWindowClaims(
   records: readonly PersistedOwnershipWindowRecord[],
   catalog: RestoreCatalogSnapshot
 ): PrunedRestoreClaimsResult {
-  const projectRecords: PersistedOwnershipWindowRecord[] = []
-  const workspaceRecords: PersistedOwnershipWindowRecord[] = []
+  type SecondaryRecord = {
+    readonly record: PersistedOwnershipWindowRecord
+    readonly kind: RestoredWindowClaimRecord['kind']
+  }
+  const projectRecords: SecondaryRecord[] = []
+  const workspaceRecords: SecondaryRecord[] = []
+  const tabRecords: SecondaryRecord[] = []
   const prunedWindowKeys: string[] = []
   const seenWindowKeys = new Set<string>()
 
@@ -127,23 +137,23 @@ export function pruneRestoredWindowClaims(
     }
     seenWindowKeys.add(record.windowKey)
     if (record.kind === 'project') {
-      projectRecords.push(record)
+      projectRecords.push({ record, kind: 'project' })
     } else if (record.kind === 'workspace') {
-      workspaceRecords.push(record)
+      workspaceRecords.push({ record, kind: 'workspace' })
     } else {
-      prunedWindowKeys.push(record.windowKey)
+      tabRecords.push({ record, kind: 'tab' })
     }
   }
 
-  const ordered = [...projectRecords, ...workspaceRecords]
+  const ordered = [...projectRecords, ...workspaceRecords, ...tabRecords]
   const restorable: RestoredWindowClaimRecord[] = []
   const windowClaims: WindowClaims[] = []
   const restoredWindowKeys = new Set<string>()
   const claimedItems = new Set<ClaimItemIdentity>()
 
-  for (const record of ordered) {
+  for (const { record, kind: recordKind } of ordered) {
     const payload = decodeWindowOwnershipPayload(record.payload)
-    if (!payload || payload.claims[0].kind !== record.kind) {
+    if (!payload || payload.claims[0].kind !== CLAIM_KIND_OF_RECORD[recordKind]) {
       prunedWindowKeys.push(record.windowKey)
       continue
     }
@@ -162,7 +172,8 @@ export function pruneRestoredWindowClaims(
       survivingClaims.push(claim)
     }
 
-    if (!primarySurvived) {
+    // A tab window lives while any of its group claims does (S4).
+    if (recordKind === 'tab' ? survivingClaims.length === 0 : !primarySurvived) {
       prunedWindowKeys.push(record.windowKey)
       continue
     }
@@ -184,11 +195,10 @@ export function pruneRestoredWindowClaims(
       view: payload.view
     }
 
-    const kind = record.kind === 'project' ? 'project' : 'workspace'
     restoredWindowKeys.add(record.windowKey)
     restorable.push({
       windowKey: record.windowKey,
-      kind,
+      kind: recordKind,
       ...(parentWindowKey !== undefined ? { parentWindowKey } : {}),
       payload: prunedPayload
     })
