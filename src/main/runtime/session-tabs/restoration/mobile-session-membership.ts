@@ -92,11 +92,13 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
         heartbeat: this.mobileSessionTabsAgentStatusHeartbeat,
         snapshots: this.mobileSessionTabsByWorktree,
         schedule: (id) => {
-          const owed = this.pendingMobileSessionTabsChangeSequenceByWorktree.has(id)
+          // Another stamp-only release joining an already stamp-only pending frame stays stamp-only.
+          const hasFullPending =
+            this.pendingMobileSessionTabsChangeSequenceByWorktree.has(id) &&
+            !this.stampOnlySessionTabs.isMarked(id)
           this.scheduleMobileSessionTabsChanged(id)
-          // The frame stays stamp-only only while no full change is pending or awaiting async delivery.
           if (options.stampOnly) {
-            this.stampOnlySessionTabs.markIfUncontested(id, owed)
+            this.stampOnlySessionTabs.markIfUncontested(id, hasFullPending)
           }
         }
       })

@@ -113,6 +113,7 @@ export class AgentHookResultRetryScheduler {
   clearTranscriptPoll(paneKey: string): void {
     this.transcriptPollScheduler.clear(paneKey)
     this.claudeHelperKills.clear(paneKey)
+    this.claudeOwedNotificationExpiry.cancel(paneKey)
   }
 
   observeClaudeHook(row: AgentHookEventPayload, receivedAt?: number): void {
@@ -287,9 +288,7 @@ export class AgentHookResultRetryScheduler {
       }
     }, ASSISTANT_MESSAGE_RETRY_MS)
     this.assistantMessageRetryTimers.set(original.paneKey, timer)
-    if (typeof timer.unref === 'function') {
-      timer.unref()
-    }
+    timer.unref?.()
   }
 
   private applyAssistantMessageRetry(

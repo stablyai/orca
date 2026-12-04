@@ -12,8 +12,12 @@ export class StampOnlySessionTabsTracker {
     this.stampOnlyWorktrees.delete(worktreeId)
   }
 
-  markIfUncontested(worktreeId: string, hasPendingChange: boolean): void {
-    if (!hasPendingChange && !this.inFlightChatDeliveryCount.has(worktreeId)) {
+  isMarked(worktreeId: string): boolean {
+    return this.stampOnlyWorktrees.has(worktreeId)
+  }
+
+  markIfUncontested(worktreeId: string, hasFullPendingChange: boolean): void {
+    if (!hasFullPendingChange && !this.inFlightChatDeliveryCount.has(worktreeId)) {
       this.stampOnlyWorktrees.add(worktreeId)
     }
   }

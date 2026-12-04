@@ -68,6 +68,15 @@ export class ClaudeOwedNotificationExpiryTimers {
     this.wakeups.set(paneKey, { deadline, timer })
   }
 
+  cancel(paneKey: string): void {
+    const armed = this.wakeups.get(paneKey)
+    if (!armed) {
+      return
+    }
+    clearTimeout(armed.timer)
+    this.wakeups.delete(paneKey)
+  }
+
   clearAll(): void {
     for (const { timer } of this.wakeups.values()) {
       clearTimeout(timer)

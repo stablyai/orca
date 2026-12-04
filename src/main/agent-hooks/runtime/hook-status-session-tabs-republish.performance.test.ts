@@ -2,6 +2,7 @@
 // watches, while a client watching it still gets one frame and a chat-only inventory gets none.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { sidebarFactsRuntime } from '../../runtime/sidebar-inputs/orca-runtime-sidebar-temporal'
 import type { MobileSessionTabSubscription } from '../../runtime/construction/mobile-session-tab-subscription'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -113,16 +114,52 @@ describe('session tabs work for a stamp-only release', () => {
   it.each([300, 3_000])(
     'delivers one frame of %i tabs to a client watching the workspace, none to a chat-only one',
     async (tabCount) => {
-      const { release, change, frames, chatFrames } = harness(tabCount, RELEASED)
+      const { runtime, release, change, frames, chatFrames } = harness(tabCount, RELEASED)
+      const sidebar = sidebarFactsRuntime(runtime)
+      const refreshSpy = sidebar
+        ? vi.spyOn(sidebar.workspaceActivityFacts, 'refreshWorkspace')
+        : null
+      const notifySpy = vi.spyOn(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spy on protected publication seam to assert stampOnly classification
+        runtime as unknown as {
+          notifyMobileSessionTabsChangedNow: (
+            worktreeId: string,
+            changeSequence: number,
+            stampOnly?: boolean
+          ) => void
+        },
+        'notifyMobileSessionTabsChangedNow'
+      )
       release()
       await vi.runAllTimersAsync()
       expect(frames).toHaveBeenCalledTimes(1)
       expect(chatFrames).toHaveBeenCalledTimes(0)
+      expect(notifySpy).toHaveBeenLastCalledWith(RELEASED, expect.any(Number), true)
+      if (refreshSpy) {
+        expect(refreshSpy).toHaveBeenCalledTimes(0)
+      }
 
-      change()
+      // Two stamp-only releases coalescing in the same window must stay stamp-only (no chat frame or fleet rescan).
+      release()
+      release()
       await vi.runAllTimersAsync()
       expect(frames).toHaveBeenCalledTimes(2)
+      expect(chatFrames).toHaveBeenCalledTimes(0)
+      expect(notifySpy).toHaveBeenLastCalledWith(RELEASED, expect.any(Number), true)
+      if (refreshSpy) {
+        expect(refreshSpy).toHaveBeenCalledTimes(0)
+      }
+
+      // A real change coalescing with a stamp-only release promotes the frame to full.
+      change()
+      release()
+      await vi.runAllTimersAsync()
+      expect(frames).toHaveBeenCalledTimes(3)
       expect(chatFrames).toHaveBeenCalledTimes(1)
+      expect(notifySpy).toHaveBeenLastCalledWith(RELEASED, expect.any(Number), false)
+      if (refreshSpy) {
+        expect(refreshSpy).toHaveBeenCalledTimes(1)
+      }
     }
   )
 
