@@ -24,8 +24,7 @@ export type OpenHttpLinkOptions = {
   forceInApp?: boolean
   /** The Shift escape-hatch modifier was held; resolveModifierRouting decides what it means. */
   modifierHeld?: boolean
-  /** An Orca browser tab opens without selecting its workspace or taking focus, whatever the setting says,
-   *  and an "Opened in background" toast offers to show it. */
+  /** An Orca browser tab opens without selecting its workspace or taking focus, whatever the setting says. */
   background?: boolean
   sourceOwner?: HttpLinkSourceOwner
   linkContext?: BrowserLinkOpenContext

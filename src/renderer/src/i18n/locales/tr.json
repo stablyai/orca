@@ -318,10 +318,6 @@
     }
   },
   "browser": {
-    "linkOpenedInBackground": {
-      "title": "Arka planda açıldı",
-      "show": "Göster"
-    },
     "googleCookieClear": {
       "signInKeyword": "oturum açma",
       "unavailable": "Seçili ana bilgisayarda bu profil kullanılamıyor.",
