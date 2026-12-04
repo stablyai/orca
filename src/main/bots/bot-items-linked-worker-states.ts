@@ -2,12 +2,13 @@
 // reads and checked each read against one batched fingerprint of their rows, so the item views and the
 // usage-limit pass re-read only running workers and workers whose rows changed.
 import type { WorkerLineage } from '../runtime/orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { readWorkerDockReasons } from '../runtime/orchestration/dock/worker-dock-read'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { readWorkers } from './bot-work-workers-read'
 import {
-  batchLinkedWorkerDetails,
+  batchTaskReports,
   dataVersion,
   DispatchWriteSequenceTracker,
   dockRevision,
@@ -143,7 +144,18 @@ export class LinkedWorkerStates {
       }
     }
     // Batch-fetch Task results once for all workers and uncached-report hits instead of per-worker getTask.
-    const { taskResults, reasons } = batchLinkedWorkerDetails(db, used, workers, includeReports)
+    const vals = includeReports ? [...workers.values()] : []
+    const neededTaskIds = includeReports
+      ? [
+          ...used.flatMap(([, kept]) => (kept.report === undefined ? [kept.worker.taskId] : [])),
+          ...vals.flatMap((w) => (w?.host === 'local' ? [w.taskId] : []))
+        ]
+      : []
+    const taskResults = batchTaskReports(db, neededTaskIds)
+    const reasons = readWorkerDockReasons(
+      db,
+      vals.flatMap((w) => w?.dispatchId ?? [])
+    )
     const { states, finished } = collectReadStatesAndFinished({
       used,
       workers,
@@ -151,7 +163,8 @@ export class LinkedWorkerStates {
       reasons,
       lineageOf,
       keptChars: this.keptChars,
-      maxReportChars: KEPT_REPORT_MAX_CHARS
+      maxReportChars: KEPT_REPORT_MAX_CHARS,
+      includeReports
     })
     return {
       states,
@@ -251,7 +264,7 @@ export class LinkedWorkerStates {
         }
         const entry = prints.get(printKey(kept))
         if (entry && !entry.hasFollowUp) {
-          this.keep(ref, { ...kept, print: entry.print, checkedAt: nowStamp })
+          this.keep(ref, { ...kept, print: entry.print, reason: entry.reason, checkedAt: nowStamp })
         }
       }
     }

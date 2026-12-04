@@ -9,7 +9,6 @@ import { assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
 import type { RpcContext } from '../core'
 import type { BotItemWriter } from './bots-items-caller'
 
-/** Refreshes non-terminal linked PRs once and refuses closing while open work remains unless `--force` is set. */
 export async function checkBotItemCloseGuard(args: {
   context: RpcContext
   writer: BotItemWriter
@@ -20,6 +19,7 @@ export async function checkBotItemCloseGuard(args: {
   force?: boolean
 }): Promise<{ checkedLinks?: string[] }> {
   const { context, writer, item, to, note, reason, force } = args
+  context.signal?.throwIfAborted()
   assertBotItemOwnerWrite(item, writer.actor, to)
   assertBotItemCloseForceArgs({ to, note, reason, force })
   if (force) {
@@ -30,8 +30,16 @@ export async function checkBotItemCloseGuard(args: {
   if (rawLinks.length === 0) {
     return { checkedLinks: [] }
   }
+  context.signal?.throwIfAborted()
   const links = await botItems.join.readCloseGuardLinkViews(rawLinks)
-  const inspection = await inspectBotItemCloseGuard(links, botItems.refreshPrState)
-  assertBotItemCloseAllowed(item, to, inspection.openWork)
+  context.signal?.throwIfAborted()
+  const { openWork } = await inspectBotItemCloseGuard(
+    links,
+    botItems.refreshPrState,
+    Date.now,
+    context.signal
+  )
+  context.signal?.throwIfAborted()
+  assertBotItemCloseAllowed(item, to, openWork)
   return { checkedLinks: rawLinks.map(linkWords) }
 }

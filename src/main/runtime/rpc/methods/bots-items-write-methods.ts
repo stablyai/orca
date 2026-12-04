@@ -62,17 +62,7 @@ const SET = defineMethod({
     const closing = status === 'done' || status === 'canceled'
     if (params.files?.length || expectedVersion !== undefined || closing) {
       // Refuse stale/invalid writes before admitting files or calling GitHub. The transaction checks again.
-      assertBotItemSetInput({
-        title,
-        description,
-        doneMeans,
-        status,
-        note,
-        reason,
-        force,
-        comment,
-        ask
-      })
+      assertBotItemSetInput({ ...params, comment, ask })
       assertBotItemOwnerWrite(item, writer.actor, status)
       assertBotItemVersion(item, expectedVersion)
     }

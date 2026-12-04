@@ -127,7 +127,10 @@ export class BotItemLinkJoin {
   async readCloseGuardLinkViews(links: readonly BotItemLinkRecord[]): Promise<BotItemLinkView[]> {
     const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
     const workers = await this.readLinkedWorkers(refs, { openPrOnly: true, includeReports: false })
-    return links.map((link) => this.linkView(link, workers.get(link.ref)))
+    const automationsById = links.some((link) => link.kind === 'automation')
+      ? new Map(this.automations().map((entry) => [entry.id, entry]))
+      : undefined
+    return links.map((link) => this.linkView(link, workers.get(link.ref), automationsById))
   }
 
   /** A write to these Dispatches' rows, or a paired server's verdict on them: their kept reads go (all, on
@@ -204,7 +207,11 @@ export class BotItemLinkJoin {
     return entry ? { title: entry.data.title, state: entry.data.state } : null
   }
 
-  linkView(link: BotItemLinkRecord, read: WorkerRead | undefined): BotItemLinkView {
+  linkView(
+    link: BotItemLinkRecord,
+    read: WorkerRead | undefined,
+    automationsById?: ReadonlyMap<string, ReturnType<BotItemAutomations>[number]>
+  ): BotItemLinkView {
     switch (link.kind) {
       case 'dispatch': {
         const worker = read?.worker ?? null
@@ -241,7 +248,9 @@ export class BotItemLinkJoin {
         return { kind: link.kind, ref: link.ref }
       case 'automation': {
         // A wait is deleted once it has run, so a gone one wakes nobody.
-        const automation = this.automations().find((entry) => entry.id === link.ref)
+        const automation = automationsById
+          ? automationsById.get(link.ref)
+          : this.automations().find((entry) => entry.id === link.ref)
         return {
           kind: 'automation',
           ref: link.ref,

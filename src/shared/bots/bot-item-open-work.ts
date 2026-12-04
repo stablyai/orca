@@ -47,12 +47,8 @@ export function botItemOpenWork(links: readonly BotItemLinkView[]): BotItemOpenW
   for (const link of botItemLinksOnePerChain(links)) {
     if (link.kind === 'dispatch') {
       if (isLiveBotItemWorker(link.state)) {
-        workers.push({
-          ref: link.ref,
-          latest: link.latest,
-          title: link.title,
-          state: link.state === 'unknown' ? 'unknown' : 'working'
-        })
+        const state = link.state === 'unknown' ? 'unknown' : 'working'
+        workers.push({ ref: link.ref, latest: link.latest, title: link.title, state })
       }
       addPr(link.pr)
     } else if (link.kind === 'pr') {

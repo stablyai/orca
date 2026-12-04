@@ -32,7 +32,8 @@ export async function readWorkers(
   const latestIds = [...new Set(dispatchIds.flatMap((id) => lineages.get(id)?.latest.id ?? []))]
   const prefetched = batchReadDispatchWorkerRows(db, latestIds, {
     existingDispatches: dispatches,
-    extraTaskIds: latestTaskIds
+    extraTaskIds: latestTaskIds,
+    includeTaskResults: false
   })
   const latestOf = new Map(
     dispatchIds.map((id) => {

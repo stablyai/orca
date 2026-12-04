@@ -5,6 +5,7 @@ import { BotItemsStore } from './bot-items-store'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import {
+  disposePrRefreshPool,
   inspectBotItemCloseGuard,
   type LivePrCheckResult,
   type LivePrRefresher
@@ -102,11 +103,8 @@ describe('bot item close guard', () => {
       getOrchestrationDb: () => db,
       getOrchestrationFleetAgentStatusSnapshot: () => []
     } as unknown as BotWorkRuntime
-    const join = new BotItemLinkJoin(
-      workRuntime,
-      () => cache,
-      () => automations
-    )
+    const listAutomations = vi.fn(() => automations)
+    const join = new BotItemLinkJoin(workRuntime, () => cache, listAutomations)
 
     const remote = {
       byNumber: async (n: number) => store.byNumber(n),
@@ -172,6 +170,7 @@ describe('bot item close guard', () => {
     return {
       context,
       refreshPr,
+      listAutomations,
       addItem,
       getCache: () => cache,
       setCache: (next: PersistedState['githubCache']) => {
@@ -402,7 +401,7 @@ describe('bot item close guard', () => {
     expect(res.openWork.pullRequests).toHaveLength(0)
   })
 
-  it('readCloseGuardLinkViews skips worker task report reads while full readLinkedWorkers keeps them', async () => {
+  it('readCloseGuardLinkViews omits tasks.result upstream, promotes finished workers, and full views keep reports', async () => {
     const task = db.createTask({ runId: 'run_legacy_local', spec: 'Work on PR' })
     const { dispatch } = db.createStartingWorkerDispatch({
       creator: { kind: 'system' },
@@ -420,12 +419,142 @@ describe('bot item close guard', () => {
     const h = createHarness()
     const item = h.addItem('Completed worker', [{ kind: 'dispatch', ref: dispatch.id }])
     const rawLinks = store.links(item.uid)
-    const guardViews = await h.context.runtime.botItems.join.readCloseGuardLinkViews(rawLinks)
-    expect(guardViews[0]).toMatchObject({ kind: 'dispatch', report: null })
+    const selectSql: string[] = []
+    const origPrepare = db.db.prepare.bind(db.db)
+    const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+      if (sql.includes('FROM tasks')) {
+        selectSql.push(sql)
+      }
+      return origPrepare(sql)
+    })
+    try {
+      const guardViews = await h.context.runtime.botItems.join.readCloseGuardLinkViews(rawLinks)
+      expect(guardViews[0]).toMatchObject({ kind: 'dispatch', report: null })
+      expect(selectSql.length).toBeGreaterThan(0)
+      expect(selectSql.every((sql) => sql.includes('NULL AS result'))).toBe(true)
+      // Flush deferred promotion (`setImmediate(keep)` -> `setImmediate(keepLater)`), then verify warm guard skips task queries.
+      await new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve)))
+      selectSql.length = 0
+      const warmViews = await h.context.runtime.botItems.join.readCloseGuardLinkViews(rawLinks)
+      expect(warmViews[0]).toMatchObject({ kind: 'dispatch', state: 'stopped', report: null })
+      expect(selectSql).toHaveLength(0)
+    } finally {
+      spy.mockRestore()
+    }
     const fullViews = await h.context.runtime.botItems.views([item])
     expect(fullViews[0]?.links[0]).toMatchObject({
       kind: 'dispatch',
       report: { subject: 'Done' }
     })
+  })
+
+  it('bounds pending PR refresh queue, cancels aborted waiters without starving shared callers, and disposes cleanly', async () => {
+    const started: { ref: string; signal?: AbortSignal; resolve: () => void }[] = []
+    const refresher: LivePrRefresher = (ref, signal) =>
+      new Promise((resolve) => {
+        const num = Number(ref.split('#')[1])
+        const finish = () =>
+          resolve(
+            signal?.aborted
+              ? null
+              : {
+                  ref,
+                  number: num,
+                  url: `https://github.com/stablyai/orca/pull/${num}`,
+                  state: 'merged',
+                  title: `PR ${num}`
+                }
+          )
+        signal?.addEventListener('abort', finish, { once: true })
+        started.push({ ref, signal, resolve: finish })
+      })
+
+    // 40 distinct PRs across 4 callers: 3 active + 24 queued = 27 admitted max; excess 13 return null immediately.
+    const acs = Array.from({ length: 4 }, () => new AbortController())
+    const callers = acs.map((ac, c) =>
+      inspectBotItemCloseGuard(
+        Array.from({ length: 10 }, (_, i) => ({
+          kind: 'pr' as const,
+          ref: `stablyai/orca#${3000 + c * 10 + i}`,
+          pr: null
+        })),
+        refresher,
+        Date.now,
+        ac.signal
+      )
+    )
+    expect(started).toHaveLength(3)
+
+    // Share one queued PR with a live survivor, then abort all 4 initial callers: queued entries drop except the survivor.
+    const survivor = inspectBotItemCloseGuard(
+      [{ kind: 'pr', ref: 'stablyai/orca#3003', pr: null }],
+      refresher
+    )
+    for (const ac of acs) {
+      ac.abort()
+    }
+    await Promise.all(callers)
+    // All 3 initially active slots saw abort, so #3003 (the sole survivor) starts immediately next!
+    expect(started.map((s) => s.ref)).toEqual([
+      'stablyai/orca#3000',
+      'stablyai/orca#3001',
+      'stablyai/orca#3002',
+      'stablyai/orca#3003'
+    ])
+    started[3]!.resolve()
+    const survivorResult = await survivor
+    expect(survivorResult.freshLinks[0]).toMatchObject({ kind: 'pr', pr: { state: 'merged' } })
+
+    // Disposal aborts active refreshes and resolves queued ones with null without starting them.
+    const activeCountBefore = started.length
+    const disposeRun = inspectBotItemCloseGuard(
+      Array.from({ length: 6 }, (_, i) => ({
+        kind: 'pr' as const,
+        ref: `stablyai/orca#${4000 + i}`,
+        pr: null
+      })),
+      refresher
+    )
+    expect(started).toHaveLength(activeCountBefore + 3)
+    disposePrRefreshPool(refresher)
+    await disposeRun
+    expect(started).toHaveLength(activeCountBefore + 3)
+    expect(started.slice(activeCountBefore).every((s) => s.signal?.aborted)).toBe(true)
+  })
+
+  it('aborts guarded close without closing the item when the RPC signal aborts during PR refresh', async () => {
+    const ac = new AbortController()
+    const h = createHarness({
+      refreshPr: async () => {
+        ac.abort()
+        return null
+      }
+    })
+    const item = h.addItem('Aborted close', [{ kind: 'pr', ref: 'stablyai/orca#5555' }])
+    const ctxWithSignal = { ...h.context, signal: ac.signal }
+    await expect(doneMethod.handler({ item: String(item.number) }, ctxWithSignal)).rejects.toThrow()
+    expect(store.getStatus(item.uid)).toBe('working')
+  })
+
+  it('hoists automation inventory lookup to once per close-guard inspection across many linked waits', async () => {
+    const automations: TestAutomation[] = Array.from({ length: 50 }, (_, i) => ({
+      id: `auto_${i}`,
+      name: `Wait ${i}`,
+      enabled: i === 0,
+      on: []
+    }))
+    const h = createHarness({ automations })
+    const item = h.addItem(
+      'Many waits',
+      Array.from({ length: 10 }, (_, i) => ({ kind: 'automation' as const, ref: `auto_${i}` }))
+    )
+    const rawLinks = store.links(item.uid)
+    const views = await h.context.runtime.botItems.join.readCloseGuardLinkViews(rawLinks)
+    expect(h.listAutomations).toHaveBeenCalledTimes(1)
+    expect(views.filter((v) => v.kind === 'automation' && v.active)).toHaveLength(1)
+    automations[0]!.enabled = false
+    const updated = await h.context.runtime.botItems.join.readCloseGuardLinkViews(rawLinks)
+    expect(h.listAutomations).toHaveBeenCalledTimes(2)
+    expect(updated.filter((v) => v.kind === 'automation' && v.active)).toHaveLength(0)
   })
 })

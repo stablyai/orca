@@ -16,10 +16,17 @@ import { ghExecFileAsync } from '../git/command-runner/hosted-cli/gh-exec-file'
 import type { HostPRCacheStore } from '../github/pull-requests/refresh/host-pr-cache-recording'
 import { noteMainRecordedPREntry } from '../github/pull-requests/refresh/main-recorded-pr-entries'
 import { BotItemError } from './bot-item-error'
+import {
+  disposePrRefreshPool,
+  runCoalescedPrRefresh,
+  type LivePrCheckResult,
+  type LivePrRefresher
+} from './bot-item-pr-refresh-pool'
 import type { BotItemRecord } from './bot-items-schema'
 
+export { disposePrRefreshPool, type LivePrCheckResult, type LivePrRefresher }
+
 const PR_TIMEOUT_MS = 8_000
-const PR_CONCURRENCY = 3
 const PR_MAX_REFRESHES = 10
 
 const GitHubPullSchema = lazyZodSchema(() =>
@@ -35,66 +42,10 @@ const GitHubPullSchema = lazyZodSchema(() =>
 
 export type OptionalGitHubCacheStore = Pick<HostPRCacheStore, 'getGitHubCache'> &
   Partial<Pick<HostPRCacheStore, 'setGitHubCache'>>
-export type LivePrCheckResult = {
-  ref: string
-  number: number
-  url: string
-  state: 'open' | 'draft' | 'merged' | 'closed'
-  title: string | null
-}
-export type LivePrRefresher = (ref: string) => Promise<LivePrCheckResult | null>
 
-type RefreshPool = {
-  inFlight: Map<string, Promise<LivePrCheckResult | null>>
-  active: number
-  queue: (() => void)[]
-}
-const refreshPools = new WeakMap<LivePrRefresher, RefreshPool>()
-
-function runCoalescedPrRefresh(
-  refreshPr: LivePrRefresher,
-  ref: string
-): Promise<LivePrCheckResult | null> {
-  let pool = refreshPools.get(refreshPr)
-  if (!pool) {
-    pool = { inFlight: new Map(), active: 0, queue: [] }
-    refreshPools.set(refreshPr, pool)
-  }
-  const key = ref.toLowerCase()
-  const existing = pool.inFlight.get(key)
-  if (existing) {
-    return existing
-  }
-  const promise = (async () => {
-    if (pool.active >= PR_CONCURRENCY) {
-      await new Promise<void>((resolve) => pool.queue.push(resolve))
-    } else {
-      pool.active += 1
-    }
-    try {
-      return await refreshPr(ref)
-    } catch {
-      return null
-    } finally {
-      const next = pool.queue.shift()
-      if (next) {
-        next()
-      } else {
-        pool.active -= 1
-      }
-    }
-  })().finally(() => {
-    pool.inFlight.delete(key)
-  })
-  pool.inFlight.set(key, promise)
-  return promise
-}
-
-function isWritableCacheStore(
-  store: OptionalGitHubCacheStore | null | undefined
-): store is HostPRCacheStore {
-  return Boolean(store && typeof store.setGitHubCache === 'function')
-}
+const isWritableCacheStore = (
+  s: OptionalGitHubCacheStore | null | undefined
+): s is HostPRCacheStore => Boolean(s && typeof s.setGitHubCache === 'function')
 
 function updateCachedPrState(
   store: OptionalGitHubCacheStore | null | undefined,
@@ -112,20 +63,15 @@ function updateCachedPrState(
     if (!entry?.data || entry.data.url.toLowerCase() !== targetUrl) {
       continue
     }
-    const nextTitle = result.title ?? entry.data.title
-    if (entry.data.state !== result.state || entry.data.title !== nextTitle) {
-      nextPr[key] = {
-        data: { ...entry.data, state: result.state, title: nextTitle },
-        fetchedAt: now
-      }
+    const title = result.title ?? entry.data.title
+    if (entry.data.state !== result.state || entry.data.title !== title) {
+      nextPr[key] = { data: { ...entry.data, state: result.state, title }, fetchedAt: now }
       updatedKeys.push(key)
     }
   }
   if (updatedKeys.length > 0) {
     store.setGitHubCache({ ...cache, pr: nextPr })
-    for (const key of updatedKeys) {
-      noteMainRecordedPREntry(store, key, now)
-    }
+    updatedKeys.forEach((key) => noteMainRecordedPREntry(store, key, now))
   }
 }
 
@@ -134,30 +80,45 @@ function updateCachedPrState(
 export async function fetchLiveBotItemPrState(
   ref: string,
   cacheStore?: OptionalGitHubCacheStore | null,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  signal?: AbortSignal
 ): Promise<LivePrCheckResult | null> {
-  const parsed = parseBotItemPrRef(ref)
+  const parsed = signal?.aborted ? null : parseBotItemPrRef(ref)
   const [owner, repo] = parsed?.repo.split('/') ?? []
   if (!parsed || !owner || !repo) {
     return null
   }
   try {
+    const opts = {
+      host: 'github.com',
+      timeout: PR_TIMEOUT_MS,
+      idempotent: true,
+      ...(signal ? { signal } : {})
+    }
     const { stdout } = await ghExecFileAsync(
       ['api', `repos/${owner}/${repo}/pulls/${parsed.number}`],
-      { host: 'github.com', timeout: PR_TIMEOUT_MS, idempotent: true }
+      opts
     )
     const parsedBody = GitHubPullSchema.safeParse(JSON.parse(stdout))
     if (!parsedBody.success) {
       return null
     }
-    const data = parsedBody.data
-    const merged =
-      data.merged === true || (typeof data.merged_at === 'string' && data.merged_at.length > 0)
-    const closed = typeof data.state === 'string' && data.state.toLowerCase() === 'closed'
-    const state = merged ? 'merged' : closed ? 'closed' : data.draft === true ? 'draft' : 'open'
-    const url = data.html_url || botItemPrUrl(ref) || ref
-    const title = data.title || null
-    const found: LivePrCheckResult = { ref, number: parsed.number, url, state, title }
+    const d = parsedBody.data
+    const state =
+      d.merged === true || d.merged_at
+        ? 'merged'
+        : d.state?.toLowerCase() === 'closed'
+          ? 'closed'
+          : d.draft === true
+            ? 'draft'
+            : 'open'
+    const found: LivePrCheckResult = {
+      ref,
+      number: parsed.number,
+      url: d.html_url || botItemPrUrl(ref) || ref,
+      state,
+      title: d.title || null
+    }
     updateCachedPrState(cacheStore, found, now())
     return found
   } catch {
@@ -165,71 +126,64 @@ export async function fetchLiveBotItemPrState(
   }
 }
 
-function applyRefreshedPr(
-  pr: BotItemPullRequest | null,
-  ref: string,
-  r: LivePrCheckResult | null,
-  now: number
-): BotItemPullRequest | null {
-  if (!r) {
-    return pr
-  }
-  const base = pr?.shown
-    ? { ...pr, title: r.title ?? pr.title ?? null }
-    : {
-        shown: true as const,
-        ref,
-        number: r.number,
-        url: r.url,
-        checks: null,
-        review: null,
-        title: r.title
-      }
-  return { ...base, state: r.state, checkedAt: now }
-}
-
 const isOpenPr = (pr: BotItemPullRequest | null): boolean =>
   Boolean(pr?.shown && (pr.state === 'open' || pr.state === 'draft'))
+
+const linkPrRef = (link: BotItemLinkView): string | null =>
+  link.kind === 'pr' ? link.ref : link.kind === 'dispatch' && link.pr?.shown ? link.pr.ref : null
 
 /** Refreshes non-terminal or uncached linked PRs once (coalesced across concurrent callers), then derives open work. */
 export async function inspectBotItemCloseGuard(
   viewLinks: readonly BotItemLinkView[],
   refreshPr: LivePrRefresher,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  signal?: AbortSignal
 ): Promise<{ freshLinks: BotItemLinkView[]; openWork: BotItemOpenWork }> {
-  const candidates: string[] = []
+  if (signal?.aborted) {
+    return { freshLinks: [...viewLinks], openWork: botItemOpenWork(viewLinks) }
+  }
   const seen = new Set<string>()
+  const candidates: string[] = []
   for (const link of viewLinks) {
-    const ref =
-      link.kind === 'pr' && (!link.pr || isOpenPr(link.pr))
-        ? link.ref
-        : link.kind === 'dispatch' && link.pr?.shown && isOpenPr(link.pr)
-          ? link.pr.ref
-          : null
-    if (ref && !seen.has(ref.toLowerCase()) && candidates.length < PR_MAX_REFRESHES) {
+    const ref = linkPrRef(link)
+    const needsCheck =
+      link.kind === 'pr'
+        ? !link.pr || isOpenPr(link.pr)
+        : link.kind === 'dispatch' && isOpenPr(link.pr)
+    if (needsCheck && ref && !seen.has(ref.toLowerCase()) && candidates.length < PR_MAX_REFRESHES) {
       seen.add(ref.toLowerCase())
       candidates.push(ref)
     }
   }
-  const refreshedByRef = new Map<string, LivePrCheckResult | null>()
-  await Promise.all(
-    candidates.map(async (ref) => {
-      refreshedByRef.set(ref.toLowerCase(), await runCoalescedPrRefresh(refreshPr, ref))
-    })
+  const refreshedByRef = new Map(
+    await Promise.all(
+      candidates.map(
+        async (ref) =>
+          [ref.toLowerCase(), await runCoalescedPrRefresh(refreshPr, ref, signal)] as const
+      )
+    )
   )
   const checkedAt = now()
   const freshLinks = viewLinks.map((link): BotItemLinkView => {
-    const prRef =
-      link.kind === 'pr'
-        ? link.ref
-        : link.kind === 'dispatch' && link.pr?.shown
-          ? link.pr.ref
-          : null
-    const refreshed = prRef ? refreshedByRef.get(prRef.toLowerCase()) : undefined
-    if (refreshed === undefined || !prRef || (link.kind !== 'pr' && link.kind !== 'dispatch')) {
+    const ref = linkPrRef(link)
+    const r = ref ? refreshedByRef.get(ref.toLowerCase()) : undefined
+    if (!r || !ref || (link.kind !== 'pr' && link.kind !== 'dispatch')) {
       return link
     }
-    return { ...link, pr: applyRefreshedPr(link.pr, prRef, refreshed, checkedAt) }
+    const pr: BotItemPullRequest = link.pr?.shown
+      ? { ...link.pr, title: r.title ?? link.pr.title ?? null, state: r.state, checkedAt }
+      : {
+          shown: true,
+          ref,
+          number: r.number,
+          url: r.url,
+          checks: null,
+          review: null,
+          title: r.title,
+          state: r.state,
+          checkedAt
+        }
+    return { ...link, pr }
   })
   return { freshLinks, openWork: botItemOpenWork(freshLinks) }
 }
