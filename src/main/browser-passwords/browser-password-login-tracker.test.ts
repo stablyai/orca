@@ -139,6 +139,76 @@ describe('BrowserPasswordLoginTracker outcome listener', () => {
     expect(t.outcomes).toEqual(['abandoned'])
   })
 
+  it("keeps the new attempt timed when the replaced attempt's listener throws", () => {
+    const t = setup()
+    t.tracker.awaitNextAttemptOutcome(() => {
+      throw new Error('listener broke')
+    })
+    t.tracker.submitted(ORIGIN, capture)
+    t.listen()
+    expect(() => t.tracker.submitted(ORIGIN, capture)).toThrow('listener broke')
+    t.fire(6000)
+    expect(t.outcomes).toEqual(['unconfirmed'])
+  })
+
+  it("keeps the settle timer a replaced attempt's listener started by moving the page on", () => {
+    const t = setup()
+    const replaced: BrowserPasswordLoginOutcome[] = []
+    t.tracker.awaitNextAttemptOutcome((outcome) => {
+      replaced.push(outcome)
+      t.tracker.navigationStarted(true)
+      t.tracker.documentReady()
+    })
+    t.tracker.submitted(ORIGIN, capture)
+    t.listen()
+    t.tracker.submitted(ORIGIN, capture)
+    t.fire(2500)
+    expect(replaced).toEqual(['abandoned'])
+    expect(t.outcomes).toEqual(['succeeded'])
+  })
+
+  it('forgets the waiting listener, typed login and username on dispose, even when one throws', () => {
+    const t = setup()
+    t.tracker.submitted(ORIGIN, { ...capture, password: null })
+    t.tracker.awaitNextAttemptOutcome(() => {
+      throw new Error('listener broke')
+    })
+    t.tracker.submitted(ORIGIN, capture)
+    t.listen()
+    t.tracker.typed(ORIGIN, capture)
+    expect(() => t.tracker.dispose()).toThrow('listener broke')
+    t.tracker.navigationStarted(true)
+    t.tracker.submitted(ORIGIN, { ...capture, username: '' })
+    t.tracker.formGone(capture.formSignature)
+    expect(t.outcomes).toEqual([])
+    expect(t.onLoginSucceeded).toHaveBeenCalledWith(expect.objectContaining({ username: null }))
+  })
+
+  it('leaves a listener for its own submit when a login typed before it navigates away', () => {
+    const t = setup()
+    t.tracker.typed(ORIGIN, capture)
+    t.listen()
+    // A page script navigates with the earlier login before the caller's submit.
+    t.tracker.navigationStarted(true)
+    t.tracker.documentReady()
+    t.fire(2500)
+    expect(t.onLoginSucceeded).toHaveBeenCalledTimes(1)
+    expect(t.outcomes).toEqual([])
+    t.tracker.submitted(ORIGIN, capture)
+    t.fire(6000)
+    expect(t.outcomes).toEqual(['unconfirmed'])
+  })
+
+  it('hears a login typed after it registered that navigates with no submit signal', () => {
+    const t = setup()
+    t.listen()
+    t.tracker.typed(ORIGIN, capture)
+    t.tracker.navigationStarted(true)
+    t.tracker.documentReady()
+    t.fire(2500)
+    expect(t.outcomes).toEqual(['succeeded'])
+  })
+
   it('offers to save a login whose listener throws', () => {
     const t = setup()
     t.tracker.awaitNextAttemptOutcome(() => {
