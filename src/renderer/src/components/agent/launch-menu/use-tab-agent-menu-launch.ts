@@ -15,7 +15,8 @@ import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-t
 import { resolveTaskGroupLaunchTarget } from '@/components/sidebar/workspace-card/task-groups/agent-task-group-launch-target'
 import {
   fileLaunchInTaskGroup,
-  taskGroupFolderLaunchArgs
+  taskGroupFolderLaunchArgs,
+  taskGroupWorkspaceRoot
 } from '@/components/sidebar/workspace-card/task-groups/agent-task-group-chat-filing'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import {
@@ -115,7 +116,11 @@ export function useTabAgentMenuLaunch({
         worktreeId,
         groupId,
         ...(taskGroup?.group
-          ? taskGroupFolderLaunchArgs(taskGroup.group.folderPath, taskGroup.executionHostId)
+          ? taskGroupFolderLaunchArgs(
+              taskGroup.group.folderPath,
+              taskGroup.executionHostId,
+              taskGroupWorkspaceRoot(useAppStore.getState(), worktreeId, taskGroup.executionHostId)
+            )
           : {}),
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
         ...(prompt !== undefined ? { prompt } : draft?.prompt ? { prompt: draft.prompt } : {}),

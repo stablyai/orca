@@ -51,7 +51,8 @@ vi.mock('@/store/slices/ui/agent-task-group-source', () => ({
 }))
 vi.mock('./agent-task-group-workspace-key', () => ({ canBrowseTaskGroupFolder: () => true }))
 
-const { fileLaunchInTaskGroup } = await import('./agent-task-group-chat-filing')
+const { fileLaunchInTaskGroup, taskGroupFolderLaunchArgs } =
+  await import('./agent-task-group-chat-filing')
 const { structuredAgentSessionTabId } =
   await import('../../../../../../shared/agent-session/view/structured-agent-session-projection')
 
@@ -174,5 +175,22 @@ describe('fileLaunchInTaskGroup', () => {
     await flush()
 
     expect(store.state.assigned).toEqual([])
+  })
+})
+
+describe('a group folder at launch', () => {
+  it('starts the conversation in a folder inside the workspace', () => {
+    expect(taskGroupFolderLaunchArgs('/work/app/stage4', 'local', '/work/app')).toEqual({
+      chatLaunchDirectory: '/work/app/stage4'
+    })
+  })
+
+  it.each([
+    ['outside the workspace', '/work/other', '/work/app'],
+    ['a sibling sharing its prefix', '/work/app-old/stage4', '/work/app'],
+    ['the root itself', '/work/app', '/work/app'],
+    ['unknown root', '/work/app/stage4', null]
+  ])('starts at the workspace root for a stored folder %s', (_case, folder, root) => {
+    expect(taskGroupFolderLaunchArgs(folder, 'local', root)).toEqual({})
   })
 })
