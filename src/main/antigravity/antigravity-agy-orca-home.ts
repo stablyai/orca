@@ -107,7 +107,7 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
   const folder = hostFolderAccountBinding(VARIABLE, folderName, [ANTIGRAVITY_ACP_HOME])
   return {
     ...folder,
-    prepare: async (env, config, assertCurrent, purpose = 'chat') => {
+    prepare: async (env, config, assertCurrent, purpose = 'chat', envToDelete) => {
       const auth = resolveAntigravityChatAuthConfig(config)
       const home = env[VARIABLE]
       if (!home) {
@@ -129,9 +129,12 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
       // account like terminals; naming runs have their own home and leave agy's login alone.
       const login =
         role === 'chat' && isGoogle(auth.method)
-          ? await restoreSelectedAntigravityAccount(env)
+          ? await restoreSelectedAntigravityAccount(env, envToDelete)
           : undefined
       const copied = await copyAgyLoginIntoOrcaHome(home, user, isGoogle(auth.method))
+      if (copied === 'pending') {
+        throw new Error('Antigravity is switching accounts; try again in a moment.')
+      }
       // A fresh naming home has no earlier copy to fall back on.
       if (!copied && role === 'naming') {
         throw new Error("agy's login could not be copied into the naming home")

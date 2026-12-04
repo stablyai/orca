@@ -172,7 +172,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       // Serve-created/restored tabs may lack renderer adoption; materialize locally even when phone-only navigation suppresses desktop focus.
       const automatic = isAutomaticTabActivation(opts.intent)
       const pane = { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
-      if (!automatic) {
+      if (ORCA_LAYOUT_OWNER_IS_MAIN && !automatic) {
         // An open during a sleep waits it out, so main's record decides, not a terminal being stopped.
         await this.settleWorktreeTerminalSleep(worktreeId)
       }
@@ -180,7 +180,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       const publicTab = this.toMobileSessionTabsResult(snapshot!).tabs.find(
         (candidate) => candidate.type === 'terminal' && candidate.id === tab.id
       )
-      const session = this.getWorkspaceSessionForWorktree(worktreeId)
+      const session = ORCA_LAYOUT_OWNER_IS_MAIN && this.getWorkspaceSessionForWorktree(worktreeId)
       const shouldMaterializePendingTerminal =
         publicTab?.type === 'terminal' &&
         // A window may still list a slept pane's stopped terminal: main's own record decides.
