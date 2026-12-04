@@ -12,7 +12,7 @@ import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import type { InProcessCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
+import type { BotHomeHost } from './bot-home-chat-name'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
@@ -31,8 +31,13 @@ import {
   type StructuredAgentSessionCloseOutcome
 } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { BotController } from './bot-controller'
-import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
-import { carryQueuedMessages, type QueuedCarryHost } from './bot-chat-queued-carry'
+import {
+  closeReplacedBotChat,
+  dropReplacedChatMail,
+  handOverReplacedBotChatRuns,
+  replaceBotChat
+} from './bot-chat-replacement'
+import type { QueuedCarryHost } from './bot-chat-queued-carry'
 import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
 import {
   assertBotRunWanted,
@@ -67,6 +72,12 @@ export type BotChatDependencies = {
   closeChat: (
     sessionId: string
   ) => Promise<Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>>
+  /** Hands active Runs and chat-bound waits from a replaced Home Chat to its replacement. */
+  handOverRuns?: (
+    bot: Bot,
+    replacedSessionId: string | null,
+    nextSessionId: string
+  ) => Promise<void>
   /** Ends the mail a replaced Chat never read; its senders hear the bot started a new Chat. */
   dropUnreadMail: (bot: Bot, replacedSessionId: string | null) => Promise<void>
 }
@@ -93,22 +104,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   }
 
   /** Retired first, so a failure leaves the bot pointing at its old Chat for the retry. */
-  const replace = async (host: BotChatHost, bot: Bot): Promise<string> => {
-    if (bot.chatSessionId && host.deps.store.getConversation(bot.chatSessionId)) {
-      const closed = await deps.closeChat(bot.chatSessionId)
-      if (!closed.stopped) {
-        throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
-      }
-    }
-    const sessionId = randomUUID()
-    await deps.createChat(bot, sessionId)
-    // Saved before anything else can fail, so the bot never loses a Chat it made.
-    await deps.bots.setChatSession(bot.id, sessionId)
-    await carryQueuedMessages(host, bot.chatSessionId, sessionId)
-    await deps.dropUnreadMail(bot, bot.chatSessionId)
-    await nameNewHome(host, { ...bot, chatSessionId: sessionId }, bot.chatSessionId)
-    return sessionId
-  }
+  const replace = (host: BotChatHost, bot: Bot): Promise<string> => replaceBotChat(deps, host, bot)
 
   /** The current Chat, or a new one when it is gone or runs another agent than the bot's. */
   const open = (host: BotChatHost, bot: Bot): Promise<string> | string => {
@@ -360,6 +356,8 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     },
     showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
+    handOverRuns: (bot, replaced, next) =>
+      handOverReplacedBotChatRuns(runtime, bot, replaced, next),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
   })
 }
