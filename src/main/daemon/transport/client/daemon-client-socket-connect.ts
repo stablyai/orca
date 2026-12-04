@@ -12,19 +12,6 @@ setMaxListeners(0, daemonRuntimeOwner)
 
 export class DaemonRuntimeOwnershipLostError extends Error {}
 
-export class DaemonRuntimeOwnershipUnverifiableError extends Error {
-  constructor(cause?: unknown) {
-    super('Could not verify runtime ownership of this profile', { cause })
-  }
-}
-
-export function rethrowIfDaemonRuntimeOwnershipUncertain(error: unknown): void {
-  daemonRuntimeOwner.throwIfAborted()
-  if (error instanceof DaemonRuntimeOwnershipUnverifiableError) {
-    throw error
-  }
-}
-
 export function fenceDaemonRuntimeOwner(): void {
   owner.abort(new Error('The runtime no longer owns this profile'))
 }
@@ -48,15 +35,8 @@ export async function verifyDaemonRuntimeOwner(): Promise<void> {
   if (verifyOwner) {
     try {
       await verifyOwner()
-    } catch (error) {
-      if (error instanceof DaemonRuntimeOwnershipLostError) {
-        fenceDaemonRuntimeOwner()
-      } else {
-        daemonRuntimeOwner.throwIfAborted()
-        throw error instanceof DaemonRuntimeOwnershipUnverifiableError
-          ? error
-          : new DaemonRuntimeOwnershipUnverifiableError(error)
-      }
+    } catch {
+      fenceDaemonRuntimeOwner()
     }
     daemonRuntimeOwner.throwIfAborted()
   }

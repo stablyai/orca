@@ -1,7 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import {
   daemonRuntimeOwner,
-  rethrowIfDaemonRuntimeOwnershipUncertain,
   verifyDaemonRuntimeOwner
 } from '../../transport/client/daemon-client-socket-connect'
 import { join } from 'node:path'
@@ -128,7 +127,6 @@ async function recoverBlockingMacDaemonJob(options: MacDaemonLaunchOptions): Pro
       PROTOCOL_VERSION
     )
   } catch (error) {
-    rethrowIfDaemonRuntimeOwnershipUncertain(error)
     console.warn('[daemon] Could not recover the earlier macOS terminal service', error)
     return false
   }

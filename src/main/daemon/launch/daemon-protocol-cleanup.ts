@@ -9,7 +9,6 @@ import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/da
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   daemonRuntimeOwner,
-  rethrowIfDaemonRuntimeOwnershipUncertain,
   verifyDaemonRuntimeOwner
 } from '../transport/client/daemon-client-socket-connect'
 
@@ -94,7 +93,7 @@ export async function cleanupDaemonForProtocol(
       didRequestShutdown = true
     }
   } catch (error) {
-    rethrowIfDaemonRuntimeOwnershipUncertain(error)
+    daemonRuntimeOwner.throwIfAborted()
     if (idleOnly) {
       return { cleaned: false, killedCount: 0 }
     }

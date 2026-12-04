@@ -2,7 +2,6 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { runProcess } from '@orca/process-host'
 import {
   daemonRuntimeOwner,
-  rethrowIfDaemonRuntimeOwnershipUncertain,
   verifyDaemonRuntimeOwner
 } from '../../transport/client/daemon-client-socket-connect'
 
@@ -82,9 +81,6 @@ export async function releaseMacDaemonJob(
   }
   return stopMacDaemonJob(service).then(
     () => true,
-    (error: unknown) => {
-      rethrowIfDaemonRuntimeOwnershipUncertain(error)
-      return false
-    }
+    () => false
   )
 }

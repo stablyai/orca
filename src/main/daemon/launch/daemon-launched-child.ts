@@ -12,7 +12,6 @@ import { unlinkOwnedDaemonPidFile } from './daemon-spawner'
 import {
   daemonRuntimeOwner,
   onDaemonRuntimeOwnerLoss,
-  rethrowIfDaemonRuntimeOwnershipUncertain,
   verifyDaemonRuntimeOwner
 } from '../transport/client/daemon-client-socket-connect'
 import { terminateLaunchedDaemonChild } from './daemon-stale-kill'
@@ -60,7 +59,6 @@ export async function launchDaemonChild(
         scopeSupported
       )
     } catch (error) {
-      rethrowIfDaemonRuntimeOwnershipUncertain(error)
       if (
         error instanceof DaemonEndpointUnavailableError ||
         error instanceof DaemonStartupCleanupError
@@ -91,11 +89,7 @@ async function launchDaemonChildInEitherScope(
   try {
     return await launchDaemonChildAttempt(options, true)
   } catch (error) {
-    rethrowIfDaemonRuntimeOwnershipUncertain(error)
-    if (
-      error instanceof DaemonEndpointUnavailableError ||
-      error instanceof DaemonStartupCleanupError
-    ) {
+    if (error instanceof DaemonEndpointUnavailableError) {
       // Let the caller adopt the winner instead of launching another child into the same race.
       throw error
     }

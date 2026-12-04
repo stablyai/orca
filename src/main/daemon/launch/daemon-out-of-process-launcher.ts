@@ -42,7 +42,6 @@ import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-stat
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
 import {
   daemonRuntimeOwner,
-  rethrowIfDaemonRuntimeOwnershipUncertain,
   verifyDaemonRuntimeOwner
 } from '../transport/client/daemon-client-socket-connect'
 
@@ -129,10 +128,10 @@ export function createOutOfProcessLauncher(
       // Bound all connect/hello steps by recovery time instead of giving each a fresh timeout.
       await adoptionClient.ensureConnectedWithin(daemonRecoveryProbeTimeoutMs(recoveryDeadlineMs))
       await reconcileDaemonPidOwnership(adoptionClient, pidPath)
-    } catch (error) {
+    } catch {
       adoptionClient.disconnect()
       adoptionClient = null
-      rethrowIfDaemonRuntimeOwnershipUncertain(error)
+      daemonRuntimeOwner.throwIfAborted()
     }
     const releaseAdoptionClient = (): void => {
       adoptionClient?.disconnect()
@@ -257,7 +256,7 @@ export function createOutOfProcessLauncher(
           { socketPath, tokenPath, pidPath, expectedIdentity: launched.identity }
         )
       } catch (error) {
-        rethrowIfDaemonRuntimeOwnershipUncertain(error)
+        daemonRuntimeOwner.throwIfAborted()
         if (error instanceof DaemonEndpointOwnershipError) {
           await terminateLaunchedDaemonChild(launched.child)
           unlinkOwnedDaemonPidFile(pidPath, launched.identity.pid, launched.identity.launchNonce)
@@ -281,7 +280,7 @@ export function createOutOfProcessLauncher(
       }
     } catch (error) {
       releaseAdoptionClient()
-      rethrowIfDaemonRuntimeOwnershipUncertain(error)
+      daemonRuntimeOwner.throwIfAborted()
       // A publisher refuses endpoints it cannot prove dead; try adopting the owner before falling back to local PTYs.
       // Recovery time bounds the replacement decision; rescue adoption needs its own usable probe budget.
       if (await probeSocket(socketPath)) {

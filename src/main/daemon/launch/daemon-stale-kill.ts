@@ -24,7 +24,6 @@ import { setTimeout as delay } from 'node:timers/promises'
 import {
   daemonRuntimeOwner,
   onDaemonRuntimeOwnerLoss,
-  rethrowIfDaemonRuntimeOwnershipUncertain,
   verifyDaemonRuntimeOwner
 } from '../transport/client/daemon-client-socket-connect'
 
@@ -170,9 +169,9 @@ export async function killStaleDaemon(
       // Unconfirmed exit preserves ownership to prevent a competing replacement.
       liveOwnerSurvived = liveOwnerSurvived || !exited
     }
-  } catch (error) {
+  } catch {
     // Preserve endpoint probing below when the PID record cannot be inspected.
-    rethrowIfDaemonRuntimeOwnershipUncertain(error)
+    daemonRuntimeOwner.throwIfAborted()
   }
 
   if (liveOwnerSurvived) {

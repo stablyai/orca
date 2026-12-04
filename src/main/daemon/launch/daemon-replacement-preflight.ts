@@ -20,7 +20,6 @@ import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-ima
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import {
   daemonRuntimeOwner,
-  rethrowIfDaemonRuntimeOwnershipUncertain,
   verifyDaemonRuntimeOwner
 } from '../transport/client/daemon-client-socket-connect'
 
@@ -246,8 +245,8 @@ export async function prepareDaemonReplacement(
     )
     try {
       return await preserveDaemon('degraded-new-pty-fallback')
-    } catch (error) {
-      rethrowIfDaemonRuntimeOwnershipUncertain(error)
+    } catch {
+      daemonRuntimeOwner.throwIfAborted()
       // Failed adoption leaves ownership unproven; abort replacement.
       throw new DaemonEndpointOwnershipError(
         'Daemon replacement aborted: the existing daemon could not be confirmed stopped'
