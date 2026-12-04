@@ -1,7 +1,7 @@
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+import { repoCatalogCoversWorktree } from '../../../../shared/worktree/id'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { killAllProcessesForWorktree, type WorktreeTeardownRuntime } from './lazy-worktree-teardown'
 
@@ -67,8 +67,7 @@ export async function stopMissingWorktreeTerminals(
   const missingIds = [
     ...new Set(
       knownWorktreeIds.filter(
-        (worktreeId) =>
-          splitWorktreeId(worktreeId)?.repoId === repo.id && !detectedIds.has(worktreeId)
+        (worktreeId) => repoCatalogCoversWorktree(repo, worktreeId) && !detectedIds.has(worktreeId)
       )
     )
   ]

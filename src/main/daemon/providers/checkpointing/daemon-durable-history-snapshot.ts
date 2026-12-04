@@ -52,7 +52,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
     if (restoreInfo) {
       // Match the live seed even when the original checkpoint held a dead TUI's alternate screen.
       const segments = opts.isFirstTake
-        ? getRecoveredHistorySeedSegments(restoreInfo)
+        ? getRecoveredHistorySeedSegments(restoreInfo, liveSnapshot.historySeedShellPosition)
         : restoreSegments(restoreInfo)
       for (const segment of segments) {
         if (!(await replay.write(segment))) {

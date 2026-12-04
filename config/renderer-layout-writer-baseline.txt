@@ -41,6 +41,7 @@
 1 src/renderer/src/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot.ts
 3 src/renderer/src/runtime/web-session-tabs-sync/placement/web-session-client-owned-tab-placement.ts
 2 src/renderer/src/runtime/web-session-tabs-sync/tracking/session-tabs-inventory-absence.ts
+2 src/renderer/src/runtime/workspace-layout/frames/frame-row-live-bindings.ts
 10 src/renderer/src/store/slices/browser/cleanup/browser-close-actions.ts
 2 src/renderer/src/store/slices/browser/create-browser-slice.ts
 1 src/renderer/src/store/slices/browser/hydration/browser-hydration-state.ts
@@ -85,7 +86,8 @@
 12 src/renderer/src/store/slices/tabs/tabs-group-actions.ts
 1 src/renderer/src/store/slices/tabs/tabs-host-mirroring.ts
 1 src/renderer/src/store/slices/tabs/tabs-hydration.ts
-8 src/renderer/src/store/slices/tabs/tabs-label-actions.ts
+6 src/renderer/src/store/slices/tabs/tab-pin-actions.ts # moved from tabs-label-actions.ts
+2 src/renderer/src/store/slices/tabs/tabs-label-actions.ts
 10 src/renderer/src/store/slices/tabs/tabs-move-actions.ts
 4 src/renderer/src/store/slices/tabs/tabs-reconciliation-batch.ts # split from tabs-reconciliation.ts (9 -> 2 + 4)
 2 src/renderer/src/store/slices/tabs/tabs-reconciliation.ts
@@ -114,6 +116,8 @@
 3 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-presentation.ts
 2 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-title-batch.ts
 7 src/renderer/src/store/terminals/tabs/terminal-tab-navigation.ts
+3 src/renderer/src/store/workspace-layout/frames/frame-dropped-terminal-tab-records.ts
+2 src/renderer/src/store/workspace-layout/frames/frame-terminal-rows.ts
 7 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-held-tabs.ts
 4 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-slices.ts
-12 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts
+10 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.ts

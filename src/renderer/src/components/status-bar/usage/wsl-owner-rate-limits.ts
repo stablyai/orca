@@ -18,7 +18,7 @@ export type WslProviderState =
   | { kind: 'pending' }
   | { kind: 'failed'; reason: OwnerUsageFailureReason }
 
-/** A WSL distro's usage: Claude and Codex per provider; other slots fail closed, never showing this device's numbers. */
+/** A WSL distro's usage: Claude and Codex per provider, plus a GLM plan saved here; other slots fail closed. */
 export function wslOwnerRateLimits(
   local: RateLimitState,
   distro: string,
@@ -42,6 +42,10 @@ export function wslOwnerRateLimits(
     ...mapProviders((key) =>
       local[key] ? ownerPlaceholderSnapshot(key, copy.notShown, { unverifiableOwner: true }) : null
     ),
+    // Why: this desktop owns the distro's accounts, and a GLM plan key saved here is not tied to a runtime.
+    ...(local.zcodePlanApiKeyConfigured
+      ? { zcode: local.zcode, zcodePlanApiKeyConfigured: true }
+      : {}),
     claude: resolve('claude'),
     codex: resolve('codex'),
     claudeTarget: target,

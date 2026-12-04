@@ -9,12 +9,14 @@ import {
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
-import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
+import type { InProcessCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
+export { requireStructuredHost } from './bot-structured-host'
 import {
   sendAgentTurn,
   type StructuredAgentTurnHost,
@@ -32,12 +34,16 @@ import type { BotController } from './bot-controller'
 import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replacement'
 import { carryQueuedMessages, type QueuedCarryHost } from './bot-chat-queued-carry'
 import type { TookOverNotice } from '../../shared/native-chat/took-over-notice'
-import { assertBotRunWanted, botMessageBody, type BotRunFields } from './bot-run-message-body'
+import {
+  assertBotRunWanted,
+  botMessageBody,
+  botRunAdmission,
+  type BotRunFields
+} from './bot-run-message-body'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
@@ -156,6 +162,7 @@ export function botChatSessions(deps: BotChatDependencies) {
             ? { from }
             : {}
     const body = { ...botMessageBody(text, run), ...sender }
+    const operationId = run?.messageId ?? mintAgentSessionOperationId(Date.now())
     assertBotRunWanted(run)
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
@@ -165,11 +172,12 @@ export function botChatSessions(deps: BotChatDependencies) {
       turn: {
         body,
         ...(from ? {} : { personsMessage: true }),
-        operationId: run?.messageId ?? mintAgentSessionOperationId(Date.now()),
+        operationId,
         expectedRuntimeFence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
         delivery: 'queue',
         // Asked again once a mutation queued ahead of it lets the send run.
-        ...(run?.beforeDelivery ? { beforeRun: () => assertBotRunWanted(run) } : {})
+        ...(run?.beforeDelivery ? { beforeRun: () => assertBotRunWanted(run) } : {}),
+        ...botRunAdmission(run, () => assertBotRunWanted(run), sessionId, operationId, body)
       }
     })
     return { sessionId, outcome, fingerprint: agentSessionSendBodyFingerprint(sessionId, body) }
@@ -246,8 +254,6 @@ export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): strin
   return `id:${folderWorkspaceKey(bot.folderWorkspaceId)}`
 }
 
-export { requireStructuredHost } from './bot-structured-host'
-
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its
  *  model, options and permission override, if any); the launch adds the preamble. With `message`, that message starts it,
  *  under the caller's id so its turn can be found. A `background` one (a thread's or a run's) gets no
@@ -263,7 +269,7 @@ export async function startBotSession(
     actsFor?: BotConversationActsFor
     /** Background work that cancels instead of installing the host once it is shutting down. */
     refuseDuringShutdown?: true
-  } & Pick<StructuredAgentSessionCreateOptions, 'beforeFirstMessage' | 'beforeDelivery'> = {}
+  } & InProcessCreateOptions = {}
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
@@ -317,6 +323,7 @@ export async function startBotSession(
           }
         }
       : {}),
+    userConversationName: input.userConversationName,
     beforeFirstMessage: input.beforeFirstMessage,
     beforeDelivery: input.beforeDelivery,
     atRest: true,

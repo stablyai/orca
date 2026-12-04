@@ -1,0 +1,255 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  BOTS_CREATE_RUNTIME_CAPABILITY,
+  BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
+} from '../../../../shared/bot-runtime-capabilities'
+import type { BotCreateOfferRecord } from '../../../../shared/bots/bot-proposal'
+import type { BotOfferSourceState } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import { NativeChatBotCreateOfferCard } from './NativeChatBotCreateOfferCard'
+
+const catalog = vi.hoisted(() => ({
+  source: { hostId: 'local', id: 'source', name: 'Atlas', agent: 'claude' },
+  localCollision: { hostId: 'local', id: 'created', name: 'Ledger', agent: 'claude' },
+  open: vi.fn(async (_ref: unknown, _options?: unknown) => true),
+  refresh: vi.fn(async () => undefined)
+}))
+vi.mock('@/lib/bot-catalog', () => ({
+  useBots: () => [catalog.source, catalog.localCollision],
+  useCardBot: () => ({ bot: catalog.source }),
+  useHostBots: () => [],
+  readHostBots: (hostId: string) =>
+    hostId === 'runtime:studio' ? [{ ...catalog.localCollision, hostId }] : [],
+  refreshBotHost: catalog.refresh,
+  openBotHomeTabById: catalog.open,
+  openBotHomeTab: catalog.open
+}))
+
+const localInstallationId = 'a1111111-b111-4111-8111-111111111111'
+const installationId = 'a2222222-b222-4222-8222-222222222222'
+const key = { botId: 'source', offerId: 'offer' }
+const offer: BotCreateOfferRecord = {
+  ...key,
+  offeredAt: 1,
+  proposal: {
+    name: 'Ledger',
+    purpose: 'Reconcile the fixtures.',
+    agent: 'claude',
+    destination: { version: 1, installationId, label: 'Studio server' }
+  }
+}
+const reservation = {
+  offer: key,
+  sourceInstallationId: localInstallationId,
+  destinationInstallationId: installationId,
+  attemptId: 'a3333333-b333-4333-8333-333333333333',
+  digest: '0'.repeat(64)
+}
+const receipt = {
+  reservation,
+  result: { state: 'created', botId: 'created' }
+} satisfies BotOfferSourceState
+const environment = {
+  id: 'studio',
+  name: 'Studio server',
+  createdAt: 1,
+  updatedAt: 1,
+  lastUsedAt: null,
+  runtimeId: 'studio-runtime',
+  endpoints: [],
+  preferredEndpointId: 'studio'
+}
+const originalApi: unknown = window.api
+const originalStore = useAppStore.getState()
+let calls: { host: string; method: string; params: unknown }[]
+let sourceState: BotOfferSourceState | null
+let beforeCreate: Promise<void>
+
+function setHost(mode: 'ready' | 'offline' | 'older' | 'replaced') {
+  const status = createCompatibleRuntimeStatusResponse(environment.runtimeId).result
+  status.hostDescriptor = {
+    installationId: mode === 'replaced' ? localInstallationId : installationId
+  }
+  status.capabilities = [
+    ...(status.capabilities ?? []),
+    BOTS_CREATE_RUNTIME_CAPABILITY,
+    BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
+  ].filter(
+    (capability) => mode !== 'older' || capability !== BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
+  )
+  useAppStore.setState({
+    runtimeEnvironments: [environment],
+    runtimeStatusByEnvironmentId: new Map([
+      [environment.id, { status: mode === 'offline' ? null : status, checkedAt: 1 }]
+    ])
+  })
+  replaceRuntimeEnvironmentRevisions([environment])
+  return status
+}
+
+beforeEach(() => {
+  const status = setHost('ready')
+  calls = []
+  sourceState = null
+  beforeCreate = Promise.resolve()
+  const answer = async (host: string, { method, params }: { method: string; params?: unknown }) => {
+    calls.push({ host, method, params })
+    let result: unknown
+    switch (`${host}:${method}`) {
+      case 'local:status.get':
+        result = { hostDescriptor: { installationId: localInstallationId } }
+        break
+      case 'studio:status.get':
+        result = status
+        break
+      case 'studio:bots.agentChoices':
+        result = {
+          agents: ['claude'],
+          offer: { botsEnabled: true, accountReady: true, nameTaken: false }
+        }
+        break
+      case 'local:bots.offer.reservation':
+        result = sourceState
+        break
+      case 'local:bots.offer.reserve':
+        sourceState = { reservation }
+        result = sourceState
+        break
+      case 'studio:bots.offer.create':
+        await beforeCreate
+        result = receipt
+        break
+      case 'studio:bots.offer.lookup':
+        result = receipt
+        break
+      case 'local:bots.offer.settle':
+        sourceState = receipt
+        result = sourceState
+        break
+      default:
+        throw new Error(`Unexpected call ${host}:${method}`)
+    }
+    return { id: method, ok: true, result, _meta: { runtimeId: environment.runtimeId } }
+  }
+  Reflect.set(window, 'api', {
+    runtime: { call: (request: { method: string; params: unknown }) => answer('local', request) },
+    runtimeEnvironments: {
+      call: (request: { method: string; params: unknown }) => answer('studio', request)
+    }
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  Reflect.set(window, 'api', originalApi)
+  useAppStore.setState(originalStore)
+  replaceRuntimeEnvironmentRevisions([])
+  clearRuntimeCompatibilityCache()
+  catalog.open.mockClear()
+})
+
+function card() {
+  return render(
+    <TooltipProvider>
+      <NativeChatBotCreateOfferCard offer={offer} messageId="card" fallback="A bot offer" />
+    </TooltipProvider>
+  )
+}
+
+it('keeps Edit and Create from racing, and reopens by the destination receipt even with a local ID and name collision', async () => {
+  const createWait = Promise.withResolvers<void>()
+  beforeCreate = createWait.promise
+  const first = card()
+  const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
+  await waitFor(() => expect(create.disabled).toBe(false))
+  const host = screen.getByText('Runs on Studio server').parentElement
+  expect(host?.querySelector('.lucide-server')).not.toBeNull()
+  expect(host?.className).not.toContain('text-destructive')
+  act(() => {
+    create.click()
+    create.click()
+    screen.getByRole('button', { name: 'Edit' }).click()
+  })
+  await waitFor(() => expect(calls.some(({ method }) => method === 'bots.offer.create')).toBe(true))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls.filter(({ method }) => method === 'bots.offer.reserve')).toHaveLength(1)
+  createWait.resolve()
+  await screen.findByRole('button', { name: 'Open Ledger' })
+  first.unmount()
+  card()
+  fireEvent.click(await screen.findByRole('button', { name: 'Open Ledger' }))
+  await waitFor(() => expect(catalog.open).toHaveBeenCalled())
+  expect(catalog.open.mock.calls[0]?.[0]).toMatchObject({ hostId: 'runtime:studio', id: 'created' })
+  expect(catalog.open.mock.calls[0]?.[1]).toMatchObject({
+    rpc: { expectedEnvironmentRuntimeId: environment.runtimeId }
+  })
+  expect(
+    calls
+      .filter(
+        ({ method }) => method.startsWith('bots.offer.') && method !== 'bots.offer.reservation'
+      )
+      .map(({ host, method }) => [host, method])
+  ).toEqual([
+    ['local', 'bots.offer.reserve'],
+    ['studio', 'bots.offer.create'],
+    ['local', 'bots.offer.settle']
+  ])
+  expect(
+    calls
+      .filter(({ method }) => method === 'bots.agentChoices')
+      .every(({ host }) => host === 'studio')
+  ).toBe(true)
+})
+
+it.each(['offline', 'older', 'replaced'] as const)(
+  'refuses an %s target before any write',
+  async (mode) => {
+    setHost(mode)
+    card()
+    await waitFor(() =>
+      expect(calls.some(({ method }) => method === 'bots.offer.reservation')).toBe(true)
+    )
+    const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
+    expect(create.disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Edit' }).disabled).toBe(false)
+    // The host row itself turns red and slashed, and says why.
+    const host = screen.getByText('Runs on Studio server').parentElement
+    expect(host?.className).toContain('text-destructive')
+    expect(host?.querySelector('.lucide-server-off')).not.toBeNull()
+    expect(host?.textContent).toContain(
+      mode === 'older' ? 'Update Orca on Studio server' : 'Can’t reach Studio server'
+    )
+    fireEvent.click(create)
+    expect(
+      calls.some(
+        ({ method }) => method.startsWith('bots.create') || method === 'bots.offer.reserve'
+      )
+    ).toBe(false)
+  }
+)
+
+it('settles a reservation left pending from the destination receipt instead of creating again', async () => {
+  sourceState = { reservation }
+  card()
+  fireEvent.click(await screen.findByRole('button', { name: 'Check creation' }))
+  await screen.findByRole('button', { name: 'Open Ledger' })
+  expect(
+    calls
+      .filter(
+        ({ method }) => method.startsWith('bots.offer.') && method !== 'bots.offer.reservation'
+      )
+      .map(({ host, method }) => [host, method])
+  ).toEqual([
+    ['studio', 'bots.offer.lookup'],
+    ['local', 'bots.offer.settle']
+  ])
+  expect(
+    calls.some(({ method }) => method === 'bots.offer.create' || method === 'bots.create')
+  ).toBe(false)
+})

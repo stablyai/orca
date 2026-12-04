@@ -22,6 +22,7 @@ import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-
 import { nativeChatUsageLimitNoticeDraws } from './native-chat-usage-limit-notice-row'
 import { useNativeChatOrcaStopView } from '../../messages/notices/native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
+import { useUsageLimitContinueClock } from '../../usage/use-usage-limit-continue-clock'
 import {
   NO_LEAVING_TURNS,
   useNativeChatQuietTurnLeave
@@ -47,6 +48,7 @@ export function useNativeChatTranscriptSlots({
     thinking: boolean
     stopping?: boolean
     activityText?: string | null
+    waitingFor?: string | null
   }
 }): {
   slots: NativeChatTranscriptSlot[]
@@ -58,9 +60,24 @@ export function useNativeChatTranscriptSlots({
   const antigravityAuth = useNativeChatAntigravityAuth()
   const authDetection = antigravityAuth?.detection ?? null
   const authKeyAndAdc = antigravityAuth?.keyAndAdc ?? false
-  const transcriptUsageLimitTurn = nativeChatTranscriptUsageLimitTurnItemId(
-    useNativeChatOrcaStopView()
-  )
+  const orcaStopView = useNativeChatOrcaStopView()
+  const transcriptUsageLimitTurn = nativeChatTranscriptUsageLimitTurnItemId(orcaStopView)
+  const hasStopView =
+    orcaStopView.usageLimitCut !== undefined || orcaStopView.currentTurnItemId !== undefined
+  const usageLimitCutTurnId = orcaStopView.usageLimitCut?.turnItemId
+  const {
+    usageLimitTurnItemId,
+    currentTurnItemId,
+    usageLimitContinueAt,
+    usageLimitLimitedAccount
+  } = orcaStopView
+  const usageLimitContinueClockAt =
+    usageLimitLimitedAccount === undefined &&
+    usageLimitContinueAt !== undefined &&
+    Number.isFinite(usageLimitContinueAt)
+      ? usageLimitContinueAt
+      : undefined
+  const usageLimitContinueReady = useUsageLimitContinueClock(usageLimitContinueClockAt)
   // Subagent sheets have no dock card of their own, so keep their usage-limit rows visible.
   const usageLimitNoticeDraws = useMemo<((message: NativeChatMessage) => boolean) | undefined>(
     () =>
@@ -73,11 +90,40 @@ export function useNativeChatTranscriptSlots({
                   antigravityNoticeOffersAuthRecovery(
                     { detection: authDetection, keyAndAdc: authKeyAndAdc },
                     agentName,
-                    block
+                    block,
+                    hasStopView
+                      ? {
+                          usageLimitCut:
+                            usageLimitCutTurnId !== undefined
+                              ? { turnItemId: usageLimitCutTurnId }
+                              : null,
+                          usageLimitTurnItemId,
+                          currentTurnItemId,
+                          usageLimitContinueAt,
+                          usageLimitLimitedAccount
+                        }
+                      : undefined,
+                    usageLimitContinueReady && usageLimitContinueClockAt !== undefined
+                      ? usageLimitContinueClockAt
+                      : undefined
                   )
               : undefined
           ),
-    [inSubagentSheet, transcriptUsageLimitTurn, authDetection, authKeyAndAdc, agentName]
+    [
+      inSubagentSheet,
+      transcriptUsageLimitTurn,
+      authDetection,
+      authKeyAndAdc,
+      agentName,
+      hasStopView,
+      usageLimitCutTurnId,
+      usageLimitTurnItemId,
+      currentTurnItemId,
+      usageLimitContinueAt,
+      usageLimitLimitedAccount,
+      usageLimitContinueReady,
+      usageLimitContinueClockAt
+    ]
   )
   const workers = useNativeChatWorkers()
   const botAnswers = useNativeChatBotAnswers()
@@ -100,7 +146,7 @@ export function useNativeChatTranscriptSlots({
     subagentHeads,
     forkOffer
   } = input
-  const { tailRow, thinking, stopping = false, activityText } = line
+  const { tailRow, thinking, stopping = false, activityText, waitingFor } = line
   const draws = tailRow === 'activity'
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
@@ -124,6 +170,7 @@ export function useNativeChatTranscriptSlots({
         thinking,
         stopping,
         activityText,
+        waitingFor,
         messages: liveTurnHasRows ? messages : NO_ROWS,
         inLiveWorkingTurn: (index) =>
           isNativeChatRowInLiveWorkingTurn(
@@ -135,6 +182,7 @@ export function useNativeChatTranscriptSlots({
       }),
     [
       activityText,
+      waitingFor,
       draws,
       liveTurnHasRows,
       liveTurnKey,

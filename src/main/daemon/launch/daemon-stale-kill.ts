@@ -74,7 +74,9 @@ export async function killStaleDaemon(
           parsedPid.pid,
           socketPath,
           tokenPath,
-          parsedPid.startedAtMs
+          parsedPid.startedAtMs,
+          parsedPid.launchSocketPath,
+          parsedPid.launchTokenPath
         )
       : 'mismatch'
     if (
@@ -111,7 +113,14 @@ export async function killStaleDaemon(
       }
       if (!exited) {
         // Recheck identity after waiting so PID reuse cannot direct SIGKILL at an unrelated process.
-        const recheck = await inspectDaemonProcessIdentity(pid, socketPath, tokenPath, startedAtMs)
+        const recheck = await inspectDaemonProcessIdentity(
+          pid,
+          socketPath,
+          tokenPath,
+          startedAtMs,
+          parsedPid.launchSocketPath,
+          parsedPid.launchTokenPath
+        )
         if (recheck === 'mismatch') {
           console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
           exited = true

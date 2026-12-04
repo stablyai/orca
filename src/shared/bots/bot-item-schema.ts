@@ -11,6 +11,7 @@ import {
   BOT_ITEM_STATUSES,
   type BotItem,
   type BotItemActor,
+  type BotItemAssignee,
   type BotItemChatKind,
   type BotItemEvent,
   type BotItemEventKind,
@@ -43,6 +44,7 @@ const EVENT_KINDS = hostUnionArms<BotItemEventKind>({
   status: true,
   commented: true,
   linked: true,
+  reassigned: true,
   snoozed: true,
   unsnoozed: true,
   wait_ended: true
@@ -139,6 +141,13 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     uid: z.string(),
     number: z.number(),
     owner: z.looseObject({ botId: z.string(), name: z.string().nullable() }),
+    assignee: salvagedOptional(
+      'assignee',
+      z.discriminatedUnion('kind', [
+        z.looseObject({ kind: z.literal('bot'), botId: z.string(), name: z.string().nullable() }),
+        z.looseObject({ kind: z.literal('owner') })
+      ])
+    ),
     title: z.string(),
     description: z.string().nullable(),
     doneMeans: z.string().nullable(),
@@ -200,3 +209,22 @@ export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZo
     earlierCursor: salvagedOptional('earlierCursor', z.string())
   })
 )
+
+export function botItemEventAssignee(v: unknown): BotItemAssignee | null {
+  if (!v || typeof v !== 'object' || !('kind' in v)) {
+    return null
+  }
+  const id = 'botId' in v && typeof v.botId === 'string' ? v.botId : ''
+  const name = 'name' in v && typeof v.name === 'string' && v.name.trim() ? v.name : null
+  return v.kind === 'owner'
+    ? { kind: 'owner' }
+    : v.kind === 'bot'
+      ? { kind: 'bot', botId: id, name }
+      : null
+}
+
+export function isSameBotItemActorAssignee(a: BotItemActor, b: BotItemAssignee | null): boolean {
+  return a.kind === 'owner'
+    ? b?.kind === 'owner'
+    : a.kind === 'bot' && b?.kind === 'bot' && b.botId === a.botId
+}
