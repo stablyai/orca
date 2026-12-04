@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo } from 'react'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
@@ -6,6 +6,11 @@ import { agentMenuRowSupportsChat } from '../../../../../../../shared/agent-laun
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+import {
+  lastShownEntriesFor,
+  rememberLastShownEntries,
+  withLastShownEntries
+} from './native-chat-harness-switcher-opening'
 
 export type HarnessSwitcherEntries = {
   entries: AgentPickerEntry[]
@@ -13,7 +18,10 @@ export type HarnessSwitcherEntries = {
   settled: boolean
 }
 
-/** The switcher's agents and their models, read as the open picker reads them. */
+/**
+ * The switcher's agents and their models, read as the open picker reads them. Each settled read is
+ * kept per workspace, so a later picker (or one warmed before the first click) shows it at once.
+ */
 export function useHarnessSwitcherEntries(
   harnessSwitch: Pick<
     NativeChatHarnessSwitchControl,
@@ -60,7 +68,7 @@ export function useHarnessSwitcherEntries(
     harnessSwitch.worktreeId,
     chatModel,
     true,
-    // The running agent's pane lists its session's own models, so its catalog takes no priority slot.
+    // The running agent's pane opens on its session list, so its catalog takes no priority slot.
     paneAgent && paneAgent !== harnessSwitch.activeAgent ? paneAgent : undefined
   )
   const agentOrder = useMemo(
@@ -70,7 +78,32 @@ export function useHarnessSwitcherEntries(
         : undefined,
     [observation.model]
   )
+  // Why the target: one worktree ID can name workspaces on two hosts with different agents.
+  const cacheKey = JSON.stringify([
+    harnessSwitch.target ?? null,
+    harnessSwitch.worktreeId ?? null,
+    detectionTarget ?? null
+  ])
   const settled = observation.model.state === 'settled'
-  const entries = useMemo(() => (settled ? observedEntries : []), [settled, observedEntries])
+  const context =
+    observation.model.state === 'settled' ? observation.model.pickerContext : undefined
+  // Why: a re-paired host or another runtime can list other models under the same workspace.
+  const scope = settled
+    ? JSON.stringify([
+        context?.key ?? null,
+        context?.pairingRevision ?? null,
+        context?.runtimeId ?? null
+      ])
+    : null
+  const entries = useMemo(
+    () =>
+      withLastShownEntries(settled ? observedEntries : null, scope, lastShownEntriesFor(cacheKey)),
+    [settled, observedEntries, scope, cacheKey]
+  )
+  useLayoutEffect(() => {
+    if (scope !== null) {
+      rememberLastShownEntries(cacheKey, entries, scope)
+    }
+  }, [scope, entries, cacheKey])
   return { entries, agentOrder, settled }
 }

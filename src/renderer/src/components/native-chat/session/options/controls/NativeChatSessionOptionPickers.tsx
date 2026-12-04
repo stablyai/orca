@@ -22,9 +22,14 @@ import {
   nativeChatSessionOptionDisabledReason
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
-import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
+import {
+  focusOptionPickerOnOpen,
+  useOptionPickerRequest,
+  type NativeChatOptionPickerRequest
+} from './native-chat-option-picker-request'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
+import { useDeferredLiveEffort } from './use-deferred-live-effort'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
@@ -118,16 +123,12 @@ function SessionOptionPopover(props: {
     )
   // Why here: this unmounts with the pill, so a picker that went away comes back closed.
   const [open, setOpen] = useState(Boolean(props.defaultOpen))
-  const [seenRequest, setSeenRequest] = useState<NativeChatOptionPickerRequest | null>(null)
-  // The option a slash command asked for, focused in place of the search by that opening only.
-  const [requestedOptionId, setRequestedOptionId] = useState<string | null>(null)
-  if (props.request !== seenRequest) {
-    setSeenRequest(props.request)
-    if (props.request && canOpen) {
-      setOpen(true)
-      setRequestedOptionId(props.request.id === model.id ? null : props.request.id)
-    }
-  }
+  const [requestedOptionId, setRequestedOptionId] = useOptionPickerRequest(
+    props.request,
+    canOpen,
+    model.id,
+    setOpen
+  )
   const wasOpen = useRef(false)
   useEffect(() => {
     if (open && !wasOpen.current) {
@@ -211,6 +212,8 @@ function SessionOptionPopover(props: {
     setOpen(false)
     props.onAction(descriptor)
   }
+  // Why not `set`: a level landing later is no pick, so it neither closes nor refocuses the picker.
+  const deferLiveEffort = useDeferredLiveEffort(model, options, pendingIds, props.onSet)
 
   return (
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
@@ -249,36 +252,14 @@ function SessionOptionPopover(props: {
         collisionPadding={8}
         className={
           harnessSwitch
-            ? 'flex max-h-(--radix-popover-content-available-height) w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col'
+            ? 'flex max-h-(--radix-popover-content-available-height) w-[min(26rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col has-[[data-picker-pending]]:invisible'
             : 'flex w-96 max-w-(--radix-popover-content-available-width) flex-col'
         }
-        onOpenAutoFocus={(event) => {
-          const content = event.currentTarget
-          const optionId = requestedOptionId
-          setRequestedOptionId(null)
-          if (!(content instanceof HTMLElement)) {
-            return
-          }
-          if (optionId) {
-            const row = content.querySelector(`[data-option-id="${CSS.escape(optionId)}"]`)
-            const control =
-              row?.querySelector<HTMLElement>('[role="slider"]:not([aria-disabled])') ??
-              row?.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ??
-              row?.querySelector<HTMLElement>('button:not(:disabled)')
-            if (control) {
-              event.preventDefault()
-              control.focus()
-              return
-            }
-          }
-          if (harnessSwitch) {
-            const search = content.querySelector<HTMLElement>('[cmdk-input]')
-            if (search) {
-              event.preventDefault()
-              search.focus({ preventScroll: true })
-            }
-          }
-        }}
+        onOpenAutoFocus={(event) =>
+          focusOptionPickerOnOpen(event, Boolean(harnessSwitch), requestedOptionId, () =>
+            setRequestedOptionId(null)
+          )
+        }
         onInteractOutside={focusReturn.onInteractOutside}
         onCloseAutoFocus={focusReturn.onCloseAutoFocus}
         // Close through a level tooltip’s first Escape; let Radix handle search Escape after IME.
@@ -307,6 +288,8 @@ function SessionOptionPopover(props: {
               onAction={act}
               onClose={() => setOpen(false)}
               onNotePick={focusReturn.notePick}
+              onDeferLiveEffort={deferLiveEffort}
+              focusOptionId={requestedOptionId}
             />
           ) : null
         ) : (
