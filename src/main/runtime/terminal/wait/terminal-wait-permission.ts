@@ -31,8 +31,6 @@ import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-list
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
 import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 
-import type { OrcaRuntimeWithStopExactTerminalsForWorktree } from '../stop/worktree-terminal-stop-targets'
-
 export type TerminalWaitPermissionInputs = ReturnType<
   OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission['getTerminalWaitPermissionInputs']
 >
@@ -49,12 +47,6 @@ export type TerminalInteractiveWaitEvidence = {
 }
 
 export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission extends OrcaRuntimeWithAgentPromptRequestCorrelation {
-  protected abstract getExistingTerminalHandlesForPtyId(
-    ...args: Parameters<
-      OrcaRuntimeWithStopExactTerminalsForWorktree['getExistingTerminalHandlesForPtyId']
-    >
-  ): ReturnType<OrcaRuntimeWithStopExactTerminalsForWorktree['getExistingTerminalHandlesForPtyId']>
-
   readOpenCodeStartupPromptOwner(ptyId: string, incarnationId: string, launchToken: string) {
     const pty = this.ptysById.get(ptyId)
     if (!pty || pty.incarnationId !== incarnationId) {
@@ -80,7 +72,8 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     ptyId: string,
     paneAgent: TerminalAgent | null = this.getPaneAgentForTuiIdle(ptyId)
   ): TerminalInteractiveWaitEvidence | Promise<TerminalInteractiveWaitEvidence | undefined> {
-    const readScreen = paneAgent === 'claude' && this.headlessTerminals.has(ptyId)
+    const readScreen =
+      (paneAgent === 'claude' || paneAgent === 'copilot') && this.headlessTerminals.has(ptyId)
     const immediate = readScreen
       ? null
       : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, 'not-read')
@@ -107,7 +100,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     screen: RuntimeVisibleTerminalState | null | 'not-read'
   ): TerminalInteractiveWaitEvidence {
     const observed = screen !== null && screen !== 'not-read'
-    // Why the rendered screen: Claude parks the cursor inside its dialog, and the line tail drops rows below it.
+    // Why the rendered screen: Claude and Copilot draw dialogs in place, so the raw tail can drop or retain stale rows.
     const { terminal, lifecycle } = this.getTerminalWaitPermissionInputs(
       handle,
       ptyId,
@@ -127,7 +120,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
         lifecycle,
         observed
       ),
-      // A Claude dialog could not be ruled out: no screen, no hook status, no live working/idle title.
+      // A screen-rendered dialog could not be ruled out: no screen, no hook status, no live working/idle title.
       unconfirmed: screen === null && !explicitStatus && !confirmedNonPermissionTitle
     }
   }
@@ -192,29 +185,6 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
       respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
       readScreenLines: () => this.readLiveTerminalScreenLines(ptyId)
     })
-  }
-
-  private readHookRowJoinForPty(ptyId: string): {
-    handles: string[]
-    paneKeys: Set<string>
-    hookRows: readonly AgentStatusIpcPayload[]
-  } | null {
-    const pty = this.ptysById.get(ptyId)
-    if (!pty) {
-      return null
-    }
-    const paneKeys = this.collectPaneKeysForPty(ptyId)
-    const ptyPaneKey = this.paneOfPty(pty).paneKey
-    if (ptyPaneKey) {
-      paneKeys.add(ptyPaneKey)
-    }
-    const readPane = this.getAgentStatusSnapshotForPaneFn
-    const hookRows = readPane
-      ? [...new Set([...paneKeys].flatMap((key) => readPane(key)))]
-      : this.getAgentStatusSnapshotFn?.()
-    return hookRows
-      ? { handles: this.getExistingTerminalHandlesForPtyId(ptyId), paneKeys, hookRows }
-      : null
   }
 
   private resolveTuiIdleHookBlockedText(

@@ -30,7 +30,7 @@ async function commitActionDiffRefs(
   execution: ReturnType<typeof gitOptionsForWorktree>
 ): Promise<string[]> {
   const { stdout } = await gitExecFileAsync(
-    ['show', '--no-patch', '--format=%P', operationHead, '--'],
+    ['show', '--no-show-signature', '--no-patch', '--format=%P', operationHead, '--'],
     execution
   )
   const parents = stdout.trim().split(/\s+/).filter(Boolean)
@@ -137,7 +137,7 @@ export async function applyCommit(
       }
     }
     const { stdout: parents } = await gitExecFileAsync(
-      ['show', '--no-patch', '--format=%P', commitId, '--'],
+      ['show', '--no-show-signature', '--no-patch', '--format=%P', commitId, '--'],
       execution
     )
     if (parents.trim().split(/\s+/).filter(Boolean).length > 1) {

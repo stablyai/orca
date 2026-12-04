@@ -161,7 +161,7 @@ export async function subscribeSessionTabsInventory(
       const snapshot = runtimeSnapshot as SessionTabsChange
       const contentRevision = captureContentRevision(snapshot)
       if (!initialized) {
-        censusBuffer.add(snapshot, changeSequence, contentRevision)
+        censusBuffer.add(snapshot, changeSequence, contentRevision, delivery)
         return
       }
       if (
@@ -289,11 +289,11 @@ export async function subscribeSessionTabsInventory(
     publishedContentByWorktree.set(snapshot.worktree, projectionDedupeState(projected, scope))
     recordPublishedWorktreeMeta(publishedMetaByWorktree, snapshot, censusContentRevisions[index])
   }
-  for (const buffered of censusBuffer.takeSortedAfter(changeSequence)) {
+  for (const entry of censusBuffer.takeSortedAfter(changeSequence)) {
     if (closed) {
       break
     }
-    publishChange(buffered.snapshot, buffered.changeSequence, undefined, buffered.contentRevision)
+    publishChange(entry.snapshot, entry.changeSequence, entry.delivery, entry.contentRevision)
   }
   if (closed) {
     return

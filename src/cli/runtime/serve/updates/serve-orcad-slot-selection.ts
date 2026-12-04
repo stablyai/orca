@@ -13,7 +13,6 @@ import {
   type OrcadServerTarballManifest
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record'
-import type { OrcadSlotOptions } from '../../../../main/managed-server/activation/orcad-recovery-slot'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import {
   computeRemoteInstallDir,
@@ -29,6 +28,11 @@ import {
 import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { isFile, pinnedNodeRuntime } from './serve-orcad-pinned-runtime'
+import {
+  rememberSupervisorFenceTokens,
+  supervisedOrcadRecoveryOptions,
+  supervisedOrcadSlotOptions
+} from './serve-orcad-recovery-options'
 
 export type ResolvedActiveOrcadSlot = Extract<ServeRuntimeSelection, { kind: 'orcad' }> & {
   slotDir: string
@@ -83,18 +87,6 @@ export async function readBaseTarballManifest(
   }
 }
 
-function slotOptions(options: BootOptions): OrcadSlotOptions {
-  return {
-    conn: options.conn,
-    host: options.host,
-    remoteHome: options.userDataPath,
-    userDataDir: options.userDataPath,
-    nodePath: process.execPath,
-    bindHost: '127.0.0.1',
-    port: 0
-  }
-}
-
 /** Null names what is missing through `onMissing`; a slot is usable only with its pinned Node. */
 async function resolveSlot(
   options: BootOptions,
@@ -137,8 +129,7 @@ async function recoverInterruptedActivation(
 ): Promise<SupervisedOrcadBootBlocked | null> {
   const baseDir = join(options.appRoot, 'orcad')
   const recovery = await recoverInterruptedOrcadActivation({
-    ...slotOptions(options),
-    skipIncumbentLaunch: true,
+    ...supervisedOrcadRecoveryOptions(options),
     fallbackIncumbent: async () => ({
       version: base.orcadVersion,
       remoteDir: baseDir,
@@ -171,7 +162,7 @@ async function rollBackUnusableSlot(
 ): Promise<SupervisedOrcadBoot> {
   const active = record.active ?? ''
   let predecessor: ResolvedActiveOrcadSlot | null = null
-  const result = await rollBackUnchangedOrcadActivation(slotOptions(options), {
+  const result = await rollBackUnchangedOrcadActivation(supervisedOrcadSlotOptions(options), {
     activeVersion: active,
     provePredecessor: async (current) => {
       if (current.previous) {
@@ -232,6 +223,7 @@ async function rollBackUnusableSlot(
 export async function selectSupervisedOrcadBoot(
   options: BootOptions
 ): Promise<SupervisedOrcadBoot> {
+  rememberSupervisorFenceTokens(options.userDataPath)
   const base = await readBaseTarballManifest(options.appRoot)
   if (base?.runtime !== 'node') {
     return { kind: 'base', reason: base ? 'standalone-bun' : 'not-node-tarball' }

@@ -191,6 +191,36 @@ export class BotItemsReads extends BotItemsTables {
       }))
   }
 
+  /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but
+   *  the owner), by the owner-and-status index; an item not listed is deleted or another bot's. */
+  markFacts(
+    botId: string,
+    uids: readonly string[]
+  ): {
+    uid: string
+    status: BotItemStatus
+    snoozedUntil: number | null
+    lastActivityAt: number
+    othersLastEventId: number
+  }[] {
+    if (uids.length === 0) {
+      return []
+    }
+    return this.db
+      .prepare(
+        `SELECT uid, status, snoozed_until, last_activity_at, others_last_event_id FROM items
+           WHERE owner_bot_id = ? AND uid IN (SELECT value FROM json_each(?))`
+      )
+      .all(botId, JSON.stringify(uids))
+      .map((row) => ({
+        uid: text(row, 'uid'),
+        status: statusOf(row.status),
+        snoozedUntil: optionalInteger(row, 'snoozed_until'),
+        lastActivityAt: Number(row.last_activity_at),
+        othersLastEventId: Number(row.others_last_event_id)
+      }))
+  }
+
   /** The close each item's `closedAt` names: who made it, and whom its chat acted for when it says.
    *  Seeks each by item and time on the status-event index, so later events never grow the read. */
   closes(items: readonly { uid: string; closedAt: number }[]): Record<string, BotItemClose> {

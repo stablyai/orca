@@ -94,6 +94,23 @@ export class AgyAccountSelection {
     }
   }
 
+  /** Tracks a non-ACP agy process (such as a PTY terminal) running on `key`; call the returned
+   *  disposer when it exits so `onOldLoginsGone` fires once the last old-account process ends. */
+  track(key: string): () => void {
+    const process: Process = { onExit: () => {} }
+    this.processes.set(process, key)
+    return () => {
+      const recorded = this.processes.get(process)
+      if (recorded === undefined) {
+        return
+      }
+      this.processes.delete(process)
+      if (recorded !== this.current() && !this.otherAccountRunning()) {
+        this.oldLoginsGone.forEach((listener) => listener())
+      }
+    }
+  }
+
   /** An agy process Orca started now, on the selected account until `spawned` says otherwise. */
   readonly started = (process: Process): void => {
     this.processes.set(process, this.current() ?? NONE)

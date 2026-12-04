@@ -31,6 +31,7 @@ export type UsageLimitFixtureState = {
   frame?: boolean
   /** The account a switch moved the chat to, itself out of quota for this many minutes. */
   limitedAccount?: { email: string; resetIn: number }
+  accountRecovery?: (now: number) => UsageLimitActions['accountRecovery']
 }
 
 export function usageLimitFixtureBlock(
@@ -147,10 +148,11 @@ export function UsageLimitFixtureProviders({
           />
         ),
       disabled: state.handOff === 'preparing' || state.account === 'loading',
+      accountRecovery: state.accountRecovery?.(now),
       preparing: state.handOff === 'preparing',
       ...(state.handOff === 'none' ? {} : { handOff: () => {} })
     }),
-    [state]
+    [state, now]
   )
   const block = useMemo(() => usageLimitFixtureBlock(state, now), [state, now])
   return (

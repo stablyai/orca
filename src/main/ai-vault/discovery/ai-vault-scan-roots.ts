@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { claudeProfileHistoryDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -45,7 +46,10 @@ export async function localAiVaultScanRoots(): Promise<LocalAiVaultScanRoots> {
 }
 
 /** `wslConfirmed` is false when no confirmed running list was read: WSL rows are then unknown, not gone. */
-export async function resolveLocalAiVaultScanRoots(): Promise<{
+export async function resolveLocalAiVaultScanRoots(options?: {
+  includeAntigravitySummaryReaders?: boolean
+  includeAntigravityIdeSessions?: boolean
+}): Promise<{
   roots: LocalAiVaultScanRoots
   wslConfirmed: boolean
 }> {
@@ -57,6 +61,15 @@ export async function resolveLocalAiVaultScanRoots(): Promise<{
     scanWslHomeDirs()
   ])
   const devinAccountCliDirs = managedDevinCliDirectories()
+  const antigravityOrigins =
+    options?.includeAntigravitySummaryReaders === true
+      ? options.includeAntigravityIdeSessions === true
+        ? ANTIGRAVITY_HISTORY_ROOTS
+        : (['antigravity-cli'] as const)
+      : ([] as const)
+  const wslAntigravitySummaryDbs = wsl.homes.flatMap((home) =>
+    antigravityOrigins.map((origin) => join(home, '.gemini', origin, 'conversation_summaries.db'))
+  )
   return {
     wslConfirmed: wsl.confirmed,
     roots: {
@@ -74,10 +87,12 @@ export async function resolveLocalAiVaultScanRoots(): Promise<{
       ...(getAiVaultSessionSources().getFolderWorkspacePathsById
         ? { folderWorkspacePathsById: getAiVaultSessionSources().getFolderWorkspacePathsById!() }
         : {}),
-      wslOpenCodeReaders: await prepareOpenCodeWslReaders(
-        wsl.homes,
-        [defaultDevinCliDirectory(), ...devinAccountCliDirs].map((dir) => join(dir, 'sessions.db'))
-      ),
+      wslOpenCodeReaders: await prepareOpenCodeWslReaders(wsl.homes, [
+        ...[defaultDevinCliDirectory(), ...devinAccountCliDirs].map((dir) =>
+          join(dir, 'sessions.db')
+        ),
+        ...wslAntigravitySummaryDbs
+      ]),
       // Runtime-addressed callers restamp host-local results at the RPC edge instead of rescanning.
       executionHostId: LOCAL_EXECUTION_HOST_ID
     }
