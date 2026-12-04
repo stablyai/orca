@@ -289,7 +289,8 @@ const WorktreeList = React.memo(function WorktreeList({
     [announceProjectCollapse, toggleGroup]
   )
   // Clear Filters must outrank empty project headers when filtering hides every workspace.
-  if (rowModel.rows.length === 0 || filtersHideAllRows) {
+  // Check sectionRows (not rows): collapsed Group by Host headers remain renderable even when rows is empty.
+  if (rowModel.sectionRows.length === 0 || filtersHideAllRows) {
     return <SidebarWorktreeListEmptyState hasFilters={hasFilters} onClearFilters={clearFilters} />
   }
 

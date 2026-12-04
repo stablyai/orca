@@ -80,6 +80,7 @@ function renderHostSections(size: number, collapsedHostIds: readonly string[]) {
   })
   return {
     builtItemRows: rows.filter((row) => row.type === 'item').length,
+    sectionRowCount: sectionRows.length,
     headers: sectionRows.flatMap((row) =>
       row.type === 'host-header' ? [`${row.hostId}:${row.count}`] : []
     )
@@ -91,11 +92,21 @@ describe('Group by Host collapse', () => {
     const half = size / 2
     expect(renderHostSections(size, HOSTS)).toEqual({
       builtItemRows: 0,
+      sectionRowCount: HOSTS.length,
       headers: [`local:${half}`, `ssh:devbox:${half}`]
     })
     expect(renderHostSections(size, ['ssh:devbox'])).toEqual({
       builtItemRows: half,
+      sectionRowCount: half + HOSTS.length,
       headers: [`local:${half}`, `ssh:devbox:${half}`]
+    })
+  })
+
+  it('produces no section rows when no workspaces survive filtering', () => {
+    expect(renderHostSections(0, [])).toEqual({
+      builtItemRows: 0,
+      sectionRowCount: 0,
+      headers: []
     })
   })
 })
