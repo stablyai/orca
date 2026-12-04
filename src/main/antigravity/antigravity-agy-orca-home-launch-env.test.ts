@@ -171,3 +171,33 @@ it('clears stale API-key ACP auth and inherited keys when switching host chats t
   expect(invocation.spec.launchAccount?.launchedId?.(invocation, '')).toBe('auth:oauth-personal')
   expect(invocation.spec.launchAccount?.launchedId?.(invocation, 'acct-1')).toBe('acct-1')
 })
+
+it('launches a Google chat with an unreadable ACP auth cache and leaves it alone', async () => {
+  const home = folder()
+  const stateFile = join(home, '.gemini', 'antigravity-cli', 'cache', 'acp-auth-state.json')
+  mkdirSync(join(home, '.gemini', 'antigravity-cli', 'cache'), { recursive: true })
+  writeFileSync(stateFile, '{ cut off mid-rewrite')
+  const invocation = await resolveAcpLaunchInvocation(
+    ANTIGRAVITY_LAUNCH_SPEC,
+    antigravityHostAccountHome(home),
+    {
+      resolveEnvironment: async () => ({ PATH: '/usr/bin', HOME: home, GEMINI_API_KEY: 'env-key' }),
+      resolveCommandSettings: () => ({ antigravityChatAuth: { method: 'oauth-personal' } }),
+      resolveCommand: () => '/opt/agy/bin/agy',
+      inheritedEnv: {},
+      dataDirectory: folder()
+    }
+  )
+  expect(invocation.env).not.toHaveProperty('GEMINI_API_KEY')
+  await expect(
+    invocation.spec.account.prepare?.(invocation.env, invocation.antigravityChatAuth)
+  ).resolves.toBeDefined()
+  expect(readFileSync(stateFile, 'utf8')).toBe('{ cut off mid-rewrite')
+})
+
+it('keeps every credential when a launch resolved no saved account type', () => {
+  const env = { PATH: '/bin', GEMINI_API_KEY: 'shell-key', GOOGLE_CLOUD_PROJECT: 'p' }
+  const removed = ANTIGRAVITY_LAUNCH_SPEC.scrubEnvironment?.(env, {}, undefined) ?? []
+  expect(env).toEqual({ PATH: '/bin', GEMINI_API_KEY: 'shell-key', GOOGLE_CLOUD_PROJECT: 'p' })
+  expect(removed).toEqual([])
+})

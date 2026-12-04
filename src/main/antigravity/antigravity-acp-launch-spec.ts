@@ -165,7 +165,9 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       ? scrubAgyOrcaHomeEnvironment(env, inherited, auth)
       : [
           ...scrubAgyHostEnvironment(env, inherited),
-          ...scrubAntigravityAcpEnvironment(env, inherited, auth)
+          // A launch that resolved no saved method (naming, host probes) cannot know which
+          // credentials agy may keep, so it keeps them all, as before the method was read here.
+          ...(auth ? scrubAntigravityAcpEnvironment(env, inherited, auth) : [])
         ],
   dialect: { ...ANTIGRAVITY_ACP_DIALECT, signInAccount: 'system' },
   dialectForAuth: (auth) =>

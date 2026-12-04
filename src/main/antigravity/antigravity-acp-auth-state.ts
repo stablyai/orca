@@ -3,18 +3,14 @@ import { join } from 'node:path'
 
 const NON_GOOGLE_METHODS = new Set(['gemini-api-key', 'agent-platform'])
 
-/** Removes ACP's persisted non-Google choice so agy returns to its own Google login. */
+/** Removes ACP's persisted non-Google choice so agy returns to its own Google login. Best effort:
+ *  a cache that cannot be read or removed is left alone and the launch keeps going. */
 export async function clearAntigravityNonGoogleAcpAuthState(
   geminiHome: string,
   assertCurrent?: () => void
 ): Promise<void> {
   const path = join(geminiHome, 'antigravity-cli', 'cache', 'acp-auth-state.json')
-  const contents = await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') {
-      return null
-    }
-    throw error
-  })
+  const contents = await readFile(path, 'utf8').catch(() => null)
   if (contents === null) {
     return
   }
@@ -34,9 +30,5 @@ export async function clearAntigravityNonGoogleAcpAuthState(
     return
   }
   assertCurrent?.()
-  await unlink(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') {
-      throw error
-    }
-  })
+  await unlink(path).catch(() => undefined)
 }
