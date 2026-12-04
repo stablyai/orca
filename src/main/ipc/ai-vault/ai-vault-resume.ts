@@ -1,5 +1,8 @@
 import { AiVaultPrepareSessionResumeParams } from '../../../shared/rpc-contract/ai-vault/ai-vault-params'
-import { prepareStructuredChatCliFork } from '../../ai-vault/structured-sessions/structured-chat-cli-fork'
+import {
+  prepareStructuredChatCliFork,
+  type StructuredChatCliForkOptions
+} from '../../ai-vault/structured-sessions/structured-chat-cli-fork'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
@@ -23,6 +26,7 @@ import type { AiVaultSessionHandoffArgs } from '../../../shared/ai-vault/contrac
 export type AiVaultResumeHandlerOptions = {
   ensureStructuredSessionOwnership?: () => Promise<void>
   prepareSessionResume?: AiVaultSessionResumePreparation
+  resolveChatForkTerminalLaunchRuntime?: StructuredChatCliForkOptions['resolveTerminalLaunchRuntime']
   prepareRuntimeSessionResume?: (
     environmentId: string,
     args: AiVaultPrepareSessionResumeRequest
@@ -63,7 +67,10 @@ export async function prepareAiVaultSessionResume(
     await options.ensureStructuredSessionOwnership?.()
     return prepareStructuredChatCliFork(
       parsed,
-      options.prepareSessionResume ?? (async () => ({ useRealCodexHome: false }))
+      options.prepareSessionResume ?? (async () => ({ useRealCodexHome: false })),
+      options.resolveChatForkTerminalLaunchRuntime
+        ? { resolveTerminalLaunchRuntime: options.resolveChatForkTerminalLaunchRuntime }
+        : undefined
     )
   }
   // Why: the desktop process must never materialize transcript paths owned by an SSH host.

@@ -108,14 +108,25 @@ const FORKS_THROUGH_CHAT: ReadonlySet<string> = new Set<ResumableTuiAgent>([
   'omp'
 ])
 
+/** Transcript-reference forks launch a fresh CLI conversation pointing at the saved transcript. */
+const REFERENCE_FORK_AGENTS: ReadonlySet<string> = new Set<ResumableTuiAgent>(['antigravity'])
+
 /** Whether "Resume in New CLI" can open a copy of this agent's conversations at all. A row's own
  *  gate (`aiVaultSessionCliForkWorktreeId`) also checks that its copy can be made. */
 export function agentForksConversations(agent: string): boolean {
-  return Object.hasOwn(FORK_ARGV, agent) || FORKS_THROUGH_CHAT.has(agent)
+  return (
+    Object.hasOwn(FORK_ARGV, agent) ||
+    FORKS_THROUGH_CHAT.has(agent) ||
+    REFERENCE_FORK_AGENTS.has(agent)
+  )
 }
 
 export function agentForksThroughChat(agent: string): boolean {
   return FORKS_THROUGH_CHAT.has(agent)
+}
+
+export function agentForksByTranscriptReference(agent: string): boolean {
+  return REFERENCE_FORK_AGENTS.has(agent)
 }
 
 export function getAgentForkArgv(

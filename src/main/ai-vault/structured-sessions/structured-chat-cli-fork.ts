@@ -3,23 +3,28 @@ import { isAbsolute, join } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
 import {
+  agentForksByTranscriptReference,
   agentForksConversations,
   agentForksThroughChat
 } from '../../../shared/agent-launch/startup/agent-resume-argv'
+import type { AgentLaunchRuntime } from '../../../shared/agent-launch/startup/agent-launch-runtime'
 import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { pendingAgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   AiVaultPrepareChatForkArgs,
   AiVaultPrepareSessionResumeResult,
   AiVaultSessionResumePreparation
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslUncPath, parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslShellName } from '../../../shared/shell/launch/local-windows-terminal-runtime'
 import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { readPiSessionHeader } from '../../pi/rpc/launch/rpc-launch-resolution'
+import { resolveAntigravityChatConversationStores } from '../../antigravity/antigravity-transcript-import'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
 import type { JournalSavedContent } from '../../native-chat/agent-session-journal/journal-domain-fork-reads'
@@ -48,9 +53,41 @@ export function isStructuredChatCliForkSourceCurrent(
   )
 }
 
+export type StructuredChatCliForkLaunchRuntime = Pick<AgentLaunchRuntime, 'platform' | 'pty'> & {
+  workspacePath?: string | null
+}
+
+export type StructuredChatCliForkOptions = {
+  resolveTerminalLaunchRuntime?: (args: {
+    workspaceId: string
+    agent: AiVaultAgent
+    cwd: string
+  }) =>
+    | StructuredChatCliForkLaunchRuntime
+    | undefined
+    | Promise<StructuredChatCliForkLaunchRuntime | undefined>
+}
+
+export function assertStructuredChatCliForkRuntimeCompatible(
+  runtime: StructuredChatCliForkLaunchRuntime | undefined,
+  hostPlatform: NodeJS.Platform = process.platform
+): void {
+  if (!runtime) {
+    return
+  }
+  if (
+    runtime.platform !== hostPlatform ||
+    isWslShellName(runtime.pty.shellOverride) ||
+    Boolean(runtime.workspacePath && parseWslUncPath(runtime.workspacePath))
+  ) {
+    throw new Error('This session cannot be opened in the CLI.')
+  }
+}
+
 export async function prepareStructuredChatCliFork(
   args: AiVaultPrepareChatForkArgs,
-  prepare: AiVaultSessionResumePreparation
+  prepare: AiVaultSessionResumePreparation,
+  options?: StructuredChatCliForkOptions
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const host = getStructuredAgentSessionHost()
   const record =
@@ -101,6 +138,15 @@ export async function prepareStructuredChatCliFork(
   if (!cwd || !isAbsolute(cwd) || isWslUncPath(cwd)) {
     throw new Error('The chat workspace is unavailable on this host.')
   }
+  if (agentForksByTranscriptReference(agent) && options?.resolveTerminalLaunchRuntime) {
+    assertStructuredChatCliForkRuntimeCompatible(
+      await options.resolveTerminalLaunchRuntime({
+        workspaceId: record.location.workspaceId,
+        agent,
+        cwd
+      })
+    )
+  }
   const providerSessionId = metadata.sessionHistory.rowSessionId(head)
   if (!providerSessionId.trim()) {
     throw new Error('This chat has no saved conversation to copy.')
@@ -132,7 +178,7 @@ export async function prepareStructuredChatCliFork(
     throw new Error('This chat cannot be opened in the CLI.')
   }
   const launchEnv = { ...process.env, ...(await host.deps.resolveLaunchEnv?.(agent)) }
-  let filePath: string | null
+  let filePath: string | null = null
   if (importer.handleNamesTranscript) {
     filePath = head.handle.nativeId
     if (head.handle.transport !== 'jsonl-rpc' || !isAbsolute(filePath) || isWslUncPath(filePath)) {
@@ -143,10 +189,26 @@ export async function prepareStructuredChatCliFork(
       throw new Error('The saved conversation does not match this chat.')
     }
   } else {
-    const store = importer.conversationStore({ accountHome: record.accountHome, launchEnv })
-    filePath = store
-      ? await importer.findTranscript({ providerSessionId, store, launchEnv, workspaceCwd: cwd })
-      : null
+    const stores =
+      agent === 'antigravity'
+        ? resolveAntigravityChatConversationStores(
+            record.launchedAccount?.accountHome ?? record.accountHome,
+            launchEnv
+          )
+        : [importer.conversationStore({ accountHome: record.accountHome, launchEnv })].filter(
+            (entry): entry is string => Boolean(entry)
+          )
+    for (const store of stores) {
+      filePath = await importer.findTranscript({
+        providerSessionId,
+        store,
+        launchEnv,
+        workspaceCwd: cwd
+      })
+      if (filePath) {
+        break
+      }
+    }
   }
   if (!filePath || !isAbsolute(filePath) || isWslUncPath(filePath)) {
     throw new Error('This chat has no saved conversation to copy.')
