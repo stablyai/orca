@@ -126,3 +126,34 @@ it('paints only with theme tokens, so theme plugins recolor it', () => {
     }
   }
 })
+
+it('names no level for a value outside the stops, and keeps Arguments out of them', () => {
+  expect(
+    effortSliderLevels(['arguments', 'low', 'high'].map(level)).stops.map((stop) => stop.value)
+  ).toEqual(['low', 'high'])
+  const { slider, onValueChange } = renderSlider({ value: undefined, unsetLabel: 'Unknown' })
+  expect(slider.hasAttribute('aria-valuenow')).toBe(false)
+  expect(slider.getAttribute('aria-valuetext')).toBe('Unknown')
+  expect(screen.getByText('—')).toBeTruthy()
+  fireEvent.keyDown(slider, { key: 'ArrowRight' })
+  expect(onValueChange).toHaveBeenLastCalledWith('low')
+})
+
+it('ignores steps while the previous level is still being applied', () => {
+  const { slider, onValueChange } = renderSlider({ busy: true })
+  fireEvent.keyDown(slider, { key: 'ArrowRight' })
+  fireEvent.keyDown(slider, { key: 'End' })
+  expect(onValueChange).not.toHaveBeenCalled()
+})
+
+it('lets only the pointer that started a drag end it', () => {
+  const { slider, onValueChange } = renderSlider()
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 222, 28))
+  fireEvent.pointerDown(slider, { clientX: 11, button: 0, pointerId: 1 })
+  fireEvent.pointerDown(slider, { clientX: 211, button: 0, pointerId: 2 })
+  fireEvent.pointerUp(slider, { clientX: 211, pointerId: 2 })
+  expect(onValueChange).not.toHaveBeenCalled()
+  fireEvent.pointerCancel(slider, { pointerId: 1 })
+  fireEvent.pointerUp(slider, { clientX: 11, pointerId: 1 })
+  expect(onValueChange).not.toHaveBeenCalled()
+})

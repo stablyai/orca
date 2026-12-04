@@ -306,15 +306,15 @@ export function NativeChatSessionOptionRows({
               )}
             >
               {layout === 'inline' && !rows.some(isEffortLevels) ? (
-                <>
-                  <NativeChatNoEffortSlider className="order-1 mr-1" />
-                  <NativeChatEffortChipPlaceholder kind="ultracode" className="order-3" />
-                </>
+                <NativeChatNoEffortSlider className="order-1 mr-1" />
               ) : null}
               {layout === 'inline' && !rows.some(isSpeedRow) ? (
                 <NativeChatEffortChipPlaceholder kind="fast" className="order-2" />
               ) : null}
-              {rows.map((descriptor) => {
+              {(layout === 'inline'
+                ? [...rows.filter(isEffortLevels), ...rows.filter((row) => !isEffortLevels(row))]
+                : rows
+              ).map((descriptor) => {
                 const reason = nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)
                 const gone = !options.some((option) => option.id === descriptor.id)
                 const busy = pendingIds.has(descriptor.id)
@@ -330,6 +330,7 @@ export function NativeChatSessionOptionRows({
                       busy={busy}
                       inline={layout === 'inline'}
                       reason={reason}
+                      part={layout === 'inline' ? 'slider' : undefined}
                       onSet={(value) => onSet(descriptor, value)}
                     />
                   )
@@ -373,6 +374,25 @@ export function NativeChatSessionOptionRows({
                   </NativeChatSessionOptionWriteGroup>
                 )
               })}
+              {layout === 'inline'
+                ? rows
+                    .filter(isEffortLevels)
+                    .map((descriptor) => (
+                      <NativeChatEffortControl
+                        key={`${descriptor.id}:ultracode`}
+                        descriptor={descriptor}
+                        gone={!options.some((option) => option.id === descriptor.id)}
+                        busy={pendingIds.has(descriptor.id)}
+                        inline
+                        reason={null}
+                        part="ultracode"
+                        onSet={(value) => onSet(descriptor, value)}
+                      />
+                    ))
+                : null}
+              {layout === 'inline' && !rows.some(isEffortLevels) ? (
+                <NativeChatEffortChipPlaceholder kind="ultracode" className="order-3" />
+              ) : null}
             </div>
           </div>
         ) : null}

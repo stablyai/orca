@@ -64,6 +64,7 @@ export function NativeChatEffortControl({
   busy,
   inline,
   reason,
+  part,
   onSet
 }: {
   descriptor: SessionOptionDescriptor
@@ -71,6 +72,8 @@ export function NativeChatEffortControl({
   busy: boolean
   inline: boolean
   reason: string | null
+  /** Inline renders each part in its own slot, so focus order follows the footer left to right. */
+  part?: 'slider' | 'ultracode'
   onSet: (value: string) => void
 }): React.JSX.Element | null {
   const choices = descriptor.kind.type === 'select' ? descriptor.kind.choices : []
@@ -85,6 +88,10 @@ export function NativeChatEffortControl({
   // A single read-only level still shows on the track, as a disabled slider.
   const off = gone || !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
   const level = ultracodeOn ? effortLevelUnderUltracode(stops, remembered) : current
+  // A current value outside the stops (set by Arguments) is announced by name, not as a level.
+  const unsetChoice = ultracodeOn
+    ? undefined
+    : choices.find((choice) => choice.value === current && !stops.includes(choice))
   const slider = (
     <NativeChatSessionOptionWriteGroup
       busy={busy}
@@ -103,6 +110,9 @@ export function NativeChatEffortControl({
         onValueChange={onSet}
         ariaLabel={nativeChatSessionOptionLabel(descriptor, say)}
         emptyReason={reason ?? noEffortReason()}
+        unsetLabel={
+          unsetChoice ? nativeChatSessionChoiceLabel(unsetChoice, say, descriptor.id) : undefined
+        }
         disabled={off}
         dimmed={ultracodeOn}
         busy={busy}
@@ -129,6 +139,9 @@ export function NativeChatEffortControl({
   ) : inline ? (
     <NativeChatEffortChipPlaceholder kind="ultracode" className="order-3" />
   ) : null
+  if (part) {
+    return part === 'slider' ? slider : ultracodeSlot
+  }
   return (
     <>
       {slider}

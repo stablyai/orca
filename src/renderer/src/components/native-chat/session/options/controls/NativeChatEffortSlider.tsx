@@ -11,10 +11,12 @@ type NativeChatEffortSliderProps = {
   ariaLabel: string
   /** Shown as the level when there are no stops. */
   emptyReason?: string
+  /** Announced when the value is not one of the stops (unknown yet, or set elsewhere). */
+  unsetLabel?: string
   disabled?: boolean
   /** A mode that overrides the level (Ultracode) is on: the level shows but reads as inactive. */
   dimmed?: boolean
-  /** A write is in flight: hold the picked stop so the thumb does not jump back before it lands. */
+  /** A write is in flight: input waits, and the picked stop holds so the thumb does not jump back. */
   busy?: boolean
   className?: string
 }
@@ -43,28 +45,31 @@ export function NativeChatEffortSlider({
   onValueChange,
   ariaLabel,
   emptyReason,
+  unsetLabel,
   disabled,
   dimmed,
   busy,
   className
 }: NativeChatEffortSliderProps): React.JSX.Element {
   const track = useRef<HTMLDivElement>(null)
-  const [drag, setDrag] = useState<{ x: number; moved: boolean; index: number; f: number } | null>(
-    null
-  )
+  const [drag, setDrag] = useState<{
+    pointerId: number
+    x: number
+    moved: boolean
+    index: number
+    f: number
+  } | null>(null)
   const [picked, setPicked] = useState<{ index: number; from: string | undefined } | null>(null)
   const count = stops.length
   const off = disabled || count === 0
   const empty = count === 0
   const fractionOf = (index: number): number => (count <= 1 ? 0 : index / (count - 1))
-  const valueIndex = Math.max(
-    0,
-    stops.findIndex((stop) => stop.value === value)
-  )
+  // -1: the current value is no stop, so the thumb rests at the start and names no level.
+  const valueIndex = stops.findIndex((stop) => stop.value === value)
   const restIndex = picked && picked.from === value && busy ? picked.index : valueIndex
   const index = drag ? drag.index : restIndex
-  const f = empty ? 0 : drag ? drag.f : fractionOf(index)
-  const current = empty ? undefined : stops[index]
+  const f = empty || index < 0 ? 0 : drag ? drag.f : fractionOf(index)
+  const current = empty || index < 0 ? undefined : stops[index]
   const glide = { transform: `translateX(${f * 100}%)` }
 
   const commit = (next: number): void => {
@@ -105,8 +110,8 @@ export function NativeChatEffortSlider({
         aria-disabled={off || undefined}
         aria-valuemin={empty ? undefined : 0}
         aria-valuemax={empty ? undefined : count - 1}
-        aria-valuenow={empty ? undefined : index}
-        aria-valuetext={current?.label ?? emptyReason}
+        aria-valuenow={current ? index : undefined}
+        aria-valuetext={current?.label ?? (empty ? emptyReason : unsetLabel)}
         title={empty ? emptyReason : undefined}
         tabIndex={off ? undefined : 0}
         data-dragging={drag?.moved || undefined}
@@ -117,7 +122,7 @@ export function NativeChatEffortSlider({
           'transition-opacity duration-180 ease-out motion-reduce:transition-none'
         )}
         onPointerDown={(event) => {
-          if (off || event.button !== 0) {
+          if (off || busy || drag || event.button !== 0) {
             return
           }
           event.preventDefault()
@@ -128,25 +133,52 @@ export function NativeChatEffortSlider({
             // A synthetic or already-released pointer cannot be captured; the drag still works.
           }
           const at = pointAt(event.clientX)
-          setDrag({ x: event.clientX, moved: false, index: at.index, f: fractionOf(at.index) })
+          setDrag({
+            pointerId: event.pointerId,
+            x: event.clientX,
+            moved: false,
+            index: at.index,
+            f: fractionOf(at.index)
+          })
         }}
         onPointerMove={(event) => {
-          if (!drag || (!drag.moved && Math.abs(event.clientX - drag.x) < 3)) {
+          if (
+            drag?.pointerId !== event.pointerId ||
+            (!drag.moved && Math.abs(event.clientX - drag.x) < 3)
+          ) {
             return
           }
           const at = pointAt(event.clientX)
           setDrag({ ...drag, moved: true, index: at.index, f: at.f })
         }}
-        onPointerUp={() => {
-          if (!drag) {
+        onPointerUp={(event) => {
+          if (drag?.pointerId !== event.pointerId) {
             return
           }
           setDrag(null)
           commit(drag.index)
         }}
-        onPointerCancel={() => setDrag(null)}
+        // A cancelled or lost drag writes nothing; only its own pointer can end it.
+        onPointerCancel={(event) => {
+          if (drag?.pointerId === event.pointerId) {
+            setDrag(null)
+          }
+        }}
+        onLostPointerCapture={(event) => {
+          if (drag?.pointerId === event.pointerId) {
+            setDrag(null)
+          }
+        }}
         onKeyDown={(event) => {
           if (off) {
+            return
+          }
+          if (
+            busy &&
+            (KEY_STEPS[event.key] !== undefined || event.key === 'Home' || event.key === 'End')
+          ) {
+            // The previous level is still being applied; a step now would be dropped.
+            event.preventDefault()
             return
           }
           const step = KEY_STEPS[event.key]
