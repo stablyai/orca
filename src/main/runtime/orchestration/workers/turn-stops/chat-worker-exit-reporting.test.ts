@@ -28,7 +28,10 @@ import {
   structuredWorkerIdentities,
   structuredWorkerProcessIncarnation
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
-import { createSessionWorkerLivenessReader } from '../lifecycle/session-worker-liveness'
+import {
+  chatEndReasonOf,
+  createSessionWorkerLivenessReader
+} from '../lifecycle/session-worker-liveness'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
 import {
   reportChatWorkerClosedByUser,
@@ -795,4 +798,41 @@ it('leaves an in-flight worker-stop to settle its own stop when a person closes 
   await worker.current.host.close(SESSION, 'user-close')
   expect(await worker.readReports()).toEqual([])
   expect(worker.database.getWorkerDispatch(worker.dispatch.id)?.state).toBe('stopping')
+})
+
+it("records Orca's own quit as a restart, which reports read as its cause", async () => {
+  const worker = await startWorker()
+  await worker.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  await eventually(() =>
+    expect(worker.current.store.getRecord(SESSION)?.lease.deathEvidence?.orcaRetired).toBe(
+      'restart'
+    )
+  )
+  expect(
+    chatEndReasonOf(worker.current.store.getRecord(SESSION)?.lease.deathEvidence ?? null)
+  ).toBe('restart')
+})
+
+it('proves saved history apart from a follow-up, read only for a retained chat', async () => {
+  const worker = await startWorker()
+  worker.endTimeline()
+  await worker.sink.written?.()
+  await worker.reportExit()
+  const observe = (releaseState?: string) =>
+    createSessionWorkerLivenessReader(worker.database, [], undefined, {
+      includeResumeGuidance: true
+    })({
+      dispatchId: worker.dispatch.id,
+      agentTerminalHandle: HANDLE,
+      resource: { processIncarnation: structuredWorkerProcessIncarnation(SESSION), releaseState }
+    })
+  // Saved history is proven either way; a running Dispatch has no follow-up plan to read.
+  expect(observe('retained')).toMatchObject({
+    status: 'exited',
+    native: { endReason: 'unknown', accountAtLastLaunch: 'unknown', followUp: 'unknown' }
+  })
+  worker.database.completeDispatch(worker.dispatch.id)
+  expect(observe('retained')).toMatchObject({ native: { followUp: 'planned' } })
+  // A chat nobody retained reports no continuation, so its lineage is never read.
+  expect(observe()).toMatchObject({ native: { followUp: 'unknown' } })
 })

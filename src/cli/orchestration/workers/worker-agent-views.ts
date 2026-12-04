@@ -40,6 +40,7 @@ type WorkerShowFields = {
   lastError?: string
   autoReleaseAt?: string
   coordinatedFrom?: string
+  continuation?: string
   next?: string
 }
 
@@ -94,9 +95,48 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
           : (value.worker.lastError ?? undefined),
       autoReleaseAt: value.autoReleaseAt ?? undefined,
       coordinatedFrom: value.coordinatedFrom ?? undefined,
+      continuation: describeWorkerContinuation(value.projection?.continuation),
       next: value.projection ? renderOrchestrationArgv(value.projection.nextAction.argv) : undefined
     }
   }
+}
+
+// Orca's own stops, in words: a coordinator must not read them as the provider failing.
+const CHAT_END_WORDS: Record<string, string> = {
+  idle: 'idle',
+  'account-switch': 'account switch',
+  outgrown: 'replaced',
+  restart: 'Orca restarted',
+  unknown: 'reason unknown'
+}
+
+/** One line: the chat ended, its conversation did not, and how to give it more work. */
+export function describeWorkerContinuation(
+  continuation: WorkerProjection['continuation']
+): string | undefined {
+  if (!continuation) {
+    return undefined
+  }
+  const command =
+    continuation.followUp === 'planned' && continuation.argv
+      ? renderOrchestrationArgv(continuation.argv)
+      : undefined
+  const ended = CHAT_END_WORDS[continuation.endReason] ?? CHAT_END_WORDS.unknown
+  // Same reads as nothing; unknown is said, so the two never print alike.
+  const account =
+    continuation.accountAtLastLaunch === 'changed'
+      ? '; account changed at its last launch'
+      : continuation.accountAtLastLaunch === 'same'
+        ? ''
+        : '; last-launch account unknown'
+  return [
+    `history saved (chat ended: ${ended}${account})`,
+    command
+      ? `; to try giving it more work: ${command}`
+      : continuation.followUp === 'refused'
+        ? '; Orca starts no follow-up for this Dispatch'
+        : "; Orca couldn't read whether it starts a follow-up"
+  ].join('')
 }
 
 type WorkerListRow = {
@@ -116,6 +156,7 @@ type WorkerListRow = {
   asOf?: string
   attention?: string[]
   autoReleaseAt?: string
+  continuation?: string
   next?: string
 }
 
@@ -154,6 +195,7 @@ export const WORKER_LIST_VIEW: OrchestrationAgentView<ScopedWorkerList, WorkerLi
         asOf: worker.server?.asOf,
         attention: actionableAttention(projection),
         autoReleaseAt: projection?.autoReleaseAt ?? worker.resource?.autoReleaseAt ?? undefined,
+        continuation: describeWorkerContinuation(projection?.continuation),
         next: projection
           ? renderOrchestrationArgv(projection.nextAction.argv)
           : olderHostReleaseNext(worker)

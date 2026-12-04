@@ -9,6 +9,7 @@ import type { StructuredAgentSessionLogger } from '../host/structured-agent-sess
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
+import type { AgentSessionOrcaRetirement } from '../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
 
@@ -32,8 +33,8 @@ export type StructuredAgentSessionIdleSweepDeps = {
   /** Provider-declared background work, asked fresh before a running child's idle stop. */
   confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
   store: StructuredAgentSessionCurrentWorkHost['store']
-  /** Already inside nonreentrant session serialization. */
-  stopAgent: (sessionId: string) => Promise<void>
+  /** Already inside nonreentrant session serialization; `orcaRetired` says why, for reports. */
+  stopAgent: (sessionId: string, orcaRetired: AgentSessionOrcaRetirement) => Promise<void>
   stopStartingAgent: (sessionId: string) => Promise<void>
   /** Whether the start's own deadline, which runs on awake time, still times this child. */
   startTimed: (sessionId: string, child: RunningChild) => boolean
@@ -116,10 +117,14 @@ export class StructuredAgentSessionIdleSweep {
 
   /** Stop now what a sweep past the window would, for a finished run nobody watches; Never keeps
    *  it. `anyway` also stops a viewed or Never chat's idle agent, e.g. after an account switch. */
-  async release(sessionId: string, anyway = false): Promise<void> {
+  async release(
+    sessionId: string,
+    anyway = false,
+    orcaRetired: AgentSessionOrcaRetirement = 'idle'
+  ): Promise<void> {
     const window = (): 0 | null => (anyway ? 0 : this.releaseWindow(sessionId))
     if (!this.deps.isDisposed() && window() === 0) {
-      await this.sweepSession(sessionId, 0, window)
+      await this.sweepSession(sessionId, 0, window, orcaRetired)
     }
   }
 
@@ -135,10 +140,17 @@ export class StructuredAgentSessionIdleSweep {
   private async sweepSession(
     sessionId: string,
     agentIdleMs: number | null,
-    release?: () => 0 | null
+    release?: () => 0 | null,
+    orcaRetired: AgentSessionOrcaRetirement = 'idle'
   ): Promise<void> {
     const unconfirmed = await this.deps.serialize(sessionId, () =>
-      this.tickUnderSerialize(sessionId, release ? release() : agentIdleMs, null, !!release)
+      this.tickUnderSerialize(
+        sessionId,
+        release ? release() : agentIdleMs,
+        null,
+        !!release,
+        orcaRetired
+      )
     )
     if (!unconfirmed) {
       return
@@ -154,7 +166,8 @@ export class StructuredAgentSessionIdleSweep {
           sessionId,
           release ? release() : this.idleWindow(),
           unconfirmed,
-          !!release
+          !!release,
+          orcaRetired
         )
       } else if (this.deps.sessions.get(sessionId)?.child === unconfirmed) {
         this.deps.sessions.touch(sessionId)
@@ -167,7 +180,8 @@ export class StructuredAgentSessionIdleSweep {
     sessionId: string,
     agentIdleMs: number | null,
     confirmed: RunningChild | null,
-    releasing = false
+    releasing = false,
+    orcaRetired: AgentSessionOrcaRetirement = 'idle'
   ): Promise<RunningChild | null> {
     const session = this.deps.sessions.get(sessionId)
     if (!session || this.deps.isDisposed()) {
@@ -207,7 +221,7 @@ export class StructuredAgentSessionIdleSweep {
       if (session.child !== confirmed) {
         return session.child
       }
-      await this.deps.stopAgent(sessionId)
+      await this.deps.stopAgent(sessionId, orcaRetired)
     }
     await this.deps.closeConversation(sessionId)
     return null

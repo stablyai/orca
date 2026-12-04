@@ -1,6 +1,19 @@
 import type { SessionPartyReader } from '../../addressing/session-party-reader'
 import type { FleetAgentStatusEvidence } from '../../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import type { FleetSessionObservation } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import type {
+  FleetNativeContinuation,
+  FleetChatEndReason,
+  FleetFollowUp,
+  FleetLaunchAccount,
+  FleetSessionObservation
+} from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import { reportFollowUpAction } from '../reports/report-follow-up-action'
+import type { WorkerLineage } from '../../db/dispatch-context/worker-follow-up-lineage'
+import {
+  isAgentSessionOrcaRetirement,
+  type AgentSessionDeathEvidence
+} from '../../../../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
+import { isAgentSessionOrcaStopCause } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
@@ -23,12 +36,16 @@ import { chatAssigneeSessionId, observeChatAssignee } from './chat-assignee'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export type SessionWorkerSubject = {
+  /** Present for fleet rows; resume guidance asks whether mail to it would start a follow-up. */
+  dispatchId?: string
   agentTerminalHandle: string | null
   resource?: {
     processIncarnation?: string | null
     paneKey?: string | null
     worktreeId?: string | null
     hostScope?: string | null
+    /** Only a retained chat's follow-up is reported, so only its lineage is read. */
+    releaseState?: string | null
   } | null
 }
 
@@ -94,6 +111,8 @@ export function createSessionWorkerLivenessReader(
   // A chat assignee's party, from the database unless a caller read its rows already.
   const { parties = db } = options
   const resolveSession = createLineageRunningSessionResolver(records)
+  // One lineage walk per worker across this pass, as the report's follow-up lines share theirs.
+  const lineageCache = new Map<string, WorkerLineage>()
   let statusByPane: Map<string, FleetAgentStatusEvidence> | undefined
   // A session's status row lives at its conversation's pane key, not the worker's minted one.
   const activityFor = (sessionId: string) => {
@@ -132,7 +151,6 @@ export function createSessionWorkerLivenessReader(
       if (
         options.includeResumeGuidance &&
         running.kind === 'here' &&
-        running.record.ownerObservation.deathEvidence?.resumeByMail === true &&
         structuredWorkerOwned(running)
       ) {
         const resource = worker.resource
@@ -147,7 +165,21 @@ export function createSessionWorkerLivenessReader(
               host_scope: resource.hostScope ?? null
             }))
         if (identity?.sessionId === sessionId) {
-          return { status: 'exited', canResume: true }
+          const { record } = running
+          const death = record.ownerObservation.deathEvidence
+          const native =
+            record.providerHandleChain.length > 0
+              ? nativeContinuation(record.provider, death, record.launchedAccount, () =>
+                  resource?.releaseState === 'retained'
+                    ? followUpOf(db, worker.dispatchId, lineageCache)
+                    : 'unknown'
+                )
+              : undefined
+          return {
+            status: 'exited',
+            ...(death?.resumeByMail === true ? { canResume: true as const } : {}),
+            ...(native ? { native } : {})
+          }
         }
       }
       return { status: 'exited' }
@@ -155,6 +187,56 @@ export function createSessionWorkerLivenessReader(
     return observed.status === 'live'
       ? live(running.kind === 'here' ? running.sessionId : sessionId)
       : { status: 'unverifiable', detail: observed.reason ?? 'The session cannot be verified.' }
+  }
+}
+
+/** Why the provider of a conversation that resumes on its next turn is not running. */
+export function chatEndReasonOf(death: AgentSessionDeathEvidence | null): FleetChatEndReason {
+  // A retirement a newer build names is still a retirement this build cannot name.
+  if (death?.orcaRetired !== undefined) {
+    return isAgentSessionOrcaRetirement(death.orcaRetired) ? death.orcaRetired : 'unknown'
+  }
+  return isAgentSessionOrcaStopCause(death?.runtimeEnd) ? 'restart' : 'unknown'
+}
+
+/** Only a stored comparison proves either answer; anything else stays unknown. */
+export function launchAccountOf(
+  launched: { accountChanged?: unknown } | undefined
+): FleetLaunchAccount {
+  const changed = launched?.accountChanged
+  return changed === true ? 'changed' : changed === false ? 'same' : 'unknown'
+}
+
+/** The report's follow-up plan: it would start one (the send still runs its own checks), it
+ *  refuses one, or no plan could be read (no database or Dispatch, one still active, or a lineage
+ *  read that failed). */
+export function followUpOf(
+  db: OrchestrationDb | null | undefined,
+  dispatchId: string | undefined,
+  lineageCache: Map<string, WorkerLineage>
+): FleetFollowUp {
+  if (!db || !dispatchId) {
+    return 'unknown'
+  }
+  try {
+    const action = reportFollowUpAction(db, dispatchId, lineageCache)
+    return !action ? 'unknown' : action.kind === 'send' && !action.active ? 'planned' : 'refused'
+  } catch {
+    return 'unknown'
+  }
+}
+
+function nativeContinuation(
+  provider: string,
+  death: AgentSessionDeathEvidence | null,
+  launched: { accountChanged?: unknown } | undefined,
+  followUp: () => FleetFollowUp
+): FleetNativeContinuation {
+  return {
+    provider,
+    endReason: chatEndReasonOf(death),
+    accountAtLastLaunch: launchAccountOf(launched),
+    followUp: followUp()
   }
 }
 

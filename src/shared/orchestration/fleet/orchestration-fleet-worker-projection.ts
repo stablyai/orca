@@ -8,6 +8,7 @@ import {
 import { readWorkerTerminalHostScope } from '../workers/worker-terminal-host-scope'
 import { projectFleetNextAction, SETTLED_WORKER_STATES } from './orchestration-fleet-next-action'
 import type {
+  FleetContinuation,
   FleetDurableWorker,
   FleetLiveness,
   FleetModelWait,
@@ -180,6 +181,34 @@ function projectHost(
   }
 }
 
+/** Settled, its own retained chat exited, and its host's record keeps the provider's history. */
+export function projectFleetContinuation(
+  worker: FleetDurableWorker,
+  session: FleetSessionObservation | undefined
+): FleetContinuation | undefined {
+  const native = session?.status === 'exited' ? session.native : undefined
+  if (
+    !native ||
+    !SETTLED_WORKER_STATES.has(worker.workerState) ||
+    worker.workerStage === 'released' ||
+    worker.handedOn ||
+    worker.resource?.ownershipState !== 'owned' ||
+    worker.resource.releaseState !== 'retained'
+  ) {
+    return undefined
+  }
+  const to = `dispatch:${worker.dispatchId}`
+  return {
+    history: 'saved',
+    endReason: native.endReason,
+    accountAtLastLaunch: native.accountAtLastLaunch,
+    followUp: native.followUp,
+    ...(native.followUp === 'planned'
+      ? { argv: ['orchestration', 'send', '--to', to, '--subject', '...', '--body', '...'] }
+      : {})
+  }
+}
+
 export function projectOrchestrationFleetWorker(
   worker: FleetDurableWorker,
   hookEvidence: FleetAgentStatusEvidence | undefined,
@@ -214,6 +243,8 @@ export function projectOrchestrationFleetWorker(
     worker.terminalState !== 'released' &&
     worker.resource?.releaseState !== 'released' &&
     !hasCertifiedExit(worker)
+  const continuation = projectFleetContinuation(worker, session)
+  const nativeProvider = session?.status === 'exited' ? session.native?.provider : undefined
   return {
     id: worker.dispatchId,
     dispatchId: worker.dispatchId,
@@ -221,7 +252,11 @@ export function projectOrchestrationFleetWorker(
     runId: worker.runId,
     role: 'worker',
     parent: worker.parentTaskId ? { taskId: worker.parentTaskId } : null,
-    provider: activity?.agentType ? { id: activity.agentType, model: activity.model } : null,
+    provider: activity?.agentType
+      ? { id: activity.agentType, model: activity.model }
+      : nativeProvider
+        ? { id: nativeProvider, model: null }
+        : null,
     host: projectHost(activity?.connectionId ?? null, worker.resource?.hostScope),
     workspace: workspaceId ? { id: workspaceId, kind: 'folder_or_worktree' } : null,
     stage: {
@@ -255,6 +290,7 @@ export function projectOrchestrationFleetWorker(
     },
     resource: projectResource(worker),
     ...(worker.resource?.autoReleaseAt ? { autoReleaseAt: worker.resource.autoReleaseAt } : {}),
+    ...(continuation ? { continuation } : {}),
     nextAction: projectFleetNextAction(worker, liveness, canResume),
     attention: projectOrchestrationFleetAttention({
       isRoot: worker.parentTaskId === null,

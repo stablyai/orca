@@ -93,6 +93,11 @@ export type AgentSessionLaunchedAccount = {
   fence: number
   accountHome: AgentSessionAccountHome
   accountId?: string
+  /** Whether this launch resumed provider history under another account than the launch before
+   *  it: absent when that is unknown (no earlier launch, or one side names no saved account).
+   *  Report-only: selection already decided the account; a gateway that pins responses to their
+   *  owner account may refuse the resumed thread. Older builds ignore it. */
+  accountChanged?: boolean
 }
 
 const MAX_LAUNCHED_ACCOUNT_ID_CHARS = 200
@@ -112,7 +117,10 @@ export function isOptionalAgentSessionLaunchedAccount(
       isAgentSessionAccountHome(value.accountHome) &&
       (!('accountId' in value) ||
         value.accountId === undefined ||
-        isBoundedAccountString(value.accountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS)))
+        isBoundedAccountString(value.accountId, MAX_LAUNCHED_ACCOUNT_ID_CHARS)) &&
+      (!('accountChanged' in value) ||
+        value.accountChanged === undefined ||
+        typeof value.accountChanged === 'boolean'))
   )
 }
 

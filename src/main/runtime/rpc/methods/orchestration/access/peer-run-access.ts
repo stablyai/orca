@@ -51,7 +51,7 @@ export function checkPeerAccess<P>(
       if (kind && subjectRunId !== runId && !(subjectRunId === undefined && ID_KINDS.has(kind))) {
         throw new OrchestrationError(
           'forbidden',
-          `${subject} is not in the Run ${label} coordinates here. No effects were applied.`,
+          peerRunFenceRefusal(subject, subjectRunId, peer),
           NO_EFFECTS
         )
       }
@@ -66,6 +66,20 @@ export function checkPeerAccess<P>(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same params with at most the declared Run field set to a string, which every Run field accepts.
   return (params && typeof params === 'object' ? values : params) as P
+}
+
+/** Names the Run that owns the subject, which the pairing can read; never its coordinator, whose
+ *  identity is not in every caller's view of that Run. */
+export function peerRunFenceRefusal(
+  subject: string,
+  subjectRunId: string | undefined,
+  peer: OrchestrationPeerCaller
+): string {
+  const { run_id: runId, home_label: label } = peer.peerRun
+  const ours = `not ${label}'s Run (${runId})`
+  return subjectRunId
+    ? `${subject} belongs to Run ${subjectRunId}, ${ours}. Only that Run's coordinator can change it. No effects were applied.`
+    : `${subject} is in no Run here, ${ours}. No effects were applied.`
 }
 
 function subjectsOf(value: unknown): string[] {

@@ -89,12 +89,44 @@ export type FleetLiveness =
  *  limit. `toolReturnedAt`: the quiet began when its last tool call returned. */
 export type FleetModelWait = { since: number; toolReturnedAt?: number }
 
+/** Why a chat's provider is not running: Orca retired it (idle window, account switch, outgrown
+ *  launch, its own quit or update), or nothing recorded why. */
+export type FleetChatEndReason = 'idle' | 'account-switch' | 'outgrown' | 'restart' | 'unknown'
+
+/** Its latest launch against the one before: another account, the same, or not known. */
+export type FleetLaunchAccount = 'changed' | 'same' | 'unknown'
+
+/** A worker's own chat whose provider ended while its record on this host keeps the provider's
+ *  history. That history is a fact; whether Orca would start a follow-up is a separate one. */
+export type FleetNativeContinuation = {
+  provider: string
+  endReason: FleetChatEndReason
+  accountAtLastLaunch: FleetLaunchAccount
+  followUp: FleetFollowUp
+}
+
+/** What the Dispatch's follow-up plan says about mail to it: `planned` (a follow-up, in that chat
+ *  when Orca can reopen it, if the send's own checks of the caller's Run and the workspace pass),
+ *  refused, or no plan could be read. */
+export type FleetFollowUp = 'planned' | 'refused' | 'unknown'
+
 /** The structured host's verdict on a chat-mode worker, which has no terminal hook stream. */
 export type FleetSessionObservation =
   /** `activity` is the session's own status row: its turn state and when it last changed. */
   | { status: 'live'; activity?: FleetAgentStatusEvidence }
-  | { status: 'exited'; canResume?: true }
+  | { status: 'exited'; canResume?: true; native?: FleetNativeContinuation }
   | { status: 'unverifiable'; detail: string }
+
+/** Report-only: a settled worker owes nothing, so this never changes `nextAction` or attention. */
+export type FleetContinuation = {
+  /** The host's record keeps the conversation's provider history; not a promise it resumes. */
+  history: 'saved'
+  endReason: FleetChatEndReason
+  accountAtLastLaunch: FleetLaunchAccount
+  /** The send to try, which still runs its own checks; absent unless the follow-up is `planned`. */
+  followUp: FleetFollowUp
+  argv?: string[]
+}
 
 export type FleetResourceProjection =
   | {
@@ -144,6 +176,8 @@ export type OrchestrationFleetWorker = {
   resource: FleetResourceProjection
   /** When Orca releases this settled worker's terminal on its own, from the host that owns it. */
   autoReleaseAt?: string
+  /** A settled worker whose chat ended but stays resumable; absent unless its host proved that. */
+  continuation?: FleetContinuation
   nextAction: FleetNextAction
   attention: OrchestrationFleetAttention
 }

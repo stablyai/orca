@@ -20,6 +20,14 @@ export type WorkerProjection = {
   // An absent resource carries only its state.
   resource?: { state?: string; terminalState?: string | null } | null
   autoReleaseAt?: string
+  /** A settled worker's ended chat that resumes on its next turn (absent from older hosts). */
+  continuation?: {
+    history: string
+    endReason: string
+    accountAtLastLaunch: string
+    followUp: string
+    argv?: string[]
+  }
 }
 
 export type WorkerShowResult = {
