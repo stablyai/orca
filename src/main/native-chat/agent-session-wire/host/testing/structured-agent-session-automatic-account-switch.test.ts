@@ -217,8 +217,12 @@ it.each(['new evidence', 'restart', 'Stop', 'experiment off', 'setting off'] as 
         { accountId: 'later', rateLimits: reading('later', 30) },
         { accountId: 'next', rateLimits: reading('next', 20) }
       ])
-      evidenceChanged?.()
-      await rig.host.usageLimitContinue.tick()
+      if (outcome === 'new evidence') {
+        evidenceChanged?.()
+        await eventually(() => expect(switches).toEqual(['next']))
+      } else {
+        await rig.host.usageLimitContinue.tick()
+      }
       // The selected source remains A here: a later sweep cannot spend the same cut again.
       await rig.host.usageLimitContinue.tick()
       if (outcome === 'new evidence' || outcome === 'restart') {

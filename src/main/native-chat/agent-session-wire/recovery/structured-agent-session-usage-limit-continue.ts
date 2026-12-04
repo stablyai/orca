@@ -170,7 +170,13 @@ export class StructuredAgentSessionUsageLimitContinue {
       auto?.refreshSwitchUsage &&
       auto.isAccountSwitchingEnabled?.() === true
     ) {
-      this.deps.switchRetries?.noteCut(id, read.turnItemId, this.tickSwitchEvidence)
+      const provider = this.deps.host.store.getRecord(id)?.provider
+      if (
+        (provider === 'claude' || provider === 'codex' || provider === 'antigravity') &&
+        (read.turnEndedAt ?? 0) > (auto.automaticSwitchAfter?.(provider) ?? Infinity)
+      ) {
+        this.deps.switchRetries?.noteCut(id, read.turnItemId, this.tickSwitchEvidence)
+      }
     }
     const cut = read && this.holds.withSwitchReset(id, read)
     // A cut Orca can never continue shows only the manual actions, whatever the setting.
