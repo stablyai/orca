@@ -363,7 +363,7 @@
 8 src/main/persistence/profile-state/legacy-json/profile-state-recovery.ts
 6 src/main/persistence/profile-state/legacy-json/profile-state-versioned-export.ts
 2 src/main/persistence/profile-state/offline-access/profile-state-active-location.ts
-6 src/main/persistence/profile-state/offline-access/profile-state-offline-settings.ts
+5 src/main/persistence/profile-state/offline-access/profile-state-offline-settings.ts
 2 src/main/persistence/profile-state/profile-state-sqlite-authority.ts
 5 src/main/persistence/profile-state/recovery/profile-state-database-quarantine.ts
 9 src/main/persistence/profile-state/recovery/profile-state-database-recovery.ts
@@ -378,7 +378,6 @@
 1 src/main/persistence/profile-state/writer/profile-state-writer-worker-path.ts
 2 src/main/persistence/restoring-sessions/floating-workspace-normalization.ts
 1 src/main/persistence/tracking-repos/worktree-metadata-normalization.ts
-1 src/main/persistence/window-save-divergence.ts
 8 src/main/pi/managed-extensions/legacy-omp-overlay-migration.ts
 5 src/main/pi/managed-extensions/titlebar-extension-service.ts
 3 src/main/plugins/appearance/plugin-appearance-service.ts
