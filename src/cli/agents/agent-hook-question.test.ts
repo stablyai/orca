@@ -46,7 +46,7 @@ it.each([false, true])('resolves hook consent commands with consent active=%s', 
     })
   )
   try {
-    const { main } = await import('../index')
+    const { main } = await import('../index.js')
     const group = ['agent', 'hooks']
     await main([...group, '--help'])
     expect(output.mock.lastCall?.[0]).not.toMatch(/question|answer/)
