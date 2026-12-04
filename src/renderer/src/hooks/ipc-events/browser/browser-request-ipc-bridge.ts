@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { useAppStore } from '../../../store/index'
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import {
@@ -77,7 +78,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         // Why the fallback last: an extension's tab goes where its profile was last used only when
         // nothing is active, and only to a workspace this window still knows.
         const fallbackWorktreeId =
-          data.fallbackWorktreeId && store.getKnownWorktreeById(data.fallbackWorktreeId)
+          data.fallbackWorktreeId &&
+          (store.getKnownWorktreeById(data.fallbackWorktreeId) ||
+            (isFloatingWorkspaceId(data.fallbackWorktreeId) &&
+              store.settings?.floatingTerminalEnabled === true))
             ? data.fallbackWorktreeId
             : null
         const worktreeId =
@@ -97,6 +101,14 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
           window.api.ui.replyTabCreate({
             requestId: data.requestId,
             error: pairedServerWorkspaceError()
+          })
+          return
+        }
+        // FloatingTerminalPanel stays unmounted while disabled, so a floating tab created here could never register.
+        if (isFloatingWorkspaceId(worktreeId) && store.settings?.floatingTerminalEnabled !== true) {
+          window.api.ui.replyTabCreate({
+            requestId: data.requestId,
+            error: 'Floating Workspace is disabled on this desktop.'
           })
           return
         }

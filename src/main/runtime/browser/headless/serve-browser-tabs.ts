@@ -129,10 +129,7 @@ export class ServeBrowserTabs {
       return []
     }
     const worktreeIds = worktreeId ? [worktreeId] : new Set(this.deps.savedWorktreeIds())
-    return [...worktreeIds].flatMap((id) => {
-      const live = this.deps.livePageIds(id)
-      return this.startableIn(id).filter((page) => !live.has(page.pageId))
-    })
+    return [...worktreeIds].flatMap((id) => this.startableIn(id, this.deps.livePageIds(id)))
   }
 
   /** Start the named saved page or active workspace tab; false means no tab to report. */
@@ -204,14 +201,18 @@ export class ServeBrowserTabs {
     return tabs.find((page) => page.tabId === recorded) ?? tabs[0]
   }
 
-  private startableIn(worktreeId: string): RestorableBrowserPage[] {
+  private startableIn(
+    worktreeId: string,
+    skipPageIds?: ReadonlySet<string>
+  ): RestorableBrowserPage[] {
     const session = this.deps.session(worktreeId)
-    if (!session) {
-      return []
-    }
-    return (session.browserTabsByWorktree?.[worktreeId] ?? []).flatMap((tab) => {
+    const pagesByWorkspace = session?.browserPagesByWorkspace
+    return (session?.browserTabsByWorktree?.[worktreeId] ?? []).flatMap((tab) => {
       const pageId = tab.activePageId ?? tab.pageIds?.[0]
-      const page = pageId ? findSavedBrowserPage(session, worktreeId, pageId)?.page : undefined
+      const page =
+        pageId && !skipPageIds?.has(pageId)
+          ? pagesByWorkspace?.[tab.id]?.find((entry) => entry.id === pageId)
+          : undefined
       // A document page is one desktop's; a remote page belongs to the host that ran it.
       if (!page || page.docLocation || page.remoteBrowserPageId) {
         return []

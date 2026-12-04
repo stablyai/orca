@@ -76,7 +76,9 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
     sheetOpen: showCreateTabDrawer,
     worktreeId
   })
-  const canCreateBrowser = !isFloatingWorkspaceRoute || browserHostSupport.floatingWorkspace
+  const canCreateBrowser =
+    !isFloatingWorkspaceRoute ||
+    (browserHostSupport.floatingWorkspace && browserScreencastSupported === true)
   const browserProfile = useMobileNewBrowserProfile(
     client,
     showCreateTabDrawer && canCreateBrowser && browserScreencastSupported === true

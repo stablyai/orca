@@ -11,8 +11,9 @@ import { useTranslate } from '../../i18n/use-translate'
 export function FloatingTerminalPanel(props: FloatingTerminalPanelProps): React.JSX.Element {
   const t = useTranslate()
   const surface = useFloatingTerminalPanelController(props)
+  // An open panel is already visible; subscribe to guest paint retention only while closed.
   const needsGuestPaint = useBrowserGuestPaintRetention(
-    useWorktreeBrowserPageIds(FLOATING_TERMINAL_WORKTREE_ID)
+    useWorktreeBrowserPageIds(FLOATING_TERMINAL_WORKTREE_ID, !props.open)
   )
   return renderFloatingTerminalPanelSurface(surface, t, needsGuestPaint)
 }

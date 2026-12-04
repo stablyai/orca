@@ -2,14 +2,10 @@
 
 import type { BrowserPage } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { BLANK_BROWSER_TAB_STATE } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { randomUUID } from 'node:crypto'
+import { applySingleWorkspaceBrowserLayout } from './serve-browser-single-workspace-layout'
 
 export type ServeBrowserPageState = {
   worktreeId: string
@@ -42,10 +38,13 @@ export function withOpenedServeBrowserTab(
   if (findSavedBrowserPage(session, page.worktreeId, page.pageId)) {
     return null
   }
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
   const now = Date.now()
-  const applied = applyLayoutCommand(
-    loaded.layout,
+  const state = { ...BLANK_BROWSER_TAB_STATE, url: page.url, title: page.title }
+  const savedPage = servePageRecord(page, now)
+  return applySingleWorkspaceBrowserLayout(
+    hostId,
+    session,
+    page.worktreeId,
     {
       type: 'openBrowserTab',
       workspace: page.worktreeId,
@@ -53,26 +52,16 @@ export function withOpenedServeBrowserTab(
       ...(page.profileId ? { profileId: page.profileId } : {}),
       ...(page.groupId ? { groupId: page.groupId } : {})
     },
-    { mintId: randomUUID, mintLeafId: randomUUID, now: () => now }
-  )
-  if (!applied.ok) {
-    return null
-  }
-  const { facts } = loaded
-  const state = { ...BLANK_BROWSER_TAB_STATE, url: page.url, title: page.title }
-  const savedPage = servePageRecord(page, now)
-  return saveWorkspaceLayout({
-    ...loaded,
-    layout: applied.model,
-    facts: {
+    now,
+    (facts) => ({
       ...facts,
       browserTabs: {
         ...facts.browserTabs,
         [page.worktreeId]: { ...facts.browserTabs[page.worktreeId], [page.pageId]: state }
-      },
-      browserPagesByWorkspace: { ...facts.browserPagesByWorkspace, [page.pageId]: [savedPage] }
-    }
-  })
+      }
+    }),
+    (pages) => ({ ...pages, [page.pageId]: [savedPage] })
+  )
 }
 
 function servePageRecord(page: ServeBrowserPageState, createdAt: number): BrowserPage {
@@ -202,13 +191,16 @@ export function withServeBrowserTabProfile(
   if (!command) {
     return null
   }
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
-  const applied = applyLayoutCommand(loaded.layout, command, {
-    mintId: randomUUID,
-    mintLeafId: randomUUID,
-    now: Date.now
-  })
-  return applied.ok ? saveWorkspaceLayout({ ...loaded, layout: applied.model }) : null
+  return applySingleWorkspaceBrowserLayout(
+    hostId,
+    session,
+    page.worktreeId,
+    command,
+    Date.now(),
+    undefined,
+    undefined,
+    { browserTabsOnly: true }
+  )
 }
 
 /** The partition without the tab showing the page, or null when no saved tab shows it. */
@@ -222,9 +214,10 @@ export function withClosedServeBrowserTab(
   if (!saved) {
     return null
   }
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
-  const applied = applyLayoutCommand(
-    loaded.layout,
+  return applySingleWorkspaceBrowserLayout(
+    hostId,
+    session,
+    worktreeId,
     {
       type: 'closeTabs',
       workspace: worktreeId,
@@ -232,15 +225,14 @@ export function withClosedServeBrowserTab(
       tabIds: [savedBrowserTabEntryId(session, worktreeId, saved.tabId)],
       force: true
     },
-    { mintId: randomUUID, mintLeafId: randomUUID, now: Date.now }
+    Date.now(),
+    undefined,
+    (pages) => {
+      if (!pages || !Object.hasOwn(pages, saved.tabId)) {
+        return pages
+      }
+      const { [saved.tabId]: _closed, ...rest } = pages
+      return rest
+    }
   )
-  if (!applied.ok) {
-    return null
-  }
-  const { [saved.tabId]: _closed, ...pages } = loaded.facts.browserPagesByWorkspace ?? {}
-  return saveWorkspaceLayout({
-    ...loaded,
-    layout: applied.model,
-    facts: { ...loaded.facts, browserPagesByWorkspace: pages }
-  })
 }

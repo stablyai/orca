@@ -55,7 +55,6 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   }
 
   protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
-  protected abstract resolveFloatingWorkspacePath(): Promise<string>
 
   protected abstract resolveBrowserNetworkExecutionHostForWorktree(
     ...args: Parameters<
@@ -257,9 +256,10 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     return (await this.resolveWorkspaceSelector(selector)).id
   }
 
-  protected async resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree> {
+  protected resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree> {
     if (isFloatingWorkspaceSelector(selector)) {
-      return this.floatingWorkspaceToResolvedWorktree(await this.resolveFloatingWorkspacePath())
+      // Browser commands consume only the workspace id and local host identity; never probe the terminal cwd on disk.
+      return Promise.resolve(this.floatingWorkspaceToResolvedWorktree(''))
     }
     return this.resolveWorkspaceSelector(selector, { requireUsableFolderPath: true })
   }
