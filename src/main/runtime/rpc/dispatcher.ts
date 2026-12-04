@@ -1,3 +1,5 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
   type RpcAnyMethodDeclaration,
@@ -263,27 +265,35 @@ export class RpcDispatcher {
       legacyCoordinator,
       (callerFingerprint, mutation) => {
         const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
+        // Switch point: with main owning the layout, no reply goes out before the writes its call queued commit.
+        // A layout-write method's reply already waits, and names the frame after its writes.
+        const answer = (call: () => unknown): unknown =>
+          ORCA_LAYOUT_OWNER_IS_MAIN && method.answersLayoutWrite !== true
+            ? afterRequestWrites(async () => call())
+            : call()
         return runWithActiveRpcCaller(
           context.caller,
           () =>
-            method.handler(effectiveParams, {
-              ...context,
-              authenticatedCallerFingerprint:
-                mutation?.identity.callerFingerprint ?? callerFingerprint,
-              recordMutationReceipt: mutation?.recordReceipt,
-              markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
-              markMutationEffectPossible: mutation?.markEffectPossible,
-              checkpointMutationReceipt: mutation?.checkpointReceipt,
-              pendingMutationCheckpoint: mutation?.pendingCheckpoint,
-              orchestrationMutation: mutation?.identity,
-              replayedMutationReceipt: mutation?.replayedReceipt,
-              legacyCoordinatorRunId,
-              legacyCoordinatorAuthority: legacyCoordinator?.authority,
-              revalidateLegacyCoordinator: legacyCoordinator?.revalidate,
-              orchestrationCompatibilityCallerAuthority:
-                compatibility.orchestrationCompatibilityCallerAuthority,
-              orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
-            }),
+            answer(() =>
+              method.handler(effectiveParams, {
+                ...context,
+                authenticatedCallerFingerprint:
+                  mutation?.identity.callerFingerprint ?? callerFingerprint,
+                recordMutationReceipt: mutation?.recordReceipt,
+                markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
+                markMutationEffectPossible: mutation?.markEffectPossible,
+                checkpointMutationReceipt: mutation?.checkpointReceipt,
+                pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+                orchestrationMutation: mutation?.identity,
+                replayedMutationReceipt: mutation?.replayedReceipt,
+                legacyCoordinatorRunId,
+                legacyCoordinatorAuthority: legacyCoordinator?.authority,
+                revalidateLegacyCoordinator: legacyCoordinator?.revalidate,
+                orchestrationCompatibilityCallerAuthority:
+                  compatibility.orchestrationCompatibilityCallerAuthority,
+                orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+              })
+            ),
           request.orchestrationCompatibilityEvidence?.agentSessionId,
           context.deviceSelf?.clientInstanceId()
         )

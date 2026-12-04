@@ -2,6 +2,9 @@ import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-laun
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { isArtifactSharingEnabled } from '../../../../shared/artifacts/artifact-sharing-gate'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
+import { isTeamFeatureBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { isAgentSkillSharingEnabled } from '../../../../shared/skills/sharing/agent-skill-sharing-gate'
 import { applyPRBotAuthorOverride } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { TASK_PROVIDERS } from '../../../../shared/work-items/task-providers'
@@ -24,8 +27,6 @@ import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-com
 import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-// oxfmt-ignore
-import { runtimeClientUpdateTouchesHooks, trackClientHookReconcile } from './runtime-client-hook-reconcile'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
@@ -125,7 +126,12 @@ export class RuntimeClientSettingsController {
       // Omitted without a service: clients treat absence as "ask the host", which names the real cause.
       ...(this.sharingServices?.artifacts() === false
         ? {}
-        : { artifactSharingEnabled: isArtifactSharingEnabled(settings) }),
+        : {
+            artifactSharingEnabled: isArtifactSharingEnabled(settings),
+            artifactSharingBlockedByTeam: isTeamFeatureBlocked(
+              ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
+            )
+          }),
       worktreeVisibilityDefaults: settings.worktreeVisibilityDefaults ?? { external: 'hide' },
       workspaceCleanupPolicy: settings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules(),
       ...(this.sharingServices?.skills() === false
@@ -160,11 +166,19 @@ export class RuntimeClientSettingsController {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
+    if (updates.artifactSharingEnabled !== undefined) {
+      if (this.sharingServices?.artifacts() === false) {
+        throw new SharingUnavailableOnHostError()
+      }
+      if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
+        throw new Error('Artifact sharing is turned off by your team.')
+      }
+    }
     const beforeSettings = this.store.getSettings()
+    const before = beforeSettings.agentStatusHooksEnabled !== false
     // Legacy clients can select an agent or a shell, but cannot select None.
-    const { agentHookConsent: _agentHookConsent, ...legacyUpdates } = updates
     this.store.updateSettings(
-      buildRuntimeClientSettingsPatch(beforeSettings, legacyUpdates, process.platform),
+      buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
       { notifyListeners: true }
     )
     const settings = this.store.getSettings()
@@ -173,7 +187,14 @@ export class RuntimeClientSettingsController {
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
       this.notifyReposChanged?.()
     }
-    if (runtimeClientUpdateTouchesHooks(legacyUpdates, beforeSettings, settings)) {
+    if (
+      // An explicit enable while already enabled is a repair request (`orca agent hooks on`), so a wiped hook config reinstalls.
+      updates.agentStatusHooksEnabled === true ||
+      (typeof updates.agentStatusHooksEnabled === 'boolean' &&
+        before !== updates.agentStatusHooksEnabled) ||
+      (updates.disabledTuiAgents !== undefined &&
+        !haveSameDisabledTuiAgents(beforeSettings.disabledTuiAgents, settings.disabledTuiAgents))
+    ) {
       await this.reconcileManagedAgentHooks()
     }
     return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
@@ -279,10 +300,9 @@ export class RuntimeClientSettingsController {
       }
       const { applyAgentStatusHooksEnabled } =
         await import('../../../agent-hooks/installation/managed-agent-hook-controls')
-      // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
-      const keepSharedEntries = isWslHostOrcadProcess()
       await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
-        keepSharedEntries,
+        // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
+        keepSharedEntries: isWslHostOrcadProcess(),
         shouldHydrateShellPath: getAppEnvironment().isPackaged(),
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) => {
@@ -291,7 +311,7 @@ export class RuntimeClientSettingsController {
         }
       })
     })
-    this.reconciliationTail = trackClientHookReconcile(this, reconciliation)
+    this.reconciliationTail = reconciliation.catch(() => {})
     return reconciliation
   }
 }

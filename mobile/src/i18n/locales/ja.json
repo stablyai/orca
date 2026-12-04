@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "{{device}} で開く",
-      "openOn": "別のコンピュータで開く",
+      "openOnNamed": "{{device}} で表示中",
+      "openOn": "別のコンピュータで表示中",
       "offlineNamed": "{{device}} はオフラインです",
       "offline": "このページを表示しているコンピュータはオフラインです"
     },
@@ -333,26 +333,26 @@
       "ask": {
         "camera": "カメラを使用する",
         "microphone": "マイクを使用する",
-        "location": "位置情報を取得する",
+        "location": "コンピュータの位置情報を取得する",
         "notifications": "通知を表示する",
         "clipboard": "クリップボードにコピーされたテキストと画像を読み取る",
-        "midi": "MIDI デバイスを使用する",
-        "windowManagement": "すべてのディスプレイ上のウィンドウを管理する",
-        "idleDetection": "このデバイスを操作中かどうかを検出する",
-        "localNetwork": "このデバイス上のアプリとローカルネットワーク上のデバイスにアクセスする"
+        "midi": "接続されている MIDI デバイスを使用する",
+        "windowManagement": "接続されているすべてのディスプレイのウィンドウを管理する",
+        "idleDetection": "コンピュータが実際に使われているかを検知する",
+        "localNetwork": "コンピュータ上のアプリやローカルネットワーク上の機器にアクセスする"
       },
-      "fileTitle": "このファイルが次の許可を求めています",
-      "permissionTitle": "{{site}} が次の許可を求めています",
+      "fileTitle": "ホストコンピュータ上では、この権限がこのブラウザのすべてのローカルファイルに適用されます",
+      "permissionTitle": "このページを実行しているコンピュータで、{{site}} が次の操作を求めています",
       "block": "ブロック",
       "allow": "許可",
       "signInTitle": "サインイン",
       "signInDescription": "{{origin}} はユーザー名とパスワードを要求しています。",
-      "signInInsecure": "このサイトへの接続はプライベートではありません。",
+      "signInInsecure": "このページを実行しているコンピュータとこのサイトの間の接続は暗号化されていません。",
       "signInRetry": "ユーザー名またはパスワードが正しくありません。",
       "signIn": "サインイン",
-      "openLinkTitle": "この {{scheme}} リンクを開きますか？",
-      "openLinkDescription": "{{origin}} は別のアプリケーションを開こうとしています。",
-      "openLinkAnonymous": "ブラウザ内のページが別のアプリケーションを開こうとしています。",
+      "openLinkTitle": "この {{scheme}} リンクをこの端末で開きますか？",
+      "openLinkDescription": "{{origin}} がこの端末で別のアプリを開こうとしています。",
+      "openLinkAnonymous": "ブラウザ内のページがこの端末で別のアプリを開こうとしています。",
       "openLink": "リンクを開く",
       "username": "ユーザー名",
       "password": "パスワード"
@@ -572,9 +572,7 @@
       "pausedState": "一時停止中",
       "queuedState": "キュー待ち",
       "resume": "再開",
-      "resumeSending": "キュー内のメッセージの送信を再開",
-      "foldedNextFrom": "{{summary}}、次は {{sender}} から: {{message}}",
-      "foldedNext": "{{summary}}、次: {{message}}"
+      "resumeSending": "キュー内のメッセージの送信を再開"
     },
     "offlineQueue": {
       "failed": "送信できませんでした — 「送信」をタップして再試行",
@@ -2425,7 +2423,17 @@
       "openFailed": "この PDF を開けませんでした",
       "opening": "PDF を開いています…",
       "updateRequired": "PDF を開くには Orca Mobile を更新してください。",
-      "needsNewerOrca": "PDF を開くには新しいバージョンが必要です。"
+      "needsNewerOrca": "PDF を開くには新しいバージョンが必要です。",
+      "noViewer": "この端末には PDF を開けるアプリがありません"
+    },
+    "documentPreview": {
+      "openFailed": "このドキュメントを開けませんでした",
+      "updateRequired": "Office ドキュメントを開くには Orca Mobile を更新してください。",
+      "opening": "ドキュメントを開いています…",
+      "open": "ドキュメントを開く",
+      "needsNewerOrca": "Office ドキュメントを開くには新しいバージョンが必要です。",
+      "noViewer": "この端末にはこのドキュメントを開けるアプリがありません",
+      "tooLarge": "256 MB を超えるファイルはスマートフォンで開けません"
     },
     "unsavedEditsOffer": {
       "changedSince": "{{time}} の編集以降、デスクトップで変更されました",
@@ -2613,6 +2621,7 @@
       "chat": "チャット",
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
+      "alreadyCurrent": "Orca は最新バージョンです",
       "updateComputerFirst": "先に {{computer}} をアップデート"
     },
     "updateNotice": {
@@ -3197,6 +3206,8 @@
       "interrupt": "ターミナルを中断",
       "alt": "Alt",
       "shift": "Shift",
+      "latchOnce": "次のキー入力のみ",
+      "latchLocked": "ロック中",
       "keysModeLabel": "キーモード：入力はターミナルに直接送られます。メッセージモードに切り替える",
       "messageModeLabel": "メッセージモード：入力してから送信します。キーモードに切り替える",
       "moreKeys": "その他のキーと操作",
@@ -3802,6 +3813,7 @@
       "openFailed": "セッションで開けませんでした。"
     },
     "useDiffReviewSendActions": {
+      "sending": "送信中…",
       "copyFailed": "レビューノートをコピーできませんでした。",
       "inputLocked": "ターミナルへの入力がロックされています。",
       "loadSessionsFailed": "Agent セッションを読み込めませんでした。",

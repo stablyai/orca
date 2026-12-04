@@ -1,4 +1,5 @@
 import { realpath } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -7,7 +8,10 @@ import {
   isNotGitRepositoryError,
   type GitWorktreeExecOptions
 } from '../../git/worktrees/worktree-operation-options'
-import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
+import {
+  areWorktreePathsEqual,
+  isWorktreePathDescendant
+} from '../../git/worktrees/catalog/worktree-path-comparison'
 import { listVisibleWorktreeGraphSharedStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { annotateSparseCheckoutStatus } from '../../git/worktrees/catalog/worktree-listing'
 
@@ -27,8 +31,8 @@ export async function listRegisteredWorktreeCatalog(
   const rows = await listVisibleWorktreeGraphSharedStrict(repoPath, options)
   if (
     rows.length > 0 &&
-    !rows.some((row) => !row.prunable && areWorktreePathsEqual(row.path, repoPath)) &&
-    !(await catalogContainsCanonicalCheckout(repoPath, rows, options.signal))
+    !rows.some((row) => rowProvesRegisteredRoot(row, repoPath)) &&
+    !(await catalogProvesCanonicalRoot(repoPath, rows, options.signal))
   ) {
     // Git discovers ancestor repositories when an empty mount directory overlays the expected root.
     throw new WorktreeCatalogUnavailableError(
@@ -38,7 +42,21 @@ export async function listRegisteredWorktreeCatalog(
   return annotateSparseCheckoutStatus(repoPath, rows, options)
 }
 
-async function catalogContainsCanonicalCheckout(
+// Bare-store layouts register the worktrees folder (#56444): a live sibling bare store or unlocked
+// live row inside the root proves it is not an empty mount. Locked rows skip Git's prune check.
+function rowProvesRegisteredRoot(row: GitWorktreeInfo, root: string): boolean {
+  if (row.prunable) {
+    return false
+  }
+  if (areWorktreePathsEqual(row.path, root)) {
+    return true
+  }
+  return row.isBare
+    ? isWorktreePathDescendant(row.path, dirname(root))
+    : !row.locked && isWorktreePathDescendant(row.path, root)
+}
+
+async function catalogProvesCanonicalRoot(
   repoPath: string,
   rows: readonly GitWorktreeInfo[],
   signal?: AbortSignal
@@ -49,10 +67,7 @@ async function catalogContainsCanonicalCheckout(
       signal
     )
   const canonical = await readPath(repoPath)
-  if (
-    !canonical ||
-    rows.some((row) => !row.prunable && areWorktreePathsEqual(row.path, canonical))
-  ) {
+  if (!canonical || rows.some((row) => rowProvesRegisteredRoot(row, canonical))) {
     return canonical !== null
   }
   if (process.platform === 'darwin') {

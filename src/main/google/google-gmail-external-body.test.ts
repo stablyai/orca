@@ -219,4 +219,13 @@ describe('drafts from a message with a separately stored body', () => {
     expect(replaced.saved).toEqual(['Explicit replacement'])
     expect(replaced.requested).toEqual([])
   })
+
+  it.each(['    if ready:\r\n        run()\r\n\r\n', '  \t\r\n'])(
+    'keeps the whitespace of %j when revising',
+    async (text) => {
+      const { api, saved } = gmail(message, text)
+      await saveGmailDraft(api, { ...defaults, draft: 'draft1', subject: 'Updated title' })
+      expect(saved).toEqual([text.replace(/\r\n/g, '\n')])
+    }
+  )
 })

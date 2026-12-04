@@ -13,6 +13,7 @@ import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layou
 import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { syncAppliedCustomTabRenames } from '../../construction/runtime-claude-session-name-sync'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 /** Route tab commands to their holding partitions; group trees and browser records use the workspace partition. */
@@ -27,12 +28,18 @@ export type WindowLayoutCommand =
         | { type: 'replaceTabContent' }
         | { type: 'moveTabToWorkspace' }
         | { type: 'renameEditorFiles' }
+        | { type: 'createEmptyGroup' | 'closeEmptyGroup' }
+        | { type: 'moveTabs' }
         | { type: 'setDefaultTabsApplied' | 'applyDefaultTabs' }
       ))
 
 export type LayoutCommandRunOptions = NonNullable<
   Parameters<NonNullable<RuntimeStore['applyLayoutCommand']>>[2]
 >
+
+type ClaudeSessionNameSyncTarget = {
+  syncClaudeSessionNameForTab: (tabId: string, title: string | null) => void
+}
 
 /** Apply to tab holders, routed partition first; workspace commands use its partition. Only main records user closes.
  * Preserve desktop pane-move rules and refuse WSL-move-paused workspaces whose writes would be dropped. */
@@ -43,6 +50,28 @@ export async function applyWindowLayoutCommand(
   /** Agent status and orchestration records follow a pane moved into a new tab. */
   onPaneMoved: (move: TerminalLeafMoveRequest) => void = () => {},
   /** Layout-owner build: main's live facts in, the command's effects out (never in the reply). */
+  run?: LayoutCommandRunOptions & { sessionNameTarget?: ClaudeSessionNameSyncTarget }
+): Promise<LayoutApplyReply> {
+  const { sessionNameTarget, ...storeRun } = run ?? {}
+  const forwardRun = run !== undefined ? storeRun : undefined
+  const reply = await applyWindowLayoutCommandInner(
+    store,
+    hostIdsFor,
+    command,
+    onPaneMoved,
+    forwardRun
+  )
+  if (sessionNameTarget) {
+    syncAppliedCustomTabRenames(store, hostIdsFor, command, reply, sessionNameTarget)
+  }
+  return reply
+}
+
+async function applyWindowLayoutCommandInner(
+  store: RuntimeStore,
+  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  command: WindowLayoutCommand,
+  onPaneMoved: (move: TerminalLeafMoveRequest) => void,
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
   if (command.type === 'renameTabs') {
@@ -66,7 +95,9 @@ export async function applyWindowLayoutCommand(
       ? (command.tabId ?? null)
       : command.type === 'closeTabs'
         ? command.tabIds[0]
-        : null
+        : command.type === 'moveTabs'
+          ? command.moves[0]!.tabId
+          : null
   const hostIds = hostIdsFor(command.workspace, routedTabId)
   // Paired servers keep mirrored layout until they advertise ownership.
   if (!hostIds[0] || parseExecutionHostId(hostIds[0])?.kind === 'runtime') {
@@ -270,35 +301,4 @@ export function terminalIdOf(
       .getWorkspaceSession?.(hostId)
       ?.unifiedTabs?.[workspace]?.find((entry) => entry.id === tabId)?.entityId ?? tabId
   )
-}
-
-/** Custom tab names main applied, resolved to terminal tab IDs in apply order. */
-export function syncAppliedCustomTabRenames(
-  store: RuntimeStore,
-  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
-  command: WindowLayoutCommand,
-  reply: LayoutApplyReply,
-  target: { syncClaudeSessionNameForTab: (tabId: string, title: string | null) => void }
-): void {
-  if (!reply.ok) {
-    return
-  }
-  const refused = new Set(
-    reply.result.untitled?.map((entry) => `${entry.workspace}\0${entry.tabId}`)
-  )
-  const renames = command.type === 'renameTabs' ? renameTabCommandsOf(command) : [command]
-  for (const rename of renames) {
-    if (
-      rename.type !== 'renameTab' ||
-      rename.kind !== 'custom' ||
-      refused.has(`${rename.workspace}\0${rename.tabId}`)
-    ) {
-      continue
-    }
-    const hostId = hostIdsFor(rename.workspace, rename.tabId)[0]
-    const tabId = hostId
-      ? terminalIdOf(store, hostId, rename.workspace, rename.tabId)
-      : rename.tabId
-    target.syncClaudeSessionNameForTab(tabId, rename.title)
-  }
 }

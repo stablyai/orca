@@ -1,8 +1,12 @@
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import { renameTabCommandsOf } from '../../../shared/workspace-layout/workspace-layout-commands'
 import * as claudeName from '../../claude/transcripts/claude-terminal-session-name'
 import {
   CLAUDE_RENAME_HOLD_MS,
   ClaudeTerminalSessionNameSync
 } from '../claude-terminal-session-name-sync'
+import { terminalIdOf, type WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import { createLaunchedAgentWriteGuard } from '../terminal/wait/launched-agent-write-guard'
 import type { OrcaRuntimeWithTerminalWorkerRestartResume } from './orca-runtime-terminal-worker-restart-resume'
 import type { RuntimeStore } from './runtime-store-contract'
@@ -57,4 +61,35 @@ export function createRuntimeClaudeSessionNameSync(
     renameTab: (handle, name) => runtime.renameTerminal(handle, name).then(() => {}),
     readCustomTitle: claudeName.readClaudeTranscriptCustomTitle
   })
+}
+
+/** Custom tab names main applied, resolved to terminal tab IDs in apply order. */
+export function syncAppliedCustomTabRenames(
+  store: RuntimeStore,
+  hostIdsFor: (worktreeId: string, tabId: string | null) => ExecutionHostId[],
+  command: WindowLayoutCommand,
+  reply: LayoutApplyReply,
+  target: { syncClaudeSessionNameForTab: (tabId: string, title: string | null) => void }
+): void {
+  if (!reply.ok) {
+    return
+  }
+  const refused = new Set(
+    reply.result.untitled?.map((entry) => `${entry.workspace}\0${entry.tabId}`)
+  )
+  const renames = command.type === 'renameTabs' ? renameTabCommandsOf(command) : [command]
+  for (const rename of renames) {
+    if (
+      rename.type !== 'renameTab' ||
+      rename.kind !== 'custom' ||
+      refused.has(`${rename.workspace}\0${rename.tabId}`)
+    ) {
+      continue
+    }
+    const hostId = hostIdsFor(rename.workspace, rename.tabId)[0]
+    const tabId = hostId
+      ? terminalIdOf(store, hostId, rename.workspace, rename.tabId)
+      : rename.tabId
+    target.syncClaudeSessionNameForTab(tabId, rename.title)
+  }
 }

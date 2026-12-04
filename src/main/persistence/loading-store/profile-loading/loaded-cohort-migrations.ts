@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/telemetry/telemetry-settings-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
+  NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipAudience
 } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
@@ -27,16 +28,6 @@ export class LoadedCohortMigrationOperations {
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
     const existingProfile = fileExistedOnLoad && !isTelemetryOnlyProfile(state)
-    if (!fileExistedOnLoad) {
-      this.runtime.loadNeedsSave = true
-      state = {
-        ...state,
-        settings: {
-          ...state.settings,
-          agentHookAdmission: NEW_PROFILE_COHORT_SEEDS.agentHookAdmission
-        }
-      }
-    }
     for (const key of [
       'tabSwitchKeybindingSeed',
       'searchKeybindingSeed',
@@ -96,8 +87,8 @@ export class LoadedCohortMigrationOperations {
     }
     // Persist this decision before later settings changes can alter the apparent audience.
     this.runtime.loadNeedsSave = true
-    if (!isRecord(savedProfile)) {
-      return { version: 1, membership: 'excluded', basis: 'new-profile' }
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
     }
     if (saved !== undefined) {
       // Never rederive a damaged audience record from current settings.
@@ -148,10 +139,10 @@ export class LoadedCohortMigrationOperations {
     return { ...state, settings: { ...state.settings, nativeChatResumeWorkOnRestart: false } }
   }
 
-  /** New profiles start on Experimental v2; existing profiles keep Classic or Experimental v1 until they opt in. */
+  /** New profiles start on Minimal (v2); existing profiles keep Classic or PR focused (v1) until they opt in. */
   seedWorktreeCardStyle(state: PersistedState, savedProfile: unknown): PersistedState {
     if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
-      // Why: a new profile starts on Experimental v2 with no card-style choice, so there is nothing to try or announce.
+      // Why: a new profile starts on Minimal (v2) with no card-style choice, so there is nothing to try or announce.
       this.runtime.loadNeedsSave = true
       return {
         ...state,

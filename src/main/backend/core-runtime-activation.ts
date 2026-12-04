@@ -1,4 +1,5 @@
 import type { BackendCoreHost } from './core-runtime'
+import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/client-hosted-browser-tab-records'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
 import type { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import { prepareBackendDaemon } from './core-daemon-startup'
@@ -148,6 +149,9 @@ export async function activateBackendRuntime(
   )
 
   // Boots the chat writer during the daemon wait, after login env; restoration consumes this attempt.
+  const { installLegacyJournalRetirementRelay } =
+    await import('../native-chat/agent-session-journal/journal-legacy-retirement-relay')
+  registerCleanup(installLegacyJournalRetirementRelay())
   const chatJournal = await startOrcadAgentSessionRecordStoreOpen(profileStore)
 
   // Install the daemon provider before PTY handlers can route their first call.
@@ -208,6 +212,7 @@ export async function activateBackendRuntime(
       }
     }
   })
+  bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
   profileShutdown.paneGrids = runtime
   profileShutdown.paintLedger = runtime
   runtime.beginStructuredAgentSessionStartupOpen(chatJournal.maintenanceAfter, chatJournal.open)
@@ -248,6 +253,7 @@ export async function activateBackendRuntime(
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.
   runtime.rehydrateClientHostedBrowserPages()
+  dropUnhostedClientBrowserTabs(runtime)
 
   await restoreOrcadTerminalAuthority(runtime, timed, featureReadiness)
   runtime.agentTransitions.seedRestoredRows()
@@ -269,14 +275,7 @@ export async function activateBackendRuntime(
   const connector = await installOrcadConnectorHost(runtime, profileStore, registerCleanup)
 
   const bindHost = resolveOrcadBindHost(options.bind)
-  bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
-  const rpc = createOrcadRuntimeRpcServer(
-    runtime,
-    runtimeUserDataPath,
-    options,
-    bindHost,
-    managedAgentHooks.onRemoteRuntimeClientReady
-  )
+  const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, options, bindHost)
   pairedEnvironments.bindRpc(rpc)
   runtime.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.

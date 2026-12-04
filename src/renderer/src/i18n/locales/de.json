@@ -84,20 +84,10 @@
       "expand": "{{title}} aufklappen"
     },
     "worktreeCardsIntroNotice": {
-      "title": "Neuer Kartenstil verfügbar",
       "dismiss": "Nicht jetzt",
-      "body": "Live-Vorschau in deiner Seitenleiste.",
       "switchLabel": "Kartenstil",
-      "classic": "Klassisch",
-      "current": "Aktuell",
-      "new": "Neu",
-      "keep": "Neue behalten",
-      "keepCurrent": "Aktuelle behalten",
-      "useClassic": "Klassisch verwenden",
-      "laterToast": "Die neuen Karten jederzeit ausprobieren unter Arbeitsbereichsoptionen › Kartenstil",
-      "saveFailedToast": "Kartenstil konnte nicht gespeichert werden. Versuche es erneut.",
-      "keptTitle": "Neue Karten sind aktiv",
-      "keptBody": "Hier unter Kartenstil änderbar."
+      "laterToast": "Minimal-Karten jederzeit ausprobieren unter Arbeitsbereichsoptionen › Kartenstil",
+      "saveFailedToast": "Kartenstil konnte nicht gespeichert werden. Versuche es erneut."
     },
     "revealFiltered": {
       "title": "Ausgeblendeten Arbeitsbereich anzeigen?",
@@ -1473,6 +1463,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline-Git-Blame",
+      "diffFileEncoding": "Dateicodierung",
+      "diffFileEncodingDescription": "Lege fest, wie Git-Diffs Dateien anzeigen, die in einer älteren Codierung wie GBK gespeichert wurden.",
+      "diffGuessFileEncoding": "Dateicodierung erkennen",
+      "diffGuessFileEncodingDescription": "Versuche beim Öffnen von Git-Diffs, die Codierung von Dateien zu erkennen, die nicht in UTF-8 gespeichert sind.",
+      "diffEncodingKeywordDiff": "Unterschiede",
+      "diffEncodingKeywordEncoding": "Codierung",
+      "diffEncodingKeywordCharset": "Zeichensatz",
+      "searchFileEncodings": "Codierungen suchen",
       "inlineBlameDescription": "Am Ende der Zeile anzeigen, wer die Zeile am Cursor zuletzt geändert hat und wann.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -4808,15 +4806,11 @@
         "52404f8096": "Aktueller Tab",
         "739bda980c": "Primär",
         "556e7232ca": "Aktuell",
-        "684e8d7bc2": "Die zuletzt verwendeten Worktrees und offenen Tabs werden erfasst.",
-        "ff908adfe9": "Sprungziele werden geladen",
         "4ee378034d": "Springen zu…",
         "f7fda8d562": "Zum Einstieg einen Worktree erstellen oder einen Tab in Orca öffnen.",
         "1628fd7dfa": "Keine aktiven Worktrees, Einstellungen, Aktionen oder offenen Tabs",
         "b781ae05e3": "Zum Suchen nach Worktrees, Einstellungen, Tabs und Aktionen Text eingeben.",
         "f60f8730be": "Keine weiteren Worktrees zum Wechseln",
-        "c4afa68159": "Nach Worktree, Projekt, Einstellung, Aktion, Tab-Titel, Agenten-Prompt, URL, PR oder Port suchen.",
-        "dbd9d87eec": "Keine Ergebnisse für diese Suche",
         "2c38630a01": "Arbeitsbereich existiert nicht mehr",
         "7726ce9970": "Tab des Mobilgeräte-Emulators existiert nicht mehr",
         "d7d496a451": "Browser-Seite existiert nicht mehr",
@@ -4836,7 +4830,6 @@
         "repoGroupBadge": "Repo-Gruppe",
         "pluginCommandFailed": "Der Plugin-Befehl konnte nicht ausgeführt werden.",
         "recentChatsTerminalsHeader": "Zuletzt verwendete Chats & Terminals",
-        "27f10cca63": "Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen…",
         "2770f02910": "Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen",
         "lastActiveTime": "Zuletzt vor {{value0}} aktiv",
         "resultsFound_one": "{{count}} Ergebnis gefunden.",
@@ -5277,7 +5270,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Erstelle den Worktree erneut, um zu senden",
-            "sendBlockedHeld": "Wird gesendet, sobald der Worktree bereit ist",
             "openingChat": "Chat wird geöffnet…"
           },
           "WorktreeSetupSteps": {
@@ -8710,25 +8702,18 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git hat {{count}} lokalen Branch beibehalten, da er möglicherweise nicht gemergte Commits enthält. Beibehaltene Branches behalten keine Arbeitsbereichsordner; ihre Commits bleiben im Repository. Orca gibt möglicherweise weiterhin im Hintergrund Speicherplatz von Arbeitsbereichen frei.",
-                "a3cdd9d9e6_other": "Git hat {{count}} lokale Branches beibehalten, da sie möglicherweise nicht gemergte Commits enthalten. Beibehaltene Branches behalten keine Arbeitsbereichsordner; ihre Commits bleiben im Repository. Orca gibt möglicherweise weiterhin im Hintergrund Speicherplatz von Arbeitsbereichen frei.",
-                "6310412304_one": "{{count}} Branch prüfen",
-                "6310412304_other": "{{count}} Branches prüfen",
                 "cea24c2b7d_one": "{{count}} Arbeitsbereich entfernt",
                 "cea24c2b7d_other": "{{count}} Arbeitsbereiche entfernt",
-                "0e0379f24a_one": "{{count}} Branch beibehalten",
-                "0e0379f24a_other": "{{count}} Branches beibehalten",
-                "4cf75caab7": "{{value0}}, {{value1}}",
                 "e61d78054f": "Lokale Branches werden gelöscht: {{value0}}",
                 "1e1a5f6763": "Lokale Branches gelöscht: {{value0}}",
                 "43d9395605": "{{value0}} gelöscht, {{value1}} nicht gelöscht",
                 "d42f1f14e0_one": "Für {{count}} Branch erneut versuchen",
                 "d42f1f14e0_other": "Für {{count}} Branches erneut versuchen",
-                "0e0379f24a": "{{count}} Branches beibehalten",
-                "6310412304": "{{count}} Branches prüfen",
-                "a3cdd9d9e6": "Git hat {{count}} lokale Branches beibehalten, da sie möglicherweise nicht gemergte Commits enthalten. Beibehaltene Branches behalten keine Arbeitsbereichsordner; ihre Commits bleiben im Repository. Orca gibt möglicherweise weiterhin im Hintergrund Speicherplatz von Arbeitsbereichen frei.",
                 "cea24c2b7d": "{{count}} Arbeitsbereiche entfernt",
-                "d42f1f14e0": "Für {{count}} Branches erneut versuchen"
+                "d42f1f14e0": "Für {{count}} Branches erneut versuchen",
+                "0e0379f24a_one": "{{count}} Branch beibehalten",
+                "0e0379f24a_other": "{{count}} Branches beibehalten",
+                "0e0379f24a": "{{count}} Branches beibehalten"
               }
             }
           }
@@ -9620,8 +9605,6 @@
           },
           "worktreeCardStyle": {
             "title": "Kartenstil",
-            "copy": "Lege fest, wie Arbeitsbereichskarten in der Seitenleiste aussehen.",
-            "ariaLabel": "Kartenstil",
             "classic": "Klassisch"
           },
           "appRail": {
@@ -13097,9 +13080,6 @@
                   "793a06e899": "Erneut prüfen",
                   "1a9475dace": "Mehr erfahren",
                   "19fb419c12": "Die Gitea-Zugangsdaten sind konfiguriert, die Authentifizierung ist jedoch fehlgeschlagen. Token, API-Basis-URL und Repository-Berechtigungen prüfen und Orca anschließend neu starten, falls Umgebungsvariablen geändert wurden.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Öffentliche Repositorys werden anhand ihres Git-Remotes erkannt. Zu setzen sind",
                   "0613928cb3": "Der Gitea-Status ist in dieser Laufzeitumgebung noch nicht verfügbar.",
                   "05863d2599": "Pull Requests und Commit-Status über die Gitea REST API.",
                   "52f75876be": "Pull Requests und Commit-Status für erkannte Repositorys",
@@ -18926,7 +18906,8 @@
           "dispatchedAgents_one": "{{agentType}} - {{count}} Agenten beauftragt",
           "dispatchedAgents_other": "{{agentType}} - {{count}} Agenten beauftragt",
           "startedAgo": "gestartet {{time}}",
-          "doneAgo": "abgeschlossen {{time}}"
+          "doneAgo": "abgeschlossen {{time}}",
+          "noUpdateIn": "Seit {{duration}} kein Update"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "unterbrochen",
@@ -22267,7 +22248,6 @@
       "editDeliveryNotice": "Bearbeiten",
       "addSelectionToChat": "Zum Chat hinzufügen",
       "messageNotSent": "Nachricht nicht gesendet",
-      "messageSending": "Wird gesendet…",
       "userMessage": {
         "showFull": "Vollständige Nachricht anzeigen",
         "showLess": "Weniger anzeigen"
@@ -22316,7 +22296,9 @@
         "couldNotSend": "Senden fehlgeschlagen",
         "retry": "Wiederholen",
         "showLessRows": "Weniger anzeigen",
-        "moreRows": "+{{value0}} weitere"
+        "moreRows": "+{{value0}} weitere",
+        "tooLongToSave": "Zu lang zum Speichern. Den Text kürzen.",
+        "tooLongToSaveQuoted": "Zu lang zum Speichern. Den Text kürzen oder das Zitat entfernen."
       },
       "thought": "Gedanke",
       "thoughtForDuration": "{{duration}} nachgedacht",
@@ -23234,6 +23216,20 @@
           "session": "Sitzung"
         },
         "stillFailing": "Nach dem erneuten Verbinden weiterhin fehlerhaft."
+      },
+      "reply": {
+        "action": "Antworten",
+        "showOriginal": "Ursprüngliche Nachricht anzeigen",
+        "originalUnavailable": "Nachricht nicht verfügbar",
+        "cancel": "Antwort abbrechen",
+        "replyingToLabel": "Antwort an {{name}}",
+        "replyingToName": "Antwort an <name>{{name}}</name>",
+        "repliedTo": "Antwort an {{name}}",
+        "repliedToYou": "Antwort auf deine Nachricht",
+        "agentFallback": "Agent",
+        "cancelled": "Antwort abgebrochen",
+        "replyingToYouLabel": "Antwort auf deine Nachricht",
+        "replyingToYouName": "Antwort auf <name>deine Nachricht</name>"
       }
     },
     "tab": {
@@ -25993,7 +25989,6 @@
         "localOnlyOnly": "Rein lokale Dateien werden gelöscht",
         "uncommittedShort": "{{count}} nicht committet",
         "uncountedShort": "Nicht committet",
-        "unsavedShort": "{{count}} ungespeichert",
         "uncommittedPlusShort_one": "{{count}}+ nicht committet",
         "uncommittedPlusShort_other": "{{count}}+ nicht committet"
       },
@@ -28288,7 +28283,6 @@
       "menu": "An Bot übergeben…"
     },
     "palette": {
-      "placeholder": "Bots, Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen…",
       "description": "Bots, Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen",
       "scopedPlaceholder": "Bots suchen…",
       "scopedLabel": "Bots suchen",
@@ -30220,7 +30214,8 @@
         "off": "Aus",
         "suggested": "Vorgeschlagen · {{when}}",
         "contact": "Verbindung zu {{host}} erlauben",
-        "files": "Dateien: {{count}}",
+        "files_one": "{{count}} Datei",
+        "files_other": "{{count}} Dateien",
         "flagLine": "{{flag}}, Zeile {{line}}",
         "byline": "{{who}} · {{date}} · Nicht geprüft",
         "someone": "Jemand",

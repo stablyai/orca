@@ -1356,6 +1356,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "인라인 Git blame",
+      "diffFileEncoding": "파일 인코딩",
+      "diffFileEncodingDescription": "GBK와 같은 레거시 인코딩으로 저장된 파일을 Git diff 보기에서 어떻게 표시할지 선택합니다.",
+      "diffGuessFileEncoding": "파일 인코딩 감지",
+      "diffGuessFileEncodingDescription": "Git diff를 열 때 UTF-8로 저장되지 않은 파일의 인코딩 감지를 시도합니다.",
+      "diffEncodingKeywordDiff": "차이점",
+      "diffEncodingKeywordEncoding": "인코딩",
+      "diffEncodingKeywordCharset": "문자 집합",
+      "searchFileEncodings": "인코딩 검색",
       "inlineBlameDescription": "커서가 있는 줄을 마지막으로 변경한 사람과 시점을 줄 끝에 표시합니다.",
       "inlineBlameKeywordBlame": "블레임",
       "inlineBlameKeywordGit": "git",
@@ -4040,15 +4048,11 @@
         "52404f8096": "현재 탭",
         "739bda980c": "기본",
         "556e7232ca": "현재",
-        "684e8d7bc2": "최근 워크트리와 열린 탭을 불러오는 중입니다.",
-        "ff908adfe9": "점프 대상 로드 중",
         "4ee378034d": "다음으로 이동...",
         "f7fda8d562": "워크트리를 만들거나 Orca에서 탭을 열어 시작하세요.",
         "1628fd7dfa": "활성 워크트리, 설정, 작업 또는 열린 탭이 없습니다.",
         "b781ae05e3": "워크트리, 설정, 탭 및 작업을 검색하려면 입력하세요.",
         "f60f8730be": "전환할 다른 워크트리가 없습니다.",
-        "c4afa68159": "워크트리, 프로젝트, 설정, 작업, 탭 제목, 에이전트 프롬프트, URL, PR 또는 포트를 입력해 보세요.",
-        "dbd9d87eec": "검색어와 일치하는 결과가 없습니다.",
         "2c38630a01": "워크스페이스가 더 이상 존재하지 않습니다.",
         "7726ce9970": "모바일 에뮬레이터 탭이 더 이상 존재하지 않습니다.",
         "d7d496a451": "브라우저 페이지가 더 이상 존재하지 않습니다.",
@@ -4067,7 +4071,6 @@
         "projectBadge": "프로젝트",
         "repoGroupBadge": "저장소 그룹",
         "pluginCommandFailed": "플러그인 명령을 실행할 수 없습니다.",
-        "27f10cca63": "채팅, 터미널, 워크스페이스, 작업, 설정 및 동작 검색...",
         "2770f02910": "채팅, 터미널, 워크스페이스, 작업, 설정 및 동작 검색",
         "recentChatsTerminalsHeader": "최근 채팅 및 터미널",
         "lastActiveTime": "마지막 활동: {{value0}} 전",
@@ -4509,7 +4512,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "보내려면 워크트리 생성을 다시 시도하세요",
-            "sendBlockedHeld": "워크트리가 준비되면 전송됩니다",
             "openingChat": "채팅을 여는 중…"
           },
           "WorktreeSetupSteps": {
@@ -7968,25 +7970,18 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git에는 병합되지 않은 커밋이 포함될 수 있으므로 {{count}} 로컬 브랜치를 유지했습니다. 유지된 브랜치에는 워크스페이스 폴더가 유지되지 않습니다. 해당 커밋은 저장소에 남아 있습니다. Orca는 백그라운드에서 워크스페이스 디스크 공간을 계속 확보할 수 있습니다.",
-                "a3cdd9d9e6_other": "Git은 병합되지 않은 커밋을 포함할 수 있으므로 {{count}} 로컬 브랜치를 유지했습니다. 유지된 브랜치에는 워크스페이스 폴더가 유지되지 않습니다. 해당 커밋은 저장소에 남아 있습니다. Orca는 백그라운드에서 워크스페이스 디스크 공간을 계속 확보할 수 있습니다.",
-                "6310412304_one": "{{count}} 브랜치 검토",
-                "6310412304_other": "{{count}} 브랜치 검토",
                 "cea24c2b7d_one": "{{count}} 워크스페이스가 제거되었습니다.",
                 "cea24c2b7d_other": "{{count}} 워크스페이스가 제거되었습니다.",
-                "0e0379f24a_one": "{{count}} 브랜치 유지",
-                "0e0379f24a_other": "{{count}}개 브랜치 유지",
-                "4cf75caab7": "{{value0}}, {{value1}}",
                 "e61d78054f": "로컬 브랜치 삭제 중: {{value0}}",
                 "1e1a5f6763": "삭제된 로컬 브랜치: {{value0}}",
                 "43d9395605": "{{value0}} 삭제됨, {{value1}} 삭제되지 않음",
                 "d42f1f14e0_one": "브랜치 {{count}}개 다시 시도",
                 "d42f1f14e0_other": "브랜치 {{count}}개 다시 시도",
-                "0e0379f24a": "{{count}}개 브랜치 유지",
-                "6310412304": "{{count}} 브랜치 검토",
-                "a3cdd9d9e6": "Git은 병합되지 않은 커밋을 포함할 수 있으므로 {{count}} 로컬 브랜치를 유지했습니다. 유지된 브랜치에는 워크스페이스 폴더가 유지되지 않습니다. 해당 커밋은 저장소에 남아 있습니다. Orca는 백그라운드에서 워크스페이스 디스크 공간을 계속 확보할 수 있습니다.",
                 "cea24c2b7d": "{{count}} 워크스페이스가 제거되었습니다.",
-                "d42f1f14e0": "브랜치 {{count}}개 다시 시도"
+                "d42f1f14e0": "브랜치 {{count}}개 다시 시도",
+                "0e0379f24a_one": "{{count}} 브랜치 유지",
+                "0e0379f24a_other": "{{count}}개 브랜치 유지",
+                "0e0379f24a": "{{count}}개 브랜치 유지"
               }
             }
           }
@@ -8837,8 +8832,6 @@
           },
           "worktreeCardStyle": {
             "title": "카드 스타일",
-            "copy": "사이드바에서 워크스페이스 카드가 보이는 방식을 선택합니다.",
-            "ariaLabel": "카드 스타일",
             "classic": "클래식"
           },
           "appRail": {
@@ -12338,9 +12331,6 @@
                   "793a06e899": "다시 확인",
                   "1a9475dace": "자세히 알아보기",
                   "19fb419c12": "Gitea 자격 증명이 구성되어 있지만 인증할 수 없습니다. 토큰, API 기본 URL, 저장소 권한을 확인하고, 환경 변수가 변경되었다면 Orca를 다시 시작하세요.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "공개 저장소는 Git 원격에서 감지됩니다. 비공개 저장소에는",
                   "0613928cb3": "이 런타임에서는 아직 Gitea 상태를 사용할 수 없습니다.",
                   "05863d2599": "Gitea REST API를 통한 PR 및 커밋 상태입니다.",
                   "52f75876be": "감지된 저장소의 PR 및 커밋 상태",
@@ -18156,7 +18146,8 @@
           "dispatchedAgents_one": "{{agentType}} - 에이전트 {{count}}개 보냄",
           "dispatchedAgents_other": "{{agentType}} - 에이전트 {{count}}개 배정됨",
           "startedAgo": "{{time}} 시작",
-          "doneAgo": "{{time}} 완료"
+          "doneAgo": "{{time}} 완료",
+          "noUpdateIn": "{{duration}} 동안 업데이트 없음"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "중단됨",
@@ -21481,7 +21472,6 @@
       "editDeliveryNotice": "편집",
       "addSelectionToChat": "채팅에 추가",
       "messageNotSent": "메시지가 전송되지 않음",
-      "messageSending": "전송 중…",
       "userMessage": {
         "showFull": "전체 메시지 표시",
         "showLess": "접기"
@@ -21527,7 +21517,9 @@
         "couldNotSend": "보내지 못함",
         "retry": "다시 시도",
         "showLessRows": "간단히 보기",
-        "moreRows": "+{{value0}}개 더"
+        "moreRows": "+{{value0}}개 더",
+        "tooLongToSave": "너무 길어서 저장할 수 없습니다. 줄이세요.",
+        "tooLongToSaveQuoted": "너무 길어서 저장할 수 없습니다. 줄이거나 인용을 삭제하세요."
       },
       "thought": "생각함",
       "thoughtForDuration": "{{duration}} 동안 생각함",
@@ -22466,6 +22458,20 @@
           "session": "세션"
         },
         "stillFailing": "다시 연결한 후에도 실패합니다."
+      },
+      "reply": {
+        "action": "답장",
+        "showOriginal": "원본 메시지 보기",
+        "originalUnavailable": "메시지를 사용할 수 없음",
+        "cancel": "답장 취소",
+        "replyingToLabel": "{{name}}에게 답장 중",
+        "replyingToName": "<name>{{name}}</name>에게 답장 중",
+        "repliedTo": "{{name}}에게 답장함",
+        "repliedToYou": "내 메시지에 답장함",
+        "agentFallback": "에이전트",
+        "cancelled": "답장이 취소됨",
+        "replyingToYouLabel": "내 메시지에 답장 중",
+        "replyingToYouName": "<name>내 메시지</name>에 답장 중"
       }
     },
     "tab": {
@@ -24420,20 +24426,10 @@
       "expand": "{{title}} 확장"
     },
     "worktreeCardsIntroNotice": {
-      "title": "새 카드 스타일을 사용할 수 있습니다",
       "dismiss": "나중에",
-      "body": "사이드바에서 실시간으로 미리 보는 중입니다.",
       "switchLabel": "카드 스타일",
-      "classic": "클래식",
-      "current": "현재",
-      "new": "새 카드",
-      "keep": "새 카드 유지",
-      "keepCurrent": "현재 스타일 유지",
-      "useClassic": "클래식 사용",
-      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 새 카드를 사용해 볼 수 있습니다",
-      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요.",
-      "keptTitle": "새 카드가 켜졌습니다",
-      "keptBody": "여기 카드 스타일에서 변경하세요."
+      "laterToast": "워크스페이스 옵션 › 카드 스타일에서 언제든지 Minimal 카드를 사용해 볼 수 있습니다",
+      "saveFailedToast": "카드 스타일을 저장하지 못했습니다. 다시 시도하세요."
     },
     "revealFiltered": {
       "title": "숨겨진 워크스페이스를 표시하시겠습니까?",
@@ -25950,7 +25946,6 @@
         "localOnlyOnly": "로컬 전용 파일이 삭제됩니다",
         "uncommittedShort": "미커밋 {{count}}",
         "uncountedShort": "미커밋",
-        "unsavedShort": "미저장 {{count}}",
         "uncommittedPlusShort_one": "미커밋 {{count}}+",
         "uncommittedPlusShort_other": "미커밋 {{count}}+"
       },
@@ -28384,7 +28379,6 @@
       "menu": "봇에게 넘기기…"
     },
     "palette": {
-      "placeholder": "bots, 채팅, 터미널, 워크스페이스, 작업, 설정 및 동작 검색...",
       "description": "bots, 채팅, 터미널, 워크스페이스, 작업, 설정 및 동작 검색",
       "scopedPlaceholder": "bots 검색...",
       "scopedLabel": "bots 검색",
@@ -30679,7 +30673,8 @@
         "off": "꺼짐",
         "suggested": "추천 · {{when}}",
         "contact": "{{host}}에 연결 허용",
-        "files": "파일 {{count}}개",
+        "files_one": "파일 {{count}}개",
+        "files_other": "파일 {{count}}개",
         "flagLine": "{{flag}}, {{line}}번째 줄",
         "byline": "{{who}} · {{date}} · 검토되지 않음",
         "someone": "누군가",

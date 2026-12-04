@@ -24,8 +24,10 @@ import { AcpConnectionClosedError } from '../../transport/acp-errors'
 import { withProviderSpawnAbsence } from '../../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../../provider-process/provider-process-exit-status'
 import { acpRefusedStart } from './acp-startup-outcome'
+import { noteAgyQuotaLaunch } from '../acp-antigravity-quota-witness'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
@@ -33,7 +35,8 @@ export async function startAcpStructuredSession(
   input: StructuredAgentSessionAcquireInput,
   attempt: ProviderStartAttempt<AcpStructuredConnection>,
   now: () => number,
-  graceMs: () => number
+  graceMs: () => number,
+  sharedServers?: AcpSharedServerPool
 ): Promise<AgentSessionAcquisition> {
   const sessionId = input.identity.sessionId
   const generation = deps.mintGeneration?.() ?? randomUUID()
@@ -49,6 +52,7 @@ export async function startAcpStructuredSession(
       acquire: input,
       deps: deps,
       generation,
+      ...(sharedServers ? { sharedServers } : {}),
       abandoned: () => attempt.signal.aborted,
       track: (connection, launch, releaseWindow) => {
         releaseSpawnWindow = releaseWindow
@@ -62,6 +66,7 @@ export async function startAcpStructuredSession(
             ? undefined
             : (login?.key ?? account?.current() ?? undefined)
         launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
+        noteAgyQuotaLaunch(connection, launch, launchedAccountId, deps.accountSwitchingEnabled)
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()
@@ -118,7 +123,9 @@ export async function startAcpStructuredSession(
     const exitedOnItsOwn =
       connection?.exited === true && !attempt.signal.aborted && !connection.lostBeforeExit
     const cleaned = connection && (await connection.close().catch(() => false))
-    if (!connection || cleaned) {
+    // Keep the account spawn window held if a solo root failed to prove exit; release only when
+    // cleaned or when a drained shared root stays open solely for live sibling leases.
+    if (!connection || cleaned || connection.sharedHasLiveSiblings) {
       releaseSpawnWindow?.()
     }
     // Read after cleanup, which may be what observes the refusal; it outranks generic errors.
