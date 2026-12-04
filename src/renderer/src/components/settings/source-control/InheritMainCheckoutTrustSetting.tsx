@@ -49,9 +49,14 @@ export function InheritMainCheckoutTrustSetting({
       <div className="space-y-0.5">
         <Label>{title}</Label>
         <p className="text-xs text-muted-foreground">
-          {setting.state === 'unsupported' || readOnly
-            ? getHostSettingUnsupportedNote(hostLabel, t)
-            : getInheritMainCheckoutTrustDescription(t)}
+          {setting.state === 'error' || !hostScope.available
+            ? t(
+                'components.settings.hostScope.loadFailed',
+                'Could not load settings for this host.'
+              )
+            : setting.state === 'unsupported' || readOnly
+              ? getHostSettingUnsupportedNote(hostLabel, t)
+              : getInheritMainCheckoutTrustDescription(t)}
         </p>
       </div>
       <Switch
