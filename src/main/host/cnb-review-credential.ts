@@ -26,6 +26,10 @@ export function getCnbReviewCredentialRevision(): number {
   return revision
 }
 
+export function advanceCnbReviewCredentialRevision(): void {
+  revision += 1
+}
+
 export function cnbReviewCredentialSetupHint(): string {
   return management
     ? 'Update CNB access on the server with `orca account cnb set` (token on stdin).'
@@ -50,6 +54,6 @@ async function modifyCredential(
     await modify(management)
   } finally {
     // A storage error can arrive after publication. Retire cached answers in either case.
-    revision += 1
+    advanceCnbReviewCredentialRevision()
   }
 }

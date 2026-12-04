@@ -119,8 +119,34 @@ describe('WSL host owner usage', () => {
     // Only Codex, which carries no Retry-After, is read again.
     expect(mocks.readUsageForRuntimeTarget).toHaveBeenLastCalledWith(
       { runtime: 'wsl', wslDistro: 'Gentoo' },
-      ['codex']
+      ['codex'],
+      true
     )
+  })
+
+  it('queues a scoped refresh behind the same account in an automatic batch', async () => {
+    mocks.distro = 'Debian'
+    const automatic = Promise.withResolvers<unknown>()
+    mocks.readUsageForRuntimeTarget.mockReturnValueOnce(automatic.promise).mockResolvedValue({
+      claude: { accountId: null, reading: provider('claude', 61) }
+    })
+    const { result } = renderHook(() => useOwnerUsageRateLimits(local))
+    let pending: Promise<void> | undefined
+    await act(async () => {
+      pending = result.current.refreshRemote?.(['claude'])
+    })
+    expect(mocks.readUsageForRuntimeTarget).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      automatic.resolve({ claude: { accountId: null, reading: provider('claude', 24) } })
+      await pending
+    })
+    expect(mocks.readUsageForRuntimeTarget).toHaveBeenLastCalledWith(
+      { runtime: 'wsl', wslDistro: 'Debian' },
+      ['claude'],
+      true
+    )
+    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(61)
   })
 
   it('re-reads a provider whose reading main could not attribute', async () => {
@@ -149,6 +175,37 @@ describe('WSL host owner usage', () => {
     )
     expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(33)
     expect(result.current.rateLimits.codex?.status).toBe('fetching')
+  })
+
+  it('shows and refreshes the GLM plan saved in this Orca, but no other desktop-only reading', async () => {
+    mocks.distro = 'Ubuntu'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({})
+    const refreshZcode = vi.fn().mockResolvedValue(undefined)
+    Object.assign(window.api.rateLimits, { refreshZcode })
+    const glm = provider('zcode', 29)
+    const desktopLocal = createEmptyRateLimitState({
+      zcode: glm,
+      minimax: provider('minimax', 12),
+      zcodePlanApiKeyConfigured: true
+    })
+    const { result, rerender } = renderHook(({ state }) => useOwnerUsageRateLimits(state), {
+      initialProps: { state: desktopLocal }
+    })
+    expect(result.current.rateLimits.zcode).toBe(glm)
+    expect(result.current.rateLimits.zcodePlanApiKeyConfigured).toBe(true)
+    expect(result.current.rateLimits.minimax?.usageMetadata?.unverifiableOwner).toBe(true)
+    await act(async () => {
+      await result.current.refreshRemote?.()
+    })
+    expect(refreshZcode).toHaveBeenCalledTimes(1)
+    // A ZCode CLI credential read on Windows says nothing about the distro's CLI account.
+    rerender({ state: { ...desktopLocal, zcodePlanApiKeyConfigured: false } })
+    expect(result.current.rateLimits.zcode?.usageMetadata?.unverifiableOwner).toBe(true)
+    expect(result.current.rateLimits.zcode?.session).toBeNull()
+    await act(async () => {
+      await result.current.refreshRemote?.()
+    })
+    expect(refreshZcode).toHaveBeenCalledTimes(1)
   })
 
   it('backs off re-reads of a provider main keeps failing to attribute', async () => {

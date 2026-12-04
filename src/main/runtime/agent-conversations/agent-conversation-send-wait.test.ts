@@ -57,6 +57,7 @@ afterEach(async () => {
     rmSync(directory, { recursive: true, force: true })
     directory = undefined
   }
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -570,13 +571,34 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
     }
   })
   const reads = current.host.journalReads
+  let windowRead = Promise.withResolvers<void>()
   const journalReads = vi.spyOn(current.host, 'journalReads').mockImplementation(async (id) => {
     order.push('read')
-    return reads(id)
+    const journal = await reads(id)
+    return {
+      ...journal,
+      operationWindow: async (anchors, options) => {
+        const window = await journal.operationWindow(anchors, options)
+        windowRead.resolve()
+        return window
+      }
+    }
   })
+  // Ending a wait mid-read cuts the read short (`unproven`), so each exit waits until the read has
+  // landed. Racing the pending wait keeps an early exit a failed assertion instead of a hang.
+  const readLanded = async (pending: Promise<unknown>): Promise<void> => {
+    await Promise.race([windowRead.promise, pending])
+    windowRead = Promise.withResolvers<void>()
+  }
 
-  // Timeout.
-  expect((await agentWait(REQUEST_A, 30)).status).toBe('timed_out')
+  // Timeout. The clock stands still until the read has landed, so a slow runner can't let the
+  // deadline abort the read first.
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const timedOut = agentWait(REQUEST_A, 30)
+  await readLanded(timedOut)
+  await vi.advanceTimersByTimeAsync(30)
+  expect((await timedOut).status).toBe('timed_out')
+  vi.useRealTimers()
   expect(order[0]).toBe('subscribe')
   expect(live).toBe(0)
 
@@ -588,22 +610,26 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
     {},
     { signal: controller.signal }
   )
-  await vi.waitFor(() => expect(live).toBe(2))
+  await readLanded(aborted)
+  expect(live).toBe(2)
   controller.abort()
   expect(resultOf<AgentWaitResult>(await aborted).status).toBe('timed_out')
   expect(live).toBe(0)
 
-  // Error: the journal can't be read.
+  // Error: the journal can't be read. The long deadline means only the failed read can end it.
   journalReads.mockRejectedValueOnce(new Error('journal unreadable'))
-  expect(await agentWait(REQUEST_A, 30)).toMatchObject({ status: 'unproven', reason: 'unread' })
+  expect(await agentWait(REQUEST_A, 60_000)).toMatchObject({
+    status: 'unproven',
+    reason: 'unread'
+  })
   expect(live).toBe(0)
 
-  // Done.
+  // Done: answered as soon as the read lands, so the long deadline is never reached.
   await writeTurn(current, person, 'person-turn', 'completed', 'success')
   const handoff = await handoffOf(current, sent.chat.operationId)
   await current.settleAccepted(handoff, 'queued-turn')
   await writeTurn(current, handoff, 'queued-turn', 'completed', 'success')
-  expect((await agentWait(REQUEST_A, 30)).status).toBe('done')
+  expect((await agentWait(REQUEST_A, 60_000)).status).toBe('done')
   expect(live).toBe(0)
 
   // The server bounds the wait.
@@ -797,6 +823,8 @@ it('returns within the deadline under reader contention and propagates abort int
   )
   await current.settleAccepted(sent.chat.operationId, 'contended-turn')
   await writeTurn(current, sent.chat.operationId, 'contended-turn', 'running')
+  // A cold receipt read spawns a reader worker and can outlast the 120ms deadline before any verdict is read.
+  await current.store.readCommandReceipt({ kind: 'global' }, sent.chat.operationId)
 
   // Case 1: Once the initial running verdict is read, block any subsequent read; deadline must still return promptly.
   const realReads = current.host.journalReads

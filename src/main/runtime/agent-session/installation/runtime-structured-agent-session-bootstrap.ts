@@ -92,6 +92,9 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   ) => ReturnType<OrcaRuntimeService['botStructuredSessionHostDeps']>
   usageLimitAutoContinueHostDeps: () => StructuredHostDeps['usageLimitAutoContinue']
   resolveStructuredAgentLaunchAccountHome: NonNullable<StructuredHostDeps['launchAccountHome']>
+  resolveStructuredAgentSwitchAccountHome: NonNullable<
+    StructuredHostDeps['resolveSwitchAccountHome']
+  >
   prepareStructuredAgentLaunchAccountHome: NonNullable<
     StructuredHostDeps['prepareLaunchAccountHome']
   >
@@ -116,14 +119,18 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
   workerTurnStopReportDeps: Omit<TurnStopReporterDeps, 'openExistingDb'>
   backfillBotBackgroundChats: () => Promise<void>
+  /** Mail restored before chats could be resolved; run once per install. */
+  redriveRestoredStructuredMail: () => void
 }
 
 export async function ensureRuntimeStructuredAgentSessionHost(
   context: RuntimeStructuredAgentSessionHostBootstrapContext,
   request?: StructuredAgentSessionHostRequest
 ): Promise<void> {
+  let installs = false
   // Built only when this call installs: deps run install-time work such as each bot's tool-secret sweep.
   await installStructuredAgentSessionHost(() => {
+    installs = true
     const logger = createStructuredAgentSessionLogger()
     const nameChat = createStructuredChatNamingHandler(
       structuredChatNamingDeps(
@@ -163,6 +170,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...structuredAgentSettingGates(() => context.requireStore().getSettings()),
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
+      resolveSwitchAccountHome: (agent, record) =>
+        context.resolveStructuredAgentSwitchAccountHome(agent, record),
       canSwitchAntigravityAccount: (record) =>
         hostAntigravityChatCanSwitchAccount(
           record,
@@ -213,5 +222,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       hasOpenDispatch: (record) =>
         structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record)
     }
-  }, request).then(() => context.backfillBotBackgroundChats())
+  }, request).then(() => {
+    if (installs) {
+      context.redriveRestoredStructuredMail()
+    }
+    return context.backfillBotBackgroundChats()
+  })
 }

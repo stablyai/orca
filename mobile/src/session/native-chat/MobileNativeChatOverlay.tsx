@@ -2,7 +2,7 @@ import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
-import { Activity, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
@@ -12,6 +12,7 @@ import type { MobileNativeChatController } from './mobile-native-chat-controller
 import { useMobileNativeChatFiles } from './links/use-mobile-native-chat-files'
 import type { MobileNativeChatStructuredComposer } from './composer/commands/mobile-native-chat-structured-composer'
 import { useMobileNativeChatComposerTray } from './composer/menus/use-mobile-native-chat-composer-tray'
+import { MobileAgentMessageContext } from './transcript/agent-messages/mobile-agent-message-context'
 import { useMobileNativeChatVisualRenderer } from './visual/MobileNativeChatVisual'
 import { MobileNativeChatVisualContext } from './visual/mobile-native-chat-visual-context'
 import { MobileNativeChatRootItemSourceContext } from './transcript/projection/mobile-native-chat-item-read'
@@ -36,7 +37,7 @@ import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobi
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
-type Props = {
+export type MobileNativeChatOverlayProps = {
   controller: MobileNativeChatController
   imageSource?: MobileNativeChatImageSource
   /** The workspace's folder on its host; null until known, which leaves chat paths unchecked. */
@@ -78,30 +79,7 @@ type Props = {
   hostOutage?: MobileNativeChatHostOutage | null
 }
 
-// Freeze props while hidden so the starved lane never re-renders the hidden tree, without render-phase setState/ref mutation.
-const FrozenWhenHiddenOverlayContent = memo(
-  MobileNativeChatOverlayContent,
-  (_prev, next) => !next.controller.showNativeChat
-)
-
-// Hide the last chat behind its terminal instead of unmounting it, so returning keeps its rows and parsed markdown.
-export function MobileNativeChatOverlay(props: Props): React.JSX.Element | null {
-  const shown = props.controller.showNativeChat
-  const [mounted, setMounted] = useState(shown)
-  if (shown && !mounted) {
-    setMounted(true)
-  }
-  if (!mounted && !shown) {
-    return null
-  }
-  return (
-    <Activity mode={shown ? 'visible' : 'hidden'}>
-      <FrozenWhenHiddenOverlayContent {...props} />
-    </Activity>
-  )
-}
-
-function MobileNativeChatOverlayContent({
+export function MobileNativeChatOverlayContent({
   controller,
   imageSource,
   worktreePath,
@@ -133,7 +111,7 @@ function MobileNativeChatOverlayContent({
   onOpenAccounts,
   accountSignIn,
   onToast
-}: Props): React.JSX.Element {
+}: MobileNativeChatOverlayProps): React.JSX.Element {
   const session = controller.nativeChatSession
   const agent = controller.nativeChatAgent ?? ''
   const fullContent = useMobileNativeChatMessageDetail(
@@ -154,11 +132,16 @@ function MobileNativeChatOverlayContent({
   )
   const taskList = useMemo(() => nativeChatDockedTaskList(folded), [folded])
   const streaming = controller.nativeChatStreamingText ?? null
+  const senderSource = useContext(MobileAgentMessageContext)
+  const dockWorkers = controller.nativeChatWorkerDock
+  useLayoutEffect(() => senderSource?.updateDock(dockWorkers), [senderSource, dockWorkers])
+  useLayoutEffect(() => () => senderSource?.updateDock(), [senderSource])
   const queued = controller.nativeChatQueued
   const composerTray = useMobileNativeChatComposerTray({
     queued: {
       cards: queued.cards,
       onSend: queued.send,
+      sendAll: queued.sendAll,
       onDelete: queued.delete,
       onClearAll: queued.clear,
       clearIds: queued.clearIds,
@@ -170,7 +153,8 @@ function MobileNativeChatOverlayContent({
       sessionKey: queued.sessionKey,
       // Hold steering while Stop ends the turn; use the session’s single display-status decision.
       steerHeld: controller.nativeChatTurnIndicator?.stopping === true,
-      agentWorking: controller.nativeChatTurnActive
+      agentWorking: controller.nativeChatTurnActive,
+      steerInterrupts: controller.nativeChatSteerInterrupts
     },
     taskList,
     backgroundTasks: controller.nativeChatBackgroundTasks,

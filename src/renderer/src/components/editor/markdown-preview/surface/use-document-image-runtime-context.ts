@@ -1,0 +1,52 @@
+import { useMemo } from 'react'
+import { createConnectionIdForFileSelector } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { useFileOwnerRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
+import { useAppStore } from '@/store/index'
+import type { LocalImageRuntimeContext } from '../../document-images/useLocalImageSrc'
+
+/** Owner of the images a document references: its SSH connection and the runtime that reads them.
+ *  With no worktree root the context is undefined, as the .md preview has always had it. */
+export function useDocumentImageRuntimeContext({
+  filePath,
+  worktreeId,
+  worktreeRoot,
+  runtimeEnvironmentId,
+  externalSshTargetId
+}: {
+  filePath: string
+  worktreeId: string | null
+  worktreeRoot: string | null
+  runtimeEnvironmentId: string | null | undefined
+  externalSshTargetId: string | undefined
+}): {
+  connectionId: string | null | undefined
+  runtimeContext: LocalImageRuntimeContext | null | undefined
+} {
+  const runtimeOwnerId = runtimeEnvironmentId?.trim()
+  const connectionIdSelector = useMemo(
+    () =>
+      createConnectionIdForFileSelector(worktreeId, filePath, {
+        skip: Boolean(runtimeOwnerId)
+      }),
+    [filePath, runtimeOwnerId, worktreeId]
+  )
+  const connectionId = useAppStore(connectionIdSelector)
+  const runtimeTarget = useFileOwnerRuntimeTarget(worktreeId, runtimeEnvironmentId)
+  const runtimeContext = useMemo(
+    () =>
+      !worktreeId || !worktreeRoot
+        ? undefined
+        : runtimeTarget
+          ? {
+              target: runtimeTarget,
+              worktreeId,
+              worktreePath: worktreeRoot,
+              connectionId,
+              expectedExternalSshTargetId: externalSshTargetId
+            }
+          : // Why null, not undefined: undefined reads as a plain local file and would read here.
+            null,
+    [runtimeTarget, connectionId, externalSshTargetId, worktreeId, worktreeRoot]
+  )
+  return { connectionId, runtimeContext }
+}

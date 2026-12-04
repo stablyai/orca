@@ -1,10 +1,11 @@
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
+import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import { ensureStructuredAgentModelCatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
 import type { StructuredAgentModelCatalogDeps } from './structured-agent-runtime-registration-types'
 import { resolveStructuredCodexAccountKind } from '../environment/structured-agent-account-home'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { claudeStructuredAuthPolicyForSettings } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
-import { resolveStructuredAgentCommand } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { resolveStructuredAgentCommandAsync } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -26,13 +27,16 @@ import {
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
 import { usageLimitAccountSources } from './usage-limit-account-usage'
+import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 
 /** agy's saved accounts and sign-in methods share one home, so a hold reads which one starts now. */
 function withSavedAccounts(
   sources: ReturnType<typeof usageLimitAccountSources>,
   readAntigravityChatAuth: () => unknown
 ) {
-  const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth)
+  const { witness, ...accounts } = agyUsageLimitAccounts(readAntigravityChatAuth, {
+    onDirectLoginChanged: () => restartIdleAgyChats({ runtime: 'host' })
+  })
   return {
     ...sources,
     ...accounts,
@@ -49,16 +53,17 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     return structuredAgentLaunchEnv(agent, settings, this.accounts.hostLaunchEnvFor(agent))
   }
 
-  protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps {
+  protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps &
+    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> {
     return {
       stateDirectory: getProfileUserDataPath(),
       // Resolve plain folder workspaces as well as git worktrees.
       resolveWorkspacePath: async (workspaceId) =>
         (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
       resolveClaudeCommand: (options) =>
-        resolveStructuredAgentCommand('claude', this.requireStore().getSettings(), options),
+        resolveStructuredAgentCommandAsync('claude', this.requireStore().getSettings(), options),
       resolveCodexCommand: (options) =>
-        resolveStructuredAgentCommand('codex', this.requireStore().getSettings(), options),
+        resolveStructuredAgentCommandAsync('codex', this.requireStore().getSettings(), options),
       resolveLaunchArgs: (agent) =>
         structuredAgentConfiguredArgs(agent, this.requireStore().getSettings()),
       resolveShellEnvironmentPolicy: () =>
@@ -72,6 +77,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       resolveAgentCommandSettings: () => this.requireStore().getSettings(),
       resolveCodexAccountKind: (home) =>
         resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
+      bindClaudeRateLimits: (home, accountId) =>
+        this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),
       ...(this.prepareCodexCatalogProbeHomeFn
         ? { prepareCodexCatalogProbeHome: this.prepareCodexCatalogProbeHomeFn }
@@ -91,6 +98,21 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         this.requireStore().getSettings().nativeChatAutoContinueAfterUsageLimit === true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId) => this.isWorktreeTerminalSleepHeld(workspaceId),
+      readAccountRecovery: async (input) => {
+        if (
+          this.requireStore().getSettings().experimentalAccountSwitching !== true ||
+          (input.record.provider !== 'claude' && input.record.provider !== 'codex')
+        ) {
+          return undefined
+        }
+        const { resolveNextAccount } =
+          await import('../../../providers/accounts/next-account-resolution')
+        return resolveNextAccount(input, {
+          settings: () => this.requireStore().getSettings(),
+          rateLimits: this.accounts.usageRateLimits(),
+          now: Date.now()
+        })
+      },
       ...withSavedAccounts(
         usageLimitAccountSources({
           rateLimits: () => this.accounts.usageRateLimits(),

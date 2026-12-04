@@ -114,6 +114,32 @@ export function NativeChatUsageLimitCard({
       ? (auto ?? AUTO_CONTINUE_OFF)
       : null
   const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
+  const accountRecovery =
+    actions?.accountRecovery?.kind === 'account' ? undefined : actions?.accountRecovery
+  const accountBackAt =
+    validResetAt(
+      accountRecovery?.kind === 'all-spent'
+        ? accountRecovery.firstBack
+        : accountRecovery?.kind === 'next-spent'
+          ? accountRecovery.nextSpent.resetsAt
+          : null
+    ) ?? undefined
+  const accountWaitEndsAt = Math.min(
+    accountBackAt ?? Infinity,
+    accountRecovery?.validUntil ?? Infinity
+  )
+  // An untimed forecast expires on the next read; it does not own a timer.
+  const accountResetPassed = useUsageLimitContinueClock(
+    phase !== 'ready' && !scheduled && Number.isFinite(accountWaitEndsAt)
+      ? accountWaitEndsAt
+      : undefined,
+    accountBackAt !== undefined
+  )
+  const limitedAccount =
+    view.usageLimitLimitedAccount ??
+    (!accountResetPassed && accountRecovery?.kind === 'none'
+      ? accountRecovery.currentLabel
+      : undefined)
   // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
   useUsageLimitLocalDay(phase === 'waiting' || (phase === 'unknown' && scheduled !== null))
   const autoToday = scheduled ? isUsageLimitResetToday(scheduled.resetsAt) : true
@@ -158,8 +184,9 @@ export function NativeChatUsageLimitCard({
         : undefined,
       sameTime,
       actionable,
-      ...(view.usageLimitLimitedAccount !== undefined
-        ? { limitedAccount: view.usageLimitLimitedAccount }
+      limitedAccount,
+      ...(phase !== 'ready' && !scheduled && !accountResetPassed && limitedAccount === undefined
+        ? { accountRecovery, accountBackAt, formatAccountTime: formatCardClock }
         : {})
     },
     t
@@ -281,7 +308,7 @@ export function NativeChatUsageLimitCard({
                 <TooltipTrigger asChild>
                   <span
                     className={
-                      view.usageLimitLimitedAccount === undefined
+                      !accountRecovery && limitedAccount === undefined
                         ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
                         : 'min-w-0 text-chat-foreground-faint tabular-nums'
                     }
@@ -296,7 +323,7 @@ export function NativeChatUsageLimitCard({
             ) : (
               <span
                 className={
-                  view.usageLimitLimitedAccount === undefined
+                  !accountRecovery && limitedAccount === undefined
                     ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
                     : 'min-w-0 text-chat-foreground-faint tabular-nums'
                 }

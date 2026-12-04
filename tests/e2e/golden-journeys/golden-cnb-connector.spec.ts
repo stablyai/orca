@@ -20,16 +20,19 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
       cwd
     })
   const git = (...args: string[]) => fixtureGit(seededRepoPath, ...args)
-  const reviewForBranch = (branch: string) =>
-    page.evaluate((branch) => {
-      const repo = window.__store!.getState().repos[0]!
-      return window.api.hostedReview.forBranch({
-        repoId: repo.id,
-        repoPath: repo.path,
-        branch,
-        userRefresh: true
-      })
-    }, branch)
+  const reviewForBranch = (branch: string, userRefresh = true) =>
+    page.evaluate(
+      ({ branch, userRefresh }) => {
+        const repo = window.__store!.getState().repos[0]!
+        return window.api.hostedReview.forBranch({
+          repoId: repo.id,
+          repoPath: repo.path,
+          branch,
+          userRefresh
+        })
+      },
+      { branch, userRefresh }
+    )
   const alternateWorktree = `${seededRepoPath}-cnb-alternate`
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -266,7 +269,7 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
     })
     await page.getByRole('button', { name: 'Remove token' }).click()
     await expect(page.getByRole('button', { name: 'Remove token' })).toHaveCount(0)
-    await expect(reviewForBranch('fix/association')).rejects.toThrow('CNB HTTP 401')
+    await expect(reviewForBranch('fix/association', false)).rejects.toThrow('CNB HTTP 401')
     await token.click()
     await page.keyboard.insertText(replacementToken)
     const saveToken = page.getByRole('button', { name: 'Save token' })
@@ -276,6 +279,9 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
     await saveToken.click()
     await expect(page.getByRole('button', { name: 'Remove token' })).toBeVisible()
     await expect.poll(tokenIsEmpty).toBe(true)
+    expect(await reviewForBranch('fix/association', false)).toMatchObject({
+      title: 'Native CNB review'
+    })
   } else {
     await expect(token).toBeDisabled()
   }

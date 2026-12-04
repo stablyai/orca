@@ -1,4 +1,5 @@
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
+import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
@@ -238,6 +239,12 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
         resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
           this.resolveStructuredAgentLaunchAccountHome(record, purpose),
+        resolveStructuredAgentSwitchAccountHome: (agent, record) =>
+          this.resolveStructuredAgentAccountHome(agent, 'launch', {
+            worktree: `id:${record.location.workspaceId}`,
+            location: record.location,
+            launchDirectory: record.launchDirectory
+          }),
         prepareStructuredAgentLaunchAccountHome: (record, launchDirectory) =>
           this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
         onStructuredRequestFailureForErrorMail: (failure) =>
@@ -264,7 +271,10 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         reconcileStructuredPromptAttention: (state) =>
           this.mobileNotifications.reconcileStructuredPromptAttention(state),
         workerTurnStopReportDeps: this.workerTurnStopReportDeps,
-        backfillBotBackgroundChats: () => this.backfillBotBackgroundChats()
+        // Gives installed bots' older background chats their rows once the chat host is up.
+        backfillBotBackgroundChats: () =>
+          backfillInstalledBotBackgroundChats(() => this.wiredBots()),
+        redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request
     )

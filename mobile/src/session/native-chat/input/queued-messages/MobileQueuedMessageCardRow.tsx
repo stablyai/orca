@@ -4,12 +4,13 @@ import { Text, View, type LayoutRectangle } from 'react-native'
 import {
   AlertCircle,
   Bot,
+  CircleStop,
   Image as ImageIcon,
   MoreHorizontal,
   Send,
   SquareTerminal
 } from 'lucide-react-native'
-import { queuedMessageCardSteers } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
@@ -49,6 +50,8 @@ type QueuedMessageCardRowProps = {
   steerHeld: boolean
   /** Steer only into a running turn; an idle agent's card reads Send. */
   agentWorking: boolean
+  /** Sending into the running turn cancels it first: the send control warns before interrupting. */
+  steerInterrupts?: boolean
   /** Draws the hairline above the row: under the header, every row. */
   divided: boolean
   /** The whole message is open; held by the list so folding, which remounts rows, keeps it. */
@@ -92,6 +95,7 @@ function QueuedMessageCardContents({
   headLight,
   steerHeld,
   agentWorking,
+  steerInterrupts = false,
   divided,
   expanded,
   onToggleExpanded,
@@ -104,9 +108,14 @@ function QueuedMessageCardContents({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const returned = card.state === 'returned'
-  // A card that needs attention offers its retry, Send, which is what its caption names.
+  // A card that needs attention offers its retry unless sending now would cancel the running turn.
   const busy = busyControl !== undefined
-  const steers = agentWorking && !card.needsAttention && queuedMessageCardSteers(card)
+  const sendNow = queuedMessageCardSendNowAction(
+    card,
+    agentWorking && (steerInterrupts || !card.needsAttention),
+    steerInterrupts
+  )
+  const interrupts = sendNow === 'interrupt'
   const count = card.images?.length ?? 0
   const lit = useSyncExternalStore(
     headLight?.subscribe ?? subscribeNever,
@@ -178,28 +187,45 @@ function QueuedMessageCardContents({
         <View style={styles.iconColumns}>
           {card.waitsForAgent ? null : (
             <MobilePendingButton
-              label={t('session.queuedMessageCardRow.sendNow', 'Send now')}
+              label={
+                interrupts
+                  ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
+                  : t('session.queuedMessageCardRow.sendNow', 'Send now')
+              }
               iconOnly
               accessibilityHint={
-                returned
-                  ? t('session.queuedMessageCardRow.sendAgainHint', 'Send this message again')
-                  : steers
-                    ? t(
-                        'session.queuedMessageCardRow.steerHint',
-                        'Submit without interrupting the model'
-                      )
-                    : undefined
+                interrupts
+                  ? t(
+                      'session.queuedMessageCardRow.interruptHint',
+                      "Stop the agent's current turn and send this message now"
+                    )
+                  : returned
+                    ? t('session.queuedMessageCardRow.sendAgainHint', 'Send this message again')
+                    : sendNow === 'steer'
+                      ? t(
+                          'session.queuedMessageCardRow.steerHint',
+                          'Submit without interrupting the model'
+                        )
+                      : undefined
               }
               // A 32pt circle in its 44pt column; the slop stays inside the row, where Android takes it.
               hitSlop={QUEUE_SEND_HIT_SLOP}
               // Filled like the composer's primary while Steer queued would press it.
               style={[styles.sendButton, lit && styles.litAction]}
               icon={
-                <Send
-                  size={QUEUE_ICON_SIZE}
-                  color={lit ? colors.bgBase : colors.textPrimary}
-                  strokeWidth={2}
-                />
+                interrupts ? (
+                  <CircleStop
+                    size={QUEUE_ICON_SIZE}
+                    color={lit ? colors.bgBase : colors.textPrimary}
+                    strokeWidth={2}
+                  />
+                ) : (
+                  <Send
+                    size={QUEUE_ICON_SIZE}
+                    color={lit ? colors.bgBase : colors.textPrimary}
+                    strokeWidth={2}
+                  />
+                )
               }
               spinnerColor={lit ? colors.bgBase : colors.textPrimary}
               pending={busyControl === 'send'}

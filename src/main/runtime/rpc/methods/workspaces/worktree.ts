@@ -12,6 +12,7 @@ import { splitWorktreeId } from '../../../../../shared/worktree/id'
 import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
 import { createWorktreeWithStartupAgent } from '../../../../agent-launch/startup-agent-worktree-create'
 import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
@@ -106,7 +107,7 @@ export const WORKTREE_METHODS = [
         })
       })
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'worktree.create',
     permission: 'workspace',
     params: WorktreeCreate,
@@ -261,7 +262,7 @@ export const WORKTREE_METHODS = [
         }
       )
       return {
-        removed: result.removing !== true,
+        removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
         ...result,
         ...(repoId ? { catalogVersion: getLocalWorktreeCatalogVersion(repoId) } : {})
       }

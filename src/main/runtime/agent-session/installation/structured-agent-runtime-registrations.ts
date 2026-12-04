@@ -48,7 +48,9 @@ function savedProviderTurns(context: StructuredAgentAdapterContext): SavedProvid
   const { readers } = context.journalDatabase
   return {
     hasProviderTurn: (sessionId, nativeId, sinceFence) =>
-      journalSqlReads(readers, sessionId).hasProviderTurn(nativeId, sinceFence)
+      journalSqlReads(readers, sessionId).hasProviderTurn(nativeId, sinceFence),
+    hasRecordedItem: (sessionId, itemId) =>
+      journalSqlReads(readers, sessionId).hasRecordedItem(itemId)
   }
 }
 
@@ -126,6 +128,7 @@ function createClaudeAdapter(
   const resolveAccountHome = deps.resolveAgentAccountHome
   return createStructuredClaudeRuntimeAdapter({
     store,
+    ...(deps.bindClaudeRateLimits ? { bindAccountRateLimits: deps.bindClaudeRateLimits } : {}),
     namingInputs: claudeNamingInvocation(
       structuredAgentLaunchSources(context),
       () => deps.resolveLaunchArgs('claude'),
@@ -179,6 +182,7 @@ function createAcpAdapter(
     const part = acpStructuredLaunchPart(spec, {
       savedSession,
       ...deps.acpLaunchCommand,
+      resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       dataDirectory: deps.stateDirectory,
       logger: deps.logger
     })
@@ -238,6 +242,12 @@ function createAcpAdapter(
       },
       ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
       onDispatchSettledLate: followUps.onDispatchSettledLate,
+      persistResumePoint: async ({ sessionId, fence, handle }) => {
+        await context.store.updateRecord(sessionId, {
+          kind: 'resume-point',
+          args: { fence, handle, now: Date.now() }
+        })
+      },
       logger: deps.logger,
       onEvent: context.deliverLifecycle
     })

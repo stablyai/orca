@@ -1,5 +1,4 @@
 import type { BrowserPageAnnotation } from '../element-grab/browser-grab-types'
-import type { BrowserAgentPointerPoint } from '../automation/browser-agent-activity-contract'
 import type { RuntimeFileReadChunkResult } from '../../file-content/runtime-file-read'
 import type {
   BrowserCertificateFailure,
@@ -8,19 +7,46 @@ import type {
   BrowserSessionProfile,
   BrowserSessionProfileSource
 } from '../workspaces/browser-workspace-types'
+import type { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../remote-runtime/session-graph/runtime-session-contracts'
 import type {
-  BrowserPagePromptRequest,
-  BrowserStreamedPagePromptKind
-} from '../prompts/browser-page-prompt'
-import type {
-  BrowserContextMenuTarget,
-  BrowserDownloadFinishedEvent,
-  BrowserDownloadRequestedEvent
-} from '../guest-lifecycle/browser-guest-events'
-import type {
-  BROWSER_UNAVAILABLE_ERROR_CODE,
-  RuntimeTerminalDriverState
-} from '../../remote-runtime/session-graph/runtime-session-contracts'
+  BrowserScreencastAgentCursorResult,
+  BrowserScreencastContextMenuResult,
+  BrowserScreencastDialogClosedResult,
+  BrowserScreencastDialogResult,
+  BrowserScreencastDownloadResult,
+  BrowserScreencastDriverResult,
+  BrowserScreencastEndResult,
+  BrowserScreencastErrorResult,
+  BrowserScreencastFileChooserResult,
+  BrowserScreencastPagePromptClosedResult,
+  BrowserScreencastPagePromptResult,
+  BrowserScreencastPointer,
+  BrowserScreencastPointerResult,
+  BrowserScreencastPrintResult,
+  BrowserScreencastViewportUpdatedResult,
+  BrowserScreencastViewportUpdateFailedResult
+} from './runtime-browser-screencast-contracts'
+
+export type {
+  BrowserFileChooserAnswerResult,
+  BrowserFileChooserRequest,
+  BrowserScreencastAgentCursorResult,
+  BrowserScreencastContextMenuResult,
+  BrowserScreencastDialogClosedResult,
+  BrowserScreencastDialogResult,
+  BrowserScreencastDownloadResult,
+  BrowserScreencastDriverResult,
+  BrowserScreencastEndResult,
+  BrowserScreencastErrorResult,
+  BrowserScreencastFileChooserResult,
+  BrowserScreencastPagePromptClosedResult,
+  BrowserScreencastPagePromptResult,
+  BrowserScreencastPointer,
+  BrowserScreencastPointerResult,
+  BrowserScreencastPrintResult,
+  BrowserScreencastViewportUpdatedResult,
+  BrowserScreencastViewportUpdateFailedResult
+} from './runtime-browser-screencast-contracts'
 
 export type BrowserSnapshotRef = { ref: string; role: string; name: string }
 
@@ -41,6 +67,7 @@ export type BrowserPasskeyRequest = { origin: string }
 export type BrowserSnapshotResult = {
   browserPageId: string
   snapshot: string | BrowserSnapshotDelta
+  domFallback?: string
   refs: BrowserSnapshotRef[]
   url: string
   title: string
@@ -106,69 +133,13 @@ export type BrowserScreencastReadyResult = {
   tab: BrowserTabInfo
   // Echo of `frameAck: 1`: the host holds frames until the viewer acks them.
   frameAck?: true
+  // Echo of `binaryControl: 1`: the host accepts binary Ack and UpdateViewport control frames on this stream.
+  binaryControl?: true
   /** Present only when asked with `pointerEvents: 1`; older hosts omit it. */
   pointer?: BrowserScreencastPointer
   /** Echo of `contextMenus: 1`: right presses reach the page and its menus arrive as `contextMenu`. */
   contextMenus?: true
 }
-
-/** What a local guest shows under the mouse: its cursor (an Electron cursor type) and hovered link. */
-export type BrowserScreencastPointer = { cursor: string; targetUrl: string }
-export type BrowserScreencastPointerResult = { type: 'pointer' } & BrowserScreencastPointer
-
-/** A menu an injected right press opened; sent only to viewers that asked with `contextMenus: 1`. */
-export type BrowserScreencastContextMenuResult = { type: 'contextMenu' } & BrowserContextMenuTarget
-
-export type BrowserScreencastEndResult = { type: 'end'; subscriptionId: string }
-export type BrowserScreencastDialogResult = {
-  type: 'dialog'
-  dialogType: string
-  message: string
-  /** Older hosts omit these two; viewers then start a prompt empty and name no origin. */
-  defaultPromptText?: string
-  origin?: string | null
-}
-export type BrowserScreencastDialogClosedResult = { type: 'dialogClosed' }
-/** Sent only to viewers that asked with `pagePrompts: 1`; answered with browser.pagePromptAnswer. */
-export type BrowserScreencastPagePromptResult = {
-  type: 'pagePrompt'
-  request: BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
-}
-/** Answered (here or by another viewer), timed out, or the page navigated away. */
-export type BrowserScreencastPagePromptClosedResult = {
-  type: 'pagePromptClosed'
-  requestId: string
-}
-/** The viewer's own input opened the page's file picker; answered with browser.fileChooserAnswer. */
-export type BrowserFileChooserRequest = { requestId: string; multiple: boolean }
-/** `failed`: the page's input was gone by the time the files arrived. */
-export type BrowserFileChooserAnswerResult = 'answered' | 'rejected' | 'failed'
-export type BrowserScreencastFileChooserResult = {
-  type: 'fileChooser'
-  request: BrowserFileChooserRequest
-}
-/** Sent only to viewers that asked with `agentCursor: 1`: where an agent's command moves or presses, in the page's CSS px. */
-export type BrowserScreencastAgentCursorResult = {
-  type: 'agentCursor'
-} & BrowserAgentPointerPoint
-/** Sent only to viewers that asked with `driverEvents: 1`, after `ready` and on each change; a phone driving it locks other viewers' input. */
-export type BrowserScreencastDriverResult = {
-  type: 'driver'
-  browserPageId: string
-  driver: RuntimeTerminalDriverState
-}
-/** Sent only to viewers that asked with `downloads: 1`: a page's download starting and ending, as a local window hears them. */
-export type BrowserScreencastDownloadResult =
-  | { type: 'downloadRequested'; download: BrowserDownloadRequestedEvent }
-  | {
-      type: 'downloadFinished'
-      download: BrowserDownloadFinishedEvent
-      // Only for a viewer that asked with `downloadCopyStreams: 1`: browser.downloadCopyStream sends the saved file once.
-      copyId?: string
-    }
-/** Sent only to a viewer that asked with `prints: 1`, when its own input made the page call print(); it reads the PDF printed then with browser.readPrintPdf. */
-export type BrowserScreencastPrintResult = { type: 'print'; printId: string; title: string }
-export type BrowserScreencastErrorResult = { type: 'error'; message: string }
 
 export type BrowserScreencastResult =
   | BrowserScreencastReadyResult
@@ -184,6 +155,8 @@ export type BrowserScreencastResult =
   | BrowserScreencastDriverResult
   | BrowserScreencastDownloadResult
   | BrowserScreencastPrintResult
+  | BrowserScreencastViewportUpdatedResult
+  | BrowserScreencastViewportUpdateFailedResult
   | BrowserScreencastErrorResult
 
 export type BrowserEvalResult = { result: string; origin: string }
@@ -335,7 +308,11 @@ export type BrowserNetworkEntry = {
 export type BrowserNetworkLogResult = { entries: BrowserNetworkEntry[]; truncated: boolean }
 export type BrowserCaptureStartResult = { capturing: boolean }
 export type BrowserCaptureStopResult = { stopped: boolean }
-export type BrowserTabCreateResult = { browserPageId: string }
+export type BrowserTabCreateResult = {
+  browserPageId: string
+  /** Layout owner: the frame that shows the created tab; older hosts omit it. */
+  frameSeq?: number
+}
 
 export type BrowserErrorCode =
   | typeof BROWSER_UNAVAILABLE_ERROR_CODE

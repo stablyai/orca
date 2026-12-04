@@ -128,7 +128,7 @@ export const AddCodexFromHomeParams = lazyZodSchema(() =>
 )
 
 export const ExplicitUsageRefreshProvider = lazyZodSchema(() =>
-  z.enum(['grok', 'cursor', 'opencode-go', 'zcode'])
+  z.enum(['grok', 'cursor', 'copilot', 'opencode-go', 'zcode', 'deepseek'])
 )
 export type ExplicitUsageRefreshProvider = z.infer<typeof ExplicitUsageRefreshProvider>
 
@@ -139,7 +139,11 @@ export const ListAccountsParams = lazyZodSchema(() =>
     // Older hosts strip this and skip the refresh, which matches their prior behavior.
     refreshStaleUsage: z.boolean().optional(),
     // Older hosts strip this and fall back to refreshUsage, preserving backwards compatibility.
-    refreshProvider: ExplicitUsageRefreshProvider.optional()
+    refreshProvider: ExplicitUsageRefreshProvider.optional(),
+    displayedAccounts: z
+      .array(z.enum(['claude', 'codex']))
+      .max(2)
+      .optional()
   })
 )
 

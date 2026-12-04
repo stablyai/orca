@@ -53,6 +53,7 @@ export async function readHostedReviewForBranch(
     repoPath: string
     executionHostId: ExecutionHostId
     branch: string
+    creationBaseBranch?: string
     linkedGitHubPR?: number | null
     fallbackGitHubPR?: number | null
     linkedGitLabMR?: number | null
@@ -142,6 +143,7 @@ export async function readHostedReviewForBranch(
           repoPath: input.repoPath,
           executionHostId: input.executionHostId,
           branch: branchName,
+          ...(input.creationBaseBranch ? { creationBaseBranch: input.creationBaseBranch } : {}),
           ...(providerOptions.localGitExecOptions
             ? { localGitExecOptions: providerOptions.localGitExecOptions }
             : {}),

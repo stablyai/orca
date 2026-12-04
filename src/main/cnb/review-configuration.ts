@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { advanceCnbReviewCredentialRevision } from '../host/cnb-review-credential'
 import { getPluginsDataDir } from '../plugins/discovery/plugin-discovery'
 import {
   PluginSecretsStore,
@@ -36,12 +37,16 @@ export function setCnbReviewToken(input: unknown): void {
     throw new Error('OS keyring unavailable')
   }
   const vault = cnbVault()
-  if (input === null) {
-    vault.delete('token')
-    if (getCnbReviewToken() !== null) {
-      throw new Error('Could not remove the CNB access token')
+  try {
+    if (input === null) {
+      vault.delete('token')
+      if (getCnbReviewToken() !== null) {
+        throw new Error('Could not remove the CNB access token')
+      }
+    } else if (!vault.set('token', token).ok) {
+      throw new Error('Could not store the CNB access token')
     }
-  } else if (!vault.set('token', token).ok) {
-    throw new Error('Could not store the CNB access token')
+  } finally {
+    advanceCnbReviewCredentialRevision()
   }
 }
