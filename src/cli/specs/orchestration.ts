@@ -1,7 +1,8 @@
+import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
+import { ORCHESTRATION_TASK_COMMAND_SPECS } from './orchestration-task-specs'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { ORCHESTRATION_SEND_FLAGS } from './orchestration-send-flags'
 import type { CommandSpec } from '../discovery/command-spec'
-import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
 
@@ -138,61 +139,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.'
     ]
   },
-  {
-    path: ['orchestration', 'task-create'],
-    summary: 'Create an orchestration task',
-    usage:
-      'orca orchestration task-create (--spec <text> | --spec-file <path|->) [--task-title <text>] [--display-name <text>] [--deps <json_array>] [--parent <task_id>] [--run <run_id>] [--from <handle>] [--retry-request <id>] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'spec',
-      'spec-file',
-      'task-title',
-      'display-name',
-      'deps',
-      'parent',
-      'run',
-      'from',
-      'retry-request'
-    ],
-    identityFlagRoles: { from: 'caller' }
-  },
-  {
-    path: ['orchestration', 'task-list'],
-    summary: 'List orchestration tasks',
-    usage:
-      'orca orchestration task-list [--status <status>] [--ready] [--brief] [--run <run_id>] [--from <handle>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'status', 'ready', 'brief', 'run', 'from'],
-    identityFlagRoles: { from: 'caller' },
-    notes: [
-      'Rows show id, status, and title; --full adds each spec and result, where --brief collapses whitespace and caps each spec at 160 characters.'
-    ]
-  },
-  {
-    path: ['orchestration', 'task-update'],
-    summary: 'Update a task status or passive worker note',
-    usage:
-      'orca orchestration task-update [--id <task_id>] (--status <status> [--result <text>] | --note <text> | --note-file <path|->) [--run <run_id>] [--from <handle>] [--dispatch-capability <token>] [--retry-request <id>] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'id',
-      'status',
-      'result',
-      'note',
-      'note-file',
-      'run',
-      'from',
-      'dispatch-capability',
-      'retry-request'
-    ],
-    identityFlagRoles: { from: 'caller' },
-    notes: [
-      `${AGENT_STATUS_RULE} A worker's is task-update --note; a bot's is its item (orca bot item comment). Between a worker and its coordinator, every send wakes the other, status included.`,
-      '--note (<= 500 chars, active workers only, omit --id) records passive progress on your active Dispatch without changing status; coordinators update --status with --id.',
-      'Valid --status values: pending, ready, dispatched, completed, failed, blocked.',
-      'To cancel a Task, stop or abandon its worker, then set --status failed --result cancelled; a later worker-start --retry-of reopens it.'
-    ]
-  },
+  ...ORCHESTRATION_TASK_COMMAND_SPECS,
   ...ORCHESTRATION_WORKER_COMMAND_SPECS,
   {
     path: ['orchestration', 'dispatch'],

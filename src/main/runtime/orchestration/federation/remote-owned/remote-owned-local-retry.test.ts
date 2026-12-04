@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -50,6 +51,7 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
           return {
             runtimeId: 'rt_server',
             capabilities: [
+              ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
               ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
               ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
             ]
@@ -249,3 +251,28 @@ it('moves a retry back to the server after a server attempt and a stopped retry 
     expect(server.db.getDispatchContext(s1.taskId)?.id).not.toBe(s1.dispatchId)
   })
 })
+
+it.each([
+  { overrides: {}, expected: { model: 'gpt-6.1-sol', effort: 'high' } },
+  { overrides: { model: 'gpt-6-luna' }, expected: { model: 'gpt-6-luna' } }
+])(
+  'starts a paired worker with task defaults and overrides: $overrides',
+  async ({ overrides, expected }) => {
+    await withPairedServer(async ({ home, server, startOnServer }) => {
+      const task = home.db.createTask({
+        runId: home.activeRunId,
+        spec: 'Plan the implementation',
+        model: 'gpt-6.1-sol',
+        effort: 'high'
+      })
+      await expect(
+        startOnServer({ task: task.id, agent: 'codex', ...overrides }, 'req_task_model')
+      ).resolves.toMatchObject({ state: 'ready', taskId: task.id })
+      expect(server.runtime.createTerminal).toHaveBeenCalledWith(
+        'id:repo::worktree',
+        expect.objectContaining({ launchPreferences: expected })
+      )
+      expect(home.db.getTask(task.id)).toMatchObject({ model: 'gpt-6.1-sol', effort: 'high' })
+    })
+  }
+)

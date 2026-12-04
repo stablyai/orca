@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { OptionalWorkerLaunchPreference } from './orchestration-worker-start-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   OptionalBoolean,
@@ -92,15 +93,22 @@ export const InboxParams = lazyZodSchema(() =>
 export const ORCHESTRATION_PROGRESS_NOTE_MAX = 500
 
 export const TaskCreateParams = lazyZodSchema(() =>
-  z.object({
-    spec: requiredString('Missing --spec'),
-    taskTitle: OptionalString,
-    displayName: OptionalString,
-    deps: OptionalString,
-    parent: OptionalString,
-    callerTerminalHandle: OptionalString,
-    run: OptionalString
-  })
+  z
+    .object({
+      spec: requiredString('Missing --spec'),
+      taskTitle: OptionalString,
+      displayName: OptionalString,
+      model: OptionalWorkerLaunchPreference,
+      effort: OptionalWorkerLaunchPreference,
+      deps: OptionalString,
+      parent: OptionalString,
+      callerTerminalHandle: OptionalString,
+      run: OptionalString
+    })
+    .refine((params) => !params.effort || !!params.model, {
+      path: ['effort'],
+      message: '--effort requires --model.'
+    })
 )
 
 export const TaskListParams = lazyZodSchema(() =>
