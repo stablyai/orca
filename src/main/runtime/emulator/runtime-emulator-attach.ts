@@ -7,6 +7,7 @@ import {
   resolveEmulatorOpeningPreference
 } from '../../emulator/emulator-opening-preference'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
+import { assertEmulatorEnabled } from './runtime-emulator-inventory'
 import type { EmulatorBackendKind, EmulatorSessionInfo } from '../../emulator/emulator-types'
 import {
   getEmulatorOpeningMode,
@@ -61,9 +62,7 @@ export class RuntimeEmulatorAttach {
 
   async attach(params: RuntimeEmulatorAttachParams): Promise<Result> {
     const settings = this.host.getSettings()
-    if (settings.mobileEmulatorEnabled === false) {
-      throw new EmulatorError('emulator_disabled', emulatorFailureText('disabled'))
-    }
+    assertEmulatorEnabled(settings)
     const ofBackend = (item: { backend?: EmulatorBackendKind }) =>
       !params.backend || item.backend === params.backend
     const choiceGeneration =
