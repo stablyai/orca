@@ -202,18 +202,6 @@ it.each([undefined, true as const])(
   }
 )
 
-it('cancels a still-queued Antigravity restart when a later switch keeps the terminal running', () => {
-  withPolicy('restart')
-  handleRunningAntigravityTerminalsAfterSwitch(SWITCH)
-  expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'antigravity' })
-  useAppStore.getState().queuePaneAccountRestarts(['pty-2'], 'claude')
-
-  expect(handleRunningAntigravityTerminalsAfterSwitch({ ...SWITCH, keepRunning: true })).toBe(
-    'show-confirmation'
-  )
-  expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-2': 'claude' })
-})
-
 it('holds a locally-idle pane when host terminal attention reports remote draft input', async () => {
   withPolicy('ask')
   const paneKey = makePaneKey('tab-1', LEAF)

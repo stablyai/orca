@@ -109,8 +109,8 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
   const generation = ++switchGeneration
   promptStore.set(null)
   dismissHostAskToast(HELD_TOAST_ID)
+  dropRestartsOnSelectedAccount(change)
   const policy = change.keepRunning ? 'keep' : readAntigravityRunningSessionsPolicy(madeElsewhere)
-  dropSupersededRestarts(change, policy === 'keep')
   if (policy === 'keep') {
     return 'show-confirmation'
   }
@@ -192,12 +192,13 @@ export function handleRunningAntigravityTerminalsAfterSwitch(
   return 'handled'
 }
 
-/** Keep-running supersedes a pending restart, even for terminals the host still lists. */
-function dropSupersededRestarts(change: AntigravityAccountSelectionChange, keep: boolean): void {
+/** An accepted restart relaunches on whatever is selected when it runs; one for a terminal the
+ *  host no longer lists (back on the selected account, or out of agy) must not run at all. */
+function dropRestartsOnSelectedAccount(change: AntigravityAccountSelectionChange): void {
   const store = useAppStore.getState()
-  const listed = keep ? undefined : new Set(change.terminals.map((terminal) => terminal.ptyId))
+  const listed = new Set(change.terminals.map((terminal) => terminal.ptyId))
   for (const [ptyId, agent] of Object.entries(store.pendingPaneAccountRestarts)) {
-    if (agent === 'antigravity' && !listed?.has(ptyId)) {
+    if (agent === 'antigravity' && !listed.has(ptyId)) {
       store.consumePendingPaneAccountRestart(ptyId)
     }
   }
