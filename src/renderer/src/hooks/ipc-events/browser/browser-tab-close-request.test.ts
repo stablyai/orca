@@ -62,7 +62,7 @@ const { openWorkspaceLayoutFrameSync } =
   await import('@/runtime/workspace-layout/frames/workspace-layout-frame-sync')
 const { _resetLayoutFramePositionForTests } =
   await import('@/runtime/workspace-layout/frames/layout-frame-position')
-const { _resetPendingTabsForTests, retirePendingWorkspaceTabs } =
+const { _resetPendingTabsForTests, beginPendingTab, MAX_OPEN_FACTS, retirePendingWorkspaceTabs } =
   await import('@/runtime/workspace-layout/intents/layout-owner-pending-tabs')
 const { registerBrowserRequestIpcBridge } = await import('./browser-request-ipc-bridge')
 
@@ -427,6 +427,49 @@ describe("cancelling a runtime tab main's layout opens", () => {
       // A refusal that alone would show the id free: the first open may still be applied.
       second.reply.resolve({ ok: false, code: 'workspace_not_found' })
       await settle()
+      // Nor can the second create say no tab opened: main keeps the page's mark.
+      expect(createReplies).toContainEqual({
+        requestId: 'create-2',
+        error: 'browser_tab_create_unconfirmed'
+      })
+      await cancel()
+      expectUnconfirmedAnswer()
+    })
+  })
+
+  describe('once this window had to forget an id main may hold', () => {
+    /** Main said the page id is taken; then enough other opens settled to crowd that fact out. */
+    async function heldThenForgotten(): Promise<void> {
+      const first = await open()
+      first.reply.resolve({ ok: false, code: 'tab_exists' })
+      await settle()
+      for (let i = 0; i < MAX_OPEN_FACTS; i++) {
+        beginPendingTab(`other-tab-${i}`, WT, `other-tab-${i}`, { kind: 'open' })(`other-tab-${i}`)
+      }
+    }
+
+    it('never answers not found after a later open of the id is refused', async () => {
+      await heldThenForgotten()
+      const second = await open('create-2')
+      second.reply.resolve({ ok: false, code: 'workspace_not_found' })
+      await settle()
+      expect(createReplies).toContainEqual({
+        requestId: 'create-2',
+        error: 'browser_tab_create_unconfirmed'
+      })
+      await cancel()
+      expectUnconfirmedAnswer()
+    })
+
+    it('never answers not found after the workspace under a later open of the id is deleted', async () => {
+      await heldThenForgotten()
+      await open('create-2')
+      retirePendingWorkspaceTabs(new Set([WT]), new Set())
+      await settle()
+      expect(createReplies).toContainEqual({
+        requestId: 'create-2',
+        error: 'browser_tab_create_unconfirmed'
+      })
       await cancel()
       expectUnconfirmedAnswer()
     })
