@@ -138,7 +138,7 @@
   border-color: transparent;
 }
 
-/* Activity detail already sits inside a PaneCard; avoid double-framing its portaled terminal. */
+/* Activity is a full app page: its portaled terminal sits flush, not in a pane card. */
 [data-activity-terminal-slot-id] .terminal-pane-root:not([data-pane-zoomed]) {
   padding: 0;
 }
