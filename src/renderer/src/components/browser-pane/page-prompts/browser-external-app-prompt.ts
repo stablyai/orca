@@ -70,6 +70,8 @@ export const externalAppPrompt: BrowserPagePromptHandler<'external-app'> = {
           })
         : translate('auto.components.browserPane.externalApp.confirmLink', 'Open link'),
       cancelLabel: translate('auto.components.browserPane.externalApp.cancel', 'Cancel'),
+      // Why: the click or Enter that made the page ask must not answer for the user.
+      ignoresOpeningGesture: true,
       dontAskAgain: rememberSite
         ? {
             label: externalAppAlwaysAllowLabel(rememberSite, scheme),
