@@ -5,6 +5,11 @@ import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptSt
 import type { useMobileStructuredAgentSession } from '../../agent-session/use-mobile-structured-agent-session'
 import { useNativeChatAcceptedAction } from './use-native-chat-action-outcomes'
 import { useMobileNativeChatPromptPresentation } from './use-mobile-native-chat-prompt-presentation'
+import { useOptionalRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
+import {
+  AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY
+} from '../../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 
 export function useMobileNativeChatPromptCards({
   terminal,
@@ -14,13 +19,20 @@ export function useMobileNativeChatPromptCards({
   terminal: Parameters<typeof useMobileNativeChatPromptPresentation>[0]
   structured: Pick<
     ReturnType<typeof useMobileStructuredAgentSession>,
-    'permission' | 'question' | 'respondPermission' | 'respondQuestion' | 'cancelPrompt' | 'turnId'
+    | 'permission'
+    | 'question'
+    | 'respondPermission'
+    | 'respondQuestion'
+    | 'cancelPrompt'
+    | 'turnId'
+    | 'visualSource'
   > | null
   onSendResolved: () => void
 }): Pick<
   MobileNativeChatController,
   | 'nativeChatPermission'
   | 'nativeChatQuestion'
+  | 'nativeChatQuestionAttachTo'
   | 'nativeChatPromptKey'
   | 'handleNativeChatRespondPermission'
   | 'handleNativeChatQuestionAnswer'
@@ -28,6 +40,12 @@ export function useMobileNativeChatPromptCards({
   | 'collapseNativeChatPrompt'
   | 'nativeChatCollapsedPrompt'
 > {
+  const answerFiles = useOptionalRouteCapability(
+    AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY
+  )
+  const phoneUploads = useOptionalRouteCapability(
+    AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY
+  )
   const respond = useNativeChatAcceptedAction(
     structured?.respondPermission ?? terminal.respondPermission,
     onSendResolved
@@ -63,6 +81,9 @@ export function useMobileNativeChatPromptCards({
   return {
     nativeChatPermission: structured ? structured.permission : presentation.permission,
     nativeChatQuestion: structured ? structured.question : null,
+    // Files upload to the chat's store, which takes them from a phone and on an answer only on newer hosts.
+    nativeChatQuestionAttachTo:
+      answerFiles && phoneUploads ? (structured?.visualSource ?? null) : null,
     nativeChatPromptKey: structured ? null : presentation.occurrenceKey,
     handleNativeChatRespondPermission: structured ? respond : presentation.respondPermission,
     handleNativeChatQuestionAnswer: structured?.respondQuestion,

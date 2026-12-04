@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { acpFormElicitationPresentation } from './acp-form-elicitation'
+import {
+  agentSessionProviderQuestionAnswers,
+  isValidAgentSessionQuestionAnswers
+} from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 
 const options = [
   { const: 'option_0', title: 'Blue' },
@@ -171,5 +175,43 @@ describe('ACP form number fields', () => {
 
   it('refuses an empty answer to a required number field', () => {
     expect(() => answerNumbers('', '1')).toThrow(/does not match/)
+  })
+})
+
+describe('ACP form answers with files', () => {
+  // OMP's ask: a single choice with a typed "other" companion.
+  const ompForm = {
+    mode: 'form',
+    message: 'Pick one',
+    requestedSchema: {
+      type: 'object',
+      properties: {
+        q0: { type: 'string', title: 'Color', oneOf: options, default: 'option_0' },
+        q0__other: { type: 'string', title: 'Other' }
+      }
+    }
+  }
+
+  it('sends a picked choice and each file path as typed text, and refuses files where none goes', () => {
+    const presentation = acpFormElicitationPresentation(ompForm)
+    const questions =
+      presentation.body.kind === 'question' ? (presentation.body.questions ?? []) : []
+    const answers = [
+      { questionId: 'q1', optionIds: ['o2'], attachments: ['/host/shot.png', '/host/log.txt'] }
+    ]
+    expect(isValidAgentSessionQuestionAnswers(questions, answers)).toBe(true)
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: agentSessionProviderQuestionAnswers(questions, answers)
+      })
+    ).toEqual({
+      action: 'accept',
+      content: {
+        q0__other: 'Green\n\nAttached image: "/host/shot.png"\nAttached file: "/host/log.txt"'
+      }
+    })
+    const choiceOnly = questions.map((question) => ({ ...question, freeTextQuestionId: undefined }))
+    expect(isValidAgentSessionQuestionAnswers(choiceOnly, answers)).toBe(false)
   })
 })

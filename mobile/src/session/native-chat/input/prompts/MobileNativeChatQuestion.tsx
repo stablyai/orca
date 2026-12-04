@@ -1,5 +1,6 @@
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 import { MobileNativeChatStructuredAsk } from './MobileNativeChatStructuredAsk'
+import type { MobileNativeChatAskAttachTo } from './use-mobile-native-chat-ask-attachments'
 import {
   formatQuestionAnswerByIndexes,
   formatQuestionAnswerWithOtherByIndexes,
@@ -15,7 +16,8 @@ export function MobileNativeChatQuestion({
   onCancel,
   onCollapse,
   notice,
-  autoFocus
+  autoFocus,
+  attachTo
 }: {
   question: MobileChatQuestion
   /** A grouped question's answer is the shared encoding, sent with the prompt it was picked on. */
@@ -25,6 +27,8 @@ export function MobileNativeChatQuestion({
   onCollapse?: () => void
   notice?: string | null
   autoFocus?: boolean
+  /** The chat a grouped question's files upload to; null where its host takes none on an answer. */
+  attachTo?: Omit<MobileNativeChatAskAttachTo, 'scope'> | null
 }): React.JSX.Element {
   const cancel = onCancel && (() => onCancel(question.prompt))
   // Picks and step belong to one question: a caller that keeps the card mounted for the next starts fresh.
@@ -39,6 +43,14 @@ export function MobileNativeChatQuestion({
         onCollapse={onCollapse}
         notice={notice}
         autoFocus={autoFocus}
+        attachTo={
+          attachTo && question.prompt
+            ? {
+                ...attachTo,
+                scope: `${question.prompt.itemId}:${question.prompt.expectedRevision}`
+              }
+            : null
+        }
       />
     )
   }

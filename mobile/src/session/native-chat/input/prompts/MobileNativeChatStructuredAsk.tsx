@@ -5,6 +5,7 @@ import {
   structuredQuestionCard
 } from '../../../../../../src/shared/native-chat/input/questions/structured-agent-question-card'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
+import type { MobileNativeChatAskAttachTo } from './use-mobile-native-chat-ask-attachments'
 
 /** Grouped structured prompts use the terminal ask card, as on desktop. */
 export function MobileNativeChatStructuredAsk({
@@ -13,7 +14,8 @@ export function MobileNativeChatStructuredAsk({
   onCancel,
   onCollapse,
   notice,
-  autoFocus
+  autoFocus,
+  attachTo
 }: {
   questions: readonly AgentJournalQuestion[]
   /** Receives the whole answer set in the shared answer encoding. */
@@ -22,6 +24,7 @@ export function MobileNativeChatStructuredAsk({
   onCollapse?: () => void
   notice?: string | null
   autoFocus?: boolean
+  attachTo?: MobileNativeChatAskAttachTo | null
 }): React.JSX.Element {
   return (
     <MobileNativeChatAsk
@@ -34,6 +37,7 @@ export function MobileNativeChatStructuredAsk({
       onCollapse={onCollapse}
       notice={notice}
       autoFocus={autoFocus}
+      attachTo={attachTo}
     />
   )
 }

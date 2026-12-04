@@ -1,4 +1,5 @@
 import { NativeChatQuestionText } from './NativeChatQuestionText'
+import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatMessageTimestamp } from '../messages/rows/NativeChatMessageTimestamp'
 import { NativeChatAwaitingInputRow } from './NativeChatAwaitingInputRow'
@@ -21,9 +22,12 @@ import {
 export function NativeChatResolutionReceipt({
   body,
   disclosureId,
-  awaiting = true
+  awaiting = true,
+  hostEnvironmentId
 }: {
   body: NativeChatResolvedPrompt
+  /** The paired server the chat runs on, which reads back files sent with an answer. */
+  hostEnvironmentId?: string
   /** Message this receipt stands in for; keys the question row's disclosure. */
   disclosureId?: string
   /** False once the prompting agent ends: report the pending question without implying anyone still waits. */
@@ -81,18 +85,27 @@ export function NativeChatResolutionReceipt({
         return (
           <div key={answer.key}>
             {heading ? <NativeChatQuestionText content={heading} /> : null}
-            <p className="line-clamp-3 whitespace-pre-wrap break-words">
-              {answer.answer === ''
-                ? t(
-                    'components.native-chat.receipt.emptyAnswer',
-                    NATIVE_CHAT_RECEIPT_COPY.emptyAnswer
-                  )
-                : (answer.answer ??
-                  t(
-                    'components.native-chat.receipt.unavailable',
-                    NATIVE_CHAT_RECEIPT_COPY.unavailable
-                  ))}
-            </p>
+            {answer.answer === '' && answer.attachments ? null : (
+              <p className="line-clamp-3 whitespace-pre-wrap break-words">
+                {answer.answer === ''
+                  ? t(
+                      'components.native-chat.receipt.emptyAnswer',
+                      NATIVE_CHAT_RECEIPT_COPY.emptyAnswer
+                    )
+                  : (answer.answer ??
+                    t(
+                      'components.native-chat.receipt.unavailable',
+                      NATIVE_CHAT_RECEIPT_COPY.unavailable
+                    ))}
+              </p>
+            )}
+            {answer.attachments ? (
+              <NativeChatQuestionAttachmentChips
+                className="py-1"
+                files={answer.attachments.map((path) => ({ id: path, path }))}
+                hostEnvironmentId={hostEnvironmentId}
+              />
+            ) : null}
           </div>
         )
       })}

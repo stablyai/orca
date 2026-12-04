@@ -1,3 +1,4 @@
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { AgentSessionRewindSurface } from '../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
@@ -87,6 +88,8 @@ export type MobileNativeChatController = {
   nativeChatPromptKey: string | null
   /** Only a structured chat's journal question; a terminal chat's questions are asks. */
   nativeChatQuestion: MobileChatQuestion | null
+  /** Where files on that question's answer upload; null where the host takes none. */
+  nativeChatQuestionAttachTo: { client: RpcClient; sessionId: string } | null
   // Keep dismissal above chat-view unmounts so toggling views cannot resurrect an answered ask.
   nativeChatAsk: AskPrompt | null
   nativeChatAskSendSource?: NativeChatAnswerSource

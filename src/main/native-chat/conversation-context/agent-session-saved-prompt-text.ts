@@ -41,7 +41,8 @@ function questionInterpretation(body: AgentJournalQuestionItem): string[] {
               ? `Submitted free text: resolution.answers[${body.resolution.answers.indexOf(answer)}].other`
               : `Legacy free text: ${JSON.stringify(answer.other)}`
           ]
-        : [])
+        : []),
+      ...(answer.attachments ?? []).map((path) => `Attached file: ${JSON.stringify(path)}`)
     ]
   })
 }

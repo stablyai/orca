@@ -61,8 +61,9 @@ export function withoutPendingQueuedAnswers(
   )
 }
 
-/** Option indices in display order plus free text; selectors address stable numbers rather than labels. */
-export type AskAnswerSelection = { indices: number[]; other?: string }
+/** Option indices in display order plus free text; selectors address stable numbers rather than labels.
+ *  `attachments` are host paths, sent only by a structured question's answer. */
+export type AskAnswerSelection = { indices: number[]; other?: string; attachments?: string[] }
 
 /** raw is verbatim PTY input; text must pass through the caller’s paste sanitizer. */
 export type AskAnswerKeyGroup = { raw: string } | { text: string }
