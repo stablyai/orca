@@ -27,9 +27,6 @@ import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-com
 import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-// oxfmt-ignore
-import { noteClientDeclines, removePendingClientDeclines, runtimeClientUpdateTouchesHooks } from './runtime-client-hook-reconcile'
-import { agentHookConsentPatch } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
@@ -89,7 +86,6 @@ export class RuntimeClientSettingsController {
       agentDefaultArgs: launchProfile.agentDefaultArgs,
       agentDefaultEnv: launchProfile.agentDefaultEnv,
       agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
-      agentHookConsent: settings.agentHookConsent ?? {},
       claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled !== false,
       // Mobile honors this Copy option; absence from older hosts means on (#19770).
       terminalCopyTrimsGutter: settings.terminalCopyTrimsGutter !== false,
@@ -179,12 +175,10 @@ export class RuntimeClientSettingsController {
       }
     }
     const beforeSettings = this.store.getSettings()
+    const before = beforeSettings.agentStatusHooksEnabled !== false
     // Legacy clients can select an agent or a shell, but cannot select None.
     this.store.updateSettings(
-      {
-        ...buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
-        ...agentHookConsentPatch(beforeSettings.agentHookConsent, updates.agentHookConsent)
-      },
+      buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
       { notifyListeners: true }
     )
     const settings = this.store.getSettings()
@@ -193,8 +187,14 @@ export class RuntimeClientSettingsController {
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
       this.notifyReposChanged?.()
     }
-    if (runtimeClientUpdateTouchesHooks(updates, beforeSettings, settings)) {
-      noteClientDeclines(updates)
+    if (
+      // An explicit enable while already enabled is a repair request (`orca agent hooks on`), so a wiped hook config reinstalls.
+      updates.agentStatusHooksEnabled === true ||
+      (typeof updates.agentStatusHooksEnabled === 'boolean' &&
+        before !== updates.agentStatusHooksEnabled) ||
+      (updates.disabledTuiAgents !== undefined &&
+        !haveSameDisabledTuiAgents(beforeSettings.disabledTuiAgents, settings.disabledTuiAgents))
+    ) {
       await this.reconcileManagedAgentHooks()
     }
     return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
@@ -300,10 +300,9 @@ export class RuntimeClientSettingsController {
       }
       const { applyAgentStatusHooksEnabled } =
         await import('../../../agent-hooks/installation/managed-agent-hook-controls')
-      // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
-      const keepSharedEntries = isWslHostOrcadProcess()
       await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
-        keepSharedEntries,
+        // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
+        keepSharedEntries: isWslHostOrcadProcess(),
         shouldHydrateShellPath: getAppEnvironment().isPackaged(),
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) => {
@@ -311,7 +310,6 @@ export class RuntimeClientSettingsController {
           return current !== undefined && isAgentStatusHooksEnabledForAgent(current, agent)
         }
       })
-      await removePendingClientDeclines(this.store, keepSharedEntries)
     })
     this.reconciliationTail = reconciliation.catch(() => {})
     return reconciliation

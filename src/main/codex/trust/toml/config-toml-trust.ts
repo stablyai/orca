@@ -196,7 +196,9 @@ export function removeHookTrustEntries(configPath: string, keys: readonly string
 }
 
 export function readHookTrustEntries(configPath: string): Map<string, CodexHookTrustState> {
-  return readHookTrustSnapshot(configPath).entries()
+  return existsSync(configPath)
+    ? readHookTrustEntriesFromContent(readTomlFile(configPath))
+    : new CodexHookTrustEntryMap()
 }
 
 /** Check exact spellings: separator-folded lookups could hide a missing Windows approval table. */
