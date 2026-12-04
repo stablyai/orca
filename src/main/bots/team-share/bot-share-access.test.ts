@@ -84,6 +84,11 @@ describe('teammate access from the share list', () => {
       members: [{ id: 'U1', name: 'Sam', source: 'slack', workspaceId: 'T1' }],
       handedPairedWorkspaces: [{ environmentId: 'env-secret', worktreeId: 'wt-secret' }],
       slack: { appId: 'A1', teamId: 'T1', ownerUserId: 'U-OWNER' },
+      offerAnswers: [
+        { cardId: 'card-declined', dismissed: true },
+        { cardId: 'card-accepted', dismissed: true, sent: { chosen: ['owner@example.com'] } },
+        { cardId: 'card-sent-only', sent: { chosen: ['ws-secret'] } }
+      ],
       chatSessionId: 'owner-home',
       shares: [alice]
     })
@@ -96,10 +101,14 @@ describe('teammate access from the share list', () => {
       avatarColor: '#3366ff',
       members: [{ id: 'U1', name: 'Sam', source: 'slack', workspaceId: 'T1' }],
       slack: { appId: 'A1', teamId: 'T1' },
+      offerAnswers: [
+        { cardId: 'card-declined', dismissed: true },
+        { cardId: 'card-accepted', dismissed: true }
+      ],
       chatSessionId: null,
       shareViewer: { ownerHomeSessionId: 'owner-home' }
     })
-    expect(JSON.stringify(listed)).not.toMatch(/secret|U-OWNER|permissionMode/)
+    expect(JSON.stringify(listed)).not.toMatch(/secret|U-OWNER|permissionMode|owner@example\.com/)
   })
 
   it('ends a removed account’s devices on that bot, and no one’s for a removed invite', async () => {
