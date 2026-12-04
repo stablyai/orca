@@ -2631,6 +2631,7 @@
       "terminals_one": "{{count}} Terminal",
       "terminals_other": "{{count}} Terminals",
       "upToDate": "Aktuell",
+      "alreadyCurrent": "Orca ist aktuell",
       "updateComputerFirst": "Zuerst {{computer}} aktualisieren"
     },
     "updateNotice": {
@@ -3215,6 +3216,8 @@
       "interrupt": "Terminal unterbrechen",
       "alt": "Alt",
       "shift": "Shift",
+      "latchOnce": "Nur für die nächste Taste",
+      "latchLocked": "Bleibt aktiv",
       "keysModeLabel": "Tastenmodus: Eingaben gehen direkt an das Terminal. Zum Nachrichtenmodus wechseln",
       "messageModeLabel": "Nachrichtenmodus: Schreiben, dann senden. Zum Tastenmodus wechseln",
       "moreKeys": "Weitere Tasten und Aktionen",

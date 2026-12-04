@@ -1,4 +1,8 @@
-import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
+import {
+  credentialFileExists,
+  inCredentialFileOrder,
+  stageCredentialFile
+} from '../credentials/credential-file-io'
 import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
@@ -39,6 +43,7 @@ export type AntigravityAccountVault = {
   accounts: StoredAntigravityAccount[]
   accountOrder?: string[]
   selectedAccountId: string | null
+  pendingAutomaticSelection?: string
   /** Older builds drop it when they write the vault; Orca then reads the login again on request. */
   verifiedLogin?: VerifiedAntigravityLogin
 }
@@ -166,6 +171,10 @@ export function createEncryptedAntigravityAccountStore(
               }
             ),
             selectedAccountId: value.selectedAccountId,
+            ...(typeof value.pendingAutomaticSelection === 'string' &&
+            ids.has(value.pendingAutomaticSelection)
+              ? { pendingAutomaticSelection: value.pendingAutomaticSelection }
+              : {}),
             ...(Array.isArray(value.accountOrder) &&
             value.accountOrder.every((id): id is string => typeof id === 'string')
               ? { accountOrder: value.accountOrder }
@@ -207,7 +216,14 @@ export function createEncryptedAntigravityAccountStore(
           if (encrypted.length > MAX_VAULT_BYTES) {
             throw new Error('vault exceeds readable size')
           }
-          await writeCredentialFileAtomic(path, encrypted, undefined, true)
+          await (vault.pendingAutomaticSelection
+            ? inCredentialFileOrder(path, () =>
+                stageCredentialFile(path, encrypted, {
+                  durable: true,
+                  requirePrivateWindowsFile: true
+                })
+              )
+            : writeCredentialFileAtomic(path, encrypted, undefined, true))
           if (process.platform !== 'win32' && ((await stat(path)).mode & 0o077) !== 0) {
             throw new Error('unsafe permissions')
           }

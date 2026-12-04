@@ -179,6 +179,35 @@ it('never restarts under Keep', async () => {
   expect({ restarts: restarts.mock.calls.length, events }).toEqual({ restarts: 0, events: [] })
 })
 
+it('uses existing foreground identity for an automatic switch even when the preference is Restart', async () => {
+  const { runtime, restarts } = await runtimeWithAgyTerminal({
+    settings: { antigravityAccountSwitchRunningSessions: 'restart' },
+    conversation: null
+  })
+  runtime.attachWindow(1)
+  const accountSelectedElsewhere = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch calls only this notice.
+  runtime.setNotifier({ accountSelectedElsewhere } as never)
+  const confirmForegroundProcess = vi.fn(async () => 'agy')
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => 'node',
+    confirmForegroundProcess
+  })
+  selectHostAccount('next')
+  await runtime.onAntigravityAccountSwitched({ from: 'prev', to: 'next', keepRunning: true })
+  expect(confirmForegroundProcess).not.toHaveBeenCalled()
+  expect(restarts).not.toHaveBeenCalled()
+  expect(accountSelectedElsewhere).toHaveBeenCalledWith(
+    'antigravity',
+    expect.objectContaining({
+      keepRunning: true,
+      terminals: [{ ptyId: AGY, accountId: 'prev' }]
+    })
+  )
+})
+
 it('leaves a windowless host’s terminals under Ask until the switching client answers', async () => {
   const { runtime, events, restarts } = await runtimeWithAgyTerminal()
   selectHostAccount('next')

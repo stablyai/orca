@@ -10,7 +10,10 @@ import {
 } from '../../../../antigravity/antigravity-host-acp'
 import { isAntigravityAgyOrcaAccountHome } from '../../../../antigravity/antigravity-agy-orca-home'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-session/launch/structured-agent-launch-support'
+import {
+  resolveHostStructuredAgentLaunchEnvironment,
+  type LaunchEnvironmentSettings
+} from '../../../agent-session/launch/structured-agent-launch-support'
 import { acpHostBackendInput } from '../../../../acp/launch/acp-launch-command'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
@@ -64,7 +67,13 @@ export function readAgySignInInBackground(runtime: OrcaRuntimeService): void {
 /** The HOME new host agy chats launch with, when it shares the login an account switch changes;
  *  a login shell or the agent's settings can set one other than Orca's own. Unknown after
  *  LAUNCH_HOME_WAIT_MS, or when unreadable. */
-export function sharedAgyLaunchHome(runtime: OrcaRuntimeService): Promise<string | undefined> {
+export type AgyLaunchSettingsRuntime = {
+  requireStore: () => { getSettings: () => LaunchEnvironmentSettings }
+}
+
+export function sharedAgyLaunchHome(
+  runtime: AgyLaunchSettingsRuntime
+): Promise<string | undefined> {
   const read = async (): Promise<string | undefined> => {
     // agy's login is in the system keyring, which every HOME shares, unless it keeps a file per HOME.
     if (process.platform === 'win32' || (await antigravityUsesFileStoreAsync(process.env))) {

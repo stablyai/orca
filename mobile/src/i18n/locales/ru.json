@@ -2767,6 +2767,7 @@
       "terminals_one": "{{count}} терминал",
       "terminals_other": "{{count}} терминала",
       "upToDate": "Обновлений нет",
+      "alreadyCurrent": "Установлена актуальная версия Orca",
       "updateComputerFirst": "Сначала обновите {{computer}}"
     },
     "updateNotice": {
@@ -3407,7 +3408,9 @@
       "pasteFromClipboard": "Вставить из буфера обмена",
       "control": "Control",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Только для следующей клавиши",
+      "latchLocked": "Зафиксировано"
     },
     "activeContent": {
       "creatingTab": "Создание…",
