@@ -58,20 +58,22 @@ export function useNativeChatSpellingFix(inputRef: RefObject<NativeChatComposerI
     let first: Misspelling | undefined
     let next: Misspelling | undefined
     for (const word of misspellings(input.textRuns(), spelling.isMisspelled)) {
-      first ??= word
+      if (!first) {
+        first = word
+      }
       if (fix ? word.from >= fix.to : word.to >= start) {
         next = word
         break
       }
     }
-    next ??= first
-    if (!next) {
+    const target = next ?? first
+    if (!target) {
       setFix(null)
       return
     }
-    input.setSelectionRange(next.from, next.to)
-    const suggestions = spelling.suggestions(next.word).slice(0, MAX_SUGGESTIONS)
-    setFix({ ...next, suggestions, active: 0, caret })
+    input.setSelectionRange(target.from, target.to)
+    const suggestions = spelling.suggestions(target.word).slice(0, MAX_SUGGESTIONS)
+    setFix({ ...target, suggestions, active: 0, caret })
   }
 
   const choose = (suggestion: string | undefined): void => {
