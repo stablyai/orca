@@ -27597,8 +27597,8 @@
         "control": "control characters",
         "other": "other invisible characters"
       },
-      "removedOne": "Removed 1 hidden character ({{kinds}}) from text added to this message. Hidden characters can carry instructions you can't see.",
-      "removedMany": "Removed {{count}} hidden characters ({{kinds}}) from text added to this message. Hidden characters can carry instructions you can't see."
+      "removedOne": "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
+      "removedMany": "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see."
     }
   },
   "quitAndStopAllSessions": {

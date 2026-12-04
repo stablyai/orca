@@ -132,7 +132,10 @@ export function stripHiddenCharactersFromEdit(
     start++
   }
   let end = 0
-  while (end < shorter - start && before.at(-1 - end) === after.at(-1 - end)) {
+  while (
+    end < shorter - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  ) {
     end++
   }
   // Never split a surrogate pair at either edge of the edit.
@@ -189,12 +192,12 @@ export function hiddenCharacterRemovalNotice(
   return removal.count === 1
     ? t(
         'nativeChat.hiddenCharacters.removedOne',
-        "Removed 1 hidden character ({{kinds}}) from text added to this message. Hidden characters can carry instructions you can't see.",
+        "1 hidden character removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
         { kinds }
       )
     : t(
         'nativeChat.hiddenCharacters.removedMany',
-        "Removed {{count}} hidden characters ({{kinds}}) from text added to this message. Hidden characters can carry instructions you can't see.",
+        "{{count}} hidden characters removed ({{kinds}}). Hidden characters can carry instructions you can't see.",
         { count: removal.count, kinds }
       )
 }
