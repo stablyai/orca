@@ -70,7 +70,8 @@ export async function createDrivenBrowserTabInRenderer(
 /**
  * The caller was told this tab failed, yet the renderer may still have opened it: it is closed,
  * and its id freed only once the renderer confirms it is gone, so no late guest registers unmarked.
- * The renderer handles requests in order, so its answer covers the create sent before it.
+ * The renderer answers a close only once the create sent before it settled, even one its layout
+ * is still opening, so "not found" means no tab will open under this id.
  */
 async function cancelUnsettledBrowserTab(windowId: number, browserPageId: string): Promise<void> {
   try {

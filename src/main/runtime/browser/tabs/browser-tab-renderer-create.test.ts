@@ -22,7 +22,11 @@ type FakeRenderer = {
   answersClose: boolean
 }
 
-/** The renderer that owns the tab model, handling requests in order as the real one does. */
+/**
+ * The renderer that owns the tab model, modelled as opening or dropping a tab at once: its close
+ * answer always reflects every open before it. A layout-owned open still pending when the close
+ * arrives is covered against the real renderer in browser-tab-close-request.test.ts.
+ */
 const renderer = vi.hoisted(() => {
   const state: FakeRenderer = { live: true, pages: new Set(), create: 'open', answersClose: true }
   return state

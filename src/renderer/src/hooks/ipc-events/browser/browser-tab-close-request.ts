@@ -4,6 +4,10 @@ import { useAppStore } from '../../../store/index'
 import { closeBrowserTabWithReply } from './browser-tab-close-with-reply'
 import { closeAndReply } from './browser-tab-layout-replies'
 import {
+  afterPendingTab,
+  isTabOpenPending
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import {
   findBrowserTabWorktreeId,
   isBrowserWorkspaceOwnedByPairedServer,
   isDesktopRenderedBrowserTab,
@@ -29,6 +33,12 @@ function pairedServerWorkspaceError(): string {
 }
 
 export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void {
+  // A tab main's layout is still opening is not in the store yet: answer once that open settles,
+  // so "not found" only ever means no tab will appear under this id.
+  if (data.tabId && isTabOpenPending(data.tabId)) {
+    afterPendingTab(data.tabId, () => handleBrowserTabCloseRequest(data))
+    return
+  }
   try {
     const store = useAppStore.getState()
     const explicitTargetId = data.tabId ?? null
