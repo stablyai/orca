@@ -9,9 +9,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() }
 }))
 
-const shared = vi.hoisted((): { log: { read: (query: object) => Promise<unknown[]> } | null } => ({
-  log: null
-}))
+// Hoisted above the imports; the type annotation is erased, so naming the imported class is fine.
+const shared = vi.hoisted((): { log: BrowserPasswordAgentAuditLog | null } => ({ log: null }))
 vi.mock('../../browser-passwords/browser-password-agent-audit-log', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   browserPasswordAgentAuditLog: () => shared.log
