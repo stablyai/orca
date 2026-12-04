@@ -55,8 +55,8 @@ export function agentSectionDisclosureKey(groupBy: AgentListGroupBy, sectionKey:
 
 export const agentWorkersDisclosureKey = (rowKey: string): string => `agents:workers:${rowKey}`
 
-/** The groups a grouped view opens with; the caller latches them so live reordering moves none. */
-export function defaultOpenGroups(sections: readonly AgentListSection[]): ReadonlySet<string> {
+/** The groups a grouped view opens with; latched so live reordering moves none. */
+function defaultOpenGroups(sections: readonly AgentListSection[]): ReadonlySet<string> {
   return new Set(sections.slice(0, GROUPS_OPEN_FIRST).map((section) => section.key))
 }
 
@@ -133,4 +133,48 @@ export function buildAgentListWindow(
     sections: listed.map((section) => windowSection(section, state, grouped)),
     groupsRemaining: grouped ? Math.max(0, sections.length - listed.length) : 0
   }
+}
+
+/** How far the user paged in one view. */
+export type AgentListPaging = Readonly<{
+  /** What the list shows: a change starts the counts over. */
+  resetKey: string
+  /** The same less the search text: a search and its clearing keep the latched groups. */
+  latchKey: string
+  shown: Readonly<Record<string, number>>
+  groupsShown: number
+  workersShown: Readonly<Record<string, number>>
+  /** A grouped view's default-open groups, latched at its first data; null until then. */
+  openByDefault: ReadonlySet<string> | null
+}>
+
+/** The paging for this render; `paging` itself when nothing changed, so a caller can store it while rendering. */
+export function settleAgentListPaging(
+  paging: AgentListPaging | null,
+  keys: Readonly<{ resetKey: string; latchKey: string }>,
+  sections: readonly AgentListSection[],
+  grouped: boolean
+): AgentListPaging {
+  const current =
+    paging?.resetKey === keys.resetKey
+      ? paging
+      : {
+          ...keys,
+          shown: {},
+          groupsShown: GROUPS_PER_PAGE,
+          workersShown: {},
+          openByDefault: paging?.latchKey === keys.latchKey ? paging.openByDefault : null
+        }
+  return current.openByDefault === null && grouped && sections.length > 0
+    ? { ...current, openByDefault: defaultOpenGroups(sections) }
+    : current
+}
+
+/** A header tap. Opening shows at least one page: a section or group the user opens is never cut to its preview. */
+export function toggleAgentListSection(
+  paging: AgentListPaging,
+  entry: AgentListWindowSection
+): AgentListPaging {
+  const shown = Math.max(paging.shown[entry.key] ?? 0, AGENT_LIST_PAGE)
+  return entry.open ? { ...paging } : { ...paging, shown: { ...paging.shown, [entry.key]: shown } }
 }

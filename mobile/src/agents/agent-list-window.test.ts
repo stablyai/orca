@@ -7,17 +7,20 @@ import {
   type AgentListGroupBy,
   type AgentListSection
 } from './agent-list-model'
-import type { AgentListRow } from './agent-list-rows'
+import type { AgentListInput, AgentListRow } from './agent-list-rows'
 import {
   agentSectionDisclosureKey,
   agentWorkersDisclosureKey,
   buildAgentListWindow,
-  defaultOpenGroups,
+  settleAgentListPaging,
+  toggleAgentListSection,
+  type AgentListPaging,
   type AgentListWindowState
 } from './agent-list-window'
 import {
   BIG_WORKSPACE,
   COORDINATOR,
+  LARGE_LIST_NOW,
   largeAgentListInput
 } from './test-support/large-agent-list-fixture'
 
@@ -50,10 +53,16 @@ function expectRowOrder(rows: readonly AgentListRow[]) {
 
 const input = largeAgentListInput()
 
-function listFor(groupBy: AgentListGroupBy, query = '') {
+function listFor(groupBy: AgentListGroupBy, query = '', from: AgentListInput = input) {
   const view = { ...DEFAULT_AGENT_LIST_VIEW, groupBy }
-  return buildAgentList(input, { view, hostFilter: null, query }).sections
+  return buildAgentList(from, { view, hostFilter: null, query }).sections
 }
+
+const settle = (
+  paging: AgentListPaging | null,
+  sections: readonly AgentListSection[],
+  query = ''
+) => settleAgentListPaging(paging, { resetKey: `w|${query}`, latchKey: 'w' }, sections, !query)
 
 function windowFor(
   sections: readonly AgentListSection[],
@@ -66,7 +75,7 @@ function windowFor(
     shown: {},
     groupsShown: 20,
     workersShown: {},
-    openByDefault: groupBy === 'status' ? new Set() : defaultOpenGroups(sections),
+    openByDefault: settle(null, groupBy === 'status' ? [] : sections).openByDefault ?? new Set(),
     toggled: () => false,
     ...state
   })
@@ -143,5 +152,58 @@ describe('Agents tab load order at owner scale', () => {
     expectRowOrder(sections[0].rows)
     const firstIdle = sections[0].rows.findIndex((row) => row.dotState === 'idle')
     expect(sections[0].rows.slice(firstIdle).every((row) => row.dotState === 'idle')).toBe(true)
+  })
+
+  it('keeps the latched groups through a live reorder, a search and its clearing', () => {
+    const before = listFor('workspace')
+    const latched = settle(null, before)
+    // The fourth group's agent becomes the newest anywhere, so it now leads.
+    const [moved] = before[3].rows
+    const bump = (entry: (typeof moved)['entry']) => {
+      const activity = entry.agent.activity
+      return entry === moved.entry && activity?.listed
+        ? { ...entry, agent: { ...entry.agent, activity: { ...activity, sortAt: LARGE_LIST_NOW } } }
+        : entry
+    }
+    const live: AgentListInput = {
+      ...input,
+      worktreeInfo: Object.fromEntries(
+        Object.entries(input.worktreeInfo).map(([id, info]) => [
+          id,
+          { ...info, agents: info.agents?.map(bump) }
+        ])
+      )
+    }
+    const after = listFor('workspace', '', live)
+    expect(after[0].key).toBe(before[3].key)
+    expect(settle(latched, after)).toBe(latched)
+
+    const searched = settle(latched, listFor('workspace', BIG_WORKSPACE, live), BIG_WORKSPACE)
+    const cleared = settle(searched, after)
+    expect(cleared.openByDefault).toBe(latched.openByDefault)
+    const view = windowFor(after, 'workspace', {
+      openByDefault: cleared.openByDefault ?? new Set()
+    })
+    expect(view.sections.slice(0, 5).map((s) => s.open)).toEqual([false, true, true, true, false])
+  })
+
+  it('opens a collapsed section or group with a full page, not its preview', () => {
+    for (const [groupBy, key] of [
+      ['status', 'done'],
+      ['workspace', `mac:${BIG_WORKSPACE}`]
+    ] as const) {
+      const sections = listFor(groupBy)
+      const paging = settle(null, groupBy === 'status' ? [] : sections)
+      const toggleKey = agentSectionDisclosureKey(groupBy, key)
+      const closed = windowFor(sections, groupBy, { toggled: (k) => k === toggleKey })
+      const entry = closed.sections.find((s) => s.key === key)
+      if (!entry) {
+        throw new Error(`no ${key} section`)
+      }
+      expect(entry.open).toBe(false)
+      const { shown } = toggleAgentListSection(paging, entry)
+      const reopened = windowFor(sections, groupBy, { shown })
+      expect(reopened.sections.find((s) => s.key === key)?.data).toHaveLength(25)
+    }
   })
 })
