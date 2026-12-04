@@ -66,7 +66,7 @@ export function codexEchoVia(
   providerIdentity: AgentJournalItemIdentity
 ): AgentJournalTurnJoin | null {
   return providerIdentity.provider === 'codex'
-    ? echoes.echoedVia(clientMessageId, providerIdentity.threadId, providerIdentity.turnId)
+    ? echoes.echoedVia(clientMessageId, providerIdentity)
     : echoes.sentVia(clientMessageId)
 }
 

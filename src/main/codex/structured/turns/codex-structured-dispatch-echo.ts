@@ -175,7 +175,6 @@ export function createCodexDispatchEchoes(
         if (entry) {
           entry.answeredAt = at
         }
-        settleReadyReceipts()
       }),
     observeStatus: (active) =>
       reporting(() => {

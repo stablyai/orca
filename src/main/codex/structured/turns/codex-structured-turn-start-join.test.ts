@@ -4,6 +4,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readCodexDispatchEcho } from './codex-dispatch-receipt-correlation'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
+import { codexAcquisitionNotificationHandler } from '../acquisition/codex-structured-acquisition-notification'
+import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import {
   codexAcceptedSend,
   codexEchoVia
@@ -85,6 +87,11 @@ it('does not give an ambiguous steer echo to either send sharing the turn', () =
   const echoes = createCodexDispatchEchoes()
   const identity = { provider: 'codex' as const, threadId: 'thread', turnId: 'turn', ordinal: 2 }
   const user = { type: 'userMessage', id: 'turn-item', content: [{ type: 'text', text: 'go' }] }
+  echoes.arm('opener')
+  echoes.expect('opener', 'thread', 'start')
+  echoes.bindTurn('opener', 'thread', 'turn', 'start')
+  codexEchoVia(echoes, 'opener', { ...identity, ordinal: 0 })
+  echoes.settle('opener')
   const beforeEitherWrite = echoes.latestSequence()
   for (const id of ['first', 'second']) {
     echoes.arm(id)
@@ -103,6 +110,85 @@ it('does not give an ambiguous steer echo to either send sharing the turn', () =
       dispatchSequenceAtReceipt: beforeEitherWrite
     })
   ).toBeNull()
+})
+
+it('keeps relay replay outside the writes in this acquisition while exact receipts still apply', () => {
+  const echoes = createCodexDispatchEchoes()
+  const identity = { provider: 'codex' as const, threadId: 'thread', turnId: 'turn', ordinal: 1 }
+  const acquisition = new CodexAcquisitionWindow()
+  const relay = {
+    reattached: true,
+    recordSeq: () => 3,
+    replayThrough: () => 4
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only reads the connection's relay facts.
+  acquisition.connection = { relay } as typeof acquisition.connection
+  const read = vi.fn(
+    (
+      _id: string,
+      _method: string,
+      params: { item: { type: string; id: string } },
+      _at?: number,
+      sequence?: number
+    ) =>
+      readCodexDispatchEcho(params.item, identity, echoes, {
+        params,
+        dispatchSequenceAtReceipt: sequence
+      })
+  )
+  const receive = codexAcquisitionNotificationHandler({
+    acquisition,
+    sessionId: 'chat',
+    dispatchEchoes: echoes,
+    primaryThreadId: () => 'thread',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only handle is called for these notices.
+    notificationRetries: { handle: read } as never,
+    deliver: (_acquisition, _id, deliver) => {
+      deliver()
+    },
+    now: () => 1_000
+  })
+  echoes.arm('new-steer')
+  echoes.expect('new-steer', 'thread', 'steer', 'turn')
+  echoes.bindTurn('new-steer', 'thread', 'turn', 'steer')
+  const item = { type: 'userMessage', id: 'old-item' }
+  receive('item/completed', { threadId: 'thread', turnId: 'turn', item })
+  expect(read.mock.calls[0]?.[4]).toBe(-1)
+  expect(read.mock.results[0]?.value).toBeNull()
+  receive('item/completed', {
+    threadId: 'thread',
+    turnId: 'turn',
+    item: { ...item, clientId: 'old-steer' }
+  })
+  expect(read.mock.results[1]?.value?.clientMessageId).toBe('old-steer')
+})
+
+it('reconciles a deferred echo after the competing timed-out send receives exact evidence', () => {
+  const accepted: string[] = []
+  const echoes = createCodexDispatchEchoes(undefined, (id) => accepted.push(id))
+  for (const id of ['first', 'second']) {
+    echoes.arm(id)
+    echoes.expect(id, 'thread', 'start')
+  }
+  const firstTurn = {
+    provider: 'codex' as const,
+    threadId: 'thread',
+    turnId: 'first-turn',
+    ordinal: 0
+  }
+  const item = { type: 'userMessage', id: 'item' }
+  expect(readCodexDispatchEcho(item, firstTurn, echoes)).toBeNull()
+  echoes.bindTurn('first', 'thread', 'first-turn', 'start')
+  echoes.answered('second', echoes.tick())
+  expect(accepted).toEqual([])
+  const exact = readCodexDispatchEcho(
+    { ...item, clientId: 'second' },
+    { ...firstTurn, turnId: 'second-turn' },
+    echoes
+  )
+  expect(exact?.clientMessageId).toBe('second')
+  echoes.settle('second')
+  expect(accepted).toEqual(['first'])
 })
 
 /** A host with one turn running that takes no steer (interrupt-acknowledged), so the send falls
