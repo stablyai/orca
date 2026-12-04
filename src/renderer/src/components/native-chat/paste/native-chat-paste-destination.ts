@@ -3,6 +3,7 @@ import { insertNativeChatComposerDraftText } from '../drafts/native-chat-compose
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { captureNativeChatEditDraftDestination } from '../drafts/native-chat-composer-draft-memory'
 import { nativeChatPasteUnavailableNotice } from '@/components/native-chat/paste/native-chat-paste-request'
+import { stripNativeChatAddedText } from '../composer/controls/native-chat-hidden-characters'
 
 function captureNativeChatPasteDestination(
   scope: string | undefined,
@@ -25,7 +26,11 @@ function captureNativeChatPasteDestination(
       return
     }
     if (destination) {
-      insertNativeChatComposerDraftText(destination.scopeKey, text, { paste: true })
+      insertNativeChatComposerDraftText(
+        destination.scopeKey,
+        stripNativeChatAddedText(destination.scopeKey, text),
+        { paste: true }
+      )
     } else {
       setNotice(nativeChatPasteUnavailableNotice())
     }

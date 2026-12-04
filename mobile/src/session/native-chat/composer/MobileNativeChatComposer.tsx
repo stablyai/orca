@@ -28,6 +28,8 @@ import { mobileNativeChatComposerStylesSheet as stylesSheet } from './field/mobi
 import { composerInputStylesSheet as inputStylesSheet } from '../../../components/composer-input/composer-input-styles'
 import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatComposerSendSlot'
 import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
+import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
+import { MobileNativeChatHiddenCharactersTab } from './hidden-characters/MobileNativeChatHiddenCharactersTab'
 import { MobileNativeChatEditActions } from './field/MobileNativeChatEditActions'
 import {
   MobileNativeChatContextLimitLine,
@@ -66,7 +68,7 @@ export function MobileNativeChatComposer({
   editSession,
   onPickSkill,
   value,
-  onChangeText,
+  onChangeText: onDraftChange,
   onSend,
   sendSurfaceId,
   getSendCompletionGeneration,
@@ -116,10 +118,12 @@ export function MobileNativeChatComposer({
   )
   const picker = pickerState[0]
   const files = structured?.files ?? NO_FILES
+  const hidden = useMobileNativeChatHiddenCharacters(draftScopeKey, value, onDraftChange)
+  const onChangeText = hidden.changeText
   const onWebPaste = mobileNativeChatComposerPasteHandler({
     disabled: disabled || offline || editSession?.locked === true,
     onPasteImages,
-    onAttachPastedText: structured?.onAttachPastedText
+    onAttachPastedText: hidden.stripping(structured?.onAttachPastedText)
   })
   // Only a structured chat's sends reach the host's mention context, as on the desktop.
   const mentionBots = useMobileNativeChatMentionBots(!roomMentions && structured !== null)
@@ -280,6 +284,7 @@ export function MobileNativeChatComposer({
         {orca.usageSheet}
         {goal.strip}
         {editSession ? null : <MobileNativeChatQuoteTab {...{ value, onChangeText, fieldRef }} />}
+        <MobileNativeChatHiddenCharactersTab {...hidden} />
         <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
           <View
             style={[styles.barContent, collapsed && styles.barContentPill]}

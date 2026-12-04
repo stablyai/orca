@@ -53,6 +53,10 @@ import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-m
 import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStore } from '@/store'
+import {
+  stripNativeChatAddedSlice,
+  stripNativeChatAddedText
+} from '../controls/native-chat-hidden-characters'
 
 const NO_IMAGES: readonly string[] = []
 const NOT_COMPOSING = (): boolean => false
@@ -137,13 +141,17 @@ function NativePromptEditor({
         if (text == null) {
           return false
         }
-        const content = editor?.schema.nodeFromJSON(promptTextContent(toLfPastedText(text)))
+        const content = editor?.schema.nodeFromJSON(
+          promptTextContent(stripNativeChatAddedText(scopeKey, toLfPastedText(text)))
+        )
         if (!content) {
           return false
         }
         view.dispatch(view.state.tr.replaceSelection(new Slice(content.content, 1, 1)))
         return true
       },
+      // Dropped text reaches the editor only here.
+      transformPasted: (slice) => stripNativeChatAddedSlice(scopeKey, slice),
       clipboardTextSerializer: (slice) =>
         resolveNativeChatPastedText(
           scopeKey ?? '',

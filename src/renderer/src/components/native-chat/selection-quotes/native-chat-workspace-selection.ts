@@ -1,4 +1,5 @@
 // "Add to chat" from a file, preview or terminal: the selection goes, unsent, to the agent the user picks.
+import { stripHiddenPromptCharacters } from '../../../../../shared/text/prompt-hidden-characters'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import {
@@ -97,7 +98,9 @@ export async function addQuoteToAgent(
   if (target.kind !== 'terminal') {
     return { status: 'not-writable', code: 'session-send-refused' }
   }
-  const result = await sendMessageToAgent({ worktreeId, target, prompt: quote, submit: false })
+  // The Add to chat menu already said what goes; a terminal has no composer to say it again.
+  const prompt = stripHiddenPromptCharacters(quote).text
+  const result = await sendMessageToAgent({ worktreeId, target, prompt, submit: false })
   const tab = useAppStore
     .getState()
     .unifiedTabsByWorktree[worktreeId]?.find(

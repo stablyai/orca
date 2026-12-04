@@ -9006,5 +9006,19 @@
     "hostUnavailable": "That computer isn’t reachable",
     "cloneAccessFailed": "Couldn’t find this repository, or it’s private. Sign in to {{service}} on {{host}} and retry.",
     "cloneFailedLine": "Couldn’t clone {{name}}."
+  },
+  "nativeChat": {
+    "hiddenCharacters": {
+      "kind": {
+        "tag": "Unicode tags",
+        "zeroWidth": "zero-width characters",
+        "direction": "text direction controls",
+        "variationSelector": "stacked variation selectors",
+        "control": "control characters",
+        "other": "other invisible characters"
+      },
+      "removedOne": "Removed 1 hidden character ({{kinds}}) from text added to this message. Hidden characters can carry instructions you can't see.",
+      "removedMany": "Removed {{count}} hidden characters ({{kinds}}) from text added to this message. Hidden characters can carry instructions you can't see."
+    }
   }
 }
