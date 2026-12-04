@@ -70,7 +70,10 @@ test('an agent copy has its own submenu in the + menu and launches as the copy',
     page.getByRole('combobox', { name: 'Search models' }).or(page.getByLabel('Search models'))
   ).toBeVisible({ timeout: 20_000 })
   // The panel launches the copy with the model picked there.
-  await page.getByText('Haiku', { exact: true }).click({ force: true })
+  const haiku = page.getByRole('option', { name: 'Haiku', exact: true })
+  // The model rows follow the catalog load, which can trail the search field on a busy runner.
+  await expect(haiku).toBeVisible({ timeout: 60_000 })
+  await haiku.click({ force: true })
   await page.getByRole('button', { name: /Launch terminal/ }).click({ force: true })
   await waitForTerminalOutput(page, 'COPY_ENV CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 args: ', 30_000)
   await waitForTerminalOutput(page, 'haiku', 10_000)
