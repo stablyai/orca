@@ -1445,6 +1445,11 @@ export function createRemoteRuntimePtyTransport(
     timeoutMs = 15_000
   ): Promise<TResult> {
     const probeEpoch = recovery.isProbingAfterDeadline ? recovery.currentEpoch : null
+    if (probeEpoch !== null && slowProbeAnswers >= MAX_SLOW_PROBE_ANSWERS) {
+      // Why before sending: a reachable host that still has no handle is not an outage, and the last answer was already used.
+      recovery.abandonProbe()
+      throw new Error('Remote terminal stream is not connected.')
+    }
     const response = await window.api.runtimeEnvironments.call({
       selector: environmentId,
       method,
@@ -1464,16 +1469,13 @@ export function createRemoteRuntimePtyTransport(
         slowRetryHostAnswers = true
         recovery.hostAnswered()
         slowProbeAnswers += 1
-        if (slowProbeAnswers >= MAX_SLOW_PROBE_ANSWERS) {
-          // Why: a reachable host that still has no handle is not an outage; stop instead of polling it for the full wait.
-          recovery.abandonProbe()
-        }
       }
       return result
     } catch (error) {
       if (
         probeEpoch !== null &&
         recovery.ownsEpoch(probeEpoch) &&
+        recovery.currentPhase !== 'idle' &&
         SLOW_RETRY_REFUSAL_CODES.has(toRemoteRuntimeClientErrorLike(error).code ?? '')
       ) {
         // Why the host: its other panes would only collect the same refusal one tick at a time.
