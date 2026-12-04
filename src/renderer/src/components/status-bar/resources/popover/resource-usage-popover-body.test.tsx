@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
 import type { Translate } from '@/i18n/use-translate'
+import type { RuntimeHostResourceSample } from '../workspace-attribution/resource-usage-merge-types'
 import { getResourceMemoryMetricCopy } from './resource-memory-metric-copy'
 import { renderResourceUsagePopoverBody } from './resource-usage-popover-body'
 
@@ -50,6 +51,7 @@ function makeSnapshot(unattributedTerminalCount?: number): MemorySnapshot {
 function renderBody(options: {
   resourceSnapshot: MemorySnapshot | null
   memoryUnavailable: boolean
+  runtimeHostResources?: readonly RuntimeHostResourceSample[]
 }) {
   return render(
     renderResourceUsagePopoverBody(
@@ -75,7 +77,8 @@ function renderBody(options: {
         appCollapsed: true,
         setAppCollapsed: vi.fn(),
         daemonUnreachable: false,
-        runtimeHostNotices: []
+        runtimeHostNotices: [],
+        runtimeHostResources: options.runtimeHostResources
       },
       testTranslate
     )
@@ -100,12 +103,56 @@ it('renders singular and plural unmeasured-terminals notes when unattributedTerm
   expect(screen.getByText('3 terminals not measured')).toBeTruthy()
 })
 
-it('shows Memory unavailable without a Retry button when unavailable, and Loading… while loading', () => {
+it('shows Memory unavailable without a Retry button when unavailable, and Loading… while loading, aligned without an empty icon lead spacer', () => {
   renderBody({ resourceSnapshot: null, memoryUnavailable: false })
-  expect(screen.getByRole('status').textContent).toBe('Loading…')
+  const loadingStatus = screen.getByRole('status')
+  expect(loadingStatus.textContent).toBe('Loading…')
+  expect(loadingStatus.querySelector('span.size-3')).toBeNull()
 
   cleanup()
   renderBody({ resourceSnapshot: null, memoryUnavailable: true })
-  expect(screen.getByRole('status').textContent).toBe('Memory unavailable')
+  const unavailableStatus = screen.getByRole('status')
+  expect(unavailableStatus.textContent).toBe('Memory unavailable')
+  expect(unavailableStatus.querySelector('span.size-3')).toBeNull()
   expect(screen.queryByRole('button', { name: /retry/i })).toBeNull()
+})
+
+it('renders the unmeasured-terminals note outside the scrollable list container and supports paired-host attribution', () => {
+  const { container } = renderBody({
+    resourceSnapshot: makeSnapshot(3),
+    memoryUnavailable: false,
+    runtimeHostResources: [
+      {
+        hostId: 'runtime:env-build',
+        hostLabel: 'build-box',
+        worktrees: [],
+        unattributedTerminalCount: 2
+      }
+    ]
+  })
+  const scrollList = container.querySelector('.overflow-y-auto')
+  const localNote = screen.getByText('3 terminals not measured')
+  const pairedNote = screen.getByText('build-box · 2 terminals not measured')
+
+  expect(scrollList).not.toBeNull()
+  expect(scrollList?.contains(localNote)).toBe(false)
+  expect(scrollList?.contains(pairedNote)).toBe(false)
+  expect(localNote.parentElement?.className).toContain('shrink-0')
+  expect(localNote.parentElement?.className).toContain('px-3')
+
+  cleanup()
+  renderBody({
+    resourceSnapshot: makeSnapshot(0),
+    memoryUnavailable: false,
+    runtimeHostResources: [
+      {
+        hostId: 'runtime:env-build',
+        hostLabel: 'build-box',
+        worktrees: [],
+        unattributedTerminalCount: 1
+      }
+    ]
+  })
+  expect(screen.getByText('build-box · 1 terminal not measured')).toBeTruthy()
+  expect(screen.queryByText(/^0 /)).toBeNull()
 })

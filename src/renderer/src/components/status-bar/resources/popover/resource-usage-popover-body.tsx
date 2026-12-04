@@ -6,6 +6,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
 import type {
+  RuntimeHostResourceSample,
   UnifiedProjectGroup,
   UnifiedSessionRow
 } from '../workspace-attribution/resource-usage-merge-types'
@@ -48,7 +49,8 @@ export function renderResourceUsagePopoverBody(
     appCollapsed,
     setAppCollapsed,
     daemonUnreachable,
-    runtimeHostNotices
+    runtimeHostNotices,
+    runtimeHostResources = []
   }: {
     setPopoverBodyNode: (node: HTMLDivElement | null) => void
     unifiedRepos: UnifiedProjectGroup[]
@@ -72,6 +74,7 @@ export function renderResourceUsagePopoverBody(
     setAppCollapsed: Dispatch<SetStateAction<boolean>>
     daemonUnreachable: boolean
     runtimeHostNotices: readonly RuntimeHostResourceNotice[]
+    runtimeHostResources?: readonly RuntimeHostResourceSample[]
   },
   t: Translate = translate
 ): React.JSX.Element {
@@ -86,6 +89,13 @@ export function renderResourceUsagePopoverBody(
     browserProcesses === null &&
     runtimeHostNotices.length === 0
   const unattributedTerminalCount = resourceSnapshot?.unattributedTerminalCount ?? 0
+  const pairedUnattributedTerminals = runtimeHostResources.flatMap((host) =>
+    host.unattributedTerminalCount && host.unattributedTerminalCount > 0
+      ? [{ hostId: host.hostId, hostLabel: host.hostLabel, count: host.unattributedTerminalCount }]
+      : []
+  )
+  const hasUnattributedTerminals =
+    unattributedTerminalCount > 0 || pairedUnattributedTerminals.length > 0
   return (
     <div
       ref={setPopoverBodyNode}
@@ -157,30 +167,39 @@ export function renderResourceUsagePopoverBody(
           </p>
         )}
 
-        {unattributedTerminalCount > 0 && (
-          <p className="px-2 py-1.5 text-2xs text-muted-foreground tabular-nums">
-            {t('resourceManager.terminalsNotMeasured', '{{count}} terminals not measured', {
-              count: unattributedTerminalCount,
-              defaultValue_one: '{{count}} terminal not measured'
-            })}
-          </p>
-        )}
-
         {!resourceSnapshot && !daemonUnreachable && (
           <div
             role="status"
-            className={cn(RESOURCE_ROW_CLS, 'text-muted-foreground hover:bg-transparent')}
+            className="flex h-7 shrink-0 items-center px-2 text-xs text-muted-foreground"
           >
-            <ResourceRowLead level={0}>
-              {memoryUnavailable
-                ? t('resourceManager.memoryUnavailable', 'Memory unavailable')
-                : t('auto.components.status.bar.ResourceUsageStatusSegment.888dad8c55', 'Loading…')}
-            </ResourceRowLead>
+            {memoryUnavailable
+              ? t('resourceManager.memoryUnavailable', 'Memory unavailable')
+              : t('auto.components.status.bar.ResourceUsageStatusSegment.888dad8c55', 'Loading…')}
           </div>
         )}
       </div>
+
+      {hasUnattributedTerminals && (
+        <div className="shrink-0 space-y-0.5 px-3 py-1.5 text-2xs text-muted-foreground tabular-nums">
+          {unattributedTerminalCount > 0 && (
+            <p className="truncate">{formatUnmeasuredTerminals(unattributedTerminalCount, t)}</p>
+          )}
+          {pairedUnattributedTerminals.map((host) => (
+            <p key={host.hostId} className="truncate">
+              {`${host.hostLabel} · ${formatUnmeasuredTerminals(host.count, t)}`}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   )
+}
+
+function formatUnmeasuredTerminals(count: number, t: Translate): string {
+  return t('resourceManager.terminalsNotMeasured', '{{count}} terminals not measured', {
+    count,
+    defaultValue_one: '{{count}} terminal not measured'
+  })
 }
 
 /** A sortable column label; the sorted column shows a down arrow rather than bold text. */

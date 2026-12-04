@@ -101,6 +101,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     hasBrowserProcesses
   } = readElectronAppMetrics(getAppEnvironment(), processIndex)
   const claimed = new Set<number>()
+  // Registered PTYs whose process already exited are dropped from rows and intentionally not counted as unmeasured.
   const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed).filter(
     ({ pty, rows }) => rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))
   )

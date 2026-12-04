@@ -309,6 +309,7 @@ export function useResourceUsageStatusController() {
     daemonActions,
     resourceSnapshot,
     memoryUnavailable: resourceSnapshot === null && memorySnapshotError !== null,
+    runtimeHostResources,
     runtimeHostNotices,
     spaceScanReady,
     recordFeatureInteraction,

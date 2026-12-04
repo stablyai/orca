@@ -97,4 +97,5 @@ export type RuntimeHostResourceSample = {
   hostId: `runtime:${string}`
   hostLabel: string
   worktrees: readonly WorktreeMemory[]
+  unattributedTerminalCount?: number
 }

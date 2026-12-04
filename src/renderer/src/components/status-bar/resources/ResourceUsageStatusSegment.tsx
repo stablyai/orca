@@ -54,6 +54,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
     daemonActions,
     resourceSnapshot,
     memoryUnavailable,
+    runtimeHostResources,
     runtimeHostNotices,
     spaceScanReady,
     recordFeatureInteraction,
@@ -219,7 +220,8 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                   appCollapsed,
                   setAppCollapsed,
                   daemonUnreachable,
-                  runtimeHostNotices
+                  runtimeHostNotices,
+                  runtimeHostResources
                 },
                 t
               )}
