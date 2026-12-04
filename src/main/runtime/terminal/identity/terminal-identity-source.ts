@@ -214,7 +214,7 @@ export class TerminalIdentitySource {
     if (previous?.ptyId !== owned.ptyId) {
       this.leafIdentity.onHandlePtyChanged(key, owned.ptyId)
     }
-    if (previous?.tabId !== owned.tabId || previous.leafId !== owned.leafId) {
+    if (!previous || previous.tabId !== owned.tabId || previous.leafId !== owned.leafId) {
       this.leafIdentity.dirtySleptPtysForHandle(key)
     }
     if (!previous || !sameTerminalHandleRecord(previous, owned)) {
