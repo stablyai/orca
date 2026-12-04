@@ -58,7 +58,9 @@ export function voiceCallSpokenText(markdown: string): string {
  * so a pause can resume at the sentence it stopped in.
  */
 export function voiceCallSpeechChunks(text: string, maxLength = 220, pack = true): string[] {
-  const sentences = text.match(/[^.!?…。！？]+[.!?…。！？]*\s*/gu) ?? []
+  // A sentence ends at . ! ? or … followed by a space or the end, so "parser.ts" and "2.5" stay whole.
+  // CJK full stops need no space after them.
+  const sentences = text.match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|[。！？]+|$)\s*/gu) ?? []
   const chunks: string[] = []
   let current = ''
   for (const sentence of sentences) {

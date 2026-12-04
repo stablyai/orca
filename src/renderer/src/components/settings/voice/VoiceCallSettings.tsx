@@ -16,10 +16,13 @@ import {
   automaticSpeechVoice,
   hasNaturalSpeechVoice,
   replySpeechLanguage,
-  resolveReplySpeech,
+  DEFAULT_REPLY_SPEECH_RATE,
   speechVoicesForPicker
 } from '../../native-chat/voice-call/reply-speech-voice'
-import { useSpeechVoices } from '../../native-chat/voice-call/voice-call-speech-playback'
+import {
+  readReplySpeechVoice,
+  useSpeechVoices
+} from '../../native-chat/voice-call/voice-call-speech-playback'
 
 const AUTO_VOICE = 'auto'
 // The shared player's key for the preview, so a reply being read stops when it starts.
@@ -42,8 +45,11 @@ export function VoiceCallSettings({
   const appLanguage = i18n.resolvedLanguage ?? i18n.language
   const language = replySpeechLanguage(voiceSettings, appLanguage)
   const automatic = automaticSpeechVoice(voices, language)
-  // The same choice a call and Read aloud make, so the preview sounds like them.
-  const resolved = resolveReplySpeech(voices, voiceSettings, appLanguage)
+  // A saved rate between the choices shows as the nearest one.
+  const savedRate = voiceSettings.callReplyRate ?? DEFAULT_REPLY_SPEECH_RATE
+  const rate = RATE_CHOICES.reduce((best, choice) =>
+    Math.abs(choice - savedRate) < Math.abs(best - savedRate) ? choice : best
+  )
   const saved = voices.some((voice) => voice.voiceURI === voiceSettings.callReplyVoice)
   const previewing = useReplySpeech().key === PREVIEW_KEY
   const previewLabel = previewing
@@ -54,14 +60,16 @@ export function VoiceCallSettings({
       stopReplySpeech(PREVIEW_KEY)
       return
     }
+    // The same choice a call and Read aloud make, so the preview sounds like them.
+    const { voice, rate: previewRate } = readReplySpeechVoice()
     void playReplySpeech(
       PREVIEW_KEY,
       t(
         'components.settings.voice.call.previewText',
         'Hi! This is how I will read my replies to you.'
       ),
-      resolved.voice,
-      resolved.rate
+      voice,
+      previewRate
     )
   }
 
@@ -143,7 +151,7 @@ export function VoiceCallSettings({
         control={
           <Select
             disabled={voices.length === 0}
-            value={String(resolved.rate)}
+            value={String(rate)}
             onValueChange={(value) => onUpdateVoiceSettings({ callReplyRate: Number(value) })}
           >
             <SelectTrigger size="sm" className="min-w-24" aria-labelledby={rateLabelId}>

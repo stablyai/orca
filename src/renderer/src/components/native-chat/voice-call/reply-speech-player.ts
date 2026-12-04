@@ -8,6 +8,9 @@ export type ReplySpeechState = { key: string | null; status: ReplySpeechStatus }
 
 const IDLE: ReplySpeechState = { key: null, status: 'idle' }
 
+/** How a reading ended: read to its end, stopped by the user, or cut off by another reply starting. */
+export type ReplySpeechEnd = 'finished' | 'stopped' | 'replaced'
+
 type Session = {
   key: string
   chunks: string[]
@@ -15,7 +18,7 @@ type Session = {
   index: number
   voice: SpeechSynthesisVoice | null
   rate: number
-  finish: () => void
+  finish: (how: ReplySpeechEnd) => void
 }
 
 let state: ReplySpeechState = IDLE
@@ -39,18 +42,18 @@ function setState(next: ReplySpeechState): void {
   }
 }
 
-function endSession(): void {
+function endSession(how: ReplySpeechEnd): void {
   const ended = session
   session = null
   current = null
   setState(IDLE)
-  ended?.finish()
+  ended?.finish(how)
 }
 
 function speakFrom(index: number): void {
   const synth = engine()
   if (!session || !synth || index >= session.chunks.length) {
-    endSession()
+    endSession('finished')
     return
   }
   session.index = index
@@ -72,21 +75,24 @@ function speakFrom(index: number): void {
 }
 
 /**
- * Reads `text` aloud as the reply `key`, stopping whatever else is being read. `done` settles when
- * it finishes or is stopped, not when it pauses.
+ * Reads `text` aloud as the reply `key`, cutting off whatever else is being read. The promise settles
+ * with how the reading ended, not when it pauses.
  */
 export function playReplySpeech(
   key: string,
   text: string,
   voice: SpeechSynthesisVoice | null,
   rate: number
-): Promise<void> {
-  stopReplySpeech()
+): Promise<ReplySpeechEnd> {
+  // Cancelling the engine here as well would be a second cancel just before speak; the guarded one below is enough.
+  if (session) {
+    endSession('replaced')
+  }
   // One sentence per utterance, so Resume replays at most the sentence it paused in.
   const chunks = voiceCallSpeechChunks(text, 220, false)
   const synth = engine()
   if (!synth || chunks.length === 0) {
-    return Promise.resolve()
+    return Promise.resolve('finished')
   }
   // Cancel only what is queued: on macOS a cancel just before speak can silence the next utterance.
   if (synth.speaking || synth.pending) {
@@ -126,18 +132,18 @@ export function stopReplySpeech(key?: string): void {
     return
   }
   engine()?.cancel()
-  endSession()
+  endSession('stopped')
 }
 
 export function readReplySpeech(): ReplySpeechState {
   return state
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeReplySpeech(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
 export function useReplySpeech(): ReplySpeechState {
-  return useSyncExternalStore(subscribe, readReplySpeech, readReplySpeech)
+  return useSyncExternalStore(subscribeReplySpeech, readReplySpeech, readReplySpeech)
 }

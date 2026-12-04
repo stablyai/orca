@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { publishDictationMeter } from '../../dictation/dictation-meter-store'
 import { useBotVoiceCall, type BotVoiceCall } from './use-bot-voice-call'
-import { readReplySpeech, stopReplySpeech } from './reply-speech-player'
+import { playReplySpeech, readReplySpeech, stopReplySpeech } from './reply-speech-player'
 
 const spoken: string[] = []
 
@@ -123,4 +123,17 @@ it("shows the call's speech on the reply it reads, whose Stop sends the call bac
   expect(readReplySpeech()).toEqual({ key: 'a2', status: 'speaking' })
   await act(async () => stopReplySpeech('a2'))
   expect(call().phase).toBe('listening')
+})
+
+it('waits muted instead of opening the mic when another reply is read over the call', async () => {
+  const { view, Harness, sent, call } = startCallAndSend()
+  view.rerender(<Harness messages={sent} isWorking />)
+  view.rerender(
+    <Harness messages={[...sent, message('a2', 'assistant', 'Done.')]} isWorking={false} />
+  )
+  act(() => vi.advanceTimersByTime(1000))
+  await act(async () => void playReplySpeech('a1', 'Hello.', null, 1))
+  expect(readReplySpeech()).toEqual({ key: 'a1', status: 'speaking' })
+  expect(call().phase).toBe('listening')
+  expect(call().muted).toBe(true)
 })

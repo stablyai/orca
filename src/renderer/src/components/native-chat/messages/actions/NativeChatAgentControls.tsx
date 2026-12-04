@@ -55,7 +55,10 @@ export function NativeChatAgentControls({
         />
       ) : null}
       {readAloud && messageId && markdown.length > 0 ? (
-        <NativeChatReadAloudControls messageId={messageId} markdown={markdown} />
+        <NativeChatReadAloudControls
+          messageId={messageId}
+          markdown={withoutNativeChatVisualDirectiveLines(markdown)}
+        />
       ) : null}
       {messageId && markdown.length > 0 ? (
         <NativeChatReplyAction

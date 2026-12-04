@@ -37,6 +37,13 @@ describe('voiceCallSpeechChunks', () => {
     expect(chunks.join(' ')).toBe(text)
   })
 
+  it('keeps file names and decimals inside their sentence', () => {
+    expect(voiceCallSpeechChunks('See parser.ts now. Version 2.5 is out!', 220, false)).toEqual([
+      'See parser.ts now.',
+      'Version 2.5 is out!'
+    ])
+  })
+
   it('splits a sentence longer than the limit at word boundaries', () => {
     expect(voiceCallSpeechChunks('alpha beta gamma delta', 11)).toEqual([
       'alpha beta',
