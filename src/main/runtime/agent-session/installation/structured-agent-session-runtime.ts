@@ -34,7 +34,7 @@ import {
 
 let installing: Promise<InstalledRuntime> | null = null
 let stopping: Promise<void> | null = null
-const backgroundCreations = new Set<Promise<unknown>>()
+let stopGeneration = 0
 
 export const CLAUDE_STRUCTURED_AUTH_POLICY_REQUIRED =
   'structured agent-session host requires a Claude auth policy resolver'
@@ -60,18 +60,14 @@ function structuredSessionsShuttingDown(): Error {
   return Object.assign(new Error('structured_sessions_shutting_down'), { name: 'AbortError' })
 }
 
-export function assertBackgroundChatCreateActive(): void {
-  if (stopping || isHostShuttingDown()) {
-    throw structuredSessionsShuttingDown()
+/** A preparation that outlives a stop cannot install a host or commit a chat afterward. */
+export function backgroundChatCreateGuard(): () => void {
+  const admittedGeneration = stopGeneration
+  return () => {
+    if (stopping || isHostShuttingDown() || stopGeneration !== admittedGeneration) {
+      throw structuredSessionsShuttingDown()
+    }
   }
-}
-
-/** Include preparation before the installed host can track the create. */
-export function trackBackgroundChatCreate<T>(create: () => Promise<T>): Promise<T> {
-  assertBackgroundChatCreateActive()
-  const pending = Promise.resolve().then(create)
-  backgroundCreations.add(pending)
-  return pending.finally(() => backgroundCreations.delete(pending))
 }
 
 /** A factory runs only when this call installs: building deps has side effects (e.g. the bot tool-secret sweep). */
@@ -119,6 +115,7 @@ export function stopStructuredAgentSessionRuntime(options?: {
   trigger?: AgentSessionResumeTrigger
 }): Promise<void> {
   if (!stopping) {
+    stopGeneration++
     const pending = finishStop(options?.trigger ?? structuredAgentSessionTeardownTrigger())
     stopping = pending
     void pending
@@ -133,9 +130,6 @@ export function stopStructuredAgentSessionRuntime(options?: {
 }
 
 async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
-  if (backgroundCreations.size > 0) {
-    await Promise.allSettled(backgroundCreations)
-  }
   stopPRWatchRuntime()
   const pending = installing
   installing = null

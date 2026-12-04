@@ -166,6 +166,9 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       },
       published.resolve
     ).catch((error: unknown) => {
+      if (surface !== 'terminal') {
+        ctx.scope.assertActive()
+      }
       if (pluginRuntimeErrorIs(error, PluginChatPromptRequiredError)) {
         throw new PluginHostCallError('invalid_params', PluginChatPromptRequiredError.message)
       }

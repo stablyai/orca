@@ -40,7 +40,7 @@ export type StructuredAgentSessionCreateIntentInput = {
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
   assertActive?: () => void
   /** The account is prepared only when an accepted first turn starts its provider. */
-  deferAccountPreparation?: true
+  admittedPluginLaunch?: true
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {

@@ -87,7 +87,7 @@ export function agentLaunchStructuredSurface(
       ...(assertActive
         ? {
             assertActive,
-            deferAccountPreparation: true as const,
+            admittedPluginLaunch: true as const,
             beforeDelivery: () => {
               assertActive()
               return true
@@ -121,14 +121,15 @@ export function agentLaunchStructuredSurface(
     if (!args.firstMessage) {
       throw new PluginChatPromptRequiredError()
     }
-    const { assertBackgroundChatCreateActive, trackBackgroundChatCreate } =
+    const { backgroundChatCreateGuard } =
       await import('../../../agent-session/installation/structured-agent-session-runtime')
+    const assertHostActive = backgroundChatCreateGuard()
     const signal = context.signal
     const assertActive = () => {
       signal?.throwIfAborted()
       context.agentLaunchPolicy?.assertActive?.()
-      assertBackgroundChatCreateActive()
+      assertHostActive()
     }
-    return trackBackgroundChatCreate(() => create({ ...args, signal }, assertActive))
+    return create({ ...args, signal }, assertActive)
   }
 }

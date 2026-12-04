@@ -94,13 +94,12 @@ export async function foundConversation(
     }
   }
   // Pinned when the host named a folder (an adopted sub-folder conversation) or the workspace floats.
+  const floating = isFloatingWorkspaceId(params.location.workspaceId)
   const launchDirectory = prior
     ? undefined
     : (options.hostLaunchDirectory ??
-      (isFloatingWorkspaceId(params.location.workspaceId)
-        ? await deps.resolveWorkspacePath?.(params.location.workspaceId)
-        : undefined))
-  if (!prior && isFloatingWorkspaceId(params.location.workspaceId) && !launchDirectory) {
+      (floating ? await deps.resolveWorkspacePath?.(params.location.workspaceId) : undefined))
+  if (!prior && floating && !launchDirectory) {
     throw new Error('floating_agent_session_launch_directory_unavailable')
   }
   options.assertActive?.()
@@ -124,6 +123,8 @@ export async function foundConversation(
       ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params, options.assertActive))
     }
   })
+  // The opening write can outlast a plugin's approval. Only publication makes its tab restorable.
+  request.deferTabPublication = options.assertActive ? true : undefined
   options.assertActive?.()
   const candidate = store.founding.prepare(request)
   if (!hostCanStartRecord(deps, candidate.record)) {
@@ -159,12 +160,11 @@ export async function foundConversation(
     ? { ok: true as const, items: null }
     : await prepareCreateTranscript(context, params)
   if (!prepared.ok) {
-    const { refusal } = prepared
     return {
       ok: false,
-      refusal: isAgentSessionCreateAdmissionRefusal(refusal)
-        ? { ...refusal, createAttemptRefusedBeforeCommit: true }
-        : refusal
+      refusal: isAgentSessionCreateAdmissionRefusal(prepared.refusal)
+        ? { ...prepared.refusal, createAttemptRefusedBeforeCommit: true }
+        : prepared.refusal
     }
   }
   if (!replayed && params.fork) {
@@ -172,7 +172,7 @@ export async function foundConversation(
   }
   options.assertActive?.()
   const existing = context.sessions.get(sessionId)
-  const opened = existing
+  const { session } = existing
     ? { session: existing }
     : await openStructuredAgentSessionConversationJournal(
         deps,
@@ -185,7 +185,6 @@ export async function foundConversation(
         })
         throw journalOpenRefusalError(error)
       })
-  const { session } = opened
   const fence = candidate.record.lease.runtimeFence
   let committed = replayed
   // The caller's last word on the opening message, then the chat joins the host; nothing delivers
@@ -272,14 +271,16 @@ export async function foundConversation(
       committed = true
     }
     try {
+      options.assertActive?.()
       await options.publishTab?.()
     } catch (error) {
+      await register()
+      options.assertActive?.()
       deps.logger.warn('publishing the tab of a created chat failed', {
         scope: 'create-tab-publication',
         sessionId,
         error
       })
-      await register()
       return {
         ok: false,
         refusal: refuse(

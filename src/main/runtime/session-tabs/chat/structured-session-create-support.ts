@@ -52,28 +52,16 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   ): Promise<CreateSupport> {
     const at = { ...options, agent, runtime: this }
     if (typeof place === 'string') {
-      const target = () => this.resolveRuntimeFileTarget(place)
-      const location = await this.resolveStructuredAgentSessionLocation(place)
+      const target = await this.resolveRuntimeFileTarget(place)
       return structuredAgentCreateSupportAt({
         ...at,
-        location,
-        workspacePath: async () => (await target()).worktree.path
+        location: this.structuredAgentSessionLocationForTarget(target),
+        workspacePath: async () => target.worktree.path
       })
     }
     const repo = await this.resolveRepoSelector(place.repo)
     const location = this.structuredAgentSessionLocationForRepo(repo)
     return structuredAgentCreateSupportAt({ ...at, location, workspacePath: async () => repo.path })
-  }
-
-  /** Use this runtime's registered definition to pin account home; reads/create must not install the host just to inspect it. */
-  protected requireRegisteredStructuredAgent(agent: StructuredAgentId) {
-    const definition = structuredAgentRuntimeMetadata(agent)?.definition
-    if (!definition) {
-      throw agentSessionRefusalError('structured_agent_session_unsupported', {
-        reason: 'hostUnsupported'
-      })
-    }
-    return definition
   }
 
   /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
@@ -126,7 +114,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
           this.structuredAgentAccountHomeResolver(
             input.agent,
             input.worktree,
-            input.deferAccountPreparation
+            input.admittedPluginLaunch
               ? input.agent === 'claude'
                 ? 'identity'
                 : 'catalog'
@@ -158,12 +146,25 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   ): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
     const { assertActive } = input
     assertActive?.()
-    const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent)
+    // Plugin launch admission already checked the installed program. Recheck the workspace route
+    // before founding, without running the same version probe twice for this launch.
+    const admittedLocation = input.admittedPluginLaunch
+      ? await this.resolveStructuredAgentSessionLocation(input.worktree)
+      : undefined
+    const metadata = structuredAgentRuntimeMetadata(input.agent)
+    const support: CreateSupport = admittedLocation
+      ? { supported: metadata?.supportsLocation(admittedLocation) ?? false }
+      : await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent)
     assertActive?.()
     // Adopting a conversation reads the agent's own transcript, so only an agent registered with an
     // importer adopts.
-    const transcriptImport = structuredAgentRuntimeMetadata(input.agent)?.transcriptImport
-    if (!resolveAccountHome || !support.supported || (input.resumeFrom && !transcriptImport)) {
+    const transcriptImport = metadata?.transcriptImport
+    if (
+      !metadata ||
+      !resolveAccountHome ||
+      !support.supported ||
+      (input.resumeFrom && !transcriptImport)
+    ) {
       throw agentSessionRefusalError('structured_agent_session_unsupported', {
         reason: 'hostUnsupported',
         ...(support.installation ? { agentInstallation: support.installation } : {})
@@ -180,9 +181,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       },
       input.agent
     )
-    const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
+    const location =
+      admittedLocation ?? (await this.resolveStructuredAgentSessionLocation(input.worktree))
     assertActive?.()
-    const definition = this.requireRegisteredStructuredAgent(input.agent)
+    const { definition } = metadata
     const host = getStructuredAgentSessionHost()
     const committedReplay = resolveCommittedStructuredAgentSessionAdoptionIntent({
       host,

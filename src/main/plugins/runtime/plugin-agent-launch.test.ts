@@ -2,9 +2,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentLaunchSurface } from '../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { PluginHostParams } from '../../../shared/plugins/workers/plugin-host-api'
 import { resolveStructuredAgentSessionCreateSupport } from '../../native-chat/agent-launch/structured-agent-session-create-support'
+import { onJournalReceiptCommitted } from '../../native-chat/agent-session-journal/writing/journal-row-writer'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createRestTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
+import { isWithheldOpeningMessage } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-opening-withdrawal'
 import { stopStructuredAgentSessionRuntime } from '../../runtime/agent-session/installation/structured-agent-session-runtime'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
@@ -313,15 +315,43 @@ it.each(['abort', 'revoke', 'shutdown'] as const)(
     const fixture = launchFixture({ pauseDuringChatPreparation: true })
     const launch = fixture.launch(prompt, 'chat')
     await fixture.paused
-    const stopped = interruption === 'shutdown' ? stopStructuredAgentSessionRuntime() : undefined
-    if (interruption !== 'shutdown') {
+    if (interruption === 'shutdown') {
+      // Shutdown must finish even while preparation is held. The old launch must not revive afterward.
+      await stopStructuredAgentSessionRuntime()
+    } else {
       fixture[interruption]()
     }
     fixture.resume()
     await expect(launch).resolves.toMatchObject({ ok: false })
-    await stopped
     expect(fixture.ensureChatHost).not.toHaveBeenCalled()
     expect(fixture.terminals).toEqual([])
     expect(fixture.publishedChats).toEqual([])
   }
 )
+
+it('withholds the chat tab and prompt when approval is revoked as founding commits', async () => {
+  const rig = await createRestTestRig()
+  vi.spyOn(Date, 'now').mockReturnValue(rig.clock.now)
+  try {
+    const fixture = launchFixture({ host: rig.host })
+    const create = vi.spyOn(rig.host, 'create')
+    const foundingReceipt = rig.store.founding.receipt
+    vi.spyOn(rig.store.founding, 'receipt').mockImplementation((request) =>
+      onJournalReceiptCommitted(foundingReceipt(request), fixture.revoke)
+    )
+
+    await expect(fixture.launch(prompt, 'chat')).resolves.toMatchObject({
+      ok: false,
+      code: 'consent_required'
+    })
+    expect(
+      rig.store.listRecords().map((record) => rig.store.getSessionTabId(record.sessionId))
+    ).toEqual([null])
+    expect(fixture.publishedChats).toEqual([])
+    expect(rig.adapter.dispatch).not.toHaveBeenCalled()
+    const messageId = create.mock.lastCall?.[2]?.firstMessage?.clientMessageId
+    expect(messageId && !isWithheldOpeningMessage(messageId)).toBe(true)
+  } finally {
+    await rig.dispose()
+  }
+})

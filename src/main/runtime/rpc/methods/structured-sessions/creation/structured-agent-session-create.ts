@@ -75,7 +75,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
   assertActive?: () => void
-  deferAccountPreparation?: true
+  admittedPluginLaunch?: true
 }): Promise<PreparedStructuredAgentSessionCreate> {
   args.assertActive?.()
   const fork = args.forkFrom
@@ -102,7 +102,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
     ...(args.assertActive ? { assertActive: args.assertActive } : {}),
-    ...(args.deferAccountPreparation ? { deferAccountPreparation: true as const } : {}),
+    ...(args.admittedPluginLaunch ? { admittedPluginLaunch: true as const } : {}),
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
     ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
   })
@@ -195,7 +195,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
   assertActive?: () => void
-  deferAccountPreparation?: true
+  admittedPluginLaunch?: true
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   // An at-rest create's ledger row is keyed by its intent, as a client's create is.
   const envelope = args.atRest
