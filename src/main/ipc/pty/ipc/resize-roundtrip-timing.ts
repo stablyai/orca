@@ -125,47 +125,60 @@ export function handleTimedPtyResize(
     runtime?.onExternalPtyResize(id, cols, rows)
   }
 
+  const finishApplied = (result: {
+    via: 'daemon' | 'local'
+    applied?: boolean
+    daemonReceivedAtMs?: number
+    daemonApplyMs?: number
+  }): void => {
+    const applyMs = roundDiagnosticDurationMs(performance.now() - applyStartedAt)
+    const applied = result.applied !== false
+    const daemonApplyMs =
+      typeof result.daemonApplyMs === 'number'
+        ? roundDiagnosticDurationMs(result.daemonApplyMs)
+        : undefined
+    const reason = applied ? undefined : 'pty-not-applied'
+    mainDeliveryBreadcrumbs.record(TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.applied, {
+      id: redactedId,
+      traceId,
+      applied,
+      via: result.via,
+      applyMs,
+      ...(daemonApplyMs !== undefined ? { daemonApplyMs } : {}),
+      ...(reason ? { reason } : {})
+    })
+    sendResizeAck({
+      id,
+      traceId,
+      applied,
+      via: result.via,
+      applyMs,
+      ...(typeof result.daemonReceivedAtMs === 'number'
+        ? { daemonReceivedAtMs: result.daemonReceivedAtMs }
+        : {}),
+      ...(daemonApplyMs !== undefined ? { daemonApplyMs } : {}),
+      mainDurationMs: roundDiagnosticDurationMs(performance.now() - receivedAt),
+      ...(reason ? { reason } : {})
+    })
+  }
+
   if (typeof provider.resizeWithAck === 'function') {
-    let resizePromise: ReturnType<NonNullable<typeof provider.resizeWithAck>>
+    let outcome: ReturnType<NonNullable<typeof provider.resizeWithAck>>
     try {
-      resizePromise = provider.resizeWithAck(id, cols, rows)
+      outcome = provider.resizeWithAck(id, cols, rows)
     } catch {
-      recordAppliedFailure('daemon', applyStartedAt)
+      // Async daemon implementations reject instead of throwing synchronously; a sync throw comes from local fallback.
+      recordAppliedFailure('local', applyStartedAt)
       return
     }
     commitResizeSideEffects()
-    void resizePromise.then(
-      (result) => {
-        const applyMs = roundDiagnosticDurationMs(performance.now() - applyStartedAt)
-        const daemonApplyMs =
-          typeof result.daemonApplyMs === 'number'
-            ? roundDiagnosticDurationMs(result.daemonApplyMs)
-            : undefined
-        mainDeliveryBreadcrumbs.record(TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.applied, {
-          id: redactedId,
-          traceId,
-          applied: true,
-          via: result.via,
-          applyMs,
-          ...(daemonApplyMs !== undefined ? { daemonApplyMs } : {})
-        })
-        sendResizeAck({
-          id,
-          traceId,
-          applied: true,
-          via: result.via,
-          applyMs,
-          ...(typeof result.daemonReceivedAtMs === 'number'
-            ? { daemonReceivedAtMs: result.daemonReceivedAtMs }
-            : {}),
-          ...(daemonApplyMs !== undefined ? { daemonApplyMs } : {}),
-          mainDurationMs: roundDiagnosticDurationMs(performance.now() - receivedAt)
-        })
-      },
-      () => {
+    if (outcome instanceof Promise) {
+      void outcome.then(finishApplied, () => {
         recordAppliedFailure('daemon', applyStartedAt)
-      }
-    )
+      })
+      return
+    }
+    finishApplied(outcome)
     return
   }
 
@@ -175,21 +188,6 @@ export function handleTimedPtyResize(
     recordAppliedFailure('local', applyStartedAt)
     return
   }
-  const applyMs = roundDiagnosticDurationMs(performance.now() - applyStartedAt)
   commitResizeSideEffects()
-  mainDeliveryBreadcrumbs.record(TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.applied, {
-    id: redactedId,
-    traceId,
-    applied: true,
-    via: 'local',
-    applyMs
-  })
-  sendResizeAck({
-    id,
-    traceId,
-    applied: true,
-    via: 'local',
-    applyMs,
-    mainDurationMs: roundDiagnosticDurationMs(performance.now() - receivedAt)
-  })
+  finishApplied({ via: 'local', applied: true })
 }

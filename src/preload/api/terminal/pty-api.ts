@@ -50,7 +50,9 @@ import type {
   NewerDaemonReopenResult
 } from '../../../shared/terminal/daemon/newer-daemon-hold'
 
-export type PtyApi = PtyPaneAttachApi & PtyResizeRoundTripApi & {
+type PtyControlBaseApi = PtyPaneAttachApi & PtyResizeRoundTripApi
+
+export type PtyApi = PtyControlBaseApi & {
   spawn: (opts: {
     cols: number
     rows: number

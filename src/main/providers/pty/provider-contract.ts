@@ -157,7 +157,11 @@ export type IPtyProvider = {
   writeWithSettlement: (id: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   resize(id: string, cols: number, rows: number): void
   /** Diagnostic-only resize that waits for daemon/PTY application on hidden-to-visible transitions. */
-  resizeWithAck?: (id: string, cols: number, rows: number) => Promise<PtyResizeAckResult>
+  resizeWithAck?: (
+    id: string,
+    cols: number,
+    rows: number
+  ) => PtyResizeAckResult | Promise<PtyResizeAckResult>
   /** Best-effort kernel backpressure; unsupported/legacy providers omit or no-op, leaving output caps to bound memory. */
   pauseProducer?: (id: string) => void
   resumeProducer?: (id: string) => void
@@ -258,19 +262,20 @@ export type IPtyProvider = {
 
 export type PtyResizeAckResult = {
   via: TerminalResizeRoundTripVia
+  applied?: boolean
   daemonReceivedAtMs?: number
   daemonApplyMs?: number
 }
 
-export async function resizePtyProviderWithAck(
+export function resizePtyProviderWithAck(
   provider: IPtyProvider,
   id: string,
   cols: number,
   rows: number
-): Promise<PtyResizeAckResult> {
+): PtyResizeAckResult | Promise<PtyResizeAckResult> {
   if (provider.resizeWithAck) {
-    return await provider.resizeWithAck(id, cols, rows)
+    return provider.resizeWithAck(id, cols, rows)
   }
   provider.resize(id, cols, rows)
-  return { via: 'local' }
+  return { via: 'local', applied: true }
 }

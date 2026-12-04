@@ -138,7 +138,9 @@ export function useTerminalWindowWakeRecovery({
       if (document.visibilityState === 'visible') {
         if (wasDocumentHidden) {
           wasDocumentHidden = false
-          armTerminalResizeRoundTripForTransports(paneTransportsRef?.current, 'visibilitychange')
+          if (wakeRecoveryFrameId === null) {
+            armTerminalResizeRoundTripForTransports(paneTransportsRef?.current, 'visibilitychange')
+          }
         }
         recoverVisibleWake(false, 'visibilitychange')
       }
@@ -148,7 +150,9 @@ export function useTerminalWindowWakeRecovery({
     const onSystemResumed = (): void => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
         wasDocumentHidden = false
-        armTerminalResizeRoundTripForTransports(paneTransportsRef?.current, 'system-resumed')
+        if (wakeRecoveryFrameId === null) {
+          armTerminalResizeRoundTripForTransports(paneTransportsRef?.current, 'system-resumed')
+        }
         recoverVisibleWake(true, 'system-resumed')
       }
     }

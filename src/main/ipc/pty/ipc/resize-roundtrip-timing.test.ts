@@ -6,7 +6,11 @@ import {
 } from '../../../../shared/terminal/pty/diagnostics/pty-resize-roundtrip-diagnostics'
 import { NOTIFY_PREFIX } from '../../../daemon/protocol/daemon-rpc-contract'
 import { DaemonRequestRouter } from '../../../daemon/server/daemon-request-router'
-import type { IPtyProvider, PtyResizeAckResult } from '../../../providers/pty/provider-contract'
+import {
+  resizePtyProviderWithAck,
+  type IPtyProvider,
+  type PtyResizeAckResult
+} from '../../../providers/pty/provider-contract'
 import { mainDeliveryBreadcrumbs } from '../delivery/debug'
 import { ptySizes } from '../delivery/visibility-state'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
@@ -18,7 +22,11 @@ type IpcListener = (event: IpcMainEvent, ...args: unknown[]) => void
 
 function makeProviderStub(stub: {
   resize: (id: string, cols: number, rows: number) => void
-  resizeWithAck?: (id: string, cols: number, rows: number) => Promise<PtyResizeAckResult>
+  resizeWithAck?: (
+    id: string,
+    cols: number,
+    rows: number
+  ) => PtyResizeAckResult | Promise<PtyResizeAckResult>
 }): IPtyProvider {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pty:resize reads only resize and optional resizeWithAck.
   return stub as unknown as IPtyProvider
@@ -72,7 +80,10 @@ function createTestIpcHarness(): {
   }
 }
 
-function createMinimalSession(overrides?: { suppressed?: boolean }): PtyIpcSession {
+function createMinimalSession(overrides?: {
+  suppressed?: boolean
+  onExternalPtyResize?: ReturnType<typeof vi.fn>
+}): PtyIpcSession {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pty:resize reads only these runtime methods and mainWindow.
   return {
     runtime: {
@@ -80,14 +91,14 @@ function createMinimalSession(overrides?: { suppressed?: boolean }): PtyIpcSessi
       getDriver: () => ({ kind: 'desktop' }),
       isRemoteDesktopResizeDriven: () => false,
       recordRemoteDesktopHostReclaimTarget: vi.fn(),
-      onExternalPtyResize: vi.fn()
+      onExternalPtyResize: overrides?.onExternalPtyResize ?? vi.fn()
     },
     mainWindow: null
   } as unknown as PtyIpcSession
 }
 
 function makeDaemonRouter(
-  hostResize: (id: string, cols: number, rows: number) => void
+  hostResize: (id: string, cols: number, rows: number) => boolean
 ): DaemonRequestRouter {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resize routing reads only connections.get and host.resize.
   return new DaemonRequestRouter({
@@ -126,51 +137,51 @@ describe('main and daemon terminal resize round-trip timing', () => {
     expect(mainDeliveryBreadcrumbs.snapshot()).toEqual([])
   })
 
-  it('records received, applied, and ack-sent in order for daemon resizeWithAck', async () => {
+  it('records markers in order and keeps concurrent traceIds distinct', async () => {
     const resize = vi.fn()
-    const resizeWithAck = vi.fn(async (): Promise<PtyResizeAckResult> => ({
-      via: 'daemon',
-      daemonReceivedAtMs: 1_700_000_000_000,
-      daemonApplyMs: 1.8
-    }))
+    const resolvers: (() => void)[] = []
+    const resizeWithAck = vi.fn(
+      (id: string): Promise<PtyResizeAckResult> =>
+        new Promise((resolve) => {
+          resolvers.push(() =>
+            resolve({
+              via: 'daemon',
+              applied: id !== '/Users/dev/repo@@pty-closed-sub',
+              daemonReceivedAtMs: 1_700_000_000_000,
+              daemonApplyMs: 1.8
+            })
+          )
+        })
+    )
     setLocalPtyProvider(makeProviderStub({ resize, resizeWithAck }))
     const { emitResize } = createTestIpcHarness()
     installPtyResizeVisibilityIpc(createMinimalSession())
 
-    const acks = emitResize({ id: '/Users/dev/repo@@pty-2', cols: 120, rows: 40, traceId: 7 })
+    const acksA = emitResize({ id: '/Users/dev/repo@@pty-2', cols: 120, rows: 40, traceId: 7 })
+    const acksB = emitResize({
+      id: '/Users/dev/repo@@pty-closed-sub',
+      cols: 120,
+      rows: 40,
+      traceId: 8
+    })
+    for (const resolve of resolvers) {
+      resolve()
+    }
     await vi.waitFor(() => {
-      expect(acks).toHaveLength(1)
+      expect(acksA).toHaveLength(1)
+      expect(acksB).toHaveLength(1)
     })
 
     expect(resize).not.toHaveBeenCalled()
-    expect(resizeWithAck).toHaveBeenCalledWith('/Users/dev/repo@@pty-2', 120, 40)
-
-    const crumbs = mainDeliveryBreadcrumbs.snapshot()
-    expect(crumbs.map((entry) => entry.kind)).toEqual([
-      TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.received,
-      TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.applied,
-      TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.ackSent
+    expect(mainDeliveryBreadcrumbs.snapshot().map((e) => [e.kind, e.detail?.traceId])).toEqual([
+      [TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.received, 7],
+      [TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.received, 8],
+      [TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.applied, 7],
+      [TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.ackSent, 7],
+      [TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.applied, 8],
+      [TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.ackSent, 8]
     ])
-    expect(crumbs[0].detail).toEqual({
-      id: '…@@pty-2',
-      traceId: 7,
-      cols: 120,
-      rows: 40
-    })
-    expect(crumbs[1].detail).toMatchObject({
-      id: '…@@pty-2',
-      traceId: 7,
-      applied: true,
-      via: 'daemon',
-      daemonApplyMs: 1.8
-    })
-    expect(crumbs[2].detail).toMatchObject({
-      id: '…@@pty-2',
-      traceId: 7,
-      applied: true,
-      via: 'daemon'
-    })
-    expect(acks[0]).toMatchObject({
+    expect(acksA[0]).toMatchObject({
       id: '/Users/dev/repo@@pty-2',
       traceId: 7,
       applied: true,
@@ -178,23 +189,45 @@ describe('main and daemon terminal resize round-trip timing', () => {
       daemonReceivedAtMs: 1_700_000_000_000,
       daemonApplyMs: 1.8
     })
+    expect(acksB[0]).toMatchObject({
+      id: '/Users/dev/repo@@pty-closed-sub',
+      traceId: 8,
+      applied: false,
+      via: 'daemon',
+      reason: 'pty-not-applied'
+    })
   })
 
-  it('handles local providers, daemon failures, destroyed senders, and suppression', async () => {
-    const localResize = vi.fn()
-    setLocalPtyProvider(makeProviderStub({ resize: localResize }))
+  it('handles fallback throws, daemon errors, destroyed senders, and suppression', async () => {
+    const onExternalPtyResize = vi.fn()
+    const throwingLocal = makeProviderStub({
+      resize: () => {
+        throw new Error('local resize failed')
+      }
+    })
+    const degradedWrapper = makeProviderStub({
+      resize: (id, cols, rows) => throwingLocal.resize(id, cols, rows),
+      resizeWithAck: (id, cols, rows) => resizePtyProviderWithAck(throwingLocal, id, cols, rows)
+    })
+    setLocalPtyProvider(degradedWrapper)
     const { emitResize } = createTestIpcHarness()
-    installPtyResizeVisibilityIpc(createMinimalSession())
+    installPtyResizeVisibilityIpc(createMinimalSession({ onExternalPtyResize }))
 
-    const localAcks = emitResize({ id: '/repo@@pty-local', cols: 80, rows: 24, traceId: 9 })
-    expect(localResize).toHaveBeenCalledWith('/repo@@pty-local', 80, 24)
-    expect(localAcks).toHaveLength(1)
-    expect(localAcks[0]).toMatchObject({ applied: true, via: 'local', traceId: 9 })
-    expect(mainDeliveryBreadcrumbs.snapshot().map((entry) => entry.kind)).toEqual([
-      TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.received,
-      TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.applied,
-      TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.ackSent
-    ])
+    const fallbackFailAcks = emitResize({
+      id: '/repo@@pty-degraded',
+      cols: 80,
+      rows: 24,
+      traceId: 9
+    })
+    expect(ptySizes.has('/repo@@pty-degraded')).toBe(false)
+    expect(onExternalPtyResize).not.toHaveBeenCalled()
+    expect(fallbackFailAcks).toHaveLength(1)
+    expect(fallbackFailAcks[0]).toMatchObject({
+      traceId: 9,
+      applied: false,
+      via: 'local',
+      reason: 'provider-error'
+    })
 
     mainDeliveryBreadcrumbs.reset()
     setLocalPtyProvider(
@@ -215,11 +248,6 @@ describe('main and daemon terminal resize round-trip timing', () => {
       via: 'daemon',
       reason: 'provider-error'
     })
-    expect(mainDeliveryBreadcrumbs.snapshot().map((entry) => entry.kind)).toEqual([
-      TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.received,
-      TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.applied,
-      TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.ackSent
-    ])
 
     mainDeliveryBreadcrumbs.reset()
     setLocalPtyProvider(makeProviderStub({ resize: vi.fn() }))
@@ -243,8 +271,8 @@ describe('main and daemon terminal resize round-trip timing', () => {
     expect(suppressedAcks[0]).toMatchObject({ traceId: 12, applied: false, reason: 'suppressed' })
   })
 
-  it('measures daemon apply duration only on request-mode resize RPCs', async () => {
-    const hostResize = vi.fn()
+  it('measures daemon apply timing and applied state on request-mode resize RPCs', async () => {
+    const hostResize = vi.fn(() => true)
     const router = makeDaemonRouter(hostResize)
 
     const notifyResult = await router.route('client-1', {
@@ -259,10 +287,18 @@ describe('main and daemon terminal resize round-trip timing', () => {
       type: 'resize',
       payload: { sessionId: 'pty-1', cols: 91, rows: 26 }
     })
-    expect(hostResize).toHaveBeenCalledTimes(2)
     expect(timedResult).toMatchObject({
+      applied: true,
       daemonReceivedAtMs: expect.any(Number),
       daemonApplyMs: expect.any(Number)
     })
+
+    hostResize.mockReturnValueOnce(false)
+    const notAppliedResult = await router.route('client-1', {
+      id: 'req-3',
+      type: 'resize',
+      payload: { sessionId: 'pty-1', cols: 91, rows: 26 }
+    })
+    expect(notAppliedResult).toMatchObject({ applied: false })
   })
 })

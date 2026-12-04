@@ -1,3 +1,4 @@
+import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import {
   type PtyResizeAckPayload,
@@ -28,7 +29,8 @@ type PendingResizeAck = {
 
 const armedByPty = new Map<string, ArmedResizeWindow>()
 const pendingAcks = new Map<number, PendingResizeAck>()
-let nextTraceId = 1
+// Reload-unique base prevents delayed acks from a prior renderer from colliding with fresh traces.
+let nextTraceId = (Math.floor(Math.random() * 1_000_000) + 1) * 1_000
 
 function pruneExpiredArmed(now: number): void {
   for (const [ptyId, entry] of armedByPty) {
@@ -51,13 +53,17 @@ export function armTerminalResizeRoundTripForPty(
   trigger: TerminalResizeRoundTripTrigger,
   now = performance.now()
 ): void {
-  if (!ptyId) {
+  if (!ptyId || isRemoteRuntimePtyId(ptyId)) {
     return
   }
   if (armedByPty.size > 0) {
     pruneExpiredArmed(now)
   }
-  // Delete before re-inserting so insertion order reflects recency for bounded eviction.
+  // Overlapping wake/reveal signals share the active budget instead of resetting remaining traces.
+  const existing = armedByPty.get(ptyId)
+  if (existing && existing.expiresAt > now) {
+    return
+  }
   armedByPty.delete(ptyId)
   while (armedByPty.size >= MAX_TRACKED_TERMINALS) {
     const oldestKey = armedByPty.keys().next().value
@@ -143,11 +149,17 @@ export function recordTerminalResizeRoundTripAckReceived(
     return
   }
   const pending = pendingAcks.get(payload.traceId)
+  if (!pending || pending.ptyId !== payload.id) {
+    if (pendingAcks.size > 0) {
+      pruneExpiredPendingAcks(now)
+    }
+    return
+  }
   pendingAcks.delete(payload.traceId)
   if (pendingAcks.size > 0) {
     pruneExpiredPendingAcks(now)
   }
-  const roundTripMs = pending ? roundDiagnosticDurationMs(now - pending.sentAt) : null
+  const roundTripMs = roundDiagnosticDurationMs(now - pending.sentAt)
   recordTerminalFreezeBreadcrumb(TERMINAL_RESIZE_ROUNDTRIP_BREADCRUMBS.ackReceived, {
     id: redactPtyIdForDiagnostics(payload.id),
     traceId: payload.traceId,

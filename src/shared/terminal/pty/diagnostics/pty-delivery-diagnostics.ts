@@ -27,7 +27,12 @@ export function createPtyDeliveryBreadcrumbRing(
     record(kind, detail) {
       const now = Date.now()
       const last = entries.at(-1)
-      if (last && last.kind === kind && now - last.atMs < coalesceMs) {
+      if (
+        last &&
+        last.kind === kind &&
+        now - last.atMs < coalesceMs &&
+        last.detail?.traceId === detail?.traceId
+      ) {
         last.repeats = (last.repeats ?? 1) + 1
         last.atMs = now
         if (detail !== undefined) {

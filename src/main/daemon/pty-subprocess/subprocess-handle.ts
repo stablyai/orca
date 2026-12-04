@@ -203,12 +203,14 @@ export function createDaemonPtySubprocessHandle(args: {
     },
     resize: (cols, rows) => {
       if (dead || ioFailed || masterRetired || !isValidPtySize(cols, rows)) {
-        return
+        return false
       }
       try {
         proc.resize(cols, rows)
+        return true
       } catch {
         failIo('resize')
+        return false
       }
     },
     // WindowsTerminal also wires _socket to the ConPTY conout pipe, so pausing backpressures the child.

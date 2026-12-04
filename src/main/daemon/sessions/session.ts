@@ -161,17 +161,17 @@ export class Session extends SessionProcessInspection {
     }
   }
 
-  resize(cols: number, rows: number): void {
+  resize(cols: number, rows: number): boolean {
     if (this._state === 'exited' || this._disposed) {
-      return
+      return false
     }
     const next = normalizeResizePtySize(cols, rows)
     if (!next) {
-      return
+      return false
     }
     this.repaintNudge.retire()
     this.output.resize(next.cols, next.rows)
-    this.subprocess.resize(next.cols, next.rows)
+    return this.subprocess.resize(next.cols, next.rows) !== false
   }
 
   /** Apply PTY backpressure with separate lost-resume and stream-stall protection. */

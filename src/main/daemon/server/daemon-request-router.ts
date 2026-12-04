@@ -239,11 +239,14 @@ export class DaemonRequestRouter {
     cols: number,
     rows: number,
     measureTiming = false
-  ): Record<string, never> | { daemonReceivedAtMs: number; daemonApplyMs: number } {
+  ):
+    | Record<string, never>
+    | { applied: boolean; daemonReceivedAtMs: number; daemonApplyMs: number } {
     const daemonReceivedAtMs = measureTiming ? Date.now() : 0
     const startedAt = measureTiming ? performance.now() : 0
+    let applied = true
     try {
-      this.options.host.resize(sessionId, cols, rows)
+      applied = this.options.host.resize(sessionId, cols, rows) !== false
     } catch (error) {
       if (error instanceof SessionNotFoundError) {
         this.sendSessionLostEvent(client, sessionId)
@@ -254,6 +257,7 @@ export class DaemonRequestRouter {
       return {}
     }
     return {
+      applied,
       daemonReceivedAtMs,
       daemonApplyMs: performance.now() - startedAt
     }

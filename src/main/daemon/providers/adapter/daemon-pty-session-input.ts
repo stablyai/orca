@@ -93,16 +93,19 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
     rows: number
   ): Promise<{
     via: TerminalResizeRoundTripVia
+    applied: boolean
     daemonReceivedAtMs?: number
     daemonApplyMs?: number
   }> {
     this.markSessionDirty(id)
     const reply = await this.client.request<{
+      applied?: boolean
       daemonReceivedAtMs?: number
       daemonApplyMs?: number
     }>('resize', { sessionId: id, cols, rows }, TERMINAL_RESIZE_ROUNDTRIP_ACK_TIMEOUT_MS)
     return {
       via: 'daemon',
+      applied: typeof reply?.applied === 'boolean' ? reply.applied : true,
       ...(typeof reply?.daemonReceivedAtMs === 'number'
         ? { daemonReceivedAtMs: reply.daemonReceivedAtMs }
         : {}),
