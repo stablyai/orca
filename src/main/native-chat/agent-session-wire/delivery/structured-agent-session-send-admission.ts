@@ -6,6 +6,7 @@ import {
   AGENT_MESSAGE_SOURCE
 } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
 import type {
   JournalContinuationLaunch,
@@ -19,6 +20,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
@@ -28,6 +30,7 @@ export type StructuredSendAdmissionParams = {
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
   optionsAgent?: StructuredAgentId
+  targetSelection?: StructuredAgentSessionTargetSelection
   userSend?: true
   personsMessage?: true
   usageLimitContinuationOfTurnItemId?: string
@@ -48,6 +51,7 @@ type SendContext = Pick<
   | 'agents'
   | 'agent'
   | 'persistedOptions'
+  | 'currentWork'
 >
 
 /** Capture only live host authority; the writer decides and persists queue or immediate admission. */
@@ -71,6 +75,27 @@ export async function admitStructuredAgentSessionSend(
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   const pendingSwitch = record?.pendingProviderSwitch
+  let targetSelection = params.targetSelection
+  if (
+    targetSelection &&
+    !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+  ) {
+    ctx.logger.warn('dropping send target selection while provider switching is disabled', {
+      scope: 'send-target-selection',
+      sessionId: ctx.sessionId,
+      agent: targetSelection.agent
+    })
+    targetSelection = undefined
+  }
+  // A steer belongs to the child already running this turn; retain the draft selection for the
+  // next normal send but never route the steer through a different agent.
+  if (
+    targetSelection &&
+    params.delivery !== 'queue-if-active' &&
+    (await ctx.currentWork?.())?.working() === true
+  ) {
+    targetSelection = undefined
+  }
   const staleOptionsAgent = Boolean(
     params.optionsAgent && record && params.optionsAgent !== record.provider
   )
@@ -110,12 +135,16 @@ export async function admitStructuredAgentSessionSend(
             ? { usageLimitContinuation: params.usageLimitContinuation }
             : {}),
           ...(source ? { source } : {}),
-          options: captured.options
+          options: captured.options,
+          ...(targetSelection ? { targetSelection } : {})
         },
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
         // Never steer a message meant for a newly selected harness into the old harness's running turn.
-        deliveryMode: pendingSwitch || params.delivery === 'queue-if-active' ? 'queue' : 'steer',
+        deliveryMode:
+          pendingSwitch || targetSelection || params.delivery === 'queue-if-active'
+            ? 'queue'
+            : 'steer',
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }

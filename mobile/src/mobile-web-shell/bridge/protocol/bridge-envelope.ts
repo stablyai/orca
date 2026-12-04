@@ -142,7 +142,9 @@ const BridgeClientMessageSchema = z.discriminatedUnion('type', [
     appInactiveFrames: z.literal(true).optional().catch(undefined),
     // Pages that read `appResumed` frames, and answer each with `swapSafe`, say so.
     appResumedFrames: z.literal(true).optional().catch(undefined),
-    botItemLinks: z.literal(true).optional().catch(undefined)
+    botItemLinks: z.literal(true).optional().catch(undefined),
+    // Pages that scope /h/[hostId]/group/[groupId] by executionHost say so; older pages would run on the paired desktop.
+    relayedGroupRooms: z.literal(true).optional().catch(undefined)
   }),
   z.object({
     v: versionSchema,

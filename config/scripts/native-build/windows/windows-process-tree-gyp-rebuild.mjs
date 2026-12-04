@@ -28,6 +28,7 @@ const CREATION_TIME_PATCH_MARKERS = [
   ['src/process.h', 'CREATIONTIME = 4'],
   ['src/process.h', 'ULONGLONG creationTimeMs'],
   ['src/process.cc', 'GetProcessCreationTime(pinfo)'],
+  ['src/process.cc', 'WithholdsCommandLine'],
   ['src/process.cc', 'GetProcessTimes(hProcess, &creationTime'],
   ['src/process_worker.cc', 'object.Set("creationTimeMs"'],
   // A walk that stops early must fail, not return a partial list read as proof of absence.

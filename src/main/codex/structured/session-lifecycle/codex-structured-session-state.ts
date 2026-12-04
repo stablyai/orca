@@ -128,6 +128,8 @@ export type CodexStructuredSessionAdapterDeps = {
   openConnection?: typeof openCodexAppServerConnection
   /** Read per start: true leases a thread on a shared, capped app-server. */
   sharedServers?: () => boolean
+  /** This desktop's current Codex selection is the real System Default, read without side effects. */
+  systemDefaultHomeSelected?: () => boolean
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string
   mintAcquisitionGeneration?: () => string

@@ -580,9 +580,9 @@ describe('AcpSharedServerPool', () => {
     lease1.resumeReading()
     expect(updates1).toEqual(['text'])
 
-    // Refused session/close drains S0 while keeping live sibling lease2 healthy, and immediately
-    // lets a new open launch S1; closing lease2 then stops drained S0 immediately.
-    expect(await lease1.close()).toBe(true)
+    // Refused session/close drains S0 without claiming proven exit while sibling lease2 keeps S0
+    // live, and still lets a new open launch S1; closing lease2 then stops drained S0 immediately.
+    expect(await lease1.close()).toBe(false)
     expect(spawned[0]!.process.rootVerdict).toBe('live')
     expect(lease2.closed).toBe(false)
 

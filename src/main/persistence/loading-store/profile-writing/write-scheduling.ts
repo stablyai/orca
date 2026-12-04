@@ -8,7 +8,10 @@ import {
   type WorkspaceSessionOperationListener,
   type WorkspaceSessionWriteListener
 } from '../workspace-sessions/workspace-session-write-listeners'
-import { ptyBindingGenerationOf } from '../terminal-bindings/pty-binding-generations'
+import {
+  ptyBindingGenerationOf,
+  ptyBindingGenerationVersion
+} from '../terminal-bindings/pty-binding-generations'
 import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -132,6 +135,10 @@ export class WriteSchedulingOperations {
 
   getPtyBindingGeneration(hostId: ExecutionHostId, leafId: string): number | undefined {
     return ptyBindingGenerationOf(this[writeSchedulingOperationsContext].runtime, hostId, leafId)
+  }
+
+  getPtyBindingGenerationVersion(): number {
+    return ptyBindingGenerationVersion(this[writeSchedulingOperationsContext].runtime)
   }
 
   getHeldLayouts(hostId: ExecutionHostId): PartitionHeldLayout | undefined {

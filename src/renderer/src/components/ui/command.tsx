@@ -16,9 +16,11 @@ import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { useImeTextFieldProps } from '@/lib/text-input/ime/ime-text-field'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { DialogOverlay } from '@/components/ui/dialog'
+import { observeCommandPaletteScrollbarGutter } from './command-palette-gutter'
 import {
   COMMAND_ITEM_BASE_CLASS,
   commandGroupVariants,
+  commandInputVariants,
   commandItemVariants,
   commandSeparatorVariants
 } from './command-list-variants'
@@ -46,7 +48,7 @@ const commandVariants = cva('flex h-full w-full flex-col overflow-hidden rounded
         'rounded-[12px] border border-border',
         // Field height, list padding, list height (5 rows + padding) and field inset (list padding + row px, so icons align) move as one set.
         '[&_[data-cmdk-input-wrapper]]:h-10 [&_[cmdk-list]]:p-2 [&_[cmdk-list]]:h-[196px] [&_[data-cmdk-input-wrapper]]:px-[18px]',
-        '[&_[data-cmdk-input-wrapper]]:gap-2.5 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]_svg]:mr-0 [&_[data-cmdk-input-wrapper]_svg]:opacity-80',
+        '[&_[data-cmdk-input-wrapper]]:gap-2.5 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]>svg]:mr-0 [&_[data-cmdk-input-wrapper]>svg]:opacity-80',
         '[&_[cmdk-input]]:h-full [&_[cmdk-input]]:py-0 [&_[cmdk-input]]:leading-none [&_[cmdk-input]]:text-ellipsis [&_[cmdk-group]]:p-0',
         '[&_[cmdk-item]]:h-9 [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:rounded-[7px] [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0'
       ]
@@ -151,17 +153,6 @@ function CommandDialog({
   )
 }
 
-const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1', {
-  variants: {
-    variant: {
-      default: 'border-b border-border',
-      framed: 'rounded-md border border-input',
-      menu: 'h-8 border-b border-menu-separator bg-transparent px-2.5 py-0'
-    }
-  },
-  defaultVariants: { variant: 'default' }
-})
-
 function withoutTrailingEllipsis(value: string | undefined): string | undefined {
   return value
     ?.trim()
@@ -225,6 +216,7 @@ function CommandInput({
         className={cn(
           'mr-2 h-4 w-4 shrink-0 opacity-50',
           variant === 'menu' && 'hidden',
+          variant === 'palette' && 'mr-3 text-muted-foreground/60 opacity-100',
           iconClassName
         )}
       />
@@ -252,11 +244,13 @@ function CommandInput({
 function CommandList({
   className,
   animateHeight = false,
+  variant = 'default',
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List> & {
   /** Glide to the filtered height (cmdk publishes it) instead of jumping. */
   animateHeight?: boolean
+  variant?: 'default' | 'palette'
 }) {
   const internalRef = React.useRef<HTMLDivElement>(null)
 
@@ -277,6 +271,12 @@ function CommandList({
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
 
+  // Mount-scoped (variant is static per instance) so cmdk's per-render composeRefs never rebuilds the observer.
+  React.useLayoutEffect(() => {
+    const el = variant === 'palette' ? internalRef.current : null
+    return el ? (observeCommandPaletteScrollbarGutter(el) ?? undefined) : undefined
+  }, [variant])
+
   const mergedRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       internalRef.current = node
@@ -295,6 +295,8 @@ function CommandList({
       data-slot="command-list"
       className={cn(
         'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4',
+        variant === 'palette' &&
+          'px-2.5 pb-2.5 pt-2 scroll-pb-2.5 scroll-pt-2 [scrollbar-gutter:stable] [&_[cmdk-list-sizer]]:flow-root',
         animateHeight &&
           'h-[min(var(--cmdk-list-height),400px,60vh)] transition-[height] duration-150 ease-out motion-reduce:transition-none',
         className

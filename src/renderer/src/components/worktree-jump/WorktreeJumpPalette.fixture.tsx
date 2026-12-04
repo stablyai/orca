@@ -161,3 +161,104 @@ export const designDoc = paletteCase('design doc')
 export const exactTabTitle = paletteCase('roadmap')
 export const fullPathPaste = paletteCase('/work/centralized-notification/src/app.ts')
 export const empty = paletteCase('')
+
+const secondRepo: Repo = {
+  id: 'repo-2',
+  path: '/repos/acme-docs',
+  displayName: 'acme/docs',
+  badgeColor: '#60a5fa',
+  addedAt: 0
+}
+
+function makeScaleWorktrees(count: number) {
+  return Array.from({ length: count }, (_, index) =>
+    makeWorktree(`scale-wt-${index}`, `workspace-${String(index + 1).padStart(2, '0')}`, {
+      repoId: index % 2 === 0 ? 'repo-1' : 'repo-2',
+      path: `/work/workspace-${index + 1}`,
+      branch: `refs/heads/feat/item-${index + 1}`,
+      lastActivityAt: 1000 - index
+    })
+  )
+}
+
+function scaleCase(partialStore: Partial<AppState>) {
+  return defineFixture({
+    width: 900,
+    store: {
+      activeModal: 'worktree-palette',
+      showSleepingWorkspaces: true,
+      ...partialStore
+    },
+    render: () => <WorktreeJumpPalette />
+  })
+}
+
+export const loading = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {}
+})
+
+export const noMatches = scaleCase({
+  repos: [],
+  worktreesByRepo: {},
+  openFiles: [],
+  tabsByWorktree: {},
+  unifiedTabsByWorktree: {}
+})
+
+export const emptyFilterActive = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {
+    'repo-1': [
+      makeWorktree('filter-wt-1', 'workspace-01', {
+        repoId: 'repo-1',
+        path: '/work/workspace-1',
+        branch: 'refs/heads/feat/item-1',
+        lastActivityAt: 1000
+      })
+    ]
+  },
+  filterRepoIds: ['repo-2'],
+  openFiles: [],
+  tabsByWorktree: {},
+  unifiedTabsByWorktree: {}
+})
+
+export const emptyNoOtherWorktrees = scaleCase({
+  repos: [repo],
+  activeWorktreeId: 'only-wt',
+  worktreesByRepo: {
+    'repo-1': [
+      makeWorktree('only-wt', 'only-workspace', {
+        repoId: 'repo-1',
+        path: '/work/only-workspace',
+        branch: 'refs/heads/main',
+        isMainWorktree: true
+      })
+    ]
+  },
+  openFiles: [],
+  tabsByWorktree: {},
+  unifiedTabsByWorktree: {}
+})
+
+export const oneResult = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: { 'repo-1': makeScaleWorktrees(1) }
+})
+
+export const typical = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {
+    'repo-1': makeScaleWorktrees(8).filter((w) => w.repoId === 'repo-1'),
+    'repo-2': makeScaleWorktrees(8).filter((w) => w.repoId === 'repo-2')
+  }
+})
+
+export const many = scaleCase({
+  repos: [repo, secondRepo],
+  worktreesByRepo: {
+    'repo-1': makeScaleWorktrees(24).filter((w) => w.repoId === 'repo-1'),
+    'repo-2': makeScaleWorktrees(24).filter((w) => w.repoId === 'repo-2')
+  }
+})

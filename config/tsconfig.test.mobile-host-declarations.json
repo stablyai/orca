@@ -4,6 +4,9 @@
     "composite": false,
     "incremental": false,
     "noEmit": false,
+    // Why: this pass only emits declarations. tc:node (tsconfig.node.json) already checks every
+    // source here, and a second full check of the desktop graph is what the CI runner has no memory for.
+    "noCheck": true,
     "noEmitOnError": true,
     "declaration": true,
     "emitDeclarationOnly": true,
@@ -16,6 +19,10 @@
     "../src/main/runtime/rpc/methods/source-control/github/github-repo-work-item-methods.ts",
     "../src/main/runtime/orca-runtime.ts",
     "../src/main/runtime/rpc/core.ts",
+    "../src/main/runtime/rpc/server/runtime-rpc.ts",
+    "../src/main/runtime/rpc/methods/host-management/status.ts",
+    "../src/main/runtime/rpc/methods/client-events/runtime-client-capabilities.ts",
+    "../src/main/runtime/rpc/methods/workspaces/worktree-catalog-methods.ts",
     "../src/main/runtime/rpc/dispatch/dispatcher-request-parsing.ts",
     "../src/main/github/issues/issue-field-options.ts",
     "../src/main/runtime/workspaces/process-listing/runtime-worktree-ps-summaries.ts",
