@@ -116,15 +116,19 @@ export class AntigravityAccountService {
   /** Runs a prompt-free usage read/cache operation inside this service's non-prompting queue. */
   runPromptFreeUsageOp<T>(
     operation: (deps: AntigravityUsageReadDeps, persistVerified: boolean) => Promise<T>,
-    duringPrompt: 'parallel' | 'skip' = 'skip'
+    duringPrompt: 'parallel' | 'skip' = 'skip',
+    signal?: AbortSignal
   ): Promise<T | undefined> {
+    if (signal?.aborted || (this.prompting > 0 && duringPrompt === 'skip')) {
+      return Promise.resolve(undefined)
+    }
     if (this.prompting > 0) {
-      if (duringPrompt === 'skip') {
-        return Promise.resolve(undefined)
-      }
       return operation(this.usageReadDeps(), false)
     }
-    return this.serialize(() => operation(this.usageReadDeps(), true), false)
+    return this.serialize(
+      async () => (signal?.aborted ? undefined : operation(this.usageReadDeps(), true)),
+      false
+    )
   }
 
   private usageReadDeps(): AntigravityUsageReadDeps {
@@ -136,14 +140,6 @@ export class AntigravityAccountService {
       parseCredential: this.backend.parse ?? parseAntigravityNativeCredential,
       matches: (account, current) => this.matches(account, current)
     }
-  }
-
-  /** The saved account agy's login holds; only where reading it raises no dialog (Windows). */
-  readLoginHolder(): Promise<string | null> {
-    return this.serialize(async () => {
-      const { vault, current } = await this.reconcile()
-      return current ? this.logins.view(vault, current).accountId : null
-    }, false)
   }
 
   /** Reads agy's login even where that may raise a keychain dialog; only for an explicit request. */
@@ -242,9 +238,7 @@ export class AntigravityAccountService {
     return prepareAntigravityLoginForLaunch(
       {
         store: this.store,
-        readWithoutPrompt: this.backend.readWithoutPrompt
-          ? () => this.backend.readWithoutPrompt!()
-          : undefined,
+        readWithoutPrompt: this.backend.readWithoutPrompt?.bind(this.backend),
         logins: this.logins,
         launchRestore: this.launchRestore,
         isPrompting: () => this.prompting > 0,
@@ -263,8 +257,7 @@ export class AntigravityAccountService {
     wrote?: () => void,
     beforeWrite?: () => void
   ) {
-    const switching = !current || !this.matches(selected, current)
-    if (switching) {
+    if (!current || !this.matches(selected, current)) {
       await writeAntigravitySelectionCredential(this.backend, selected, current, wrote, beforeWrite)
     }
     const { current: readback, fingerprint } = await this.logins.read()
@@ -287,21 +280,27 @@ export class AntigravityAccountService {
   /** `quiet`: what the caller already read without a prompt, so it isn't read twice. */
   private async reconcile(selectedId?: string, quiet?: AntigravityQuietRead) {
     const native = await this.logins.read(quiet)
-    const current = await this.rewrittenLogins.identify(
-      native.current,
-      (await this.store.read()).accounts,
-      (account, login) => this.matches(account, login)
-    )
+    let vault = await this.store.read()
+    let current = native.current
+    if (
+      current &&
+      !current.identity &&
+      vault.accounts.some((account) => account.subject) &&
+      !vault.accounts.some((account) => this.matches(account, current!))
+    ) {
+      current = await this.rewrittenLogins.identify(current, vault.accounts, (account, login) =>
+        this.matches(account, login)
+      )
+      // Re-read after network identity lookup so a delayed read never restores an older vault.
+      vault = await this.store.read()
+    }
     this.logins.note(native.fingerprint, current)
-    // Re-read after native I/O so a delayed read never restores an older vault.
-    const vault = await this.store.read()
     if (selectedId !== undefined) {
       const selected = vault.accounts.find((account) => account.id === selectedId)
       if (!selected) {
         throw new Error('Antigravity account was not found.')
       }
-      const parseCredential = this.backend.parse ?? parseAntigravityNativeCredential
-      parseCredential(selected.credentials)
+      this.usageReadDeps().parseCredential(selected.credentials)
     }
     if (current && this.updateSnapshot(vault, current)) {
       await this.store.write(vault)

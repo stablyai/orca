@@ -103,9 +103,9 @@ function WorkerFinishBody({ entry }: { entry: WorkerEntry }): React.JSX.Element 
   )
 }
 
-// Guessed heights of rows not drawn yet: a clamped comment, a worker's start line, an event's card.
+// Guessed heights of rows not drawn yet: a clamped comment, a one-line row, an event's card.
 const COMMENT_HEIGHT = 150
-const WORKER_START_HEIGHT = 32
+const LINE_HEIGHT = 28
 const EVENT_HEIGHT = 64
 // A card's fill over the rail, inside its margins.
 const GAP =
@@ -142,8 +142,9 @@ export function BotItemActivityList({
     estimate:
       entry.kind === 'comment'
         ? COMMENT_HEIGHT
-        : entry.kind === 'worker' && entry.phase === 'started'
-          ? WORKER_START_HEIGHT
+        : (entry.kind === 'worker' && entry.phase === 'started') ||
+            (entry.kind === 'event' && entry.event.actor.kind === 'orca')
+          ? LINE_HEIGHT
           : EVENT_HEIGHT,
     // The ask the item opens on and the one being answered hold what the owner picked.
     keep:
@@ -233,7 +234,12 @@ export function BotItemActivityList({
           <BotItemWaitCard
             bot={bot}
             item={item}
-            event={waitEntry?.kind === 'event' ? waitEntry.event : undefined}
+            // Orca's own move has no face: the card keeps its Waiting glyph.
+            event={
+              waitEntry?.kind === 'event' && waitEntry.event.actor.kind !== 'orca'
+                ? waitEntry.event
+                : undefined
+            }
             text={item.wait.text}
             at={item.wait.at}
           />

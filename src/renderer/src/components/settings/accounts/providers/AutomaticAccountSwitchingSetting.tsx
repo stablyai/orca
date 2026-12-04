@@ -1,7 +1,6 @@
 import { useEffect, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -11,7 +10,6 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
-import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -75,7 +73,7 @@ export function AutomaticAccountSwitchingSetting({
   switching: NonNullable<ReturnType<typeof useAutomaticAccountSwitching>>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [accepted, setAccepted] = useState<boolean | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [saving, startTransition] = useTransition()
   const save = (on: boolean) => {
     startTransition(() => saveSetting(on))
@@ -86,9 +84,9 @@ export function AutomaticAccountSwitchingSetting({
         label={label}
         checked={enabled}
         disabled={saving}
-        onChange={() => (enabled ? save(false) : setAccepted(false))}
+        onChange={() => (enabled ? save(false) : setConfirmOpen(true))}
       />
-      <Dialog open={accepted !== null} onOpenChange={(open) => setAccepted(open ? false : null)}>
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent size="confirm" surface="security" initialFocus="cancel">
           <DialogHeader>
             <DialogTitle>
@@ -101,20 +99,13 @@ export function AutomaticAccountSwitchingSetting({
               )}
             </DialogDescription>
           </DialogHeader>
-          <Label variant="dialog">
-            <Checkbox
-              checked={accepted === true}
-              onCheckedChange={(checked) => setAccepted(checked === true)}
-            />
-            {t('accounts.automaticSwitch.acceptRisk', 'I understand and accept this risk')}
-          </Label>
           <DialogFooter>
             <DialogCancel>{t('accounts.automaticSwitch.cancel', 'Cancel')}</DialogCancel>
             <Button
               size="sm"
-              disabled={!accepted || saving}
+              disabled={saving}
               onClick={() => {
-                setAccepted(null)
+                setConfirmOpen(false)
                 save(true)
               }}
             >
