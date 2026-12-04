@@ -37,7 +37,7 @@ type StatusMail = { subject: string; body?: string; item?: string; images?: read
 const CANDIDATES_SHOWN = 6
 
 const STATUS_FILES_REFUSAL =
-  'A status is recorded on an item, which takes no files this way. Nothing was sent. Attach them with `orca bot item comment <n> --text "..." --file <path>`.'
+  "A status is recorded on an item, which takes no files this way. Nothing was sent. Attach them with `orca bot item comment <n> --text '...' --file <path>`."
 
 /** Whether a bot's own status send (not an item comment, paired mail or a group room's) is recorded
  *  instead of sent. */
@@ -228,7 +228,7 @@ function pickOne(open: OpenItems): BotItemRecord {
   if (items.length === 0) {
     throw new OrchestrationError(
       'invalid_argument',
-      'No open item to record this status on, so nothing was sent. If the other bot needs to act, use --type question or --type handoff; if it is waiting on your answer, reply to its message with `orca orchestration reply --id <msg>`; to record status on your own item, pass --item <n> or run `orca bot item comment <n> --text "..."`; otherwise there is nothing to send, so tell your owner that, and don\'t make an item to hold it or offer to send it as a message.'
+      "No open item to record this status on, so nothing was sent. If the other bot needs to act, use --type question or --type handoff; if it is waiting on your answer, reply to its message with `orca orchestration reply --id <msg>`; to record status on your own item, pass --item <n> or run `orca bot item comment <n> --text '...'`; otherwise there is nothing to send, so tell your owner that, and don't make an item to hold it or offer to send it as a message."
     )
   }
   throw new OrchestrationError(
