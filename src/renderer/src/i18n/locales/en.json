@@ -32710,6 +32710,7 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "Couldn't check with Git, so cleanup didn't finish",
       "replacementCheckoutKept": "A new checkout now uses this folder, so it was kept"
     }
   }

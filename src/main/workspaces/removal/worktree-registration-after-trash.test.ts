@@ -1,0 +1,257 @@
+import { mkdir, mkdtemp, realpath, symlink } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import type * as GitExecFile from '../../git/command-runner/git-exec-file'
+import { setLocalGitRuntimeRouter } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import { checkoutRegistrationAfterTrash } from './worktree-registration-after-trash'
+
+type ListingSeam = (options: { signal?: AbortSignal }) => Promise<{ stdout: Buffer }>
+
+const seams: {
+  listing?: ListingSeam
+  /** Return undefined to pass through to the real realpath. */
+  realpath?: (path: string) => Promise<string> | undefined
+} = vi.hoisted(() => ({}))
+
+vi.mock('../../git/command-runner/git-exec-file', async (importOriginal) => {
+  const actual = await importOriginal<typeof GitExecFile>()
+  return {
+    ...actual,
+    gitExecFileAsyncBuffer: (
+      args: Parameters<typeof actual.gitExecFileAsyncBuffer>[0],
+      options: Parameters<typeof actual.gitExecFileAsyncBuffer>[1]
+    ) => (seams.listing ? seams.listing(options) : actual.gitExecFileAsyncBuffer(args, options))
+  }
+})
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const hooked = (path: string) => seams.realpath?.(path) ?? actual.realpath(path)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the code under test only calls realpath(path) with a string path and no options.
+  const hookedRealpath = hooked as typeof actual.realpath
+  return { ...actual, default: { ...actual, realpath: hookedRealpath }, realpath: hookedRealpath }
+})
+
+const HEAD = 'a'.repeat(40)
+
+/** `git worktree list --porcelain -z` bytes for these paths, main row first. */
+function listing(...paths: string[]): Buffer {
+  return Buffer.from(
+    paths
+      .map((path, index) => `worktree ${path}\0HEAD ${HEAD}\0branch refs/heads/b${index}\0\0`)
+      .join('')
+  )
+}
+
+let scratch = ''
+let repo = ''
+let other = ''
+let vacated = ''
+
+function answer(stdout: Buffer): void {
+  seams.listing = async () => ({ stdout })
+}
+
+function check(record = { repoPath: repo, worktreePath: vacated }, signal?: AbortSignal) {
+  return checkoutRegistrationAfterTrash(record, signal ? { signal } : {})
+}
+
+beforeEach(async () => {
+  scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-registration-after-trash-')))
+  repo = join(scratch, 'repo')
+  other = join(scratch, 'other')
+  vacated = join(scratch, 'checkout')
+  await mkdir(join(repo, '.git'), { recursive: true })
+  await mkdir(other)
+  answer(listing(repo, other))
+})
+
+afterEach(async () => {
+  seams.listing = undefined
+  seams.realpath = undefined
+  vi.useRealTimers()
+  await removeTree(scratch)
+})
+
+describe('checkoutRegistrationAfterTrash', () => {
+  it('is absent when a certified listing names nothing that can be the vacated path', async () => {
+    expect(await check()).toBe('absent')
+  })
+
+  it('is registered when Git lists the vacated path, even past the identity entry cap', async () => {
+    const many = Array.from({ length: 600 }, (_, index) => join(scratch, `w${index}`))
+    answer(listing(repo, ...many, vacated))
+    expect(await check()).toBe('registered')
+  })
+
+  it('is unknown when a listed sibling differs from the vacated path only by case', async () => {
+    // Case-insensitive volumes resolve both spellings to one directory; case-sensitive ones see a
+    // missing path whose folded spelling collides with an existing one. Neither proves a different place.
+    const sibling = join(scratch, 'api')
+    await mkdir(sibling)
+    answer(listing(repo, sibling))
+    expect(await check({ repoPath: repo, worktreePath: join(scratch, 'API') })).toBe('unknown')
+  })
+
+  it('is unknown when the vacated path and a listed path are NFC and NFD spellings of one directory', async () => {
+    const decomposed = join(scratch, 'cafe\u0301')
+    await mkdir(decomposed)
+    answer(listing(repo, decomposed))
+    expect(await check({ repoPath: repo, worktreePath: join(scratch, 'caf\u00e9') })).toBe(
+      'unknown'
+    )
+  })
+
+  it('is unknown when a listed path reaches the vacated path through a symlinked parent', async () => {
+    await mkdir(join(scratch, 'real'))
+    await symlink(join(scratch, 'real'), join(scratch, 'link'))
+    answer(listing(repo, join(scratch, 'link', 'checkout')))
+    expect(await check({ repoPath: repo, worktreePath: join(scratch, 'real', 'checkout') })).toBe(
+      'unknown'
+    )
+  })
+
+  it('is unknown when a listed path is a dangling symlink to the trashed path', async () => {
+    const alias = join(scratch, 'alias')
+    await symlink(vacated, alias)
+    answer(listing(repo, alias))
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown when resolving a listed path fails with EACCES', async () => {
+    seams.realpath = (path) =>
+      path === other
+        ? Promise.reject(Object.assign(new Error('permission denied'), { code: 'EACCES' }))
+        : undefined
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown when the vacated path is recreated while listed paths are compared', async () => {
+    seams.realpath = (path) =>
+      path === other ? mkdir(vacated, { recursive: true }).then(() => other) : undefined
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown when the repo path is a link onto the recreated vacated path', async () => {
+    await mkdir(vacated)
+    const repoLink = join(scratch, 'repo-link')
+    await symlink(vacated, repoLink)
+    expect(await check({ repoPath: repoLink, worktreePath: vacated })).toBe('unknown')
+  })
+
+  it('is unknown when the main row is an admin directory rather than a checkout', async () => {
+    const adminDir = join(scratch, 'admin')
+    await mkdir(adminDir)
+    answer(listing(adminDir, other))
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown when Git lists a namespaced WSL path', async () => {
+    answer(listing(repo, '\\\\?\\UNC\\wsl.localhost\\Ubuntu\\home\\dev\\checkout'))
+    expect(await check()).toBe('unknown')
+  })
+
+  it.runIf(process.platform === 'win32')(
+    'is unknown without running Git when the project routes Git to WSL',
+    async () => {
+      let listed = false
+      seams.listing = async () => {
+        listed = true
+        return { stdout: listing(repo, other) }
+      }
+      setLocalGitRuntimeRouter(() => 'Ubuntu')
+      try {
+        expect(await check({ repoPath: 'C:\\repo', worktreePath: 'C:\\checkout' })).toBe('unknown')
+      } finally {
+        setLocalGitRuntimeRouter(null)
+      }
+      expect(listed).toBe(false)
+    }
+  )
+})
+
+describe('checkoutRegistrationAfterTrash listing certification', () => {
+  it('is unknown for an empty listing', async () => {
+    answer(Buffer.alloc(0))
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown when the last record is unterminated', async () => {
+    answer(Buffer.from(`worktree ${repo}\0HEAD ${HEAD}\0`))
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown when a record has no worktree header', async () => {
+    answer(Buffer.from(`worktree ${repo}\0HEAD ${HEAD}\0\0HEAD ${HEAD}\0\0`))
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown when a second header could overwrite a record path', async () => {
+    answer(Buffer.from(`worktree ${vacated}\0worktree ${other}\0HEAD ${HEAD}\0\0`))
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown when a listed path is not valid UTF-8', async () => {
+    answer(
+      Buffer.concat([
+        listing(repo),
+        Buffer.from(`worktree ${scratch}/`),
+        Buffer.from([0xff]),
+        Buffer.from(`\0HEAD ${HEAD}\0\0`)
+      ])
+    )
+    expect(await check()).toBe('unknown')
+  })
+
+  it('is unknown when Git rejects -z', async () => {
+    seams.listing = async () => {
+      throw new Error("error: unknown switch `z'")
+    }
+    expect(await check()).toBe('unknown')
+  })
+})
+
+describe('checkoutRegistrationAfterTrash time and cancellation', () => {
+  it('is unknown at the deadline and aborts the Git read', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let readSignal: AbortSignal | undefined
+    seams.listing = (options) => {
+      readSignal = options.signal
+      return new Promise(() => {})
+    }
+    const verdict = check()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await verdict).toBe('unknown')
+    expect(readSignal?.aborted).toBe(true)
+  })
+
+  it('is unknown at the deadline when a native fs call never returns', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let reached!: () => void
+    const hung = new Promise<void>((resolve) => {
+      reached = resolve
+    })
+    seams.realpath = (path) => {
+      if (path !== other) {
+        return undefined
+      }
+      reached()
+      return new Promise(() => {})
+    }
+    const verdict = check()
+    await hung
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await verdict).toBe('unknown')
+  })
+
+  it('is unknown when the caller aborts', async () => {
+    seams.listing = () => new Promise(() => {})
+    const caller = new AbortController()
+    const verdict = check(undefined, caller.signal)
+    caller.abort()
+    expect(await verdict).toBe('unknown')
+  })
+})
