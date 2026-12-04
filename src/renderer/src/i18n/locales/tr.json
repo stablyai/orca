@@ -912,7 +912,8 @@
         "gitBlameKeywordAuthor": "yazar",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "İmlecin bulunduğu satırı kimin, ne zaman değiştirdiğini göster. Commit’i açmak için bilgiye tıklayın.",
-        "antigravityToggleDescription": "Etkin çalışma alanı için Antigravity abonelik kullanımını göster."
+        "antigravityToggleDescription": "Etkin çalışma alanı için Antigravity abonelik kullanımını göster.",
+        "copilotToggleDescription": "GitHub Copilot CLI hesabınızın kalan yapay zekâ kredilerini gösterin."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğunda bir Orca kısayolu ve etkinlik göstergesi tutun.",
@@ -6175,7 +6176,8 @@
             "addAnotherAccount": "Başka hesap ekle…",
             "windowWeeks": "{{value0}} hf",
             "museUsageMenu": "Muse kullanımı",
-            "antigravityUsageMenu": "Antigravity Kullanımı"
+            "antigravityUsageMenu": "Antigravity Kullanımı",
+            "copilotUsageMenu": "Copilot kullanımı"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -15245,6 +15247,15 @@
             "optional": "içindeki yer tutuculardan biri boşsa bu bölüm gösterilmez",
             "namedUsagePools": "adlandırılmış kullanım havuzları, örn. Antigravity ve Cursor plan havuzları"
           }
+        },
+        "CopilotAccountsSection": {
+          "refreshUsage": "Kullanımı yenile",
+          "usageTitle": "Yapay zekâ kredileri",
+          "usageDescription": "Durum çubuğu kalan yapay zekâ kredilerinizi gösterir. Chat ve Completions, kullanım ayrıntılarında görünür.",
+          "aicRemaining": "Kalan yapay zekâ kredileri",
+          "resets": "Sıfırlanma: {{when}}",
+          "usageLabel": "Kullanım",
+          "noAllowance": "Copilot bu hesap için bir yapay zekâ kredisi kotası bildirmedi."
         }
       },
       "right": {

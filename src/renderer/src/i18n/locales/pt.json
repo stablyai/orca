@@ -1697,7 +1697,8 @@
         "gitBlameKeywordAuthor": "autor",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit.",
-        "antigravityToggleDescription": "Mostra o uso da assinatura do Antigravity para o espaço de trabalho ativo."
+        "antigravityToggleDescription": "Mostra o uso da assinatura do Antigravity para o espaço de trabalho ativo.",
+        "copilotToggleDescription": "Mostra os créditos de IA restantes na sua conta do GitHub Copilot CLI."
       },
       "menuBarIcon": {
         "description": "Mantém um atalho do Orca e um indicador de atividade na barra de menus do macOS.",
@@ -4920,7 +4921,8 @@
             "staleCodexSessions_many": "{{count}} sessões do Codex ainda estão na conta antiga.",
             "signedOutAccounts": "Desconectado",
             "addAnotherAccount": "Adicionar outra conta…",
-            "antigravityUsageMenu": "Uso do Antigravity"
+            "antigravityUsageMenu": "Uso do Antigravity",
+            "copilotUsageMenu": "Uso do Copilot"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar uma conta",
@@ -11609,6 +11611,15 @@
           "cancel": "Cancelar",
           "confirm": "Remover",
           "unknownHost": "Host desconhecido"
+        },
+        "CopilotAccountsSection": {
+          "refreshUsage": "Atualizar uso",
+          "usageTitle": "Créditos de IA",
+          "usageDescription": "A barra de status mostra os créditos de IA restantes. Chat e Completions aparecem nos detalhes de uso.",
+          "aicRemaining": "Créditos de IA restantes",
+          "resets": "Redefinição: {{when}}",
+          "usageLabel": "Uso",
+          "noAllowance": "O Copilot não informou uma cota de créditos de IA para esta conta."
         }
       },
       "right": {

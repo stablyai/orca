@@ -968,7 +968,8 @@
         "gitBlameKeywordAuthor": "автор",
         "gitBlameKeywordCommit": "коммит",
         "gitBlameToggleDescription": "Показывать автора и давность строки под курсором. Нажмите, чтобы открыть коммит.",
-        "antigravityToggleDescription": "Показывать использование подписки Antigravity для активного рабочего пространства."
+        "antigravityToggleDescription": "Показывать использование подписки Antigravity для активного рабочего пространства.",
+        "copilotToggleDescription": "Показывать остаток ИИ-кредитов для аккаунта GitHub Copilot CLI."
       },
       "menuBarIcon": {
         "description": "Держать значок Orca и индикатор активности в строке меню macOS.",
@@ -6357,7 +6358,8 @@
             "staleCodexSessions_other": "На старой учётной записи всё ещё остаётся {{count}} сессии Codex.",
             "windowWeeks": "{{value0}} нед.",
             "museUsageMenu": "Использование Muse",
-            "antigravityUsageMenu": "Использование Antigravity"
+            "antigravityUsageMenu": "Использование Antigravity",
+            "copilotUsageMenu": "Использование Copilot"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Подключить учётную запись",
@@ -15653,6 +15655,15 @@
           "kitty_title": "Импортировать из Kitty",
           "kitty_description": "Проверьте настройки, которые будут импортированы из вашего kitty.conf и включённых в него файлов.",
           "kitty_not_found": "kitty.conf на этом компьютере не найден. Выберите файл конфигурации, чтобы импортировать его из другого места."
+        },
+        "CopilotAccountsSection": {
+          "refreshUsage": "Обновить данные",
+          "usageTitle": "ИИ-кредиты",
+          "usageDescription": "В строке состояния показан остаток ИИ-кредитов. Chat и Completions указаны в сведениях об использовании.",
+          "aicRemaining": "Остаток ИИ-кредитов",
+          "resets": "Сброс: {{when}}",
+          "usageLabel": "Использование",
+          "noAllowance": "Copilot не сообщил квоту ИИ-кредитов для этого аккаунта."
         }
       },
       "right": {

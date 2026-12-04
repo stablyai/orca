@@ -14363,6 +14363,15 @@
           "shownPluginCount_one": "これを含む {{count}} 件の一致するプラグインを表示",
           "shownPluginCount_other": "これを含む {{count}} 件の一致するプラグインを表示",
           "samePublisher": "{{value0}} として掲載された他のプラグイン"
+        },
+        "CopilotAccountsSection": {
+          "refreshUsage": "使用量を更新",
+          "usageTitle": "AI クレジット",
+          "usageDescription": "ステータスバーに残りの AI クレジットが表示されます。Chat と Completions は使用量の詳細に表示されます。",
+          "aicRemaining": "残りの AI クレジット",
+          "resets": "リセット：{{when}}",
+          "usageLabel": "使用量",
+          "noAllowance": "Copilot からこのアカウントの AI クレジット枠が報告されていません。"
         }
       },
       "right": {

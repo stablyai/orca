@@ -884,7 +884,8 @@
         "gitBlameKeywordAuthor": "作者",
         "gitBlameKeywordCommit": "提交",
         "gitBlameToggleDescription": "顯示游標所在行的作者，以及修改距今多久。點選即可開啟該提交。",
-        "antigravityToggleDescription": "顯示目前工作區的 Antigravity 訂閱用量。"
+        "antigravityToggleDescription": "顯示目前工作區的 Antigravity 訂閱用量。",
+        "copilotToggleDescription": "顯示 GitHub Copilot CLI 帳號的剩餘 AI 點數。"
       },
       "menuBarIcon": {
         "description": "在 macOS 選單列中保留 Orca 捷徑和活動指示器。",
@@ -6095,7 +6096,8 @@
             "staleCodexSessions_other": "{{count}} 個 Codex 工作階段仍在使用舊帳戶。",
             "windowWeeks": "{{value0}} 週",
             "museUsageMenu": "Muse 用量",
-            "antigravityUsageMenu": "Antigravity 用量"
+            "antigravityUsageMenu": "Antigravity 用量",
+            "copilotUsageMenu": "Copilot 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "連結帳戶",
@@ -15081,6 +15083,15 @@
           "shownPluginCount_one": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "shownPluginCount_other": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "samePublisher": "更多列為 {{value0}} 的外掛"
+        },
+        "CopilotAccountsSection": {
+          "refreshUsage": "重新整理用量",
+          "usageTitle": "AI 點數",
+          "usageDescription": "狀態列會顯示剩餘的 AI 點數。Chat 和 Completions 會顯示於用量詳細資料中。",
+          "aicRemaining": "剩餘 AI 點數",
+          "resets": "重設時間：{{when}}",
+          "usageLabel": "用量",
+          "noAllowance": "Copilot 未回報此帳號的 AI 點數配額。"
         }
       },
       "right": {

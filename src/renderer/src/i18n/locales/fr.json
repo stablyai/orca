@@ -564,7 +564,8 @@
         "gitBlameKeywordAuthor": "auteur",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Afficher l'auteur et l'ancienneté de la ligne du curseur. Cliquez dessus pour ouvrir le commit.",
-        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif."
+        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif.",
+        "copilotToggleDescription": "Afficher les crédits IA restants pour votre compte GitHub Copilot CLI."
       },
       "menuBarIcon": {
         "description": "Garder un raccourci Orca et un indicateur d'activité dans la barre de menus macOS.",
@@ -5886,7 +5887,8 @@
             "windowWeeks": "{{value0}} sem.",
             "museUsageMenu": "Utilisation de Muse",
             "staleCodexSessions_many": "{{count}} sessions Codex utilisent encore l’ancien compte.",
-            "antigravityUsageMenu": "Utilisation d’Antigravity"
+            "antigravityUsageMenu": "Utilisation d’Antigravity",
+            "copilotUsageMenu": "Utilisation de Copilot"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connecter un compte",
@@ -15061,6 +15063,15 @@
           "shownPluginCount_other": "{{count}} plugins correspondants affichés, dont celui-ci",
           "samePublisher": "Autres éléments répertoriés sous {{value0}}",
           "shownPluginCount_many": "{{count}} plugins correspondants affichés, dont celui-ci"
+        },
+        "CopilotAccountsSection": {
+          "refreshUsage": "Actualiser l’utilisation",
+          "usageTitle": "Crédits IA",
+          "usageDescription": "La barre d’état affiche vos crédits IA restants. Chat et Completions figurent dans les détails d’utilisation.",
+          "aicRemaining": "Crédits IA restants",
+          "resets": "Réinitialisation {{when}}",
+          "usageLabel": "Utilisation",
+          "noAllowance": "Copilot n’a indiqué aucun quota de crédits IA pour ce compte."
         }
       },
       "right": {

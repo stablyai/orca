@@ -14689,6 +14689,15 @@
           "shownPluginCount_other": "{{count}} complementos coincidentes mostrados, incluido este",
           "samePublisher": "Más elementos incluidos como {{value0}}",
           "shownPluginCount_many": "{{count}} complementos coincidentes mostrados, incluido este"
+        },
+        "CopilotAccountsSection": {
+          "refreshUsage": "Actualizar uso",
+          "usageTitle": "Créditos de IA",
+          "usageDescription": "La barra de estado muestra los créditos de IA restantes. Chat y Completions aparecen en los detalles de uso.",
+          "aicRemaining": "Créditos de IA restantes",
+          "resets": "Se restablece {{when}}",
+          "usageLabel": "Uso",
+          "noAllowance": "Copilot no informó de ningún cupo de créditos de IA para esta cuenta."
         }
       },
       "right": {
