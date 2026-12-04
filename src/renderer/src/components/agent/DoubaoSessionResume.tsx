@@ -68,54 +68,56 @@ export function DoubaoSessionResume({
     return null
   }
   return (
-    <Collapsible
+    <div
       className="border-t border-border px-2.5 py-2 text-xs"
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <CollapsibleTrigger asChild>
-        <Button type="button" variant="ghost-muted-disclosure" size="xs" className="group">
-          <ChevronRight className="size-3 group-data-[state=open]:rotate-90" />
-          {t('agentPicker.resumeById', 'Resume a session by ID')}
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="mt-2 flex items-center gap-2">
-          <Input
-            aria-label={label}
-            placeholder={label}
-            value={value}
-            maxLength={512}
-            inputMode="numeric"
-            autoComplete="off"
-            disabled={disabled || pending}
-            className="h-8 min-w-0 flex-1"
-            onChange={(event) => {
-              setValue(event.target.value)
-              setError('')
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {
-                event.preventDefault()
-                void resume()
-              }
-            }}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!ready}
-            onClick={() => void resume()}
-          >
-            {t('agentPicker.resumeTerminal', 'Resume')}
+      <Collapsible>
+        <CollapsibleTrigger asChild>
+          <Button type="button" variant="ghost-muted-disclosure" size="xs" className="group">
+            <ChevronRight className="size-3 group-data-[state=open]:rotate-90" />
+            {t('agentPicker.resumeById', 'Resume a session by ID')}
           </Button>
-        </div>
-        {error ? (
-          <p role="alert" className="mt-1.5 text-destructive">
-            {error}
-          </p>
-        ) : null}
-      </CollapsibleContent>
-    </Collapsible>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="mt-2 flex items-center gap-2">
+            <Input
+              aria-label={label}
+              placeholder={label}
+              value={value}
+              maxLength={512}
+              inputMode="numeric"
+              autoComplete="off"
+              disabled={disabled || pending}
+              className="h-8 min-w-0 flex-1"
+              onChange={(event) => {
+                setValue(event.target.value)
+                setError('')
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !isImeOwnedKeyboardEvent(event)) {
+                  event.preventDefault()
+                  void resume()
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!ready}
+              onClick={() => void resume()}
+            >
+              {t('agentPicker.resumeTerminal', 'Resume')}
+            </Button>
+          </div>
+          {error ? (
+            <p role="alert" className="mt-1.5 text-destructive">
+              {error}
+            </p>
+          ) : null}
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
   )
 }
