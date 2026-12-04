@@ -26,7 +26,15 @@ type Harness = {
   setMemory: (level: 'none' | 'moderate' | 'critical') => void
 }
 
-function makeHarness(count: number, resetFor: (index: number) => number = () => RESET): Harness {
+function makeHarness(
+  count: number,
+  resetFor: (index: number) => number = () => RESET,
+  options: {
+    onSend?: () => void
+    readError?: () => unknown
+    memoryLevel?: () => 'none' | 'moderate' | 'critical'
+  } = {}
+): Harness {
   const ids = Array.from({ length: count }, (_, i) => `s${i}`)
   const clock = { now: RESET + 30_000 }
   const visible = [...ids]
@@ -74,6 +82,7 @@ function makeHarness(count: number, resetFor: (index: number) => number = () => 
       sends.push(id)
       running.add(id)
       fence += 1
+      options.onSend?.()
       return {
         ok: true,
         replayed: false,
@@ -82,13 +91,19 @@ function makeHarness(count: number, resetFor: (index: number) => number = () => 
         value: { clientMessageId: 'c' }
       }
     },
-    agentHasOpenWork: async (id: string) => running.has(id),
+    agentHasOpenWork: async (id: string) => {
+      const readError = options.readError?.()
+      if (readError !== undefined) {
+        throw readError
+      }
+      return running.has(id)
+    },
     // The pre-revision release signal ("agent process is ready"), always true; the revised sweep
     // ignores it, so this documents the behavior the "agent stays busy" test catches on the old commit.
     agentTurnStarted: () => true,
     publish: () => {},
     now: () => clock.now,
-    memoryLevel: () => memory
+    memoryLevel: options.memoryLevel ?? (() => memory)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double with minimal deps shapes.
   const sweepDeps = deps as unknown as UsageLimitSweepDeps
@@ -216,6 +231,41 @@ describe('usage-limit continue resume cap', () => {
     expect(sends).toEqual(['s0', 's1'])
 
     closeChat('s0')
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1', 's2'])
+  })
+
+  it('stops the pass when memory turns critical after the first resume', async () => {
+    let critical = false
+    const { limit, sends, warn } = makeHarness(3, undefined, {
+      onSend: () => {
+        critical = true
+      },
+      memoryLevel: () => (critical ? 'critical' : 'none')
+    })
+
+    await limit.tick()
+    // s0 resumed while memory was fine; the next admission saw critical pressure and stopped.
+    expect(sends).toEqual(['s0'])
+    expect(warn).toHaveBeenCalledWith(
+      'usage-limit deferred',
+      expect.objectContaining({ reason: 'memory-pressure' })
+    )
+  })
+
+  it('keeps a slot when the open-work read rejects and releases it after the hold expires', async () => {
+    const { limit, sends, advanceClock } = makeHarness(3, undefined, {
+      readError: () => new Error('reader worker exited')
+    })
+
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+
+    // A transient read failure keeps the slot, so s2 is not admitted while s0/s1 may still run.
+    await limit.tick()
+    expect(sends).toEqual(['s0', 's1'])
+
+    advanceClock(MAX_HOLD)
     await limit.tick()
     expect(sends).toEqual(['s0', 's1', 's2'])
   })

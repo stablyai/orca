@@ -1,3 +1,4 @@
+import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitContinueSendCut as Cut } from './structured-agent-session-usage-limit-send'
@@ -40,7 +41,8 @@ export class UsageLimitResumeSlots {
   }
 
   /** Admits at most the cap of the oldest due chats; a slot is held until its resumed turn has
-   *  actually finished (not merely begun), so a fleet's running agents stay bounded. */
+   *  actually finished (not merely begun), so a fleet's running agents stay bounded. Reads host
+   *  memory before each admission so a pass never starts a resume into critical pressure. */
   async admit(
     deps: UsageLimitContinueDeps,
     due: { id: string; cut: Cut }[],
@@ -49,27 +51,37 @@ export class UsageLimitResumeSlots {
     await this.release(deps, deps.now())
     const pending = due.filter(({ id }) => !this.held.has(id))
     const room = USAGE_LIMIT_CONTINUE_MAX_RESUMING - this.held.size
-    if (pending.length > 0 && deps.memoryLevel?.() === 'critical') {
-      noteDeferred(deps.host.logger, 'memory-pressure')
-    } else {
-      for (const next of pending.slice(0, room)) {
-        const fence = await send(next.id, next.cut)
-        if (fence !== undefined) {
-          this.held.set(next.id, { at: deps.now(), fence })
-        }
+    for (const next of pending.slice(0, room)) {
+      if (deps.memoryLevel?.() === 'critical') {
+        noteDeferred(deps.host.logger, 'memory-pressure')
+        return
       }
-      if (pending.length > room) {
-        noteDeferred(deps.host.logger, 'resume-cap')
+      const fence = await send(next.id, next.cut)
+      if (fence !== undefined) {
+        this.held.set(next.id, { at: deps.now(), fence })
       }
+    }
+    if (pending.length > room) {
+      noteDeferred(deps.host.logger, 'resume-cap')
     }
   }
 
-  /** Releases a resume slot once its resumed turn has finished, or its max hold time has passed. */
+  /** Releases a resume slot once its resumed turn has finished, its max hold time has passed, or
+   *  its journal closed. A transient reader failure keeps the slot so a worker error cannot admit a
+   *  third turn while the resumed one is still open. */
   private async release(deps: UsageLimitContinueDeps, now: number): Promise<void> {
     for (const [id, held] of this.held) {
       if (now - held.at >= USAGE_LIMIT_CONTINUE_MAX_RESUME_HOLD_MS) {
         this.held.delete(id)
-      } else if (!(await deps.agentHasOpenWork?.(id, held.fence).catch(() => false))) {
+        continue
+      }
+      let ended = false
+      try {
+        ended = !(await deps.agentHasOpenWork?.(id, held.fence))
+      } catch (error) {
+        ended = error instanceof AgentSessionJournalError && error.code === 'journal_closed'
+      }
+      if (ended) {
         this.held.delete(id)
       }
     }
