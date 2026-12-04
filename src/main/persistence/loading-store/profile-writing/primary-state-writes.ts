@@ -54,14 +54,17 @@ export class PrimaryStateWriteOperations {
     this[primaryStateWriteOperationsContext].runtime.activeViewPreference.flushOrThrow()
   }
 
-  async writeSlackMirror(write: ProfileSlackMirrorWrite): Promise<boolean> {
+  async writeSlackMirror(
+    folderId: string,
+    capture: () => ProfileSlackMirrorWrite
+  ): Promise<boolean> {
     const { runtime } = this[primaryStateWriteOperationsContext]
-    const authority = slackMirrorWriteAuthority(runtime, write.folderId)
+    const authority = slackMirrorWriteAuthority(runtime, folderId)
     if (!authority?.writeSlackMirror) {
       return false
     }
     const completion = enqueuePrimaryStateOperation(this, async () =>
-      authority.writeSlackMirror!(write)
+      authority.writeSlackMirror!(capture())
     )
     noteRequestWrite(completion)
     return completion.then(() => true)

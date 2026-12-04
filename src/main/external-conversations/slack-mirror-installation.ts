@@ -4,6 +4,7 @@ import { SlackMirror, type SlackMirrorDeps } from './slack-mirror'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { externalConversationLinkForStorage } from './external-conversation-link-parser'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { findLinksForSession } from './external-conversation-links'
 
 type SlackMirrorStore = SlackMirrorDeps['store'] & {
   flushPendingOrThrowAsync?: RuntimeStore['flushPendingOrThrowAsync']
@@ -29,20 +30,34 @@ export function createSlackMirror(
     },
     flush: async ({ workspace, link }, previousCloudId, cloudId) => {
       const scope = parseWorkspaceKey(workspace.worktreeId)
-      if (scope?.type === 'folder' && link.bot && store.writeSlackMirror) {
-        const stored = externalConversationLinkForStorage(link)
-        const postKey = agentJournalSubmissionKey(cloudId)
-        const firstKey = agentJournalSubmissionKey(
-          stored.mirrorPosts?.[postKey]?.firstAdmittedAs ?? cloudId
-        )
-        const saved = await store.writeSlackMirror({
-          folderId: scope.folderWorkspaceId,
-          externalId: link.externalId,
-          botId: link.bot.botId,
-          sessionId: link.sessionId,
-          firstKey,
-          previousKey: agentJournalSubmissionKey(previousCloudId),
-          payload: JSON.stringify({ link: stored, postKey })
+      const botId = link.bot?.botId
+      if (scope?.type === 'folder' && botId && store.writeSlackMirror) {
+        const folderId = scope.folderWorkspaceId
+        const saved = await store.writeSlackMirror(folderId, () => {
+          // A queued profile save may have captured newer link state before this operation ran.
+          const current = findLinksForSession(store, link.sessionId).find(
+            (entry) =>
+              entry.workspace.worktreeId === workspace.worktreeId &&
+              entry.workspace.sshHostId === workspace.sshHostId &&
+              entry.link.source === 'slack' &&
+              entry.link.externalId === link.externalId &&
+              entry.link.bot?.botId === botId
+          )
+          const stored = current && externalConversationLinkForStorage(current.link)
+          const postKey = agentJournalSubmissionKey(cloudId)
+          const post = stored?.mirrorPosts?.[postKey]
+          if (!post || post.deletePending) {
+            throw new Error('Slack post changed before saving its mirror')
+          }
+          return {
+            folderId,
+            externalId: link.externalId,
+            botId,
+            sessionId: link.sessionId,
+            firstKey: agentJournalSubmissionKey(post.firstAdmittedAs ?? cloudId),
+            previousKey: agentJournalSubmissionKey(previousCloudId),
+            payload: JSON.stringify({ link: stored, postKey })
+          }
         })
         if (saved) {
           return

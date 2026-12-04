@@ -38,6 +38,61 @@ afterEach(() => {
   }
 })
 
+it('keeps a reply added while the Slack checkpoint waits behind a routine profile save', async () => {
+  appDir = mkdtempSync(join(tmpdir(), 'orca-slack-capture-'))
+  installFakeAppEnvironment({ getPath: () => appDir! })
+  const { store, authority, readState } = await fixture()
+  const group = store.createProjectGroup({
+    name: 'Fixture',
+    parentPath: appDir,
+    connectionId: null,
+    parentGroupId: null,
+    createdFrom: 'manual'
+  })
+  const folder = store.createFolderWorkspace({ projectGroupId: group.id, folderPath: appDir })
+  const key = agentJournalSubmissionKey('original')
+  const link: ExternalConversationLink = {
+    source: 'slack',
+    externalId: 'T1:C9:1700000000.000001:U5',
+    sessionId: 'chat',
+    agent: 'claude',
+    paneKey: 'native-chat:chat',
+    bot: { kind: 'bot', botId: 'bot' },
+    createdAt: 1,
+    mirrorPosts: { [key]: { state: 'posting', at: 1 } }
+  }
+  store.updateFolderWorkspace(folder.id, { externalConversations: [link] })
+  await store.flushPendingOrThrowAsync()
+
+  const blocked = authority.pause()
+  store.updateFolderWorkspace(folder.id, { comment: 'Prior write paused' })
+  const prior = store.flushPendingOrThrowAsync({ trackedOnly: true, profileOnly: true })
+  await blocked.started.promise
+  const routine = store.flushPendingOrThrowAsync({ trackedOnly: true, profileOnly: true })
+  const checkpoint = store.writeSlackMirror(folder.id, () => ({
+    folderId: folder.id,
+    externalId: link.externalId,
+    sessionId: link.sessionId,
+    botId: 'bot',
+    firstKey: key,
+    previousKey: key,
+    payload: JSON.stringify({
+      link: store.getFolderWorkspace(folder.id)?.externalConversations?.[0],
+      postKey: key
+    })
+  }))
+  const held = [
+    { event: { kind: 'turn-ended', lastAssistantMessage: 'The work finished' }, waiting: [key] }
+  ]
+  store.updateFolderWorkspace(folder.id, { externalConversations: [{ ...link, mirrorHeld: held }] })
+  blocked.finish.resolve()
+
+  expect(await checkpoint).toBe(true)
+  await Promise.all([prior, routine])
+  const saved = readState().folderWorkspaces.find((entry: { id: string }) => entry.id === folder.id)
+  expect(saved.externalConversations[0].mirrorHeld).toEqual(held)
+})
+
 it.each([100, 1_000])(
   'persists overlapping Slack replacements with %i unrelated linked folders',
   async (population) => {

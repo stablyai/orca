@@ -11,6 +11,7 @@ import {
 } from '../document-parts/profile-state-document-parts-reader'
 import {
   hashProfileStatePayload,
+  isRecord,
   ProfileStateDocumentCorruptionError,
   type ProfileStateDocument,
   type ProfileStateParsedDocument,
