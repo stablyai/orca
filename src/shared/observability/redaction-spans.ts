@@ -5,21 +5,82 @@
  */
 export type RedactionSpan = { start: number; end: number; tag: string | null }
 
-/** Every copy of each value, overlapping copies included, as untagged spans (of a string or bytes). */
-export function spansOfCopies<T extends { length: number }>(
-  text: { indexOf(value: NoInfer<T>, from: number): number },
-  values: readonly T[]
+/** Bytes that can be searched for other bytes, as a Buffer can. */
+type SearchableBytes = Uint8Array & { indexOf(value: Uint8Array, from: number): number }
+type Searchable = { indexOf(value: string | Uint8Array, from: number): number }
+
+/**
+ * Every copy of each value as untagged spans (of a string or bytes). Copies of one value that
+ * overlap come back as one span, so a value that overlaps itself (`aaaaaaaa`) in a long run of one
+ * character costs one span, not one per position. The hex digits of a `%xx` escape match in either
+ * case: an API may echo a key as `%2f` where `encodeURIComponent` writes `%2F`.
+ */
+export function spansOfCopies(text: string, values: readonly string[]): RedactionSpan[]
+export function spansOfCopies(text: SearchableBytes, values: readonly Uint8Array[]): RedactionSpan[]
+export function spansOfCopies(
+  text: string | SearchableBytes,
+  values: readonly (string | Uint8Array)[]
 ): RedactionSpan[] {
+  const spans = exactCopies(text as Searchable, values)
+  const folded = withUpperCaseEscapes(text)
+  if (folded !== text) {
+    // Same length, so a span found in the folded text is the same span of the original. The exact
+    // search above still runs: a value starting with hex digits right after a `%` only matches there.
+    spans.push(...exactCopies(folded as Searchable, values.map(withUpperCaseEscapes)))
+  }
+  return spans
+}
+
+function exactCopies(text: Searchable, values: readonly (string | Uint8Array)[]): RedactionSpan[] {
   const spans: RedactionSpan[] = []
   for (const value of values) {
     if (value.length === 0) {
       continue
     }
+    let span: RedactionSpan | undefined
     for (let at = text.indexOf(value, 0); at !== -1; at = text.indexOf(value, at + 1)) {
-      spans.push({ start: at, end: at + value.length, tag: null })
+      if (span && at < span.end) {
+        span.end = at + value.length
+      } else {
+        span = { start: at, end: at + value.length, tag: null }
+        spans.push(span)
+      }
     }
   }
   return spans
+}
+
+const PERCENT = 0x25
+const PERCENT_ESCAPE = /%[0-9a-fA-F]{2}/g
+
+const isHexDigit = (code: number): boolean =>
+  (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x46) || (code >= 0x61 && code <= 0x66)
+
+/** The same text with each `%xx` escape's hex digits upper-cased; the text itself when none is lower. */
+function withUpperCaseEscapes<T extends string | Uint8Array>(text: T): T {
+  return (
+    typeof text === 'string'
+      ? text.replace(PERCENT_ESCAPE, (escape) => escape.toUpperCase())
+      : bytesWithUpperCaseEscapes(text as Uint8Array)
+  ) as T
+}
+
+function bytesWithUpperCaseEscapes(bytes: Uint8Array): Uint8Array {
+  let copy: Uint8Array | undefined
+  for (let at = bytes.indexOf(PERCENT); at !== -1 && at + 2 < bytes.length;) {
+    const digits = [at + 1, at + 2]
+    if (!digits.every((digit) => isHexDigit(bytes[digit]!))) {
+      at = bytes.indexOf(PERCENT, at + 1)
+      continue
+    }
+    for (const digit of digits.filter((digit) => bytes[digit]! >= 0x61)) {
+      // Buffer's own slice() is a view; the typed array one copies and keeps a Buffer a Buffer.
+      copy ??= Uint8Array.prototype.slice.call(bytes)
+      copy[digit] = bytes[digit]! - 0x20
+    }
+    at = bytes.indexOf(PERCENT, at + 3)
+  }
+  return copy ?? bytes
 }
 
 /** In order, with overlapping spans joined into one; a joined span keeps the first tag among them. */
