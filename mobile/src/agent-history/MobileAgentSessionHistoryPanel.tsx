@@ -1,7 +1,14 @@
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft, History, MessageSquarePlus, Play, RefreshCw } from 'lucide-react-native'
+import {
+  Bookmark,
+  ChevronLeft,
+  History,
+  MessageSquarePlus,
+  Play,
+  RefreshCw
+} from 'lucide-react-native'
 import { triggerSelection } from '../platform/haptics/haptics'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
@@ -10,6 +17,8 @@ import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
 import * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { useMobileAgentHistoryState } from './use-mobile-agent-history-state'
+import { useMobileAgentHistoryBookmarks } from './use-mobile-agent-history-bookmarks'
+import { agentHistoryBookmarkAction } from './agent-history-bookmark-action'
 import { useAgentHistoryWorkspaceContext } from './use-agent-history-workspace-context'
 import { useRefreshHint } from '../query/refresh-hint'
 import { buildMobileAgentHistorySections } from './agent-history-sections'
@@ -91,6 +100,7 @@ function MobileAgentSessionHistoryPanelContent({
   const pickingHandoff = origin === 'handoff'
   const [actionSession, setActionSession] = useState<AiVault.AiVaultSession | null>(null)
 
+  const bookmarks = useMobileAgentHistoryBookmarks(client)
   const {
     scope,
     screenState,
@@ -99,9 +109,21 @@ function MobileAgentSessionHistoryPanelContent({
     activeWorktreePath,
     scopeFilterPaths,
     onSelectScope,
-    onRefresh,
+    onRefresh: onRefreshSessions,
     retry
-  } = useMobileAgentHistoryState({ hostId, worktreeId, worktrees, worktreesLoaded, projectSetups })
+  } = useMobileAgentHistoryState({
+    hostId,
+    worktreeId,
+    worktrees,
+    worktreesLoaded,
+    projectSetups,
+    bookmarks: bookmarks.snapshot.bookmarks
+  })
+  // A refresh re-reads the desktop's bookmarks too, so ones made there since show up.
+  const onRefresh = async (): Promise<void> => {
+    void bookmarks.refresh()
+    await onRefreshSessions()
+  }
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
   // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
@@ -125,11 +147,23 @@ function MobileAgentSessionHistoryPanelContent({
           scope,
           scopeFilterPaths,
           activeWorktreePath,
+          bookmarkKeys: bookmarks.snapshot.keys,
           now
         },
         t
       ),
-    [sessions, query, agents, sort, scope, scopeFilterPaths, activeWorktreePath, now, t]
+    [
+      sessions,
+      query,
+      agents,
+      sort,
+      scope,
+      scopeFilterPaths,
+      activeWorktreePath,
+      bookmarks.snapshot.keys,
+      now,
+      t
+    ]
   )
 
   const showRefreshLine = useRefreshHint(revalidating)
@@ -239,6 +273,27 @@ function MobileAgentSessionHistoryPanelContent({
                 clearLabel={t('agentHistory.panel.showAllAgents', 'Show all agents')}
                 bottomInset={searchBarHeight}
               />
+            ) : scope === 'bookmarks' ? (
+              <MobileStateView
+                icon={Bookmark}
+                title={
+                  bookmarks.snapshot.bookmarks.length === 0
+                    ? t('agentHistory.bookmarks.emptyTitle', 'No bookmarked sessions')
+                    : t('agentHistory.bookmarks.notFoundTitle', 'Bookmarked sessions not found')
+                }
+                message={
+                  bookmarks.snapshot.bookmarks.length === 0
+                    ? t(
+                        'agentHistory.bookmarks.emptyMessage',
+                        'Long-press a session and tap Bookmark to keep it here.'
+                      )
+                    : t(
+                        'agentHistory.bookmarks.notFoundMessage',
+                        'They may be on a computer that is offline, or deleted.'
+                      )
+                }
+                bottomInset={searchBarHeight}
+              />
             ) : (
               <MobileStateView
                 icon={History}
@@ -256,6 +311,7 @@ function MobileAgentSessionHistoryPanelContent({
               onResume={pickingHandoff ? handoff.open : onResumeSession}
               primaryAction={pickingHandoff ? 'handoff' : 'resume'}
               onLongPress={pickingHandoff ? undefined : setActionSession}
+              bookmarkKeys={bookmarks.snapshot.keys}
               onRefresh={() => void onRefresh()}
               bottomPadding={searchBarHeight}
             />
@@ -271,6 +327,7 @@ function MobileAgentSessionHistoryPanelContent({
           onCoveredHeightChange={setSearchBarHeight}
           sessions={sheetSessions}
           scope={scope}
+          bookmarksAvailable={bookmarks.snapshot.status !== 'unavailable'}
           agents={agents}
           sort={sort}
           onScopeChange={onSelectScope}
@@ -302,7 +359,10 @@ function MobileAgentSessionHistoryPanelContent({
                   icon: MessageSquarePlus,
                   closeBeforePress: true,
                   onPress: () => void handoff.open(actionSession)
-                }
+                },
+                ...[
+                  agentHistoryBookmarkAction(actionSession, bookmarks, t, setResumeMessage)
+                ].filter((action) => action !== null)
               ]
             : []
         }
