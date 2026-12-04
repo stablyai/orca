@@ -52,6 +52,7 @@ export type CreateOrAttachResult = {
   isNew: boolean
   snapshot: TerminalSnapshot | null
   pid: number | null
+  rootStartedAtMs?: number
   shellState: ShellReadyState
   historySeeded?: boolean
   historySeedShellPosition?: string

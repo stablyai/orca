@@ -11,6 +11,7 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { discardCopilotListingSession } from './copilot-listing-session-discard'
+import { copilotUserHome, resolveCopilotUserLaunchArgs } from './copilot-acp-user-launch-args'
 import { COPILOT_TRANSCRIPT_IMPORT } from './copilot-transcript-import'
 
 // Chats and terminals share Copilot's session store; `--resume` also takes ID prefixes.
@@ -31,6 +32,7 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   command: 'copilot',
   // Permission modes (`off` / `auto` / `on`) are set per session via the ACP `allow_all` config option.
   args: () => ['--acp'],
+  userLaunchArgs: (tokens, env) => resolveCopilotUserLaunchArgs(tokens, copilotUserHome(env)),
   env: {},
   // An inherited allow-all would widen Ask, and COPILOT_ASSISTED_APPROVAL aborts `copilot --acp` on startup.
   scrubEnvironment: (env) => {
@@ -43,11 +45,13 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   account: directoryAccountBinding('COPILOT_HOME', (homePath) => join(homePath, '.copilot')),
   // The install script's default prefix for a non-root user.
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
-  // 1.0.119 verified live with native Manual/Assisted/Allow All permissions over ACP (`allow_all`).
-  minimumVersions: ['1.0.119'],
-  // Copilot enforces Manual (`off`), Assisted (`auto`), and Allow All (`on`) via its dedicated
+  // Earlier ACP sessions ran without the enterprise's managed settings (policy, MCP, permissions).
+  minimumVersions: ['1.0.88'],
+  // 1.0.119+ enforces Manual (`off`), Assisted (`auto`), and Allow All (`on`) via its dedicated
   // `allow_all` (`permissions`) selector, orthogonal to `mode` (Agent/Plan/Autopilot).
+  // Older supported CLIs (1.0.88–1.0.118) keep Ask/Full access via per-request approvals and ask to update for Assisted.
   permissionModeConfig: {
+    minimumVersion: '1.0.119',
     values: { ask: 'off', auto: 'auto', 'full-access': 'on' },
     reopenReportsEnforcedMode: true,
     checkAutoOffered: true

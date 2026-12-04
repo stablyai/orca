@@ -14742,7 +14742,7 @@
           },
           "loadFailed": "Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
-            "live": "Not done: terminals on this server are still running. Close them and try again.",
+            "live": "Not done: terminals or kept chats on this server are still active. Close them and try again.",
             "unverifiable": "Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
             "deferred": "Not done yet: the server isn’t ready for this. Try again later.",
@@ -14950,7 +14950,8 @@
           "confirm": "Restart",
           "terminalsUnknown": "Orca couldn’t confirm whether terminals are running on this host, so it didn’t restart Orca’s server.",
           "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
-          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server."
+          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Orca’s server.",
+          "keptChatsRunning": "This host still has kept chats. Close them and any running terminals, then restart Orca’s server."
         },
         "RuntimeRepairDialog": {
           "title": "Re-pair {{name}}",
@@ -17869,6 +17870,33 @@
         },
         "relayClockSkewMessage": {
           "message": "Your computer's clock is off by about {{seconds}} seconds. Turn on automatic time, then retry."
+        },
+        "DesktopPairingNotificationToast": {
+          "dismiss": "Dismiss",
+          "revokedTitle": "Access revoked",
+          "revokedOfferBody": "This pairing link can no longer be used.",
+          "revokedDeviceBody": "{{deviceName}} has been disconnected and can no longer connect.",
+          "cliMobileTitle": "Mobile pairing link created",
+          "cliRuntimeTitle": "Remote access link created",
+          "pairedMobileTitle": "Phone paired",
+          "pairedRuntimeTitle": "Remote client paired",
+          "cliBadge": "CLI",
+          "localBadge": "This computer",
+          "relayBadge": "Relay",
+          "cliBody": "Created from the command line on this computer. Revoke it if you did not run <code>orca pair</code>.",
+          "pairedLoopbackBody": "{{deviceName}} connected from this computer. Revoke access if you did not expect this.",
+          "pairedPublicBody": "{{deviceName}} connected from an external network. Revoke access if you did not expect this.",
+          "pairedRelayBody": "{{deviceName}} connected via Orca Relay.",
+          "pairedLocalNetworkBody": "{{deviceName}} connected on your local network.",
+          "revokeError": "Could not revoke access. Open Settings to review connected devices.",
+          "manage": "Manage",
+          "revoking": "Revoking…",
+          "revoke": "Revoke",
+          "publicBadge": "External network",
+          "defaultDeviceName": "A device",
+          "tailnetBadge": "Tailnet",
+          "pairedTailnetBody": "{{deviceName}} connected over Tailnet.",
+          "okay": "Okay"
         }
       },
       "gitlab": {
@@ -22409,6 +22437,7 @@
         "responding": "Agent is responding",
         "working": "Working…",
         "stopping": "Stopping…",
+        "waitingFor": "Waiting for {{agent}}…",
         "queueAfterStop": "Queue a message to run after the stop",
         "sendAfterStop": "Send a message to run after the stop",
         "thinking": "Thinking",
@@ -22791,6 +22820,7 @@
       },
       "contextUsage": {
         "label": "Context {{used}} of {{window}} tokens, {{percent}}% used",
+        "percentLabel": "Context {{percent}}% used",
         "title": "Context",
         "estimated": "Estimated from the last response.",
         "deferredNote": "Loaded on demand. Not counted in the used total."
@@ -22806,7 +22836,6 @@
       "editDeliveryNotice": "Edit",
       "addSelectionToChat": "Add to chat",
       "messageNotSent": "Message not sent",
-      "messageSending": "Sending…",
       "userMessage": {
         "showFull": "Show full message",
         "showLess": "Show less"

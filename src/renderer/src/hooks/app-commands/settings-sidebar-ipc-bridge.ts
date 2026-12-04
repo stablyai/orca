@@ -4,6 +4,8 @@ import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-r
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 import { subscribeToUnpairedDeviceAuthNotification } from '../../components/mobile/pairing/unpaired-device-auth-notification'
+import { subscribeToDesktopPairingNotifications } from '../../components/mobile/pairing/desktop-pairing-notification-subscription'
+import { showDesktopPairingNotificationToast } from '../../components/mobile/pairing/DesktopPairingNotificationToast'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { useAppStore } from '../../store/index'
@@ -99,6 +101,18 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
           }
         }
       )
+    })
+  )
+
+  unsubs.push(
+    subscribeToDesktopPairingNotifications(window.api.mobile, (notification) => {
+      const store = useAppStore.getState()
+      showDesktopPairingNotificationToast(notification, {
+        openSettingsPage: store.openSettingsPage,
+        openSettingsTarget: store.openSettingsTarget,
+        revokeDevice: window.api.mobile.revokeDevice,
+        revokeRuntimeAccess: window.api.mobile.revokeRuntimeAccess
+      })
     })
   )
 

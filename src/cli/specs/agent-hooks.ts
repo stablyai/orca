@@ -1,7 +1,8 @@
+import { AGENT_HOOK_CONSENT_ACTIVE } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CommandSpec } from '../discovery/command-spec'
 import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 
-export const AGENT_HOOK_COMMAND_SPECS: CommandSpec[] = [
+const AGENT_HOOK_BASE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'hooks', 'prepare-codex'],
     summary: "Prepare a WSL pane's Orca-managed Codex home before a shell launch",
@@ -28,7 +29,10 @@ export const AGENT_HOOK_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca agent hooks on [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS],
     examples: ['orca agent hooks on']
-  },
+  }
+]
+
+const AGENT_HOOK_CONSENT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'hooks', 'question'],
     // Never listed: the question's own output names the answer command, so help stays as it was.
@@ -51,4 +55,9 @@ export const AGENT_HOOK_COMMAND_SPECS: CommandSpec[] = [
     notes: ['Run only with the choice the user gave; never choose for them.'],
     examples: ['orca agent hooks answer --agent claude --choice install']
   }
+]
+
+export const AGENT_HOOK_COMMAND_SPECS: CommandSpec[] = [
+  ...AGENT_HOOK_BASE_COMMAND_SPECS,
+  ...(AGENT_HOOK_CONSENT_ACTIVE ? AGENT_HOOK_CONSENT_COMMAND_SPECS : [])
 ]
