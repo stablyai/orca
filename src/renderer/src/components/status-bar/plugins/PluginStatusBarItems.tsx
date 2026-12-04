@@ -2,7 +2,9 @@ import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindin
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { createElement } from 'react'
 import { PluginDeclarativeIconGlyph } from '@/components/plugins/declarative/plugin-declarative-icons'
+import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -35,7 +37,11 @@ function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): Rea
   const tooltip = unavailable ? `${item.tooltip} · ${unavailable}` : item.tooltip
   const content = (
     <>
-      {item.icon ? <PluginDeclarativeIconGlyph name={item.icon} className="size-3" /> : null}
+      {item.iconPath ? (
+        createElement(resolvePluginPanelIcon(item.icon, item.iconPath), { className: 'size-3' })
+      ) : item.icon ? (
+        <PluginDeclarativeIconGlyph name={item.icon} className="size-3" />
+      ) : null}
       {item.text !== undefined ? <span className="text-[11px]">{item.text}</span> : null}
     </>
   )
