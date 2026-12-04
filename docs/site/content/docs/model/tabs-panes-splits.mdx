@@ -51,3 +51,19 @@ Pane boundaries stay where you put them. Resizing the window doesn't shuffle you
 ## Tab groups across worktrees
 
 Each worktree owns its own tab layout. Switching worktrees swaps the entire pane tree — your browser tab, terminal, and diff reappear exactly as you left them.
+
+## Two chats across workspaces
+
+To follow two existing native chats from different projects in one desktop window:
+
+1. Open each workspace and select its native chat in the focused tab group.
+2. While viewing the first chat, right-click the second workspace in the sidebar and choose **View chats side by side**. The menu item appears when both workspaces have a selected native chat.
+3. Use **Stack chats vertically** or **Show chats side by side** above the panes to change direction. Both conversations and their unsent drafts stay in place.
+4. Click a chat or its header to activate that workspace. The sidebar, context panels, and workspace shortcuts follow it.
+5. Choose **Close split view** to return to the active workspace's usual layout. This closes the extra view, not either conversation.
+
+Each header identifies the workspace and execution host. Git and folder workspaces can participate; each chat stays on its owning host. Terminal tabs and terminal-backed chats do not qualify for this view.
+
+Switching to an unrelated workspace hides the split. Returning to either participating workspace shows it again if both original chats are still selected on the same hosts. Closing a participating tab, selecting a different tab, or changing its ownership also hides the split instead of substituting a different conversation.
+
+This is a temporary, equal-size view of exactly two native chats. Its divider cannot be resized, it does not include other workspace tabs, and the arrangement is not restored after restarting Orca. The saved pane layouts described above remain separate.
