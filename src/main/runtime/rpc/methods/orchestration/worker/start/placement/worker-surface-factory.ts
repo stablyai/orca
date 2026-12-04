@@ -75,6 +75,7 @@ export function workerSurfaceFactory(
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         taskId: args.taskId,
+        reportDispatchId: args.dispatchId,
         effects: args.effects,
         person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })

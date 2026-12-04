@@ -19,6 +19,13 @@ import type { WorkerSetupReceipt } from '../placement/worker-placement-topology'
 import type { SetupEndWatch } from './worker-setup-end-watch'
 import { watchStructuredSetup, type StructuredSetupWait } from './structured-setup-background-wait'
 import { registerWorkerStartWait } from './worker-start-waits'
+import { noteWorkerStartProcessObservation } from './worker-start-process-facts'
+import {
+  CARRIED_LAUNCH_POLL_MS,
+  carriedLaunchWait,
+  noteCarriedExitWhenDone,
+  watchCarriedLaunch
+} from './wait-for-carried-launch'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 
@@ -40,7 +47,11 @@ export function deadlineText(): string {
 export type WorkerReadinessWaitArgs = Omit<
   Parameters<typeof waitForWorkerAgentReady>[2],
   'timeoutMs' | 'signal'
->
+> & {
+  /** An env-carrier agent's task rode the launch line: readiness is the launched process's
+   *  liveness, not a TUI state; a one-shot exit still delivered the task (finished_unverified). */
+  promptCarried?: boolean
+}
 
 /** Why the caller's readiness wait ended unready in a way waiting on can still fix: time ran out, or a
  *  screen only a person can answer is up. Null for a real failure (exit, launch error). */
@@ -142,6 +153,47 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       : failNeverReady(start))
   }
   try {
+    // An env-carrier launch carried its task, so readiness is the launched process itself: live
+    // or exited both hand the start over (a one-shot exit delivered the task; the attempt's
+    // outcome is settled by a worker report or projected finished_unverified), and only a
+    // deadline with neither verdict fails it.
+    if (start.readiness.promptCarried && !start.readiness.reusesTerminal) {
+      const carried = await watchCarriedLaunch({
+        runtime,
+        ptyId,
+        handle: terminalHandle,
+        signal,
+        deadlineSignal: clock.expired,
+        onLive: async () => {
+          db.recordWorkerStage({ dispatchId, stage: 'agent_readiness' })
+          noteWorkerStartProcessObservation({
+            db,
+            dispatchId,
+            runtime,
+            observation: { kind: 'ready', ptyId: () => ptyId() }
+          })
+          // A one-shot that is live now may end a moment later: keep listening for its exit.
+          noteCarriedExitWhenDone({ runtime, db, dispatchId, ptyId, handle: terminalHandle, launchedAt: start.launchedAt })
+          await start.handOver(carriedLaunchWait(terminalHandle))
+        },
+        onExited: async () => {
+          db.recordWorkerStage({ dispatchId, stage: 'agent_readiness' })
+          noteWorkerStartProcessObservation({
+            db,
+            dispatchId,
+            runtime,
+            observation: { kind: 'exit', ptyId: () => ptyId() }
+          })
+          await start.handOver(carriedLaunchWait(terminalHandle))
+        }
+      })
+      // A spent clock without a verdict must fail the start like the TUI lane's expiry does: a
+      // silent return would leave the dispatch at awaiting_agent forever.
+      if (carried === 'deadline') {
+        await failNeverReady(start)
+      }
+      return
+    }
     let blocked = start.blockedReason
     if (blocked) {
       await reportBlockedWorkerStart(
@@ -203,6 +255,16 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         if (!awaiting()) {
           return
         }
+        // The process exited before the agent was ready: keep that fact for the attempt's outcome
+        // projection, then fail through the caller's own failure path.
+        if (readTerminalStartFailure(error)) {
+          noteWorkerStartProcessObservation({
+            db,
+            dispatchId,
+            runtime,
+            observation: { kind: 'exit', ptyId: () => ptyId() }
+          })
+        }
         // Time ran out (a screen a person must answer resolves the wait instead); else it failed.
         await (clock.expired.aborted || readinessStillPending({ error })
           ? expire()
@@ -214,10 +276,26 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       }
       if (wait.satisfied) {
         db.recordWorkerStage({ dispatchId, stage: 'agent_readiness' })
+        noteWorkerStartProcessObservation({
+          db,
+          dispatchId,
+          runtime,
+          observation: { kind: 'ready', ptyId: () => ptyId() }
+        })
         await start.handOver(wait)
         return
       }
       if (!wait.blockedReason) {
+        if ('exitCause' in wait && wait.status === 'exited') {
+          // The agent died before it was ready: keep the stopped process-turn fact for the
+          // attempt's outcome projection, then fail the start.
+          noteWorkerStartProcessObservation({
+            db,
+            dispatchId,
+            runtime,
+            observation: { kind: 'exit', ptyId: () => ptyId() }
+          })
+        }
         await start.fail(
           new Error(`Agent did not become ready (${wait.status}).`),
           'agent_readiness'

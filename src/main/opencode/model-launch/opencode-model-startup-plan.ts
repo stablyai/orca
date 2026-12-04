@@ -5,6 +5,7 @@ import {
   type AgentStartupPlan
 } from '../../../shared/agent-launch/startup/tui-agent-startup'
 import { planStartupWithPromptCandidate } from '../../../shared/agent-launch/startup/startup-line-prompt-carry'
+import { resolveDoubaoWorkerAdapterModule } from '../../agent-launch/doubao-worker-adapter-module'
 import { buildSleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -148,11 +149,16 @@ export async function buildExecutionHostAgentStartupPlan(
   }
   const plan =
     options.promptDelivery === 'draft'
-      ? buildAgentDraftLaunchPlan({ ...prepared.inputs, draft: options.prompt })
+      ? buildAgentDraftLaunchPlan({
+          ...prepared.inputs,
+          draft: options.prompt,
+          workerAdapterModulePath: resolveDoubaoWorkerAdapterModule()
+        })
       : buildAgentStartupPlan({
           ...prepared.inputs,
           prompt: options.prompt,
-          allowEmptyPromptLaunch: true
+          allowEmptyPromptLaunch: true,
+          workerAdapterModulePath: resolveDoubaoWorkerAdapterModule()
         })
   if (plan && prepared.launchConfig) {
     plan.launchConfig = prepared.launchConfig
@@ -168,7 +174,11 @@ export async function planExecutionHostStartupWithPromptCandidate(
   }
 ): Promise<{ plan: AgentStartupPlan | null; promptCarried: boolean }> {
   const prepared = await prepareOpenCodeModelStartupInputs(options)
-  const offered = planStartupWithPromptCandidate(prepared.inputs, options.prompt, options.host)
+  const offered = planStartupWithPromptCandidate(
+    { ...prepared.inputs, workerAdapterModulePath: resolveDoubaoWorkerAdapterModule() },
+    options.prompt,
+    options.host
+  )
   if (offered.plan && prepared.launchConfig) {
     offered.plan.launchConfig = prepared.launchConfig
     offered.plan.sessionOptions = { ...options.inputs.sessionOptions }

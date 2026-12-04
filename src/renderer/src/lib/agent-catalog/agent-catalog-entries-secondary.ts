@@ -160,6 +160,14 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'doubao',
+      // Why: doubao is explicit-config-only (command override) — the row must exist so Settings can
+      // carry the override even though no marketplace command detects it by its own name.
+      label: translate('auto.lib.agent.catalog.doubao_label', 'Doubao'),
+      cmd: 'doubao',
+      homepageUrl: 'https://www.doubao.com/'
     }
   ]
 }

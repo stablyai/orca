@@ -1,6 +1,7 @@
 import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
+import { readTerminalStartFailure } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import { watchSetupEnd, type SetupEndWatch } from './worker-setup-end-watch'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
@@ -12,6 +13,8 @@ import {
   workerPanePtyId,
   type WorkerReadinessWaitArgs
 } from './worker-start-background-readiness'
+import { noteWorkerStartProcessObservation } from './worker-start-process-facts'
+import { noteCarriedExitWhenDone, waitForCarriedLaunch } from './wait-for-carried-launch'
 import {
   watchStructuredWorkerSetup,
   type StructuredWorkerSetupGate,
@@ -132,8 +135,50 @@ async function awaitPlacedWorkerReadiness(
     if (wait && !wait.satisfied && wait.status === 'timeout') {
       return {}
     }
-  } else if (!args.workerChat) {
+    } else if (!args.workerChat) {
     // A chat takes its task as a queued send whatever it is doing, so nothing is waited on.
+    if (args.readiness.promptCarried && !args.readiness.reusesTerminal) {
+      // An env-carrier launch carried its task: its readiness is the launched process's
+      // liveness, not a TUI state. Live or exited both hand the start over now (a one-shot exit
+      // delivered the task; the attempt's outcome is settled by a worker report or projected
+      // finished_unverified); a budget that ends without either verdict continues in the
+      // background wait, which keeps probing.
+      const verdict = await waitForCarriedLaunch({
+        runtime,
+        ptyId: workerPanePtyId(runtime, terminalHandle, args.readiness),
+        handle: terminalHandle,
+        timeoutMs: args.timeoutMs
+      })
+      if (verdict.kind === 'live') {
+        noteWorkerStartProcessObservation({
+          db: setupStage.db,
+          dispatchId: setupStage.dispatchId,
+          runtime,
+          observation: { kind: 'ready', ptyId: () => workerPanePtyId(runtime, terminalHandle, args.readiness) }
+        })
+        // A one-shot that is live now may end a moment later: keep listening for its exit so the
+        // attempt's terminal-state evidence lands even though nothing will be typed after this.
+        noteCarriedExitWhenDone({
+          runtime,
+          db: setupStage.db,
+          dispatchId: setupStage.dispatchId,
+          ptyId: () => workerPanePtyId(runtime, terminalHandle, args.readiness),
+          handle: terminalHandle,
+          launchedAt: args.launchedAt
+        })
+        return null
+      }
+      if (verdict.kind === 'exited') {
+        noteWorkerStartProcessObservation({
+          db: setupStage.db,
+          dispatchId: setupStage.dispatchId,
+          runtime,
+          observation: { kind: 'exit', ptyId: () => workerPanePtyId(runtime, terminalHandle, args.readiness) }
+        })
+        return null
+      }
+      return {}
+    }
     try {
       const agentWait = await waitForWorkerAgentReady(runtime, terminalHandle, {
         ...args.readiness,
@@ -143,10 +188,35 @@ async function awaitPlacedWorkerReadiness(
       if (pending) {
         return pending
       }
+      // Only a satisfied wait is readiness evidence. readinessStillPending's null also covers
+      // non-satisfied waits with no blockedReason — a reused pane whose agent already exited, or
+      // another lost race — and those must reach settleReadinessWait's failure path (which keeps
+      // the exited-process fact) instead of recording liveness for an agent that is not ready.
+      if (agentWait.satisfied) {
+        noteWorkerStartProcessObservation({
+          db: setupStage.db,
+          dispatchId: setupStage.dispatchId,
+          runtime,
+          observation: { kind: 'ready', ptyId: () => workerPanePtyId(runtime, terminalHandle, args.readiness) }
+        })
+      }
       wait = agentWait
     } catch (error) {
       const pending = readinessStillPending({ error })
       if (!pending) {
+        // The process exited before the agent was ready: keep that fact for the attempt's outcome
+        // projection, then let the caller's failure path fail the start.
+        if (readTerminalStartFailure(error)) {
+          noteWorkerStartProcessObservation({
+            db: setupStage.db,
+            dispatchId: setupStage.dispatchId,
+            runtime,
+            observation: {
+              kind: 'exit',
+              ptyId: () => workerPanePtyId(runtime, terminalHandle, args.readiness)
+            }
+          })
+        }
         throw error
       }
       return pending
@@ -185,6 +255,19 @@ async function settleReadinessWait(
     return
   }
   const unobserved = 'reason' in wait && wait.status === 'unobserved'
+  if ('exitCause' in wait && wait.status === 'exited') {
+    // The agent died while the start waited on it: keep the stopped process-turn fact for the
+    // attempt's outcome projection before the failure message is raised.
+    noteWorkerStartProcessObservation({
+      db: setupStage.db,
+      dispatchId: setupStage.dispatchId,
+      runtime,
+      observation: {
+        kind: 'exit',
+        ptyId: () => workerPanePtyId(runtime, setupStage.terminalHandle, args.readiness)
+      }
+    })
+  }
   if (setupStage.setup.state === 'failed' || unobserved) {
     args.onSetupFailed()
   }

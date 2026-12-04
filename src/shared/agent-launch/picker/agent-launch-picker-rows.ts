@@ -38,7 +38,9 @@ export function orderAgentLaunchPickerAgents(
 ): TuiAgent[] {
   const enabled = filterEnabledTuiAgents(detected, disabled)
   const ordered = TUI_AGENT_AUTO_PICK_ORDER.filter((agent) => enabled.includes(agent))
-  return defaultAgent && defaultAgent !== 'blank' && ordered.includes(defaultAgent)
+  // AUTO_PICK_ORDER is an allow-list (e.g. doubao is explicit-config-only and never auto-picked),
+  // so it does not necessarily cover every TuiAgent; compare instead of Includes-typing.
+  return defaultAgent && defaultAgent !== 'blank' && ordered.some((agent) => agent === defaultAgent)
     ? [defaultAgent, ...ordered.filter((agent) => agent !== defaultAgent)]
     : ordered
 }

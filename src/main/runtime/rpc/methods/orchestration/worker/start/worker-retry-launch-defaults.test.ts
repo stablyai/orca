@@ -843,4 +843,27 @@ describe('worker-start --retry-of launch preference rehydration', () => {
       peer.db.close()
     }
   })
+
+  it('fails the actual worker-start entry and keeps only the exit fact when the agent exits before ready', async () => {
+    const { db, runtime, callStart, activeRunId } = createRetryStartFixture()
+    activeDb = db
+    const task = db.createTask({ spec: 'exit before ready task', runId: activeRunId })
+    // The real orchestration.workerStart handler runs the whole production chain; only the
+    // terminal transport is faked, here reporting the fresh agent's process already exited.
+    vi.spyOn(runtime, 'waitForTerminal').mockResolvedValue({
+      handle: 'term_worker_1',
+      condition: 'tui-idle',
+      satisfied: false,
+      status: 'exited',
+      exitCode: 3,
+      exitCause: { kind: 'exited', exitCode: 3 }
+    })
+    const started = await callStart({ task: task.id, from: 'term_coord', agent: 'codex' })
+    expect(started).toMatchObject({ state: 'failed' })
+    const dispatchId = (started as { dispatchId: string }).dispatchId
+    expect(db.getWorkerDispatch(dispatchId)?.state).toBe('failed')
+    const facts = db.getAttemptObservationFacts(dispatchId)
+    expect(facts.map((fact) => fact.facet)).toEqual(['process_turn'])
+    expect(facts[0].payload).toMatchObject({ process: 'stopped' })
+  })
 })

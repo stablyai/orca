@@ -40,7 +40,11 @@ export function startupLineCarriesPrompt(args: {
     return true
   }
   // Hermes reads prompt env, so line length stays fixed; its env budget already rejected oversized input above.
-  if (TUI_AGENT_CONFIG[args.agent].promptInjectionMode === 'hermes-query') {
+  // env-carrier is the same shape: prompt rides the spawn environment, line is fixed-length.
+  if (
+    TUI_AGENT_CONFIG[args.agent].promptInjectionMode === 'hermes-query' ||
+    TUI_AGENT_CONFIG[args.agent].promptInjectionMode === 'env-carrier'
+  ) {
     return true
   }
   const line = withPrompt.launchCommand
@@ -66,13 +70,24 @@ type StartupPlanInputs = Omit<
   'prompt' | 'allowEmptyPromptLaunch'
 >
 
+/**
+ * `workerAdapterModulePath` must ride through BOTH `buildAgentStartupPlan` calls: env-carrier
+ * agents (doubao) fail-closed without it, so dropping it here silently downgraded worker starts
+ * to a raw interactive launch that never carried the task. Hosts pass the real resolver's result.
+ */
 export function planStartupWithPromptCandidate(
   inputs: StartupPlanInputs,
   prompt: string,
   host: { shellName?: string; provesAgentInFront: boolean }
 ): { plan: AgentStartupPlan | null; promptCarried: boolean } {
+  const workerAdapterModulePath = inputs.workerAdapterModulePath
   if (prompt.trim()) {
-    const withPrompt = buildAgentStartupPlan({ ...inputs, prompt, allowEmptyPromptLaunch: true })
+    const withPrompt = buildAgentStartupPlan({
+      ...inputs,
+      prompt,
+      allowEmptyPromptLaunch: true,
+      workerAdapterModulePath
+    })
     if (
       startupLineCarriesPrompt({
         agent: inputs.agent,
@@ -85,7 +100,12 @@ export function planStartupWithPromptCandidate(
     }
   }
   return {
-    plan: buildAgentStartupPlan({ ...inputs, prompt: '', allowEmptyPromptLaunch: true }),
+    plan: buildAgentStartupPlan({
+      ...inputs,
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      workerAdapterModulePath
+    }),
     promptCarried: false
   }
 }

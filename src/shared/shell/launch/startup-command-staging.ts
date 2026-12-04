@@ -79,6 +79,32 @@ function stagedScriptLine(shellName: string | null, quotedPath: string): string 
 
 let staleSweepStarted = false
 
+/** win32 PowerShell parses a statement opening with a quoted string in expression mode, so a quoted executable head fails
+ * with ParserError before invocation; the call operator forces command invocation. Bare heads and explicit call operators
+ * pass through untouched. The transform is bounded to Orca agent-built lines (orcaBuiltLine === true, i.e. launchAgent set
+ * at the delivery call sites): non-agent startup commands stay byte-identical, because a user's bare quoted statement is an
+ * expression and `& ` would change its syntax. Agent recognition has already run on the raw command before delivery, so
+ * pane identity and saved/restored config are unaffected. */
+export function withPowerShellTypedCallOperator(
+  command: string,
+  shellPath: string | undefined,
+  platform: NodeJS.Platform,
+  orcaBuiltLine: boolean | undefined
+): string {
+  if (platform !== 'win32' || orcaBuiltLine !== true) {
+    return command
+  }
+  const shellName = shellPath?.split(/[\\/]/).pop()?.toLowerCase()
+  if (shellName !== 'powershell' && shellName !== 'powershell.exe' && shellName !== 'pwsh' && shellName !== 'pwsh.exe') {
+    return command
+  }
+  const trimmed = command.trimStart()
+  if (!trimmed.startsWith('"') || trimmed.startsWith('&')) {
+    return command
+  }
+  return `& ${command}`
+}
+
 export function stageStartupCommand(args: {
   command: string
   shellPath: string | undefined
@@ -87,8 +113,9 @@ export function stageStartupCommand(args: {
   directory?: string
 }): StartupCommandStaging {
   const platform = args.platform ?? process.platform
-  if (!shouldStageStartupCommand({ ...args, platform })) {
-    return { command: args.command, delivery: 'typed' }
+  const command = withPowerShellTypedCallOperator(args.command, args.shellPath, platform, args.orcaBuiltLine)
+  if (!shouldStageStartupCommand({ ...args, command, platform })) {
+    return { command, delivery: 'typed' }
   }
   const directory = args.directory ?? tmpdir()
   if (!staleSweepStarted) {
@@ -106,12 +133,12 @@ export function stageStartupCommand(args: {
     // Unlink before the agent starts; the shell continues reading its open file.
     writeFileSync(
       scriptPath,
-      `command rm -f -- ${quotedPath}\n${stripSubmitTerminator(args.command)}\n`,
+      `command rm -f -- ${quotedPath}\n${stripSubmitTerminator(command)}\n`,
       { mode: 0o600, flag: 'wx' }
     )
   } catch (error) {
     return {
-      command: args.command,
+      command,
       delivery: 'typed-after-stage-failed',
       failure: error instanceof Error ? error.message : String(error)
     }

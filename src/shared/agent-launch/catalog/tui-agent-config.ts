@@ -341,7 +341,20 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  doubao: {
+    // Own identity: launched only through the user's explicit command override; the launch command
+    // never auto-resolves from a marketplace. Task text rides ORCA_DOUBAO_PREFILL in the spawn
+    // environment (env-carrier), never shell-concatenated onto the launch line. The real Doubao CLI
+    // has no env-prefill input (its documented one-shot input is `-p -` + pipe stdin, per the
+    // CLI's own shipped cli-help.txt), so the production adapter process
+    // doubao-worker-adapter.mjs is launched instead of the raw CLI: it carries the prompt into
+    // the real CLI's stdin protocol. The user's configured command rides ORCA_DOUBAO_CLI.
+    detectCmd: 'doubao',
+    promptInjectionMode: 'env-carrier',
+    draftPromptEnvVar: 'ORCA_DOUBAO_PREFILL',
+    workerAdapter: { cliEnvVar: 'ORCA_DOUBAO_CLI', adapterModule: 'doubao-worker-adapter.mjs' }
+  }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(

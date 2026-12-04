@@ -15,6 +15,7 @@ import type { StartupCommandDelivery } from './codex-startup-delivery'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { planHermesStartupQuery } from './hermes-startup-query'
 import { inlineAgentDraftFitsPlatform } from './agent-draft-platform-limit'
+import { resolveWorkerAdapterLaunch } from './doubao-worker-adapter-launch'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
@@ -50,6 +51,13 @@ export function buildAgentStartupPlan(args: {
   isRemote?: boolean
   /** Orca types into this launch after start, so a startup update prompt would take that input. */
   suppressStartupUpdatePrompt?: boolean
+  /**
+   * Pre-resolved adapter module FILE PATH for env-carrier agents that declare a workerAdapter
+   * (doubao). Node-side callers pass resolveDoubaoWorkerAdapterModule(); the renderer passes
+   * nothing (it cannot touch the filesystem), which fail-closes doubao plans to null — the
+   * same outcome the renderer already produced, now without node imports in its bundle.
+   */
+  workerAdapterModulePath?: string | null
 }): AgentStartupPlan | null {
   const { agent, prompt, cmdOverrides, platform, allowEmptyPromptLaunch = false } = args
   const shell = resolveStartupShell(platform, args.shell)
@@ -193,6 +201,54 @@ export function buildAgentStartupPlan(args: {
     }
   }
 
+  if (config.promptInjectionMode === 'env-carrier') {
+    // The prompt rides the spawn environment (the agent's configured draftPromptEnvVar), never the
+    // shell command line: quotes, backticks, dollar signs and CRLF are delivered byte-exact with no
+    // shell re-parsing. The line stays fixed-length (base command + trailing env-clear fragment),
+    // mirroring the draft-launch env pattern; same platform size gate as inline drafts.
+    if (!config.draftPromptEnvVar) {
+      return null
+    }
+    // A real CLI with no env-prefill input (workerAdapter declared) must be bridged by the
+    // production adapter, which carries the prompt into the CLI's real stdin protocol and passes
+    // the user's configured command through ORCA_DOUBAO_CLI-style env. Fail closed when the
+    // adapter cannot be resolved: a raw launch would silently ignore the carrier env.
+    let adapterLaunch: string | null = null
+    if (config.workerAdapter) {
+      adapterLaunch = resolveWorkerAdapterLaunch(shell, args.workerAdapterModulePath)
+      if (!adapterLaunch) {
+        return null
+      }
+    }
+    const clearCarrier = clearEnvCommand(config.draftPromptEnvVar, shell)
+    const carrierPlan = {
+      agent,
+      launchCommand: `${adapterLaunch ?? launchCommand}${commandSeparator(shell)}${clearCarrier}`,
+      expectedProcess: config.expectedProcess,
+      followupPrompt: null,
+      launchConfig,
+      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
+      // Verbatim prompt: no trim — leading/trailing whitespace and CRLF are part of the task.
+      env: {
+        ...agentEnv,
+        [config.draftPromptEnvVar]: prompt,
+        ...(config.workerAdapter
+          ? { [config.workerAdapter.cliEnvVar]: launchCommand }
+          : {})
+      }
+    }
+    if (
+      !inlineAgentDraftFitsPlatform({
+        command: carrierPlan.launchCommand,
+        env: carrierPlan.env,
+        platform
+      })
+    ) {
+      return null
+    }
+    return carrierPlan
+  }
+
   return {
     agent,
     launchCommand,
@@ -207,6 +263,12 @@ export function buildAgentStartupPlan(args: {
 /** Offer launch-command delivery for these agents; the built plan decides whether the actual prompt fits its shell. */
 export function agentPromptRidesLaunchCommand(agent: TuiAgent): boolean {
   return TUI_AGENT_CONFIG[agent].promptInjectionMode !== 'stdin-after-start'
+}
+
+/** The launch plan is only buildable WITH the prompt (env-carrier): it fails closed on an empty
+ *  one, so a caller that has text must hand it over before spawn rather than after readiness. */
+export function agentPromptRequiredForLaunch(agent: TuiAgent): boolean {
+  return TUI_AGENT_CONFIG[agent].promptInjectionMode === 'env-carrier'
 }
 
 export type AgentDraftLaunchPlan = {
@@ -230,6 +292,8 @@ export function buildAgentDraftLaunchPlan(args: {
   sessionOptions?: Record<string, SessionOptionValue>
   sessionOptionsOverrideAgentArgs?: boolean
   isRemote?: boolean
+  /** Same contract as buildAgentStartupPlan: pre-resolved adapter path, Node side only. */
+  workerAdapterModulePath?: string | null
 }): AgentDraftLaunchPlan | null {
   const { agent, draft, cmdOverrides, platform } = args
   const shell = resolveStartupShell(platform, args.shell)
@@ -275,17 +339,33 @@ export function buildAgentDraftLaunchPlan(args: {
       ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
     }
   } else if (config.draftPromptEnvVar) {
+    // Same fail-closed rule as the prompt plan: an env-carrier CLI that declares a workerAdapter
+    // (doubao) cannot consume the carrier env directly — a raw launch would silently drop the
+    // draft. The production adapter bridges the env into the CLI's stdin protocol.
+    let carrierLaunch = launchCommand
+    let carrierEnv = args.agentEnv ?? undefined
+    if (config.workerAdapter) {
+      const adapterLaunch = resolveWorkerAdapterLaunch(shell, args.workerAdapterModulePath)
+      if (!adapterLaunch) {
+        return null
+      }
+      carrierLaunch = adapterLaunch
+      carrierEnv = {
+        ...args.agentEnv,
+        [config.workerAdapter.cliEnvVar]: launchCommand
+      }
+    }
     const clearVar = clearEnvCommand(config.draftPromptEnvVar, shell)
     plan = {
       agent,
       launchCommand:
         agent === 'omp' && isFreshOmpLaunchCommand(launchCommand)
           ? withOmpDraftCleanup(launchCommand, shell)
-          : `${launchCommand}${commandSeparator(shell)}${clearVar}`,
+          : `${carrierLaunch}${commandSeparator(shell)}${clearVar}`,
       expectedProcess: config.expectedProcess,
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
-      env: { ...args.agentEnv, [config.draftPromptEnvVar]: trimmed }
+      env: { ...carrierEnv, [config.draftPromptEnvVar]: trimmed }
     }
   }
   if (

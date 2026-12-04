@@ -63,6 +63,7 @@ export function buildWorkerReadinessState(args: {
   placed: {
     terminalCreation?: TerminalReadinessCreation
     startupPromptCarried?: boolean
+    promptCarried?: boolean
   }
   requestId: string
 }): {
@@ -89,7 +90,9 @@ export function buildWorkerReadinessState(args: {
       agent: args.agent,
       reusesTerminal: args.reusesTerminal,
       creation: args.placed.terminalCreation,
-      ...(carried ? { carriedPrompt: carried.carriedPrompt } : {})
+      ...(carried ? { carriedPrompt: carried.carriedPrompt } : {}),
+      // An env-carrier launch's readiness is the launched process's liveness, not a TUI state.
+      ...(args.placed.promptCarried ? { promptCarried: true } : {})
     },
     carriedDelivery: () =>
       carried ? { startupPromptCarried: true, carriedPromptDelivery: carried.promptDelivery() } : {}

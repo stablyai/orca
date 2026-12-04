@@ -1,4 +1,5 @@
 import { availableParallelism } from 'node:os'
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -49,6 +50,7 @@ export async function buildCli({
     if (result.code !== 0) {
       throw new Error(`CLI compilation failed: ${describeProcessFailure(result)}`)
     }
+    copyWorkerAdapterAsset(root, outDir)
     return
   }
   const selection = selectTypecheckCompiler('bun', {
@@ -77,6 +79,22 @@ export async function buildCli({
   if (result.code !== 0) {
     throw new Error(`CLI emission failed: ${describeProcessFailure(result)}`)
   }
+  // tsc never copies raw assets, but the packaged resolver spawns this adapter from
+  // app.asar.unpacked/out/shared/** (electron-builder asarUnpack rule). Test fixtures stay put.
+  copyWorkerAdapterAsset(root, outDir)
+}
+
+function copyWorkerAdapterAsset(root, outDir) {
+  const adapterSource = join(root, 'src', 'shared', 'agent-launch', 'startup', 'doubao-worker-adapter.mjs')
+  const adapterOutput = join(root, outDir, 'shared', 'agent-launch', 'startup', 'doubao-worker-adapter.mjs')
+  // Required distribution asset (packaged resolver spawns it from app.asar.unpacked/out/shared/**):
+  // a missing source must fail the build so stale out/ bytes are never mistaken for a fresh copy.
+  // Old artifacts stay untouched; copy failures propagate.
+  if (!existsSync(adapterSource)) {
+    throw new Error(`Required worker adapter asset missing: ${adapterSource}`)
+  }
+  mkdirSync(dirname(adapterOutput), { recursive: true })
+  copyFileSync(adapterSource, adapterOutput)
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {

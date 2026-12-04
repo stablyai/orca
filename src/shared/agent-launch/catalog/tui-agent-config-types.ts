@@ -4,6 +4,7 @@ export type AgentPromptInjectionMode =
   | 'flag-prompt-interactive'
   | 'flag-interactive'
   | 'hermes-query'
+  | 'env-carrier'
   | 'stdin-after-start'
 
 /** Signals a single marker settles; draft paste and the serializer read only these. */
@@ -44,6 +45,11 @@ export type TuiAgentConfig = {
   draftPromptFlag?: string
   /** Startup env var that seeds the input without submitting, for agents with no `--prefill`-style flag (e.g. pi); avoids the paste-after-ready race. */
   draftPromptEnvVar?: string
+  /** Env-carrier agents whose real CLI has no env-prefill input: Orca launches this production adapter
+   * process instead of the raw CLI; the adapter translates the carrier env into the CLI's real stdin
+   * protocol. adapterModule is resolved Node-side (doubao-worker-adapter-module.ts: ORCA_WORKER_ADAPTER_PATH;
+   * prompt launch fails closed when it cannot be resolved — the raw CLI would silently ignore the carrier. */
+  workerAdapter?: { cliEnvVar: string; adapterModule: string }
   /** Claude Code follows pasted text only where the user's typed words ask, so dispatch briefs need a typed lead line. */
   pasteNeedsTypedRequest?: boolean
   /** Trust Orca pre-writes at PTY spawn (agent-workspace-trust.ts) so the agent's first-launch "trust this folder?" menu doesn't consume the bracketed paste. */

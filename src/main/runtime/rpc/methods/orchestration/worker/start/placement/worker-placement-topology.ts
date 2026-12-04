@@ -21,6 +21,7 @@ import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { localOrchestrationCliCommand } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 
 export type WorkerEffect = {
   kind: 'worktree' | 'terminal' | 'setup' | 'dispatch_input'
@@ -88,6 +89,12 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   taskId: string
+  /** Structured completion (doubao workers): dispatch identity for the worker_done report env.
+   *  Absent (or on non-Windows hosts) the worker ends honestly finished_unverified with no report. */
+  reportDispatchId?: string
+  /** Env-carrier agents (doubao) carry the task on the launch command, not typed after readiness. */
+  startupPrompt?: string
+  onStartupPromptCarry?: (carried: boolean) => void
   effects: WorkerEffect[]
   /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
   person: NewChatTabPerson
@@ -109,6 +116,18 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     suppressStartupUpdatePrompt: true,
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
+    // Doubao workers report completion through the production orchestration mail lane; the
+    // adapter consumes these (see doubao-worker-adapter.mjs) only after a real CLI exit 0.
+    ...(args.agent === 'doubao' && args.reportDispatchId && process.platform === 'win32'
+      ? {
+          orchestrationReportEnv: {
+            ORCA_ORCHESTRATION_REPORT: '1',
+            ORCA_ORCHESTRATION_TASK_ID: args.taskId,
+            ORCA_ORCHESTRATION_DISPATCH_ID: args.reportDispatchId,
+            ORCA_ORCHESTRATION_CLI: localOrchestrationCliCommand()
+          }
+        }
+      : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
     title: `worker-${args.taskId}`,
     // Worker creation is background work and must not pull the sidebar away.

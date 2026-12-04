@@ -7,6 +7,7 @@ import type { AgentLaunchPreferences } from '../../../../../../../../shared/agen
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-launch-executor'
+import { agentPromptRequiredForLaunch } from '../../../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { WORKER_START_VOCABULARY } from '../../../structured-workers/orchestration-worker-start-mode'
@@ -45,6 +46,8 @@ export type WorkerAgentPlacement = {
   extraSpec?: string
   /** True when the Windows brief pointer rode the fresh terminal's launch command line. */
   startupPromptCarried?: boolean
+  /** Set when the task rode the launch line (env-carrier); no typed preamble is delivered. */
+  promptCarried?: boolean
 }
 
 type WorkerAgentPlacementArgs = {
@@ -52,6 +55,9 @@ type WorkerAgentPlacementArgs = {
   db: OrchestrationDb
   dispatchId: string
   taskId: string
+  /** The worker task's original bytes; env-carrier agents (doubao) carry them on the launch, so
+   *  the worker starts on its task instead of failing closed on an empty prompt plan. */
+  taskSpec: string
   params: WorkerStartInput
   requestedWorktree: string
   /** Present only when this start creates a worktree. */
@@ -128,7 +134,12 @@ export async function placeWorkerAgent(
     // Persist before spawn so `orchestration brief` sees earlierWork immediately on fresh launch.
     args.db.recordDispatchBriefContext(args.dispatchId, { extraSpec })
   }
-  const startupPrompt = await resolveWorkerPlacementStartupPrompt(args)
+  const startupPrompt =
+    args.agent && agentPromptRequiredForLaunch(args.agent)
+      ? // An env-carrier agent's plan cannot be built without the task itself: it rides the
+        // launch environment, so the full spec (not the brief pointer) is the startup prompt.
+        args.taskSpec
+      : await resolveWorkerPlacementStartupPrompt(args)
   const launched = await launchWorkerAgent(args, existing, startupPrompt)
   // A reopen refused before spawning anything: the fresh agent gets the earlier work instead.
   return extraSpec ? { ...launched, extraSpec } : launched
@@ -158,7 +169,12 @@ async function launchWorkerAgent(
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
         ...(args.launch.preferences ? { sessionOptions: args.launch.preferences } : {}),
-        launchSource: 'orchestration'
+        launchSource: 'orchestration',
+        // Only agents whose launch cannot be built without the prompt get it here; every other
+        // worker still receives its brief as the typed dispatch preamble after readiness.
+        ...(agentPromptRequiredForLaunch(agent)
+          ? { prompt: { text: args.taskSpec, delivery: 'submit' as const } }
+          : {})
       },
       decidedMode: args.mode,
       vocabulary: WORKER_START_VOCABULARY,
@@ -177,7 +193,13 @@ async function launchWorkerAgent(
             tabId: shell.tabId
           })
         },
-        createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
+        createWorktree: async ({
+          startupAgent,
+          promisedAgentChat,
+          onWorkspaceCreated,
+          startupPrompt,
+          onStartupPromptCarry
+        }) => {
           created = await createWorkerWorktree({
             runtime: args.runtime,
             db: args.db,
@@ -238,7 +260,11 @@ async function launchWorkerAgent(
     terminalCreation: created?.terminalCreation ?? terminalCreation,
     structuredSession,
     setupReceipt: created?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
-    ...(startupPromptCarried ? { startupPromptCarried: true } : {}),
+    ...(startupPromptCarried && !agentPromptRequiredForLaunch(agent)
+      ? { startupPromptCarried: true }
+      : {}),
+    // An env-carrier agent's task rode the launch line; no typed preamble is delivered.
+    ...(agentPromptRequiredForLaunch(agent) ? { promptCarried: true } : {}),
     ...(warning ? { warning } : {})
   }
 }

@@ -56,6 +56,9 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   startupPromptCarried?: boolean
   /** Spawn-registered (or already-observed) delivery receipt for a carried launch. */
   carriedPromptDelivery?: RuntimeTerminalPromptDelivery
+  /** An env-carrier agent's task rode the launch line: no typed preamble is delivered after
+   *  readiness, the prompt receipt reports handed-to-terminal, and turn start is 'carried'. */
+  promptCarried?: boolean
   setupReceipt: WorkerSetupReceipt
   launchReceipt: OrchestrationWorkerLaunchReceipt
   mode: WorkerStartModeReceipt
@@ -78,22 +81,25 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     ? {
         prompt: args.carriedPromptDelivery
       }
-    : await deliverWorkerDispatchPreamble({
-        runtime,
-        db,
-        structuredSession,
-        terminalHandle,
-        dispatchId: args.dispatchId,
-        dispatchDepth: args.dispatchDepth,
-        runId: run.id,
-        taskId: task.id,
-        taskSpec: task.spec,
-        coordinatorHandle: args.coordinatorHandle,
-        devMode: args.devMode,
-        requestId: args.requestId,
-        launchedAgent: args.launchedAgent,
-        readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
-      })
+    : args.promptCarried
+      ? // An env-carrier agent's task rode the launch line; there is nothing to type after readiness.
+        { prompt: { delivery: 'submit', outcome: 'handed-to-terminal' } as const }
+      : await deliverWorkerDispatchPreamble({
+          runtime,
+          db,
+          structuredSession,
+          terminalHandle,
+          dispatchId: args.dispatchId,
+          dispatchDepth: args.dispatchDepth,
+          runId: run.id,
+          taskId: task.id,
+          taskSpec: task.spec,
+          coordinatorHandle: args.coordinatorHandle,
+          devMode: args.devMode,
+          requestId: args.requestId,
+          launchedAgent: args.launchedAgent,
+          readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
+        })
   const warning = joinWorkerStartWarnings(
     args.terminalRevealWarning,
     await workerPermissionWarning(structuredSession)
@@ -102,7 +108,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     kind: 'dispatch_input',
     role: 'agent',
     id: terminalHandle,
-    state: 'accepted'
+    state: args.promptCarried ? 'carried' : 'accepted'
   })
 
   args.onStage('turn_observation')
@@ -110,7 +116,11 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   const promptDelivery = delivery.prompt
   const turnStart: WorkerTurnStartObservation =
     delivery.structuredTurnStart ??
-    (await observeWorkerTurnStart({
+    (args.promptCarried
+      ? // Positive start evidence is the carried launch itself: the adapter ran with the task
+        // (its liveness fact was recorded at readiness), and nothing will be typed here.
+        { verdict: 'carried' }
+      : await observeWorkerTurnStart({
       runtime,
       db,
       dispatchId: args.dispatchId,

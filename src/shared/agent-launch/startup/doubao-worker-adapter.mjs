@@ -1,0 +1,363 @@
+#!/usr/bin/env node
+// Orca production Doubao worker adapter.
+//
+// Static protocol source: the Doubao CLI's own shipped help, installed with the CLI at
+// %LOCALAPPDATA%\doubao_cli\app\current\resources\js_app\cli-help.txt (v2.38.4):
+//   "doubao -p -  将管道输入作为完整提示词，输出后退出"  (-p - uses piped stdin as the complete
+//   prompt, prints output, exits) and "-p - 要求非空管道输入" (requires non-empty pipe input).
+// Pipe input is UTF-8, capped at 1 MiB by the CLI.
+//
+// Orca's env-carrier launch plan sets, in the spawn environment only:
+//   ORCA_DOUBAO_PREFILL  the task prompt, verbatim (leading/trailing whitespace and CRLF preserved)
+//   ORCA_DOUBAO_CLI      the user's configured Doubao command (shell string, own semantics)
+// The adapter launches `<cli> -p -`, pipes the prompt to stdin unchanged, passes stdout/stderr
+// through, and exits with the CLI's exit code. No prompt bytes ever touch the shell command line.
+// Fail-closed: missing inputs or a failed spawn exit nonzero with an explicit message; nothing is
+// invented (no session ids, no permission flags, no fake status).
+//
+// The loader's update prompt cannot consume stdin here: update.cjs notifier() returns null unless
+// stdin/stdout/stderr are all TTYs (the adapter pipes stdin), and DOUBAO_CLI_NO_UPDATE_CHECK=1 is
+// the loader's own documented opt-out, set defensively.
+//
+// Test-observability hook (harness-only): when DOUBAO_FIXTURE_DIR is present (set by the test
+// environment; never set by Orca's launch plan), the adapter records its own pid and its direct
+// child's pid to <dir>/adapter-pid.json BEFORE spawning. DOUBAO_TEST_RUN_TOKEN (same harness-only
+// contract) stamps the receipt with the current test run's identity, so the lifecycle harness can
+// detect a reused recordDir carrying a stale receipt from another run and refuse to name or kill
+// those pids. Without the env vars nothing is written, so real Doubao launches are untouched.
+//
+// Event-subscription ordering contract: every statement between spawn() and the last child
+// listener attachment is SYNCHRONOUS (no await, no promise scheduling). A CLI that dies
+// instantly — missing executable, immediate nonzero exit — therefore cannot deliver its
+// 'error'/'exit' events into an empty listener gap: child_process emits those events on the
+// future event loop, and by the time any turn runs, all listeners below are already attached.
+
+import { execFile, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+
+const PROMPT_ENV_VAR = 'ORCA_DOUBAO_PREFILL'
+const CLI_ENV_VAR = 'ORCA_DOUBAO_CLI'
+
+// Structured completion (production contract): when the launch plan sets the orchestration
+// report identity (see worker-placement-topology.ts / runtime-agent-terminal-startup.ts), a CLI
+// that exits 0 hands its real reply (a bounded tail of the CLI's own stdout, piped via
+// `--body-file -`) to the SAME worker_done mail lane an interactive worker uses:
+//   `<ORCA_ORCHESTRATION_CLI> orchestration send --from <ORCA_TERMINAL_HANDLE> --type worker_done
+//      --task-id <id> --dispatch-id <id> --outcome succeeded --subject "doubao worker task completed"
+//      --body-file -` (reply tail on stdin)
+// The runtime's production receive path (finished-worker-mail + task settlement) then settles the
+// Dispatch — identity-bound (ORCA_TERMINAL_HANDLE / ORCA_PANE_KEY), stale-refused, with a
+// worker_report fact. Missing env, a nonzero CLI exit, a signal death, or a failed/timed-out send
+// all mean NO report: the Dispatch stays honestly finished_unverified. The adapter never invents
+// an outcome, and report failure never changes the real exit code.
+const REPORT_ENABLED_ENV_VAR = 'ORCA_ORCHESTRATION_REPORT'
+const REPORT_TASK_ENV_VAR = 'ORCA_ORCHESTRATION_TASK_ID'
+const REPORT_DISPATCH_ENV_VAR = 'ORCA_ORCHESTRATION_DISPATCH_ID'
+const REPORT_CLI_ENV_VAR = 'ORCA_ORCHESTRATION_CLI'
+const REPORT_SUBJECT = 'doubao worker task completed'
+const REPORT_BODY_MAX_CHARS = 8000
+const REPORT_SEND_TIMEOUT_MS = 12_000
+
+const reportConfig = (() => {
+  if (process.env[REPORT_ENABLED_ENV_VAR] !== '1') return null
+  const taskId = process.env[REPORT_TASK_ENV_VAR]
+  const dispatchId = process.env[REPORT_DISPATCH_ENV_VAR]
+  const cli = process.env[REPORT_CLI_ENV_VAR]
+  if (!taskId || !dispatchId || !cli) return null
+  const terminalHandle = process.env.ORCA_TERMINAL_HANDLE
+  if (!terminalHandle) return null
+  return { taskId, dispatchId, cli, terminalHandle }
+})()
+
+const prompt = process.env[PROMPT_ENV_VAR]
+if (prompt === undefined || prompt === '') {
+  process.stderr.write(`orca-doubao-adapter: ${PROMPT_ENV_VAR} is missing or empty; refusing to launch.\n`)
+  process.exit(2)
+}
+const cliCommand = process.env[CLI_ENV_VAR]
+if (cliCommand === undefined || cliCommand === '') {
+  process.stderr.write(`orca-doubao-adapter: ${CLI_ENV_VAR} is missing or empty; refusing to launch.\n`)
+  process.exit(2)
+}
+
+// Harness-only (see receipt comment): bounded creation-time capture for the adapter and its
+// shell via CIM. Windows-only path, test hook only; nulls on any failure (fail-closed: the
+// harness will refuse to kill pids without fingerprints rather than guess).
+const runExecFile = promisify(execFile)
+async function captureFingerprints(pids) {
+  const out = {}
+  for (const pid of pids) {
+    out[String(pid)] = null
+  }
+  try {
+    const filter = pids.map((pid) => `ProcessId=${pid}`).join(' or ')
+    const { stdout } = await runExecFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command',
+        `$ErrorActionPreference='Stop'; Get-CimInstance -ClassName Win32_Process -Filter "${filter}" | ForEach-Object { Write-Output ("FT=" + $_.ProcessId + "," + $_.CreationDate.ToFileTime()) }`],
+      { timeout: 10_000, windowsHide: true }
+    )
+    for (const line of stdout.split('\n').map((line) => line.trim())) {
+      const match = /^FT=(\d+),(\d+)$/.exec(line)
+      if (match !== null) {
+        out[match[1]] = (Number(match[2]) - 11_644_473_600_000) / 10_000
+      }
+    }
+  } catch {
+    // Fingerprints stay null — the harness will treat those pids as having no kill authority.
+  }
+  return out
+}
+
+// Harness-only pid receipt (see header). Written before spawn; a failure to write is logged to
+// stderr and ignored — the adapter's contract is the launch, never the receipt.
+let harnessReceiptPath = null
+if (process.env.DOUBAO_FIXTURE_DIR) {
+  try {
+    harnessReceiptPath = join(process.env.DOUBAO_FIXTURE_DIR, 'adapter-pid.json')
+    writeFileSync(harnessReceiptPath, JSON.stringify({ adapterPid: process.pid, runToken: process.env.DOUBAO_TEST_RUN_TOKEN ?? null }))
+  } catch (error) {
+    harnessReceiptPath = null
+    process.stderr.write(`orca-doubao-adapter: could not write adapter-pid receipt: ${String(error)}\n`)
+  }
+}
+
+// shell:true preserves the user's configured command string exactly as a shell would parse it.
+// The command is passed as ONE string (args appended into it) — node 24 deprecates args+shell:true
+// (DEP0190), and the appended one-shot tokens (-p -) contain no shell metacharacters, so plain
+// concatenation is byte-equivalent and warning-free.
+//
+// stdout is piped (not inherited) only to tee a bounded tail for the structured completion report;
+// every byte is still forwarded to this process's stdout unchanged, so the pane transcript is
+// byte-identical to the inherited-stdio behavior.
+const child = spawn(`${cliCommand} -p -`, {
+  shell: true,
+  stdio: ['pipe', 'pipe', 'inherit'],
+  windowsHide: true,
+  env: { ...process.env, DOUBAO_CLI_NO_UPDATE_CHECK: '1' }
+})
+
+// Bounded stdout tail for the completion report (empty unless reportConfig exists). The tee is
+// attached synchronously with the other child listeners (event-ordering contract above); a child
+// that dies instantly therefore still cannot escape the subscription window.
+const replyTail = []
+let replyTailBytes = 0
+const REPLY_TAIL_MAX_BYTES = 16 * 1024
+if (reportConfig !== null) {
+  child.stdout.on('data', (chunk) => {
+    process.stdout.write(chunk)
+    replyTail.push(chunk)
+    replyTailBytes += chunk.length
+    while (replyTailBytes > REPLY_TAIL_MAX_BYTES && replyTail.length > 0) {
+      replyTailBytes -= replyTail[0].length
+      replyTail.shift()
+    }
+  })
+} else {
+  child.stdout.on('data', (chunk) => {
+    process.stdout.write(chunk)
+  })
+}
+
+// Everything from here to the end of the exit-handler attachment is synchronous by contract
+// (see the header): no await may appear between spawn() and these listener registrations.
+
+// Completion markers (product behavior, always — never fixture-gated): the adapter reports its
+// own real observation of the CLI's end on stderr so a persistent pane host (the launch shell
+// outlives the one-shot) carries durable end evidence. Two facts bind each line to THIS launch:
+// (1) the nonce is a fresh 16-hex value per launch (crypto.randomBytes), so a previous round's
+// marker on a reused pane differs from this one, and (2) the adapter writes a receipt file
+// <osTmp>/orca-doubao-adapter-exit/<nonce>.json naming this terminal handle and the receipt
+// time — only this adapter process knows the nonce (it is never put in the child's env), so
+// only it can produce that file. Orca's watcher accepts the marker ONLY when the receipt
+// exists and matches (see doubao-worker-adapter-contract.ts); the marker alone is never
+// trusted as a process fact. This binds against ACCIDENTAL misreads (stale rounds, echoed
+// task text, old formats) — it is not a security boundary between processes of the same user.
+// The literals here ('orca-doubao-adapter[' / ']: cli exited (code ' / ']: cli terminated by
+// signal ') MUST stay byte-identical to the shared constants (wait-for-carried-launch.test.ts
+// guards the drift).
+const EXIT_NONCE = randomBytes(8).toString('hex')
+const writeExitReceipt = (detail) => {
+  // Best-effort: a failed receipt write still prints the marker, but the watcher requires the
+  // receipt and will hold unknown — honest degradation, never a fake exit fact.
+  try {
+    const dir = join(tmpdir(), 'orca-doubao-adapter-exit')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, `${EXIT_NONCE}.json`),
+      JSON.stringify({
+        nonce: EXIT_NONCE,
+        terminalHandle: process.env.ORCA_TERMINAL_HANDLE ?? null,
+        childPid: child.pid ?? null,
+        detail,
+        endedAt: Date.now()
+      })
+    )
+  } catch (error) {
+    process.stderr.write(`orca-doubao-adapter: could not write exit receipt: ${String(error)}\n`)
+  }
+}
+const writeExitMarker = (detail) => {
+  writeExitReceipt(detail)
+  process.stderr.write(`orca-doubao-adapter[${EXIT_NONCE}]: cli ${detail}\n`)
+}
+
+// Best-effort fingerprint upgrade state; the exit handler waits for it (bounded) so the
+// harness receipt keeps its instance identity, but no event can be lost meanwhile — the
+// handlers below are attached synchronously, this promise is only awaited FROM the handler.
+let pendingFingerprintWrite = Promise.resolve()
+
+child.on('error', (error) => {
+  process.stderr.write(`orca-doubao-adapter: failed to start ${CLI_ENV_VAR}: ${error.message}\n`)
+  writeExitMarker('exited (code 127)')
+  process.exit(127)
+})
+
+// The prompt must reach stdin byte-exact; once the child dies early the write may fail with EPIPE,
+// which only means the task failed — the exit event still lands and carries the real status.
+child.stdin.on('error', () => {})
+child.stdin.end(prompt, 'utf8')
+
+child.on('exit', (code, signal) => {
+  const finish = (exitCode) => {
+    if (signal) {
+      process.stderr.write(`orca-doubao-adapter: doubao CLI terminated by signal ${signal}.\n`)
+      writeExitMarker(`terminated by signal ${signal}`)
+    } else {
+      writeExitMarker(`exited (code ${exitCode})`)
+    }
+    process.exit(exitCode)
+  }
+  // The exit status should include the fingerprint upgrade: process.exit BEFORE the pending
+  // capture completes would leave the receipt without instance identity, robbing the harness
+  // of kill authority for the shell pid. Bounded: the capture has its own 10s timeout, and
+  // this watchdog exits by deadline even if the promise never settles.
+  const finishCode = signal ? 1 : (code ?? 1)
+  let settled = false
+  const finishOnce = () => {
+    if (settled) return
+    settled = true
+    finish(finishCode)
+  }
+  // Structured completion: only a REAL exit 0 with the report identity configured attempts the
+  // send; every other ending skips it (honest finished_unverified). Bounded by the send's own
+  // 12s watchdog; the report attempt runs INSIDE the same deadline as the fingerprint upgrade.
+  const reportDone =
+    finishCode === 0 && reportConfig !== null ? completeWithReport(finishCode) : Promise.resolve()
+  void Promise.allSettled([pendingFingerprintWrite, reportDone]).then(finishOnce, finishOnce)
+  setTimeout(finishOnce, 24_000).unref()
+})
+
+// Harness-only: record the direct child (the shell that mediates the user command) so the test
+// harness can verify the whole created subtree. The shell pid is written IMMEDIATELY (any
+// consumer reading the receipt mid-run must see it); fingerprints are a best-effort upgrade.
+// fingerprints: creation time (epoch ms) of adapter + shell, captured HERE at launch — the test
+// harness uses them as instance identity references so it can never kill a same-name pid that
+// was reused by another process after the original exited. A missing/null fingerprint means NO
+// kill authority for that pid (fail-closed on the harness side). Started AFTER the exit handler
+// above is attached; its awaits happen on later loop turns and cannot delay event subscription.
+// Structured completion sender (production contract above). Deliberately distinct stderr prefix
+// (`orca-doubao-adapter-report[`): the exit-watcher contract matches `orca-doubao-adapter[nonce]:
+// cli ...` lines only, so report notes can never be mistaken for exit markers.
+const reportNote = (message) => {
+  process.stderr.write(`orca-doubao-adapter-report[${EXIT_NONCE}]: ${message}\n`)
+}
+const sendWorkerDoneReport = (replyText) => {
+  const body = replyText.length > REPORT_BODY_MAX_CHARS
+    ? replyText.slice(-REPORT_BODY_MAX_CHARS)
+    : replyText
+  const command = [
+    `${reportConfig.cli} orchestration send`,
+    `--from ${reportConfig.terminalHandle}`,
+    '--type worker_done',
+    `--task-id ${reportConfig.taskId}`,
+    `--dispatch-id ${reportConfig.dispatchId}`,
+    '--outcome succeeded',
+    `--subject ${JSON.stringify(REPORT_SUBJECT)}`,
+    '--body-file -'
+  ].join(' ')
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (result) => {
+      if (done) return
+      done = true
+      clearTimeout(watchdog)
+      resolve(result)
+    }
+    const watchdog = setTimeout(() => finish({ status: 'timeout' }), REPORT_SEND_TIMEOUT_MS)
+    const send = spawn(command, {
+      shell: true,
+      stdio: ['pipe', 'inherit', 'inherit'],
+      windowsHide: true
+    })
+    send.stdin.on('error', () => {})
+    send.stdin.end(body, 'utf8')
+    send.on('error', (error) => finish({ status: 'spawn-failed', error: error.message }))
+    send.on('exit', (code, signal) => {
+      if (code === 0 && !signal) finish({ status: 'sent' })
+      else finish({ status: 'send-failed', code, signal })
+    })
+  })
+}
+// Harness-only observability for the report attempt (same gating as the pid receipt): argv shape
+// and result, so a test can assert the adapter really attempted the production send and what
+// became of it. Never written outside a fixture dir.
+const recordReportAttempt = (attempt) => {
+  if (!process.env.DOUBAO_FIXTURE_DIR) return
+  try {
+    writeFileSync(
+      join(process.env.DOUBAO_FIXTURE_DIR, 'report-attempt.json'),
+      JSON.stringify(attempt)
+    )
+  } catch {
+    // Observability only; never affects the exit code or the report itself.
+  }
+}
+const completeWithReport = async (finishCode) => {
+  const replyText = Buffer.concat(replyTail).toString('utf8').trim()
+  if (replyText === '') {
+    recordReportAttempt({ attempted: true, status: 'no-reply-text' })
+    reportNote('no reply text on stdout; no worker_done report sent (finished_unverified).')
+    return
+  }
+  recordReportAttempt({
+    attempted: true,
+    command: {
+      cli: reportConfig.cli,
+      from: reportConfig.terminalHandle,
+      type: 'worker_done',
+      taskId: reportConfig.taskId,
+      dispatchId: reportConfig.dispatchId,
+      outcome: 'succeeded'
+    }
+  })
+  const result = await sendWorkerDoneReport(replyText)
+  recordReportAttempt({ attempted: true, result })
+  if (result.status === 'sent') {
+    reportNote('worker_done report sent through the orchestration mail lane.')
+  } else {
+    reportNote(`worker_done report NOT sent (${result.status}); dispatch stays finished_unverified.`)
+  }
+}
+
+if (harnessReceiptPath !== null && child.pid !== undefined) {
+  pendingFingerprintWrite = (async () => {
+    try {
+      writeFileSync(
+        harnessReceiptPath,
+        JSON.stringify({ adapterPid: process.pid, shellPid: child.pid, runToken: process.env.DOUBAO_TEST_RUN_TOKEN ?? null, fingerprints: null })
+      )
+      const fingerprints = await captureFingerprints([process.pid, child.pid])
+      writeFileSync(
+        harnessReceiptPath,
+        JSON.stringify({ adapterPid: process.pid, shellPid: child.pid, runToken: process.env.DOUBAO_TEST_RUN_TOKEN ?? null, fingerprints })
+      )
+    } catch {
+      // Best-effort only; the immediate shellPid write above already landed or this is moot.
+    }
+  })()
+}

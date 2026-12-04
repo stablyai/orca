@@ -55,6 +55,10 @@ export type TerminalCreateOptions = {
   /** Account routing env merged over `startupAgent`'s plan env; an input to that plan, like
    *  `agentArgs`, so not part of `callerSuppliedLaunch`. */
   accountEnv?: Record<string, string>
+  /** Worker-start only: orchestration structured-completion identity env merged over the plan env
+   *  (under `accountEnv`). Doubao workers use it to send their worker_done report through the
+   *  production orchestration mail lane; other agents and launches must not set it. */
+  orchestrationReportEnv?: Record<string, string>
   sessionOptions?: Readonly<Record<string, SessionOptionValue>>
   launchPreferences?: AgentLaunchPreferences
   terminalKittyKeyboardProtocol?: boolean

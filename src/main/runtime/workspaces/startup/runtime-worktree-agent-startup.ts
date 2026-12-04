@@ -20,6 +20,7 @@ import {
   buildAgentDraftLaunchPlan,
   buildAgentStartupPlan
 } from '../../../../shared/agent-launch/startup/tui-agent-startup'
+import { resolveDoubaoWorkerAdapterModule } from '../../../agent-launch/doubao-worker-adapter-module'
 import { planStartupWithPromptCandidate } from '../../../../shared/agent-launch/startup/startup-line-prompt-carry'
 import {
   launchHostProvesAgentInFront,
@@ -131,7 +132,11 @@ export async function buildWorktreeStartupForDraft(
   const telemetry = agentStartedTelemetry(agent, environment.launchSource)
   const draftPlan = prepared.launchConfig
     ? null
-    : buildAgentDraftLaunchPlan({ ...launchArgs, draft: content })
+    : buildAgentDraftLaunchPlan({
+        ...launchArgs,
+        draft: content,
+        workerAdapterModulePath: resolveDoubaoWorkerAdapterModule()
+      })
   if (draftPlan) {
     return {
       agent,
@@ -150,7 +155,8 @@ export async function buildWorktreeStartupForDraft(
   const startupPlan = buildAgentStartupPlan({
     ...launchArgs,
     prompt: '',
-    allowEmptyPromptLaunch: true
+    allowEmptyPromptLaunch: true,
+    workerAdapterModulePath: resolveDoubaoWorkerAdapterModule()
   })
   if (!startupPlan) {
     return null
@@ -212,8 +218,10 @@ export async function buildWorktreeStartupForAgent(
     cwd: repo.path,
     isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
   })
-  const planInputs = prepared.inputs
   const prompt = environment.prompt ?? ''
+  // Env-carrier adapter (doubao) resolution lives on the Node side; prompt-carry rebuilds below
+  // inherit it through the inputs spread.
+  const planInputs = { ...prepared.inputs, workerAdapterModulePath: resolveDoubaoWorkerAdapterModule() }
   let startupPlan: ReturnType<typeof buildAgentStartupPlan>
   if (environment.onPromptCarry && !environment.forceLine) {
     const offered = planStartupWithPromptCandidate(planInputs, prompt, {

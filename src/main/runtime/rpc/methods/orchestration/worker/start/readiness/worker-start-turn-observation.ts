@@ -5,7 +5,12 @@ import type { OrchestrationDb } from '../../../../../../orchestration/db/orchest
 
 /** Observed/permission prove live input handling; unsupported keeps accepted-write evidence.
  * Unobserved means supported observation timed out after write: unverifiable, never dead, and no safe blind resend. */
-export type WorkerTurnStartVerdict = 'observed' | 'permission' | 'unsupported' | 'unobserved'
+export type WorkerTurnStartVerdict =
+  | 'observed'
+  | 'permission'
+  | 'unsupported'
+  | 'unobserved'
+  | 'carried'
 
 export type WorkerTurnStartObservation = {
   verdict: WorkerTurnStartVerdict

@@ -11,6 +11,7 @@ import {
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
+import { resolveDoubaoWorkerAdapterModule } from '../../../agent-launch/doubao-worker-adapter-module'
 import { resolveResumeLaunchRecipe } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import {
@@ -147,7 +148,8 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
         })
       ),
       prompt: opts.agentPrompt ?? '',
-      allowEmptyPromptLaunch: true
+      allowEmptyPromptLaunch: true,
+      workerAdapterModulePath: resolveDoubaoWorkerAdapterModule()
     })
     if (!startupPlan) {
       throw new Error(`Could not build launch command for ${opts.agent}.`)
