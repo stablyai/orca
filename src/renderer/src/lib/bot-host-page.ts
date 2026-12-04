@@ -41,6 +41,7 @@ export type BotHostPageOptions = {
   /** This app's own bots: `system` opens the system browser, `link-setting` follows "Open links in Orca". */
   local: 'system' | 'link-setting'
   onBrowserOpenComplete?: OpenAppHttpLinkOptions['onBrowserOpenComplete']
+  linkContext?: OpenAppHttpLinkOptions['linkContext']
 }
 
 /** Opens the page; `unrouted` when a server's page couldn't open in its own session, so nothing opened. */
@@ -56,9 +57,7 @@ export function openBotHostPage(
     openBotToolSignInPage(url)
     return 'system-browser'
   }
-  return openOnServer(hostId, url, options.bot, options.onBrowserOpenComplete)
-    ? 'orca-browser'
-    : 'unrouted'
+  return openOnServer(hostId, url, options.bot, options) ? 'orca-browser' : 'unrouted'
 }
 
 /**
@@ -127,7 +126,7 @@ export function openOnServer(
   hostId: ExecutionHostId,
   url: string,
   ref?: BotRef,
-  onBrowserOpenComplete?: BotHostPageOptions['onBrowserOpenComplete']
+  completion?: Pick<BotHostPageOptions, 'onBrowserOpenComplete' | 'linkContext'>
 ): boolean {
   const bot = hostBot(hostId, ref)
   if (!bot) {
@@ -145,7 +144,12 @@ export function openOnServer(
     return false
   }
   return (
-    openAppHttpLink(url, { worktreeId, forceInApp: true, onBrowserOpenComplete }) === 'orca-browser'
+    openAppHttpLink(url, {
+      worktreeId,
+      forceInApp: true,
+      onBrowserOpenComplete: completion?.onBrowserOpenComplete,
+      linkContext: completion?.linkContext
+    }) === 'orca-browser'
   )
 }
 

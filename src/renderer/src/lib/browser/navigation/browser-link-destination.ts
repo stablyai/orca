@@ -52,6 +52,8 @@ export type BrowserLinkOpenContext = {
   linkIntent: LinkOpenIntent | null
   isCurrentRequest?: () => boolean
   canReveal?: () => boolean
+  /** The source stays available until a newly created remote tab accepts its initial navigation. */
+  waitForInitialNavigation?: boolean
 }
 
 /** Credential-bearing requests cannot use their redacted stored URL as an identity. */

@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import type { BotRef } from '@/lib/bot-hosts'
 import { openSystemHttpLinkReportingOutcome } from '@/lib/browser/navigation/http-link-routing'
 import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX,
@@ -47,7 +48,12 @@ export function SlackConfigTokenForm({
   autoFocusField?: boolean
   /** Told each time the field's token changes, typed, pasted, read off the clipboard or sent. */
   onTokenChange?: (token: string) => void
-  browser?: { draft?: string; stepAside: (token: string) => void }
+  browser?: {
+    bot: BotRef
+    draft?: string
+    clearSavedDraft: () => void
+    stepAside: (token: string) => void
+  }
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
@@ -57,11 +63,13 @@ export function SlackConfigTokenForm({
     currentToken.current = value
     setTokenState(value)
     onTokenChange?.(value)
+    browser?.clearSavedDraft()
   }
   const [accessPasted, setAccessPasted] = useState(false)
   const trimmed = token.trim()
   // Set once Slack's page is opened from here: the token copied there fills the field on the way back.
   const awaitingCopy = useRef(false)
+  const regularBrowserOpen = useRef(0)
   // Counts clipboard reads, so one still pending when a later one starts, a token is sent, or the
   // form closes, is dropped.
   const reads = useRef(0)
@@ -99,21 +107,25 @@ export function SlackConfigTokenForm({
   }
   const openRegularBrowser = (): void => {
     awaitingCopy.current = true
-    const request = ++reads.current
+    reads.current++
+    const request = ++regularBrowserOpen.current
     void openSystemHttpLinkReportingOutcome(SLACK_APPS_URL).then((opened) => {
-      if (!opened && request === reads.current) {
+      if (!opened && request === regularBrowserOpen.current) {
         awaitingCopy.current = false
+        reads.current++
       }
     })
   }
   const browserButton = browser && !compact && !isPairedWebClientWindow() && (
     <SlackConfigTokenBrowser
-      hostId={hostId}
+      bot={browser.bot}
       onOpenRegular={openRegularBrowser}
-      onOpenedInOrca={() => {
+      onOpeningInOrca={() => {
         awaitingCopy.current = false
-        browser.stepAside(currentToken.current)
+        regularBrowserOpen.current++
+        reads.current++
       }}
+      onOpenedInOrca={() => browser.stepAside(currentToken.current)}
     />
   )
 

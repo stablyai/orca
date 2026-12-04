@@ -26,6 +26,7 @@ export type OpenAppHttpLinkOptions = {
   /** Explicit destination override when a surface bypasses the link setting. */
   destination?: 'orca' | 'system'
   onBrowserOpenComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
+  linkContext?: OpenHttpLinkOptions['linkContext']
 }
 
 function isEscapeModifierClick(event: AppHttpLinkClick | undefined): boolean {
@@ -68,6 +69,7 @@ export function openAppHttpLink(
     allowRemoteInApp: true,
     modifierHeld: isEscapeModifierClick(options.event),
     onBrowserOpenComplete: options.onBrowserOpenComplete,
+    linkContext: options.linkContext,
     ...(options.forceInApp ? { forceInApp: true } : {})
   })
 }
