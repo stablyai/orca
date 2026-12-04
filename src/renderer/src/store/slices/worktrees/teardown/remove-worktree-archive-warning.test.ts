@@ -4,8 +4,10 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 
-const { toastWarningSpy } = vi.hoisted(() => ({
-  toastWarningSpy: vi.fn()
+const { toastWarningSpy, callRuntimeRpcMock, supportsCapabilityMock } = vi.hoisted(() => ({
+  toastWarningSpy: vi.fn(),
+  callRuntimeRpcMock: vi.fn(),
+  supportsCapabilityMock: vi.fn(async () => true)
 }))
 
 vi.mock('sonner', () => ({
@@ -16,6 +18,14 @@ vi.mock('sonner', () => ({
     success: vi.fn(),
     dismiss: vi.fn()
   }
+}))
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: callRuntimeRpcMock
+}))
+
+vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
+  runtimeEnvironmentSupportsCapability: supportsCapabilityMock
 }))
 
 const REPO_ID = 'repo-1'
@@ -131,6 +141,9 @@ function setupStore(options: {
 describe('removeWorktree archive hook warning', () => {
   beforeEach(() => {
     toastWarningSpy.mockClear()
+    callRuntimeRpcMock.mockReset()
+    supportsCapabilityMock.mockReset()
+    supportsCapabilityMock.mockResolvedValue(true)
     vi.clearAllMocks()
   })
 
@@ -396,6 +409,77 @@ describe('removeWorktree archive hook warning', () => {
       expect.objectContaining({
         description:
           'Deletion continued anyway. Run the archive script manually from the repository, or check Project Settings › Hooks.'
+      })
+    )
+  })
+
+  it('warns when an older paired folder-workspace host deletes a group with a shared-only orca.yaml archive script', async () => {
+    const folderWorkspaceId = 'fw-remote-old'
+    const groupId = 'group-remote-old'
+    const envId = 'env-older-host'
+    const hostId = `runtime:${envId}` as const
+
+    supportsCapabilityMock.mockResolvedValue(false)
+    callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) => {
+      if (method === 'folderWorkspace.delete') {
+        return { deleted: true }
+      }
+      if (method === 'projectGroup.checkHooks') {
+        return {
+          status: 'ok',
+          hasHooks: true,
+          hooks: { scripts: { archive: 'echo shared-archive-cleanup' } },
+          mayNeedUpdate: false,
+          setupRunPolicy: 'run-by-default',
+          setupConfig: null
+        }
+      }
+      throw new Error(`Unexpected RPC ${method}`)
+    })
+
+    const store = createTestStore()
+    seedStore(store, {
+      projectGroups: [
+        {
+          id: groupId,
+          name: 'group-remote-old',
+          folderPath: '/srv/group-root',
+          repoIds: [],
+          createdAt: 0,
+          executionHostId: hostId
+        }
+      ],
+      folderWorkspaces: [
+        {
+          id: folderWorkspaceId,
+          projectGroupId: groupId,
+          name: 'workspace-remote',
+          folderPath: '/srv/group-root',
+          createdAt: 0,
+          executionHostId: hostId
+        }
+      ],
+      shutdownWorktreeBrowsers: vi.fn().mockResolvedValue(undefined),
+      deleteManagedBrowserSessionProfile: vi.fn().mockResolvedValue(undefined),
+      purgeWorktreeTerminalState: vi.fn()
+    })
+
+    const deleted = await store.getState().deleteFolderWorkspace(folderWorkspaceId, {
+      executionHostId: hostId
+    })
+
+    expect(deleted).toBe(true)
+    expect(callRuntimeRpcMock).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'environment', environmentId: envId }),
+      'projectGroup.checkHooks',
+      { groupId, background: true },
+      expect.any(Object)
+    )
+    expect(toastWarningSpy).toHaveBeenCalledWith(
+      "Archive script didn't run: the workspace host needs an update to run archive scripts.",
+      expect.objectContaining({
+        description:
+          'Update Orca on the workspace host, or run the archive script manually from the repository.'
       })
     )
   })

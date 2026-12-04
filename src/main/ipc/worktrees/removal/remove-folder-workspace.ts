@@ -23,7 +23,7 @@ import {
 } from '../../../workspaces/removal/folder-workspace-archive-hook'
 import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { getEffectiveHooks } from '../../../workspace-hooks/hooks'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/hooks'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export async function removeFolderWorkspace(
@@ -55,7 +55,7 @@ export async function removeFolderWorkspace(
     args.skipArchive === true &&
     isRepoOnCatalogHost(repo) &&
     !(await blockedWslDistroForPath(repo.path)) &&
-    Boolean(getEffectiveHooks(repo)?.scripts.archive)
+    (await hasEffectiveArchiveScriptAsync(repo))
   const ownerHost = parseExecutionHostId(removalHostId)
   const gate = await runtime.acquireFileWatcherRemoval(
     repo.path,

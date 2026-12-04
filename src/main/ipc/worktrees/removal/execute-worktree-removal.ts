@@ -24,7 +24,11 @@ import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/
 import { assertNestedWorktreeRemovalApproval } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import { getEffectiveHooks, runHook } from '../../../workspace-hooks/hooks'
+import {
+  getEffectiveHooks,
+  hasEffectiveArchiveScriptAsync,
+  runHook
+} from '../../../workspace-hooks/hooks'
 import type {
   ArchiveHookOverride,
   ArchiveHookSkipped
@@ -113,8 +117,8 @@ export async function executeWorktreeRemoval(
       removedPushTarget,
       localWorktreeGitOptions
     )
-    const archiveHookSkipped: ArchiveHookSkipped | undefined = getEffectiveHooks(repo)?.scripts
-      .archive
+    const hasArchiveScript = await hasEffectiveArchiveScriptAsync(repo)
+    const archiveHookSkipped: ArchiveHookSkipped | undefined = hasArchiveScript
       ? { reason: 'checkout-missing' }
       : undefined
     return archiveHookSkipped ? { ...result, archiveHookSkipped } : result
@@ -168,8 +172,8 @@ export async function executeWorktreeRemoval(
       removalHostId,
       args.snapshotPruneBatchId
     )
-    const archiveHookSkipped: ArchiveHookSkipped | undefined = getEffectiveHooks(repo)?.scripts
-      .archive
+    const hasArchiveScript = await hasEffectiveArchiveScriptAsync(repo)
+    const archiveHookSkipped: ArchiveHookSkipped | undefined = hasArchiveScript
       ? { reason: 'checkout-missing' }
       : undefined
     invalidateAuthorizedRootsCache()
@@ -214,7 +218,11 @@ export async function executeWorktreeRemoval(
     }
   }
 
-  const result = await removeRegisteredLocalWorktree(
+  const archiveHookOutcome = {
+    ...(archiveHookOverride ? { archiveHookOverride } : {}),
+    ...(archiveHookSkipped ? { archiveHookSkipped } : {})
+  }
+  return removeRegisteredLocalWorktree(
     context,
     args,
     repo,
@@ -224,11 +232,7 @@ export async function executeWorktreeRemoval(
     removedPushTarget,
     localWorktreeGitOptions,
     hasLocalWorktreeGitOptions,
-    deleteBranch
+    deleteBranch,
+    archiveHookOutcome
   )
-  return {
-    ...result,
-    ...(archiveHookOverride ? { archiveHookOverride } : {}),
-    ...(archiveHookSkipped ? { archiveHookSkipped } : {})
-  }
 }

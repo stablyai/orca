@@ -1,7 +1,9 @@
-import { readFileSync, existsSync } from 'node:fs'
-import { access } from 'node:fs/promises'
+import { readFileSync, existsSync, type Stats } from 'node:fs'
+import { access, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
+import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
+import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
@@ -122,6 +124,86 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
 
 export function hasHooksFile(repoPath: string): boolean {
   return existsSync(orcaYamlPath(repoPath))
+}
+
+const MAX_CACHED_ORCA_YAML_ENTRIES = 128
+
+type CachedOrcaYamlHooks = {
+  fingerprint: string
+  hooks: OrcaHooks | null
+}
+
+const cachedOrcaYamlHooks = new Map<string, CachedOrcaYamlHooks>()
+
+function orcaYamlStatFingerprint(fileStats: Stats): string {
+  return `${fileStats.mtimeMs}:${fileStats.ctimeMs}:${fileStats.size}:${fileStats.ino}`
+}
+
+function rememberOrcaYamlHooks(yamlPath: string, entry: CachedOrcaYamlHooks): void {
+  cachedOrcaYamlHooks.delete(yamlPath)
+  cachedOrcaYamlHooks.set(yamlPath, entry)
+  if (cachedOrcaYamlHooks.size > MAX_CACHED_ORCA_YAML_ENTRIES) {
+    const oldestKey = cachedOrcaYamlHooks.keys().next().value
+    if (oldestKey !== undefined) {
+      cachedOrcaYamlHooks.delete(oldestKey)
+    }
+  }
+}
+
+export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null> {
+  const yamlPath = orcaYamlPath(repoPath)
+  let fileStats: Stats
+  try {
+    fileStats = await stat(yamlPath)
+  } catch {
+    cachedOrcaYamlHooks.delete(yamlPath)
+    return null
+  }
+  if (!fileStats.isFile() || fileStats.size > MAX_ORCA_YAML_BYTES) {
+    cachedOrcaYamlHooks.delete(yamlPath)
+    return null
+  }
+  const fingerprint = orcaYamlStatFingerprint(fileStats)
+  const cached = cachedOrcaYamlHooks.get(yamlPath)
+  if (cached && cached.fingerprint === fingerprint) {
+    rememberOrcaYamlHooks(yamlPath, cached)
+    return cached.hooks
+  }
+  try {
+    const { buffer, stats: readStats } = await readNodeFileWithinLimit(
+      yamlPath,
+      MAX_ORCA_YAML_BYTES,
+      { regularFileOnly: true }
+    )
+    const hooks = parseOrcaYaml(buffer.toString('utf-8'))
+    rememberOrcaYamlHooks(yamlPath, {
+      fingerprint: orcaYamlStatFingerprint(readStats),
+      hooks
+    })
+    return hooks
+  } catch {
+    cachedOrcaYamlHooks.delete(yamlPath)
+    return null
+  }
+}
+
+export async function hasEffectiveArchiveScriptAsync(
+  repo: WorkspaceHookOwner,
+  worktreePath?: string
+): Promise<boolean> {
+  const localArchive = repo.hookSettings?.scripts.archive?.trim()
+  const archivePolicy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
+    hasLocalScript: Boolean(localArchive)
+  })
+  if (archivePolicy === 'local-only') {
+    return Boolean(localArchive)
+  }
+  if (archivePolicy === 'run-both' && localArchive) {
+    return true
+  }
+  const hooksRoot = worktreePath ?? repo.path
+  const yamlHooks = await loadHooksAsync(hooksRoot)
+  return Boolean(getEffectiveHooksFromConfig(repo, yamlHooks)?.scripts.archive)
 }
 
 export function getEffectiveHooks(

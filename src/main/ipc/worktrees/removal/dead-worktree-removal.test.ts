@@ -42,6 +42,7 @@ vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
   return {
     ...actual,
     getEffectiveHooks: () => ({ scripts: { setup: '', archive: 'echo should-not-run' } }),
+    hasEffectiveArchiveScriptAsync: async () => true,
     runHook: runHookSpy
   }
 })

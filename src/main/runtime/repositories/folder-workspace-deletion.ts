@@ -7,7 +7,7 @@ import type {
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../shared/worktree/removal/removal'
 import { botHomeFolder } from '../../bots/bot-home'
-import { getEffectiveHooks } from '../../workspace-hooks/hooks'
+import { hasEffectiveArchiveScriptAsync } from '../../workspace-hooks/hooks'
 import { gateFolderWorkspaceRemovalOnArchiveHook } from '../../workspaces/removal/folder-workspace-archive-hook'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
@@ -129,7 +129,7 @@ export async function deleteFolderWorkspaceRow(
           options.runHooks !== true &&
           isRepoOnCatalogHost(owner) &&
           !(await blockedWslDistroForPath(owner.path)) &&
-          Boolean(getEffectiveHooks(owner)?.scripts.archive)
+          (await hasEffectiveArchiveScriptAsync(owner))
         ) {
           archiveHookSkipped = { reason: 'skipped' }
         }

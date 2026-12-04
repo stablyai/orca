@@ -17,8 +17,11 @@ import {
 } from '../../../workspaces/removal/worktree-removal-table'
 import {
   finishAcceptedWorktreeRemoval,
-  loadWorktreeRemovalRecords
+  loadWorktreeRemovalRecords,
+  waitForPendingWorktreeRemoval
 } from '../../../workspaces/removal/worktree-background-removal'
+import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import { removeRuntimeRegisteredLocalWorktree } from '../../../runtime/workspaces/removal/runtime-registered-local-worktree-removal'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
 
@@ -46,7 +49,10 @@ async function initRepo(path: string, orcaYaml?: string): Promise<void> {
   await git(['commit', '-qm', 'seed'], path)
 }
 
-function createTestContext(repo: Repo): WorktreeIpcContext {
+function createTestContext(
+  repo: Repo,
+  options: { onWatcherGateFinish?: () => Promise<void> } = {}
+): WorktreeIpcContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test context provides the members read by executeWorktreeRemoval.
   return {
     mainWindow: { isDestroyed: () => true },
@@ -60,7 +66,11 @@ function createTestContext(repo: Repo): WorktreeIpcContext {
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
+      acquireFileWatcherRemoval: async () => ({
+        finish: async () => {
+          await options.onWatcherGateFinish?.()
+        }
+      }),
       closeFileWatchersForRemoval: async () => {},
       stopTerminalsForWorktree: async () => ({ stopped: 0 }),
       clearOptimisticReconcileToken: () => {},
@@ -238,6 +248,101 @@ describe.skipIf(process.platform === 'win32')(
       )
 
       expect(result.archiveHookSkipped).toEqual({ reason: 'checkout-missing' })
+    })
+
+    it('delivers archiveHookSkipped to concurrent callers joining an in-flight background removal', async () => {
+      const repoPath = join(scratchDir, 'repo')
+      const ipcWorktreePath = join(scratchDir, 'wt-join-ipc')
+      const runtimeWorktreePath = join(scratchDir, 'wt-join-runtime')
+      await initRepo(repoPath, 'scripts:\n  archive: |\n    echo should-not-run\n')
+      await git(['worktree', 'add', '-q', ipcWorktreePath, '-b', 'feature/join-ipc'], repoPath)
+      await git(
+        ['worktree', 'add', '-q', runtimeWorktreePath, '-b', 'feature/join-runtime'],
+        repoPath
+      )
+
+      const repo: Repo = {
+        id: 'repo',
+        path: repoPath,
+        displayName: 'repo',
+        badgeColor: '',
+        addedAt: 0,
+        hookSettings: {
+          mode: 'auto',
+          commandSourcePolicy: 'shared-only',
+          scripts: { setup: '', archive: '' }
+        }
+      }
+
+      // IPC path: hold watcher gate finish so a joining caller deterministically attaches before settlement.
+      let releaseIpcGate!: () => void
+      const ipcGateHeld = new Promise<void>((resolve) => {
+        releaseIpcGate = resolve
+      })
+      const ipcWorktreeId = `repo::${ipcWorktreePath}`
+      const ipcAccepted = await executeWorktreeRemoval(
+        createTestContext(repo, { onWatcherGateFinish: () => ipcGateHeld }),
+        { worktreeId: ipcWorktreeId, force: false, skipArchive: true },
+        repo,
+        'repo',
+        ipcWorktreePath,
+        'local'
+      )
+      expect(ipcAccepted.removing).toBe(true)
+      const joinedIpc = waitForPendingWorktreeRemoval(ipcWorktreeId, 'local')
+      expect(joinedIpc).toBeDefined()
+      releaseIpcGate()
+      const ipcJoinedResult = await joinedIpc
+      expect(ipcJoinedResult?.archiveHookSkipped).toEqual({ reason: 'skipped' })
+
+      // Runtime path: CLI starts deletion without --run-hooks while a concurrent desktop caller joins.
+      let releaseRuntimeFinish!: () => void
+      const runtimeFinishHeld = new Promise<void>((resolve) => {
+        releaseRuntimeFinish = resolve
+      })
+      const registeredWorktree = (await listWorktreesStrict(repoPath)).find(
+        (entry) => entry.path === runtimeWorktreePath
+      )
+      expect(registeredWorktree).toBeDefined()
+      const runtimeWorktreeId = `repo::${runtimeWorktreePath}`
+      const runtimeAccepted = await removeRuntimeRegisteredLocalWorktree({
+        repo,
+        target: { id: runtimeWorktreeId, repoId: repo.id, path: runtimeWorktreePath },
+        registeredWorktree: registeredWorktree!,
+        removedPushTarget: undefined,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store slice read by runtime removal.
+        store: {
+          getWorktreeMeta: () => undefined,
+          removeWorktreeMeta: () => {},
+          getAllWorktreeMeta: () => ({}),
+          getRepos: () => [repo],
+          getRepo: () => repo,
+          getSettings: () => ({})
+        } as never,
+        localOptions: {},
+        hasLocalOptions: false,
+        force: false,
+        runHooks: false,
+        allowFailedArchiveHook: false,
+        allowUnverifiedPtyStop: true,
+        deleteBranch: true,
+        acquireWatcherRemoval: async () => ({ finish: async () => {} }),
+        stopPtys: async () => {},
+        closeWatchers: async () => {},
+        preserveBranchHead: () => {},
+        finishRemoval: async () => {
+          await runtimeFinishHeld
+        },
+        onRemoved: () => {},
+        publish: () => {}
+      })
+      expect(runtimeAccepted.removing).toBe(true)
+      const joinedRuntime = waitForPendingWorktreeRemoval(runtimeWorktreeId, 'local')
+      expect(joinedRuntime).toBeDefined()
+      releaseRuntimeFinish()
+      const runtimeJoinedResult = await joinedRuntime
+      expect(runtimeJoinedResult?.archiveHookSkipped).toEqual({ reason: 'skipped' })
+      expect(runtimeJoinedResult?.warning).toContain('archive hook skipped')
     })
   }
 )

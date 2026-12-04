@@ -209,7 +209,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         if (notifyRemoved) {
           args.onRemoved()
         }
-        return result
+        return { ...result, ...acceptedFields }
       },
       publish: () => args.publish(),
       admissionFailed: () => gate.finish(false)

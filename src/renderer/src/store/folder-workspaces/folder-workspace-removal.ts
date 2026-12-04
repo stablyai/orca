@@ -13,6 +13,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   worktreeRemovalReplyTimeoutMs,
@@ -23,6 +24,7 @@ import {
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
+import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { HookTrustApproval } from '@/runtime/repo-hooks/hook-script-confirmation'
 import {
   hasEffectiveLocalArchiveScript,
@@ -190,45 +192,48 @@ async function deleteFolderWorkspaceOnOwner(
       : {})
   }
   const hasLocalArchiveScript = hasEffectiveLocalArchiveScript(owner?.hookSettings)
-  if (target.kind === 'local') {
-    const rawReply = await window.api.folderWorkspaces.delete(request)
-    const reply = typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
-    return {
-      deleted: reply.deleted,
-      ...(owner
-        ? {
-            archiveWarning: {
-              forgetLocalOnly: false,
-              archiveApproval,
-              removalResult: {
-                ...(reply.archiveHookOverride
-                  ? { archiveHookOverride: reply.archiveHookOverride }
-                  : {}),
-                ...(reply.archiveHookSkipped
-                  ? { archiveHookSkipped: reply.archiveHookSkipped }
-                  : {})
-              },
-              hasLocalArchiveScript,
-              hostUnsupported: !supported
-            }
-          }
-        : {})
-    }
-  }
-  const reply = await callRuntimeRpc<{
+  let reply: {
     deleted: boolean
     archiveHookOverride?: ArchiveHookOverride
     archiveHookSkipped?: ArchiveHookSkipped
-  }>(target, 'folderWorkspace.delete', request, {
-    timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
-  })
+  }
+  if (target.kind === 'local') {
+    const rawReply = await window.api.folderWorkspaces.delete(request)
+    reply = typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
+  } else {
+    reply = await callRuntimeRpc<{
+      deleted: boolean
+      archiveHookOverride?: ArchiveHookOverride
+      archiveHookSkipped?: ArchiveHookSkipped
+    }>(target, 'folderWorkspace.delete', request, {
+      timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
+    })
+  }
+  let resolvedArchiveApproval = archiveApproval
+  if (
+    reply.deleted &&
+    !supported &&
+    owner &&
+    group &&
+    !hasLocalArchiveScript &&
+    resolveHookCommandSourcePolicy(owner.hookSettings?.commandSourcePolicy, {
+      hasLocalScript: false
+    }) !== 'local-only'
+  ) {
+    const checked = await checkRuntimeGroupHooks(ownerHostId, group.id, {
+      background: true
+    }).catch(() => null)
+    if (checked?.hooks?.scripts.archive?.trim()) {
+      resolvedArchiveApproval = { ...archiveApproval, hasSharedScript: true }
+    }
+  }
   return {
     deleted: reply.deleted,
     ...(owner
       ? {
           archiveWarning: {
             forgetLocalOnly: false,
-            archiveApproval,
+            archiveApproval: resolvedArchiveApproval,
             removalResult: {
               ...(reply.archiveHookOverride
                 ? { archiveHookOverride: reply.archiveHookOverride }
