@@ -18,15 +18,6 @@ import { getManagedScriptPath } from '../definitions/codex-hook-definition'
 import { getLegacyCodexProfileTomlPath } from '../reconciliation/codex-hook-legacy-cleanup'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import {
-  readRememberedCodexHookAnswer,
-  resolveCodexCommandForHookLookup
-} from '../../trust/hooks/codex-hook-hash-lookup'
-import {
-  fingerprintCodex,
-  type CodexHookAnswer
-} from '../../trust/hooks/codex-hook-trust-derivation'
-import { getCodexHookTrustMemoPath } from '../../trust/hooks/codex-hook-trust-memo'
 
 // Separate hooks-on/off and Codex/terminal runs: their trust outcomes and wait budgets differ.
 export function launchPrepKey(
@@ -46,25 +37,10 @@ export type CodexLaunchConfigPreparation = {
   settle: (result: { value: boolean } | { error: Error }) => void
 }
 
-export function isLaunchPreparationAnswerUnchanged(
-  inputs: CodexLaunchPreparationInputs | null,
-  expected: CodexHookAnswer
-): boolean {
-  if (!inputs) {
-    return false
-  }
-  const remembered = readRememberedCodexHookAnswer(inputs.codex.path, inputs.codex.fingerprint)
-  return (
-    remembered === null ||
-    (remembered !== 'changed' && JSON.stringify(remembered) === JSON.stringify(expected))
-  )
-}
-
 export type CodexLaunchPreparationInputs = {
   digest: string
   files: ObservedFileContent[]
   paths: Map<string, string>
-  codex: { path: string; fingerprint: string | null }
 }
 
 /** Unknown inputs only prevent reuse; preparation retains its existing error/retry behavior. */
@@ -161,20 +137,11 @@ export async function readCodexLaunchPreparationInputs(
     const legacyPath = getLegacyCodexProfileTomlPath()
     recordPath('toml-write', legacyPath, legacyWritePath)
     facts.push([`${legacyWritePath}.bak`, await entryType(`${legacyWritePath}.bak`)])
-    await snapshotFile(getCodexHookTrustMemoPath(), facts)
-    const codexPath = await resolveCodexCommandForHookLookup()
-    const codexFingerprint = await fingerprintCodex(codexPath)
-    facts.push(['codex-binary', codexPath, codexFingerprint])
     facts.push([...paths], files)
     if (!isStillValid()) {
       return null
     }
-    return {
-      digest: digestFileContent(JSON.stringify(facts)),
-      files,
-      paths,
-      codex: { path: codexPath, fingerprint: codexFingerprint }
-    }
+    return { digest: digestFileContent(JSON.stringify(facts)), files, paths }
   } catch {
     return null
   }

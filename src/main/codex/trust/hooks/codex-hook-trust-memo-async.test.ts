@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, delimiter, join } from 'node:path'
@@ -12,11 +12,13 @@ const hooks = vi.hoisted(
     onRead: ((path: string) => Promise<void>) | undefined
     onWrite: ((path: string) => Promise<void>) | undefined
     onLstat: ((path: string) => Promise<void>) | undefined
+    onStat: ((path: string) => Promise<void>) | undefined
     grantDirAclAsync: ReturnType<typeof vi.fn<(dirPath: string) => Promise<void>>>
   } => ({
     onRead: undefined,
     onWrite: undefined,
     onLstat: undefined,
+    onStat: undefined,
     grantDirAclAsync: vi.fn(async () => {})
   })
 )
@@ -36,6 +38,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         await hooks.onRead(String(args[0]))
       }
       return actual.readFile(...args)
+    },
+    stat: async (...args: Parameters<typeof actual.stat>) => {
+      if (hooks.onStat) {
+        await hooks.onStat(String(args[0]))
+      }
+      return actual.stat(...args)
     },
     writeFile: async (...args: Parameters<typeof actual.writeFile>) => {
       if (hooks.onWrite) {
@@ -79,11 +87,10 @@ import { reconcileCodexHookEntriesInHome } from '../../hooks/reconciliation/code
 import { CodexHookLaunchPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import {
   _internals as hashLookupInternals,
-  readRememberedCodexHookAnswer,
   resolveCodexHookAnswer,
   startCodexHookHashLookup
 } from './codex-hook-hash-lookup'
-import { fingerprintCodexSync } from './codex-hook-trust-derivation'
+import { fingerprintCodex, fingerprintCodexSync } from './codex-hook-trust-derivation'
 import { buildCodexHookCommand } from '../../hooks/definitions/codex-hook-command-form'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
@@ -131,6 +138,7 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     hooks.onRead = undefined
     hooks.onWrite = undefined
     hooks.onLstat = undefined
+    hooks.onStat = undefined
     vi.unstubAllEnvs()
     await rm(root, { recursive: true, force: true })
   })
@@ -737,26 +745,32 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     }
   })
 
-  it('reports changed instead of null when remembered fingerprint for a binary path diverges', async () => {
-    const binDir = join(root, 'swap-bin')
+  it('returns the new target fingerprint when a Codex symlink is repointed during async stat', async () => {
+    const binDir = join(root, 'symlink-swap')
     await mkdir(binDir, { recursive: true })
-    const windows = process.platform === 'win32'
-    const codexBin = join(binDir, windows ? 'codex.cmd' : 'codex')
-    const otherBin = join(binDir, windows ? 'other-codex.cmd' : 'other-codex')
-    const versionB = 'codex-cli swapped-b'
-    const scriptB = windows ? `@echo ${versionB}\r\n` : `#!/bin/sh\nprintf '%s\\n' '${versionB}'\n`
-    await writeFile(codexBin, scriptB, { mode: 0o700 })
-    await writeFile(otherBin, scriptB, { mode: 0o700 })
-    const command = buildCodexHookCommand(getManagedScriptPath())
-    const refusalB = { kind: 'refused', codexVersion: versionB, failure: 'b refused' } as const
-    await memoizeCodexHookAnswerAsync(otherBin, fingerprintCodexSync(otherBin)!, command, refusalB)
-    startCodexHookHashLookup(Promise.resolve(), new Promise<void>(() => {}))
+    const targetA = join(binDir, 'codex-a')
+    const targetB = join(binDir, 'codex-b')
+    const linkPath = join(binDir, 'codex-link')
+    await writeFile(targetA, '#!/bin/sh\necho a\n', { mode: 0o700 })
+    await writeFile(targetB, '#!/bin/sh\necho b-longer-binary\n', { mode: 0o700 })
+    try {
+      await symlink(targetA, linkPath)
+    } catch {
+      return
+    }
+    const fingerprintA = fingerprintCodexSync(targetA)
+    const fingerprintB = fingerprintCodexSync(targetB)
+    expect(fingerprintA).not.toBe(fingerprintB)
 
-    expect(await resolveCodexHookAnswer(codexBin)).toEqual(refusalB)
-    // A snapshot captured before codexBin was swapped holds an older fingerprint; must not look absent.
-    expect(readRememberedCodexHookAnswer(codexBin, 'stale-fingerprint-a')).toBe('changed')
-    expect(readRememberedCodexHookAnswer(codexBin, fingerprintCodexSync(codexBin))).toEqual(
-      refusalB
-    )
+    hooks.onStat = async (path) => {
+      if (path !== linkPath && path !== targetA) {
+        return
+      }
+      hooks.onStat = undefined
+      await unlink(linkPath)
+      await symlink(targetB, linkPath)
+    }
+
+    expect(await fingerprintCodex(linkPath)).toBe(fingerprintB)
   })
 })

@@ -351,11 +351,10 @@ it('prefers a refusal remembered during post-memo re-fingerprinting over stale m
   await memoizeCodexHookAnswerAsync(other, fingerprintCodexSync(other)!, command, refusal)
   startCodexHookHashLookup(Promise.resolve(), noMaintenance)
 
-  const realShim = await fs.realpath(shim)
   const statPaused = Promise.withResolvers<void>()
   const allowStat = Promise.withResolvers<void>()
   memoRead.holdStat = {
-    path: realShim,
+    path: shim,
     skip: 1,
     pause: () => {
       statPaused.resolve()

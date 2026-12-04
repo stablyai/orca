@@ -14,17 +14,16 @@ import {
   CODEX_ANSWER_AWAITED,
   readEveryKnownCodexHookHashesAsync,
   CODEX_HOOK_LAUNCH_WAIT_MS,
+  readKnownCodexHookAnswer,
   readKnownCodexHookAnswerAsync,
   resolveCodexHookAnswerForLaunch
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 import { withFileContentObservation } from '../../../filesystem/file-content-observation'
 import {
-  isLaunchPreparationAnswerUnchanged,
   launchPrepKey,
   readCodexLaunchPreparationInputs,
-  type CodexLaunchConfigPreparation,
-  type CodexLaunchPreparationInputs
+  type CodexLaunchConfigPreparation
 } from './codex-launch-preparation-inputs'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
 
@@ -157,13 +156,11 @@ export class CodexHookLaunchPreparation {
         reuseKey,
         runtimeHomePath,
         JSON.stringify([enabled, answer]),
-        async () => {
-          answer = (await readKnownCodexHookAnswerAsync()) ?? CODEX_ANSWER_AWAITED
+        () => {
           enabled = isHooksEnabled()
+          answer = readKnownCodexHookAnswer() ?? CODEX_ANSWER_AWAITED
           return answer.kind === 'hashes' ? JSON.stringify([enabled, answer]) : null
         },
-        (inputs) =>
-          isHooksEnabled() === enabled && isLaunchPreparationAnswerUnchanged(inputs, answer),
         run
       )
     })
@@ -234,9 +231,7 @@ export class CodexHookLaunchPreparation {
           key,
           runtimeHomePath,
           JSON.stringify(answer),
-          async () =>
-            isHooksEnabled?.() ? null : JSON.stringify(await readKnownCodexHookAnswerAsync()),
-          (inputs) => !isHooksEnabled?.() && isLaunchPreparationAnswerUnchanged(inputs, answer),
+          () => (isHooksEnabled?.() ? null : JSON.stringify(readKnownCodexHookAnswer())),
           refresh
         )
       })
@@ -259,19 +254,21 @@ export class CodexHookLaunchPreparation {
     key: string,
     homePath: string,
     context: string,
-    readContext: () => Promise<string | null>,
-    isSyncContextCurrent: (inputs: CodexLaunchPreparationInputs | null) => boolean,
+    readContext: () => string | null,
     run: (onComplete?: () => void) => Promise<AgentHookInstallStatus>
   ): Promise<AgentHookInstallStatus> {
     const before = await readCodexLaunchPreparationInputs(homePath)
+    if (readContext() !== context) {
+      this.completedLaunchPrep.delete(key)
+      return run()
+    }
     const digest = before ? `${context}\0${before.digest}` : null
-    const cached = digest !== null ? this.completedLaunchPrep.get(key) : undefined
-    // No await separates the unified file+binary+memo snapshot from this cache decision.
-    if (cached && cached.digest === digest && isSyncContextCurrent(before)) {
-      return { ...cached.status }
+    const previous = this.completedLaunchPrep.get(key)
+    if (digest !== null && previous?.digest === digest) {
+      return { ...previous.status }
     }
     this.completedLaunchPrep.delete(key)
-    if ((await readContext()) !== context || !before) {
+    if (!before) {
       return run()
     }
     let complete = false
@@ -283,13 +280,13 @@ export class CodexHookLaunchPreparation {
       before.paths,
       async (isStillValid) => {
         const status = await run(onComplete)
-        // Re-verify files, Codex binary, memo, and in-memory answer/enabled state before caching.
-        const after = await readCodexLaunchPreparationInputs(homePath, isStillValid)
+        // This read also validates the last exact publications against the observation scope.
         const stable =
           complete &&
           isStillValid() &&
-          after?.digest === before.digest &&
-          isSyncContextCurrent(after)
+          (await readCodexLaunchPreparationInputs(homePath, isStillValid))?.digest ===
+            before.digest &&
+          readContext() === context
         return { status, stable }
       }
     )
