@@ -63,7 +63,12 @@ type HarnessSession = {
 }
 
 async function createRestartHarness(input: {
-  sessions: readonly { sessionId: string; behavior: SessionBehavior; queuedPause?: true }[]
+  sessions: readonly {
+    sessionId: string
+    behavior: SessionBehavior
+    queuedPause?: true
+    delayMs?: number
+  }[]
   answerWaitMs: number
   fastDispatchedTimeout?: true
   onPublishStatus?: (sessionId: string, phase: string | undefined) => void
@@ -82,9 +87,11 @@ async function createRestartHarness(input: {
   const sessionsMap = new Map<string, StructuredAgentSessionRestartOfferSession>()
   const byId = new Map<string, HarnessSession>()
   const behaviors = new Map<string, SessionBehavior>()
+  const delays = new Map<string, number | undefined>()
   const endedSessions = new Set<string>()
   const publishedPhases = new Map<string, string[]>()
   const handedOverSessions = new Set<string>()
+  const answeredSettlementWaits = new Map<string, number>()
 
   for (const [index, spec] of input.sessions.entries()) {
     const providerSessionId = `prov-${spec.sessionId}`
@@ -168,6 +175,7 @@ async function createRestartHarness(input: {
     }
     sessionsMap.set(spec.sessionId, entry)
     behaviors.set(spec.sessionId, spec.behavior)
+    delays.set(spec.sessionId, spec.delayMs)
     const marker: AgentSessionResumeMarker = {
       sessionId: spec.sessionId,
       work: { kind: 'turn', id: `turn-${spec.sessionId}` },
@@ -187,7 +195,23 @@ async function createRestartHarness(input: {
   )
 
   const settlementJournal = (sessionId: string): SendSettlementJournal => {
-    const item = byId.get(sessionId)!
+    const item = byId.get(sessionId)
+    if (!item) {
+      return {
+        submission: async (clientMessageId) => ({
+          clientMessageId,
+          fence: 1,
+          payloadFingerprint: 'filler',
+          dispatchState: 'pending',
+          providerItemId: null,
+          reason: null,
+          submittedAt: BASE_TIME,
+          resolvedAt: null
+        }),
+        cursor: async () => ({ epoch: 'filler', sequence: 0 }),
+        activeTurnId: () => null
+      }
+    }
     return {
       submission: (id) => item.journal.reads.submission(id),
       attemptEnded: () => endedSessions.has(sessionId),
@@ -262,9 +286,10 @@ async function createRestartHarness(input: {
           handedOverSessions.add(sessionId)
           settlement.publish(sessionId, settlementJournal(sessionId))
         }
+        const delayMs = delays.get(sessionId) ?? 10
         if (behavior === 'accept') {
-          setTimeout(() => {
-            void item.journal
+          const accept = () =>
+            item.journal
               .resolveDispatch({
                 clientMessageId,
                 state: 'accepted',
@@ -276,10 +301,16 @@ async function createRestartHarness(input: {
                 fence: item.fence
               })
               .then(() => settlement.publish(sessionId, settlementJournal(sessionId)))
-          }, 10)
+          if (delayMs === 0) {
+            await accept()
+          } else {
+            setTimeout(() => {
+              void accept()
+            }, delayMs)
+          }
         } else if (behavior === 'reject') {
-          setTimeout(() => {
-            void item.journal
+          const reject = () =>
+            item.journal
               .resolveDispatch({
                 clientMessageId,
                 state: 'rejected',
@@ -289,7 +320,13 @@ async function createRestartHarness(input: {
                 fence: item.fence
               })
               .then(() => settlement.publish(sessionId, settlementJournal(sessionId)))
-          }, 10)
+          if (delayMs === 0) {
+            await reject()
+          } else {
+            setTimeout(() => {
+              void reject()
+            }, delayMs)
+          }
         } else if (behavior === 'attempt-ended-unanswered') {
           setTimeout(() => {
             endedSessions.add(sessionId)
@@ -308,6 +345,9 @@ async function createRestartHarness(input: {
       waitForSendSettlement: (sessionId, clientMessageId, options) => {
         activeSettlementWaits += 1
         peakSettlementWaits = Math.max(peakSettlementWaits, activeSettlementWaits)
+        if ((options.until ?? 'answered') === 'answered') {
+          answeredSettlementWaits.set(sessionId, (answeredSettlementWaits.get(sessionId) ?? 0) + 1)
+        }
         return settlement
           .wait(
             sessionId,
@@ -359,6 +399,7 @@ async function createRestartHarness(input: {
     settlementJournal,
     publishedPhases,
     handedOverSessions,
+    answeredSettlementWaits,
     activeSettlementWaits: () => activeSettlementWaits,
     peakSettlementWaits: () => peakSettlementWaits
   }
@@ -689,5 +730,129 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     expect(
       (await earlyItem.journal.reads.submission(earlyItem.clientMessageId!))?.dispatchState
     ).toBe('unknown')
+  })
+
+  it('keeps pending waits open until the answer budget when the shared settlement pool is full, while completing terminal verdicts immediately', async () => {
+    const fillPool = (settlement: StructuredAgentSessionSendSettlement): void => {
+      for (let sessionIndex = 0; sessionIndex < 16; sessionIndex += 1) {
+        for (let waiterIndex = 0; waiterIndex < 64; waiterIndex += 1) {
+          void settlement
+            .wait(`pool-filler-${sessionIndex}`, `filler-msg-${waiterIndex}`, {
+              budgetMs: 60_000
+            })
+            .catch(() => undefined)
+        }
+      }
+    }
+
+    // Immediate completion for already-accepted and already-rejected verdicts even when the pool is full.
+    const terminalHarness = await createRestartHarness({
+      sessions: [
+        { sessionId: 'chat-pool-immediate-accept', behavior: 'accept', delayMs: 0 },
+        { sessionId: 'chat-pool-immediate-reject', behavior: 'reject', delayMs: 0 }
+      ],
+      answerWaitMs: 5_000
+    })
+    fillPool(terminalHarness.settlement)
+
+    const terminalStart = performance.now()
+    const terminalResult = await terminalHarness.restartResume.continueAfterRestart(
+      undefined,
+      'owner-pool-terminal'
+    )
+    const terminalElapsedMs = performance.now() - terminalStart
+    const terminalBySession = new Map(
+      terminalResult.continued.map((entry) => [entry.sessionId, entry.outcome])
+    )
+    expect(terminalBySession.get('chat-pool-immediate-accept')).toBe('continued')
+    expect(terminalBySession.get('chat-pool-immediate-reject')).toBe('refused')
+    expect(terminalElapsedMs).toBeLessThan(1_000)
+
+    const pendingHarness = await createRestartHarness({
+      sessions: [
+        {
+          sessionId: 'chat-pool-delayed-accept',
+          behavior: 'hang',
+          queuedPause: true
+        },
+        { sessionId: 'chat-pool-hang', behavior: 'hang', queuedPause: true }
+      ],
+      answerWaitMs: 400
+    })
+    fillPool(pendingHarness.settlement)
+
+    const pendingStart = performance.now()
+    const runPromise = pendingHarness.restartResume.continueAfterRestart(
+      undefined,
+      'owner-pool-pending'
+    )
+
+    try {
+      // Wait until both continuations have handed over and either re-checked after the full-pool return or settled early.
+      await vi.waitFor(
+        async () => {
+          for (const sessionId of ['chat-pool-delayed-accept', 'chat-pool-hang']) {
+            expect(pendingHarness.handedOverSessions.has(sessionId)).toBe(true)
+            const item = pendingHarness.byId.get(sessionId)!
+            const state = (await item.journal.reads.submission(item.clientMessageId!))
+              ?.dispatchState
+            const attempts = pendingHarness.answeredSettlementWaits.get(sessionId) ?? 0
+            expect(attempts >= 2 || state !== 'pending').toBe(true)
+          }
+        },
+        { interval: 10 }
+      )
+      for (const sessionId of ['chat-pool-delayed-accept', 'chat-pool-hang']) {
+        const item = pendingHarness.byId.get(sessionId)!
+        expect(pendingHarness.answeredSettlementWaits.get(sessionId)).toBeGreaterThanOrEqual(2)
+        expect((await item.journal.reads.submission(item.clientMessageId!))?.dispatchState).toBe(
+          'pending'
+        )
+        const pauses = await item.journal.queuedMessages.pauses()
+        expect(pauses.some((pause) => pause.reason === 'restarted')).toBe(true)
+      }
+
+      // Provider accepts one chat mid-budget while the shared settlement pool is still full.
+      const delayedItem = pendingHarness.byId.get('chat-pool-delayed-accept')!
+      await delayedItem.journal.resolveDispatch({
+        clientMessageId: delayedItem.clientMessageId!,
+        state: 'accepted',
+        providerIdentity: {
+          provider: 'claude',
+          sessionId: 'prov-chat-pool-delayed-accept',
+          uuid: 'msg-chat-pool-delayed-accept'
+        },
+        fence: delayedItem.fence
+      })
+      pendingHarness.settlement.publish(
+        'chat-pool-delayed-accept',
+        pendingHarness.settlementJournal('chat-pool-delayed-accept')
+      )
+
+      const pendingResult = await runPromise
+      const pendingElapsedMs = performance.now() - pendingStart
+      const pendingBySession = new Map(
+        pendingResult.continued.map((entry) => [entry.sessionId, entry.outcome])
+      )
+      expect(pendingBySession.get('chat-pool-delayed-accept')).toBe('continued')
+      expect(pendingBySession.get('chat-pool-hang')).toBe('unknown')
+      expect(pendingElapsedMs).toBeGreaterThanOrEqual(300)
+
+      expect(
+        (await delayedItem.journal.reads.submission(delayedItem.clientMessageId!))?.dispatchState
+      ).toBe('accepted')
+      const hangItem = pendingHarness.byId.get('chat-pool-hang')!
+      const hangSubmission = await hangItem.journal.reads.submission(hangItem.clientMessageId!)
+      expect(hangSubmission?.dispatchState).toBe('unknown')
+      expect(hangSubmission?.reason).toBe(RESTART_CONTINUATION_UNANSWERED)
+      for (const sessionId of ['chat-pool-delayed-accept', 'chat-pool-hang']) {
+        const pausesAfter = await pendingHarness.byId
+          .get(sessionId)!
+          .journal.queuedMessages.pauses()
+        expect(pausesAfter.some((pause) => pause.reason === 'restarted')).toBe(false)
+      }
+    } finally {
+      await runPromise.catch(() => undefined)
+    }
   })
 })
