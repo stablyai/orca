@@ -55,14 +55,18 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     transportEnabled = true
   } = args
+  const transport = useStructuredAgentSessionTransport({
+    sessionId,
+    target,
+    isVisible: args.isVisible,
+    enabled: transportEnabled,
+    agentName: structuredAgentLabel(agent)
+  })
   const {
     state,
     stateRef,
     readCurrent,
-    loadingOlder,
-    olderHistoryGeneration,
     initialHistoryAutoLoad,
-    loadOlder,
     retainHistory,
     trimHistory,
     mutate,
@@ -70,13 +74,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     admit,
     capturePresentation,
     providerVisible
-  } = useStructuredAgentSessionTransport({
-    sessionId,
-    target,
-    isVisible: args.isVisible,
-    enabled: transportEnabled,
-    agentName: structuredAgentLabel(agent)
-  })
+  } = transport
   const commandMenu = useStructuredAgentSessionCommandMenu(
     target,
     sessionId,
@@ -191,9 +189,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       submissions: transportState.submissions,
       pending: useStructuredAgentSessionTranscriptPending(transportState, sends.pending, isWorking),
       hasOlder: transportEnabled && state.hasOlder,
-      loadingOlder: transportEnabled && loadingOlder,
-      olderHistoryGeneration,
-      loadOlder
+      loadingOlder: transportEnabled && transport.loadingOlder,
+      olderPages: transport.olderPages,
+      olderHistoryGeneration: transport.olderHistoryGeneration,
+      loadOlder: transport.loadOlder
     }
   })
   const send = (...input: Parameters<typeof sends.send>) =>

@@ -136,6 +136,7 @@ export function createStructuredSessionMocks() {
     hasOlder: false,
     readCurrent: false,
     loadingOlder: false,
+    olderPages: 0,
     olderHistoryGeneration: 0,
     loadOlder: vi.fn<() => Promise<NativeChatOlderPageResult>>(),
     queuedCards: Array.of<QueuedMessageCard>(),
@@ -189,6 +190,7 @@ export function createStructuredSessionMocks() {
             hasOlder: mocks.hasOlder,
             readCurrent: mocks.readCurrent,
             loadingOlder: mocks.loadingOlder,
+            olderPages: mocks.olderPages,
             olderHistoryGeneration: mocks.olderHistoryGeneration,
             loadOlder: mocks.loadOlder,
             prompts: mocks.promptItems,
@@ -385,6 +387,7 @@ export function createStructuredSessionMocks() {
     mocks.hasOlder = false
     mocks.readCurrent = false
     mocks.loadingOlder = false
+    mocks.olderPages = 0
     mocks.olderHistoryGeneration = 0
     mocks.loadOlder.mockReset()
     mocks.queuedCards = []

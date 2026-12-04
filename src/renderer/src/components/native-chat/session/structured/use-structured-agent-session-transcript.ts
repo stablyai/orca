@@ -17,6 +17,8 @@ const NO_PENDING: TranscriptPending = []
 type Paging = {
   hasOlder: boolean
   loadingOlder: boolean
+  /** Older pages that added rows; a window counts none, so only the live tail holds turns open. */
+  olderPages?: number
   olderHistoryGeneration: number
   loadOlder: StructuredAgentSessionLoadOlder
 }
@@ -57,6 +59,7 @@ export function useStructuredAgentSessionTranscript({
     ? {
         hasOlder: shown.hasOlder,
         loadingOlder: window.loadingOlder,
+        olderPages: 0,
         // Negative: keyed apart from the live tail's pages, so a window's paging starts fresh.
         olderHistoryGeneration: -window.generation,
         loadOlder: window.loadOlder
@@ -70,6 +73,7 @@ export function useStructuredAgentSessionTranscript({
     paging: {
       hasOlder: paging.hasOlder,
       loadingOlder: paging.loadingOlder,
+      olderPages: paging.olderPages,
       olderHistoryGeneration: paging.olderHistoryGeneration,
       loadOlder: paging.loadOlder
     },

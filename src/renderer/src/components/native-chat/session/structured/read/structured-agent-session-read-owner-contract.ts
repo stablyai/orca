@@ -8,6 +8,9 @@ import type { CommandDetailAuthority } from '../../../../../../../shared/agent-s
 export type StructuredAgentSessionReadSnapshot = {
   state: StructuredAgentSessionState
   loadingOlder: boolean
+  /** Older pages that added items, counted in the snapshot that applies each (not the hydrate's).
+   *  0 from the snapshot's creation. */
+  olderPages?: number
   /** Bumped whenever older-page reads are invalidated (open, snapshot, reset, dispose). */
   olderHistoryGeneration: number
   initialHistoryAutoLoad: boolean

@@ -22,6 +22,8 @@ import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-
 import { nativeChatUsageLimitNoticeDraws } from './native-chat-usage-limit-notice-row'
 import { useNativeChatOrcaStopView } from '../../messages/notices/native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
+import { useNativeChatExpandedTurns } from '../../messages/disclosure/use-native-chat-expanded-turns'
+import { useNativeChatHeadTrack, useNativeChatHeldOpenBuild } from './use-native-chat-head-track'
 import { useUsageLimitContinueClock } from '../../usage/use-usage-limit-continue-clock'
 import {
   NO_LEAVING_TURNS,
@@ -37,8 +39,19 @@ export function useNativeChatTranscriptSlots({
   line,
   structureMessages,
   agentName,
+  transcriptKey,
+  paging,
   ...input
-}: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'> & {
+}: Omit<
+  NativeChatTranscriptSlotsInput,
+  'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws' | 'expandedTurnKeys'
+> & {
+  /** Whose transcript this is: keys the reader's expanded turns, which also receive turns an
+   *  older page would have folded while the reader was looking at their work. */
+  transcriptKey: string
+  /** The older-history generation (changing it, or the transcript, starts over), and how many
+   *  older-history pages (including the mount prefetch) added rows. */
+  paging?: { generation: number; pages: number }
   /** `messages` as of their last change other than a streaming reply's text, row for row. */
   structureMessages?: readonly NativeChatMessage[]
   agentName?: string
@@ -54,7 +67,12 @@ export function useNativeChatTranscriptSlots({
   slots: NativeChatTranscriptSlot[]
   forkPoint: NativeChatSideChatForkPoint | null
   liveLine: NativeChatLiveLine | null
+  /** The reader's own expanded turns, and their toggle. */
+  expandedTurnIds: ReadonlySet<string>
+  toggleExpandedTurn: (turnKey: string) => void
 } {
+  const [expandedTurnKeys, toggleExpandedTurn, setExpandedTurnKeys] =
+    useNativeChatExpandedTurns(transcriptKey)
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const antigravityAuth = useNativeChatAntigravityAuth()
@@ -140,7 +158,6 @@ export function useNativeChatTranscriptSlots({
     turnStatuses,
     turnDiffs,
     openedPullRequests,
-    expandedTurnKeys,
     isWorking,
     lifecycleWorking,
     subagentHeads,
@@ -198,6 +215,15 @@ export function useNativeChatTranscriptSlots({
   const [leavingTurnKeys, setLeavingTurnKeys] = useState(NO_LEAVING_TURNS)
   // Built from the saved rows, so a live window that only grows a reply rebuilds no structure.
   const saved = structureRows
+  const track = useNativeChatHeadTrack(
+    {
+      transcript: paging === undefined ? undefined : transcriptKey,
+      generation: paging?.generation,
+      pages: paging?.pages ?? 0
+    },
+    expandedTurnKeys
+  )
+  const { drawnExpandedTurnKeys } = track
   const buildInput = useMemo(
     () => ({
       imageSources,
@@ -209,7 +235,7 @@ export function useNativeChatTranscriptSlots({
       turnStatuses,
       turnDiffs,
       openedPullRequests,
-      expandedTurnKeys,
+      expandedTurnKeys: drawnExpandedTurnKeys,
       isWorking,
       lifecycleWorking,
       subagentHeads,
@@ -225,7 +251,7 @@ export function useNativeChatTranscriptSlots({
       leavingTurnKeys,
       usageLimitNoticeDraws,
       workers,
-      expandedTurnKeys,
+      drawnExpandedTurnKeys,
       imageSources,
       forkOffer,
       isWorking,
@@ -243,10 +269,20 @@ export function useNativeChatTranscriptSlots({
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys } = useMemo(
+  const built = useMemo(
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
+  const { slots, forkPoint, quietTurnKeys } = useNativeChatHeldOpenBuild(track, {
+    built,
+    rebuild: (expanded) =>
+      streamedTranscript({ ...buildInput, expandedTurnKeys: expanded }, saved, messages),
+    messages,
+    saved,
+    turnKeys,
+    expandedTurnKeys,
+    setExpandedTurnKeys
+  })
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
@@ -254,5 +290,5 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  return { slots, forkPoint, liveLine }
+  return { slots, forkPoint, liveLine, expandedTurnIds: expandedTurnKeys, toggleExpandedTurn }
 }

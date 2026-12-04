@@ -44,6 +44,7 @@ export function createReadOwner(
     getSnapshot,
     setSnapshot,
     apply,
+    applyOlderPage,
     markStale,
     setProviderSession,
     invalidateOlderPages,
@@ -215,7 +216,7 @@ export function createReadOwner(
       sessionId,
       getSnapshot,
       setSnapshot,
-      apply,
+      apply: applyOlderPage,
       captureHistoryReadGuard: () => {
         const stopped = transport.captureHistoryReadGuard()
         const generation = getSnapshot().olderHistoryGeneration
