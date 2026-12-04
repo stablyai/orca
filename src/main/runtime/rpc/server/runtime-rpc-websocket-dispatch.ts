@@ -273,6 +273,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
                   registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params),
                 exchangePairingTicket: (params) =>
                   exchangeSocketPairingTicket(this.deviceRegistry!, authenticatedSocket, params),
+                declareMobileIdentity: (identity) => {
+                  this.deviceRegistry?.setMobileIdentity(device.deviceId, identity)
+                },
                 ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)
               }
             : undefined,

@@ -6,6 +6,8 @@ import type { RuntimePairingReach } from '../../../shared/remote-runtime/pairing
 import type { MobileRelayMintFailure } from '../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import type { PreloadApi } from '../../api-types'
 
+import type { MobileDeviceIdentity } from '../../../shared/remote-runtime/pairing/mobile-device-identity-contract'
+
 export const mobileApi = {
   listNetworkInterfaces: (): Promise<{
     interfaces: { name: string; address: string; hasDefaultRoute?: boolean }[]
@@ -65,6 +67,7 @@ export const mobileApi = {
       name: string
       pairedAt: number
       lastSeenAt: number
+      identity?: MobileDeviceIdentity
       usesLegacyEncryption?: boolean
       olderPairingMethod?: true
     }[]
