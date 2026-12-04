@@ -167,9 +167,12 @@ export function createClaudeJournalTranslator(
       return
     }
     turn.observeStartedSend(event.type === 'message' ? (event.startedSend ?? null) : null)
+    if (event.type === 'message' && event.startedSend) {
+      promptCache.sent()
+    }
     if (event.type === 'message') {
       observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
-      promptCache.observe(event.message, event.observedAt ?? Date.now())
+      promptCache.observe(event.message, event.observedAt)
     }
     if (event.type === 'message' && absorbClaudeCommandFrame(messageContext, event.message)) {
       return
@@ -277,7 +280,10 @@ export function createClaudeJournalTranslator(
     recordContextReport: (target, report, askedAt) => context.recordReport(target, report, askedAt),
     modelMayHaveChanged: () => context.modelMayHaveChanged(),
     modelWritten: (model) => context.modelWritten(model),
-    adoptKept: (kept) => adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents),
+    adoptKept: (kept) => {
+      promptCache.replayingKeptAgent()
+      adoptKeptClaudeWork(turn, tools, kept, backgroundTasks, subagents)
+    },
     dispose: () => {
       delivery.dispose()
       flush()

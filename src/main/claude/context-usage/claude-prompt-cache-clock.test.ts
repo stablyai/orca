@@ -41,6 +41,13 @@ describe('idle compaction timing from the prompt cache Claude reports', () => {
     })
   })
 
+  it('forgets the cache once a request neither read nor wrote it', () => {
+    const clock = new ClaudePromptCacheClock()
+    clock.observe(messageStart({ read: 150_000, written: 60_000, ttl: '1h' }), 0)
+    clock.observe(messageStart({ read: 0, written: 0, ttl: null }), 4_000_000)
+    expect(idleCompactionDue(clock.current)).toBeNull()
+  })
+
   it('leaves five-minute caches and contexts under 200k tokens alone', () => {
     const short = new ClaudePromptCacheClock()
     short.observe(messageStart({ read: 250_000, written: 1_000, ttl: '5m' }), 0)

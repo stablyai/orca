@@ -25,10 +25,14 @@ export type StructuredAgentSessionIdleCompactionDeps = {
   subscribe: (subscriber: StructuredAgentSessionTurnCompletionSubscriber) => () => void
   clock: (sessionId: string) => AgentSessionPromptCacheClock | null
   enabled: () => boolean
+  /** Which account the chat runs on: another account can't read this one's cache. */
+  account: (sessionId: string) => string | null
   /** Nothing ran, waits, or was queued in the chat since this turn ended. */
   stillIdle: (sessionId: string, turnId: string) => Promise<boolean>
-  /** Sends the compaction; true when it had to start the chat's agent to do so. */
-  compact: (sessionId: string) => Promise<{ startedAgent: boolean }>
+  /** No agent is running for the chat, so compacting starts one. */
+  atRest: (sessionId: string) => boolean
+  /** Throws when the compaction was refused or not confirmed. */
+  compact: (sessionId: string) => Promise<void>
   /** Stops an agent nobody is viewing, as idle stop would. */
   release: (sessionId: string) => Promise<void>
   now: () => number
@@ -57,6 +61,7 @@ export class StructuredAgentSessionIdleCompaction {
   /** Agents started only to compact: let go once that compaction has run. */
   private readonly releaseAfter = new Map<string, 'sent' | 'running'>()
   private unsubscribe: (() => void) | null = null
+  private disposed = false
 
   constructor(private readonly deps: StructuredAgentSessionIdleCompactionDeps) {}
 
@@ -78,11 +83,14 @@ export class StructuredAgentSessionIdleCompaction {
           this.cancel(sessionId)
         }
         this.observeReleased(sessionId, running)
-      }
+      },
+      // Idle stop closes chats too, so a close keeps the timer; there is nothing left to release.
+      onClosed: (sessionId) => this.releaseAfter.delete(sessionId)
     })
   }
 
   dispose(): void {
+    this.disposed = true
     this.unsubscribe?.()
     this.unsubscribe = null
     for (const timer of this.timers.values()) {
@@ -102,32 +110,46 @@ export class StructuredAgentSessionIdleCompaction {
       return
     }
     const due = idleCompactionDue(this.deps.clock(sessionId))
-    if (!due) {
+    if (!due || this.tooLate(due.expiresAt)) {
       return
     }
+    const account = this.deps.account(sessionId)
     const timer = setTimeout(
-      () => void this.fire(sessionId, turnId, due.expiresAt),
+      () => void this.fire(sessionId, turnId, due.expiresAt, account),
       Math.max(0, due.dueAt - this.deps.now())
     )
     timer.unref?.()
     this.timers.set(sessionId, timer)
   }
 
-  private async fire(sessionId: string, turnId: string, expiresAt: number): Promise<void> {
+  private tooLate(expiresAt: number): boolean {
+    return this.deps.now() > expiresAt - LATEST_START_BEFORE_EXPIRY_MS
+  }
+
+  private async fire(
+    sessionId: string,
+    turnId: string,
+    expiresAt: number,
+    account: string | null
+  ): Promise<void> {
     this.timers.delete(sessionId)
+    const wanted = () =>
+      !this.disposed &&
+      this.deps.enabled() &&
+      !this.tooLate(expiresAt) &&
+      this.deps.account(sessionId) === account
     try {
-      if (
-        !this.deps.enabled() ||
-        this.deps.now() > expiresAt - LATEST_START_BEFORE_EXPIRY_MS ||
-        !(await this.deps.stillIdle(sessionId, turnId))
-      ) {
+      // Ask again after the reads: the chat, the setting or the host may have moved meanwhile.
+      if (!wanted() || !(await this.deps.stillIdle(sessionId, turnId)) || !wanted()) {
         return
       }
-      const { startedAgent } = await this.deps.compact(sessionId)
-      if (startedAgent) {
+      // Before sending: the compaction may start running before the send returns.
+      if (this.deps.atRest(sessionId)) {
         this.releaseAfter.set(sessionId, 'sent')
       }
+      await this.deps.compact(sessionId)
     } catch (error) {
+      this.releaseAfter.delete(sessionId)
       this.deps.logger.warn('idle compaction was not sent', {
         scope: 'idle-compaction',
         sessionId,
@@ -168,10 +190,22 @@ export function startStructuredAgentSessionIdleCompaction(
     subscribe: host.subscribeTurnCompletions,
     clock: (sessionId) => deps().adapter.promptCacheClock?.(sessionId) ?? null,
     enabled: () => deps().idleCompaction?.enabled() === true,
+    account: (sessionId) => {
+      const home = deps().store.getRecord(sessionId)?.accountHome
+      return home ? JSON.stringify(home) : null
+    },
     stillIdle: async (sessionId, turnId) => {
       const context = hostContext()
-      const { store } = context.deps
-      if (!store.getConversation(sessionId) || store.isSessionExplicitlyClosed(sessionId)) {
+      const { store, usageLimitAutoContinue } = context.deps
+      const record = store.getRecord(sessionId)
+      if (
+        !record ||
+        store.isSessionExplicitlyClosed(sessionId) ||
+        usageLimitAutoContinue?.isWorkspaceAsleep(
+          record.location.workspaceId,
+          record.location.executionHostId
+        ) === true
+      ) {
         return false
       }
       const { journal } = await context.conversation(sessionId)
@@ -194,9 +228,9 @@ export function startStructuredAgentSessionIdleCompaction(
       const work = retainedStructuredAgentSessionWork(context, sessionId)
       return !structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
     },
+    atRest: (sessionId) => !hostContext().sessions.get(sessionId)?.child,
     compact: async (sessionId) => {
       const context = hostContext()
-      const startedAgent = !context.sessions.get(sessionId)?.child
       const fields = agentSessionConversationCommandFields('compact')
       const result = await host.conversationCommand(IDLE_COMPACTION_CALLER, {
         envelope: {
@@ -215,10 +249,10 @@ export function startStructuredAgentSessionIdleCompaction(
         command: 'compact',
         idle: true
       })
-      if (!result.ok) {
-        throw new Error(result.refusal.message)
+      const refusal = result.ok ? result.value.error : result.refusal.message
+      if (refusal) {
+        throw new Error(refusal)
       }
-      return { startedAgent }
     },
     release: (sessionId) => host.releaseIdleSession(sessionId),
     now: () => hostContext().now(),

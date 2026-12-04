@@ -12,17 +12,28 @@ function tokens(value: unknown): number {
  *  start, and Claude reports which lifetime it wrote on that request's `message_start`. */
 export class ClaudePromptCacheClock {
   private clock: AgentSessionPromptCacheClock | null = null
+  /** A kept agent's replayed output arrives now, not when its requests ran: trust Orca's next send. */
+  private replaying = false
 
   get current(): AgentSessionPromptCacheClock | null {
     return this.clock
   }
 
-  observe(message: Record<string, unknown>, observedAt: number): void {
+  replayingKeptAgent(): void {
+    this.replaying = true
+    this.clock = null
+  }
+
+  sent(): void {
+    this.replaying = false
+  }
+
+  observe(message: Record<string, unknown>, observedAt: number | undefined): void {
     const event = message.event as Record<string, unknown> | undefined
     if (message.type !== 'stream_event' || event?.type !== 'message_start') {
       return
     }
-    if (!isRootClaudeFrame(message)) {
+    if (this.replaying || !isRootClaudeFrame(message)) {
       return
     }
     const usage = (event.message as Record<string, unknown> | undefined)?.usage as
@@ -32,18 +43,22 @@ export class ClaudePromptCacheClock {
       return
     }
     const written = usage.cache_creation as Record<string, unknown> | undefined
-    // A request served wholly from cache writes nothing but still renews the lifetime it read.
+    // A request served wholly from cache writes nothing but still renews the lifetime it read;
+    // one that neither read nor wrote cache left nothing warm.
     const ttlMs =
       tokens(written?.ephemeral_1h_input_tokens) > 0
         ? ONE_HOUR_MS
         : tokens(written?.ephemeral_5m_input_tokens) > 0
           ? FIVE_MINUTES_MS
-          : (this.clock?.ttlMs ?? null)
+          : tokens(usage.cache_read_input_tokens) > 0
+            ? (this.clock?.ttlMs ?? null)
+            : null
     if (ttlMs === null) {
+      this.clock = null
       return
     }
     this.clock = {
-      requestedAt: observedAt,
+      requestedAt: observedAt ?? Date.now(),
       ttlMs,
       contextTokens:
         tokens(usage.input_tokens) +
