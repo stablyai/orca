@@ -64,17 +64,19 @@ export function botListsUnderRow(row: { folded: boolean; hostDown: boolean }): b
 }
 
 /** A bot's sidebar chats from the host's read: the chats with an open tab, each with its workspaces. */
-export function buildBotSidebarTree<T extends { id: string }>(input: {
-  /** In `orderBotChats` order. */
-  chats: readonly BotChatTreeChat[]
-  /** The bot's workspaces in the list's order, hidden ones already left out. */
-  workspaces: readonly T[]
-  workspaceChats: Readonly<Record<string, string>>
-  /** This client's fold per chat id; undefined stays folded, live or not. */
-  foldOf: (chatId: string) => BotChatFold | undefined
-  /** "Show more" steps taken per chat id. */
-  stepsOf: (chatId: string) => number
-} & ({ activeLineId: string | null } | { activeLine: T | undefined })): BotSidebarTree<T> {
+export function buildBotSidebarTree<T extends { id: string }>(
+  input: {
+    /** In `orderBotChats` order. */
+    chats: readonly BotChatTreeChat[]
+    /** The bot's workspaces in the list's order, hidden ones already left out. */
+    workspaces: readonly T[]
+    workspaceChats: Readonly<Record<string, string>>
+    /** This client's fold per chat id; undefined stays folded, live or not. */
+    foldOf: (chatId: string) => BotChatFold | undefined
+    /** "Show more" steps taken per chat id. */
+    stepsOf: (chatId: string) => number
+  } & ({ activeLineId: string | null } | { activeLine: T | undefined })
+): BotSidebarTree<T> {
   const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
   const liveIds = botLiveWorkspaceIds(input.chats)
   const isActiveLine =
