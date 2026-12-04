@@ -55,10 +55,12 @@ export function WorkspaceSetupSection({
   const [detailsOpen, setDetailsOpen] = useState(false)
 
   if (layout === 'compact') {
+    // Held until a production setup-failure source exists; keep rendered in dev-only fixtures.
+    const activeSetupFailure = import.meta.env.DEV ? setupFailure : null
     const showWaitBeforeAgent = Boolean(startupPolicy && resolvedSetupDecision === 'run')
     return (
       <div className="flex flex-col">
-        <div className="flex min-h-[38px] flex-col justify-center gap-1.5 py-1.5">
+        <div className="flex min-h-[38px] flex-col justify-center gap-1.5 border-b border-border py-1.5">
           <div className="flex min-w-0 items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">
@@ -69,7 +71,7 @@ export function WorkspaceSetupSection({
                   {copy.sourceLabel}
                 </span>
               ) : null}
-              {setupFailure ? (
+              {activeSetupFailure ? (
                 <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-medium text-destructive">
                   <span
                     className="size-1.5 shrink-0 rounded-full bg-destructive"
@@ -114,13 +116,13 @@ export function WorkspaceSetupSection({
 
           {detailsOpen && setupConfig ? (
             <div className="mt-0.5 flex min-w-0 flex-col gap-2 rounded-md border border-border bg-muted/35 p-2.5">
-              {setupFailure && setupFailure.exitCode != null ? (
+              {activeSetupFailure && activeSetupFailure.exitCode != null ? (
                 <div className="font-mono text-[10.5px] font-medium text-destructive">
                   {t(
                     'auto.components.NewWorkspaceComposerCard.setupExitCode',
                     'Exit code {{code}}',
                     {
-                      code: setupFailure.exitCode
+                      code: activeSetupFailure.exitCode
                     }
                   )}
                 </div>
@@ -128,9 +130,9 @@ export function WorkspaceSetupSection({
               <pre className="m-0 max-h-48 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-[11.5px] leading-relaxed text-foreground scrollbar-sleek">
                 {setupConfig.command}
               </pre>
-              {setupFailure?.errorOutput ? (
+              {activeSetupFailure?.errorOutput ? (
                 <pre className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 font-mono text-[11px] leading-snug text-destructive scrollbar-sleek">
-                  {setupFailure.errorOutput}
+                  {activeSetupFailure.errorOutput}
                 </pre>
               ) : null}
             </div>
@@ -155,7 +157,7 @@ export function WorkspaceSetupSection({
         </div>
 
         {showWaitBeforeAgent && startupPolicy ? (
-          <div className="flex min-h-[38px] items-center justify-between gap-3 border-t border-border py-1">
+          <div className="flex min-h-[38px] items-center justify-between gap-3 border-b border-border py-1">
             <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
               {startupPolicy.label}
             </span>

@@ -250,7 +250,7 @@ export const nestUnderPicker32Items = defineFixture({
   render: () => <ComposerDialogHarness initialNote="Check 32-item picker" />,
   interact: async (frame) => {
     await new Promise((resolve) => setTimeout(resolve, 200))
-    const trigger = frame.querySelector<HTMLElement>('button[aria-label="Nest under"]')
+    const trigger = frame.querySelector<HTMLElement>('button[aria-haspopup="listbox"]')
     trigger?.click()
     await new Promise((resolve) => setTimeout(resolve, 250))
   }

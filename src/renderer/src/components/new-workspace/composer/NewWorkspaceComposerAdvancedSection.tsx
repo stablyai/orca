@@ -34,7 +34,7 @@ const LazyComposerParentWorktreePicker = lazyWithRetry(
 )
 
 const PROPERTY_ROW_CLASS =
-  'grid min-h-[38px] grid-cols-[76px_minmax(0,1fr)] items-center gap-2 py-1 @[380px]:grid-cols-[96px_minmax(0,1fr)] @[380px]:gap-2.5'
+  'grid min-h-[38px] grid-cols-[76px_minmax(0,1fr)] items-center gap-2 border-b border-border py-1 @[380px]:grid-cols-[96px_minmax(0,1fr)] @[380px]:gap-2.5'
 const PROPERTY_KEY_CLASS = 'truncate text-xs font-medium text-muted-foreground'
 const PROPERTY_INPUT_CLASS =
   '-ml-2 h-7 w-[calc(100%+0.5rem)] min-w-0 rounded-md border border-transparent bg-transparent px-2 text-[12.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/75 hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring/35'
@@ -126,6 +126,8 @@ export function NewWorkspaceComposerAdvancedSection({
   const hasOpenedAdvanced = useLatchedOpen(advancedOpen)
   const nameInputId = useId()
   const noteInputId = useId()
+  const nestUnderLabelId = useId()
+  const checkoutLabelId = useId()
   const hasMoreValues = Boolean(parentWorktreeId || note.trim() || sparseSelectedPresetId)
   const [moreOpen, setMoreOpen] = useState(hasMoreValues)
   const [prevHasMoreValues, setPrevHasMoreValues] = useState(hasMoreValues)
@@ -178,6 +180,11 @@ export function NewWorkspaceComposerAdvancedSection({
   const showSetupRow = setupControlsEnabled && Boolean(setupConfig)
   const showNestUnderRow = selectedRepoIsGit && branchesEnabled && Boolean(onParentWorktreeIdChange)
   const showCheckoutRow = sparseControlsEnabled
+  const checkoutDisabledReason = !selectedRepoIsGit
+    ? t('auto.components.NewWorkspaceComposerCard.needsGitRepo', 'Needs a git repo')
+    : !canUseSparseCheckout
+      ? t('auto.components.NewWorkspaceComposerCard.localOnly', 'Local only')
+      : undefined
 
   return (
     <div
@@ -199,7 +206,7 @@ export function NewWorkspaceComposerAdvancedSection({
               : '-translate-y-1 opacity-0 delay-0'
           )}
         >
-          <div className="flex flex-col divide-y divide-border border-y border-border">
+          <div className="flex flex-col border-t border-border">
             {smartNameSelection ? (
               <div className={PROPERTY_ROW_CLASS}>
                 <label htmlFor={nameInputId} className={PROPERTY_KEY_CLASS}>
@@ -265,10 +272,10 @@ export function NewWorkspaceComposerAdvancedSection({
             ) : null}
 
             {hasOpenedMore ? (
-              <div className={cn('flex flex-col divide-y divide-border', !moreOpen && 'hidden')}>
+              <div className={cn('flex flex-col', !moreOpen && 'hidden')}>
                 {hasOpenedAdvanced && showNestUnderRow && onParentWorktreeIdChange ? (
                   <div className={PROPERTY_ROW_CLASS}>
-                    <span className={PROPERTY_KEY_CLASS}>
+                    <span id={nestUnderLabelId} className={PROPERTY_KEY_CLASS}>
                       {t('auto.components.ComposerParentWorktreePicker.nestUnder', 'Nest under')}
                     </span>
                     <div className="flex min-w-0 items-center">
@@ -281,6 +288,7 @@ export function NewWorkspaceComposerAdvancedSection({
                           onChange={onParentWorktreeIdChange}
                           activeFolderWorkspaceId={activeFolderWorkspaceId}
                           disabled={!advancedOpen || !moreOpen}
+                          labelId={nestUnderLabelId}
                           compact
                         />
                       </React.Suspense>
@@ -313,7 +321,7 @@ export function NewWorkspaceComposerAdvancedSection({
 
                 {hasOpenedAdvanced && showCheckoutRow ? (
                   <div className={cn(PROPERTY_ROW_CLASS, sparseEditing && 'block space-y-2 py-2')}>
-                    <span className={PROPERTY_KEY_CLASS}>
+                    <span id={checkoutLabelId} className={PROPERTY_KEY_CLASS}>
                       {t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
                     </span>
                     <div className="flex min-w-0 flex-col">
@@ -326,6 +334,8 @@ export function NewWorkspaceComposerAdvancedSection({
                           selectedPresetId={sparseSelectedPresetId}
                           onSelectPreset={onSparseSelectPreset}
                           disabled={!canUseSparseCheckout}
+                          disabledReason={checkoutDisabledReason}
+                          labelId={checkoutLabelId}
                           compact
                         />
                       </React.Suspense>
@@ -336,7 +346,7 @@ export function NewWorkspaceComposerAdvancedSection({
             ) : null}
           </div>
 
-          <div className="flex items-center">
+          <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               aria-expanded={moreOpen}
@@ -352,6 +362,11 @@ export function NewWorkspaceComposerAdvancedSection({
                 className={cn('size-3 shrink-0 transition-transform', moreOpen && 'rotate-180')}
               />
             </button>
+            {sparseEditing ? (
+              <span className="text-xs text-muted-foreground">
+                {t('auto.components.NewWorkspaceComposerCard.unsavedPreset', 'Unsaved preset')}
+              </span>
+            ) : null}
           </div>
         </div>
       </div>

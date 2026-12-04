@@ -12,11 +12,13 @@ export type ComposerParentWorktreePickerProps = {
   activeFolderWorkspaceId?: string | null
   /** Render inline inside a compact property row without a standalone label or helper paragraph. */
   compact?: boolean
+  /** External row label element id for compact aria-labelledby composition. */
+  labelId?: string
 }
 
 export type ParentWorktreeCandidateListProps = Omit<
   ComposerParentWorktreePickerProps,
-  'onChange' | 'disabled' | 'activeFolderWorkspaceId' | 'compact'
+  'onChange' | 'disabled' | 'activeFolderWorkspaceId' | 'compact' | 'labelId'
 > & {
   activeFolderWorkspaceId: string | null
   onSelect: (id: string | null) => void

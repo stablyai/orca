@@ -61,7 +61,6 @@ export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
   if (!visible) {
     return null
   }
-
   if (modalData?.directSetup) {
     return (
       <Suspense fallback={null}>
@@ -94,8 +93,10 @@ function ComposerModalBody({
         ref={dialogRef}
         className="flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
         onEscapeKeyDown={(event) => {
-          if (dialogRef.current?.querySelector('[data-sparse-preset-editor]')) {
+          const editor = dialogRef.current?.querySelector('[data-sparse-preset-editor]')
+          if (editor instanceof HTMLElement && editor.offsetParent !== null) {
             event.preventDefault()
+            editor.dispatchEvent(new CustomEvent('orca:dismiss-sparse-editor'))
           }
         }}
         onOpenAutoFocus={(event) => {

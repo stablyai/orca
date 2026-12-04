@@ -4506,7 +4506,9 @@
         "hideDetails": "Hide details",
         "setupFailedShort": "Failed",
         "setupExitCode": "Exit code {{code}}",
-        "localOnly": "Local only"
+        "localOnly": "Local only",
+        "needsGitRepo": "Needs a git repo",
+        "unsavedPreset": "Unsaved preset"
       },
       "NewWorkspaceComposerModal": {
         "createWorktree": "Create worktree",

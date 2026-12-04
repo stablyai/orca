@@ -107,7 +107,7 @@ export function NewWorkspaceComposerAgentSection({
             className={cn('size-4 transition-transform', advancedOpen && 'rotate-180')}
           />
         </Button>
-        {!advancedOpen && setupFailed ? (
+        {import.meta.env.DEV && !advancedOpen && setupFailed ? (
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-destructive">
             <span className="size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
             {t('auto.components.NewWorkspaceComposerCard.setupFailedShort', 'Failed')}

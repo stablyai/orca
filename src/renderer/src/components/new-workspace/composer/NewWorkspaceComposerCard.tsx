@@ -335,8 +335,9 @@ export default function NewWorkspaceComposerCard(
         <NewWorkspaceComposerAgentSection
           {...props}
           createDisabled={props.createDisabled || sparseEditing}
-          advancedLocked={sparseEditing}
-          setupFailed={Boolean(setupControlsEnabled && setupConfig && props.setupFailure)}
+          setupFailed={Boolean(
+            import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
+          )}
           visibleQuickAgents={visibleQuickAgents}
           defaultTuiAgent={defaultTuiAgent}
           handleSetDefaultAgent={handleSetDefaultAgent}
@@ -354,14 +355,13 @@ export default function NewWorkspaceComposerCard(
           activeFolderWorkspaceId={activeFolderWorkspaceId}
         />
       </div>
-      {!sparseEditing ? (
-        <div className="shrink-0 space-y-1 border-t border-border pt-2.5">
-          <NewWorkspaceComposerFooter
-            {...props}
-            submitShortcutModifierLabel={getScreenSubmitModifierLabel()}
-          />
-        </div>
-      ) : null}
+      <div className="shrink-0 space-y-1 border-t border-border pt-2.5">
+        <NewWorkspaceComposerFooter
+          {...props}
+          createDisabled={props.createDisabled || sparseEditing}
+          submitShortcutModifierLabel={getScreenSubmitModifierLabel()}
+        />
+      </div>
       <AddRemoteHostDialog
         mode={addRemoteHostMode}
         onOpenChange={handleRemoteHostModeChange}

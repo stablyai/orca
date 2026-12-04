@@ -63,11 +63,14 @@ function ComposerParentWorktreePickerImpl({
   onChange,
   disabled = false,
   activeFolderWorkspaceId = null,
-  compact = false
+  compact = false,
+  labelId: externalLabelId
 }: ComposerParentWorktreePickerProps): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const labelId = `${useId()}label`
+  const baseId = useId()
+  const labelId = externalLabelId ?? `${baseId}label`
+  const valueId = `${baseId}value`
 
   // Subscribe so translate() refreshes on language changes.
   useTranslation()
@@ -112,14 +115,16 @@ function ComposerParentWorktreePickerImpl({
             type="button"
             aria-haspopup="listbox"
             aria-expanded={open}
-            aria-label={nestUnderLabel}
+            aria-labelledby={`${labelId} ${valueId}`}
             disabled={disabled}
             className={cn(
               '-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50',
               parentName ? 'text-foreground' : 'text-muted-foreground'
             )}
           >
-            <span className="truncate">{parentName ?? noneLabel}</span>
+            <span id={valueId} className="truncate">
+              {parentName ?? noneLabel}
+            </span>
             <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
           </button>
         ) : (
@@ -140,10 +145,11 @@ function ComposerParentWorktreePickerImpl({
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        avoidCollisions
         collisionPadding={24}
         wheelScroll
         className={cn(
-          'flex w-[min(17rem,calc(100vw-3rem))] max-w-[calc(100vw-3rem)] flex-col',
+          'flex max-h-[min(var(--radix-popover-content-available-height),22rem)] w-[min(17rem,calc(100vw-3rem))] max-w-[calc(100vw-3rem)] flex-col overflow-hidden',
           COMBOBOX_POPOVER_SURFACE
         )}
         // Focus search instead of Radix’s content wrapper.
@@ -326,7 +332,11 @@ function ParentWorktreeCandidateList({
   const virtualRows = virtualizer.getVirtualItems()
 
   return (
-    <Command shouldFilter={false} className="min-h-0 bg-transparent">
+    <Command
+      shouldFilter={false}
+      surface="inline"
+      className="max-h-[min(var(--radix-popover-content-available-height),22rem)] min-h-0"
+    >
       <CommandInput
         ref={inputRef}
         value={search}
