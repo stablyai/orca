@@ -153,7 +153,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// Perf contract: with Checks visible, every global status refresh that moved a line count re-ran
+// Perf contract (PR #56603): with Checks visible, every global status refresh that moved a line count re-ran
 // the panel's own `git status` (with line stats) and its push-target upstream probe. The panel
 // reads only dirty/head/upstream, so only those, or a refresh request, may start a read.
 it('starts no git read while only line counts and paths change in the store', async () => {
@@ -214,4 +214,31 @@ it('re-reads once on the next entries change when its snapshot missed what the s
   act(() => globalPollSees([edited('a.ts', 7)]))
   await settle()
   expect(reads()).toEqual({ status: 2, upstream: 0 })
+})
+
+it('heals when a newer entries publication lands while an earlier clean read awaits upstream status', async () => {
+  globalPollSees([edited('a.ts', 1)], 'aaa')
+  worktree = { entries: [], head: 'aaa' }
+  let releaseUpstream!: (status: GitUpstreamStatus) => void
+  mocks.getRuntimeGitUpstreamStatus.mockImplementationOnce(
+    () =>
+      new Promise<GitUpstreamStatus>((resolve) => {
+        releaseUpstream = resolve
+      })
+  )
+  renderHook(() => useChecksPanelGitStatusHost(PUSH_TARGET))
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(reads()).toEqual({ status: 1, upstream: 1 })
+
+  // A new dirty entries array arrives while the first read's upstream probe is still in flight.
+  act(() => globalPollSees([edited('a.ts', 2)]))
+  // The earlier clean read commits now; it must schedule one healing re-read.
+  await act(async () => {
+    releaseUpstream(UPSTREAM)
+    await Promise.resolve()
+  })
+  await settle()
+  expect(reads()).toEqual({ status: 2, upstream: 2 })
 })

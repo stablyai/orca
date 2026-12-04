@@ -133,7 +133,8 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
   const storeHead = useAppStore((s) =>
     activeWorktreeId ? s.gitStatusHeadByWorktree[activeWorktreeId] : undefined
   )
-  const storeSeenRef = useRef({ gitStatusInvalidation, storeDirty, storeHead })
+  const committedSnapshotStoreRef = useRef(gitStatusInvalidation)
+  const storeSeenRef = useRef({ storeDirty, storeHead })
   const snapshotHead = gitStatusSnapshot?.gitIdentity?.head?.trim() || storeHead
   const snapshotMissedStore =
     gitStatusPollingReady &&
@@ -141,20 +142,22 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     (gitStatusSnapshot.hasUncommittedChanges !== storeDirty ||
       (Boolean(storeHead) && snapshotHead !== storeHead))
 
-  // Why: a read that caught a state the store never saw (stash between polls) must still heal on the next entries change.
+  // Why: a read that caught a state the store never saw (or committed after a newer entries array landed)
+  // must heal once per newer entries publication without staling an in-flight read.
   useEffect(() => {
     const previous = storeSeenRef.current
-    storeSeenRef.current = { gitStatusInvalidation, storeDirty, storeHead }
+    storeSeenRef.current = { storeDirty, storeHead }
     if (
       snapshotMissedStore &&
-      previous.gitStatusInvalidation !== gitStatusInvalidation &&
-      // A dirty or head change already re-runs the read below; a second trigger would discard it.
+      committedSnapshotStoreRef.current !== gitStatusInvalidation &&
+      // A dirty or head change already re-runs the read below; triggering here would duplicate it.
       previous.storeDirty === storeDirty &&
       previous.storeHead === storeHead
     ) {
-      setGitStatusRefreshNonce((value) => value + 1)
+      committedSnapshotStoreRef.current = gitStatusInvalidation
+      gitStatusPollRunnerRef.current?.run()
     }
-  }, [gitStatusInvalidation, setGitStatusRefreshNonce, snapshotMissedStore, storeDirty, storeHead])
+  }, [gitStatusInvalidation, gitStatusSnapshot, snapshotMissedStore, storeDirty, storeHead])
 
   useEffect(() => {
     const runner = createCoalescedPollRunner(
@@ -175,16 +178,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
   }, [gitStatusPollingReady, panelContextKey])
 
   useEffect(() => {
-    if (
-      !repo ||
-      isFolder ||
-      !branch ||
-      !isPanelVisible ||
-      !activeWorktreeId ||
-      !activeWorktreePath ||
-      !ownerTarget ||
-      (!runtimeEnvironmentId && repoConnectionId && sshConnectionStatus !== 'connected')
-    ) {
+    if (!gitStatusPollingReady || !ownerTarget || !activeWorktreeId || !activeWorktreePath) {
       if (gitStatusSnapshotRetryTimerRef.current) {
         clearTimeout(gitStatusSnapshotRetryTimerRef.current)
         gitStatusSnapshotRetryTimerRef.current = null
@@ -216,6 +210,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     }
     const ownerHostId = copy.hostId
     const runRequest = async (): Promise<void> => {
+      const storeInvalidationAtStart = useAppStore.getState().gitStatusByWorktree[activeWorktreeId]
       try {
         const status = await getRuntimeGitStatus(context, GIT_STATUS_READ_OPTIONS)
         if (
@@ -247,6 +242,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
           !stale &&
           shouldCommitChecksPanelGitStatusSnapshot(panelContextKeyRef.current, requestContextKey)
         ) {
+          committedSnapshotStoreRef.current = storeInvalidationAtStart
           setGitStatusSnapshot({
             contextKey: requestContextKey,
             hasUncommittedChanges: status.entries.length > 0,
@@ -303,6 +299,7 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
     activeWorktreePath,
     activeConnectionId,
     branch,
+    gitStatusPollingReady,
     gitStatusRefreshNonce,
     isFolder,
     isPanelVisible,
