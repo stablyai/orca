@@ -262,7 +262,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     }
     const ids = new Set(
       getRuntimeBrowserPageRegistry(this)
-        .everyPage(worktreeId)
+        .pagesOf(worktreeId)
         .map((page) => page.browserPageId)
     )
     const backend = this.offscreenBrowserBackend

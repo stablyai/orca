@@ -85,9 +85,10 @@ export function readLiveAgentSenderPanes(
     }
   }
   const readPtyHandle = deps.readPtyHandles()
-  const paneOf = ptys.size > 0 ? (deps.capturePaneOf?.() ?? deps.paneOf) : deps.paneOf
+  let paneOf: typeof deps.paneOf | null = null
   for (const pty of ptys.values()) {
     work.ptyVisits++
+    paneOf ??= deps.capturePaneOf?.() ?? deps.paneOf
     const paneKey = paneOf(pty).paneKey
     if (paneKey && !panes.has(paneKey)) {
       terminal(readPtyHandle(pty), paneKey, pty.worktreeId, pty.ptyId)

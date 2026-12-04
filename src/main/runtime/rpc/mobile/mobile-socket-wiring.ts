@@ -82,6 +82,7 @@ type MobileSocketWiringOptions = {
 export class MobileSocketWiring {
   private closedWith: { code: number; reason: string } | null = null
   private readonly deviceStores: SocketDeviceStores
+  private readonly onClose: MobileSocketWiringOptions['onClose']
   private readonly ephemeralSweep: ReturnType<typeof setInterval>
   private readonly channels = new Map<WebSocket, E2EEChannel>()
   private readonly connectionIds = new Map<WebSocket, string>()
@@ -91,6 +92,7 @@ export class MobileSocketWiring {
 
   constructor(private readonly options: MobileSocketWiringOptions) {
     this.deviceStores = { registry: options.deviceRegistry, shares: options.botShareDevices }
+    this.onClose = options.onClose
     this.ephemeralSweep = setInterval(
       () => this.sweepIdleEphemeralDevices(Date.now()),
       EPHEMERAL_DEVICE_SWEEP_INTERVAL_MS
@@ -99,9 +101,7 @@ export class MobileSocketWiring {
     this.ephemeralSweep.unref?.()
   }
 
-  dispose(): void {
-    clearInterval(this.ephemeralSweep)
-  }
+  dispose = (): void => clearInterval(this.ephemeralSweep)
 
   /** Closes each signed-in socket `ended` names, at once, as a revoke closes its device's. */
   closeSockets(ended: (socket: AuthenticatedMobileSocket) => boolean): void {
@@ -332,6 +332,6 @@ export class MobileSocketWiring {
     ) {
       this.options.deviceRegistry.updateLastSeenDeferred(socket.device.deviceId)
     }
-    this.options.onClose(socket, hasOtherConnections)
+    this.onClose(socket, hasOtherConnections)
   }
 }
