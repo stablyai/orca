@@ -30,8 +30,8 @@ vi.mock('node:fs', async (importOriginal) => {
   const original = await importOriginal<typeof fs>()
   return { ...original, watch: vi.fn(original.watch) }
 })
-vi.mock(import('node:fs/promises'), async (importOriginal) => {
-  const original = await importOriginal()
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof fs.promises>()
   return { ...original, lstat: vi.fn(original.lstat) }
 })
 
