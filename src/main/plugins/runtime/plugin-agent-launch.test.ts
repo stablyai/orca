@@ -10,6 +10,7 @@ import { isWithheldOpeningMessage } from '../../native-chat/agent-session-wire/a
 import { stopStructuredAgentSessionRuntime } from '../../runtime/agent-session/installation/structured-agent-session-runtime'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
+import { admitStructuredSessionTabPublication } from '../../runtime/session-tabs/chat/structured-session-tab-publication'
 import { pluginHostCallRevoked } from '../workers/host-api/plugin-host-call-scope'
 import { clearPluginOpenedTerminals } from '../workers/host-api/plugin-opened-terminals'
 import { bindPluginHostServices } from '../workers/host-api/plugin-host-service-bindings'
@@ -88,7 +89,10 @@ function launchFixture({
       }
       setStructuredAgentSessionHost(host)
     }),
-    publishStructuredAgentSessionTab: async (tab: { sessionId: string; activate?: boolean }) => {
+    publishStructuredAgentSessionTab: async (
+      tab: Parameters<OrcaRuntimeService['publishStructuredAgentSessionTab']>[0]
+    ) => {
+      await admitStructuredSessionTabPublication(tab, async () => {})
       publishedChats.push({ sessionId: tab.sessionId, activate: tab.activate })
     },
     showTerminalWorkspaceLaunchScope: async () => {
@@ -351,6 +355,33 @@ it('withholds the chat tab and prompt when approval is revoked as founding commi
     expect(rig.adapter.dispatch).not.toHaveBeenCalled()
     const messageId = create.mock.lastCall?.[2]?.firstMessage?.clientMessageId
     expect(messageId && !isWithheldOpeningMessage(messageId)).toBe(true)
+  } finally {
+    await rig.dispose()
+  }
+})
+
+it('rechecks approval inside the queued Chat tab write', async () => {
+  const rig = await createRestTestRig()
+  vi.spyOn(Date, 'now').mockReturnValue(rig.clock.now)
+  try {
+    const fixture = launchFixture({ host: rig.host })
+    const setSessionTabVisibility = rig.store.setSessionTabVisibility.bind(rig.store)
+    const queued = vi
+      .spyOn(rig.store, 'setSessionTabVisibility')
+      .mockImplementationOnce((...args) => {
+        const write = setSessionTabVisibility(...args)
+        fixture.revoke()
+        return write
+      })
+
+    await expect(fixture.launch(prompt, 'chat')).resolves.toMatchObject({
+      ok: false,
+      code: 'consent_required'
+    })
+    expect(queued).toHaveBeenCalledOnce()
+    expect(rig.store.listVisibleSessionIds()).toEqual([])
+    expect(fixture.publishedChats).toEqual([])
+    expect(rig.adapter.dispatch).not.toHaveBeenCalled()
   } finally {
     await rig.dispose()
   }

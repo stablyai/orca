@@ -57,6 +57,9 @@ export async function commitStructuredAgentSessionCreate(args: {
                 sessionId,
                 agent: tab.agent,
                 activate: args.activate,
+                ...(prepared.atRest?.assertActive
+                  ? { beforeCommit: prepared.atRest.assertActive }
+                  : {}),
                 ...tabPlace,
                 ...(prepared.attachParams.surfaceTabId
                   ? { tabId: prepared.attachParams.surfaceTabId }
