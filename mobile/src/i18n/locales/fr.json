@@ -8582,7 +8582,7 @@
     "workspacesAllBut": "Tous sauf {{names}}",
     "workspacesNone": "Aucun",
     "appliesToNew": "S'applique aux nouvelles sessions",
-    "restartSessions": "Redémarrer",
+    "restartAction": "Redémarrer",
     "restarted": "Sessions redémarrées : {{count}}",
     "agentFileTitle": "Activer {{server}} pour {{agent}} ?",
     "agentFileMessage": "Orca gardera vos serveurs MCP dans le fichier de paramètres de {{agent}} ({{file}}). Vos propres entrées restent telles quelles.",

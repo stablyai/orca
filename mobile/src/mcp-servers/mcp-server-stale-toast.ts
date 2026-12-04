@@ -43,7 +43,8 @@ export async function showMcpAppliesToast(args: {
       : applies
   showToast(toastMessage, {
     // No count: the host restarts whichever sessions are eligible at the tap; the result says how many.
-    label: t('mcpServers.restartSessions', 'Restart'),
+    // A new key, so an older catalog's counted restartSessions text can't show a raw {{count}} here.
+    label: t('mcpServers.restartAction', 'Restart'),
     onPress: () =>
       void run(async (live) => {
         const done = mcpSessionsRestart.interpret(

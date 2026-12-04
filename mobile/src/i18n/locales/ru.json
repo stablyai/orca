@@ -9177,7 +9177,7 @@
     "workspacesAllBut": "Все, кроме {{names}}",
     "workspacesNone": "Нет",
     "appliesToNew": "Для новых сессий",
-    "restartSessions": "Перезапустить",
+    "restartAction": "Перезапустить",
     "restarted": "Перезапущено сессий: {{count}}",
     "agentFileTitle": "Включить {{server}} для {{agent}}?",
     "agentFileMessage": "Orca будет хранить ваши серверы MCP в файле настроек {{agent}} ({{file}}). Ваши собственные записи останутся без изменений.",

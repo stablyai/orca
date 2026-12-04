@@ -8359,7 +8359,7 @@
     "workspacesAllBut": "{{names}} 以外すべて",
     "workspacesNone": "なし",
     "appliesToNew": "新規セッションに適用されます",
-    "restartSessions": "再起動",
+    "restartAction": "再起動",
     "restarted": "{{count}} 件のセッションを再起動しました",
     "agentFileTitle": "{{agent}} で {{server}} をオンにしますか？",
     "agentFileMessage": "Orca は MCP サーバーを {{agent}} の設定ファイル（{{file}}）で管理します。自分で追加した項目はそのまま残ります。",
