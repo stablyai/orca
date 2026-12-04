@@ -303,22 +303,8 @@ export function createAgentModelCatalogSuccessWriter(
   readState: () => Parameters<typeof writeAgentModelCatalogSuccess>[0]
 ) {
   return (
-    fingerprint: string,
-    agent: string,
-    success: AgentModelCatalogSuccess,
-    source: AgentModelCatalogSource,
-    settled = true,
-    accountKnown = settled,
-    unchanged = false
-  ) =>
-    writeAgentModelCatalogSuccess(
-      readState(),
-      fingerprint,
-      agent,
-      success,
-      source,
-      settled,
-      accountKnown,
-      unchanged
-    )
+    ...args: Parameters<typeof writeAgentModelCatalogSuccess> extends [unknown, ...infer Rest]
+      ? Rest
+      : never
+  ) => writeAgentModelCatalogSuccess(readState(), ...args)
 }

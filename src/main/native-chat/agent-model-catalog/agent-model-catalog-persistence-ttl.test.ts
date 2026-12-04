@@ -575,3 +575,48 @@ it('preserves explicit complete: false on non-independent catalog reload so inco
   await third.service.prewarm()
   expect(third.runs).toHaveLength(0)
 })
+
+it('manual relistScope bypasses fresh persisted TTL and forces discovery', async () => {
+  const dir = await createTempStateDir()
+  const clock = { now: 1_000_000 }
+
+  const first = createHarness({ agent: 'codex', now: () => clock.now, inputStamp: () => 'stamp-1' })
+  await first.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  await first.service.prewarm()
+  expect(first.runs).toHaveLength(1)
+  await first.store.flushPersistence()
+
+  clock.now += 1_000
+  const second = createHarness({
+    agent: 'codex',
+    now: () => clock.now,
+    inputStamp: () => 'stamp-1'
+  })
+  await second.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  expect(second.store.shouldRefresh(second.fingerprint)).toBe(false)
+
+  second.store.relistScope(second.fingerprint)
+  expect(second.store.shouldRefresh(second.fingerprint)).toBe(true)
+  await second.service.prewarm()
+  expect(second.runs).toHaveLength(1)
+})
+
+it('corrupt persisted catalog db falls back to discovery without throwing', async () => {
+  const dir = await createTempStateDir()
+  await writeFile(join(dir, 'agent-model-catalog.db'), 'not-a-valid-sqlite-database')
+
+  const harness = createHarness({
+    agent: 'codex',
+    now: () => 1_000_000,
+    inputStamp: () => 'stamp-1'
+  })
+  await harness.store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+  expect(harness.store.get(harness.fingerprint)).toBeNull()
+  await harness.service.prewarm()
+  expect(harness.runs).toHaveLength(1)
+  expect(harness.store.get(harness.fingerprint)?.models.map((m) => m.id)).toEqual([
+    'model-a',
+    'model-b'
+  ])
+  await harness.store.flushPersistence()
+})
