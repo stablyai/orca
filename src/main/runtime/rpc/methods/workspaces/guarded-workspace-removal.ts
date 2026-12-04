@@ -28,25 +28,39 @@ export async function guardedWorkspaceRemoval<T extends RemoveWorktreeResult>(
   selector: string,
   hostId: ExecutionHostId | undefined,
   force: boolean,
-  remove: (parent: RemovalParent) => Promise<T>
+  remove: (parent: RemovalParent | null) => Promise<T>
 ) {
   const { runtime } = context
+  const showParent = async (selector: string, hostId?: ExecutionHostId) => {
+    try {
+      return await runtime.showManagedWorktree(selector, hostId)
+    } catch (error) {
+      if (force && error instanceof Error && error.message === 'selector_not_found') {
+        return null
+      }
+      throw error
+    }
+  }
   // A unique folder can be forgotten even if its repositories do not share an execution host.
-  const initial = folderIdOfSelector(selector)
-    ? null
-    : await runtime.showManagedWorktree(selector, hostId)
+  const folderId = folderIdOfSelector(selector)
+  const initial = folderId ? null : await showParent(selector, hostId)
+  if (!folderId && !initial) {
+    return remove(null)
+  }
   const id = initial?.id ?? selector
   const parentKey = lifecycleWorkspaceKey(id, initial ? (initial.hostId ?? hostId) : undefined)
   let release: (() => void) | undefined
   const prepare = async () => {
-    const current =
-      initial && (await runtime.showManagedWorktree(`id:${id}`, initial.hostId ?? hostId))
-    if (current?.instanceId !== initial?.instanceId || current?.hostId !== initial?.hostId) {
+    const current = initial && (await showParent(`id:${id}`, initial.hostId ?? hostId))
+    if (
+      current &&
+      (current.instanceId !== initial?.instanceId || current.hostId !== initial?.hostId)
+    ) {
       throw new Error('The workspace changed while preparing to remove it.')
     }
     // Unclassified admissions also honor the marker while the reader awaits; clear before unlocking on refusal.
     const unmark = markWorkspaceWorkerRemoval(runtime, parentKey)
-    const parent = current ?? { id, childWorktreeIds: [] }
+    const parent = current ?? { id, hostId: initial?.hostId ?? hostId, childWorktreeIds: [] }
     try {
       if (!force) {
         await refuseLiveChildren(context, parent, parentKey)

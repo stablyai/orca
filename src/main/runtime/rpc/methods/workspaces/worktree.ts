@@ -263,7 +263,7 @@ export const WORKTREE_METHODS = [
             params.worktree,
             resolvedHostId,
             params.force === true,
-            (parent) => remove(`id:${parent.id}`, parent.hostId ?? undefined)
+            (parent) => (parent ? remove(`id:${parent.id}`, parent.hostId ?? undefined) : remove())
           )
         : await remove()
       return {
