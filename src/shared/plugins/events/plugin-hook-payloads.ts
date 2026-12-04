@@ -175,7 +175,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['command', 'env'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` or add `env` with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
+      'Orca is about to start an agent CLI in a terminal for a launch that sets an agent, from any launcher that spawns one (new tab, workspace create, CLI, automation, orchestration). Change `command` or add `env` with `next`, or return `{ deny }` to refuse the launch; `orca orchestration worker-start` then reports `blockedReason: "denied_by_plugin"` and does not retry. Not hooked: restores and resumes, reattaching a pane that already has a live terminal, plain terminals with no agent command, terminal.create launches that set only a command, and structured chat sessions.'
   },
   'agent.prompt.before': {
     payload: agentPromptBeforeHookPayloadSchema,
