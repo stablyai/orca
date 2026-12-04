@@ -5,6 +5,7 @@ import {
 import { createQoderSessionResumeState } from '../scanners/qoder/session-scanner-qoder-parser'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { inSessionParseFileLane } from './session-parse-file-lane'
+import { activeAntigravityWorkspaceResolver } from '../scanners/antigravity/antigravity-workspace-scan'
 import { createAntigravitySessionResumeState } from '../scanners/antigravity/session-scanner-antigravity-parser'
 import { isAntigravityChunkTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { createDshSessionResumeState } from '../scanners/dsh/session-scanner-dsh-parser'
@@ -211,7 +212,23 @@ async function parseCachedInLane(
     session: AiVaultSession | null
   ): Promise<AiVaultSession | null> => {
     enriched = await enrichSessionFromSidecar(candidate, session, platform, signal)
-    return enriched.session
+    const resolver =
+      enriched.session && candidate.antigravityHistoryPath
+        ? activeAntigravityWorkspaceResolver()
+        : undefined
+    if (!resolver || !enriched.session || !candidate.antigravityHistoryPath) {
+      return enriched.session
+    }
+    try {
+      return await resolver.enrich(enriched.session, candidate.antigravityHistoryPath)
+    } catch (error) {
+      throwIfAiVaultScanCancelled(signal)
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw error
+      }
+      // Keep readable transcripts indexed while transient metadata failures retry via backfill.
+      return enriched.session
+    }
   }
   const stateFactory = resumableStateFactoryFor(candidate)
   if (stateFactory) {
