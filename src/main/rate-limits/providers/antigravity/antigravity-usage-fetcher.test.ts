@@ -379,3 +379,67 @@ it('skips spawning agy when the host keyring is locked or a WSL distro has no st
     expect(unresolved.error).toContain('login environment')
   }
 })
+
+it('uses `agy usage --output-format json` on 1.5.22+ (with stderr errors) and keeps `-p /usage` on older CLIs', async () => {
+  const invokedArgs: string[][] = []
+  let version = '1.5.22'
+  let failWithStderr = false
+  const runCommand: typeof runProcess = async (spec) => {
+    invokedArgs.push([...(spec.args ?? [])])
+    if (spec.args?.[0] === '--version') {
+      return { code: 0, signal: null, stdout: `${version}\n`, stderr: '', timedOut: false }
+    }
+    if (failWithStderr) {
+      return {
+        code: 1,
+        signal: null,
+        stdout: '',
+        stderr: 'Error: retrieving quota summary: connection refused for user@example.com\n',
+        timedOut: false
+      }
+    }
+    return {
+      code: 0,
+      signal: null,
+      stdout: `${okUsageEnvelope(0.4)}\n`,
+      stderr: '',
+      timedOut: false
+    }
+  }
+
+  const modern = await fetchAntigravityRateLimits({
+    ...hostProbe,
+    runCommand,
+    resolveCommand: async () => '/usr/local/bin/agy'
+  })
+  expect(modern.status).toBe('ok')
+  expect(modern.weekly?.usedPercent).toBe(60)
+  expect(invokedArgs.at(-1)).toEqual(['usage', '--output-format', 'json'])
+
+  failWithStderr = true
+  const failedModern = await fetchAntigravityRateLimits({
+    ...hostProbe,
+    runCommand,
+    resolveCommand: async () => '/usr/local/bin/agy'
+  })
+  expect(failedModern.status).toBe('error')
+  expect(failedModern.error).toContain('agy reported: retrieving quota summary: connection refused')
+  expect(failedModern.error).not.toContain('user@example.com')
+
+  version = '1.5.15'
+  failWithStderr = false
+  const legacy = await fetchAntigravityRateLimits({
+    ...hostProbe,
+    runCommand,
+    resolveCommand: async () => '/usr/local/bin/agy'
+  })
+  expect(legacy.status).toBe('ok')
+  expect(invokedArgs.at(-1)).toEqual([
+    '-p',
+    '/usage',
+    '--output-format',
+    'json',
+    '--print-timeout',
+    '20s'
+  ])
+})

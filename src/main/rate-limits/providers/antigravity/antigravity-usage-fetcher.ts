@@ -21,15 +21,14 @@ import {
   ANTIGRAVITY_MIN_USAGE_VERSION,
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
-  ANTIGRAVITY_USAGE_ARGS,
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
   ANTIGRAVITY_VERSION_ARGS,
   ANTIGRAVITY_VERSION_TIMEOUT_MS,
-  antigravityCommandName
+  antigravityCommandName,
+  antigravityUsageArgsForVersion
 } from './antigravity-usage-command'
 import {
-  ANTIGRAVITY_SIGNED_OUT_REASON,
   antigravityUsageCancelled as cancelled,
   antigravityUsageFailed as failed,
   antigravityUsageUnavailable as unavailable,
@@ -46,10 +45,8 @@ import {
 } from './antigravity-usage-response'
 import {
   ANTIGRAVITY_UNSUPPORTED_USAGE_COMMAND_REASON,
-  ANTIGRAVITY_USAGE_FAILURE_REASONS,
   antigravitySpawnFailureMessage,
-  classifyAntigravityUsageFailure,
-  formatAgyErrorForDisplay,
+  resolveAntigravityNoReadingError,
   stderrShowsInteractiveSignIn
 } from './antigravity-usage-error'
 
@@ -236,7 +233,10 @@ async function readAntigravityUsage(
     )
   }
 
-  const result = await run(ANTIGRAVITY_USAGE_ARGS, ANTIGRAVITY_USAGE_TIMEOUT_MS)
+  const result = await run(
+    antigravityUsageArgsForVersion(detectedVersion),
+    ANTIGRAVITY_USAGE_TIMEOUT_MS
+  )
 
   const reading = parseAntigravityUsageStdout(result.stdout)
   // A completed browser sign-in still yields a reading; only a failed read holds future polls.
@@ -272,29 +272,15 @@ async function readAntigravityUsage(
     )
   }
   if (!reading) {
-    const failure = classifyAntigravityUsageFailure(`${result.stdout}\n${result.stderr}`)
-    if (failure?.signedOut) {
-      return unavailable(ANTIGRAVITY_SIGNED_OUT_REASON, failure.failureKind, now())
-    }
-    if (failure) {
-      return failed(
-        ANTIGRAVITY_USAGE_FAILURE_REASONS[failure.failureKind] ??
-          'Antigravity usage is not available. The CLI could not read this account’s quota.',
-        failure.failureKind,
-        now()
-      )
-    }
-    const agyError = formatAgyErrorForDisplay(readAntigravityErrorEnvelope(result.stdout) ?? '')
-    if (agyError) {
-      return failed(`Antigravity usage is not available. agy reported: ${agyError}`, 'parse', now())
-    }
-    // runProcess returns nonzero exit as data; classify signed-out first and add exit detail only when payload is missing.
-    const exitDetail = result.code === 0 || result.code === null ? '' : ` (exit ${result.code})`
-    return failed(
-      `Antigravity usage is not available. The Antigravity CLI did not report a quota${exitDetail}.`,
-      'parse',
-      now()
-    )
+    const resolved = resolveAntigravityNoReadingError({
+      code: result.code,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      envelopeError: readAntigravityErrorEnvelope(result.stdout)
+    })
+    return resolved.status === 'unavailable'
+      ? unavailable(resolved.message, resolved.failureKind, now())
+      : failed(resolved.message, resolved.failureKind, now())
   }
 
   if (reading.buckets.length === 0) {
