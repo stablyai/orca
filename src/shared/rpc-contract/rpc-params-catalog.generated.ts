@@ -217,9 +217,11 @@ import {
   BotItemsOwnerList,
   BotItemsOwnerMark,
   BotItemsOwnerOpened,
+  BotItemsOwnerReassign,
   BotItemsOwnerShow,
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus,
+  BotItemsReassign,
   BotItemsSet,
   BotItemsShow
 } from './bots-items-params'
@@ -1441,9 +1443,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.items.owner.list': BotItemsOwnerList,
   'bots.items.owner.mark': BotItemsOwnerMark,
   'bots.items.owner.opened': BotItemsOwnerOpened,
+  'bots.items.owner.reassign': BotItemsOwnerReassign,
   'bots.items.owner.show': BotItemsOwnerShow,
   'bots.items.owner.snooze': BotItemsOwnerSnooze,
   'bots.items.owner.status': BotItemsOwnerStatus,
+  'bots.items.reassign': BotItemsReassign,
   'bots.items.set': BotItemsSet,
   'bots.items.show': BotItemsShow,
   'bots.kickoff.retry': BotChat,

@@ -50,11 +50,11 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
 
     const raw = new SyncDatabase(path)
     try {
-      expect(migrateSqliteSchema(raw, BOT_ITEMS_MIGRATIONS.slice(0, 4))).toBe('newer')
-      expect(raw.pragma('user_version', { simple: true })).toBe(5)
+      expect(migrateSqliteSchema(raw, BOT_ITEMS_MIGRATIONS.slice(0, 5))).toBe('newer')
+      expect(raw.pragma('user_version', { simple: true })).toBe(6)
       expect(
         raw.prepare("SELECT value FROM schema_meta WHERE key = 'write_floor'").get()?.value
-      ).toBe(4)
+      ).toBe(5)
 
       const prPlan = JSON.stringify(
         raw

@@ -294,7 +294,7 @@ async function scanRepoWorkspaces(
         skipGit: skipGitWorktreeIds.has(worktreeWithActivity.id) || !isInactive,
         forceGitCheck: Boolean(targetWorktreeIds),
         findAutomationRun,
-        releasedWorker: findReleasedWorker(worktreeWithActivity, mergedWorktrees),
+        releasedWorker: await findReleasedWorker(worktreeWithActivity, mergedWorktrees),
         signal,
         repoRefs,
         gitEvidenceReuse

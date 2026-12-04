@@ -113,20 +113,16 @@ export function parseBotPrWatchTriggerId(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated against SHARED_SET.
     return SHARED_SET.has(ev) ? { event: ev as BotPrWatchEventKind } : null
   }
-  const rest = id.startsWith('bpw-s:') ? id.slice(6) : ''
-  const sep = rest.indexOf(':')
-  const ev = sep > 0 ? rest.slice(0, sep) : ''
+  const rest = id.startsWith('bpw-s:') ? id.slice(6) : '',
+    sep = rest.indexOf(':'),
+    ev = sep > 0 ? rest.slice(0, sep) : '',
+    tail = sep > 0 ? rest.slice(sep + 1) : ''
   if (!STATE_SET.has(ev)) {
     return null
   }
-  const tail = rest.slice(sep + 1)
-  if (/^h:[0-9a-f]{16}$/.test(tail)) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated against STATE_SET.
-    return { event: ev as BotPrWatchEventKind }
-  }
-  const pr = normalizePrWatchSubject(tail)
+  const pr = /^h:[0-9a-f]{16}$/.test(tail) ? undefined : normalizePrWatchSubject(tail)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated against STATE_SET.
-  return pr ? { event: ev as BotPrWatchEventKind, subject: pr } : null
+  return pr === null ? null : { event: ev as BotPrWatchEventKind, ...(pr ? { subject: pr } : {}) }
 }
 
 /** Strictly one owner bot per PR: explicit `watch-pr` wins; else newest human activity / update wins. */
@@ -184,20 +180,26 @@ export function buildBotPrWatchTriggers(
     ? SHARED_PR_EVENTS
     : SHARED_PR_EVENTS.filter((e) => !GH2_SET.has(e))
   const out: ConnectorTrigger[] = []
+  const rule = (
+    id: string,
+    botId: string,
+    event: BotPrWatchEventKind,
+    extra: { in?: string[]; subject?: string }
+  ): ConnectorTrigger => ({
+    id,
+    automationId: botPrWatchAutomationId(botId),
+    botId,
+    source: 'github',
+    event,
+    ...extra,
+    graceMinutes: 60
+  })
   for (const event of sharedEvents) {
     for (const { botId, place } of botEntries) {
       if (out.length >= maxSlots) {
         return out
       }
-      out.push({
-        id: `bpw:${event}`,
-        automationId: botPrWatchAutomationId(botId),
-        botId,
-        source: 'github',
-        event,
-        ...place,
-        graceMinutes: 60
-      })
+      out.push(rule(`bpw:${event}`, botId, event, place))
     }
   }
   if (!includeGitHub2 || out.length + STATE_PR_EVENTS.length > maxSlots) {
@@ -213,15 +215,7 @@ export function buildBotPrWatchTriggers(
       break
     }
     for (const event of STATE_PR_EVENTS) {
-      out.push({
-        id: stateTriggerId(event, w.prSubject),
-        automationId: botPrWatchAutomationId(w.botId),
-        botId: w.botId,
-        source: 'github',
-        event,
-        subject: w.prSubject,
-        graceMinutes: 60
-      })
+      out.push(rule(stateTriggerId(event, w.prSubject), w.botId, event, { subject: w.prSubject }))
     }
   }
   return out

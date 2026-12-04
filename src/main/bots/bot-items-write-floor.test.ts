@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
-import { migrateSqliteSchema, type SqliteMigration } from '../sqlite/sqlite-schema-write-floor'
+import {
+  migrateSqliteSchema,
+  writeFloorAfter,
+  type SqliteMigration
+} from '../sqlite/sqlite-schema-write-floor'
 import { botFailureText, readBotFailure } from '../../shared/bots/bot-failure-copy'
 import { mapRuntimeError } from '../runtime/rpc/responses/rpc-response'
 import type { BotItemBotActor } from './bot-items-input'
@@ -96,7 +100,7 @@ describe('items write floor', () => {
   it("opens today's file, which has no floor, as before on this build and on older and newer ones", () => {
     for (const [migrations, access] of [
       [BOT_ITEMS_MIGRATIONS, 'current'],
-      [BOT_ITEMS_MIGRATIONS.slice(0, 3), 'read-only'],
+      [BOT_ITEMS_MIGRATIONS.slice(0, 4), 'read-only'],
       [[...BOT_ITEMS_MIGRATIONS, NO_OP_STEP], 'current']
     ] as const) {
       const db = memoryFileOf(BOT_ITEMS_MIGRATIONS)
@@ -105,8 +109,8 @@ describe('items write floor', () => {
     }
     const newer = memoryFileOf(BOT_ITEMS_MIGRATIONS)
     migrateSqliteSchema(newer, [...BOT_ITEMS_MIGRATIONS, NO_OP_STEP])
-    expect(newer.pragma('user_version', { simple: true })).toBe(6)
-    expect(floorOf(newer)).toBe(4)
+    expect(newer.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length + 1)
+    expect(floorOf(newer)).toBe(writeFloorAfter(BOT_ITEMS_MIGRATIONS, BOT_ITEMS_MIGRATIONS.length))
     newer.close()
   })
 
@@ -136,7 +140,7 @@ describe('items write floor', () => {
         { uid: kept, acts: null },
         { uid, acts: '[]' }
       ],
-      version: 6
+      version: BOT_ITEMS_MIGRATIONS.length + 1
     })
     const reopened = BotItemsStore.open(path)
     expect(reopened.get(uid)).toMatchObject({ title: 'Written by the older build' })
@@ -149,7 +153,7 @@ describe('items write floor', () => {
   it('stays read-only on a file one floor-raising step ahead, and says why in words', () => {
     const { path, uid } = itemsFile()
     migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE, RAISING])
-    expect(readFile(path, floorOf)).toBe(7)
+    expect(readFile(path, floorOf)).toBe(BOT_ITEMS_MIGRATIONS.length + 2)
 
     const store = BotItemsStore.open(path)
     expect(store.readOnly).toBe(true)
@@ -188,7 +192,11 @@ describe('items write floor', () => {
       halfDone: db
         .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'half_done'")
         .get()
-    }).toEqual({ version: 6, floor: 4, halfDone: undefined })
+    }).toEqual({
+      version: BOT_ITEMS_MIGRATIONS.length + 1,
+      floor: writeFloorAfter(BOT_ITEMS_MIGRATIONS, BOT_ITEMS_MIGRATIONS.length),
+      halfDone: undefined
+    })
     db.close()
   })
 })

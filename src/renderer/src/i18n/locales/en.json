@@ -9072,25 +9072,21 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git kept {{count}} local branch because it may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Orca may continue freeing workspace disk space in the background.",
-                "a3cdd9d9e6_other": "Git kept {{count}} local branches because they may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Orca may continue freeing workspace disk space in the background.",
-                "6310412304_one": "Review {{count}} Branch",
-                "6310412304_other": "Review {{count}} Branches",
                 "cea24c2b7d_one": "{{count}} workspace removed",
                 "cea24c2b7d_other": "{{count}} workspaces removed",
-                "0e0379f24a_one": "{{count}} branch kept",
-                "0e0379f24a_other": "{{count}} branches kept",
-                "4cf75caab7": "{{value0}}, {{value1}}",
                 "e61d78054f": "Deleting local branches: {{value0}}",
                 "1e1a5f6763": "Local branches deleted: {{value0}}",
                 "43d9395605": "{{value0}} deleted, {{value1}} not deleted",
                 "d42f1f14e0_one": "Retry {{count}} Branch",
                 "d42f1f14e0_other": "Retry {{count}} Branches",
-                "0e0379f24a": "{{count}} branches kept",
-                "6310412304": "Review {{count}} Branches",
-                "a3cdd9d9e6": "Git kept {{count}} local branches because they may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Orca may continue freeing workspace disk space in the background.",
                 "cea24c2b7d": "{{count}} workspaces removed",
-                "d42f1f14e0": "Retry {{count}} Branches"
+                "d42f1f14e0": "Retry {{count}} Branches",
+                "branchesToReview_one": "{{count}} branch to review",
+                "branchesToReview_other": "{{count}} branches to review",
+                "review": "Review",
+                "0e0379f24a_one": "{{count}} branch kept",
+                "0e0379f24a_other": "{{count}} branches kept",
+                "0e0379f24a": "{{count}} branches kept"
               }
             }
           }
@@ -9101,7 +9097,8 @@
           "9602129d38": "{{value0}} of {{value1}} selected",
           "ee39e872d5": "May be unmerged",
           "676db406fd": "Head unavailable",
-          "285e1e4882": "Cancel"
+          "285e1e4882": "Cancel",
+          "keptReason": "Git kept these because they may contain unmerged commits."
         },
         "WorktreeListScrollToTopButton": {
           "jumpToTop": "Jump to top"
@@ -21917,6 +21914,7 @@
         "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
+        "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -26657,7 +26655,6 @@
         "localOnlyOnly": "Local-only files will be deleted",
         "uncommittedShort": "{{count}} uncommitted",
         "uncountedShort": "Uncommitted",
-        "unsavedShort": "{{count}} unsaved",
         "uncommittedPlusShort_one": "{{count}}+ uncommitted",
         "uncommittedPlusShort_other": "{{count}}+ uncommitted",
         "uncommittedPlusShort": "{{count}}+ uncommitted"
@@ -31449,7 +31446,9 @@
         "waitExpired": "Wait {{name}} expired without waking",
         "waitCancelled": "Wait {{name}} was cancelled",
         "openChat": "Open chat",
-        "onPr": "on PR #{{number}}"
+        "onPr": "on PR #{{number}}",
+        "reassignedFrom": "reassigned this from {{from}} to",
+        "reassignedTo": "reassigned this to"
       },
       "cancel": {
         "confirmMany": "Cancel {{count}}",
@@ -31528,7 +31527,8 @@
         "description": "description",
         "doneMeans": "Done means",
         "doneMeansLower": "done means",
-        "title": "title"
+        "title": "title",
+        "assignee": "Assignee"
       },
       "filter": {
         "clearAll": "Clear filters",
@@ -31661,7 +31661,12 @@
         "keep": "Cancel",
         "confirm": "Set Waiting"
       },
-      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat."
+      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat.",
+      "assignee": {
+        "you": "You",
+        "pick": "Assignee: {{name}}",
+        "paused": "Paused"
+      }
     },
     "search": {
       "open": "Search bots",
