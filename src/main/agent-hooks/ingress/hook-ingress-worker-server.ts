@@ -10,6 +10,7 @@ import {
   parseJsonObjectString,
   readFirstString
 } from '../../../shared/agent-hook-listener/interactive-tool'
+import { resolveCopilotEventName } from '../../../shared/agent-hook-listener/providers/copilot/copilot-tool-fields'
 import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
 import {
   TOOL_HOOK_BEFORE_EVENTS,
@@ -74,8 +75,9 @@ function isTool(request: HookHttpRequest): boolean {
   const payload =
     typeof fields.payload === 'string' ? parseJsonObjectString(fields.payload) : fields.payload
   const nested = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
+  const event = readFirstString(fields, EVENT_FIELDS) ?? readFirstString(nested, EVENT_FIELDS)
   const name = normalizeHookEventName(
-    readFirstString(fields, EVENT_FIELDS) ?? readFirstString(nested, EVENT_FIELDS)
+    source === 'copilot' ? resolveCopilotEventName(event, nested) : event
   )
   return TOOL_HOOK_BEFORE_EVENTS.has(name) || TOOL_HOOK_AFTER_EVENTS.has(name)
 }

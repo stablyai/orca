@@ -93,8 +93,10 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
       open.push(post({ hook_event_name: 'UserPromptSubmit' }))
       await arrived
     }
-    const tools = Array.from({ length: 20 }, () =>
-      post({ hook_event_name: 'PostToolUse', tool_name: 'Bash' })
+    const tools = Array.from({ length: 20 }, (_, index) =>
+      index < 10
+        ? post({ hook_event_name: 'PostToolUse', tool_name: 'Bash' })
+        : post({ payload: { toolCalls: [{ name: 'Bash' }] } }, '/hook/copilot')
     )
     open.push(...tools)
     await expect(Promise.race(tools)).resolves.toMatchObject({ status: 503 })
