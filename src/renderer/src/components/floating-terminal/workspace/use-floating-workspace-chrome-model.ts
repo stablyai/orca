@@ -3,11 +3,9 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { getGroupVisibleTabOrder } from '@/lib/workspace/tabs/order/group-tab-order'
 import { resolveFloatingWorkspaceSurfaceModel } from './floating-workspace-surface-model'
-import {
-  activateFloatingWorkspaceCyclableTab,
-  getFloatingWorkspaceVisibleTabs
-} from './floating-workspace-terminal-actions'
+import { activateFloatingWorkspaceCyclableTab } from './floating-workspace-terminal-actions'
 
 const worktreeId = FLOATING_TERMINAL_WORKTREE_ID
 
@@ -32,7 +30,16 @@ export function useFloatingWorkspaceChromeModel(open: boolean) {
   const activeTab = groupTabs.find((tab) => tab.id === group?.activeTabId) ?? null
   const visibleTabs = useMemo(
     () =>
-      group ? getFloatingWorkspaceVisibleTabs(group, groupTabs, terminals, browsers, files) : [],
+      group
+        ? getGroupVisibleTabOrder(
+            group,
+            groupTabs,
+            new Set(terminals?.map((tab) => tab.id)),
+            new Set(files?.filter((file) => file.worktreeId === worktreeId).map((file) => file.id)),
+            new Set(browsers?.map((tab) => tab.id)),
+            new Set(groupTabs.filter((tab) => tab.contentType === 'simulator').map((tab) => tab.id))
+          )
+        : [],
     [group, groupTabs, terminals, browsers, files]
   )
   const visibleFloatingTabOrder = useMemo(

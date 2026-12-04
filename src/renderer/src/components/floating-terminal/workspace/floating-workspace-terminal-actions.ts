@@ -67,36 +67,26 @@ function getActiveFloatingWorkspaceGroup(store: FloatingWorkspaceTabSwitchStore)
   return groups.find((group) => group.activeTabId != null) ?? groups[0] ?? null
 }
 
-export function getFloatingWorkspaceVisibleTabs(
-  group: TabGroup,
-  groupTabs: FloatingWorkspaceTabSwitchStore['unifiedTabsByWorktree'][string],
-  terminals: FloatingWorkspaceTabSwitchStore['tabsByWorktree'][string] | undefined,
-  browsers: FloatingWorkspaceTabSwitchStore['browserTabsByWorktree'][string] | undefined,
-  files: FloatingWorkspaceTabSwitchStore['openFiles'] | undefined
+function getFloatingWorkspaceVisibleTabs(
+  store: FloatingWorkspaceTabSwitchStore,
+  group: TabGroup
 ): TypeCyclableTab[] {
+  const groupTabs = (store.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).filter(
+    (tab) => tab.groupId === group.id
+  )
   return getGroupVisibleTabOrder(
     group,
     groupTabs,
-    new Set(terminals?.map((tab) => tab.id)),
+    new Set((store.tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).map((tab) => tab.id)),
     new Set(
-      files
-        ?.filter((file) => file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID)
+      store.openFiles
+        .filter((file) => file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID)
         .map((file) => file.id)
     ),
-    new Set(browsers?.map((tab) => tab.id)),
-    new Set(groupTabs.filter((tab) => tab.contentType === 'simulator').map((tab) => tab.id))
-  )
-}
-
-function getVisibleTabsFromStore(store: FloatingWorkspaceTabSwitchStore, group: TabGroup) {
-  return getFloatingWorkspaceVisibleTabs(
-    group,
-    (store.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).filter(
-      (tab) => tab.groupId === group.id
+    new Set(
+      (store.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).map((tab) => tab.id)
     ),
-    store.tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID],
-    store.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID],
-    store.openFiles
+    new Set(groupTabs.filter((tab) => tab.contentType === 'simulator').map((tab) => tab.id))
   )
 }
 
@@ -249,7 +239,7 @@ export function switchFloatingWorkspaceTab(
   if (!group) {
     return false
   }
-  const visibleTabs = getVisibleTabsFromStore(store, group)
+  const visibleTabs = getFloatingWorkspaceVisibleTabs(store, group)
   if (visibleTabs.length <= 1) {
     return false
   }
@@ -291,7 +281,7 @@ export function switchFloatingWorkspaceRecentTab(store: FloatingWorkspaceTabSwit
   const group = getActiveFloatingWorkspaceGroup(store)
   const next = group
     ? getPreviousRecentTab(
-        getVisibleTabsFromStore(store, group),
+        getFloatingWorkspaceVisibleTabs(store, group),
         group.recentTabIds,
         group.activeTabId
       )

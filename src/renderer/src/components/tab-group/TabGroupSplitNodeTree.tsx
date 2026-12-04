@@ -10,6 +10,7 @@ import '../browser-pane/host-guest/drag/webview-drag-passthrough'
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 
 const MAIN_WINDOW_CHROME: TabGroupHostChrome = { kind: 'main-window' }
+const FLOATING_CONTROLS_STRIP_MIN_WIDTH = 208
 
 function SplitNode({
   node,
@@ -76,8 +77,10 @@ function SplitNode({
 
   const isHorizontal = node.direction === 'horizontal'
   const ratio = node.ratio ?? 0.5
-  const containsFloatingControls =
-    hostChrome.kind === 'floating-panel' && touchesTopEdge && touchesRightEdge
+  const secondPaneMinWidth =
+    isHorizontal && hostChrome.kind === 'floating-panel' && touchesTopEdge && touchesRightEdge
+      ? FLOATING_CONTROLS_STRIP_MIN_WIDTH
+      : undefined
 
   return (
     <div
@@ -109,6 +112,7 @@ function SplitNode({
         thin
         // Hidden strips unmount; re-arm tab-row measurement when the workspace reveals.
         avoidTabRows={isHorizontal && isWorktreeActive}
+        secondPaneMinWidth={secondPaneMinWidth}
         layoutKey={node.second}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
@@ -119,8 +123,8 @@ function SplitNode({
       />
       {/* Reserve room for the floating controls, grip, and tab strip at the far-right edge. */}
       <div
-        className={`flex min-h-0 overflow-hidden ${isHorizontal && containsFloatingControls ? 'min-w-52' : 'min-w-0'}`}
-        style={{ flex: `${1 - ratio} 1 0%` }}
+        className="flex min-w-0 min-h-0 overflow-hidden"
+        style={{ flex: `${1 - ratio} 1 0%`, minWidth: secondPaneMinWidth }}
       >
         <SplitNode
           node={node.second}
