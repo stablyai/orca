@@ -72,7 +72,6 @@ import {
   WindowLayoutSubscriptionPool,
   type LayoutListener
 } from '../../runtime/terminal/surface/window-layout-subscription-pool'
-import { projectWindowSessionForRead } from '../../runtime/window-ownership/window-view-session-read-projection'
 import { WindowTitleStatusCoordinator } from '../window-title-status'
 
 function makeLayout(worktreeId: string): PublishedWorkspaceLayout {
@@ -318,81 +317,5 @@ describe('multi-window main-process performance contracts (P9)', () => {
     expect(titleWrites.get('win-2')).toBe(50)
     expect(titleWrites.get(MAIN_WINDOW_KEY) ?? 0).toBe(0)
     expect(titleWrites.get('win-3') ?? 0).toBe(0)
-  })
-
-  it('projects session:get reads to only the requesting window’s owned workspaces and tabs', () => {
-    const wsMain = 'repo-b::/main'
-    const wsProject = 'repo-a::/proj'
-    const owners = new Map([
-      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsMain), MAIN_WINDOW_KEY],
-      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsProject), 'win-project']
-    ])
-    const ownerOf = (ws: ReturnType<typeof workspaceIdentityOf>): string =>
-      owners.get(ws) ?? MAIN_WINDOW_KEY
-
-    const stored = {
-      activeRepoId: 'repo-b',
-      activeWorktreeId: wsMain,
-      activeTabId: 'tab-main',
-      tabsByWorktree: {
-        [wsMain]: [
-          {
-            id: 'tab-main',
-            ptyId: 'pty-main',
-            worktreeId: wsMain,
-            title: 'Terminal',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 1
-          }
-        ],
-        [wsProject]: [
-          {
-            id: 'tab-proj',
-            ptyId: 'pty-proj',
-            worktreeId: wsProject,
-            title: 'Terminal',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: 2
-          }
-        ]
-      },
-      terminalLayoutsByTabId: {
-        'tab-main': { root: null, activeLeafId: null, expandedLeafId: null },
-        'tab-proj': { root: null, activeLeafId: null, expandedLeafId: null }
-      },
-      openFilesByWorktree: {
-        [wsMain]: [
-          {
-            filePath: '/main/README.md',
-            relativePath: 'README.md',
-            worktreeId: wsMain,
-            language: 'markdown'
-          }
-        ],
-        [wsProject]: [
-          {
-            filePath: '/proj/README.md',
-            relativePath: 'README.md',
-            worktreeId: wsProject,
-            language: 'markdown'
-          }
-        ]
-      }
-    }
-
-    const forMain = projectWindowSessionForRead(stored, null, MAIN_WINDOW_KEY, ownerOf, true)
-    expect(Object.keys(forMain.tabsByWorktree)).toEqual([wsMain])
-    expect(Object.keys(forMain.terminalLayoutsByTabId)).toEqual(['tab-main'])
-    expect(Object.keys(forMain.openFilesByWorktree ?? {})).toEqual([wsMain])
-
-    const forProject = projectWindowSessionForRead(stored, null, 'win-project', ownerOf, true)
-    expect(Object.keys(forProject.tabsByWorktree)).toEqual([wsProject])
-    expect(Object.keys(forProject.terminalLayoutsByTabId)).toEqual(['tab-proj'])
-    expect(Object.keys(forProject.openFilesByWorktree ?? {})).toEqual([wsProject])
-    expect(forProject.activeWorktreeId).toBeNull()
   })
 })

@@ -24,10 +24,10 @@ export const PR_E2E_SOURCE_ROUTES = [
   {
     id: 'multi-window.golden',
     specs: ['tests/e2e/golden-journeys/golden-multi-window.spec.ts'],
-    // Covers multi-window ownership, window-list restore, per-window PTY delivery, and window chrome.
+    // Covers multi-window ownership, window-list restore, session read projection, per-window PTY delivery, and window chrome.
     matches: (file) =>
       isProductSource(file) &&
-      /^(?:src\/(?:main|shared)\/(?:window|runtime\/window-ownership|window-ownership)\/|src\/main\/ipc\/pty\/delivery\/pty-window-holder|src\/renderer\/src\/(?:lib\/workspace\/ownership|runtime\/window-ownership|components\/window-ownership|app-shell\/chrome\/WorkspaceWindowHeader|components\/sidebar\/chrome\/ProjectWindowHeader)|tests\/e2e\/golden-journeys\/(?:golden-multi-window\.spec\.ts|helpers\/multi-window-golden-assertions\.ts))/.test(
+      /^(?:src\/(?:main|shared)\/(?:window|runtime\/window-ownership|window-ownership)\/|src\/main\/ipc\/(?:session\.ts|pty\/delivery\/pty-window-holder)|src\/renderer\/src\/(?:lib\/workspace\/ownership|runtime\/window-ownership|components\/window-ownership|app-shell\/chrome\/WorkspaceWindowHeader|components\/sidebar\/chrome\/ProjectWindowHeader)|tests\/e2e\/golden-journeys\/(?:golden-multi-window\.spec\.ts|helpers\/multi-window-golden-assertions\.ts))/.test(
         file
       )
   }

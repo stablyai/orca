@@ -29,8 +29,8 @@ async function ensureTerminalAndTypeMarker(
   worktreeId: string,
   prefix: string,
   suffix: string
-): Promise<string> {
-  await page.evaluate((id) => {
+): Promise<{ tabId: string; ptyId: string }> {
+  const tabId = await page.evaluate((id) => {
     const store = window.__store!.getState()
     store.setActiveView('terminal')
     store.setActiveWorktree(id)
@@ -38,9 +38,11 @@ async function ensureTerminalAndTypeMarker(
     if (tabs.length === 0) {
       const created = store.createTab(id)
       store.setActiveTab(created.id)
-    } else if (!store.activeTabId) {
-      store.setActiveTab(tabs[0]!.id)
+      return created.id
     }
+    const targetId = store.activeTabId ?? tabs[0]!.id
+    store.setActiveTab(targetId)
+    return targetId
   }, worktreeId)
 
   await waitForActiveTerminalManager(page, 30_000)
@@ -48,7 +50,91 @@ async function ensureTerminalAndTypeMarker(
   await waitForPtyShellEcho(page, ptyId, 20_000)
   await execInTerminal(page, ptyId, splitMarkerEchoCommand(prefix, suffix))
   await waitForTerminalOutput(page, `${prefix}${suffix}`)
-  return ptyId
+  return { tabId, ptyId }
+}
+
+async function assertRestoredTerminal(
+  page: Page,
+  worktreeId: string,
+  expectedTabId: string,
+  expectedOutput: string
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          ({ id, tabId }) => {
+            const tabs = window.__store?.getState().tabsByWorktree[id] ?? []
+            return tabs.some((tab) => tab.id === tabId)
+          },
+          { id: worktreeId, tabId: expectedTabId }
+        ),
+      {
+        timeout: 20_000,
+        message: `Restored terminal tab "${expectedTabId}" missing from worktree "${worktreeId}"`
+      }
+    )
+    .toBe(true)
+
+  await page.evaluate(
+    ({ id, tabId }) => {
+      const store = window.__store!.getState()
+      store.setActiveView('terminal')
+      store.setActiveWorktree(id)
+      store.setActiveTab(tabId)
+    },
+    { id: worktreeId, tabId: expectedTabId }
+  )
+
+  await waitForActiveTerminalManager(page, 30_000)
+  const restoredPtyId = await waitForActivePanePtyId(page, 30_000)
+  expect(restoredPtyId).toBeTruthy()
+  await waitForTerminalOutput(page, expectedOutput, 30_000)
+}
+
+async function assertReadmeDraftInStoreAndEditor(
+  page: Page,
+  worktreeId: string,
+  readmePath: string,
+  sentinel: string,
+  label: string
+): Promise<void> {
+  let readmeFileId: string | null = null
+  await expect
+    .poll(
+      async () => {
+        readmeFileId = await page.evaluate(
+          ({ id, filePath, expected }) => {
+            const state = window.__store?.getState()
+            if (!state) {
+              return null
+            }
+            const file = state.openFiles.find(
+              (entry) => entry.worktreeId === id && entry.filePath === filePath
+            )
+            if (!file) {
+              return null
+            }
+            const draft = state.editorDrafts[file.id]
+            return typeof draft === 'string' && draft.includes(expected) ? file.id : null
+          },
+          { id: worktreeId, filePath: readmePath, expected: sentinel }
+        )
+        return readmeFileId
+      },
+      { timeout: 20_000, message: `Unsaved README.md draft missing in store (${label})` }
+    )
+    .not.toBeNull()
+
+  await page.evaluate(
+    ({ id, fileId }) => {
+      const store = window.__store!.getState()
+      store.setActiveWorktree(id)
+      store.setActiveFile(fileId, id)
+    },
+    { id: worktreeId, fileId: readmeFileId! }
+  )
+  await expect(page.locator('.rich-markdown-editor')).toContainText(sentinel, { timeout: 20_000 })
 }
 
 async function claimNewWindow(
@@ -141,15 +227,22 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
     await assertNothingShownTwice(currentApp, 3, 'after popping out project and workspace')
 
     // 2. Type in a terminal in each window (project, workspace, and main).
-    const projectPtyId = await ensureTerminalAndTypeMarker(projectPage, wtA1, 'mw-project', '-ok')
-    const workspacePtyId = await ensureTerminalAndTypeMarker(
+    const projectTerminal = await ensureTerminalAndTypeMarker(
+      projectPage,
+      wtA1,
+      'mw-project',
+      '-ok'
+    )
+    const workspaceTerminal = await ensureTerminalAndTypeMarker(
       workspacePage,
       wtB1,
       'mw-workspace',
       '-ok'
     )
-    const mainPtyId = await ensureTerminalAndTypeMarker(mainPage, wtB2, 'mw-main', '-ok')
-    expect(new Set([projectPtyId, workspacePtyId, mainPtyId]).size).toBe(3)
+    const mainTerminal = await ensureTerminalAndTypeMarker(mainPage, wtB2, 'mw-main', '-ok')
+    expect(new Set([projectTerminal.ptyId, workspaceTerminal.ptyId, mainTerminal.ptyId]).size).toBe(
+      3
+    )
 
     await assertNothingShownTwice(currentApp, 3, 'after typing in terminals across all 3 windows')
 
@@ -246,20 +339,14 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
         'main'
     ).toBe('main')
 
-    // Switch to the returned workspace in main and confirm the unsaved draft survived.
-    await mainPage.evaluate((id) => {
-      window.__store!.getState().setActiveWorktree(id)
-    }, wtB1)
-    await expect
-      .poll(
-        () =>
-          mainPage.evaluate((sentinel) => {
-            const drafts = window.__store?.getState().editorDrafts ?? {}
-            return Object.values(drafts).some((text) => text.includes(sentinel))
-          }, draftSentinel),
-        { timeout: 20_000, message: 'Unsaved draft did not survive pop-out close into main' }
-      )
-      .toBe(true)
+    // Switch to the returned workspace in main and confirm README.md's unsaved draft survived in store and editor.
+    await assertReadmeDraftInStoreAndEditor(
+      mainPage,
+      wtB1,
+      readmeOnDiskPath,
+      draftSentinel,
+      'after closing workspace pop-out into main'
+    )
     expect(readFileSync(readmeOnDiskPath, 'utf8')).not.toContain(draftSentinel)
 
     // 5. Quit cleanly (freezing window-list.json), relaunch, and verify restore.
@@ -298,6 +385,29 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
       ownershipAfterRestore.ownerByWorkspace[workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtB1)] ??
         'main'
     ).toBe('main')
+    expect(
+      ownershipAfterRestore.ownerByWorkspace[workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtB2)] ??
+        'main'
+    ).toBe('main')
+
+    // Verify restored content in both windows: tabs, panes, live terminal scrollback, and unsaved draft.
+    await assertRestoredTerminal(restoredProjectPage, wtA1, projectTerminal.tabId, 'mw-project-ok')
+    await assertRestoredTerminal(restoredMainPage, wtB2, mainTerminal.tabId, 'mw-main-ok')
+    await assertRestoredTerminal(restoredMainPage, wtB1, workspaceTerminal.tabId, 'mw-workspace-ok')
+    await assertReadmeDraftInStoreAndEditor(
+      restoredMainPage,
+      wtB1,
+      readmeOnDiskPath,
+      draftSentinel,
+      'after quit, relaunch, and restore'
+    )
+    expect(readFileSync(readmeOnDiskPath, 'utf8')).not.toContain(draftSentinel)
+
+    await assertNothingShownTwice(
+      currentApp,
+      2,
+      'after verifying restored tabs, panes, scrollback, and drafts'
+    )
   } finally {
     await session.dispose(currentApp)
     cleanupTestRepository(repoAPath)
