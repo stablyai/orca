@@ -6,6 +6,7 @@ import { ownBotItemMark } from '../../../../src/shared/bots/bot-item-activity-ma
 import { isBotItemMarkUnread } from '../../../../src/shared/bots/bot-item-read-state'
 import { parseBotItemEventId, type BotItem } from '../../../../src/shared/bots/bot-items'
 import { recomputeOn } from '../../hooks/recompute-on'
+import { readHostBotsEntry } from '../host-bot-store'
 import type { PhoneBot } from '../host-bots-operations'
 import {
   readPhoneBotItemMarks,
@@ -16,14 +17,18 @@ import {
 export type PhoneBotItemDot = (item: Pick<BotItem, 'uid' | 'othersLastEventId'>) => boolean
 
 /**
- * Whether each of the bot's live Needs you rows is unread now; null for a host that keeps no per-item marks,
- * whose rows keep the seen mark they opened with. `listSeen`: the item list read's own mark.
+ * Whether each of the bot's live Needs you rows is unread now; null for a host that doesn't keep its cursor below
+ * the oldest unread item (opening its list still reads every item, even when it keeps per-item marks), whose rows
+ * keep the seen mark they opened with, as on the desktop. `listSeen`: the item list read's own mark.
  */
 export function phoneBotItemDot(
   hostKey: string,
   bot: Pick<PhoneBot, 'id' | 'itemsSeen' | 'itemActivityMarks'>,
   listSeen: string | undefined
 ): PhoneBotItemDot | null {
+  if (readHostBotsEntry(hostKey)?.itemsWatermark !== true) {
+    return null
+  }
   const marks = readPhoneBotItemMarks(hostKey, bot)
   if (marks === undefined) {
     return null

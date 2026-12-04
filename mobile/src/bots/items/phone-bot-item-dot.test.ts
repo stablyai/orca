@@ -16,19 +16,23 @@ import { resetPhoneBotItemMarksForTest, sendPhoneBotItemMark } from './phone-bot
 const KEY = hostBotsKey('mac-1')
 const row = (uid: string, ol: number) => ({ uid, othersLastEventId: `e${ol}` })
 
-async function listed(link: ReturnType<typeof wire>, bot: Record<string, unknown>) {
+async function listed(
+  link: ReturnType<typeof wire>,
+  bot: Record<string, unknown>,
+  itemsWatermark = true
+) {
   const read = readHostBots(link.client, KEY)
   link.status.at(-1)?.resolve(statusReply())
   await flushed()
-  link.sent.at(-1)?.resolve(listReply('One', bot, { itemsWatermark: true }))
+  link.sent.at(-1)?.resolve(listReply('One', bot, { itemsWatermark }))
   expect((await read).kind).toBe('bots')
   return readHostBotsEntry(KEY)!.bots[0]
 }
 
-async function connected(bot: Record<string, unknown>) {
+async function connected(bot: Record<string, unknown>, itemsWatermark = true) {
   const link = wire()
   registerHostBotsClient('mac-1', link.client)
-  return { link, bot: await listed(link, bot) }
+  return { link, bot: await listed(link, bot, itemsWatermark) }
 }
 
 afterEach(() => {
@@ -75,6 +79,11 @@ describe('phone Needs you row dot', () => {
   it('takes the item list read mark when it is newer than the bot list', async () => {
     const { bot } = await connected({ itemsSeen: 2, itemActivityMarks: {} })
     expect(phoneBotItemDot(KEY, bot, 'e5')!(row('a', 5))).toBe(false)
+  })
+
+  it('leaves a host that keeps marks but reads every item as its list opens to the mark its rows opened with', async () => {
+    const { bot } = await connected({ itemsSeen: 2, itemActivityMarks: { a: { seen: 5 } } }, false)
+    expect(phoneBotItemDot(KEY, bot, 'e2')).toBeNull()
   })
 
   it('leaves a host that keeps no per-item marks to the mark its rows opened with', async () => {
