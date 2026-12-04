@@ -45,8 +45,12 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 // Copilot lists skills among its commands, each with this input hint whatever its own.
 const SKILL_INPUT_HINT = 'instructions for the skill'
 
+const COPILOT_AGENT_MODE_ID = 'https://agentclientprotocol.com/protocol/session-modes#agent'
+const COPILOT_PLAN_MODE_ID = 'https://agentclientprotocol.com/protocol/session-modes#plan'
+
 export const COPILOT_ACP_DIALECT: AcpDialect = {
   permissionConfig: { category: 'permissions', defaultId: 'allow_all' },
+  interactionModes: { default: COPILOT_AGENT_MODE_ID, plan: COPILOT_PLAN_MODE_ID },
   // Copilot registers ask_user only when initialize advertises form elicitation.
   clientCapabilities: { elicitation: { form: {} } },
   // ask_user tells the model its choice fields also take a typed answer.

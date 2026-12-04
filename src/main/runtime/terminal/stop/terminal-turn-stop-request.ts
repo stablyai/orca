@@ -180,8 +180,8 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     turnStartedAt: number
   ): number | null | false {
     const hook = selectFreshExplicitAgentStatus({
-      handle,
-      paneKey,
+      handles: [handle],
+      paneKeys: [paneKey],
       hookRows: this.publicPaneStatusFn?.(paneKey) ?? []
     })
     if (hook?.status === 'working' && hook.mainAgentWorkingStartedAt !== null) {

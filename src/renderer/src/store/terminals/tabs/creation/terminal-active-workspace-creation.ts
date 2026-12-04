@@ -5,6 +5,7 @@ import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
 
@@ -78,6 +79,14 @@ export async function openNewTerminalTabInWorkspace(
     return
   }
   const terminal = get().createTab(worktreeId, groupId, undefined, split ? { split } : undefined)
+  // Switch point: main-first split creation selects and focuses once main's frame draws the tab.
+  if (
+    ORCA_LAYOUT_OWNER_IS_MAIN &&
+    split &&
+    !(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)
+  ) {
+    return
+  }
   get().setActiveTab(terminal.id)
   get().setActiveTabType('terminal', worktreeId)
   const latest = get()
