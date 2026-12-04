@@ -173,6 +173,7 @@ describe('bot SQLite partial/covering index query plans', () => {
       VALUES ('u_wait', 1, 'bot-1', 'home', '{"kind":"home"}', 'Wait', 'waiting', 1, 1, 100, 50, 100, 1)`)
 
     expect(migrateBotItems(db)).toBe('current')
+    // Later migrations still run; the covering indexes themselves take no version.
     expect(Number(db.pragma('user_version', { simple: true }))).toBe(BOT_ITEMS_MIGRATIONS.length)
 
     const store = new BotItemsStore(db, false)

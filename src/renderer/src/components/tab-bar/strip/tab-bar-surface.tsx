@@ -65,6 +65,7 @@ export function renderTabBarSurface(
     itemActions,
     surfaceRef,
     bot,
+    sharedBot,
     botGroup
   }: {
     props: TabBarProps
@@ -80,6 +81,9 @@ export function renderTabBarSurface(
     surfaceRef: (node: HTMLDivElement | null) => void
     /** Set in a bot's home, where the menu leads with a new chat with the bot. */
     bot: Bot | null
+    /** Set for an agent shared with this account, whose home here holds only its chats: the agents
+     *  its owner offers, null until read. */
+    sharedBot: TabBarNewTabMenuContentProps['sharedBot']
     /** Set in a group's home, where the menu leads with a new thread. */
     botGroup: BotGroup | null
   },
@@ -247,6 +251,7 @@ export function renderTabBarSurface(
           activeUnifiedTabId={itemProjection.activeUnifiedTabId}
           activeClientHostedBrowserRowId={activeClientHostedBrowserRowId}
           bot={bot}
+          sharedBot={sharedBot}
           botGroup={botGroup}
         />
       </DropdownMenu>
