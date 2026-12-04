@@ -110,15 +110,13 @@ export function teammateViewWindowMode(methodName: string): 'own-fact' | 'quiet-
 // ── 3. Host window ──────────────────────────────────────────────────────────────────────────────
 
 export type HostWindowCondition = keyof typeof classes.hostWindow.conditional
-/** The caller, and which paired device hosts a browser page (undefined for a host page). */
+/** The caller, and which paired device hosts a browser page (undefined for a host page, null for
+ *  an anonymous client-hosted page). */
 export type HostWindowCaller = {
   pairedDeviceId?: string
-  pageDeviceOf: (browserPageId: string) => string | undefined
+  pageDeviceOf: (browserPageId: string) => string | null | undefined
   /** Whether a browser call lands in the caller's own list (`browserTabListOf`). */
   inOwnList?: boolean
-  /** Whether a host page is live in the host's window or engine: using one that is not would
-   *  bring it up there (`ensureBrowserPageActive`). */
-  hostPageLive?: (browserPageId: string) => boolean
 }
 
 // Each field on its own: a method whose key of the same name has another shape (agent.launch's
@@ -159,13 +157,12 @@ export const HOST_WINDOW_CONDITIONS: Record<
     params.placement?.kind === 'client' &&
     (caller.inOwnList === true || params.activate === false || params.navigation === 'caller'),
   ownClientPage,
-  // A page they name: their computer's, or one the host already shows (the owner's access). Never
-  // a pageless command (the host's active tab) or a page on another person's computer.
+  // A page they name: their computer's, or a host page (`ensureBrowserPageActive` wakes an
+  // unmounted host tab hidden without changing host focus). Never a pageless command (the host's
+  // active tab) or a page on another person's computer.
   ownOrShownHostPage: (params, caller) =>
     ownClientPage(params, caller) ||
-    (params.page !== undefined &&
-      caller.pageDeviceOf(params.page) === undefined &&
-      caller.hostPageLive?.(params.page) === true),
+    (params.page !== undefined && caller.pageDeviceOf(params.page) === undefined),
   // Their own list's selection, which no window shows (pages and indices both read that list).
   unfocusedInOwnList: (params, caller) =>
     params.focus !== true && (caller.inOwnList === true || ownClientPage(params, caller)),
