@@ -28,12 +28,16 @@ export function newBrowserPasswordAgentAuditTrail(): BrowserPasswordAgentAuditTr
   return { entryId: null, pageOrigin: null, browserProfileId: null, approval: 'none', useId: null }
 }
 
-/** The e2e stand-in answers in the dialog's place, so its record says `dialog`. */
+/**
+ * What the record says of a person's answer: `denied` only when they declined. When Orca could not
+ * ask (Touch ID locked out, the dialog failed to open, no way to ask known), nobody answered, so it
+ * is `none`. The e2e stand-in answers in the dialog's place, so its record says `dialog`.
+ */
 export function auditApprovalOf(
   decision: BrowserPasswordAgentDecision
 ): BrowserPasswordAgentAuditApproval {
   if (!decision.allowed) {
-    return 'denied'
+    return decision.reason === 'declined' ? 'denied' : 'none'
   }
   return decision.via === 'touch-id' ? 'touch-id' : 'dialog'
 }
