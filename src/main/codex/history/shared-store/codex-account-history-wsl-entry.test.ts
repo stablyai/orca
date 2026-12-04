@@ -8,6 +8,7 @@ import { spawnProcess } from '@orca/process-host'
 import { build } from 'esbuild'
 import { expect, it } from 'vitest'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 
 async function bundleGuest(home: string): Promise<string> {
   const bundled = join(home, 'history.cjs')
@@ -77,9 +78,9 @@ it.skipIf(process.platform === 'win32')(
   15_000
 )
 
-it.skipIf(process.platform === 'win32').each([false, true])(
-  'holds publication through the last indexer write and retires after disconnect (stalled cleanup: %s)',
-  async (stalls) => {
+it.skipIf(process.platform === 'win32').each(['normal', 'stalled-cleanup', 'unconfirmed-group'])(
+  'holds publication through the last indexer write and retires after disconnect (%s)',
+  async (scenario) => {
     const home = await mkdtemp(join(tmpdir(), 'orca-history-heal-'))
     try {
       const bundled = await bundleGuest(home)
@@ -94,7 +95,12 @@ it.skipIf(process.platform === 'win32').each([false, true])(
       )
       const retired = join(home, 'indexer-retired')
       const clearing = join(home, 'marker-removal-started')
+      const groupChecked = join(home, 'group-check-started')
+      const groupAbsent = join(home, 'group-absence-confirmed')
       const preload = join(home, 'stalled-marker-removal.cjs')
+      const indexerScript = join(home, 'indexer.cjs')
+      const stalls = scenario === 'stalled-cleanup'
+      const delaysGroupProof = scenario === 'unconfirmed-group'
       const shell = join(home, 'sh')
       await mkdir(storeHome)
       await writeFile(shell, '#!/bin/sh\nexec /bin/sh -c "$2"\n', { mode: 0o700 })
@@ -104,9 +110,8 @@ it.skipIf(process.platform === 'win32').each([false, true])(
         { mode: 0o700 }
       )
       await writeFile(
-        join(home, 'codex'),
-        `#!${process.execPath}
-const { DatabaseSync } = require('node:sqlite')
+        indexerScript,
+        `const { DatabaseSync } = require('node:sqlite')
 const { writeFileSync } = require('node:fs')
 const input = require('node:readline').createInterface({ input: process.stdin })
 input.on('line', (line) => {
@@ -130,7 +135,11 @@ process.once('SIGTERM', () => {
     process.exit(0)
   }, 2_200)
 })
-`,
+`
+      )
+      await writeFile(
+        join(home, 'codex'),
+        `#!/bin/sh\nexec ${quotePosixShell(process.execPath)} ${quotePosixShell(indexerScript)} "$@"\n`,
         { mode: 0o700 }
       )
       if (stalls) {
@@ -146,10 +155,28 @@ fs.rm = (path, options) => {
 }
 `
         )
+      } else if (delaysGroupProof) {
+        await writeFile(
+          preload,
+          `const fs = require('node:fs')
+const kill = process.kill
+let checked = false
+process.kill = (pid, signal) => {
+  if (pid < 0 && signal === 0 && !fs.existsSync(${JSON.stringify(groupAbsent)})) {
+    if (!checked) {
+      checked = true
+      fs.writeFileSync(${JSON.stringify(groupChecked)}, 'started')
+    }
+    return true
+  }
+  return kill.call(process, pid, signal)
+}
+`
+        )
       }
       const child = spawnProcess({
         program: process.execPath,
-        args: stalls ? ['--require', preload, bundled] : [bundled],
+        args: scenario === 'normal' ? [bundled] : ['--require', preload, bundled],
         env: { ...process.env, HOME: home, PATH: `${home}:${process.env.PATH ?? ''}` }
       })
       const closed = once(child, 'close')
@@ -168,6 +195,22 @@ fs.rm = (path, options) => {
             .toBe('started')
         }
         child.stdin.end()
+        if (delaysGroupProof) {
+          await expect
+            .poll(() => readFile(groupChecked, 'utf8').catch(() => ''), { timeout: 5_000 })
+            .toBe('started')
+          const rival = new DatabaseSync(storeDb)
+          try {
+            // The one-shot provider group wait may time out, but the lock must still be held.
+            await expect(
+              waitForPromiseWithSignal(closed, AbortSignal.timeout(2_500))
+            ).rejects.toMatchObject({ name: 'TimeoutError' })
+            expect(() => rival.exec('BEGIN IMMEDIATE; ROLLBACK')).toThrow('database is locked')
+          } finally {
+            rival.close()
+            await writeFile(groupAbsent, 'confirmed')
+          }
+        }
         const result = await waitForPromiseWithSignal(closed, AbortSignal.timeout(6_000))
         // A prematurely killed owner can close its pipes before the fixture indexer retires.
         await expect

@@ -4,6 +4,11 @@ import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { admitProcessTreeKill } from '@orca/process-host/process-tree-kill-gate'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
+import { MessageChannel } from 'node:worker_threads'
+import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { providerGroupAbsent } from '../../provider-process/provider-group-orphan-guard'
 
 /** Spawn seam for tests; production always goes through the hardened spawnProcess wrapper. */
 export type CodexAppServerSpawn = (
@@ -14,6 +19,30 @@ export type CodexAppServerSpawn = (
 
 export const spawnCodexAppServerProcess: CodexAppServerSpawn = (program, args, options) =>
   spawnProcess({ program, args, ...options } as ProcessSpec)
+
+export async function waitForPortableWriterRetirement(
+  managed: ManagedProviderProcess
+): Promise<void> {
+  const { child } = managed
+  if (child.writerPid === undefined) {
+    await managed.exitPromise
+  }
+  if (managed.processless || child.groupVerdict === 'exited') {
+    return
+  }
+  const group = child.writerPid
+  if (group === undefined) {
+    // A supervisor can die before reporting its writer. Keep the guest's lock until it stops.
+    const hold = new MessageChannel()
+    hold.port1.ref()
+    await once(hold.port1, 'close')
+    hold.port2.close()
+    return
+  }
+  for (let waitMs = 100; !providerGroupAbsent(group); waitMs = Math.min(waitMs * 2, 1_000)) {
+    await delay(waitMs)
+  }
+}
 
 export function killCodexAppServerProcessTree(
   child: Pick<ChildProcess, 'pid' | 'kill' | 'exitCode' | 'signalCode'>,

@@ -165,3 +165,36 @@ it('holds a local WSL Codex restore without private proof and leaves nested SSH 
     params: call.params
   })
 })
+
+it('passes an explicit nested SSH Codex launch to its owner without preparing the WSL account', async () => {
+  const dependencies: WslOrcadAccountEnvDependencies = {
+    prepareClaudeLaunch: async () => {
+      throw new Error('This test launches Codex')
+    },
+    claudeTerminalEnv: () => ({}),
+    prepareCodexHome: async () => {
+      throw new TerminalSpawnDeferredError('user_resume_required')
+    },
+    managedAccountSelected: () => true,
+    accountNotApplied: () => {}
+  }
+  const params = { kind: 'explicit', agent: 'codex', spawnIntent: 'user-resume' }
+  const call = {
+    environmentId: 'wsl-host',
+    method: 'terminal.ensureAgentSession',
+    params,
+    hostSupports: async () => 'supported' as const
+  }
+  const resolveDistro = () => 'OrcaQA'
+  expect(await withWslOrcadAccountEnv(call, dependencies, resolveDistro)).toEqual({
+    ok: false,
+    message: 'terminal_spawn_deferred:user_resume_required'
+  })
+  expect(
+    await withWslOrcadAccountEnv(
+      { ...call, nestedSshTargetId: 'ssh-host' },
+      dependencies,
+      resolveDistro
+    )
+  ).toEqual({ ok: true, params })
+})

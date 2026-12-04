@@ -206,9 +206,11 @@ export async function withWslOrcadAccountEnv(
     return { ok: true, params }
   }
   const nestedSsh = Boolean(call.nestedSshTargetId?.trim())
+  if (nestedSsh && plan.agent === 'codex') {
+    return { ok: true, params }
+  }
   const target = distroTarget(distro)
   if (
-    !nestedSsh &&
     plan.agent === 'codex' &&
     (call.wslPassiveRestore || params.spawnIntent === 'automatic-restore')
   ) {

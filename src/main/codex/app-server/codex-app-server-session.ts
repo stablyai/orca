@@ -1,5 +1,4 @@
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
-import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
@@ -18,10 +17,15 @@ import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/n
 import {
   killCodexAppServerProcessTree,
   spawnCodexAppServerProcess,
+  waitForPortableWriterRetirement,
   type CodexAppServerSpawn
 } from './codex-app-server-process-tree-kill'
 import { createProviderRecordReader } from '../../provider-process/provider-record-reader'
 import { oversizedLineError } from './codex-app-server-frame-size-error'
+import {
+  buildEarlyCodexAppServerExitError,
+  codexAppServerStderrDetail
+} from './codex-app-server-exit-error'
 import { withHiddenProbeCwdRecovery } from '../../lib/hidden-probe-cwd'
 
 export type CodexAppServerInvocation = {
@@ -60,7 +64,6 @@ export type CodexAppServerRpc = {
   notify: (method: string, params?: Record<string, unknown>) => void
 }
 
-const STDERR_DETAIL_MAX_CHARS = 400
 const CODEX_APP_SERVER_KILL_SITE = 'codex-app-server-session'
 
 /** Runs a bounded JSONL session; the POSIX supervisor also stops its group if Orca dies. */
@@ -139,7 +142,7 @@ async function runCodexAppServerSessionOnce<T>(
   })
   // close guarantees complete stderr for classifying missing-subcommand versus transient failure.
   child.on('close', () => {
-    failPending(buildEarlyExitError())
+    failPending(spawnError ?? buildEarlyCodexAppServerExitError(managed))
   })
   // Exit can race stdin.write(); reject RPCs on EPIPE instead of leaving an unhandled stream error.
   child.stdin.on('error', (error) => {
@@ -238,7 +241,7 @@ async function runCodexAppServerSessionOnce<T>(
       throw new CodexAppServerTimeoutError('codex app-server session already timed out')
     }
     if (exited) {
-      throw buildEarlyExitError()
+      throw buildEarlyCodexAppServerExitError(managed)
     }
     const id = nextRequestId++
     let requestTimer: ReturnType<typeof setTimeout> | undefined
@@ -270,27 +273,6 @@ async function runCodexAppServerSessionOnce<T>(
     return response.result
   }
 
-  function stderrDetail(): string {
-    return managed.stderrTail().trim().slice(0, STDERR_DETAIL_MAX_CHARS)
-  }
-
-  function buildEarlyExitError(): Error {
-    if (spawnError) {
-      return spawnError
-    }
-    if (stderrIndicatesMissingAppServer(managed.stderrTail())) {
-      return new CodexAppServerUnsupportedError(
-        `codex CLI does not support the app-server subcommand: ${stderrDetail()}`
-      )
-    }
-    return withLostProviderOutcome(
-      new Error(
-        `codex app-server exited before completing the session${managed.stderrTail() ? `: ${stderrDetail()}` : ''}`
-      ),
-      child
-    )
-  }
-
   try {
     const session = async (): Promise<T> => {
       await requestRpc('initialize', {
@@ -310,7 +292,7 @@ async function runCodexAppServerSessionOnce<T>(
       stderrIndicatesMissingAppServer(managed.stderrTail())
     ) {
       throw new CodexAppServerUnsupportedError(
-        `codex CLI does not support the app-server subcommand: ${stderrDetail()}`
+        `codex CLI does not support the app-server subcommand: ${codexAppServerStderrDetail(managed.stderrTail())}`
       )
     }
     throw error
@@ -328,9 +310,14 @@ async function runCodexAppServerSessionOnce<T>(
     if (invocation.treeKillOnFinish && !managed.supervised && !exited) {
       await managed.terminateTree()
     }
-    // Ends stdin, gives a supervisor its full stop time (a direct child 1.5 s), then the tree.
-    await managed.close()
-    clearTimeout(deadline)
-    invocation.signal?.removeEventListener('abort', onAbort)
+    try {
+      await managed.close()
+    } finally {
+      clearTimeout(deadline)
+      invocation.signal?.removeEventListener('abort', onAbort)
+      if (invocation.usePortableSupervisor && managed.supervised) {
+        await waitForPortableWriterRetirement(managed)
+      }
+    }
   }
 }
