@@ -1,3 +1,4 @@
+import type { ClientPageList } from './runtime-browser-client-page'
 import { redactClientBrowserAutomationResult } from './browser-client-automation-result-metadata'
 import { browserClientNavigationFailure } from './browser-client-navigation-failure'
 import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
@@ -33,7 +34,7 @@ type ClientAutomationRoute = {
   hasLocalBrowser?: () => boolean
   canPlacePairedPage?: () => boolean
   resolveExecutionHostKey?(workspaceId: string): Promise<BrowserExecutionHostKeyResolution>
-  notifyWorkspace?(workspaceId: string): void
+  notifyPageList?(page: ClientPageList): void
   resolveWorkspace(selector: string): Promise<{ id: string }>
 }
 
@@ -84,7 +85,7 @@ async function runOnClientPage(
     typeof requestParams.url === 'string' &&
     options.leases.clientPageInitializations.lease(page.browserPageId, page.placement) &&
     options.resolveExecutionHostKey &&
-    options.notifyWorkspace
+    options.notifyPageList
   ) {
     if (
       typeof requestParams.expectUrl === 'string' &&
@@ -103,7 +104,7 @@ async function runOnClientPage(
       page,
       action: { type: 'navigate', url: requestParams.url },
       resolveExecutionHostKey: options.resolveExecutionHostKey,
-      notifyWorkspace: options.notifyWorkspace
+      notifyPageList: options.notifyPageList
     })
     const current = options.pages.getPage(page.browserPageId)
     if (!current || !url) {
@@ -188,7 +189,7 @@ async function resolveTargetPage(
     return undefined
   }
   const workspace = await resolveWorkspace(params.worktree)
-  return pages.listPages(workspace.id).find((page) => page.active)
+  return pages.pagesOf(workspace.id).find((page) => page.active)
 }
 
 // Relative paths (older CLIs, paired callers) stay inside the workspace; absolute ones are this host's.
