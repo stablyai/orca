@@ -1,0 +1,262 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { PanelRightClose, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useTranslate } from '@/i18n/use-translate'
+import { NativeChatModPaneTree } from './NativeChatModPaneTree'
+import { readModPaneTree } from './mod-pane-tree'
+import type { ModPaneNode } from './mod-pane-tree-model'
+import type { NativeChatModPanes } from './use-native-chat-mod-panes'
+import { NativeChatModPanesContext } from './native-chat-mod-panes-context'
+
+const RESIZE_SETTLE_MS = 150
+
+type Cells = { columns: number; rows: number; cellWidth: number; cellHeight: number }
+
+/** The panel's body in the chat's monospace cells, which the agent lays its tree out in. */
+function useModPaneCells(
+  body: React.RefObject<HTMLDivElement | null>,
+  probe: React.RefObject<HTMLSpanElement | null>
+): Cells | null {
+  const [cells, setCells] = useState<Cells | null>(null)
+  useLayoutEffect(() => {
+    const element = body.current
+    const sample = probe.current
+    if (!element || !sample) {
+      return
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const measure = (): void => {
+      const cellWidth = sample.offsetWidth / 10 || 8
+      const cellHeight = sample.offsetHeight || 16
+      const columns = Math.max(1, Math.min(1000, Math.floor(element.clientWidth / cellWidth)))
+      const rows = Math.max(1, Math.min(1000, Math.floor(element.clientHeight / cellHeight)))
+      setCells((current) =>
+        current?.columns === columns && current.rows === rows
+          ? current
+          : { columns, rows, cellWidth, cellHeight }
+      )
+    }
+    measure()
+    const observer = new ResizeObserver(() => {
+      if (timer) {
+        clearTimeout(timer)
+      }
+      timer = setTimeout(measure, RESIZE_SETTLE_MS)
+    })
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      if (timer) {
+        clearTimeout(timer)
+      }
+    }
+  }, [body, probe])
+  return cells
+}
+
+// What a Box's sizes in cells count in (NativeChatModPaneTree).
+function cellStyle(
+  cells: Cells
+): React.CSSProperties & Record<'--mod-pane-cell-width' | '--mod-pane-cell-height', string> {
+  return {
+    '--mod-pane-cell-width': `${cells.cellWidth}px`,
+    '--mod-pane-cell-height': `${cells.cellHeight}px`
+  }
+}
+
+function NativeChatModPaneBody({
+  paneId,
+  panes
+}: {
+  paneId: string
+  panes: NativeChatModPanes
+}): React.JSX.Element {
+  const t = useTranslate()
+  const body = useRef<HTMLDivElement>(null)
+  const probe = useRef<HTMLSpanElement>(null)
+  const cells = useModPaneCells(body, probe)
+  const { act, revisionOf } = panes
+  const revision = revisionOf(paneId)
+  const [drawn, setDrawn] = useState<{ tree: ModPaneNode | null; failed: boolean } | null>(null)
+  const columns = cells?.columns
+  // Height alone redraws nothing, as on Claude Code's own surfaces; each draw still sends it.
+  const rows = useRef(1)
+  const measuredRows = cells?.rows
+  // Before the draw below, which reads it in the same commit.
+  useEffect(() => {
+    if (measuredRows !== undefined) {
+      rows.current = measuredRows
+    }
+  }, [measuredRows])
+  useEffect(() => {
+    if (columns === undefined) {
+      return
+    }
+    let current = true
+    void act({ action: 'render', paneId, columns, rows: rows.current }).then((result) => {
+      if (!current) {
+        return
+      }
+      setDrawn((previous) =>
+        result.status === 'ok'
+          ? { tree: readModPaneTree(result.tree), failed: false }
+          : { tree: previous?.tree ?? null, failed: true }
+      )
+    })
+    return () => {
+      current = false
+    }
+  }, [act, columns, paneId, revision])
+  return (
+    <div
+      ref={body}
+      className="scrollbar-sleek relative min-h-0 flex-1 overflow-y-auto px-3 py-2"
+      style={cells ? cellStyle(cells) : undefined}
+    >
+      <span
+        ref={probe}
+        aria-hidden
+        className="pointer-events-none invisible absolute top-0 left-0 font-mono text-chat-code whitespace-pre"
+      >
+        0000000000
+      </span>
+      {drawn?.failed ? (
+        <p className="mb-2 text-xs text-chat-foreground-faint">
+          {t('components.native-chat.modPanes.drawFailed', 'This pane could not be drawn.')}
+        </p>
+      ) : null}
+      {drawn?.tree ? <NativeChatModPaneTree tree={drawn.tree} paneId={paneId} act={act} /> : null}
+    </div>
+  )
+}
+
+function editableFocused(): boolean {
+  const active = document.activeElement
+  return (
+    active instanceof HTMLElement &&
+    (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')
+  )
+}
+
+/** Mod panes beside the transcript: one tab per pane, the shown one drawn below. */
+function NativeChatModPanePanel({
+  panes
+}: {
+  panes: NativeChatModPanes
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const panel = useRef<HTMLElement>(null)
+  const { roster, act, focusRequest, hidden, setHidden, active } = panes
+  const shownId = roster.shownId ?? roster.panes[0]?.id ?? null
+  const open = !hidden && shownId !== null
+  // Claude Code honours a pane's ask for the keyboard only while the person isn't typing; else it
+  // stays shown without the keyboard.
+  useEffect(() => {
+    if (focusRequest === null) {
+      return
+    }
+    const honoured = open && active && !editableFocused() && panel.current !== null
+    if (honoured) {
+      panel.current?.focus({ preventScroll: true })
+    }
+    void act({ action: 'focus', paneId: honoured ? focusRequest : null })
+  }, [act, active, focusRequest, open])
+  if (!open) {
+    return null
+  }
+  const hideLabel = t('components.native-chat.modPanes.hide', 'Hide plugin panes')
+  return (
+    <aside
+      ref={panel}
+      tabIndex={-1}
+      aria-label={t('components.native-chat.modPanes.label', 'Plugin panes')}
+      data-native-chat-mod-panes
+      // While a pane holds the keyboard, typing stays with it rather than moving to the composer.
+      data-native-chat-typing-redirect-ignore="true"
+      className="flex h-full w-[min(24rem,45cqw)] min-w-56 shrink-0 flex-col border-l border-border bg-chat-pane pt-(--orca-pane-title-height) focus:outline-none"
+      onFocus={(event) => {
+        if (event.target === event.currentTarget || roster.focusedId === shownId) {
+          return
+        }
+        void act({ action: 'focus', paneId: shownId })
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget
+        // Only the chat taking the keyboard back hands it to the composer; a menu's portal does not.
+        const toChat =
+          next instanceof Element &&
+          !event.currentTarget.contains(next) &&
+          next.closest('[data-native-chat-root]') !== null
+        if (toChat && roster.focusedId !== null) {
+          void act({ action: 'focus', paneId: null })
+        }
+      }}
+    >
+      <div className="flex min-w-0 items-center gap-1 border-b border-border px-2">
+        {/* Room below the row for the line tabs' underline, which the sideways scroll would clip. */}
+        <div className="scrollbar-sleek min-w-0 flex-1 overflow-x-auto overflow-y-hidden pt-1 pb-1.5">
+          <Tabs value={shownId} onValueChange={(paneId) => void act({ action: 'show', paneId })}>
+            <TabsList variant="line" size="sm">
+              {roster.panes.map((pane) => (
+                <div key={pane.id} className="flex min-w-0 shrink-0 items-center">
+                  <TabsTrigger value={pane.id} className="max-w-40">
+                    <span className="truncate">{pane.title}</span>
+                  </TabsTrigger>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t('components.native-chat.modPanes.close', 'Close {{title}}', {
+                      title: pane.title
+                    })}
+                    onClick={() => void act({ action: 'close', paneId: pane.id })}
+                  >
+                    <X />
+                  </Button>
+                </div>
+              ))}
+            </TabsList>
+          </Tabs>
+        </div>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={hideLabel}
+              onClick={() => setHidden(true)}
+            >
+              <PanelRightClose />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {hideLabel}
+          </TooltipContent>
+        </Tooltip>
+      </div>
+      <NativeChatModPaneBody key={shownId} paneId={shownId} panes={panes} />
+    </aside>
+  )
+}
+
+/** A chat screen's body beside its mod panes; the header reads them for its panel toggle. */
+export function NativeChatModPaneLayout({
+  panes,
+  children
+}: {
+  panes: NativeChatModPanes
+  children: React.ReactNode
+}): React.JSX.Element {
+  // Not positioned: the screen's absolute header and sheets still place against the chat root.
+  return (
+    <NativeChatModPanesContext value={panes}>
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+        <NativeChatModPanePanel panes={panes} />
+      </div>
+    </NativeChatModPanesContext>
+  )
+}

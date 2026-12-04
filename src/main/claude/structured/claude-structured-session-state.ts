@@ -23,6 +23,7 @@ import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-
 import type { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-decoder'
 import type { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-command-catalog'
+import type { ClaudeModPaneHub } from '../mod-panes/claude-mod-pane-hub'
 import type { ClaudeAtRestCommandCatalog } from '../command-catalog/claude-at-rest-commands'
 import type { ClaudeInitProof } from './startup/claude-structured-init-proof'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -81,6 +82,8 @@ export type ClaudeStructuredSessionAdapterDeps = {
     fence: number
   }) => Promise<void>
   logger?: StructuredAgentSessionLogger
+  /** Draws chats' mod panes in Orca's panel; absent, no chat attaches as a pane surface. */
+  modPanes?: ClaudeModPaneHub
   /** Advance the durable resume point in place at a turn end; bookkeeping, never a turn failure. */
   persistResumePoint?: (input: {
     sessionId: string

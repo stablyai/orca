@@ -23482,6 +23482,14 @@
       },
       "explicitChatWindows": "This agent's chat isn't available on Windows yet. Open it in a terminal instead.",
       "splitRight": "Split Right",
+      "modPanes": {
+        "label": "Plugin panes",
+        "show": "Show plugin panes",
+        "hide": "Hide plugin panes",
+        "close": "Close {{title}}",
+        "submit": "Submit",
+        "drawFailed": "This pane could not be drawn."
+      },
       "splitDown": "Split Down",
       "sideChat": {
         "description": "Ask a side question in a fork beside this chat",

@@ -204,6 +204,9 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   readCommands = (id: string) => this.sessions.get(id)?.commands.commands
   manageMcp: NonNullable<StructuredAgentSessionAdapter['manageMcp']> = (record, operation) =>
     manageClaudeMcp(this.sessions, record.sessionId, operation)
+  get modPanes() {
+    return this.deps.modPanes
+  }
   readonly atRestCommands: ClaudeStructuredSessionAdapterDeps['atRestCommands']
   holdsDispatch = (sessionId: string): boolean => claudeHoldsDispatch(this.sessions.get(sessionId))
   requiresModelTransitionRestart = claudeOptions.claudeModelTransitionRestart(this.sessions)

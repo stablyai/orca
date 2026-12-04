@@ -133,6 +133,8 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   unknownHtmlAsText?: boolean
   /** GitHub strikes ~single~ tildes; agent text turns this off so ranges like 1~2 stay literal. */
   singleTildeStrikethrough?: boolean
+  /** Replaces which link and image addresses survive, for text from a less trusted author. */
+  urlTransform?: UrlTransform
 }
 
 // Why forwardRef + rest props: Radix's HoverCardTrigger asChild merges a ref
@@ -163,6 +165,7 @@ const CommentMarkdown = React.memo(
       onCopy,
       unknownHtmlAsText = false,
       singleTildeStrikethrough = true,
+      urlTransform,
       ...rest
     },
     ref
@@ -285,9 +288,10 @@ const CommentMarkdown = React.memo(
                         : {})}
                       components={blockComponents}
                       urlTransform={
-                        allowFileUriLinks
+                        urlTransform ??
+                        (allowFileUriLinks
                           ? commentMarkdownFileUriUrlTransform
-                          : commentMarkdownUrlTransform
+                          : commentMarkdownUrlTransform)
                       }
                     >
                       {growing && index === blocks.length - 1 && !block.literalMath

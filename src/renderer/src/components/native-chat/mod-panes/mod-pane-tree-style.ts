@@ -1,0 +1,122 @@
+import type { CSSProperties } from 'react'
+import { cn } from '@/lib/class-names'
+import type {
+  ModPaneBoxLayout,
+  ModPaneLength,
+  ModPaneSides,
+  ModPaneSpace,
+  ModPaneTextStyle,
+  ModPaneTone
+} from './mod-pane-tree-model'
+
+const STEP_UNITS: Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', number> = {
+  xs: 1,
+  sm: 2,
+  md: 3,
+  lg: 4,
+  xl: 6
+}
+
+// A cell of spacing is two of the chat's spacing units, which follow its UI size.
+function space(value: ModPaneSpace | null): string | undefined {
+  if (value === null) {
+    return undefined
+  }
+  const units = 'step' in value ? STEP_UNITS[value.step] : value.cells * 2
+  return `calc(var(--spacing) * ${units})`
+}
+
+function length(
+  value: ModPaneLength | null,
+  cell: '--mod-pane-cell-width' | '--mod-pane-cell-height'
+): string | undefined {
+  if (value === null) {
+    return undefined
+  }
+  return 'percent' in value ? `${value.percent}%` : `calc(var(${cell}) * ${value.cells})`
+}
+
+function sides(prefix: 'padding' | 'margin', value: ModPaneSides): CSSProperties {
+  return {
+    [`${prefix}Top`]: space(value.top),
+    [`${prefix}Right`]: space(value.right),
+    [`${prefix}Bottom`]: space(value.bottom),
+    [`${prefix}Left`]: space(value.left)
+  }
+}
+
+export function boxStyle(layout: ModPaneBoxLayout): CSSProperties {
+  return {
+    flexDirection: layout.direction,
+    flexWrap: layout.wrap ?? undefined,
+    flexGrow: layout.grow ?? undefined,
+    flexShrink: layout.shrink ?? undefined,
+    alignItems: layout.alignItems ?? undefined,
+    alignSelf: layout.alignSelf ?? undefined,
+    justifyContent: layout.justifyContent ?? undefined,
+    // Longhands only: React clearing an absent longhand would also clear a `gap` shorthand.
+    columnGap: space(layout.columnGap ?? layout.gap),
+    rowGap: space(layout.rowGap ?? layout.gap),
+    width: length(layout.width, '--mod-pane-cell-width'),
+    height: length(layout.height, '--mod-pane-cell-height'),
+    minWidth: length(layout.minWidth, '--mod-pane-cell-width'),
+    minHeight: length(layout.minHeight, '--mod-pane-cell-height'),
+    ...sides('padding', layout.padding),
+    ...sides('margin', layout.margin)
+  }
+}
+
+const TEXT_TONES: Record<ModPaneTone, string> = {
+  default: 'text-chat-foreground',
+  faint: 'text-chat-foreground-faint',
+  success: 'text-chat-diff-added',
+  danger: 'text-destructive',
+  warning: 'text-chat-warning'
+}
+
+export const SURFACE_TONES: Record<ModPaneTone, string> = {
+  default: '',
+  faint: 'bg-muted',
+  success: 'bg-chat-diff-added/10',
+  danger: 'bg-destructive/10',
+  warning: 'bg-chat-warning/10'
+}
+
+export const BORDER_TONES: Record<ModPaneTone, string> = {
+  default: 'border-border',
+  faint: 'border-border',
+  success: 'border-chat-diff-added',
+  danger: 'border-destructive',
+  warning: 'border-chat-warning'
+}
+
+export function textClasses(style: ModPaneTextStyle): string {
+  return cn(
+    style.tone && TEXT_TONES[style.tone],
+    style.size === 'caption' && 'text-2xs',
+    style.size === 'footnote' && 'text-xs',
+    (style.size === 'body' || style.size === 'heading' || style.size === 'title') && 'text-sm',
+    (style.size === 'heading' || style.size === 'title') && 'font-semibold',
+    style.weight === 'regular' && 'font-normal',
+    style.weight === 'medium' && 'font-medium',
+    style.weight === 'semibold' && 'font-semibold',
+    style.weight === 'bold' && 'font-bold',
+    style.italic && 'italic',
+    style.underline && 'underline',
+    style.strikethrough && 'line-through',
+    style.mono && 'font-mono',
+    style.tabular && 'tabular-nums',
+    style.truncate && style.maxLines === null && 'truncate'
+  )
+}
+
+export function lineClamp(style: ModPaneTextStyle): CSSProperties | undefined {
+  return style.maxLines === null
+    ? undefined
+    : {
+        display: '-webkit-box',
+        WebkitBoxOrient: 'vertical',
+        WebkitLineClamp: style.maxLines,
+        overflow: 'hidden'
+      }
+}

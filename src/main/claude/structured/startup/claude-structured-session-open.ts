@@ -103,6 +103,7 @@ async function openStartingClaudeSession(
     session,
     input.promptSuggestionsWanted?.(request.sessionId) ?? false
   )
+  deps.modPanes?.attach(request.sessionId, session.connection, session.capabilities)
   // The stored leaf is set only on a resume, and is the chat's last completed turn.
   const history = session.initialization.history
   const leafUuid = history.leafUuid

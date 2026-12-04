@@ -148,6 +148,11 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
     const answer = await this.sendControl({ subtype: 'cancel_async_message', message_uuid: uuid })
     return responseField(answer, 'cancelled')
   }
+
+  /** Any other request, as the SDK query's own `request` writes it (mod surface requests). */
+  request(request: ControlRequest): Promise<ControlAnswer> {
+    return this.sendControl(request)
+  }
 }
 
 export class ClaudeKeptAgentQuery extends ClaudeKeptAgentControlMethods {

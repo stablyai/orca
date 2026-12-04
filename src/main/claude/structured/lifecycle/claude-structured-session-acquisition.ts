@@ -77,7 +77,7 @@ export async function acquireClaudeSession({
   const contextActivity = translator?.contextActivity ?? 0
   const recordTurnEnd = claudeTurnResumePointWriter(sessionId, sessions, deps)
   const observedOptions: sessionState.ClaudeSession['reportedOptions'] = {}
-  const handlePluginUi = ui.claudePluginUiRecovery(delivery, () => liveSession)
+  const handlePluginUi = ui.claudePluginUiRecovery(delivery, () => liveSession, deps.modPanes)
   const deliver = (payload: unknown, run: () => void): void =>
     callbacks.deliver(attempt, sessionId, run, payload)
   const onMessage = (message: Record<string, unknown>): void => {

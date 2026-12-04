@@ -1026,6 +1026,10 @@ import {
 import { ContinuationContextParams } from './structured-agent-session/structured-agent-session-identifiers'
 import { AgentSessionMcpParams } from './structured-agent-session/structured-agent-session-mcp-params'
 import {
+  AgentSessionModPaneParams,
+  AgentSessionModPanesSubscribeParams
+} from './structured-agent-session/structured-agent-session-mod-pane-params'
+import {
   AcknowledgeAttentionParams,
   AgentsParams,
   AvailabilityParams,
@@ -1303,6 +1307,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.item': ItemParams,
   'agentSession.liveTextShown': LiveTextShownParams,
   'agentSession.mcp': AgentSessionMcpParams,
+  'agentSession.modPane': AgentSessionModPaneParams,
   'agentSession.modelCatalog': ModelCatalogParams,
   'agentSession.options': OptionsParams,
   'agentSession.queuedMessageDelete': QueuedMessageActionParams,
@@ -1332,6 +1337,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.sleepWorkspace': SleepWorkspaceParams,
   'agentSession.subscribe': SubscribeParams,
   'agentSession.subscribeAvailability': AvailabilityParams,
+  'agentSession.subscribeModPanes': AgentSessionModPanesSubscribeParams,
   'agentSession.subscribeStatus': null,
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
   'agentSession.switchProvider': SwitchProviderParams,
