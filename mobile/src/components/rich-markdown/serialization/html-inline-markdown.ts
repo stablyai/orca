@@ -1,5 +1,33 @@
 import { codeFenceFor } from './markdown-code-fence'
-import { BARE_URL_LINK_ATTRIBUTE, WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
+import {
+  encodeConflictingStars,
+  endsWithLineBreak,
+  isBareUrlAnchor,
+  PART_BREAK,
+  PART_CLOSE_DELIM,
+  PART_OPEN_DELIM,
+  PART_OTHER,
+  PART_PLAIN,
+  prevNonEmptyIdx,
+  textHasUnescapedUnderscore
+} from './html-emphasis-delimiter'
+import { finalizeEmittedMarks } from './html-mark-boundaries'
+import {
+  emitInlineMark,
+  emitRunChunk,
+  hasOddTrailingBackslashCached,
+  LINE_BREAK_TAG,
+  markKindFor,
+  pushRunChunk,
+  type InlineLineBreaks,
+  type InlineRunState
+} from './html-inline-marks'
+import {
+  UNDERSCORE_DELIMITER_ATTRIBUTE,
+  WORKSPACE_IMAGE_PATH_ATTRIBUTE
+} from './markdown-inline-render'
+
+export { LINE_BREAK_TAG, type InlineLineBreaks }
 
 function renderedText(node: Node): string {
   if (node.nodeType === Node.COMMENT_NODE) {
@@ -52,36 +80,8 @@ function isInlineCode(node: Node): boolean {
   )
 }
 
-/**
- * How breaks inside the serialized run are spelled: `newline` for multi-line blocks, `cell` for table
- * cells and `item` for list items, which must stay on one source line. Items also turn sibling P/DIV
- * blocks (native Enter) into breaks.
- */
-export type InlineLineBreaks = 'newline' | 'cell' | 'item'
-
-export const LINE_BREAK_TAG = '<br />'
-
-// Cells and items reopen `<br>` tokens as breaks, so escape only that opener in typed text; raw newlines render as spaces.
 function singleLineText(text: string): string {
   return text.replace(/\r\n?|\n/g, ' ').replace(/<(?=[bB][rR][ \t]*\/?>)/g, '&lt;')
-}
-
-// Readers take `\*` as an escaped asterisk, so an odd backslash run before a `*` mark needs one more.
-// The run can span parts, such as text ending in `\` followed by a span holding only `\`.
-function trailingBackslashRun(parts: readonly string[]): number {
-  let run = 0
-  for (let index = parts.length - 1; index >= 0; index--) {
-    const part = parts[index] ?? ''
-    let partRun = 0
-    while (part[part.length - 1 - partRun] === '\\') {
-      partRun++
-    }
-    run += partRun
-    if (partRun < part.length) {
-      break
-    }
-  }
-  return run
 }
 
 /** Where the trailing run of `<br />` tags (spaces between them included) starts, and its length. */
@@ -101,34 +101,65 @@ export function trailingLineBreaks(markdown: string): { start: number; count: nu
   }
 }
 
-function markMarkdown(delimiter: string, inner: string, breaks: InlineLineBreaks): string {
-  // Edge spaces and breaks go outside the delimiters: CommonMark readers leave `**a **b` and `**a<br />**` unclosed.
-  // trim() strips the same characters as the reader's \s; newline mode writes breaks as '\n', which it covers.
-  let head = inner.trimStart()
-  while (breaks !== 'newline' && head.startsWith(LINE_BREAK_TAG)) {
-    head = head.slice(LINE_BREAK_TAG.length).trimStart()
+function flushText(state: InlineRunState): void {
+  if (!state.text) {
+    return
   }
-  let body = head.trimEnd()
-  while (breaks !== 'newline' && body.endsWith(LINE_BREAK_TAG)) {
-    body = body.slice(0, -LINE_BREAK_TAG.length).trimEnd()
+  const raw = state.text.replace(/\u00a0/g, ' ')
+  state.text = ''
+  if (state.breaks === 'item' && /^[ \t\r\n]*$/.test(raw)) {
+    state.whitespace += singleLineText(raw)
+    return
   }
-  if (!body) {
-    return inner
+  let value = state.breaks === 'newline' ? raw : singleLineText(raw)
+  if (state.insidePreservedUnder > 0 && value.includes('_') && textHasUnescapedUnderscore(value)) {
+    state.hasUnescapedUnder = true
   }
-  const start = inner.length - head.length
-  return `${inner.slice(0, start)}${delimiter}${body}${delimiter}${inner.slice(start + body.length)}`
+  if (state.insideStarDepth > 0 && value.includes('*')) {
+    const prevPart = state.parts.at(-1) ?? ''
+    const prevKind = state.partKinds.at(-1) ?? PART_OTHER
+    const expectedCloseLen: 0 | 1 | 2 =
+      state.currentMarkKind === 'strong' ? 2 : state.currentMarkKind === 'em' ? 1 : 0
+    const skipSameCloseLen: 0 | 1 | 2 =
+      !state.whitespace &&
+      prevKind === PART_CLOSE_DELIM &&
+      expectedCloseLen !== 0 &&
+      prevPart.length === expectedCloseLen &&
+      prevPart[0] === '*'
+        ? expectedCloseLen
+        : 0
+    const skipUnderLead =
+      !state.whitespace && prevKind === PART_OPEN_DELIM && (prevPart === '_' || prevPart === '__')
+    value = encodeConflictingStars(value, skipSameCloseLen, skipUnderLead)
+  }
+  emitRunChunk(state, value, false, false, PART_PLAIN)
 }
 
-function isCollapsibleText(node: Node): boolean {
-  return node.nodeType === Node.TEXT_NODE && /^[ \t\r\n]*$/.test(node.textContent ?? '')
+function flushCode(state: InlineRunState): void {
+  if (!state.code) {
+    return
+  }
+  const md = codeMarkdown(state.code)
+  state.code = ''
+  emitRunChunk(state, md, false, false, PART_OTHER)
 }
 
-// The last node that draws something, so a trailing <br> is found through marks and wrappers.
-function lastRenderedLeaf(node: Node): Node | null {
-  for (let child = node.lastChild; child; child = child.previousSibling) {
+function flushPending(state: InlineRunState): void {
+  flushText(state)
+  flushCode(state)
+}
+
+function visitNodes(state: InlineRunState, nodes: Iterable<Node>): void {
+  for (const child of nodes) {
+    if (isInlineCode(child)) {
+      flushText(state)
+      state.code += inlineCodeText(child)
+      continue
+    }
     if (child.nodeType === Node.TEXT_NODE) {
-      if (!isCollapsibleText(child)) {
-        return child
+      if (child.textContent) {
+        flushCode(state)
+        state.text += child.textContent
       }
       continue
     }
@@ -136,170 +167,131 @@ function lastRenderedLeaf(node: Node): Node | null {
       continue
     }
     const tag = child.tagName.toLowerCase()
-    if (tag === 'br' || tag === 'img') {
-      return child
-    }
-    if (tag === 'label' || tag === 'ul' || tag === 'ol') {
+    if (tag === 'label') {
       continue
     }
-    const leaf = lastRenderedLeaf(child)
-    if (leaf) {
-      return leaf
+    if (tag === 'br') {
+      flushPending(state)
+      emitRunChunk(
+        state,
+        state.breaks === 'newline' ? '\n' : LINE_BREAK_TAG,
+        false,
+        state.breaks === 'item',
+        PART_BREAK
+      )
+      continue
     }
+    if (tag === 'img') {
+      flushPending(state)
+      const path = child.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? child.getAttribute('src')
+      emitRunChunk(
+        state,
+        `![${child.getAttribute('alt') ?? ''}](${path ?? ''}${titleMarkdown(child)})`,
+        false,
+        false,
+        PART_OTHER
+      )
+      continue
+    }
+    if (tag === 'a') {
+      flushPending(state)
+      const href = child.getAttribute('href') ?? ''
+      const label = inlineChildren(child, state.breaks)
+      const bare = isBareUrlAnchor(child, label)
+      if (
+        !bare &&
+        !state.whitespace &&
+        !(state.previousBlock && state.emitted && !state.previousEndsWithBreak)
+      ) {
+        const prevIdx = prevNonEmptyIdx(state.parts, state.parts.length)
+        if (prevIdx !== -1 && state.partKinds[prevIdx] === PART_PLAIN) {
+          const prevPart = state.parts[prevIdx]!
+          if (hasOddTrailingBackslashCached(state)) {
+            state.parts[prevIdx] = `${prevPart.slice(0, -1)}&#92;`
+            state.bsCheckedIdx = Math.min(state.bsCheckedIdx, prevIdx)
+          } else if (prevPart.endsWith('!')) {
+            state.parts[prevIdx] = `${prevPart.slice(0, -1)}&#33;`
+          }
+        }
+      }
+      const md = bare ? label : `[${label}](${href}${titleMarkdown(child)})`
+      emitRunChunk(state, md, false, false, PART_OTHER)
+      continue
+    }
+    if (state.breaks === 'item' && (tag === 'p' || tag === 'div')) {
+      const md = inlineChildren(child, state.breaks).trim()
+      if (!md) {
+        continue
+      }
+      flushPending(state)
+      emitRunChunk(state, md, true, endsWithLineBreak(child), PART_OTHER)
+      continue
+    }
+    const kind = markKindFor(child)
+    if (kind) {
+      emitInlineMark(
+        state,
+        kind,
+        child.getAttribute(UNDERSCORE_DELIMITER_ATTRIBUTE),
+        child,
+        flushPending,
+        visitNodes,
+        endsWithLineBreak
+      )
+      continue
+    }
+    // Transparent wrapper (`<span>`, `<font>`, etc.): flatten straight into the same stream.
+    visitNodes(state, child.childNodes)
   }
-  return null
 }
 
-function endsWithLineBreak(node: Node): boolean {
-  const leaf =
-    node instanceof Element && node.tagName.toLowerCase() === 'br' ? node : lastRenderedLeaf(node)
-  return leaf instanceof Element && leaf.tagName.toLowerCase() === 'br'
+function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLineBreaks): string {
+  const state: InlineRunState = {
+    breaks,
+    parts: [],
+    partKinds: [],
+    marks: null,
+    hasPreservedUnder: false,
+    code: '',
+    text: '',
+    whitespace: '',
+    emitted: false,
+    previousBlock: false,
+    previousEndsWithBreak: false,
+    hasUnescapedUnder: false,
+    insidePreservedUnder: 0,
+    insideStarDepth: 0,
+    currentMarkKind: null,
+    firstContentIdx: -1,
+    lastContentIdx: -1,
+    bsCheckedIdx: 0,
+    bsCheckedOdd: false
+  }
+  visitNodes(state, nodes)
+  flushPending(state)
+  if (state.whitespace && !state.previousBlock) {
+    pushRunChunk(state, state.whitespace, PART_PLAIN)
+  }
+  if (state.marks) {
+    finalizeEmittedMarks(state.parts, state.partKinds, state.marks, state.hasPreservedUnder)
+  }
+  return state.parts.join('')
 }
 
-// Serialize task label as empty: checkbox chrome is replaced by list writer’s Markdown marker.
 export function inlineMarkdown(
   node: Node | null | undefined,
   breaks: InlineLineBreaks = 'newline'
 ): string {
-  if (!node) {
-    return ''
-  }
-  if (node.nodeType === Node.TEXT_NODE) {
-    return breaks === 'newline' ? textContent(node) : singleLineText(textContent(node))
-  }
-  if (!(node instanceof Element)) {
-    return ''
-  }
-  const tag = node.tagName.toLowerCase()
-  if (tag === 'br') {
-    return breaks === 'newline' ? '\n' : LINE_BREAK_TAG
-  }
-  if (tag === 'strong' || tag === 'b') {
-    return markMarkdown('**', inlineChildren(node, breaks), breaks)
-  }
-  if (tag === 'em' || tag === 'i') {
-    return markMarkdown('*', inlineChildren(node, breaks), breaks)
-  }
-  if (tag === 's' || tag === 'del' || tag === 'strike') {
-    return markMarkdown('~~', inlineChildren(node, breaks), breaks)
-  }
-  if (isInlineCode(node)) {
-    return codeMarkdown(inlineCodeText(node))
-  }
-  if (tag === 'a') {
-    const href = node.getAttribute('href') ?? ''
-    const label = inlineChildren(node, breaks)
-    // A bare URL saves as its typed text while it is still unmarked URL text; relabeled or marked text keeps the link.
-    const isBareUrl =
-      node.getAttribute(BARE_URL_LINK_ATTRIBUTE) === href &&
-      node.childElementCount === 0 &&
-      /^https?:\/\/[^\s<]+$/.test(label)
-    return isBareUrl ? label : `[${label}](${href}${titleMarkdown(node)})`
-  }
-  if (tag === 'img') {
-    const path = node.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? node.getAttribute('src')
-    return `![${node.getAttribute('alt') ?? ''}](${path ?? ''}${titleMarkdown(node)})`
-  }
-  if (tag === 'label') {
-    return ''
-  }
-  return inlineChildren(node, breaks)
+  return node ? runInlineSerialization([node], breaks) : ''
 }
 
 export function inlineChildren(element: Element, breaks: InlineLineBreaks = 'newline'): string {
-  return inlineNodesMarkdown(element.childNodes, breaks)
+  return runInlineSerialization(element.childNodes, breaks)
 }
 
-// Adjacent text nodes are joined before escaping so a `<br>` typed across a node split stays literal.
 export function inlineNodesMarkdown(
   nodes: Iterable<Node>,
   breaks: InlineLineBreaks = 'newline'
 ): string {
-  const parts: string[] = []
-  let code = ''
-  let text = ''
-  let whitespace = ''
-  let emitted = false
-  let previousBlock = false
-  let previousEndsWithBreak = false
-  const emit = (
-    markdown: string,
-    block: boolean,
-    endsWithBreak: boolean,
-    escapeBackslash = false
-  ) => {
-    if (block || previousBlock) {
-      if (emitted && !previousEndsWithBreak) {
-        parts.push(LINE_BREAK_TAG)
-      }
-    } else if (whitespace) {
-      parts.push(whitespace)
-    } else if (escapeBackslash) {
-      // The backslash may end text already written by a wrapper such as WebKit's styled span.
-      parts.push('\\')
-    }
-    whitespace = ''
-    parts.push(markdown)
-    emitted = true
-    previousBlock = block
-    previousEndsWithBreak = endsWithBreak
-  }
-  const flushText = () => {
-    if (!text) {
-      return
-    }
-    const value = text.replace(/\u00a0/g, ' ')
-    if (breaks === 'newline') {
-      emit(value, false, false)
-    } else if (breaks === 'item' && /^[ \t\r\n]*$/.test(text)) {
-      // Formatting whitespace beside a block draws nothing; between inline runs it is a space.
-      whitespace += singleLineText(value)
-    } else {
-      emit(singleLineText(value), false, false)
-    }
-    text = ''
-  }
-  const flushCode = () => {
-    if (code) {
-      emit(codeMarkdown(code), false, false)
-      code = ''
-    }
-  }
-  for (const child of nodes) {
-    if (isInlineCode(child)) {
-      flushText()
-      code += inlineCodeText(child)
-      continue
-    }
-    if (child.nodeType === Node.TEXT_NODE) {
-      if (child.textContent) {
-        flushCode()
-        text += child.textContent
-      }
-      continue
-    }
-    const block = breaks === 'item' && child instanceof Element && /^(p|div)$/i.test(child.tagName)
-    // Spaces at a block's edges collapse, so they stay out of the line they would now share.
-    const markdown = block ? inlineMarkdown(child, breaks).trim() : inlineMarkdown(child, breaks)
-    if (!markdown) {
-      continue
-    }
-    flushText()
-    flushCode()
-    emit(
-      markdown,
-      block,
-      breaks === 'item' && endsWithLineBreak(child),
-      markdown.startsWith('*') &&
-        trailingBackslashRun(parts) % 2 === 1 &&
-        // Why: text is written verbatim, so a leading `*` the rendered text lacks is an emphasis mark.
-        !textContent(child).startsWith('*')
-    )
-  }
-  flushText()
-  flushCode()
-  if (whitespace && !previousBlock) {
-    parts.push(whitespace)
-  }
-  return parts.join('')
+  return runInlineSerialization(nodes, breaks)
 }
