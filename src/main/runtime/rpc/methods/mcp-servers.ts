@@ -21,6 +21,7 @@ import {
 import { cancelHostListHealthChecks } from '../../../mcp-servers/mcp-host-list-health-checks'
 import { botToolsEpoch } from '../../../bots/bot-tools-revision'
 import { hostListProblems } from './mcp-servers-problems'
+import { codexCheckAdmission } from '../../../bots/bot-tools-codex-args'
 import { resolveBotToolInput } from '../../../bots/bot-tool-details'
 import {
   readMcpHostList,
@@ -88,7 +89,13 @@ export const MCP_SERVER_METHODS = [
     ...notShared('workspace'),
     params: McpServersList,
     handler: (_params, context) =>
-      onHost(context, async () => withMcpAgentProblems(await readMcpHostList()))
+      onHost(context, async () => ({
+        ...withMcpAgentProblems(await readMcpHostList()),
+        // The settings a Codex check runs under now, so a client whose shown check names others
+        // knows it is old even when no change notice reached it (a relayed phone).
+        checkBasis: codexCheckAdmission('codex', context.runtime.requireStore().getSettings())
+          .checkBasis
+      }))
   }),
   defineMethod({
     name: 'mcpServers.add',

@@ -6,13 +6,12 @@ import type { BotToolProblem } from '../../../../../shared/bot-tools'
 import type { DiscoveredMcpServer } from '../../../../../shared/mcp-servers/mcp-servers'
 import { newMcpProblemsRequestId } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
-import { newMcpProblemsRequestId } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   cancelMcpServerProblems,
   discoverMcpServers,
+  readMcpServerCheck,
   readMcpServerList,
-  readMcpServerProblems,
   type McpServerList
 } from '@/runtime/mcp-servers/mcp-servers-client'
 import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
@@ -80,6 +79,9 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
   const [checkingProblems, setCheckingProblems] = useState(false)
   // Only the newest read lands: a slow one must not overwrite a later change.
   const generation = useRef(0)
+  // The settings the shown check ran under: a list read after it naming others makes it old, even
+  // when the change's own notice never arrived.
+  const shownBasis = useRef<string | undefined>(undefined)
   const problemsRequestRef = useRef<{ host: RuntimeClientTarget; requestId: string } | null>(null)
   const mountedRef = useRef(true)
 
@@ -106,13 +108,21 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
     ]).then(
       ([nextList, nextDiscovered]) => {
         if (mountedRef.current && generation.current === current) {
+          const basis = nextList.checkBasis
+          const basisChanged =
+            shownBasis.current !== undefined &&
+            basis !== undefined &&
+            basis !== shownBasis.current
+          if (basisChanged) {
+            shownBasis.current = undefined
+          }
           setState((prev) => {
             const base = prev.hostId === hostId ? prev : emptyState(hostId)
             return {
               hostId,
               list: nextList,
               discovered: nextDiscovered,
-              problems: pruneStaleProblems(base.list, nextList, base.problems),
+              problems: basisChanged ? {} : pruneStaleProblems(base.list, nextList, base.problems),
               error: null
             }
           })
@@ -142,13 +152,16 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
       const requestId = newMcpProblemsRequestId()
       problemsRequestRef.current = { host, requestId }
       setCheckingProblems(true)
-      return readMcpServerProblems(host, {
+      return readMcpServerCheck(host, {
         ...(ids ? { ids } : {}),
         requestId
       })
-        .then((found) => {
+        .then(({ problems: found, checkBasis }) => {
           if (mountedRef.current && problemsRequestRef.current?.requestId === requestId) {
             problemsRequestRef.current = null
+            if (!ids) {
+              shownBasis.current = checkBasis
+            }
             setState((prev) => {
               const base = prev.hostId === hostId ? prev : emptyState(hostId)
               if (!ids) {
@@ -186,6 +199,7 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
 
   const refresh = useCallback(() => {
     setRefreshing(true)
+    shownBasis.current = undefined
     setState((prev) => ({
       ...(prev.hostId === hostId ? prev : emptyState(hostId)),
       hostId,
@@ -215,11 +229,13 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
     void checkProblems()
     // The list or its agents' Arguments changed: the check no longer says how they are now.
     const stopListening = onMcpServersChanged(() => {
+      shownBasis.current = undefined
       cancelActiveProblemsCheck()
       setCheckingProblems(false)
       setState((prev) => (prev.hostId === hostId ? { ...prev, problems: {} } : prev))
     }, hostId)
     return () => {
+      shownBasis.current = undefined
       stopListening()
       cancelActiveProblemsCheck()
       setCheckingProblems(false)

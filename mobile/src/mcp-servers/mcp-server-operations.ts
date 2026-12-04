@@ -65,7 +65,9 @@ const AgentProblemsSchema = z
 const ListSchema = z.looseObject({
   servers: z.array(McpServerSchema),
   agentFiles: AgentFilesSchema,
-  agentProblems: AgentProblemsSchema
+  agentProblems: AgentProblemsSchema,
+  // The settings a Codex check runs under now; absent from an older host.
+  checkBasis: z.string().optional().catch(undefined)
 })
 
 export type PhoneMcpServerList = z.output<typeof ListSchema>
@@ -154,7 +156,9 @@ export const mcpServerProblemsRead = operation(
           kind: z.enum(['sign-in', 'failed', 'unconfirmed']),
           detail: z.string().optional()
         })
-      )
+      ),
+      // The settings the check ran under; absent from an older host and for Claude Code.
+      checkBasis: z.string().optional().catch(undefined)
     })
   )
 )
