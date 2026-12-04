@@ -74,6 +74,8 @@ class OrchestrationDbCore {
   workerAutoReleaseEnabled: (() => boolean) | undefined
   /** PTYs whose pointers were released this session; title edges skip the release write for them. */
   readonly releasedPointerPtyIds = new Set<string>()
+  /** In-memory listeners woken when `orchestration.brief` stamps `brief_fetched_at`. */
+  readonly briefFetchedListeners = new Map<string, Set<(fetchedAt: string) => void>>()
 
   constructor(dbPath: (string & {}) | ':memory:') {
     this.db = new Database(dbPath)
@@ -298,6 +300,7 @@ class OrchestrationDbCore {
       listener()
     }
     this.closeListeners.clear()
+    this.briefFetchedListeners.clear()
     this.db.close()
   }
 }

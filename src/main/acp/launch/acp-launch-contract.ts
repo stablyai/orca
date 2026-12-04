@@ -39,6 +39,10 @@ export type AcpConversationBackend = {
     launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>
   ): boolean
   movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
+  offeredResumeModel?(
+    cursor: string | undefined,
+    response: AcpSessionStarted['response']
+  ): string | undefined
 }
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
