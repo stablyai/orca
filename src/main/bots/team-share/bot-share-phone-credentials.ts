@@ -65,7 +65,8 @@ export class BotSharePhoneCredentialOutbox {
 
   constructor(
     userDataPath: string,
-    private readonly cloud: () => CredentialRemovalCloud | null
+    private readonly cloud: () => CredentialRemovalCloud | null,
+    private readonly enabled: () => boolean = () => true
   ) {
     this.path = join(userDataPath, OUTBOX_FILENAME)
   }
@@ -110,10 +111,19 @@ export class BotSharePhoneCredentialOutbox {
   }
 
   private async drainOnce(): Promise<void> {
-    await this.load()
     this.stop()
+    if (!this.enabled()) {
+      return
+    }
+    await this.load()
+    if (!this.enabled()) {
+      return
+    }
     const cloud = this.cloud()
     for (const item of this.items) {
+      if (!this.enabled()) {
+        return
+      }
       const sent = cloud
         ? await cloud.call(
             shareDevicePath(item.botId, item.shareId, item.deviceId),
@@ -129,7 +139,7 @@ export class BotSharePhoneCredentialOutbox {
         )
       }
     }
-    if (this.items.length > 0) {
+    if (this.items.length > 0 && this.enabled()) {
       this.timer = setTimeout(() => void this.drain(), RETRY_MS)
       this.timer.unref?.()
     }

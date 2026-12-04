@@ -7919,7 +7919,8 @@
       "original": {
         "copiedFrom": "複製自 {{who}}",
         "viewOriginal": "檢視原始版本",
-        "originalGone": "已不可用"
+        "originalGone": "已不可用",
+        "sharedBy": "由 {{who}} 分享"
       },
       "sameLinkShort": "已建立的副本保持不變。",
       "invite": {

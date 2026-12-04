@@ -7724,7 +7724,8 @@
       "original": {
         "viewOriginal": "オリジナルを表示",
         "originalGone": "利用できなくなりました",
-        "copiedFrom": "{{who}} からコピー"
+        "copiedFrom": "{{who}} からコピー",
+        "sharedBy": "{{who}} が共有"
       },
       "sameLinkShort": "作成済みのコピーはそのままです。",
       "invite": {

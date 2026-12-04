@@ -30241,7 +30241,8 @@
       "copy": {
         "viewOriginal": "Original anzeigen",
         "originalGone": "Nicht mehr verfügbar",
-        "copiedFrom": "Kopiert von {{who}}"
+        "copiedFrom": "Kopiert von {{who}}",
+        "sharedBy": "Geteilt von {{who}}"
       },
       "error": {
         "blocked": "In den zu teilenden Inhalten wurde ein Secret gefunden. Entferne es und versuche es erneut.",
@@ -30263,7 +30264,11 @@
         "ownWorkspace": "Du bekommst eigene Chats, Terminals und Browser-Tabs auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
         "everyoneSeesChats": "Alle mit Zugriff sehen alle Chats von {{name}}.",
         "pausesThere": "Er pausiert, solange dieser Computer aus ist."
-      }
+      },
+      "shareBot": "Bot teilen…",
+      "manageSharing": "Freigabe verwalten…",
+      "isShared": "{{name}} ist geteilt",
+      "manageLinks": "Links verwalten"
     },
     "host": {
       "errors": {

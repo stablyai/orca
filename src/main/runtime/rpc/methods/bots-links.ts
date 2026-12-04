@@ -2,17 +2,9 @@
 import { BotLinkedAccount } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import type { BotsCloudClient } from '../../../connector-cloud/bots-cloud-client'
 import { clearWorkspaceLogin } from '../../../linear/accounts/linear-login-store'
-import { defineMethod, InvalidArgumentError } from '../core'
+import { defineMethod } from '../core'
+import { requireTeamSharing } from './bots-caller-gates'
 import { withHostCloudClient } from './bots-slack'
-import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
-
-const SHARING_OFF = 'Sharing with teammates is not on for this Orca account.'
-
-function requireTeamSharing(): void {
-  if (!teamSharingOn()) {
-    throw new InvalidArgumentError(SHARING_OFF)
-  }
-}
 
 /** A Linear workspace's login came with its link (bots.linear.unlink); it goes with the last one. */
 async function forgetLinearLoginOnceUnlinked(

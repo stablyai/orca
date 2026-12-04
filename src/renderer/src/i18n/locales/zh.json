@@ -29562,7 +29562,8 @@
       "copy": {
         "viewOriginal": "查看原始版本",
         "originalGone": "已不可用",
-        "copiedFrom": "复制自 {{who}}"
+        "copiedFrom": "复制自 {{who}}",
+        "sharedBy": "由 {{who}} 分享"
       },
       "error": {
         "blocked": "要分享的内容中发现了密钥。请移除后重试",
@@ -29584,7 +29585,11 @@
         "ownWorkspace": "你会在 {{owner}} 的电脑上拥有自己的聊天、终端和浏览器标签页，并使用 {{owner}} 的账号。",
         "everyoneSeesChats": "所有有权访问的人都能看到 {{name}} 的全部聊天。",
         "pausesThere": "那台电脑关机时它会暂停。"
-      }
+      },
+      "shareBot": "分享 bot…",
+      "manageSharing": "管理分享…",
+      "isShared": "{{name}} 已分享",
+      "manageLinks": "管理链接"
     },
     "automations": {
       "paused": "已暂停",

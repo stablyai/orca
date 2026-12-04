@@ -8531,7 +8531,8 @@
       "original": {
         "copiedFrom": "복사한 곳: {{who}}",
         "viewOriginal": "원본 보기",
-        "originalGone": "더 이상 사용할 수 없음"
+        "originalGone": "더 이상 사용할 수 없음",
+        "sharedBy": "공유한 사람: {{who}}"
       },
       "receive": {
         "fromLink": "링크에서",

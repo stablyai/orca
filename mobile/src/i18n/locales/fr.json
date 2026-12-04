@@ -7939,7 +7939,8 @@
       "original": {
         "viewOriginal": "Voir l’original",
         "originalGone": "Plus disponible",
-        "copiedFrom": "Copié depuis {{who}}"
+        "copiedFrom": "Copié depuis {{who}}",
+        "sharedBy": "Partagé par {{who}}"
       },
       "sameLinkShort": "Les copies déjà créées restent telles quelles.",
       "invite": {

@@ -8386,7 +8386,8 @@
       "original": {
         "viewOriginal": "Orijinali görüntüle",
         "originalGone": "Artık kullanılamıyor",
-        "copiedFrom": "Kopyalandığı kişi: {{who}}"
+        "copiedFrom": "Kopyalandığı kişi: {{who}}",
+        "sharedBy": "Paylaşan: {{who}}"
       },
       "sameLinkShort": "Daha önce oluşturulan kopyalar olduğu gibi kalır.",
       "receive": {

@@ -8193,7 +8193,8 @@
       "original": {
         "viewOriginal": "查看原始版本",
         "originalGone": "已不可用",
-        "copiedFrom": "复制自 {{who}}"
+        "copiedFrom": "复制自 {{who}}",
+        "sharedBy": "由 {{who}} 分享"
       },
       "sameLinkShort": "已制作的副本保持不变",
       "invite": {

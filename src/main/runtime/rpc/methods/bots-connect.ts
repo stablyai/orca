@@ -19,14 +19,12 @@ import { keepConnectedLinearLogin } from '../../../linear/accounts/linear-login-
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '../../../../../cloud/packages/connector-contract/src/connect-messages'
 import type { ConnectorConnectSource } from '../../../../shared/connectors/connector-cloud-contract'
 import { defineMethod, InvalidArgumentError } from '../core'
+import { requireTeamSharing } from './bots-caller-gates'
 import { withHostCloudClient } from './bots-slack'
-import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
-
-const SHARING_OFF = 'Sharing with teammates is not on for this Orca account.'
 
 function assertConnectSourceAllowed(source: ConnectorConnectSource): void {
-  if (source === 'slack' && !teamSharingOn()) {
-    throw new InvalidArgumentError(SHARING_OFF)
+  if (source === 'slack') {
+    requireTeamSharing()
   }
 }
 

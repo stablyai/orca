@@ -8287,7 +8287,8 @@
       "original": {
         "viewOriginal": "Открыть оригинал",
         "originalGone": "Больше недоступен",
-        "copiedFrom": "Источник копии: {{who}}"
+        "copiedFrom": "Источник копии: {{who}}",
+        "sharedBy": "Автор ссылки: {{who}}"
       },
       "sameLinkShort": "Уже сделанные копии не изменятся."
     },

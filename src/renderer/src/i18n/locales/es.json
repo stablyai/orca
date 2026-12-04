@@ -30866,7 +30866,8 @@
       "copy": {
         "viewOriginal": "Ver original",
         "originalGone": "Ya no está disponible",
-        "copiedFrom": "Copiado de {{who}}"
+        "copiedFrom": "Copiado de {{who}}",
+        "sharedBy": "Compartido por {{who}}"
       },
       "error": {
         "blocked": "Se encontró un secreto en lo que se compartiría. Quítalo y vuelve a intentarlo.",
@@ -30888,7 +30889,11 @@
         "ownWorkspace": "Tienes tus propios chats, terminales y pestañas del navegador en la computadora de {{owner}}, con las cuentas de {{owner}}.",
         "everyoneSeesChats": "Todas las personas con acceso ven todos los chats de {{name}}.",
         "pausesThere": "Se pausa mientras esa computadora está apagada."
-      }
+      },
+      "shareBot": "Compartir bot…",
+      "manageSharing": "Gestionar el uso compartido…",
+      "isShared": "{{name}} está compartido",
+      "manageLinks": "Gestionar enlaces"
     },
     "host": {
       "errors": {
