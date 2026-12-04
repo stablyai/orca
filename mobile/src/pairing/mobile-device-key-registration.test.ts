@@ -187,6 +187,15 @@ describe('mobile Ed25519 device key proofs and peer identity', () => {
     })
     expect(active.credentialNotReady).toBe(false)
     expect(active.authCredential?.kind).toBe('device-key')
+    // Non-auth transport errors must never latch bearer fallback.
+    expect(active.onAuthRejected(new Error('E2EE v2 outbound buffer overflow'))).toBe('reject')
+    expect(
+      prepareMobileDeviceKeyAuthSession({
+        hostId,
+        allowDeviceKey: true,
+        deviceToken: 'live-bearer-token'
+      }).authCredential?.kind
+    ).toBe('device-key')
     expect(active.onAuthRejected(new MobileE2EEAuthenticationError('registry_unavailable'))).toBe(
       'retry'
     )

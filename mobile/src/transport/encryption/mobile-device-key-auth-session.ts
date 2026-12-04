@@ -59,32 +59,32 @@ export function prepareMobileDeviceKeyAuthSession(args: {
       }
     : undefined
 
+  let authenticated = false
   return {
     authCredential,
     deviceKeyId: activeKey?.deviceId ?? null,
     credentialNotReady,
     onAuthenticated: () => {
+      authenticated = true
       if (activeKey && args.hostId) {
         void scrubMigratedHostDeviceToken(args.hostId, activeKey.deviceId)
       }
     },
     onAuthRejected: (error) => {
-      const authError = error instanceof MobileE2EEAuthenticationError ? error : undefined
-      if (authError?.code === 'registry_unavailable') {
+      if (authenticated || !(error instanceof MobileE2EEAuthenticationError)) {
+        return 'reject'
+      }
+      if (error.code === 'registry_unavailable') {
         return 'retry'
       }
       if (!activeKey) {
         return 'reject'
       }
-      if (
-        authError?.code === 'device_revoked' &&
-        authError.deviceId === activeKey.deviceId &&
-        args.hostId
-      ) {
+      if (error.code === 'device_revoked' && error.deviceId === activeKey.deviceId && args.hostId) {
         void deleteHostDeviceKey(args.hostId).catch(() => undefined)
         return 'reject'
       }
-      if (authError?.code !== 'device_revoked' && !isMigratedDeviceToken(args.deviceToken)) {
+      if (error.code !== 'device_revoked' && !isMigratedDeviceToken(args.deviceToken)) {
         // Downgraded desktop or unsynced key: fall back to the live bearer token across Direct and Relay without locking the user out.
         if (args.hostId) {
           bearerFallbackHosts.add(args.hostId)

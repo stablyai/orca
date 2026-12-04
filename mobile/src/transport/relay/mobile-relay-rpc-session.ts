@@ -123,14 +123,16 @@ export function connectMobileRelayRpcSession(args: {
       streams.handleBinary(plaintext)
     },
     onError: (error) => {
-      const disposition = keyAuth?.onAuthRejected(error) ?? 'reject'
-      if (disposition === 'fallback-to-token') {
-        fail(new Error('E2EE device key rejected; falling back to bearer token'))
-        return
-      }
-      if (disposition === 'retry') {
-        fail(new Error('E2EE device registry temporarily unavailable'))
-        return
+      if (error instanceof MobileE2EEAuthenticationError) {
+        const disposition = keyAuth?.onAuthRejected(error) ?? 'reject'
+        if (disposition === 'fallback-to-token') {
+          fail(new Error('E2EE device key rejected; falling back to bearer token'))
+          return
+        }
+        if (disposition === 'retry') {
+          fail(new Error('E2EE device registry temporarily unavailable'))
+          return
+        }
       }
       fail(error)
     }
