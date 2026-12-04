@@ -219,3 +219,32 @@ it('returns a newly remembered refusal immediately while its async memo write is
   }
   expect(await derivation).toEqual(refusal)
 })
+
+it('delivers a remembered refusal to launch callers without waiting for slow memo persistence', async () => {
+  const codexVersion = 'codex-cli launch-refused-in-flight'
+  await writeProbe('codex', codexVersion)
+  const other = await writeProbe('other-codex', codexVersion)
+  const refusal = { kind: 'refused', codexVersion, failure: 'launch refusal' } as const
+  await memoizeCodexHookAnswerAsync(other, fingerprintCodexSync(other)!, command, refusal)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  const writePaused = Promise.withResolvers<void>()
+  const allowWrite = Promise.withResolvers<void>()
+  memoRead.holdWrite = {
+    prefix: `${getCodexHookTrustMemoPath()}.`,
+    pause: () => {
+      writePaused.resolve()
+      return allowWrite.promise
+    }
+  }
+
+  try {
+    // Launch lookup must settle with the refusal while advisory memo persistence is still blocked.
+    const launchAnswer = resolveCodexHookAnswerForLaunch(1_500)
+    await writePaused.promise
+    expect(await launchAnswer).toEqual(refusal)
+  } finally {
+    allowWrite.resolve()
+    await _internals.drainDerivationsForTesting()
+  }
+})

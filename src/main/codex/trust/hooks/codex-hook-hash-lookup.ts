@@ -1,6 +1,5 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
-import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
 import {
   resolveCodexCommand,
   resolveCodexCommandAsync,
@@ -42,6 +41,8 @@ type KnownAnswer = {
 // Re-probe persisted binary versions once per process before trusting their answers.
 const answers = new Map<string, KnownAnswer>()
 const derivations = new Map<string, Promise<CodexHookAnswer>>()
+// Settles as soon as an answer is remembered, before advisory memo persistence completes.
+const derivationAnswers = new Map<string, Promise<CodexHookAnswer>>()
 // Only app main may spawn Codex after PATH hydration; other callers read the memo.
 let appPathReady: Promise<unknown> | null = null
 
@@ -59,6 +60,15 @@ export async function lookupCodexHookAnswer(
   codexPath: string,
   command: string,
   zeroWait = false
+): Promise<CodexHookAnswer> {
+  return lookupCodexHookAnswerInternal(codexPath, command, zeroWait, true)
+}
+
+async function lookupCodexHookAnswerInternal(
+  codexPath: string,
+  command: string,
+  zeroWait: boolean,
+  waitForMemo: boolean
 ): Promise<CodexHookAnswer> {
   // A warm answer must still be able to beat the existing zero-wait timer.
   const fingerprint = zeroWait ? fingerprintCodexSync(codexPath) : await fingerprintCodex(codexPath)
@@ -80,15 +90,41 @@ export async function lookupCodexHookAnswer(
       : await readMemoizedCodexHookAnswer(codexPath, command, fingerprint)
     return answer ?? { kind: 'pending', failure: 'Orca has not asked Codex yet' }
   }
-  return dedupeInFlightRun(derivations, fingerprint, () =>
-    askCodexForHookHashes(codexPath, command, fingerprint)
-  )
+  return startDerivation(codexPath, command, fingerprint, waitForMemo)
+}
+
+function startDerivation(
+  codexPath: string,
+  command: string,
+  fingerprint: string,
+  waitForMemo: boolean
+): Promise<CodexHookAnswer> {
+  let run = derivations.get(fingerprint)
+  let ready = derivationAnswers.get(fingerprint)
+  if (!run || !ready) {
+    const answerReady = Promise.withResolvers<CodexHookAnswer>()
+    ready = answerReady.promise
+    derivationAnswers.set(fingerprint, ready)
+    run = askCodexForHookHashes(codexPath, command, fingerprint, answerReady.resolve).finally(
+      () => {
+        if (derivations.get(fingerprint) === run) {
+          derivations.delete(fingerprint)
+        }
+        if (derivationAnswers.get(fingerprint) === ready) {
+          derivationAnswers.delete(fingerprint)
+        }
+      }
+    )
+    derivations.set(fingerprint, run)
+  }
+  return waitForMemo ? run : ready
 }
 
 async function askCodexForHookHashes(
   codexPath: string,
   command: string,
-  fingerprint: string
+  fingerprint: string,
+  onAnswer: (answer: CodexHookAnswer) => void
 ): Promise<CodexHookAnswer> {
   let answer: CodexHookAnswer
   try {
@@ -103,14 +139,17 @@ async function askCodexForHookHashes(
   }
   if (answer.kind === 'pending') {
     // Throttle repeated failures while allowing boot-time PATH issues to recover.
-    return remember(codexPath, {
+    remember(codexPath, {
       fingerprint,
       command,
       answer,
       retryAt: Date.now() + PENDING_RETRY_MS
     })
+    onAnswer(answer)
+    return answer
   }
   remember(codexPath, { fingerprint, command, answer })
+  onAnswer(answer)
   await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
   return answer
 }
@@ -131,12 +170,21 @@ export async function resolveCodexHookAnswer(
   codexPath?: string,
   zeroWait = false
 ): Promise<CodexHookAnswer> {
+  return resolveCodexHookAnswerInternal(codexPath, zeroWait, true)
+}
+
+async function resolveCodexHookAnswerInternal(
+  codexPath: string | undefined,
+  zeroWait: boolean,
+  waitForMemo: boolean
+): Promise<CodexHookAnswer> {
   // Resolve the same hydrated PATH that panes use.
   await appPathReady
-  return lookupCodexHookAnswer(
+  return lookupCodexHookAnswerInternal(
     codexPath ?? (zeroWait ? resolveCodexCommand() : await resolveCodexCommandForHookLookup()),
     getManagedCommand(getManagedScriptPath()),
-    zeroWait
+    zeroWait,
+    waitForMemo
   )
 }
 
@@ -210,10 +258,10 @@ function codexNotFound(codexPath: string): CodexHookAnswer {
   }
 }
 
-/** Return null when the answer exceeds the launch wait budget. */
+/** Return null when the answer exceeds the launch wait budget; never blocks launch on advisory memo writes. */
 export function resolveCodexHookAnswerForLaunch(waitMs: number): Promise<CodexHookAnswer | null> {
   return withTimeout<CodexHookAnswer | null>(
-    resolveCodexHookAnswer(undefined, waitMs === 0),
+    resolveCodexHookAnswerInternal(undefined, waitMs === 0, false),
     waitMs,
     null
   )
@@ -240,6 +288,10 @@ export const _internals = {
   resetForTesting(): void {
     answers.clear()
     derivations.clear()
+    derivationAnswers.clear()
     appPathReady = null
+  },
+  async drainDerivationsForTesting(): Promise<void> {
+    await Promise.allSettled(derivations.values())
   }
 }
