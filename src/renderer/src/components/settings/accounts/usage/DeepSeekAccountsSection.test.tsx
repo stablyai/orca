@@ -2,11 +2,12 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeepSeekCredentialsStatus } from '../../../../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { DeepSeekAccountsSection } from './DeepSeekAccountsSection'
 import type { UsageCredentialHost } from './usage-credential-host'
 
-const credentials = vi.hoisted(() => ({
-  status: null as DeepSeekCredentialsStatus | null
+const credentials = vi.hoisted((): { status: DeepSeekCredentialsStatus | null } => ({
+  status: null
 }))
 
 vi.mock('./use-deepseek-credentials', () => ({
@@ -21,7 +22,7 @@ vi.mock('./use-deepseek-credentials', () => ({
   })
 }))
 
-const REMOTE_OWNER = { kind: 'environment', environmentId: 'env-1' } as const
+const REMOTE_OWNER: RuntimeClientTarget = { kind: 'environment', environmentId: 'env-1' }
 
 function renderSection(
   host: UsageCredentialHost,
