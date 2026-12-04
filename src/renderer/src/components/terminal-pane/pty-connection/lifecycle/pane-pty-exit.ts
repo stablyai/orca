@@ -19,6 +19,7 @@ import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
 import { expectExitedSplitPaneClose } from './exited-split-pane-close'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { isPaneResumingInPlace } from '../../session-restore/spawn-deferral/pane-spawn-deferral-registry'
 
 export function initializePanePtyExit(session: ConnectPanePtySession): void {
   session.focusSurvivingPtyPaneAfterKeptExit = (): void => {
@@ -149,7 +150,9 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       session.manager.setPaneGpuRendering(session.pane.id, true)
       if (replacedByRestart) {
         // Nothing else will replace this process; the pane takes it back when shown.
-        armRestartReplacement(session, ptyId)
+        if (!isPaneResumingInPlace(session.cacheKey)) {
+          armRestartReplacement(session, ptyId)
+        }
         return
       }
       const sleepingRecordEntry = session.getSleepingRecordForPane(useAppStore.getState())

@@ -11,7 +11,11 @@ import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session
 import type { ResumeSpawnAdmission } from '../host-env/saved-resume-admission'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { type PtySpawnTiming, createPtySpawnTiming } from '../spawn/pty-spawn-timing'
-import { noCodexResumeLaunch, type CodexResumeLaunch } from '../host-env/codex-resume'
+import {
+  noCodexResumeLaunch,
+  type CodexResumeLaunch,
+  type PreparedCodexResumeHome
+} from '../host-env/codex-resume'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
@@ -84,6 +88,7 @@ export type PtyIpcSpawnState = {
   nativeWindowsConptySpawn: boolean
   codexSelectionTarget: CodexAccountSelectionTarget
   codexResumeLaunch: CodexResumeLaunch
+  windowsCodexRestart?: PreparedCodexResumeHome
   /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
   resumeAdmission: ResumeSpawnAdmission | null
   launchCommand: string | undefined

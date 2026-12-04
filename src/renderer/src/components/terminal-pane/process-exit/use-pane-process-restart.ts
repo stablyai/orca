@@ -82,7 +82,11 @@ export function usePaneProcessRestart({
   | 'worktreeId'
 >) {
   const handleRestartPane = useCallback(
-    (paneId: number, startup: PtyConnectionDeps['startup'], options: { focus: boolean }) => {
+    (
+      paneId: number,
+      startup: PtyConnectionDeps['startup'],
+      options: { focus: boolean; replacementPtyId?: string }
+    ) => {
       const manager = managerRef.current
       const pane = manager?.getPanes().find((candidate) => candidate.id === paneId)
       if (!manager || !pane) {
@@ -104,7 +108,7 @@ export function usePaneProcessRestart({
         }
         panePtyBinding?.dispose()
         panePtyBindingsRef.current.delete(paneId)
-        syncPanePtyLayoutBinding(paneId, null)
+        syncPanePtyLayoutBinding(paneId, options.replacementPtyId ?? null)
         const replacesPtyId = releasePaneTransportForRestart(transport)
         paneTransportsRef.current.delete(paneId)
         setCacheTimerStartedAt(makePaneKey(tabId, pane.leafId), null)
@@ -116,8 +120,9 @@ export function usePaneProcessRestart({
           cwd,
           startup,
           releaseResumeInPlace,
-          ...(replacesPtyId ? { replacesPtyId } : {}),
-          restartsPane: true,
+          ...(options.replacementPtyId
+            ? { replacementPtyId: options.replacementPtyId }
+            : { ...(replacesPtyId ? { replacesPtyId } : {}), restartsPane: true }),
           mountFollowsTerminalPark: false,
           invalidateRetainedInlineScrollback: (leafId) => {
             initialLayoutRef.current = clearRetainedInlineScrollback(

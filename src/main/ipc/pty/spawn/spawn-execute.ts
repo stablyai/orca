@@ -188,6 +188,9 @@ export async function executePtySpawn(
       if (!facts.attachOnlyView) {
         await chooseFresh()
       }
+      if (facts.recheckBeforeProviderSpawn) {
+        await facts.recheckBeforeProviderSpawn()
+      }
       validateDispatch()
       ctx.result = facts.attachOnlyView
         ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)

@@ -20,6 +20,8 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
+import { provePtyIpcWindowsCodexRestart } from './spawn-env-codex'
+import { CODEX_WINDOWS_RESTART_REFUSED } from '../../../codex/history/resume/codex-windows-restart-rollout'
 
 export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
@@ -56,7 +58,11 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
       await buildPtyIpcSpawnOptions(ctx)
     },
     facts: () => ({
+      recheckBeforeProviderSpawn: ctx.codexResumeLaunch.codexResumeHome?.windowsRestart?.recheck,
       validateDispatch: () => {
+        if (ctx.windowsCodexRestart && !ctx.spawnOptions.command) {
+          throw new Error(CODEX_WINDOWS_RESTART_REFUSED)
+        }
         ctx.paneAgentLaunch?.refuseIfClosed()
         if (ORCA_LAYOUT_OWNER_IS_MAIN) {
           refuseClosedPaneSpawn(deps.store, ctx.args.tabId, ctx.args.leafId)
@@ -66,6 +72,9 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
       savedResumePaneKey: ctx.stablePaneKey,
       launchConfig: ctx.effectiveLaunchConfig,
       suppressRefusedLaunch: () => {
+        if (ctx.windowsCodexRestart) {
+          throw new Error(CODEX_WINDOWS_RESTART_REFUSED)
+        }
         ctx.launchCommand = undefined
         ctx.env = ctx.baseEnv = ctx.spawnEnv = ctx.spawnOptions.env
         ctx.effectiveLaunchConfig = undefined
@@ -105,11 +114,16 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
     ...(args.replacesPtyId !== undefined
       ? {
           replace: async () => {
+            const proof = provePtyIpcWindowsCodexRestart(ctx)
+            if (proof) {
+              await proof
+            }
             ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {
               replacesPtyId: args.replacesPtyId!,
               paneKey: resolveEarlyPaneKey(args),
               worktreeId: args.worktreeId,
-              connectionId: args.connectionId
+              connectionId: args.connectionId,
+              requireOwner: Boolean(ctx.windowsCodexRestart)
             })
             await admit()
           }

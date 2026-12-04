@@ -26,6 +26,8 @@ import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { isWslShellName } from '../../../../../shared/shell/launch/local-windows-terminal-runtime'
 
 export type AgentAccountRestartStartup = {
   command: string
@@ -45,6 +47,23 @@ type AccountRestartPane = {
 
 type AccountRestartTarget = Pick<AccountRestartPane, 'worktreeId' | 'shellOverride'>
 
+export function requiresVerifiedWindowsCodexRestart(
+  state: AppState,
+  args: AccountRestartTarget
+): boolean {
+  return (
+    state.settings?.codexShareHistoryAcrossAccounts !== false &&
+    getExecutionHostIdForWorktree(state, args.worktreeId) === LOCAL_EXECUTION_HOST_ID &&
+    !getConnectionIdFromState(state, args.worktreeId) &&
+    !isWslShellName(args.shellOverride ?? state.settings?.terminalWindowsShell) &&
+    resolveAccountRestartLaunchTarget(
+      state,
+      args,
+      getLocalProjectExecutionRuntimeContext(state, args.worktreeId)
+    ).platform === 'win32'
+  )
+}
+
 /**
  * The resume startup for the pane's own session, or null when it has none to name.
  * Capture it before restart clears the old pane's status.
@@ -57,6 +76,17 @@ export function resolveAgentAccountRestartResumeStartup(
   const paneKey = makePaneKey(args.tabId, args.leafId)
   const entry = state.agentStatusByPaneKey.get(paneKey)
   const sleeping = state.sleepingAgentSessionsByPaneKey[paneKey]
+  if (
+    agent === 'codex' &&
+    requiresVerifiedWindowsCodexRestart(state, args) &&
+    (!entry ||
+      entry.restoredUnconfirmed ||
+      entry.executionHost === 'shared' ||
+      entry.terminalResumeEligible === false ||
+      !entry.providerSession?.transcriptPath)
+  ) {
+    return null
+  }
   const agentType = entry?.agentType ?? sleeping?.agent
   if (agentType !== agent) {
     return null
@@ -132,7 +162,11 @@ export function buildPaneAccountRestartStartup(
   ) {
     return null
   }
-  if (resume || agent === 'claude') {
+  if (
+    resume ||
+    agent === 'claude' ||
+    (agent === 'codex' && requiresVerifiedWindowsCodexRestart(useAppStore.getState(), args))
+  ) {
     return resume
   }
   // Why: a fresh agy replaces whatever runs there, so the pane must still show agy, not another agent or its shell.

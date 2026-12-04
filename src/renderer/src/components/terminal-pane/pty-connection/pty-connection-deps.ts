@@ -34,6 +34,8 @@ export type PtyConnectionDeps = {
   startup?: PtyPaneStartup
   /** The pane's previous PTY; main stops it before this connection's first fresh spawn. */
   replacesPtyId?: string
+  /** A PTY the host already started for this account restart. */
+  replacementPtyId?: string
   /** The user's Restart of this pane, even when its terminal already exited (no `replacesPtyId`). */
   restartsPane?: true
   /** Ownership acquired before clearing the old binding; released on spawn settlement or disposal. */

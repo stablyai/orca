@@ -26142,6 +26142,9 @@
     "close": "Close"
   },
   "terminal": {
+    "codexRestart": {
+      "sessionUnverified": "Couldn’t restart this Codex conversation on the selected account."
+    },
     "recentImages": {
       "pasted": "Pasted image",
       "open": "Open preview",

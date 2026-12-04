@@ -18,6 +18,7 @@ export async function stopReplacedPaneOwner(
     paneKey: string | null
     worktreeId: string | undefined
     connectionId: string | null | undefined
+    requireOwner?: boolean
   }
 ): Promise<ReplacedPaneOwner> {
   const owner = resolveStablePaneOwner(
@@ -27,7 +28,7 @@ export async function stopReplacedPaneOwner(
     args.worktreeId,
     args.connectionId
   )
-  if (owner && owner.ptyId !== args.replacesPtyId) {
+  if ((owner && owner.ptyId !== args.replacesPtyId) || (args.requireOwner && !owner)) {
     throw new Error('terminal_pane_owner_changed')
   }
   await deps.stopReplacedPty(args.replacesPtyId)
