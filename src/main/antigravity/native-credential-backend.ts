@@ -21,6 +21,7 @@ import {
   isAntigravityContainerOrWslHost,
   isAntigravityFileStorageHost
 } from './native-file-credentials'
+import { markPublishedError } from './native-file-credential-stage'
 export {
   createAntigravityFileCredentialBackend,
   isAntigravityFileStorageHost
@@ -113,8 +114,12 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
       } else {
         await file.write(contents, expected)
       }
-      if ((await read())?.contents !== contents) {
-        throw new Error(CONFLICT)
+      try {
+        if ((await read())?.contents !== contents) {
+          throw new Error(CONFLICT)
+        }
+      } catch (error) {
+        throw markPublishedError(error)
       }
     }
   }

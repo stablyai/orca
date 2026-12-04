@@ -9,6 +9,8 @@ import { readConnectorWorkerCandidates } from '../connector-workers/connector-wo
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { readLiveWorkerWorktrees } from '../worker-dispatch/live-workers-by-worktree'
+import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
+import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -72,6 +74,10 @@ function runRead(
       return readWorkerReportWaitRows(connection, request.args.runId)
     case 'liveWorkerWorktrees':
       return readLiveWorkerWorktrees(connection)
+    case 'workerCreatedWorktrees':
+      return listWorkerCreatedWorktrees(connection, request.args.worktreeIds)
+    case 'botOrchestrationRows':
+      return queryBotOrchestrationRows(connection, request.args.worktreeIds)
   }
 }
 

@@ -205,7 +205,7 @@ export class MetadataLineageOperations {
       )
     }
     // Removal may release identity collisions that previously blocked unrelated metadata pruning.
-    invalidateLocalWorktreeMetadataPruneInputs()
+    invalidateLocalWorktreeMetadataPruneInputs('worktree-metadata-removed')
     saveDomains(this, saved.WORKTREE_METADATA_REMOVAL_DOMAINS)
   }
 

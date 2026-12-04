@@ -74,6 +74,7 @@ export type JournalContinuationContext = {
   submissions: readonly AgentJournalSubmission[]
   continued: readonly JournalContinuedPayload[]
   truncated: boolean
+  promptEligibilityPending?: true
   /** Populated when `boundary.checkHistoryOnly` is true; O(1) indexed check independent of reply budgets. */
   hasConversationHistory?: boolean
   /** Populated when `boundary.checkConsumedAfterSequence` is set; true if an ordinary prompt was already accepted after that sequence. */

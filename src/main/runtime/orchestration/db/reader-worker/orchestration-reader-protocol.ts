@@ -6,6 +6,8 @@ import type {
   WorkerTerminalListPageReadResult,
   WorkerTerminalListRow
 } from '../worker-terminal/worker-terminal-list-page-read'
+import type { WorkerCreatedWorktree } from '../worker-dispatch/worker-created-worktrees'
+import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -24,6 +26,14 @@ export type OrchestrationReads = {
   liveWorkerWorktrees: {
     args: undefined
     value: LiveWorkerWorktree[]
+  }
+  workerCreatedWorktrees: {
+    args: { worktreeIds?: readonly string[] }
+    value: Map<string, WorkerCreatedWorktree>
+  }
+  botOrchestrationRows: {
+    args: { worktreeIds: readonly string[] }
+    value: BotOrchestrationRawRows | null
   }
 }
 

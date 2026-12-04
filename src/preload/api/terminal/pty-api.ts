@@ -1,3 +1,4 @@
+import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalAttention } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { PaintedRestorePane } from '../../../shared/terminal/replay/painted-restore-ack'
 import type {
@@ -7,7 +8,6 @@ import type {
 import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
 import type { SpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type {
-  SavedResumeDecision,
   TerminalLaunchResult,
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -41,6 +41,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
 import type { PtyManagementApi } from './pty-management-api'
+import type { PtyPaneAttachApi } from './pty-pane-attach-api'
 import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { CodexSharedServerStatus } from '../../../shared/agent-launch/startup/codex-shared-server-command'
 import type {
@@ -48,7 +49,7 @@ import type {
   NewerDaemonReopenResult
 } from '../../../shared/terminal/daemon/newer-daemon-hold'
 
-export type PtyApi = {
+export type PtyApi = PtyPaneAttachApi & {
   spawn: (opts: {
     cols: number
     rows: number
@@ -89,36 +90,31 @@ export type PtyApi = {
     agentLaunch?: AgentPaneLaunchRequest
     // Main emits agent_started only after a successful spawn.
     telemetry?: { agent_kind: AgentKind; launch_source: LaunchSource; request_kind: RequestKind }
-  }) => Promise<{
-    id: string
-    /** Which lifetime of `id` this reply named; absent when the execution host predates the field. */
-    incarnationId?: string
-    launchAgent?: TuiAgent
-    launchConfig?: SleepingAgentLaunchConfig
-    snapshot?: string
-    snapshotCols?: number
-    snapshotRows?: number
-    snapshotPrefixAnsi?: string
-    snapshotFrameAnsi?: string
-    snapshotFrameRestoreAnsi?: string
-    snapshotKittyKeyboardFlags?: number
-    snapshotTerminalOwner?: 'shell'
-    snapshotSeq?: number
-    isReattach?: boolean
-    isAlternateScreen?: boolean
-    replay?: string
-    sessionExpired?: boolean
-    coldRestore?: { scrollback: string; cwd: string; cols?: number; rows?: number }
-    startupCwdFallback?: { kind: 'worktree'; cwd: string }
-    agentResumeUnavailable?: true
-    agentResumeRefused?: 'chat-home' | 'chat-writing' | 'unverifiable'
-    savedResumeDecision?: SavedResumeDecision
-    refusedResume?: TerminalLaunchResult['refusedResume']
-    launchToken?: string
-    resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
-    /** Host verdict on the shell-ready marker; absent when the execution host predates the field. */
-    shellReadyArmed?: boolean
-  }>
+  }) => Promise<
+    TerminalLaunchResult & {
+      id: string
+      /** Which lifetime of `id` this reply named; absent when the execution host predates the field. */
+      incarnationId?: string
+      snapshot?: string
+      snapshotCols?: number
+      snapshotRows?: number
+      snapshotPrefixAnsi?: string
+      snapshotFrameAnsi?: string
+      snapshotFrameRestoreAnsi?: string
+      snapshotKittyKeyboardFlags?: number
+      snapshotTerminalOwner?: 'shell'
+      snapshotSeq?: number
+      isReattach?: boolean
+      isAlternateScreen?: boolean
+      replay?: string
+      sessionExpired?: boolean
+      coldRestore?: TerminalColdRestore
+      startupCwdFallback?: { kind: 'worktree'; cwd: string }
+      /** Host verdict on the shell-ready marker; absent when the execution host predates the field. */
+      shellReadyArmed?: boolean
+      effectiveShellOverride?: string
+    }
+  >
   write: (id: string, data: string, inputKind: TerminalInputKind) => void
   /** Genuine xterm input admitted by a local or remote transport; carries no terminal bytes. */
   noteUserInput?: () => void
@@ -173,8 +169,13 @@ export type PtyApi = {
   rendererDispatcherReady: () => void
   setActiveRendererPty: (id: string, active: boolean) => void
   setRendererPtyVisible: (id: string, visible: boolean) => void
-  /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot. */
-  setHiddenRendererPty: (id: string, hidden: boolean, retainGraphics?: boolean) => void
+  /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot or mounted tail. */
+  setHiddenRendererPty: (
+    id: string,
+    hidden: boolean,
+    retainGraphics?: boolean,
+    retainTail?: boolean
+  ) => void
   /** Ref-counted raw-byte consumers suppress the hidden-delivery gate. */
   setPtyDeliveryInterest: (id: string, interested: boolean) => void
   /** Main uses the composed appearance for hidden-PTY OSC/DSR color replies. */

@@ -4,6 +4,7 @@ import type {
 } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import {
   isPairedMobileDevice,
+  isSupersededMobileTokenRow,
   type DeviceEntry,
   type DeviceOrcaAccount,
   type PairedDeviceTypist
@@ -21,6 +22,7 @@ import type {
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 import { droppedDelegatedPhones } from './pairing/delegated-mobile-devices'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
+import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
 
 // Why: below dispatch so a caller-bound RPC context can revoke and mint mobile devices.
 export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
@@ -32,7 +34,11 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return {
       devices: devices
         // Like Settings, include unused runtime links because their bearers already grant access.
-        .filter((device) => device.scope === 'runtime' || isPairedMobileDevice(device))
+        .filter(
+          (device) =>
+            device.scope === 'runtime' ||
+            (isPairedMobileDevice(device) && !isSupersededMobileTokenRow(device, devices))
+        )
         .sort((a, b) => b.pairedAt - a.pairedAt)
         .map(({ deviceId, name, scope, pairedAt, lastSeenAt }) => ({
           deviceId,
@@ -92,8 +98,9 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     if (!registry || roots.length === 0) {
       return registry !== null
     }
+    const allDevices = registry.listDevices({ fresh: true })
     const childrenByDeviceId = new Map<string, DeviceEntry[]>()
-    for (const device of registry.listDevices({ fresh: true })) {
+    for (const device of allDevices) {
       for (const parent of [device.parentDeviceId, device.forkedFrom, device.createdByDeviceId]) {
         if (parent !== undefined) {
           const children = childrenByDeviceId.get(parent)
@@ -108,13 +115,36 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     const plan: DeviceEntry[] = []
     const revokedIds = new Set<string>()
     const remaining = [...roots]
-    for (const device of remaining) {
-      if (!revokedIds.has(device.deviceId)) {
-        revokedIds.add(device.deviceId)
-        plan.push(device)
-        for (const child of childrenByDeviceId.get(device.deviceId) ?? []) {
-          remaining.push(child)
+    const expandRevocations = (): void => {
+      for (let index = 0; index < remaining.length; index++) {
+        const device = remaining[index]
+        if (!revokedIds.has(device.deviceId)) {
+          revokedIds.add(device.deviceId)
+          plan.push(device)
+          for (const child of childrenByDeviceId.get(device.deviceId) ?? []) {
+            remaining.push(child)
+          }
         }
+      }
+    }
+    expandRevocations()
+    // Hidden mobile bearer anchors have no separate UI row; revoking their last fork cleans up the anchor, Relay binding, and push registration.
+    for (const device of allDevices) {
+      if (
+        !revokedIds.has(device.deviceId) &&
+        isSupersededMobileTokenRow(device, allDevices) &&
+        allDevices
+          .filter(
+            (candidate) =>
+              candidate.scope === 'mobile' &&
+              candidate.credentialKind === 'device-key' &&
+              candidate.ephemeral !== true &&
+              candidate.forkedFrom === device.deviceId
+          )
+          .every((fork) => revokedIds.has(fork.deviceId))
+      ) {
+        remaining.push(device)
+        expandRevocations()
       }
     }
     // Keep cleanup facts in the registry if the Relay outbox cannot accept the revoke.
@@ -139,6 +169,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
       if (device.scope === 'runtime') {
         // Asks this Orca's agents sent that computer under this pairing will not be answered.
         settleRemovedPairedClient(this.runtime, device)
+        forgetPairedDeviceBrowserTabs(this.runtime, deviceId)
       }
     }
     return true

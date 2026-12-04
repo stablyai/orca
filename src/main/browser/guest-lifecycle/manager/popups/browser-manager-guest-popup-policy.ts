@@ -34,6 +34,10 @@ import { watchBrowserPopupSiteFrameRemoval } from '../navigation/browser-guest-f
 import { isBrowserRouteGuestPopup } from '../../../routing/guest-authority/browser-route-guest-popup-ownership'
 import { requestBrowserExternalAppLaunch } from '../../prompts/browser-external-app-launch'
 import { installBrowserJavaScriptDialogs } from '../../prompts/browser-javascript-dialogs'
+import {
+  isLocalFileLinkFromLocalPage,
+  openLocalFileLinkAfterCheck
+} from './browser-local-file-link-policy'
 
 export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavigation {
   private serverPagePopupPresenter: ((popup: ServerPagePopupPresentation) => void) | null = null
@@ -173,24 +177,38 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       this.forwardOrQueuePopupEvent(guest.id, { origin: safeOrigin(newTabUrl), action: 'blocked' })
       return true
     }
-    // A new tab's download would miss the agent's `download` claim, so save the link here.
-    if (this.isAwaitingDownloadFrom(guest.id, ownerContext.rootGuestWebContentsId)) {
-      guest.downloadURL(newTabUrl)
-      return true
-    }
     const agentOpened = observed?.byAgent !== false && this.isAgentLeadingGuest(guest.id)
-    if (
-      this.openLinkInOrcaTab(
-        ownerContext.browserTabId,
-        newTabUrl,
-        request.disposition !== 'background-tab',
-        agentOpened
-      )
-    ) {
-      this.forwardOrQueuePopupEvent(guest.id, {
-        origin: safeOrigin(newTabUrl),
-        action: 'opened-in-orca'
+    const open = (url: string): void => {
+      // A new tab's download would miss the agent's `download` claim, so save the link here.
+      if (this.isAwaitingDownloadFrom(guest.id, ownerContext.rootGuestWebContentsId)) {
+        guest.downloadURL(url)
+      } else if (
+        this.openLinkInOrcaTab(
+          ownerContext.browserTabId,
+          url,
+          request.disposition !== 'background-tab',
+          agentOpened
+        )
+      ) {
+        this.forwardOrQueuePopupEvent(guest.id, {
+          origin: safeOrigin(url),
+          action: 'opened-in-orca'
+        })
+      }
+    }
+    if (/^file:/i.test(newTabUrl)) {
+      void openLocalFileLinkAfterCheck(guest, newTabUrl, {
+        open,
+        reportBlocked: () =>
+          this.forwardOrQueuePopupEvent(guest.id, {
+            origin: safeOrigin(newTabUrl),
+            action: 'blocked'
+          }),
+        isOwnerCurrent: () =>
+          this.resolvePopupOwnerContext(guest.id)?.browserTabId === ownerContext.browserTabId
       })
+    } else {
+      open(newTabUrl)
     }
     // A vanished renderer must not turn new-tab intent into a native popup.
     return true
@@ -319,9 +337,4 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     })
     return popup.contentWebContents
   }
-}
-
-// Web pages must not reach the filesystem; only a local page may link to local files.
-export function isLocalFileLinkFromLocalPage(guest: Electron.WebContents, url: string): boolean {
-  return url.startsWith('file:') && guest.getURL().startsWith('file:')
 }
