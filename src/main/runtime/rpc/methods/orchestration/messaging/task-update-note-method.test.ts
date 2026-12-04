@@ -410,6 +410,10 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
 
     // Child sends status to its settled parent: records passively on child, never starts a follow-up.
     db.failDispatch(parent.dispatch.id, 'done', { workerProcessExited: true })
+    // The parent's undelivered settlement escalates once; the child's passive send below adds no wake.
+    await Promise.resolve()
+    expect(wakes).toEqual([{ to: `run:${parent.dispatch.run_id}`, type: 'escalation' }])
+    wakes.length = 0
     changes.length = 0
     await expect(
       harness.call(

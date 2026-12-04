@@ -17,6 +17,8 @@ function notShared(why: string): string {
   switch (why) {
     case 'webhook':
       return translate('bots.share.webhookNotShared', 'Webhook · not shared')
+    case 'orchestration':
+      return translate('bots.share.orchestrationNotShared', 'Worker rule · not shared')
     case 'command':
       return translate('bots.share.commandNotShared', 'Command · not shared')
     case 'link':

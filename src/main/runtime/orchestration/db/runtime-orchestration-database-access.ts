@@ -16,6 +16,7 @@ import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-ap
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
+import { noticeUndeliveredSettlement } from '../workers/lifecycle/undelivered-settlement-notice'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
@@ -191,6 +192,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.coordinatorBindRedrive.reset()
     this._orchestrationDb = db
     this.bindMailHandBack(db)
+    this.bindDispatchSettlementNotice(db)
     this.bindCrewChanges(db)
     this.ensureOrchestrationFederationRelay()
     this.scheduleRestoredMessageRepoints()
@@ -221,6 +223,31 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
         return
       }
       this.coordinatorBindRedrive.schedule(db, runId)
+    }
+  }
+
+  /** A Dispatch settled with no report in its coordinator's mail: the owner hears of it once, and
+   *  each automation listening on orchestration.worker_stopped for it starts. */
+  private bindDispatchSettlementNotice(db: OrchestrationDb): void {
+    db.dispatchSettlementNotice.listener = (dispatchId) => {
+      // A replaced database's settlements belong to another runtime.
+      if (this._orchestrationDb !== db) {
+        return
+      }
+      try {
+        noticeUndeliveredSettlement(db, dispatchId, {
+          notify: (handle, type, id) =>
+            this.orchestrationMailboxNotifications.notifyWorkerReport(handle, type, id),
+          automations: () => this.automation.list(),
+          runForEvent: (automationId, event) => this.runAutomationForEvent(automationId, event)
+        })
+      } catch (error) {
+        console.warn(
+          '[orchestration] failed to notice an undelivered settlement',
+          dispatchId,
+          error
+        )
+      }
     }
   }
 

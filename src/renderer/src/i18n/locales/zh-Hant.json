@@ -22428,6 +22428,7 @@
         "webhook": "Webhook",
         "gmail": "Gmail",
         "calendar": "日曆",
+        "orchestration": "編排",
         "instructions": "指示",
         "event": "事件",
         "startError": "錯誤",
@@ -22509,6 +22510,9 @@
           },
           "calendar": {
             "starting_soon": "會議即將開始"
+          },
+          "orchestration": {
+            "worker_stopped": "worker 已停止"
           },
           "other": "事件"
         },
@@ -28943,7 +28947,8 @@
         "linearIssueMoved": "當 Linear 議題的狀態變更時",
         "webhookCall": "當其 Webhook 被呼叫時",
         "gmailNewEmail": "收到新郵件時",
-        "calendarStartingSoon": "會議開始前"
+        "calendarStartingSoon": "會議開始前",
+        "orchestrationWorkerStopped": "當 worker 停止且未交付成果時"
       },
       "google": {
         "minutesBefore": "{{count}} 分鐘前",
@@ -28952,6 +28957,9 @@
         "to": "寄給 {{who}}",
         "subject": "主旨包含「{{text}}」",
         "label": "標籤為 {{label}}"
+      },
+      "orchestration": {
+        "dispatch": "在 {{dispatch}} 上"
       },
       "title": "自動化",
       "ranAt": "執行於 {{time}}",
@@ -29729,6 +29737,7 @@
       "linkCopied": "已複製連結",
       "stopped": "已停止分享 {{name}}",
       "webhookNotShared": "Webhook · 未分享",
+      "orchestrationNotShared": "Worker 規則 · 不共享",
       "commandNotShared": "命令 · 未分享",
       "fileLinkNotShared": "含有符號連結或硬連結 · 未分享",
       "outsideSkill": "來自 {{project}} 外部",

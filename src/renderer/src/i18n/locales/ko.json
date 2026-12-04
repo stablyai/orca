@@ -22037,6 +22037,7 @@
         "webhook": "웹훅",
         "gmail": "Gmail",
         "calendar": "캘린더",
+        "orchestration": "오케스트레이션",
         "instructions": "지침",
         "event": "이벤트",
         "startError": "오류",
@@ -22118,6 +22119,9 @@
           },
           "calendar": {
             "starting_soon": "회의 곧 시작"
+          },
+          "orchestration": {
+            "worker_stopped": "워커 중지됨"
           },
           "other": "이벤트"
         },
@@ -29905,7 +29909,8 @@
         "linearIssueMoved": "Linear 이슈가 이동할 때",
         "webhookCall": "웹훅이 호출될 때",
         "gmailNewEmail": "새 메일이 올 때",
-        "calendarStartingSoon": "회의가 시작되기 전"
+        "calendarStartingSoon": "회의가 시작되기 전",
+        "orchestrationWorkerStopped": "워커가 결과물을 제출하지 않고 중지될 때"
       },
       "google": {
         "minutesBefore": "{{count}}분 전",
@@ -29914,6 +29919,9 @@
         "to": "받는 사람: {{who}}",
         "subject": "제목에 “{{text}}” 포함",
         "label": "라벨: {{label}}"
+      },
+      "orchestration": {
+        "dispatch": "{{dispatch}}에서"
       },
       "title": "자동화",
       "ranAt": "{{time}}에 실행됨",
@@ -30586,6 +30594,7 @@
       "linkCopied": "링크를 복사했습니다",
       "stopped": "{{name}} 공유를 중지했습니다",
       "webhookNotShared": "웹훅 · 공유되지 않음",
+      "orchestrationNotShared": "워커 규칙 · 공유되지 않음",
       "commandNotShared": "명령 · 공유되지 않음",
       "fileLinkNotShared": "심볼릭 링크 또는 하드 링크 포함 · 공유되지 않음",
       "outsideSkill": "{{project}} 외부에서 가져옴",

@@ -116,7 +116,11 @@ function readAutomations(
     }
     for (const trigger of automation.on) {
       if (!isConnectorTrigger(trigger) && !isGoogleTrigger(trigger)) {
-        leftOut.push({ kind: 'automation', name: automation.name, why: 'webhook' })
+        leftOut.push({
+          kind: 'automation',
+          name: automation.name,
+          why: trigger.source === 'webhook' ? 'webhook' : 'orchestration'
+        })
         continue
       }
       const textContains = 'textContains' in trigger ? trigger.textContains : undefined

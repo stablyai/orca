@@ -22276,6 +22276,7 @@
         "webhook": "Webhook",
         "gmail": "Gmail",
         "calendar": "Calendar",
+        "orchestration": "Orquestación",
         "instructions": "Instrucciones",
         "event": "Evento",
         "startError": "Error",
@@ -22357,6 +22358,9 @@
           },
           "calendar": {
             "starting_soon": "Una reunión empieza pronto"
+          },
+          "orchestration": {
+            "worker_stopped": "Worker detenido"
           },
           "other": "Evento"
         },
@@ -30064,7 +30068,8 @@
         "linearIssueMoved": "Cuando se mueve un issue de Linear",
         "webhookCall": "Cuando se llama a su webhook",
         "gmailNewEmail": "En un correo nuevo",
-        "calendarStartingSoon": "Antes de que empiece una reunión"
+        "calendarStartingSoon": "Antes de que empiece una reunión",
+        "orchestrationWorkerStopped": "Cuando un worker se detiene sin entregar"
       },
       "google": {
         "minutesBefore": "{{count}} min antes",
@@ -30073,6 +30078,9 @@
         "to": "para {{who}}",
         "subject": "con asunto que contiene «{{text}}»",
         "label": "con la etiqueta {{label}}"
+      },
+      "orchestration": {
+        "dispatch": "en {{dispatch}}"
       },
       "title": "Automatizaciones",
       "ranAt": "Última ejecución: {{time}}",
@@ -30751,6 +30759,7 @@
       "linkCopied": "Enlace copiado",
       "stopped": "Se dejó de compartir {{name}}",
       "webhookNotShared": "Webhook · no se comparte",
+      "orchestrationNotShared": "Regla de worker · no se comparte",
       "commandNotShared": "Comando · no se comparte",
       "fileLinkNotShared": "Tiene un enlace simbólico o un enlace físico · no se comparte",
       "outsideSkill": "De fuera de {{project}}",

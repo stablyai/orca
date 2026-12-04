@@ -22644,6 +22644,7 @@
         "webhook": "Webhook",
         "gmail": "Gmail",
         "calendar": "Agenda",
+        "orchestration": "Orchestration",
         "instructions": "Instructions",
         "event": "Événement",
         "startError": "Erreur",
@@ -22725,6 +22726,9 @@
           },
           "calendar": {
             "starting_soon": "Réunion imminente"
+          },
+          "orchestration": {
+            "worker_stopped": "Worker arrêté"
           },
           "other": "Événement"
         },
@@ -29624,7 +29628,8 @@
         "linearIssueMoved": "Quand une issue Linear change de statut",
         "webhookCall": "Quand son webhook est appelé",
         "gmailNewEmail": "À chaque nouvel e-mail",
-        "calendarStartingSoon": "Avant le début d’une réunion"
+        "calendarStartingSoon": "Avant le début d’une réunion",
+        "orchestrationWorkerStopped": "Quand un worker s'arrête sans livrer"
       },
       "google": {
         "minutesBefore": "{{count}} min avant",
@@ -29633,6 +29638,9 @@
         "to": "à {{who}}",
         "subject": "objet contenant « {{text}} »",
         "label": "avec le label {{label}}"
+      },
+      "orchestration": {
+        "dispatch": "sur {{dispatch}}"
       },
       "title": "Automatisations",
       "ranAt": "Dernière exécution : {{time}}",
@@ -30169,6 +30177,7 @@
       "linkCopied": "Lien copié",
       "stopped": "Partage de {{name}} arrêté",
       "webhookNotShared": "Webhook · non partagé",
+      "orchestrationNotShared": "Règle de worker · non partagée",
       "commandNotShared": "Commande · non partagée",
       "notShared": "Non partagé",
       "setupNote": "Note de configuration",
