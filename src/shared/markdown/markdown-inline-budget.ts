@@ -29,6 +29,7 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
   let unclosedComments = 0
   let escaped = false
   let prevEmph = -1
+  let emphRun = 0
   const openLabels: LabelFrame[] = []
   const unclosedTicks = new Set<number>()
   const scanBudget = { remaining: MAX_DEST_SCAN }
@@ -161,8 +162,9 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
     const isDelim = scan.isInlineDelimiter(code)
     const isEmph = code === 42 || code === 95 || code === 126
     runDelims += isDelim ? 1 : 0
-    delims += isDelim && (!isEmph || code !== prevEmph || wasEscaped) ? 1 : 0
-    prevEmph = isEmph && !wasEscaped ? code : -1
+    emphRun = isEmph && !wasEscaped ? (code === prevEmph ? emphRun + 1 : 1) : 0
+    prevEmph = emphRun > 0 ? code : -1
+    delims += !isDelim ? 0 : emphRun === 2 || emphRun === 3 ? 0 : emphRun === 4 ? 3 : 1
     if (delims > MAX_DELIMS || ++effectiveLen > MAX_CHARS) {
       return true
     }

@@ -283,4 +283,23 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
 
     expect(nativeChatFindText('A*_A_*').split('\0')).toEqual(['A*', 'A', '*'])
   })
+
+  it('bounds long emphasis runs (>3 delimiters) without stack overflow in chat transform and host Find', () => {
+    const longStarRun = `${`${'*'.repeat(500)}a `.repeat(15)}center${` a${'*'.repeat(500)}`.repeat(15)}`
+    const longUnderscoreRun = `${`${'_'.repeat(500)}a `.repeat(15)}center${` a${'_'.repeat(500)}`.repeat(15)}`
+    for (const payload of [longStarRun, longUnderscoreRun]) {
+      const tree = mdastProcessor.parse(payload)
+      expect(countMdastType(tree, 'markdownLiteralText')).toBe(1)
+      const hast = hastProcessor.runSync(tree, payload)
+      expect(JSON.stringify(hast)).toContain(MARKDOWN_LITERAL_TEXT_CLASS)
+      expect(nativeChatFindText(payload)).toBe(payload)
+    }
+
+    const tripleEmphasisProse = `${'***word*** '.repeat(65)}[manual](https://example.com)`
+    const tripleTree = mdastProcessor.parse(tripleEmphasisProse)
+    expect(countMdastType(tripleTree, 'markdownLiteralText')).toBe(0)
+    expect(countMdastType(tripleTree, 'strong')).toBe(65)
+    expect(countMdastType(tripleTree, 'emphasis')).toBe(65)
+    expect(countMdastType(tripleTree, 'link')).toBe(1)
+  })
 })

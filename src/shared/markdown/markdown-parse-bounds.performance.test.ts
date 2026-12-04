@@ -71,6 +71,7 @@ it('bounds nested audit bypasses, invalid link destinations, CJK URL floods, and
     `[x [a](b)](${'*x'.repeat(8_000)})`,
     `[a](\u0001${'*x'.repeat(8_000)})`,
     `<a title="[">](/${'*x'.repeat(250)}) `.repeat(45),
+    `${`${'*'.repeat(500)}a `.repeat(15)}center${` a${'*'.repeat(500)}`.repeat(15)}`,
     fill('AV.VVx', 1_000_000)
   ]
   for (const source of cases) {
