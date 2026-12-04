@@ -2,7 +2,8 @@
 
 export type OrcaUiJson = null | boolean | number | string | OrcaUiJson[] | OrcaUiObject
 
-export type OrcaUiObject = Record<string, OrcaUiJson>
+// oxlint-disable-next-line typescript/consistent-indexed-object-style -- a recursive alias needs an index signature.
+export type OrcaUiObject = { [key: string]: OrcaUiJson }
 
 /** Largest array index a write may create, so a bad path can't allocate a huge array. */
 export const ORCA_UI_MAX_ARRAY_INDEX = 10_000

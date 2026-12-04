@@ -3,12 +3,15 @@ import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import {
   NATIVE_CHAT_VISUAL_TITLE_MAX_LENGTH,
+  NATIVE_CHAT_CARD_DIRECTIVE_MARKER,
   NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
+  isNativeChatCardFileName,
   isNativeChatVisualFileName
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { WEBHOOK_HOOK_ID_PATTERN } from '../../../../../../shared/connector-webhook-contract'
 import { NativeChatInlineVisual } from './NativeChatInlineVisual'
 import { NativeChatWebhookCard } from '../../NativeChatWebhookCard'
+import { NativeChatCardFileBlock } from '../cards/NativeChatCardBlock'
 import type { NativeChatVisualOwner } from './native-chat-visual-owner'
 import { useNativeChatVisualOwner } from './native-chat-visual-owner'
 import {
@@ -23,8 +26,10 @@ function placeholderAttributes(props: DivProps): {
   file: unknown
   title: unknown
   hook: unknown
+  card: unknown
 } {
   return {
+    card: 'data-orca-visual-card' in props ? props['data-orca-visual-card'] : undefined,
     nonce: 'data-orca-visual' in props ? props['data-orca-visual'] : undefined,
     file: 'data-orca-visual-file' in props ? props['data-orca-visual-file'] : undefined,
     title: 'data-orca-visual-title' in props ? props['data-orca-visual-title'] : undefined,
@@ -43,7 +48,10 @@ function createVisualExtension(
   nonce: string
 ): CommentMarkdownExtension {
   function VisualPlaceholder({ node: _node, ...props }: DivProps): React.JSX.Element {
-    const { nonce: placeholderNonce, file, title, hook } = placeholderAttributes(props)
+    const { nonce: placeholderNonce, file, title, hook, card } = placeholderAttributes(props)
+    if (placeholderNonce === nonce && typeof card === 'string' && isNativeChatCardFileName(card)) {
+      return <NativeChatCardFileBlock file={card} />
+    }
     // Only the parser's own placeholders carry this message's nonce; the fields are re-checked anyway.
     if (
       placeholderNonce === nonce &&
@@ -71,7 +79,10 @@ function createVisualExtension(
   }
   return {
     remarkPlugins: nativeChatVisualRemarkPlugins(nonce),
-    extraFlowSyntaxMarkers: [NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER],
+    extraFlowSyntaxMarkers: [
+      NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
+      NATIVE_CHAT_CARD_DIRECTIVE_MARKER
+    ],
     sanitizeAttributes: { div: [...NATIVE_CHAT_VISUAL_PLACEHOLDER_PROPERTIES] },
     components: { div: VisualPlaceholder }
   }

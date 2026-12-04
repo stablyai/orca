@@ -18,13 +18,20 @@ export type OrcaUiChatParseCache = Map<
 /** A card file's contents once read; undefined while unknown, null when it can't be read. */
 export type OrcaUiFileContents = (file: string) => string | null | undefined
 
+export type OrcaUiChatCards = {
+  surfaces: OrcaUiSurfaces
+  /** The reply that made each surface: the person's saved edits go when it does. */
+  madeIn: ReadonlyMap<string, string>
+}
+
 export function orcaUiChatSurfaces(
   replies: readonly OrcaUiChatReply[],
   saved: ReadonlyMap<string, OrcaUiSavedState>,
   files: OrcaUiFileContents,
   cache: OrcaUiChatParseCache
-): OrcaUiSurfaces {
+): OrcaUiChatCards {
   const surfaces: OrcaUiSurfaces = new Map()
+  const madeIn = new Map<string, string>()
   const seen = new Set<string>()
   for (const reply of replies) {
     if (!reply.text.includes('orca-ui')) {
@@ -51,6 +58,11 @@ export function orcaUiChatSurfaces(
     }
     for (const messages of entry.blocks) {
       applyOrcaUiMessages(surfaces, messages, saved)
+      for (const message of messages) {
+        if ('createSurface' in message && !madeIn.has(message.createSurface.surfaceId)) {
+          madeIn.set(message.createSurface.surfaceId, reply.id)
+        }
+      }
     }
   }
   for (const id of cache.keys()) {
@@ -58,7 +70,7 @@ export function orcaUiChatSurfaces(
       cache.delete(id)
     }
   }
-  return surfaces
+  return { surfaces, madeIn }
 }
 
 /** The surfaces a block touches, in first-touched order. */
