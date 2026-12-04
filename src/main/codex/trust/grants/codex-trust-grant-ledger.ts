@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
@@ -34,15 +35,8 @@ export function getCodexTrustGrantLedgerPath(): string {
   return join(dirname(resolveOrcaManagedCodexHomePath()), 'trust-grant-ledger.json')
 }
 
-/** Return null on read errors so writes cannot erase other homes' unreadable grants. */
-function readLedgerFileOrNull(ledgerPath: string): CodexTrustGrantLedgerFile | null {
+function parseLedgerFile(rawLedger: string): CodexTrustGrantLedgerFile {
   const empty: CodexTrustGrantLedgerFile = { version: 1, homes: {} }
-  let rawLedger: string
-  try {
-    rawLedger = readFileSync(ledgerPath, 'utf-8')
-  } catch (error) {
-    return isDefinitiveAbsence(error) ? empty : null
-  }
   try {
     const parsed: unknown = JSON.parse(rawLedger)
     if (
@@ -64,6 +58,23 @@ function readLedgerFileOrNull(ledgerPath: string): CodexTrustGrantLedgerFile | n
   }
 }
 
+/** Return null on read errors so writes cannot erase other homes' unreadable grants. */
+function readLedgerFileOrNull(ledgerPath: string): CodexTrustGrantLedgerFile | null {
+  try {
+    return parseLedgerFile(readFileSync(ledgerPath, 'utf-8'))
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? { version: 1, homes: {} } : null
+  }
+}
+
+async function readLedgerFileAsync(ledgerPath: string): Promise<CodexTrustGrantLedgerFile> {
+  try {
+    return parseLedgerFile(await readFile(ledgerPath, 'utf-8'))
+  } catch {
+    return { version: 1, homes: {} }
+  }
+}
+
 function readLedgerFile(ledgerPath: string): CodexTrustGrantLedgerFile {
   return readLedgerFileOrNull(ledgerPath) ?? { version: 1, homes: {} }
 }
@@ -76,11 +87,11 @@ function persistLedgerFile(ledgerPath: string, file: CodexTrustGrantLedgerFile):
   })
 }
 
-export function readCodexTrustGrantLedgerHome(
-  runtimeHomePath: string,
-  ledgerPath = getCodexTrustGrantLedgerPath()
+function extractLedgerHome(
+  file: CodexTrustGrantLedgerFile,
+  runtimeHomePath: string
 ): CodexTrustGrantLedgerHome | null {
-  const home = readLedgerFile(ledgerPath).homes[getCodexTrustGrantHomeKey(runtimeHomePath)]
+  const home = file.homes[getCodexTrustGrantHomeKey(runtimeHomePath)]
   if (!home || typeof home !== 'object' || Array.isArray(home)) {
     return null
   }
@@ -88,6 +99,20 @@ export function readCodexTrustGrantLedgerHome(
     return null
   }
   return home
+}
+
+export function readCodexTrustGrantLedgerHome(
+  runtimeHomePath: string,
+  ledgerPath = getCodexTrustGrantLedgerPath()
+): CodexTrustGrantLedgerHome | null {
+  return extractLedgerHome(readLedgerFile(ledgerPath), runtimeHomePath)
+}
+
+export async function readCodexTrustGrantLedgerHomeAsync(
+  runtimeHomePath: string,
+  ledgerPath = getCodexTrustGrantLedgerPath()
+): Promise<CodexTrustGrantLedgerHome | null> {
+  return extractLedgerHome(await readLedgerFileAsync(ledgerPath), runtimeHomePath)
 }
 
 export function writeCodexTrustGrantLedgerHome(

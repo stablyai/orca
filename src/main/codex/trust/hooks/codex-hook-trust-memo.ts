@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
+import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { isPlainObject } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
@@ -26,6 +28,8 @@ type MemoizedCodexHookAnswer = Exclude<CodexHookAnswer, { kind: 'pending' }>
 // Bound records as versions and binary paths accumulate.
 const MAX_RECORDS = 8
 const EMPTY_MEMO: MemoFile = { binaries: {}, versions: {} }
+// Serialize async memo updates per file so concurrent derivations retain every answer.
+const memoWriteTailByPath = new Map<string, Promise<void>>()
 
 export function getCodexHookTrustMemoPath(): string {
   return join(getOrcaUserDataPath(), 'codex-hook-trust.json')
@@ -155,9 +159,58 @@ function findMemoizedVersionAnswer(
 
 /** Retain old versions' hashes to recognize earlier Orca approvals. */
 export function readEveryMemoizedCodexHookHashes(): CodexHookHashes[] {
-  return Object.values(readMemoSync().versions).flatMap((record) =>
+  return collectMemoizedHashes(readMemoSync())
+}
+
+/** Off-main-thread read of every remembered version's hashes for async opt-out and reconciliation. */
+export async function readEveryMemoizedCodexHookHashesAsync(): Promise<CodexHookHashes[]> {
+  return collectMemoizedHashes(await readMemo())
+}
+
+function collectMemoizedHashes(memo: MemoFile): CodexHookHashes[] {
+  return Object.values(memo.versions).flatMap((record) =>
     'hashes' in record ? [record.hashes] : []
   )
+}
+
+function mergeMemoRecord(
+  memo: MemoFile,
+  codexPath: string,
+  fingerprint: string,
+  command: string,
+  answer: MemoizedCodexHookAnswer
+): string | null {
+  const key = codexBinaryKey(codexPath)
+  const binary = { fingerprint, codexVersion: answer.codexVersion }
+  const version: VersionRecord =
+    answer.kind === 'hashes'
+      ? { command, hashes: answer.hashes }
+      : { command, failure: answer.failure }
+  if (
+    isDeepStrictEqual(memo.binaries[key], binary) &&
+    isDeepStrictEqual(memo.versions[answer.codexVersion], version)
+  ) {
+    return null
+  }
+  const binaries = withoutKey(memo.binaries, key)
+  binaries[key] = binary
+  const versions = withoutKey(memo.versions, answer.codexVersion)
+  versions[answer.codexVersion] = version
+  return `${JSON.stringify({ binaries: newest(binaries), versions: newest(versions) }, null, 2)}\n`
+}
+
+async function writeMemoFileAtomicallyAsync(targetPath: string, contents: string): Promise<void> {
+  const tmpPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`
+  let renamed = false
+  try {
+    await writeFile(tmpPath, contents, { encoding: 'utf-8' })
+    await renameFileWithWindowsRetryAsync(tmpPath, targetPath)
+    renamed = true
+  } finally {
+    if (!renamed) {
+      await rm(tmpPath, { force: true }).catch(() => {})
+    }
+  }
 }
 
 export function memoizeCodexHookAnswer(
@@ -168,30 +221,42 @@ export function memoizeCodexHookAnswer(
 ): void {
   try {
     // Merge and publish in the same turn so independent derivations retain both answers.
-    const memo = readMemoSync()
-    const key = codexBinaryKey(codexPath)
-    const binary = { fingerprint, codexVersion: answer.codexVersion }
-    const version: VersionRecord =
-      answer.kind === 'hashes'
-        ? { command, hashes: answer.hashes }
-        : { command, failure: answer.failure }
-    if (
-      isDeepStrictEqual(memo.binaries[key], binary) &&
-      isDeepStrictEqual(memo.versions[answer.codexVersion], version)
-    ) {
-      return
+    const serialized = mergeMemoRecord(readMemoSync(), codexPath, fingerprint, command, answer)
+    if (serialized !== null) {
+      writeFileAtomically(getCodexHookTrustMemoPath(), serialized)
     }
-    const binaries = withoutKey(memo.binaries, key)
-    binaries[key] = binary
-    const versions = withoutKey(memo.versions, answer.codexVersion)
-    versions[answer.codexVersion] = version
-    writeFileAtomically(
-      getCodexHookTrustMemoPath(),
-      `${JSON.stringify({ binaries: newest(binaries), versions: newest(versions) }, null, 2)}\n`
-    )
   } catch (error) {
     console.warn('[codex-hook-trust] could not record Codex hook hashes:', error)
   }
+}
+
+export function memoizeCodexHookAnswerAsync(
+  codexPath: string,
+  fingerprint: string,
+  command: string,
+  answer: MemoizedCodexHookAnswer
+): Promise<void> {
+  const memoPath = getCodexHookTrustMemoPath()
+  const key = codexBinaryKey(memoPath)
+  const previous = memoWriteTailByPath.get(key) ?? Promise.resolve()
+  const run = async (): Promise<void> => {
+    try {
+      const serialized = mergeMemoRecord(await readMemo(), codexPath, fingerprint, command, answer)
+      if (serialized !== null) {
+        await writeMemoFileAtomicallyAsync(memoPath, serialized)
+      }
+    } catch (error) {
+      console.warn('[codex-hook-trust] could not record Codex hook hashes:', error)
+    }
+  }
+  const next = previous.then(run, run)
+  memoWriteTailByPath.set(key, next)
+  void next.finally(() => {
+    if (memoWriteTailByPath.get(key) === next) {
+      memoWriteTailByPath.delete(key)
+    }
+  })
+  return next
 }
 
 function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {

@@ -1,7 +1,6 @@
 import {
   CODEX_HOOK_LAUNCH_WAIT_MS,
-  readEveryKnownCodexHookHashes,
-  readKnownCodexHookAnswer,
+  readEveryKnownCodexHookHashesAsync,
   readKnownCodexHookAnswerAsync,
   resolveCodexHookAnswerForLaunch
 } from '../../trust/hooks/codex-hook-hash-lookup'
@@ -19,12 +18,12 @@ export async function reconcileCodexAccountHomeHook(
 ): Promise<void> {
   const home = getInPlaceCodexHookHome(homePath)
   if (!isEnabled()) {
-    await removeRealHomeCodexHookForOptOut(readEveryKnownCodexHookHashes(), home)
+    await removeRealHomeCodexHookForOptOut(await readEveryKnownCodexHookHashesAsync(), home)
     return
   }
   const answer =
     (await resolveCodexHookAnswerForLaunch(launchesCodex ? CODEX_HOOK_LAUNCH_WAIT_MS : 0)) ??
-    (launchesCodex ? await readKnownCodexHookAnswerAsync() : readKnownCodexHookAnswer())
+    (await readKnownCodexHookAnswerAsync())
   if (answer?.kind === 'refused' || (answer?.kind === 'pending' && answer.codexMissing)) {
     return
   }

@@ -18,8 +18,9 @@ import {
   type CodexHookHashes
 } from './codex-hook-trust-derivation'
 import {
-  memoizeCodexHookAnswer,
+  memoizeCodexHookAnswerAsync,
   readEveryMemoizedCodexHookHashes,
+  readEveryMemoizedCodexHookHashesAsync,
   readMemoizedCodexHookAnswer,
   readMemoizedCodexHookAnswerSync,
   readMemoizedVersionAnswer
@@ -109,8 +110,9 @@ async function askCodexForHookHashes(
       retryAt: Date.now() + PENDING_RETRY_MS
     })
   }
-  memoizeCodexHookAnswer(codexPath, fingerprint, command, answer)
-  return remember(codexPath, { fingerprint, command, answer })
+  remember(codexPath, { fingerprint, command, answer })
+  await memoizeCodexHookAnswerAsync(codexPath, fingerprint, command, answer)
+  return answer
 }
 
 function remember(codexPath: string, known: KnownAnswer): CodexHookAnswer {
@@ -220,6 +222,11 @@ export function resolveCodexHookAnswerForLaunch(waitMs: number): Promise<CodexHo
 /** Include all remembered versions to recognize Orca's earlier approvals. */
 export function readEveryKnownCodexHookHashes(): CodexHookHashes[] {
   return [...readAnsweredCodexHookHashes(), ...readEveryMemoizedCodexHookHashes()]
+}
+
+/** Off-main-thread read of all remembered versions' hashes for async opt-out and reconciliation. */
+export async function readEveryKnownCodexHookHashesAsync(): Promise<CodexHookHashes[]> {
+  return [...readAnsweredCodexHookHashes(), ...(await readEveryMemoizedCodexHookHashesAsync())]
 }
 
 /** Only the answers held in this process's memory. */

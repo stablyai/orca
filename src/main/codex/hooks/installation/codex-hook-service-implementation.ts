@@ -13,7 +13,7 @@ import {
 import { installCodexHooksRemote } from './codex-hook-remote-install'
 import { getManagedScript } from '../definitions/codex-hook-script'
 import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
-import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
+import { readEveryKnownCodexHookHashesAsync } from '../../trust/hooks/codex-hook-hash-lookup'
 import { reconcileCodexHooks } from '../reconciliation/codex-hook-reconcile'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
@@ -291,8 +291,10 @@ export class CodexHookService {
     )
   }
 
-  private removeExclusively(): Promise<AgentHookInstallStatus> {
+  private async removeExclusively(): Promise<AgentHookInstallStatus> {
     // Include older Codex versions' hashes still held by the mirror.
-    return removeCodexHooksExclusively(readEveryKnownCodexHookHashes(), () => this.getStatus())
+    return removeCodexHooksExclusively(await readEveryKnownCodexHookHashesAsync(), () =>
+      this.getStatus()
+    )
   }
 }

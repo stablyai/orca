@@ -18,6 +18,7 @@ import { getCodexHookTrustSignature } from '../../hooks/definitions/codex-hook-i
 import { getCodexManagedHookStatusMessage } from '../../hooks/definitions/codex-hook-definition'
 import {
   readCodexTrustGrantLedgerHome,
+  readCodexTrustGrantLedgerHomeAsync,
   removeCodexTrustGrantLedgerHome,
   type CodexTrustGrantLedgerHome
 } from './codex-trust-grant-ledger'
@@ -58,13 +59,11 @@ function addLedgerRecognizedHashes(
   }
 }
 
-/** Read Codex's recorded hashes only for matching Orca hook signatures. */
-export function readLedgerOrcaHashes(
-  runtimeHomePath: string,
+function extractLedgerOrcaHashes(
+  ledgerHome: CodexTrustGrantLedgerHome | null,
   command: string,
   timeoutSec: number
 ): CodexHookHashes[] {
-  const ledgerHome = readCodexTrustGrantLedgerHomeForReconciliation(runtimeHomePath)
   return Object.keys(ledgerHome?.entries ?? {}).flatMap((key) => {
     const parts = parseTrustKey(key)
     if (!parts) {
@@ -79,6 +78,33 @@ export function readLedgerOrcaHashes(
     })
     return [...hashes].map((hash) => ({ [parts.eventLabel]: hash }))
   })
+}
+
+/** Read Codex's recorded hashes only for matching Orca hook signatures. */
+export function readLedgerOrcaHashes(
+  runtimeHomePath: string,
+  command: string,
+  timeoutSec: number
+): CodexHookHashes[] {
+  return extractLedgerOrcaHashes(
+    readCodexTrustGrantLedgerHomeForReconciliation(runtimeHomePath),
+    command,
+    timeoutSec
+  )
+}
+
+export async function readLedgerOrcaHashesAsync(
+  runtimeHomePath: string,
+  command: string,
+  timeoutSec: number
+): Promise<CodexHookHashes[]> {
+  let ledgerHome: CodexTrustGrantLedgerHome | null
+  try {
+    ledgerHome = await readCodexTrustGrantLedgerHomeAsync(runtimeHomePath)
+  } catch {
+    ledgerHome = null
+  }
+  return extractLedgerOrcaHashes(ledgerHome, command, timeoutSec)
 }
 
 type CodexManagedHookTrustOwnershipOptions = {
