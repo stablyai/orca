@@ -19,9 +19,6 @@ import type {
   ConnectorConversation
 } from '../../shared/connectors/connector-cloud-contract'
 
-// Past this, a held call goes ahead without the hello and gets the cloud's own refusal.
-const HOLD_HELLO_WAIT_MS = 10_000
-
 export type { ConnectorCloudOptions } from './connector-cloud-options'
 import type { ConnectorCloudOptions } from './connector-cloud-options'
 
@@ -31,7 +28,9 @@ export class ConnectorCloud {
   // The client waiting to flush before it stops, since this machine stopped needing the connection.
   private settling: ConnectorPollClient | null = null
   // Calls that need the cloud to know this machine's bots before any has a connector.
-  private holds = 0
+  private readonly holds = { required: 0, provisional: 0 }
+  private setupOnly = false
+  private connectionWanted: boolean | null = null
   // The signed-in account's outbox: one owner per process, replaced only when another account signs in.
   private events: ConnectorTurnEvents | null = null
   // While a sign-out runs: the account it removes is still readable, and a refresh may even renew it.
@@ -94,19 +93,15 @@ export class ConnectorCloud {
    * Holds the connection while `run` needs the cloud to know this machine's bots, e.g. to set up a
    * bot's first Slack app: the cloud learns bots only from a hello.
    */
-  async withConnection<T>(run: () => Promise<T>): Promise<T> {
-    this.holds++
+  async withConnection<T>(run: () => Promise<T>, { temporary = false } = {}): Promise<T> {
+    const hold = temporary ? 'provisional' : 'required'
+    this.holds[hold]++
     try {
       this.reconcile()
-      if (this.client) {
-        const waited = new AbortController()
-        const timer = setTimeout(() => waited.abort(), HOLD_HELLO_WAIT_MS)
-        await this.client.helloTaken(waited.signal)
-        clearTimeout(timer)
-      }
+      await this.client?.helloTaken()
       return await run()
     } finally {
-      this.holds--
+      this.holds[hold]--
       this.reconcile()
     }
   }
@@ -272,10 +267,13 @@ export class ConnectorCloud {
     if (this.client && (this.client.seam !== seam || !account)) {
       this.stopClient()
     }
-    const wanted = this.holds > 0 || this.options.machine.wantsConnection()
+    const ongoing = this.holds.required > 0 || this.options.machine.wantsConnection()
+    this.connectionWanted = ongoing || this.holds.provisional > 0
     const { events } = this
+    const hasOwedEvents = (events?.owed ?? 0) > 0
+    this.setupOnly &&= !ongoing
     // Turn ends left on disk by an earlier run still go up, even with no connector left; it then settles.
-    if (!this.client && (wanted || (events?.owed ?? 0) > 0) && seam && account && events) {
+    if (!this.client && (this.connectionWanted || hasOwedEvents) && seam && account && events) {
       const client = new ConnectorPollClient({
         transport: this.reach.tracked(this.transportFor(account)),
         events,
@@ -291,12 +289,16 @@ export class ConnectorCloud {
         }
       })
       this.client = client
+      this.setupOnly = !ongoing && !hasOwedEvents
       client.start()
     }
-    if (this.client && !wanted) {
-      this.settleThenStop(this.client)
-    } else {
+    if (this.connectionWanted || !this.client) {
       this.settling = null
+    } else if (this.setupOnly && this.client.idle && !events?.hasWorkBeyondSnapshot()) {
+      events?.resetLive()
+      this.stopClient()
+    } else {
+      this.settleThenStop(this.client)
     }
   }
 
@@ -313,6 +315,10 @@ export class ConnectorCloud {
       }
     })
   }
+
+  /** Use the last reconciliation so connector actions do not rescan bots and automations. */
+  readonly isIdle = (): boolean =>
+    this.connectionWanted === false && !this.client && (this.events?.owed ?? 0) === 0
 
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
   cloudFeatures(): ReadonlySet<string> | null {
