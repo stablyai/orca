@@ -3625,7 +3625,8 @@
       "removeImage": "Remove image",
       "uploadingFile": "Uploading {{name}}",
       "removeFile": "Remove {{name}}",
-      "uploadingImage": "Uploading image"
+      "uploadingImage": "Uploading image",
+      "viewImage": "View image"
     },
     "useImageUpload": {
       "imageCountLimit": "Up to {{max}} images per message. Remove other images or split the screenshot.",
@@ -4654,6 +4655,12 @@
     "tidyUpOff": {
       "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
       "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
+    },
+    "attachmentPreview": {
+      "tooLarge": "This file is too large to preview.",
+      "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
+      "hostUpdateFeature": "Attachment previews need a newer version.",
+      "loading": "Loading attachment…"
     }
   },
   "sourceControl": {
@@ -6835,7 +6842,6 @@
         "replyTo": "Reply to {{name}}…",
         "replyingTo": "Replying to:",
         "showLess": "Show less",
-        "fileOnComputer": "Open {{name}} on your computer.",
         "hideReplyingTo": "Hide"
       },
       "link": {

@@ -31,7 +31,7 @@ const MAX_SOURCE_BYTES = 256 * 1024 * 1024
 class UnsupportedConversion extends Error {}
 
 /** sips renders a truncated HEIC as a black image and exits 0, so require every top-level box to fit. */
-async function assertIsoMediaBoxesComplete(filePath: string, size: number): Promise<void> {
+export async function assertIsoMediaBoxesComplete(filePath: string, size: number): Promise<void> {
   const file = await open(filePath, 'r')
   try {
     const header = Buffer.alloc(16)

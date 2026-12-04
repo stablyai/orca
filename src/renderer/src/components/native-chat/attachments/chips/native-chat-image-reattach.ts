@@ -34,7 +34,7 @@ export function nativeChatImagesHoldSend(
 
 export function nativeChatImageSendBlock(
   attachments: readonly NativeChatComposerImageAttachment[],
-  t?: Translate
+  t: Translate = translate
 ): { holdsSend: boolean; reason: string | null } {
   const converting = attachments.find(
     ({ pending, pendingName }) => pending && pendingName && isAgentConvertibleImagePath(pendingName)
@@ -44,7 +44,7 @@ export function nativeChatImageSendBlock(
     reason:
       nativeChatAttachImagesAgainReason(attachments, t) ??
       (converting
-        ? (t ?? translate)(
+        ? t(
             'components.native-chat.composer.conversionHoldsSend',
             'Send waits while {{name}} converts to JPEG.',
             { name: converting }

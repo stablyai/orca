@@ -7023,7 +7023,6 @@
         "replyTo": "回复 {{name}}…",
         "replyingTo": "回复：",
         "showLess": "收起",
-        "fileOnComputer": "请在电脑上打开 {{name}}",
         "hideReplyingTo": "隐藏"
       },
       "link": {
