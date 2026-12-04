@@ -8727,8 +8727,6 @@
           },
           "worktreeCardStyle": {
             "title": "カードのスタイル",
-            "copy": "サイドバーでのワークスペースカードの見た目を選択します。",
-            "ariaLabel": "カードのスタイル",
             "classic": "クラシック"
           },
           "appRail": {
@@ -17975,7 +17973,8 @@
           "timeAgo": "{{duration}}前",
           "dispatchedAgents_other": "{{agentType}} - {{count}} 件の Agent を割り当て済み",
           "startedAgo": "{{time}}に開始",
-          "doneAgo": "{{time}}に完了"
+          "doneAgo": "{{time}}に完了",
+          "noUpdateIn": "更新がないまま {{duration}} 経過"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "中断された",
@@ -18255,7 +18254,7 @@
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "操作を取り戻す",
-            "f4ecd61552": "このタブはスマートフォンから制御されています。持ち帰ってデスクトップで使用します。",
+            "f4ecd61552": "このタブはスマートフォンから操作されています。デスクトップで使うには、操作を取り戻してください。",
             "d9768ec642": "ブラウザ入力が一時停止されています",
             "20539eca03": "モバイルがこのブラウザを操作しています",
             "7c31b0da94": "このタブを元に戻すことができませんでした。電話セッションを確認して、もう一度試してください。"
@@ -21208,7 +21207,6 @@
       "editDeliveryNotice": "編集",
       "addSelectionToChat": "チャットに追加",
       "messageNotSent": "メッセージは送信されませんでした",
-      "messageSending": "送信中…",
       "userMessage": {
         "showFull": "メッセージ全体を表示",
         "showLess": "折りたたむ"
@@ -23767,7 +23765,7 @@
       "hostRowCloseFailed": "このページを閉じることができませんでした。ホストしているデバイスがビジー状態である可能性があります。もう一度試してください。",
       "hostRowOfflineNamed": "オフライン — {{device}} にホストされました",
       "hostRowOffline": "オフライン — ホストしているデバイスが終了しました",
-      "hostRowNamed": "{{device}} で開催",
+      "hostRowNamed": "{{device}} でホスト中",
       "hostRow": "別のデバイスでホストされている"
     },
     "navigation": {
@@ -24112,20 +24110,10 @@
       "expand": "{{title}} を展開"
     },
     "worktreeCardsIntroNotice": {
-      "title": "新しいカードスタイルを利用できます",
       "dismiss": "後で",
-      "body": "サイドバーでライブプレビュー中です。",
       "switchLabel": "カードのスタイル",
-      "classic": "クラシック",
-      "current": "現在",
-      "new": "新しい",
-      "keep": "新しいものを使う",
-      "keepCurrent": "現在のままにする",
-      "useClassic": "クラシックを使う",
-      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも新しいカードを試せます",
-      "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。",
-      "keptTitle": "新しいカードを使用中です",
-      "keptBody": "ここの カードのスタイル で変更できます。"
+      "laterToast": "ワークスペースのオプション › カードのスタイル からいつでも Minimal カードを試せます",
+      "saveFailedToast": "カードのスタイルを保存できませんでした。もう一度お試しください。"
     },
     "revealFiltered": {
       "title": "隠されたワークスペースを明らかにしますか?",

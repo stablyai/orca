@@ -102,6 +102,7 @@ import {
   SelectDataAccountParams
 } from './accounts/accounts-params'
 import {
+  AgentHookAnswerOpenQuestionParams,
   AgentHookAnswerParams,
   AgentHookDecideParams,
   AgentHookQuestionParams,
@@ -1268,7 +1269,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,
   'agentHooks.answer': AgentHookAnswerParams,
+  'agentHooks.answerOpenQuestion': AgentHookAnswerOpenQuestionParams,
   'agentHooks.decide': AgentHookDecideParams,
+  'agentHooks.openQuestion': null,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
   'agentHooks.question': AgentHookQuestionParams,
   'agentHooks.statuses': null,
@@ -2270,6 +2273,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'session.tabs.listAll': null,
   'session.tabs.move': MoveTab,
   'session.tabs.movePaneToNewTab': MovePaneToNewTab,
+  'session.tabs.reopenClosed': WorktreeTabSelector,
   'session.tabs.setTabProps': SetTabProps,
   'session.tabs.subscribe': WorktreeTabSelector,
   'session.tabs.subscribeAll': SessionTabsSubscribeAllParams,

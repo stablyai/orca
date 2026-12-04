@@ -33,6 +33,7 @@ export class RuntimeBrowserTabQueries {
       | 'markHeadlessBrowserSessionTabActive'
       | 'notifyHeadlessBrowserSessionTabsChanged'
       | 'readBrowserPageAnnotations'
+      | 'serveBrowserTabs'
     > &
       Partial<Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar' | 'resolveWorkspaceSelector'>>,
     private readonly targets: Pick<
@@ -75,6 +76,10 @@ export class RuntimeBrowserTabQueries {
   async browserTabShow(params: { page: string; worktree?: string }): Promise<BrowserTabShowResult> {
     const page =
       (await resolveBrowserPageReference(this.host, params.page, params.worktree)) ?? params.page
+    // A page still starting (a desktop-hosted one has no guest here): wait for it, then look again.
+    if (this.host.serveBrowserTabs?.isStarting(page)) {
+      await this.host.serveBrowserTabs.start(undefined, page)
+    }
     const clientPage = this.host.getRuntimeBrowserPageRegistry().getPage(page)
     if (clientPage) {
       await this.catalog.assertClientPageWorkspace(clientPage, params.worktree)

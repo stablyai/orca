@@ -20,10 +20,10 @@ import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
 import { runExternalChromiumPageInput, type PageInputSession } from './external-chromium-page-input'
 import {
-  captureExternalChromiumSnapshot,
   runExternalChromiumCommandTrackingFrame,
   runExternalChromiumHistoryOrReload
-} from './external-chromium-snapshot-fallback'
+} from './external-chromium-frame-scope'
+import { captureExternalChromiumSnapshot } from './external-chromium-snapshot-fallback'
 import { ExpectedPageUrlGuard } from '../../../browser/cdp/input/browser-expected-page-url'
 
 const AgentBrowserCurrentUrl = lazyZodSchema(() => z.object({ url: z.string() }))
@@ -156,16 +156,19 @@ export class ExternalChromiumBrowserProcess {
     }
 
     const page = await this.tabs.resolveTargetPage(host, params)
-    if (await this.session.selectPage(page.agentPageId)) {
+    const { switched, tab: selectedTab } = await this.session.selectPage(page.agentPageId)
+    if (switched) {
       this.childFrameScopedPages.clear()
     }
+    const beforeUrl = selectedTab?.url
     if (typeof params.expectUrl !== 'string') {
-      return this.runOnPage(this.session, page, method, params)
+      return this.runOnPage(this.session, page, method, params, { beforeUrl })
     }
     const guard = new ExpectedPageUrlGuard(params.expectUrl, page.publicPageId)
-    const verifyUrl = this.expectedUrlVerifier(guard, page, method)
+    const verifyExpectedUrl = this.expectedUrlVerifier(guard, page, method)
+    const rechecking = this.pageSessionRechecking(verifyExpectedUrl)
     return guard.withReceipt(
-      await this.runOnPage(this.pageSessionRechecking(verifyUrl), page, method, params, verifyUrl)
+      await this.runOnPage(rechecking, page, method, params, { verifyExpectedUrl, beforeUrl })
     )
   }
 
@@ -205,14 +208,18 @@ export class ExternalChromiumBrowserProcess {
     page: PageRecord,
     method: string,
     params: Record<string, unknown>,
-    verifyExpectedUrl?: () => Promise<void>
+    {
+      verifyExpectedUrl,
+      beforeUrl
+    }: { verifyExpectedUrl?: () => Promise<void>; beforeUrl?: string }
   ): Promise<unknown> {
     if (method === 'browserSnapshot') {
       return captureExternalChromiumSnapshot({
         session: this.session,
         page,
         params,
-        describePage: () => this.tabs.describePage(page),
+        describePageFromTabs: (tabs) => this.tabs.describePageFromTabs(page, tabs),
+        beforeUrl,
         skipDomFallback: this.childFrameScopedPages.has(page.agentPageId)
       })
     }

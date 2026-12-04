@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import { parse as parseYaml } from 'yaml'
+import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { getPluginPath, isManagedPlugin } from '../../amp/managed-plugin-install-status'
 import { ANTIGRAVITY_HOOK_BUNDLE_NAME } from '../../antigravity/hook-events'
 import { createAntigravityManagedCommandMatcher } from '../../antigravity/hooks-json-bundle'
@@ -104,7 +105,12 @@ export function readLocalProviderHookFootprint(userHome: string): AgentHookFootp
     yield inspectEventConfig(join(factory, 'settings.json'), 'droid-hook.sh')
     for (const file of [join(factory, 'hooks.json'), join(factory, 'hooks', 'hooks.json')]) {
       yield readAgentHookFootprintFile(file, (text) => {
-        const decoded = decodeHooksJsonc(text, 'Factory hooks.json', null).config
+        // Matches the Droid hooks.json reader, which drops a leading BOM.
+        const decoded = decodeHooksJsonc(
+          withoutByteOrderMark(text),
+          'Factory hooks.json',
+          null
+        ).config
         return decoded
           ? inspectHookEventRegistrations(decoded, createManagedCommandMatcher('droid-hook.sh'))
           : 'unknown'

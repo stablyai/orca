@@ -174,7 +174,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device token')))
       return
     }
-    const principal = devicePrincipalOf(device)
+    const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)
     if (this.stagedReplies.answerRead(request, device.deviceId, reply)) {
       return
     }
@@ -270,7 +270,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           authenticatedSocket && this.deviceRegistry
             ? {
                 registerDeviceKey: (params) =>
-                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params),
+                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params, () =>
+                    this.announcePairedDevicesChanged()
+                  ),
                 exchangePairingTicket: (params) =>
                   exchangeSocketPairingTicket(this.deviceRegistry!, authenticatedSocket, params),
                 ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)

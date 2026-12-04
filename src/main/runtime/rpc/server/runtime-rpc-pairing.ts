@@ -1,7 +1,8 @@
 import type { RuntimeDeviceGrant } from '../callers/rpc-method-permission'
 import type { DeviceRegistry } from './pairing/device-registry'
+import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TokenDeviceEntry } from './pairing/device-entry'
+import { isSupersededMobileTokenRow, type TokenDeviceEntry } from './pairing/device-entry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
 import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import type {
@@ -89,6 +90,13 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   // Why: only the desktop shell can surface UI; headless serve leaves this unset.
   setOnUnpairedDeviceAuthFailure(callback: (() => void) | null): void {
     this.onUnpairedDeviceAuthFailure = callback
+  }
+
+  // Why: only the desktop shell surfaces pairing notices; headless serve leaves this unset.
+  setOnDesktopPairingNotification(
+    callback: ((notification: DesktopPairingNotification) => void) | null
+  ): void {
+    this.onDesktopPairingNotification = callback
   }
 
   // Registry instances are replaced on restart, so the listener lives here and is rebound per instance.
@@ -181,12 +189,15 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       return null
     }
     const computerName = this.runtime.readMachineName()
-    return registry
-      .listDevices()
+    const all = registry.listDevices()
+    return all
       .filter(
         // Phones delegated by another desktop remain that desktop's relay responsibility.
         (device) =>
-          device.scope === 'mobile' && device.lastSeenAt > 0 && device.parentDeviceId === undefined
+          device.scope === 'mobile' &&
+          device.lastSeenAt > 0 &&
+          device.parentDeviceId === undefined &&
+          !isSupersededMobileTokenRow(device, all)
       )
       .map((device) => ({
         phoneKey: device.deviceId,

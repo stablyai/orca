@@ -81,6 +81,11 @@ export class DirectReturnProbe {
     }
   }
 
+  // Abort an in-flight probe without stopping future scheduled probes (e.g. when relay recovery needs the mutex).
+  abort(): void {
+    this.activeProbe?.abort()
+  }
+
   stop(): void {
     this.stopped = true
     this.clear()

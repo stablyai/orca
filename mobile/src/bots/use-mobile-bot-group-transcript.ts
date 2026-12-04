@@ -1,20 +1,7 @@
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useReducer,
-  useRef,
-  useState
-} from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { isBotAgent } from '../../../src/shared/bot-types'
 import { AppState } from 'react-native'
 import {
-  botGroupRoomRowTurns,
-  botGroupRoomTimeline
-} from '../../../src/shared/bots/bot-group-room-order'
-import {
-  botGroupReplyRefresh,
   reduceBotGroupTranscript,
   type BotGroupTranscript,
   type BotGroupTranscriptAction
@@ -111,11 +98,7 @@ export function useMobileBotGroupTranscript(
   const relayed =
     place.executionHost !== undefined && place.executionHost !== LOCAL_EXECUTION_HOST_ID
   const [room, dispatch] = useReducer(reduceRoomTranscript, { threadId, data: null })
-  const earlierReads = useRef(0)
   const data = room.threadId === threadId ? room.data : null
-  const replyRefresh = useEffectEvent((id: string, thread: string | undefined) =>
-    botGroupReplyRefresh(data, id, thread)
-  )
   const apply = useCallback(
     (action: BotGroupTranscriptAction) => dispatch({ threadId, action }),
     [threadId]
@@ -142,7 +125,7 @@ export function useMobileBotGroupTranscript(
     let pendingRead = false
     let rosterLoaded = false
     let loadedBotIds: ReadonlySet<string> = new Set()
-    let lastRecentJson = ''
+    let lastPageJson = ''
     const runRead = (includeRoster: boolean): void => {
       if (reading) {
         pendingRead = true
@@ -152,11 +135,7 @@ export function useMobileBotGroupTranscript(
       reading = true
       const fetchRoster = includeRoster || !rosterLoaded
       void Promise.all([
-        groupRead.request(client, {
-          groupId,
-          threadId,
-          replyRefresh: replyRefresh(groupId, threadId)
-        }),
+        groupRead.request(client, { groupId, threadId }),
         fetchRoster ? readHostBots(client, hostKey) : Promise.resolve(null)
       ])
         .then(([reply, botsRead]) => {
@@ -164,12 +143,12 @@ export function useMobileBotGroupTranscript(
             return
           }
           const page = groupRead.interpret(reply)
-          const recent = { kind: 'recent', page, loadingEarlier: earlierReads.current > 0 } as const
-          const recentJson = relayed ? JSON.stringify(recent) : ''
-          if (!relayed || fetchRoster || recentJson !== lastRecentJson) {
-            apply(recent)
+          const pageJson = relayed ? JSON.stringify(page) : ''
+          const changed = !relayed || pageJson !== lastPageJson
+          if (!relayed || fetchRoster || changed) {
+            apply({ kind: 'recent', page })
           }
-          lastRecentJson = recentJson
+          lastPageJson = pageJson
           if (botsRead?.kind === 'bots') {
             rosterLoaded = true
             loadedBotIds = new Set(botsRead.bots.map((bot) => bot.id))
@@ -268,7 +247,6 @@ export function useMobileBotGroupTranscript(
     if (!data?.hasEarlier) {
       return
     }
-    earlierReads.current += 1
     try {
       const result = groupRead.interpret(
         await groupRead.request(client, {
@@ -277,18 +255,11 @@ export function useMobileBotGroupTranscript(
           beforeSequence: data.messages[0]?.sequence
         })
       )
-      apply({ kind: 'earlier', page: result, loadingEarlier: earlierReads.current > 1 })
+      apply({ kind: 'earlier', page: result })
     } catch (error) {
       setError(String(error))
-    } finally {
-      earlierReads.current -= 1
     }
   }, [apply, client, groupId, threadId, data, setError])
-  const timeline = useMemo(
-    () => botGroupRoomTimeline(data?.messages ?? [], data?.replies),
-    [data?.messages, data?.replies]
-  )
-  const visibleTurns = useMemo(() => timeline.flatMap(botGroupRoomRowTurns), [timeline])
   // The members' sessions the room reads its turns from.
   const readers = useMemo(
     () =>
@@ -299,14 +270,17 @@ export function useMobileBotGroupTranscript(
               {
                 sessionId: member.sessionId,
                 agent: bot.agent,
-                operationIds: visibleTurns
-                  .filter((turn) => turn.sessionId === member.sessionId && !turn.revoked)
-                  .map((turn) => turn.operationId)
+                operationIds:
+                  data?.messages.flatMap((message) =>
+                    message.turns
+                      .filter((turn) => turn.sessionId === member.sessionId && !turn.revoked)
+                      .map((turn) => turn.operationId)
+                  ) ?? []
               }
             ]
           : []
       }) ?? [],
-    [data?.group.members, bots, visibleTurns]
+    [data?.group.members, bots, data?.messages]
   )
   return {
     data,
@@ -317,7 +291,6 @@ export function useMobileBotGroupTranscript(
     itemReads,
     itemMemberIds,
     loadEarlier,
-    timeline,
     refresh,
     readers
   }
