@@ -1,4 +1,4 @@
-import type { KeyboardEvent, RefObject } from 'react'
+import { useState, type KeyboardEvent, type RefObject } from 'react'
 import { Search, X } from 'lucide-react'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -37,6 +37,8 @@ export function SettingsSearchField({
 }: SettingsSearchFieldProps): React.JSX.Element {
   const t = useTranslate()
   const searchShortcutCombos = useShortcutKeyComboDetails('settings.search')
+  // The focus Settings opens with gets no ring; focus that comes back later from the keyboard does.
+  const [showFocusRing, setShowFocusRing] = useState(!searchAutoFocus)
 
   return (
     <div className="border-b border-worktree-sidebar-divider px-3 py-3">
@@ -48,6 +50,14 @@ export function SettingsSearchField({
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={onKeyDown}
+          focusFeedback={showFocusRing ? 'default' : 'border'}
+          onPointerDown={() => setShowFocusRing(false)}
+          // Leaving the app also blurs the field; coming back is not a new keyboard focus.
+          onBlur={() => {
+            if (document.hasFocus()) {
+              setShowFocusRing(true)
+            }
+          }}
           placeholder={t('auto.components.settings.SettingsSidebar.dbceaa8840', 'Search settings')}
           aria-label={t('auto.components.settings.SettingsSidebar.dbceaa8840', 'Search settings')}
           role="combobox"
@@ -74,6 +84,8 @@ export function SettingsSearchField({
             type="button"
             variant="ghost"
             size="icon-xs"
+            // Keep focus in the field so a click on clear doesn't bring back the keyboard ring.
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               onQueryChange('')
               searchInputRef?.current?.focus()
