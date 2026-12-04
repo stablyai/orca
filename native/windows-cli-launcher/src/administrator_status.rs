@@ -24,13 +24,22 @@ pub fn run_if_requested() {
     {
         return;
     }
+    println!(
+        "{}",
+        is_elevated()
+            .unwrap_or_else(|| crate::fail("Unable to query Windows administrator status"))
+    );
+    std::process::exit(0);
+}
+
+pub fn is_elevated() -> Option<bool> {
     let mut token = std::ptr::null_mut();
     let mut elevated = 0u32;
     let mut returned = 0;
     // SAFETY: TOKEN_QUERY reads this asInvoker child's token, inherited from the calling desktop.
     unsafe {
         if OpenProcessToken(GetCurrentProcess(), 8, &mut token) == 0 {
-            crate::fail("Unable to query Windows administrator status");
+            return None;
         }
         let ok = GetTokenInformation(
             token,
@@ -41,9 +50,8 @@ pub fn run_if_requested() {
         );
         CloseHandle(token);
         if ok == 0 || returned != std::mem::size_of::<u32>() as u32 {
-            crate::fail("Unable to query Windows administrator status");
+            return None;
         }
     }
-    println!("{}", elevated != 0);
-    std::process::exit(0);
+    Some(elevated != 0)
 }

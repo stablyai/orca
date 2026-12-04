@@ -35,18 +35,16 @@ export async function resolveLocalServeRuntime(
     executable: string
     appRoot: string
     userDataPath: string
-    usesMacUpdateHandoff: boolean
+    usesAppUpdateHandoff: boolean
     env?: NodeJS.ProcessEnv
   },
   run: typeof runProcess = runProcess
 ): Promise<ServeRuntimeSelection> {
-  // orcad has no updater; keep Electron for packaged macOS update handoffs unless orcad is asked for,
-  // e.g. over SSH with no desktop login, where Electron cannot start.
-  if (options.usesMacUpdateHandoff && (options.env ?? process.env)[SERVE_RUNTIME_ENV] !== 'orcad') {
+  // App installers belong to Electron; keep explicit orcad selection for server-only hosts.
+  if (options.usesAppUpdateHandoff && (options.env ?? process.env)[SERVE_RUNTIME_ENV] !== 'orcad') {
     return {
       kind: 'electron',
-      reason:
-        'packaged macOS serve stays on Electron so paired clients can still update it (orcad has no app updater)'
+      reason: 'packaged serve stays on Electron so clients can update the installed app'
     }
   }
   const entry = join(options.appRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
