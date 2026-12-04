@@ -20,7 +20,8 @@ it('searches for spaced text that parses as an unknown URL scheme, only where se
     'intranet:8080/docs page\nmore text',
     'intranet:80\t80/docs page',
     'intranet:8080 /private report',
-    'intranet:8080 ?q=a b'
+    'intranet:8080 ?q=a b',
+    'intranet:8080\u00a0/private report'
   ]
   expect(hostPortText.filter((text) => normalizeBrowserNavigationUrl(text, 'google'))).toEqual([])
   expect(normalizeBrowserNavigationUrl('error:404 not found', 'google')).toBe(
