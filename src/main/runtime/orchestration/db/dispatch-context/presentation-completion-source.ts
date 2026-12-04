@@ -11,7 +11,10 @@ import { dispatchCompletionEpoch } from './dispatch-completion-epoch'
 
 export type PresentationDispatchCandidate = DispatchContextRow & { presentation_order: number }
 
-export function isRecentPresentationDispatch(dispatch: DispatchContextRow, now: number): boolean {
+export function isRecentPresentationDispatch(
+  dispatch: Pick<DispatchContextRow, 'status' | 'completed_at'>,
+  now: number
+): boolean {
   const epoch = dispatchCompletionEpoch(dispatch.completed_at)
   return (
     dispatch.status !== 'pending' &&

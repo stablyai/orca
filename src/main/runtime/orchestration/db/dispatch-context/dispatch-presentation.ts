@@ -56,32 +56,35 @@ export function listSessionDispatchesForPresentation(
       candidate.status === 'dispatched' ||
       isRecentPresentationDispatch(candidate, now)
   )
-  const latestOrderByAddress = new Map<string, number>()
+  const visible = new Set<string>()
   for (const [column, active] of [
     ['assignee_handle', true],
     ['assignee_handle', false],
     ['assignee_orca_session_id', false]
   ] as const) {
-    const addresses = eligible
-      .filter(
-        ([, candidate]) =>
-          Boolean(candidate.assignee_handle) === (column === 'assignee_handle') &&
-          (candidate.status === 'pending' || candidate.status === 'dispatched') === active
-      )
-      .map(([, candidate]) => candidate[column])
-    if (addresses.length === 0) {
+    const matches = eligible.filter(
+      ([, candidate]) =>
+        Boolean(candidate.assignee_handle) === (column === 'assignee_handle') &&
+        (candidate.status === 'pending' || candidate.status === 'dispatched') === active
+    )
+    if (matches.length === 0) {
       continue
     }
     // Batch native calls, retaining one equality-index seek per selected address.
     const latest = this.db
-      .prepare(`SELECT requested.value AS address, (SELECT rowid AS n FROM dispatch_contexts
-        WHERE ${column} = requested.value
+      .prepare(`SELECT requested.key AS slot, (SELECT CASE
+        WHEN rowid = json_extract(requested.value, '$[1]') THEN 1
+        WHEN rowid > json_extract(requested.value, '$[1]') AND status NOT IN ('pending', 'dispatched')
+          THEN json_array(assignee_orca_session_id, completed_at)
+        END FROM dispatch_contexts
+        WHERE ${column} = json_extract(requested.value, '$[0]')
         ${active ? "AND status IN ('pending', 'dispatched')" : ''}
-        ORDER BY rowid DESC LIMIT 1) AS n FROM json_each(?) requested`)
-      .all(JSON.stringify(addresses))
+        ORDER BY rowid DESC LIMIT 1) AS latest FROM json_each(?) requested`)
+      .all(JSON.stringify(matches.map(([, row]) => [row[column], row.presentation_order])))
     for (const row of latest) {
-      if (typeof row.address === 'string' && typeof row.n === 'number') {
-        latestOrderByAddress.set(presentationAddressKey(column, row.address), row.n)
+      const address = matches[Number(row.slot)]?.[0]
+      if (address && (row.latest === 1 || hasEligibleReplacement(row.latest, now, sessions))) {
+        visible.add(address)
       }
     }
   }
@@ -89,14 +92,34 @@ export function listSessionDispatchesForPresentation(
   for (const [address, candidate] of eligible) {
     const { presentation_order, ...dispatch } = candidate
     const active = dispatch.status === 'pending' || dispatch.status === 'dispatched'
-    const latest =
+    const shown =
       active && !candidate.assignee_handle
-        ? newestActiveOrderBySession.get(candidate.assignee_orca_session_id ?? '')
-        : latestOrderByAddress.get(address)
-    if (latest !== presentation_order) {
+        ? newestActiveOrderBySession.get(candidate.assignee_orca_session_id ?? '') ===
+          presentation_order
+        : visible.has(address)
+    if (!shown) {
       continue
     }
     result.push({ dispatch, order: presentation_order })
   }
   return result
+}
+
+function hasEligibleReplacement(
+  value: unknown,
+  now: number,
+  sessions?: readonly string[]
+): boolean {
+  if (typeof value !== 'string') {
+    return false
+  }
+  const latest: unknown = JSON.parse(value)
+  return (
+    Array.isArray(latest) &&
+    typeof latest[0] === 'string' &&
+    latest[0] !== '' &&
+    (!sessions || sessions.includes(latest[0])) &&
+    typeof latest[1] === 'string' &&
+    isRecentPresentationDispatch({ status: 'completed', completed_at: latest[1] }, now)
+  )
 }

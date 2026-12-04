@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { WorkerApprovalPayloadSchema } from '../../../../shared/orchestration/approvals/worker-approval-payload'
 import { OrchestrationDb } from '../db/orchestration-db'
 import {
@@ -446,4 +447,105 @@ it('caps reader restarts under continuous demand and probes for recovery after c
   workers[0].capture()()
   await vi.advanceTimersByTimeAsync(0)
   expect(read().map(({ dispatch }) => dispatch.id)).toEqual(['backoff-recovery'])
+})
+
+it('replays a local completion acknowledged before a transactional preview', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  completedDispatch(now, 'seed')
+  const workers = controlReader()
+  const read = () => db.listSessionDispatchesForPresentation(now).map(({ dispatch }) => dispatch.id)
+  read()
+  const deliver = workers[0].capture()
+  burstCompletions(now, 0, 1)
+  expect(read()).toEqual(['burst-0'])
+  deliver()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(db.db.transaction(read)()).toEqual(['seed', 'burst-0'])
+})
+
+it('publishes rows at the rewound clock after a response from the previous clock sequence', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  completedDispatch(now, 'rewind')
+  const workers = controlReader()
+  const read = (time: number) =>
+    db.listSessionDispatchesForPresentation(time).map(({ dispatch }) => dispatch.id)
+  read(now)
+  workers[0].capture()()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(read(now)).toEqual(['rewind'])
+
+  const writer = new Database(path)
+  try {
+    writer.prepare("UPDATE dispatch_contexts SET status = 'failed' WHERE id = 'rewind'").run()
+    expect(read(now + AGENT_STATUS_STALE_AFTER_MS + 100)).toEqual([])
+    const stale = workers[0].capture()
+    expect(read(now + 100)).toEqual([])
+    stale()
+    await vi.advanceTimersByTimeAsync(1)
+    workers[0].capture()()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(read(now + 100)).toEqual(['rewind'])
+  } finally {
+    writer.close()
+  }
+})
+
+it('probes once while idle after the cap and recovers on a subsequent write wake', async () => {
+  vi.useFakeTimers()
+  completedDispatch(Date.now(), 'idle-recovery')
+  let available = false
+  let attempts = 0
+  const workers = controlReader(() => {
+    attempts++
+    if (!available) {
+      throw new Error('Reader unavailable')
+    }
+    return new ControlledReader()
+  })
+  const paired = watchPairedCompletions()
+  try {
+    await vi.advanceTimersByTimeAsync(321_000)
+    expect(attempts).toBe(5)
+    available = true
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(attempts).toBe(5)
+    db.crewChanges.notify(new Set(['assignments']))
+    await vi.advanceTimersByTimeAsync(1)
+    workers[0].capture()()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(paired.ids()).toEqual(['idle-recovery'])
+  } finally {
+    paired.detach()
+  }
+})
+
+it('keeps the last completion until its newer eligible replacement is available', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  completedDispatch(now, 'seed')
+  const workers = controlReader()
+  const read = () => db.listSessionDispatchesForPresentation(now).map(({ dispatch }) => dispatch.id)
+  read()
+  workers[0].capture()()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(read()).toEqual(['seed'])
+
+  const writer = new Database(path)
+  try {
+    const insert = writer.prepare(`INSERT INTO dispatch_contexts
+      (id, run_id, task_id, assignee_orca_session_id, status, completed_at, created_at)
+      SELECT ?, run_id, task_id, assignee_orca_session_id, 'completed', ?, created_at
+      FROM dispatch_contexts WHERE id = 'seed'`)
+    insert.run('replacement', new Date(now).toISOString())
+    expect(read()).toEqual(['seed'])
+    workers[0].capture()()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(read()).toEqual(['replacement'])
+    insert.run('expired', new Date(now - AGENT_STATUS_STALE_AFTER_MS - 1).toISOString())
+    expect(read()).toEqual([])
+  } finally {
+    writer.close()
+  }
 })

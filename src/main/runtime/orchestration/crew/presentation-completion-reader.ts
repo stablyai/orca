@@ -9,19 +9,21 @@ const COMPLETION_RETRY_DELAYS_MS = [1_000, 4_000, 16_000]
 const COMPLETION_RETRY_COOLDOWN_MS = 5 * 60_000
 const COMPLETION_QUEUE_DEADLINE_MS = 12_000
 
-type CompletionRead = { version: unknown; zone: string; now: number }
+type CompletionRead = { version: unknown; zone: string; sequence: number }
 type PendingRead = CompletionRead & { keys: Set<string>; replayOverflow: boolean; capacity: number }
 type CompletionSnapshot = PendingRead & {
   rows: PresentationDispatchCandidate[]
   fingerprint: string
 }
 
-export function presentationTimeZone(): string {
+export function completionTimeZone(): string {
   return `${process.env.TZ ?? ''}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`
 }
 
 export class PresentationCompletionReader {
   private readonly lifetime = new AbortController()
+  private now = -Infinity
+  private sequence = 0
   private completionDirty = false
   private pending: PendingRead | undefined
   private ready: CompletionSnapshot | undefined
@@ -30,6 +32,7 @@ export class PresentationCompletionReader {
   private failures = 0
   private scheduledRead: ReturnType<typeof setTimeout> | undefined
   private stopWatchingTransaction: (() => void) | undefined
+  private stopWatchingWrites: (() => void) | undefined
   private completionFingerprint: string | undefined = ''
   revision = 0
 
@@ -43,26 +46,46 @@ export class PresentationCompletionReader {
       this.ready = this.lastCompleted = undefined
       clearTimeout(this.scheduledRead)
       this.stopWatchingTransaction?.()
+      this.stopWatchingWrites?.()
       this.lifetime.abort()
     })
   }
 
-  rowsDuringTransaction(now: number): PresentationDispatchCandidate[] {
+  private observeTime(now: number): void {
+    if (now < this.now) {
+      this.sequence++
+      this.completionDirty = true
+    }
+    this.now = now
+  }
+
+  snapshotDuringTransaction(now: number): CompletionSnapshot | undefined {
+    this.observeTime(now)
     const version = this.db.db.pragma('data_version', { simple: true })
+    const zone = completionTimeZone()
     const published = this.ready ?? this.lastCompleted
     if (
       !published ||
       published.version !== version ||
-      published.zone !== presentationTimeZone() ||
-      now < published.now
+      published.zone !== zone ||
+      published.sequence !== this.sequence
     ) {
       this.completionDirty = true
-      this.scheduleCompletionRead(now)
+      this.scheduleCompletionRead()
     }
-    return this.ready?.rows ?? [...this.candidates.rows()]
+    const ready = this.ready
+    return ready?.sequence === this.sequence && ready.zone === zone && !ready.replayOverflow
+      ? ready
+      : undefined
   }
 
-  takeSnapshot(rebuild: boolean, dirty: readonly string[]): CompletionSnapshot | undefined {
+  takeSnapshot(
+    now: number,
+    zone: string,
+    rebuild: boolean,
+    dirty: readonly string[]
+  ): CompletionSnapshot | undefined {
+    this.observeTime(now)
     const pending = this.pending ?? this.ready
     if (pending) {
       // Record keyed writes before retiring debt. Overflow schedules a second read.
@@ -76,37 +99,36 @@ export class PresentationCompletionReader {
     }
     const ready = this.ready
     this.ready = undefined
-    return ready
+    return ready?.sequence === this.sequence && ready.zone === zone ? ready : undefined
   }
 
   recordInstalled(snapshot: CompletionSnapshot): void {
-    this.lastCompleted = { version: snapshot.version, now: snapshot.now, zone: snapshot.zone }
+    const { version, zone, sequence } = snapshot
+    this.lastCompleted = { version, zone, sequence }
     this.completionFingerprint = snapshot.replayOverflow ? undefined : snapshot.fingerprint
   }
 
   refresh(
     version: unknown,
     zone: string,
-    now: number,
     cold: boolean,
     rebuild: boolean,
-    ready: CompletionSnapshot | undefined,
-    usable: boolean
+    ready: CompletionSnapshot | undefined
   ): void {
     const completed = this.lastCompleted
     this.completionDirty =
-      (!usable && (this.completionDirty || cold)) ||
+      (!ready && (this.completionDirty || cold)) ||
       !completed ||
       completed.version !== version ||
       completed.zone !== zone ||
-      now < completed.now ||
+      completed.sequence !== this.sequence ||
       rebuild ||
-      Boolean(usable && ready?.replayOverflow)
+      Boolean(ready?.replayOverflow)
     if (this.completionDirty) {
       if (ready) {
         this.retryAfter = performance.now() + COMPLETION_REFRESH_DELAY_MS
       }
-      this.requestCompletionRead({ version, zone, now })
+      this.requestCompletionRead(version, zone)
     }
   }
 
@@ -121,7 +143,7 @@ export class PresentationCompletionReader {
     )
   }
 
-  private scheduleCompletionRead(now: number, retry = false): void {
+  private scheduleCompletionRead(retry = false): void {
     if (this.pending || this.scheduledRead || this.stopWatchingTransaction) {
       return
     }
@@ -136,27 +158,27 @@ export class PresentationCompletionReader {
       }
       try {
         if (this.db.db.isTransaction) {
-          this.waitForWriter(now, retry)
+          this.waitForWriter(retry)
           return
         }
         this.ensureTracking()
         const { version } = readProjectionDebt(this.db)
-        this.requestCompletionRead({ version, zone: presentationTimeZone(), now }, retry)
+        this.requestCompletionRead(version, completionTimeZone(), retry)
       } catch {
-        this.retryCompletionRead(now)
+        this.retryCompletionRead()
       }
     }, delay)
     this.scheduledRead.unref?.()
   }
 
-  private waitForWriter(now: number, retry: boolean): void {
+  private waitForWriter(retry: boolean): void {
     const resume = () => {
       this.stopWatchingTransaction?.()
       this.stopWatchingTransaction = undefined
       clearTimeout(this.scheduledRead)
       this.scheduledRead = undefined
       if (!this.lifetime.signal.aborted && this.completionDirty) {
-        this.scheduleCompletionRead(now, retry)
+        this.scheduleCompletionRead(retry)
       }
     }
     this.stopWatchingTransaction = this.db.db.onTransactionEnd(resume)
@@ -170,25 +192,27 @@ export class PresentationCompletionReader {
     this.scheduledRead.unref?.()
   }
 
-  private requestCompletionRead(read: CompletionRead, retry = false): void {
+  private requestCompletionRead(version: unknown, zone: string, retry = false): void {
     const lifetime = this.lifetime.signal
     if (lifetime.aborted || this.pending || this.scheduledRead || this.stopWatchingTransaction) {
       return
     }
     if (performance.now() < this.retryAfter) {
       this.completionDirty = true
-      this.scheduleCompletionRead(read.now, retry)
+      this.scheduleCompletionRead(retry)
       return
     }
     const pending = {
-      ...read,
+      version,
+      zone,
+      sequence: this.sequence,
       keys: new Set<string>(),
       replayOverflow: false,
       capacity: Math.max(64, this.candidates.size)
     }
     this.pending = pending
     const signal = AbortSignal.any([lifetime, AbortSignal.timeout(COMPLETION_QUEUE_DEADLINE_MS)])
-    void readFilePresentationCompletions(this.db, read.now, signal).then(
+    void readFilePresentationCompletions(this.db, this.now, signal).then(
       ({ rows, fingerprint }) => {
         this.pending = undefined
         if (lifetime.aborted) {
@@ -196,10 +220,20 @@ export class PresentationCompletionReader {
         }
         this.failures = 0
         this.retryAfter = -Infinity
+        this.stopWatchingWrites?.()
+        this.stopWatchingWrites = undefined
+        if (pending.sequence !== this.sequence) {
+          this.scheduleCompletionRead()
+          return
+        }
         const previousFingerprint = this.ready?.fingerprint ?? this.completionFingerprint
         this.ready = { ...pending, rows, fingerprint }
         this.onResult()
-        if (previousFingerprint !== fingerprint || pending.replayOverflow) {
+        if (
+          previousFingerprint !== fingerprint ||
+          pending.replayOverflow ||
+          (this.lastCompleted && this.lastCompleted.sequence !== pending.sequence)
+        ) {
           this.revision++
           this.db.presentationCompletionsChanged?.()
           this.db.crewChanges.notify(new Set(['presentation-completions']))
@@ -208,19 +242,29 @@ export class PresentationCompletionReader {
       () => {
         this.pending = undefined
         if (!lifetime.aborted) {
-          this.retryCompletionRead(read.now)
+          this.retryCompletionRead()
         }
       }
     )
   }
 
-  private retryCompletionRead(now: number): void {
+  private retryCompletionRead(): void {
     this.completionDirty = true
+    const cap = COMPLETION_RETRY_DELAYS_MS.length + 1
     const delay = COMPLETION_RETRY_DELAYS_MS[this.failures]
-    this.failures = Math.min(this.failures + 1, COMPLETION_RETRY_DELAYS_MS.length)
     this.retryAfter = performance.now() + (delay ?? COMPLETION_RETRY_COOLDOWN_MS)
-    if (delay !== undefined) {
-      this.scheduleCompletionRead(now, true)
+    if (this.failures < cap) {
+      this.failures++
+      this.scheduleCompletionRead(true)
+    } else {
+      this.stopWatchingWrites ??= this.db.crewChanges.subscribeWithIdle(
+        (facets) => {
+          if (facets.has('assignments') || facets.has('topology')) {
+            this.scheduleCompletionRead(true)
+          }
+        },
+        () => true
+      )
     }
   }
 }

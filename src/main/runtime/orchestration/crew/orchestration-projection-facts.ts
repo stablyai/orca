@@ -4,24 +4,12 @@ import {
   readWorkerAttentionInputs,
   projectWorkerAttentionInput
 } from '../db/worker-terminal/worker-terminal-attention-query'
-import {
-  installProjectionInvalidations,
-  projectionDirtyKeys
-} from './orchestration-projection-invalidations'
-import { acknowledgeProjectionDebt, readProjectionDebt } from './orchestration-projection-debt'
+import { trackProjectionKey } from './orchestration-projection-invalidations'
 import { PresentationDispatchIndex } from './presentation-dispatch-index'
-import {
-  isRecentPresentationDispatch,
-  readActivePresentationDispatches,
-  readPresentationCompletions
-} from '../db/dispatch-context/presentation-completion-source'
 import { orchestrationDbFile } from '../db/reader-worker/orchestration-reader-client'
-import {
-  PresentationCompletionReader,
-  presentationTimeZone
-} from './presentation-completion-reader'
-import { OrchestrationDispatchFactCache } from './orchestration-dispatch-fact-cache'
+import { OrchestrationProjectionSnapshot } from './orchestration-projection-snapshot'
 
+type Fact = { value: unknown; dependencies: readonly string[]; owners: Set<string> }
 const sources = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 const views = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 
@@ -29,37 +17,29 @@ const views = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 export class OrchestrationProjectionFacts {
   readonly view: OrchestrationDb
   private readonly candidates: PresentationDispatchIndex
-  private readonly factCache: OrchestrationDispatchFactCache
-  private version: unknown
-  private zone: string | undefined
-  private readonly reader: PresentationCompletionReader | undefined
-  private tracking = false
-  private cold = true
-  private previousNow = -Infinity
-  /** Counts refreshes that consumed a change, so a reader sees one another reader drained. */
-  changes = 0
+  private readonly facts = new Map<string, Fact>()
+  private readonly dependencies = new Map<string, Set<string>>()
+  private readonly owned = new Map<string, Set<string>>()
+  private owner: string | undefined
+  readonly snapshot: OrchestrationProjectionSnapshot
 
   constructor(
     private readonly db: OrchestrationDb,
     private readonly transient = false
   ) {
-    this.factCache = new OrchestrationDispatchFactCache(db, transient, (id) =>
-      this.candidates.has(id)
-    )
     this.candidates = new PresentationDispatchIndex(
       db,
       (owner, key, dependencies, read) =>
-        this.factCache.withDispatch(owner, () => this.factCache.memo(key, dependencies, read)),
-      (id) => this.factCache.release(id)
+        this.withDispatch(owner, () => this.memo(key, dependencies, read)),
+      (id) => this.release(id)
     )
-    if (!transient && orchestrationDbFile(db)) {
-      this.reader = new PresentationCompletionReader(
-        db,
-        this.candidates,
-        () => this.ensureTracking(),
-        () => this.changes++
-      )
-    }
+    this.snapshot = new OrchestrationProjectionSnapshot(db, this.candidates, transient, (keys) => {
+      if (keys) {
+        this.releaseDirtyFacts(keys)
+      } else {
+        this.clearFacts()
+      }
+    })
     // This facade is used only by projection readers; mutations and admission retain the real DB.
     this.view = Object.create(db, {
       getActiveDispatchForTerminal: {
@@ -124,117 +104,42 @@ export class OrchestrationProjectionFacts {
     views.set(this.view, this)
   }
 
-  private ensureTracking(): void {
-    if (!this.tracking) {
-      installProjectionInvalidations(this.db)
-      this.tracking = true
-    }
-  }
-
-  refresh(now: number): void {
-    this.ensureTracking()
-    const raw = this.db.db
-    raw.exec('SAVEPOINT orchestration_projection_refresh')
-    try {
-      this.refreshSnapshot(now)
-      raw.exec('RELEASE orchestration_projection_refresh')
-    } catch (error) {
-      raw.exec('ROLLBACK TO orchestration_projection_refresh')
-      raw.exec('RELEASE orchestration_projection_refresh')
-      this.cold = true
-      throw error
-    }
-  }
-
   insideTransaction(now: number): OrchestrationProjectionFacts {
     const transient = this.transient ? this : new OrchestrationProjectionFacts(this.db, true)
-    if (this.reader) {
-      const rows = this.reader.rowsDuringTransaction(now)
-      transient.candidates.seed(
-        rows.filter((row) => isRecentPresentationDispatch(row, now)),
-        now
-      )
-      if (this.tracking) {
-        transient.candidates.refresh(now, projectionDirtyKeys(this.db))
-      }
-    } else {
-      transient.candidates.seed(readPresentationCompletions(this.db, now).rows, now)
-    }
-    transient.candidates.replaceActive(readActivePresentationDispatches(this.db), now)
+    this.snapshot.seedTransaction(transient.candidates, now)
     return transient
-  }
-
-  private refreshSnapshot(now: number): void {
-    const { version, queued, rebuild } = readProjectionDebt(this.db)
-    const zone = presentationTimeZone()
-    const cold = this.cold
-    const changed =
-      this.cold ||
-      rebuild ||
-      version !== this.version ||
-      zone !== this.zone ||
-      now < this.previousNow
-    const dirty = queued ? projectionDirtyKeys(this.db) : []
-    const previousSize = this.candidates.size
-    const ready = this.reader?.takeSnapshot(rebuild, dirty)
-    const usable = ready?.zone === zone && ready.now <= now
-    if (changed || usable) {
-      this.factCache.clear()
-    } else {
-      this.factCache.releaseDirty(dirty)
-    }
-    if (usable) {
-      this.candidates.clear()
-      this.candidates.seed(ready.rows, now)
-      this.reader?.recordInstalled(ready)
-    } else if (changed && !this.reader) {
-      this.candidates.clear()
-      this.candidates.seed(readPresentationCompletions(this.db, now).rows, now)
-    }
-    if (changed || usable) {
-      this.candidates.replaceActive(readActivePresentationDispatches(this.db), now)
-    }
-    this.candidates.refresh(now, usable ? new Set([...ready.keys, ...dirty]) : dirty)
-    if (changed || usable || dirty.length > 0 || this.candidates.size !== previousSize) {
-      acknowledgeProjectionDebt(this.db, this.candidates.size)
-    }
-    this.changes += changed || usable || dirty.length > 0 ? 1 : 0
-    this.cold = false
-    this.version = version
-    this.zone = zone
-    this.previousNow = now
-    this.reader?.refresh(version, zone, now, cold, rebuild, ready, usable)
-  }
-
-  get completionRevision(): number {
-    return this.reader?.revision ?? 0
-  }
-
-  /** Unread commits or a worker result the next projection will consume. */
-  hasUnreadChanges(): boolean {
-    if (!this.tracking) {
-      return true
-    }
-    const debt = readProjectionDebt(this.db)
-    return (
-      this.cold ||
-      debt.queued ||
-      debt.rebuild ||
-      debt.version !== this.version ||
-      Boolean(this.reader?.hasUnreadChanges())
-    )
   }
 
   rows(): ReturnType<PresentationDispatchIndex['rows']> {
     return this.candidates.rows()
   }
 
+  private releaseDirtyFacts(dirty: readonly string[]): void {
+    const affected = new Set<string>()
+    for (const key of dirty) {
+      for (const factKey of this.dependencies.get(key) ?? []) {
+        for (const owner of this.facts.get(factKey)?.owners ?? []) {
+          affected.add(owner)
+        }
+      }
+    }
+    for (const owner of affected) {
+      this.release(owner)
+    }
+  }
+
   withDispatch<T>(id: string, read: () => T): T {
-    return this.factCache.withDispatch(id, read)
+    const previous = this.owner
+    this.owner = id
+    try {
+      return read()
+    } finally {
+      this.owner = previous
+    }
   }
 
   private attention(ids: readonly string[], now: number) {
-    const missing = ids.filter((id) => !this.factCache.get(`attention:${id}`))
+    const missing = ids.filter((id) => !this.facts.has(`attention:${id}`))
     if (missing.length) {
       for (const [id, input] of readWorkerAttentionInputs(this.db, missing)) {
         this.withDispatch(id, () =>
@@ -244,7 +149,7 @@ export class OrchestrationProjectionFacts {
     }
     return new Map(
       ids.flatMap((id) => {
-        const fact = this.factCache.get(`attention:${id}`)
+        const fact = this.facts.get(`attention:${id}`)
         return fact
           ? [
               [
@@ -267,7 +172,72 @@ export class OrchestrationProjectionFacts {
     read: () => T,
     valueDependencies?: (value: T) => readonly string[]
   ): T {
-    return this.factCache.memo(key, dependencies, read, valueDependencies)
+    let fact = this.facts.get(key)
+    if (!this.owner || !this.candidates.has(this.owner)) {
+      return read()
+    }
+    if (!fact) {
+      const value = read()
+      dependencies = [...dependencies, ...(valueDependencies?.(value) ?? [])]
+      fact = { value, dependencies, owners: new Set() }
+      this.facts.set(key, fact)
+      for (const dependency of dependencies) {
+        const keys = this.dependencies.get(dependency) ?? new Set()
+        if (keys.size === 0 && !this.transient) {
+          trackProjectionKey(this.db, dependency, true)
+        }
+        keys.add(key)
+        this.dependencies.set(dependency, keys)
+      }
+    }
+    fact.owners.add(this.owner)
+    const keys = this.owned.get(this.owner) ?? new Set()
+    keys.add(key)
+    this.owned.set(this.owner, keys)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each concrete domain key is written by one typed read function.
+    return fact.value as T
+  }
+
+  private forget(key: string): void {
+    const fact = this.facts.get(key)
+    if (!fact) {
+      return
+    }
+    for (const owner of fact.owners) {
+      this.owned.get(owner)?.delete(key)
+    }
+    for (const dependency of fact.dependencies) {
+      const keys = this.dependencies.get(dependency)
+      keys?.delete(key)
+      if (keys?.size === 0) {
+        this.dependencies.delete(dependency)
+        if (!this.transient) {
+          trackProjectionKey(this.db, dependency, false)
+        }
+      }
+    }
+    this.facts.delete(key)
+  }
+
+  private release(id: string): void {
+    for (const key of this.owned.get(id) ?? []) {
+      const fact = this.facts.get(key)
+      fact?.owners.delete(id)
+      if (fact?.owners.size === 0) {
+        this.forget(key)
+      }
+    }
+    this.owned.delete(id)
+  }
+
+  private clearFacts(): void {
+    if (!this.transient) {
+      // Rollback can restore SQL memberships after a failed refresh cleared the JS owners.
+      this.db.db.prepare('DELETE FROM temp.orchestration_projection_tracked').run()
+    }
+    this.facts.clear()
+    this.dependencies.clear()
+    this.owned.clear()
   }
 }
 
@@ -295,12 +265,12 @@ export function orchestrationProjectionFacts(
   if (inTransaction) {
     return source.insideTransaction(now)
   }
-  source.refresh(now)
+  source.snapshot.refresh(now)
   return source
 }
 
 export function presentationCompletionRevision(db: OrchestrationDb): number {
-  return sources.get(db)?.completionRevision ?? 0
+  return sources.get(db)?.snapshot.completionRevision ?? 0
 }
 
 /** One cheap read: whether the projection's persisted facts moved since the caller saw `generation`. */
@@ -309,12 +279,12 @@ export function orchestrationProjectionStaleness(db: OrchestrationDb): {
   pending: boolean
 } {
   const source = sources.get(db)
-  const generation = source?.changes ?? -1
+  const generation = source?.snapshot.changes ?? -1
   if (db.db.isTransaction) {
     return { generation, pending: true }
   }
   const pending = source
-    ? source.hasUnreadChanges()
+    ? source.snapshot.hasUnreadChanges()
     : db.db.prepare('SELECT 1 FROM dispatch_contexts LIMIT 1').get() !== undefined
   return { generation, pending }
 }
