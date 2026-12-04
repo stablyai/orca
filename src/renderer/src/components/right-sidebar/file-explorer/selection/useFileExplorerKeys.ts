@@ -218,6 +218,22 @@ export function useFileExplorerKeys(opts: {
           return
         }
 
+        if (
+          tryHandleFileExplorerPathShortcut({
+            event: e,
+            platform,
+            keybindings,
+            rowProjection: rowProjectionRef.current,
+            selectedNode: selectedNodeRef.current,
+            selectedPaths: selectedPathsRef.current,
+            pathOwner: pathOwnerRef.current,
+            insertPaths: insertPathsRef.current,
+            findFocusedIndex
+          })
+        ) {
+          return
+        }
+
         if (e.key === ' ' && !e.shiftKey) {
           const focused = findFocusedIndex()
           const node =
@@ -253,25 +269,9 @@ export function useFileExplorerKeys(opts: {
               .getRowsByPaths(selectedPathsRef.current)
               .filter((selected) => !selected.outsideProject)
             requestDeleteAllRef.current(selectedNodes.length > 1 ? selectedNodes : [node])
-            return
           }
         }
       }
-
-      if (!focusInExplorer()) {
-        return
-      }
-      tryHandleFileExplorerPathShortcut({
-        event: e,
-        platform,
-        keybindings,
-        rowProjection: rowProjectionRef.current,
-        selectedNode: selectedNodeRef.current,
-        selectedPaths: selectedPathsRef.current,
-        pathOwner: pathOwnerRef.current,
-        insertPaths: insertPathsRef.current,
-        findFocusedIndex
-      })
     }
 
     addAppKeyListener('keydown', onKeyDown)

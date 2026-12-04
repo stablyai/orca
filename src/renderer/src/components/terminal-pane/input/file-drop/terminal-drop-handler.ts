@@ -33,6 +33,7 @@ type InternalArgs = Omit<NativeTerminalFileDropArgs, 'paths' | 'pane'> & {
 type WorkspaceTerminalPathWriteArgs = Omit<InternalArgs, 'dataTransfer'> & {
   paths: readonly string[]
   source: WorkspaceFileDragSource | null
+  pathFormat?: 'drop' | 'text'
 }
 
 export type InternalTerminalFileDropResult =
@@ -70,6 +71,7 @@ export async function writeWorkspaceFilePathsToTerminalPane({
   cwd,
   paths,
   source,
+  pathFormat,
   dropTarget,
   paneLeafId
 }: WorkspaceTerminalPathWriteArgs): Promise<InternalTerminalFileDropResult> {
@@ -139,7 +141,8 @@ export async function writeWorkspaceFilePathsToTerminalPane({
     manager,
     paneTransports,
     paths,
-    targetShell
+    targetShell,
+    ...(pathFormat ? { pathFormat } : {})
   })
   showTerminalDropWriteFailure(writeResult.failureReason)
   if (writeResult.sentAnyPath) {

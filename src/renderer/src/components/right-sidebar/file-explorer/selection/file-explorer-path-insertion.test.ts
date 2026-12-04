@@ -8,6 +8,8 @@ import {
   setNativeChatComposerDraftStorageForTests
 } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
 import { insertFileExplorerPathsInActivePane } from './file-explorer-path-insertion'
+import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { registerTerminalPaneInputTarget } from '@/components/terminal-pane/input/terminal-pane-input-target-registry'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { useAppStore } from '@/store/index'
@@ -41,7 +43,7 @@ function registerComposer(scopeKey: string, workspaceId: string, tabId: string) 
       tabId
     )
   )
-  return { focus, insertTypedText, insertFileReferences }
+  return { focus, insertTypedText, insertFileReferences, root }
 }
 
 const node: TreeNode = {
@@ -109,20 +111,62 @@ afterEach(() => {
 })
 
 it('inserts relative file references into the active chat composer', async () => {
+  const leafId = '00000000-0000-4000-8000-000000000000'
   registerComposer('other-scope', 'other-workspace', 'other-terminal-tab')
-  const target = registerComposer('workspace-scope', 'workspace', 'terminal-tab')
+  const target = registerComposer(makePaneKey('terminal-tab', leafId), 'workspace', 'terminal-tab')
+  const manager = {
+    getActivePane: () => ({ leafId })
+  } as unknown as PaneManager
   releases.push(
     registerTerminalPaneInputTarget({
       tabId: 'terminal-tab',
       worktreeId: 'workspace',
       activePaneIsChatLeaf: true,
-      managerRef: { current: null },
+      managerRef: { current: manager },
       paneTransportsRef: { current: new Map() }
     })
   )
-  expect(await insertFileExplorerPathsInActivePane([node], 'relative', 'workspace')).toBe(true)
+  expect(await insertFileExplorerPathsInActivePane([node], 'relative', 'workspace')).toEqual({
+    status: 'inserted'
+  })
 
   expect(target.focus).toHaveBeenCalledWith({ glow: true })
   expect(target.insertFileReferences).toHaveBeenCalledWith(['src/file.ts'])
   expect(target.insertTypedText).not.toHaveBeenCalled()
+})
+
+it('inserts into the composer for the active terminal leaf, not the most recently focused one', async () => {
+  const inactiveLeafId = '00000000-0000-4000-8000-000000000001'
+  const activeLeafId = '00000000-0000-4000-8000-000000000002'
+  const inactive = registerComposer(
+    makePaneKey('terminal-tab', inactiveLeafId),
+    'workspace',
+    'terminal-tab'
+  )
+  const active = registerComposer(
+    makePaneKey('terminal-tab', activeLeafId),
+    'workspace',
+    'terminal-tab'
+  )
+  active.root.dispatchEvent(new Event('focusin'))
+  inactive.root.dispatchEvent(new Event('focusin'))
+  const manager = {
+    getActivePane: () => ({ leafId: activeLeafId })
+  } as unknown as PaneManager
+  releases.push(
+    registerTerminalPaneInputTarget({
+      tabId: 'terminal-tab',
+      worktreeId: 'workspace',
+      activePaneIsChatLeaf: true,
+      managerRef: { current: manager },
+      paneTransportsRef: { current: new Map() }
+    })
+  )
+
+  expect(await insertFileExplorerPathsInActivePane([node], 'relative', 'workspace')).toEqual({
+    status: 'inserted'
+  })
+
+  expect(active.insertFileReferences).toHaveBeenCalledWith(['src/file.ts'])
+  expect(inactive.insertFileReferences).not.toHaveBeenCalled()
 })

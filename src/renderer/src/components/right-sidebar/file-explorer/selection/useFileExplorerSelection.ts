@@ -140,26 +140,36 @@ export function useFileExplorerSelection(
 
   const insertPaths = useCallback(
     (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => {
-      const copyFallback = (): void => {
-        copyPaths(nodes, pathKind)
+      const copyFallback = (nodesToCopy: readonly TreeNode[], partial: boolean): void => {
+        if (nodesToCopy.length === 0) {
+          return
+        }
+        copyPaths(nodesToCopy, pathKind)
         toast.info(
-          translate(
-            'fileExplorer.insertPath.copiedFallback',
-            'No active pane can accept paths, so the paths were copied instead.'
-          )
+          partial
+            ? translate(
+                'fileExplorer.insertPath.copiedPartialFallback',
+                'Some paths were inserted, so the remaining paths were copied instead.'
+              )
+            : translate(
+                'fileExplorer.insertPath.copiedFallback',
+                'No active pane can accept paths, so the paths were copied instead.'
+              )
         )
       }
       if (!workspaceId) {
-        copyFallback()
+        copyFallback(nodes, false)
         return
       }
       void insertFileExplorerPathsInActivePane(nodes, pathKind, workspaceId)
-        .then((inserted) => {
-          if (!inserted) {
-            copyFallback()
+        .then((result) => {
+          if (result.status === 'partial') {
+            copyFallback(nodes.slice(result.insertedCount), true)
+          } else if (result.status === 'unavailable') {
+            copyFallback(nodes, false)
           }
         })
-        .catch(copyFallback)
+        .catch(() => copyFallback(nodes, false))
     },
     [copyPaths, workspaceId]
   )

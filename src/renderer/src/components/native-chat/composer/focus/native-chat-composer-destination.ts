@@ -4,6 +4,7 @@ import {
   nativeChatLaunchPromptDraftOwner
 } from '../../drafts/native-chat-launch-draft-source'
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 
 type Destination = {
   root: HTMLElement
@@ -13,6 +14,7 @@ type Destination = {
   scopeKey?: string
   workspaceId?: string
   tabId?: string
+  leafId?: string
 }
 const destinations = new WeakMap<HTMLElement, Destination>()
 const descendants = new WeakMap<HTMLElement, Set<Destination>>()
@@ -36,13 +38,16 @@ export function registerNativeChatComposerDestination(
       scopes.delete(previous.scopeKey)
     }
   }
+  const parsedPaneKey = scopeKey && tabId ? parsePaneKey(scopeKey) : null
+  const leafId = parsedPaneKey?.tabId === tabId ? parsedPaneKey.leafId : undefined
   const entry: Destination = {
     root,
     handle,
     active: 0,
     primary,
     ...(workspaceId ? { workspaceId } : {}),
-    ...(tabId ? { tabId } : {})
+    ...(tabId ? { tabId } : {}),
+    ...(leafId ? { leafId } : {})
   }
   destinations.set(root, entry)
   const destination = scopeKey ? captureLaunchDraftDestination(scopeKey) : undefined
@@ -143,7 +148,8 @@ export function nativeChatComposerScopeDestination(
 /** The visible composer owned by one terminal or unified tab that can accept text right now. */
 export function nativeChatComposerTabInsertionTarget(
   tabId: string,
-  workspaceId: string
+  workspaceId: string,
+  leafId?: string
 ): { scopeKey: string; handle: NativeChatComposerHandle } | null {
   let selected: Destination | undefined
   for (const entries of scopes.values()) {
@@ -152,6 +158,7 @@ export function nativeChatComposerTabInsertionTarget(
       if (
         entry.tabId !== tabId ||
         (entry.workspaceId !== undefined && entry.workspaceId !== workspaceId) ||
+        (leafId !== undefined && entry.leafId !== leafId) ||
         !entry.scopeKey ||
         !handle?.acceptsText() ||
         destinationHidden(entry)

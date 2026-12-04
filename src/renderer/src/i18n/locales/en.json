@@ -25869,7 +25869,8 @@
       "insertRelativePath": "Insert Relative Path into Active Pane"
     },
     "insertPath": {
-      "copiedFallback": "No active pane can accept paths, so the paths were copied instead."
+      "copiedFallback": "No active pane can accept paths, so the paths were copied instead.",
+      "copiedPartialFallback": "Some paths were inserted, so the remaining paths were copied instead."
     }
   },
   "sparsePreset": {

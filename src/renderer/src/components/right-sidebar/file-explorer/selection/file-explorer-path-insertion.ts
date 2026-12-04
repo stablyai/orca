@@ -9,6 +9,21 @@ import type { TreeNode } from '../tree/file-explorer-types'
 
 type FileExplorerInsertPathKind = 'absolute' | 'relative'
 
+export type FileExplorerPathInsertionResult =
+  | { status: 'inserted' }
+  | { status: 'partial'; insertedCount: number }
+  | { status: 'unavailable' }
+
+function fileExplorerInsertionCompletion(
+  insertedCount: number,
+  totalCount: number
+): FileExplorerPathInsertionResult {
+  if (insertedCount >= totalCount) {
+    return { status: 'inserted' }
+  }
+  return insertedCount > 0 ? { status: 'partial', insertedCount } : { status: 'unavailable' }
+}
+
 function fileExplorerInsertionPaths(
   nodes: readonly TreeNode[],
   pathKind: FileExplorerInsertPathKind
@@ -27,9 +42,10 @@ function insertFileExplorerPathsInChat(
   nodes: readonly TreeNode[],
   pathKind: FileExplorerInsertPathKind,
   workspaceId: string,
-  tabId: string
+  tabId: string,
+  leafId?: string
 ): boolean {
-  const target = nativeChatComposerTabInsertionTarget(tabId, workspaceId)
+  const target = nativeChatComposerTabInsertionTarget(tabId, workspaceId, leafId)
   if (!target || !target.handle.focus({ glow: true })) {
     return false
   }
@@ -44,31 +60,33 @@ async function insertFileExplorerPathsInTerminal(
   pathKind: FileExplorerInsertPathKind,
   workspaceId: string,
   terminalTabId: string
-): Promise<boolean> {
+): Promise<FileExplorerPathInsertionResult> {
   const target = terminalPaneInputTarget(terminalTabId)
   const manager = target?.worktreeId === workspaceId ? target.managerRef.current : null
   const pane = manager?.getActivePane()
   if (!manager || !pane || !target) {
-    return false
+    return { status: 'unavailable' }
   }
   const sourceOwner = resolveFileExplorerOperationDragSource(
     nodes.map((node) => node.operationOwner)
   )
   if (!sourceOwner) {
-    return false
+    return { status: 'unavailable' }
   }
 
+  const paths = fileExplorerInsertionPaths(nodes, pathKind)
   const result = await writeWorkspaceFilePathsToTerminalPane({
     manager,
     paneTransports: target.paneTransportsRef.current,
     worktreeId: workspaceId,
     tabId: terminalTabId,
     cwd: target.cwd,
-    paths: fileExplorerInsertionPaths(nodes, pathKind),
+    paths,
     source: { ...sourceOwner, workspaceId },
+    pathFormat: 'text',
     paneLeafId: pane.leafId
   })
-  return result.status === 'pasted' || (result.status === 'cancelled' && result.pathCount > 0)
+  return fileExplorerInsertionCompletion('pathCount' in result ? result.pathCount : 0, paths.length)
 }
 
 /** Editor-like panes cannot accept explorer paths; a missing target still falls back to copy. */
@@ -93,18 +111,28 @@ export async function insertFileExplorerPathsInActivePane(
   nodes: readonly TreeNode[],
   pathKind: FileExplorerInsertPathKind,
   workspaceId: string
-): Promise<boolean> {
+): Promise<FileExplorerPathInsertionResult> {
   const tab = selectActiveTabForWorktree(useAppStore.getState(), workspaceId)
   if (!tab) {
-    return false
+    return { status: 'unavailable' }
   }
   if (tab.contentType === 'terminal') {
-    return terminalPaneInputTarget(tab.entityId)?.activePaneIsChatLeaf
-      ? insertFileExplorerPathsInChat(nodes, pathKind, workspaceId, tab.entityId)
-      : insertFileExplorerPathsInTerminal(nodes, pathKind, workspaceId, tab.entityId)
+    const inputTarget = terminalPaneInputTarget(tab.entityId)
+    if (inputTarget?.activePaneIsChatLeaf) {
+      const leafId = inputTarget.managerRef.current?.getActivePane()?.leafId
+      if (!leafId) {
+        return { status: 'unavailable' }
+      }
+      return insertFileExplorerPathsInChat(nodes, pathKind, workspaceId, tab.entityId, leafId)
+        ? { status: 'inserted' }
+        : { status: 'unavailable' }
+    }
+    return insertFileExplorerPathsInTerminal(nodes, pathKind, workspaceId, tab.entityId)
   }
   if (tab.contentType === 'agent-session' || tab.contentType === 'room') {
     return insertFileExplorerPathsInChat(nodes, pathKind, workspaceId, tab.id)
+      ? { status: 'inserted' }
+      : { status: 'unavailable' }
   }
-  return false
+  return { status: 'unavailable' }
 }

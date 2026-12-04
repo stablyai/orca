@@ -233,18 +233,5 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     scope: 'fileExplorer',
     searchKeywords: ['shortcut', 'file explorer', 'insert', 'relative', 'path', 'pane'],
     defaultBindings: platformBindings([])
-  },
-  {
-    id: 'fileExplorer.delete',
-    title: 'Delete file',
-    group: 'File Explorer',
-    scope: 'fileExplorer',
-    searchKeywords: ['shortcut', 'file explorer', 'delete', 'remove', 'trash'],
-    defaultBindings: {
-      darwin: ['Mod+Backspace', 'Delete'],
-      linux: ['Delete'],
-      win32: ['Delete']
-    },
-    allowBareKeybindings: true
   }
 ]
