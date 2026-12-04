@@ -443,17 +443,11 @@
   "auto.components.UpdateCard.f58b5c57a6": {
     "ko": "새 소식:"
   },
-  "auto.components.WorktreeJumpPalette.1628fd7dfa": {
-    "ko": "활성 워크트리, 설정, 작업 또는 열린 탭이 없습니다."
-  },
   "auto.components.WorktreeJumpPalette.1ebe225fee": {
     "ko": "워크트리, 설정, 탭 및 작업 검색..."
   },
   "auto.components.WorktreeJumpPalette.50a1d11d5b": {
     "ko": "열린 탭"
-  },
-  "auto.components.WorktreeJumpPalette.684e8d7bc2": {
-    "ko": "최근 워크트리와 열린 탭을 불러오는 중입니다."
   },
   "auto.components.WorktreeJumpPalette.739bda980c": {
     "ko": "기본"
@@ -464,14 +458,8 @@
   "auto.components.WorktreeJumpPalette.c5081f2814": {
     "ko": "현재 워크트리"
   },
-  "auto.components.WorktreeJumpPalette.f60f8730be": {
-    "ko": "전환할 다른 워크트리가 없습니다."
-  },
   "auto.components.WorktreeJumpPalette.f65d992a11": {
     "ko": "Enter"
-  },
-  "auto.components.WorktreeJumpPalette.f7fda8d562": {
-    "ko": "워크트리를 만들거나 Orca에서 탭을 열어 시작하세요."
   },
   "auto.components.WorktreeJumpPalette.paletteHostBadge": {
     "ko": "호스트: {{value0}}"

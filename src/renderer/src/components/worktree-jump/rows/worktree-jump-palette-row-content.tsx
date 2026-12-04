@@ -284,12 +284,16 @@ export function PaletteState({
   subtitle
 }: {
   title: string
-  subtitle: string
+  subtitle?: string
 }): React.JSX.Element {
   return (
-    <div className="px-5 py-8 text-center">
-      <p className="text-sm font-medium text-foreground">{title}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p>
+    <div className="flex items-center justify-center px-5 py-9 text-center">
+      <div>
+        <p className="whitespace-nowrap text-sm font-medium leading-5 text-muted-foreground">
+          {title}
+        </p>
+        {subtitle ? <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p> : null}
+      </div>
     </div>
   )
 }

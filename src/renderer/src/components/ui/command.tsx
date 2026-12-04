@@ -156,7 +156,9 @@ const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1', {
     variant: {
       default: 'border-b border-border',
       framed: 'rounded-md border border-input',
-      menu: 'h-8 border-b border-menu-separator bg-transparent px-2.5 py-0'
+      menu: 'h-8 border-b border-menu-separator bg-transparent px-2.5 py-0',
+      palette:
+        'rounded-lg border border-border/55 bg-muted/28 px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
     }
   },
   defaultVariants: { variant: 'default' }
@@ -225,6 +227,7 @@ function CommandInput({
         className={cn(
           'mr-2 h-4 w-4 shrink-0 opacity-50',
           variant === 'menu' && 'hidden',
+          variant === 'palette' && 'mr-3 text-muted-foreground/60 opacity-100',
           iconClassName
         )}
       />
@@ -252,11 +255,13 @@ function CommandInput({
 function CommandList({
   className,
   animateHeight = false,
+  variant = 'default',
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List> & {
   /** Glide to the filtered height (cmdk publishes it) instead of jumping. */
   animateHeight?: boolean
+  variant?: 'default' | 'palette'
 }) {
   const internalRef = React.useRef<HTMLDivElement>(null)
 
@@ -295,6 +300,8 @@ function CommandList({
       data-slot="command-list"
       className={cn(
         'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4',
+        variant === 'palette' &&
+          'px-2.5 pb-2.5 pt-2 scroll-pb-2.5 scroll-pt-2 [scrollbar-gutter:stable] [&_[cmdk-list-sizer]]:flow-root',
         animateHeight &&
           'h-[min(var(--cmdk-list-height),400px,60vh)] transition-[height] duration-150 ease-out motion-reduce:transition-none',
         className

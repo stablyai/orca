@@ -2322,6 +2322,33 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
+@keyframes orca-palette-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.palette-skeleton-bar {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--foreground) 7%, transparent) 25%,
+    color-mix(in srgb, var(--foreground) 13.5%, transparent) 50%,
+    color-mix(in srgb, var(--foreground) 7%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: orca-palette-skeleton-shimmer 1.45s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palette-skeleton-bar {
+    animation: none;
+    background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  }
+}
+
 [data-file-explorer-row][data-selected='true'] {
   /* Why: flat bg-accent ≈ panel background in light mode, so selection mixes
      foreground into accent and adds an inset ring to stay legible in both themes. */
