@@ -53,12 +53,68 @@ function captureProcessIo(): CapturedIo {
   }
 }
 
-function parseJsonLines(text: string): unknown[] {
+function parseCompleteJsonLines(text: string): unknown[] {
+  const lastNewline = text.lastIndexOf('\n')
+  if (lastNewline === -1) {
+    return []
+  }
   return text
+    .slice(0, lastNewline)
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line): unknown => JSON.parse(line))
+}
+
+function waitForJsonLines(
+  io: CapturedIo,
+  count: number,
+  run: Promise<unknown>
+): Promise<unknown[]> {
+  const existing = parseCompleteJsonLines(io.readStdout())
+  if (existing.length >= count) {
+    return Promise.resolve(existing)
+  }
+
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const finish = (cb: () => void): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      io.stdout.off('data', onData)
+      io.stdout.off('end', onEnd)
+      io.stdout.off('error', onError)
+      cb()
+    }
+    const check = (exitMessage?: string): void => {
+      if (settled) {
+        return
+      }
+      try {
+        const replies = parseCompleteJsonLines(io.readStdout())
+        if (replies.length >= count) {
+          finish(() => resolve(replies))
+        } else if (exitMessage) {
+          finish(() => reject(new Error(`${exitMessage}; got: ${io.readStdout()}`)))
+        }
+      } catch (error) {
+        finish(() => reject(error))
+      }
+    }
+    const onData = (): void => check()
+    const onEnd = (): void => check(`stdout ended before ${count} replies`)
+    const onError = (error: Error): void => finish(() => reject(error))
+
+    io.stdout.on('data', onData)
+    io.stdout.on('end', onEnd)
+    io.stdout.on('error', onError)
+    void run.then(
+      () => check(`CLI exited before ${count} replies`),
+      (error: unknown) => finish(() => reject(error))
+    )
+  })
 }
 
 describe('shared Antigravity orca mcp connect boundary', () => {
@@ -88,16 +144,7 @@ describe('shared Antigravity orca mcp connect boundary', () => {
           process.cwd(),
           configure
         )
-        const waitForReplies = async (count: number): Promise<unknown[]> => {
-          for (let attempt = 0; attempt < 200; attempt += 1) {
-            const replies = parseJsonLines(io.readStdout())
-            if (replies.length >= count) {
-              return replies
-            }
-            await new Promise((resolve) => setTimeout(resolve, 10))
-          }
-          throw new Error(`Timed out waiting for ${count} replies; got: ${io.readStdout()}`)
-        }
+        const repliesPromise = waitForJsonLines(io, 3, run)
 
         io.stdin.write(
           `${JSON.stringify({
@@ -121,7 +168,7 @@ describe('shared Antigravity orca mcp connect boundary', () => {
           })}\n`
         )
 
-        const replies = await waitForReplies(3)
+        const replies = await repliesPromise
         io.stdin.end()
         await run
 
