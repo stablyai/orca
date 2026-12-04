@@ -55,11 +55,6 @@ it('creates a label named twice in one request once and applies it', async () =>
 // 'toString' lowercases to 'tostring', so it pins the camelCase names too.
 const OBJECT_PROPERTY_NAMES = ['constructor', '__proto__', 'toString']
 
-function sentLabelIds(writes: { url: string; json?: unknown }[]) {
-  const json = writes.at(-1)?.json as { addLabelIds: unknown[]; removeLabelIds: unknown[] }
-  return { add: json.addLabelIds, remove: json.removeLabelIds }
-}
-
 it('adds custom labels named after Object properties and keeps the system aliases', async () => {
   const { api, writes } = fakeGmail([
     { id: 'Label_constructor', name: 'constructor', type: 'user' },
@@ -73,17 +68,18 @@ it('adds custom labels named after Object properties and keeps the system aliase
   })
 
   expect(result.created).toEqual(['__proto__'])
-  const sent = sentLabelIds(writes)
-  expect(sent.add).toEqual([
-    'Label_constructor',
-    'Label_2',
-    'Label_toString',
-    'Label_constructor',
-    'INBOX',
-    'UNREAD',
-    'STARRED',
-    'IMPORTANT'
-  ])
+  expect(writes.at(-1)?.json).toMatchObject({
+    addLabelIds: [
+      'Label_constructor',
+      'Label_2',
+      'Label_toString',
+      'Label_constructor',
+      'INBOX',
+      'UNREAD',
+      'STARRED',
+      'IMPORTANT'
+    ]
+  })
 })
 
 it('removes custom labels named after Object properties and keeps the system aliases', async () => {
@@ -101,17 +97,18 @@ it('removes custom labels named after Object properties and keeps the system ali
 
   expect(result.created).toEqual([])
   expect(writes.filter((write) => write.url.endsWith('/labels'))).toHaveLength(0)
-  const sent = sentLabelIds(writes)
-  expect(sent.remove).toEqual([
-    'Label_constructor',
-    'Label_proto',
-    'Label_toString',
-    'Label_toString',
-    'INBOX',
-    'UNREAD',
-    'STARRED',
-    'IMPORTANT'
-  ])
+  expect(writes.at(-1)?.json).toMatchObject({
+    removeLabelIds: [
+      'Label_constructor',
+      'Label_proto',
+      'Label_toString',
+      'Label_toString',
+      'INBOX',
+      'UNREAD',
+      'STARRED',
+      'IMPORTANT'
+    ]
+  })
 })
 
 // A missing 'toString' was already refused, since 'tostring' is not inherited.
