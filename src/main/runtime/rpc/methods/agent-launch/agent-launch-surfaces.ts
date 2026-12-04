@@ -77,21 +77,27 @@ export function agentLaunchSurfaceFactory(
         agent,
         narrowStructuredLaunchSeedOptions(options)
       )
+      const modelSeed = (requested: Record<string, string> & { model: string }) =>
+        supportedStructuredSeedOptions(
+          agent,
+          structuredLaunchModelSeedOptions(
+            applyAgentCopyById(context.runtime.requireStore().getSettings(), agentCopy),
+            agent,
+            requested
+          )
+        )
       // The copy rides in its own create field; as an option a host would refuse it.
+      const chosen = withoutAgentCopyOption(chatOptions)
       const seeded =
-        withoutAgentCopyOption(chatOptions) ??
-        (supported.model
-          ? supportedStructuredSeedOptions(
-              agent,
-              structuredLaunchModelSeedOptions(
-                applyAgentCopyById(context.runtime.requireStore().getSettings(), agentCopy),
-                agent,
-                { ...supported, model: supported.model }
-              )
-            )
-          : Object.keys(supported).length > 0
-            ? supported
-            : undefined)
+        // A copy's chat picked onto a model still starts on the copy's saved choices for it.
+        agentCopy && chosen?.model
+          ? { ...modelSeed({ ...chosen, model: chosen.model }), ...chosen }
+          : (chosen ??
+            (supported.model
+              ? modelSeed({ ...supported, model: supported.model })
+              : Object.keys(supported).length > 0
+                ? supported
+                : undefined))
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
         firstMessage !== undefined ||
