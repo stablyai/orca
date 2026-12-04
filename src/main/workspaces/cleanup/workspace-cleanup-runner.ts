@@ -217,7 +217,6 @@ export class WorkspaceCleanupRunner {
     const generation = ++this.refreshGeneration
     const previousChat = this.chatHistoryParts
     const currentChat = this.chatHistory.enabledParts()
-    this.chatHistoryParts = currentChat
     const { nextRules, hasNewEntry } = await refreshCleanupEnabledState(
       this.deps.store,
       this.enabledRules,
@@ -227,6 +226,7 @@ export class WorkspaceCleanupRunner {
     )
     if (this.unsubscribe && generation === this.refreshGeneration) {
       this.enabledRules = nextRules
+      this.chatHistoryParts = currentChat
       if (scheduleIfChanged && hasNewEntry) {
         this.schedule(SETTINGS_DEBOUNCE_MS, 'settings')
       }
