@@ -26825,7 +26825,7 @@
   },
   "updates": {
     "releaseNotReady": {
-      "title": "Todavía no hay ninguna actualización"
+      "title": "Aún sin actualización"
     },
     "installOnQuit": {
       "title": "Actualización lista para instalar",

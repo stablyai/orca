@@ -26913,7 +26913,7 @@
   },
   "updates": {
     "releaseNotReady": {
-      "title": "Aucune mise à jour pour le moment"
+      "title": "Pas encore de mise à jour"
     },
     "installOnQuit": {
       "title": "Mise à jour prête à être installée",
