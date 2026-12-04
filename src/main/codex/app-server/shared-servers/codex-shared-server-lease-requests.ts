@@ -121,7 +121,7 @@ export async function sendCodexLeaseRequest(
       // Claimed before the reply's continuation, so frames Codex sent first reach this chat first.
       onReply: (result) => {
         const threadId = opensThread ? codexOpenedThreadId(result) : null
-        if (threadId) {
+        if (threadId && !owner.handedOff) {
           if (owner.open && !callerGone) {
             owner.claim(threadId, true)
             if (method === 'thread/resume') {
@@ -131,7 +131,7 @@ export async function sendCodexLeaseRequest(
             owner.abandon(threadId)
           }
         }
-        if (CARRIES_HISTORY.has(method) && owner.open && !callerGone) {
+        if (CARRIES_HISTORY.has(method) && owner.open && !owner.handedOff && !callerGone) {
           // A helper another chat already holds stays with it, with its liveness and cleanup; one
           // this chat holds already has nothing waiting (a long history names it many times).
           for (const child of new Set(codexChildThreadIdsInHistory(result))) {

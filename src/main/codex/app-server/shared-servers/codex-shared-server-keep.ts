@@ -158,8 +158,7 @@ export class CodexSharedServerKeep implements CodexSharedLeaseRelay, CodexShared
     // the daemon replays every frame this lease now drops.
     this.fenced = true
     this.hasHandedOffWork = true
-    lease.handedOff = true
-    lease.unregister()
+    lease.handOffForQuit()
     this.settleQuit()
   }
 

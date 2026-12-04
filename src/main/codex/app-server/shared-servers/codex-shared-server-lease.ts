@@ -98,6 +98,12 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.noteWaiting()
   }
 
+  handOffForQuit(): void {
+    this.handedOff = true
+    this.unregister()
+    this.host.turnsChanged()
+  }
+
   /** Leaves this app stopping nothing of its run (quit, or a kept run's failed reopen). */
   endQuietly(): void {
     if (this.state !== 'ended') {

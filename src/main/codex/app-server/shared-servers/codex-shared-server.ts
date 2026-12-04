@@ -130,6 +130,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     const seen = lease.interruptedTurns
     return this.turns.waitUntil(
       () =>
+        lease.handedOff ||
         this.hasExited ||
         this.leases.size < others ||
         running().some((turnId) => !seen.has(turnId) && !lease.refusedInterrupts.has(turnId)) ||
@@ -216,6 +217,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   }
 
   private async stopLeaseWork(lease: CodexSharedServerLease): Promise<CodexLeaseRelease> {
+    if (lease.handedOff) {
+      return { writerStopped: false, workloadGone: false }
+    }
     const physical = this.physicalConnection
     if (!physical) {
       return { writerStopped: true, workloadGone: true }
@@ -228,6 +232,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       return this.reapedVerdict()
     }
     const writerStopped = await stopSharedServerLeaseWriter(this, lease, RELEASE_REQUEST_TIMEOUT_MS)
+    if (lease.handedOff) {
+      return { writerStopped: false, workloadGone: false }
+    }
     if (!writerStopped && !this.hasExited) {
       await stopSharedCodexServerIfAlone(this, lease, this.deadlineMissed)
     }

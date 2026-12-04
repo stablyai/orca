@@ -12,8 +12,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('preserves handed-off work when a deadline drains the shared server', async () => {
-  vi.useFakeTimers()
+async function relayedServer() {
   const { connect, servers } = fakeCodex()
   const server = new CodexSharedServer(
     { key: 'shared', launch: launch(), chatEnv: {} },
@@ -30,6 +29,12 @@ it('preserves handed-off work when a deadline drains the shared server', async (
       })
   )
   await server.ready
+  return { server, physical: servers[0]! }
+}
+
+it('preserves handed-off work when a deadline drains the shared server', async () => {
+  vi.useFakeTimers()
+  const { server, physical } = await relayedServer()
   const handed = new CodexSharedServerLease(server, chat().handlers, 'handed')
   const stalled = new CodexSharedServerLease(server, chat().handlers, 'stalled')
   const sibling = new CodexSharedServerLease(server, chat().handlers, 'sibling')
@@ -38,7 +43,7 @@ it('preserves handed-off work when a deadline drains the shared server', async (
   }
 
   const runningThread = await startThread(handed)
-  servers[0]!.handlers.onNotification?.('turn/started', {
+  physical.handlers.onNotification?.('turn/started', {
     threadId: runningThread,
     turn: { id: 'running' }
   })
@@ -63,4 +68,26 @@ it('preserves handed-off work when a deadline drains the shared server', async (
 
   expect(server.closed).toBe(false)
   expect(server.turns.runningOn(runningThread)).toBe('running')
+})
+
+it('keeps the timed-out lease’s late turn if quit hands it off while release is waiting', async () => {
+  vi.useFakeTimers()
+  const { server, physical } = await relayedServer()
+  const stalled = new CodexSharedServerLease(server, chat().handlers, 'stalled')
+  const sibling = new CodexSharedServerLease(server, chat().handlers, 'sibling')
+  server.leases.add(stalled).add(sibling)
+  const threadId = await startThread(stalled)
+
+  await expect(stalled.request('turn/start', { threadId, timesOut: true })).rejects.toThrow(
+    'exceeded'
+  )
+  await vi.advanceTimersByTimeAsync(0)
+  beginProviderRelayQuit()
+  await expect(detachProviderRelayForQuit('stalled', null)).resolves.toBe(true)
+  physical.handlers.onNotification?.('turn/started', { threadId, turn: { id: 'late' } })
+  await vi.advanceTimersByTimeAsync(5_000)
+
+  expect(physical.requests.some(({ method }) => method === 'turn/interrupt')).toBe(false)
+  expect(server.turns.runningOn(threadId)).toBe('late')
+  expect(server.closed).toBe(false)
 })
