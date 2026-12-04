@@ -26,7 +26,7 @@ function e2eBot(botToken: string): BrowserPasswordAgentBot | null {
     return null
   }
   const botId: unknown = Object.entries(map).find(([token]) => token === botToken)?.[1]
-  return typeof botId === 'string' ? { kind: 'bot', botId } : { kind: 'ended' }
+  return typeof botId === 'string' ? { kind: 'bot', botId, name: botId } : { kind: 'ended' }
 }
 
 export function browserPasswordAgentBotOf(
@@ -39,5 +39,7 @@ export function browserPasswordAgentBotOf(
     return e2e
   }
   const caller = botOfToken(runtime, botToken, pairedDeviceId)
-  return caller.kind === 'bot' ? { kind: 'bot', botId: caller.bot.id } : caller
+  return caller.kind === 'bot'
+    ? { kind: 'bot', botId: caller.bot.id, name: caller.bot.name }
+    : caller
 }
