@@ -11,6 +11,7 @@ import { AGENT_BROWSER_CLEANUP_TIMEOUT_MS } from '../session-lifecycle/agent-bro
 import { releaseHeldPageInput } from '../../cdp/input/guest-direct-key-input'
 import { withFileChooserBlocked } from '../../cdp/input/guest-file-chooser'
 import { onBrowserJavaScriptDialogOpened } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'
+import { notePairedDevicePageCommand } from '../../guest-lifecycle/prompts/browser-external-app-guest-state'
 import {
   assertNoJavaScriptDialog,
   dialogAnswerHint,
@@ -113,6 +114,8 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     // Queued commands run under the caller ahead of them, so read this one's caller now
     // and re-enter its call, or what it marks would count as that other chat's.
     const caller = getActiveRpcCaller()
+    // Marked before it runs: a load or click it causes may ask for an app at once.
+    notePairedDevicePageCommand(caller, this.getWebContents(webContentsId))
     const inThisCall = captureActiveRpcCall()
     // Decided at enqueue: a queued command runs under the caller of the command ahead of it.
     const reportEffects = options.reportEffects === true && agentCommand.agent

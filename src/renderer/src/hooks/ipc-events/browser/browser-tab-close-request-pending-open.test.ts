@@ -343,12 +343,16 @@ describe("cancelling a runtime tab main's layout opens", () => {
       expect(main.rpcs.map((entry) => entry.command.type)).toEqual(['openBrowserTab'])
     })
 
-    it('answers not found after the workspace was deleted under the open', async () => {
+    it('never answers not found after this window retired the open with its workspace', async () => {
       await open()
+      // A listing refresh or a stale host's purge retires it too, while main may still hold it.
       retirePendingWorkspaceTabs(new Set([WT]), new Set())
       await settle()
+      expect(createReplies).toEqual([
+        { requestId: 'create-1', error: 'browser_tab_create_unconfirmed' }
+      ])
       await cancel()
-      expectNotFoundAnswer()
+      expectUnconfirmedAnswer()
     })
 
     it('never answers not found after the stream ended before the open’s frame', async () => {

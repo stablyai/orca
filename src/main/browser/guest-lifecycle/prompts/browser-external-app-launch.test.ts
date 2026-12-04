@@ -51,6 +51,8 @@ type Modules = {
 }
 
 const LINK = 'chat://open?channel=general'
+// The handler's name, as the prompt shows it: Linux reports a .desktop file id, so it names none.
+const SHOWN_APP_NAME = process.platform === 'linux' ? null : 'Chat'
 const SITE = 'https://chat.example.com'
 let m: Modules
 let guests: MockContents[] = []
@@ -379,6 +381,27 @@ describe('external app launches from a saved "Always allow"', () => {
     expect(openExternal).toHaveBeenCalledTimes(257)
   })
 
+  it('lets a page committed right after another’s launch open the app, while each load’s retry stays one', () => {
+    const t = tab(`${SITE}/a`)
+    t.allow()
+    t.commit()
+    t.navigate()
+    vi.advanceTimersByTime(100)
+    // Page A tries again from the same load: one app.
+    t.navigate()
+    expect(openExternal).toHaveBeenCalledTimes(1)
+
+    // Page B commits within a second of A's launch and asks on its own.
+    vi.advanceTimersByTime(200)
+    t.commit()
+    t.navigate()
+    expect(openExternal).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(100)
+    t.navigate()
+    expect(openExternal).toHaveBeenCalledTimes(2)
+    expect(t.prompts()).toHaveLength(0)
+  })
+
   it('opens one app when a page retries right after Always or an unasked launch, but honors a new click', async () => {
     const t = tab(`${SITE}/a`)
     t.navigate()
@@ -435,7 +458,7 @@ describe('external app launches from a saved "Always allow"', () => {
     expect(openExternal).not.toHaveBeenCalled()
     expect(allowed.prompts()).toHaveLength(1)
     expect(allowed.prompts()[0].details).toEqual({
-      appName: 'Chat',
+      appName: SHOWN_APP_NAME,
       scheme: 'chat',
       origin: null,
       rememberSite: null,

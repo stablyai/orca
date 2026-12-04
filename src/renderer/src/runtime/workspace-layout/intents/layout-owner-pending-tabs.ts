@@ -28,10 +28,10 @@ const pending = new Map<string, PendingTab>()
 const byEntity = new Map<string, Map<string, Set<string>>>()
 let revision = 0
 // What this window learned of main's opens, by tab id. Absent: main refused the open in a way that
-// shows no tab holds the id (`isLayoutOpenAbsenceRefusal`), or deleted its workspace; it goes once a
-// cancel takes it or the id opens again. Held: main may hold a tab under the id (an open it
-// applied, a refusal saying the id is taken, a failed call, or an open a later one for the same id
-// replaced before main answered), so no later refusal or deletion shows absence for it.
+// shows no tab holds the id (`isLayoutOpenAbsenceRefusal`); it goes once a cancel takes it or the
+// id opens again. Held: main may hold a tab under the id (an open it applied, a refusal saying the
+// id is taken, a failed call, an open retired here, or an open a later one for the same id
+// replaced before main answered), so no later refusal shows absence for it.
 // Past the cap absent facts go first, as a dropped one only makes a cancel answer "unconfirmed".
 // Only when every fact is held does the oldest go, and then no answer shows absence again until
 // nothing is pending and no fact is left: the dropped id may still be held.
@@ -256,7 +256,12 @@ export function _resetPendingTabsForTests(): void {
   byEntity.clear()
 }
 
-/** Deletion retires outstanding placement requests before their late answers can recreate a view. */
+/**
+ * Retires outstanding placement requests before their late answers can recreate a view: on a
+ * workspace's deletion, and also when a listing refresh or a stale host's purge drops it here.
+ * Neither shows main placed no tab, so a retired open says main may hold one; only main's own
+ * refusal shows absence.
+ */
 export function retirePendingWorkspaceTabs(
   workspaceIds: ReadonlySet<string>,
   entityIds: ReadonlySet<string>
@@ -264,8 +269,10 @@ export function retirePendingWorkspaceTabs(
   for (const [id, entry] of pending) {
     if (workspaceIds.has(entry.worktreeId) || entityIds.has(entry.entityId)) {
       forgetPendingTab(id, entry)
-      // The workspace went, yet an earlier open under the id may still show a tab elsewhere.
-      const unconfirmed = entry.ask.kind === 'open' && !noteAbsentOpen(id)
+      const unconfirmed = entry.ask.kind === 'open'
+      if (unconfirmed) {
+        noteHeldOpen(id)
+      }
       queueMicrotask(() => {
         for (const waiter of entry.waiters) {
           waiter(null, unconfirmed)

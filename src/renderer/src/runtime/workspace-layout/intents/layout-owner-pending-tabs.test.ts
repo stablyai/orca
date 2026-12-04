@@ -37,7 +37,7 @@ function open(tabId: string): (outcome: string | null, reason?: NoTabReason) => 
 describe('opens main did not apply', () => {
   afterEach(() => _resetPendingTabsForTests())
 
-  it('are known only when main refused the open showing no tab holds the id, or its workspace was deleted', () => {
+  it('are known only when main refused the open showing no tab holds the id', () => {
     open('refused')(null, 'absent')
     open('taken')(null, 'unconfirmed')
     open('not-asked')(null)
@@ -46,7 +46,7 @@ describe('opens main did not apply', () => {
     open('retired')
     retirePendingWorkspaceTabs(new Set([WT]), new Set())
     const ids = ['refused', 'taken', 'not-asked', 'applied', 'closed', 'retired']
-    expect(ids.filter(takeRefusedTabOpen)).toEqual(['refused', 'retired'])
+    expect(ids.filter(takeRefusedTabOpen)).toEqual(['refused'])
   })
 
   it('tell waiters main may hold the tab only when the reason says so', () => {
@@ -84,20 +84,30 @@ describe('opens main did not apply', () => {
     open('replaced')
     open('replaced')(null, 'absent')
     expect(takeRefusedTabOpen('replaced')).toBe(false)
-    // Nor does deleting a later open's workspace say the earlier tab is gone.
-    open('retired')('retired')
+    // A retired open may have been applied too: main's later refusal cannot show its id free.
     open('retired')
     retirePendingWorkspaceTabs(new Set([WT]), new Set())
+    open('retired')(null, 'absent')
     expect(takeRefusedTabOpen('retired')).toBe(false)
   })
 
-  it('tell waiters main may hold the tab when a refusal or deletion cannot show absence', async () => {
+  it('tell waiters main may hold the tab when a refusal cannot show absence', () => {
     open('held')('held')
     expect(refuseAbsent('held')).toBe(true)
-    expect(await retireOpen('held')).toBe(true)
     expect(takeRefusedTabOpen('held')).toBe(false)
     expect(refuseAbsent('free')).toBe(false)
-    expect(await retireOpen('retired')).toBe(false)
+  })
+
+  it('never show absence for an open retired here: a listing refresh retires it as a deletion does', async () => {
+    expect(await retireOpen('retired')).toBe(true)
+    expect(takeRefusedTabOpen('retired')).toBe(false)
+    // A retired close is answered as before.
+    let closeUnconfirmed: boolean | null = null
+    beginPendingTab('closing', WT, 'closing', { kind: 'close' })
+    afterPendingTab('closing', (_outcome, told) => (closeUnconfirmed = told))
+    retirePendingWorkspaceTabs(new Set([WT]), new Set())
+    await Promise.resolve()
+    expect(closeUnconfirmed).toBe(false)
   })
 
   it('drop absent facts before any held one', () => {

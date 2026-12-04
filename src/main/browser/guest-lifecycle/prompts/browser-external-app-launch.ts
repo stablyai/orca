@@ -103,8 +103,10 @@ function hasExternalAppHandler(url: string): boolean {
   }
 }
 
-// Wall-clock, like input timestamps. Input up to `clicksSpentUntil` already paid for the launch at `at`.
-const lastLaunch = new WeakMap<Electron.WebContents, { at: number; clicksSpentUntil: number }>()
+// Wall-clock, like input timestamps. Input up to `clicksSpentUntil` already paid for the launch at
+// `at`, made by the main-frame document `document` had committed.
+type LastLaunch = { at: number; clicksSpentUntil: number; document: number | undefined }
+const lastLaunch = new WeakMap<Electron.WebContents, LastLaunch>()
 
 // Main-frame commits: a launch failing after one belongs to a page that is gone.
 const committedDocuments = new WeakMap<Electron.WebContents, number>()
@@ -203,7 +205,11 @@ export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRe
         }
         // The click that raised this prompt is spent; clicks after the answer are new.
         const answeredAt = Date.now()
-        lastLaunch.set(requester, { at: answeredAt, clicksSpentUntil: answeredAt })
+        lastLaunch.set(requester, {
+          at: answeredAt,
+          clicksSpentUntil: answeredAt,
+          document: committedDocuments.get(requester)
+        })
         return launchExternalApp(url.href)
       }
     })
@@ -243,7 +249,8 @@ export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRe
         // A click's release comes after its press launched the app, so it is spent too.
         lastLaunch.set(requester, {
           at: now,
-          clicksSpentUntil: now + BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
+          clicksSpentUntil: now + BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS,
+          document: committedDocuments.get(requester)
         })
         launch()
         return true
@@ -255,8 +262,12 @@ export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRe
     // tests/tools/webview-principal-trace (load and commit races, same- and cross-site). Not covered:
     // back/forward cache restores, prerendered or speculative frames, history traversals and other
     // Electron versions. Rerun that trace whenever Electron is upgraded.
-    // One page load that tries twice opens one app.
-    if (previous !== undefined && isRecentBrowserGuestInput(previous.at, now)) {
+    // One page load that tries twice opens one app; a page committed since is a new load.
+    if (
+      previous !== undefined &&
+      previous.document === committedDocuments.get(requester) &&
+      isRecentBrowserGuestInput(previous.at, now)
+    ) {
       return true
     }
     // Spent before the handler lookup, so a site with no handler can't block the main thread.
@@ -265,7 +276,11 @@ export function requestBrowserExternalAppLaunch(args: BrowserExternalAppLaunchRe
       hasExternalAppHandler(url.href)
     ) {
       // Not a click: a real click right after still opens the app.
-      lastLaunch.set(requester, { at: now, clicksSpentUntil: previous?.clicksSpentUntil ?? 0 })
+      lastLaunch.set(requester, {
+        at: now,
+        clicksSpentUntil: previous?.clicksSpentUntil ?? 0,
+        document: committedDocuments.get(requester)
+      })
       launch()
       return true
     }

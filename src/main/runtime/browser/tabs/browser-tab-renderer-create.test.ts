@@ -31,7 +31,7 @@ type FakeRenderer = {
 /**
  * The renderer that owns the tab model, modelled as opening or dropping a tab at once: its close
  * answer always reflects every open before it. A layout-owned open still pending when the close
- * arrives is covered against the real renderer in browser-tab-close-request.test.ts.
+ * arrives is covered against the real renderer in browser-tab-close-request-pending-open.test.ts.
  */
 const renderer = vi.hoisted(() => {
   const state: FakeRenderer = {
@@ -100,6 +100,14 @@ vi.mock('../../construction/runtime-desktop-surface', () => ({
 vi.mock('../../rpc/callers/active-call', () => ({
   captureActiveRpcCall: () => (run: () => void) => run()
 }))
+// Pages this window already shows, as main's browser manager registered them.
+const openPages = vi.hoisted(() => new Set<string>())
+vi.mock('../../../browser/guest-lifecycle/manager/browser-manager', () => ({
+  browserManager: {
+    getGuestWebContentsId: (pageId: string) => (openPages.has(pageId) ? 7 : null),
+    getWorkspaceIdForPage: () => null
+  }
+}))
 vi.mock('../../../browser/guest-lifecycle/browser-page-memory', () => ({
   retainBrowserMemoryPageForAgent: () => {}
 }))
@@ -134,6 +142,7 @@ describe('a runtime-created tab', () => {
     Object.assign(renderer, { live: true, create: 'open', answersClose: true })
     renderer.pages.clear()
     renderer.closes.length = 0
+    openPages.clear()
     renderer.creates.length = 0
     renderer.answerCreate = null
     clearBrowserPageDrives()
@@ -211,5 +220,18 @@ describe('a runtime-created tab', () => {
     renderer.answerCreate!('shared')
     await expect(first).resolves.toEqual({ browserPageId: 'shared' })
     expect(takeBrowserPageDrive('shared')).toEqual(AGENT)
+  })
+
+  it('refuses an id a page already open holds, so a timed-out create never closes that page', async () => {
+    openPages.add('open-page')
+    renderer.create = 'drop'
+    await expect(open('open-page')).rejects.toThrow('Browser page open-page already exists')
+    await settle()
+    expect(renderer.creates).toEqual([])
+    expect(renderer.closes).toEqual([])
+    expect(openingSlotsInUse()).toBe(0)
+    // A fresh id opens as before.
+    renderer.create = 'open'
+    await expect(open('fresh-page')).resolves.toEqual({ browserPageId: 'fresh-page' })
   })
 })

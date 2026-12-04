@@ -3,6 +3,7 @@ import { captureActiveRpcCall } from '../../rpc/callers/active-call'
 import { retainBrowserMemoryPageForAgent } from '../../../browser/guest-lifecycle/browser-page-memory'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import { BrowserError } from '../../../browser/browser-error'
+import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import {
   expectBrowserPageDrive,
   forgetExpectedBrowserPageDrive,
@@ -20,6 +21,14 @@ import { closeBrowserTabInRenderer } from './browser-tab-renderer-close'
 const CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS = 60_000
 const TAB_CREATE_TIMEOUT_MESSAGE = 'Tab creation timed out'
 
+/** A page this window registered: its guest, or the browser workspace it belongs to. */
+function isOpenBrowserPage(browserPageId: string): boolean {
+  return (
+    browserManager.getGuestWebContentsId(browserPageId) !== null ||
+    browserManager.getWorkspaceIdForPage(browserPageId) !== null
+  )
+}
+
 /** The renderer answered that it opened no tab; a timeout is not this, as the tab may still open. */
 class BrowserTabCreateRefusedError extends Error {}
 
@@ -36,6 +45,10 @@ export async function createDrivenBrowserTabInRenderer(
   // Checked in the turn the request is sent, so a window already gone holds no id.
   if (!getRuntimeDesktopSurface().hasLiveRenderer(windowId)) {
     throw new Error('renderer_unavailable')
+  }
+  // A page already open under this id is another's: a timed-out create's cancel would close it.
+  if (requestedPageId !== undefined && isOpenBrowserPage(requestedPageId)) {
+    throw new BrowserError('invalid_argument', `Browser page ${requestedPageId} already exists`)
   }
   // A second create under an id still opening would share the first's mark, and either one's
   // refusal or cancel would free it while the other's tab may still open.

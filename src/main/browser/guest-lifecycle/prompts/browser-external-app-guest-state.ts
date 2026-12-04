@@ -1,3 +1,4 @@
+import type { RpcCallerIdentity } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import { resolveBrowserRouteGuestPopupOpener } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
 import {
   clearBrowserPageDrives,
@@ -111,6 +112,19 @@ export function noteRemotelyDrivenBrowserPage(
  */
 export function noteCdpProxyPageCommand(contents: Electron.WebContents): void {
   markDrive(contents, { agentOpened: false, cdpProxy: true })
+}
+
+/**
+ * A paired device's command, from its person as much as its agent: navigation and input it sends
+ * reach the page around the CDP proxy, yet come from outside this desktop just the same.
+ */
+export function notePairedDevicePageCommand(
+  caller: RpcCallerIdentity | undefined,
+  contents: Electron.WebContents | null
+): void {
+  if (caller?.kind === 'paired-device' && contents) {
+    markDrive(contents, { agentOpened: false, cdpProxy: true })
+  }
 }
 
 /** Only the desktop user's own input clears it: a paired viewer's relayed input travels the proxy too. */
