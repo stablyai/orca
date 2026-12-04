@@ -54,6 +54,22 @@ async function preserveRollbackOffPath(
   await archiveWithoutOverwrite(rollbackPath, paths, 'unconfirmed')
 }
 
+export async function transitionHeldToRollback(
+  heldPath: string,
+  rollbackPath: string,
+  isCompromised: () => boolean
+): Promise<boolean> {
+  try {
+    await rename(heldPath, rollbackPath)
+    return true
+  } catch (error) {
+    if (isCompromised() && errnoCodeOrUnknown(error) === 'ENOENT') {
+      return false
+    }
+    throw error
+  }
+}
+
 export async function restoreHeldViaRollback(
   heldPath: string,
   rollbackPath: string,
@@ -64,19 +80,8 @@ export async function restoreHeldViaRollback(
   isCompromised: () => boolean
 ): Promise<{ restored: boolean; competing: AntigravityNativeCredential | null }> {
   assertLockHeld(isCompromised)
-  // Transition to non-auto-restoring rollback before exposing the live link so a later logout cannot resurrect it.
-  await rename(heldPath, rollbackPath)
-  await bestEffortFsyncDirectory(paths.stageDir)
-  let restored = false
-  try {
-    restored = await restoreHeldWithoutOverwrite(rollbackPath, targetPath)
-  } catch (error) {
-    if (!isCompromised()) {
-      await rename(rollbackPath, heldPath).catch(() => {})
-      await bestEffortFsyncDirectory(paths.stageDir).catch(() => {})
-    }
-    throw error
-  }
+  // Keep `heldPath` auto-recoverable until the canonical path is restored or confirmed live.
+  const restored = await restoreHeldWithoutOverwrite(heldPath, targetPath)
   let competing: AntigravityNativeCredential | null = null
   if (!restored) {
     competing = await readValidLiveCredential(targetPath, readRaw, parseCredential)
@@ -84,9 +89,14 @@ export async function restoreHeldViaRollback(
       throw new Error(RECOVERY_CONFLICT)
     }
   }
+  // Canonical token is now live; move held to rollback and persist dir before stageDir so rollback never outlives an unpersisted link.
+  const movedToRollback = await transitionHeldToRollback(heldPath, rollbackPath, isCompromised)
   await bestEffortFsyncDirectory(paths.dir)
-  if (!isCompromised()) {
-    await rm(rollbackPath, { force: true })
+  if (movedToRollback) {
+    await bestEffortFsyncDirectory(paths.stageDir)
+    if (!isCompromised()) {
+      await rm(rollbackPath, { force: true })
+    }
   }
   return { restored, competing }
 }
@@ -133,15 +143,16 @@ export async function reconcileStaleStageUnlocked(
       throw new Error(RECOVERY_CONFLICT)
     }
     await bestEffortFsyncDirectory(paths.dir)
-    assertLockHeld(isCompromised)
     for (const heldPath of heldPaths) {
       const heldMeta = await lstatOrNull(heldPath)
+      assertLockHeld(isCompromised)
       await (heldMeta?.isDirectory()
         ? archiveWithoutOverwrite(heldPath, paths, 'unconfirmed')
         : rm(heldPath, { force: true }))
     }
     for (const rollbackPath of rollbackPaths) {
       const rollbackBig = await lstatBigIntOrNull(rollbackPath)
+      assertLockHeld(isCompromised)
       // Same inode proves rollback was restored live; a different inode may hold unverified displaced bytes.
       if (rollbackBig && rollbackBig.dev === targetMeta.dev && rollbackBig.ino === targetMeta.ino) {
         await rm(rollbackPath, { force: true })
@@ -153,6 +164,7 @@ export async function reconcileStaleStageUnlocked(
   }
   if (heldPaths.length > 0) {
     for (const rollbackPath of rollbackPaths) {
+      assertLockHeld(isCompromised)
       await preserveRollbackOffPath(rollbackPath, paths)
     }
     const [primaryHeld, ...extraHolds] = heldPaths
@@ -189,13 +201,14 @@ export async function reconcileStaleStageUnlocked(
       isCompromised
     )
     for (const extra of extraHolds) {
+      assertLockHeld(isCompromised)
       await archiveWithoutOverwrite(extra, paths, 'unconfirmed')
     }
     const liveCredential =
       competing ?? (await readLiveCredentialStrict(path, readRaw, parseCredential))
     return { recovered: restored, liveCredential }
   }
-  // An absent live token with only `.rollback` cannot distinguish pre-link crash from post-publish logout.
+  // An absent live token with only `.rollback` must not be auto-restored (may follow post-publish logout).
   for (const rollbackPath of rollbackPaths) {
     await restoreReadOnlyMode(rollbackPath)
   }

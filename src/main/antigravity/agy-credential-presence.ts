@@ -4,8 +4,14 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { antigravityKeyringFallbackMarker } from './native-credential-backend'
-import { antigravityUsesFileStoreAsync } from './native-file-credentials'
-import { waitForAntigravityCredentialSwitchSettlement } from './native-file-credential-switch-wait'
+import {
+  antigravityUsesFileStoreAsync,
+  reconcileAbandonedAntigravityCredentialSwitch
+} from './native-file-credentials'
+import {
+  hasCrossProcessAntigravityCredentialSwitch,
+  waitForAntigravityCredentialSwitchSettlement
+} from './native-file-credential-switch-wait'
 import { readAntigravityMacOSCredentialPresence } from './native-macos-credentials'
 import {
   AntigravityKeyringToolMissingError,
@@ -59,10 +65,20 @@ export async function agyCredentialPresence(
       return 'absent'
     }
     const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenPath, signal)
-    if (settlement !== 'settled') {
+    if (settlement === 'pending') {
+      const recovery = await reconcileAbandonedAntigravityCredentialSwitch(tokenPath)
+      if (recovery.status !== 'reconciled' || signal?.aborted) {
+        return 'locked'
+      }
+    } else if (settlement !== 'settled') {
       return 'locked'
     }
-    return (await exists(tokenPath)) ? 'present' : 'absent'
+    if (await exists(tokenPath)) {
+      return 'present'
+    }
+    return (await hasCrossProcessAntigravityCredentialSwitch(tokenPath, signal))
+      ? 'locked'
+      : 'absent'
   }
   // Windows environment names are case-insensitive.
   const env =

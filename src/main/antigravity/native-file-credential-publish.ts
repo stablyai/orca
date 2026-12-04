@@ -6,13 +6,10 @@ import { isHardLinkUnsupported } from '../filesystem/hard-link-unsupported-error
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import {
   reconcileStaleStageUnlocked,
-  restoreHeldViaRollback
+  restoreHeldViaRollback,
+  transitionHeldToRollback
 } from './native-file-credential-recovery'
-import {
-  archiveWithoutOverwrite,
-  linkFileWithoutOverwrite,
-  restoreHeldWithoutOverwrite
-} from './native-file-credential-archive'
+import { archiveWithoutOverwrite, linkFileWithoutOverwrite } from './native-file-credential-archive'
 import { withCredentialSwitchLock } from './native-file-credential-lock'
 import {
   ANTIGRAVITY_CREDENTIAL_CONFLICT,
@@ -52,43 +49,21 @@ async function restoreAfterPublishError(
     return
   }
   try {
-    if (!(await lstatOrNull(rollbackPath))) {
-      if (!(await lstatOrNull(heldPath))) {
-        return
-      }
-      if (priorMode !== null) {
-        await chmod(heldPath, priorMode).catch(() => {})
-      }
-      await restoreHeldViaRollback(
-        heldPath,
-        rollbackPath,
-        paths,
-        targetPath,
-        readRaw,
-        parseCredential,
-        isCompromised
-      )
+    if (!(await lstatOrNull(heldPath))) {
       return
     }
     if (priorMode !== null) {
-      await chmod(rollbackPath, priorMode).catch(() => {})
+      await chmod(heldPath, priorMode).catch(() => {})
     }
-    let restored = false
-    try {
-      restored = await restoreHeldWithoutOverwrite(rollbackPath, targetPath)
-    } catch {
-      if (!isCompromised()) {
-        await rename(rollbackPath, heldPath).catch(() => {})
-        await bestEffortFsyncDirectory(paths.stageDir).catch(() => {})
-      }
-      return
-    }
-    if (restored || (await readValidLiveCredential(targetPath, readRaw, parseCredential))) {
-      await bestEffortFsyncDirectory(paths.dir)
-      if (!isCompromised()) {
-        await rm(rollbackPath, { force: true })
-      }
-    }
+    await restoreHeldViaRollback(
+      heldPath,
+      rollbackPath,
+      paths,
+      targetPath,
+      readRaw,
+      parseCredential,
+      isCompromised
+    )
   } catch {}
 }
 
@@ -240,11 +215,7 @@ export async function publishPosixCredentialFile(
         if (isCompromised()) {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
-        await rename(held, rollback)
-        await bestEffortFsyncDirectory(paths.stageDir)
-        if (isCompromised()) {
-          throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-        }
+        // Keep `held` auto-recoverable until the replacement is linked into the canonical path.
         published = await linkFileWithoutOverwrite(temp, path)
       } catch (error) {
         await releaseHeldHandle(true)
@@ -263,34 +234,46 @@ export async function publishPosixCredentialFile(
       if (!published) {
         await releaseHeldHandle(true)
         if (await readValidLiveCredential(path, readRaw, parseCredential)) {
+          const movedToRollback = await transitionHeldToRollback(held, rollback, isCompromised)
           await bestEffortFsyncDirectory(paths.dir)
-          if (!isCompromised()) {
-            await rm(rollback, { force: true })
+          if (movedToRollback) {
+            await bestEffortFsyncDirectory(paths.stageDir)
+            if (!isCompromised()) {
+              await rm(rollback, { force: true })
+            }
           }
         }
         throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
       }
       try {
+        // Canonical token is now live; move held to rollback and persist dir before stageDir so rollback never outlives an unpersisted link.
+        const movedToRollback = await transitionHeldToRollback(held, rollback, isCompromised)
         await bestEffortFsyncDirectory(paths.dir)
+        if (movedToRollback) {
+          await bestEffortFsyncDirectory(paths.stageDir)
+        }
         const metaAfter = await heldHandle!.stat({ bigint: true })
         const displacedMutated =
           metaBefore !== undefined &&
           (metaAfter.size !== metaBefore.size || metaAfter.mtimeNs !== metaBefore.mtimeNs)
         if (displacedMutated) {
           await releaseHeldHandle(true)
-          if (!isCompromised()) {
+          if (movedToRollback && !isCompromised()) {
             await archiveWithoutOverwrite(rollback, paths, 'conflict')
           }
           await rm(temp, { force: true })
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
-        await heldHandle!.close()
-        heldHandle = undefined
-        if (!isCompromised()) {
+        if (movedToRollback && !isCompromised()) {
+          await heldHandle!.close()
+          heldHandle = undefined
           await rm(rollback, { force: true })
+        } else {
+          await releaseHeldHandle(true)
         }
         await rm(temp, { force: true })
       } catch (error) {
+        await releaseHeldHandle(true)
         throw markPublishedError(error)
       }
     } finally {
