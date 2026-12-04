@@ -347,6 +347,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   key={prompt ? `${prompt.itemId}:${prompt.revision}` : undefined}
                   prompt={prompt}
                   promptResponse={promptResponse}
+                  declineReply={{ send: transport.send, sessionId: props.sessionId, agentLabel }}
                   onCancel={() => cancelStructuredPrompt(controller, prompt)}
                   shouldFocus={!promptsUnanswerable && props.isVisible && props.isFocusedGroup}
                   answerInputRef={questionAnswerInputRef}

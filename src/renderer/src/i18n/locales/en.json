@@ -22653,6 +22653,10 @@
         "reasonSentAsMessage": "Reason, sent as a message",
         "needsAccess": "Needs access to",
         "needsNewerOrca": "This request needs a newer version of Orca.",
+        "denyAndSend": "Deny and send",
+        "sendAndKeepPlanning": "Send and keep planning",
+        "declineWords": "Or tell {{agent}} what to do instead",
+        "declineWordsPlan": "Or tell {{agent}} what to change",
         "folderTrust": {
           "title": "Trust this folder?",
           "hint": "The agent asks before it can read, edit and run files in this folder.",

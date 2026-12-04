@@ -12,7 +12,6 @@ import {
   isPlanApprovalSubject,
   isUrlApprovalSubject,
   readApprovalUrl,
-  URL_APPROVAL_DECLINE_OPTION_ID,
   URL_APPROVAL_OPEN_OPTION_ID
 } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
@@ -25,7 +24,9 @@ import {
 import { useNativeChatApprovalQuietDetail } from './use-native-chat-approval-quiet-detail'
 import { useApprovalCardFrameClasses } from './native-chat-approval-card-frame'
 import { useNativeChatDockRefit } from '../pane/dock/use-native-chat-dock-fit'
-import { NativeChatUrlTarget, openUrlRequestPage } from './NativeChatUrlRequest'
+import { NativeChatUrlTarget, openUrlRequestPage, urlOptionLabel } from './NativeChatUrlRequest'
+import { NativeChatApprovalDeclineField } from './NativeChatApprovalDeclineField'
+import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 
 export type NativeChatApprovalCardProps = {
   approval: ChatApproval
@@ -56,6 +57,8 @@ export type NativeChatApprovalCardProps = {
   /** Shown as the title, with mention pills; `approval.title` stays its name for assistive tech. */
   titleContent?: React.ReactNode
   wrapOptions?: boolean
+  /** A reply field under the choices; its words go with the decline. */
+  declineWords?: NativeChatApprovalDeclineWords
 }
 
 /** PTY options are literal replies; structured options are journal ids. The first option is primary unless the options are neutral. */
@@ -74,7 +77,8 @@ export function NativeChatApprovalCard({
   placement = 'composer',
   parsedFromTerminal = false,
   titleContent,
-  wrapOptions = false
+  wrapOptions = false,
+  declineWords
 }: NativeChatApprovalCardProps): React.JSX.Element {
   const t = useTranslate()
   const cardRef = useRef<HTMLDivElement>(null)
@@ -89,14 +93,8 @@ export function NativeChatApprovalCard({
     url === null
       ? approval.title
       : t('components.native-chat.urlRequest.title', 'Sign-in requested')
-  const optionLabel = (option: ChatApproval['options'][number]): string =>
-    url === null
-      ? option.label
-      : option.send === URL_APPROVAL_OPEN_OPTION_ID
-        ? t('components.native-chat.urlRequest.open', 'Open sign-in page')
-        : option.send === URL_APPROVAL_DECLINE_OPTION_ID
-          ? t('components.native-chat.urlRequest.decline', 'Decline')
-          : option.label
+  // With words typed in the reply field, the decline sends them and becomes the default answer.
+  const withWords = declineWords?.value.trim() ? declineWords : undefined
   const stacked = placement !== 'composer'
   const joined = placement === 'dock'
   // A tool call's prompt reads as a quiet transcript row; plan reviews, sign-ins and prompts read
@@ -367,11 +365,12 @@ export function NativeChatApprovalCard({
               >
                 {approval.options.map((opt, i) => {
                   const opensUrl = url !== null && opt.send === URL_APPROVAL_OPEN_OPTION_ID
+                  const sendsWords = withWords !== undefined && opt.send === withWords.optionId
                   return (
                     <NativeChatApprovalOption
                       key={`${opt.label}-${i}`}
-                      label={optionLabel(opt)}
-                      primary={i === 0 && !approval.neutralOptions}
+                      label={sendsWords ? withWords.sendLabel : urlOptionLabel(t, url, opt)}
+                      primary={withWords ? sendsWords : i === 0 && !approval.neutralOptions}
                       describedBy={hasContext ? contentId : undefined}
                       urlRequest={url !== null}
                       quiet={quiet}
@@ -380,6 +379,10 @@ export function NativeChatApprovalCard({
                       }
                       sending={isSubmitting && opt.send === submittingOption}
                       onClick={() => {
+                        if (sendsWords) {
+                          withWords.onSend()
+                          return
+                        }
                         if (opensUrl) {
                           openUrlRequestPage(url)
                         }
@@ -415,6 +418,7 @@ export function NativeChatApprovalCard({
                   </button>
                 ) : null}
               </div>
+              {declineWords && <NativeChatApprovalDeclineField {...declineWords} quiet={quiet} />}
             </div>
           </div>
         </div>
