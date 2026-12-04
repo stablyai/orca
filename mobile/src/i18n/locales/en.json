@@ -4116,6 +4116,17 @@
     },
     "agentMessage": {
       "open": "Open {{name}}",
+      "botRequest": {
+        "kind": {
+          "question": "Question",
+          "handoff": "Handoff"
+        },
+        "row": {
+          "question": "Question from",
+          "handoff": "Handoff from"
+        },
+        "notesHidden": "Orca's notes to the agent are hidden. Copying the message includes them."
+      },
       "foldedCount": "{{count}} messages",
       "foldedSinglePreview": "{{subject}}, and {{more}} more",
       "row": {

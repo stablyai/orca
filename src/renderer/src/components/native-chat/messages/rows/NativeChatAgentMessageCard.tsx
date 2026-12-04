@@ -2,7 +2,7 @@ import { useContext, useMemo } from 'react'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { ListTodo, SquareTerminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -18,8 +18,7 @@ import {
   agentMessageCanCopy,
   agentMessageWaitingQueuedId,
   agentMessageHeadingNamesRecipient,
-  agentMessageSenderIsSelfNamed,
-  type AgentMessageHeading
+  agentMessageSenderIsSelfNamed
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import {
   foldedMailCard,
@@ -54,32 +53,18 @@ import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
 import { NativeChatFoldedMailCard } from './NativeChatFoldedMailCard'
 import { ItemChip } from '../../bot-items/NativeChatBotItemNoteRow'
 import {
+  agentMessageRowKind,
   agentMessageRowLead,
   agentMessageRowFallback,
   agentMessageRowRecipientName
 } from './agent-message-row-lead'
 import { NativeChatWaitingAgentMailActions } from '../../queue/NativeChatWaitingAgentMailActions'
-
-/** The one word drawn before the name for a start, a hand-off or a task; a plain message draws none. */
-function kindWord(heading: AgentMessageHeading, t: Translate): string | null {
-  switch (heading) {
-    case 'started':
-    case 'started-agent':
-      return t('components.native-chat.agentMessage.kind.started', 'Started')
-    case 'reopened-worker':
-      return t('components.native-chat.agentMessage.kind.reopened', 'Reopened')
-    case 'followed-up-worker':
-      return t('components.native-chat.agentMessage.kind.followedUp', 'Follow-up')
-    case 'handed-off':
-      return t('components.native-chat.agentMessage.kind.handedOff', 'Handed off')
-    case 'task':
-      return t('components.native-chat.agentMessage.kind.task', 'Task')
-    case 'worker':
-    case 'coordinator':
-    case 'generic':
-      return null
-  }
-}
+import {
+  botRequestKindWord,
+  botRequestLead,
+  botRequestNotesHidden,
+  useBotRequestMail
+} from './use-bot-request-mail'
 
 type AgentMessageCardProps = {
   message: NativeChatMessage
@@ -142,15 +127,19 @@ function SingleAgentMessageCard({
   // Mail from several senders resolves each by its own address, as the sender names do.
   const senderDispatchId = shown.length > 1 ? undefined : dispatchId
   const canCopy = agentMessageCanCopy(text)
+  // A verified question or handoff shows without Orca's notes; Copy keeps the whole text.
+  const chatSessionId = useNativeChatVisualOwner()?.sessionId
+  const request = useBotRequestMail(message.blocks, from, message.shortened, target, chatSessionId)
+  const visibleText = request?.text ?? text
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const merged = message.mergedEvents ?? []
   const hasImages = message.blocks.some((block) => block.type === 'image-ref')
   const expandable = canCopy || merged.length > 0 || hasImages
   const heading = agentMessageHeading(from, message)
-  const words = agentMessageRowLead(heading, t)
+  const words = request ? botRequestLead(request.purpose, t) : agentMessageRowLead(heading, t)
   const items = message.agentStartItems ?? []
   const forItems = t('components.native-chat.agentMessage.row.forItems', 'for')
-  const preview = useMemo(() => agentMessagePreviewLine(text), [text])
+  const preview = useMemo(() => agentMessagePreviewLine(visibleText), [visibleText])
   const senderName = useAgentMessageSenderName(sender, worktreeId, target, senderDispatchId)
   const label = foldedMailSenderLabel(sender, senderName, agentMessageRowFallback(heading, t))
   const title = agentMessageHeadingNamesRecipient(heading)
@@ -189,7 +178,13 @@ function SingleAgentMessageCard({
         )
       }
       badge={isItemMail || (waiting && badge !== 'failed') ? null : badge}
-      kind={isItemMail ? null : kindWord(heading, t)}
+      kind={
+        isItemMail
+          ? null
+          : request
+            ? botRequestKindWord(request.purpose, t)
+            : agentMessageRowKind(heading, t)
+      }
       lead={
         isItemMail
           ? itemOwnerName
@@ -299,13 +294,16 @@ function SingleAgentMessageCard({
                 <NativeChatMarkdown
                   rowKey={message.id}
                   data-native-chat-find-entry={message.id}
-                  content={text}
+                  content={visibleText}
                   variant="document"
                   className="text-sm"
                   renderCodeBlock={NativeChatCodeBlock}
                 />
               )}
             />
+            {request ? (
+              <p className="text-xs text-chat-foreground-faint">{botRequestNotesHidden(t)}</p>
+            ) : null}
             {merged.map((earlier) => (
               <MergedAgentMessage key={earlier.id} message={earlier} newerLead={words} />
             ))}

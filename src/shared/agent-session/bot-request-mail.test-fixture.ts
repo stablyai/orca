@@ -1,0 +1,98 @@
+import type { NativeChatMessage } from '../native-chat/native-chat-types'
+import type { AgentMessageSource } from './journal/agent-session-message-source'
+import { parseOrcaSessionAddress } from './identity/orca-session-address'
+import {
+  BOT_REQUEST_MAIL_KINDS,
+  type BotRequestMailPurpose
+} from './view/messages/bot-request-mail'
+
+export const BOT_REQUEST_FIXTURE_SENDER = 'orca_session_id:22222222-2222-4222-8222-222222222222'
+export const BOT_REQUEST_FIXTURE_CHAT = '11111111-1111-4111-8111-111111111111'
+
+/** A bot request's mail as Orca delivers it into the receiving bot's chat (synthetic names). A
+ *  main-process test checks these bytes against Orca's own formatting, so the two never drift. */
+export function botRequestMailFixture({
+  purpose = 'question',
+  messageId = 'msg_bot_request',
+  subject = 'Is the 2.14 install page ready to publish?',
+  body = 'Check the Linux tarball steps against the new layout.',
+  notes
+}: {
+  purpose?: BotRequestMailPurpose | 'status'
+  messageId?: string
+  subject?: string
+  body?: string
+  /** Replaces Orca's notes, for mail that doesn't match them. */
+  notes?: string
+} = {}): NativeChatMessage & { from: AgentMessageSource } {
+  const sender = 'Release Captain'
+  const reply = `orca orchestration reply --id ${messageId} --body "<your answer>"`
+  const view =
+    purpose === 'status'
+      ? {
+          from: sender,
+          for: 'your owner',
+          kind: 'status: for your information; there is no job to take and nothing to answer',
+          next: 'Use it in your own work if it bears on it. If it needs nothing from you, stay silent with [quiet].'
+        }
+      : {
+          from: sender,
+          for: 'your owner',
+          kind: BOT_REQUEST_MAIL_KINDS[purpose],
+          answer: reply,
+          answerAppears:
+            purpose === 'question'
+              ? `${sender}'s conversation, waking it to finish the job`
+              : `${sender}'s conversation, where your owner reads it`
+        }
+  const payload = notes ?? JSON.stringify({ botRequest: view })
+  const to = `orca_session_id:${BOT_REQUEST_FIXTURE_CHAT}`
+  const header = `──── From: ${BOT_REQUEST_FIXTURE_SENDER.toUpperCase()} (${BOT_REQUEST_FIXTURE_SENDER}) (${purpose}) ────`
+  const lines = [header, `Subject: ${subject}`, body, `[Payload: ${payload}]`]
+  const subjectStart = header.length + 1 + 'Subject: '.length
+  const bodyStart = subjectStart + subject.length + 1
+  const payloadStart = bodyStart + body.length + 1 + '[Payload: '.length
+  const text = [
+    ...lines,
+    `[Reply: orca orchestration reply --id ${messageId} --from ${to} --body "..."]`,
+    '─'.repeat(60)
+  ].join('\n')
+  return {
+    id: messageId,
+    role: 'user',
+    source: 'transcript',
+    timestamp: 1_800_000_000_000,
+    blocks: [{ type: 'text', text }],
+    from: {
+      kind: 'agent',
+      senders: [
+        {
+          name: sender,
+          bot: true,
+          party: {
+            address: BOT_REQUEST_FIXTURE_SENDER,
+            terminalHandle: null,
+            orcaSessionId: parseOrcaSessionAddress(BOT_REQUEST_FIXTURE_SENDER)
+          }
+        }
+      ],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: to,
+        dispatchId: null,
+        messages: [
+          {
+            messageId,
+            runId: 'run_unbound',
+            from: BOT_REQUEST_FIXTURE_SENDER,
+            content: {
+              subject: [subjectStart, subjectStart + subject.length],
+              body: [bodyStart, bodyStart + body.length],
+              payload: [payloadStart, payloadStart + payload.length]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

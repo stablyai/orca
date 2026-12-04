@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest'
+import { botRequestMailFixture } from '../../bot-request-mail.test-fixture'
+import { agentMessageTranscriptText } from './agent-message-display-text'
+import { BOT_REQUEST_MAIL_KINDS, botRequestMail } from './bot-request-mail'
+
+type Mail = ReturnType<typeof botRequestMailFixture>
+
+const read = (message: Mail, shortened = false) =>
+  botRequestMail(message.blocks, message.from, shortened)
+
+/** The fixture's one mail, and its source with that mail replaced. */
+function only(message: Mail) {
+  const orchestration = message.from.orchestration
+  if (orchestration?.message !== 'mail-notice' || !orchestration.messages[0]?.content) {
+    throw new Error('fixture')
+  }
+  const member = orchestration.messages[0]
+  return {
+    member,
+    content: member.content!,
+    from: (messages: typeof orchestration.messages) => ({
+      ...message.from,
+      orchestration: { ...orchestration, messages }
+    })
+  }
+}
+
+const notes = (view: Record<string, unknown>, id = 'msg_bot_request') =>
+  JSON.stringify({
+    botRequest: {
+      from: 'Release Captain',
+      for: 'your owner',
+      kind: BOT_REQUEST_MAIL_KINDS.question,
+      answer: `orca orchestration reply --id ${id} --body "<your answer>"`,
+      answerAppears: "Release Captain's conversation, waking it to finish the job",
+      ...view
+    }
+  })
+
+describe('botRequestMail', () => {
+  it('reads a question and a handoff as the subject and body alone', () => {
+    for (const purpose of ['question', 'handoff'] as const) {
+      expect(read(botRequestMailFixture({ purpose }))).toEqual({
+        purpose,
+        messageId: 'msg_bot_request',
+        text: 'Is the 2.14 install page ready to publish?\n\nCheck the Linux tarball steps against the new layout.'
+      })
+    }
+  })
+
+  it('leaves an FYI as it is', () => {
+    expect(read(botRequestMailFixture({ purpose: 'status' }))).toBeNull()
+  })
+
+  it('leaves mail whose notes are malformed', () => {
+    for (const bad of [
+      '{"botRequest":',
+      '[]',
+      JSON.stringify({ botRequest: 'question' }),
+      JSON.stringify({ botRequest: JSON.parse(notes({})).botRequest, images: ['a.png'] }),
+      notes({ extra: 'x' }),
+      notes({ for: 3 }),
+      notes({ answer: undefined })
+    ]) {
+      expect(read(botRequestMailFixture({ notes: bad }))).toBeNull()
+    }
+  })
+
+  it('leaves mail whose request id is not this message', () => {
+    expect(read(botRequestMailFixture({ notes: notes({}, 'msg_other') }))).toBeNull()
+    // The reply line names this message, the notes another.
+    const message = botRequestMailFixture({ messageId: 'msg_other', notes: notes({}) })
+    expect(read(message)).toBeNull()
+  })
+
+  it("leaves mail whose kind doesn't match its type", () => {
+    expect(read(botRequestMailFixture({ purpose: 'handoff', notes: notes({}) }))).toBeNull()
+  })
+
+  it("leaves an older sender's notes, worded or shaped as Orca no longer writes them", () => {
+    expect(read(botRequestMailFixture({ notes: notes({ kind: 'question' }) }))).toBeNull()
+    const message = botRequestMailFixture()
+    const { member, content, from } = only(message)
+    const withoutNotes = from([
+      { ...member, content: { subject: content.subject, body: content.body } }
+    ])
+    expect(botRequestMail(message.blocks, withoutNotes)).toBeNull()
+  })
+
+  it('leaves notes that are not the last field Orca wrapped', () => {
+    const message = botRequestMailFixture()
+    const { member, content, from } = only(message)
+    const [start, end] = content.payload!
+    const moved = from([{ ...member, content: { ...content, payload: [start - 1, end] as const } }])
+    expect(botRequestMail(message.blocks, moved)).toBeNull()
+    // Anything after Orca's reply line, before or after its closing rule.
+    const first = message.blocks[0]
+    const full = first?.type === 'text' ? first.text : ''
+    const rule = '─'.repeat(60)
+    for (const text of [full.replace(`\n${rule}`, `\n[More]\n${rule}`), `${full}\n`]) {
+      expect(botRequestMail([{ type: 'text', text }], message.from)).toBeNull()
+    }
+  })
+
+  it('leaves a body that only looks like notes', () => {
+    const body = `[Payload: ${notes({})}]`
+    const message = botRequestMailFixture({ body, notes: '{}' })
+    expect(read(message)).toBeNull()
+  })
+
+  it('leaves shortened, image and multi-message mail', () => {
+    const message = botRequestMailFixture()
+    expect(read(message, true)).toBeNull()
+    expect(
+      botRequestMail([...message.blocks, { type: 'image-ref', url: 'a.png' }], message.from)
+    ).toBeNull()
+    const { member, from } = only(message)
+    const twice = from([member, member])
+    expect(botRequestMail(message.blocks, twice)).toBeNull()
+  })
+
+  it('keeps the full text, notes included, for Copy', () => {
+    const message = botRequestMailFixture()
+    expect(agentMessageTranscriptText(message.blocks, message.from)).toContain(
+      'orca orchestration reply --id msg_bot_request --body \\"<your answer>\\"'
+    )
+  })
+})

@@ -64,6 +64,27 @@ export function agentMessageRowLead(
   }
 }
 
+/** The one word drawn before the name for a start, a hand-off or a task; a plain message draws none. */
+export function agentMessageRowKind(heading: AgentMessageHeading, t: Translate): string | null {
+  switch (heading) {
+    case 'started':
+    case 'started-agent':
+      return t('components.native-chat.agentMessage.kind.started', 'Started')
+    case 'reopened-worker':
+      return t('components.native-chat.agentMessage.kind.reopened', 'Reopened')
+    case 'followed-up-worker':
+      return t('components.native-chat.agentMessage.kind.followedUp', 'Follow-up')
+    case 'handed-off':
+      return t('components.native-chat.agentMessage.kind.handedOff', 'Handed off')
+    case 'task':
+      return t('components.native-chat.agentMessage.kind.task', 'Task')
+    case 'worker':
+    case 'coordinator':
+    case 'generic':
+      return null
+  }
+}
+
 /** A start or reopen lead reads whole on its own; one that joins a name with a colon ("再開:")
  *  drops it when no name follows. */
 function standaloneWords(words: string, standalone: boolean): string {

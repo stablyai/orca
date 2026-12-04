@@ -1,0 +1,161 @@
+// A question or handoff another bot sent through Orca, read from the mail exactly as Orca delivered
+// it. The row then shows the sender's subject and body without Orca's notes to the agent; anything
+// that doesn't match Orca's own format shows as it always has.
+import type {
+  AgentMessageSource,
+  OrchestrationMailMessage
+} from '../../journal/agent-session-message-source'
+import type { NativeChatBlock } from '../../../native-chat/native-chat-types'
+import { orchestrationMailDisplayText } from './orchestration-mail-display-text'
+
+export type BotRequestMailPurpose = 'question' | 'handoff'
+
+export type BotRequestMail = Readonly<{
+  purpose: BotRequestMailPurpose
+  messageId: string
+  /** The subject and body as the row shows them today, without the notes. */
+  text: string
+}>
+
+/** The `kind` Orca writes in a request's notes to the receiving agent (bot-request-view.ts). */
+export const BOT_REQUEST_MAIL_KINDS: Readonly<Record<BotRequestMailPurpose, string>> = {
+  question: 'question: answer it; the job stays theirs',
+  handoff: 'handoff: the job is yours now'
+}
+
+/** Every key Orca writes in those notes for a question or handoff, and the ones it always writes. */
+export const BOT_REQUEST_MAIL_NOTE_KEYS: readonly string[] = [
+  'from',
+  'for',
+  'startedBy',
+  'startedIn',
+  'kind',
+  'answer',
+  'answerAppears',
+  'ifThePostIsRefused'
+]
+const REQUIRED_NOTE_KEYS = ['from', 'for', 'kind', 'answer', 'answerAppears']
+
+const HEADER_PREFIX = '──── From: '
+const SUBJECT_PREFIX = 'Subject: '
+const PAYLOAD_PREFIX = '[Payload: '
+const REPLY_LINE =
+  /^\[Reply: orca(?:-dev|-ide)? orchestration reply --id (\S+)(?: --from \S+)? --body "\.\.\."\]$/
+// Orca's closing rule under every mail.
+const CLOSING_RULE = '─'.repeat(60)
+// Orca's notes are a few hundred characters; anything far larger is not them.
+const MAX_NOTES_CHARS = 64 * 1024
+
+const read = new WeakMap<readonly NativeChatBlock[], { key: string; mail: BotRequestMail | null }>()
+
+/** The request, or null when the row is anything else or doesn't match Orca's format exactly. */
+export function botRequestMail(
+  blocks: readonly NativeChatBlock[],
+  from: AgentMessageSource | undefined,
+  shortened = false
+): BotRequestMail | null {
+  if (shortened || from?.orchestration?.message !== 'mail-notice') {
+    return null
+  }
+  const mail = from.orchestration.messages
+  const block = blocks[0]
+  if (mail.length !== 1 || blocks.length !== 1 || block?.type !== 'text') {
+    return null
+  }
+  const [member] = mail
+  const key = JSON.stringify([member.messageId, member.content])
+  const cached = read.get(blocks)
+  if (cached?.key === key) {
+    return cached.mail
+  }
+  const request = readBotRequestMail(block.text, member)
+  read.set(blocks, { key, mail: request })
+  return request
+}
+
+function readBotRequestMail(text: string, member: OrchestrationMailMessage): BotRequestMail | null {
+  const content = member.content
+  // Ranges Orca's display reads today, or nothing.
+  if (!content?.payload || orchestrationMailDisplayText(text, member, false) === undefined) {
+    return null
+  }
+  // Orca's header is the first line and the subject follows it.
+  const headerEnd = text.indexOf('\n')
+  if (
+    !text.startsWith(HEADER_PREFIX) ||
+    !text.startsWith(SUBJECT_PREFIX, headerEnd + 1) ||
+    content.subject[0] !== headerEnd + 1 + SUBJECT_PREFIX.length
+  ) {
+    return null
+  }
+  // The notes are the mail's last field, as Orca wraps them: only Orca's reply line for this very
+  // message and its closing rule follow them; the sender's subject and body come before.
+  const [notesStart, notesEnd] = content.payload
+  if (
+    notesEnd - notesStart > MAX_NOTES_CHARS ||
+    !text.startsWith(PAYLOAD_PREFIX, notesStart - PAYLOAD_PREFIX.length) ||
+    !text.startsWith(']\n', notesEnd)
+  ) {
+    return null
+  }
+  const replyStart = notesEnd + 2
+  const replyEnd = text.indexOf('\n', replyStart)
+  const reply = replyEnd === -1 ? null : REPLY_LINE.exec(text.slice(replyStart, replyEnd))
+  if (reply?.[1] !== member.messageId || text.slice(replyEnd + 1) !== CLOSING_RULE) {
+    return null
+  }
+  const notes = requestNotes(text.slice(notesStart, notesEnd))
+  const purpose = notes && purposeOf(notes.kind)
+  if (
+    !notes ||
+    !purpose ||
+    !text.slice(0, headerEnd).endsWith(` (${purpose}) ────`) ||
+    !notes.answer.includes(`orchestration reply --id ${member.messageId} --body `)
+  ) {
+    return null
+  }
+  const shown = orchestrationMailDisplayText(
+    text,
+    {
+      ...member,
+      content: { subject: content.subject, ...(content.body ? { body: content.body } : {}) }
+    },
+    false
+  )
+  return shown === undefined ? null : { purpose, messageId: member.messageId, text: shown }
+}
+
+function requestNotes(json: string): Record<string, string> | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(json)
+  } catch {
+    return null
+  }
+  if (!isPlainObject(parsed) || Object.keys(parsed).join() !== 'botRequest') {
+    return null
+  }
+  const notes = parsed.botRequest
+  if (!isPlainObject(notes)) {
+    return null
+  }
+  const strings: Record<string, string> = {}
+  for (const [key, value] of Object.entries(notes)) {
+    if (!BOT_REQUEST_MAIL_NOTE_KEYS.includes(key) || typeof value !== 'string') {
+      return null
+    }
+    strings[key] = value
+  }
+  return REQUIRED_NOTE_KEYS.every((key) => Object.hasOwn(strings, key)) ? strings : null
+}
+
+function purposeOf(kind: string | undefined): BotRequestMailPurpose | null {
+  if (kind === BOT_REQUEST_MAIL_KINDS.question) {
+    return 'question'
+  }
+  return kind === BOT_REQUEST_MAIL_KINDS.handoff ? 'handoff' : null
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
