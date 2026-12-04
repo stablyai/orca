@@ -79,16 +79,18 @@ export type MemorySnapshot = {
   worktrees: WorktreeMemory[]
   /** Every agent process outside terminals, including the chats listed under worktrees; absent from older hosts. */
   agentProcesses?: UsageValues
+  /** Embedded browser renderer processes (local/remote/SSH tabs, offscreen pages, popups, extensions); absent when none run or on older hosts. */
+  browserProcesses?: UsageValues
   host: HostMemory
   /** Per-process byte metric used by app, session, worktree, history, and totalMemory values. */
   processMemoryMetric: ProcessMemoryMetric
   /** Committed-byte metric; absent on older hosts or unsupported captures means unknown, never zero. */
   processCommitMetric?: ProcessCommitMetric
-  /** Sum of app + agent processes + all tracked worktree sessions. Percent of a single core, so may exceed 100 on multi-core machines. */
+  /** Sum of app + browser processes + agent processes + all tracked worktree sessions. Percent of a single core, so may exceed 100 on multi-core machines. */
   totalCpu: number
   /** Sum of per-process samples. With rss/working-set, shared pages may repeat, so this can exceed host.totalMemory. */
   totalMemory: number
-  /** App, agent-process and tracked-worktree committed bytes, present exactly with processCommitMetric; exceeding physical RAM is meaningful. */
+  /** App, browser-process, agent-process and tracked-worktree committed bytes, present exactly with processCommitMetric; exceeding physical RAM is meaningful. */
   totalPrivateMemory?: number
   collectedAt: number
 }

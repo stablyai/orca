@@ -41,7 +41,8 @@ const terminalReadAnswer = lazyZodSchema(() =>
 )
 const agentLaunchAnswer = lazyZodSchema(() =>
   z.object({
-    outcome: z.object({ kind: z.enum(['structured', 'terminal']), handle: z.string() })
+    outcome: z.object({ kind: z.literal('terminal'), handle: z.string() }),
+    prompt: z.object({ outcome: z.string() }).optional()
   })
 )
 
@@ -113,7 +114,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       worktree: workspaceSelector(params.workspaceId),
       ...(params.title ? { title: params.title } : {}),
       ...(params.command ? { command: params.command } : {}),
-      // A mod works beside the person: never reveal or focus the new terminal.
+      // A mod works beside the person: the new terminal gets an inactive tab and never takes focus.
       presentation: 'background'
     })
     const terminalId = terminalCreateAnswer.parse(answer).terminal.handle
@@ -140,37 +141,43 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     }
   }),
   'agent.launch': bind(api['agent.launch'], async (params, ctx) => {
-    const worktree = workspaceSelector(params.workspaceId)
-    const answer = await effect(ctx, 'agent.launch', {
-      target: { kind: 'existing', worktree },
-      agent: params.agent,
-      // A terminal, so `terminal.read` and `terminal.sendText` reach the agent the call returns.
-      surface: 'terminal',
-      // A mod works beside the person: never take their focus.
-      presentation: 'background',
-      launchSource: 'plugin'
-    })
-    const terminalId = agentLaunchAnswer.parse(answer).outcome.handle
+    const prompt = params.prompt?.trim() ? params.prompt : undefined
+    const published = Promise.withResolvers<unknown>()
+    const launch = effect(
+      ctx,
+      'agent.launch',
+      {
+        target: { kind: 'existing', worktree: workspaceSelector(params.workspaceId) },
+        agent: params.agent,
+        // A terminal, so `terminal.read` and `terminal.sendText` reach the agent the call returns.
+        surface: 'terminal',
+        ...(prompt ? { prompt: { text: prompt, delivery: 'submit' } } : {}),
+        presentation: 'background',
+        launchSource: 'plugin'
+      },
+      published.resolve
+    )
+    // The prompt can outlive the host call while the agent's composer opens.
+    const { handle: terminalId } = agentLaunchAnswer.parse(
+      await Promise.race([published.promise, launch])
+    ).outcome
     // A plugin that lost approval, or a worker that cancelled, while the call ran gains no close
     // rights from it.
     ctx.scope.assertActive()
     if (!ctx.scope.signal?.aborted) {
       recordPluginOpenedTerminal(ctx.pluginId, terminalId)
     }
-    if (params.prompt) {
-      // Delivery waits for the agent's composer (up to a minute), longer than a host call may take.
-      void effect(ctx, 'agent.launch', {
-        target: { kind: 'existing', worktree },
-        agent: params.agent,
-        reuseTerminal: { handle: terminalId },
-        prompt: { text: params.prompt, delivery: 'submit' },
-        presentation: 'background',
-        launchSource: 'plugin'
-      }).catch((error: unknown) => {
-        ctx.scope.log?.(
-          `agent.launch: the prompt did not reach ${terminalId}: ${failureDetail(error)}`
-        )
-      })
+    if (prompt) {
+      const logUndelivered = (detail = '') =>
+        ctx.scope.log?.(`agent.launch: the prompt did not reach ${terminalId}${detail}`)
+      void launch.then(
+        (answer) => {
+          if (agentLaunchAnswer.safeParse(answer).data?.prompt?.outcome !== 'handed-to-terminal') {
+            logUndelivered()
+          }
+        },
+        (error: unknown) => logUndelivered(`: ${failureDetail(error)}`)
+      )
     }
     return { terminalId }
   }),

@@ -47,7 +47,12 @@ export function initializeNewOrcaProfileState(
         : cohorts.migrateTelemetry(defaults, false),
       false
     )
-    const initialState = createInitialHomeWorkspaceState(initial)
+    const initialState = createInitialHomeWorkspaceState(
+      cohorts.seedDeleteOrcaChatsWithWorkspace(
+        cohorts.seedWorktreeCardStyle(initial, undefined),
+        undefined
+      )
+    )
     const migrated = migrateProfileStateToSqlite({
       dataFile,
       databaseFile,

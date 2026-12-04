@@ -17,6 +17,7 @@ import type { BrowserAddressBarEditSessionBinding } from '../address-bar/use-bro
 import { BrowserPageStateChips } from '../address-bar/browser-address-chips'
 import { BrowserPasswordSaveButton } from '../../passwords/BrowserPasswordSaveButton'
 import { RemoteRuntimeEgressIndicator } from '../feedback/browser-egress-indicator'
+import { BrowserPagePasskeyBanner } from '../feedback/BrowserPasskeyRequestBanner'
 import { BrowserChromeToolbar } from '../toolbar/browser-chrome-toolbar'
 import { BrowserReloadControl } from '../toolbar/browser-reload-control'
 import { BrowserToolbarMenu } from '../toolbar/BrowserToolbarMenu'
@@ -87,123 +88,126 @@ export function ClientHostedBrowserPageToolbar({
     `${browserTab.url}\n${loading}`
   )
   return (
-    <BrowserChromeToolbar
-      closeTabOwner={{ worktreeId, browserPageId }}
-      showTourAnchors
-      controls={{
-        canGoBack: browserTab.canGoBack,
-        canGoForward: browserTab.canGoForward,
-        goBack: () =>
-          issueBrowserGuestNavigation(webviewRef.current, (webview) => webview.goBack()),
-        goForward: () =>
-          issueBrowserGuestNavigation(webviewRef.current, (webview) => webview.goForward()),
-        reload: () => reload.runReloadTrigger('button'),
-        navigate: navigateToUrl
-      }}
-      addressSlot={
-        <BrowserAddressBar
-          pageId={browserPageId}
-          value={addressBarValue}
-          onChange={setAddressBarValue}
-          onSubmit={() => navigateToUrl(addressBarValue)}
-          onNavigate={navigateToUrl}
-          onOpenWorkspaceDoc={(docLocation) =>
-            convertBrowserPageToWorkspaceDoc(browserPageId, docLocation)
-          }
-          inputRef={addressBarInputRef}
-          dismissSuggestionsRef={dismissAddressBarSuggestionsRef}
-          editSession={addressBarEditSession}
-          leadingIcon={
-            <RemoteRuntimeEgressIndicator
-              runtimeEnvironmentId={runtimeEnvironmentId}
-              presentation="client-hosted"
-            />
-          }
-          trailing={
-            <>
-              <BrowserPasswordSaveButton browserPageId={browserPageId} isActive={isActive} />
-              <BrowserPageStateChips
-                browserPageId={browserPageId}
-                siteDisplaySource={siteDisplaySource}
-                url={toDisplayUrl(browserTab.url)}
-                viewportPresetId={viewportPresetId}
-                onApplyViewportPreset={applyViewportPreset}
-                isActive={isActive}
+    <>
+      <BrowserChromeToolbar
+        closeTabOwner={{ worktreeId, browserPageId }}
+        showTourAnchors
+        controls={{
+          canGoBack: browserTab.canGoBack,
+          canGoForward: browserTab.canGoForward,
+          goBack: () =>
+            issueBrowserGuestNavigation(webviewRef.current, (webview) => webview.goBack()),
+          goForward: () =>
+            issueBrowserGuestNavigation(webviewRef.current, (webview) => webview.goForward()),
+          reload: () => reload.runReloadTrigger('button'),
+          navigate: navigateToUrl
+        }}
+        addressSlot={
+          <BrowserAddressBar
+            pageId={browserPageId}
+            value={addressBarValue}
+            onChange={setAddressBarValue}
+            onSubmit={() => navigateToUrl(addressBarValue)}
+            onNavigate={navigateToUrl}
+            onOpenWorkspaceDoc={(docLocation) =>
+              convertBrowserPageToWorkspaceDoc(browserPageId, docLocation)
+            }
+            inputRef={addressBarInputRef}
+            dismissSuggestionsRef={dismissAddressBarSuggestionsRef}
+            editSession={addressBarEditSession}
+            leadingIcon={
+              <RemoteRuntimeEgressIndicator
+                runtimeEnvironmentId={runtimeEnvironmentId}
+                presentation="client-hosted"
               />
-            </>
-          }
-          loading={loading}
-          loadFailed={browserTab.loadError !== null}
-        />
-      }
-      reloadControl={
-        <BrowserReloadControl
-          menuOpen={reload.reloadMenuOpen}
-          onMenuOpenChange={reload.setReloadMenuOpen}
-          label={reload.reloadButtonLabel}
-          showStop={reload.reloadButtonLabelKind === 'stop'}
-          showShortcutHint={reload.reloadButtonLabelKind === 'reload'}
-          reloadShortcut={reload.reloadShortcut}
-          hardReloadShortcut={reload.hardReloadShortcut}
-          onPrimary={() => reload.runReloadTrigger('button')}
-          onReload={() => reload.runReloadTrigger('reload')}
-          onHardReload={() => reload.runReloadTrigger('hard-reload')}
-        />
-      }
-      extensionActions={
-        extensionToolbar &&
-        ((compact, menuTriggerRef) => (
-          <BrowserExtensionToolbar
-            browserPageId={browserPageId}
-            state={extensionToolbar}
-            compact={compact}
-            fallbackAnchorRef={menuTriggerRef}
+            }
+            trailing={
+              <>
+                <BrowserPasswordSaveButton browserPageId={browserPageId} isActive={isActive} />
+                <BrowserPageStateChips
+                  browserPageId={browserPageId}
+                  siteDisplaySource={siteDisplaySource}
+                  url={toDisplayUrl(browserTab.url)}
+                  viewportPresetId={viewportPresetId}
+                  onApplyViewportPreset={applyViewportPreset}
+                  isActive={isActive}
+                />
+              </>
+            }
+            loading={loading}
+            loadFailed={browserTab.loadError !== null}
           />
-        ))
-      }
-      {...annotateTools}
-      overflowMenu={(overflow) => (
-        <BrowserToolbarMenu
-          currentProfileId={browserProfileId}
-          workspaceId={workspaceId}
-          worktreeId={worktreeId}
-          browserPageId={browserPageId}
-          viewportPresetId={viewportPresetId}
-          onApplyViewportPreset={applyViewportPreset}
-          siteDisplaySource={siteDisplaySource}
-          isActive={isActive}
-          isBlankTab={isBlankBrowserUrl(browserTab.url)}
-          pageActions={{
-            onFind: onOpenFind,
-            onHardReload: () => reload.runReloadTrigger('hard-reload'),
-            onOpenDevTools: () => void window.api.browser.openDevTools({ browserPageId }),
-            onOpenExternal,
-            deviceMoveItem: (
-              <BrowserPageDeviceMoveItem
-                target={{
-                  browserPageId,
-                  worktreeId,
-                  environmentId: runtimeEnvironmentId,
-                  url: browserTab.url,
-                  destination: 'server'
-                }}
-              />
-            )
-          }}
-          extensionsSub={
-            extensionToolbar ? (
-              <BrowserExtensionsMenuSub
-                browserPageId={browserPageId}
-                state={extensionToolbar}
-                anchorRef={overflow.triggerRef}
-                deferUntilClose={overflow.deferUntilClose}
-              />
-            ) : null
-          }
-          clientHostEnvironmentId={runtimeEnvironmentId}
-          overflow={overflow}
-        />
-      )}
-    />
+        }
+        reloadControl={
+          <BrowserReloadControl
+            menuOpen={reload.reloadMenuOpen}
+            onMenuOpenChange={reload.setReloadMenuOpen}
+            label={reload.reloadButtonLabel}
+            showStop={reload.reloadButtonLabelKind === 'stop'}
+            showShortcutHint={reload.reloadButtonLabelKind === 'reload'}
+            reloadShortcut={reload.reloadShortcut}
+            hardReloadShortcut={reload.hardReloadShortcut}
+            onPrimary={() => reload.runReloadTrigger('button')}
+            onReload={() => reload.runReloadTrigger('reload')}
+            onHardReload={() => reload.runReloadTrigger('hard-reload')}
+          />
+        }
+        extensionActions={
+          extensionToolbar &&
+          ((compact, menuTriggerRef) => (
+            <BrowserExtensionToolbar
+              browserPageId={browserPageId}
+              state={extensionToolbar}
+              compact={compact}
+              fallbackAnchorRef={menuTriggerRef}
+            />
+          ))
+        }
+        {...annotateTools}
+        overflowMenu={(overflow) => (
+          <BrowserToolbarMenu
+            currentProfileId={browserProfileId}
+            workspaceId={workspaceId}
+            worktreeId={worktreeId}
+            browserPageId={browserPageId}
+            viewportPresetId={viewportPresetId}
+            onApplyViewportPreset={applyViewportPreset}
+            siteDisplaySource={siteDisplaySource}
+            isActive={isActive}
+            isBlankTab={isBlankBrowserUrl(browserTab.url)}
+            pageActions={{
+              onFind: onOpenFind,
+              onHardReload: () => reload.runReloadTrigger('hard-reload'),
+              onOpenDevTools: () => void window.api.browser.openDevTools({ browserPageId }),
+              onOpenExternal,
+              deviceMoveItem: (
+                <BrowserPageDeviceMoveItem
+                  target={{
+                    browserPageId,
+                    worktreeId,
+                    environmentId: runtimeEnvironmentId,
+                    url: browserTab.url,
+                    destination: 'server'
+                  }}
+                />
+              )
+            }}
+            extensionsSub={
+              extensionToolbar ? (
+                <BrowserExtensionsMenuSub
+                  browserPageId={browserPageId}
+                  state={extensionToolbar}
+                  anchorRef={overflow.triggerRef}
+                  deferUntilClose={overflow.deferUntilClose}
+                />
+              ) : null
+            }
+            clientHostEnvironmentId={runtimeEnvironmentId}
+            overflow={overflow}
+          />
+        )}
+      />
+      <BrowserPagePasskeyBanner browserPageId={browserPageId} onOpenExternal={onOpenExternal} />
+    </>
   )
 }

@@ -7,6 +7,7 @@ import {
 export type RendererPublicationThrottleTarget = {
   isDestroyed?: () => boolean
   isFocused?: () => boolean
+  isOffscreen?: () => boolean
   setBackgroundThrottling: (allowed: boolean) => void
   once?: (event: 'destroyed', listener: () => void) => unknown
   off?: (event: 'destroyed', listener: () => void) => unknown
@@ -97,6 +98,10 @@ export class RendererPublicationThrottle {
       }
       // Re-throttle at once, even while a native capture (e.g. an abandoned Draw readback) is pending.
       target.setBackgroundThrottling(true)
+      // Offscreen pages have no native window, so no swallowed hide; isFocused there crashes Linux main.
+      if (target.isOffscreen?.() === true) {
+        return
+      }
       // Focused targets have no swallowed hide: embedder key status is lost under a cover.
       if (target.isFocused?.() !== true) {
         this.oweRehide(target)

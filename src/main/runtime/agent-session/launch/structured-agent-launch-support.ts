@@ -24,7 +24,9 @@ import { structuredAgentRuntimeMetadata } from '../installation/structured-agent
 import {
   refreshHostAgentBaseEnvironmentAfterMiss,
   resolveHostAgentBaseEnvironment,
-  createStructuredAgentEnvironmentResolvers
+  createStructuredAgentEnvironmentResolvers,
+  hostShellEnvironment,
+  structuredAgentBaseEnvironment
 } from '../environment/structured-agent-shell-environment'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
@@ -41,12 +43,7 @@ export type LaunchEnvironmentSettings = Pick<
   | 'httpProxyUrl'
   | 'httpProxyBypassRules'
 > &
-  Partial<
-    Pick<
-      GlobalSettings,
-      'agentCmdOverrides' | 'antigravityChatAuth' | 'antigravityManagedAgyEnabled'
-    >
-  > &
+  Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'antigravityChatAuth'>> &
   AgentLaunchProfileSettings
 
 /** What the check reads from the runtime asking it. */
@@ -102,14 +99,19 @@ export async function structuredAgentHostAlternativeReady(
   return program.hostAlternative(env, settings).catch(() => false)
 }
 
-/** Admission's answer in the workspace `cwd` names: only a too-old or unstartable binary keeps the
- *  terminal, or, where Orca installs no release, a host program that cannot serve the chat. A too-old
- *  release names itself, so a refusal can say which version chats need. */
+/** Admission's answer in the workspace `cwd` names: only a too-old or unstartable binary, a workspace
+ *  `cwd` the probe cannot enter, or, where Orca installs no release, a host program that cannot serve
+ *  the chat keeps the terminal. A too-old release names itself, so a refusal can say which version
+ *  chats need; an inaccessible `cwd` is flagged so the refusal blames the folder, not the agent. */
 export async function structuredAgentLaunchAdmission(
   agent: string,
   cwd: () => Promise<string>,
   runtime: LaunchSettingsRuntime
-): Promise<{ supported: boolean; installation?: AgentCliInstallationProblem }> {
+): Promise<{
+  supported: boolean
+  installation?: AgentCliInstallationProblem
+  workspaceAccessDenied?: true
+}> {
   if (structuredAgentRuntimeMetadata(agent)?.chatProgram?.onlyHostAlternative?.()) {
     return { supported: await structuredAgentHostAlternativeReady(agent, runtime) }
   }
@@ -118,6 +120,9 @@ export async function structuredAgentLaunchAdmission(
     if (release?.status === 'tooOld' && isTuiAgent(agent)) {
       const { version: installedVersion, minimumVersion } = release
       return { supported: false, installation: { agent, installedVersion, minimumVersion } }
+    }
+    if (release?.status === 'cwdAccessDenied') {
+      return { supported: false, workspaceAccessDenied: true }
     }
     return { supported: release === null || launchableRelease(release) }
   } catch (error) {
@@ -132,10 +137,16 @@ export async function structuredAgentLaunchAdmission(
 /** The environment a new local chat launch starts from, before its account binding. */
 export async function resolveHostStructuredAgentLaunchEnvironment(
   agent: string,
-  settings: LaunchEnvironmentSettings
+  settings: LaunchEnvironmentSettings,
+  cachedOnly = false
 ): Promise<Record<string, string>> {
   return overlayEnvironmentVariables(
-    await resolveHostAgentBaseEnvironment(settings),
+    cachedOnly
+      ? structuredAgentBaseEnvironment({
+          shellEnv: await hostShellEnvironment(true),
+          policy: nativeChatShellEnvironmentPolicy(settings)
+        })
+      : await resolveHostAgentBaseEnvironment(settings),
     structuredAgentSettingsEnv(agent, settings),
     process.platform
   )
@@ -194,7 +205,8 @@ export async function resolveHostStructuredAgentCreateSupport(input: {
   const support = resolveStructuredAgentSessionCreateSupport({
     location,
     adapterSupportsCreate: launch?.supported ?? false,
-    unavailableOnPlatform: structuredChatUnavailableOnPlatform(agent, process.platform)
+    unavailableOnPlatform: structuredChatUnavailableOnPlatform(agent, process.platform),
+    workspaceAccessDenied: launch?.workspaceAccessDenied
   })
   warnStructuredAgentSessionCreateUnsupported(
     agent,

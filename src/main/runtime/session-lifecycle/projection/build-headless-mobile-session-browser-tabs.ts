@@ -1,3 +1,4 @@
+import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
 import { buildRuntimeClientBrowserTabs } from './build-runtime-client-browser-tabs'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as BrowserOwnership } from '../../session-tabs/restoration/mobile-session-publication-preservation'
@@ -27,6 +28,7 @@ import type {
 } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
+import { indexPersistedBrowserTabProps } from './headless-browser-tab-persisted-props'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { captureAcknowledgedTerminalTabRetirement } from '../../terminal/surface/workspace-session-terminal-tab-retirement-identity'
 import { closeLeafOrTab } from '../../../persistence/terminal-topology/terminal-topology-commit'
@@ -63,12 +65,11 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
             ...this.serveBrowserTabs.listUnstarted(worktreeId)
           ].filter((tab) => !rendererPageIds.has(tab.browserPageId))
         : []
+    const session = serverTabs.length > 0 ? this.getWorkspaceSessionForWorktree(worktreeId) : null
+    const persistedPropsByPageId = indexPersistedBrowserTabProps(session, worktreeId, serverTabs)
     const publishedServerTabs = serverTabs.map((tab) => {
       const navigation = this.agentBrowserBridge?.getPageNavigationState(tab.browserPageId)
-      const persistedProps = this.getPersistedUnifiedSessionTabProps(
-        worktreeId,
-        this.serveBrowserTabs.unifiedTabId(worktreeId, tab.browserPageId)
-      )
+      const persistedProps = persistedPropsByPageId.get(tab.browserPageId) ?? null
       return {
         type: 'browser' as const,
         // Offscreen pages lack separate workspace identity; use page id like the server browserWorkspaceId fallback.
@@ -93,17 +94,15 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
       getRuntimeBrowserPageRegistry(this).listPages(worktreeId),
       getBrowserHostLeaseRegistry(this)
     )
-    return [...publishedServerTabs, ...publishedClientTabs]
+    return [...publishedServerTabs, ...publishedClientTabs].map(redactBrowserMetadata)
   }
 
   protected getPersistedUnifiedSessionTabProps(
     worktreeId: string,
     tabId: string
   ): Pick<Tab, 'color' | 'isPinned'> | null {
-    const tab =
-      this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs?.[worktreeId]?.find(
-        (candidate) => candidate.id === tabId || candidate.entityId === tabId
-      ) ?? null
+    const tabs = this.getWorkspaceSessionForWorktree(worktreeId)?.unifiedTabs?.[worktreeId]
+    const tab = tabs?.find((candidate) => candidate.id === tabId || candidate.entityId === tabId)
     return tab ? { color: tab.color, isPinned: tab.isPinned } : null
   }
 

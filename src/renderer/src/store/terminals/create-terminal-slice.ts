@@ -37,6 +37,7 @@ export const createTerminalSlice: (
   activeTabIdByWorktree: {},
   ptyIdsByTabId: {},
   runtimePaneTitlesByTabId: {},
+  runtimePaneTitleAuthoritativeRevisionByTabId: {},
   suppressedPtyExitIds: {},
   pendingPtyShutdownIds: {},
   pendingPaneAccountRestarts: {},
@@ -46,6 +47,7 @@ export const createTerminalSlice: (
   terminalLayoutsByTabId: {},
   terminalPaneStartsByPaneKey: {},
   terminalPaneResumeOutcomesByPaneKey: {},
+  terminalPaneLaunchStatusesByPaneKey: {},
   localOnlyScrollbackByTabId: {},
   pendingStartupByTabId: {},
   pendingInitialCwdByTabId: {},
@@ -79,8 +81,8 @@ export const createTerminalSlice: (
   cacheTimerByKey: {},
   lastTerminalInputAtByPaneKey: {},
   recentQuickCommandIdByGroup: {},
-  ...createTerminalEphemeralActions(set, get, isClaudeAgent),
-  ...createTerminalTabCreationActions(set, get, api.subscribe),
+  ...createTerminalEphemeralActions(set, get, isClaudeAgent, api),
+  ...createTerminalTabCreationActions(set, get),
   ...createTerminalTabAgentLaunchPaneActions(set),
   ...createActiveWorkspaceTerminalActions(set, get),
   ...createTerminalTabCloseActions(set, get),
@@ -88,7 +90,7 @@ export const createTerminalSlice: (
   ...withTerminalSessionNameRecording(
     withLayoutOwnerTerminalTabChanges(
       {
-        ...createTerminalTabPresentationActions(set, get),
+        ...createTerminalTabPresentationActions(set, get, api),
         ...createTerminalTabAppearanceActions(set, get)
       },
       get

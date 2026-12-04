@@ -82,7 +82,7 @@ export function journalClaudeResult(
   // A Stop changes only an unaborted error's reading; the writer decides it at its position.
   const stopCheck =
     turnId !== null && claudeResultOutcome(message) !== claudeResultOutcome(message, true)
-      ? { turnId, endedAt: observedAt }
+      ? { turnId, endedAt: observedAt, failure: true as const }
       : null
   // Retry owed prompt cancellations before a command result can return.
   if (settlesTurn) {
@@ -93,10 +93,12 @@ export function journalClaudeResult(
   if (command && !commandResult) {
     return
   }
+  // Orca interrupted the retries of a rejected credential, so the cut-short result is that failure.
+  const authRetry = settlesTurn && !command ? assistantFailures.takeAuthFailure(turnId) : null
   if (
     settlesTurn &&
     !command &&
-    message.is_error !== true &&
+    !authRetry &&
     claudeResultEndedStepEarly(message) &&
     steerAwaitingEcho()
   ) {
@@ -126,14 +128,18 @@ export function journalClaudeResult(
   // A sign-in notice from the hidden reply outranks quota, as on an ordinary send. Claude also
   // labels a 403 access denial authentication_failed; its result, not sign-in guidance, says why.
   const notice = compactionFailure && message.api_error_status !== 403 ? command?.notice : null
-  // Orca interrupted the retries of a rejected credential, so the cut-short result is that failure.
-  const authRetry = settlesTurn && !command ? assistantFailures.takeAuthFailure(turnId) : null
   // A retry that got through before the interrupt landed is no failure.
   const authFailure = claudeResultOutcome(message) === 'success' ? null : authRetry
   const terminalFailure =
     notice || usageLimit || (authFailure && !authFailure.shown ? authFailure.row : null)
   if (command && commandResult?.row && !terminalFailure) {
-    sink.appendItem(command.resultIdentity, commandResult.row, { turnScope: endedTurnScope })
+    const identity =
+      commandResult.end.outcome === 'success' && command.compacted
+        ? command.compacted
+        : command.resultIdentity
+    sink.appendItem(identity, commandResult.row, {
+      turnScope: endedTurnScope
+    })
   } else if (command && commandResult?.row && stopCheck) {
     // Stopped, the command's own result row stands in for the failure.
     const { resultIdentity: identity } = command

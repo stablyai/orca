@@ -1,6 +1,8 @@
+import type { AgentSessionJournalPosition } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredMessageSteeringInputs } from '../../../shared/agent-session/options/codex-message-compiler'
+import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
 import type { JournalSqlFailure } from './journal-sql-failure'
 
@@ -18,6 +20,8 @@ export type JournalAutomaticSelection = {
   /** Whether other agents' mail may join a running turn. False where the provider can only take a
    *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end. */
   mailJoinsTurn: boolean
+  /** Journal cursor of the most recent harness switch; cards queued earlier drop stale provider options. */
+  ignoreCardOptionsBefore?: AgentSessionJournalPosition
 }
 
 /** The queued card a host guard passed; a guarded claim takes only this card. */
@@ -45,6 +49,7 @@ export type JournalAutomaticSubmissionResult =
       messageId: string
       fingerprint: string
       body: AgentJournalMessageItem
+      targetSelection?: StructuredAgentSessionTargetSelection
     }
   | {
       kind: 'claimed'
@@ -53,5 +58,7 @@ export type JournalAutomaticSubmissionResult =
       body: AgentJournalMessageItem
       /** Handed into the running turn rather than opening one. */
       steer: boolean
+      /** The agent picked for this card; the host switches to it before handing the send over. */
+      targetSelection?: StructuredAgentSessionTargetSelection
     }
   | { kind: 'failed'; messageId: string; failure: JournalSqlFailure }

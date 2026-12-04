@@ -180,8 +180,10 @@ export function createCodexDispatchEchoes(
       if (armed.size >= MAX_CODEX_PENDING_DISPATCH_ECHOES) {
         return false
       }
-      armed.set(clientMessageId, { requestedAt: requestedAt ?? null, sequence: nextSequence++ })
-      return true
+      return reporting(() => {
+        armed.set(clientMessageId, { requestedAt: requestedAt ?? null, sequence: nextSequence++ })
+        return true
+      })
     },
     expect: receiptCorrelation.expect,
     receipt: receiptCorrelation.receipt,
