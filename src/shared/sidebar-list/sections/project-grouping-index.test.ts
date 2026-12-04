@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   getProjectCheckoutKey,
+  getProjectGroupingSettings,
   type ProjectGroupingSettings
 } from '../../project/grouping/project-grouping-settings'
 import {
@@ -106,6 +107,34 @@ describe('project grouping resolver', () => {
     expect(groupKeys([readded, cloneB, devbox], keepCloneASeparate)['clone-a-readded']).toBe(
       `project:${PROJECT}::setup:clone-a-readded`
     )
+    // Empty override maps normalize to unset so default grouping stays on the unconfigured fast path.
+    expect(getProjectGroupingSettings({ projectGroupingOverrides: {} })).toBeUndefined()
+    expect(
+      getProjectGroupingSettings({
+        projectGroupingMode: 'repository',
+        projectGroupingOverrides: {}
+      })
+    ).toEqual({ mode: 'repository', overrides: undefined })
+    expect(
+      buildProjectGroupingIndex({
+        projects: [{ id: PROJECT, displayName: 'orca' }],
+        projectHostSetups: all,
+        groupingSettings: { overrides: {} }
+      })?.groupingSettings
+    ).toBeUndefined()
+    expect(
+      buildProjectGroupingIndex({
+        projects: [{ id: PROJECT, displayName: 'orca' }],
+        projectHostSetups: all,
+        groupingSettings: { mode: 'repository', overrides: {} }
+      })?.groupingSettings
+    ).toEqual({ mode: 'repository', overrides: undefined })
+    expect(groupKeys(all, { overrides: {} })).toEqual({
+      'clone-a': `project:${PROJECT}::setup:clone-a`,
+      'clone-b': `project:${PROJECT}::setup:clone-b`,
+      devbox: `project:${PROJECT}`,
+      notes: `project:${FOLDER_PROJECT}`
+    })
   })
 
   it('keys checkouts by host and path, keeping Windows and WSL apart', () => {

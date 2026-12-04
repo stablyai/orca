@@ -21,13 +21,59 @@ export type ProjectGroupingClientSettings = {
 }
 
 let lastGroupingSettings: ProjectGroupingSettings | undefined
+const overridesNonEmptyCache = new WeakMap<Readonly<Record<string, ProjectGroupingMode>>, boolean>()
+
+function hasProjectGroupingOverrides(
+  overrides: Readonly<Record<string, ProjectGroupingMode>> | undefined
+): overrides is Readonly<Record<string, ProjectGroupingMode>> {
+  if (!overrides) {
+    return false
+  }
+  const cached = overridesNonEmptyCache.get(overrides)
+  if (cached !== undefined) {
+    return cached
+  }
+  let nonEmpty = false
+  for (const key in overrides) {
+    if (Object.hasOwn(overrides, key)) {
+      nonEmpty = true
+      break
+    }
+  }
+  overridesNonEmptyCache.set(overrides, nonEmpty)
+  return nonEmpty
+}
+
+/** Drop empty override maps and invalid modes once per settings object so hot lookups never scan overrides. */
+export function normalizeProjectGroupingSettings(
+  settings: ProjectGroupingSettings | undefined
+): ProjectGroupingSettings | undefined {
+  if (!settings) {
+    return undefined
+  }
+  if (settings === lastGroupingSettings) {
+    return lastGroupingSettings
+  }
+  const mode = isProjectGroupingMode(settings.mode) ? settings.mode : undefined
+  const overrides = hasProjectGroupingOverrides(settings.overrides) ? settings.overrides : undefined
+  if (mode === undefined && overrides === undefined) {
+    return undefined
+  }
+  if (mode === settings.mode && overrides === settings.overrides) {
+    return settings
+  }
+  return { mode, overrides }
+}
 
 /** The viewer's grouping settings, identity-stable while both values are unchanged. */
 export function getProjectGroupingSettings(
   settings: ProjectGroupingClientSettings | null | undefined
 ): ProjectGroupingSettings | undefined {
-  const mode = settings?.projectGroupingMode
-  const overrides = settings?.projectGroupingOverrides
+  const mode = isProjectGroupingMode(settings?.projectGroupingMode)
+    ? settings.projectGroupingMode
+    : undefined
+  const rawOverrides = settings?.projectGroupingOverrides
+  const overrides = hasProjectGroupingOverrides(rawOverrides) ? rawOverrides : undefined
   if (mode === undefined && overrides === undefined) {
     return undefined
   }
@@ -69,7 +115,7 @@ export function resolveProjectGroupingMode(
   settings: ProjectGroupingSettings | undefined
 ): ProjectGroupingMode | undefined {
   const overrides = settings?.overrides
-  if (overrides) {
+  if (hasProjectGroupingOverrides(overrides)) {
     const override: unknown = overrides[getProjectCheckoutKey(setup)]
     if (isProjectGroupingMode(override)) {
       return override
