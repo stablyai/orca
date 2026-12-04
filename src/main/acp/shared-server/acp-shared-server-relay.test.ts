@@ -467,12 +467,28 @@ describe('acp-shared-server-relay', () => {
 
     releaseSpawn.resolve()
     await expect(openPromise).rejects.toThrow()
-    // Close proof fails first -> account change MUST refuse.
+    // Close proof fails first -> account change MUST refuse, and subsequent opens MUST be fenced.
     await expect(accountChange).rejects.toThrow('Antigravity could not be stopped on this host')
     expect(accountChangeStarted).toBe(false)
+    const canceledChatKey = daemon.spawnCalls[0]!.chatKey
+    expect(providerRelayLaunchClaimed(canceledChatKey)).toBe(false)
 
-    // Now allow exact-close proof -> account change succeeds and folder cleans up.
+    // Reopening on the same store while unproven must NOT spawn a second concurrent writer.
+    await expect(
+      pool.open(openInput(dataDirectory, home, { sessionId: 'chat-2' }))
+    ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+    expect(daemon.spawnCalls).toHaveLength(1)
+    expect(await pool.closeAll()).toBe(false)
+
+    // Even if daemon clears the relay without emitting relayExit, sweep settles gate/selection/folder.
+    daemon.relays.delete('r-1')
+    const pool2 = new AcpSharedServerPool({ relayOwnership: true })
+    const recoveredLease = await pool2.open(openInput(dataDirectory, home, { launchGate: gate }))
+    expect(recoveredLease.leaseId).toBeTruthy()
+    const tempFolder = daemon.spawnCalls[0]!.env.TMPDIR!
+    expect(await exists(tempFolder)).toBe(false)
     daemon.closeProvesExit = true
+    await pool2.closeAll()
     await gate.run(
       async () => {},
       async () => {
@@ -480,8 +496,6 @@ describe('acp-shared-server-relay', () => {
       }
     )
     expect(accountChangeStarted).toBe(true)
-    const tempFolder = daemon.spawnCalls[0]!.env.TMPDIR!
-    expect(await exists(tempFolder)).toBe(false)
   })
 
   it('Finding 3B & 3C: fences same credential store across login revisions while allowing locally owned draining siblings', async () => {
@@ -600,7 +614,7 @@ describe('acp-shared-server-relay', () => {
     const dataDirectory = await makeTempDir('orca-relay-f5-')
     const home = await makeTempDir('orca-relay-f5-home-')
 
-    // 5A: individual close + missed exit event uses ONLY targeted requests, ZERO full daemon listings.
+    // 5A: individual close + missed exit event uses ONLY relayClose, ZERO relayList calls.
     const daemon = createFakeRelayDaemon({ omitExitEvent: true })
     installRoute([daemon.client])
     const pool = new AcpSharedServerPool({ relayOwnership: true })
@@ -609,10 +623,7 @@ describe('acp-shared-server-relay', () => {
 
     await pool.closeAll()
     expect(lease.exited).toBe(true)
-    const fullListsOnClose = daemon.listCalls.filter(
-      (call) => call.relayIds === undefined && call.chatKeys === undefined
-    )
-    expect(fullListsOnClose).toHaveLength(0)
+    expect(daemon.listCalls).toHaveLength(0)
 
     // 5B: repeated abandon/recover cycles return both AcpLaunchGate and AgyAccountSelection to baseline.
     const selection = new AgyAccountSelection()

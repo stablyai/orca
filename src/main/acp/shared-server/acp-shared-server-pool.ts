@@ -1,18 +1,19 @@
 // Pools shared ACP servers by deterministic launch key so concurrent chats and workers multiplex
 // onto one server process per account/launch config instead of running crash-recovery on each other.
 import { createAcpAgentConnection } from '../process/acp-agent-connection'
-import { setProviderRelayRunPlacement } from '../../provider-relay/app-provider-relays'
-import {
-  launchProviderRelayFrontPin,
-  refuseUnrelayedFront
-} from '../../provider-relay/provider-relay-front-pins'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
 import * as serverKey from './acp-shared-server-key'
 import type { AcpSharedServer } from './acp-shared-server'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
 import { awaitWithAbort, closeAdapterWithSharedServers } from './acp-shared-server-process'
-import { startAcpSharedServer, type AcpSharedServerPoolConfig } from './acp-shared-server-start'
+import {
+  antigravityRelayOwnershipEnabled,
+  attachSharedServerLease,
+  checkSharedRelayFrontPin,
+  startAcpSharedServer,
+  type AcpSharedServerPoolConfig
+} from './acp-shared-server-start'
 import { AcpSharedServerRetirementGuard } from './acp-shared-server-retirement-guard'
 import type * as serverTypes from './acp-shared-server-types'
 
@@ -34,16 +35,14 @@ export class AcpSharedServerPool {
   private readonly guard = new AcpSharedServerRetirementGuard()
   private readonly retireUnsubscribers = new Set<() => void>()
   private readonly retiredStarts = new Set<Promise<unknown>>()
+  private readonly unprovenRelays = new Set<serverTypes.AcpSharedServerProcess>()
   private readonly retireGen = { all: 0, direct: 0 }
   private closed = false
 
   constructor(private readonly config: AcpSharedServerPoolConfig = {}) {}
 
   async open(input: AcpSharedServerOpenInput): Promise<AcpSharedServerLease> {
-    if (this.config.relayOwnership && input.sessionId) {
-      const chat = { chatKey: input.sessionId }
-      refuseUnrelayedFront(chat, launchProviderRelayFrontPin(chat, input.launch.env), null)
-    }
+    checkSharedRelayFrontPin(this.config.relayOwnership, input)
     const readLoginRevision = (): number | undefined =>
       typeof input.loginRevision === 'function' ? input.loginRevision() : input.loginRevision
     for (;;) {
@@ -86,6 +85,7 @@ export class AcpSharedServerPool {
         const promise = startAcpSharedServer(spec, input, this.config, state, {
           isClosed: () => this.closed,
           register: (server) => this.servers.set(spec.key, server),
+          onUnproven: (managed) => this.trackUnproven(managed),
           onFreed: (server) => this.onServerFreed(server),
           onRetired: (server, mode) => this.onServerRetired(server, mode),
           onStopping: (server, done) => this.trackStopping(server, done)
@@ -194,9 +194,20 @@ export class AcpSharedServerPool {
     ])
     const all = new Set([...this.servers.values(), ...this.guard.allGuarded()])
     all.forEach((server) => this.remove(server))
-    const results = await Promise.allSettled([...all].map((server) => server.close()))
+    const unproven = [...this.unprovenRelays]
+    const results = await Promise.allSettled([
+      ...[...all].map((server) => server.close()),
+      ...unproven.map((managed) => managed.close().then((res) => res.root === 'exited'))
+    ])
     all.forEach((server) => server.exited && this.guard.clearExited(server))
     return results.every((result) => result.status === 'fulfilled' && result.value === true)
+  }
+
+  private trackUnproven(managed: serverTypes.AcpSharedServerProcess): void {
+    if (managed.rootVerdict !== 'exited') {
+      this.unprovenRelays.add(managed)
+      managed.onExit(() => this.unprovenRelays.delete(managed))
+    }
   }
 
   private evictStart(key: string, entry: PendingStart): void {
@@ -233,14 +244,7 @@ export class AcpSharedServerPool {
     input: AcpSharedServerOpenInput
   ): AcpSharedServerLease {
     this.cancelIdleStop(server)
-    const lease = server.attachLease(input.options)
-    if (input.sessionId && server.relayPlacement && lease.leaseId) {
-      setProviderRelayRunPlacement(input.sessionId, {
-        ...server.relayPlacement,
-        workload: lease.leaseId
-      })
-    }
-    return lease
+    return attachSharedServerLease(server, input)
   }
 
   private onServerRetired(
@@ -315,10 +319,7 @@ export function resolveAcpSharedServerPool(
     deps.sharedServerPool ??
     (deps.spec.sharedServer && deps.connect === createAcpAgentConnection
       ? new AcpSharedServerPool({
-          relayOwnership:
-            deps.spec.agent === 'antigravity' &&
-            Boolean(process.env.ORCA_E2E_USER_DATA_DIR) &&
-            process.env.ORCA_E2E_AGY_RELAY_OWNERSHIP === '1'
+          relayOwnership: antigravityRelayOwnershipEnabled(deps.spec.agent)
         })
       : undefined)
   pool?.watchRetire(deps.spec.launchAccount?.onSharedServersRetire)

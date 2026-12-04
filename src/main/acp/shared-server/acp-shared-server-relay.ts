@@ -29,7 +29,7 @@ import type { AcpSharedServerProcess } from './acp-shared-server-types'
 type AcpSharedServerRelayPlacement = Extract<AgentSessionRunPlacementLaunch, { kind: 'relayed' }>
 type AcpSharedServerRelayedLaunchResult =
   | { kind: 'fallback' }
-  | { kind: 'canceled' }
+  | { kind: 'canceled'; unproven?: AcpSharedServerProcess }
   | {
       kind: 'relayed'
       managed: AcpSharedServerProcess
@@ -200,13 +200,14 @@ export async function launchRelayedSharedServerProcess(input: {
   adoptedManaged = managed
   if (pendingCanceled || input.isCanceled()) {
     const result = await managed.close().catch(() => null)
-    if (result?.root === 'exited' || managed.rootVerdict === 'exited') {
+    const exited = result?.root === 'exited' || managed.rootVerdict === 'exited'
+    if (exited) {
       settleOwner()
     } else {
       managed.onExit(settleOwner)
     }
     launchFinished.resolve()
-    return { kind: 'canceled' }
+    return exited ? { kind: 'canceled' } : { kind: 'canceled', unproven: managed }
   }
   managed.onExit(settleOwner)
   launchFinished.resolve()
@@ -246,6 +247,9 @@ function withRelayExitProof(
       ...(requestClose ? { closeWaitMs: 15_000 } : {})
     }).then((proven) => (proven ? acceptExit() : false))
   managed.onExit(() => {
+    if (observed) {
+      return
+    }
     releaseClaim()
     void proveExit(false)
       .catch(() => false)
@@ -265,6 +269,10 @@ function withRelayExitProof(
     onExit: (listener) => (observed ? listener(observed) : void listeners.add(listener)),
     async close() {
       const proven = observed !== null || (await proveExit(true).catch(() => false))
+      if (!proven && !observed) {
+        releaseClaim()
+        folder.holdUntilSwept(() => void acceptExit())
+      }
       closeResult = proven ? { root: 'exited', tree: 'exited' } : { root: 'live', tree: null }
       return closeResult
     }
