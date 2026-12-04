@@ -119,12 +119,7 @@ export async function parseMiniMaxUsageResponse(
   const snapshots = rawItems
     .map(parseMiniMaxUsageItem)
     .filter((snapshot): snapshot is MiniMaxUsageSnapshot => snapshot !== null)
-  const preferred = parseMiniMaxModels(models)
-  const selected =
-    selectMiniMaxSnapshot(
-      snapshots.filter((snapshot) => snapshot.session),
-      preferred
-    ) ?? selectMiniMaxSnapshot(snapshots, preferred)
+  const selected = selectMiniMaxSnapshot(snapshots, parseMiniMaxModels(models))
   const weeklyBuckets = snapshots.flatMap(({ modelName, weekly }) =>
     weekly ? [{ name: modelName, ...weekly }] : []
   )

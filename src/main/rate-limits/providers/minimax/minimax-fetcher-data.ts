@@ -137,5 +137,9 @@ export function selectMiniMaxSnapshot(
       return match
     }
   }
-  return snapshots.length === 1 ? snapshots[0] : null
+  if (snapshots.length === 1) {
+    return snapshots[0]
+  }
+  const withSession = snapshots.filter((snapshot) => snapshot.session)
+  return withSession.length === 1 ? withSession[0] : null
 }
