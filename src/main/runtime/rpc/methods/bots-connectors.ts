@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/bots/bot-connectors-view'
 import { BotConnectors } from '../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
+import { readDingTalkCliStatus } from '../../../bots/bot-dingtalk-cli'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
@@ -49,10 +50,14 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
     // The cloud's own words when it can't answer: signed out, not connected yet, or an older cloud.
     const act = (verb: 'capabilities' | 'places') =>
       CONNECTOR_ACT_METHOD.handler({ sessionId: callerSessionId, verb, args: {} }, context)
-    const [gh, capabilities, places] = await Promise.all([
+    const server = orcaSignInServer(runtime)
+    const [gh, capabilities, places, dingtalk] = await Promise.all([
       readGhSignIn(),
       act('capabilities').catch((error: unknown) => (error instanceof Error ? error : null)),
-      act('places').catch((error: unknown) => (error instanceof Error ? error : null))
+      act('places').catch((error: unknown) => (error instanceof Error ? error : null)),
+      bot.dingtalk && server === null && context.caller?.kind === 'local-cli'
+        ? readDingTalkCliStatus(context.signal)
+        : undefined
     ])
     const sources =
       capabilities && !(capabilities instanceof Error) && capabilities.ok
@@ -80,7 +85,8 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
         bot,
         {
           gh,
-          server: orcaSignInServer(runtime),
+          server,
+          dingtalk,
           cloudFailure:
             capabilities instanceof Error
               ? capabilities.message

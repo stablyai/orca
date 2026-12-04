@@ -20,6 +20,7 @@ import { BotLinearCard } from '@/components/bots/linear/BotLinearCard'
 import { BotSlackCard } from '@/components/bots/slack/BotSlackCard'
 import { BotWebhooksCard } from '@/components/bots/webhooks/BotWebhooksCard'
 import { BotCloudSignInNotice } from '@/components/bots/BotCloudSignInNotice'
+import { BotDingTalkConnector } from '@/components/bots/dingtalk/BotDingTalkConnector'
 import { BotConnectorsHostNotice } from '@/components/bots/BotConnectorsHostNotice'
 import {
   BotConnectorPageShown,
@@ -56,6 +57,8 @@ function BotConnectorEntryCard({
 }): React.JSX.Element | null {
   const { title } = entry
   switch (entry.kind) {
+    case 'dingtalk':
+      return <BotDingTalkConnector bot={bot} />
     case 'slack':
       return <BotSlackCard bot={bot} teamId={entry.teamId} title={title} />
     case 'linear':

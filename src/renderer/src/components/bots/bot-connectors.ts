@@ -5,8 +5,10 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { ComponentType } from 'react'
-import { Webhook } from 'lucide-react'
+import { Terminal, Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { DINGTALK_CLI_NAME } from '../../../../shared/bots/bot-dingtalk'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../../shared/bot-types'
@@ -18,22 +20,35 @@ import { SlackIcon } from '../icons/SlackIcon'
 import { useWebhooksConnector } from './webhooks/use-webhooks-connector'
 
 export type BotConnector = {
-  id: 'slack' | 'discord' | 'google' | 'linear' | 'github' | 'webhooks'
+  id: 'slack' | 'discord' | 'google' | 'linear' | 'github' | 'webhooks' | 'dingtalk'
   label: string
   Icon: ComponentType<{ className?: string }>
   /** False shows the connector as "Coming soon"; see useBotConnectorAvailable for Linear and GitHub. */
   available: boolean
-  /** link: an account the connector list links. chat: set up by asking the bot in its Chat. */
-  add: 'link' | 'chat'
+  /** Link an account, set up in Chat, or connect a local tool. */
+  add: 'link' | 'chat' | 'local'
 }
 
-/** Where people can reach a bot, in the order every connector list shows them. */
+export const DINGTALK_CONNECTOR = {
+  id: 'dingtalk',
+  label: DINGTALK_CLI_NAME,
+  Icon: Terminal,
+  available: true,
+  add: 'local'
+} satisfies BotConnector
+
+function showsLocalBotConnectors(bot: Pick<Bot, 'hostId'>): boolean {
+  return bot.hostId === LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()
+}
+
+/** Connectors in the order the catalog shows them. */
 export const BOT_CONNECTORS: readonly BotConnector[] = [
   { id: 'slack', label: 'Slack', Icon: SlackIcon, available: true, add: 'link' },
   { id: 'discord', label: 'Discord', Icon: DiscordIcon, available: false, add: 'link' },
   { id: 'google', label: 'Google', Icon: GoogleIcon, available: true, add: 'link' },
   { id: 'linear', label: 'Linear', Icon: LinearIcon, available: true, add: 'link' },
   { id: 'github', label: 'GitHub', Icon: GitHubIcon, available: true, add: 'link' },
+  DINGTALK_CONNECTOR,
   {
     id: 'webhooks',
     get label() {
@@ -67,7 +82,8 @@ export function connectorAdded(bot: Bot, id: BotConnector['id']): boolean {
     (id === 'slack' && botSlackApps(bot).length > 0) ||
     (id === 'linear' && botLinearWorkspaces(bot).length > 0) ||
     (id === 'github' && bot.github !== null) ||
-    (id === 'google' && bot.google === true)
+    (id === 'google' && bot.google === true) ||
+    (id === 'dingtalk' && bot.dingtalk === true && showsLocalBotConnectors(bot))
   )
 }
 
@@ -76,7 +92,7 @@ export function connectorAdded(bot: Bot, id: BotConnector['id']): boolean {
  * answers with its hooks; until then, or with webhooks off, they're not offered.
  */
 export function useBotConnectorState(bot: Bot): {
-  /** The registry, less webhooks while they aren't offered. */
+  /** The registry filtered to this bot's host. */
   catalog: readonly BotConnector[]
   available: (connector: BotConnector) => boolean
   added: (connector: BotConnector) => boolean
@@ -86,11 +102,17 @@ export function useBotConnectorState(bot: Bot): {
   // Slack, Linear and GitHub set up on the bot's host; an older one can't from here.
   const setUpHere = useBotHostHas(bot.hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)
   return {
-    catalog: BOT_CONNECTORS.filter((connector) => connector.id !== 'webhooks' || webhooks !== null),
-    available: (connector) =>
+    catalog: BOT_CONNECTORS.filter((connector) =>
       connector.id === 'webhooks'
         ? webhooks !== null
-        : accountAvailable(connector) && (setUpHere || connector.id === 'google'),
+        : connector.id !== 'dingtalk' || showsLocalBotConnectors(bot)
+    ),
+    available: (connector) =>
+      connector.id === 'dingtalk'
+        ? showsLocalBotConnectors(bot)
+        : connector.id === 'webhooks'
+          ? webhooks !== null
+          : accountAvailable(connector) && (setUpHere || connector.id === 'google'),
     added: (connector) =>
       connector.id === 'webhooks' ? webhooks === 'added' : connectorAdded(bot, connector.id)
   }

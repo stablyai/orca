@@ -142,10 +142,9 @@ export const BotTakeOverParams = lazyZodSchema(() =>
 
 export type BotCreateParams = z.infer<typeof BotCreate>
 export type BotUpdateParams = z.infer<typeof BotUpdate>
-/** What the host itself may change: an update, the Google toggle, which only google.bot.set sets,
- *  or the host MCP list, which only bots.tools.setHostMcpServers sets. */
+/** Includes access grants set by their own host methods, outside the public bot update schema. */
 export type BotHostUpdates = BotUpdateParams['updates'] &
-  Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
+  Pick<Bot, 'google' | 'googleAccounts' | 'dingtalk' | 'hostMcpServers'> &
   Pick<Bot, 'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks'> & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait

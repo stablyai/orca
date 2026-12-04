@@ -9,6 +9,8 @@ export type BotConnectorId = BotConnector['id']
 /** What a connector does for a bot, as Add connector and the chat's Connect card word it. */
 export function connectorDescription(id: BotConnectorId): string {
   switch (id) {
+    case 'dingtalk':
+      return translate('bots.dingtalk.description', 'Read calendars with the local DingTalk CLI')
     case 'webhooks':
       return translate(
         'bots.connectors.webhooks',

@@ -9,8 +9,11 @@ import { useBotSlack } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botConnectorEntries as sharedBotConnectorEntries,
-  type BotConnectorEntry
+  type BotConnectorEntry as SharedBotConnectorEntry
 } from '../../../../shared/bots/bot-connector-entries'
+import { DINGTALK_CLI_NAME } from '../../../../shared/bots/bot-dingtalk'
+import type { BotConnectorTitle } from '../../../../shared/bots/bot-connector-titles'
+import { connectorAdded } from './bot-connectors'
 import type { BotGitHubView } from '@/lib/bot-github-state'
 import type { BotLinearView } from '@/lib/bot-linear-state'
 import type { BotSlackView } from '@/lib/bot-slack-state'
@@ -25,10 +28,16 @@ import { slackCardFace } from './slack/bot-slack-card-face'
 import { botConnectorTitleSeparator } from './bot-connector-titles'
 import { translate } from '@/i18n/i18n'
 
-export type {
-  BotConnectorEntry,
-  ComposioProblem
-} from '../../../../shared/bots/bot-connector-entries'
+export type { ComposioProblem } from '../../../../shared/bots/bot-connector-entries'
+
+export type BotConnectorEntry =
+  | SharedBotConnectorEntry
+  | {
+      kind: 'dingtalk'
+      key: 'dingtalk'
+      title: BotConnectorTitle
+      needsOwner: false
+    }
 
 /** What the list is built from: the stores each connector's row reads. */
 export type BotConnectorSources = {
@@ -105,7 +114,7 @@ export function botConnectorEntries(
   { slack, linear, github, google, composio, tools }: BotConnectorSources,
   t: Translate = translate
 ): BotConnectorEntry[] {
-  return sharedBotConnectorEntries(bot, {
+  const entries: BotConnectorEntry[] = sharedBotConnectorEntries(bot, {
     slack: (teamId) => {
       const face = slackCardFace(slack, teamId, null)
       return {
@@ -143,4 +152,13 @@ export function botConnectorEntries(
       titleSeparator: botConnectorTitleSeparator()
     }
   })
+  if (connectorAdded(bot, 'dingtalk')) {
+    entries.push({
+      kind: 'dingtalk',
+      key: 'dingtalk',
+      title: { service: DINGTALK_CLI_NAME, name: null },
+      needsOwner: false
+    })
+  }
+  return entries
 }

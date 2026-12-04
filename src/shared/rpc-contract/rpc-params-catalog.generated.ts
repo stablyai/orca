@@ -205,6 +205,7 @@ import {
   ConnectorConnectStart,
   ConnectorConnectWait
 } from './bots-connector-setup-params'
+import { BotDingTalkAccess, BotDingTalkCalendars, BotDingTalkStatus } from './bots-dingtalk-params'
 import { BotImportDoneCard, BotImportPlanCard, BotImportSources } from './bots-import-params'
 import {
   BotItemsAdd,
@@ -1411,6 +1412,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.dingtalk.calendars': BotDingTalkCalendars,
+  'bots.dingtalk.setAccess': BotDingTalkAccess,
+  'bots.dingtalk.status': BotDingTalkStatus,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,
