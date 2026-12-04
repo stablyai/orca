@@ -194,7 +194,11 @@ export function nativeChatOptionValuesLabel(
 ): string {
   const labels: string[] = []
   for (const descriptor of descriptors) {
-    if (descriptor.valueSource === 'unknown' || isDefaultServiceTier(descriptor)) {
+    if (
+      descriptor.valueSource === 'unknown' ||
+      isDefaultServiceTier(descriptor) ||
+      (descriptor.id === 'effort' && descriptor.kind.currentValue === 'default')
+    ) {
       continue
     }
     const choice = selectedNativeChatChoice(descriptor)

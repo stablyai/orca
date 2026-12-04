@@ -34,3 +34,16 @@ it('joins option values with the caller separator, keeping the dotted default fo
   expect(nativeChatOptionValuesLabel([effort, fastMode], say)).toBe('Med · Fast')
   expect(nativeChatOptionValuesLabel([{ ...effort, valueSource: 'unknown' }], say, ' ')).toBe('')
 })
+
+// Unseparated, a CLI-default effort would read as part of the model name ("Gemini 3 Flash Default").
+it('leaves a default effort out of the option values', () => {
+  const defaultEffort: SessionOptionDescriptor = {
+    ...effort,
+    kind: {
+      type: 'select',
+      currentValue: 'default',
+      choices: [{ value: 'default', label: 'Default' }]
+    }
+  }
+  expect(nativeChatOptionValuesLabel([defaultEffort, fastMode], say, ' ')).toBe('Fast')
+})
