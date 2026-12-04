@@ -1,7 +1,7 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { CompletionBatch } from '../db/dispatch-context/presentation-completion-source'
 import { readFilePresentationCompletions } from '../db/reader-worker/presentation-completion-read'
-import { readProjectionDebt } from './orchestration-projection-debt'
+import { readProjectionDebt, readProjectionExternalVersion } from './orchestration-projection-debt'
 import type { PresentationDispatchIndex } from './presentation-dispatch-index'
 
 const COMPLETION_REFRESH_DELAY_MS = 1_000
@@ -58,7 +58,7 @@ export class PresentationCompletionReader {
 
   snapshotDuringTransaction(now: number): CompletionSnapshot | undefined {
     this.observeTime(now)
-    const version = this.db.db.pragma('data_version', { simple: true })
+    const version = readProjectionExternalVersion(this.db)
     const zone = completionTimeZone()
     if (!this.matchesRead(this.ready ?? this.lastCompleted, version, zone)) {
       this.completionDirty = true

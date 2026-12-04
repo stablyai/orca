@@ -30,6 +30,7 @@ import { STARTING_WORKER_TERMINAL_INDEX_SQL } from './worker-dispatch/worker-ter
 import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-created-worktrees'
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-still-owned-listing'
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
+import { installOrchestrationCacheRevisions } from './cache-revisions/orchestration-cache-revisions'
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 
@@ -100,6 +101,7 @@ class OrchestrationDbCore {
     migrate.call(this as unknown as OrchestrationDb)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attached schema methods are installed before any DB instance is constructed.
     installWorkerDockSchema.call(this as unknown as OrchestrationDb)
+    installOrchestrationCacheRevisions(this.db)
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
     refreshOutstandingDeliveryTrigger(this.db)
     installWorkerTerminalPriorOwnerIndex(this)

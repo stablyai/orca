@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { readOrchestrationCacheExternalVersion } from '../db/cache-revisions/orchestration-cache-revisions'
 
 const state = 'orchestration_projection_state'
 const dirty = 'orchestration_projection_dirty'
@@ -16,21 +17,26 @@ export function markProjectionCandidate(row: string): string {
       rebuild = (queued + changes() > capacity) WHERE id = 1 AND rebuild = 0;`
 }
 
+export function readProjectionExternalVersion(db: OrchestrationDb): string {
+  return readOrchestrationCacheExternalVersion(db.db, 'projection_facts')
+}
+
 export function readProjectionDebt(db: OrchestrationDb): {
   queued: boolean
   rebuild: boolean
   version: unknown
 } {
-  // Read main first so data_version observes other connections' commits.
+  // Read the logical revision first so external commits to watched tables move version, while unrelated commits do not.
+  const version = readProjectionExternalVersion(db)
   const row = db.db
-    .prepare(`SELECT (SELECT 1 FROM main.dispatch_contexts LIMIT 1) AS source,
-      (SELECT data_version FROM pragma_data_version) AS version, rebuild,
-      EXISTS (SELECT 1 FROM temp.${dirty}) AS queued FROM temp.${state} WHERE id = 1`)
+    .prepare(
+      `SELECT rebuild, EXISTS (SELECT 1 FROM temp.${dirty}) AS queued FROM temp.${state} WHERE id = 1`
+    )
     .get()
   return {
     queued: row?.queued === 1,
     rebuild: row?.rebuild === 1,
-    version: row?.version
+    version
   }
 }
 
