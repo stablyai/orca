@@ -136,7 +136,13 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillSourceOwner: 'codebuddy'
   },
   // DSH ACP exposes no slash command protocol; prompts go directly to the model.
-  dsh: null
+  dsh: null,
+  // Coda reads its own skill folders and expands slash commands in its TUI composer.
+  coda: {
+    skillPrefix: '/',
+    skillSourceOwner: 'coda',
+    expandsSlashCommandsFromText: true
+  }
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

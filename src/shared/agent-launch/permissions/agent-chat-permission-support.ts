@@ -54,7 +54,8 @@ export const NATIVE_CHAT_AGENTS = [
   'cline',
   'devin',
   'codebuddy',
-  'dsh'
+  'dsh',
+  'coda'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -92,7 +93,9 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   devin: CLAUDE_CHAT_PERMISSION_MODES,
   // CodeBuddy's own modes, as Claude Code's: Accept Edits, and Auto has a model review each action.
   codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
-  dsh: ACP_CHAT_PERMISSION_MODES
+  dsh: ACP_CHAT_PERMISSION_MODES,
+  // Coda's TUI asks its own approvals in the terminal; the chat view renders its transcript.
+  coda: EDIT_ACCEPTING_CHAT_PERMISSION_MODES
 }
 
 export function isNativeChatAgent(agent: string): agent is NativeChatAgent {
