@@ -16,8 +16,16 @@ async function agyHome(state: string, extraEnv: Record<string, string> = {}) {
   const statePath = join(home, '.gemini', 'antigravity-cli', 'cache', 'acp-auth-state.json')
   await mkdir(dirname(statePath), { recursive: true })
   await writeFile(statePath, state)
-  // ProgramData keeps the Windows admin settings lookup inside the temp home.
-  const env = { HOME: home, USERPROFILE: home, ProgramData: home, ...extraEnv }
+  // ProgramData keeps the Windows admin settings lookup inside the temp home; neutral gateway/ADC
+  // selectors prevent host environment variables from leaking into the oauth-personal cases.
+  const env = {
+    HOME: home,
+    USERPROFILE: home,
+    ProgramData: home,
+    AGY_LLM_GATEWAY_URL: '',
+    AGY_ADC_AUTH: '',
+    ...extraEnv
+  }
   return { home, statePath, env }
 }
 
