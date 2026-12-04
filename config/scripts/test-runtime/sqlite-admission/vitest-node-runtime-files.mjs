@@ -10,6 +10,10 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/bots/tool-relay/bot-tool-relay.test.ts',
   // The Electron hook fixture synchronizes on Node's http.server.request.start diagnostic.
   'src/main/agent-hooks/ingress/hook-ingress-worker-server.test.ts',
+  // The stand-in Relay cell pauses its sockets' TCP reads as the real cell does, which needs Node's net.
+  'src/main/runtime/rpc/server/runtime-one-link-relay-fault.test.ts',
+  'src/main/runtime/rpc/server/runtime-one-link-stream-lifecycle.test.ts',
+  'src/main/runtime/rpc/server/runtime-one-link-relay-e2ee-fault.test.ts',
   // Forks the plugin host entry over Node's advanced-serialization IPC, as Electron main does.
   'src/main/plugins/workers/plugin-host-entry.test.ts',
   // A failed write must surface as Node's async stream 'error', as on Electron main's stdio.

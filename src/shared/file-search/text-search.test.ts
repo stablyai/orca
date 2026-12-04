@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  buildRgArgs,
   buildSubmatchRegex,
   createAccumulator,
   finalize,
   ingestGitGrepLine,
   ingestRgJsonLine
 } from './text-search'
+
+describe('buildRgArgs', () => {
+  it('excludes VCS metadata after user include globs so a broad include cannot re-add it', () => {
+    const args = buildRgArgs('needle', '.', { includePattern: '*' })
+    const includeIndex = args.indexOf('*')
+    const vcsExcludeIndex = args.indexOf('!{.git,.jj}')
+    expect(includeIndex).toBeGreaterThan(-1)
+    expect(vcsExcludeIndex).toBeGreaterThan(includeIndex)
+  })
+})
 
 describe('ingestRgJsonLine', () => {
   const makeMatch = (

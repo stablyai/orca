@@ -12,7 +12,8 @@ import { setDefaultProxySessionResolver } from '../network/electron-default-prox
 import {
   installElectronHeavyWorkerHost,
   installElectronHookIngressHost,
-  installElectronJournalReaderHost
+  installElectronJournalReaderHost,
+  installElectronWorktreeCatalogHost
 } from './electron-utility-worker-hosts'
 
 export function installElectronNativeServices(): void {
@@ -34,4 +35,5 @@ export function installElectronNativeServices(): void {
   installElectronJournalReaderHost()
   installElectronHookIngressHost()
   installElectronHeavyWorkerHost()
+  installElectronWorktreeCatalogHost()
 }
