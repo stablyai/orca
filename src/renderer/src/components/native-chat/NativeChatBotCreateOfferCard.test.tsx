@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -24,6 +25,7 @@ import {
   NativeChatBotKickoffContext,
   type NativeChatBotKickoffView
 } from './native-chat-bot-kickoff-view'
+import '../bots/NewBotDialog'
 import { NativeChatBotCreateOfferCard } from './NativeChatBotCreateOfferCard'
 
 const catalog = vi.hoisted(() => {
@@ -180,6 +182,9 @@ beforeEach(() => {
       case 'studio:status.get':
         result = status
         break
+      case 'studio:agentSession.agents':
+        result = { agents: [] }
+        break
       case 'studio:bots.agentChoices':
         result = {
           agents: ['claude'],
@@ -243,10 +248,12 @@ function kickoffContext(sessionId: string): NativeChatBotKickoffView {
   }
 }
 
-function card(sessionId?: string) {
+function card(input?: BotCreateOfferRecord | string) {
+  const record = typeof input === 'object' ? input : offer
+  const sessionId = typeof input === 'string' ? input : undefined
   const content = (
     <TooltipProvider>
-      <NativeChatBotCreateOfferCard offer={offer} messageId="card" fallback="A bot offer" />
+      <NativeChatBotCreateOfferCard offer={record} messageId="card" fallback="A bot offer" />
     </TooltipProvider>
   )
   const kickoff = sessionId ? kickoffContext(sessionId) : null
@@ -261,12 +268,63 @@ function card(sessionId?: string) {
   )
 }
 
+it('keeps the full purpose readable on a local offer without any details', () => {
+  const purpose = 'Reconciles expenses against receipts and reviews mismatches at month end.'
+  const { container } = card({ ...offer, proposal: { name: 'Finch', purpose } })
+  expect(screen.getByText(purpose)).toBeTruthy()
+  expect(screen.queryByText(/^Runs on/)).toBeNull()
+  expect(container.querySelector('[aria-expanded], dl')).toBeNull()
+})
+
+it('only shows a detailed offer’s facts while Details is expanded', async () => {
+  const user = userEvent.setup()
+  const watches = 'Receipts in the Finance inbox'
+  card({ ...offer, proposal: { ...offer.proposal, watches } })
+  const details = screen.getByRole('button', { name: 'Details of Ledger' })
+  expect(details.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByText(watches)).toBeNull()
+  await user.click(details)
+  expect(details.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByText(watches)).toBeTruthy()
+  await user.click(details)
+  expect(details.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByText(watches)).toBeNull()
+})
+
+it('opens the prefilled edit dialog from the header pencil by keyboard', async () => {
+  const user = userEvent.setup()
+  card()
+  const edit = screen.getByRole('button', { name: 'Edit' })
+  expect(edit.textContent).toBe('')
+  expect(screen.getByText('New bot').parentElement?.contains(edit)).toBe(true)
+  await user.tab()
+  expect(document.activeElement).toBe(edit)
+  await user.keyboard('{Enter}')
+  expect(await screen.findByRole('dialog', { name: 'New bot' })).toBeTruthy()
+  expect(screen.getByDisplayValue('Ledger')).toBeTruthy()
+})
+
+it('does not create an offer when Edit wins the same-frame race', async () => {
+  card()
+  const edit = screen.getByRole<HTMLButtonElement>('button', { name: 'Edit' })
+  const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
+  await waitFor(() => expect(create.disabled).toBe(false))
+  await act(async () => {
+    edit.click()
+    create.click()
+  })
+  await screen.findByRole('dialog', { name: 'New bot' })
+  expect(calls.some(({ method }) => method === 'bots.offer.reserve')).toBe(false)
+})
+
 it('keeps Edit and Create from racing, and reopens by the destination receipt even with a local ID and name collision', async () => {
   const createWait = Promise.withResolvers<void>()
   beforeCreate = createWait.promise
   const first = card()
   const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
   await waitFor(() => expect(create.disabled).toBe(false))
+  expect(screen.queryByRole('button', { name: 'Details of Ledger' })).toBeNull()
+  expect(screen.getByRole('img', { name: 'Claude' }).parentElement?.textContent).toBe('Ledger')
   const host = screen.getByText('Runs on Studio server').parentElement
   expect(host?.querySelector('.lucide-server')).not.toBeNull()
   expect(host?.className).not.toContain('text-destructive')
@@ -279,7 +337,10 @@ it('keeps Edit and Create from racing, and reopens by the destination receipt ev
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(calls.filter(({ method }) => method === 'bots.offer.reserve')).toHaveLength(1)
   createWait.resolve()
-  await screen.findByRole('button', { name: 'Open Ledger' })
+  expect((await screen.findByRole('button', { name: 'Open Ledger' })).textContent).toBe('Open')
+  expect(screen.getByText('Created')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  expect(screen.queryByRole('img', { name: 'Claude' })).toBeNull()
   first.unmount()
   card()
   fireEvent.click(await screen.findByRole('button', { name: 'Open Ledger' }))
@@ -317,13 +378,12 @@ it.each(['offline', 'older', 'replaced'] as const)(
     const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
     expect(create.disabled).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Edit' }).disabled).toBe(false)
+    expect(screen.queryByRole('img', { name: 'Claude' })).toBeNull()
     // The host row itself turns red and slashed, and says why.
     const host = screen.getByText('Runs on Studio server').parentElement
     expect(host?.className).toContain('text-destructive')
     expect(host?.querySelector('.lucide-server-off')).not.toBeNull()
-    expect(host?.textContent).toContain(
-      mode === 'older' ? 'Update Orca on Studio server' : 'Can’t reach Studio server'
-    )
+    expect(host?.textContent).toContain('Can’t reach Studio server')
     fireEvent.click(create)
     expect(
       calls.some(
