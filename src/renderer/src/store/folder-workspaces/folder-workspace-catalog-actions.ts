@@ -7,7 +7,11 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  getRuntimeTargetHostId,
+  runtimeTargetForOwnerEnvironment
+} from '../../runtime/rpc/targets/runtime-client-target'
 
 import type { RepoSlice } from '../repos/repo-state'
 import { arrayElementsUnchanged } from '../../lib/catalog-reconciliation/catalog-identity'
@@ -85,12 +89,36 @@ export function createFolderWorkspaceCatalogActions(
     return applied
   }
 
+  // The newest read out per host: a read it fenced out settles with it, so a settled fetch means
+  // rows at least as new as its own are in the store (a just-created bot home opens off that).
+  const newestReads = new Map<string, Promise<unknown>>()
+  const readCatalog = (target: RuntimeClientTarget, fence: HostCatalogFence): Promise<boolean> => {
+    const read: Promise<boolean> = fetchFolderWorkspaceCatalogForTarget(
+      target,
+      get().projectGroups
+    ).then(async (catalog) => {
+      if (applyCatalog(catalog, fence)) {
+        return true
+      }
+      const newer = newestReads.get(fence.key)
+      await (newer === read ? undefined : newer?.catch(() => {}))
+      return false
+    })
+    newestReads.set(fence.key, read)
+    const forget = (): void => {
+      if (newestReads.get(fence.key) === read) {
+        newestReads.delete(fence.key)
+      }
+    }
+    read.then(forget, forget)
+    return read
+  }
+
   return {
     fetchFolderWorkspaces: async (options) => {
       try {
         const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
-        const fence = claimHostCatalogFence(get, 'folder-workspaces', target)
-        applyCatalog(await fetchFolderWorkspaceCatalogForTarget(target, get().projectGroups), fence)
+        await readCatalog(target, claimHostCatalogFence(get, 'folder-workspaces', target))
       } catch (err) {
         console.error('Failed to fetch folder workspaces:', err)
         if (options.throwOnError) {
@@ -132,9 +160,8 @@ export function createFolderWorkspaceCatalogActions(
         })
       }
       try {
-        const catalog = await fetchFolderWorkspaceCatalogForTarget(localTarget, get().projectGroups)
-        if (applyCatalog(catalog, localFence)) {
-          hydratedFolderWorkspaceFences.set(catalog.hostId, localFence)
+        if (await readCatalog(localTarget, localFence)) {
+          hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(localTarget), localFence)
         }
       } catch (err) {
         console.error('Failed to fetch local folder workspaces for all-host load:', err)
@@ -149,9 +176,8 @@ export function createFolderWorkspaceCatalogActions(
         'folder-workspaces',
         async (target, fence) => {
           try {
-            const catalog = await fetchFolderWorkspaceCatalogForTarget(target, get().projectGroups)
-            if (applyCatalog(catalog, fence)) {
-              hydratedFolderWorkspaceFences.set(catalog.hostId, fence)
+            if (await readCatalog(target, fence)) {
+              hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(target), fence)
             }
           } catch (err) {
             console.warn(
