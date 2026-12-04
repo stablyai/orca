@@ -195,8 +195,12 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       : null
   )
   const runAction = (action: LinkAction): void => {
-    // A web link opened in the background takes no focus, so the closing preview returns it to the image.
-    refocusTrigger.current = target === null && fileLinkContext?.openWebLinksInBackground === true
+    // A web link opened in the background takes no focus, so the closing preview returns it to the image;
+    // the system browser keeps its handoff.
+    refocusTrigger.current =
+      target === null &&
+      fileLinkContext?.openWebLinksInBackground === true &&
+      action.external !== true
     handingOff.current = !refocusTrigger.current
     flushSync(() => {
       setMenuOpen(false)
