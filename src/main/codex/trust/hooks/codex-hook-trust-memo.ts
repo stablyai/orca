@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { isPermissionError } from '../../../filesystem/permission-errors'
+import { grantDirAclAsync } from '../../../windows/windows-directory-acl'
 import { isPlainObject } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import type { CodexHookAnswer, CodexHookHashes } from './codex-hook-trust-derivation'
@@ -35,9 +36,9 @@ export function getCodexHookTrustMemoPath(): string {
   return join(getOrcaUserDataPath(), 'codex-hook-trust.json')
 }
 
-async function readMemo(): Promise<MemoFile> {
+async function readMemo(memoPath: string = getCodexHookTrustMemoPath()): Promise<MemoFile> {
   try {
-    return parseMemo(await readFile(getCodexHookTrustMemoPath(), 'utf-8'))
+    return parseMemo(await readFile(memoPath, 'utf-8'))
   } catch {
     // Treat read failures as cache misses; the next lookup can re-derive.
     return EMPTY_MEMO
@@ -200,34 +201,36 @@ function mergeMemoRecord(
 }
 
 async function writeMemoFileAtomicallyAsync(targetPath: string, contents: string): Promise<void> {
-  const tmpPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`
-  let renamed = false
-  try {
-    await writeFile(tmpPath, contents, { encoding: 'utf-8' })
-    await renameFileWithWindowsRetryAsync(tmpPath, targetPath)
-    renamed = true
-  } finally {
-    if (!renamed) {
-      await rm(tmpPath, { force: true }).catch(() => {})
+  let firstError: unknown
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const tmpPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`
+    let renamed = false
+    try {
+      await writeFile(tmpPath, contents, { encoding: 'utf-8' })
+      await renameFileWithWindowsRetryAsync(tmpPath, targetPath)
+      renamed = true
+      return
+    } catch (error) {
+      if (attempt > 0) {
+        break
+      }
+      firstError = error
+      if (!isPermissionError(error) || process.platform !== 'win32') {
+        break
+      }
+      try {
+        // Chromium can reset inherited userData ACLs after startup; repair the parent off-main and retry once.
+        await grantDirAclAsync(dirname(targetPath))
+      } catch {
+        break
+      }
+    } finally {
+      if (!renamed) {
+        await rm(tmpPath, { force: true }).catch(() => {})
+      }
     }
   }
-}
-
-export function memoizeCodexHookAnswer(
-  codexPath: string,
-  fingerprint: string,
-  command: string,
-  answer: MemoizedCodexHookAnswer
-): void {
-  try {
-    // Merge and publish in the same turn so independent derivations retain both answers.
-    const serialized = mergeMemoRecord(readMemoSync(), codexPath, fingerprint, command, answer)
-    if (serialized !== null) {
-      writeFileAtomically(getCodexHookTrustMemoPath(), serialized)
-    }
-  } catch (error) {
-    console.warn('[codex-hook-trust] could not record Codex hook hashes:', error)
-  }
+  throw firstError
 }
 
 export function memoizeCodexHookAnswerAsync(
@@ -241,7 +244,13 @@ export function memoizeCodexHookAnswerAsync(
   const previous = memoWriteTailByPath.get(key) ?? Promise.resolve()
   const run = async (): Promise<void> => {
     try {
-      const serialized = mergeMemoRecord(await readMemo(), codexPath, fingerprint, command, answer)
+      const serialized = mergeMemoRecord(
+        await readMemo(memoPath),
+        codexPath,
+        fingerprint,
+        command,
+        answer
+      )
       if (serialized !== null) {
         await writeMemoFileAtomicallyAsync(memoPath, serialized)
       }

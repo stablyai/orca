@@ -5,18 +5,22 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   _internals,
   lookupCodexHookAnswer,
+  readKnownCodexHookAnswer,
   readKnownCodexHookAnswerAsync,
   resolveCodexHookAnswer,
   resolveCodexHookAnswerForLaunch,
   startCodexHookHashLookup
 } from './codex-hook-hash-lookup'
-import { getCodexHookTrustMemoPath, memoizeCodexHookAnswer } from './codex-hook-trust-memo'
+import { getCodexHookTrustMemoPath, memoizeCodexHookAnswerAsync } from './codex-hook-trust-memo'
 import { fingerprintCodexSync } from './codex-hook-trust-derivation'
 import { buildCodexHookCommand } from '../../hooks/definitions/codex-hook-command-form'
 import { getManagedScriptPath } from '../../hooks/definitions/codex-hook-definition'
 
 const memoRead = vi.hoisted(
-  (): { hold: { path: string; pause: () => Promise<void> } | undefined } => ({ hold: undefined })
+  (): {
+    hold: { path: string; pause: () => Promise<void> } | undefined
+    holdWrite: { prefix: string; pause: () => Promise<void> } | undefined
+  } => ({ hold: undefined, holdWrite: undefined })
 )
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -31,6 +35,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         await hold.pause()
       }
       return contents
+    },
+    writeFile: async (...args: Parameters<typeof original.writeFile>) => {
+      const holdWrite = memoRead.holdWrite
+      if (holdWrite && typeof args[0] === 'string' && args[0].startsWith(holdWrite.prefix)) {
+        memoRead.holdWrite = undefined
+        await holdWrite.pause()
+      }
+      return original.writeFile(...args)
     }
   }
 })
@@ -61,6 +73,7 @@ beforeEach(async () => {
 afterEach(async () => {
   _internals.resetForTesting()
   memoRead.hold = undefined
+  memoRead.holdWrite = undefined
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
@@ -79,7 +92,7 @@ it('yields during offline lookup and still returns the persisted answer for zero
   const codexVersion = 'codex-cli offline-fixture'
   const binary = await writeProbe('codex', codexVersion)
   const answer = { kind: 'hashes', codexVersion, hashes } as const
-  memoizeCodexHookAnswer(binary, fingerprintCodexSync(binary)!, command, answer)
+  await memoizeCodexHookAnswerAsync(binary, fingerprintCodexSync(binary)!, command, answer)
 
   let completed = false
   const lookup = lookupCodexHookAnswer(binary, command)
@@ -142,12 +155,12 @@ it('uses a newly completed refusal over an older memo snapshot', async () => {
   const shim = await writeProbe('codex', codexVersion)
   const other = await writeProbe('other-codex', codexVersion)
   const refusal = { kind: 'refused', codexVersion, failure: 'fixture refusal' } as const
-  memoizeCodexHookAnswer(shim, fingerprintCodexSync(shim)!, command, {
+  await memoizeCodexHookAnswerAsync(shim, fingerprintCodexSync(shim)!, command, {
     kind: 'hashes',
     codexVersion: previousVersion,
     hashes
   })
-  memoizeCodexHookAnswer(other, fingerprintCodexSync(other)!, command, refusal)
+  await memoizeCodexHookAnswerAsync(other, fingerprintCodexSync(other)!, command, refusal)
   startCodexHookHashLookup(Promise.resolve(), noMaintenance)
 
   const captured = Promise.withResolvers<void>()
@@ -168,4 +181,41 @@ it('uses a newly completed refusal over an older memo snapshot', async () => {
     await lookup.catch(() => undefined)
   }
   expect(await lookup).toEqual(refusal)
+})
+
+it('returns a newly remembered refusal immediately while its async memo write is in flight', async () => {
+  const previousVersion = 'codex-cli previous-fixture'
+  const codexVersion = 'codex-cli refused-in-flight'
+  const shim = await writeProbe('codex', codexVersion)
+  const other = await writeProbe('other-codex', codexVersion)
+  const refusal = { kind: 'refused', codexVersion, failure: 'in-flight refusal' } as const
+  await memoizeCodexHookAnswerAsync(shim, fingerprintCodexSync(shim)!, command, {
+    kind: 'hashes',
+    codexVersion: previousVersion,
+    hashes
+  })
+  await memoizeCodexHookAnswerAsync(other, fingerprintCodexSync(other)!, command, refusal)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  const writePaused = Promise.withResolvers<void>()
+  const allowWrite = Promise.withResolvers<void>()
+  memoRead.holdWrite = {
+    prefix: `${getCodexHookTrustMemoPath()}.`,
+    pause: () => {
+      writePaused.resolve()
+      return allowWrite.promise
+    }
+  }
+
+  const derivation = resolveCodexHookAnswer(shim)
+  try {
+    await writePaused.promise
+    // Both sync and async readers must observe the remembered refusal rather than stale disk hashes.
+    expect(readKnownCodexHookAnswer(shim)).toEqual(refusal)
+    expect(await readKnownCodexHookAnswerAsync(shim)).toEqual(refusal)
+  } finally {
+    allowWrite.resolve()
+    await derivation.catch(() => undefined)
+  }
+  expect(await derivation).toEqual(refusal)
 })

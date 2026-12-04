@@ -1,23 +1,46 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as WinAcl from '../../../windows/windows-directory-acl'
 
-const readHook = vi.hoisted(() => ({
-  onRead: undefined as ((path: string) => Promise<void>) | undefined
-}))
+const hooks = vi.hoisted(
+  (): {
+    onRead: ((path: string) => Promise<void>) | undefined
+    onWrite: ((path: string) => Promise<void>) | undefined
+    grantDirAclAsync: ReturnType<typeof vi.fn<(dirPath: string) => Promise<void>>>
+  } => ({
+    onRead: undefined,
+    onWrite: undefined,
+    grantDirAclAsync: vi.fn(async () => {})
+  })
+)
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
     ...actual,
     readFile: async (...args: Parameters<typeof actual.readFile>) => {
-      if (readHook.onRead) {
-        await readHook.onRead(String(args[0]))
+      if (hooks.onRead) {
+        await hooks.onRead(String(args[0]))
       }
       return actual.readFile(...args)
+    },
+    writeFile: async (...args: Parameters<typeof actual.writeFile>) => {
+      if (hooks.onWrite) {
+        await hooks.onWrite(String(args[0]))
+      }
+      return actual.writeFile(...args)
     }
+  }
+})
+
+vi.mock('../../../windows/windows-directory-acl', async (importOriginal) => {
+  const actual = await importOriginal<typeof WinAcl>()
+  return {
+    ...actual,
+    grantDirAclAsync: (dirPath: string) => hooks.grantDirAclAsync(dirPath)
   }
 })
 
@@ -32,12 +55,22 @@ import {
   writeCodexTrustGrantLedgerHome
 } from '../grants/codex-trust-grant-ledger'
 import { buildCodexManagedHook } from '../../hooks/definitions/codex-hook-definition'
-import { computeCodexTrustKey } from '../identity/codex-trust-identity'
+import {
+  computeCodexTrustKey,
+  normalizeCodexHookTrustLookupKey
+} from '../identity/codex-trust-identity'
 import { getCodexHookTrustSignature } from '../../hooks/definitions/codex-hook-identity'
 import { upsertHookTrustEntries } from '../toml/config-toml-trust'
 
+async function flushAsyncTurns(): Promise<void> {
+  for (let i = 0; i < 6; i += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+}
+
 describe('async Codex hook trust memo and stopgap reads', () => {
   let root: string
+  const originalPlatform = process.platform
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'orca-codex-trust-async-'))
@@ -47,10 +80,13 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     vi.stubEnv('USERPROFILE', home)
     vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
     await mkdir(join(root, 'user-data'), { recursive: true })
+    hooks.grantDirAclAsync.mockClear()
   })
 
   afterEach(async () => {
-    readHook.onRead = undefined
+    Object.defineProperty(process, 'platform', { value: originalPlatform })
+    hooks.onRead = undefined
+    hooks.onWrite = undefined
     vi.unstubAllEnvs()
     await rm(root, { recursive: true, force: true })
   })
@@ -61,7 +97,7 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     const firstPaused = Promise.withResolvers<void>()
     const allowFirst = Promise.withResolvers<void>()
     let reads = 0
-    readHook.onRead = async (path) => {
+    hooks.onRead = async (path) => {
       if (path !== memoPath) {
         return
       }
@@ -86,20 +122,40 @@ describe('async Codex hook trust memo and stopgap reads', () => {
       codexVersion: 'codex-cli 0.172.0',
       hashes: { session_start: 'hash-b' }
     })
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    await flushAsyncTurns()
     expect(reads).toBe(1)
 
     allowFirst.resolve()
     await Promise.all([first, second])
 
-    const saved = JSON.parse(await readFile(memoPath, 'utf-8')) as {
-      versions: Record<string, { hashes?: { session_start?: string } }>
-    }
+    const saved = JSON.parse(await readFile(memoPath, 'utf-8'))
     expect(saved.versions['codex-cli 0.171.0']?.hashes?.session_start).toBe('hash-a')
     expect(saved.versions['codex-cli 0.172.0']?.hashes?.session_start).toBe('hash-b')
     expect(await readEveryMemoizedCodexHookHashesAsync()).toEqual(
       expect.arrayContaining([{ session_start: 'hash-a' }, { session_start: 'hash-b' }])
     )
+  })
+
+  it('repairs Windows userData ACL asynchronously and retries once on EPERM', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    const memoPath = getCodexHookTrustMemoPath()
+    let failedOnce = false
+    hooks.onWrite = async (path) => {
+      if (!failedOnce && path.startsWith(`${memoPath}.`)) {
+        failedOnce = true
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+      }
+    }
+
+    await memoizeCodexHookAnswerAsync('/bin/codex-win', 'fp-win', '/tmp/orca-codex-hook.sh', {
+      kind: 'hashes',
+      codexVersion: 'codex-cli 0.172.0',
+      hashes: { session_start: 'hash-win' }
+    })
+
+    expect(hooks.grantDirAclAsync).toHaveBeenCalledTimes(1)
+    expect(hooks.grantDirAclAsync).toHaveBeenCalledWith(dirname(memoPath))
+    expect(await readEveryMemoizedCodexHookHashesAsync()).toEqual([{ session_start: 'hash-win' }])
   })
 
   it('reads stopgap approvals asynchronously from config.toml, hooks.json, memo, and grant ledger', async () => {
@@ -130,7 +186,7 @@ describe('async Codex hook trust memo and stopgap reads', () => {
       {
         binary: null,
         entries: {
-          [computeCodexTrustKey(trustEntry).toLowerCase()]: {
+          [normalizeCodexHookTrustLookupKey(computeCodexTrustKey(trustEntry))]: {
             signature: getCodexHookTrustSignature(trustEntry),
             trustedHash: ledgerHash
           }

@@ -176,19 +176,17 @@ export async function readStopgapOrcaHashesAsync(
   command: string
 ): Promise<CodexHookHashes> {
   const [trustStates, hooks, knownOrcaHashes] = await Promise.all([
-    readFile(home.tomlPath, 'utf-8').then(
-      (raw): ReadonlyMap<string, CodexHookTrustState> => {
+    readFile(home.tomlPath, 'utf-8')
+      .then((raw): ReadonlyMap<string, CodexHookTrustState> => {
         const content = stripLeadingBom(raw)
         return content
           ? readHookTrustEntriesFromContent(content, findAllHookTrustBlocks(content))
           : new CodexHookTrustEntryMap()
-      },
-      () => new Map<string, CodexHookTrustState>()
-    ),
-    readFile(home.hooksJsonPath, 'utf-8').then(
-      (raw) => parseHooksJsonText(raw)?.hooks,
-      () => undefined
-    ),
+      })
+      .catch(() => new Map<string, CodexHookTrustState>()),
+    readFile(home.hooksJsonPath, 'utf-8')
+      .then((raw) => parseHooksJsonText(raw)?.hooks)
+      .catch(() => undefined),
     readKnownOrcaHashesAsync(home, command)
   ])
   return findStopgapOrcaHashes({

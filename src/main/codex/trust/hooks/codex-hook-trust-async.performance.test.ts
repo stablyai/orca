@@ -10,20 +10,37 @@ const syncFsCalls = vi.hoisted(() => ({ count: 0 }))
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
-  const track = <T extends (...args: never[]) => unknown>(fn: T): T =>
-    ((...args: Parameters<T>) => {
+  const realpathSync = Object.assign(
+    (...args: Parameters<typeof actual.realpathSync>) => {
       syncFsCalls.count += 1
-      return fn(...args)
-    }) as T
+      return actual.realpathSync(...args)
+    },
+    {
+      native: (...args: Parameters<typeof actual.realpathSync.native>) => {
+        syncFsCalls.count += 1
+        return actual.realpathSync.native(...args)
+      }
+    }
+  )
   return {
     ...actual,
-    existsSync: track(actual.existsSync),
-    readFileSync: track(actual.readFileSync),
-    realpathSync: Object.assign(track(actual.realpathSync), {
-      native: track(actual.realpathSync.native)
-    }),
-    statSync: track(actual.statSync),
-    writeFileSync: track(actual.writeFileSync)
+    existsSync: (...args: Parameters<typeof actual.existsSync>) => {
+      syncFsCalls.count += 1
+      return actual.existsSync(...args)
+    },
+    readFileSync: (...args: Parameters<typeof actual.readFileSync>) => {
+      syncFsCalls.count += 1
+      return actual.readFileSync(...args)
+    },
+    realpathSync,
+    statSync: (...args: Parameters<typeof actual.statSync>) => {
+      syncFsCalls.count += 1
+      return actual.statSync(...args)
+    },
+    writeFileSync: (...args: Parameters<typeof actual.writeFileSync>) => {
+      syncFsCalls.count += 1
+      return actual.writeFileSync(...args)
+    }
   }
 })
 

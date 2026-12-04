@@ -157,7 +157,7 @@ export function readKnownCodexHookAnswer(
   }
   const command = getManagedCommand(getManagedScriptPath())
   const current = readCurrentAnswer(codexPath, command, fingerprint)
-  if (current?.kind === 'hashes') {
+  if (current && current.kind !== 'pending') {
     return current
   }
   return (
@@ -177,7 +177,7 @@ export async function readKnownCodexHookAnswerAsync(
   }
   const command = getManagedCommand(getManagedScriptPath())
   const current = readCurrentAnswer(codexPath, command, fingerprint)
-  if (current?.kind === 'hashes') {
+  if (current && current.kind !== 'pending') {
     return current
   }
   const memoized = await readMemoizedCodexHookAnswer(codexPath, command, fingerprint)
