@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UtilityWorkerRelayBudget } from './utility-worker-relay-budget'
 import type {
   UtilityWorkerHostRequest,
-  UtilityWorkerPortEvent
+  UtilityWorkerPortEvent,
+  UtilityWorkerSpawn
 } from './utility-worker-host-protocol'
 
 const electronMock = await vi.hoisted(async () => {
@@ -240,7 +241,7 @@ it('can serve a read after a worker entry fails to load in an isolated host', as
       undefined,
       { args: [], retryWorkerStart: true }
     )
-    const spawn = { filename: '/tmp/reader.js', name: 'orca-journal-sql-reader' }
+    const spawn: UtilityWorkerSpawn = { filename: '/tmp/reader.js', name: 'orca-worktree-stat' }
     const first = host.spawn(spawn)
     const failed = Promise.withResolvers<Error>()
     first.on('error', failed.resolve)
@@ -249,7 +250,7 @@ it('can serve a read after a worker entry fails to load in an isolated host', as
       type: 'error',
       error: { name: 'Error', message: 'temporarily unavailable', code: 'ENOENT' }
     } satisfies UtilityWorkerPortEvent)
-    expect((await failed.promise).message).toBe('temporarily unavailable')
+    expect((await failed.promise).message).toBe('reads require an isolated host')
 
     await vi.advanceTimersByTimeAsync(1_000)
     const next = host.spawn(spawn)

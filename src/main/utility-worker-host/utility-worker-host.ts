@@ -229,17 +229,14 @@ export class UtilityWorkerHost {
     if (error?.code && RESOURCE_START_FAILURES.has(error.code)) {
       this.workerOutOfMemory(host, worker, error.code)
       worker.fail(error, 1)
-    } else if (this.options?.retryWorkerStart) {
-      this.backOff()
-      worker.fail(error ?? new Error(`${this.serviceName} worker exited before loading`), 1)
     } else {
-      this.neverHost.add(worker.spawn.filename)
+      this.options?.retryWorkerStart ? this.backOff() : this.neverHost.add(worker.spawn.filename)
       recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
         serviceName: this.serviceName,
         reason: 'worker-start-failed',
         role: worker.spawn.name,
         workers: host.workers.size,
-        retryMs: null
+        retryMs: this.options?.retryWorkerStart ? this.retryMs : null
       })
       this.adoptOrFail(worker)
     }
