@@ -55,7 +55,10 @@ export async function removeRegisteredLocalWorktree(
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions,
   hasLocalWorktreeGitOptions: boolean,
   deleteBranch: boolean,
-  archiveHookOutcome?: Pick<RemoveWorktreeResult, 'archiveHookOverride' | 'archiveHookSkipped'>
+  archiveHookOutcome?: Pick<
+    RemoveWorktreeResult,
+    'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped'
+  >
 ): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
   const linkedPaths = getWorktreeSharedLinkPaths(repo)

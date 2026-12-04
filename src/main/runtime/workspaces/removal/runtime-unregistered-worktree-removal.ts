@@ -2,6 +2,7 @@ import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
 import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -30,6 +31,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import { isLocalRuntimeWorktreePathMissing } from '../catalog/runtime-worktree-filesystem'
+import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/hooks'
 
 type RemovalGate = { finish: (removed: boolean) => Promise<void> }
 
@@ -48,7 +50,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   acquireWatcherRemoval: (path: string) => Promise<RemovalGate>
   stopPtys: (worktreeId: string, allow: boolean) => Promise<void>
   finishRemoval: () => void | Promise<void>
-}): Promise<{}> {
+}): Promise<RemoveWorktreeResult> {
   const { repo, target, registeredWorktrees, removedMeta, route } = args
   const removalHome = resolveWorktreeRemovalHome(route)
   let orphanGuard: ProvenOrphanCheckoutGuard | null = null
@@ -75,7 +77,9 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     }
 
     await deleteUnregisteredDirectory(args, deletionGuard)
-    return {}
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'skipped' } }
+      : {}
   }
   if (await isLocalRuntimeWorktreePathMissing(target.path, args.localOptions)) {
     if (!args.force && !removedMeta) {
@@ -98,7 +102,9 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     } finally {
       await gate.finish(true)
     }
-    return {}
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'checkout-missing' } }
+      : {}
   }
   if (
     removedMeta &&
@@ -129,7 +135,9 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     } finally {
       await gate.finish(completed)
     }
-    return {}
+    return (await hasEffectiveArchiveScriptAsync(repo))
+      ? { archiveHookSkipped: { reason: 'checkout-missing' } }
+      : {}
   }
   throw new Error(`Refusing to delete unregistered worktree path: ${target.path}`)
 }

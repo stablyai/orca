@@ -30,7 +30,10 @@ export type ArchiveHookWarningInput = {
   forgetLocalOnly: boolean
   archiveApproval: HookTrustApproval
   removalResult:
-    | Pick<RemoveWorktreeResult, 'archiveHookOverride' | 'archiveHookSkipped' | 'warning'>
+    | Pick<
+        RemoveWorktreeResult,
+        'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped' | 'warning'
+      >
     | undefined
   /** Fallback when an older host omits archiveHookSkipped/warning while a local archive script exists. */
   hasLocalArchiveScript?: boolean
@@ -47,7 +50,7 @@ export type ArchiveHookWarningCopy = {
 export function resolveArchiveHookWarningCopy(
   input: Omit<ArchiveHookWarningInput, 'onOpenProjectHooks'>
 ): ArchiveHookWarningCopy | null {
-  if (input.forgetLocalOnly) {
+  if (input.forgetLocalOnly || input.removalResult?.archiveHookRan === true) {
     return null
   }
 

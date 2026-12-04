@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -22,6 +22,7 @@ import {
 } from '../../../workspaces/removal/worktree-background-removal'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { removeRuntimeRegisteredLocalWorktree } from '../../../runtime/workspaces/removal/runtime-registered-local-worktree-removal'
+import { printHookWarning } from '../../../../cli/workspaces/worktree-removal-warnings'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
 
@@ -130,6 +131,7 @@ describe.skipIf(process.platform === 'win32')(
       const result = await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
 
       expect(await readFile(markerPath, 'utf8')).toBe(worktreePath)
+      expect(result.archiveHookRan).toBe(true)
       expect(result.archiveHookSkipped).toBeUndefined()
       expect(result.archiveHookOverride).toBeUndefined()
       expect(existsSync(worktreePath)).toBe(false)
@@ -343,6 +345,76 @@ describe.skipIf(process.platform === 'win32')(
       const runtimeJoinedResult = await joinedRuntime
       expect(runtimeJoinedResult?.archiveHookSkipped).toEqual({ reason: 'skipped' })
       expect(runtimeJoinedResult?.warning).toContain('archive hook skipped')
+    })
+
+    it('reports archiveHookSkipped skipped (not checkout-missing) when force-deleting an existing orphan checkout directory', async () => {
+      const repoPath = join(scratchDir, 'repo')
+      const worktreePath = join(scratchDir, 'wt-orphan-existing')
+      await initRepo(repoPath, 'scripts:\n  archive: |\n    echo should-not-run\n')
+      await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/orphan'], repoPath)
+      const gitFile = (await readFile(join(worktreePath, '.git'), 'utf-8')).trim()
+      const gitdir = gitFile.replace(/^gitdir:\s*/, '')
+      await removeTree(gitdir)
+
+      const repo: Repo = {
+        id: 'repo',
+        path: repoPath,
+        displayName: 'repo',
+        badgeColor: '',
+        addedAt: 0
+      }
+      const worktreeId = `repo::${worktreePath}`
+      const context = createTestContext(repo)
+      context.store.getWorktreeMeta = () => ({
+        displayName: 'orphan',
+        comment: '',
+        linkedIssue: null,
+        linkedPR: null,
+        linkedLinearIssue: null,
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0
+      })
+
+      const result = await executeWorktreeRemoval(
+        context,
+        { worktreeId, force: true, skipArchive: false },
+        repo,
+        'repo',
+        worktreePath,
+        'local'
+      )
+
+      expect(result.archiveHookSkipped).toEqual({ reason: 'skipped' })
+      expect(existsSync(worktreePath)).toBe(false)
+    })
+
+    it('prints CLI warnings for archiveHookSkipped when warning text is omitted', () => {
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        printHookWarning({ archiveHookSkipped: { reason: 'skipped' } }, false)
+        printHookWarning({ archiveHookSkipped: { reason: 'checkout-missing' } }, false)
+        printHookWarning(
+          { warning: 'already warned', archiveHookSkipped: { reason: 'skipped' } },
+          false
+        )
+        printHookWarning({ archiveHookSkipped: { reason: 'skipped' } }, true)
+
+        expect(errSpy).toHaveBeenCalledTimes(3)
+        expect(errSpy).toHaveBeenNthCalledWith(
+          1,
+          'warning: archive script skipped; pass --run-hooks to run it.'
+        )
+        expect(errSpy).toHaveBeenNthCalledWith(
+          2,
+          "warning: archive script didn't run because the worktree checkout was already missing."
+        )
+        expect(errSpy).toHaveBeenNthCalledWith(3, 'warning: already warned')
+      } finally {
+        errSpy.mockRestore()
+      }
     })
   }
 )

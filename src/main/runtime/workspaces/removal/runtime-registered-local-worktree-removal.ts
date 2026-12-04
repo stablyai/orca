@@ -88,6 +88,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined
+  let archiveHookRan = false
   let archiveHookSkipped: ArchiveHookSkipped | undefined
   if (hooks?.scripts.archive) {
     if (!args.runHooks) {
@@ -113,6 +114,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         result,
         allowFailure: args.allowFailedArchiveHook
       })
+      if (!archiveHookOverride) {
+        archiveHookRan = true
+      }
     }
   }
 
@@ -127,6 +131,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   })
   const acceptedFields = {
     ...(archiveHookOverride ? { archiveHookOverride } : {}),
+    ...(archiveHookRan ? { archiveHookRan: true as const } : {}),
     ...(archiveHookSkipped ? { archiveHookSkipped } : {}),
     ...(warning ? { warning } : {})
   }

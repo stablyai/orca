@@ -105,7 +105,7 @@ export async function executeWorktreeRemoval(
     Boolean(removedMeta)
   )
   if (!registeredWorktree) {
-    const result = await removeUnregisteredWorktree(
+    return removeUnregisteredWorktree(
       context,
       args,
       repo,
@@ -117,11 +117,6 @@ export async function executeWorktreeRemoval(
       removedPushTarget,
       localWorktreeGitOptions
     )
-    const hasArchiveScript = await hasEffectiveArchiveScriptAsync(repo)
-    const archiveHookSkipped: ArchiveHookSkipped | undefined = hasArchiveScript
-      ? { reason: 'checkout-missing' }
-      : undefined
-    return archiveHookSkipped ? { ...result, archiveHookSkipped } : result
   }
   const canonicalWorktreePath = registeredWorktree.path
 
@@ -190,6 +185,7 @@ export async function executeWorktreeRemoval(
 
   // Archive failure must refuse before PTY teardown or checkout deletion (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined
+  let archiveHookRan = false
   let archiveHookSkipped: ArchiveHookSkipped | undefined
   if (archiveScript) {
     if (args.skipArchive) {
@@ -214,12 +210,16 @@ export async function executeWorktreeRemoval(
           result,
           allowFailure: args.allowFailedArchiveHook === true
         })
+        if (!archiveHookOverride) {
+          archiveHookRan = true
+        }
       })
     }
   }
 
   const archiveHookOutcome = {
     ...(archiveHookOverride ? { archiveHookOverride } : {}),
+    ...(archiveHookRan ? { archiveHookRan: true as const } : {}),
     ...(archiveHookSkipped ? { archiveHookSkipped } : {})
   }
   return removeRegisteredLocalWorktree(

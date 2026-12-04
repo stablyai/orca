@@ -134,6 +134,7 @@ type CachedOrcaYamlHooks = {
 }
 
 const cachedOrcaYamlHooks = new Map<string, CachedOrcaYamlHooks>()
+const inFlightOrcaYamlLoads = new Map<string, Promise<OrcaHooks | null>>()
 
 function orcaYamlStatFingerprint(fileStats: Stats): string {
   return `${fileStats.mtimeMs}:${fileStats.ctimeMs}:${fileStats.size}:${fileStats.ino}`
@@ -169,21 +170,35 @@ export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null
     rememberOrcaYamlHooks(yamlPath, cached)
     return cached.hooks
   }
+  const pending = inFlightOrcaYamlLoads.get(yamlPath)
+  if (pending) {
+    return pending
+  }
+  const load = (async (): Promise<OrcaHooks | null> => {
+    try {
+      const { buffer, stats: readStats } = await readNodeFileWithinLimit(
+        yamlPath,
+        MAX_ORCA_YAML_BYTES,
+        { regularFileOnly: true }
+      )
+      const hooks = parseOrcaYaml(buffer.toString('utf-8'))
+      rememberOrcaYamlHooks(yamlPath, {
+        fingerprint: orcaYamlStatFingerprint(readStats),
+        hooks
+      })
+      return hooks
+    } catch {
+      cachedOrcaYamlHooks.delete(yamlPath)
+      return null
+    }
+  })()
+  inFlightOrcaYamlLoads.set(yamlPath, load)
   try {
-    const { buffer, stats: readStats } = await readNodeFileWithinLimit(
-      yamlPath,
-      MAX_ORCA_YAML_BYTES,
-      { regularFileOnly: true }
-    )
-    const hooks = parseOrcaYaml(buffer.toString('utf-8'))
-    rememberOrcaYamlHooks(yamlPath, {
-      fingerprint: orcaYamlStatFingerprint(readStats),
-      hooks
-    })
-    return hooks
-  } catch {
-    cachedOrcaYamlHooks.delete(yamlPath)
-    return null
+    return await load
+  } finally {
+    if (inFlightOrcaYamlLoads.get(yamlPath) === load) {
+      inFlightOrcaYamlLoads.delete(yamlPath)
+    }
   }
 }
 

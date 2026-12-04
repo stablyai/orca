@@ -236,6 +236,8 @@ export type RemoveWorktreeResult = {
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride
+  /** Present when a configured archive script ran and succeeded before deletion. */
+  archiveHookRan?: true
   /** Present when the repo has an archive hook that was not attempted before deletion finished. */
   archiveHookSkipped?: ArchiveHookSkipped
   /** Non-fatal host warning returned on removal. */

@@ -330,6 +330,33 @@ describe('removeWorktree archive hook warning', () => {
     expect(toastWarningSpy).not.toHaveBeenCalled()
   })
 
+  it('does not warn when a declined caller joins a removal whose archive hook already ran', async () => {
+    const { store } = setupStore({
+      repoOverrides: {
+        hookSettings: {
+          mode: 'auto',
+          commandSourcePolicy: 'shared-only',
+          scripts: { setup: '', archive: '' }
+        }
+      },
+      hooksCheckResult: {
+        status: 'ok',
+        hasHooks: true,
+        hooks: { scripts: { archive: 'sh scripts/orca-archive.sh' } },
+        mayNeedUpdate: false
+      },
+      removeResult: { archiveHookRan: true },
+      onTrustModal: (resolve) => resolve('skip')
+    })
+
+    const result = await store
+      .getState()
+      .removeWorktree({ id: WORKTREE_ID, executionHostId: 'local' }, false)
+
+    expect(result).toEqual({ ok: true })
+    expect(toastWarningSpy).not.toHaveBeenCalled()
+  })
+
   it('warns when local folder workspace deletion finishes with a waived archive hook failure', async () => {
     const folderWorkspaceId = 'fw-1'
     const groupId = 'group-1'
@@ -370,9 +397,14 @@ describe('removeWorktree archive hook warning', () => {
         {
           id: groupId,
           name: 'group-1',
-          folderPath: '/tmp/group-root',
-          repoIds: [],
+          parentPath: '/tmp/group-root',
+          parentGroupId: null,
+          createdFrom: 'manual',
+          tabOrder: 0,
+          isCollapsed: false,
+          color: null,
           createdAt: 0,
+          updatedAt: 0,
           hookSettings: {
             mode: 'auto',
             scripts: { setup: '', archive: 'exit 9' }
@@ -385,7 +417,15 @@ describe('removeWorktree archive hook warning', () => {
           projectGroupId: groupId,
           name: 'workspace-1',
           folderPath: '/tmp/group-root',
-          createdAt: 0
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 0,
+          createdAt: 0,
+          updatedAt: 0
         }
       ],
       shutdownWorktreeBrowsers: vi.fn().mockResolvedValue(undefined),
@@ -413,11 +453,16 @@ describe('removeWorktree archive hook warning', () => {
     )
   })
 
-  it('warns when an older paired folder-workspace host deletes a group with a shared-only orca.yaml archive script', async () => {
+  it('warns without blocking deletion cleanup when an older paired folder-workspace host deletes a group with a shared-only orca.yaml archive script', async () => {
     const folderWorkspaceId = 'fw-remote-old'
     const groupId = 'group-remote-old'
     const envId = 'env-older-host'
     const hostId = `runtime:${envId}` as const
+
+    let resolveCheckHooks!: (value: unknown) => void
+    const checkHooksPending = new Promise((resolve) => {
+      resolveCheckHooks = resolve
+    })
 
     supportsCapabilityMock.mockResolvedValue(false)
     callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) => {
@@ -425,14 +470,7 @@ describe('removeWorktree archive hook warning', () => {
         return { deleted: true }
       }
       if (method === 'projectGroup.checkHooks') {
-        return {
-          status: 'ok',
-          hasHooks: true,
-          hooks: { scripts: { archive: 'echo shared-archive-cleanup' } },
-          mayNeedUpdate: false,
-          setupRunPolicy: 'run-by-default',
-          setupConfig: null
-        }
+        return checkHooksPending
       }
       throw new Error(`Unexpected RPC ${method}`)
     })
@@ -443,9 +481,14 @@ describe('removeWorktree archive hook warning', () => {
         {
           id: groupId,
           name: 'group-remote-old',
-          folderPath: '/srv/group-root',
-          repoIds: [],
+          parentPath: '/srv/group-root',
+          parentGroupId: null,
+          createdFrom: 'manual',
+          tabOrder: 0,
+          isCollapsed: false,
+          color: null,
           createdAt: 0,
+          updatedAt: 0,
           executionHostId: hostId
         }
       ],
@@ -455,7 +498,15 @@ describe('removeWorktree archive hook warning', () => {
           projectGroupId: groupId,
           name: 'workspace-remote',
           folderPath: '/srv/group-root',
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 0,
           createdAt: 0,
+          updatedAt: 0,
           executionHostId: hostId
         }
       ],
@@ -464,17 +515,32 @@ describe('removeWorktree archive hook warning', () => {
       purgeWorktreeTerminalState: vi.fn()
     })
 
+    // Deletion and local cleanup must complete immediately even while checkHooks stays unresolved.
     const deleted = await store.getState().deleteFolderWorkspace(folderWorkspaceId, {
       executionHostId: hostId
     })
 
     expect(deleted).toBe(true)
+    expect(store.getState().folderWorkspaces).toEqual([])
+    expect(toastWarningSpy).not.toHaveBeenCalled()
     expect(callRuntimeRpcMock).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'environment', environmentId: envId }),
       'projectGroup.checkHooks',
       { groupId, background: true },
       expect.any(Object)
     )
+
+    resolveCheckHooks({
+      status: 'ok',
+      hasHooks: true,
+      hooks: { scripts: { archive: 'echo shared-archive-cleanup' } },
+      mayNeedUpdate: false,
+      setupRunPolicy: 'run-by-default',
+      setupConfig: null
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+
     expect(toastWarningSpy).toHaveBeenCalledWith(
       "Archive script didn't run: the workspace host needs an update to run archive scripts.",
       expect.objectContaining({

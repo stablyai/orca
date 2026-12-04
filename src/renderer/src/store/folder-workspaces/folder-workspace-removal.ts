@@ -103,7 +103,20 @@ export function createFolderWorkspaceDeleteAction(
         chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys)
       }
       if (removalOutcome.archiveWarning) {
-        warnIfArchiveHookDidNotRun(removalOutcome.archiveWarning)
+        if (removalOutcome.deferredUnsupportedSharedCheck) {
+          const { hostId, groupId } = removalOutcome.deferredUnsupportedSharedCheck
+          const warning = removalOutcome.archiveWarning
+          void checkUnsupportedHostSharedArchiveScript(hostId, groupId).then((hasSharedScript) => {
+            if (hasSharedScript) {
+              warnIfArchiveHookDidNotRun({
+                ...warning,
+                archiveApproval: { ...warning.archiveApproval, hasSharedScript: true }
+              })
+            }
+          })
+        } else {
+          warnIfArchiveHookDidNotRun(removalOutcome.archiveWarning)
+        }
       }
       return true
     } catch (err) {
@@ -143,6 +156,29 @@ export function createFolderWorkspaceDeleteAction(
   }
 }
 
+const inFlightUnsupportedSharedArchiveChecks = new Map<string, Promise<boolean>>()
+
+function checkUnsupportedHostSharedArchiveScript(
+  hostId: ExecutionHostId,
+  groupId: string
+): Promise<boolean> {
+  const key = `${hostId}:${groupId}`
+  const existing = inFlightUnsupportedSharedArchiveChecks.get(key)
+  if (existing) {
+    return existing
+  }
+  const probe = checkRuntimeGroupHooks(hostId, groupId, { background: true })
+    .then((checked) => Boolean(checked?.hooks?.scripts.archive?.trim()))
+    .catch(() => false)
+    .finally(() => {
+      if (inFlightUnsupportedSharedArchiveChecks.get(key) === probe) {
+        inFlightUnsupportedSharedArchiveChecks.delete(key)
+      }
+    })
+  inFlightUnsupportedSharedArchiveChecks.set(key, probe)
+  return probe
+}
+
 type FolderWorkspaceOwnerRemovalOutcome = {
   deleted: boolean
   archiveWarning?: {
@@ -154,6 +190,10 @@ type FolderWorkspaceOwnerRemovalOutcome = {
     }
     hasLocalArchiveScript: boolean
     hostUnsupported: boolean
+  }
+  deferredUnsupportedSharedCheck?: {
+    hostId: ExecutionHostId
+    groupId: string
   }
 }
 
@@ -209,31 +249,21 @@ async function deleteFolderWorkspaceOnOwner(
       timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
     })
   }
-  let resolvedArchiveApproval = archiveApproval
-  if (
+  const needsDeferredUnsupportedSharedCheck =
     reply.deleted &&
     !supported &&
-    owner &&
-    group &&
+    Boolean(owner && group) &&
     !hasLocalArchiveScript &&
-    resolveHookCommandSourcePolicy(owner.hookSettings?.commandSourcePolicy, {
+    resolveHookCommandSourcePolicy(owner?.hookSettings?.commandSourcePolicy, {
       hasLocalScript: false
     }) !== 'local-only'
-  ) {
-    const checked = await checkRuntimeGroupHooks(ownerHostId, group.id, {
-      background: true
-    }).catch(() => null)
-    if (checked?.hooks?.scripts.archive?.trim()) {
-      resolvedArchiveApproval = { ...archiveApproval, hasSharedScript: true }
-    }
-  }
   return {
     deleted: reply.deleted,
     ...(owner
       ? {
           archiveWarning: {
             forgetLocalOnly: false,
-            archiveApproval: resolvedArchiveApproval,
+            archiveApproval,
             removalResult: {
               ...(reply.archiveHookOverride
                 ? { archiveHookOverride: reply.archiveHookOverride }
@@ -242,7 +272,10 @@ async function deleteFolderWorkspaceOnOwner(
             },
             hasLocalArchiveScript,
             hostUnsupported: !supported
-          }
+          },
+          ...(needsDeferredUnsupportedSharedCheck && group
+            ? { deferredUnsupportedSharedCheck: { hostId: ownerHostId, groupId: group.id } }
+            : {})
         }
       : {})
   }

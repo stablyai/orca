@@ -147,4 +147,17 @@ describe('hasEffectiveArchiveScriptAsync performance contracts', () => {
     expect(await hasEffectiveArchiveScriptAsync(owner(repoPaths[0]))).toBe(true)
     expect(boundedReadCounter.count).toBe(136)
   })
+
+  it('deduplicates concurrent cold-miss reads for the same repository', async () => {
+    const repoPath = join(scratchDir, 'concurrent-repo')
+    await mkdir(repoPath, { recursive: true })
+    await writeFile(join(repoPath, 'orca.yaml'), 'scripts:\n  archive: echo concurrent\n')
+    const target = owner(repoPath)
+
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () => hasEffectiveArchiveScriptAsync(target))
+    )
+    expect(results).toEqual(Array(20).fill(true))
+    expect(boundedReadCounter.count).toBe(1)
+  })
 })
