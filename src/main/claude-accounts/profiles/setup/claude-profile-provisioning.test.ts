@@ -40,7 +40,8 @@ describe('provisionClaudeProfile', () => {
       'settings.conf',
       'DAEMON-helper.sh',
       'old-key.txt',
-      'status.json.backup-helper.sh'
+      'status.json.backup-helper.sh',
+      'settings.work.json'
     ]
     const leaked = [
       'settings.json.bak',
@@ -51,7 +52,6 @@ describe('provisionClaudeProfile', () => {
       'credentials.json.bak.foo',
       'HFI-AUTH.JSON',
       'settings.json.bak.123.550e8400-e29b-41d4-a716-446655440000.tmp',
-      'settings.staging.json',
       'Settings.JSON',
       'settings copy.json',
       'keybindings.json.orig',
@@ -61,7 +61,13 @@ describe('provisionClaudeProfile', () => {
       'credentials.json.backup',
       'credentials copy.json',
       'credentials copy.db',
-      'credentials - Copy (2).json'
+      'credentials - Copy (2).json',
+      'settings.json.tmp.15878.639ba455f44a',
+      'settings.json.tmp.1a2b3c4d',
+      'settings.json.lb-backup-20260819',
+      'settings.json.pre-sta5679-restore',
+      'credentials.bak.json',
+      'settings.old.json'
     ]
     for (const name of [...shared, ...leaked]) {
       writeFileSync(join(defaultHome, name), '{"env":{"ANTHROPIC_API_KEY":"sk-old"}}')

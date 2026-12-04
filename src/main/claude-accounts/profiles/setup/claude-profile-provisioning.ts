@@ -101,11 +101,16 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
 
 // Saved copies (`settings.json.bak.1`, `x.old`, `x.tmp`, `x~`, `settings copy.json`) can hold old
 // keys. Only unambiguous backup forms: settings may read any other file from the account folder.
+const DATA_EXT = '(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)'
 const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)\d*([-_ ~][^.]*)?(\.[\d\-_:tz]+)*$|\.tmp$|~$/
+// Claude's own interrupted atomic writes: `<file>.tmp.<8hex>` or `<file>.tmp.<pid>.<12hex>`.
+const CLAUDE_WRITE_TEMP = /\.tmp\.(?:[0-9a-f]{8}|\d+\.[0-9a-f]{12})$/
 const JSON_BACKUP = /\.json\.(bak|backup|orig|old)\d*(\.[^.]+)*$/
-const DATA_COPY =
-  / (- )?copy( \d+| \(\d+\))?\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)$/
-const SETTINGS_VARIANT = /^settings\..+\.json[5c]?$/
+// Any tag after these, like `settings.json.pre-restore`, unless it names a script.
+const SETTINGS_OR_LOGIN_TAGGED =
+  /^(settings|credentials)\.json\.(?!(.*\.)?(sh|bash|zsh|fish|ksh|ps1|cmd|bat|py|js|mjs|cjs|ts|rb|pl|lua|exe)$)/
+const BACKUP_TAG_BEFORE_EXT = new RegExp(`\\.(bak|backup|orig|old)\\d*\\.${DATA_EXT}$`)
+const DATA_COPY = new RegExp(` (- )?copy( \\d+| \\(\\d+\\))?\\.${DATA_EXT}$`)
 
 /** Lowercase names: on a case-insensitive disk `Settings.JSON` is the account's settings.json. */
 function isUnsharedFile(lower: string): boolean {
@@ -117,7 +122,9 @@ function isUnsharedFile(lower: string): boolean {
     SAVED_COPY_SUFFIX.test(lower) ||
     JSON_BACKUP.test(lower) ||
     DATA_COPY.test(lower) ||
-    SETTINGS_VARIANT.test(lower)
+    CLAUDE_WRITE_TEMP.test(lower) ||
+    SETTINGS_OR_LOGIN_TAGGED.test(lower) ||
+    BACKUP_TAG_BEFORE_EXT.test(lower)
   )
 }
 
