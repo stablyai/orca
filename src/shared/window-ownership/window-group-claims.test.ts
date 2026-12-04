@@ -63,6 +63,7 @@ const groupClaim = (
   groupId,
   ...(returnTo ? { returnTo } : {})
 })
+const isGroupClaim = (claim: WindowClaim): claim is GroupWindowClaim => claim.kind === 'group'
 const workspaceClaim: WindowClaim = { kind: 'workspace', hostId: HOST, workspaceKey: WS }
 
 /** Main's model, the claims table and the windows it closed: what the ownership service would hold. */
@@ -126,8 +127,9 @@ class World {
   }
   /** §6.2: a tab window closes; its tabs go back to the workspace's owner at that moment. */
   closeTabWindow(windowKey: string) {
-    const claims = (this.windows.find((entry) => entry.windowKey === windowKey)?.claims ??
-      []) as GroupWindowClaim[]
+    const claims = (
+      this.windows.find((entry) => entry.windowKey === windowKey)?.claims ?? []
+    ).filter(isGroupClaim)
     const released = releaseWindowClaims(this.windows, windowKey)
     const after: OwnershipLevels = {
       workspaces: desiredOwners(released.windows, [{ id: WS, hostId: HOST }], EMPTY_ROOTS),
@@ -192,7 +194,7 @@ class World {
         continue
       }
       expect(isTabWindowClaims(entry.claims)).toBe(true)
-      for (const claim of entry.claims as GroupWindowClaim[]) {
+      for (const claim of entry.claims.filter(isGroupClaim)) {
         expect(
           this.workspace.groups.find((group) => group.id === claim.groupId)?.tabOrder.length
         ).toBeGreaterThan(0)
