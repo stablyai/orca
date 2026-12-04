@@ -185,31 +185,33 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
   // Share one event-invalidated usage-limit checker across the removal batch so open-chat indexing stays O(chats) and the cold-read cap applies globally.
   const usageLimitChecker = createBotUsageLimitHoldChecker({ store, signal })
   try {
-    const removalsByFolder = new Map<string, WorkspaceCleanupWorkspace[]>()
+    const expectedIdsByFolder = new Map<string, string[]>()
     for (const { workspace } of removals) {
       const folderKey = workspace.localFolderKey
       if (folderKey) {
-        const members = removalsByFolder.get(folderKey) ?? []
-        members.push(workspace)
-        removalsByFolder.set(folderKey, members)
+        const ids = expectedIdsByFolder.get(folderKey) ?? []
+        ids.push(workspace.ref.worktreeId)
+        expectedIdsByFolder.set(folderKey, ids)
       }
     }
-    const folderMeasurements = new Map<string, number>()
     const folderRechecks = new Map<string, FolderRecheckResult>()
     let measurementBudgetMs = WORKSPACE_MEASUREMENT_BUDGET_MS
-    const measure = async (workspace: WorkspaceCleanupWorkspace): Promise<number | undefined> => {
+    const measuredBytes = new Map<string, number>()
+    // A folder's recheck is shared even when another folder's removal falls between its members.
+    // Finish measuring before any rechecks so a later measurement can't make that evidence stale.
+    for (const { workspace } of removals) {
       if (measurementBudgetMs <= 0 || signal?.aborted) {
-        return undefined
+        break
       }
       const startedAt = performance.now()
-      try {
-        return await measureWorkspaceReclaimableSizeViaWorker(
-          workspace.ref.path,
-          Math.ceil(measurementBudgetMs),
-          signal
-        )
-      } finally {
-        measurementBudgetMs -= performance.now() - startedAt
+      const sizeBytes = await measureWorkspaceReclaimableSizeViaWorker(
+        workspace.ref.path,
+        Math.ceil(measurementBudgetMs),
+        signal
+      )
+      measurementBudgetMs -= performance.now() - startedAt
+      if (sizeBytes !== undefined) {
+        measuredBytes.set(workspace.ref.worktreeId, sizeBytes)
       }
     }
     const results: {
@@ -223,20 +225,8 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
       }
       const folderKey = workspace.localFolderKey
       let check = folderKey ? folderRechecks.get(folderKey) : undefined
-      let sizeBytes: number | undefined
       if (!check) {
         try {
-          // Keep measurement ahead of the fresh eligibility check, including for every sibling.
-          if (folderKey) {
-            for (const member of removalsByFolder.get(folderKey) ?? []) {
-              const measured = await measure(member)
-              if (measured !== undefined) {
-                folderMeasurements.set(member.ref.worktreeId, measured)
-              }
-            }
-          } else {
-            sizeBytes = await measure(workspace)
-          }
           const fresh = await collectWorkspaceCleanupWorkspaces({
             store,
             runtime,
@@ -262,12 +252,14 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
               { workspace: candidate, evaluation: evaluations[i] }
             ])
           )
-          const expected = folderKey ? (removalsByFolder.get(folderKey) ?? []) : [workspace]
+          const expectedIds = folderKey
+            ? (expectedIdsByFolder.get(folderKey) ?? [])
+            : [workspace.ref.worktreeId]
           const allGoing =
             fresh.length > 0 &&
             evaluations.every((entry) => entry.action !== 'keep') &&
-            expected.every((member) => {
-              const entry = byId.get(member.ref.worktreeId)?.evaluation
+            expectedIds.every((id) => {
+              const entry = byId.get(id)?.evaluation
               return entry !== undefined && entry.action !== 'keep'
             })
           check = { kind: 'checked', allGoing, byId }
@@ -297,7 +289,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         store,
         workspace: entry.workspace,
         recheck: entry.evaluation,
-        sizeBytes: folderKey ? folderMeasurements.get(workspace.ref.worktreeId) : sizeBytes,
+        sizeBytes: measuredBytes.get(workspace.ref.worktreeId),
         readAutomationIndex,
         signal
       })

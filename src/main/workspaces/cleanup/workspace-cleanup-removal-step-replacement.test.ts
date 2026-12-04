@@ -81,9 +81,10 @@ beforeEach(async () => {
 afterEach(() => rm(fixtureRoot, { recursive: true, force: true }))
 
 async function runCleanup(
-  removeManagedWorktree: () => Promise<RemoveWorktreeResult>,
+  removeManagedWorktree: (selector: string) => Promise<RemoveWorktreeResult>,
   wasReplaced?: () => boolean,
-  count = 1
+  count = 1,
+  interleaved?: readonly string[]
 ) {
   const worktreeId = `repo-1::${checkout}`
   const ref = {
@@ -123,9 +124,22 @@ async function runCleanup(
     findPairedHeldFolders: async () => new Set<string>()
   } as unknown as WorkspaceCleanupWorkspace
 
-  collectWorkspacesMock.mockImplementation(async () => [
-    wasReplaced?.() ? { ...workspace, input: { ...workspace.input, reasons: [] } } : workspace
-  ])
+  const group = interleaved?.map((path, index) => ({
+    ...workspace,
+    ref: { ...ref, path, worktreeId: `${ref.repoId}::${path}` },
+    identity: `${ref.repoId}::${path}`,
+    localFolderKey: index === 1 ? null : 'folder-a'
+  }))
+  collectWorkspacesMock.mockImplementation(async (target: { folderKey?: string }) => {
+    const checked = group
+      ? group.filter((member) => (member.localFolderKey ?? undefined) === target.folderKey)
+      : [workspace]
+    return checked.map((member) =>
+      wasReplaced?.() && (!group || member === group[2])
+        ? { ...member, input: { ...member.input, reasons: [] } }
+        : member
+    )
+  })
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removeWorkspacesForCleanup only calls removeManagedWorktree and getExistingOrchestrationDb here.
   const runtime = {
@@ -134,9 +148,9 @@ async function runCleanup(
   } as unknown as OrcaRuntimeService
 
   const { removals } = partitionDecidedWorkspaceCleanups(
-    Array.from({ length: count }, () => ({
-      workspace,
-      ref: { ...ref, sizeBytes: 1_000_000 },
+    (group ?? Array.from({ length: count }, () => workspace)).map((candidate) => ({
+      workspace: candidate,
+      ref: { ...candidate.ref, sizeBytes: 1_000_000 },
       evaluation: { action: 'delete', reason: 'merged' }
     }))
   )
@@ -258,6 +272,32 @@ it('keeps a replacement discovered by the eligibility recheck after measurement'
   expect(run.rows[0]).toMatchObject({ outcome: 'kept', keptOnRecheck: true })
   expect(run.freedBytes).toBe(0)
   expect((await lstat(join(checkout, 'replacement'))).size).toBe(12)
+})
+
+it('rechecks an interleaved folder after measuring candidates in other folders', async () => {
+  const between = join(fixtureRoot, 'between')
+  const sibling = join(fixtureRoot, 'sibling')
+  await mkdir(between)
+  await mkdir(sibling)
+  let replaced = false
+  measurementStarting.mockImplementation(async (path: string) => {
+    if (path === between) {
+      await writeFile(join(sibling, '.env'), 'keep me')
+      replaced = true
+    }
+  })
+  const run = await runCleanup(
+    async (selector) => {
+      const path = selector.slice('id:repo-1::'.length)
+      await rm(path, { recursive: true })
+      return {}
+    },
+    () => replaced,
+    1,
+    [checkout, between, sibling]
+  )
+  expect(run.counts).toEqual({ removed: 1, archived: 0, kept: 2, failed: 0 })
+  expect((await lstat(join(sibling, '.env'))).size).toBe(7)
 })
 
 it.each([750, 7_500])(
