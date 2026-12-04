@@ -4,10 +4,8 @@ import { act, cleanup, render } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import {
-  useNativeChatTranscriptWindow,
-  type NativeChatTranscriptWindow
-} from './use-native-chat-transcript-window'
+import { useNativeChatTranscriptWindow } from './use-native-chat-transcript-window'
+import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
 
 const VIEWPORT_PX = 400
 const ROW_PX = 100

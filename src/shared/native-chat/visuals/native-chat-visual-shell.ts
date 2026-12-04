@@ -124,6 +124,7 @@ function bootstrapScript(channel: string): string {
     scroll: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE
   })
   // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
+  // A column-reverse scroller's range is [-remaining, 0]; scrollTop may be fractional at either end.
   // Plain ES5 so it runs before, and independent of, anything the visual loads.
   return `(function () {
 'use strict'
@@ -170,17 +171,13 @@ function wheelCanLeaveVisual(event) {
   for (var i = 0; i < path.length; i++) {
     var node = path[i]
     if (node.nodeType !== 1) continue
-    var style = window.getComputedStyle(node)
-    var overflow = style.overflowY
+    var style = window.getComputedStyle(node), overflow = style.overflowY
     if (node !== document.scrollingElement && overflow !== 'auto' && overflow !== 'scroll' && overflow !== 'overlay') continue
     if (style.overscrollBehaviorY === 'contain' || style.overscrollBehaviorY === 'none') return false
     if (overflow === 'hidden' || overflow === 'clip') continue
     var remaining = node.scrollHeight - node.clientHeight
-    // A column-reverse scroller rests at 0 at its bottom; scrollTop may be fractional at either end.
-    var reversed = style.flexDirection === 'column-reverse' && /flex/.test(style.display)
-    var top = reversed ? -remaining : 0
-    var bottom = reversed ? 0 : remaining
-    if (remaining > 0 && (event.deltaY < 0 ? node.scrollTop > top + 1 : node.scrollTop < bottom - 1)) return false
+    var top = /flex/.test(style.display) && style.flexDirection === 'column-reverse' ? -remaining : 0
+    if (remaining > 0 && (event.deltaY < 0 ? node.scrollTop > top + 1 : node.scrollTop < top + remaining - 1)) return false
   }
   return true
 }
