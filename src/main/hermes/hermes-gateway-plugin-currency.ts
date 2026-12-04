@@ -107,6 +107,9 @@ function parsePid(record: string): number | null {
 }
 
 function isAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return false
+  }
   try {
     process.kill(pid, 0)
     return true
@@ -116,17 +119,30 @@ function isAlive(pid: number): boolean {
   }
 }
 
-/** A mark holds this build's generation, then (in a plugin that knows host isolation) the pid of the
- *  gateway it serves: its own, or the parent it was handed to as a `plugin_host_child`. */
-function parseLoadedMark(
-  text: string | null
-): { generation: string; servedPid: number | null } | null {
-  const [generation = '', served] = (text ?? '').trim().split(/\s+/)
-  if (generation === '') {
+const POSITIVE_PID = /^[1-9]\d*$/
+
+function parsePositivePid(raw: string | undefined): number | null {
+  if (!raw || !POSITIVE_PID.test(raw)) {
     return null
   }
-  const servedPid = served === undefined ? Number.NaN : Number(served)
-  return { generation, servedPid: Number.isInteger(servedPid) ? servedPid : null }
+  const pid = Number(raw)
+  return Number.isSafeInteger(pid) && pid > 0 ? pid : null
+}
+
+/** `.loaded-<pid>` is written by the gateway itself; `.loaded-<servedPid>-<writerPid>` is written
+ *  by a `plugin_host_child` serving `servedPid`. */
+function parseLoadedMarkIds(suffix: string): { servedPid: number; writerPid: number } | null {
+  const parts = suffix.split('-')
+  if (parts.length === 1) {
+    const pid = parsePositivePid(parts[0])
+    return pid === null ? null : { servedPid: pid, writerPid: pid }
+  }
+  if (parts.length === 2) {
+    const servedPid = parsePositivePid(parts[0])
+    const writerPid = parsePositivePid(parts[1])
+    return servedPid === null || writerPid === null ? null : { servedPid, writerPid }
+  }
+  return null
 }
 
 /** Also drops the marks of processes that ended and old closed-bot marks, so they don't pile up. */
@@ -139,15 +155,18 @@ async function runsCurrentPlugin(home: string, gatewayPid: number): Promise<bool
       await dropOldClosedBotMark(join(dir, name))
       continue
     }
-    const pid = Number(name.slice(HERMES_PLUGIN_LOADED_PREFIX.length))
-    if (!Number.isInteger(pid) || !isAlive(pid)) {
+    const ids = parseLoadedMarkIds(name.slice(HERMES_PLUGIN_LOADED_PREFIX.length))
+    if (ids === null || !isAlive(ids.writerPid)) {
       await rm(join(dir, name), { force: true }).catch(() => undefined)
       continue
     }
-    const mark = parseLoadedMark(await readFile(join(dir, name), 'utf-8').catch(() => null))
-    // Why: only the gateway, or the child it hands the profile's plugins to, serves its chats.
-    if (mark?.generation === HERMES_PLUGIN_GENERATION) {
-      current ||= pid === gatewayPid || mark.servedPid === gatewayPid
+    // Why: only the gateway, or a host child serving it, runs its chats; skip unrelated live marks without reading them.
+    if (current || ids.servedPid !== gatewayPid) {
+      continue
+    }
+    const generation = await readFile(join(dir, name), 'utf-8').catch(() => null)
+    if (generation?.trim() === HERMES_PLUGIN_GENERATION) {
+      current = true
     }
   }
   return current

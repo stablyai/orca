@@ -107,10 +107,14 @@ EVENTS = ${JSON.stringify(HERMES_EVENTS)}
 SESSION_ENV_NAMES = ${JSON.stringify(HERMES_SESSION_ENV_NAMES)}
 # <home>/plugins/orca-status/__init__.py -> <home>/<sessions dir>
 SESSION_ENV_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "${HERMES_SESSION_ENV_DIR}")
-LOADED_MARK = os.path.join(SESSION_ENV_DIR, "${HERMES_PLUGIN_LOADED_PREFIX}%d" % os.getpid())
-# Why: under \`plugins.isolation: host\` Hermes loads plugins in a child, so the mark must also name the
-# gateway whose chats it serves; Orca admits a child's mark only when it serves the profile's gateway.
-SERVED_PID = os.getppid() if os.environ.get("HERMES_PLUGIN_HOST_PROCESS") == "1" else os.getpid()
+# Why: under \`plugins.isolation: host\` Hermes loads plugins in a child, so the mark name pairs the
+# served gateway pid with this writer's pid; Orca filters by served pid without reading other marks.
+_LOADED_SUFFIX = (
+    "%d-%d" % (os.getppid(), os.getpid())
+    if os.environ.get("HERMES_PLUGIN_HOST_PROCESS") == "1"
+    else "%d" % os.getpid()
+)
+LOADED_MARK = os.path.join(SESSION_ENV_DIR, "${HERMES_PLUGIN_LOADED_PREFIX}%s" % _LOADED_SUFFIX)
 SESSION_ID = re.compile(r"${HERMES_SESSION_ID_PATTERN}")
 GENERATION = "${GENERATION_PLACEHOLDER}"
 # Why: hook args/results can include full tool payloads. Bound traversal before
@@ -318,7 +322,7 @@ def register(ctx: Any) -> None:
     try:
         os.makedirs(SESSION_ENV_DIR, exist_ok=True)
         with open(LOADED_MARK, "w", encoding="utf-8") as f:
-            f.write("%s %d" % (GENERATION, SERVED_PID))
+            f.write(GENERATION)
     except OSError:
         pass
 
