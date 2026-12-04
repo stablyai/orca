@@ -12,6 +12,11 @@ import type {
 } from '../../shared/workspace/ports/workspace-ports'
 import type { AdvertisedUrlWatcher } from './advertised-url-watcher'
 import { connectHostForBindHost } from './local-workspace-port-address'
+import {
+  getOrCreateWorkspacePortPathIndex,
+  readCachedWorkspaceRealpath,
+  writeCachedWorkspaceRealpath
+} from './workspace-port-attribution-cache'
 import type {
   NormalizedWorkspacePortProbe,
   RawListeningPort
@@ -105,27 +110,43 @@ export async function resolveWorkspacePortProbes(
   requireFresh = false
 ): Promise<{ probes: NormalizedWorkspacePortProbe[]; complete: boolean }> {
   const probes = normalizeWorkspacePortProbes(worktrees)
-  const paths = [...new Set(worktrees.map((worktree) => worktree.path))]
-  paths.push(...paths.splice(0, aliasStart++ % (paths.length || 1)))
-  const older = paths.map((workspacePath) => pendingRealpaths.get(workspacePath))
-  if (requireFresh) {
-    // An older observation may release native work, but its alias cannot authorize this request.
-    await Promise.all(older.filter((operation) => operation !== undefined))
-  }
-  const deadline = Date.now() + REALPATH_TIMEOUT_MS
+  const uniquePaths = [...new Set(worktrees.map((worktree) => worktree.path))]
+  const now = Date.now()
   const resolvedPaths = new Map<string, string | null | undefined>()
-  await withTimeout(
-    mapWithConcurrency(paths, 2, async (workspacePath, index) => {
-      const old = older[index]
-      const blocked = requireFresh && old && pendingRealpaths.get(workspacePath) === old
-      if (blocked || Date.now() >= deadline) {
-        return
-      }
-      resolvedPaths.set(workspacePath, await observeRealpath(workspacePath, deadline))
-    }),
-    Math.max(0, deadline - Date.now()),
-    []
-  )
+  const pathsToResolve: string[] = []
+  for (const workspacePath of uniquePaths) {
+    const cached = requireFresh ? undefined : readCachedWorkspaceRealpath(workspacePath, now)
+    if (cached !== undefined) {
+      resolvedPaths.set(workspacePath, cached)
+    } else {
+      pathsToResolve.push(workspacePath)
+    }
+  }
+  if (pathsToResolve.length > 0) {
+    pathsToResolve.push(...pathsToResolve.splice(0, aliasStart++ % pathsToResolve.length))
+    const older = pathsToResolve.map((workspacePath) => pendingRealpaths.get(workspacePath))
+    if (requireFresh) {
+      // An older observation may release native work, but its alias cannot authorize this request.
+      await Promise.all(older.filter((operation) => operation !== undefined))
+    }
+    const deadline = Date.now() + REALPATH_TIMEOUT_MS
+    await withTimeout(
+      mapWithConcurrency(pathsToResolve, 2, async (workspacePath, index) => {
+        const old = older[index]
+        const blocked = requireFresh && old && pendingRealpaths.get(workspacePath) === old
+        if (blocked || Date.now() >= deadline) {
+          return
+        }
+        const resolved = await observeRealpath(workspacePath, deadline)
+        resolvedPaths.set(workspacePath, resolved)
+        if (typeof resolved === 'string') {
+          writeCachedWorkspaceRealpath(workspacePath, resolved, Date.now())
+        }
+      }),
+      Math.max(0, deadline - Date.now()),
+      []
+    )
+  }
   const aliases = probes.flatMap((probe) => {
     const normalizedPath = resolvedPaths.get(probe.worktree.path)
     return normalizedPath && normalizedPath !== probe.normalizedPath
@@ -134,7 +155,7 @@ export async function resolveWorkspacePortProbes(
   })
   return {
     probes: [...probes, ...aliases],
-    complete: paths.every((workspacePath) => resolvedPaths.get(workspacePath) !== undefined)
+    complete: uniquePaths.every((workspacePath) => resolvedPaths.get(workspacePath) !== undefined)
   }
 }
 
@@ -157,7 +178,10 @@ function attributePortToNormalizedWorkspaces(
   const commandMatch = index.findCommand(commandLine)
   return commandMatch ? toOwner(commandMatch.worktree, 'command') : undefined
 }
-type AttributedListeningPort = { port: RawListeningPort; owner: WorkspacePortOwner | undefined }
+export type AttributedListeningPort = {
+  port: RawListeningPort
+  owner: WorkspacePortOwner | undefined
+}
 
 export function attributePortsToWorkspaces(
   ports: readonly RawListeningPort[],
@@ -170,7 +194,7 @@ export function attributePortsToWorkspaces(
       port.cwd || port.commandLine
         ? attributePortToNormalizedWorkspaces(
             port,
-            (index ??= new WorkspacePortPathIndex(worktrees))
+            (index ??= getOrCreateWorkspacePortPathIndex(worktrees))
           )
         : undefined
   }))

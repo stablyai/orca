@@ -23,6 +23,8 @@ import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
+import { PORT_SCAN_HOST_NAME } from '../ports/port-scan-host-name'
+import { setPortScanWorkerSpawner } from '../ports/port-scan-worker-spawn'
 
 const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 5 * 60_000
@@ -110,4 +112,21 @@ export function installElectronHeavyWorkerHost(): void {
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
   })
+}
+
+/** Port table reads, realpath resolution and attribution run off main's loop and V8 cage. */
+export function installElectronPortScanHost(): void {
+  const host = new UtilityWorkerHost(
+    PORT_SCAN_HOST_NAME,
+    hostEntry,
+    ({ filename, name, workerData }) => {
+      console.warn(
+        `[workspace-ports] ${PORT_SCAN_HOST_NAME} unavailable; falling back to in-process worker thread`
+      )
+      return spawnWorkerThread(filename, { name, workerData })
+    }
+  )
+  setPortScanWorkerSpawner((filename) =>
+    host.spawn({ filename, name: 'orca-port-scan', ...largeSendLog() })
+  )
 }

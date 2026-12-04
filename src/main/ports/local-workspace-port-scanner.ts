@@ -4,13 +4,11 @@ import type {
 } from '../../shared/workspace/ports/workspace-ports'
 import { advertisedUrlWatcher, type AdvertisedUrlWatcher } from './advertised-url-watcher'
 import {
-  attributePortsToWorkspaces,
   compareWorkspacePorts,
   enrichPort,
-  resolveWorkspacePortProbes,
+  normalizeWorkspacePortProbes,
   reconcileAdvertisedUrls
 } from './local-workspace-port-attribution'
-import { scanPlatformListeningPorts } from './local-workspace-platform-port-scanner'
 import {
   getWorkspacePortScanCooldown,
   isWorkspacePortScanCommandTimeout,
@@ -20,11 +18,16 @@ import {
   warnWorkspacePortScanFailure,
   type WorkspacePortScanOptions
 } from './local-workspace-port-scan-state'
+import { runWorkspacePortScan } from './port-scan-command-client'
+
 const MAX_PORTS = 200
+
+type PortScanUrlWatcher = Pick<AdvertisedUrlWatcher, 'lookup' | 'reconcileWorkspaces'> &
+  Partial<Pick<AdvertisedUrlWatcher, 'reconcileAttributedPorts'>>
 
 export async function scanWorkspacePorts(
   worktrees: WorkspacePortProbe[],
-  urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup' | 'reconcileWorkspaces'> = advertisedUrlWatcher,
+  urlWatcher: PortScanUrlWatcher = advertisedUrlWatcher,
   options: WorkspacePortScanOptions = {}
 ): Promise<WorkspacePortScanResult> {
   const cooldown = getWorkspacePortScanCooldown()
@@ -37,22 +40,30 @@ export async function scanWorkspacePorts(
   }
 
   try {
-    const { ports: rawPorts, metadataAvailable } = await scanPlatformListeningPorts(options)
+    const {
+      platform,
+      scannedAt,
+      canReconcile,
+      ports: attributedPorts
+    } = await runWorkspacePortScan(worktrees, options)
     recordWorkspacePortScanSuccess()
-    const { probes: normalizedWorktrees, complete } = await resolveWorkspacePortProbes(
-      worktrees,
-      options.requireMetadata
-    )
-    const attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees)
     // Missing metadata cannot prove listener loss; eviction would discard URLs only PTY output can restore (#11161).
-    if (metadataAvailable && complete) {
-      reconcileAdvertisedUrls(attributedPorts, normalizedWorktrees, urlWatcher)
+    if (canReconcile) {
+      if (urlWatcher.reconcileAttributedPorts) {
+        urlWatcher.reconcileAttributedPorts(worktrees, attributedPorts)
+      } else {
+        reconcileAdvertisedUrls(
+          attributedPorts,
+          normalizeWorkspacePortProbes(worktrees),
+          urlWatcher
+        )
+      }
     }
     const ports = attributedPorts
       .map((port) => enrichPort(port, urlWatcher))
       .sort(compareWorkspacePorts)
       .slice(0, MAX_PORTS)
-    return { platform: process.platform, scannedAt: Date.now(), ports }
+    return { platform, scannedAt, ports }
   } catch (error) {
     if (isWorkspacePortScanCommandTimeout(error)) {
       recordWorkspacePortScanTimeout()
