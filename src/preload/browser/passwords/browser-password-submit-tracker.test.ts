@@ -16,6 +16,8 @@ afterEach(() => {
 
 describe('createBrowserPasswordSubmitTracker', () => {
   it('reports an agent submit that follows a user submit of the same values', () => {
+    // Why a fixed clock: both reports must fall inside the same-gesture window however slow the run.
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
       new DOMRect(0, 0, 100, 20)
     )
