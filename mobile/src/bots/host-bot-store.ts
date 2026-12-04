@@ -3,6 +3,12 @@ import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { ConnectorCloudStatus } from '../../../src/shared/bots/connector-cloud-status'
 import type { PhoneBot } from './host-bots-operations'
 import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import {
+  acceptHostBotsAnswer,
+  onHostBotsKeyDropped,
+  type HostBotsLifetime
+} from './host-bots-lifetime'
 
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
 type HostBotsEntry = {
@@ -18,7 +24,12 @@ type HostBotsEntry = {
   threadReplies: boolean
   /** Each bot's work that is someone else's, as the list read it, which its panel's count leaves out. */
   othersWork?: Readonly<Record<string, BotOthersWork>>
+  /** The host keeps each bot's read cursor below its oldest unread Needs you item; false from an older host. */
+  itemsWatermark: boolean
 }
+
+/** Which read an answer came from: published only while its lifetime holds and nothing newer landed. */
+export type HostBotsAnswerTicket = { life: HostBotsLifetime; client: RpcClient; seq: number }
 
 const entries = new Map<string, HostBotsEntry>()
 const listeners = new Set<() => void>()
@@ -27,27 +38,67 @@ function notify(): void {
   listeners.forEach((listener) => listener())
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeHostBots(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
+const subscribe = subscribeHostBots
 
+const acceptedListeners = new Set<(key: string, seq: number, bots: readonly PhoneBot[]) => void>()
+
+/** Hears each list answer published, with its read's seq: a reply acked before that read is retired. */
+export function onHostBotsAccepted(
+  listener: (key: string, seq: number, bots: readonly PhoneBot[]) => void
+): () => void {
+  acceptedListeners.add(listener)
+  return () => acceptedListeners.delete(listener)
+}
+
+// A removed host, a replaced client or a reconnect takes the host's last answer with it.
+onHostBotsKeyDropped((key) => {
+  if (entries.delete(key)) {
+    notify()
+  }
+})
+
+/** Publishes a read's answer; false, changing nothing, when its read's lifetime ended or a newer one landed. */
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
-    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>
-): void {
-  const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
+    Partial<
+      Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies' | 'itemsWatermark'>
+    >,
+  ticket: HostBotsAnswerTicket
+): boolean {
+  if (!acceptHostBotsAnswer(ticket.life, ticket.client, ticket.seq)) {
+    return false
+  }
+  const {
+    bots,
+    hideBotCreated,
+    needsYou = {},
+    connectorStatus,
+    threadReplies = false,
+    itemsWatermark = false
+  } = read
   entries.set(key, {
     bots,
     hideBotCreated,
     needsYou,
     connectorStatus,
     threadReplies,
+    itemsWatermark,
     statusByBotId: entries.get(key)?.statusByBotId ?? new Map(),
     ...(entries.get(key)?.othersWork ? { othersWork: entries.get(key)?.othersWork } : {})
   })
+  acceptedListeners.forEach((listener) => listener(key, ticket.seq, bots))
   notify()
+  return true
+}
+
+/** The host's last published answer, outside React. */
+export function readHostBotsEntry(key: string): HostBotsEntry | null {
+  return entries.get(key) ?? null
 }
 
 /** Takes a host's reply to an edit, so every screen shows it before the next read. */

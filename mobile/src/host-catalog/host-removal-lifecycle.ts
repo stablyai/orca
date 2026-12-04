@@ -11,6 +11,7 @@ import { forgetNativeHostQueries } from '../query/native-query-persistence'
 import { forgetHostDescriptor } from '../host-descriptors/host-descriptor-store'
 import { removeHost } from './host-store'
 import { forgetKeptBots } from '../bots/kept-server-bot-listings'
+import { removePairedHostBots } from '../bots/host-bots-lifetime'
 import { forgetBotAvatarClients } from '../bots/bot-avatar-uploads'
 import { forgetHostAgentCliUpdates } from '../host-screen/identity/updates/host-agent-cli-updates'
 import { forgetHostOrcaUpdate } from '../host-screen/identity/updates/host-orca-update'
@@ -37,6 +38,8 @@ export async function removeHostAndCloseClient(
   // Before the wipe, so nothing this world still holds is written back after it.
   forgetNativeHostQueries(queryClient, hostId)
   forgetKeptBots(hostId)
+  // Every bots key of the host, read or still being read: a late answer can't bring it back.
+  removePairedHostBots(hostId)
   forgetBotAvatarClients(hostId)
   forgetHostAgentCliUpdates(hostId)
   forgetHostOrcaUpdate(hostId)

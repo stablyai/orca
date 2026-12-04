@@ -7,7 +7,7 @@ import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-vi
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { WorkspaceLineage, WorktreeLineage } from '../../../src/shared/worktree/lineage-types'
 import { keptServerBotStore as deviceStore } from './kept-server-bot-store'
-import { phoneBotSchema } from './host-bots-operations'
+import { phoneBotSchema, stripBotReadState } from './host-bots-operations'
 import type { ListedHostBots } from './host-bot-listing'
 
 export const KEEP_SERVER_BOTS_AFTER_MS = 2_000
@@ -38,7 +38,8 @@ function storeKey(hostId: ExecutionHostId): string {
 function serialize(listing: ListedHostBots): string {
   // Unseen counts move with every bot turn and a dimmed row shows none, so they never count as a change.
   const { offline: _offline, unseen: _unseen, ...kept } = listing
-  return JSON.stringify(kept)
+  // Read state is the live list's alone: a kept bot is display-only.
+  return JSON.stringify({ ...kept, bots: kept.bots.map(stripBotReadState) })
 }
 
 // What each server's stored record holds, so an unchanged listing is never written again.

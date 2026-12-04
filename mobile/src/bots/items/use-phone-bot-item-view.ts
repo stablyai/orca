@@ -17,26 +17,50 @@ export type PhoneBotItemView = {
   notFound: boolean
   loadEarlier: () => void
   retry: () => void
+  /** The item as the latest read of this page landed with it, a new value each time; null before one. */
+  freshRead: PhoneBotItemFreshRead | null
 }
 
-type Loaded = { uid: string; item: BotItem; events: BotItemEvent[]; earlierCursor: string | null }
+/** One landed read of the item on one host. */
+export type PhoneBotItemFreshRead = { hostKey: string; uid: string; item: BotItem; readAt: number }
+
+type Loaded = {
+  hostKey: string
+  uid: string
+  item: BotItem
+  events: BotItemEvent[]
+  earlierCursor: string | null
+}
+
+let lastReadAt = 0
 
 export function usePhoneBotItemView({
   client,
+  hostKey,
   uid,
   reads
 }: {
   client: RpcClient | null
+  /** The host the item lives on: the same uid on another host is another item. */
+  hostKey: string
   uid: string
+  /** Bumped by each remote change: every landed read after one is a fresh read of the item. */
   reads: number
 }): PhoneBotItemView {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [failure, setFailure] = useState<{ uid: string; notFound: boolean } | null>(null)
+  const [failure, setFailure] = useState<{
+    hostKey: string
+    uid: string
+    notFound: boolean
+  } | null>(null)
+  const [freshRead, setFreshRead] = useState<PhoneBotItemFreshRead | null>(null)
   const [attempt, setAttempt] = useState(0)
   const current = useRef<Loaded | null>(null)
+  const isOwn = (value: { hostKey: string; uid: string } | null | undefined): boolean =>
+    value?.hostKey === hostKey && value.uid === uid
   useLayoutEffect(() => {
-    current.current = loaded?.uid === uid ? loaded : null
-  }, [loaded, uid])
+    current.current = loaded?.hostKey === hostKey && loaded.uid === uid ? loaded : null
+  }, [loaded, hostKey, uid])
 
   useEffect(() => {
     if (!client) {
@@ -52,14 +76,16 @@ export function usePhoneBotItemView({
         }
         if (page.kind === 'read') {
           setLoaded({
+            hostKey,
             uid,
             item: page.value.item,
             events: page.value.events,
             earlierCursor: page.value.earlierCursor ?? null
           })
+          setFreshRead({ hostKey, uid, item: page.value.item, readAt: ++lastReadAt })
           setFailure(null)
         } else {
-          setFailure({ uid, notFound: page.notFound })
+          setFailure({ hostKey, uid, notFound: page.notFound })
         }
         return
       }
@@ -71,7 +97,7 @@ export function usePhoneBotItemView({
         const page = await readBotItem(client, uid, after ? { after } : { newest: true })
         if (page.kind !== 'read') {
           if (live) {
-            setFailure({ uid, notFound: page.notFound })
+            setFailure({ hostKey, uid, notFound: page.notFound })
           }
           return
         }
@@ -84,17 +110,18 @@ export function usePhoneBotItemView({
       }
       if (live) {
         setLoaded((prev) =>
-          prev?.uid === uid
+          prev?.hostKey === hostKey && prev.uid === uid
             ? { ...prev, item, events: mergeBotItemEvents(prev.events, added) }
             : prev
         )
+        setFreshRead({ hostKey, uid, item, readAt: ++lastReadAt })
         setFailure(null)
       }
     })()
     return () => {
       live = false
     }
-  }, [client, uid, reads, attempt])
+  }, [client, hostKey, uid, attempt, reads])
 
   const loadEarlier = useCallback(() => {
     const before = current.current?.earlierCursor
@@ -104,14 +131,18 @@ export function usePhoneBotItemView({
     void readBotItem(client, uid, { newest: true, before }).then((page) => {
       if (page.kind !== 'read') {
         // Only while the view is still on this item and cursor: another item's read owns its failure.
-        if (current.current?.uid === uid && current.current.earlierCursor === before) {
-          setFailure({ uid, notFound: page.notFound })
+        if (
+          current.current?.hostKey === hostKey &&
+          current.current.uid === uid &&
+          current.current.earlierCursor === before
+        ) {
+          setFailure({ hostKey, uid, notFound: page.notFound })
         }
         return
       }
       // A page asked for from a cursor the view has since moved past (a second ask, or a retry) is stale.
       setLoaded((prev) =>
-        prev?.uid === uid && prev.earlierCursor === before
+        prev?.hostKey === hostKey && prev.uid === uid && prev.earlierCursor === before
           ? {
               ...prev,
               events: mergeBotItemEvents(page.value.events, prev.events),
@@ -120,9 +151,9 @@ export function usePhoneBotItemView({
           : prev
       )
     })
-  }, [client, uid])
+  }, [client, hostKey, uid])
 
-  const own = loaded?.uid === uid ? loaded : null
+  const own = isOwn(loaded) ? loaded : null
   // The waiting question is read even when older than the loaded page (later comments can push it
   // back): earlier pages load until it shows.
   const waitingOn = own ? (own.item.waitingAsk ?? own.item.question?.eventId) : undefined
@@ -135,7 +166,7 @@ export function usePhoneBotItemView({
     }
     // A retry reads again from the newest page, so it starts paging back again too.
   }, [waitingUnread, earlierCursor, loadEarlier, attempt])
-  const failed = failure?.uid === uid ? failure : null
+  const failed = isOwn(failure) ? failure : null
   return {
     item: own?.item ?? null,
     events: own?.events ?? [],
@@ -143,6 +174,7 @@ export function usePhoneBotItemView({
     failed: failed !== null,
     notFound: failed?.notFound === true && own === null,
     loadEarlier,
-    retry: () => setAttempt((value) => value + 1)
+    retry: () => setAttempt((value) => value + 1),
+    freshRead: isOwn(freshRead) ? freshRead : null
   }
 }

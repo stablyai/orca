@@ -4,6 +4,13 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcEnvelopeFields } from '../../transport/rpc/rpc-envelope-fields'
 
 const scopedViews = new WeakMap<RpcClient, Map<ExecutionHostId, RpcClient>>()
+/** Each routed view's connection, so a reader can tell when the phone's link to the desktop reconnects. */
+const viewBases = new WeakMap<RpcClient, RpcClient>()
+
+/** The connection a routed view sends through; a connection is its own. */
+export function baseRpcClientOf(client: RpcClient): RpcClient {
+  return viewBases.get(client) ?? client
+}
 
 // Server calls need both desktop relay support and a transport carrying executionHost; older shells cannot forward the envelope.
 export function relaysToServers(client: RpcClient, hostCapabilities: readonly string[]): boolean {
@@ -79,6 +86,7 @@ export function scopeRpcClientToExecutionHost(
   }
   const view = routeRpcClientCalls(client, () => executionHost)
   views.set(executionHost, view)
+  viewBases.set(view, baseRpcClientOf(client))
   return view
 }
 

@@ -1,4 +1,5 @@
 import { attachPushRegistration } from '../../notifications/push-registration'
+import { registerHostBotsClient } from '../../bots/host-bots-lifetime'
 import { recordHostDescriptorFromStatus } from '../../host-descriptors/host-descriptor-recorder'
 import { startRuntimeStatusProbe } from './runtime-status-probe'
 import {
@@ -182,6 +183,8 @@ export async function openHostClientEntry(
     client.setHeld?.(entry.refCount > 0)
     state.pendingAcquisitions.delete(hostId)
     state.store.set(hostId, entry)
+    // This client now owns the host's bot reads: any read through an earlier one ends.
+    registerHostBotsClient(hostId, client)
     if (entry.state === 'connected') {
       state.previouslyConnectedHosts.add(hostId)
     }

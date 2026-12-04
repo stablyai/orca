@@ -17,6 +17,15 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/r
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { noteListedBots } from './bot-avatar-uploads'
 import { publishHostBots } from './host-bot-store'
+import {
+  captureHostBotsLifetime,
+  HostBotsLifetimeEnded,
+  isHostBotsLifetimeCurrent,
+  mintHostBotsReadSeq,
+  onHostBotsKeyDropped,
+  sameHostBotsLifetime,
+  type HostBotsLifetime
+} from './host-bots-lifetime'
 import { botsListRead, type PhoneBot } from './host-bots-operations'
 import { mobileAgentSessionRefusalText } from '../session/native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
@@ -56,6 +65,8 @@ export type HostBotsRead =
       connectorStatus?: ConnectorCloudStatus
       /** Its Orca Cloud answers an event in that event's thread, for an automation's results. */
       threadReplies?: boolean
+      /** The host keeps each bot's read cursor below its oldest unread Needs you item. */
+      itemsWatermark?: boolean
     }
   | { kind: 'no-capability' }
   | { kind: 'unreadable' }
@@ -74,31 +85,79 @@ export function pairedHostIdOfBotsKey(key: string): string | undefined {
   return newline === -1 ? undefined : key.slice(0, newline)
 }
 
-// Readers that ask while a list is out join it instead of sending their own.
-const botListFlights = new WeakMap<RpcClient, Map<string, Promise<RpcResponse>>>()
+// Readers that ask while a list is out join it instead of sending their own, only within one lifetime: a reader
+// of a newer client or connection sends its own, and the older flight can no longer publish.
+type Flight = {
+  life: HostBotsLifetime
+  client: RpcClient
+  /** Its seq, minted once it goes on the wire; joiners read it after it lands. */
+  sent: { seq: number }
+  promise: Promise<RpcResponse>
+}
+const flightsByKey = new Map<string, Flight>()
 
-function joinBotsList(client: RpcClient, key: string): Promise<RpcResponse> {
-  const flights = botListFlights.get(client) ?? new Map<string, Promise<RpcResponse>>()
-  botListFlights.set(client, flights)
-  const out = flights.get(key)
-  if (out) {
-    return out
+// The flight of a removed key goes with it.
+onHostBotsKeyDropped((key) => flightsByKey.delete(key))
+
+/** Sends the list, minting its seq only once it goes on the wire, after `guard` let it. */
+function sendBotsList(
+  client: RpcClient,
+  guard: () => void,
+  options: SendRequestOptions | undefined,
+  onSeq: (seq: number) => void
+): Promise<RpcResponse> {
+  const beforeSend = (): void => {
+    guard()
+    onSeq(mintHostBotsReadSeq())
   }
-  const flight = botsListRead.request(client).finally(() => flights.delete(key))
-  flights.set(key, flight)
-  return flight
+  return botsListRead.request(client, undefined, { ...options, beforeSend })
+}
+
+function joinBotsList(
+  client: RpcClient,
+  life: HostBotsLifetime,
+  guard: () => void
+): { flight: Flight } {
+  const out = flightsByKey.get(life.key)
+  if (out && out.client === client && sameHostBotsLifetime(out.life, life)) {
+    return { flight: out }
+  }
+  const sent = { seq: 0 }
+  const promise: Promise<RpcResponse> = sendBotsList(client, guard, undefined, (seq) => {
+    sent.seq = seq
+  }).finally(() => {
+    if (flightsByKey.get(life.key)?.promise === promise) {
+      flightsByKey.delete(life.key)
+    }
+  })
+  const flight: Flight = { life, client, sent, promise }
+  flightsByKey.set(life.key, flight)
+  return { flight }
 }
 
 /** The phone's one read of a host's bots, behind the connection's capability check; every reader
- *  shares its flights and its last answer. Never rejects: one host cannot stall the others. */
+ *  shares its flights and its last answer. Never rejects: one host cannot stall the others. A read whose
+ *  lifetime (the paired host's registered client and connection, and the key's fence) ended before it
+ *  published answers `unreadable`, with no side effect, to every caller. */
 export async function readHostBots(
   client: RpcClient,
   key: string,
   options?: SendRequestOptions
 ): Promise<HostBotsRead> {
+  // Before any await: what this read belongs to.
+  const life = captureHostBotsLifetime(key, client)
+  if (!isHostBotsLifetimeCurrent(life, client)) {
+    return { kind: 'unreadable' }
+  }
+  const guard = (): void => {
+    if (!isHostBotsLifetimeCurrent(life, client)) {
+      throw new HostBotsLifetimeEnded()
+    }
+    options?.beforeSend?.()
+  }
   try {
     const capabilities = readProbedHostCapabilities(await readHostStatusReply(client, options))
-    if (options?.signal?.aborted) {
+    if (options?.signal?.aborted || !isHostBotsLifetimeCurrent(life, client)) {
       return { kind: 'unreadable' }
     }
     options?.beforeSend?.()
@@ -108,9 +167,18 @@ export async function readHostBots(
     if (!capabilities.includes(BOTS_MOBILE_RUNTIME_CAPABILITY)) {
       return { kind: 'no-capability' }
     }
-    const reply = botsListRead.interpret(
-      await (options ? botsListRead.request(client, undefined, options) : joinBotsList(client, key))
-    )
+    let seq = 0
+    let response: RpcResponse
+    if (options) {
+      response = await sendBotsList(client, guard, options, (minted) => {
+        seq = minted
+      })
+    } else {
+      const { flight } = joinBotsList(client, life, guard)
+      response = await flight.promise
+      seq = flight.sent.seq
+    }
+    const reply = botsListRead.interpret(response)
     if (!reply.accepted) {
       return { kind: 'unreadable' }
     }
@@ -127,7 +195,11 @@ export async function readHostBots(
       return { kind: 'unreadable' }
     }
     options?.beforeSend?.()
-    publishHostBots(key, read)
+    // Before any side effect: a read that outlived its lifetime, or an older one than the last published,
+    // publishes nothing and answers nothing.
+    if (!publishHostBots(key, read, { life, client, seq })) {
+      return { kind: 'unreadable' }
+    }
     noteListedBots(client, key, read.bots)
     return read
   } catch {

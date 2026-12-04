@@ -6,7 +6,7 @@ import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-vi
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { BotComputerAnswer } from './bot-link-host-reads'
 import { hostBotsKey } from './host-bots-read'
-import { phoneBotSchema } from './host-bots-operations'
+import { phoneBotSchema, stripBotReadState } from './host-bots-operations'
 import { keptServerBotStore as deviceStore } from './kept-server-bot-store'
 import {
   keepRecord,
@@ -69,7 +69,7 @@ function serializeComputer(pairedHostId: string, kept: KeptComputerBots): string
               ...entry,
               answer: {
                 kind: 'bots',
-                bots: entry.answer.bots,
+                bots: entry.answer.bots.map(stripBotReadState),
                 hideBotCreated: entry.answer.hideBotCreated,
                 view: entry.answer.view,
                 enabled: entry.answer.enabled,

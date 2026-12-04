@@ -1,4 +1,5 @@
 // Share one host client across screens; see docs/mobile-shared-client-per-host.md.
+import { releaseHostBotsClient } from '../../bots/host-bots-lifetime'
 import {
   createContext,
   useCallback,
@@ -94,6 +95,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     entry?.unsubState()
     entry?.unsubConnectionPath()
     storeRef.current.delete(hostId)
+    // Reads through the closed client publish nothing.
+    releaseHostBotsClient(hostId)
     entry?.client.close()
     notifyHostState(hostId, 'disconnected')
     notifyAllHosts()

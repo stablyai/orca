@@ -42,6 +42,9 @@ export const phoneBotSchema = z.looseObject({
   skillProjects: salvagedOptional('skillProjects', z.array(z.string())),
   // When its items go stale, so Needs you counts and Stale group as the desktop's do.
   itemsStale: BotSchema.shape.itemsStale,
+  // Its owner's read cursor and per-item marks, shared with the desktop; absent from a host that keeps none.
+  itemsSeen: BotSchema.shape.itemsSeen,
+  itemActivityMarks: BotSchema.shape.itemActivityMarks,
   // So a wait's row in its chats says it was cancelled.
   cancelledWaits: BotSchema.shape.cancelledWaits,
   // The Home Chat, where Up next's Start puts its request.
@@ -58,6 +61,18 @@ export const phoneBotSchema = z.looseObject({
 })
 
 export type PhoneBot = z.output<typeof phoneBotSchema>
+
+/** A bot as kept for a later launch: without its owner's read cursor and marks, which only a live list says,
+ *  so a kept bot reads as one whose host keeps none and never sends one. */
+export function stripBotReadState<T extends object>(bot: T): T {
+  if (!('itemActivityMarks' in bot) && !('itemsSeen' in bot)) {
+    return bot
+  }
+  const rest = { ...bot }
+  Reflect.deleteProperty(rest, 'itemActivityMarks')
+  Reflect.deleteProperty(rest, 'itemsSeen')
+  return rest
+}
 
 /** What the host list draws of a bot. */
 export type ListedBot = Pick<
@@ -101,7 +116,9 @@ export const botsListRead = bindDeferredRpcOperation(
           // The host's Orca Cloud link; absent from an older host, and a newer value reads as absent.
           connectorStatus: z.enum(CONNECTOR_CLOUD_STATUSES).optional().catch(undefined),
           // Whether its Orca Cloud answers an event in its own thread; older hosts don't say.
-          threadReplies: z.boolean().optional().catch(undefined)
+          threadReplies: z.boolean().optional().catch(undefined),
+          // Its bots' read cursors stop below their oldest unread Needs you item; older hosts don't say.
+          itemsWatermark: z.boolean().optional().catch(undefined)
         })
         // Off, the host's own sidebar lists its bot homes as ordinary folders, so the phone does too.
         .transform((listing) => ({
@@ -113,6 +130,7 @@ export const botsListRead = bindDeferredRpcOperation(
           needsYou: botNeedsYouSchema.catch({}).parse(listing.needsYou ?? {}),
           connectorStatus: listing.connectorStatus,
           threadReplies: listing.threadReplies === true,
+          itemsWatermark: listing.itemsWatermark === true,
           ...(listing.needsYouStaleInMs !== undefined
             ? { needsYouChangeInMs: listing.needsYouStaleInMs }
             : {})

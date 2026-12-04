@@ -51,6 +51,7 @@ import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { useNow } from '../../hooks/use-now'
 import { useBotItemActivityFollow } from './use-bot-item-activity-follow'
 import { usePhoneBotItemView } from './use-phone-bot-item-view'
+import { usePhoneMarkBotItemDisplayed } from './use-phone-mark-bot-item-displayed'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 import { MobileBotItemPageHeader } from './MobileBotItemPageHeader'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
@@ -107,7 +108,9 @@ export function MobileBotItemPage({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const view = usePhoneBotItemView({ client, uid, reads })
+  const view = usePhoneBotItemView({ client, hostKey, uid, reads })
+  // Seeing the item reads that item alone, on the bot that owns it.
+  usePhoneMarkBotItemDisplayed(client, hostKey, uid, view.freshRead)
   const now = useNow(60_000)
   const lastEventId = view.events.at(-1)?.id ?? ''
   const takesImages = useRouteCapability(BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY)
