@@ -73,11 +73,17 @@ export function terminalSliceName(launchId: string): string {
   return `orca_ptys_${launchId}.slice`
 }
 
-function findExecutableOnPath(name: string, path: string | undefined): string | null {
-  for (const dir of (path ?? '').split(delimiter).filter(isAbsolute)) {
+function resolveExecutable(name: string, path: string | undefined): string | null {
+  const candidates = isAbsolute(name)
+    ? [name]
+    : (path ?? '')
+        .split(delimiter)
+        .filter(isAbsolute)
+        .map((dir) => join(dir, name))
+  for (const executable of candidates) {
     try {
-      accessSync(join(dir, name), constants.X_OK)
-      return join(dir, name)
+      accessSync(executable, constants.X_OK)
+      return executable
     } catch {}
   }
   return null
@@ -136,11 +142,10 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
   if (!input.daemonScope || !unifiedCgroup()) {
     return off('no_user_manager')
   }
-  const find =
-    input.findExecutable ?? ((name: string) => findExecutableOnPath(name, input.env.PATH))
+  const find = input.findExecutable ?? ((name: string) => resolveExecutable(name, input.env.PATH))
   const systemdRun = find('systemd-run')
-  // env restores the shell’s session variables after contacting the verified manager.
-  const envBinary = find('env')
+  // A PATH setup script named env may exit without starting the shell.
+  const envBinary = find('/usr/bin/env') ?? find('env')
   if (!systemdRun || !envBinary) {
     // One reason for either wrapper keeps the reported enum closed for older readers.
     return off('systemd_run_missing')
