@@ -351,7 +351,7 @@ it('reports freshness recovery and status removal for the affected pane', () => 
   const waiting = () =>
     server.ingestTerminalStatus({
       paneKey: PANE,
-      payload: { state: 'waiting', agentType: 'codex' }
+      payload: { state: 'waiting', agentType: 'codex', prompt: 'Choose an option' }
     })
   vi.setSystemTime(1_000)
   waiting()
