@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { relayBundleCandidates } from '../../wsl/execution/relay-bundle-paths'
 import { withWslGuestLauncherRevision } from '../../wsl/execution/wsl-guest-launcher-revision'
-import { orcadPosixNodeRuntimeGlobs } from '../../managed-server/install/orcad-node-runtime-globs'
+import {
+  orcadPosixNodeRuntimeGlobs,
+  orcadPosixStandaloneBinaryGlobs
+} from '../../managed-server/install/orcad-node-runtime-globs'
 
 import type { MultiplexerTransport } from '../../ssh/protocol/ssh-multiplexer-transport-writer'
 import {
@@ -54,8 +57,9 @@ function guestRelayDirExpr(version: string): string {
 /** Probe candidate Node versions: noninteractive sh may miss a newer nvm installation. */
 export function buildGuestLaunchScript(version: string): string {
   const dir = guestRelayDirExpr(version)
-  // A WSL host distro may have no system node but usually has orcad's pinned runtime.
+  // A WSL host distro may have no system node; fall back to orcad's pinned Node or standalone Bun binary.
   const [orcadRuntime, orcadMachineRuntimes] = orcadPosixNodeRuntimeGlobs()
+  const [standaloneSlots, machineStandaloneSlots] = orcadPosixStandaloneBinaryGlobs()
   return [
     '#!/bin/sh',
     `d="${dir}"`,
@@ -69,8 +73,15 @@ export function buildGuestLaunchScript(version: string): string {
     '    break',
     '  fi',
     'done',
-    `[ -n "$n" ] || exit ${WSL_HOOK_RELAY_NO_NODE_EXIT_CODE}`,
-    `exec "$n" "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"`,
+    `if [ -n "$n" ]; then exec "$n" "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"; fi`,
+    'unset BUN_OPTIONS',
+    `for c in ${standaloneSlots} ${machineStandaloneSlots}; do`,
+    '  [ -n "$c" ] && [ -x "$c" ] || continue',
+    `  if BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file -e 'process.exit(Number(process.versions.node.split(".")[0])>=18?0:1)' 2>/dev/null; then`,
+    `    exec env BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"`,
+    '  fi',
+    'done',
+    `exit ${WSL_HOOK_RELAY_NO_NODE_EXIT_CODE}`,
     ''
   ].join('\n')
 }

@@ -1,15 +1,8 @@
 // The inbox toolbar, after Slack's: a select checkbox with All / None / Read / Unread, Unreads toggle,
 // status filter menu, and expandable inline search. With rows picked it becomes the bulk bar: Mark read, Mark unread, Clear.
 import React, { useEffect, useRef, useState } from 'react'
-import {
-  Check,
-  ChevronDown,
-  CircleDot,
-  ListFilter,
-  MessageSquareDot,
-  Search,
-  X
-} from 'lucide-react'
+import { Check, ChevronDown, ListFilter, MessageSquareDot, Search, X } from 'lucide-react'
+import { MarkUnreadIcon } from '@/components/icons/MarkUnreadIcon'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -178,7 +171,7 @@ export function ActivityInboxToolbar({
               disabled={!pickedHasRead}
               onClick={() => runBulk('unread')}
             >
-              <CircleDot className="size-3" />
+              <MarkUnreadIcon className="size-3" />
             </BulkIconButton>
             <Button
               type="button"
