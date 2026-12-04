@@ -164,7 +164,9 @@ export function recordCrewInvalidation(
   }
   for (const facet of facets) {
     dirty.add(
-      facet === 'identity' || (facet === 'assignments' && !facets.dispatchIds?.size)
+      facet === 'identity' ||
+        facet === 'presentation-completions' ||
+        (facet === 'assignments' && !facets.dispatchIds?.size)
         ? 'topology'
         : facet
     )

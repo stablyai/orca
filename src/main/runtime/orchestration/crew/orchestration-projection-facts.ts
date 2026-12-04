@@ -20,12 +20,18 @@ import {
 import { orchestrationDbFile } from '../db/reader-worker/orchestration-reader-client'
 import { readFilePresentationCompletions } from '../db/reader-worker/presentation-completion-read'
 
-const COMPLETION_RETRY_MS = 1_000
+const COMPLETION_REFRESH_DELAY_MS = 1_000
+const COMPLETION_RETRY_DELAYS_MS = [1_000, 4_000, 16_000]
+const COMPLETION_RETRY_COOLDOWN_MS = 5 * 60_000
+const TRANSACTION_RECHECK_MS = 100
 const COMPLETION_QUEUE_DEADLINE_MS = 12_000
 
 type CompletionRead = { version: unknown; zone: string; now: number }
 type PendingRead = CompletionRead & { keys: Set<string>; replayOverflow: boolean; capacity: number }
-type CompletionSnapshot = PendingRead & { rows: PresentationDispatchCandidate[] }
+type CompletionSnapshot = PendingRead & {
+  rows: PresentationDispatchCandidate[]
+  fingerprint: string
+}
 
 const timeZone = () => `${process.env.TZ ?? ''}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`
 type Fact = { value: unknown; dependencies: readonly string[]; owners: Set<string> }
@@ -49,6 +55,9 @@ export class OrchestrationProjectionFacts {
   private ready: CompletionSnapshot | undefined
   private lastCompleted: CompletionRead | undefined
   private retryAfter = -Infinity
+  private failures = 0
+  private scheduledRead: ReturnType<typeof setTimeout> | undefined
+  private completionFingerprint = ''
   completionRevision = 0
   private cold = true
   private previousNow = -Infinity
@@ -70,6 +79,7 @@ export class OrchestrationProjectionFacts {
       this.readerLifetime = lifetime
       db.onClose(() => {
         this.ready = this.lastCompleted = undefined
+        clearTimeout(this.scheduledRead)
         lifetime.abort()
       })
     }
@@ -137,11 +147,15 @@ export class OrchestrationProjectionFacts {
     views.set(this.view, this)
   }
 
-  refresh(now: number): void {
+  private ensureTracking(): void {
     if (!this.tracking) {
       installProjectionInvalidations(this.db)
       this.tracking = true
     }
+  }
+
+  refresh(now: number): void {
+    this.ensureTracking()
     const raw = this.db.db
     raw.exec('SAVEPOINT orchestration_projection_refresh')
     try {
@@ -166,8 +180,8 @@ export class OrchestrationProjectionFacts {
         published.zone !== timeZone() ||
         now < published.now
       ) {
-        if (!this.ready || !this.tracking) {
-          this.requestCompletionRead({ version, zone: timeZone(), now })
+        if (!this.pending && performance.now() >= this.retryAfter) {
+          this.scheduleCompletionRead(now)
         }
       }
       const rows = this.ready?.rows ?? [...this.candidates.rows()]
@@ -221,6 +235,7 @@ export class OrchestrationProjectionFacts {
       this.candidates.clear()
       this.candidates.seed(ready.rows, now)
       this.lastCompleted = { version: ready.version, now: ready.now, zone: ready.zone }
+      this.completionFingerprint = ready.fingerprint
     } else if (changed && !this.readerLifetime) {
       this.candidates.clear()
       this.candidates.seed(readPresentationCompletions(this.db, now).rows, now)
@@ -249,7 +264,10 @@ export class OrchestrationProjectionFacts {
         Boolean(usable && ready.replayOverflow)
       if (this.completionNeeded) {
         if (ready) {
-          this.retryAfter = performance.now() + COMPLETION_RETRY_MS
+          this.retryAfter = performance.now() + COMPLETION_REFRESH_DELAY_MS
+          if (!usable) {
+            this.scheduleCompletionRead(now, COMPLETION_REFRESH_DELAY_MS)
+          }
         }
         this.requestCompletionRead({ version, zone, now })
       }
@@ -270,9 +288,47 @@ export class OrchestrationProjectionFacts {
     }
   }
 
+  private scheduleCompletionRead(now: number, delayMs = 0): void {
+    if (this.scheduledRead) {
+      return
+    }
+    const deadline = performance.now() + delayMs + COMPLETION_QUEUE_DEADLINE_MS
+    const schedule = (delay: number, recheckMs = TRANSACTION_RECHECK_MS) => {
+      this.scheduledRead = setTimeout(() => {
+        this.scheduledRead = undefined
+        if (this.readerLifetime?.signal.aborted) {
+          return
+        }
+        try {
+          if (this.db.db.isTransaction) {
+            const remaining = deadline - performance.now()
+            if (remaining > 0) {
+              schedule(Math.min(recheckMs, remaining), Math.min(recheckMs * 2, 1_000))
+            }
+            return
+          }
+          // Install tracking before sending the first read, after any enclosing commit or rollback.
+          this.ensureTracking()
+          const { version } = readProjectionDebt(this.db)
+          this.requestCompletionRead({ version, zone: timeZone(), now })
+        } catch {
+          this.retryCompletionRead(now)
+        }
+      }, delay)
+      this.scheduledRead.unref?.()
+    }
+    schedule(delayMs)
+  }
+
   private requestCompletionRead(read: CompletionRead): void {
     const lifetime = this.readerLifetime?.signal
-    if (!lifetime || lifetime.aborted || this.pending || performance.now() < this.retryAfter) {
+    if (
+      !lifetime ||
+      lifetime.aborted ||
+      this.pending ||
+      this.scheduledRead ||
+      performance.now() < this.retryAfter
+    ) {
       return
     }
     const pending = {
@@ -284,21 +340,38 @@ export class OrchestrationProjectionFacts {
     this.pending = pending
     const signal = AbortSignal.any([lifetime, AbortSignal.timeout(COMPLETION_QUEUE_DEADLINE_MS)])
     void readFilePresentationCompletions(this.db, read.now, signal).then(
-      (rows) => {
+      ({ rows, fingerprint }) => {
         this.pending = undefined
-        if (!lifetime.aborted) {
-          this.ready = { ...pending, rows }
-          this.changes++
+        if (lifetime.aborted) {
+          return
+        }
+        this.failures = 0
+        this.retryAfter = -Infinity
+        const previousFingerprint = this.ready?.fingerprint ?? this.completionFingerprint
+        this.ready = { ...pending, rows, fingerprint }
+        this.changes++
+        if (previousFingerprint !== fingerprint) {
           this.completionRevision++
+          this.db.presentationCompletionsChanged?.()
+          this.db.crewChanges.notify(new Set(['presentation-completions']))
         }
       },
       () => {
         this.pending = undefined
         if (!lifetime.aborted) {
-          this.retryAfter = performance.now() + COMPLETION_RETRY_MS
+          this.retryCompletionRead(read.now)
         }
       }
     )
+  }
+
+  private retryCompletionRead(now: number): void {
+    const delay = COMPLETION_RETRY_DELAYS_MS[this.failures]
+    this.failures = Math.min(this.failures + 1, COMPLETION_RETRY_DELAYS_MS.length)
+    this.retryAfter = performance.now() + (delay ?? COMPLETION_RETRY_COOLDOWN_MS)
+    if (delay !== undefined) {
+      this.scheduleCompletionRead(now, delay)
+    }
   }
 
   /** Unread commits or a worker result the next projection will consume. */
@@ -313,7 +386,10 @@ export class OrchestrationProjectionFacts {
       debt.queued ||
       debt.rebuild ||
       debt.version !== this.version ||
-      (this.completionNeeded && !this.pending && performance.now() >= this.retryAfter)
+      (this.completionNeeded &&
+        !this.pending &&
+        !this.scheduledRead &&
+        performance.now() >= this.retryAfter)
     )
   }
 

@@ -1,8 +1,8 @@
 // Electron-free: shared by the orchestration reader thread and its client.
 import type {
+  CompletionBatch,
   CompletionRows,
-  CompletionTime,
-  PresentationDispatchCandidate
+  CompletionTime
 } from '../dispatch-context/presentation-completion-source'
 import type { ConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import type {
@@ -21,7 +21,7 @@ export type OrchestrationReads = {
   }
   presentationLocalCompletions: {
     args: { times: readonly CompletionTime[] }
-    value: PresentationDispatchCandidate[]
+    value: CompletionBatch
   }
   connectorWorkerCandidates: {
     args: { sessionIds: readonly string[]; now: number }

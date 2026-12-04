@@ -2,8 +2,10 @@ import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { WorkerApprovalPayloadSchema } from '../../../../shared/orchestration/approvals/worker-approval-payload'
 import { OrchestrationDb } from '../db/orchestration-db'
 import {
   OrchestrationReaderClient,
@@ -14,10 +16,11 @@ import {
   handleOrchestrationRead
 } from '../db/reader-worker/orchestration-reader-entry'
 import type { OrchestrationReaderRequest } from '../db/reader-worker/orchestration-reader-protocol'
+import { subscribeWorkerApprovals } from './worker-approval-stream'
 
-const directory = mkdtempSync(join(tmpdir(), 'orca-presentation-completion-'))
-const path = join(directory, 'orchestration.db')
-const db = new OrchestrationDb(path)
+let directory: string
+let path: string
+let db: OrchestrationDb
 let reader: OrchestrationReaderClient | undefined
 
 // Control delivery at the thread boundary while exercising the real reader protocol and SQL.
@@ -40,11 +43,18 @@ class ControlledReader extends EventEmitter {
   }
 }
 
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'orca-presentation-completion-'))
+  path = join(directory, 'orchestration.db')
+  db = new OrchestrationDb(path)
+})
+
 afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   db.close()
   await reader?.close()
+  reader = undefined
   closeOrchestrationReader()
   rmSync(directory, { recursive: true, force: true })
 })
@@ -73,22 +83,14 @@ it('keeps the last completion snapshot while a reply is missing and refreshes af
   add(db.db, 'first')
   add(db.db, 'active_a', 'dispatched', 'worker_session')
 
-  const workers: ControlledReader[] = []
-  reader = new OrchestrationReaderClient(() => {
-    const worker = new ControlledReader()
-    workers.push(worker)
-    return worker
-  }, 250)
-  vi.spyOn(orchestrationReader(), 'read').mockImplementation(reader.read.bind(reader))
+  const workers = controlReader()
 
   const read = () =>
     db
       .listSessionDispatchesForPresentation(now)
       .map(({ dispatch }) => dispatch.id)
       .sort()
-  db.db.exec('BEGIN')
   expect(read()).toEqual(['active_a'])
-  db.db.exec('COMMIT')
   workers[0].capture()()
   await vi.advanceTimersByTimeAsync(0)
   expect(read()).toEqual(['active_a', 'first'])
@@ -145,4 +147,161 @@ it('keeps the last completion snapshot while a reply is missing and refreshes af
   } finally {
     external.close()
   }
+})
+
+function controlReader(
+  factory: () => ControlledReader = () => new ControlledReader()
+): ControlledReader[] {
+  const workers: ControlledReader[] = []
+  reader = new OrchestrationReaderClient(() => {
+    const worker = factory()
+    workers.push(worker)
+    return worker
+  }, 250)
+  vi.spyOn(orchestrationReader(), 'read').mockImplementation(reader.read.bind(reader))
+  return workers
+}
+
+function completedDispatch(now: number, id: string): void {
+  const run = db.createRun({
+    objective: 'Observe a completed worker',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null
+  })
+  const task = db.createTask({ runId: run.id, spec: 'Observe a completion' })
+  const stamp = new Date(now).toISOString()
+  db.db
+    .prepare(`INSERT INTO dispatch_contexts
+    (id, run_id, task_id, assignee_orca_session_id, status, completed_at, created_at)
+    VALUES (?, ?, ?, 'b1f0c2d4-0000-4000-8000-000000000001', 'completed', ?, ?)`)
+    .run(id, run.id, task.id, stamp, stamp)
+}
+
+it('publishes the first completion to a paired snapshot reader waiting for a client event', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  completedDispatch(now, 'paired-completion')
+  const runtime = new OrcaRuntimeService(null)
+  runtime.setOrchestrationDb(db)
+  const workers = controlReader()
+  const published: string[][] = []
+  const initial = runtime.readAgentOrchestrationSince()
+  expect(initial).toMatchObject({ contexts: {} })
+  const detach = runtime.onClientEvent((event) => {
+    if (event.type === 'agentOrchestrationChanged') {
+      const reply = runtime.readAgentOrchestrationSince(initial.revision)
+      if ('contexts' in reply) {
+        published.push(Object.values(reply.contexts).map((context) => context.dispatchId))
+      }
+    }
+  })
+  try {
+    workers[0].capture()()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(published).toEqual([['paired-completion']])
+  } finally {
+    detach()
+  }
+})
+
+it('reuses approval reports when a presented worker becomes available', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  completedDispatch(now, 'approval-completion')
+  const workers = controlReader()
+  const approval = WorkerApprovalPayloadSchema.parse({
+    v: 1,
+    approvalId: 'approval',
+    state: 'answered',
+    worker: { handle: 'worker', dispatchId: 'approval-completion', taskId: 'task' },
+    summary: { title: 'Permission prompt', detail: null, reason: null },
+    allowedActions: []
+  })
+  const reports = vi.fn(() => [approval])
+  const presented: string[] = []
+  const detach = subscribeWorkerApprovals(
+    {
+      mailboxes: () => ['run:receipt'],
+      approvals: reports,
+      workers: () =>
+        db.listSessionDispatchesForPresentation(now).map(({ dispatch }) => ({
+          partyKey: dispatch.id,
+          role: 'worker',
+          label: 'Worker',
+          agentKind: 'codex',
+          status: dispatch.status,
+          approvals: [{ approval, at: new Date(now).toISOString() }]
+        })),
+      watch: db.crewChanges.subscribe
+    },
+    (frame) => {
+      if (frame.type === 'approval') {
+        presented.push(frame.entry.worker.partyKey)
+      }
+    }
+  )
+  try {
+    expect(presented).toEqual([])
+    workers[0].capture()()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(presented).toEqual(['approval-completion'])
+    expect(reports).toHaveBeenCalledTimes(1)
+  } finally {
+    detach()
+  }
+})
+
+it('reads the first transactional completion after commit without an event from the writer', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  const workers = controlReader()
+  completedDispatch(now - 86_400_000, 'first-transaction')
+  db.db.exec('BEGIN')
+  db.db
+    .prepare("UPDATE dispatch_contexts SET completed_at = ? WHERE id = 'first-transaction'")
+    .run(new Date(now).toISOString())
+  expect(db.listSessionDispatchesForPresentation(now)).toEqual([])
+  await vi.advanceTimersByTimeAsync(500)
+  expect(workers).toHaveLength(0)
+  db.db.exec('COMMIT')
+  await vi.advanceTimersByTimeAsync(250)
+  workers[0].capture()()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(db.listSessionDispatchesForPresentation(now).map(({ dispatch }) => dispatch.id)).toEqual([
+    'first-transaction'
+  ])
+})
+
+it('caps reader restarts under continuous demand and probes for recovery after cooldown', async () => {
+  vi.useFakeTimers()
+  const now = Date.now()
+  completedDispatch(now, 'backoff-recovery')
+  let available = false
+  let attempts = 0
+  const workers = controlReader(() => {
+    attempts++
+    if (!available) {
+      throw new Error('Reader unavailable')
+    }
+    return new ControlledReader()
+  })
+  const read = () => db.listSessionDispatchesForPresentation(now)
+  expect(read()).toEqual([])
+  for (let second = 0; second < 5 * 60; second++) {
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(read()).toEqual([])
+  }
+  expect(attempts).toBe(4)
+  for (let second = 0; second < 5 * 60; second++) {
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(read()).toEqual([])
+  }
+  expect(attempts).toBe(5)
+  available = true
+  await vi.advanceTimersByTimeAsync(21_000)
+  expect(read()).toEqual([])
+  expect(attempts).toBe(6)
+  workers[0].capture()()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(read().map(({ dispatch }) => dispatch.id)).toEqual(['backoff-recovery'])
 })

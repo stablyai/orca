@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type { DispatchContextRow } from '../orchestration-records'
@@ -31,7 +32,26 @@ export function readActivePresentationDispatches({
 }
 
 export type CompletionTime = { order: number; stamp: string }
-export type CompletionRows = { rows: PresentationDispatchCandidate[]; localTimes: CompletionTime[] }
+export type CompletionBatch = { rows: PresentationDispatchCandidate[]; fingerprint: string }
+export type CompletionRows = CompletionBatch & { localTimes: CompletionTime[] }
+
+// Presentation never reads the stored brief. Retain the optional field in the row shape.
+const COMPLETION_COLUMNS =
+  selectColumns(
+    DISPATCH_CONTEXT_COLUMNS.filter((column) => column !== 'brief_context'),
+    'd'
+  ) + ', NULL AS brief_context'
+
+function completionBatch(rows: PresentationDispatchCandidate[]): CompletionBatch {
+  if (rows.length === 0) {
+    return { rows, fingerprint: '' }
+  }
+  const hash = createHash('sha256')
+  for (const row of rows) {
+    hash.update(JSON.stringify(row))
+  }
+  return { rows, fingerprint: hash.digest('base64url') }
+}
 
 export function readPresentationCompletions(
   { db }: OrchestrationDbConnection,
@@ -59,25 +79,25 @@ export function readPresentationCompletions(
     }
   }
   if (eligible.length === 0) {
-    return { rows: [], localTimes }
+    return { ...completionBatch([]), localTimes }
   }
   const rows = db
-    .prepare(`SELECT d.rowid AS presentation_order, ${selectColumns(DISPATCH_CONTEXT_COLUMNS, 'd')}
+    .prepare(`SELECT d.rowid AS presentation_order, ${COMPLETION_COLUMNS}
     FROM json_each(?) t CROSS JOIN dispatch_contexts d ON d.rowid = t.value`)
     .all(JSON.stringify(eligible))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: complete dispatch projection plus SQLite rowid.
-  return { rows: rows as PresentationDispatchCandidate[], localTimes }
+  return { ...completionBatch(rows as PresentationDispatchCandidate[]), localTimes }
 }
 
 export function hydrateLocalPresentationCompletions(
   { db }: OrchestrationDbConnection,
   times: readonly CompletionTime[]
-): PresentationDispatchCandidate[] {
+): CompletionBatch {
   const rows = db
-    .prepare(`SELECT d.rowid AS presentation_order, ${selectColumns(DISPATCH_CONTEXT_COLUMNS, 'd')}
+    .prepare(`SELECT d.rowid AS presentation_order, ${COMPLETION_COLUMNS}
     FROM json_each(?) t CROSS JOIN dispatch_contexts d ON d.rowid = json_extract(t.value, '$.order')
     WHERE d.status NOT IN ('pending', 'dispatched') AND d.completed_at = json_extract(t.value, '$.stamp')`)
     .all(JSON.stringify(times))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: complete dispatch projection plus SQLite rowid.
-  return rows as PresentationDispatchCandidate[]
+  return completionBatch(rows as PresentationDispatchCandidate[])
 }

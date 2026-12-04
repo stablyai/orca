@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { CrewInvalidation } from './crew-changes'
 import type {
   OrchestrationCrewRow,
@@ -15,8 +16,7 @@ export type WorkerApprovalStreamSources = {
   watch: (wake: (facets: CrewInvalidation) => void) => () => void
 }
 
-/** A chat's worker approvals: woken by its own mail and Run changes, never by agent status, so an
- *  agent's turn costs a chat nothing; the crew is read only when the approvals themselves change. */
+/** A chat's worker approvals: read reports on mail or Run changes and reuse them when workers refresh. */
 export function subscribeWorkerApprovals(
   sources: WorkerApprovalStreamSources,
   emit: (frame: OrchestrationWorkerApprovalsFrame) => void
@@ -28,28 +28,36 @@ export function subscribeWorkerApprovals(
   let mailed = true
   let previous: string | undefined
   let readMailboxes: string | undefined
+  let presentationMoved = false
+  let shown: OrchestrationWorkerApprovalEntry[] | undefined
   const publish = () => {
     if (!alive) {
       return
     }
+    const refreshPresentation = presentationMoved
+    presentationMoved = false
     let entries: OrchestrationWorkerApprovalEntry[]
     try {
-      mailboxes ??= new Set(sources.mailboxes())
-      const key = [...mailboxes].join('\n')
-      // A Run or Dispatch change matters only to listed approvals or to the mailboxes it moves;
-      // new approvals arrive as mail.
-      if (!mailed && key === readMailboxes && previous === '[]') {
-        return
+      if (refreshPresentation && mailboxes && !mailed && previous !== undefined) {
+        // The same reports may now resolve to freshly presented workers. Reuse the mailbox read.
+        entries = previous === '[]' ? [] : approvalEntries(sources.workers())
+      } else {
+        mailboxes ??= new Set(sources.mailboxes())
+        const key = [...mailboxes].join('\n')
+        // A Run or Dispatch change matters only to listed approvals or to the mailboxes it moves.
+        if (!mailed && key === readMailboxes && previous === '[]') {
+          return
+        }
+        mailed = false
+        readMailboxes = key
+        const rows = mailboxes.size ? sources.approvals([...mailboxes]) : []
+        const serialized = JSON.stringify(rows)
+        if (serialized === previous && !refreshPresentation) {
+          return
+        }
+        previous = serialized
+        entries = rows.length ? approvalEntries(sources.workers()) : []
       }
-      mailed = false
-      readMailboxes = key
-      const rows = mailboxes.size ? sources.approvals([...mailboxes]) : []
-      const serialized = JSON.stringify(rows)
-      if (serialized === previous) {
-        return
-      }
-      previous = serialized
-      entries = rows.length ? approvalEntries(sources.workers()) : []
     } catch {
       // Read again on the next change rather than show a partial list.
       mailboxes = undefined
@@ -58,6 +66,10 @@ export function subscribeWorkerApprovals(
       readMailboxes = undefined
       return
     }
+    if (refreshPresentation && isDeepStrictEqual(entries, shown)) {
+      return
+    }
+    shown = entries
     emit({ type: 'begin' })
     for (const entry of entries) {
       emit({ type: 'approval', entry })
@@ -74,6 +86,12 @@ export function subscribeWorkerApprovals(
     } else if (facets.has('topology') || facets.has('traffic')) {
       // Runs, Dispatches or routing moved: Orca's approval reports are only ever inserted, addressed.
       mailboxes = undefined
+    } else if (
+      facets.has('presentation-completions') &&
+      previous !== undefined &&
+      previous !== '[]'
+    ) {
+      presentationMoved = true
     } else {
       return
     }
