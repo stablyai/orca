@@ -2,7 +2,7 @@ import type { SubmissionRejectionFact } from '../../../shared/agent-session/fail
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
-import { AcpAuthRequiredError, type AcpAgentError } from '../transport/acp-errors'
+import { AcpAgentError, AcpAuthRequiredError } from '../transport/acp-errors'
 import { acpCompactPrompt } from './acp-compaction-turn'
 import { settleAcpAgentPromptError } from './acp-agent-prompt-error'
 import { acpPromptErrorDetail, acpPromptRejection } from './acp-prompt-failure'
@@ -13,7 +13,7 @@ export type AcpInFlightTurn = {
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
   sent: boolean
   /** Buffered if a concurrent steer settles before the active prompt yields. */
-  settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown }
+  settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown; at?: number }
 }
 
 export type AcpTurnSettlementSink = {
@@ -126,20 +126,29 @@ export function rejectAcpPreOpenSend(
   clientMessageId: string,
   error: AcpAgentError
 ): void {
-  const detail = acpPromptErrorDetail(deps.dialect ?? GENERIC_ACP_DIALECT, error)
+  const dialect = deps.dialect ?? GENERIC_ACP_DIALECT
+  const detail = acpPromptErrorDetail(dialect, error)
   const signedOut = deps.lane.translator.authenticationRequired(error)
   const noModel = deps.modelRefusal?.(error)
-  sink.reject(clientMessageId, acpPromptRejection(detail, signedOut, noModel))
+  sink.reject(
+    clientMessageId,
+    acpPromptRejection(detail, signedOut, noModel, dialect.signInAccount)
+  )
 }
 
 export function settleAcpActiveAgentFailure(
-  deps: Pick<AcpStructuredTurnsDeps, 'lane' | 'modelRefusal' | 'now'>,
+  deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
   sink: Pick<AcpTurnSettlementSink, 'accept' | 'reject'>,
   send: AcpTurnSend,
-  error: AcpAgentError
+  error: AcpAgentError,
+  at?: number
 ): Error | undefined {
   const { lane } = deps
-  const settled = settleAcpAgentPromptError(deps, send.clientMessageId, error)
+  const settled = settleAcpAgentPromptError(
+    at === undefined ? deps : { ...deps, now: () => at },
+    send.clientMessageId,
+    error
+  )
   if ('rejection' in settled) {
     sink.reject(send.clientMessageId, settled.rejection)
   } else {
@@ -175,6 +184,13 @@ export function settleAcpEndedTurns(
     const { send } = entry
     if (!opened && entry.settled?.ok) {
       sink.accept(send.clientMessageId)
+    } else if (
+      !opened &&
+      entry.settled &&
+      !entry.settled.ok &&
+      entry.settled.error instanceof AcpAgentError
+    ) {
+      rejectAcpPreOpenSend(deps, sink, send.clientMessageId, entry.settled.error)
     } else if (cause instanceof AcpAuthRequiredError) {
       if (opened) {
         settleAcpActiveAgentFailure(deps, sink, send, cause)
