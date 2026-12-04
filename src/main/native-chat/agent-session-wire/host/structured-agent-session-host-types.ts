@@ -30,7 +30,10 @@ import type { SubmissionRejectionFact } from '../../../../shared/agent-session/f
 import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type {
+  AgentSessionAccountHome,
+  SwitchAccountHomeResolver
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
 import type {
   AgentSessionNamingError,
@@ -199,11 +202,7 @@ export type StructuredAgentSessionHostDeps = {
     provider: AgentSessionRecord['provider']
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
   /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
-  resolveSwitchAccountHome?: (
-    agent: StructuredAgentId,
-    record: AgentSessionRecord,
-    permissionMode?: string
-  ) => Promise<AgentSessionAccountHome>
+  resolveSwitchAccountHome?: SwitchAccountHomeResolver
   /** Release gate for send-bound agent selections; production uses the shared gate. */
   isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
