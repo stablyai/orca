@@ -12,6 +12,7 @@ import { setDefaultProxySessionResolver } from '../network/electron-default-prox
 import {
   installElectronHeavyWorkerHost,
   installElectronJournalReaderHost,
+  installElectronWorktreeCatalogHost,
   installElectronWorktreeStatHost
 } from './electron-utility-worker-hosts'
 
@@ -33,5 +34,6 @@ export function installElectronNativeServices(): void {
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
   installElectronJournalReaderHost()
   installElectronHeavyWorkerHost()
+  installElectronWorktreeCatalogHost()
   installElectronWorktreeStatHost()
 }
