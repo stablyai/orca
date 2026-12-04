@@ -289,4 +289,28 @@ describe('the API key audit record', () => {
       removeTreeSync(dir)
     }
   })
+
+  it('keeps a use id, and reads a use as its result, or as started when none followed', async () => {
+    const started = { ...record, useId: 'use-1', result: 'started' }
+    const sent = { ...record, at: 6, useId: 'use-1' }
+    expect(readApiKeyAuditRecord(JSON.stringify(sent))).toEqual(sent)
+    expect(apiKeyAuditRecord(sent)).toEqual(sent)
+    expect(readApiKeyAuditRecord(JSON.stringify({ ...sent, useId: '' }))).toBeNull()
+    expect(readApiKeyAuditRecord(JSON.stringify({ ...sent, useId: 'x'.repeat(65) }))).toBeNull()
+
+    const dir = mkdtempSync(join(tmpdir(), 'orca-api-key-audit-test-'))
+    try {
+      const log = new ApiKeyAuditLog(() => join(dir, 'agent-key-audit.log'), {
+        seal: (plain) => Buffer.from(plain).toString('base64'),
+        unseal: (sealed) => Buffer.from(sealed, 'base64').toString()
+      })
+      const unfinished = { ...started, entryId: 'k2', useId: 'use-2' }
+      for (const line of [started, sent, unfinished]) {
+        await expect(log.append(line)).resolves.toBe(true)
+      }
+      expect(await log.read()).toEqual([unfinished, sent])
+    } finally {
+      removeTreeSync(dir)
+    }
+  })
 })

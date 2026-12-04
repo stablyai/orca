@@ -1,7 +1,8 @@
 /**
  * The sealed record of agents using API keys: one line per `orca http --key` call and one per key per
- * environment it went into. A sibling of the saved-login record, written by the same sealed,
- * append-only writer. Records name the host and method only; Settings reads them.
+ * environment it went into, each use that goes ahead after a `started` line sharing its use id. A
+ * sibling of the saved-login record, written by the same sealed, append-only writer. Records name
+ * the host and method only; Settings reads them.
  */
 import { join } from 'node:path'
 import type {
@@ -12,7 +13,8 @@ import type {
 import { SealedAuditLog, type SealedAuditSeal } from '../agent-secrets/sealed-audit-log'
 import {
   AGENT_AUDIT_APPROVALS,
-  readAgentAuditCaller
+  readAgentAuditCaller,
+  readAgentAuditUseId
 } from '../browser-passwords/browser-password-agent-audit-record'
 import { apiKeysDirectory } from './api-key-store'
 
@@ -55,6 +57,7 @@ export function readApiKeyAuditRecord(json: string): ApiKeyAuditRecord | null {
   const method = optionalText(value.method)
   const program = optionalText(value.program)
   const launch = value.launch === undefined ? undefined : oneOf(LAUNCHES, value.launch)
+  const useId = readAgentAuditUseId(value.useId)
   if (
     typeof value.at !== 'number' ||
     !(value.entryId === null || typeof value.entryId === 'string') ||
@@ -66,7 +69,8 @@ export function readApiKeyAuditRecord(json: string): ApiKeyAuditRecord | null {
     host === null ||
     method === null ||
     program === null ||
-    launch === null
+    launch === null ||
+    useId === null
   ) {
     return null
   }
@@ -81,6 +85,7 @@ export function readApiKeyAuditRecord(json: string): ApiKeyAuditRecord | null {
     ...(method !== undefined ? { method } : {}),
     ...(launch !== undefined ? { launch } : {}),
     ...(program !== undefined ? { program } : {}),
+    ...(useId !== undefined ? { useId } : {}),
     result: value.result
   }
 }
@@ -104,6 +109,7 @@ export function apiKeyAuditRecord(input: ApiKeyAuditRecord): ApiKeyAuditRecord {
     ...(input.method !== undefined ? { method: input.method } : {}),
     ...(input.launch !== undefined ? { launch: input.launch } : {}),
     ...(input.program !== undefined ? { program: input.program } : {}),
+    ...(input.useId !== undefined ? { useId: input.useId } : {}),
     result: input.result
   }
 }

@@ -120,7 +120,8 @@ export type ApiKeyEnvLaunch = 'bot-launch' | 'keys-run'
 /**
  * One line per request sent with a key (`key-http`): from `orca http --key`, or through the gateway
  * under a grant, which then names its `launch` and `program`. One per key per grant a bot launch or
- * `keys run` makes (`key-env`). Host and method only: never the path, its query values, a header or
+ * `keys run` makes (`key-env`). A use that goes ahead first leaves a `started` line, on disk before
+ * the key is read or granted. Host and method only: never the path, its query values, a header or
  * the key.
  */
 export type ApiKeyAuditRecord = {
@@ -137,6 +138,12 @@ export type ApiKeyAuditRecord = {
   launch?: ApiKeyEnvLaunch
   /** From `keys run`: the program's base name, never its arguments. */
   program?: string
-  /** The status the caller got, `granted` for a launch's grant, or `error` when the call threw. */
+  /** Set on both lines of a use that went ahead: `started`, written before it, and its result. */
+  useId?: string
+  /**
+   * The status the caller got, `granted` for a launch's grant, `error` when the call threw, or
+   * `started`: the key was about to be used and no result was recorded after (Orca quit, or that
+   * write failed).
+   */
   result: string
 }
