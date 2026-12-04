@@ -4498,7 +4498,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "请重试创建工作树后再发送",
-            "sendBlockedHeld": "工作树就绪后发送",
             "openingChat": "正在打开聊天…"
           },
           "WorktreeSetupSteps": {

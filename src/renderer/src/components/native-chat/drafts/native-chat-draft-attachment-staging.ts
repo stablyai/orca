@@ -136,10 +136,17 @@ export function reconcileNativeChatStagedDraft(
   pruneFiles(files)
 }
 
-export function holdNativeChatStagedInput(scope: string, input: NativeChatStagedInput): void {
+/** `keepEarlier` adds a held message behind the ones already held, instead of replacing them. */
+export function holdNativeChatStagedInput(
+  scope: string,
+  input: NativeChatStagedInput,
+  options: { keepEarlier?: true } = {}
+): void {
   const files = staged.get(scope)
   if (files) {
-    files.heldInputs.clear()
+    if (!options.keepEarlier) {
+      files.heldInputs.clear()
+    }
     files.heldInputs.add(new Set(inputPaths(files, input)))
     pruneFiles(files)
   }

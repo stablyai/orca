@@ -5431,7 +5431,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Чтобы отправить, повторите создание рабочего дерева",
-            "sendBlockedHeld": "Отправится, когда рабочее дерево будет готово",
             "openingChat": "Открытие чата…"
           },
           "WorktreeSetupSteps": {

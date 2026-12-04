@@ -4517,7 +4517,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "보내려면 워크트리 생성을 다시 시도하세요",
-            "sendBlockedHeld": "워크트리가 준비되면 전송됩니다",
             "openingChat": "채팅을 여는 중…"
           },
           "WorktreeSetupSteps": {
