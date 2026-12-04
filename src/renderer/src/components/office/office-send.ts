@@ -5,7 +5,8 @@ import { readNewAgentTabDefault } from '@/components/terminal/keyboard-shortcuts
 import { agentTaskGroupWorkspaceKey } from '@/components/sidebar/workspace-card/task-groups/agent-task-group-workspace-key'
 import {
   fileLaunchInTaskGroup,
-  taskGroupFolderLaunchArgs
+  taskGroupFolderLaunchArgs,
+  taskGroupWorkspaceRoot
 } from '@/components/sidebar/workspace-card/task-groups/agent-task-group-chat-filing'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
@@ -141,7 +142,11 @@ function startOfficeSession(args: {
     launchSource: 'sidebar',
     // Pin the workspace's host, and start in the task group's folder as the group's own + does.
     ...(runsIn.executionHostId ? { workspaceExecutionHostId: runsIn.executionHostId } : {}),
-    ...taskGroupFolderLaunchArgs(runsIn.taskGroup?.folderPath, runsIn.executionHostId),
+    ...taskGroupFolderLaunchArgs(
+      runsIn.taskGroup?.folderPath,
+      runsIn.executionHostId,
+      taskGroupWorkspaceRoot(useAppStore.getState(), runsIn.worktreeId, runsIn.executionHostId)
+    ),
     // The office stays in front; the session shows in the sidebar and opens from the office.
     activate: false
   })
