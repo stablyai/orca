@@ -13,7 +13,7 @@ export function useTabGroupOverlayFrame(
 ): TabGroupPaneFrameAttributes {
   return useAppStore(
     useShallow((state) => {
-      const layout = state.layoutByWorktree[worktreeId]
+      const layout = state.layoutByWorktree?.[worktreeId]
       return tabGroupPaneFrameAttributes(
         resolveTabGroupEdgeTouch(layout, groupId),
         layout?.type === 'split'
