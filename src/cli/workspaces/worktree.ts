@@ -259,7 +259,9 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   },
   'worktree rm': async ({ flags, client, cwd, json }) => {
     await refuseCurrentForRemoval(flags, cwd, client)
-    const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+    const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client, {
+      requireMatch: true
+    })
     if (await removeIfFolderWorkspace(client, flags, worktree, json)) {
       return
     }
