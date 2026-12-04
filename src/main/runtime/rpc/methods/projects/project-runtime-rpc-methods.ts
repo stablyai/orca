@@ -1,4 +1,5 @@
-import { defineMethod } from '../../core'
+import { ChatWorkspaceCreate } from '../../../../../shared/rpc-contract/projects/repo-params'
+import { defineMethod, notShared } from '../../core'
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
 import {
   ProjectHostSetupClone,
@@ -10,6 +11,16 @@ import {
 } from '../../../../../shared/rpc-contract/projects/project-runtime-params'
 
 export const PROJECT_RUNTIME_METHODS = [
+  defineMethod({
+    name: 'repo.createChatWorkspace',
+    ...notShared('workspace'),
+    params: ChatWorkspaceCreate,
+    handler: async (params, context) =>
+      projectRepoResultVisibilityForClient(
+        await context.runtime.createChatWorkspace(params.name, params.displayName),
+        context
+      )
+  }),
   defineMethod({
     name: 'project.list',
     permission: 'workspace',

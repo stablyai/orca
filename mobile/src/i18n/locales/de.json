@@ -2840,7 +2840,11 @@
     "groupProjects_one": "Gruppe · {{count}} Projekt",
     "groupProjects_other": "Gruppe · {{count}} Projekte",
     "groupSetupSkipped": "Setup wurde nicht ausgeführt, weil das Setup dieser Gruppe auf diesem Computer noch nicht freigegeben ist.",
-    "groupCreateUnconfirmed": "Der Computer hat nicht gemeldet, welchen Arbeitsbereich er erstellt hat. Prüfe deine Arbeitsbereiche, bevor du einen weiteren erstellst."
+    "groupCreateUnconfirmed": "Der Computer hat nicht gemeldet, welchen Arbeitsbereich er erstellt hat. Prüfe deine Arbeitsbereiche, bevor du einen weiteren erstellst.",
+    "kind": {
+      "worktree": "Worktree",
+      "chat": "Chat"
+    }
   },
   "notifications": {
     "desktopChannel": {
@@ -8316,15 +8320,15 @@
     }
   },
   "chats": {
-    "delete": {
-      "title": "Diesen Chat löschen?",
-      "descriptionHost": "Er wird dauerhaft von {{host}} gelöscht. Dies kann nicht rückgängig gemacht werden.",
-      "action": "Löschen",
-      "failed": "Der Chat konnte nicht gelöscht werden",
-      "groupRoom": "Der Chat eines Gruppenraums kann nicht gelöscht werden",
-      "home": "Der Home-Chat eines verwalteten Agenten kann nicht gelöscht werden",
-      "workerOwed": "Eine Orchestrierung wartet noch auf diesen Chat"
-    }
+    "remove": "Chat entfernen",
+    "newProjectDate": "Neues Projekt-{{date}}",
+    "createdNotOpened": "Chat erstellt. Öffne ihn unter Chats.",
+    "createFailed": "Chat konnte nicht erstellt werden",
+    "create": "Chat erstellen",
+    "title": "Chats",
+    "noteFailed": "Notiz konnte nicht gespeichert werden",
+    "agentFailed": "Agent konnte nicht gestartet werden. Prüfe den Chat vor einem weiteren Start.",
+    "updateHost": "Aktualisiere Orca auf dem ausgewählten Host, um einen Chat-Arbeitsbereich zu erstellen."
   },
   "mcpServers": {
     "category": {

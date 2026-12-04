@@ -13,26 +13,25 @@ import {
   type RenderedWorkspaceRow
 } from './worktree-sidebar-row-preference'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import {
-  setVisibleWorktreeIds,
-  setVisibleWorktreeShortcutTargets
-} from '../listing/visible-worktrees'
+import { setVisibleWorktreeSection } from '../listing/visible-worktrees'
 import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
 import { useReusedArrayIdentity } from '../listing/use-reused-array-identity'
 import { useAppStore } from '@/store'
 import { focusActiveWorkspaceSurfaceFromSidebar } from './focus-workspace-surface'
 import { markSidebarListPointerFocus } from './list-pointer-focus'
 
-const getSidebarContainer = (): Element | null =>
-  document.querySelector('[data-worktree-sidebar-container]')
-
 export function useSidebarWorktreeSelection(args: {
+  workspaceSection: 'projects' | 'chats'
   sectionRows: HostSectionRow[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   /** The workspace the cards draw as active; null worktreeId when none is (e.g. Tasks/Activity). */
   active: ActiveSidebarWorkspace
 }) {
-  const { sectionRows, pinnedDisplayPolicy, active } = args
+  const { sectionRows, pinnedDisplayPolicy, workspaceSection, active } = args
+  const getSidebarContainer = useCallback(
+    () => document.querySelector(`[data-sidebar-workspace-section="${workspaceSection}"]`),
+    [workspaceSection]
+  )
   const { worktreeId: activeWorktreeId, hostId: activeHostId } = active
   // Built rows include grouping/pinning reorder; use their order for selection and Cmd+1–9 parity.
   const renderedRows = useMemo(
@@ -135,26 +134,22 @@ export function useSidebarWorktreeSelection(args: {
         chipKeysByIdentity.set(getWorktreeHostIdentity(row.worktree), row.lineageGroupKey)
       }
     }
-    setVisibleWorktreeIds(renderedWorktreeIds)
-    const hasLineageChips = chipKeysByIdentity.size > 0
-    setVisibleWorktreeShortcutTargets(
-      renderedWorktrees.map((worktree) => {
-        const lineageGroupKey = hasLineageChips
-          ? chipKeysByIdentity.get(getWorktreeHostIdentity(worktree))
-          : undefined
+    setVisibleWorktreeSection(workspaceSection, {
+      ids: renderedWorktreeIds,
+      targets: renderedWorktrees.map((worktree) => {
+        const lineageGroupKey = chipKeysByIdentity.get(getWorktreeHostIdentity(worktree))
         return {
           id: worktree.id,
           ...(worktree.hostId ? { executionHostId: worktree.hostId } : {}),
           ...(lineageGroupKey ? { lineageGroupKey } : {})
         }
       })
-    )
+    })
     // Why null, not []: [] is a real rendered order (all collapsed/filtered); null tells shortcuts the list is unmounted.
     return () => {
-      setVisibleWorktreeIds(null)
-      setVisibleWorktreeShortcutTargets(null)
+      setVisibleWorktreeSection(workspaceSection, null)
     }
-  }, [renderedWorktreeIds, renderedWorktrees, sectionRows])
+  }, [renderedWorktreeIds, renderedWorktrees, sectionRows, workspaceSection])
 
   return {
     renderedWorktreeIds,

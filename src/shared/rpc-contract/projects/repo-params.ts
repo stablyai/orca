@@ -33,6 +33,13 @@ export const RepoCreate = lazyZodSchema(() =>
   })
 )
 
+export const ChatWorkspaceCreate = lazyZodSchema(() =>
+  z.object({
+    name: z.string().max(64),
+    displayName: z.string().trim().min(1).max(128)
+  })
+)
+
 export const RepoClone = lazyZodSchema(() =>
   z.object({
     url: requiredString('Missing clone URL'),

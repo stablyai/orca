@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { filterSidebarFeedWorkspaces } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-workspace-filter'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store/index'
 import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
@@ -62,7 +63,16 @@ const PLANNED_UNCOLLAPSED: ReadonlySet<string> = new Set()
 
 /** Use the phone’s builder over main’s domains, adding desktop state and pending writes; cards read window records. */
 export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarListModel {
-  const { filterState, sortBy, groupBy, repos, defaultHostId, settings } = args
+  const {
+    filterState,
+    sortBy,
+    groupBy,
+    repos,
+    defaultHostId,
+    settings,
+    ownsWorktree,
+    workspaceSection
+  } = args
   useSidebarListSession()
   const feed = useDesktopSidebarFeed()
   const pending = useSyncExternalStore(subscribeSidebarPendingLayer, readSidebarPendingLayer)
@@ -133,7 +143,15 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       workspaceHostOrder
     ]
   )
-  const liveIndex = useMemo(() => indexSidebarFeed(domains, repos), [domains, repos])
+  const liveIndex = useMemo(
+    () =>
+      filterSidebarFeedWorkspaces(
+        indexSidebarFeed(domains, repos),
+        ownsWorktree,
+        workspaceSection !== 'chats'
+      ),
+    [domains, repos, ownsWorktree, workspaceSection]
+  )
   const ranked = useMemo(() => rankSidebarFeedWorktrees(liveIndex, sortBy), [liveIndex, sortBy])
   const rankedIds = useOrderHeldWhileEngaged(useReusedArrayIdentity(ranked), sortBy)
   const index = useProjectRecencyHeldWhileEngaged(liveIndex, args.projectOrderBy)

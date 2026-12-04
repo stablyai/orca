@@ -2830,7 +2830,11 @@
     "groupProjects_one": "グループ · {{count}} 件のプロジェクト",
     "groupProjects_other": "グループ · {{count}} 件のプロジェクト",
     "groupSetupSkipped": "このグループのセットアップがそのコンピューターでまだ承認されていないため、セットアップは実行されませんでした。",
-    "groupCreateUnconfirmed": "コンピューターが作成したワークスペースを返しませんでした。別のものを作成する前にワークスペースを確認してください。"
+    "groupCreateUnconfirmed": "コンピューターが作成したワークスペースを返しませんでした。別のものを作成する前にワークスペースを確認してください。",
+    "kind": {
+      "worktree": "ワークツリー",
+      "chat": "チャット"
+    }
   },
   "notifications": {
     "desktopChannel": {
@@ -8279,15 +8283,15 @@
     }
   },
   "chats": {
-    "delete": {
-      "title": "このチャットを削除しますか？",
-      "descriptionHost": "{{host}} から完全に削除されます。この操作は元に戻せません。",
-      "action": "削除",
-      "failed": "チャットを削除できませんでした",
-      "groupRoom": "グループルームのチャットは削除できません",
-      "home": "管理対象の Agent の Home Chat は削除できません",
-      "workerOwed": "オーケストレーションがまだこのチャットを待っています"
-    }
+    "remove": "チャットを削除",
+    "newProjectDate": "新規プロジェクト-{{date}}",
+    "createdNotOpened": "チャットを作成しました。「チャット」から開いてください。",
+    "createFailed": "チャットを作成できませんでした",
+    "create": "チャットを作成",
+    "title": "チャット",
+    "noteFailed": "メモを保存できませんでした",
+    "agentFailed": "Agent を開始できませんでした。再度開始する前にチャットを確認してください。",
+    "updateHost": "チャット用ワークスペースを作成するには、選択したホストの Orca を更新してください。"
   },
   "mcpServers": {
     "category": {

@@ -162,6 +162,10 @@ export class LazyRuntimeRepositoryRegistrationController {
   create: RuntimeRepositoryRegistrationController['create'] = async (...args) =>
     (await this.load()).create(...args)
 
+  createChatWorkspace: RuntimeRepositoryRegistrationController['createChatWorkspace'] = async (
+    ...args
+  ) => (await this.load()).createChatWorkspace(...args)
+
   defaultCreateParent: RuntimeRepositoryRegistrationController['defaultCreateParent'] = () => {
     const store = this.deps.getStore()
     if (!store) {
@@ -182,6 +186,12 @@ export class LazyRuntimeRepositorySettingsController {
         await import('../repositories/runtime-repository-settings-controller')
       return new Ctor(deps)
     })
+  }
+
+  publishNameChange: RuntimeRepositorySettingsController['publishNameChange'] = (repoId) => {
+    this.deps.invalidateResolvedWorktrees()
+    this.deps.notifyReposChanged()
+    this.deps.notifyWorktreesChanged(repoId, { invalidateGitScans: false })
   }
 
   show: RuntimeRepositorySettingsController['show'] = async (...args) =>

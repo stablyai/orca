@@ -5161,7 +5161,11 @@
     "groupProjects_one": "Group · {{count}} project",
     "groupProjects_other": "Group · {{count}} projects",
     "groupSetupSkipped": "Setup didn’t run because this group’s setup isn’t approved on that computer yet.",
-    "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another."
+    "groupCreateUnconfirmed": "The computer didn’t say which workspace it made. Check your workspaces before creating another.",
+    "kind": {
+      "worktree": "Worktree",
+      "chat": "Chat"
+    }
   },
   "tasks": {
     "legacySurface": {
@@ -8888,7 +8892,16 @@
       "groupRoom": "A group room's chat can't be deleted",
       "home": "A managed agent's Home Chat can't be deleted",
       "workerOwed": "An orchestration still waits on this chat"
-    }
+    },
+    "remove": "Remove Chat",
+    "newProjectDate": "New project-{{date}}",
+    "createdNotOpened": "Chat was created. Open it from Chats.",
+    "createFailed": "Could not create chat",
+    "create": "Create chat",
+    "title": "Chats",
+    "noteFailed": "Could not save the note",
+    "agentFailed": "Could not start the agent. Check the chat before starting another.",
+    "updateHost": "Update Orca on the selected host to create a chat workspace."
   },
   "mcpServers": {
     "category": {
