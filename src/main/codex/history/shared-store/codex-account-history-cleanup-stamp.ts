@@ -28,22 +28,34 @@ function identityOf(stats: BigIntStats): ManifestIdentity {
   return { ino: String(stats.ino), size: String(stats.size), mtimeNs: String(stats.mtimeNs) }
 }
 
-function isCleanupStamp(value: unknown): value is CleanupStamp {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-  const stamp: Record<string, unknown> = { ...value }
-  const manifest: Record<string, unknown> =
-    typeof stamp.manifest === 'object' && stamp.manifest !== null ? { ...stamp.manifest } : {}
+function isManifestIdentity(value: unknown): value is ManifestIdentity {
   return (
-    stamp.version === 1 &&
-    typeof stamp.storeHome === 'string' &&
-    typeof stamp.recountAt === 'number' &&
-    typeof manifest.ino === 'string' &&
-    typeof manifest.size === 'string' &&
-    typeof manifest.mtimeNs === 'string' &&
-    Array.isArray(stamp.databases) &&
-    stamp.databases.every(isFileFacts)
+    typeof value === 'object' &&
+    value !== null &&
+    'ino' in value &&
+    typeof value.ino === 'string' &&
+    'size' in value &&
+    typeof value.size === 'string' &&
+    'mtimeNs' in value &&
+    typeof value.mtimeNs === 'string'
+  )
+}
+
+function isCleanupStamp(value: unknown): value is CleanupStamp {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'version' in value &&
+    value.version === 1 &&
+    'storeHome' in value &&
+    typeof value.storeHome === 'string' &&
+    'recountAt' in value &&
+    typeof value.recountAt === 'number' &&
+    'manifest' in value &&
+    isManifestIdentity(value.manifest) &&
+    'databases' in value &&
+    Array.isArray(value.databases) &&
+    value.databases.every(isFileFacts)
   )
 }
 

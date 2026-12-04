@@ -235,10 +235,11 @@ export async function recordCodexHistoryLeftBehind(args: {
       ? await lstatIfPresent(join(args.accountHome, HISTORY_CLEANUP_MANIFEST))
       : undefined
     if (stats) {
+      // A stamp left unwritten names the old manifest, so the next pass just counts again.
       await writeFileByStagedRename(
         join(args.accountHome, HISTORY_CLEANUP_STAMP),
         serializeCleanupStamp(stats, args.storeHome, next.databases)
-      )
+      ).catch(() => {})
     }
   }
   await updateManifest(
