@@ -172,3 +172,27 @@ export async function acpLaunchConnect<
       }
   return acpReleaseWithChild(connect, launch.release)
 }
+
+/** Reserve the actual fallback across its last preparation and the child spawn handshake. */
+export async function connectAcpWithSpawnAdmission(
+  admit: (() => Promise<() => void>) | undefined,
+  releaseLaunch: (() => Promise<void>) | undefined,
+  connect: () => Promise<AcpStructuredConnection>
+): Promise<AcpStructuredConnection> {
+  const release = admit
+    ? await admit().catch(async (error: unknown) => {
+        await releaseLaunch?.().catch(() => undefined)
+        throw new AgentSessionPreSpawnError(error)
+      })
+    : undefined
+  try {
+    const connection = await connect()
+    if (release) {
+      void connection.spawned.then(release, release)
+    }
+    return connection
+  } catch (error) {
+    release?.()
+    throw error
+  }
+}

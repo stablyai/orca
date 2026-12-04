@@ -99,6 +99,30 @@ export abstract class RuntimeUnmountedSleptAgents extends RuntimeSleptMailboxWak
     }
   }
 
+  protected override savedSleptPane(paneKey: string): { handle: string; ptyId: string } | null {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return null
+    }
+    this.watchSleepingMail()
+    const record = this.sleepingRecords.get(paneKey)
+    const pane = parsePaneKey(paneKey)
+    const ptyId =
+      record?.terminalHandle && pane && mailWakeObligation(record) !== 'manual'
+        ? this.storedPaneBinding({ worktreeId: record.worktreeId, ...pane })
+        : null
+    return record?.terminalHandle && ptyId ? { handle: record.terminalHandle, ptyId } : null
+  }
+
+  protected override renamedSleptLeaf(handle: string): RuntimeLeafRecord | undefined {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN || this.graphStatus !== 'ready') {
+      return undefined
+    }
+    this.watchSleepingMail()
+    const pane = parsePaneKey(this.sleepingRecordIndex.paneForHandle(handle) ?? '')
+    const leaf = pane ? this.findLeafById(pane.leafId) : undefined
+    return leaf && this.sleptLeafHandle(leaf) === handle ? leaf : undefined
+  }
+
   /** A resume spawned into an unmounted slept pane exports the name its record saved. */
   override sleptPaneHandleForSpawn(paneKey: string | null | undefined): string | null {
     return super.sleptPaneHandleForSpawn(paneKey) ?? this.sleptAgentHandleForPane(paneKey)

@@ -1389,6 +1389,14 @@
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame en línea",
+      "diffFileEncoding": "Codificación de archivos",
+      "diffFileEncodingDescription": "Elige cómo se muestran en las diferencias de Git los archivos guardados con una codificación antigua, como GBK.",
+      "diffGuessFileEncoding": "Detectar la codificación de archivos",
+      "diffGuessFileEncodingDescription": "Intenta detectar la codificación de los archivos que no usan UTF-8 al abrir las diferencias de Git.",
+      "diffEncodingKeywordDiff": "diferencias",
+      "diffEncodingKeywordEncoding": "codificación",
+      "diffEncodingKeywordCharset": "juego de caracteres",
+      "searchFileEncodings": "Buscar codificaciones",
       "inlineBlameDescription": "Muestra al final de la línea quién cambió por última vez la línea del cursor y cuándo.",
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
@@ -4585,7 +4593,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Vuelve a intentar crear el worktree para enviar",
-            "sendBlockedHeld": "Se envía cuando el worktree esté listo",
             "openingChat": "Abriendo chat…"
           },
           "WorktreeSetupSteps": {
@@ -8143,30 +8150,21 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git mantuvo la rama local {{count}} porque puede contener confirmaciones no fusionadas. Las ramas mantenidas no conservan las carpetas del espacio de trabajo; sus confirmaciones permanecen en el repositorio. Orca puede continuar liberando espacio en el disco del espacio de trabajo en segundo plano.",
-                "a3cdd9d9e6_other": "Git mantuvo {{count}} ramas locales porque pueden contener confirmaciones no fusionadas. Las ramas mantenidas no conservan las carpetas del espacio de trabajo; sus confirmaciones permanecen en el repositorio. Orca puede continuar liberando espacio en el disco del espacio de trabajo en segundo plano.",
-                "a3cdd9d9e6_many": "Git mantuvo {{count}} ramas locales porque pueden contener confirmaciones no fusionadas. Las ramas mantenidas no conservan las carpetas del espacio de trabajo; sus confirmaciones permanecen en el repositorio. Orca puede continuar liberando espacio en el disco del espacio de trabajo en segundo plano.",
-                "6310412304_one": "Revisar {{count}} rama",
-                "6310412304_other": "Revisar {{count}} ramas",
-                "6310412304_many": "Revisar {{count}} ramas",
                 "cea24c2b7d_one": "{{count}} espacio de trabajo eliminado",
                 "cea24c2b7d_other": "{{count}} espacios de trabajo eliminados",
                 "cea24c2b7d_many": "{{count}} espacios de trabajo eliminados",
-                "0e0379f24a_one": "{{count}} rama conservada",
-                "0e0379f24a_other": "{{count}} ramas conservadas",
-                "0e0379f24a_many": "{{count}} ramas conservadas",
-                "4cf75caab7": "{{value0}}, {{value1}}",
                 "e61d78054f": "Eliminando ramas locales: {{value0}}",
                 "1e1a5f6763": "Ramas locales eliminadas: {{value0}}",
                 "43d9395605": "{{value0}} eliminado, {{value1}} no eliminado",
                 "d42f1f14e0_one": "Reintentar {{count}} rama",
                 "d42f1f14e0_other": "Reintentar {{count}} ramas",
                 "d42f1f14e0_many": "Reintentar {{count}} ramas",
-                "0e0379f24a": "{{count}} ramas conservadas",
-                "6310412304": "Revisar {{count}} ramas",
-                "a3cdd9d9e6": "Git mantuvo {{count}} ramas locales porque pueden contener confirmaciones no fusionadas. Las ramas mantenidas no conservan las carpetas del espacio de trabajo; sus confirmaciones permanecen en el repositorio. Orca puede continuar liberando espacio en el disco del espacio de trabajo en segundo plano.",
                 "cea24c2b7d": "{{count}} espacios de trabajo eliminados",
-                "d42f1f14e0": "Reintentar {{count}} ramas"
+                "d42f1f14e0": "Reintentar {{count}} ramas",
+                "0e0379f24a_one": "{{count}} rama conservada",
+                "0e0379f24a_other": "{{count}} ramas conservadas",
+                "0e0379f24a_many": "{{count}} ramas conservadas",
+                "0e0379f24a": "{{count}} ramas conservadas"
               }
             }
           }
@@ -9037,10 +9035,7 @@
           },
           "worktreeCardStyle": {
             "title": "Estilo de tarjeta",
-            "copy": "Elige cómo se ven las tarjetas de espacios de trabajo en la barra lateral.",
-            "ariaLabel": "Estilo de tarjeta",
-            "classic": "Clásico",
-            "experimental": "Experimental"
+            "classic": "Clásico"
           },
           "appRail": {
             "title": "Barra de apps",
@@ -12530,9 +12525,6 @@
                   "793a06e899": "Volver a comprobar",
                   "1a9475dace": "Más información",
                   "19fb419c12": "Las credenciales de Gitea están configuradas, pero no se pudo autenticar. Comprueba el token, la URL base de la API y los permisos del repositorio; después reinicia Orca si cambiaron las variables de entorno.",
-                  "709057ad91": "ORCA_GITEA_API_BASE_URL",
-                  "6d5c2a3005": "ORCA_GITEA_TOKEN",
-                  "fcbe0469fd": "Los repositorios públicos se detectan desde su remote de git. Configura",
                   "0613928cb3": "El estado de Gitea aún no está disponible en este runtime.",
                   "05863d2599": "Pull requests y estados de commit mediante la API REST de Gitea.",
                   "52f75876be": "Pull requests y estados de commit para los repositorios detectados",
@@ -15014,7 +15006,6 @@
             "a6eda33521": "{{value0}} título",
             "02d8c04339": "Generar detalles de {{value0}} con IA",
             "aee92f8684": "Generar",
-            "e868cec4e1": "Generando…",
             "b355e740b2": "Dejar de generar detalles de {{value0}}",
             "e1970d327d": "Nuevo {{value0}}",
             "f4c766f1ca": "Elija el agente y la plantilla de comando para esta ejecución.",
@@ -18430,7 +18421,8 @@
           "dispatchedAgents_other": "{{agentType}} - {{count}} agentes enviados",
           "dispatchedAgents_many": "{{agentType}} - {{count}} agentes enviados",
           "startedAgo": "iniciado {{time}}",
-          "doneAgo": "completado {{time}}"
+          "doneAgo": "completado {{time}}",
+          "noUpdateIn": "Sin actualizaciones desde hace {{duration}}"
         },
         "DashboardAgentRowMessage": {
           "0a01046763": "interrumpido",
@@ -20986,6 +20978,7 @@
         "recent": "Recientes",
         "send": "Enviar",
         "alternateSteerHint": "{{shortcut}} para enviar ahora",
+        "alternateInterruptHint": "{{shortcut}} para interrumpir y enviar",
         "previewQueue": "Poner en cola",
         "previewSteer": "Enviar ahora",
         "previewSteerQueued": "Enviar el siguiente ahora",
@@ -21418,7 +21411,6 @@
       "editDeliveryNotice": "Editar",
       "addSelectionToChat": "Añadir al chat",
       "messageNotSent": "Mensaje no enviado",
-      "messageSending": "Enviando…",
       "userMessage": {
         "showFull": "Mostrar mensaje completo",
         "showLess": "Mostrar menos"
@@ -21489,6 +21481,8 @@
         "steer": "Enviar ahora",
         "send": "Enviar",
         "steerHint": "Enviar ahora, mientras el agente sigue trabajando",
+        "interrupt": "Interrumpir y enviar",
+        "interruptHint": "Detener el turno actual del agente y enviar este mensaje ahora",
         "sendHint": "Enviar este mensaje ahora",
         "delete": "Eliminar",
         "editMessage": "Editar mensaje",
@@ -21524,7 +21518,9 @@
         "couldNotSend": "No se pudo enviar",
         "retry": "Reintentar",
         "showLessRows": "Mostrar menos",
-        "moreRows": "+{{value0}} más"
+        "moreRows": "+{{value0}} más",
+        "tooLongToSave": "Demasiado largo para guardar. Acórtalo.",
+        "tooLongToSaveQuoted": "Demasiado largo para guardar. Acórtalo o quita la cita."
       },
       "thought": "Pensó",
       "thoughtForDuration": "Pensó durante {{duration}}",
@@ -22719,6 +22715,20 @@
           "session": "Sesión"
         },
         "stillFailing": "Sigue fallando tras reconectar."
+      },
+      "reply": {
+        "action": "Responder",
+        "showOriginal": "Mostrar el mensaje original",
+        "originalUnavailable": "Mensaje no disponible",
+        "cancel": "Cancelar respuesta",
+        "replyingToLabel": "Respondiendo a {{name}}",
+        "replyingToName": "Respondiendo a <name>{{name}}</name>",
+        "repliedTo": "Respuesta a {{name}}",
+        "repliedToYou": "Respuesta a tu mensaje",
+        "agentFallback": "Agente",
+        "cancelled": "Respuesta cancelada",
+        "replyingToYouLabel": "Respondiendo a tu mensaje",
+        "replyingToYouName": "Respondiendo a <name>tu mensaje</name>"
       }
     },
     "tab": {
@@ -25276,14 +25286,18 @@
         "strandedOne": "Es posible que 1 sesión de Antigravity siga en {{previous}}. Reiníciala manualmente para cambiarla.",
         "strandedOther": "Es posible que {{count}} sesiones de Antigravity sigan en {{previous}}. Reinícialas manualmente para cambiarlas.",
         "settingTitle": "Cuando cambias de cuenta mientras agy se está ejecutando en terminales",
-        "settingDescription": "Al reiniciar, cada conversación en un terminal continúa en la nueva cuenta, o se inicia una nueva si Orca no la conoce. Las sesiones ocupadas interrumpen lo que están haciendo.",
+        "settingDescription": "Las sesiones inactivas reanudables se mueven automáticamente. Las ocupadas o sin chat guardado siguen ejecutándose con opción de reiniciar.",
         "unsavedLogin": "el inicio de sesión anterior de agy",
         "freshRestarts_one": "{{count}} sesión inicia una conversación nueva porque Orca no sabe qué conversación tenía abierta esa sesión.",
         "freshRestarts_other": "{{count}} inician conversaciones nuevas, porque Orca no sabe en cuáles estaban.",
         "freshRestarts_many": "{{count}} inician conversaciones nuevas, porque Orca no sabe en cuáles estaban.",
         "bodyFreshCount_many": "{{count}} de ellas inician conversaciones nuevas, porque Orca no sabe en cuáles estaban.",
         "body_many": "{{count}} sesiones de Antigravity siguen ejecutándose en {{previous}}. Al reiniciarlas, cada conversación continúa en {{next}}. Las sesiones ocupadas interrumpen lo que están haciendo y se reinician ahora."
-      }
+      },
+      "openSwitcherAria": "Abrir detalles de Antigravity y selector de cuentas",
+      "lastReadAgo": "Última lectura {{time}}",
+      "notReadYet": "Aún sin leer",
+      "notReadYetHint": "Se actualiza cuando esta cuenta está activa"
     },
     "claude": {
       "added": "Cuenta agregada. Selecciónala para usarla en el próximo Claude que inicies.",
@@ -25310,7 +25324,7 @@
           "restart": "reiniciar",
           "running": "en ejecución"
         },
-        "settingAsk": "Preguntar",
+        "settingAsk": "Reiniciar sesiones inactivas",
         "dontAskAgain": "No volver a preguntar (se reinicia automáticamente)",
         "restartOne": "Reiniciar sesión",
         "title": "Cambiado a {{account}}",
@@ -25321,7 +25335,7 @@
         "settingKeep": "Nunca reiniciar",
         "settingRestart": "Reiniciar siempre",
         "settingTitle": "Cuando cambias de cuenta mientras Claude se está ejecutando en terminales",
-        "settingDescription": "Al reiniciar, cada conversación en un terminal continúa en la nueva cuenta. Las sesiones ocupadas interrumpen lo que están haciendo.",
+        "settingDescription": "Las sesiones inactivas continúan automáticamente con la nueva cuenta. Las sesiones ocupadas siguen ejecutándose con opción de reiniciar.",
         "restartingOther": "Reiniciando {{count}} sesiones de Claude con {{account}}",
         "restartingOne": "Reiniciando 1 sesión de Claude con {{account}}",
         "groupOnAccount": "En ejecución con {{account}}",
@@ -25354,7 +25368,14 @@
         "hostAskOne": "1 sesión de Claude sigue en {{previous}}.",
         "hostAskOther": "{{count}} sesiones de Claude siguen en {{previous}}.",
         "hostAskDescription": "Reiniciar detiene el trabajo en curso.",
-        "hostAskRestart": "Reiniciar"
+        "hostAskRestart": "Reiniciar",
+        "heldBusyAndFresh": "{{count}} sesiones siguieron activas ({{busy}} trabajando, {{fresh}} iniciarían un chat nuevo).",
+        "heldBusyOne": "1 sesión está trabajando y siguió ejecutándose.",
+        "heldBusyOther": "{{count}} sesiones están trabajando y siguieron ejecutándose.",
+        "heldFreshOne": "1 sesión no tiene chat guardado para reanudar y siguió ejecutándose.",
+        "heldFreshOther": "{{count}} sesiones no tienen chat guardado para reanudar y siguieron ejecutándose.",
+        "restartNowOne": "Reiniciar ahora",
+        "restartNowOther": "Reiniciar {{count}}"
       },
       "oauthUsage": {
         "title": "Consulta de uso de Claude",
@@ -25419,29 +25440,11 @@
       "collapse": "Contraer {{title}}",
       "expand": "Expandir {{title}}"
     },
-    "worktreeCardsUpdateNotice": {
-      "newLabel": "Nuevo",
-      "title": "Tarjetas de worktrees",
-      "exampleChildren": "1 hijo",
-      "statusCaption": "El título señala los agentes que te necesitan",
-      "childrenCaption": "Los padres resumen sus worktrees hijos",
-      "unreadCaption": "<label>Punto azul:</label> no leído",
-      "dismiss": "Descartar"
-    },
     "worktreeCardsIntroNotice": {
-      "title": "Prueba las nuevas tarjetas",
       "dismiss": "Ahora no",
-      "body": "Estado del agente, puntos de no leído y resúmenes de elementos secundarios en cada tarjeta.",
-      "switchBack": "Puedes volver cuando quieras en <path>Opciones de espacio de trabajo › Estilo de tarjeta</path>",
       "switchLabel": "Estilo de tarjeta",
-      "classic": "Clásico",
-      "new": "Nuevo",
-      "keep": "Mantener nuevo",
-      "useClassic": "Usar clásico",
-      "laterToast": "Prueba las nuevas tarjetas cuando quieras en Opciones de espacio de trabajo › Estilo de tarjeta",
-      "saveFailedToast": "No se pudo guardar el estilo de tarjeta. Inténtalo de nuevo.",
-      "keptTitle": "Las nuevas tarjetas están activas",
-      "keptBody": "Cámbialo aquí, en Estilo de tarjeta."
+      "laterToast": "Prueba las tarjetas Minimal cuando quieras en Opciones de espacio de trabajo › Estilo de tarjeta",
+      "saveFailedToast": "No se pudo guardar el estilo de tarjeta. Inténtalo de nuevo."
     },
     "revealFiltered": {
       "title": "¿Mostrar el espacio de trabajo oculto?",
@@ -26479,7 +26482,6 @@
         "localOnlyOnly": "Se eliminarán los archivos solo locales",
         "uncommittedShort": "{{count}} sin confirmar",
         "uncountedShort": "Sin confirmar",
-        "unsavedShort": "{{count}} sin guardar",
         "uncommittedPlusShort_one": "{{count}}+ sin confirmar",
         "uncommittedPlusShort_other": "{{count}}+ sin confirmar",
         "uncommittedPlusShort_many": "{{count}}+ sin confirmar"
@@ -28991,11 +28993,9 @@
       "sortName": "Nombre",
       "sortManualDescription": "Arrastra los bots para ordenarlos. Los bots nuevos van arriba.",
       "sortSmartDescription": "Primero los bots que te necesitan, luego los de actividad más reciente.",
-      "filters": "Filtros",
       "hidePaused": "Ocultar bots en pausa",
       "hideSleepingWorkers": "Ocultar trabajadores inactivos",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
-      "allHidden": "Todos los bots están en pausa y ocultos.",
       "activeFilters_many": "Opciones de bots ({{count}} filtros activos)"
     },
     "new": {
@@ -29456,7 +29456,7 @@
         "notSent": "No enviado.",
         "retry": "Reintentar",
         "discard": "Descartar",
-        "reopened": "· Elemento reabierto",
+        "reopenedTo": "· Elemento reabierto con estado",
         "workerFailed": "Trabajador detenido:",
         "workerFinished": "Trabajador finalizado:",
         "anotherAgent": "Otro agente",
@@ -30844,7 +30844,9 @@
         "off": "Desactivada",
         "suggested": "Sugerida · {{when}}",
         "contact": "Permitir que contacte con {{host}}",
-        "files": "{{count}} archivos",
+        "files_one": "{{count}} archivo",
+        "files_many": "{{count}} archivos",
+        "files_other": "{{count}} archivos",
         "flagLine": "{{flag}}, línea {{line}}",
         "byline": "{{who}} · {{date}} · Sin revisar",
         "someone": "Alguien",
@@ -31550,6 +31552,7 @@
     "devinProduct": "Devin CLI",
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
+    "dshProduct": "DeepSeek Harness",
     "commandCopied": "Comando copiado",
     "commandNotCopied": "No se pudo copiar el comando",
     "copyCommand": "Copiar",

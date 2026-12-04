@@ -133,6 +133,21 @@ export function antigravityAcpSessionMetadataPath(historyPath: string, sessionId
   return join(dirname(historyPath), 'conversations', `${sessionId}.meta`)
 }
 
+/** `<home>/cache/conversation_metadata.json` beside `brain/<id>/...`, where agy stores session titles. */
+export function antigravityMetadataCachePathFromTranscriptPath(filePath: string): string | null {
+  const conversationDir = antigravityConversationDirFromTranscriptPath(filePath)
+  if (!conversationDir) {
+    return null
+  }
+  // Reuse the separator beside `brain`: a POSIX directory name may itself contain a backslash.
+  const match = /^(.*)([\\/])brain[\\/][^\\/]+$/.exec(conversationDir)
+  if (!match?.[1]) {
+    return null
+  }
+  const separator = match[2]
+  return `${match[1]}${separator}cache${separator}conversation_metadata.json`
+}
+
 function pathSegments(filePath: string): string[] {
   return filePath.split(/[\\/]+/).filter(Boolean)
 }

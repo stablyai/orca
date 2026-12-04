@@ -6,31 +6,180 @@ type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet'
 
 export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
 
-const INLINE =
-  /\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|\[([^\]]+)\]\((https?:\/\/(?:(?:[^()\s]|\([^()\s]*\))+|[^)\s]+))\)|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{M}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{M}\p{N}])/gu
+// CommonMark's ASCII punctuation: the characters a backslash escapes.
+const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
+const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
+const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
+const LINK_SCHEME = /https?\\?:\\?\/\\?\//y
+const LINK_TITLE = /\s+"[^"]*"\)/y
+const WHITESPACE = /\s/
+const STYLED =
+  /\*\*((?:\\.|[^\\])+?)\*\*|(?<![\p{L}\p{M}\p{N}_])__((?:\\.|(?!__)[^\\])+?)__(?!_*[\p{L}\p{M}\p{N}])|\[((?:\\.|[^[\]\\])+)\]\(|\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)_(?!_*[\p{L}\p{M}\p{N}])/u
+    .source
+const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${STYLED}`, 'gu')
+
+type LinkMatch = { url: string; end: number } | { failedRunEnd: number }
+
+/** Parses an HTTP(S) link destination after `](` in one pass so unclosed runs stay linear. */
+function matchLinkDestination(line: string, destStart: number): LinkMatch | undefined {
+  LINK_SCHEME.lastIndex = destStart
+  if (!LINK_SCHEME.test(line)) {
+    return undefined
+  }
+  const bodyStart = LINK_SCHEME.lastIndex
+  let i = bodyStart
+  let depth = 0
+  let balanced = true
+  let firstClose = -1
+  let trailingBackslash = false
+
+  while (i < line.length && !WHITESPACE.test(line[i]!)) {
+    const ch = line[i]
+    if (ch === '\\') {
+      if (i + 1 < line.length && !WHITESPACE.test(line[i + 1]!)) {
+        i += 2
+        continue
+      }
+      trailingBackslash = true
+      break
+    }
+    if (ch === '(') {
+      if (balanced && depth === 0) {
+        depth = 1
+      } else {
+        balanced = false
+        if (firstClose !== -1) {
+          return { url: line.slice(destStart, firstClose), end: firstClose + 1 }
+        }
+      }
+      i += 1
+      continue
+    }
+    if (ch === ')') {
+      if (i === bodyStart) {
+        return undefined
+      }
+      if (!balanced || depth === 0) {
+        return { url: line.slice(destStart, i), end: i + 1 }
+      }
+      depth = 0
+      if (firstClose === -1) {
+        firstClose = i
+      }
+      i += 1
+      continue
+    }
+    i += 1
+  }
+
+  if (i === bodyStart) {
+    return undefined
+  }
+  if (!trailingBackslash && i < line.length && ((balanced && depth === 0) || firstClose === -1)) {
+    LINK_TITLE.lastIndex = i
+    if (LINK_TITLE.test(line)) {
+      return { url: line.slice(destStart, i), end: LINK_TITLE.lastIndex }
+    }
+  }
+  if (firstClose !== -1) {
+    return { url: line.slice(destStart, firstClose), end: firstClose + 1 }
+  }
+  return { failedRunEnd: trailingBackslash ? i + 1 : i }
+}
+
+/** Maps each backtick run's start to its code span's end: the next run of the same length. */
+function codeSpanEnds(text: string): Map<number, number> {
+  // Indexed up front so a run with no closer costs one step, not a rescan.
+  const ends = new Map<number, number>()
+  const nextRunByLength = new Map<number, number>()
+  for (const run of [...text.matchAll(/`+/g)].toReversed()) {
+    const length = run[0].length
+    const next = nextRunByLength.get(length)
+    if (next !== undefined) {
+      ends.set(run.index, next + length)
+    }
+    // Why: an escaped first backtick leaves the rest of the run to open a shorter span one index later.
+    const shorter = nextRunByLength.get(length - 1)
+    if (shorter !== undefined) {
+      ends.set(run.index + 1, shorter + length - 1)
+    }
+    nextRunByLength.set(length, run.index)
+  }
+  return ends
+}
+
+/** Decodes escapes in styled text, leaving code spans inside it as written. */
+function decodeInlineText(inner: string): string {
+  const codeEnds = codeSpanEnds(inner)
+  let text = ''
+  let last = 0
+  for (const { 0: whole, 1: escaped, index } of inner.matchAll(ESCAPE_OR_BACKTICKS)) {
+    if (index < last) {
+      continue
+    }
+    const end = escaped === undefined ? codeEnds.get(index) : index + whole.length
+    if (end === undefined) {
+      continue
+    }
+    text += inner.slice(last, index) + (escaped ?? inner.slice(index, end))
+    last = end
+  }
+  return text + inner.slice(last)
+}
 
 /** One line's inline marks: the text without them, and where each style goes. */
 function inline(line: string, offset: number): { text: string; spans: Span[] } {
+  const codeEnds = codeSpanEnds(line)
   let text = ''
   const spans: Span[] = []
   let last = 0
-  for (const match of line.matchAll(INLINE)) {
+  let failedLinkRunEnd = -1
+  INLINE.lastIndex = 0
+  for (let match = INLINE.exec(line); match; match = INLINE.exec(line)) {
+    const [whole, escaped, ticks, bold1, bold2, linkText, italic1, italic2] = match
+    const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
+    if (ticks !== undefined && codeEnd === undefined) {
+      continue
+    }
+    let link: { url: string; end: number } | undefined
+    if (linkText !== undefined) {
+      const destStart = match.index + whole.length
+      const matched =
+        destStart < failedLinkRunEnd ? undefined : matchLinkDestination(line, destStart)
+      if (!matched || 'failedRunEnd' in matched) {
+        if (matched && 'failedRunEnd' in matched && matched.failedRunEnd > failedLinkRunEnd) {
+          failedLinkRunEnd = matched.failedRunEnd
+        }
+        // Resume after `[` so escapes or styles inside a failed label still parse.
+        INLINE.lastIndex = match.index + 1
+        continue
+      }
+      link = matched
+    }
     text += line.slice(last, match.index)
-    const [, bold1, bold2, code, linkText, url, italic1, italic2] = match
-    const inner = bold1 ?? bold2 ?? code ?? linkText ?? italic1 ?? italic2 ?? ''
+    last = codeEnd ?? link?.end ?? match.index + whole.length
+    // Resume after a code span or link so nothing inside it is read as a mark.
+    INLINE.lastIndex = last
+    if (escaped !== undefined) {
+      text += escaped
+      continue
+    }
     const start = offset + text.length
-    text += inner
+    if (ticks !== undefined) {
+      // Code spans keep backslashes literally; other inline text uses Markdown escapes.
+      text += line.slice(match.index + ticks.length, last - ticks.length)
+      spans.push({ start, end: offset + text.length, code: true })
+      continue
+    }
+    text += decodeInlineText(bold1 ?? bold2 ?? linkText ?? italic1 ?? italic2 ?? '')
     const end = offset + text.length
     spans.push(
       bold1 !== undefined || bold2 !== undefined
         ? { start, end, bold: true }
-        : code !== undefined
-          ? { start, end, code: true }
-          : url !== undefined
-            ? { start, end, link: url }
-            : { start, end, italic: true }
+        : link !== undefined
+          ? { start, end, link: link.url.replace(ESCAPED_PUNCTUATION, '$1') }
+          : { start, end, italic: true }
     )
-    last = match.index + match[0].length
   }
   return { text: text + line.slice(last), spans }
 }
@@ -70,8 +219,8 @@ export function markdownToDocText(markdown: string): MarkdownText {
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
     if (
       !trimmed ||
-      /^(-{3,}|\*{3,}|_{3,})$/.test(trimmed) ||
-      /^\|?[\s:|-]+\|[\s:|-]*$/.test(trimmed)
+      /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed) ||
+      /^[\s:|-][\s:-]*\|[\s:|-]*$/.test(trimmed)
     ) {
       open = false
     } else if (heading) {

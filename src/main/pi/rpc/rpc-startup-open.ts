@@ -10,6 +10,28 @@ import { JsonlRpcAgentExitError } from '../../jsonl-rpc/agent-connection'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import type { PiRpcSession } from './rpc-session'
 import { piStartFailure } from './rpc-startup-outcome'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import {
+  AgentSessionPreSpawnError,
+  launchPreparationFailure
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import type { PiRpcSessionAdapterDeps } from './rpc-session-adapter'
+import { buildPiRpcLaunch } from './launch/rpc-launch'
+
+export async function resolvePiStartLaunch(
+  deps: Pick<PiRpcSessionAdapterDeps, 'resolveLaunch'>,
+  { identity, spawnToken }: StructuredAgentSessionAcquireInput,
+  signal: AbortSignal
+) {
+  let launch: Awaited<ReturnType<PiRpcSessionAdapterDeps['resolveLaunch']>>
+  try {
+    launch = await waitForPromiseWithSignal(deps.resolveLaunch({ identity, spawnToken }), signal)
+  } catch (error) {
+    // A start withdrawn while resolving is a close, not a failed preparation.
+    throw signal.aborted ? new AgentSessionPreSpawnError(error) : launchPreparationFailure(error)
+  }
+  return { launch, spec: buildPiRpcLaunch(launch), fresh: !launch.sessionFile && !launch.forkFile }
+}
 
 /** Takes this child's own exit when first seen, so a start settling meanwhile cannot miss it; the
  *  verdict weighs a failure before it against that exit. */

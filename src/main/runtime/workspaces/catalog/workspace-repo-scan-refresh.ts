@@ -7,7 +7,6 @@ import {
   resolveWorktreeScanCacheTtlMs,
   resolveWorktreeScanRuntime
 } from './runtime-worktree-scan-cache'
-import { WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS } from './worktree-scan-admin-budget'
 import { getLocalProjectWorktreeGitOptionsForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { createLocalAdminFingerprintVerifier } from './repo-worktree-admin-fingerprint'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
@@ -72,10 +71,10 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS
     )
     // WSL execution cannot be described by local admin reads; a TTL at the ceiling could never reuse a probe.
-    const verifier =
-      ttlMs < WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS && !gitOptions.wslDistro
-        ? createLocalAdminFingerprintVerifier(repo)
-        : undefined
+    const adminVerifier = gitOptions.wslDistro
+      ? undefined
+      : createLocalAdminFingerprintVerifier(repo)
+    const verifier = adminVerifier && ttlMs < adminVerifier.ceilingMs ? adminVerifier : undefined
     const store = this.store
     const { observation, superseded } = await readWorktreeCatalog(
       repo,

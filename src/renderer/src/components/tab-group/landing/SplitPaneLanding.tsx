@@ -1,10 +1,11 @@
 import { shallow } from 'zustand/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback, useRef, useState } from 'react'
-import { FilePlus, Globe, Smartphone, TerminalSquare } from 'lucide-react'
+import { FilePlus, Globe, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAppStore } from '../../../store/index'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   ensureClientCreationActionAllowed,
@@ -20,6 +21,7 @@ import {
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sidebar-measured-width'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Command,
   CommandEmpty,
@@ -149,6 +151,7 @@ export function SplitPaneLanding({
     'components.tabGroup.splitPaneLanding.searchAgentsAndFiles',
     'Search agents and files'
   )
+  const closePaneLabel = t('components.tabGroup.splitPaneLanding.closePane', 'Close pane')
 
   const changeSelected = (next: string): void => {
     // Why: cmdk falls back to the first row when the highlighted row unmounts; the user's pick is gone, so late rows lead again.
@@ -231,6 +234,49 @@ export function SplitPaneLanding({
                   ? t('components.tabGroup.splitPaneLanding.searchShort', 'Search')
                   : searchLabel
               }
+              trailing={
+                onClosePane ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost-muted"
+                        size="icon-xs"
+                        className="-mr-2"
+                        aria-label={closePaneLabel}
+                        onClick={onClosePane}
+                        // Why: cmdk and the landing key handler sit above this button; keep Enter/Space and launcher nav keys off the list while letting Tab and Escape pass through.
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            if (isImeCompositionKeyDown(event)) {
+                              event.stopPropagation()
+                              return
+                            }
+                            event.preventDefault()
+                            event.stopPropagation()
+                            if (!event.repeat) {
+                              onClosePane()
+                            }
+                            return
+                          }
+                          if (
+                            movesLandingHighlight(event) ||
+                            event.key === 'ArrowRight' ||
+                            event.key === 'ArrowLeft'
+                          ) {
+                            event.stopPropagation()
+                          }
+                        }}
+                      >
+                        <X className="size-3" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={4}>
+                      {closePaneLabel}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : undefined
+              }
             />
             <CommandList
               ref={listRef}
@@ -289,15 +335,6 @@ export function SplitPaneLanding({
               ) : null}
             </CommandList>
           </Command>
-          {onClosePane ? (
-            <div className="mt-3 flex justify-center">
-              <Button type="button" variant="ghost" size="xs" onClick={onClosePane}>
-                <span className="text-muted-foreground">
-                  {t('components.tabGroup.splitPaneLanding.closePane', 'Close pane')}
-                </span>
-              </Button>
-            </div>
-          ) : null}
         </div>
       </div>
     </div>

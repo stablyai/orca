@@ -1,6 +1,8 @@
 /** Pairing offers requested by this host's owner: the desktop's Settings and `orca pair` mint the same offers. */
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { MobileRelayMintFailure } from '../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type { PairingAdminRpcContext } from '../../core'
+import type { DesktopPairingNotification } from '../../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
@@ -242,5 +244,33 @@ export async function createOwnerPairingOffer(
     webClientUrl: offer.webClientUrl,
     connectionMode: null,
     qr: null
+  }
+}
+
+export function createOwnerPairingAdminContext(args: {
+  server: PairingOfferServer
+  listDevices: PairingAdminRpcContext['listDevices']
+  revokeDevice: PairingAdminRpcContext['revokeDevice']
+  setOriginClientInstance: (deviceId: string, clientInstanceId: string) => void
+  onOfferCreated: (notification: DesktopPairingNotification) => void
+}): PairingAdminRpcContext {
+  return {
+    listDevices: args.listDevices,
+    revokeDevice: args.revokeDevice,
+    create: async (params, createdByDeviceId, createdByClientInstanceId) => {
+      const offer = await createOwnerPairingOffer(args.server, params, undefined, createdByDeviceId)
+      if (offer.available) {
+        if (createdByClientInstanceId) {
+          args.setOriginClientInstance(offer.deviceId, createdByClientInstanceId)
+        }
+        args.onOfferCreated({
+          kind: 'cli-offer-created',
+          deviceId: offer.deviceId,
+          scope: offer.scope,
+          createdAt: Date.now()
+        })
+      }
+      return offer
+    }
   }
 }
