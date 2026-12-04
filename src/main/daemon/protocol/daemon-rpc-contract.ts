@@ -155,6 +155,8 @@ export type SignalRequest = {
 export type ListSessionsRequest = {
   id: string
   type: 'listSessions'
+  /** Only these sessions are listed. Daemons from earlier builds ignore it and list every session. */
+  payload?: { sessionIds?: readonly string[] }
 }
 
 export type ShutdownIfIdleRequest = {

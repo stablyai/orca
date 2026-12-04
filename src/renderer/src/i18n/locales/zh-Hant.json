@@ -430,7 +430,9 @@
       "clientHostedTooltip": "透過 {{value0}} 瀏覽",
       "streamedTooltip": "在 {{value0}} 上瀏覽",
       "clientHostedDetail": "頁面在此裝置上呈現。網路流量和 DNS 透過遠端主機。",
-      "streamedDetail": "頁面在遠端主機上執行，並以串流方式傳送到這台裝置。"
+      "streamedDetail": "頁面在遠端主機上執行，並以串流方式傳送到這台裝置。",
+      "teammateTooltip": "透過 {{value0}} 瀏覽 localhost",
+      "teammateDetail": "頁面在此裝置上呈現。localhost 頁面透過共用主機；其他網站從你的網路載入。"
     },
     "remote": {
       "findUnavailable": "頁面從遠端主機串流時，無法使用「在頁面中尋找」。",
@@ -904,11 +906,17 @@
         "systemFont": "系統字型",
         "fontPreviewLabel": "聊天字型預覽",
         "fontPreview": "敏捷的棕色狐狸躍過懶狗。",
+        "fontPreviewLineSpacing": "較長回覆會依所選行高換行顯示。",
         "title": "聊天介面",
         "textSize": "文字大小",
         "textSizeDescription": "訊息、工具活動和訊息輸入框。在聊天中按 {{increase}} / {{decrease}} 也會更改此設定。",
         "codeTextSize": "程式碼文字大小",
         "codeTextSizeDescription": "程式碼區塊、行內程式碼、命令和工具輸出。",
+        "lineHeight": "行高",
+        "lineHeightDescription": "訊息段落與清單的行距。",
+        "lineHeightKeywordLineHeight": "行高",
+        "lineHeightKeywordLineSpacing": "行距",
+        "lineHeightKeywordLeading": "行間距",
         "width": "寬度",
         "widthDescription": "訊息和訊息輸入框在寬窗格中可延伸到的最大寬度。",
         "resetAppearance": "重設聊天外觀",
@@ -2070,6 +2078,7 @@
       "unsupported": "{{host}} 上無法使用 MCP 伺服器。",
       "title": "MCP 伺服器",
       "description": "你的代理程式可使用的伺服器。變更會套用至新的工作階段。",
+      "retry": "重試",
       "repo": {
         "on": "已在此存放庫中開啟",
         "add": "為此存放庫新增伺服器",
@@ -2223,6 +2232,14 @@
       "keywordDelay": "延遲",
       "keywordCooldown": "等待",
       "keywordSecurity": "安全性"
+    },
+    "pairedServerAccess": {
+      "thisServer": "此伺服器",
+      "sectionTitle": "來自其他電腦的訊息",
+      "tooltip": "已允許電腦上的代理程式可以向這裡的機器人傳送訊息和請求。",
+      "switchLabel": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人",
+      "updateServer": "請更新 {{server}} 上的 Orca",
+      "sharedAgent": "{{agent}}（共用）"
     },
     "about": {
       "star": {
@@ -15127,8 +15144,7 @@
             "741ff8a0d2": "推送並建立 {{value0}}"
           },
           "FileExplorer": {
-            "79b1537dd3": "選擇一個工作區來瀏覽檔案",
-            "2f4483d6c4": "沒有檔案符合此篩選條件"
+            "79b1537dd3": "選擇一個工作區來瀏覽檔案"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "新增資料夾",
@@ -15171,7 +15187,6 @@
             "31b4c3195d": "更多檔案管理員操作",
             "d95e30fe28": "重新整理檔案管理員",
             "6026b16950": "全部收合",
-            "c1f3f3ec70": "搜尋檔案內容",
             "openInApp": "在 {{app}} 中開啟"
           },
           "FileExplorerTreeStatus": {
@@ -15284,17 +15299,6 @@
             "localPortInUse": "連接埠 {{port}} 已被使用。請選擇其他本機連接埠。",
             "localPortRequiresPrivileges": "連接埠 {{port}} 需要提升權限。請使用本機連接埠 ≥ 1024。"
           },
-          "Search": {
-            "1abfb25a66": "輸入要在檔案中搜尋的內容",
-            "d56d140747": "按 Enter 進行搜尋",
-            "98c8435e36": "選擇要搜尋的工作區",
-            "dcc294f28d": "（結果被截斷）",
-            "resultsInFiles": "{{files}} 中有 {{results}}",
-            "resultCount_one": "{{count}} 筆結果",
-            "resultCount_other": "{{count}} 筆結果",
-            "fileCount_one": "{{count}} 個檔案",
-            "fileCount_other": "{{count}} 個檔案"
-          },
           "SearchFilters": {
             "01e4671ccf": "例如 *.min.js、dist/**",
             "0a6412a895": "要排除的檔案",
@@ -15302,10 +15306,10 @@
             "a69ee1bd0e": "要包含的檔案"
           },
           "SearchHeader": {
+            "693cbeadd0": "搜尋",
             "6234a5ef85": "使用正規表示式",
             "4567e6e0b6": "符合整個字詞",
-            "464ae3974f": "區分大小寫",
-            "693cbeadd0": "搜尋"
+            "464ae3974f": "區分大小寫"
           },
           "SearchQueryRow": {
             "queryLabel": "搜尋檔案",
@@ -16426,16 +16430,6 @@
             "description": "「{{value0}}」將被刪除。刪除後，也將無法透過 {{value1}} 自身的命令列恢復。",
             "remoteDescription": "「{{value0}}」將從 {{value2}} 刪除。刪除後，也將無法透過 {{value1}} 自身的命令列恢復。",
             "confirm": "刪除"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "查詢檔案",
-            "4d5a6b2a49": "清除檔案篩選器",
-            "7a9fb1e6aa": "內容"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "名稱",
-            "b3c8f1a902": "按名稱篩選檔案",
-            "f8a2c4d1e0": "檔案總管搜尋模式"
           },
           "GitHistoryCommitFiles": {
             "b2c3d4e5f6": "此提交沒有檔案變更"
@@ -19671,6 +19665,7 @@
           "orphanEntryLabel": "未指派的舊版自動化"
         },
         "automationPageParts": {
+          "nextRunDue": "待執行",
           "never": "從未",
           "now": "剛剛",
           "runStatusPending": "已排隊",
@@ -22597,6 +22592,8 @@
       },
       "antigravityAuth": {
         "chipLabel": "Antigravity 以 {{method}} 登入。變更",
+        "verifyGoogleAccount": "驗證 Google 帳戶",
+        "googleVerificationHelp": "Google 驗證說明",
         "chipTitle": "Antigravity 以 {{method}} 登入",
         "menuTitle": "Antigravity 登入方式",
         "detected": "已偵測到",
@@ -22641,7 +22638,10 @@
         "once": "允許一次",
         "thisServer": "此伺服器",
         "title": "{{from}} 想傳訊息給這台電腦上的 {{to}}",
-        "titlePills": "<from>{{from}}</from> 想傳訊息給這台電腦上的 <to>{{to}}</to>"
+        "allow": "允許",
+        "notNow": "暫不",
+        "serverTitle": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人？",
+        "serverTitlePills": "允許 <server>{{server}}</server> 上的代理程式傳訊息給這裡的機器人？"
       },
       "clientAsk": {
         "declined": "已拒絕",
@@ -24178,6 +24178,11 @@
           "bodyWithoutShortcut": "按一下這個按鈕，或按住 {{modifier}} 並按一下任一專案標題。",
           "action": "知道了"
         }
+      },
+      "clientHostedBrowser": {
+        "intro": {
+          "teammateBody": "遠端瀏覽器分頁現在在此裝置上呈現。localhost 頁面透過共用主機；其他網站從你的網路載入。"
+        }
       }
     },
     "dictation": {
@@ -25237,20 +25242,39 @@
       "label": "檔案瀏覽器根目錄",
       "full": "存放庫根目錄",
       "back": "返回 {{path}}",
-      "searchScope": "搜尋範圍：工作區檔案",
       "retry": "重試",
       "sparseStatus": "稀疏檢出",
       "scopeDetails": "關於稀疏檢出範圍",
       "scopeExplanation": "資料夾選擇器只改變顯示範圍，不會改變檢出的檔案。存放庫根目錄檢視也會顯示根目錄和上層資料夾中已檢出的檔案。",
-      "searchExplanation": "「名稱」篩選目前檢視的資料夾。「內容」搜尋整個工作區。稀疏檢出排除的檔案不會被搜尋。",
-      "findInFolder": "在 {{path}} 中查詢",
       "folderLoadError": "無法載入此資料夾：",
-      "emptyFolder": "此資料夾中沒有檔案"
+      "emptyFolder": "此資料夾中沒有檔案",
+      "combinedSearchExplanation": "搜尋磁碟上現有的檔案。"
     },
     "trashFailed": {
       "titleRecycleBin": "無法將「{{name}}」移至資源回收筒。要永久刪除嗎？",
       "titleTrash": "無法將「{{name}}」移至垃圾桶。要永久刪除嗎？",
       "description": "此操作無法復原。"
+    },
+    "combinedSearch": {
+      "files": "檔案",
+      "filesIn": "{{path}} 中的檔案",
+      "text": "文字",
+      "textInWorkspace": "工作區中的文字",
+      "showAll": "顯示全部 {{count}} 個",
+      "noResults": "沒有結果",
+      "refine": "符合項目過多",
+      "searching": "搜尋中…",
+      "noFiles": "沒有檔案",
+      "noMatches": "沒有相符項目",
+      "textMatchCountTruncated": "{{count}}+ 個文字相符項目",
+      "textMatchCount_other": "{{count}} 個文字相符項目",
+      "searchTextFor": "在文字中搜尋「{{query}}」",
+      "searchFailed": "搜尋失敗",
+      "fileOptionCollapsed_other": "{{name}}，{{count}} 個相符項目，已摺疊",
+      "fileOptionCollapsedWithFolder_other": "{{name}}，{{folder}}，{{count}} 個相符項目，已摺疊",
+      "fileOptionExpanded_other": "{{name}}，{{count}} 個相符項目，已展開",
+      "fileOptionExpandedWithFolder_other": "{{name}}，{{folder}}，{{count}} 個相符項目，已展開",
+      "matchOption": "第 {{line}} 行：{{preview}}"
     }
   },
   "sparsePreset": {
@@ -25565,7 +25589,11 @@
       "includeSummary": "包含：{{patterns}}",
       "excludeSummary": "排除：{{patterns}}"
     },
-    "noResults": "沒有結果。請嘗試其他搜尋內容或調整篩選條件。"
+    "unavailable": "此處無法使用",
+    "includePatternTooLong": "包含模式過長",
+    "excludePatternTooLong": "排除模式過長",
+    "textTooLong": "搜尋文字過長",
+    "textTimedOut": "搜尋逾時"
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "無法儲存刪除偏好設定",
@@ -25958,6 +25986,7 @@
     "failure": {
       "releaseNotReady": "此裝置尚無可用的較新版本。請稍後再檢查。",
       "updateServerUnreachable": "無法連線至更新伺服器。請稍候幾分鐘再試。",
+      "daemonProtocolDowngrade": "此版本使用的終端機服務可能比目前的 Orca 更舊，在此安裝可能會中斷已開啟的終端機和聊天。若仍要使用，請關閉終端機和聊天，結束 Orca，然後從其版本發行頁面手動安裝。",
       "channelUnsupportedPlatform": "「{{channel}}」管道僅適用於 macOS 和 Windows。",
       "unsignedDevChannel": "「{{channel}}」管道的版本未簽署。目前版本已簽署，只能安裝由 Orca 發行者簽署的更新。請從版本發行頁面下載並執行一次安裝程式，之後即可正常更新，包括切回穩定版。",
       "linuxPackageMissing": "下載的套件已不在更新快取中。請重新下載更新，或從官方發行版本頁面取得。",
@@ -26227,13 +26256,17 @@
       "browser": "瀏覽器",
       "agents": "代理程式",
       "otherTerminals": "其他終端機",
-      "privateBytes": "Orca、瀏覽器、代理程式與終端機的認可記憶體"
+      "privateBytes": "Orca、瀏覽器、代理程式與終端機的認可記憶體",
+      "teammates": "隊友"
     },
     "chatRow": {
       "tooltip": "{{agent}} 聊天，包括在其下執行的行程"
     },
     "browserProcesses": "瀏覽器分頁",
-    "sharedAgentProcesses": "共用代理程式行程"
+    "sharedAgentProcesses": "共用代理程式行程",
+    "sharedWithTeammates": "與隊友共享",
+    "teammateTerminal": "終端機",
+    "killTeammateTerminal": "強制結束 {{name}} 的終端機。窗格中所有未儲存的工作都會遺失。這無法復原。"
   },
   "browserExtensions": {
     "permission": {
@@ -28335,7 +28368,10 @@
       "waitingCount": "等待中的事件：{{count}}",
       "settings": "機器人設定…",
       "waitingFor": "正在等待 {{label}}",
-      "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}"
+      "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
+      "connecting": "正在連線…",
+      "share": "共享…",
+      "permissionNeeded": "需要權限"
     },
     "items": {
       "view": {
@@ -28464,7 +28500,8 @@
         "filtered": "沒有符合的項目。",
         "needsYou": "暫無需要你的項目。",
         "title": "還沒有項目",
-        "short": "還沒有項目。{{bot}} 接手的項目會顯示在這裡。"
+        "short": "還沒有項目。{{bot}} 接手的項目會顯示在這裡。",
+        "person": "沒有來自 {{name}} 的事項。"
       },
       "field": {
         "chat": "聊天",
@@ -28477,7 +28514,8 @@
         "clearAll": "清除篩選",
         "label": "篩選項目",
         "needsYou": "只看需要你",
-        "remove": "移除篩選 {{name}}"
+        "remove": "移除篩選 {{name}}",
+        "owner": "擁有者"
       },
       "group": {
         "closed": "已關閉",
@@ -28602,17 +28640,6 @@
       "moreAsks_one": "另有 {{count}} 個請求",
       "itemsNeedYou_one": "為你標記的 {{count}} 個項目"
     },
-    "pairedServers": {
-      "add": "新增已配對的伺服器",
-      "allAdded": "所有已配對的伺服器都已新增",
-      "heading": "已配對的伺服器",
-      "info": "關於已配對的伺服器",
-      "none": "沒有已配對的伺服器",
-      "remove": "移除",
-      "search": "搜尋已配對的伺服器",
-      "tooltip": "這些伺服器上的機器人和代理程式可以向 {{name}} 提問，不必每次都先問你。",
-      "removeServer": "移除 {{server}}"
-    },
     "chats": {
       "replying": "正在回覆…",
       "replyingState": "正在回覆",
@@ -28644,7 +28671,6 @@
       "cantReachHost": "無法連線至 {{host}}",
       "statusUnknown": "狀態未知",
       "onHost": "在 {{host}} 上",
-      "new": "新聊天",
       "title": "聊天",
       "search": "搜尋聊天和工作者",
       "empty": "旁支聊天、Slack 和 Linear 討論串以及自動化執行都會顯示在這裡，並附上各自啟動的工作者。",
@@ -28662,7 +28688,18 @@
       "older": "顯示 {{count}} 個較早的",
       "moreMatches_other": "還有 {{count}} 個符合項目。請輸入更多名稱內容來縮小搜尋範圍。",
       "searchFailed": "無法搜尋此機器人的聊天。",
-      "hideOlder": "隱藏較早的"
+      "hideOlder": "隱藏較早的",
+      "personHome": "{{name}} 的 Home",
+      "noMessages": "尚無訊息",
+      "searchPerson": "搜尋 {{name}} 的聊天",
+      "searchOwn": "搜尋你的聊天",
+      "noneFromPerson": "沒有 {{name}} 的聊天。",
+      "noneFromYou": "沒有你的聊天。",
+      "filter": {
+        "label": "依人員篩選",
+        "you": "你",
+        "everyone": "所有人"
+      }
     },
     "needs": {
       "access": "{{person}} 申請了存取權限",
@@ -28681,7 +28718,8 @@
       "permissionTool": "權限 · {{tool}}",
       "whereItRuns": "{{need}} · 請在其執行的位置開啟",
       "pairedAsk": "{{from}} 想傳訊息給 {{name}}",
-      "pairedAskDetail": "權限 · 傳訊息給 {{name}}"
+      "pairedAskThisServer": "此伺服器",
+      "pairedServerAccess": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人？"
     },
     "panel": {
       "idle": "閒置",
@@ -29690,7 +29728,6 @@
       "tryAgain": "重試"
     },
     "share": {
-      "shareBot": "分享機器人…",
       "none": "無",
       "noPurpose": "還沒有用途說明",
       "updatedAt": "更新於 {{date}}",
@@ -29707,7 +29744,6 @@
       "updating": "正在更新…",
       "publishing": "發布中…",
       "previewChanged": "預覽已變更。釋出前請先檢視。",
-      "manageSharing": "管理分享…",
       "secretFoundTitle": "發現機密資訊",
       "secretWhere": "{{flag}}，位於 {{where}} 第 {{line}} 行",
       "view": "檢視",
@@ -29748,10 +29784,8 @@
       "soul": "靈魂",
       "add": "新增",
       "binaryFile": "不是文字檔案，因此不顯示。",
-      "isShared": "{{name}} 已分享",
       "updatedJustNow": "剛剛更新",
       "stopSharing": "停止分享",
-      "manageLinks": "管理連結",
       "done": "完成",
       "stopTitle": "要停止分享 {{name}} 嗎？",
       "stopDescription": "連結將失效。",
@@ -29818,9 +29852,10 @@
       },
       "notIncluded": "未包含",
       "copy": {
-        "sharedBy": "由 {{who}} 分享",
         "viewOriginal": "檢視原始版本",
-        "originalGone": "已不可用"
+        "originalGone": "已不可用",
+        "copiedFrom": "複製自 {{who}}",
+        "sharedBy": "由 {{who}} 分享"
       },
       "error": {
         "blocked": "要分享的內容中發現了機密資訊。請移除後重試。",
@@ -29833,7 +29868,20 @@
         "avatarRefused": "Orca Cloud 拒絕了此機器人的頭像。請換一張圖片後重試。",
         "tooLarge": "此機器人太大，無法分享。請去掉部分記憶或技能後重試。"
       },
-      "duplicateSkill": "名稱相同，位於 {{folder}} · 未分享"
+      "duplicateSkill": "名稱相同，位於 {{folder}} · 未分享",
+      "invite": {
+        "invitedYou": "{{owner}} 邀請了你",
+        "view": "查看邀請",
+        "sharedWithYou": "{{owner}} 與你分享了它",
+        "uses": "使用",
+        "ownWorkspace": "你會在 {{owner}} 的電腦上擁有自己的聊天、終端機和瀏覽器分頁，並使用 {{owner}} 的帳號。",
+        "everyoneSeesChats": "所有有權存取的人都能看到 {{name}} 的全部聊天。",
+        "pausesThere": "那台電腦關機時它會暫停。"
+      },
+      "shareBot": "分享機器人…",
+      "manageSharing": "管理分享…",
+      "isShared": "{{name}} 已分享",
+      "manageLinks": "管理連結"
     },
     "host": {
       "errors": {
@@ -30286,6 +30334,21 @@
         "expired": "登入已逾期。請再試一次。",
         "couldNotSignIn": "無法登入。請再試一次。"
       }
+    },
+    "teamShare": {
+      "shareWithTeammates": "與隊友分享…"
+    },
+    "sharingPage": {
+      "teammates": "隊友",
+      "add": "新增",
+      "copyLink": "副本連結",
+      "createCopyLink": "建立副本連結",
+      "anyoneCanCopy": "任何擁有連結的人都可以建立副本",
+      "linkActions": "連結操作",
+      "changeIncluded": "變更包含的內容…",
+      "stopSharing": "停止分享…",
+      "allYourLinks": "你的所有連結",
+      "alreadyUpToDate": "連結已是最新"
     }
   },
   "plugins": {

@@ -276,6 +276,7 @@ export async function initializeAcpStructuredSession(
     steeringSessionId: spec.dialect.sessionSteering?.(initialized) ? started.sessionId : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
+    withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
     dialect: spec.dialect,
