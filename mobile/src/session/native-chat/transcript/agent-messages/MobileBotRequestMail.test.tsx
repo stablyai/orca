@@ -92,7 +92,7 @@ async function open(purpose: 'question' | 'handoff' | 'status', chatId: string |
   return { shown: one('data-shown'), copied: one('data-copied'), said }
 }
 
-const NOTE = "Copy includes hidden notes."
+const NOTE = 'Copy includes hidden notes.'
 const HANDOFF = "Handoff: this chat's agent now owns the job."
 
 it("shows a question and a handoff this chat's host holds without Orca's notes; Copy keeps them", async () => {
