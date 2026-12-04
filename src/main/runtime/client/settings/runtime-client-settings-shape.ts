@@ -27,7 +27,6 @@ export type RuntimeClientSettings = Pick<
   | 'agentDefaultArgs'
   | 'agentDefaultEnv'
   | 'agentStatusHooksEnabled'
-  | 'agentHookConsent'
   | 'claudeSubagentNavigationEnabled'
   | 'terminalCopyTrimsGutter'
   | 'terminalScrollbackRows'
@@ -128,7 +127,6 @@ export type RuntimeHostDisplayLabelOverrides = Partial<
 export type RuntimeClientSettingsUpdate = Pick<
   Partial<GlobalSettings>,
   | 'agentStatusHooksEnabled'
-  | 'agentHookConsent'
   | 'claudeSubagentNavigationEnabled'
   | 'botsEnabled'
   | 'artifactSharingEnabled'
