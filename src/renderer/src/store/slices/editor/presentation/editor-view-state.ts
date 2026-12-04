@@ -9,9 +9,23 @@ import {
   COMBINED_DIFF_FILE_TREE_DEFAULT_WIDTH
 } from '../../../../../../shared/source-control/diff/combined-diff-file-tree-width'
 
+/**
+ * A notebook tab's live Source session, remembered by the identity of the text it last saved so
+ * it outlives the editor panel. Never persisted; the text itself is not kept.
+ */
+export type NotebookSourceSession = {
+  filePath: string
+  /** Hex SHA-256 of the saved text's UTF-8 bytes. */
+  sha256: string
+  utf8Bytes: number
+}
+
 export type EditorViewState = {
   markdownViewMode: Record<string, MarkdownViewMode>
   setMarkdownViewMode: (fileId: string, mode: MarkdownViewMode) => void
+  /** Keyed by tab (file) id; cleared on leaving Source, on close and when the text changes. */
+  notebookSourceSessions: Record<string, NotebookSourceSession>
+  setNotebookSourceSession: (fileId: string, session: NotebookSourceSession | null) => void
   setMarkdownDefaultViewMode: (mode: MarkdownDefaultViewMode) => void
   markdownRichModeSizeOverride: Record<string, boolean>
   setMarkdownRichModeSizeOverride: (fileId: string, enabled: boolean) => void
@@ -27,13 +41,40 @@ export type EditorViewState = {
   setCombinedDiffFileTreeWidth: (width: number) => void
 }
 
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const next = { ...record }
+  delete next[key]
+  return next
+}
+
+/** The record without the closing tabs' entries. */
+export function omitFileIds<T>(
+  record: Record<string, T>,
+  closing: ReadonlySet<string>
+): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([fileId]) => !closing.has(fileId)))
+}
+
 export function createEditorViewState(set: EditorSet, get: EditorGet): EditorViewState {
   return {
     markdownViewMode: {},
     setMarkdownViewMode: (fileId, mode) =>
       set((s) => ({
-        markdownViewMode: { ...s.markdownViewMode, [fileId]: mode }
+        markdownViewMode: { ...s.markdownViewMode, [fileId]: mode },
+        // Leaving Source ends a notebook's Source session.
+        ...(mode !== 'source' && fileId in s.notebookSourceSessions
+          ? { notebookSourceSessions: withoutKey(s.notebookSourceSessions, fileId) }
+          : {})
       })),
+    notebookSourceSessions: {},
+    setNotebookSourceSession: (fileId, session) =>
+      set((s) =>
+        session
+          ? { notebookSourceSessions: { ...s.notebookSourceSessions, [fileId]: session } }
+          : fileId in s.notebookSourceSessions
+            ? { notebookSourceSessions: withoutKey(s.notebookSourceSessions, fileId) }
+            : s
+      ),
     setMarkdownDefaultViewMode: (mode) => {
       set((s) => ({ markdownViewMode: markdownViewModesForNewDefault(s, mode) }))
       void get().updateSettings({ markdownDefaultViewMode: mode })

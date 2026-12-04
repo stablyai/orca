@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { parseNotebookTooLargeMessage } from '../../../../../shared/editor/notebooks/notebook-file-size-limit'
 import {
   REMOTE_FILE_CHANGED_DURING_READ_MESSAGE,
   REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE,
@@ -44,6 +45,14 @@ export function formatFileLoadErrorMessage(message: string): string {
     return translate(
       'auto.components.editor.fileLoadError.remotePagedReadUnsupported',
       'Remote file is larger than the 512 KB this Orca server can send. Update the server to open it.'
+    )
+  }
+  const notebookTooLarge = parseNotebookTooLargeMessage(unwrapped)
+  if (notebookTooLarge) {
+    return translate(
+      'auto.components.editor.fileLoadError.notebookTooLarge',
+      "This notebook is {{size}} MB, over Orca's {{limit}} MB notebook limit. Clear its outputs to open it.",
+      { size: notebookTooLarge.sizeMb, limit: notebookTooLarge.limitMb }
     )
   }
   const tooLarge = unwrapped.match(

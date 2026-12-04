@@ -16,6 +16,10 @@ import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
 import { hasRecentSelfWrite } from './editor-self-write-registry'
 import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 import {
+  endNotebookSourceSessionUnlessSaved,
+  tabContentAfterSave
+} from '../notebook/notebook-source-session'
+import {
   externalChangeRecordViewIds,
   updateStaleEditorText,
   withRecordDiskText
@@ -45,6 +49,8 @@ type UseEditorPanelExternalContentEventsParams = {
   ) => Promise<void>
   openFilesRef: MutableRefObject<OpenFile[]>
   editorViewModeRef: MutableRefObject<EditorViewModeByFile>
+  /** The panel's last rendered content, to tell whether a saving tab was showing Source. */
+  fileContentsRef: MutableRefObject<Record<string, FileContent>>
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 }
@@ -71,6 +77,7 @@ export function useEditorPanelExternalContentEvents({
   loadFileContent,
   openFilesRef,
   editorViewModeRef,
+  fileContentsRef,
   setFileContents,
   setDiffContents
 }: UseEditorPanelExternalContentEventsParams): void {
@@ -192,9 +199,10 @@ export function useEditorPanelExternalContentEvents({
         return
       }
       if (file.mode === 'edit' || file.mode === 'markdown-preview') {
+        const savedTab = tabContentAfterSave(file, detail.content, fileContentsRef.current[file.id])
         setFileContents((prev) => ({
           ...withRecordDiskText(prev, recordViewIds, file.id, detail.content),
-          [file.id]: { content: detail.content, isBinary: false }
+          [file.id]: savedTab(prev[file.id])
         }))
       }
       if (file.mode === 'edit' || file.mode === 'markdown-preview') {
@@ -214,6 +222,7 @@ export function useEditorPanelExternalContentEvents({
         setFileContents((prev) => updateStaleEditorText(prev, fileId, event.detail.savedContent))
         // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
+        endNotebookSourceSessionUnlessSaved(file, event.detail.savedContent)
         if (file && isVisibleRef.current && fileId === activeContentFileIdRef.current) {
           void loadFileContent(file.filePath, file.id, file.worktreeId, file.relativePath, {
             force: true
@@ -229,6 +238,7 @@ export function useEditorPanelExternalContentEvents({
     }
   }, [
     activeContentFileIdRef,
+    fileContentsRef,
     isVisibleRef,
     loadFileContent,
     openFilesRef,

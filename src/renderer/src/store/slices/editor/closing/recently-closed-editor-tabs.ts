@@ -110,6 +110,7 @@ export function createRecentlyClosedEditorTabs(
               activeFileId: null,
               activeTabType: 'terminal',
               markdownViewMode: keptOnly(s.markdownViewMode),
+              notebookSourceSessions: keptOnly(s.notebookSourceSessions),
               markdownRichModeSizeOverride: keptOnly(s.markdownRichModeSizeOverride),
               editorViewMode: keptOnly(s.editorViewMode),
               markdownFrontmatterVisible: keptOnly(s.markdownFrontmatterVisible),
@@ -133,6 +134,11 @@ export function createRecentlyClosedEditorTabs(
           )
           const newMarkdownViewMode = Object.fromEntries(
             Object.entries(s.markdownViewMode).filter(([fileId]) => remainingFileIds.has(fileId))
+          )
+          const newNotebookSourceSessions = Object.fromEntries(
+            Object.entries(s.notebookSourceSessions).filter(([fileId]) =>
+              remainingFileIds.has(fileId)
+            )
           )
           const newMarkdownRichModeSizeOverride = Object.fromEntries(
             Object.entries(s.markdownRichModeSizeOverride).filter(([fileId]) =>
@@ -214,6 +220,7 @@ export function createRecentlyClosedEditorTabs(
                 : s.activeBrowserTabId,
             activeTabType: browserTabsForWorktree.length > 0 ? 'browser' : 'terminal',
             markdownViewMode: newMarkdownViewMode,
+            notebookSourceSessions: newNotebookSourceSessions,
             markdownRichModeSizeOverride: newMarkdownRichModeSizeOverride,
             editorViewMode: newEditorViewMode,
             markdownFrontmatterVisible: newMarkdownFrontmatterVisible,

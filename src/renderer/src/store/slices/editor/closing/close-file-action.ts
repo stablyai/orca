@@ -13,6 +13,7 @@ import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import { type ClosedEditorTabSnapshot, MAX_RECENT_CLOSED_EDITOR_TABS } from '../types/open-file'
 import { removeMarkdownVisibilityKeys } from '../tabs/workspace-editor-item'
+import { omitFileIds } from '../presentation/editor-view-state'
 import {
   deleteUntouchedUntitledFile,
   shouldDeleteUntouchedUntitledFile
@@ -279,6 +280,7 @@ export function createCloseFileAction(
             activeFileIdByWorktree: newActiveFileIdByWorktree,
             activeTabTypeByWorktree: newActiveTabTypeByWorktree,
             markdownViewMode: newMarkdownViewMode,
+            notebookSourceSessions: omitFileIds(s.notebookSourceSessions, fileIdsToClose),
             markdownRichModeSizeOverride: newMarkdownRichModeSizeOverride,
             editorViewMode: newEditorViewMode,
             markdownFrontmatterVisible: newMarkdownFrontmatterVisible,

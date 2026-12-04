@@ -18171,6 +18171,7 @@
           "noPython": "Python wurde auf diesem Computer nicht gefunden. Python von [python.org](https://www.python.org/downloads/) installieren und die Zelle dann erneut ausführen.",
           "kernelDied": "Der Kernel ist abgestürzt.",
           "outputTruncated": "Ausgabe gekürzt: Orca hat den Anfang der Ausgabe dieser Zelle behalten und den Rest verworfen. Um alles zu behalten, schreibe sie stattdessen in eine Datei.",
+          "outputNotDrawn": "Ausgabe nicht angezeigt: Dieses Notebook hat zu viel Ausgabe zum Darstellen. Sie bleibt in der Datei erhalten.",
           "localOnly": "Notebook-Zellen können nur für Dateien auf diesem Computer ausgeführt werden.",
           "pythonOnly": "In Orca können nur Python-Notebooks ausgeführt werden.",
           "ownerUnresolved": "Orca kann noch nicht feststellen, auf welchem Computer sich dieses Notebook befindet. Daher können seine Zellen nicht ausgeführt werden.",
@@ -18639,6 +18640,10 @@
               "notice": "Diese Datei wurde auf dem Datenträger geändert, seit dieser Abschnitt geladen wurde."
             },
             "bytesUpdateRequired": "Zum Speichern von Binärdateien hier ist ein neuerer Orca-Server erforderlich. Aktualisiere den Orca-Server und versuche es erneut.",
+            "notebookTooLarge": {
+              "title": "Nicht gespeichert: {{size}} MB über {{limit}} MB",
+              "description": "Änderungen bleiben. Ausgaben löschen, dann speichern."
+            },
             "notUtf8": {
               "notice": "Automatisches Speichern ist für {{name}} pausiert, da die Datei kein UTF-8-Text ist. Manuelles Speichern schreibt sie als UTF-8 neu und ersetzt alle Zeichen, die kein gültiges UTF-8 sind.",
               "refused": "Diese Datei ist kein UTF-8-Text und wurde daher nicht gespeichert.",
@@ -18781,7 +18786,8 @@
           "changedDuringRead": "Die Datei wurde während des Ladens auf der Festplatte geändert. Lade die Datei neu, um die neueste Version zu sehen.",
           "remotePathIsDirectory": "Der Remote-Pfad ist ein Verzeichnis",
           "remotePagedReadUnsupported": "Die Remote-Datei ist größer als die 512 KB, die dieser Orca-Server senden kann. Aktualisiere den Server, um sie zu öffnen.",
-          "remoteFileTooLarge": "Die Remote-Datei ist zu groß, um sie im Editor zu öffnen ({{bytes}} Bytes)"
+          "remoteFileTooLarge": "Die Remote-Datei ist zu groß, um sie im Editor zu öffnen ({{bytes}} Bytes)",
+          "notebookTooLarge": "Dieses Notebook ist {{size}} MB groß und überschreitet Orcas Notebook-Limit von {{limit}} MB. Lösche seine Ausgaben, um es zu öffnen."
         },
         "BinaryFileDefaultAppButton": {
           "downloadFailed": "„{{value0}}“ konnte nicht heruntergeladen werden.",

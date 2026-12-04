@@ -11,6 +11,10 @@ import {
   getMarkdownViewModes
 } from '../view-mode/markdown-preview-controls'
 import { getEditorHeaderOpenFileState } from './header/editor-header'
+import {
+  hasLiveNotebookSourceSession,
+  isNotebookTextTooLarge
+} from '../notebook/notebook-source-session'
 import type { EditorToggleValue } from '../view-mode/EditorViewToggle'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import { canToggleChangesModeForFile } from '../view-mode/editor-panel-file-mode'
@@ -121,10 +125,24 @@ export function getEditorPanelRenderModel({
     markdownDefaultViewMode
   )
   const storedMarkdownViewMode = markdownViewMode[activeFile.id]
-  const mdViewMode: MarkdownViewMode =
-    hasViewModeToggle &&
-    storedMarkdownViewMode !== undefined &&
-    markdownViewModes.includes(storedMarkdownViewMode)
+  const inlineFileContent = activeFile.mode === 'edit' ? fileContents[activeFile.id] : undefined
+  const isNotebookEdit = viewerLanguage === 'notebook' && activeFile.mode === 'edit'
+  // Why: past the limit, only the tab's own live Source session (a draft it grew and saved there)
+  // may keep the raw JSON in Source; a fresh read, retry or external growth opens the notebook view.
+  const notebookSourceTooLarge =
+    isNotebookEdit &&
+    isNotebookTextTooLarge(inlineFileContent?.content) &&
+    !(storedMarkdownViewMode === 'source' && hasLiveNotebookSourceSession(inlineFileContent))
+  // Text plugins never get an oversized notebook, even inside a Source session.
+  const notebookTooLargeForPlugins =
+    isNotebookEdit &&
+    (isNotebookTextTooLarge(inlineFileContent?.content) ||
+      isNotebookTextTooLarge(editorDrafts[activeFile.id]))
+  const mdViewMode: MarkdownViewMode = notebookSourceTooLarge
+    ? 'rich'
+    : hasViewModeToggle &&
+        storedMarkdownViewMode !== undefined &&
+        markdownViewModes.includes(storedMarkdownViewMode)
       ? storedMarkdownViewMode
       : defaultMarkdownViewMode
   const editorToggleModes = getEditorToggleModes({
@@ -134,11 +152,13 @@ export function getEditorPanelRenderModel({
   })
   const isBinaryEditSurface =
     activeFile.mode === 'edit' && fileContents[activeFile.id]?.isBinary === true
-  const availableEditorToggleModes =
+  const changesToggleModes =
     isBinaryEditSurface || !canToggleChangesModeForFile(activeFile)
       ? editorToggleModes.filter((mode) => mode !== 'changes')
       : editorToggleModes
-  const inlineFileContent = activeFile.mode === 'edit' ? fileContents[activeFile.id] : undefined
+  const availableEditorToggleModes = notebookSourceTooLarge
+    ? changesToggleModes.filter((mode) => mode !== 'source')
+    : changesToggleModes
   const customEditorContentReady =
     activeFile.mode === 'edit' &&
     inlineFileContent !== undefined &&
@@ -147,7 +167,10 @@ export function getEditorPanelRenderModel({
     activeFile.conflict === undefined
   // Read-only tabs keep raw source, as for every other rich view.
   const textEditorEligible =
-    customEditorContentReady && !rawReadOnly && inlineFileContent?.isBinary !== true
+    customEditorContentReady &&
+    !rawReadOnly &&
+    inlineFileContent?.isBinary !== true &&
+    !notebookTooLargeForPlugins
   // Bytes editors honor read-only themselves, so they open read-only tabs too; they need a pageable route.
   const bytesEditorEligible =
     customEditorContentReady && inlineFileContent?.byteSource !== undefined

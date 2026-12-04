@@ -239,6 +239,7 @@ export function useEditorPanelContentState({
     loadFileContent,
     openFilesRef,
     editorViewModeRef,
+    fileContentsRef,
     setFileContents,
     setDiffContents
   })

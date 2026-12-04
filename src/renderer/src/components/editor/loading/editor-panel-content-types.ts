@@ -54,6 +54,11 @@ export type FileContent = {
   isStale?: boolean
   /** How the loader reached the file, so a binary custom editor can page its bytes from the same host. */
   byteSource?: RuntimeFileReadArgs
+  /**
+   * The text a notebook tab's live Source session saved. A notebook past the Source limit stays
+   * in Source only while this is its content; any other content change ends the session.
+   */
+  sourceSessionText?: string
 }
 
 export type DiffContent = GitDiffResult & {

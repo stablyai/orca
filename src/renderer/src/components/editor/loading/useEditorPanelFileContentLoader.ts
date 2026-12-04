@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readEditorPanelFileContent } from './editor-panel-file-reads'
+import { admitRead, withLoadedFileContent } from './loaded-file-content'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   getConnectionIdForFile,
@@ -8,7 +9,7 @@ import {
 } from '@/lib/workspace/ownership/connection-context'
 import { useAppStore } from '@/store/index'
 import { getRuntimeFileReadScope } from '@/runtime/files/runtime-file-routing'
-import { keepShownCsvPreview, readEditorCsvFileContent } from '../csv/preview/csv-file-content'
+import { readEditorCsvFileContent } from '../csv/preview/csv-file-content'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
@@ -229,6 +230,7 @@ export function useEditorPanelFileContentLoader({
         const result = await readEditorPanelFileContent(key, options, () =>
           readEditorCsvFileContent(readArgs, allowPagedPreview)
         )
+        const session = await admitRead(filePath, id, result, restoredOpenFile, requestCurrent)
         if (!requestCurrent()) {
           return
         }
@@ -266,7 +268,7 @@ export function useEditorPanelFileContentLoader({
           : null
         const loaded = byteSource ? { ...result, byteSource } : result
         setFileContents((prev) =>
-          requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
+          requestCurrent() ? withLoadedFileContent(prev, id, loaded, session) : prev
         )
         stampCleanTabDiskBaseline(id, result)
       } catch (err) {

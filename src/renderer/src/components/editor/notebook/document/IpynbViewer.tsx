@@ -23,6 +23,7 @@ import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
 import { IpynbKernelToolbar } from '../kernel/IpynbKernelToolbar'
 import { parseIpynb } from './ipynb-parse'
+import { selectHiddenNotebookOutputs } from '../outputs/ipynb-output-draw-budget'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
 import { getIpynbCellKey } from './ipynb-source-drafts'
 import { useIpynbCellExecution } from '../kernel/useIpynbCellExecution'
@@ -95,6 +96,10 @@ export default function IpynbViewer({
       }
     }
   }, [content])
+  const hiddenOutputs = useMemo(
+    () => (parsed.notebook ? selectHiddenNotebookOutputs(parsed.notebook.cells) : null),
+    [parsed.notebook]
+  )
   const deactivateEditor = useCallback((): void => setEditingCellKey(null), [])
   const {
     rootRef,
@@ -271,7 +276,12 @@ export default function IpynbViewer({
                       }
                       onChange={(nextSource) => updateCellSource(index, nextSource)}
                     />
-                    <IpynbCellRunOutputs filePath={filePath} cellKey={cellKey} cell={cell} />
+                    <IpynbCellRunOutputs
+                      filePath={filePath}
+                      cellKey={cellKey}
+                      cell={cell}
+                      hiddenOutputs={hiddenOutputs}
+                    />
                   </div>
                   <IpynbCellToolbar
                     kind={cell.kind}
