@@ -165,7 +165,7 @@ export function MobileNativeChatOverlayContent({
     workerApprovals: controller.nativeChatWorkerApprovals.open
   })
   const visualSource = controller.nativeChatVisualSource
-  const followUp = useMobileNativeChatFollowUpSend(controller.nativeChatSendWithOutcome, sessionId)
+  const followUp = useMobileNativeChatFollowUpSend(controller, sessionId)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const itemSource = controller.nativeChatItemSource
   const detailSource = useMobileNativeChatDetailSource(itemSource, fullContent.detail)
