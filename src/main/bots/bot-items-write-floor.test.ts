@@ -3,11 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
-import {
-  migrateSqliteSchema,
-  writeFloorAfter,
-  type SqliteMigration
-} from '../sqlite/sqlite-schema-write-floor'
+import { migrateSqliteSchema, type SqliteMigration } from '../sqlite/sqlite-schema-write-floor'
 import { botFailureText, readBotFailure } from '../../shared/bots/bot-failure-copy'
 import { mapRuntimeError } from '../runtime/rpc/responses/rpc-response'
 import type { BotItemBotActor } from './bot-items-input'
@@ -110,7 +106,7 @@ describe('items write floor', () => {
     const newer = memoryFileOf(BOT_ITEMS_MIGRATIONS)
     migrateSqliteSchema(newer, [...BOT_ITEMS_MIGRATIONS, NO_OP_STEP])
     expect(newer.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length + 1)
-    expect(floorOf(newer)).toBe(writeFloorAfter(BOT_ITEMS_MIGRATIONS, BOT_ITEMS_MIGRATIONS.length))
+    expect(floorOf(newer)).toBe(5)
     newer.close()
   })
 
@@ -194,7 +190,7 @@ describe('items write floor', () => {
         .get()
     }).toEqual({
       version: BOT_ITEMS_MIGRATIONS.length + 1,
-      floor: writeFloorAfter(BOT_ITEMS_MIGRATIONS, BOT_ITEMS_MIGRATIONS.length),
+      floor: 5,
       halfDone: undefined
     })
     db.close()

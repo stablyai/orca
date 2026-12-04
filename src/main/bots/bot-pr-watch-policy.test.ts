@@ -7,7 +7,6 @@ import {
   parseBotPrWatchTriggerId,
   PR_WATCH_INACTIVITY_CUTOFF_MS,
   PR_WATCH_MAX_CI_CONFLICT_CYCLES,
-  PR_WATCH_MAX_COMMENT_ONLY_WAKES,
   resolveBotPrWatchOwner,
   SHARED_PR_EVENTS,
   watchedExplicitPrSubject,
@@ -268,10 +267,20 @@ describe('bot-pr-watch policy and trigger routing', () => {
     })
     expect(passed).toMatchObject({ kind: 'wake', patch: { ciCycles: 0, awaitingPush: false } })
 
-    // 10 comment-only wakes succeed; 11th pauses with comment_cap.
+    // 10 comment-only wakes succeed (9 already recorded -> 10th wakes); 11th (10 already recorded) pauses.
     expect(
       evaluateBotPrWatchEvent({
-        watch: watch({ commentWakes: PR_WATCH_MAX_COMMENT_ONLY_WAKES }),
+        watch: watch({ commentWakes: 9 }),
+        event: { event: 'comment', actor: 'alice', occurredAt: NOW + 4500 },
+        prIsDraft: false,
+        settings: {},
+        isSingleOwner: true,
+        now: NOW + 4500
+      })
+    ).toMatchObject({ kind: 'wake', patch: { commentWakes: 10, awaitingPush: true } })
+    expect(
+      evaluateBotPrWatchEvent({
+        watch: watch({ commentWakes: 10 }),
         event: { event: 'comment', actor: 'alice', occurredAt: NOW + 5000 },
         prIsDraft: false,
         settings: {},

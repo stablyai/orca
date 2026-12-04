@@ -409,10 +409,57 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
         commentWakes: 0
       })
 
-      // Single-bot owner reply does NOT churn subscriptions, but when two active bots share one PR,
-      // an owner reply shifting ownership MUST report subscriptionChanged=true with updatedWatches.
+      // Unchanged sync keeps subscriptionChanged=false; active owner reply flags subscriptionChanged=true
+      // so state-trigger slot priority and shared-PR ownership both refresh cleanly.
+      expect(store.prWatchSync({ itemUid: i3.uid }, NOW + 55).subscriptionChanged).toBe(false)
       store.ownerComment(i3.uid, 'single-bot reply', OWNER)
-      expect(store.prWatchSync({ itemUid: i3.uid }, NOW + 60).subscriptionChanged).toBe(false)
+      const bumped = store.prWatchSync({ itemUid: i3.uid }, NOW + 60)
+      expect(bumped.subscriptionChanged).toBe(true)
+      expect(bumped.updatedWatches?.map((w) => w.botId)).toEqual([BOT.botId])
+
+      // Stale candidate arm after item closes or loses bot ownership rejects cleanly;
+      // explicit null headSha/draft clears stale metadata on item_closed reactivation.
+      store.close(i3.uid, 'done', 'finished 3', BOT)
+      store.prWatchSync({ itemUid: i3.uid }, NOW + 70)
+      expect(
+        store.prWatchArm({
+          botId: BOT.botId,
+          prSubject: 'acme/app#99',
+          itemUid: i3.uid,
+          chatId: 'chat-3',
+          lastEventId: store.get(i3.uid)!.lastEventId,
+          now: NOW + 75
+        })
+      ).toEqual({ watch: null, subscriptionChanged: false })
+      const i4 = store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: 'chat-4',
+          source: { kind: 'home', title: null },
+          title: 'Item 4',
+          status: 'working',
+          links: [{ kind: 'pr', ref: 'acme/app#99' }]
+        },
+        BOT
+      )
+      const cleared = store.prWatchArm({
+        botId: BOT.botId,
+        prSubject: 'acme/app#99',
+        itemUid: i4.uid,
+        chatId: 'stale-chat',
+        headSha: null,
+        draft: null,
+        lastEventId: 0,
+        now: NOW + 80
+      })
+      expect(cleared.subscriptionChanged).toBe(true)
+      expect(cleared.watch).toMatchObject({
+        itemUid: i4.uid,
+        chatId: 'chat-4',
+        headSha: null,
+        draft: null
+      })
+
       const botB = { kind: 'bot', botId: 'bot-b', chatId: 'chat-b' } as const
       const iB = store.add(
         {
@@ -433,8 +480,8 @@ describe('BotPrWatchTables in bot-items.sqlite', () => {
         lastEventId: store.get(iB.uid)!.lastEventId,
         now: NOW + 100
       })
-      store.ownerComment(i3.uid, 'take over PR 99', OWNER)
-      const takeover = store.prWatchSync({ itemUid: i3.uid }, NOW + 200)
+      store.ownerComment(i4.uid, 'take over PR 99', OWNER)
+      const takeover = store.prWatchSync({ itemUid: i4.uid }, NOW + 200)
       expect(takeover.subscriptionChanged).toBe(true)
       expect(takeover.updatedWatches?.map((w) => w.botId)).toEqual([BOT.botId])
     } finally {

@@ -38,23 +38,19 @@ export type BotPrWatchSyncResult = {
   activeWatches?: BotPrWatchRecord[]
 }
 
-const UPSERT = `INSERT INTO bot_pr_watches (bot_id, pr_subject, item_uid, paused_reason, updated_at, data)
-  VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(bot_id, pr_subject) DO UPDATE SET
-    item_uid = excluded.item_uid, paused_reason = excluded.paused_reason, updated_at = excluded.updated_at, data = excluded.data`
+const UPSERT = `INSERT INTO bot_pr_watches (bot_id, pr_subject, item_uid, paused_reason, updated_at, data) VALUES (?, ?, ?, ?, ?, ?)
+  ON CONFLICT(bot_id, pr_subject) DO UPDATE SET item_uid = excluded.item_uid, paused_reason = excluded.paused_reason, updated_at = excluded.updated_at, data = excluded.data`
 const SIBLING_SQL = `SELECT i.uid, i.chat_id, i.last_event_id FROM active_item_links l JOIN items i ON i.uid = l.item_uid
-  WHERE l.kind = 'pr' AND l.ref = ? COLLATE NOCASE AND i.owner_bot_id = ? AND i.assignee_kind IS NULL AND i.uid != ?
-    AND i.status NOT IN ('done', 'canceled') ORDER BY i.last_activity_at DESC, i.last_event_id DESC LIMIT 1`
-const OWNER_AGG_SQL = `SELECT MAX(id) AS max_id,
-  MAX(CASE WHEN json_extract(actor, '$.kind') = 'owner' THEN id ELSE 0 END) AS owner_id,
-  MAX(CASE WHEN json_extract(actor, '$.kind') = 'owner' THEN created_at ELSE 0 END) AS owner_at
-  FROM item_events WHERE item_uid = ? AND id > ?`
+  WHERE l.kind = 'pr' AND l.ref = ? COLLATE NOCASE AND i.owner_bot_id = ? AND i.assignee_kind IS NULL AND i.uid != ? AND i.status NOT IN ('done', 'canceled') ORDER BY i.last_activity_at DESC, i.last_event_id DESC LIMIT 1`
+const OWNER_AGG_SQL = `SELECT MAX(id) AS max_id, MAX(CASE WHEN json_extract(actor, '$.kind') = 'owner' THEN id ELSE 0 END) AS owner_id,
+  MAX(CASE WHEN json_extract(actor, '$.kind') = 'owner' THEN created_at ELSE 0 END) AS owner_at FROM item_events WHERE item_uid = ? AND id > ?`
 const OPEN_LINKS_SQL = (tbl: string, where: string) =>
   `SELECT l.ref, i.uid, i.owner_bot_id, i.chat_id, i.last_event_id FROM ${tbl} l JOIN items i ON i.uid = l.item_uid
    WHERE ${where}l.kind = 'pr' AND i.assignee_kind IS NULL AND i.status NOT IN ('done', 'canceled') ORDER BY i.last_activity_at DESC, i.last_event_id DESC`
 const TERMINAL_SQL =
   "SELECT 1 FROM bot_pr_watches WHERE pr_subject = ? AND paused_reason IN ('merged', 'closed') LIMIT 1"
-const OTHER_ACTIVE_SQL =
-  'SELECT 1 FROM bot_pr_watches WHERE pr_subject = ? AND bot_id != ? AND paused_reason IS NULL LIMIT 1'
+const ARM_ITEM_SQL = `SELECT i.chat_id, i.last_event_id FROM items i JOIN active_item_links l ON l.item_uid = i.uid
+  WHERE i.uid = ? AND i.owner_bot_id = ? AND i.assignee_kind IS NULL AND i.status NOT IN ('done', 'canceled') AND l.kind = 'pr' AND l.ref = ? COLLATE NOCASE LIMIT 1`
 const NON_TERMINAL = "(paused_reason IS NULL OR paused_reason NOT IN ('merged', 'closed'))"
 const ZERO = { ciCycles: 0, commentWakes: 0, awaitingPush: false } as const
 const norm = (s: string) => normalizePrWatchSubject(s) ?? s.trim().toLowerCase()
@@ -75,7 +71,6 @@ export class BotPrWatchTables {
     return r ? rowOf(r) : null
   }
   private hasTerminal = (pr: string) => Boolean(this.one(TERMINAL_SQL, pr))
-  private hasOtherActive = (pr: string, b: string) => Boolean(this.one(OTHER_ACTIVE_SQL, pr, b))
   private save = (w: BotPrWatchRecord) => (
     this.db
       .prepare(UPSERT)
@@ -101,18 +96,23 @@ export class BotPrWatchTables {
       if ((cur && cur.pausedReason !== 'item_closed') || this.hasTerminal(pr)) {
         return { watch: cur, subscriptionChanged: false }
       }
+      const item = this.one(ARM_ITEM_SQL, i.itemUid, i.botId, pr)
+      if (!item) {
+        return { watch: null, subscriptionChanged: false }
+      }
+      const ev = Number(item.last_event_id ?? 0)
       const next: BotPrWatchRecord = {
         ...ZERO,
         botId: i.botId,
         prSubject: pr,
         itemUid: i.itemUid,
-        chatId: i.chatId,
+        chatId: String(item.chat_id),
         pausedReason: null,
         draftCheckedAt: null,
-        headSha: i.headSha ?? cur?.headSha ?? null,
-        draft: i.draft ?? cur?.draft ?? null,
-        ownerEventId: Math.max(cur?.ownerEventId ?? 0, i.lastEventId),
-        scannedEventId: Math.max(cur?.scannedEventId ?? 0, i.lastEventId),
+        headSha: i.headSha !== undefined ? i.headSha : (cur?.headSha ?? null),
+        draft: i.draft !== undefined ? i.draft : (cur?.draft ?? null),
+        ownerEventId: Math.max(cur?.ownerEventId ?? 0, ev),
+        scannedEventId: Math.max(cur?.scannedEventId ?? 0, ev),
         humanAt: Math.max(cur?.humanAt ?? 0, i.now),
         lastEventAt: cur?.lastEventAt ?? 0,
         lastKey: cur?.lastKey ?? null,
@@ -259,7 +259,7 @@ export class BotPrWatchTables {
             humanAt: Math.max(w.humanAt, own.ownerAt),
             updatedAt: now
           })
-          if (resume || (isWatchActive(saved) && this.hasOtherActive(w.prSubject, w.botId))) {
+          if (resume || isWatchActive(saved)) {
             changed.push(saved)
           }
         } else {
@@ -299,7 +299,7 @@ export class BotPrWatchTables {
           humanAt: Math.max(w.humanAt, ownerAt || now),
           updatedAt: now
         })
-        if (resume || (isWatchActive(saved) && this.hasOtherActive(w.prSubject, w.botId))) {
+        if (resume || isWatchActive(saved)) {
           changed.push(saved)
         }
       } else if (w.chatId !== chatId || maxId > w.scannedEventId) {
