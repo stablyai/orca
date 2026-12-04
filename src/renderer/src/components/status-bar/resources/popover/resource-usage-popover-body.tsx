@@ -180,13 +180,18 @@ export function renderResourceUsagePopoverBody(
       </div>
 
       {hasUnattributedTerminals && (
-        <div className="shrink-0 space-y-0.5 px-3 py-1.5 text-2xs text-muted-foreground tabular-nums">
+        <div className="scrollbar-sleek max-h-20 shrink-0 space-y-0.5 overflow-y-auto px-3 py-1.5 text-2xs text-muted-foreground tabular-nums">
           {unattributedTerminalCount > 0 && (
             <p className="truncate">{formatUnmeasuredTerminals(unattributedTerminalCount, t)}</p>
           )}
           {pairedUnattributedTerminals.map((host) => (
-            <p key={host.hostId} className="truncate">
-              {`${host.hostLabel} · ${formatUnmeasuredTerminals(host.count, t)}`}
+            <p key={host.hostId} className="flex min-w-0 items-center gap-1">
+              <span className="min-w-0 truncate" title={host.hostLabel}>
+                {host.hostLabel}
+              </span>
+              <span className="shrink-0 whitespace-nowrap">
+                {`· ${formatUnmeasuredTerminals(host.count, t)}`}
+              </span>
             </p>
           ))}
         </div>

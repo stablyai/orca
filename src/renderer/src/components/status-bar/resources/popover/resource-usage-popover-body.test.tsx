@@ -117,14 +117,15 @@ it('shows Memory unavailable without a Retry button when unavailable, and Loadin
   expect(screen.queryByRole('button', { name: /retry/i })).toBeNull()
 })
 
-it('renders the unmeasured-terminals note outside the scrollable list container and supports paired-host attribution', () => {
+it('renders the unmeasured-terminals note outside the scrollable list container with bounded height and paired-host truncation', () => {
+  const longHostLabel = 'prod-build-worker-us-west-2-arm64-cluster-node-042'
   const { container } = renderBody({
     resourceSnapshot: makeSnapshot(3),
     memoryUnavailable: false,
     runtimeHostResources: [
       {
         hostId: 'runtime:env-build',
-        hostLabel: 'build-box',
+        hostLabel: longHostLabel,
         worktrees: [],
         unattributedTerminalCount: 2
       }
@@ -132,13 +133,26 @@ it('renders the unmeasured-terminals note outside the scrollable list container 
   })
   const scrollList = container.querySelector('.overflow-y-auto')
   const localNote = screen.getByText('3 terminals not measured')
-  const pairedNote = screen.getByText('build-box · 2 terminals not measured')
+  const hostLabelEl = screen.getByText(longHostLabel)
+  const countEl = screen.getByText('· 2 terminals not measured')
+  const pairedRow = hostLabelEl.parentElement
+  const notesContainer = localNote.parentElement
 
   expect(scrollList).not.toBeNull()
   expect(scrollList?.contains(localNote)).toBe(false)
-  expect(scrollList?.contains(pairedNote)).toBe(false)
-  expect(localNote.parentElement?.className).toContain('shrink-0')
-  expect(localNote.parentElement?.className).toContain('px-3')
+  expect(scrollList?.contains(hostLabelEl)).toBe(false)
+
+  expect(notesContainer?.className).toContain('shrink-0')
+  expect(notesContainer?.className).toContain('px-3')
+  expect(notesContainer?.className).toMatch(/\bmax-h-\S+/)
+  expect(notesContainer?.className).toContain('overflow-y-auto')
+
+  expect(pairedRow?.className).toContain('flex')
+  expect(pairedRow?.className).toContain('min-w-0')
+  expect(hostLabelEl.className).toContain('truncate')
+  expect(hostLabelEl.getAttribute('title')).toBe(longHostLabel)
+  expect(countEl.className).toContain('shrink-0')
+  expect(countEl.className).toContain('whitespace-nowrap')
 
   cleanup()
   renderBody({
@@ -153,6 +167,7 @@ it('renders the unmeasured-terminals note outside the scrollable list container 
       }
     ]
   })
-  expect(screen.getByText('build-box · 1 terminal not measured')).toBeTruthy()
+  expect(screen.getByText('build-box')).toBeTruthy()
+  expect(screen.getByText('· 1 terminal not measured')).toBeTruthy()
   expect(screen.queryByText(/^0 /)).toBeNull()
 })
