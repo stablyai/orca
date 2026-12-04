@@ -2322,30 +2322,40 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
+/* Keep shimmer on the compositor: animate transform on a clipped pseudo-element instead of background-position. */
 @keyframes orca-palette-skeleton-shimmer {
   0% {
-    background-position: 200% 0;
+    transform: translateX(-100%);
   }
   100% {
-    background-position: -200% 0;
+    transform: translateX(100%);
   }
 }
 
 .palette-skeleton-bar {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+.palette-skeleton-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--foreground) 7%, transparent) 25%,
-    color-mix(in srgb, var(--foreground) 13.5%, transparent) 50%,
-    color-mix(in srgb, var(--foreground) 7%, transparent) 75%
+    transparent 0%,
+    color-mix(in srgb, var(--foreground) 7%, transparent) 50%,
+    transparent 100%
   );
-  background-size: 200% 100%;
+  will-change: transform;
   animation: orca-palette-skeleton-shimmer 1.45s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .palette-skeleton-bar {
+  .palette-skeleton-bar::after {
     animation: none;
-    background: color-mix(in srgb, var(--foreground) 7%, transparent);
+    display: none;
   }
 }
 

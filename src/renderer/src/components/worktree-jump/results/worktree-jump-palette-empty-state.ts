@@ -15,19 +15,8 @@ export function getWorktreeJumpPaletteResultCount(
     : controller.selectableItems.length
 }
 
-export type WorktreeJumpPaletteEmptyStateInput = Pick<
-  WorktreeJumpPaletteController,
-  | 'filterActive'
-  | 'hasQuery'
-  | 'hasAnySearchableWorktrees'
-  | 'hasAnyProjectSearchCandidates'
-  | 'hasAnyMiddleResults'
-  | 'hasAnyOpenTabs'
-  | 'hasAnyWorktrees'
->
-
 export function getWorktreeJumpPaletteEmptyState(
-  controller: WorktreeJumpPaletteEmptyStateInput,
+  controller: WorktreeJumpPaletteController,
   t: Translate = translate
 ): {
   title: string

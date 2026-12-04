@@ -284,7 +284,7 @@ export function PaletteState({
   subtitle
 }: {
   title: string
-  subtitle?: string
+  subtitle: string
 }): React.JSX.Element {
   return (
     <div className="flex items-center justify-center px-5 py-9 text-center">
