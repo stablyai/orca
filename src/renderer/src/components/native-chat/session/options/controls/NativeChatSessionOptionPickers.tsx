@@ -195,10 +195,6 @@ function SessionOptionPopover(props: {
       return
     }
     focusReturn.notePick()
-    // Why: effort is the last thing set before typing, so its level closes the picker.
-    if (descriptor.id === 'effort') {
-      setOpen(false)
-    }
     // During a provider fallback, picking the saved model is a real change.
     if (
       descriptor.valueSource === 'unknown' ||
@@ -270,6 +266,7 @@ function SessionOptionPopover(props: {
           if (optionId) {
             const row = content.querySelector(`[data-option-id="${CSS.escape(optionId)}"]`)
             const control =
+              row?.querySelector<HTMLElement>('[role="slider"]:not([aria-disabled])') ??
               row?.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ??
               row?.querySelector<HTMLElement>('button:not(:disabled)')
             if (control) {

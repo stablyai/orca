@@ -1,7 +1,7 @@
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
-import { queuedCardOptionsSupersededByProviderSwitch } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -164,11 +164,11 @@ export function sendQueuedStructuredAgentMessage(
       const submissionId = operationId
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        const effectiveOptions =
-          row.options &&
-          !queuedCardOptionsSupersededByProviderSwitch(row.queuedAt, record?.providerSwitchedAt)
-            ? row.options
-            : undefined
+        const effectiveOptions = queuedCardTurnOptions(
+          row,
+          context.deps.isProviderSwitchReleased?.(),
+          record ?? undefined
+        )
         await ctx.journal.appendSubmission(
           {
             clientMessageId: submissionId,
