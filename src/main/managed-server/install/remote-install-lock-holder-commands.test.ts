@@ -169,8 +169,9 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
     const lock = lockOwnedBy('t-first')
     const holder = await holdLock(lock)
     holder.stdin.end()
-    await exited(holder)
+    expect(await exited(holder)).toBe(0)
     const seen = parseInstallLockHolderExit(probe(lock)) ?? undefined
+    expect(seen?.token).toBe(first.token)
     const command = tryStealInstallLockCommand(host, lock, 20 * 60, second, undefined, seen)
     const outputs = await Promise.all(
       Array.from(
@@ -180,7 +181,7 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
             let out = ''
             const child = start(command)
             child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()))
-            child.once('exit', () => resolve(out.trim()))
+            child.once('close', () => resolve(out.trim()))
           })
       )
     )
