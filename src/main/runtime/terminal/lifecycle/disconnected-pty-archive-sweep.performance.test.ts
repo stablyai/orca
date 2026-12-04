@@ -12,7 +12,7 @@ import {
   temporaryDirectories,
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
-import { TerminalPaneCandidates } from '../identity/terminal-pane-candidates'
+import * as stablePaneIds from '../../../../shared/workspace-layout/stable-pane-id'
 import { closeTabFirst } from '../layout/bind-first-pane.test-fixture'
 
 afterEach(() => {
@@ -79,11 +79,11 @@ it('keeps the 128 ordinary archive cap when a graph drops a sleeper without a PT
       hasPty: () => false
     })
     const floating = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
-    const lookups = vi.spyOn(TerminalPaneCandidates.prototype, 'leavesForId')
+    const lookups = vi.spyOn(stablePaneIds, 'parsePaneKey')
     for (let sweep = 0; sweep < 5; sweep++) {
       await runtime.listTerminals(floating)
     }
-    const unchangedLookups = lookups.mock.calls.length
+    const unchangedLookups = lookups.mock.calls.filter(([key]) => key === PANE_KEY).length
     lookups.mockRestore()
 
     closeTabFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_ID })

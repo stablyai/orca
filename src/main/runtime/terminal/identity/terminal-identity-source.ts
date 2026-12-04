@@ -183,7 +183,7 @@ export class TerminalIdentitySource {
 
   removePty(id: string): boolean {
     this.paneCandidates.removePty(id)
-    this.leafIdentity.dirtySleptPty(id)
+    this.leafIdentity.onPtyRemoved(id)
     return this.remove(this.ptyRecords, id)
   }
 

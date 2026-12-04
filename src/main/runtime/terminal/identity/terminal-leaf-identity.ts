@@ -81,15 +81,24 @@ export class TerminalLeafIdentity {
   }
 
   dirtySleptPty(id: string | undefined): void {
-    if (id !== undefined && this.processlessLeafPtys.keysFor(id).size > 0) {
+    if (
+      id !== undefined &&
+      this.processlessLeafPtys.keysFor(id).size &&
+      this.context.ptys.has(id)
+    ) {
       this.dirtySleptPtyIds.add(id)
     }
   }
 
   dirtyAllSleptPtys(): void {
     for (const id of this.processlessLeafPtys.values()) {
-      this.dirtySleptPtyIds.add(id)
+      this.dirtySleptPty(id)
     }
+  }
+
+  onPtyRemoved(id: string): void {
+    this.dirtySleptPtyIds.delete(id)
+    this.sleptPtyIds.delete(id)
   }
 
   private setProcesslessLeafPty(key: string, id: string | null | undefined): void {
@@ -98,12 +107,16 @@ export class TerminalLeafIdentity {
       return
     }
     if (previous !== undefined) {
-      this.dirtySleptPtyIds.add(previous)
       this.processlessLeafPtys.delete(key)
+      if (this.processlessLeafPtys.keysFor(previous).size) {
+        this.dirtySleptPty(previous)
+      } else {
+        this.onPtyRemoved(previous)
+      }
     }
     if (id != null) {
-      this.dirtySleptPtyIds.add(id)
       this.processlessLeafPtys.set(key, id)
+      this.dirtySleptPty(id)
     }
   }
 
@@ -127,37 +140,47 @@ export class TerminalLeafIdentity {
     }
   }
 
-  replaceLeaves = (inputs: ReadonlyMap<string, RuntimeLeafRecord>): void => {
+  replaceLeaves = (
+    inputs: ReadonlyMap<string, RuntimeLeafRecord>,
+    changedProcesslessLeaves?: readonly string[] | null
+  ): void => {
     const replaced = buildReplacedLeaves(
       inputs,
       this.leafRecords,
       this.ownedLeaves,
       this.context.handleTouches.listening,
-      this.context.paneCandidates.leaves,
-      this.processlessLeafHandles
+      this.context.paneCandidates.leaves
     )
     if (!replaced) {
       return
     }
-    this.context.handleTouches.leavesReplaced(
-      this.leafRecords,
-      replaced.kept,
-      inputs,
-      this.leafBindings
-    )
+    const previous = this.leafRecords
+    this.context.handleTouches.leavesReplaced(previous, replaced.kept, inputs, this.leafBindings)
     this.leafRecords = replaced.next
-    if (replaced.keptProcessless < this.processlessLeafHandles.size) {
+    if (changedProcesslessLeaves === undefined) {
       for (const key of this.processlessLeafHandles.keys()) {
         if (this.leafRecords.get(key)?.ptyId !== null) {
           this.setProcesslessLeafHandle(key, undefined)
         }
       }
-    }
-    for (const key of replaced.changedProcessless) {
-      this.setProcesslessLeafHandle(key, this.leafBindings.get(key))
-      this.dirtySleptPty(this.processlessLeafPtys.get(key))
+      for (const [key, leaf] of this.leafRecords) {
+        if (leaf.ptyId === null && previous.get(key) !== leaf) {
+          this.refreshProcesslessLeaf(key)
+        }
+      }
+    } else if (changedProcesslessLeaves) {
+      for (const key of changedProcesslessLeaves) {
+        this.refreshProcesslessLeaf(key)
+      }
     }
     this.context.changed(false)
+  }
+
+  private refreshProcesslessLeaf(key: string): void {
+    const handle =
+      this.leafRecords.get(key)?.ptyId === null ? this.leafBindings.get(key) : undefined
+    this.setProcesslessLeafHandle(key, handle)
+    this.dirtySleptPty(this.processlessLeafPtys.get(key))
   }
 
   updateLeafConnected = (record: RuntimeLeafRecord, connected: boolean): void => {
