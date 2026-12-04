@@ -21,7 +21,7 @@ type WorkerSurfaceFactoryArgs = {
   db: OrchestrationDb
   dispatchId: string
   taskId: string
-  parentPermission: CoordinatorChatPermission
+  parentPermission?: CoordinatorChatPermission
   launch: { preferences?: AgentLaunchPreferences }
   effects: WorkerEffect[]
 }
