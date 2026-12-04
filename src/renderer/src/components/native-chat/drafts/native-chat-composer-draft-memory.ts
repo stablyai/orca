@@ -20,7 +20,6 @@ import type {
   NativeChatComposerDraftOwner,
   StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
-import { clearNativeChatHiddenCharacters } from '../composer/controls/native-chat-hidden-characters'
 
 export type DraftRecord = StoredNativeChatComposerDraft & { readonly unsavedText?: string }
 
@@ -271,7 +270,6 @@ export function closeNativeChatEditDraft(scopeKey: string): void {
     target.active = false
   }
   ephemeralDrafts.delete(scopeKey)
-  clearNativeChatHiddenCharacters(scopeKey)
   installNativeChatDraftRecord(scopeKey)
   notifyScope(scopeKey)
 }

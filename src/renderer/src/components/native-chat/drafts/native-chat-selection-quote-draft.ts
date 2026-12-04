@@ -4,7 +4,6 @@ import {
   updateNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
 import { appendPromptDocumentText } from '../composer/editor/native-chat-prompt-document-text'
-import { stripNativeChatAddedText } from '../composer/controls/native-chat-hidden-characters'
 import { appendNativeChatQuote } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
 export function withQuoteAppended<Draft extends { text: string; document?: JSONContent }>(
@@ -16,8 +15,7 @@ export function withQuoteAppended<Draft extends { text: string; document?: JSONC
 }
 
 /** Written like typed input, saved at once; the draft holds it while the chat is hidden. */
-export function appendQuoteToChatDraft(scopeKey: string, added: string): void {
-  const quote = stripNativeChatAddedText(scopeKey, added)
+export function appendQuoteToChatDraft(scopeKey: string, quote: string): void {
   const next = withQuoteAppended(readNativeChatComposerDraft(scopeKey), quote)
   updateNativeChatComposerDraft(
     scopeKey,

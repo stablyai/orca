@@ -12,7 +12,6 @@ import {
 } from './native-chat-composer-draft-persistence'
 import { releaseNativeChatStagedFiles } from './native-chat-draft-attachment-staging'
 import { clearNativeChatReplyTargetsWhere } from '../composer/reply/native-chat-reply-target'
-import { clearNativeChatHiddenCharactersWhere } from '../composer/controls/native-chat-hidden-characters'
 import type {
   StoredNativeChatComposerDraft,
   NativeChatComposerDraftOwner
@@ -31,7 +30,6 @@ export function deleteNativeChatComposerDraftsWhere(
       owner && !record?.owner ? { text: '', images: [], savedAt: 0, ...record, owner } : record
     )
   })
-  clearNativeChatHiddenCharactersWhere((scope) => matches(scope, records.get(scope)))
   for (const scope of new Set([...records.keys(), ...scopeListeners.keys()])) {
     const draft = records.get(scope)
     if (matches(scope, draft)) {

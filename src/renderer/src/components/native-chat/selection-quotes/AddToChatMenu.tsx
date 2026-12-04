@@ -26,7 +26,8 @@ function AddToChatTargets({ worktreeId, quote, launchSource }: AddToChatSource):
       state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id ?? ''
   )
   const t = useTranslate()
-  const { removed } = useMemo(() => stripHiddenPromptCharacters(quote), [quote])
+  // Stripped once here, for every target the menu offers; the menu says what went.
+  const { text, removed } = useMemo(() => stripHiddenPromptCharacters(quote), [quote])
   return (
     <>
       {removed ? (
@@ -38,7 +39,7 @@ function AddToChatTargets({ worktreeId, quote, launchSource }: AddToChatSource):
       <ReviewNotesSendMenuContent
         worktreeId={worktreeId}
         groupId={groupId}
-        prompt={quote}
+        prompt={text}
         mode="add-to-chat"
         launchSource={launchSource}
       />

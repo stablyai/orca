@@ -30,6 +30,7 @@ import {
 } from './native-chat-composer-pasted-text-references'
 import { reportNativeChatHiddenCharacters } from '../composer/controls/native-chat-hidden-characters'
 import {
+  mayHideCharacters,
   stripHiddenPromptCharacters,
   textAround
 } from '../../../../../shared/text/prompt-hidden-characters'
@@ -76,7 +77,8 @@ export function useNativeChatPastedTextFile(args: {
       const input = scopeEditor?.()
       const { text, removed } = stripHiddenPromptCharacters(
         pasted,
-        input
+        // The draft is read for context only when the paste has something to judge.
+        input && mayHideCharacters(pasted)
           ? textAround(input.value, input.selectionStart ?? 0, input.selectionEnd ?? 0)
           : undefined
       )

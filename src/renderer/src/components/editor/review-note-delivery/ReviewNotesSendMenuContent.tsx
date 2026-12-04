@@ -38,7 +38,6 @@ import {
   type ActiveAgentNotesSendResult
 } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
-import { stripHiddenPromptCharacters } from '../../../../../shared/text/prompt-hidden-characters'
 import {
   deriveNotesSendAgentTargets,
   type NotesSendAgentTarget
@@ -280,7 +279,7 @@ export function ReviewNotesSendMenuContent({
         worktreeId={worktreeId}
         groupId={groupId}
         onFocusTerminal={focusTerminalTabSurface}
-        prompt={mode === 'add-to-chat' ? stripHiddenPromptCharacters(prompt).text : prompt}
+        prompt={prompt}
         promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
         launchSource={launchSource}
         canSendPrompt={canSendPrompt}

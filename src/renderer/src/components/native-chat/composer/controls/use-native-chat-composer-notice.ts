@@ -27,6 +27,15 @@ function useHiddenCharactersNotice(
     scopeKey,
     held: false
   })
+  // Only a mounted composer shows it, so it goes when the composer does.
+  useEffect(
+    () => () => {
+      if (scopeKey) {
+        clearNativeChatHiddenCharacters(scopeKey)
+      }
+    },
+    [scopeKey]
+  )
   useEffect(() => {
     if (heldText.current.scopeKey !== scopeKey) {
       heldText.current = { scopeKey, held: false }

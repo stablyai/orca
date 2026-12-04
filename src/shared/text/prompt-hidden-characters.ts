@@ -87,7 +87,7 @@ function hiddenKind(
   previous: string | undefined,
   character: string,
   next: string | undefined,
-  rightToLeft: boolean
+  isRightToLeft: () => boolean
 ): HiddenCharacterKind | null {
   if (CONTROL.test(character)) {
     return 'control'
@@ -100,7 +100,7 @@ function hiddenKind(
   }
   if (DIRECTION_MARK.test(character)) {
     // A selector belongs to the visible character before it; any other invisible one makes a run.
-    return rightToLeft && !(invisible(previous) && !VARIATION_SELECTOR.test(previous!))
+    return isRightToLeft() && !(invisible(previous) && !VARIATION_SELECTOR.test(previous!))
       ? null
       : 'direction'
   }
@@ -143,6 +143,11 @@ export function textAround(
 
 const HIDDEN_OR_FLAG = new RegExp(`(${SUBDIVISION_FLAG.source})|${INVISIBLE.source}`, 'gu')
 
+/** False when `text` has nothing the strip would remove or rewrite, read with one native scan. */
+export function mayHideCharacters(text: string): boolean {
+  return INVISIBLE.test(text) || LINE_BREAK.test(text)
+}
+
 /** Removes characters that hide text from the person reading it; `removed` is null when nothing went.
  *  `around` is the text on either side when `raw` goes in between, so a joiner at an edge keeps its context. */
 export function stripHiddenPromptCharacters(
@@ -155,9 +160,12 @@ export function stripHiddenPromptCharacters(
   }
   const kinds = new Set<HiddenCharacterKind>()
   let count = 0
-  const rightToLeft = [normalized, around.before, around.after].some(
-    (text) => text !== undefined && RTL_SCRIPT.test(text)
-  )
+  let rightToLeft: boolean | undefined
+  // Read only when a direction mark comes up, since only marks depend on it.
+  const isRightToLeft = (): boolean =>
+    (rightToLeft ??= [normalized, around.before, around.after].some(
+      (text) => text !== undefined && RTL_SCRIPT.test(text)
+    ))
   // What a match follows is the last character kept, so removed characters never bridge a run.
   let previousKept = around.before
   let scanned = 0
@@ -167,7 +175,7 @@ export function stripHiddenPromptCharacters(
     scanned = at + match.length
     const kind = flag
       ? null
-      : hiddenKind(previous, match, characterAt(normalized, scanned) ?? around.after, rightToLeft)
+      : hiddenKind(previous, match, characterAt(normalized, scanned) ?? around.after, isRightToLeft)
     if (!kind) {
       previousKept = flag ? '\u{1F3F4}' : match
       return match
@@ -187,7 +195,7 @@ export function stripHiddenCharactersFromEdit(
   after: string
 ): { text: string; removed: HiddenCharacterRemoval | null } {
   // Typing into a draft with nothing hidden in it costs one native scan, not a diff.
-  if (!INVISIBLE.test(after) && !LINE_BREAK.test(after)) {
+  if (!mayHideCharacters(after)) {
     return { text: after, removed: null }
   }
   const shorter = Math.min(before.length, after.length)

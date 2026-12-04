@@ -2,12 +2,13 @@ import { useSyncExternalStore } from 'react'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
 import {
+  mayHideCharacters,
   mergeHiddenCharacterRemovals,
   stripHiddenPromptCharacters,
   type HiddenCharacterRemoval
 } from '../../../../../../shared/text/prompt-hidden-characters'
 
-// Per draft scope, so text added to a chat that isn't showing still warns when that chat opens.
+// Per draft scope: the editor, the paste hooks and the composer's notice each reach it by scope.
 const removals = new Map<string, HiddenCharacterRemoval>()
 const listeners = new Set<() => void>()
 
@@ -75,8 +76,8 @@ export function nativeChatAddedSliceProps(scopeKey: string | undefined) {
   }
   return {
     transformPasted: (slice: Slice, view: EditorView): Slice => {
-      // A drag within the draft moves its own text as it is.
-      if (view.dragging) {
+      // A drag within the draft moves its own text as it is; a clean slice is not rebuilt.
+      if (view.dragging || !mayHideCharacters(slice.content.textBetween(0, slice.content.size))) {
         return slice
       }
       const removed = { total: null as HiddenCharacterRemoval | null, changed: false }
@@ -92,15 +93,6 @@ export function nativeChatAddedSliceProps(scopeKey: string | undefined) {
 
 export function clearNativeChatHiddenCharacters(scopeKey: string): void {
   if (removals.delete(scopeKey)) {
-    notify()
-  }
-}
-
-/** Drops the warnings of drafts being deleted, as their reply targets go. */
-export function clearNativeChatHiddenCharactersWhere(matches: (scopeKey: string) => boolean): void {
-  const gone = [...removals.keys()].filter(matches)
-  gone.forEach((scopeKey) => removals.delete(scopeKey))
-  if (gone.length > 0) {
     notify()
   }
 }
