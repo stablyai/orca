@@ -8,6 +8,8 @@ import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
+import { NativeChatVoiceCallBar } from '../../voice-call/NativeChatVoiceCallBar'
+import { useNativeChatComposerVoiceCall } from '../../voice-call/use-native-chat-composer-voice-call'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
 
 import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-draft-unsaved'
@@ -56,6 +58,7 @@ export function NativeChatComposerField({
   afterStop,
   attachDisabled,
   dictationDisabled,
+  voiceCallMessages,
   isDictating,
   isDictationHoldMode,
   imeEnterGesture,
@@ -181,6 +184,13 @@ export function NativeChatComposerField({
   const dictationHoldStart = useLatestHandler(onDictationHoldStart)
   const dictationHoldEnd = useLatestHandler(onDictationHoldEnd)
   const send = useLatestHandler(onSend)
+  const voiceCall = useNativeChatComposerVoiceCall({
+    tabId: positionTarget,
+    messages: editSession || launchPrompt ? undefined : voiceCallMessages,
+    isWorking,
+    textareaRef,
+    send
+  })
   const runSteerPreview = useLatestHandler(onSteerPreview ?? noop)
   const stop = useLatestHandler(onStop ?? noop)
   const exitGoalMode = useLatestHandler(goalMode?.exit ?? noop)
@@ -248,6 +258,7 @@ export function NativeChatComposerField({
             )}
             className="mb-1.5"
           />
+          {voiceCall ? <NativeChatVoiceCallBar call={voiceCall} /> : null}
           {joinedCard}
           <div
             ref={card}
@@ -360,6 +371,7 @@ export function NativeChatComposerField({
                 editSession={editSession}
                 attachDisabled={attachDisabled}
                 dictationDisabled={dictationDisabled}
+                voiceCall={voiceCall}
                 sendDisabled={sendButtonDisabled}
                 saveReasonId={saveReasonId}
                 sendBlockedReason={sendBlockedReason}
