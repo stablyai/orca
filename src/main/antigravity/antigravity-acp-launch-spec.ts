@@ -50,6 +50,7 @@ import {
 import { reconcileAgyDirectLoginFromDisk } from './agy-login-store-snapshot'
 import { antigravityBillingAccountId } from './agy-usage-limit-accounts'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
+import { clearStaleAgyOverrideAuthState } from './agy-acp-auth-state'
 import {
   agentArgTerminatorIndex,
   removeAgentArgOption
@@ -143,8 +144,8 @@ function agySessionModelDiscovery(pinnedHome?: string): AcpSessionModelDiscovery
   }
 }
 
-// agy on its own home uses agy's own Google login by default, and applies a saved API key or
-// Agent Platform method in-memory via ACP `authenticate` so existing ~/.gemini chats follow it.
+// agy on its own home uses its own Google login by default and a saved API key or Agent Platform
+// method via ACP `authenticate`, which agy persists, so a Google chat clears it before launch.
 const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
   command: 'agy',
@@ -195,10 +196,15 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     },
     // An agy still on a previous account may have written its login back over the selected one
     // (#50100); API-key and Agent Platform overrides verify their credentials without touching it.
-    prepare: (env, config, _assertCurrent, purpose, envToDelete) =>
-      savedChatAuthOverridesAgyHost(config)
-        ? prepareAntigravityOverrideAuth(env, config, purpose)
-        : restoreSelectedAntigravityAccount(env, envToDelete)
+    prepare: async (env, config, _assertCurrent, purpose, envToDelete) => {
+      if (savedChatAuthOverridesAgyHost(config)) {
+        return prepareAntigravityOverrideAuth(env, config, purpose)
+      }
+      if (purpose !== 'listing') {
+        await clearStaleAgyOverrideAuthState(env, config, envToDelete)
+      }
+      return restoreSelectedAntigravityAccount(env, envToDelete)
+    }
   },
   minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
   installDirectories: ({ env, homePath }) => [
