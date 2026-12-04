@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../execution-host/execution-host'
 import type {
   WindowClaim,
   WindowClaims,
+  WindowOwnershipSnapshot,
   WindowOwnershipView,
   WorkspaceIdentity
 } from './window-claims'
@@ -23,6 +24,11 @@ export {
 } from './window-ownership-agent-launch'
 
 export type ClaimCause = 'user' | 'agent'
+
+/** One tab window's share of a split workspace, as `ownership:changed` broadcasts it. */
+export type WorkspaceSplitWindow = NonNullable<
+  WindowOwnershipSnapshot['splitByWorkspace']
+>[string][number]
 
 /** A tab to pop out; main splits it into its own group and claims that group. */
 export type TabWindowItem = {

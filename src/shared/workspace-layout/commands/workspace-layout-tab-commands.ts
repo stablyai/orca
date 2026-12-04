@@ -267,7 +267,7 @@ export function placeContentTab(
     ? workspace.tabs.find(
         (entry) =>
           entry.isPreview &&
-          (!context.visibility || context.visibility(entry)) &&
+          (!context.visibility || context.visibility.tab(entry)) &&
           group?.tabOrder.includes(entry.id) &&
           canReplacePreviewContentType(tab.kind, entry.kind)
       )

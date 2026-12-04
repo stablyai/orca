@@ -24,7 +24,7 @@ import {
 } from '@/lib/workspace/ownership/tab-window-moves'
 import { getTerminalTabActivityFlags } from '../../tab-bar/terminal-tabs/terminal-tab-activity-status'
 import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
-import type { WorkspaceSplitWindow } from '../../../../../shared/window-ownership/window-claims'
+import type { WorkspaceSplitWindow } from '../../../../../shared/window-ownership/window-ownership-contracts'
 
 type ChipStatus = 'permission' | 'working' | null
 
