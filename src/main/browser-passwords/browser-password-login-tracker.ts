@@ -199,7 +199,10 @@ export class BrowserPasswordLoginTracker {
     try {
       this.endAttempt('abandoned')
     } finally {
-      // Cleared even when the attempt's listener throws.
+      // Cleared even when the attempt's listener throws. A listener that submits again while it
+      // hears `abandoned` starts a new attempt and timer: drop those too, without telling anyone.
+      this.cancelTimer()
+      this.attempt = null
       this.nextAttemptListener = null
       this.pendingCapture = null
       this.usernameCandidates = []
