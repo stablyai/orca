@@ -56,7 +56,8 @@ import {
 } from './browser-password-agent-page-guard'
 import {
   awaitBrowserPasswordAgentVerdict,
-  probeBrowserPasswordAgentChallenge
+  settleBrowserPasswordAgentVerdict,
+  type BrowserPasswordAgentVerdictWait
 } from './browser-password-agent-login-verdict'
 import { toBrowserPasswordOrigin } from './browser-password-origin'
 
@@ -90,6 +91,11 @@ export type BrowserPasswordAgentLoginInput = {
    * is on. A live check: asked before the prompt and again right before the fill.
    */
   networkTaint: () => string | null
+  /**
+   * Runs the fill in the page's command turn, after the agent commands queued before it. A capture,
+   * route, screenshot or download already under way then ends, and shows in networkTaint, first.
+   */
+  inPageTurn: <T>(work: () => Promise<T>) => Promise<T>
 }
 
 function requireGuest(
@@ -239,11 +245,33 @@ async function signIn(
 async function fillApproved(
   input: BrowserPasswordAgentLoginInput,
   deps: BrowserPasswordAgentLoginDeps,
-  { guest, tracker, vault, clearFocus }: AgentLoginGuest,
+  resolved: AgentLoginGuest,
   frame: WebContents['mainFrame'],
   origin: string,
   entry: BrowserPasswordEntrySummary
 ): Promise<BrowserPasswordAgentLoginResult> {
+  const sent = await input.inPageTurn(() => sendFill(input, deps, resolved, frame, origin, entry))
+  if ('status' in sent) {
+    return sent
+  }
+  // Outside the page's turn: the agent's later commands on the page need not wait on the site.
+  const { outcome, challenge } = await settleBrowserPasswordAgentVerdict(
+    deps.request,
+    resolved.guest,
+    sent
+  )
+  return browserPasswordAgentResultForVerdict(outcome, challenge, entry.id)
+}
+
+/** Checks the page again and fills it; a submit's verdict is left to wait for. */
+async function sendFill(
+  input: BrowserPasswordAgentLoginInput,
+  deps: BrowserPasswordAgentLoginDeps,
+  { guest, tracker, vault, clearFocus }: AgentLoginGuest,
+  frame: WebContents['mainFrame'],
+  origin: string,
+  entry: BrowserPasswordEntrySummary
+): Promise<BrowserPasswordAgentLoginResult | BrowserPasswordAgentVerdictWait> {
   // Why again after the prompt: the page can navigate, and the agent can run script, while it is up.
   if (
     guest.isDestroyed() ||
@@ -266,7 +294,11 @@ async function fillApproved(
   // Why again: the user can turn agent use off for this login, or edit it, while the prompt is up.
   const now = exactEntries(vault, origin).find((listed) => listed.id === entry.id)
   if (now && isAgentUseOff(now)) {
-    return { status: 'denied', entryId: entry.id, detail: BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL }
+    return {
+      status: 'denied',
+      entryId: entry.id,
+      detail: BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL
+    }
   }
   // The fill sends this username with the password read below; both must come from the same login.
   if (!now || now.username !== entry.username) {
@@ -304,7 +336,7 @@ async function fillApproved(
     ),
     request.requestId
   )
-  // Only this fill's mark: an earlier or overlapping login may have put a password here.
+  // Only this fill's mark: an earlier login may have put a password here.
   if (reply && browserPasswordAgentFillWroteNoPassword(reply.outcome)) {
     clearBrowserPasswordAgentFilled(guest.id, fill)
   }
@@ -320,11 +352,5 @@ async function fillApproved(
     verdict?.cancel()
     return early ?? { status: 'filled', entryId: entry.id }
   }
-  const outcome = await verdict.verdict
-  verdict.cancel()
-  const challenge =
-    outcome === 'deadline' || outcome === 'abandoned'
-      ? false
-      : await probeBrowserPasswordAgentChallenge(deps.request, guest)
-  return browserPasswordAgentResultForVerdict(outcome, challenge, entry.id)
+  return verdict
 }

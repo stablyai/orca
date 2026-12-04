@@ -66,3 +66,20 @@ export function awaitBrowserPasswordAgentVerdict(
     }
   }
 }
+
+export type BrowserPasswordAgentVerdictWait = ReturnType<typeof awaitBrowserPasswordAgentVerdict>
+
+/** How a submitted login ended, and whether a code, passkey or CAPTCHA screen is up after it. */
+export async function settleBrowserPasswordAgentVerdict(
+  request: BrowserPasswordAgentGuestRequest,
+  guest: WebContents,
+  wait: BrowserPasswordAgentVerdictWait
+): Promise<{ outcome: BrowserPasswordLoginOutcome | 'deadline'; challenge: boolean }> {
+  const outcome = await wait.verdict
+  wait.cancel()
+  const challenge =
+    outcome === 'deadline' || outcome === 'abandoned'
+      ? false
+      : await probeBrowserPasswordAgentChallenge(request, guest)
+  return { outcome, challenge }
+}
