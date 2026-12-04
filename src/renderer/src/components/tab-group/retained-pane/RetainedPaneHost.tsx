@@ -27,6 +27,7 @@ type RetainedPaneHostProps = {
   /** Unfocused side of a split: overlays sit outside the group's DOM, so they take its dim here. */
   dimmed?: boolean
   onFocusOwningGroup?: (groupId: string) => void
+  onPointerDownCapture?: React.PointerEventHandler<HTMLDivElement>
   /** Called with the host each time it turns visible, including when it mounts visible. */
   onShown?: (host: HTMLElement) => void
   children: React.ReactNode
@@ -41,6 +42,7 @@ export function RetainedPaneHost({
   fitTerminal = false,
   dimmed = false,
   onFocusOwningGroup,
+  onPointerDownCapture,
   onShown,
   children,
   ...identity
@@ -159,6 +161,7 @@ export function RetainedPaneHost({
       inert={!isVisible}
       aria-hidden={!isVisible}
       onPointerDown={focusGroup}
+      onPointerDownCapture={onPointerDownCapture}
       onFocusCapture={focusGroup}
     >
       {awaitsFirstFallbackRect ? null : children}

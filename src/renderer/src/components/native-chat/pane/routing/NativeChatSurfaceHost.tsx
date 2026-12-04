@@ -167,6 +167,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
       dimmed={entry.hasSplitGroups && !isFocusedGroup && !backdropActive}
       data-structured-agent-session-overlay-tab-id={tab.id}
       onFocusOwningGroup={focusOwningGroup}
+      onPointerDownCapture={onFocusEntry ? focusOwningGroup : undefined}
       onShown={takeChatPaneFlash}
     >
       <NativeChatViewTabContext value={viewTab}>

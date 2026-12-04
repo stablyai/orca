@@ -102,7 +102,7 @@ export function createWorkspaceChatSplitSelector(split: WorkspaceChatSplit | nul
         worktreeId: pane.worktreeId,
         tab: { ...tab, contentType: 'agent-session', agentSessionAgent: tab.agentSessionAgent },
         groupId: tab.groupId,
-        anchorGroupId: `workspace-chat-split:${pane.tabId}`,
+        anchorGroupId: `workspace-chat-split:${JSON.stringify([pane.owner, pane.worktreeId, pane.tabId])}`,
         owner: pane.owner,
         isActive: true,
         isFocusedGroup: activeId === pane.worktreeId,

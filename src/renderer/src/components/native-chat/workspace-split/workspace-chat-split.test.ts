@@ -95,4 +95,35 @@ describe('workspace chat split ownership', () => {
     expect(select({ ...state, activeWorktreeId: 'unrelated' })).toBeNull()
     expect(select({ ...state, activePendingCreationId: 'pending' })).toBeNull()
   })
+
+  it('keeps a remote chat on its recorded host while the other pane is local', () => {
+    const state = makeState()
+    const remote = { ...split.panes[1], tabId: 'chat-a', owner: 'runtime:server' as const }
+    const tab = state.unifiedTabsByWorktree[remote.worktreeId]![0]!
+    state.unifiedTabsByWorktree[remote.worktreeId] = [
+      { ...tab, id: remote.tabId, executionHostId: remote.owner }
+    ]
+    state.groupsByWorktree[remote.worktreeId] = [
+      {
+        ...state.groupsByWorktree[remote.worktreeId]![0]!,
+        activeTabId: remote.tabId,
+        tabOrder: [remote.tabId]
+      }
+    ]
+    const select = createWorkspaceChatSplitSelector({ ...split, panes: [split.panes[0], remote] })
+    expect(select(state)?.map((entry) => entry.owner)).toEqual(['local', 'runtime:server'])
+    const entries = select(state)!
+    expect(entries[0]!.anchorGroupId).not.toBe(entries[1]!.anchorGroupId)
+    const focused: AppState = {
+      ...state,
+      activeWorktreeId: null,
+      activeWorkspaceKey: 'folder:second',
+      activeWorkspaceExecutionHostId: remote.owner
+    }
+    expect(select(focused)?.map((entry) => [entry.owner, entry.isFocusedGroup])).toEqual([
+      ['local', false],
+      ['runtime:server', true]
+    ])
+    expect(select({ ...focused, activeWorkspaceExecutionHostId: 'runtime:other' })).toBeNull()
+  })
 })

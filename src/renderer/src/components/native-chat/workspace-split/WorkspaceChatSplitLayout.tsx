@@ -7,18 +7,35 @@ import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
 import { registerTabGroupBody } from '@/components/tab-group/retained-pane/tab-group-body-geometry'
 import { tabGroupBodyAnchorName } from '@/components/tab-group/retained-pane/tab-group-body-anchor'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-surface-slots'
 import { useWorkspaceChatSplitStore, type WorkspaceChatSplit } from './workspace-chat-split'
 import { focusWorkspaceChatSplitPane } from './workspace-chat-split-actions'
 
 function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry }) {
+  const t = useTranslate()
   const workspaceName = useAppStore((state) => {
     const workspace = state.getKnownWorktreeById(
       entry.worktreeId,
       parseExecutionHostId(entry.owner)?.id
     )
-    return workspace?.displayName || workspace?.branch || ''
+    const project = workspace
+      ? getIndexedReposById(state.repos, workspace.repoId).find(
+          (repo) => getRepoExecutionHostId(repo) === entry.owner
+        )
+      : undefined
+    return [project?.displayName, workspace?.displayName || workspace?.branch]
+      .filter(Boolean)
+      .join(' · ')
+  })
+  const hostName = useAppStore((state) => {
+    const host = parseExecutionHostId(entry.owner)
+    return host ? selectExecutionHostDisplayLabel(state, host.id, { t }) : ''
   })
   const anchorId = entry.anchorGroupId!
   const setBodyRef = useCallback(
@@ -34,13 +51,18 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
         <Button
           variant="ghost"
           size="sm"
-          className="w-full justify-start"
+          className="h-auto w-full min-w-0 text-left"
           onClick={() => focusWorkspaceChatSplitPane(entry)}
           aria-pressed={entry.isFocusedGroup}
         >
-          <span className="truncate text-xs">{workspaceName}</span>
-          <span className="truncate text-xs text-muted-foreground">
-            {entry.tab.customLabel || entry.tab.generatedLabel || entry.tab.label}
+          <span className="flex w-full min-w-0 flex-col gap-0.5">
+            <span className="flex w-full min-w-0 items-center gap-2 text-xs">
+              <span className="truncate">{workspaceName}</span>
+              <span className="ml-auto truncate text-muted-foreground">{hostName}</span>
+            </span>
+            <span className="w-full truncate text-xs text-muted-foreground">
+              {entry.tab.customLabel || entry.tab.generatedLabel || entry.tab.label}
+            </span>
           </span>
         </Button>
       </div>
@@ -119,7 +141,7 @@ export function WorkspaceChatSplitLayout({
         )}
       >
         {entries.map((entry) => (
-          <WorkspaceChatSplitPane key={entry.tab.id} entry={entry} />
+          <WorkspaceChatSplitPane key={entry.anchorGroupId} entry={entry} />
         ))}
       </div>
     </div>
