@@ -331,7 +331,7 @@ export function NewWorkspaceComposerAdvancedSection({
                     <div className="flex min-w-0 flex-col">
                       <React.Suspense fallback={null}>
                         <LazySparseCheckoutPresetSelect
-                          key={repoId}
+                          key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
                           repoId={repoId}
                           onDraftStateChange={onSparseDraftStateChange}
                           presets={sparsePresets}
