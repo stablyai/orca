@@ -54,18 +54,17 @@ export function NativeChatSessionOptionPickerTrigger({
             }}
           >
             <span data-composer-label className="flex min-w-0 items-center gap-1">
+              {/* The icon names the agent; its name stays in the tooltip. */}
               {props.agentIcon && isTuiAgent(props.agentIcon) ? (
                 <span className="inline-flex shrink-0">
-                  <AgentVariantIcon agent={props.agentIcon} size={14} />
+                  <AgentVariantIcon agent={props.agentIcon} size={12} className="size-3" />
                 </span>
               ) : null}
               <span className="truncate text-chat-foreground">{props.modelLabel}</span>
-              {showAgentSuffix ? <span className="shrink-0">· {props.agentLabel}</span> : null}
-              {props.optionsLabel ? (
-                <span className="shrink-0">
-                  {props.agentLabel ? `· ${props.optionsLabel}` : props.optionsLabel}
-                </span>
+              {!props.agentIcon && showAgentSuffix ? (
+                <span className="shrink-0">· {props.agentLabel}</span>
               ) : null}
+              {props.optionsLabel ? <span className="shrink-0">{props.optionsLabel}</span> : null}
               <ChevronDown className="size-3 shrink-0" />
             </span>
             <SlidersHorizontal data-composer-compact-icon className="hidden size-3.5" />

@@ -39,6 +39,8 @@ type NativeChatModelComboboxProps = {
   cliUpdate?: SessionOptionsCliUpdate
   /** Override search placeholder, e.g. "Search Claude models…" inside the many-harness switcher. */
   placeholder?: string
+  /** The switcher's session list, shown after a pane change, takes focus as it mounts. */
+  autoFocus?: boolean
 }
 
 export function NativeChatModelCombobox({
@@ -49,7 +51,8 @@ export function NativeChatModelCombobox({
   busy,
   onSelect,
   cliUpdate,
-  placeholder
+  placeholder,
+  autoFocus
 }: NativeChatModelComboboxProps): React.JSX.Element {
   const t = useTranslate()
   const searchLabel =
@@ -118,7 +121,13 @@ export function NativeChatModelCombobox({
       filter={modelChoiceFilter}
       defaultValue={currentValue}
     >
-      <CommandInput ref={search} placeholder={searchLabel} value={query} onValueChange={setQuery} />
+      <CommandInput
+        ref={search}
+        autoFocus={autoFocus}
+        placeholder={searchLabel}
+        value={query}
+        onValueChange={setQuery}
+      />
       {readOnly && readOnlyReason ? (
         <div className="px-3 py-1.5 text-xs text-muted-foreground">{readOnlyReason}</div>
       ) : null}

@@ -8,6 +8,7 @@ import { entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import {
   agentPickerSearchPattern,
+  searchAgentPickerModels,
   type AgentPickerSetup
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
@@ -46,6 +47,8 @@ export type AgentLaunchSetupSearch = {
   choices?: readonly AgentPickerChoice[]
   /** Choices a search lists ahead of those rows, shown elsewhere when not searching. */
   searchChoices?: readonly AgentPickerChoice[]
+  /** Results the owner already searched for `query`, so one keystroke runs one search. */
+  results?: { query: string; setups: readonly AgentPickerSetup[] }
 }
 
 export const choiceMatches = (choice: AgentPickerChoice, query: string) => {
@@ -62,6 +65,15 @@ export const choiceMatches = (choice: AgentPickerChoice, query: string) => {
 
 export const setupRowKey = (setup: AgentPickerSetup) =>
   `${setup.entry.agent}\u0000${setup.model.id}\u0000${setup.choices.options?.effort ?? ''}`
+
+/** The owner's results when it already searched this query, so a keystroke runs one search. */
+export const agentLaunchSearchResults = (
+  search: AgentLaunchSetupSearch,
+  query: string
+): readonly AgentPickerSetup[] =>
+  search.results?.query === query
+    ? search.results.setups
+    : searchAgentPickerModels(search.entries, query)
 
 /** A search over every agent: named agents, then models and levels, then matching choices. */
 export function AgentPickerSearchResults({
