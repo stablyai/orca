@@ -161,10 +161,13 @@ export function installBrowserGuestExecution(
             if (action === 'awaitClick') {
               throw new Error('Grab not armed')
             }
-            value = action === 'extractHover' ? null : true
+            value = action === 'extractHover' || action === 'navigateDom' ? null : true
           } else {
             const argument =
               'argument' in request.overlayAction ? request.overlayAction.argument : undefined
+            if (request.overlayAction.action === 'navigateDom') {
+              authority?.navigate(request.overlayAction.argument, selectedOverlay.host)
+            }
             value = await selectedOverlay.control(action, argument)
           }
         } else if (request.overlayControl) {
@@ -264,7 +267,9 @@ export function installBrowserGuestExecution(
       }
       return 'contextMenu' in result && result.contextMenu === true
         ? { __orcaContextMenu: true, payload }
-        : payload
+        : 'additive' in result && result.additive === true
+          ? { __orcaAdditive: true, payload }
+          : payload
     }
 
     /** Undefined when this function already answered. */

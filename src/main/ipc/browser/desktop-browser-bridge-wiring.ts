@@ -5,11 +5,11 @@ import { app, webContents, type BrowserWindow } from 'electron'
 import {
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
-  isDesktopBrowserBridgeMethod,
   isHostReachableDocument
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
@@ -32,8 +32,11 @@ import {
 import { executeDesktopBrowserBridgeRequest } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-executor'
 import { rendererResolveRemoteCliWorkspace } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-renderer-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { EAGER_RPC_METHODS } from '../../runtime/rpc/methods/eager-rpc-method-registry'
+import type { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import {
+  createDesktopBrowserBridgeRpcDispatcher,
+  dispatchDesktopBrowserBridgeRpc
+} from '../../browser/desktop-browser-bridge/desktop-browser-bridge-rpc-dispatcher'
 import { ensureOrcadManagedTunnel } from '../../managed-server/lifecycle/orcad-managed-tunnel'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
@@ -142,12 +145,7 @@ export function installDesktopBrowserBridge(options: {
   registerDesktopBrowserBridgeHostControlIpc(hostControlDeps)
   let dispatcher: RpcDispatcher | null = null
   const getDispatcher = (): RpcDispatcher => {
-    dispatcher ??= new RpcDispatcher({
-      runtime,
-      // Restrict the registry even if an upstream caller misroutes a method.
-      methods: EAGER_RPC_METHODS.filter((method) => isDesktopBrowserBridgeMethod(method.name)),
-      callerScope: { kind: 'runtime-paired', grants: [] }
-    })
+    dispatcher ??= createDesktopBrowserBridgeRpcDispatcher(runtime)
     return dispatcher
   }
   manager = new DesktopBrowserBridgeManager({
@@ -183,6 +181,7 @@ export function installDesktopBrowserBridge(options: {
             DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
@@ -205,6 +204,17 @@ export function installDesktopBrowserBridge(options: {
               // The renderer knows tabs, not the popups they open.
               ...(scope.page ? { pageId: browserManager.getOwningTabIdForPage(scope.page) } : {})
             }),
+          resolvePageAlias: async (page) => {
+            if (browserManager.getWorktreeIdForTab(page) !== null) {
+              return page
+            }
+            const { tabs } = await runtime.browserTabList({})
+            return (
+              tabs.find((tab) => tab.browserPageId === page)?.browserPageId ??
+              tabs.find((tab) => tab.unifiedTabId === page)?.browserPageId ??
+              page
+            )
+          },
           markWorkspaceDriven: (workspaceId) => {
             markRemoteCliDrivenWorkspace(workspaceId)
             noticeDesktopBrowserBridgeHostControl(candidate, getMainWindow, hostControlDeps())
@@ -222,11 +232,7 @@ export function installDesktopBrowserBridge(options: {
           worktreeIdForPage: (browserPageId) =>
             browserManager.getWorktreeIdForTab(browserPageId) ?? null,
           dispatch: (method, params) =>
-            // Why: the SSH host's orca CLI is an agent caller; the cursor and tab badge key off it.
-            getDispatcher().dispatch(
-              { id: randomUUID(), authToken: '', method, params },
-              { caller: { kind: 'local-cli' } }
-            ),
+            dispatchDesktopBrowserBridgeRpc(getDispatcher(), method, params),
           hostFiles: hostFilesFor(candidate),
           audit: (entry) => log(`audit ${JSON.stringify(entry)}`)
         },
@@ -253,7 +259,8 @@ export function installDesktopBrowserBridge(options: {
   )
   setDesktopBrowserBridgeControl({
     reconcile: () => manager?.reconcile(),
-    resetEnvironment: (environmentId) => manager?.resetEnvironment(environmentId)
+    resetEnvironment: (environmentId) => manager?.resetEnvironment(environmentId),
+    dispose: disposeDesktopBrowserBridge
   })
   manager.reconcile()
 }

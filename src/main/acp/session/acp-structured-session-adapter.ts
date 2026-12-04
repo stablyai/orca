@@ -1,4 +1,6 @@
+import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
+import { readAgyQuotaLaunch, witnessAgyQuotaPrompt } from './acp-antigravity-quota-witness'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -11,11 +13,10 @@ import type {
   StructuredAgentSessionSetOptionInput as SetOptionInput
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
-import { rejectedAcpDispatch } from '../turns/acp-dispatch-rejection'
+import { admitAcpDispatch, rejectedAcpDispatch } from '../turns/acp-dispatch-rejection'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 import { applyAcpMessageOptions, mailModelCommand } from '../turns/acp-message-execution-options'
-import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import * as stop from '../turns/acp-structured-stop'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import {
@@ -23,19 +24,20 @@ import {
   type AcpStructuredSessionAdapterDeps
 } from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
-import {
-  acpPermissionWritesSettled,
-  acpRunningPermission,
-  applyAcpLivePermissionMode
-} from '../options/acp-live-permission-mode'
-import { acpControlsSettled, writeAcpSessionOption } from '../options/acp-session-option-write'
+import { acpRunningPermission } from '../options/acp-live-permission-mode'
+import * as perm from '../options/acp-deferred-permission-mode'
+import { acpControlsSettled, applyAcpSessionOption } from '../options/acp-session-option-write'
 import { acpOptionWriteBound, withAcpModelFallback } from '../turns/acp-model-command'
 import {
   acpChildStopCapabilities,
   closeAcpChildSessions,
   stopAcpChildren
 } from '../turns/acp-structured-child-stop'
-import { acpChildKeptLaunchOutgrown, acpChildRelayOpenWork } from './acp-child-relay-open-work'
+import {
+  acpChildKeptLaunchOutgrown,
+  acpChildRelayOpenWork,
+  acpChildConfirmIdle
+} from './acp-child-relay-open-work'
 import * as childState from './children/acp-structured-child'
 import { AcpStructuredChildren } from './children/acp-structured-child-lifecycle'
 import { AcpConversationCopies } from '../conversation-copy/acp-conversation-copies'
@@ -43,7 +45,6 @@ import { AcpTextTasks } from '../text-task/acp-text-task'
 import { supportsAcpStructuredLocation } from './acp-structured-location-support'
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
-import { admitStructuredAgentSessionInput } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
@@ -51,6 +52,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
+  private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
   /** Mail still preparing holds the steering slot, so the host keeps the next one unprepared. */
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {
@@ -58,6 +60,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
+    this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
   }
 
   generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
@@ -89,7 +92,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         { ...input, signal: attempt.signal },
         attempt,
         this.now,
-        this.graceMs
+        this.graceMs,
+        this.sharedServers
       )
     } catch (error) {
       throw acpAcquireFailure(error)
@@ -134,11 +138,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }
-    if (this.children.sessions.get(input.sessionId) !== session || session.journalClosed !== null) {
+    const { sessionId, fence, signal } = input
+    const isCurrent = () =>
+      this.children.sessions.get(sessionId) === session &&
+      session.journalClosed === null &&
+      (!session.closeRequested || session.turns.steerCancel.is('recycling'))
+    if (!isCurrent()) {
       // Attachment reads may outlive the child; this send never reached it.
       return rejectedAcpDispatch(session)
     }
-    const { sessionId, fence, signal } = input
     signal?.throwIfAborted()
     input.onInputPreparation?.()
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
@@ -146,33 +154,37 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         session,
         input.executionOptions,
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
-        () =>
-          this.children.sessions.get(input.sessionId) === session && session.journalClosed === null,
+        () => isCurrent() && !session.closeRequested,
         signal,
-        mailModelCommand(fallback.command, mail && session.turns.steersMail, session.turns)
+        mailModelCommand(fallback.command, mail && session.turns.steersMail, session.turns),
+        input.admitFreshInput
+          ? () => this.children.claimStaleModelRecycle(sessionId, input.clientMessageId)
+          : undefined
       )
       if (!optionsApplied) {
         return rejectedAcpDispatch(session)
       }
-      await acpControlsSettled(session, signal)
-      // A mode picked before this send must reach the agent before the prompt does.
-      await acpPermissionWritesSettled(session)
+      if (!session.turns.steerCancel.is('recycling')) {
+        await acpControlsSettled(session, signal)
+        // A mode picked before this send (or deferred mid-turn) must reach the agent before the prompt does.
+        await perm.flushDeferredAcpPermissionMode(session, this.writeBound(session, signal))
+      }
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() =>
-        session.turns.dispatch(
-          {
-            clientMessageId: input.clientMessageId,
-            prompt,
-            requestedAt: input.requestedAt ?? this.now()
-          },
-          mail ? 'mail' : 'cancel'
+        witnessAgyQuotaPrompt(session, input.clientMessageId, () =>
+          session.turns.dispatch(
+            {
+              clientMessageId: input.clientMessageId,
+              prompt,
+              requestedAt: input.requestedAt ?? this.now()
+            },
+            mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
+          )
         )
       )
-      await admitStructuredAgentSessionInput(input.admitFreshInput, commit)
-      // Admission precedes provider confirmation of the send.
-      return { state: 'admitted' }
+      return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
     })
   }
 
@@ -204,49 +216,54 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   private readonly graceMs = (): number => this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
 
+  private readonly live = (sessionId: string): AcpStructuredSession => {
+    const session = this.children.sessions.get(sessionId)
+    if (!session || !childState.isAcpReadySession(session) || session.journalClosed !== null) {
+      throw new Error(`no live ${this.deps.spec.agent} child owns ${sessionId}`)
+    }
+    return session
+  }
+
   awaitStoppedRequestEnd = stop.requestEndWait((id) => this.children.sessions.get(id), this.graceMs)
 
-  settlePermissionTransition = stop.acpPermissionTransition((id) => this.live(id), this.graceMs)
+  settlePermissionTransition = stop.acpPermissionTransition(
+    this.live,
+    this.graceMs,
+    () => this.deps
+  )
+
+  launchAccountKey = (): string | null => this.deps.spec.launchAccount?.target() ?? null
 
   permissionModeRequiresAcquisition: NonNullable<
     SessionAdapter['permissionModeRequiresAcquisition']
-  > = (sessionId, mode) => {
-    const session = this.children.sessions.get(sessionId)
-    return childState.isAcpReadySession(session)
-      ? acpRunningPermission(session) !== mode
+  > = (id, mode) => {
+    const s = this.children.sessions.get(id)
+    return childState.isAcpReadySession(s)
+      ? perm.acpPermissionModeRequiresAcquisition(s, mode)
       : undefined
   }
 
-  runningPermissionMode: NonNullable<SessionAdapter['runningPermissionMode']> = (sessionId) => {
-    const session = this.children.sessions.get(sessionId)
-    return childState.isAcpReadySession(session)
-      ? (acpRunningPermission(session) ?? undefined)
-      : undefined
+  runningPermissionMode: NonNullable<SessionAdapter['runningPermissionMode']> = (id) => {
+    const s = this.children.sessions.get(id)
+    return childState.isAcpReadySession(s) ? (acpRunningPermission(s) ?? undefined) : undefined
   }
 
   applyPermissionMode: NonNullable<SessionAdapter['applyPermissionMode']> = async (input) => {
-    const session = this.live(input.sessionId)
-    if (session.fence === input.fence) {
-      await applyAcpLivePermissionMode(session, input.mode, this.writeBound(session))
+    const s = this.live(input.sessionId)
+    if (s.fence !== input.fence) {
+      return
     }
+    const hooks = perm.acpDeferredPermissionHooks(s, this.deps)
+    await perm.applyAcpPermissionModeWithDeferral(s, input.mode, this.writeBound(s), hooks)
   }
 
   answerPrompt: SessionAdapter['answerPrompt'] = (input) =>
     this.live(input.sessionId).prompts.answer(input)
 
-  async setOption(input: SetOptionInput) {
+  setOption = (input: SetOptionInput) => {
     const session = this.live(input.sessionId)
-    const write = session.options.write(input.key, input.value)
-    if (!write) {
-      throw new AgentSessionOptionRejectedError(
-        `${session.spec.agent} offers no session option named ${input.key}`
-      )
-    }
-    session.options.notePick(input.key)
     // Bound option writes so they cannot hold the session queue indefinitely.
-    const bound = { ...this.writeBound(session, input.signal), key: input.key, value: input.value }
-    await writeAcpSessionOption(session.connection, session.options, write, bound)
-    return session.options.reported()
+    return applyAcpSessionOption(session, input, this.writeBound(session, input.signal))
   }
 
   private writeBound = (session: AcpStructuredSession, signal?: AbortSignal) =>
@@ -272,6 +289,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return session ? childState.isAcpReadySession(session) && session.turns.running : false
   }
 
+  agyQuotaLaunch: NonNullable<SessionAdapter['agyQuotaLaunch']> = (id, fence, turnItemId) =>
+    readAgyQuotaLaunch(this.children.sessions.get(id), fence, turnItemId)
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)
     // One mail at a time: the host keeps later mail until a held steer settles.
@@ -284,13 +303,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       : 'queue'
   }
 
-  confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (sessionId) => {
-    const session = this.children.sessions.get(sessionId)
-    // OMP cannot prove that a finished parent has no background work or pending results.
-    return session?.spec.agent === 'omp' && !session.connection.exited
-      ? Promise.resolve('unknown')
-      : undefined
-  }
+  confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (sessionId) =>
+    acpChildConfirmIdle(this.children.sessions.get(sessionId))
 
   relayOpenWork = (id: string) => acpChildRelayOpenWork(this.children.sessions.get(id))
   keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
@@ -305,8 +319,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   }
 
   acknowledgeSessionRelease = (sessionId: string): void => {
-    const session = this.children.sessions.get(sessionId)
-    if (session?.ended) {
+    if (this.children.sessions.get(sessionId)?.ended) {
       this.children.sessions.delete(sessionId)
     }
   }
@@ -333,22 +346,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children.starts.failedSessionIds().includes(sessionId)
   forceCloseSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId, false)
 
-  async closeAll(): Promise<void> {
-    this.children.endings.clear()
-    await this.children.closeAll([
-      this.atRestCommands?.closeAll?.(),
-      this.copies.closeAll(),
-      this.textTasks.closeAll()
-    ])
-  }
-
-  private live(sessionId: string): AcpStructuredSession {
-    const session = this.children.sessions.get(sessionId)
-    if (!session || !childState.isAcpReadySession(session) || session.journalClosed !== null) {
-      throw new Error(`no live ${this.deps.spec.agent} child owns ${sessionId}`)
-    }
-    return session
-  }
+  closeAll = (): Promise<void> =>
+    sharedPool.closeAdapterWithSharedServers(
+      this.children,
+      [this.atRestCommands?.closeAll?.(), this.copies.closeAll(), this.textTasks.closeAll()],
+      this.sharedServers
+    )
 
   private readonly now = (): number => (this.deps.now ?? Date.now)()
 }

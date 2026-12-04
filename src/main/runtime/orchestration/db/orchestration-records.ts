@@ -1,6 +1,7 @@
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { WorkerDispatchState } from './worker-dispatch/worker-dispatch-state'
+import type { DispatchBriefRowFields } from './dispatch-context/dispatch-brief-record'
 
 export const MESSAGE_TYPES = [
   'status',
@@ -256,6 +257,7 @@ export type MessageRow = {
   sender_pane_key: string | null
   answer_sender_snapshot?: string | null
   reply_to?: string | null
+  whole_offer_operation_id: string | null
   pointer_enter_pending?: number
   pointer_pty_id?: string | null
   pointer_process_incarnation?: string | null
@@ -279,7 +281,7 @@ export type TaskRow = {
   completed_at: string | null
 }
 
-export type DispatchContextRow = {
+export type DispatchContextRow = DispatchBriefRowFields & {
   id: string
   run_id: string
   task_id: string

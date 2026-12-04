@@ -6,10 +6,11 @@ import {
   type BotItemActor,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
+import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
 import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
-import { eventRecordOf, itemRecordOf, linkRecordOf } from './bot-items-rows'
+import { eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
@@ -21,7 +22,7 @@ export class BotItemsTables {
 
   constructor(
     protected readonly db: SyncDatabase,
-    /** A newer Orca changed this file: reads only. */
+    /** A newer Orca changed this file in a way this one can't follow: reads only. */
     readonly readOnly: boolean
   ) {}
 
@@ -31,10 +32,10 @@ export class BotItemsTables {
 
   protected transaction<T>(write: () => T): T {
     if (this.readOnly) {
-      throw new BotItemError(
-        'items_read_only',
-        'Items were updated by a newer Orca; update Orca to change them.'
-      )
+      const failure = botFailure('itemsReadOnly')
+      throw new BotItemError('items_read_only', botFailureEnglish(failure), {
+        botFailure: failure
+      })
     }
     this.db.exec('BEGIN IMMEDIATE')
     this.action = null
@@ -57,9 +58,19 @@ export class BotItemsTables {
     return row ? itemRecordOf(row) : null
   }
 
+  getStatus(uid: string): BotItemStatus | null {
+    const row = this.db.prepare('SELECT status FROM items WHERE uid = ?').get(uid)
+    return row ? statusOf(row.status) : null
+  }
+
   byNumber(number: number): BotItemRecord | null {
     const row = this.db.prepare('SELECT * FROM items WHERE number = ?').get(number)
     return row ? itemRecordOf(row) : null
+  }
+
+  /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
+  newestNumber(): number {
+    return Number(this.db.prepare('SELECT MAX(number) AS newest FROM items').get()?.newest ?? 0)
   }
 
   links(uid: string): BotItemLinkRecord[] {

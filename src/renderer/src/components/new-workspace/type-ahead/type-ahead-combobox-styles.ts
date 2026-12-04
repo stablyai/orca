@@ -7,3 +7,7 @@ export const COMBOBOX_FIELD_SHELL =
 /** Opaque unfaded popovers prevent the composer form showing through mid-animation as a double flash. */
 export const COMBOBOX_POPOVER_SURFACE =
   'bg-[var(--popover)] data-[state=closed]:fade-out-100 data-[state=open]:fade-in-100 dark:bg-[var(--popover)]'
+
+/** Matches the agent model picker's 36px row height (10 + 16 + 10). */
+export const COMBOBOX_MENU_ROW =
+  'flex cursor-default items-center gap-2 rounded-md px-2.5 py-2.5 text-[13px] leading-4 font-normal select-none'

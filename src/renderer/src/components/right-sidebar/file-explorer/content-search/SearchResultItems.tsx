@@ -92,13 +92,6 @@ export function FileResultRow({
                   aria-expanded={!collapsed}
                   onClick={onToggleCollapse}
                 >
-                  <ChevronRight
-                    className={cn(
-                      'size-3 flex-shrink-0 text-muted-foreground transition-transform',
-                      !collapsed && 'rotate-90',
-                      'motion-reduce:transition-none'
-                    )}
-                  />
                   {React.createElement(FileTypeIcon, {
                     filePath: fileResult.relativePath,
                     className: 'size-3.5 flex-shrink-0 text-muted-foreground'
@@ -114,6 +107,13 @@ export function FileResultRow({
                   <span className="text-[10px] text-muted-foreground flex-shrink-0 bg-muted/80 rounded-full px-1.5">
                     {matchCount}
                   </span>
+                  <ChevronRight
+                    className={cn(
+                      'size-3 flex-shrink-0 text-muted-foreground transition-transform',
+                      !collapsed && 'rotate-90',
+                      'motion-reduce:transition-none'
+                    )}
+                  />
                 </Button>
               </TooltipTrigger>
             </ContextMenuTrigger>

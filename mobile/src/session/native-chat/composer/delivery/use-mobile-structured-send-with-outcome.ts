@@ -1,4 +1,5 @@
 import { agentSessionInteractionCommand } from '../../../../../../src/shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { selectAgentSessionCurrentRequests } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 import { useCallback } from 'react'
 import { runningStructuredAgentSessionTurnId } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
@@ -27,6 +28,7 @@ import type {
   MobileNativeChatSendOutcome
 } from './mobile-native-chat-send'
 import { dispatchMobileStructuredCommand } from '../commands/mobile-structured-composer-command'
+import type { MobileStructuredGoalCommands } from '../../input/tasks/use-mobile-structured-thread-goal'
 import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
 import { sendMobileStructuredAgentSessionMessage } from '../../agent-session/mobile-structured-agent-session-send'
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
@@ -73,7 +75,8 @@ export function useMobileStructuredSendWithOutcome(args: {
     | 'compactInstructions'
     | 'changeThreadGoal'
     | 'openMcpPanel'
-  >
+  > &
+    Pick<MobileStructuredGoalCommands, 'setGoalObjective'>
   sessionCommands?: readonly AgentSessionSlashCommand[]
   onSendError: MobileNativeChatSendErrorReporter
   // Older hosts accept neither per-chat model nor effort.
@@ -115,6 +118,8 @@ export function useMobileStructuredSendWithOutcome(args: {
     stopping,
     takesSkills
   } = args
+  // A refusal only a newer Orca fixes names the chat's computer.
+  const hostUpdate = useHostUpdateToast().message
   return useCallback(
     async (
       text: string,
@@ -152,10 +157,12 @@ export function useMobileStructuredSendWithOutcome(args: {
         )
         return 'rejected'
       }
-      if (objective !== null && controller.changeThreadGoal) {
-        return (await controller.changeThreadGoal({ kind: 'set', objective }))
-          ? 'accepted'
-          : 'rejected'
+      if (objective !== null && controller.setGoalObjective) {
+        const goalOutcome = await controller.setGoalObjective(objective)
+        if (goalOutcome === 'goalsDisabled') {
+          intent?.onGoalsDisabled?.()
+        }
+        return goalOutcome === 'accepted' ? 'accepted' : 'rejected'
       }
       const messageText = objective === null ? text : `/goal ${objective}`
       const pickedModeSkill =
@@ -195,7 +202,8 @@ export function useMobileStructuredSendWithOutcome(args: {
               ),
             onError: onSendError,
             onClearSent,
-            timeoutMs
+            timeoutMs,
+            hostUpdate
           })
       if (commandOutcome !== null) {
         return commandOutcome
@@ -258,7 +266,8 @@ export function useMobileStructuredSendWithOutcome(args: {
         deadline,
         clientMessageId: send.clientMessageId,
         onAccepted: (cursor) => acknowledge(send.clientMessageId, cursor),
-        onError: onSendError
+        onError: onSendError,
+        hostUpdate
       })
       if (outcome === 'rejected' || outcome === 'queued') {
         reject(send.clientMessageId)
@@ -277,6 +286,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       commandsWait,
       controller,
       enabled,
+      hostUpdate,
       onClearSent,
       reject,
       holdUnconfirmed,
