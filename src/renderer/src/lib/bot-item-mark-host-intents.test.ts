@@ -1,0 +1,167 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import type * as BotHosts from '@/lib/bot-hosts'
+import type { Bot } from '../../../shared/bot-types'
+import type { BotItemActivityMark } from '../../../shared/bots/bot-item-activity-marks'
+import { publishBots, readBotHostEpoch } from './bot-catalog-snapshot'
+import { sendBotHostLinkRead } from './bot-host-link-read'
+import {
+  queueBotItemMarkPrunes,
+  queueBotItemReadAll,
+  startBotItemMarkHostSync,
+  type BotItemReadAllControl
+} from './bot-item-mark-host-sync'
+import { readBotItemsSeen } from './bot-items-seen'
+
+type BotHostsModule = typeof BotHosts
+
+const rpc = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/bot-hosts', async (original) => ({
+  ...(await original<BotHostsModule>()),
+  callBotRpc: rpc
+}))
+// The read a landed send asks for is not under test here.
+vi.mock('@/lib/bot-host-refresh', () => ({ beginBotHostUpdate: () => () => Promise.resolve() }))
+
+let stop: (() => void) | null = null
+
+afterEach(() => {
+  stop?.()
+  stop = null
+  // A list read clears the host's watermark fact, which a later file sharing this worker would otherwise inherit.
+  publishBots([], { threadReplies: false, webhooks: undefined })
+  rpc.mockReset()
+  vi.useRealTimers()
+})
+
+/** Lists `bots` from a host that keeps the read cursor below its oldest unread item, as a read sent `readSent`. */
+function listFromWatermarkHost(bots: Bot[], readSent: number): void {
+  publishBots(bots, {
+    threadReplies: false,
+    webhooks: undefined,
+    itemsWatermark: { value: true, epoch: readBotHostEpoch('local') ?? 0, runtimeId: undefined },
+    readSent
+  })
+}
+
+function botWith(id: string, itemActivityMarks: Record<string, BotItemActivityMark>): Bot {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
+  return { id, hostId: 'local', itemsSeen: 3, itemActivityMarks } as Bot
+}
+
+function start(bot: Bot): void {
+  vi.useFakeTimers()
+  listFromWatermarkHost([bot], sendBotHostLinkRead('local').sent)
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  stop = startBotItemMarkHostSync()
+}
+
+const key = (botId: string, uid: string) => `local\u0000${botId}\u0000${uid}`
+const sentParams = () => rpc.mock.calls.map((call) => call[2])
+
+it('an Unread made just before Mark all read goes no further than the Mark all read', async () => {
+  const bot = botWith('order-1', { a: { seen: 4 } })
+  start(bot)
+  const runs: BotItemReadAllControl[] = []
+  useAppStore
+    .getState()
+    .applyBotItemActivityMarks({ [key('order-1', 'a')]: { seen: 4, unread: 4 } })
+  await vi.advanceTimersByTimeAsync(50)
+  queueBotItemReadAll(bot, 10, { run: async (control) => void runs.push(control) })
+  await vi.advanceTimersByTimeAsync(200)
+
+  // Only the Mark all read is on the wire: the older, unsent Unread is covered by it.
+  expect(rpc).not.toHaveBeenCalled()
+  expect(runs.map((control) => control.intent.seq)).toEqual([2])
+})
+
+it('an Unread made while Mark all read is out goes after it, numbered after it, and stops its resend', async () => {
+  const bot = botWith('order-2', { a: { seen: 4 } })
+  start(bot)
+  rpc.mockResolvedValue({ marks: {} })
+  const answered = Promise.withResolvers<void>()
+  let control: BotItemReadAllControl | null = null
+  queueBotItemReadAll(bot, 10, {
+    run: async (given) => {
+      control = given
+      await answered.promise
+    }
+  })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(control!.mayResend()).toBe(true)
+
+  useAppStore
+    .getState()
+    .applyBotItemActivityMarks({ [key('order-2', 'a')]: { seen: 4, unread: 4 } })
+  await vi.advanceTimersByTimeAsync(200)
+  // Held behind the Mark all read; and a retry of it would now go over that Unread.
+  expect(rpc).not.toHaveBeenCalled()
+  expect(control!.mayResend()).toBe(false)
+
+  answered.resolve()
+  await vi.advanceTimersByTimeAsync(200)
+  expect(sentParams()).toEqual([
+    {
+      botId: 'order-2',
+      marks: { a: { seen: 4, unread: 4 } },
+      intent: { client: control!.intent.client, seq: control!.intent.seq + 1 }
+    }
+  ])
+})
+
+it('never asks a watermark host to prune, and drops nothing here either', async () => {
+  const bot = botWith('order-3', { x: { seen: 2, unread: 4 } })
+  start(bot)
+  expect(queueBotItemMarkPrunes(bot, { [key('order-3', 'x')]: { seen: 2, unread: 4 } }, 1)).toBe(
+    true
+  )
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(rpc).not.toHaveBeenCalled()
+  expect(useAppStore.getState().botItemActivityMarks).toEqual({
+    [key('order-3', 'x')]: { seen: 2, unread: 4 }
+  })
+})
+
+it("holds a reply's marks, absences included, over lists sent before it, and retires it at the next", async () => {
+  const bot = botWith('order-4', { a: { seen: 4 }, b: { seen: 5 } })
+  start(bot)
+  // The host's whole map after the call: b pruned there, c read; its cursor moved to e6.
+  rpc.mockResolvedValue({ seenEventId: 'e6', marks: { a: { seen: 4 }, c: { seen: 7 } } })
+  const before = sendBotHostLinkRead('local').sent
+  useAppStore.getState().applyBotItemActivityMarks({ [key('order-4', 'c')]: { seen: 7 } })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(sentParams()[0]).toMatchObject({ intent: { seq: expect.any(Number) } })
+  const marks = () => useAppStore.getState().botItemActivityMarks
+  expect(marks()).toEqual({
+    [key('order-4', 'a')]: { seen: 4 },
+    [key('order-4', 'c')]: { seen: 7 }
+  })
+  expect(readBotItemsSeen(bot)).toBe(6)
+
+  // A list sent before the reply still shows b: it says nothing newer.
+  listFromWatermarkHost([{ ...bot, itemActivityMarks: { a: { seen: 4 }, b: { seen: 5 } } }], before)
+  expect(marks()[key('order-4', 'b')]).toBeUndefined()
+
+  // A list sent after it says everything about the bot.
+  listFromWatermarkHost(
+    [{ ...bot, itemActivityMarks: { a: { seen: 4 }, b: { seen: 9 } } }],
+    sendBotHostLinkRead('local').sent
+  )
+  expect(marks()).toEqual({
+    [key('order-4', 'a')]: { seen: 4 },
+    [key('order-4', 'b')]: { seen: 9 }
+  })
+})
+
+it('sends a host that keeps no watermark its marks with no place in the order', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog and sync only read these bot fields.
+  const bot = { id: 'order-5', hostId: 'local', itemActivityMarks: {} } as Bot
+  vi.useFakeTimers()
+  publishBots([bot], { threadReplies: false, webhooks: undefined })
+  useAppStore.setState({ botItemActivityMarks: {}, persistedUIReady: true })
+  stop = startBotItemMarkHostSync()
+  rpc.mockResolvedValue({ marks: { a: { seen: 2 } } })
+  useAppStore.getState().applyBotItemActivityMarks({ [key('order-5', 'a')]: { seen: 2 } })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(sentParams()).toEqual([{ botId: 'order-5', marks: { a: { seen: 2 } } }])
+})

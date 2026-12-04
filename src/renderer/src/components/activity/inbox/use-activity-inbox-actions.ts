@@ -11,11 +11,18 @@ import {
 } from './activity-inbox-entry-state'
 import { clearActivityInboxEntries } from './activity-inbox-clear'
 import {
+  buildBotItemEntries,
   markBotItemEntriesRead,
   markBotItemEntriesUnread,
+  readAllBotItemEntries,
   type BotItemsByBot,
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
+import { noteBotItemsUnreadDuringReadAll } from './activity-inbox-read-all'
+import { botItemOthersLast } from './activity-inbox-bot-item-marks'
+import { botRefKey } from '@/lib/bot-hosts'
+import { useAppStore } from '@/store'
+import type { Bot } from '../../../../../shared/bot-types'
 import type { ActivityInboxSelection } from './activity-inbox-selection'
 import type { ActivityInboxRowHandlers } from './ActivityInboxRowControls'
 import type { ActivityInboxBulkAction, ActivityInboxPickPreset } from './ActivityInboxToolbar'
@@ -76,7 +83,12 @@ export function useActivityInboxActions(inputs: Inputs) {
     if (threads.length > 0) {
       ref.current.threadActions.markThreadsUnread(threads)
     }
-    markBotItemEntriesUnread(itemEntries(read))
+    const items = itemEntries(read)
+    // Shown unread at once, though a Mark all read of the bot is on its way: the Unread goes after it.
+    noteBotItemsUnreadDuringReadAll(
+      items.map((entry) => ({ botKey: botRefKey(entry.bot), uid: entry.item.uid }))
+    )
+    markBotItemEntriesUnread(items)
   }, [])
 
   const clear = useCallback((entries: readonly ActivityInboxEntry[]): boolean => {
@@ -129,7 +141,24 @@ export function useActivityInboxActions(inputs: Inputs) {
         .map((entry) => entry.key)
     )
     threadActions.markAllThreadsRead()
-    markBotItemEntriesRead(unreadItemRows, itemsByBot)
+    // A retry after the host's items changed reads the bot's rows as they are now, not as clicked.
+    const recompute = (bot: Bot): number | null => {
+      const botKey = botRefKey(bot)
+      const state = ref.current.itemsByBot.get(botKey)
+      if (!state) {
+        return null
+      }
+      const unread = buildBotItemEntries(
+        new Map([[botKey, state]]),
+        new Map([[botKey, bot]]),
+        useAppStore.getState().botItemActivityMarks,
+        null
+      ).filter((entry) => !entry.read && !entry.todo)
+      return unread.length > 0
+        ? Math.max(...unread.map((entry) => botItemOthersLast(entry.item)))
+        : null
+    }
+    readAllBotItemEntries(unreadItemRows, itemsByBot, recompute)
   }, [])
 
   const pickedEntries = (): ActivityInboxEntry[] => {

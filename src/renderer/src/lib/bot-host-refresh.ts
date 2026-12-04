@@ -17,6 +17,7 @@ import {
   markBotsListFailed,
   publishBotNeedsYou,
   publishBots as publish,
+  readBotHostEpoch,
   readBotHostState,
   readBotNeedsYouStaleAt,
   readLiveBotHostIds,
@@ -90,6 +91,8 @@ type BotsListAnswer = {
   needsYouOthersLast?: unknown
   connectorNeedsSignIn?: boolean
   connectorStatus?: BotHostConnectorStatus
+  // Read loosely too: only `true` says it.
+  itemsWatermark?: unknown
 }
 
 async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise<void> {
@@ -99,10 +102,17 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
   }
   const edits = state.edits
   const ticket = sendBotHostLinkRead(hostId)
+  const epoch = readBotHostEpoch(hostId) ?? 0
+  // The runtime this read is admitted to, so a later Mark all read goes to the one that said itemsWatermark.
+  let runtimeId: string | undefined
   try {
     const read = (): Promise<BotsListAnswer> =>
       callRuntimeRpc<BotsListAnswer>(botHostTarget(hostId), 'bots.list', undefined, {
-        timeoutMs: BOTS_LIST_TIMEOUT_MS
+        timeoutMs: BOTS_LIST_TIMEOUT_MS,
+        paramsForStatus: (status) => {
+          runtimeId = status?.runtimeId
+          return undefined
+        }
       })
     const result = await (hostId === LOCAL_EXECUTION_HOST_ID ? read() : withPairedReadSlot(read))
     // While an update is out the shown list is newer than any answer; the last one to land refreshes.
@@ -129,7 +139,9 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
         needsYouStaleInMs: result.needsYouStaleInMs,
         needsYouOthersLast: readNumbers(result.needsYouOthersLast),
         connectorNeedsSignIn: result.connectorNeedsSignIn,
-        connectorStatus: result.connectorStatus
+        connectorStatus: result.connectorStatus,
+        itemsWatermark: { value: result.itemsWatermark === true, epoch, runtimeId },
+        readSent: ticket.sent
       },
       hostId
     )

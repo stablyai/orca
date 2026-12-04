@@ -14,6 +14,7 @@ const fake = vi.hoisted(
     liveCurrent: boolean
     seenSent: string[]
     botSeen: number
+    touched: Record<string, number>
   } => ({
     applied: [],
     queued: [],
@@ -21,7 +22,8 @@ const fake = vi.hoisted(
     canPrune: true,
     liveCurrent: true,
     seenSent: [],
-    botSeen: 0
+    botSeen: 0,
+    touched: {}
   })
 )
 
@@ -45,7 +47,8 @@ vi.mock('@/lib/bot-item-mark-host-sync', () => ({
   ) => {
     fake.queued.push({ marks, token })
     return fake.hostTakes
-  }
+  },
+  readBotItemMarkTouchedSeq: (key: string) => fake.touched[key] ?? 0
 }))
 vi.mock('@/components/bots/bot-host-capability', () => ({ botHostTakes: () => fake.canPrune }))
 vi.mock('@/components/bots/items/use-bot-items', () => ({
@@ -53,7 +56,7 @@ vi.mock('@/components/bots/items/use-bot-items', () => ({
 }))
 vi.mock('./activity-inbox', () => ({ isBotDroppedByLiveHost: () => false }))
 
-const { advanceBotItemCursors, pruneBotItemMarks, withBotItemsNeedingYou } =
+const { advanceBotItemCursors, pruneBotItemMarks, withBotItemsNeedingYou, withProvenAbsence } =
   await import('./activity-inbox-bot-item-reads')
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these helpers read only the bot's ref and marks field.
@@ -75,7 +78,17 @@ function state(overrides: Partial<BotItemsNeedingYou> = {}): BotItemsNeedingYou 
   const listed = [item('listed', 12)]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only its identity is compared.
   const source = { items: listed } as unknown as BotItemsRead
-  return { items: listed, open: listed, seen: 0, landed: true, current: true, source, ...overrides }
+  return {
+    items: listed,
+    open: listed,
+    seen: 0,
+    landed: true,
+    current: true,
+    source,
+    // Read whole in one host call after every mark here last changed.
+    openSetMarkSeq: 5,
+    ...overrides
+  }
 }
 
 const marks: Record<string, BotItemActivityMark> = {
@@ -91,6 +104,7 @@ beforeEach(() => {
   fake.liveCurrent = true
   fake.seenSent = []
   fake.botSeen = 0
+  fake.touched = {}
 })
 
 describe('withBotItemsNeedingYou', () => {
@@ -165,6 +179,28 @@ describe('pruneBotItemMarks', () => {
     // Kept on this device only, the mark goes once both cursors here cover it.
     pruneBotItemMarks(report, counted(localBot), covered, true)
     expect(fake.applied).toEqual([{ [listedKey]: null }])
+  })
+})
+
+describe('withProvenAbsence', () => {
+  const found = { [missingKey]: null, [listedKey]: { seen: 12 } }
+
+  it("deletes a mark whose item the list lacks only when that list read the whole open set after the mark's change", () => {
+    // Read before the mark was adopted here: the item may be one the list never saw.
+    fake.touched = { [missingKey]: 6 }
+    expect(withProvenAbsence(found, localBot, state({ openSetMarkSeq: 5 }))).toEqual({
+      [listedKey]: { seen: 12 }
+    })
+    // Read after it: gone.
+    expect(withProvenAbsence(found, localBot, state({ openSetMarkSeq: 6 }))).toEqual(found)
+    // Read over several host calls: no proof either way.
+    expect(withProvenAbsence(found, localBot, state({ openSetMarkSeq: null }))).toEqual({
+      [listedKey]: { seen: 12 }
+    })
+    // A listed item's own row decides its fields without the proof.
+    expect(
+      withProvenAbsence({ [listedKey]: null }, localBot, state({ openSetMarkSeq: null }))
+    ).toEqual({ [listedKey]: null })
   })
 })
 

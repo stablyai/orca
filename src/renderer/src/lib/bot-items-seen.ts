@@ -28,7 +28,7 @@ export function readBotItemsSeenVersion(): number {
 }
 
 /** The bot's seen mark, as an event id number; 0 before anything was seen. */
-export function readBotItemsSeen(bot: Pick<Bot, 'id' | 'hostId' | 'itemsSeen'>): number {
+export function readBotItemsSeen(bot: BotRef & Pick<Bot, 'itemsSeen'>): number {
   return Math.max(bot.itemsSeen ?? 0, marks.get(botRefKey(bot)) ?? 0)
 }
 

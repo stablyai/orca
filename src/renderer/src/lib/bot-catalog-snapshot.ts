@@ -66,11 +66,19 @@ export function publishBots(
     needsYouStaleInMs?: number
     connectorNeedsSignIn?: boolean
     connectorStatus?: BotHostConnectorStatus
+    /** The host's `itemsWatermark` fact, taken only from a read sent in the entry's current epoch. */
+    itemsWatermark?: { value: boolean; epoch: number; runtimeId: string | undefined }
+    /** The read's send number (`botHostLinkReadMark`). */
+    readSent?: number
   },
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ): void {
   const entry = entryOf(hostId)
   if (!entry) {
+    return
+  }
+  if (answer?.itemsWatermark && answer.itemsWatermark.epoch !== entry.epoch) {
+    // Sent before the host last went live or offline: its whole answer says nothing of the host now.
     return
   }
   const before = botHostEntryFacts(entry)
@@ -101,6 +109,11 @@ export function publishBots(
     }
     entry.connectorNeedsSignIn = answer.connectorNeedsSignIn === true
     entry.connectorStatus = answer.connectorStatus
+    entry.itemsWatermark = answer.itemsWatermark?.value === true
+    entry.itemsWatermarkRuntimeId = entry.itemsWatermark
+      ? answer.itemsWatermark?.runtimeId
+      : undefined
+    entry.readSent = Math.max(entry.readSent, answer.readSent ?? 0)
   }
   // An answer that changes nothing tells no one: every bot reader (sidebar, tab rows, Cmd+J, open
   // chats) would otherwise render again on each host notice.
@@ -176,6 +189,12 @@ export function setBotHostListing(
     const fill = entry.listed === 'pending' && entry.bots.length === 0 ? placeholder : undefined
     entry.bots = fill ? stampBotHostEntries(hostId, [fill]) : entry.bots
     changed ||= fill !== undefined
+    if (previous && previous.state !== state) {
+      // Live to offline or back: what its reads said of the host waits for a read of this connection.
+      entry.itemsWatermark = false
+      entry.itemsWatermarkRuntimeId = undefined
+      entry.epoch += 1
+    }
     entry.state = state
     nextHosts.set(hostId, entry)
   }
@@ -226,6 +245,26 @@ export function readLiveBotHostIds(): readonly ExecutionHostId[] {
 /** Null for a host that lists no bots here. Whether it can be reached: `readBotHostDown`. */
 export function readBotHostState(hostId: ExecutionHostId): BotHostState | null {
   return entryOf(hostId)?.state ?? null
+}
+
+/** Whether the host's read of this connection said it keeps read cursors below the oldest unread item. */
+export function readBotHostItemsWatermark(hostId: ExecutionHostId): boolean {
+  return entryOf(hostId)?.itemsWatermark ?? false
+}
+
+/** The runtime that said so; undefined for this computer, or a host that didn't. */
+export function readBotHostItemsWatermarkRuntimeId(hostId: ExecutionHostId): string | undefined {
+  return entryOf(hostId)?.itemsWatermarkRuntimeId
+}
+
+/** The send number of the host's newest full read published; 0 before one. */
+export function readBotHostReadSent(hostId: ExecutionHostId): number {
+  return entryOf(hostId)?.readSent ?? 0
+}
+
+/** Moves each time the host goes live or offline; null for a host that lists no bots here. */
+export function readBotHostEpoch(hostId: ExecutionHostId): number | null {
+  return entryOf(hostId)?.epoch ?? null
 }
 
 /** Paired servers whose Orca is too old to list bots. */

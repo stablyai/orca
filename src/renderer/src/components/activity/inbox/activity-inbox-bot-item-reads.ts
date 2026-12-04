@@ -4,7 +4,8 @@
 import { useAppStore } from '@/store'
 import { botRefKey } from '@/lib/bot-hosts'
 import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
-import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
+import { queueBotItemMarkPrunes, readBotItemMarkTouchedSeq } from '@/lib/bot-item-mark-host-sync'
+import { readBotHostItemsWatermark } from '@/lib/bot-catalog-snapshot'
 import { isBotItemsReadCurrent } from '@/components/bots/items/use-bot-items'
 import { botHostTakes } from '@/components/bots/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
@@ -30,6 +31,7 @@ import {
 } from './activity-inbox-bot-item-marks'
 import { readBotItemMarkPatch } from '../../../../../shared/bots/bot-item-read-state'
 import { isBotDroppedByLiveHost } from './activity-inbox'
+import { isBotItemReadByReadAll, readAllBotItems } from './activity-inbox-read-all'
 
 export type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
 export type BotItemsByBot = ReadonlyMap<string, BotItemsNeedingYou>
@@ -50,6 +52,7 @@ export function withBotItemsNeedingYou(
       current.seen === value.seen &&
       current.landed === value.landed &&
       current.current === value.current &&
+      current.openSetMarkSeq === value.openSetMarkSeq &&
       current.source === value.source)
   ) {
     return previous
@@ -108,7 +111,10 @@ export function buildBotItemEntries(
         at: item.lastActivityAt,
         bot,
         item,
-        read: !isBotItemUnread(item, seen, mark),
+        // A Mark all read on its way reads what it covers until the host answers.
+        read:
+          !isBotItemUnread(item, seen, mark) ||
+          (!todo && isBotItemReadByReadAll(botKey, item.uid, botItemOthersLast(item))),
         ...(todo ? { todo: true as const } : {})
       })
     }
@@ -139,6 +145,10 @@ export function advanceBotItemCursors(
   marks: BotItemActivityMarks
 ): void {
   for (const bot of bots) {
+    // A host that keeps the cursor below the oldest unread item moves it with each mark itself.
+    if (readBotHostItemsWatermark(bot.hostId)) {
+      continue
+    }
     const state = currentBotItems(itemsByBot, bot)
     if (!state?.items.length || state.seen === null) {
       continue
@@ -184,6 +194,40 @@ export function markBotItemEntriesRead(
   advanceBotItemCursors(itemsByBot, bots.values(), marks)
 }
 
+/**
+ * Mark all read over the rows on screen: per bot, one `readAll` up to its newest unread row when its host takes
+ * one, else the rows' own marks. `recompute(bot)`: the newest event among that bot's rows unread now.
+ */
+export function readAllBotItemEntries(
+  rows: readonly ItemEntry[],
+  itemsByBot: BotItemsByBot,
+  recompute: (bot: Bot) => number | null
+): void {
+  const byBot = new Map<string, ItemEntry[]>()
+  for (const row of rows) {
+    if (row.todo || row.gone) {
+      continue
+    }
+    const key = botRefKey(row.bot)
+    const list = byBot.get(key)
+    if (list) {
+      list.push(row)
+    } else {
+      byBot.set(key, [row])
+    }
+  }
+  const legacy: ItemEntry[] = []
+  for (const botRows of byBot.values()) {
+    const bot = botRows[0].bot
+    const through = Math.max(...botRows.map((row) => botItemOthersLast(row.item)))
+    const fallback = (): void => markBotItemEntriesRead(botRows, itemsByBot)
+    if (!readAllBotItems(bot, through, { recompute: () => recompute(bot), fallback })) {
+      legacy.push(...botRows)
+    }
+  }
+  markBotItemEntriesRead(legacy, itemsByBot)
+}
+
 export function markBotItemEntriesUnread(entries: readonly ItemEntry[]): void {
   const news = entries.filter((entry) => !entry.todo && !entry.gone)
   if (news.length > 0) {
@@ -214,7 +258,11 @@ export function pruneBotItemMarks(
       // host's marks keep such reads: another device's visit may hold an older cursor than this one knows.
       const seen = state.seen === null ? null : Math.min(state.seen, readBotItemsSeen(bot))
       const view = { listed: state.items, seen: bot.itemActivityMarks === undefined ? seen : null }
-      const found = pruneBotItemMarksPatch(marks, bot, state.open, keys, view)
+      const found = withProvenAbsence(
+        pruneBotItemMarksPatch(marks, bot, state.open, keys, view),
+        bot,
+        state
+      )
       if (found && !pruneOnHost(bot, state.source, marks, found)) {
         Object.assign(patch, found)
       }
@@ -230,6 +278,36 @@ export function pruneBotItemMarks(
   if (Object.keys(patch).length > 0) {
     useAppStore.getState().applyBotItemActivityMarks(patch)
   }
+}
+
+/**
+ * The cleanups with each delete of a mark whose item the list lacks kept only when the list proves it gone: it
+ * read the whole open set in one host call (`openSetMarkSeq`), sent after the key last changed here. A mark
+ * adopted or written after the list was sent may be an item the list never saw.
+ */
+export function withProvenAbsence(
+  found: Record<string, BotItemActivityMark | null> | null,
+  bot: Bot,
+  state: Pick<BotItemsNeedingYou, 'open' | 'openSetMarkSeq'>
+): Record<string, BotItemActivityMark | null> | null {
+  if (!found) {
+    return null
+  }
+  const open = new Set((state.open ?? []).map((item) => botItemMarkKey(bot, item)))
+  const proven = state.openSetMarkSeq
+  let kept: Record<string, BotItemActivityMark | null> | null = null
+  for (const [key, mark] of Object.entries(found)) {
+    if (
+      mark === null &&
+      !open.has(key) &&
+      (proven === null || readBotItemMarkTouchedSeq(key) > proven)
+    ) {
+      continue
+    }
+    kept ??= {}
+    kept[key] = mark
+  }
+  return kept
 }
 
 /** A small number per list read, so the prune asks it made are told apart without holding the read. */
@@ -249,7 +327,12 @@ function pruneOnHost(
   if (bot.itemActivityMarks === undefined) {
     return false
   }
-  if (!botHostTakes(bot, BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY)) {
+  // A host that says itemsWatermark drops what no longer decides anything on each edit: never asked, nothing
+  // dropped here.
+  if (
+    readBotHostItemsWatermark(bot.hostId) ||
+    !botHostTakes(bot, BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY)
+  ) {
     return true
   }
   let token = readTokens.get(source)

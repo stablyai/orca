@@ -193,6 +193,10 @@ export type BotItemsListRead = {
   /** The newest event the owner had seen when the tab was last opened. */
   seenEventId: string
   nextClosedCursor?: string
+  /** Set by the desktop only, never sent: the mark change count (`readBotItemMarkSeq`) when the call that read
+   *  the whole open set went, when one host call read all of it; null when it took more. Absent on a read of
+   *  some items or Closed pages. */
+  openSetMarkSeq?: number | null
 }
 
 export const BotItemsListReadSchema: z.ZodType<BotItemsListRead, unknown> = lazyZodSchema(() =>

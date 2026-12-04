@@ -8,7 +8,11 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import { botRefKey } from '@/lib/bot-hosts'
-import { readBotItemsSeen } from '@/lib/bot-items-seen'
+import {
+  readBotItemsSeen,
+  readBotItemsSeenVersion,
+  subscribeBotItemsSeen
+} from '@/lib/bot-items-seen'
 import { useBotItems, type BotItemsRead } from '@/components/bots/items/use-bot-items'
 import { BotItemsReadFailed } from '@/components/bots/items/BotItemsReadFailed'
 import { useAppStore } from '@/store'
@@ -79,6 +83,9 @@ export type BotItemsNeedingYou = {
   current: boolean
   /** The list read `items` and `open` come from: `current` is checked against the store again before it decides. */
   source: BotItemsRead | null
+  /** When that read's whole open set was read in one host call, the mark change count as it was sent; else null.
+   *  Only such a read says an item it lacks is gone. */
+  openSetMarkSeq: number | null
 }
 
 /**
@@ -112,10 +119,11 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
     subscribeToBotChanges,
     () => readBotNeedsYouOthersLast(bot) === null
   )
-  // Until this visit's read lands the mark is a kept list's, older than what you've seen since: the bot's own
-  // (and this window's last move) is newer.
+  // The bot's cursor as it moves: it never passes an unread item on a host that keeps it below the oldest one, so
+  // rows follow other devices' reads live. Never below the list read's own mark.
+  const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
   const kept = parseBotItemEventId(mark ?? '') ?? 0
-  const seen = todo ? null : landed ? kept : Math.max(kept, readBotItemsSeen(bot))
+  const seen = todo ? null : recomputeOn([seenVersion], () => Math.max(kept, readBotItemsSeen(bot)))
   const [deadlineTick, setDeadlineTick] = useState(0)
   const cachedItemsRef = useRef<{
     read: typeof read
@@ -160,7 +168,15 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
     }
     // A failed re-read keeps the last good list, which may miss items another device marked since.
     const current = landed && !pending && !refreshFailed
-    onItems(key, { items, open, seen, landed, current, source: read })
+    onItems(key, {
+      items,
+      open,
+      seen,
+      landed,
+      current,
+      source: read,
+      openSetMarkSeq: read?.openSetMarkSeq ?? null
+    })
     if (deadline === null) {
       return
     }

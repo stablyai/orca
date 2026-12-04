@@ -161,15 +161,18 @@ async function loadAsked(
     // When the first page is as loaded, the pages below it are read again only once it moves (as
     // before), or from where the last read stopped above them: the next page is all that more asks.
     if (previous && !options.pageUnmoved && sameFirstPage(previous, first)) {
+      // The fresh call's proof of the open set replaces the held one's; the rows stay as they were.
+      const held = withOpenSetMarkSeq(previous, first.openSetMarkSeq)
       const from = unread.get(previous)
       if (from) {
-        return readOwedThenMore(call, previous, from, more > 0 && live(), options)
+        unread.set(held, from)
+        return readOwedThenMore(call, held, from, more > 0 && live(), options)
       }
       return more && live()
-        ? loadAsked(call, previous, { whole: false, parts: [], more: true }, options).catch(() => {
-            throw new BotReadMoreFailed(previous)
+        ? loadAsked(call, held, { whole: false, parts: [], more: true }, options).catch(() => {
+            throw new BotReadMoreFailed(held)
           })
-        : previous
+        : held
     }
     if (show && previous && first.nextClosedCursor && botItemsClosedLoaded(first) < want) {
       show(reuseEqualJson(previous, withLoadedBelow(first, previous)))
@@ -307,6 +310,18 @@ function withLoadedBelow(first: BotItemsListRead, previous: BotItemsListRead): B
     items: [...first.items, ...below],
     ...(previous.nextClosedCursor ? { nextClosedCursor: previous.nextClosedCursor } : {})
   }
+}
+
+/** `value` with another read's open-set proof; itself when they are the same. */
+function withOpenSetMarkSeq(
+  value: BotItemsListRead,
+  openSetMarkSeq: BotItemsListRead['openSetMarkSeq']
+): BotItemsListRead {
+  if (value.openSetMarkSeq === openSetMarkSeq) {
+    return value
+  }
+  const { openSetMarkSeq: _held, ...rest } = value
+  return openSetMarkSeq === undefined ? rest : { ...rest, openSetMarkSeq }
 }
 
 function isClosedRow(item: { status: string }): boolean {

@@ -46,6 +46,7 @@ import {
 } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
+import { readBotItemReadAllVersion, subscribeBotItemReadAll } from './activity-inbox-read-all'
 import {
   advanceBotItemCursors,
   buildBotItemEntries,
@@ -94,6 +95,8 @@ export default function ActivityInbox({
   const sources = useActivityInboxBotSources()
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
   const itemMarks = useAppStore((s) => s.botItemActivityMarks)
+  // A Mark all read on its way reads its rows until the host answers.
+  const readAllVersion = useSyncExternalStore(subscribeBotItemReadAll, readBotItemReadAllVersion)
   // The row you last opened from this list; kept listed and highlighted until you open another or leave.
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
   const [popoverItem, setPopoverItem] = useState<{
@@ -140,7 +143,7 @@ export default function ActivityInbox({
   )
   const entries = useMemo(
     () =>
-      recomputeOn([seenVersion], () => {
+      recomputeOn([seenVersion, readAllVersion], () => {
         const all: ActivityInboxEntry[] = [
           ...agentEntries,
           ...buildBotItemEntries(itemsByBot, countedBotsByKey, itemMarks, openedKey)
@@ -166,6 +169,7 @@ export default function ActivityInbox({
       countedBotsByKey,
       itemMarks,
       seenVersion,
+      readAllVersion,
       sources.requests,
       bots,
       opened,
