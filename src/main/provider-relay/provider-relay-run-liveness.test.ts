@@ -392,21 +392,14 @@ describe('targeted provider relay liveness lookup', () => {
     const idleC = makeRelay('r-idle-c', 'chat-idle-c', {
       exit: { code: 0, signal: null, idleStopped: true }
     })
-    let releaseFullC: (() => void) | null = null
-    let releaseProbeC: (() => void) | null = null
+    const releaseC: { probe?: () => void; full?: () => void } = {}
     const clientC = makeFakeClient({
       instance: instanceC,
       startedAtMs,
       onRelayList: async (payload) => {
-        if (payload?.relayIds) {
-          await new Promise<void>((resolve) => {
-            releaseProbeC = resolve
-          })
-        } else {
-          await new Promise<void>((resolve) => {
-            releaseFullC = resolve
-          })
-        }
+        await new Promise<void>((resolve) => {
+          releaseC[payload?.relayIds ? 'probe' : 'full'] = resolve
+        })
         return {
           daemonInstance: instanceC,
           relays: [makeRelay('r-other-c', 'chat-other-c'), idleC]
@@ -424,10 +417,10 @@ describe('targeted provider relay liveness lookup', () => {
     await new Promise((resolve) => setImmediate(resolve))
     const fullPendingC = inventory.listProviderRelayInstance(clientC, instanceC, true, true)
     await new Promise((resolve) => setImmediate(resolve))
-    releaseProbeC!()
+    releaseC.probe!()
     expect(await probeCheck).toBe('gone')
     expect(inventory.providerRelayListedIdleStopped(instanceC, 'r-idle-c')).toBe(true)
-    releaseFullC!()
+    releaseC.full!()
     await fullPendingC
   })
 })
