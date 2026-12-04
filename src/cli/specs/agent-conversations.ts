@@ -49,18 +49,20 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'send'],
     summary: 'Send a message to a chat agent, by its Orca session ID',
-    usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'now', 'retry-request'],
+    usage: 'orca agent send <id> <text> [--now] [--request-id <id>|--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'now', 'request-id', 'retry-request'],
     booleanFlags: ['now'],
     positionalArgs: ['id', 'text'],
     notes: [
       'Sends <text> to the chat <id> names, on the host it runs on; add `--environment <host>` for a chat on a paired host. Terminal agents are refused; message one with `orca orchestration send` to its terminal handle, which `orca agent show` lists.',
       "A busy chat queues the message behind its current turn, as a person's message would; --now steers the running turn instead.",
+      '--request-id <uuid> lets you choose the request ID yourself (mutually exclusive with `--retry-request`). Rerunning the same command with the same `--request-id` and payload replays the original receipt without sending twice; reusing it with a different chat or text fails with `request_mismatch`.',
       '"Accepted" means the chat took the message, not that the agent read or answered it. Follow it with `orca agent wait <request-id>`.',
       'If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays the earlier send, never sends twice, and refuses when the host no longer has its receipt. Replay is available while the host still retains the receipt (normally up to about 30 days), only on the same host and from the same caller.'
     ],
     examples: [
-      'orca agent send orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Run the tests again" --json'
+      'orca agent send orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Run the tests again" --json',
+      'orca agent send orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Pause here" --request-id 6f1c2a9e-3b7d-4c51-9a0e-2d8f4b6c1e77 --json'
     ]
   },
   {

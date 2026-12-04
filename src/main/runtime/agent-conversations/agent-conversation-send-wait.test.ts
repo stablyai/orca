@@ -871,3 +871,36 @@ it('returns within the deadline under reader contention and propagates abort int
     reason: 'unread'
   })
 })
+
+it('caller-chosen request ID replays identical sends once and refuses conflicting text or session', async () => {
+  const { send, dispatch, rig: current } = await start()
+  const sendSpy = vi.spyOn(current.host, 'send')
+  const first = receiptOf(await send(REQUEST_A, 'Pause here and write a handover'))
+  expect(first.requestId).toBe(REQUEST_A)
+
+  const second = receiptOf(await send(REQUEST_A, 'Pause here and write a handover'))
+  expect(second).toEqual(first)
+  expect(sendSpy).toHaveBeenCalledTimes(1)
+  expect(await inputsFor(current, first.chat.operationId)).toBe(1)
+
+  expect(await send(REQUEST_A, 'Something else')).toMatchObject({
+    ok: false,
+    error: { code: 'request_mismatch' }
+  })
+  const otherSession = testOrcaSessionId('7a2d3e4f-5b6c-4d7e-8f9a-0b1c2d3e4f50')
+  expect(
+    await dispatch(
+      'agent.send',
+      { id: `orca_session_id:${otherSession}`, text: 'Pause here and write a handover' },
+      { orchestrationRequestId: REQUEST_A }
+    )
+  ).toMatchObject({
+    ok: false,
+    error: { code: 'request_mismatch' }
+  })
+  expect(sendSpy).toHaveBeenCalledTimes(1)
+  const journal = await readTestHostJournal(current.host, CHAT)
+  expect(
+    journal.submissions.filter((entry) => entry.clientMessageId === first.chat.operationId)
+  ).toHaveLength(1)
+})

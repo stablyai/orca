@@ -1,10 +1,13 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getRequiredStringFlag } from '../arguments/flags'
+import { getRequiredStringFlag, rejectValuelessFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-flag'
+import { isOrchestrationRetryRequestId } from '../../shared/orchestration/orchestration-retry-request-id'
+import { ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY } from '../../shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   AGENT_WAIT_DEFAULT_MS,
   AGENT_WAIT_MAX_MS,
@@ -16,18 +19,42 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity
 /** `orca agent send` and `orca agent wait`: one message into a chat, then the end of its turn. */
 export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
   'agent send': async ({ flags, client, json }) => {
+    if (flags.has('request-id') && flags.has('retry-request')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--request-id and --retry-request cannot be used together.'
+      )
+    }
     const retryRequest = readRetryRequestFlag(flags)
+    const requestId = readRequestIdFlag(flags)
     const params = {
       id: getRequiredStringFlag(flags, 'id'),
       text: getRequiredStringFlag(flags, 'text'),
       ...(flags.get('now') === true ? { now: true } : {})
+    }
+    if (requestId) {
+      const status = await client.call<RuntimeStatus>('status.get')
+      if (
+        !(status.result.capabilities ?? []).includes(
+          ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY
+        )
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          `This Orca host cannot honor a caller-chosen --request-id for \`orca agent send\`. Update Orca on ${hostName(client)}. Nothing was sent.`
+        )
+      }
     }
     const response = await client
       .call<AgentSendResult>(
         'agent.send',
         params,
         // An explicit retry may only replay its receipt; with none left on the host it sends nothing.
-        retryRequest ? { orchestrationRequestId: retryRequest, orchestrationReplayOnly: true } : {}
+        retryRequest
+          ? { orchestrationRequestId: retryRequest, orchestrationReplayOnly: true }
+          : requestId
+            ? { orchestrationRequestId: requestId }
+            : {}
       )
       .catch((error: unknown) => {
         throw agentSendError(error, client)
@@ -75,6 +102,21 @@ const SEND_OUTCOME_UNKNOWN_CODES = new Set([
 
 // The host answers just after its own deadline; the client waits that much longer.
 const AGENT_WAIT_CLIENT_GRACE_MS = 10_000
+
+function readRequestIdFlag(flags: Map<string, string | boolean>): string | undefined {
+  const value = flags.get('request-id')
+  rejectValuelessFlag(value, 'request-id')
+  if (value === undefined) {
+    return undefined
+  }
+  if (!isOrchestrationRetryRequestId(value)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--request-id must be a UUID (for example, 6f1c2a9e-3b7d-4c51-9a0e-2d8f4b6c1e77).'
+    )
+  }
+  return value
+}
 
 function hostName(client: RuntimeClient): string {
   return client.environmentSelector ?? 'this computer'
