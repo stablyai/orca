@@ -8,6 +8,7 @@ import type {
   AgentSessionProcessIdentity,
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRunPlacementLaunch } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import {
@@ -106,7 +107,8 @@ async function open(hostId = 'local'): Promise<AgentSessionRecordStore> {
 
 async function establishOwner(
   store: AgentSessionRecordStore,
-  overrides: Partial<AgentSessionReserveRequest> = {}
+  overrides: Partial<AgentSessionReserveRequest> = {},
+  placement?: AgentSessionRunPlacementLaunch
 ): Promise<AgentSessionRecord> {
   const reserved = await store.reserveOwner(reserveRequest(overrides))
   const fence = reserved.record.lease.runtimeFence
@@ -115,6 +117,7 @@ async function establishOwner(
     sessionId,
     fence,
     process: processIdentity({ spawnToken: reserved.record.lease.reservedSpawnToken ?? 'spawn-a' }),
+    placement,
     now: NOW
   })
   return store.proveOwner({
@@ -311,6 +314,47 @@ describe('expiry is not eviction', () => {
 })
 
 describe('restart reconciliation', () => {
+  it.each(['exit-observed', 'kill-delivered'] as const)(
+    'reserving a stopped Claude chat handles its dedicated relay with %s evidence',
+    async (evidence) => {
+      const store = await open()
+      const placement = {
+        kind: 'relayed',
+        relayId: 'old-relay',
+        daemon: { instance: 'old-daemon', pid: 100, startedAtMs: NOW }
+      } as const
+      const owned = await establishOwner(store, {}, placement)
+      const released = await store.updateRecord(owned.sessionId, {
+        kind: 'release-surface',
+        args: {
+          sessionId: owned.sessionId,
+          expectedFence: owned.lease.runtimeFence,
+          now: NOW + 1,
+          ...(evidence === 'kill-delivered' ? { deathEvidenceKind: evidence } : {})
+        }
+      })
+      await closeTestAgentSessionDatabase(directory)
+      const reopened = await open()
+      const reserved = await reopened.reserveOwner(
+        reserveRequest({
+          expectedFence: released.lease.runtimeFence,
+          spawnToken: 'replacement-token',
+          now: NOW + 2
+        })
+      )
+      expect(reserved.record.lease.deathEvidence).toBeNull()
+      expect(reserved.record.providerHandleChain).toEqual(owned.providerHandleChain)
+      const persisted = (await readPersistedTestAgentSessionStore(directory)).records[
+        owned.sessionId
+      ]
+      if (evidence === 'exit-observed') {
+        expect(persisted.lastRunPlacement).toBeUndefined()
+      } else {
+        expect(persisted.lastRunPlacement).toEqual(owned.lastRunPlacement)
+      }
+    }
+  )
+
   it('keeps recovery pending across receipts and real writer restarts, without invalidating observers', async () => {
     await establishOwner(await open())
     await closeTestAgentSessionDatabase(directory)

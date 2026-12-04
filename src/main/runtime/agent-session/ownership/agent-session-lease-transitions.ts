@@ -1,6 +1,7 @@
-import type {
-  AgentSessionRunPlacement,
-  AgentSessionRunPlacementLaunch
+import {
+  agentSessionRunPlacement,
+  type AgentSessionRunPlacement,
+  type AgentSessionRunPlacementLaunch
 } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { acquiredAccountAcrossLease } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 /** Pure transitions applied by the store in one durable transaction.
@@ -9,6 +10,7 @@ import { acquiredAccountAcrossLease } from '../../../../shared/agent-session/lif
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   adjudicateAgentSessionRestart,
+  agentSessionLeaseMayBeHeld,
   evaluateAgentSessionAcquisition,
   type AgentSessionOwnerProbe
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
@@ -75,9 +77,19 @@ export function reserveAgentSessionOwner(args: {
   if (decision.decision === 'retry-reservation') {
     return { record, disposition: 'retry-reservation' }
   }
+  const death = record.lease.deathEvidence
+  const placement =
+    record.provider === 'claude' &&
+    death?.kind === 'exit-observed' &&
+    !agentSessionLeaseMayBeHeld(record.lease)
+      ? agentSessionRunPlacement(record)
+      : null
+  // A new reservation clears the proof that this dedicated Claude relay has already exited.
+  const retiredRelay =
+    placement?.kind === 'relayed' && !placement.workload && death?.ownerFence === placement.fence
   return {
     disposition: 'reserved',
-    record: withLease(record, {
+    record: withLease(retiredRelay ? { ...record, lastRunPlacement: undefined } : record, {
       ...record.lease,
       runtimeKind: 'native',
       runtimeFence: decision.nextFence,
