@@ -22,10 +22,8 @@ import {
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getClientCreationActionPolicy } from '../../workspace/creation/surface-policy/client-creation-action-policy'
 import type { ClientCreationActionAvailability } from '../../workspace/creation/surface-policy/client-creation-action-policy'
-import {
-  getFloatingWorkspaceOperationRoute,
-  resolveWorktreeOperationRoute
-} from '../../workspace/ownership/worktree-operation-route'
+import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
+import { getFixedWorkspaceOperationRoute } from '../../workspace/ownership/fixed-workspace-operation-route'
 import {
   clientCreateFailure,
   hostUnavailableFailure,
@@ -133,7 +131,7 @@ export async function openWorkspaceBrowserTab(
   const availability = getClientCreationActionPolicy(state, request.workspaceId)['managed-browser']
   assertManagedBrowserEnabled(availability, presentation)
   const route =
-    getFloatingWorkspaceOperationRoute(request.workspaceId) ??
+    getFixedWorkspaceOperationRoute(request.workspaceId) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
   if (!route) {
     throw hostUnavailableFailure(presentation.error, 'no active worktree route')

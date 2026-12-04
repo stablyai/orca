@@ -1,4 +1,5 @@
 import { applyDefaultOnStatusBarItems } from '../../../../shared/status-bar/status-bar-defaults'
+import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
 import { resolveStatusBarCompactChangeNoticeDismissed } from '../../../../shared/status-bar/status-bar-compact-change-notice'
 import { migrateExplorerDisplayRoots } from '../../../../shared/file-listing/file-explorer-display-root'
@@ -207,12 +208,21 @@ export function normalizeLoadedUiState(
   if (statusBarDefaultOn.needsSave) {
     markNeedsSave()
   }
+  const cleanedActivityMarkSeeds = withoutTeammateViewActivityMarkSeeds(
+    parsed.ui?.activityMarkSeeds
+  )
+  if (cleanedActivityMarkSeeds !== parsed.ui?.activityMarkSeeds) {
+    markNeedsSave()
+  }
   return {
     ...defaults.ui,
     worktreeCardProperties: getWorktreeCardModeProperties(
       loadedCompactWorktreeCards ? 'Compact' : 'Default'
     ),
     ...stripMainOwnedTelemetryMarkerFromUI(parsed.ui),
+    ...(cleanedActivityMarkSeeds !== parsed.ui?.activityMarkSeeds && cleanedActivityMarkSeeds
+      ? { activityMarkSeeds: [...cleanedActivityMarkSeeds] }
+      : {}),
     // The retired Appearance setting seeds chrome only without an explicit preference.
     rightSidebarOpen,
     rightSidebarTab: normalizeRightSidebarTab(parsed.ui?.rightSidebarTab),
