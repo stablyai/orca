@@ -6,10 +6,14 @@ import {
   editorFormatterSchema,
   type EditorFormatResult
 } from '../../shared/editor/formatting/editor-formatter'
-import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../shared/execution-host/execution-host'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { RuntimeFileExplorerPath } from '../runtime/files/file-target'
+import { detectProjectFormatter } from './projectFormatter'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 
 async function formatterFilePath(filePath: string): Promise<string> {
@@ -32,6 +36,11 @@ async function formatterFilePath(filePath: string): Promise<string> {
   }
 }
 
+function configuredFormatter(command: string, filePath: string, relativePath: string) {
+  const [program, ...args] = editorFormatterArgv(command, filePath, relativePath, process.platform)
+  return { program, args }
+}
+
 export async function formatEditorText(
   store: Pick<RuntimeStore, 'getRepos'>,
   target: Pick<RuntimeFileExplorerPath, 'path' | 'executionHostId'> & {
@@ -48,14 +57,22 @@ export async function formatEditorText(
       (row) =>
         row.id === target.worktree.repoId && getRepoExecutionHostId(row) === target.executionHostId
     )
-  if (!repo?.editorFormatter?.command.trim()) {
+  if (!repo?.editorFormatter) {
     return { kind: 'skipped' }
   }
-  const config = editorFormatterSchema.parse(repo.editorFormatter)
+  const {
+    command: configuredCommand,
+    autoDetect,
+    include
+  } = editorFormatterSchema.parse(repo.editorFormatter)
+  const command = configuredCommand.trim()
+  if (!command && !(autoDetect && target.executionHostId === LOCAL_EXECUTION_HOST_ID)) {
+    return { kind: 'skipped' }
+  }
   const relativePath = relative(target.worktree.path, target.path).replace(/\\/g, '/')
   if (
     !isPathInsideOrEqual(target.worktree.path, target.path) ||
-    !config.include.some((glob) => matchesGlob(relativePath, glob))
+    !include.some((glob) => matchesGlob(relativePath, glob))
   ) {
     return { kind: 'skipped' }
   }
@@ -67,15 +84,14 @@ export async function formatEditorText(
   if (!isPathInsideOrEqual(root, filePath)) {
     throw new Error('Cannot format a file linked outside its workspace.')
   }
-  const [program, ...args] = editorFormatterArgv(
-    config.command,
-    target.path,
-    relativePath,
-    process.platform
-  )
+  const invocation = command
+    ? configuredFormatter(command, target.path, relativePath)
+    : await detectProjectFormatter(root, filePath)
+  if (!invocation) {
+    return { kind: 'skipped' }
+  }
   const result = await runProcess({
-    program,
-    args,
+    ...invocation,
     cwd: target.worktree.path,
     input: text,
     timeoutMs: 10_000,

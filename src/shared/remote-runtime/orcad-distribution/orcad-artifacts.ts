@@ -1,5 +1,24 @@
+import { ORCAD_MOBILE_WEB_MANIFEST } from './orcad-mobile-web-artifacts.ts'
+import {
+  ORCAD_LANGUAGE_PLUGIN_INDEX,
+  ORCAD_TYPESCRIPT_PLUGIN_COMMON_ARTIFACTS,
+  ORCAD_TYPESCRIPT_PLUGIN_DIRECTORY
+} from './orcad-typescript-plugin-artifacts.ts'
+
+export {
+  ORCAD_MOBILE_WEB_DIR,
+  ORCAD_MOBILE_WEB_MANIFEST,
+  compareCodeUnits,
+  isOrcadMobileWebAssetPath,
+  orcadMobileWebAssetFilenames
+} from './orcad-mobile-web-artifacts.ts'
+
 /** Build, hash and install probe share this manifest; order determines the hash. Keep erasable-only TypeScript:
  * Node build scripts import via type stripping, which rejects enums, namespaces and parameter properties. */
+export function orcadTypescriptServerCommand(target: string): string {
+  return isWindowsTarget(target) ? 'bin/tsc.exe' : 'bin/tsc'
+}
+
 // Bun-era slots only: kept so a client can still launch one for rollback (design D7.1 R5).
 export const ORCAD_BUN_RUNTIME_FILENAME = 'bun-runtime'
 export const ORCAD_WINDOWS_BUN_RUNTIME_FILENAME = 'bun-runtime.exe'
@@ -16,7 +35,7 @@ export const ORCAD_PROVIDER_EXEC_SLOT_FILE = 'provider-exec/orca-provider-exec'
 
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
 export function isOrcadExecutableArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)$/.test(
+  return /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar|tsc)$/.test(
     filename
   )
 }
@@ -192,55 +211,6 @@ export const ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS = [
   'native-chat-visuals/skills/orca-chat-visuals/SKILL.md'
 ] as const
 
-/** Phones load this page via mobileWeb.bundle.*; its content-addressed assets are listed only in the manifest. */
-export const ORCAD_MOBILE_WEB_DIR = 'out/mobile-web'
-export const ORCAD_MOBILE_WEB_MANIFEST = `${ORCAD_MOBILE_WEB_DIR}/manifest.json`
-
-// Mirrors manifest-contract ASSET_PATH_PATTERN; cannot import under type stripping.
-const MOBILE_WEB_ASSET_PATH = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/
-
-/** A bundle-relative asset path that stays inside the page directory. */
-export function isOrcadMobileWebAssetPath(path: string): boolean {
-  return (
-    MOBILE_WEB_ASSET_PATH.test(path) &&
-    !path.split('/').some((segment) => segment === '.' || segment === '..')
-  )
-}
-
-/** Slot paths of every asset `manifestText` lists, their brotli copies and the host-only catalogs, sorted; throws rather than ship a partial page. */
-export function orcadMobileWebAssetFilenames(manifestText: string): string[] {
-  const manifest: unknown = JSON.parse(manifestText)
-  const assets =
-    manifest && typeof manifest === 'object' && 'assets' in manifest ? manifest.assets : undefined
-  if (!Array.isArray(assets) || assets.length === 0) {
-    throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} lists no assets`)
-  }
-  const catalogs =
-    manifest && typeof manifest === 'object' && 'catalogs' in manifest ? manifest.catalogs : []
-  if (!Array.isArray(catalogs)) {
-    throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} catalogs is not a list`)
-  }
-  const filenames = [...assets, ...catalogs].flatMap((asset: unknown) => {
-    const entry = asset && typeof asset === 'object' ? asset : {}
-    const path = 'path' in entry ? entry.path : undefined
-    if (typeof path !== 'string' || !isOrcadMobileWebAssetPath(path)) {
-      throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} names an unsafe asset path: ${String(path)}`)
-    }
-    const slotPath = `${ORCAD_MOBILE_WEB_DIR}/${path}`
-    // Compressed non-entrypoint assets ship only as .br; entrypoint stays raw for direct HTML checks.
-    if ('brotliByteLength' in entry) {
-      return path === 'index.html' ? [slotPath, `${slotPath}.br`] : [`${slotPath}.br`]
-    }
-    return [slotPath]
-  })
-  return filenames.sort(compareCodeUnits)
-}
-
-/** Code-unit order: page asset lists feed the install hash, so they must not depend on locale. */
-export function compareCodeUnits(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0
-}
-
 export type OrcadArtifact = {
   filename: string
   /** Missing optional agent-browser means no headless browser, not a torn install; the remote probe must allow it. */
@@ -305,6 +275,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   ...ORCAD_NODE_PTY_JS_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((filename) => ({ filename })),
+  ...ORCAD_TYPESCRIPT_PLUGIN_COMMON_ARTIFACTS.map((filename) => ({ filename })),
   // Missing page suppresses mobileWeb.bundle.v1, leaving paired phones without a page.
   { filename: ORCAD_MOBILE_WEB_MANIFEST }
 ]
@@ -358,6 +329,11 @@ export function orcadArtifactFilenames(
     (artifact) => artifact.filename
   )
   filenames.push(...orcadNodePtyNativeArtifacts(target), orcadRipgrepArtifact(target))
+  filenames.push(
+    ORCAD_LANGUAGE_PLUGIN_INDEX,
+    `${ORCAD_TYPESCRIPT_PLUGIN_DIRECTORY}/orca-plugin.json`,
+    `${ORCAD_TYPESCRIPT_PLUGIN_DIRECTORY}/${orcadTypescriptServerCommand(target)}`
+  )
   if (isWindowsTarget(target)) {
     filenames.push(
       ORCAD_WINDOWS_PROCESS_TREE_FILENAME,

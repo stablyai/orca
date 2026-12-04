@@ -13,6 +13,7 @@ import { ensureMarkdownDocCompletionProvider } from '../markdown-source-tools/mo
 import { clampMonacoAutoHeight } from './monaco-auto-height'
 import { installMonacoE2EProbe } from './monaco-e2e-probe'
 import { matchesPendingEditorFocusRequest } from '../commands/pending-editor-focus-request'
+import { installWorkspaceEditorActions } from './monacoWorkspaceEditorActions'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
 import type { MonacoEditorMountParams } from './monaco-editor-mount-params'
 import {
@@ -97,6 +98,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       editorRef.current = editorInstance
       setMountedEditor(editorInstance)
       const uninstallE2EProbe = installMonacoE2EProbe(editorInstance, filePath)
+      installWorkspaceEditorActions(editorInstance, viewStateId, passiveMirror ? null : fileIdRef)
       let autoHeightSub: { dispose: () => void } | null = null
       let autoHeightFrame: number | null = null
       const updateAutoHeight = (): void => {

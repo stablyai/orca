@@ -28,6 +28,11 @@ import {
   PLUGIN_FONTS_SINCE,
   pluginFontContributionSchema
 } from './plugin-font-contribution'
+import {
+  PLUGIN_LANGUAGE_SERVER_LIMIT,
+  PLUGIN_LANGUAGE_SERVERS_SINCE,
+  pluginLanguageServerContributionSchema
+} from './plugin-language-server-contribution'
 import type { PluginExecutionProfile } from './plugin-execution-profile'
 import {
   PLUGIN_CUSTOM_EDITOR_LIMIT,
@@ -78,7 +83,8 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'newFiles',
   'settings',
   'statusBarItems',
-  'mcpServers'
+  'mcpServers',
+  'languageServers'
 ] as const
 
 export type PluginContributionPoint = (typeof PLUGIN_CONTRIBUTION_POINTS)[number]
@@ -244,6 +250,12 @@ export const pluginContributesFields = {
     PLUGIN_MCP_SERVER_LIMIT,
     'MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers.',
     PLUGIN_MCP_SERVERS_SINCE
+  ),
+  languageServers: contributionList(
+    pluginLanguageServerContributionSchema,
+    PLUGIN_LANGUAGE_SERVER_LIMIT,
+    'Language servers for editor definitions, references, and implementations. Requires format 2 and trusted-worker execution.',
+    PLUGIN_LANGUAGE_SERVERS_SINCE
   )
 } satisfies Record<PluginContributionPoint, z.ZodType>
 
@@ -295,5 +307,6 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   // Why declarative: a static item only names its own command; updating it needs a worker.
   statusBarItems: { execution: 'declarative', catalogType: null, bindsContent: false },
   // Why bound: a command server runs on the host for every agent session, so approval names it.
-  mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true }
+  mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true },
+  languageServers: { execution: 'trusted-worker', catalogType: 'worker', bindsContent: true }
 }

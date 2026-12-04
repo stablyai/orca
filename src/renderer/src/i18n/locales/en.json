@@ -2047,7 +2047,7 @@
       "teamManaged": "Set by your team"
     },
     "editorFormatOnSave": {
-      "description": "Format text before manual saves and auto save. Configure a formatter command in Settings > Projects. Off by default.",
+      "description": "Format text before manual saves and auto save. Uses the formatter enabled in project settings. Off by default.",
       "keywords": "formatter format on save prettier biome gofmt",
       "47b45a6179": "Format on save"
     },
@@ -2069,7 +2069,9 @@
       "description": "Use this project’s formatter for Format on Save.",
       "saveFailed": "Could not save formatter settings.",
       "command": "Command",
-      "commandHelp": "Runs on the file’s host in the workspace root. Reads the buffer from stdin and must print only formatted text to stdout. Use ${file} or ${relativeFile} for the path. Arguments are passed directly, without a shell. Do not use --write. Leave empty to disable for this project.",
+      "commandHelp": "Runs on the file’s host in the workspace root. Reads the buffer from stdin and must print only formatted text to stdout. Use ${file} or ${relativeFile} for the path. Arguments are passed directly, without a shell. Do not use --write. An empty command skips formatting unless auto-detection is enabled for the local project.",
+      "autoDetect": "Auto-detect formatter",
+      "autoDetectHelp": "When the command is empty, allow Orca to run Oxfmt or Prettier installed by this local project.",
       "include": "Include globs (one per line)",
       "includeHelp": "Match paths relative to the workspace root. No matching glob means no formatting. * and ** skip dot-prefixed names; list them explicitly, e.g. .github/**/*.yml. Enable Format on Save in General > Editor to use this command.",
       "saving": "Saving…",
@@ -15404,6 +15406,7 @@
           "pageGone": "This plugin is no longer installed or listed."
         },
         "pluginContributions": {
+          "languageServer": "Language server",
           "dark": "Dark",
           "light": "Light",
           "languageIncomplete": "{{value0}}% translated, too incomplete to use as Orca’s language",
@@ -25139,6 +25142,11 @@
       "runsOn": "Runs on WSL: {{distro}} (Linux)"
     },
     "editor": {
+      "projectFormatter": {
+        "action": "Format Document with Project Formatter",
+        "skipped": "This file does not match a formatter in project settings.",
+        "failed": "Could not format {{file}}: {{reason}}"
+      },
       "formatOnSave": {
         "failed": "Could not format {{file}}. Saving without formatting: {{reason}}"
       }

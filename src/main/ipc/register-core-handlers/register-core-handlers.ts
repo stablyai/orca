@@ -144,7 +144,7 @@ export async function registerCoreHandlers(
       )
     }
     if (pluginService) {
-      registerPluginHandlers(store, pluginService, marketplaceServices)
+      registerPluginHandlers(store, runtime, pluginService, marketplaceServices)
     }
     registerTelemetryHandlers(store)
     if (!lifecycleOptions.orcaAccount) {

@@ -48,6 +48,7 @@ import { copyPrivateTree } from '../../artifact-storage/reflink-copy/space-shari
 import { buildDevSwiftCliHelpers } from '../../native-build/macos/swift-cli-helper-macos.mjs'
 import { prepareStandaloneDevMenuBar } from './dev-menu-bar.mjs'
 import * as menuBar from '../../native-build/macos/build-menu-bar-macos.mjs'
+import { stageBundledTypeScriptPlugin } from '../../plugin-build/packaging/stage-bundled-language-plugins.mjs'
 import {
   DEV_BUNDLE_ID,
   getDevBundlePlistPatches,
@@ -472,6 +473,9 @@ const devProfile = resolveDevProfile({
 process.env.ORCA_DEV_USER_DATA_PATH = devProfile.userDataPath
 if (!isHelpOrVersion) {
   await prepareDevProfile(devProfile)
+  await stageBundledTypeScriptPlugin(path.join(repoRoot, 'out', 'plugins', 'launch'), {
+    includeThemes: true
+  })
 }
 
 if (process.env.ORCA_SKIP_DEV_CLI_PREPARE !== '1') {

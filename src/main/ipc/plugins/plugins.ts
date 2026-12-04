@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
@@ -30,6 +31,12 @@ const PLUGIN_MANAGEMENT_IPC_CHANNELS = [
   'plugins:remove'
 ] as const
 const PLUGIN_SETTINGS_IPC_CHANNELS = ['plugins:getSettings', 'plugins:setSetting'] as const
+const PLUGIN_LANGUAGE_NAVIGATION_IPC_CHANNELS = [
+  'plugins:languageServersList',
+  'plugins:languageNavigationQuery',
+  'plugins:languageNavigationCancel',
+  'plugins:languageNavigationRelease'
+] as const
 const PLUGIN_EDITOR_SAVE_HOOK_IPC_CHANNELS = ['plugins:editorSaveHook'] as const
 
 export function parsePluginConsentArgs(args: unknown): z.infer<typeof pluginConsentRequestSchema> {
@@ -63,6 +70,7 @@ import {
 
 export function registerPluginHandlers(
   store: Store,
+  runtime: OrcaRuntimeService,
   pluginService: PluginService,
   marketplaceServices?: PluginMarketplaceHandlerServicesSource
 ): void {
@@ -167,6 +175,11 @@ export function registerPluginHandlers(
   registerPluginPanelPushHandlers(pluginService)
   registerPluginStatusBarHandlers(pluginService)
 
+  registerLazyIpcHandleGroup(PLUGIN_LANGUAGE_NAVIGATION_IPC_CHANNELS, async (ipc) => {
+    const { registerPluginLanguageNavigationHandlers } =
+      await import('./plugin-language-navigation-ipc')
+    registerPluginLanguageNavigationHandlers(pluginService, runtime, ipc)
+  })
   registerLazyIpcHandleGroup(PLUGIN_EDITOR_SAVE_HOOK_IPC_CHANNELS, async (ipc) => {
     const { registerPluginEditorSaveHookHandler } = await import('./plugin-editor-save-hook-ipc')
     registerPluginEditorSaveHookHandler(ipc)
