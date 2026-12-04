@@ -29,6 +29,7 @@ it.each([256, 2560])('bounds seed invalidations across %s intervening rows', asy
   const sessions = rig.host.collaboratorsForTests().sessions
   const { journal } = sessions.get(SESSION)!
   setStructuredAgentSessionHost(rig.host)
+  const turning = vi.spyOn(journal.reads, 'runningTurn')
   const visit = vi.spyOn(journal.reads, 'visitItems').mockImplementationOnce(({ signal }) => {
     return new Promise((resolve) =>
       signal?.addEventListener('abort', () => resolve(), { once: true })
@@ -40,6 +41,7 @@ it.each([256, 2560])('bounds seed invalidations across %s intervening rows', asy
     () => {}
   )
   onTestFinished(release)
+  await turning.mock.results[0]?.value
   const signal = visit.mock.calls[0]?.[0].signal
   expect(signal?.aborted).toBe(false)
 
@@ -113,14 +115,12 @@ it('does not look up Dispatch ownership for each streaming tool commit', async (
     publish()
   }
   expect(ownershipReads).not.toHaveBeenCalled()
-  ownershipReads.mockRestore()
-
   await vi.advanceTimersByTimeAsync(15 * MINUTE)
   expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
-  const stopReads = vi.spyOn(db, 'isWorkerStopRequested')
+  ownershipReads.mockClear()
   await vi.advanceTimersByTimeAsync(120 * MINUTE)
-  expect(stopReads).not.toHaveBeenCalled()
-  stopReads.mockRestore()
+  expect(ownershipReads).not.toHaveBeenCalled()
+  ownershipReads.mockRestore()
 
   // The latest revision still lands: the tool's end restarts the stopwatch.
   body = { ...body, state: 'completed' }

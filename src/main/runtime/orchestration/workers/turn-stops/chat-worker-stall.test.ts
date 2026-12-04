@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalProducerLinkage,
+  AgentJournalRenderItem,
   AgentJournalToolCallItem
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -23,6 +24,7 @@ import {
 import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_THREAD } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createOrchestrationRpcHarness } from '../../../rpc/methods/orchestration/rpc-test-harness'
 
 const SESSION = testOrcaSessionId('3e9a6c21-4b7d-4f58-8a02-6d1c9e4b7f13')
 const MINUTE = 60_000
@@ -285,18 +287,13 @@ it('contains a SQLite dispatch read fault at the quiet deadline and retries', as
   expect(worker.db.getDispatchContextById(worker.dispatchId)?.status).toBe('dispatched')
 })
 
-it.each(['resetTasks', 'resetAll'] as const)('retires the deadline after %s', async (reset) => {
+it('stops watching a reported tool when the session settles', async () => {
   const worker = chatWorker()
   worker.write('tool', toolCall('running'))
   await vi.advanceTimersByTimeAsync(15 * MINUTE)
-  expect(vi.getTimerCount()).toBe(1)
   expect(worker.mail().map(({ subject }) => subject)).toEqual(['Worker tool has gone quiet'])
-
-  worker.db[reset]()
-  await vi.advanceTimersByTimeAsync(10 * MINUTE)
-  expect(vi.getTimerCount()).toBe(0)
+  worker.watch.observe(SESSION, 'idle')
   expect(worker.observing()).toBe(false)
-  expect(readWorkerModelWaitStall(worker.dispatchId)).toBeUndefined()
 })
 
 it.each([false, true])(
@@ -320,11 +317,13 @@ it.each([false, true])(
       { fence, ownerFence: fence, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
     )
     setStructuredAgentSessionHost(rig.host)
+    const running = vi.spyOn(session.journal.reads, 'runningTurn')
     const visit = vi.spyOn(session.journal.reads, 'visitItems')
     if (seedFault) {
       visit.mockRejectedValueOnce(new Error('temporary journal read failure'))
     }
     const worker = chatWorker(true)
+    await running.mock.results[0]?.value
     const initialSeed = visit.mock.results[0]?.value
     await (seedFault
       ? expect(initialSeed).rejects.toThrow('temporary journal read failure')
@@ -333,6 +332,7 @@ it.each([false, true])(
     await vi.advanceTimersByTimeAsync(10 * MINUTE)
     expect(worker.mail()).toHaveLength(0)
     if (seedFault) {
+      await running.mock.results[1]?.value
       await visit.mock.results[1]?.value
       await vi.advanceTimersByTimeAsync(10 * MINUTE)
       expect(worker.mail()).toHaveLength(0)
@@ -344,3 +344,65 @@ it.each([false, true])(
     expect(readWorkerModelWaitStall(worker.dispatchId)).toBeUndefined()
   }
 )
+
+it('ignores replayed tools from a completed turn and stops watching on task reset', async () => {
+  const rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+  })
+  const { journal } = rig.host.collaboratorsForTests().sessions.get(SESSION)!
+  const fence = (await rig.store.getRecord(SESSION))!.lease.runtimeFence
+  const append = (
+    turnId: string,
+    ordinal: number,
+    body: AgentJournalItemBody,
+    turnScope: NonNullable<AgentJournalRenderItem['turnScope']> = AGENT_JOURNAL_THREAD_SCOPE
+  ) =>
+    journal.appendItem({ provider: 'codex', threadId: HOST_TEST_THREAD, turnId, ordinal }, body, {
+      fence,
+      ownerFence: fence,
+      turnScope
+    })
+  const history = await append('history', 0, {
+    kind: 'turn',
+    turnId: 'history',
+    state: 'completed'
+  })
+  await append(
+    'history',
+    1,
+    { ...toolCall('running'), name: 'historical-tool' },
+    {
+      kind: 'turn',
+      turnItemId: history.itemId
+    }
+  )
+  const live = await append('live', 0, { kind: 'turn', turnId: 'live', state: 'running' })
+  const harness = createOrchestrationRpcHarness()
+  const { db, runtime, ctx, activeRunId } = harness.setup()
+  onTestFinished(() => harness.cleanup())
+  const runId = activeRunId!
+  openDispatch(db, runId)
+  setStructuredAgentSessionHost(rig.host)
+  const turning = vi.spyOn(journal.reads, 'runningTurn')
+  const visits = vi.spyOn(journal.reads, 'visitItems')
+  runtime.onStructuredSessionStatusForMail({ sessionId: SESSION, status: 'working' })
+  await turning.mock.results[0]?.value
+  await visits.mock.results[0]?.value
+  await vi.advanceTimersByTimeAsync(9 * MINUTE)
+  await append('live', 1, toolCall('running'), { kind: 'turn', turnItemId: live.itemId })
+  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  const mail = () => db.getUnreadRunMailbox(runId, 100, ['escalation'])
+  expect(mail()).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(mail().map(({ body }) => body)).toEqual([
+    expect.stringContaining('no tool output from Bash')
+  ])
+
+  await harness.call('orchestration.reset', { tasks: true }, ctx)
+  const lookup = vi.spyOn(db, 'getActiveDispatchForTerminal')
+  await append('live', 1, toolCall('completed'), { kind: 'turn', turnItemId: live.itemId })
+  await vi.advanceTimersByTimeAsync(20 * MINUTE)
+  expect(lookup).not.toHaveBeenCalled()
+})

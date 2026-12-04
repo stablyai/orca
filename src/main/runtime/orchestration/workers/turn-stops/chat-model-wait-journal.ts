@@ -1,4 +1,6 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { SqlAgentSessionJournal } from '../../../../native-chat/agent-session-journal/journal-sql-store'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
@@ -8,6 +10,7 @@ const MAX_SEED_INVALIDATIONS = 256
 type JournalSeed = {
   abort: AbortController
   changed: Set<string>
+  sawTurnStart: boolean
   retry: () => void
 }
 
@@ -37,15 +40,23 @@ export const hostJournal: ChatModelWaitJournal = {
       const current: JournalSeed = {
         abort: new AbortController(),
         changed: new Set(),
+        sawTurnStart: false,
         retry: () => void start(journal)
       }
       seed = current
       const { signal } = current.abort
       try {
+        const running = await journal.reads.runningTurn(signal)
+        if (signal.aborted) {
+          return
+        }
+        if (running && !current.sawTurnStart && !current.changed.has(running.item.itemId)) {
+          onItems([running.item])
+        }
         await journal.reads.visitItems(
           { kinds: ['tool-call'], running: true, outputs: 'preview', signal },
           (id, _sequence, _body, _attribution, item) => {
-            if (!signal.aborted && !current.changed.has(id)) {
+            if (!signal.aborted && !current.changed.has(id) && item.turnScope?.kind === 'turn') {
               onItems([item])
             }
           }
@@ -84,6 +95,10 @@ export const hostJournal: ChatModelWaitJournal = {
           const { items, removedItemIds } = commit.publication
           const current = seed
           if (current) {
+            current.sawTurnStart ||= items.some(
+              (item) =>
+                isRootAgentJournalItem(item) && readAgentJournalTurn(item.body)?.state === 'running'
+            )
             const invalidate = (id: string): boolean => {
               current.changed.add(id)
               return current.changed.size >= MAX_SEED_INVALIDATIONS

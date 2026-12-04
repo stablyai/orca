@@ -1,4 +1,6 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import { ChatWorkerQuietTools, type RunningChatTool } from './chat-worker-quiet-tools'
@@ -18,7 +20,7 @@ export type { ChatModelWaitJournal } from './chat-model-wait-journal'
 
 type Watch = ChatWorkerModelWaitReportState & {
   turnKey: string
-  turnId?: string
+  turnItemId?: string
   /** Host clock at the last journal change that was not a retry row. */
   activityAt: number
   tools: ChatWorkerQuietTools
@@ -159,18 +161,32 @@ export class ChatWorkerModelWait {
       watch.seeding = true
       watch.retrySeed = undefined
       watch.reportedTool = undefined
+      watch.turnItemId = undefined
       watch.tools.clear()
       watch.paused.clear()
       this.recordActivity(watch)
       return this.finishJournalChanges(sessionId, watch)
     }
     for (const item of items) {
+      const turn = readAgentJournalTurn(item.body)
+      if (!turn || !isRootAgentJournalItem(item)) {
+        continue
+      }
+      // A queued follow-up can start under the same working status.
+      if (turn.state === 'running' && item.itemId !== watch.turnItemId) {
+        watch.turnItemId = item.itemId
+        watch.turnKey = `${sessionId}:${item.itemId}`
+        watch.retried = false
+        watch.tools.clear()
+      } else if (turn.state !== 'running' && item.itemId === watch.turnItemId) {
+        watch.turnItemId = undefined
+        watch.tools.clear()
+      }
+    }
+    for (const item of items) {
       this.classify(sessionId, watch, item)
     }
     for (const itemId of removed ?? []) {
-      if (watch.reportedTool?.itemId === itemId) {
-        clearChatWorkerModelWaitStalls(watch)
-      }
       watch.tools.remove(itemId)
       watch.paused.delete(itemId)
     }
@@ -182,6 +198,9 @@ export class ChatWorkerModelWait {
 
   private classify(sessionId: string, watch: Watch, item: AgentJournalRenderItem): void {
     const { body, itemId } = item
+    if (item.turnScope?.kind === 'turn' && item.turnScope.turnItemId !== watch.turnItemId) {
+      return
+    }
     if (body.kind === 'status' && body.failure?.kind === 'providerRetrying') {
       watch.lastRetry = body.text
       // Until it is in mail: the same id makes a second try after a failed write no duplicate.
@@ -194,14 +213,6 @@ export class ChatWorkerModelWait {
     }
     this.recordActivity(watch, watch.tools.progressOwner(itemId, item.providerParentRef))
     watch.tools.observe(item, watch.activityAt)
-    // A queued follow-up runs as a new provider turn under the same working status.
-    if (body.kind === 'turn' && body.state === 'running' && body.turnId !== watch.turnId) {
-      if (watch.turnId !== undefined) {
-        watch.turnKey = `${sessionId}:${watch.activityAt}`
-        watch.retried = false
-      }
-      watch.turnId = body.turnId
-    }
     if (body.kind === 'approval' || body.kind === 'question') {
       if (body.resolution.state === 'pending') {
         watch.paused.add(itemId)
@@ -224,7 +235,7 @@ export class ChatWorkerModelWait {
     if (
       resumed ||
       watch.recheckPending ||
-      (reported && !watch.tools.running.has(reported.itemId))
+      (reported && watch.tools.running.get(reported.itemId) !== reported)
     ) {
       watch.recheckPending = false
       watch.cancelTimer()
@@ -259,32 +270,36 @@ export class ChatWorkerModelWait {
     }
     const stretch = tool ? `${tool.itemId}:${tool.lastOutputAt}` : watch.activityAt
     const stretchKey = `${watch.turnKey}:${stretch}`
-    const reported =
-      watch.reportedStretchKey === stretchKey && (tool !== undefined || watch.clearStalls.size > 0)
+    if (tool && watch.reportedStretchKey === stretchKey) {
+      watch.reportedTool = tool
+      return
+    }
+    const reported = watch.reportedStretchKey === stretchKey && watch.clearStalls.size > 0
     if (!reported) {
       clearChatWorkerModelWaitStalls(watch)
     }
-    if (
-      this.report(
-        sessionId,
-        watch,
-        {
-          kind: tool ? 'tool-quiet' : 'waiting',
-          stretchKey,
-          waitedMs: waited,
-          ...(tool ? { toolName: tool.name } : { lastSeen: watch.lastRetry }),
-          onStallRecorded: (clear) => watch.clearStalls.add(clear)
-        },
-        reported
-      )
-    ) {
+    const sent = this.report(
+      sessionId,
+      watch,
+      {
+        kind: tool ? 'tool-quiet' : 'waiting',
+        stretchKey,
+        waitedMs: waited,
+        ...(tool ? { toolName: tool.name } : { lastSeen: watch.lastRetry }),
+        onStallRecorded: (clear) => watch.clearStalls.add(clear)
+      },
+      reported
+    )
+    if (sent) {
       watch.reportedStretchKey = stretchKey
     }
     if (this.watches.get(sessionId) !== watch) {
       return
     }
     watch.reportedTool = tool
-    this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+    if (!tool || !sent) {
+      this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+    }
   }
 
   private report(

@@ -42,8 +42,7 @@ export function reportChatWorkerModelWait(
         owners.every(
           ({ dispatch }) =>
             state.reportedOwners.has(dispatch.id) &&
-            (notice.kind === 'tool-quiet' ||
-              canReportWorkerModelWait(db, { kind: 'local', dispatch }))
+            canReportWorkerModelWait(db, { kind: 'local', dispatch })
         )
       if (unchanged) {
         return true
@@ -65,7 +64,7 @@ export function reportChatWorkerModelWait(
       sent =
         reportWorkerModelWait(db, { kind: 'local', dispatch }, { ...notice, from }, deps) && sent
     }
-    if (sent && notice.kind !== 'retrying') {
+    if (sent && notice.kind === 'waiting') {
       state.reportedOwners = new Set(owners.map(({ dispatch }) => dispatch.id))
     }
     return sent
