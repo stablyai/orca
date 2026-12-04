@@ -11,7 +11,10 @@ export function NativeChatBotRequestNotesHidden({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div data-native-chat-find-skip="" className="mt-1.5 text-xs text-chat-foreground-faint">
+    <div
+      data-native-chat-find-skip=""
+      className="mt-1.5 space-y-0.5 text-xs text-chat-foreground-faint"
+    >
       {purpose === 'handoff' ? <p>{botRequestHandoffMeaning(t)}</p> : null}
       <p>{botRequestNotesHidden(t)}</p>
     </div>

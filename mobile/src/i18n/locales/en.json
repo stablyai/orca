@@ -4126,7 +4126,7 @@
           "handoff": "Handoff from"
         },
         "notesHidden": "Copy includes hidden notes.",
-        "handoffMeaning": "Handoff: this chat's agent now owns the job."
+        "handoffMeaning": "This chat now owns the job."
       },
       "foldedCount": "{{count}} messages",
       "foldedSinglePreview": "{{subject}}, and {{more}} more",

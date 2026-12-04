@@ -44,7 +44,7 @@ const OWNER = {
   worktreeId: TAB.worktreeId
 }
 const NOTE = 'Copy includes hidden notes.'
-const HANDOFF = "Handoff: this chat's agent now owns the job."
+const HANDOFF = 'This chat now owns the job.'
 
 type Mail = ReturnType<typeof botRequestMailFixture>
 

@@ -97,8 +97,5 @@ export function mobileBotRequestNotesHidden(t: Translate): string {
 }
 
 export function mobileBotRequestHandoffMeaning(t: Translate): string {
-  return t(
-    'chat.agentMessage.botRequest.handoffMeaning',
-    "Handoff: this chat's agent now owns the job."
-  )
+  return t('chat.agentMessage.botRequest.handoffMeaning', 'This chat now owns the job.')
 }
