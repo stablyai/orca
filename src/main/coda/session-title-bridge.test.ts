@@ -102,7 +102,7 @@ describe('renameCodaSessionForWorktree', () => {
 
 describe('startCodaSessionTitleWatcher', () => {
   it('applies a custom title change to the mapped worktree', async () => {
-    setupCodaHome()
+    const home = setupCodaHome()
     writeBridge('watched', null)
     const applied: { worktreeId: string; title: string }[] = []
     const watcher = startCodaSessionTitleWatcher({
@@ -112,7 +112,8 @@ describe('startCodaSessionTitleWatcher', () => {
       setWorktreeMeta: (target, meta) => {
         applied.push({ worktreeId: target.id, title: meta.displayName ?? '' })
       },
-      notifyWorktreesChanged: () => {}
+      notifyWorktreesChanged: () => {},
+      logDir: join(home, 'logs')
     })
     try {
       writeBridge('watched', 'Fresh title')

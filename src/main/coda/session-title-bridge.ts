@@ -46,6 +46,8 @@ export type CodaSessionTitleBridgeDeps = {
     }
   ) => void
   notifyFolderWorkspaceChanged?: () => void
+  /** Where the bridge writes its debug log; defaults to ~/.orca/logs (real home) in production. */
+  logDir?: string
   logger?: CodaSessionTitleBridgeLogger
 }
 
@@ -210,7 +212,7 @@ export function startCodaSessionTitleWatcher(
     }
   }
   const lastTitles = new Map<string, string | null>()
-  const logDir = join(homedir(), '.orca', 'logs')
+  const logDir = deps.logDir ?? join(homedir(), '.orca', 'logs')
   try {
     mkdirSync(logDir, { recursive: true })
   } catch {
