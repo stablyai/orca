@@ -31,6 +31,7 @@ const NOTIFICATION_PERMISSION_IPC_CHANNELS = [
 ] as const
 
 let stopRuntimeAttentionEvents: (() => void) | undefined
+let stopSettledPromptEvents: (() => void) | undefined
 
 export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntimeService): void {
   ipcMain.removeHandler('notifications:getDesktopAwayState')
@@ -113,6 +114,11 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
     },
     { consumesTerminalSideEffects: false }
   )
+  stopSettledPromptEvents?.()
+  // An answered prompt retires the banner its viewer kept, whichever device answered it.
+  stopSettledPromptEvents = runtime?.onStructuredPromptsSettled?.((state) => {
+    retireAnnouncements(announced.takeSettledPrompts(state))
+  })
 
   ipcMain.removeHandler('notifications:acknowledgeAttention')
   ipcMain.handle(
@@ -218,7 +224,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
             },
             recordAnnounced: (request) => {
               if (request.notificationId && (request.paneKey || request.worktreeId)) {
-                if (announced.wasRead(request)) {
+                if (!request.viewedPrompt && announced.wasRead(request)) {
                   retireAnnouncements([
                     {
                       id: request.notificationId,
@@ -248,13 +254,15 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
   ipcMain.removeHandler('notifications:settleStructuredPrompts')
   ipcMain.handle(
     'notifications:settleStructuredPrompts',
-    (
+    async (
       _event,
       scope: unknown,
       sessionId: unknown,
       executionHost?: NotificationDispatchRequest['executionHost']
-    ): void => {
+    ): Promise<void> => {
       if (isAgentSessionExecutionLocation(scope) && typeof sessionId === 'string' && sessionId) {
+        // A dispatch sent before this settle reserves its banner only once the service has loaded.
+        await deliveryServicePromise?.catch(() => undefined)
         runtime?.reconcileStructuredPromptAttention({
           scope,
           sessionId,

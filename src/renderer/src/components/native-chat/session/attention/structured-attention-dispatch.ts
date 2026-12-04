@@ -68,20 +68,26 @@ export function dispatchStructuredTurnCompletionAttention(
   dispatchStructuredAttention(tab, { type: 'completion', completion }, subscriptionTarget)
 }
 
+/** The newest read of the chat, and the newest that was an explicit mark-read. */
+export type StructuredPromptReads = {
+  any?: StructuredAttentionRead
+  explicit?: StructuredAttentionRead
+}
+
 export function dispatchStructuredPromptAttention(
   tab: StructuredTab,
   prompt: AgentSessionPromptAttention,
   subscriptionTarget?: RuntimeClientTarget,
-  readFrontier?: () => StructuredAttentionRead | undefined
+  readFrontiers?: () => StructuredPromptReads
 ): void {
-  dispatchStructuredAttention(tab, { type: 'prompt', prompt }, subscriptionTarget, readFrontier)
+  dispatchStructuredAttention(tab, { type: 'prompt', prompt }, subscriptionTarget, readFrontiers)
 }
 
 function dispatchStructuredAttention(
   tab: StructuredTab,
   edge: AgentSessionAttentionEdge,
   subscriptionTarget: RuntimeClientTarget | undefined,
-  readFrontier?: () => StructuredAttentionRead | undefined
+  readFrontiers?: () => StructuredPromptReads
 ): void {
   // Host outcomes outrank stale row state; absent outcomes from older hosts remain unknown and quiet.
   const news = agentSessionAttentionNews(edge)
@@ -94,9 +100,16 @@ function dispatchStructuredAttention(
     return
   }
   const origin = structuredAttentionOrigin(edge)
+  const covers = (read: StructuredAttentionRead | undefined): boolean =>
+    edge.type === 'prompt' && read !== undefined && attentionOriginWasRead(origin, read)
+  // With focus suppression off, seeing a prompt is no answer to it: it still alerts (#55144).
+  const alertsWhileViewed =
+    edge.type === 'prompt' &&
+    origin !== undefined &&
+    useAppStore.getState().settings?.notifications?.suppressWhenFocused === false
   const promptWasRead = (): boolean => {
-    const read = readFrontier?.()
-    return edge.type === 'prompt' && read !== undefined && attentionOriginWasRead(origin, read)
+    const reads = readFrontiers?.()
+    return covers(reads?.explicit) || (!alertsWhileViewed && covers(reads?.any))
   }
   if (promptWasRead()) {
     return
@@ -108,6 +121,7 @@ function dispatchStructuredAttention(
   }
   const attentionKey = agentSessionAttentionKey(edge)
   const state = useAppStore.getState()
+  const surface = createStructuredAttentionSurface(state)
   const paneKey = chatPaneKey(tab.entityId)
   const readOrchestration = () => canonicalOrchestrationForRow(state, paneKey)
   const readExecutionHostId = () =>
@@ -140,7 +154,7 @@ function dispatchStructuredAttention(
         ),
       chatListOnlyNews: () => isTablessBotChatNews(bots, tab, edge)
     },
-    createStructuredAttentionSurface(state)
+    surface
   )
   if (!decision.admitted) {
     // A worker's finish raises no unread and a chat has no PTY, so stamp Recent here (#50660).
@@ -155,8 +169,17 @@ function dispatchStructuredAttention(
   }
   const row = state.agentStatusByPaneKey.get(paneKey)
   const sound = readAgentAttentionNotificationSound(state.settings ?? {})
+  const viewed = (): boolean =>
+    alertsWhileViewed &&
+    (covers(readFrontiers?.().any) ||
+      surface.isSurfaceViewed({ workspaceId: tab.worktreeId, surfaceKey: paneKey }))
   applyAgentAttention(decision, {
-    unread: state.markAgentAttentionUnread,
+    // A prompt the user has already seen earns no unread marker, only its alert.
+    unread: (unread) => {
+      if (!viewed()) {
+        state.markAgentAttentionUnread(unread)
+      }
+    },
     requestDelivery: (request) => {
       // Unread writes can synchronously cause a genuine read before delivery.
       if (promptWasRead()) {
@@ -186,6 +209,7 @@ function dispatchStructuredAttention(
           structuredOrigin: origin,
           // A local session's host is this app's own main, which already pushed its phones.
           ...(subscriptionTarget?.kind === 'local' ? { mobileDeliveredByHost: true } : {}),
+          ...(viewed() ? { viewedPrompt: true as const } : {}),
           worktreeId: request.workspaceId,
           workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),
           ...(executionHost ? { executionHost } : {}),

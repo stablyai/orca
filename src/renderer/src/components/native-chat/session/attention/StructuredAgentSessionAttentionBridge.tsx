@@ -58,6 +58,8 @@ function StructuredAgentSessionOwnedAttention({
   useEffect(() => feed.activate(), [feed])
   const paneKey = chatPaneKey(tab.entityId)
   const readFrontier = useRef<StructuredSubjectRead | undefined>(undefined)
+  // Only a mark-read silences a prompt the user is viewing when focus suppression is off.
+  const explicitFrontier = useRef<StructuredSubjectRead | undefined>(undefined)
   // Where the newest edge this tab was handed sits in the journal: what lit its row.
   const surfaced = useRef<AgentJournalCursor | undefined>(undefined)
   // A remote prompt this desktop relayed to its phones, until the host says none is pending.
@@ -66,7 +68,7 @@ function StructuredAgentSessionOwnedAttention({
   >(undefined)
   const settleRelayedPrompt = useRef<() => void>(() => {})
   useEffect(() => {
-    let lastAttempt: { observationKey: string } | undefined
+    let lastAttempt: { observationKey: string; explicit: boolean } | undefined
     const stopCapture = registerAgentSubjectReadCapture(paneKey, (intent) => {
       const state = findStructuredAgentSessionReadOwner(tab.entityId, target)?.getSnapshot().state
       const viewed = state?.cursor
@@ -88,9 +90,12 @@ function StructuredAgentSessionOwnedAttention({
         target,
         sessionId: tab.entityId,
         observedCursor: { ...boundary.cursor },
-        observationKey: boundary.observationKey
+        observationKey: boundary.observationKey,
+        ...(intent === 'explicit' ? { intent } : {})
       }
     })
+    const executionHost =
+      target.kind === 'environment' ? toRuntimeExecutionHostId(target.environmentId) : undefined
     const stopRead = subscribeAgentSubjectReads((_reads, readsBySubjectKey) => {
       const read = readsBySubjectKey.get(paneKey)?.structured
       if (
@@ -100,20 +105,18 @@ function StructuredAgentSessionOwnedAttention({
       ) {
         return
       }
-      const previous = readFrontier.current?.observedCursor
-      if (
-        previous?.epoch !== read.observedCursor.epoch ||
-        previous.sequence < read.observedCursor.sequence
-      ) {
-        readFrontier.current = {
-          ...read,
-          observedCursor: { ...read.observedCursor }
-        }
+      advanceReadFrontier(readFrontier, read)
+      if (read.intent === 'explicit') {
+        advanceReadFrontier(explicitFrontier, read)
       }
-      if (read.observationKey === lastAttempt?.observationKey) {
+      // A mark-read after a view of the same state still has a kept prompt banner to retire.
+      if (
+        read.observationKey === lastAttempt?.observationKey &&
+        (lastAttempt.explicit || read.intent !== 'explicit')
+      ) {
         return
       }
-      const attempt = { observationKey: read.observationKey }
+      const attempt = { observationKey: read.observationKey, explicit: read.intent === 'explicit' }
       lastAttempt = attempt
       const localRetirement = (async (): Promise<boolean> => {
         try {
@@ -125,9 +128,8 @@ function StructuredAgentSessionOwnedAttention({
                 paneKey,
                 sessionId: read.sessionId,
                 observedCursor: read.observedCursor,
-                ...(target.kind === 'environment'
-                  ? { executionHost: toRuntimeExecutionHostId(target.environmentId) }
-                  : {})
+                ...(read.intent ? { intent: read.intent } : {}),
+                ...(executionHost ? { executionHost } : {})
               }
             ]
           )
@@ -150,7 +152,29 @@ function StructuredAgentSessionOwnedAttention({
     return () => {
       stopRead()
       stopCapture()
+      const seen = readFrontier.current
+      // A closed chat keeps no prompt banner its viewer held: no settle reaches it after unmount.
+      if (seen && useAppStore.getState().settings?.notifications?.suppressWhenFocused === false) {
+        void window.api?.notifications
+          ?.dismiss?.(
+            [],
+            [paneKey],
+            [
+              {
+                paneKey,
+                sessionId: seen.sessionId,
+                observedCursor: seen.observedCursor,
+                intent: 'explicit',
+                ...(executionHost ? { executionHost } : {})
+              }
+            ]
+          )
+          ?.catch((error: unknown) => {
+            console.warn('[structured-session-attention] closed chat retirement failed', error)
+          })
+      }
       readFrontier.current = undefined
+      explicitFrontier.current = undefined
       surfaced.current = undefined
     }
   }, [paneKey, tab.entityId, target])
@@ -170,13 +194,14 @@ function StructuredAgentSessionOwnedAttention({
                 raisedAt: Math.max(edge.prompt.raisedAt, relayedPrompt.current?.raisedAt ?? 0)
               }
             }
-            dispatchStructuredPromptAttention(tab, edge.prompt, target, () => {
-              const read = readFrontier.current
-              return read?.sessionId === tab.entityId &&
-                sameStructuredReadTarget(read.target, target)
+            const ownRead = (read: StructuredSubjectRead | undefined) =>
+              read?.sessionId === tab.entityId && sameStructuredReadTarget(read.target, target)
                 ? read
                 : undefined
-            })
+            dispatchStructuredPromptAttention(tab, edge.prompt, target, () => ({
+              any: ownRead(readFrontier.current),
+              explicit: ownRead(explicitFrontier.current)
+            }))
             // Its own resolution may already be mirrored; the relay above is already in main.
             settleRelayedPrompt.current()
           }
@@ -246,6 +271,19 @@ function StructuredAgentSessionOwnedAttention({
     }
   }, [tab.entityId, target])
   return null
+}
+
+function advanceReadFrontier(
+  frontier: { current: StructuredSubjectRead | undefined },
+  read: StructuredSubjectRead
+): void {
+  const previous = frontier.current?.observedCursor
+  if (
+    previous?.epoch !== read.observedCursor.epoch ||
+    previous.sequence < read.observedCursor.sequence
+  ) {
+    frontier.current = { ...read, observedCursor: { ...read.observedCursor } }
+  }
 }
 
 /** Another epoch counts as later: rewinds re-mint the journal, and only edges are live news. */

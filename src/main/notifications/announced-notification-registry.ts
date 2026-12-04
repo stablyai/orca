@@ -1,6 +1,10 @@
 // Track pending and delivered announcements: journal updates can change renderer-reconstructed IDs.
 // Memory-only; after restart, the current status row supplies the fallback ID.
-import type { StructuredAttentionOrigin } from '../../shared/agent-session/view/agent-session-attention'
+import type {
+  StructuredAttentionOrigin,
+  StructuredAttentionState
+} from '../../shared/agent-session/view/agent-session-attention'
+import { agentSessionExecutionLocationsEqual } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   NotificationAttentionAcknowledgement,
   NotificationDispatchRequest,
@@ -18,26 +22,27 @@ export type AnnouncedNotification = {
   origin?: StructuredAttentionOrigin
   paneKey?: string
   pendingOnly?: true
+  /** Outlives views of its chat: only an explicit read or its prompt's answer retires it. */
+  viewedPrompt?: true
 } & Pick<NotificationDispatchRequest, 'worktreeId' | 'executionHost' | 'workspaceExecutionHostId'>
+
+type AnnouncedWorkspace = Pick<
+  NotificationDispatchRequest,
+  'worktreeId' | 'executionHost' | 'workspaceExecutionHostId' | 'viewedPrompt'
+>
 
 export type AnnouncedNotificationRegistry = {
   record: (
     paneKey: string,
     notificationId: string,
     origin?: StructuredAttentionOrigin,
-    workspace?: Pick<
-      NotificationDispatchRequest,
-      'worktreeId' | 'executionHost' | 'workspaceExecutionHostId'
-    >
+    workspace?: AnnouncedWorkspace
   ) => readonly AnnouncedNotification[]
   reserveNative: (
     paneKey: string,
     notificationId: string,
     origin?: StructuredAttentionOrigin,
-    workspace?: Pick<
-      NotificationDispatchRequest,
-      'worktreeId' | 'executionHost' | 'workspaceExecutionHostId'
-    >
+    workspace?: AnnouncedWorkspace
   ) => {
     evicted: readonly AnnouncedNotification[]
     isCurrent: () => boolean
@@ -54,6 +59,8 @@ export type AnnouncedNotificationRegistry = {
   isBounded: (notificationId: string) => boolean
   /** Take unpositioned announcements and those covered by this read. */
   take: (paneKey: string, read?: StructuredNotificationRead) => readonly AnnouncedNotification[]
+  /** Take viewed-prompt announcements whose prompt the session no longer waits on. */
+  takeSettledPrompts: (state: StructuredAttentionState) => readonly AnnouncedNotification[]
 }
 
 export function createAnnouncedNotificationRegistry(limits?: {
@@ -80,14 +87,11 @@ export function createAnnouncedNotificationRegistry(limits?: {
     paneKey: string,
     notificationId: string,
     origin?: StructuredAttentionOrigin,
-    workspace?: Pick<
-      NotificationDispatchRequest,
-      'worktreeId' | 'executionHost' | 'workspaceExecutionHostId'
-    >,
+    workspace?: AnnouncedWorkspace,
     pendingOnly?: true
   ) => {
     const ids = (idsBySubject.get(paneKey) ?? []).filter((entry) => entry.id !== notificationId)
-    const { worktreeId, executionHost, workspaceExecutionHostId } = workspace ?? {}
+    const { worktreeId, executionHost, workspaceExecutionHostId, viewedPrompt } = workspace ?? {}
     const entry: AnnouncedNotification = {
       id: notificationId,
       paneKey,
@@ -95,7 +99,9 @@ export function createAnnouncedNotificationRegistry(limits?: {
       worktreeId,
       executionHost,
       workspaceExecutionHostId,
-      ...(pendingOnly ? { pendingOnly } : {})
+      ...(pendingOnly ? { pendingOnly } : {}),
+      // Unpositioned entries retire on any view, so only a journal-positioned prompt can be held.
+      ...(viewedPrompt && origin?.cause.kind === 'prompt' ? { viewedPrompt } : {})
     }
     ids.push(entry)
     const evicted = ids.slice(0, Math.max(0, ids.length - maxIdsPerSubject))
@@ -124,8 +130,12 @@ export function createAnnouncedNotificationRegistry(limits?: {
     takeAcknowledged: (acknowledgement, executionHost) => {
       frontiers.accept(acknowledgement, executionHost)
       return [...idsBySubject.keys()].flatMap((paneKey) =>
-        takeSelected(paneKey, (entry) =>
-          notificationWasAcknowledged(entry, acknowledgement, executionHost)
+        takeSelected(
+          paneKey,
+          (entry) =>
+            // Read echoes may be this desktop's own view; only a workspace mark-read is explicit.
+            (!entry.viewedPrompt || acknowledgement.worktree !== undefined) &&
+            notificationWasAcknowledged(entry, acknowledgement, executionHost)
         )
       )
     },
@@ -155,7 +165,26 @@ export function createAnnouncedNotificationRegistry(limits?: {
         paneKey,
         (entry) =>
           !entry.origin ||
-          Boolean(read && notificationWasAcknowledged(entry, { reads: [read] }, read.executionHost))
+          Boolean(
+            read &&
+            (!entry.viewedPrompt || read.intent === 'explicit') &&
+            notificationWasAcknowledged(entry, { reads: [read] }, read.executionHost)
+          )
+      )
+    },
+    takeSettledPrompts: (state) => {
+      const pending = new Set(state.pendingPromptIds)
+      return [...idsBySubject.keys()].flatMap((paneKey) =>
+        takeSelected(
+          paneKey,
+          ({ viewedPrompt, origin, executionHost }) =>
+            viewedPrompt === true &&
+            origin?.cause.kind === 'prompt' &&
+            origin.sessionId === state.sessionId &&
+            executionHost === state.executionHost &&
+            agentSessionExecutionLocationsEqual(origin.scope, state.scope) &&
+            !pending.has(origin.cause.promptId)
+        )
       )
     }
   }
