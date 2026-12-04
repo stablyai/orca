@@ -205,6 +205,7 @@ export type UISliceSurfaces = {
   setFloatingWorkspacePanelOpen: (open: boolean) => void
   floatingWorkspaceEnabledForWindow: boolean
   openFloatingWorkspaceForWindow: () => void
+  hideFloatingWorkspaceForWindow: () => void
 }
 
 export type UISlicePersistence = {

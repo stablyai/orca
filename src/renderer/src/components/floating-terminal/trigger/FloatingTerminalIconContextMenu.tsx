@@ -127,7 +127,7 @@ export function FloatingTerminalIconContextMenu({
               const state = useAppStore.getState()
               state.recordFeatureInteraction('floating-workspace-hidden')
               if (state.floatingWorkspaceEnabledForWindow) {
-                state.setFloatingWorkspacePanelOpen(false)
+                state.hideFloatingWorkspaceForWindow()
               }
               if (state.settings?.floatingTerminalEnabled !== false) {
                 void updateSettings({ floatingTerminalEnabled: false })

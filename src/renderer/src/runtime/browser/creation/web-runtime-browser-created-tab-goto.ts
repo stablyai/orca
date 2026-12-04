@@ -9,7 +9,7 @@ import type {
 } from './web-runtime-browser-creation-context'
 
 export function assertCurrentNavigationRequest(args: CreateWebRuntimeSessionBrowserTabArgs): void {
-  if (args.initialNavigationSignal?.aborted) {
+  if (args.initialNavigationSignal?.aborted || args.isCurrentRequest?.() === false) {
     throw new StagedWebRuntimeBrowserTabCancelledError()
   }
 }

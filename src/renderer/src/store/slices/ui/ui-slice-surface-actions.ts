@@ -204,15 +204,12 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
     floatingWorkspacePanelOpen: readPersistedFloatingTerminalPanelViewState()?.open === true,
     setFloatingWorkspacePanelOpen: (open) =>
       set((state) =>
-        state.floatingWorkspacePanelOpen === open
-          ? state
-          : {
-              floatingWorkspacePanelOpen: open,
-              floatingWorkspaceEnabledForWindow: open && state.floatingWorkspaceEnabledForWindow
-            }
+        state.floatingWorkspacePanelOpen === open ? state : { floatingWorkspacePanelOpen: open }
       ),
     floatingWorkspaceEnabledForWindow: false,
     openFloatingWorkspaceForWindow: () =>
-      set({ floatingWorkspaceEnabledForWindow: true, floatingWorkspacePanelOpen: true })
+      set({ floatingWorkspaceEnabledForWindow: true, floatingWorkspacePanelOpen: true }),
+    hideFloatingWorkspaceForWindow: () =>
+      set({ floatingWorkspaceEnabledForWindow: false, floatingWorkspacePanelOpen: false })
   }
 }

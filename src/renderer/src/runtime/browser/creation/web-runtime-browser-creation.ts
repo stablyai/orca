@@ -157,6 +157,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (context.frameDrawn && placement.kind !== 'client') {
       if (navigateAfterCreate && args.initialNavigationSignal) {
         await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
+        if (stagedClosedByUser()) {
+          throw new StagedWebRuntimeBrowserTabCancelledError()
+        }
       }
       completeWebRuntimeBrowserCreation(context)
       pendingInitialOpen.settleRemoteBrowserPendingInitialOpen(
