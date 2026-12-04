@@ -7,10 +7,7 @@ import {
   newNativeChatVisualChannel,
   readNativeChatVisualFrameMessage
 } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
-import {
-  NATIVE_CHAT_VISUAL_PROMPT_REFUSALS,
-  nativeChatVisualPromptReply
-} from '../../../../../src/shared/native-chat/visuals/native-chat-visual-prompt'
+import { createNativeChatVisualActionGate } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-prompt'
 import { createNativeChatVisualHeightGovernor } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-height-governor'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { MobileNativeChatFollowUpSendContext } from '../transcript/follow-up/mobile-native-chat-follow-up-send'
@@ -35,8 +32,6 @@ export type MobileNativeChatVisualFrameProps = {
 
 // A sealed frame runs no script, so it can't report its height: it keeps this one and scrolls inside.
 const SEALED_INLINE_HEIGHT = 320
-// One link or prompt per activation window, so one tap cannot act twice.
-const ACTION_COOLDOWN_MS = 5_000
 
 export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualFrame({
   html,
@@ -88,7 +83,12 @@ function ScriptedVisualFrame({
     const governor = createNativeChatVisualHeightGovernor()
     let deferred: ReturnType<typeof setTimeout> | null = null
     let latestReported: number | null = null
-    let lastActionAt = -Infinity
+    // The relay hands the page's replies to the visual.
+    const act = createNativeChatVisualActionGate({
+      channel,
+      post: (reply) => frameRef.current?.contentWindow?.postMessage(reply, '*'),
+      openLink: (url) => void openExternalLink(url)
+    })
     const applyHeight = (): void => {
       deferred = null
       if (latestReported === null) {
@@ -105,13 +105,7 @@ function ScriptedVisualFrame({
       const frame = frameRef.current
       const relay = frame?.contentWindow
       // An opaque window throws on an index it lacks, so a relay that hasn't nested its visual yet is skipped.
-      if (
-        !frame ||
-        !relay ||
-        event.source === null ||
-        relay.length === 0 ||
-        event.source !== relay[0]
-      ) {
+      if (!frame || !relay || relay.length === 0 || event.source !== relay[0]) {
         return
       }
       const message = readNativeChatVisualFrameMessage(event.data, channel)
@@ -129,38 +123,10 @@ function ScriptedVisualFrame({
         }
         return
       }
-      // A tap in the visual focuses its relay and activates this page too; the cooldown keeps it to one action.
-      const now = performance.now()
+      // A tap in the visual focuses its relay and activates this page too.
       const gestured =
         document.activeElement === frame && navigator.userActivation?.isActive === true
-      const rested = now - lastActionAt >= ACTION_COOLDOWN_MS
-      if (message.kind === 'open-link') {
-        if (gestured && rested) {
-          lastActionAt = now
-          void openExternalLink(message.url)
-        }
-        return
-      }
-      // The relay hands the page's later messages to the visual.
-      const reply = (error?: string): void =>
-        relay.postMessage(nativeChatVisualPromptReply(message.id, channel, error), '*')
-      const send = latest.current.followUp?.send
-      if (!send) {
-        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.unavailable)
-      }
-      if (message.text === null) {
-        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.invalid)
-      }
-      if (!gestured) {
-        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.noGesture)
-      }
-      if (!rested) {
-        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.tooSoon)
-      }
-      lastActionAt = now
-      void send(message.text).then((sent) =>
-        reply(sent ? undefined : NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.refused)
-      )
+      act(message, gestured, latest.current.followUp?.send)
     }
     window.addEventListener('message', onMessage)
     return () => {

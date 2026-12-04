@@ -2,8 +2,10 @@ import { NATIVE_CHAT_VISUAL_PROMPT_METHOD } from './native-chat-visual-frame-scr
 
 export const NATIVE_CHAT_VISUAL_PROMPT_MAX_LENGTH = 4000
 const MAX_TEXT_BLOCKS = 16
+// One link or prompt per activation window, so one click or tap cannot act twice.
+const ACTION_COOLDOWN_MS = 5_000
 /** What a refused sendPrompt rejects with; the visual may show it. */
-export const NATIVE_CHAT_VISUAL_PROMPT_REFUSALS = {
+const REFUSALS = {
   unavailable: 'Follow-up messages are not available here',
   noGesture: 'Follow-up messages need a click or key press in the visual first',
   tooSoon: 'Wait a few seconds before sending another follow-up',
@@ -69,6 +71,46 @@ function readUserText(params: unknown): string | null {
     !text.startsWith('/')
     ? text
     : null
+}
+
+/** Gates a visual's links and prompts on a gesture in its frame, and answers each prompt on `host.channel`. */
+export function createNativeChatVisualActionGate(host: {
+  channel: string
+  post: (reply: Record<string, unknown>) => void
+  openLink: (url: string) => void
+}) {
+  let lastActionAt = -Infinity
+  return (
+    message: NativeChatVisualPromptRequest | { kind: 'open-link'; url: string },
+    gestured: boolean,
+    send: ((text: string) => Promise<boolean>) | null | undefined
+  ): void => {
+    const now = performance.now()
+    const rested = now - lastActionAt >= ACTION_COOLDOWN_MS
+    if (message.kind === 'open-link') {
+      if (gestured && rested) {
+        lastActionAt = now
+        host.openLink(message.url)
+      }
+      return
+    }
+    const reply = (error?: string): void =>
+      host.post(nativeChatVisualPromptReply(message.id, host.channel, error))
+    if (!send) {
+      return reply(REFUSALS.unavailable)
+    }
+    if (message.text === null) {
+      return reply(REFUSALS.invalid)
+    }
+    if (!gestured) {
+      return reply(REFUSALS.noGesture)
+    }
+    if (!rested) {
+      return reply(REFUSALS.tooSoon)
+    }
+    lastActionAt = now
+    void send(message.text).then((sent) => reply(sent ? undefined : REFUSALS.refused))
+  }
 }
 
 /** The JSON-RPC answer to a visual's `ui/message`; an error rejects its sendPrompt with `error`. */

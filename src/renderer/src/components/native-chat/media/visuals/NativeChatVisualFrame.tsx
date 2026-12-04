@@ -10,10 +10,7 @@ import {
   readNativeChatVisualFrameMessage,
   readNativeChatVisualPong
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-shell'
-import {
-  NATIVE_CHAT_VISUAL_PROMPT_REFUSALS,
-  nativeChatVisualPromptReply
-} from '../../../../../../shared/native-chat/visuals/native-chat-visual-prompt'
+import { createNativeChatVisualActionGate } from '../../../../../../shared/native-chat/visuals/native-chat-visual-prompt'
 import type { NativeChatVisualDocument } from './native-chat-visual-read-client'
 import { createNativeChatVisualHeightGovernor } from '../../../../../../shared/native-chat/visuals/native-chat-visual-height-governor'
 import type { ReaderGesture } from '../../viewport/scroll/native-chat-autoscroll'
@@ -36,8 +33,6 @@ function rememberVisualHeight(revision: string, height: number): void {
     keptVisualHeights.delete(oldest)
   }
 }
-// One link or prompt per Chromium activation window, so one click cannot act twice.
-const ACTION_COOLDOWN_MS = 5_000
 
 /** Use an opaque script-only frame and restyle in place; unanswered later loads retire it as a tripwire, not a security boundary. */
 export function NativeChatVisualFrame({
@@ -99,7 +94,11 @@ export function NativeChatVisualFrame({
     const governor = createNativeChatVisualHeightGovernor()
     let deferred: ReturnType<typeof setTimeout> | null = null
     let latestReported: number | null = null
-    let lastActionAt = -Infinity
+    const act = createNativeChatVisualActionGate({
+      channel: built.channel,
+      post: (reply) => frame?.contentWindow?.postMessage(reply, '*'),
+      openLink: (url) => openHttpLink(url, { forceSystemBrowser: true })
+    })
     const applyHeight = (): void => {
       deferred = null
       if (latestReported === null) {
@@ -145,39 +144,9 @@ export function NativeChatVisualFrame({
         return
       }
       // Require recent input in this focused frame; this blocks load-time actions but cannot prove the gesture named this one.
-      const now = performance.now()
       const gestured =
         window.document.activeElement === frame && navigator.userActivation?.isActive === true
-      const rested = now - lastActionAt >= ACTION_COOLDOWN_MS
-      if (message.kind === 'open-link') {
-        if (gestured && rested) {
-          lastActionAt = now
-          openHttpLink(message.url, { forceSystemBrowser: true })
-        }
-        return
-      }
-      const reply = (error?: string): void =>
-        frame.contentWindow?.postMessage(
-          nativeChatVisualPromptReply(message.id, built.channel, error),
-          '*'
-        )
-      const send = onPromptRef.current
-      if (!send) {
-        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.unavailable)
-      }
-      if (message.text === null) {
-        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.invalid)
-      }
-      if (!gestured) {
-        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.noGesture)
-      }
-      if (!rested) {
-        return reply(NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.tooSoon)
-      }
-      lastActionAt = now
-      void send(message.text).then((sent) =>
-        reply(sent ? undefined : NATIVE_CHAT_VISUAL_PROMPT_REFUSALS.refused)
-      )
+      act(message, gestured, onPromptRef.current)
     }
     window.addEventListener('message', onMessage)
     return () => {

@@ -29,19 +29,15 @@ export function useNativeChatFollowUpSend(
       send: async (text) => {
         const current = latest.current
         let created = false
-        let settle: (outcome: StructuredAgentSessionSendOutcome) => void = () => {}
-        const settled = new Promise<StructuredAgentSessionSendOutcome>((resolve) => {
-          settle = resolve
-        })
+        const settled = Promise.withResolvers<StructuredAgentSessionSendOutcome>()
         try {
-          // Under the user's follow-up setting: queued or steered while a turn runs, as a composer send.
-          // The caller keeps refused text, so it never lands in the user's draft.
+          // Queued or steered like a composer send; refused text never lands in the user's draft.
           const admission = await current.send(text, [], {
             callerKeepsText: true,
             onCreated: () => {
               created = true
             },
-            onSettled: settle
+            onSettled: settled.resolve
           })
           if (admission === false) {
             return false
@@ -56,7 +52,7 @@ export function useNativeChatFollowUpSend(
             return true
           }
           // Unconfirmed stays on screen as Orca's to resolve, so it counts as taken: no duplicate.
-          const outcome = await settled
+          const outcome = await settled.promise
           return outcome === 'recorded' || outcome === 'unconfirmed'
         } catch {
           return false

@@ -53,15 +53,6 @@ export const NATIVE_CHAT_VISUAL_CSP = [...POLICY_WITHOUT_BASE, "base-uri 'none'"
  * The child’s own policy then rejects every other base; CSP cannot name that exact URL. */
 export const NATIVE_CHAT_VISUAL_HOST_CSP = [...POLICY_WITHOUT_BASE, 'base-uri about:'].join('; ')
 
-export {
-  NATIVE_CHAT_VISUAL_SIZE_TYPE,
-  NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE,
-  NATIVE_CHAT_VISUAL_THEME_TYPE,
-  NATIVE_CHAT_VISUAL_PING_TYPE,
-  NATIVE_CHAT_VISUAL_PONG_TYPE,
-  NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE
-}
-
 /** Frame names carry this prefix so the main process registers them before content runs. */
 export const NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX = 'orca-chat-visual:'
 
@@ -188,11 +179,8 @@ export function readNativeChatVisualFrameMessage(
   if (!('channel' in data) || data.channel !== channel) {
     return null
   }
-  if ('method' in data) {
-    return readNativeChatVisualPromptRequest(data)
-  }
   if (!('type' in data)) {
-    return null
+    return readNativeChatVisualPromptRequest(data)
   }
   if (data.type === NATIVE_CHAT_VISUAL_SIZE_TYPE) {
     const height = 'height' in data ? data.height : undefined
