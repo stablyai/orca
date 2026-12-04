@@ -180,20 +180,25 @@ export function resolveCodexCommandForHookLookup(): Promise<string> {
     : resolveCodexCommandAsync({ skipWindowsAppExecutionAliases: true })
 }
 
-/** Pure in-memory lookup for a snapshotted binary; null means no non-pending in-memory answer exists. */
+/** Pure in-memory lookup for a snapshotted binary; returns 'changed' when memory holds a different fingerprint/command. */
 export function readRememberedCodexHookAnswer(
   codexPath: string,
   fingerprint: string | null
-): CodexHookAnswer | null {
+): CodexHookAnswer | 'changed' | null {
   if (fingerprint === null) {
     return codexNotFound(codexPath)
   }
-  const current = readCurrentAnswer(
-    codexPath,
-    getManagedCommand(getManagedScriptPath()),
-    fingerprint
-  )
-  return current && current.kind !== 'pending' ? current : null
+  const known = answers.get(codexBinaryKey(codexPath))
+  if (!known) {
+    return null
+  }
+  if (
+    known.fingerprint !== fingerprint ||
+    known.command !== getManagedCommand(getManagedScriptPath())
+  ) {
+    return 'changed'
+  }
+  return known.answer.kind !== 'pending' ? known.answer : null
 }
 
 /** Same-turn status read for launch validation and synchronous status callers. */

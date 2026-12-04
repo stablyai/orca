@@ -18,8 +18,14 @@ import { getManagedScriptPath } from '../definitions/codex-hook-definition'
 import { getLegacyCodexProfileTomlPath } from '../reconciliation/codex-hook-legacy-cleanup'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { resolveCodexCommandForHookLookup } from '../../trust/hooks/codex-hook-hash-lookup'
-import { fingerprintCodex } from '../../trust/hooks/codex-hook-trust-derivation'
+import {
+  readRememberedCodexHookAnswer,
+  resolveCodexCommandForHookLookup
+} from '../../trust/hooks/codex-hook-hash-lookup'
+import {
+  fingerprintCodex,
+  type CodexHookAnswer
+} from '../../trust/hooks/codex-hook-trust-derivation'
 import { getCodexHookTrustMemoPath } from '../../trust/hooks/codex-hook-trust-memo'
 
 // Separate hooks-on/off and Codex/terminal runs: their trust outcomes and wait budgets differ.
@@ -38,6 +44,20 @@ export type CodexLaunchConfigPreparation = {
   pendingMirror: () => CodexSettingsPromotionHomes | null
   /** Records the worker's mirror result as if `run` had produced it. */
   settle: (result: { value: boolean } | { error: Error }) => void
+}
+
+export function isLaunchPreparationAnswerUnchanged(
+  inputs: CodexLaunchPreparationInputs | null,
+  expected: CodexHookAnswer
+): boolean {
+  if (!inputs) {
+    return false
+  }
+  const remembered = readRememberedCodexHookAnswer(inputs.codex.path, inputs.codex.fingerprint)
+  return (
+    remembered === null ||
+    (remembered !== 'changed' && JSON.stringify(remembered) === JSON.stringify(expected))
+  )
 }
 
 export type CodexLaunchPreparationInputs = {

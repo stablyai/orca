@@ -15,12 +15,12 @@ import {
   readEveryKnownCodexHookHashesAsync,
   CODEX_HOOK_LAUNCH_WAIT_MS,
   readKnownCodexHookAnswerAsync,
-  readRememberedCodexHookAnswer,
   resolveCodexHookAnswerForLaunch
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 import { withFileContentObservation } from '../../../filesystem/file-content-observation'
 import {
+  isLaunchPreparationAnswerUnchanged,
   launchPrepKey,
   readCodexLaunchPreparationInputs,
   type CodexLaunchConfigPreparation,
@@ -29,17 +29,6 @@ import {
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
 
 export type { CodexLaunchConfigPreparation }
-
-function isAnswerUnchanged(
-  inputs: CodexLaunchPreparationInputs | null,
-  expected: CodexHookAnswer
-): boolean {
-  if (!inputs) {
-    return false
-  }
-  const remembered = readRememberedCodexHookAnswer(inputs.codex.path, inputs.codex.fingerprint)
-  return remembered === null || JSON.stringify(remembered) === JSON.stringify(expected)
-}
 
 export class CodexHookLaunchPreparation {
   private readonly launchPrepInFlight = new Map<string, Promise<AgentHookInstallStatus>>()
@@ -173,7 +162,8 @@ export class CodexHookLaunchPreparation {
           enabled = isHooksEnabled()
           return answer.kind === 'hashes' ? JSON.stringify([enabled, answer]) : null
         },
-        (inputs) => isHooksEnabled() === enabled && isAnswerUnchanged(inputs, answer),
+        (inputs) =>
+          isHooksEnabled() === enabled && isLaunchPreparationAnswerUnchanged(inputs, answer),
         run
       )
     })
@@ -246,7 +236,7 @@ export class CodexHookLaunchPreparation {
           JSON.stringify(answer),
           async () =>
             isHooksEnabled?.() ? null : JSON.stringify(await readKnownCodexHookAnswerAsync()),
-          (inputs) => !isHooksEnabled?.() && isAnswerUnchanged(inputs, answer),
+          (inputs) => !isHooksEnabled?.() && isLaunchPreparationAnswerUnchanged(inputs, answer),
           refresh
         )
       })

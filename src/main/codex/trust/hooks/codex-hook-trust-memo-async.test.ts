@@ -79,6 +79,7 @@ import { reconcileCodexHookEntriesInHome } from '../../hooks/reconciliation/code
 import { CodexHookLaunchPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import {
   _internals as hashLookupInternals,
+  readRememberedCodexHookAnswer,
   resolveCodexHookAnswer,
   startCodexHookHashLookup
 } from './codex-hook-hash-lookup'
@@ -734,5 +735,28 @@ describe('async Codex hook trust memo and stopgap reads', () => {
         (await readCodexTrustGrantLedgerHomeAsync(homeA, ledgerTarget))?.entries.k1?.trustedHash
       ).toBe('h1')
     }
+  })
+
+  it('reports changed instead of null when remembered fingerprint for a binary path diverges', async () => {
+    const binDir = join(root, 'swap-bin')
+    await mkdir(binDir, { recursive: true })
+    const windows = process.platform === 'win32'
+    const codexBin = join(binDir, windows ? 'codex.cmd' : 'codex')
+    const otherBin = join(binDir, windows ? 'other-codex.cmd' : 'other-codex')
+    const versionB = 'codex-cli swapped-b'
+    const scriptB = windows ? `@echo ${versionB}\r\n` : `#!/bin/sh\nprintf '%s\\n' '${versionB}'\n`
+    await writeFile(codexBin, scriptB, { mode: 0o700 })
+    await writeFile(otherBin, scriptB, { mode: 0o700 })
+    const command = buildCodexHookCommand(getManagedScriptPath())
+    const refusalB = { kind: 'refused', codexVersion: versionB, failure: 'b refused' } as const
+    await memoizeCodexHookAnswerAsync(otherBin, fingerprintCodexSync(otherBin)!, command, refusalB)
+    startCodexHookHashLookup(Promise.resolve(), new Promise<void>(() => {}))
+
+    expect(await resolveCodexHookAnswer(codexBin)).toEqual(refusalB)
+    // A snapshot captured before codexBin was swapped holds an older fingerprint; must not look absent.
+    expect(readRememberedCodexHookAnswer(codexBin, 'stale-fingerprint-a')).toBe('changed')
+    expect(readRememberedCodexHookAnswer(codexBin, fingerprintCodexSync(codexBin))).toEqual(
+      refusalB
+    )
   })
 })
