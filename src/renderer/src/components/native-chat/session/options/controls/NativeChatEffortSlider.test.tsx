@@ -206,3 +206,20 @@ it('commits the level a held drag showed, and nothing once the slider is disable
   fireEvent.pointerUp(slider, { clientX: 11, pointerId: 2 })
   expect(onValueChange).not.toHaveBeenCalled()
 })
+
+it('snaps a moved drag’s thumb to the held stop when the stops change', () => {
+  const onValueChange = vi.fn()
+  const props = { stops: STOPS, value: 'medium', onValueChange, ariaLabel: 'Effort' }
+  const { rerender } = render(<NativeChatEffortSlider {...props} />)
+  const slider = screen.getByRole('slider', { name: 'Effort' })
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 222, 28))
+  // Drag to 59% of the track (High), then `low` goes away: High is now stop 1 of 0..3.
+  fireEvent.pointerDown(slider, { clientX: 11, button: 0, pointerId: 1 })
+  fireEvent.pointerMove(slider, { clientX: 129, pointerId: 1 })
+  expect(slider.getAttribute('aria-valuetext')).toBe('high')
+  rerender(<NativeChatEffortSlider {...props} stops={STOPS.slice(1)} />)
+  const thumb = slider.querySelector('[data-effort-thumb]')!.parentElement!
+  expect(thumb.style.transform).toBe(`translateX(${(1 / 3) * 100}%)`)
+  fireEvent.pointerUp(slider, { clientX: 129, pointerId: 1 })
+  expect(onValueChange).toHaveBeenLastCalledWith('high')
+})

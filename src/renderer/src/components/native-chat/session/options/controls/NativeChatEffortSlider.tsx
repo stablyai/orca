@@ -59,9 +59,12 @@ export function NativeChatEffortSlider({
     x: number
     moved: boolean
     f: number
+    /** The stop values `f` was measured against; a different list snaps the thumb to the held stop. */
+    stopsKey: string
   } | null>(null)
   const [picked, setPicked] = useState<{ index: number; from: string | undefined } | null>(null)
   const count = stops.length
+  const stopsKey = stops.map((stop) => stop.value).join('\u0000')
   const off = disabled || count === 0
   const empty = count === 0
   const fractionOf = (index: number): number => (count <= 1 ? 0 : index / (count - 1))
@@ -71,7 +74,12 @@ export function NativeChatEffortSlider({
   // The held stop is found by value, so preview and release agree even if the stops change.
   const dragIndex = drag ? stops.findIndex((stop) => stop.value === drag.value) : -1
   const index = dragIndex !== -1 ? dragIndex : restIndex
-  const f = empty || index < 0 ? 0 : dragIndex !== -1 && drag?.moved ? drag.f : fractionOf(index)
+  const f =
+    empty || index < 0
+      ? 0
+      : dragIndex !== -1 && drag?.moved && drag.stopsKey === stopsKey
+        ? drag.f
+        : fractionOf(index)
   const current = empty || index < 0 ? undefined : stops[index]
   const glide = { transform: `translateX(${f * 100}%)` }
 
@@ -141,7 +149,8 @@ export function NativeChatEffortSlider({
             x: event.clientX,
             moved: false,
             value: stops[at.index]?.value,
-            f: fractionOf(at.index)
+            f: fractionOf(at.index),
+            stopsKey
           })
         }}
         onPointerMove={(event) => {
@@ -152,7 +161,7 @@ export function NativeChatEffortSlider({
             return
           }
           const at = pointAt(event.clientX)
-          setDrag({ ...drag, moved: true, value: stops[at.index]?.value, f: at.f })
+          setDrag({ ...drag, moved: true, value: stops[at.index]?.value, f: at.f, stopsKey })
         }}
         onPointerUp={(event) => {
           if (drag?.pointerId !== event.pointerId) {
