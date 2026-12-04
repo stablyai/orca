@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const gateCalls: { worktreeId: string; runArchive: boolean }[] = []
 let releaseHook!: () => void
 let hookDeferred: Promise<void> = Promise.resolve()
+let onGateEntered!: () => void
+let gateEntered: Promise<void> = Promise.resolve()
 let failNextHook = true
 
 vi.mock('../../workspaces/removal/folder-workspace-archive-hook', () => ({
@@ -11,6 +13,7 @@ vi.mock('../../workspaces/removal/folder-workspace-archive-hook', () => ({
     runArchive: boolean
   }) => {
     gateCalls.push({ worktreeId: args.worktreeId, runArchive: args.runArchive })
+    onGateEntered()
     if (args.runArchive) {
       await hookDeferred
       if (failNextHook) {
@@ -77,6 +80,9 @@ beforeEach(() => {
   hookDeferred = new Promise<void>((resolve) => {
     releaseHook = resolve
   })
+  gateEntered = new Promise<void>((resolve) => {
+    onGateEntered = resolve
+  })
 })
 
 describe('deleteFolderWorkspaceRow in-flight coalescing', () => {
@@ -88,7 +94,8 @@ describe('deleteFolderWorkspaceRow in-flight coalescing', () => {
         deleteFolderWorkspaceRow(deps, 'fw-1', { runHooks: true })
       )
 
-      await vi.waitFor(() => expect(gateCalls).toHaveLength(1))
+      await gateEntered
+      expect(gateCalls).toHaveLength(1)
       expect(getInFlightFolderWorkspaceRemovalCount()).toBe(1)
 
       // A differing concurrent request (skip hooks) fails fast instead of stacking in a FIFO queue.

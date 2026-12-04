@@ -8,6 +8,46 @@ import type * as BoundedFileReader from '../../shared/file-content/node-bounded-
 const readCalls: string[] = []
 const blockers: (() => void)[] = []
 const accessBlockers: (() => void)[] = []
+const blockerWaiters: { count: number; resolve: () => void }[] = []
+const accessBlockerWaiters: { count: number; resolve: () => void }[] = []
+let activeMockReads = 0
+const idleReadWaiters: (() => void)[] = []
+
+function notifyCount(list: unknown[], waiters: { count: number; resolve: () => void }[]): void {
+  for (let i = waiters.length - 1; i >= 0; i -= 1) {
+    if (list.length >= waiters[i].count) {
+      const [waiter] = waiters.splice(i, 1)
+      waiter.resolve()
+    }
+  }
+}
+
+function waitForBlockerCount(count: number): Promise<void> {
+  return blockers.length >= count
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => {
+        blockerWaiters.push({ count, resolve })
+      })
+}
+
+function waitForAccessBlockerCount(count: number): Promise<void> {
+  return accessBlockers.length >= count
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => {
+        accessBlockerWaiters.push({ count, resolve })
+      })
+}
+
+async function waitForMockReadsToSettle(): Promise<void> {
+  if (activeMockReads > 0) {
+    await new Promise<void>((resolve) => {
+      idleReadWaiters.push(resolve)
+    })
+  }
+  for (let i = 0; i < 6; i += 1) {
+    await Promise.resolve()
+  }
+}
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
@@ -17,6 +57,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       if (String(filePath).includes('access-stall-')) {
         await new Promise<void>((resolve) => {
           accessBlockers.push(resolve)
+          notifyCount(accessBlockers, accessBlockerWaiters)
         })
         return
       }
@@ -35,20 +76,32 @@ vi.mock('../../shared/file-content/node-bounded-file-reader', async (importOrigi
       options?: Parameters<typeof actual.readNodeFileWithinLimit>[2]
     ) => {
       readCalls.push(filePath)
-      if (filePath.includes('access-stall-')) {
-        throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+      activeMockReads += 1
+      try {
+        if (filePath.includes('access-stall-')) {
+          throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+        }
+        if (filePath.includes('blocker-')) {
+          await new Promise<void>((resolve) => {
+            blockers.push(resolve)
+            notifyCount(blockers, blockerWaiters)
+          })
+        }
+        return await actual.readNodeFileWithinLimit(filePath, maxBytes, options)
+      } finally {
+        activeMockReads -= 1
+        if (activeMockReads === 0) {
+          while (idleReadWaiters.length > 0) {
+            idleReadWaiters.shift()?.()
+          }
+        }
       }
-      if (filePath.includes('blocker-')) {
-        await new Promise<void>((resolve) => {
-          blockers.push(resolve)
-        })
-      }
-      return actual.readNodeFileWithinLimit(filePath, maxBytes, options)
     }
   }
 })
 
 import {
+  ABORTED_HOOK_INSPECTION,
   beginHookInspectionScope,
   getApprovalHookReadStats,
   getHookInspectionQueueStats,
@@ -65,6 +118,9 @@ beforeEach(async () => {
   readCalls.length = 0
   blockers.length = 0
   accessBlockers.length = 0
+  blockerWaiters.length = 0
+  accessBlockerWaiters.length = 0
+  idleReadWaiters.length = 0
   dir = await mkdtemp(join(tmpdir(), 'orca-hook-inspect-'))
 })
 
@@ -75,6 +131,7 @@ afterEach(async () => {
   while (accessBlockers.length > 0) {
     accessBlockers.shift()?.()
   }
+  await waitForMockReadsToSettle()
   await rm(dir, { recursive: true, force: true })
 })
 
@@ -90,7 +147,7 @@ it('evicts N expired queued approval inspections before disk reads and admits a 
   // Hold both shared inspection permits.
   const holdA = inspectWorkspaceHooks({ path: blockerA, kind: 'git' })
   const holdB = inspectWorkspaceHooks({ path: blockerB, kind: 'git' })
-  await vi.waitFor(() => expect(blockers).toHaveLength(2))
+  await waitForBlockerCount(2)
 
   // Enqueue N=20 scoped approval inspections while permits are full.
   const expiredCount = 20
@@ -151,7 +208,7 @@ it('does not let two stalled active inspections block unrelated local removal ho
   const scopeB = beginHookInspectionScope()
   const holdA = inspectWorkspaceHooks({ path: blockerA, kind: 'git' }, false, scopeA.signal)
   const holdB = inspectWorkspaceHooks({ path: blockerB, kind: 'git' }, false, scopeB.signal)
-  await vi.waitFor(() => expect(blockers).toHaveLength(2))
+  await waitForBlockerCount(2)
   scopeA.dispose()
   scopeB.dispose()
 
@@ -181,9 +238,8 @@ it('does not let two stalled active inspections block unrelated local removal ho
     blockers.shift()?.()
   }
   await Promise.all([holdA, holdB])
-  await vi.waitFor(() =>
-    expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0, inFlightWaiters: 0 })
-  )
+  await waitForMockReadsToSettle()
+  expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0, inFlightWaiters: 0 })
   expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
 })
 
@@ -214,7 +270,7 @@ it.each([12, 120])(
 
     const holdA = inspectWorkspaceHooks({ path: blockerA, kind: 'git' })
     const holdB = inspectWorkspaceHooks({ path: blockerB, kind: 'git' })
-    await vi.waitFor(() => expect(blockers).toHaveLength(2))
+    await waitForBlockerCount(2)
 
     // N expired approvals targeting an already-stalled inspection path coalesce with 0 extra native reads and detach waiters while stalled.
     const samePathControllers = Array.from({ length: expiredCount }, () => new AbortController())
@@ -235,7 +291,7 @@ it.each([12, 120])(
     const distinctReads = distinctControllers.map((c, index) =>
       readApprovalWorkspaceHookText(join(dir, `blocker-approval-${index}`), c.signal)
     )
-    await vi.waitFor(() => expect(blockers).toHaveLength(3))
+    await waitForBlockerCount(3)
     expect(getApprovalHookReadStats().pending).toBe(expiredCount - 1)
     for (const c of distinctControllers) {
       c.abort()
@@ -263,13 +319,12 @@ it.each([12, 120])(
       blockers.shift()?.()
     }
     await Promise.all([holdA, holdB])
-    await vi.waitFor(() =>
-      expect(getApprovalHookReadStats()).toEqual({
-        pending: 0,
-        inFlightReads: 0,
-        inFlightWaiters: 0
-      })
-    )
+    await waitForMockReadsToSettle()
+    expect(getApprovalHookReadStats()).toEqual({
+      pending: 0,
+      inFlightReads: 0,
+      inFlightWaiters: 0
+    })
     expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
   }
 )
@@ -283,7 +338,7 @@ it('keeps hookInspectionSlots charged through the non-absence error fallback acc
 
   const inspectA = inspectWorkspaceHooks({ path: stallA, kind: 'git' })
   const inspectB = inspectWorkspaceHooks({ path: stallB, kind: 'git' })
-  await vi.waitFor(() => expect(accessBlockers).toHaveLength(2))
+  await waitForAccessBlockerCount(2)
 
   // Both inspection slots remain held while access() is stalled, so a third inspection must queue.
   const waitingPromise = inspectWorkspaceHooks({ path: waitingRepo, kind: 'git' })
@@ -300,4 +355,27 @@ it('keeps hookInspectionSlots charged through the non-absence error fallback acc
   expect(resWaiting.hooks?.scripts.archive).toBe('echo after-access')
   expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
   expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0, inFlightWaiters: 0 })
+})
+
+it('returns ABORTED_HOOK_INSPECTION rather than status ok with null hooks when joining an already-aborted in-flight read', async () => {
+  const abortedRepo = join(dir, 'blocker-aborted-join')
+  await mkdir(abortedRepo)
+  await writeFile(join(abortedRepo, 'orca.yaml'), 'scripts:\n  archive: echo secret\n')
+
+  const scope = beginHookInspectionScope()
+  const first = inspectWorkspaceHooks({ path: abortedRepo, kind: 'git' }, false, scope.signal)
+  await waitForBlockerCount(1)
+  scope.dispose()
+  expect(await first).toEqual(ABORTED_HOOK_INSPECTION)
+
+  // While the aborted shared read is still stalled in flight, a live caller joining it must not receive status ok with hooks null.
+  const second = await inspectWorkspaceHooks({ path: abortedRepo, kind: 'git' })
+  expect(second).toEqual(ABORTED_HOOK_INSPECTION)
+
+  while (blockers.length > 0) {
+    blockers.shift()?.()
+  }
+  await waitForMockReadsToSettle()
+  expect(getApprovalHookReadStats()).toEqual({ pending: 0, inFlightReads: 0, inFlightWaiters: 0 })
+  expect(getHookInspectionQueueStats()).toEqual({ pending: 0, activeScopes: 0 })
 })

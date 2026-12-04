@@ -1,6 +1,6 @@
 import {
-  getRepoDialableSshTargetId,
-  isRepoOnCatalogHost
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { scopeHooksToRepoKind } from '../../shared/folder-workspaces/folder-workspace-hooks'
@@ -97,9 +97,8 @@ export async function loadArchiveHooksForRemoval(
   const checksPin =
     request.runHooks === true &&
     request.approvedArchiveHash !== undefined &&
-    // Only the host holding the files can read them; elsewhere the runner on that host decides.
-    !getRepoDialableSshTargetId(owner) &&
-    isRepoOnCatalogHost(owner)
+    // Only the host holding the files can read them; executionHostId decides local routing even with a stale connectionId.
+    getRepoExecutionHostId(owner) === LOCAL_EXECUTION_HOST_ID
   const yamlHooks = await readOrcaYamlHooks(owner.path, signal).catch(() => {
     signal?.throwIfAborted()
     if (checksPin && !archiveUsesLocalSettings(owner)) {

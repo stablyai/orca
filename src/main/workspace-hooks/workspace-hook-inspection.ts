@@ -256,17 +256,20 @@ async function readWorkspaceHookConfig(
 ) {
   const yamlPath = orcaYamlPath(repo.path)
   let content: string
+  let entry: InFlightOrcaYamlRead | undefined
   try {
-    let entry = inFlightOrcaYamlReads.get(yamlPath)
+    entry = inFlightOrcaYamlReads.get(yamlPath)
     if (!entry) {
       entry = registerInFlightOrcaYamlRead(yamlPath, (readSignal) =>
         readOrcaYamlText(yamlPath, readSignal)
       )
       onStartRead(entry)
+    } else if (entry.controller.signal.aborted) {
+      return null
     }
     content = await attachToInFlightRead(entry, signal)
   } catch (error) {
-    if (signal?.aborted) {
+    if (signal?.aborted || entry?.controller.signal.aborted) {
       return null
     }
     const hasHooks =
