@@ -6402,7 +6402,12 @@
             "notYetUpdated": "Noch nicht aktualisiert",
             "rateLimitResetsAvailable_one": "{{count}} Ratenlimit-Zurücksetzung verfügbar",
             "rateLimitResetsAvailable_other": "{{count}} Ratenlimit-Zurücksetzungen verfügbar",
-            "unsupportedOwner": "Nutzung für {{server}} nicht verfügbar"
+            "unsupportedOwner": "Nutzung für {{server}} nicht verfügbar",
+            "deepseek": {
+              "expired": {
+                "apiKey": "Der DeepSeek-API-Schlüssel wurde abgelehnt. In den Einstellungen ersetzen."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH-Host"

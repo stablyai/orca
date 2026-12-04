@@ -6317,7 +6317,12 @@
             "updatedAgo": "更新於 {{time}}",
             "notYetUpdated": "尚未更新",
             "rateLimitResetsAvailable_other": "可重設速率限制 {{count}} 次",
-            "unsupportedOwner": "{{server}} 無法取得用量"
+            "unsupportedOwner": "{{server}} 無法取得用量",
+            "deepseek": {
+              "expired": {
+                "apiKey": "DeepSeek API 金鑰遭拒。請在設定中更換。"
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 主機"

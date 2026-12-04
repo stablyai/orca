@@ -5727,7 +5727,12 @@
             "rateLimitResetsAvailable_one": "{{count}} reinicio de rate limit disponible",
             "rateLimitResetsAvailable_other": "{{count}} reinicios de rate limit disponibles",
             "unsupportedOwner": "Uso no disponible para {{server}}",
-            "rateLimitResetsAvailable_many": "{{count}} reinicios de rate limit disponibles"
+            "rateLimitResetsAvailable_many": "{{count}} reinicios de rate limit disponibles",
+            "deepseek": {
+              "expired": {
+                "apiKey": "La clave API de DeepSeek fue rechazada. Reemplázala en Configuración."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "Host SSH"

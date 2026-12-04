@@ -6594,7 +6594,12 @@
             "rateLimitResetsAvailable_few": "Доступны {{count}} сброса лимита",
             "rateLimitResetsAvailable_many": "Доступно {{count}} сбросов лимита",
             "rateLimitResetsAvailable_other": "Доступно {{count}} сброса лимита",
-            "unsupportedOwner": "Использование недоступно для {{server}}"
+            "unsupportedOwner": "Использование недоступно для {{server}}",
+            "deepseek": {
+              "expired": {
+                "apiKey": "Ключ API DeepSeek отклонён. Замените его в настройках."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH-сервер"

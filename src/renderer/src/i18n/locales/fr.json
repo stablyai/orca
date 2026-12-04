@@ -6100,7 +6100,12 @@
             "rateLimitResetsAvailable_one": "{{count}} réinitialisation de limite de débit disponible",
             "rateLimitResetsAvailable_other": "{{count}} réinitialisations de limite de débit disponibles",
             "unsupportedOwner": "Utilisation indisponible pour {{server}}",
-            "rateLimitResetsAvailable_many": "{{count}} réinitialisations de limite de débit disponibles"
+            "rateLimitResetsAvailable_many": "{{count}} réinitialisations de limite de débit disponibles",
+            "deepseek": {
+              "expired": {
+                "apiKey": "La clé API DeepSeek a été refusée. Remplacez-la dans Paramètres."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "Hôte SSH"
