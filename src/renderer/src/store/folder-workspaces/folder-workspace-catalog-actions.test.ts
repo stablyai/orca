@@ -38,7 +38,7 @@ it('settles a fenced-out read at once when newer rows landed before it answered'
   const strict = { ...SERVER, throwOnError: true }
 
   const first = store.fetchFolderWorkspaces(strict)
-  void store.fetchFolderWorkspaces(strict)
+  const second = store.fetchFolderWorkspaces(strict)
   const third = store.fetchFolderWorkspaces(strict)
   answers[2]({ folderWorkspaces: [makeFolderWorkspace({ id: 'bot-home' })] })
   await third
@@ -48,6 +48,8 @@ it('settles a fenced-out read at once when newer rows landed before it answered'
   expect(useAppStore.getState().folderWorkspaces.map((workspace) => workspace.id)).toEqual([
     'bot-home'
   ])
+  answers[1]({ folderWorkspaces: [] })
+  await second
 })
 
 it('settles a read that a newer read fenced out only once the newer rows are in the store', async () => {
@@ -78,4 +80,29 @@ it('settles a read that a newer read fenced out only once the newer rows are in 
   })
   expect(await opening).toEqual(['older', 'bot-home'])
   await refreshing
+})
+
+it('reports a superseded read whose replacement failed, but not for a host that went away', async () => {
+  const replies: { resolve: (rows: Answer) => void; reject: (error: Error) => void }[] = []
+  callRuntimeRpcMock.mockImplementation(
+    () => new Promise<Answer>((resolve, reject) => replies.push({ resolve, reject }))
+  )
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const store = useAppStore.getState()
+  const strict = { ...SERVER, throwOnError: true }
+
+  const failed = store.fetchFolderWorkspaces(strict)
+  const replacement = store.fetchFolderWorkspaces(strict)
+  replies[1].reject(new Error('offline'))
+  await expect(replacement).rejects.toThrow('offline')
+  replies[0].resolve({ folderWorkspaces: [] })
+  await expect(failed).rejects.toThrow('did not land')
+
+  const gone = store.fetchFolderWorkspaces(strict)
+  const later = store.fetchFolderWorkspaces(strict)
+  store.markEnvironmentSshStateStale(SERVER.runtimeEnvironmentId)
+  replies[3].resolve({ folderWorkspaces: [] })
+  replies[2].resolve({ folderWorkspaces: [] })
+  await expect(Promise.all([gone, later])).resolves.toEqual([undefined, undefined])
+  vi.restoreAllMocks()
 })
