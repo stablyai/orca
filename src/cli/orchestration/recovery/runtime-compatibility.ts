@@ -5,7 +5,9 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 function compatibilityCommand(
   raw: string | undefined
 ): 'orca' | 'orca-ide' | 'orca-dev' | undefined {
-  const name = basename((raw ?? '').trim().replaceAll('\\', '/')).replace(/\.(exe|cmd)$/i, '')
+  const name = basename((raw ?? '').trim().replaceAll('\\', '/'))
+    .replace(/\.(exe|cmd)$/i, '')
+    .toLowerCase()
   return name === 'orca' || name === 'orca-ide' || name === 'orca-dev' ? name : undefined
 }
 
