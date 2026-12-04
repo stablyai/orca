@@ -623,7 +623,8 @@ describe('resolveRemoteServerReleaseTarget', () => {
           }
         }
         startInFlightLocalCheck(): void {
-          this.currentStatus = { state: 'checking' }
+          this.currentStatus = { state: 'checking', userInitiated: true }
+          this.activeCheckContext = { remote: false, pinned: false, variant: 'default' }
         }
         finishInFlightCheck(): void {
           this.sendStatus({ state: 'not-available' })

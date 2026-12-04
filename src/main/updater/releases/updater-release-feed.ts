@@ -6,15 +6,17 @@ import { getReleaseDownloadUrl, resolveFirstReadyManifestTag } from './updater-r
 import { toDelayedUpdate } from './updater-release-delay'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import {
-  appendApprovedFallbackTag,
   consumeSuppressedPrereleaseFallbackEvent,
   createPrereleaseFallbackContext,
-  getLatestStablePreflightErrorSpec,
-  getPublishingWindowCandidateTags,
   isMissingUpdateManifestFailure,
-  isPrereleaseFallbackSettled,
-  resolveLatePrereleaseFallback
+  isPrereleaseFallbackSettled
 } from './updater-fallback'
+import {
+  appendApprovedFallbackTag,
+  createLatestStablePreflightError,
+  getPublishingWindowCandidateTags,
+  resolveLatePrereleaseFallback
+} from './updater-late-prerelease-fallback'
 import { releaseSelectionPolicy, type TeamUpdatePolicy } from './updater-release-policy'
 import { ReleaseFeedPreflightError, type CheckFailureSource } from '../lifecycle/updater-state'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
@@ -247,8 +249,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     }
     if (!latest.tag) {
       const isRemote = !includePublishingWindowFallback && !this.activeCheckContext?.localJoined
-      const spec = getLatestStablePreflightErrorSpec(latest.notReady, isRemote)
-      throw new ReleaseFeedPreflightError(spec.reason, 'default', spec.message, spec.remoteCheck)
+      throw createLatestStablePreflightError(latest.notReady, isRemote)
     }
     return this.pinResolvedReleaseTag(
       latest.tag,

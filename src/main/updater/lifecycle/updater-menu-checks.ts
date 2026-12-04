@@ -77,13 +77,14 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     const hasInFlightPinnedTarget = this.activeCheckContext?.pinned === true
     const hasPinnedTarget = hasInFlightPinnedTarget || hasQueuedPinnedTarget
     const hasExplicitRemoteOptions =
-      options?.includePrerelease !== undefined ||
-      options?.includePerfPrerelease !== undefined ||
+      Boolean(options?.includePrerelease) ||
+      Boolean(options?.includePerfPrerelease) ||
       options?.ignoreUpdateDelay !== undefined
     const shouldIgnoreUnpinnedDuringPin =
       checkAlreadyInFlight &&
       remoteCheck &&
       targetTag === undefined &&
+      checkVariant !== 'perf' &&
       (hasQueuedPinnedTarget || (hasInFlightPinnedTarget && !hasExplicitRemoteOptions))
     if (!shouldIgnoreUnpinnedDuringPin && !(checkAlreadyInFlight && hasInFlightPinnedTarget)) {
       if (checkVariant === 'prerelease') {
@@ -118,8 +119,8 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
         targetTag !== undefined
       const shouldQueueRemoteBehindBackground =
         remoteCheck &&
-        this.backgroundCheckLaunchPending &&
         this.activeCheckContext === null &&
+        !this.isPinnedBuildActive &&
         !this.pendingUserInitiatedCheckAfterInFlight
       if (!remoteCheck && !hasExplicitCheckOptions) {
         if (

@@ -53,7 +53,10 @@ describe('remote server updater invariants', () => {
       true
     )
     const linuxParseErr =
-      'Cannot parse update info from latest-linux.yml in the latest release artifacts: YAMLException: unknown tag'
+      'Cannot parse update info from latest-linux-arm64.yml in the latest release artifacts: YAMLException: unknown tag\n  Fixed HTTP 404 on startup.'
+    expect(
+      isMissingUpdateManifestFailure(linuxParseErr, { code: 'ERR_UPDATER_INVALID_UPDATE_INFO' })
+    ).toBe(false)
     expect(isMissingUpdateManifestFailure(linuxParseErr)).toBe(false)
     expect(isBenignCheckFailure(linuxParseErr)).toBe(false)
   })
@@ -233,8 +236,8 @@ describe('remote server updater invariants', () => {
         this.currentStatus = { state: 'checking', userInitiated: true }
         this.launchPendingUserInitiatedCheckAfterInFlight({ options: {}, remoteCheck: true })
       }
-      startBackgroundCheckForTest(): void {
-        this.backgroundCheckLaunchPending = true
+      startBackgroundCheckForTest(afterCheckingEvent = false): void {
+        this.backgroundCheckLaunchPending = !afterCheckingEvent
         this.currentStatus = { state: 'checking' }
         this.activeCheckContext = null
       }
@@ -256,6 +259,11 @@ describe('remote server updater invariants', () => {
     expect(pinnedUpdater.updaterStub.allowPrerelease).toBe(true)
     pinnedUpdater.checkForRemoteServerUpdate('rt_1', {})
     expect(pinnedUpdater.updaterStub.allowPrerelease).toBe(true)
+    pinnedUpdater.checkForRemoteServerUpdate('rt_1', {
+      includePrerelease: false,
+      includePerfPrerelease: false
+    })
+    expect(pinnedUpdater.getPendingCheck()).toBeNull()
     pinnedUpdater.checkForRemoteServerUpdate('rt_1', {
       includePrerelease: true,
       ignoreUpdateDelay: true
@@ -347,10 +355,10 @@ describe('remote server updater invariants', () => {
     })
     expect(queuedThenLocalUpdater.isLocalJoined()).toBe(true)
 
-    // 6. Bare remote check during an unpromoted background check queues behind it (so it never inherits
-    //    local publishing-window fallback) without setting localJoined, whereas a local-promoted background check DOES.
+    // 6. Bare remote check during an unpromoted background check (before or after checking-for-update) queues
+    //    behind it without setting localJoined, whereas a local-promoted background check DOES.
     const remotePromotedBg = new InvariantUpdater()
-    remotePromotedBg.startBackgroundCheckForTest()
+    remotePromotedBg.startBackgroundCheckForTest(true)
     remotePromotedBg.checkForRemoteServerUpdate('rt_1', {})
     expect(remotePromotedBg.getPendingCheck()).toMatchObject({ remoteCheck: true })
     expect(remotePromotedBg.getPendingCheck()?.localJoined).toBeUndefined()
@@ -358,7 +366,7 @@ describe('remote server updater invariants', () => {
     expect(remotePromotedBg.getPendingCheck()?.localJoined).toBeUndefined()
 
     const localPromotedBg = new InvariantUpdater()
-    localPromotedBg.startBackgroundCheckForTest()
+    localPromotedBg.startBackgroundCheckForTest(true)
     localPromotedBg.checkFromLocalMenu()
     localPromotedBg.checkForRemoteServerUpdate('rt_1', { includePrerelease: true })
     expect(localPromotedBg.getPendingCheck()?.localJoined).toBe(true)
