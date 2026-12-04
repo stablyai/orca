@@ -19,12 +19,13 @@ import type {
 } from '../../shared/browser/passwords/browser-password-agent-access'
 import type { BrowserPasswordAgentDecision } from './browser-password-agent-approval'
 import {
+  BROWSER_PASSWORD_AGENT_NOT_RECORDED_DETAIL,
   BROWSER_PASSWORD_AGENT_SHORT_PASSWORD_DETAIL,
   loginWithBrowserPasswordForAgent,
   listBrowserPasswordLoginsForAgent,
-  type BrowserPasswordAgentLoginDeps,
   type BrowserPasswordAgentLoginInput
 } from './browser-password-agent-login'
+import type { BrowserPasswordAgentLoginDeps } from './browser-password-agent-login-deps'
 import {
   BROWSER_PASSWORD_FILLED_PAGE_CODE,
   assertBrowserPasswordAgentMayRead,
@@ -58,6 +59,8 @@ type Scenario = {
   challengeAfter?: boolean
   duringDecision?: (frame: { origin: string }) => void
   password?: string
+  /** The agent login record cannot be written (a full disk, no secure storage). */
+  unwritable?: boolean
 }
 
 function isFillRequest(request: { requestId: string }): request is BrowserPasswordAgentFillRequest {
@@ -68,6 +71,8 @@ function setup(scenario: Scenario = {}) {
   const frame = { origin: scenario.origin ?? ORIGIN, isDestroyed: () => false, detached: false }
   const guest = { id: GUEST_ID, isDestroyed: () => false, mainFrame: frame }
   const fillRequests: BrowserPasswordAgentFillRequest[] = []
+  // The record's results as each fill went out.
+  const recordedAtFill: string[][] = []
   let listener: ((outcome: BrowserPasswordLoginOutcome) => void) | null = null
   const vault = {
     list: vi.fn(() => ({
@@ -93,6 +98,7 @@ function setup(scenario: Scenario = {}) {
   const request = vi.fn<BrowserPasswordAgentLoginDeps['request']>(async (_guest, channel, req) => {
     if (channel === BROWSER_PASSWORDS_TO_GUEST_CHANNELS.agentFill && isFillRequest(req)) {
       fillRequests.push(req)
+      recordedAtFill.push(audits.map((line) => line.result))
       if (scenario.fill === 'no-reply') {
         return null
       }
@@ -126,7 +132,11 @@ function setup(scenario: Scenario = {}) {
     request,
     wait: () => ({ promise: new Promise<void>(() => {}), cancel: () => {} }),
     audit: async (record) => {
+      if (scenario.unwritable) {
+        return false
+      }
       audits.push(record)
+      return true
     }
   }
   const input = (
@@ -140,7 +150,7 @@ function setup(scenario: Scenario = {}) {
     networkTaint: () => null,
     ...over
   })
-  return { deps, input, vault, decide, request, fillRequests, frame, audits }
+  return { deps, input, vault, decide, request, fillRequests, recordedAtFill, frame, audits }
 }
 
 describe('loginWithBrowserPasswordForAgent', () => {
@@ -177,7 +187,31 @@ describe('loginWithBrowserPasswordForAgent', () => {
     expect(t.fillRequests).toHaveLength(0)
     expect(browserPasswordAgentFilledValues()).toEqual([])
     expect(() => assertBrowserPasswordAgentMayRead(GUEST_ID, '`get value`')).not.toThrow()
-    expect(t.audits).toEqual([expect.objectContaining({ result: 'needs_human', entryId: 'e1' })])
+    expect(t.audits).toEqual([
+      expect.objectContaining({ result: 'started', entryId: 'e1' }),
+      expect.objectContaining({ result: 'needs_human', entryId: 'e1' })
+    ])
+  })
+
+  it('fills only once the started line is on disk', async () => {
+    const t = setup({ verdict: 'succeeded' })
+    await loginWithBrowserPasswordForAgent(t.input(), t.deps)
+    expect(t.recordedAtFill).toEqual([['started']])
+  })
+
+  it('fills nothing, and says failed, when the record cannot be written', async () => {
+    const t = setup({ verdict: 'succeeded', unwritable: true })
+    const result = await loginWithBrowserPasswordForAgent(t.input(), t.deps)
+    expect(result).toEqual({
+      status: 'failed',
+      entryId: 'e1',
+      detail: BROWSER_PASSWORD_AGENT_NOT_RECORDED_DETAIL
+    })
+    expect(t.decide).toHaveBeenCalledTimes(1)
+    expect(t.vault.getPassword).not.toHaveBeenCalled()
+    expect(t.request).not.toHaveBeenCalled()
+    expect(() => claimBrowserPasswordAgentScript(GUEST_ID, 'eval')).not.toThrow()
+    expect(JSON.stringify(result)).not.toContain(SECRET)
   })
 
   it('reports failed once and never fills again', async () => {
@@ -420,18 +454,21 @@ describe('agent access and the agent login record', () => {
     )
     expect(result).toEqual({ status: 'signed_in', entryId: 'e1' })
     expect(t.decide).not.toHaveBeenCalled()
+    const line = {
+      at: expect.any(Number),
+      entryId: 'e1',
+      pageOrigin: ORIGIN,
+      browserProfileId: 'default',
+      caller: { kind: 'bot', id: 'bot-1', verified: true },
+      action: 'login',
+      approval: 'allow-rule',
+      useId: t.audits[0].useId
+    }
     expect(t.audits).toEqual([
-      {
-        at: expect.any(Number),
-        entryId: 'e1',
-        pageOrigin: ORIGIN,
-        browserProfileId: 'default',
-        caller: { kind: 'bot', id: 'bot-1', verified: true },
-        action: 'login',
-        approval: 'allow-rule',
-        result: 'signed_in'
-      }
+      { ...line, result: 'started' },
+      { ...line, result: 'signed_in' }
     ])
+    expect(t.audits[0].useId).toEqual(expect.any(String))
   })
 
   it('a verified bot not on the list is asked', async () => {
@@ -499,7 +536,7 @@ describe('agent access and the agent login record', () => {
     expect(result).toEqual({ status: 'signed_in', entryId: 'e2' })
   })
 
-  it('writes exactly one record per call, whatever the result, with no value or username', async () => {
+  it('writes one line per call, whatever the result, after a started line when approved', async () => {
     const runs: [Scenario, Partial<BrowserPasswordAgentLoginInput>][] = [
       [{ verdict: 'succeeded' }, {}],
       [{ verdict: 'failed' }, {}],
@@ -515,22 +552,22 @@ describe('agent access and the agent login record', () => {
       resetBrowserPasswordAgentPageGuardsForTests()
       const t = setup(scenario)
       const result = await loginWithBrowserPasswordForAgent(t.input(over), t.deps)
-      expect(t.audits).toHaveLength(1)
-      expect(t.audits[0].result).toBe(result.status)
-      const line = JSON.stringify(t.audits[0])
-      expect(line).not.toContain(SECRET)
-      expect(line).not.toContain('alice')
-      statuses.push(`${t.audits[0].result}/${t.audits[0].approval}`)
+      expect(t.audits.at(-1)?.result).toBe(result.status)
+      expect(new Set(t.audits.map((line) => line.useId)).size).toBe(1)
+      const lines = JSON.stringify(t.audits)
+      expect(lines).not.toContain(SECRET)
+      expect(lines).not.toContain('alice')
+      statuses.push(t.audits.map((line) => `${line.result}/${line.approval}`).join(' '))
     }
     expect(statuses).toEqual([
-      'signed_in/dialog',
-      'failed/dialog',
+      'started/dialog signed_in/dialog',
+      'started/dialog failed/dialog',
       'denied/denied',
       'page_tainted/none',
       'no_vault_item/none',
       'denied/denied',
-      'needs_human/dialog',
-      'filled/dialog'
+      'started/dialog needs_human/dialog',
+      'started/dialog filled/dialog'
     ])
   })
 
@@ -538,8 +575,8 @@ describe('agent access and the agent login record', () => {
     const t = setup()
     t.vault.getPassword.mockReturnValueOnce({ ok: false, reason: 'unavailable', message: 'locked' })
     await expect(loginWithBrowserPasswordForAgent(t.input(), t.deps)).rejects.toThrow()
-    expect(t.audits).toHaveLength(1)
-    expect(t.audits[0]).toMatchObject({ entryId: 'e1', approval: 'dialog', result: 'error' })
+    expect(t.audits.map((line) => line.result)).toEqual(['started', 'error'])
+    expect(t.audits[1]).toMatchObject({ entryId: 'e1', approval: 'dialog', result: 'error' })
 
     const gone = setup()
     gone.deps.resolveGuest = () => null

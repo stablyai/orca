@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { callApiWithKey, listApiKeysForAgent } from './api-key-agent'
+import type { ApiKeyAuditRecord } from '../../shared/api-keys/api-keys-types'
+import { API_KEY_NOT_RECORDED_DETAIL, callApiWithKey, listApiKeysForAgent } from './api-key-agent'
 import { bot, ENTRIES, entry, setup, terminalAgent, VALUES } from './api-key-agent.test-fixtures'
 
 const http = (key: string) => ({
@@ -8,6 +9,8 @@ const http = (key: string) => ({
   method: 'GET',
   headers: []
 })
+
+const results = (audit: ApiKeyAuditRecord[]) => audit.map((line) => line.result)
 
 describe('listApiKeysForAgent', () => {
   it('lists names, hosts and how each is attached, hides never keys, and holds no value', async () => {
@@ -50,18 +53,48 @@ describe('callApiWithKey access', () => {
     expect(decide).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(counted).toEqual(['ask'])
+    const line = {
+      action: 'key-http',
+      keyName: 'ASK',
+      host: 'api.svc.test',
+      method: 'GET',
+      approval: 'touch-id',
+      caller: { kind: 'agent-session', id: 'session-1', verified: false }
+    }
     expect(audit).toEqual([
-      expect.objectContaining({
-        action: 'key-http',
-        keyName: 'ASK',
-        host: 'api.svc.test',
-        method: 'GET',
-        approval: 'touch-id',
-        result: '200',
-        caller: { kind: 'agent-session', id: 'session-1', verified: false }
-      })
+      expect.objectContaining({ ...line, result: 'started' }),
+      expect.objectContaining({ ...line, result: '200' })
     ])
     expect(JSON.stringify(audit)).not.toContain(VALUES.ask)
+  })
+
+  it('reads the key only once its started line is on disk, and ends that use with the same id', async () => {
+    const { deps, audit } = setup()
+    const valueWithEntry = deps.store.valueWithEntry
+    let recordedAtRead: string[] = []
+    deps.store.valueWithEntry = async (id) => {
+      recordedAtRead = results(audit)
+      return valueWithEntry(id)
+    }
+    await callApiWithKey(deps, terminalAgent, http('ASK'))
+    expect(recordedAtRead).toEqual(['started'])
+    expect(audit[0]?.useId).toEqual(expect.any(String))
+    expect(audit[1]?.useId).toBe(audit[0]?.useId)
+  })
+
+  it('sends nothing, and says failed, when the started line cannot be written', async () => {
+    const { deps, breakAudit, fetch, remembered } = setup()
+    breakAudit()
+    let read = false
+    deps.store.valueWithEntry = async () => {
+      read = true
+      return { ok: false, reason: 'not-found' }
+    }
+    const result = await callApiWithKey(deps, terminalAgent, http('ASK'))
+    expect(result).toEqual({ status: 'failed', detail: API_KEY_NOT_RECORDED_DETAIL })
+    expect(read).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(remembered).toEqual([])
   })
 
   it('sends nothing when the person declines', async () => {
@@ -138,7 +171,8 @@ describe('callApiWithKey access', () => {
         detail: expect.stringMatching(/changed ASK/)
       })
       expect(fetch).not.toHaveBeenCalled()
-      expect(audit[0]).toMatchObject({ approval: 'touch-id', result: 'denied' })
+      expect(results(audit)).toEqual(['started', 'denied'])
+      expect(audit[1]).toMatchObject({ approval: 'touch-id', result: 'denied' })
     }
   })
 
@@ -167,7 +201,8 @@ describe('callApiWithKey access', () => {
       detail: expect.stringMatching(/changed who may use ASK.*Nothing was sent/)
     })
     expect(fetch).not.toHaveBeenCalled()
-    expect(audit[0]).toMatchObject({ approval: 'touch-id', result: 'denied' })
+    expect(results(audit)).toEqual(['started', 'denied'])
+    expect(audit[1]).toMatchObject({ approval: 'touch-id', result: 'denied' })
   })
 
   it('sends nothing on an allow rule that stops listing the bot before the key is read', async () => {
@@ -186,7 +221,8 @@ describe('callApiWithKey access', () => {
     })
     expect(decide).not.toHaveBeenCalled()
     expect(fetch).not.toHaveBeenCalled()
-    expect(audit[0]).toMatchObject({ approval: 'allow-rule', result: 'denied' })
+    expect(results(audit)).toEqual(['started', 'denied'])
+    expect(audit[1]).toMatchObject({ approval: 'allow-rule', result: 'denied' })
   })
 
   it('sends nothing when a use the person allowed cannot be counted', async () => {
