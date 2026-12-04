@@ -12,7 +12,12 @@ import { resolveHostLayoutOwner, settleServerLayoutOwnerEnv } from './host-layou
 
 type Env = Record<string, string | undefined>
 
-function runBanner(input: { argv: string[]; env: Env; flag?: string }): Env {
+function runBanner(input: {
+  argv: string[]
+  env: Env
+  flag?: string
+  buildEnabled?: boolean
+}): Env {
   const env = { ...input.env }
   const fakeRequire = (id: string): unknown => {
     if (id === 'node:path') {
@@ -34,12 +39,13 @@ function runBanner(input: { argv: string[]; env: Env; flag?: string }): Env {
     throw new Error(`unexpected require ${id}`)
   }
   const fakeProcess = { env, argv: input.argv, platform: 'darwin' }
-  new Function('require', 'process', 'globalThis', 'console', createLayoutOwnerBanner())(
-    fakeRequire,
-    fakeProcess,
-    {},
-    { warn: () => {} }
-  )
+  new Function(
+    'require',
+    'process',
+    'globalThis',
+    'console',
+    createLayoutOwnerBanner(input.buildEnabled ?? true)
+  )(fakeRequire, fakeProcess, {}, { warn: () => {} })
   return env
 }
 
@@ -57,10 +63,22 @@ describe('host layout owner', () => {
       { ORCA_LAYOUT_OWNER_RESOLVED: 'main' },
       { ORCA_LAYOUT_OWNER_RESOLVED: 'window' }
     ]
-    for (const server of [false, true]) {
+    for (const [buildEnabled, server] of [false, true].flatMap((b) => [
+      [b, false],
+      [b, true]
+    ])) {
       for (const flag of [undefined, 'main\n', 'window', 'junk']) {
         for (const env of envs) {
-          const expected = resolveHostLayoutOwner({ server, env, readFlag: () => flag }).owner
+          const expected = resolveHostLayoutOwner({
+            server,
+            env,
+            readFlag: () => flag,
+            buildEnabled
+          }).owner
+          // A shipped build never takes the new path, whatever its setting says.
+          if (!buildEnabled) {
+            expect(expected).toBe('window')
+          }
           // Electron's own flag, and the CLI form preflight normalizes later (serve-mode-argv.ts).
           const argvs = server
             ? [
@@ -69,16 +87,26 @@ describe('host layout owner', () => {
               ]
             : [['orca']]
           for (const argv of argvs) {
-            const settled = runBanner({ argv, env, flag })
-            expect(settled.ORCA_LAYOUT_OWNER_RESOLVED, JSON.stringify({ argv, flag, env })).toBe(
-              expected
-            )
+            const settled = runBanner({ argv, env, flag, buildEnabled })
+            if (buildEnabled) {
+              expect(
+                settled.ORCA_LAYOUT_OWNER_RESOLVED,
+                JSON.stringify({ argv, flag, env, buildEnabled })
+              ).toBe(expected)
+            } else {
+              // Shipped switch-off builds emit no banner and leave process.env untouched.
+              expect(settled, JSON.stringify({ argv, flag, env, buildEnabled })).toEqual(env)
+            }
           }
           if (server) {
             const orcadEnv = { ...env }
-            settleServerLayoutOwnerEnv(orcadEnv)
-            expect(orcadEnv.ORCA_LAYOUT_OWNER_RESOLVED).toBe(expected)
-            expect(orcadEnv.ORCA_LAYOUT_OWNER).toBeUndefined()
+            settleServerLayoutOwnerEnv(orcadEnv, buildEnabled)
+            if (buildEnabled) {
+              expect(orcadEnv.ORCA_LAYOUT_OWNER_RESOLVED).toBe(expected)
+              expect(orcadEnv.ORCA_LAYOUT_OWNER).toBeUndefined()
+            } else {
+              expect(orcadEnv).toEqual(env)
+            }
           }
         }
       }
@@ -98,13 +126,45 @@ describe('host layout owner', () => {
     ).toBe('main')
   })
 
-  it('resolves before index.js loads any chunk that could hold the switch module', () => {
-    const banner = createMainEntryPostBanner(
-      { fileName: 'index.js', moduleIds: [MAIN_BUILD_ENTRY_POINTS.index] },
-      () => ''
-    )
-    expect(resolvesLayoutOwnerBeforeModules(`${banner}require("./chunks/shared.js")`)).toBe(true)
-    expect(resolvesLayoutOwnerBeforeModules(`require("./chunks/shared.js")\n${banner}`)).toBe(false)
+  it('resolves before index.js loads any chunk in switch-on builds and omits the banner in switch-off builds', () => {
+    const previous = process.env.ORCA_LAYOUT_OWNER
+    try {
+      process.env.ORCA_LAYOUT_OWNER = 'main'
+      const switchOnBanner = createMainEntryPostBanner(
+        { fileName: 'index.js', moduleIds: [MAIN_BUILD_ENTRY_POINTS.index] },
+        () => ''
+      )
+      expect(
+        resolvesLayoutOwnerBeforeModules(`${switchOnBanner}require("./chunks/shared.js")`)
+      ).toBe(true)
+      expect(
+        resolvesLayoutOwnerBeforeModules(`require("./chunks/shared.js")\n${switchOnBanner}`)
+      ).toBe(false)
+
+      delete process.env.ORCA_LAYOUT_OWNER
+      const defaultOnBanner = createMainEntryPostBanner(
+        { fileName: 'index.js', moduleIds: [MAIN_BUILD_ENTRY_POINTS.index] },
+        () => ''
+      )
+      expect(
+        resolvesLayoutOwnerBeforeModules(`${defaultOnBanner}require("./chunks/shared.js")`)
+      ).toBe(true)
+
+      process.env.ORCA_LAYOUT_OWNER = 'window'
+      const switchOffBanner = createMainEntryPostBanner(
+        { fileName: 'index.js', moduleIds: [MAIN_BUILD_ENTRY_POINTS.index] },
+        () => ''
+      )
+      expect(
+        resolvesLayoutOwnerBeforeModules(`${switchOffBanner}require("./chunks/shared.js")`)
+      ).toBe(false)
+    } finally {
+      if (previous === undefined) {
+        delete process.env.ORCA_LAYOUT_OWNER
+      } else {
+        process.env.ORCA_LAYOUT_OWNER = previous
+      }
+    }
   })
 
   it('settles in orcad before anything imports the switch module', () => {

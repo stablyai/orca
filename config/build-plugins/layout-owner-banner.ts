@@ -1,10 +1,12 @@
 // Rolldown evaluates shared chunks before index.js's first import, so the layout owner is resolved in
 // its banner: the switch module reads it as a const and must never see a later value.
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { buildSync } from 'esbuild'
 import type { Plugin } from 'vite'
 import {
   DEFAULT_LAYOUT_OWNER,
+  LAYOUT_OWNER_BUILD_DISABLED_WARNING,
   LAYOUT_OWNER_ENV,
   LAYOUT_OWNER_FLAG_DIR_KEY,
   LAYOUT_OWNER_FLAG_FILE_NAME,
@@ -31,8 +33,17 @@ function serveModeArgvModule(): string {
   return outputFiles[0].text
 }
 
+/** Whether this build is the one the ORCA_LAYOUT_OWNER define turns on, by the dark-build rules. */
+function layoutOwnerBuildRequested(): boolean {
+  const { turnedOnDarkBuildDefines } = createRequire(import.meta.url)('../dark-build-switches.cjs')
+  return LAYOUT_OWNER_ENV in turnedOnDarkBuildDefines()
+}
+
 /** Same rules as resolveHostLayoutOwner (src/main/layout-owner/host-layout-owner.ts). */
-export function createLayoutOwnerBanner(): string {
+export function createLayoutOwnerBanner(buildEnabled = layoutOwnerBuildRequested()): string {
+  if (!buildEnabled) {
+    return ''
+  }
   return `${MARKER}
 ;(() => {
   const env = process.env
@@ -61,9 +72,13 @@ export function createLayoutOwnerBanner(): string {
     } catch {}
   }
   const word = typeof raw === 'string' ? raw.trim() : undefined
-  const owner = word === 'main' || word === 'window' ? word : ${JSON.stringify(DEFAULT_LAYOUT_OWNER)}
+  let owner = word === 'main' || word === 'window' ? word : ${JSON.stringify(DEFAULT_LAYOUT_OWNER)}
   if (raw !== undefined && owner !== word) {
     console.warn('[layout-owner] unknown ' + source + ' value ' + JSON.stringify(raw) + '; using the ${DEFAULT_LAYOUT_OWNER} path')
+  }
+  if (owner === 'main' && !${JSON.stringify(buildEnabled)}) {
+    owner = 'window'
+    console.warn(${JSON.stringify(LAYOUT_OWNER_BUILD_DISABLED_WARNING)})
   }
   if (server) delete env[${JSON.stringify(LAYOUT_OWNER_ENV)}]
   env[${JSON.stringify(LAYOUT_OWNER_RESOLVED_ENV)}] = owner
@@ -82,6 +97,9 @@ export function createLayoutOwnerBannerGuardPlugin(): Plugin {
   return {
     name: 'orca-layout-owner-banner-guard',
     generateBundle(_options, bundle) {
+      if (!layoutOwnerBuildRequested()) {
+        return
+      }
       const chunk = bundle['index.js']
       if (chunk?.type === 'chunk' && !resolvesLayoutOwnerBeforeModules(chunk.code)) {
         throw new Error('index.js must resolve the layout owner before it loads any module')

@@ -36,9 +36,13 @@ const HOST_SETTINGS_TIMEOUT_MS = 15_000
 // Rows of one pane mount together; they share one settings.get per host.
 const inFlightReads = new Map<string, Promise<HostSettings>>()
 
-function readHostSettings(environmentId: string): Promise<HostSettings> {
+function readHostSettings(environmentId: string, afterPending = false): Promise<HostSettings> {
   const pending = inFlightReads.get(environmentId)
   if (pending) {
+    if (afterPending) {
+      const reread = () => readHostSettings(environmentId)
+      return pending.then(reread, reread)
+    }
     return pending
   }
   const read = callRuntimeRpc<HostSettings>(
@@ -60,13 +64,15 @@ export function useServerSettingValue<T>(args: {
 }): {
   setting: HostSetting<T>
   /** `shown` displays at once, so a second edit builds on it (list rows derive the next value). */
-  update: (updates: Record<string, unknown>, shown?: T) => Promise<void>
+  update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<void>
   retry: () => void
 } {
   const { environmentId, read, updateFailedMessage } = args
-  const [remote, setRemote] = useState<{ environmentId: string; setting: HostSetting<T> } | null>(
-    null
-  )
+  const [remote, setRemote] = useState<{
+    environmentId: string
+    confirmed: HostSetting<T>
+    optimistic?: T
+  } | null>(null)
   const [attempt, setAttempt] = useState(0)
   const hostConnected = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId ? isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry)) : false
@@ -78,17 +84,26 @@ export function useServerSettingValue<T>(args: {
       const value = read(settings)
       setRemote({
         environmentId: owner,
-        setting: value === undefined ? { state: 'unsupported' } : { state: 'ready', value }
+        confirmed: value === undefined ? { state: 'unsupported' } : { state: 'ready', value }
       })
     },
     [read]
   )
+  const failRead = useCallback((owner: string): void => {
+    setRemote((prev) => ({
+      environmentId: owner,
+      confirmed:
+        prev?.environmentId === owner && prev.confirmed.state === 'ready'
+          ? prev.confirmed
+          : { state: 'error' }
+    }))
+  }, [])
   const retry = useCallback(() => {
     if (!environmentId) {
       return
     }
     setRemote((prev) =>
-      prev?.environmentId === environmentId && prev.setting.state === 'error' ? null : prev
+      prev?.environmentId === environmentId && prev.confirmed.state === 'error' ? null : prev
     )
     setAttempt((count) => count + 1)
   }, [environmentId])
@@ -99,7 +114,7 @@ export function useServerSettingValue<T>(args: {
     }
     let current = true
     const loaded = ++generation.current
-    void readHostSettings(environmentId).then(
+    void readHostSettings(environmentId, attempt > 0).then(
       (result) => {
         if (current && loaded === generation.current) {
           settle(environmentId, result.settings)
@@ -108,32 +123,33 @@ export function useServerSettingValue<T>(args: {
       (error: unknown) => {
         console.error('Failed to load host settings:', error)
         if (current && loaded === generation.current) {
-          setRemote((prev) =>
-            prev?.environmentId === environmentId && prev.setting.state === 'ready'
-              ? prev
-              : { environmentId, setting: { state: 'error' } }
-          )
+          failRead(environmentId)
         }
       }
     )
     return () => {
       current = false
     }
-  }, [environmentId, settle, attempt, hostConnected])
+  }, [environmentId, settle, failRead, attempt, hostConnected])
 
+  const selected = remote?.environmentId === environmentId ? remote : null
   return {
     setting:
-      environmentId && remote?.environmentId === environmentId
-        ? remote.setting
-        : { state: 'loading' },
+      selected?.optimistic !== undefined
+        ? { state: 'ready', value: selected.optimistic }
+        : (selected?.confirmed ?? { state: 'loading' }),
     retry,
-    update: async (updates, shown) => {
+    update: async (updates, shown, onFailure) => {
       if (!environmentId) {
         return
       }
       const written = ++generation.current
       if (shown !== undefined) {
-        setRemote({ environmentId, setting: { state: 'ready', value: shown } })
+        setRemote((prev) => ({
+          environmentId,
+          confirmed: prev?.environmentId === environmentId ? prev.confirmed : { state: 'loading' },
+          optimistic: shown
+        }))
       }
       try {
         const result = await callRuntimeRpc<HostSettings>(
@@ -151,6 +167,7 @@ export function useServerSettingValue<T>(args: {
           id: `host-setting:${environmentId}`,
           description: errorMessage(error)
         })
+        onFailure?.()
         // Put back what the host really has, unless a later edit took over.
         void readHostSettings(environmentId).then(
           (result) => {
@@ -158,7 +175,11 @@ export function useServerSettingValue<T>(args: {
               settle(environmentId, result.settings)
             }
           },
-          () => {}
+          () => {
+            if (written === generation.current) {
+              failRead(environmentId)
+            }
+          }
         )
       }
     }

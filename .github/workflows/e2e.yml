@@ -154,7 +154,14 @@ jobs:
         env:
           VITE_EXPOSE_STORE: 'true'
           ORCA_CI_MAIN_SOURCEMAPS: '0'
-        run: pnpm run build:electron-vite:parallel --mode e2e
+          LAYOUT_OWNER: ${{ inputs.layout_owner }}
+        run: |
+          # Only a build made with ORCA_LAYOUT_OWNER=main can take the new path; each launch still picks its own.
+          if [ -n "$LAYOUT_OWNER" ]; then
+            export ORCA_LAYOUT_OWNER=main
+            echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER"
+          fi
+          pnpm run build:electron-vite:parallel --mode e2e
 
       # The CLI emits into out/main too; start only after Electron finishes clearing that tree.
       - name: Build shared E2E CLI
@@ -177,11 +184,23 @@ jobs:
         if: inputs.build_orcad
         env:
           ORCA_E2E_BUILD: '1'
+          LAYOUT_OWNER: ${{ inputs.layout_owner }}
         run: |
+          if [ -n "$LAYOUT_OWNER" ]; then
+            export ORCA_LAYOUT_OWNER=main
+            echo "ORCA_LAYOUT_OWNER=$ORCA_LAYOUT_OWNER"
+          fi
           node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
           pnpm run build:orcad
           # Artifacts drop file modes; the test job restores these (orcad's Node and helpers).
           find out/orcad out/runtimes -type f -perm -u+x > out/orcad-executables.txt
+
+      # A build without the flag would turn every switch-on spec into a silent switch-off run.
+      - name: Check layout-owner build marker
+        if: inputs.layout_owner != ''
+        run: |
+          test -f out/main/ORCA_LAYOUT_OWNER_MAIN
+          if [ "${{ inputs.build_orcad }}" = 'true' ]; then test -f out/orcad/ORCA_LAYOUT_OWNER_MAIN; fi
 
       - name: Check shared native runtime action
         id: native-runtime-action

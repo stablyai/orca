@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type {
   CodexRateLimitResetResult,
   RateLimitRuntimeTarget,
@@ -25,9 +26,11 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:fetchInactiveCodexAccounts'),
   refreshGrok: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshGrok'),
   refreshCursor: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshCursor'),
+  refreshCopilot: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshCopilot'),
   refreshOpenCodeGo: (): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshOpenCodeGo'),
   refreshZcode: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshZcode'),
+  refreshDeepSeek: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshDeepSeek'),
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
     providers: RuntimeTargetUsageProvider[],
@@ -38,5 +41,11 @@ export const rateLimitsApi = {
     const listener = (_event: Electron.IpcRendererEvent, state: RateLimitState) => callback(state)
     ipcRenderer.on('rateLimits:update', listener)
     return () => ipcRenderer.removeListener('rateLimits:update', listener)
+  },
+  onUsageUpdate: (callback: (updates: AccountUsageUpdate[]) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, updates: AccountUsageUpdate[]) =>
+      callback(updates)
+    ipcRenderer.on('rateLimits:usageUpdate', listener)
+    return () => ipcRenderer.removeListener('rateLimits:usageUpdate', listener)
   }
 } satisfies PreloadApi['rateLimits']

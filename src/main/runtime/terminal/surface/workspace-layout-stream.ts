@@ -12,7 +12,7 @@ import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-la
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type * as PaneStartStatuses from './pane-start-statuses'
 import {
-  buildRecordsWorkspaceChanges,
+  diffShownWorkspaceChanges,
   laidLayout,
   shownLayouts,
   updateShownLayouts
@@ -22,6 +22,7 @@ import {
   notifyLayoutStreamState,
   workspaceLayoutPartitionReadObserver
 } from './workspace-layout-frame-observer'
+import { addDirtyPartition, watchWorkspaceLayoutStore } from './projected-layout-partition'
 import {
   WorkspaceLayoutProjection,
   type DirtyPartitions,
@@ -42,10 +43,14 @@ export type LayoutOperationCommit = { hostIds: readonly ExecutionHostId[] | null
 export type WorkspaceLayoutReads = Pick<
   WorkspaceLayoutStream,
   'onLayoutOperationCommitted' | 'readPartition'
->
+> &
+  Partial<Pick<WorkspaceLayoutStream, 'invalidateRoutes'>>
 
 type StreamStore = ProjectionStore &
-  Pick<RuntimeStore, 'onWorkspaceSessionWritten' | 'onWorkspaceSessionOperationEnded'>
+  Pick<
+    RuntimeStore,
+    'onWorkspaceSessionWritten' | 'onWorkspaceSessionOperationEnded' | 'onStateWritten'
+  >
 
 export class WorkspaceLayoutStream {
   private readonly listeners = new Set<LayoutListener>()
@@ -54,6 +59,7 @@ export class WorkspaceLayoutStream {
   private readonly projection: WorkspaceLayoutProjection
   private readonly shown = shownLayouts()
   private stopWatching: (() => void) | null = null
+  private hasStateWatcher = false
   private projecting = false
   private dirty = false
   private touched: DirtyPartitions | null = null
@@ -73,6 +79,7 @@ export class WorkspaceLayoutStream {
       store: () => StreamStore | null
       homeHostId: (key: string) => ExecutionHostId | null
       liveTitle: (ptyId: string) => string | null
+      routeListingToken?: () => unknown
     }
   ) {
     this.projection = new WorkspaceLayoutProjection(deps)
@@ -142,12 +149,18 @@ export class WorkspaceLayoutStream {
     return loaded
   }
 
+  /** Mark cached workspace-to-host routing dirty after non-catalog changes (terminal registration, listing refresh). */
+  invalidateRoutes(keys?: Iterable<string>): void {
+    this.projection.invalidateRoutes(keys)
+  }
+
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   markLiveTitlesDirty(ref: string): void {
-    if (this.projecting) {
-      this.liveRefs.add(ref)
-      this.schedule()
+    if (!this.projecting) {
+      return
     }
+    this.liveRefs.add(ref)
+    this.schedule()
   }
 
   /** Per-window subscription with gapless local sequence (D7). */
@@ -183,24 +196,17 @@ export class WorkspaceLayoutStream {
   private watch(): void {
     const wanted = this.listeners.size > 0 || this.commitListeners.size > 0
     if (wanted && !this.stopWatching) {
-      const store = this.deps.store()
-      const stopWrites = store?.onWorkspaceSessionWritten?.((hostId, workspaces, refs) =>
-        this.markDirty(hostId, workspaces, refs)
-      )
-      // Switch point: a window-owned build publishes when the writes' task ends, as before.
-      const stopOperations = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? store?.onWorkspaceSessionOperationEnded?.(() => this.flush())
-        : undefined
-      this.stopWatching =
-        stopWrites || stopOperations
-          ? () => {
-              stopWrites?.()
-              stopOperations?.()
-            }
-          : null
+      const watched = watchWorkspaceLayoutStore(this.deps.store(), {
+        onWritten: (hostId, workspaces, refs) => this.markDirty(hostId, workspaces, refs),
+        onOperationEnded: () => this.flush(),
+        onCatalogWritten: () => this.projection.invalidateRoutes()
+      })
+      this.stopWatching = watched.stop
+      this.hasStateWatcher = watched.hasStateWatcher
     } else if (!wanted && this.stopWatching) {
       this.stopWatching()
       this.stopWatching = null
+      this.hasStateWatcher = false
       // Discard projections when unwatched writes can no longer invalidate them.
       this.projection.clear()
     }
@@ -228,10 +234,7 @@ export class WorkspaceLayoutStream {
       this.windowPool.noteDraftWrite(workspaces)
     }
     if (this.commitListeners.size > 0) {
-      this.touched =
-        hostId === null || this.touched === 'all'
-          ? 'all'
-          : new Set([...(this.touched ?? []), hostId])
+      this.touched = addDirtyPartition(this.touched, hostId)
     }
     this.schedule()
   }
@@ -281,7 +284,10 @@ export class WorkspaceLayoutStream {
   }
 
   private reconcile(reproject: boolean, liveRefs: ReadonlySet<string>): void {
-    const next = reproject ? this.projection.project() : this.projection.published
+    const projected = reproject
+      ? this.projection.projectChanged(this.hasStateWatcher)
+      : { published: this.projection.published, changedKeys: null }
+    const next = projected.published
     const recheckAll = this.recheckAll
     this.recheckAll = false
     const before = captureObservedShown(this.shown)
@@ -290,7 +296,8 @@ export class WorkspaceLayoutStream {
     const { removed, changed } = updateShownLayouts(this.shown, next, this.deps, {
       liveRefs,
       reprojected: reproject,
-      recheckAll
+      recheckAll,
+      changedKeys: projected.changedKeys
     })
     // Switch point: a window-owned build sends each workspace whole, one frame each.
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || !this.epoch) {
@@ -307,7 +314,7 @@ export class WorkspaceLayoutStream {
       notifyLayoutStreamState(this.shown, fresh, `${phase}-initial`)
       return
     }
-    const workspaces = buildRecordsWorkspaceChanges(removed, changed)
+    const workspaces = diffShownWorkspaceChanges(removed, changed)
     if (workspaces.length === 0) {
       notifyLayoutStreamState(this.shown, fresh, `${phase}-empty`)
       return
@@ -328,6 +335,7 @@ export class WorkspaceLayoutStream {
 
   private deliver(event: WorkspaceLayoutStreamEvent): void {
     for (const listener of this.listeners) {
+      // Isolate listener failures so peers still receive the published frame.
       try {
         listener(event)
       } catch (error) {

@@ -22,6 +22,7 @@ import {
 } from './acp-instructions'
 
 import { GROK_SESSION_HISTORY } from '../../grok/grok-session-history'
+import { resolveGrokHomeDir } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { GROK_TRANSCRIPT_IMPORT } from '../../grok/grok-transcript-import'
 import { OPENCODE_SESSION_HISTORY } from '../../opencode/transcripts/opencode-session-history'
 import { OPENCODE_TRANSCRIPT_IMPORT } from '../../opencode/transcripts/opencode-transcript-import'
@@ -76,6 +77,8 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
     read: readGrokModelCatalog,
     listingNamesConfiguredModel: false
   },
+  // Without a working sign-in (e.g. a stale token) grok lists only Auto; signing in rewrites auth.json.
+  modelConfigFiles: ({ env, homePath }) => [join(resolveGrokHomeDir(env, homePath), 'auth.json')],
   skillRoots: loadGrokSkillRoots,
   instructions: deliverGrokInstructions,
   compaction: true,

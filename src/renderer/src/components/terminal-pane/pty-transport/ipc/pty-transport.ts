@@ -2,6 +2,7 @@ import { watchAttachMiss } from './ipc-pty-attach-miss-hold'
 import { getConnectionExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { attachIpcPty } from './ipc-pty-attach'
 import { connectIpcPty } from './ipc-pty-connect'
+import { createLocalPtySessionMetadataTracker } from './local-pty-effective-shell'
 import { createIpcPtySessionHandlers } from './ipc-pty-session-handlers'
 import { markTerminalProviderSessionLive } from '../../../terminal/provider-snapshots/terminal-provider-snapshot-revived-reask'
 import { createPtyInputWriteQueue } from '../input/pty-input-write-queue'
@@ -15,21 +16,16 @@ import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-type
 import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
 
 export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTransport {
-  const {
-    connectionId,
-    shellOverride,
-    onPtyExit,
-    onTitleChange,
-    onBell,
-    onAgentBecameIdle,
-    onAgentBecameWorking,
-    onAgentExited,
-    onAgentStatus
-  } = opts
+  const { connectionId } = opts
   let connected = false
   let destroyed = false
   let onAbandonedConnect: ((ptyId: string) => boolean) | undefined
   let ptyId: string | null = null
+  const localMetadata = createLocalPtySessionMetadataTracker({
+    connectionId,
+    cwd: opts.cwd,
+    initialShell: opts.shellOverride ?? opts.localEffectiveShell
+  })
   let lifecycleGeneration = 0
   let pendingConnectGeneration: number | null = null
   let lastExitGeneration: number | null = null
@@ -57,16 +53,16 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     return lifecycleGeneration
   }
   const outputProcessor = createPtyOutputProcessor({
-    onTitleChange,
-    onBell,
+    onTitleChange: opts.onTitleChange,
+    onBell: opts.onBell,
     onAgentBecameIdle: (title, meta) => {
       if (!suppressAttentionEvents) {
-        onAgentBecameIdle?.(title, meta)
+        opts.onAgentBecameIdle?.(title, meta)
       }
     },
-    onAgentBecameWorking,
-    onAgentExited,
-    onAgentStatus
+    onAgentBecameWorking: opts.onAgentBecameWorking,
+    onAgentExited: opts.onAgentExited,
+    onAgentStatus: opts.onAgentStatus
   })
   const handlers = createIpcPtySessionHandlers({
     outputProcessor,
@@ -74,17 +70,19 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     getCallbacks: () => storedCallbacks,
     getSuppressAttentionEvents: () => suppressAttentionEvents,
     markExited: () => {
+      localMetadata.onExit(ptyId)
       advancePtyLifecycle()
       lastExitGeneration = lifecycleGeneration
       connected = false
       ptyId = null
       preconnectInputBuffer?.clear()
     },
-    onPtyExit
+    onPtyExit: opts.onPtyExit
   })
   const bind = (id: string): void => {
     ptyId = id
     connected = true
+    localMetadata.onBind(id)
     markTerminalProviderSessionLive(id)
   }
   const setCallbacks = (callbacks: typeof storedCallbacks): void => {
@@ -147,6 +145,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
           ownsPtyId: (id) => !destroyed && connected && ptyId === id,
           handleExplicitlyClosedConnect: (id) => destroyed && (onAbandonedConnect?.(id) ?? false),
           bind,
+          noteEffectiveShell: localMetadata.noteEffectiveShell,
           isCurrent: (id) => lifecycleGeneration === connectGeneration && connected && ptyId === id,
           setCallbacks,
           getCallbacks: () => storedCallbacks
@@ -172,6 +171,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
           outputProcessor,
           isDestroyed: () => destroyed || lifecycleGeneration !== attachGeneration,
           bind,
+          noteEffectiveShell: localMetadata.noteEffectiveShell,
           isCurrent: (id) => lifecycleGeneration === attachGeneration && connected && ptyId === id,
           setCallbacks,
           setSuppressAttentionEvents: (value) => {
@@ -201,6 +201,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       ptyId = null
       handlers.clearAccumulatedState()
       if (id) {
+        localMetadata.onExit(id)
         try {
           window.api.pty.kill(id)
         } finally {
@@ -294,10 +295,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     getConnectionId: () => connectionId ?? null,
     getExecutionHostId: () => getConnectionExecutionHostId(connectionId),
     getRuntimeEnvironmentId: () => null,
-    getLocalSessionMetadata: () =>
-      connectionId
-        ? null
-        : { ...(opts.cwd ? { cwd: opts.cwd } : {}), ...(shellOverride ? { shellOverride } : {}) },
+    getLocalSessionMetadata: localMetadata.getMetadata,
     resetCrossChunkParserState: outputProcessor.resetAgentStatusCarry,
 
     destroy(options) {

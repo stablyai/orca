@@ -74,8 +74,7 @@ export async function applySettingsUpdateSideEffects(args: {
   await getClaudeAgentViewService().reconcile(result)
   const hookSettingChanged =
     ('agentStatusHooksEnabled' in sanitizedArgs &&
-      (result.agentStatusHooksEnabled ||
-        before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled)) ||
+      before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled) ||
     ('disabledTuiAgents' in sanitizedArgs &&
       !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
   if (hookSettingChanged) {

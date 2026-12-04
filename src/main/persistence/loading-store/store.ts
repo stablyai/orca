@@ -20,10 +20,7 @@ import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
-import {
-  bindPersistedTabTerminalPanes,
-  sweepPersistedUnattachedTerminalRows
-} from '../restoring-sessions/tab-terminal-pane-binding-repair'
+import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
 import {
   migrateLegacyOpenCodeGoApiKey,
@@ -79,6 +76,7 @@ export class Store {
   private readonly runtime: StoreRuntimeState
   private readonly domains: StoreDomains
   private readonly state: PersistedState
+  readonly profileBornThisLoad: boolean
 
   constructor(options: StoreOptions = {}) {
     if (options.profileStateAuthority !== undefined && options.serializedState !== undefined) {
@@ -140,8 +138,8 @@ export class Store {
       initialState = createInitialHomeWorkspaceState(initialState)
       this.runtime.loadNeedsSave = true
     }
-    this.state = initialState
-    this.runtime.state = this.state
+    this.profileBornThisLoad = !imported && !profileDocumentExisted
+    this.runtime.state = this.state = initialState
     this.runtime.activeViewPreference = new ActiveViewPreference(
       this.runtime.dataFile,
       this.state.ui?.activeView
@@ -153,7 +151,7 @@ export class Store {
     // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
     if (ORCA_LAYOUT_OWNER_IS_MAIN && !options.skipLayoutOwnerLoadRepairs) {
       dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
-      this.state = bindPersistedTabTerminalPanes(sweepPersistedUnattachedTerminalRows(this.state))
+      this.state = repairPersistedTabTerminalPanes(this.state)
       this.runtime.state = this.state
     }
     // Imported snapshots cannot own the live hook server or write their source file.

@@ -50,7 +50,10 @@ export function broadcastToFullWindowsOrFallback(
   if (
     fallbackWindow &&
     !fallbackWindow.isDestroyed() &&
-    !fallbackWindow.webContents.isDestroyed()
+    !(
+      typeof fallbackWindow.webContents.isDestroyed === 'function' &&
+      fallbackWindow.webContents.isDestroyed()
+    )
   ) {
     fallbackWindow.webContents.send(channel, ...args)
     return 1

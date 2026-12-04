@@ -1,0 +1,143 @@
+import type { Bot } from '../../../../shared/bot-types'
+import {
+  BotOfferKey,
+  BotRemoteOfferReceipt,
+  BotRemoteOfferReservation,
+  BotRemoteOfferReserve,
+  BotRemoteOfferSubmit
+} from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import {
+  botOfferCreateDigest,
+  readBotOfferSource,
+  reserveBotOffer,
+  settleBotOffer
+} from '../../../bots/bot-remote-offer-journal'
+import { botTemplateCreation } from '../../../bots/bot-template-create'
+import { getPublishedHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
+import { ownerOnly } from './bots-caller-gates'
+import { sendOfferKickoff } from './bots-kickoff'
+import { botShareCreateDeps } from './bots-share-create-deps'
+
+async function offerHost(context: RpcContext, expected?: string) {
+  const refusal = 'Only your owner accepts bot offers, in Orca.'
+  if (!context.caller || context.plugin) {
+    throw new InvalidArgumentError(refusal)
+  }
+  ownerOnly(context, refusal)
+  const { runtime } = context
+  const id =
+    getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId ??
+    (await runtime.readStoreInstallationId())
+  if (!id || (expected !== undefined && id !== expected)) {
+    throw new InvalidArgumentError('This offer request names a different Orca installation.')
+  }
+  return id
+}
+
+const sendKickoff =
+  ({ runtime }: RpcContext) =>
+  (bot: Bot) =>
+    sendOfferKickoff(runtime, bot)
+
+export const BOT_REMOTE_OFFER_METHODS = [
+  defineMethod({
+    name: 'bots.offer.reserve',
+    permission: 'workspace',
+    params: BotRemoteOfferReserve,
+    handler: async ({ offer, destinationInstallationId, create }, context) => {
+      const host = await offerHost(context)
+      if (host === destinationInstallationId) {
+        throw new InvalidArgumentError('Use bots.create to accept this offer on its own computer.')
+      }
+      const { runtime } = context
+      const { bots } = runtime
+      bots.assertEnabled()
+      const digest = botOfferCreateDigest(create)
+      return bots.offers.updateSource(
+        offer.botId,
+        (store) => reserveBotOffer(store, offer, host, destinationInstallationId, digest),
+        () => runtime.notifyBotsChanged({ botIds: [offer.botId], kinds: ['bot'] })
+      )
+    }
+  }),
+  defineMethod({
+    name: 'bots.offer.reservation',
+    permission: 'workspace',
+    params: BotOfferKey,
+    handler: async (offer, context) => {
+      await offerHost(context)
+      return context.runtime.bots.offers.journal((store) => readBotOfferSource(store, offer))
+    }
+  }),
+  defineMethod({
+    name: 'bots.offer.settle',
+    permission: 'workspace',
+    params: BotRemoteOfferReceipt,
+    handler: async (receipt, context) => {
+      await offerHost(context, receipt.reservation.sourceInstallationId)
+      // The authenticated owner relays this receipt over their own connections to both hosts.
+      const { runtime } = context
+      const { botId } = receipt.reservation.offer
+      return runtime.bots.offers.updateSource(
+        botId,
+        (store) => settleBotOffer(store, receipt),
+        () => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['bot'] })
+      )
+    }
+  }),
+  defineMethod({
+    name: 'bots.offer.create',
+    permission: 'workspace',
+    params: BotRemoteOfferSubmit,
+    handler: async ({ reservation, create }, context) => {
+      await offerHost(context, reservation.destinationInstallationId)
+      if (
+        reservation.sourceInstallationId === reservation.destinationInstallationId ||
+        botOfferCreateDigest(create) !== reservation.digest
+      ) {
+        throw new InvalidArgumentError('The bot details do not match the remote offer reservation.')
+      }
+      const { runtime } = context
+      return runtime.bots.offers.remote.create(
+        reservation,
+        (rollback) => {
+          runtime.bots.assertEnabled()
+          const { fromTemplate, ...params } = create
+          if (!fromTemplate) {
+            return { create: params }
+          }
+          const template = botTemplateCreation(
+            {
+              ...botShareCreateDeps(runtime, true),
+              bots: {
+                delete: async () => ({ deleted: (await rollback()).result.state === 'abandoned' })
+              }
+            },
+            { ...params, fromTemplate }
+          )
+          return { create: template.params, origin: template.origin, install: template.finish }
+        },
+        sendKickoff(context)
+      )
+    }
+  }),
+  defineMethod({
+    name: 'bots.offer.lookup',
+    permission: 'workspace',
+    params: BotRemoteOfferReservation,
+    handler: async (reservation, context) => {
+      await offerHost(context, reservation.destinationInstallationId)
+      return context.runtime.bots.offers.remote.lookup(reservation, sendKickoff(context))
+    }
+  }),
+  defineMethod({
+    name: 'bots.offer.abandon',
+    permission: 'workspace',
+    params: BotRemoteOfferReservation,
+    handler: async (reservation, context) => {
+      await offerHost(context, reservation.destinationInstallationId)
+      return context.runtime.bots.offers.remote.abandon(reservation)
+    }
+  })
+] as const

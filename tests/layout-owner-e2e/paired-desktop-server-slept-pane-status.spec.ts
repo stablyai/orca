@@ -130,19 +130,16 @@ async function sleepFromSidebar(page: Page, worktreeId: string): Promise<void> {
   await page.getByRole('menuitem', { name: 'Sleep', exact: true }).click()
 }
 
-// Why both settings here: the wake is not gated, and this spec's CI job runs with the switch on.
-const SWITCH_SETTINGS = [
-  ['on', 'main'],
-  ['off', 'window']
-] as const
+// Slept-pane wake is gated behind ORCA_LAYOUT_OWNER_IS_MAIN (STA-22534/STA-22535); switch-off behavior is unit-tested.
+test.describe('a slept server pane wakes on reveal and typing', () => {
+  test.skip(!LAYOUT_OWNER_SWITCH_ON, 'Needs the layout-owner path (ORCA_LAYOUT_OWNER=main)')
 
-for (const [switchName, owner] of SWITCH_SETTINGS) {
   for (const sleptBy of ['the desktop sidebar', 'another client'] as const) {
-    test(`switch ${switchName}: a server terminal slept by ${sleptBy} wakes when its pane is shown, and answers typed input`, async ({
+    test(`switch on: a server terminal slept by ${sleptBy} wakes when its pane is shown, and answers typed input`, async ({
       testRepoPath
     }, testInfo) => {
       test.setTimeout(300_000)
-      const extraEnv = { ORCA_LAYOUT_OWNER: owner, ORCA_SERVER_LAYOUT_OWNER: owner }
+      const extraEnv = { ORCA_LAYOUT_OWNER: 'main', ORCA_SERVER_LAYOUT_OWNER: 'main' }
       const host = await launchHeadlessPairedRuntimeHost({ extraEnv })
       const client = await launchPairedElectronClient(host.offer, testInfo, 'slept-pane-wake', {
         extraEnv
@@ -192,4 +189,4 @@ for (const [switchName, owner] of SWITCH_SETTINGS) {
       }
     })
   }
-}
+})

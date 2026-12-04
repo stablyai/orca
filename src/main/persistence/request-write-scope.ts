@@ -1,9 +1,14 @@
 // The writes one request starts, so its reply waits for exactly those: not for writes others queue after it.
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 
 type RequestWrites = { writes: Promise<void>[]; open: boolean; parent: RequestWrites | undefined }
 
-const scope = new AsyncLocalStorage<RequestWrites>()
+let scope: AsyncLocalStorage<RequestWrites> | null = null
+
+function requestScope(): AsyncLocalStorage<RequestWrites> {
+  return (scope ??= new AsyncLocalStorage<RequestWrites>())
+}
 
 /** The innermost request still collecting; background work keeps a closed request's context. */
 function openRequest(from: RequestWrites | undefined): RequestWrites | undefined {
@@ -16,7 +21,10 @@ function openRequest(from: RequestWrites | undefined): RequestWrites | undefined
 
 /** Called where a write is queued: a durable mutation, or a queue step that will apply one. */
 export function noteRequestWrite(write: Promise<unknown>): void {
-  let request = openRequest(scope.getStore())
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
+  let request = openRequest(requestScope().getStore())
   if (!request) {
     return
   }
@@ -36,9 +44,13 @@ export function noteRequestWrite(write: Promise<unknown>): void {
  * may include the queue step running it.
  */
 export async function afterRequestWrites<T>(request: () => Promise<T>): Promise<T> {
-  const collected: RequestWrites = { writes: [], open: true, parent: openRequest(scope.getStore()) }
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return request()
+  }
+  const store = requestScope()
+  const collected: RequestWrites = { writes: [], open: true, parent: openRequest(store.getStore()) }
   try {
-    const result = await scope.run(collected, request)
+    const result = await store.run(collected, request)
     collected.open = false
     if (collected.writes.length > 0) {
       await Promise.all(collected.writes)

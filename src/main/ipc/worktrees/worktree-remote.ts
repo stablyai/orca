@@ -75,6 +75,10 @@ import {
 } from '../../workspace-hooks/created-worktree-setup-trust'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { runWorktreeChangeInvalidators } from './listing/worktree-change-invalidators'
+import {
+  extendOrcaWorktreeSettle,
+  runOrcaWorktreeMutation
+} from './listing/orca-worktree-mutation-echo'
 
 type CreateWorktreeArgsWithSystemProvenance = CreateWorktreeArgs & {
   automationProvenance?: AutomationWorkspaceProvenance
@@ -1566,41 +1570,53 @@ async function performLocalWorktreeCreate(
       : preparedWorktreeOptions
   let addResult: AddWorktreeResult
   try {
+    // The mutation's trailing invalidation keeps older detected scans from publishing pre-create catalogs.
     addResult =
-      (await timing.time('git_worktree_add', async () => {
-        // Exact mode skips prepared checkouts so the final write is a non-forcing `worktree add -b`.
-        if (
-          sparseDirectories.length === 0 &&
-          !checkoutExistingBranch &&
-          args.branchIntent !== 'open-existing-v2' &&
-          !exactName
-        ) {
-          const prepared = await consumePreparedWorktreeCreate({
-            repoPath: repo.path,
-            workspaceRoot,
-            worktreePath,
-            branch: branchName,
-            baseBranch,
-            refreshLocalBaseRef: settings.refreshLocalBaseRefOnWorktreeCreate,
-            options: preparedWorktreeOptions,
-            timing
-          })
-          if (prepared.status === 'hit') {
-            // Preparation rearm runs reset --hard; defer it so it cannot occupy admission during this create's Git work.
-            rearm.fire = prepared.rearm
-            return prepared.result
+      (await runOrcaWorktreeMutation(repo.id, () =>
+        timing.time('git_worktree_add', async () => {
+          // Exact mode skips prepared checkouts so the final write is a non-forcing `worktree add -b`.
+          if (
+            sparseDirectories.length === 0 &&
+            !checkoutExistingBranch &&
+            args.branchIntent !== 'open-existing-v2' &&
+            !exactName
+          ) {
+            const prepared = await consumePreparedWorktreeCreate({
+              repoPath: repo.path,
+              workspaceRoot,
+              worktreePath,
+              branch: branchName,
+              baseBranch,
+              refreshLocalBaseRef: settings.refreshLocalBaseRefOnWorktreeCreate,
+              options: preparedWorktreeOptions,
+              timing
+            })
+            if (prepared.status === 'hit') {
+              // Preparation rearm runs reset --hard; defer it so it cannot occupy admission during this create's Git work.
+              rearm.fire = prepared.rearm
+              return prepared.result
+            }
+            if (prepared.rearm) {
+              rearm.fire = prepared.rearm
+            }
+          } else {
+            timing.recordPreparedCheckout({
+              status: 'miss',
+              reason: sparseDirectories.length > 0 ? 'sparse_checkout' : 'checkout_existing_branch'
+            })
           }
-          if (prepared.rearm) {
-            rearm.fire = prepared.rearm
-          }
-        } else {
-          timing.recordPreparedCheckout({
-            status: 'miss',
-            reason: sparseDirectories.length > 0 ? 'sparse_checkout' : 'checkout_existing_branch'
-          })
-        }
-        if (sparseDirectories.length > 0) {
-          if (checkoutExistingBranch) {
+          if (sparseDirectories.length > 0) {
+            if (checkoutExistingBranch) {
+              return addSparseWorktree(
+                repo.path,
+                worktreePath,
+                branchName,
+                sparseDirectories,
+                baseBranch,
+                settings.refreshLocalBaseRefOnWorktreeCreate,
+                addProjectGitOptions(existingBranchOption)
+              )
+            }
             return addSparseWorktree(
               repo.path,
               worktreePath,
@@ -1608,21 +1624,21 @@ async function performLocalWorktreeCreate(
               sparseDirectories,
               baseBranch,
               settings.refreshLocalBaseRefOnWorktreeCreate,
+              newBranchOptions
+            )
+          }
+
+          if (checkoutExistingBranch) {
+            return addWorktree(
+              repo.path,
+              worktreePath,
+              branchName,
+              baseBranch,
+              settings.refreshLocalBaseRefOnWorktreeCreate,
+              false,
               addProjectGitOptions(existingBranchOption)
             )
           }
-          return addSparseWorktree(
-            repo.path,
-            worktreePath,
-            branchName,
-            sparseDirectories,
-            baseBranch,
-            settings.refreshLocalBaseRefOnWorktreeCreate,
-            newBranchOptions
-          )
-        }
-
-        if (checkoutExistingBranch) {
           return addWorktree(
             repo.path,
             worktreePath,
@@ -1630,19 +1646,10 @@ async function performLocalWorktreeCreate(
             baseBranch,
             settings.refreshLocalBaseRefOnWorktreeCreate,
             false,
-            addProjectGitOptions(existingBranchOption)
+            newBranchOptions
           )
-        }
-        return addWorktree(
-          repo.path,
-          worktreePath,
-          branchName,
-          baseBranch,
-          settings.refreshLocalBaseRefOnWorktreeCreate,
-          false,
-          newBranchOptions
-        )
-      })) ?? {}
+        })
+      )) ?? {}
   } catch (error) {
     if (shouldRetireGeneratedName && failedWorktreeCreationNeedsRetirement(error)) {
       await retireGeneratedWorktreeName(store, repo, settings, effectiveSanitizedName)
@@ -1655,9 +1662,6 @@ async function performLocalWorktreeCreate(
         })
       : error
   }
-  // Creation makes the checkout listable; older detected scans must not publish or cache pre-create catalogs.
-  runWorktreeChangeInvalidators(repo.id)
-
   // Retire the generated name before fallible metadata work can leave a real workspace name reusable.
   if (shouldRetireGeneratedName) {
     await retireGeneratedWorktreeName(store, repo, settings, effectiveSanitizedName)
@@ -1902,8 +1906,13 @@ async function performLocalWorktreeCreate(
     )
   }
 
+  extendOrcaWorktreeSettle(repo.id)
   notifyLineageRepos(
-    (repoId) => notifyWorktreesChanged(mainWindow, repoId),
+    (repoId) => {
+      notifyWorktreesChanged(mainWindow, repoId)
+      // Paired clients otherwise hear of the new checkout only once its held watcher echoes flush.
+      runtime.notifyWorktreesChangedForRemoteClients(repoId)
+    },
     repo.id,
     worktreeLineage?.parentWorktreeId
   )

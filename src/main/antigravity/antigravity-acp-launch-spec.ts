@@ -41,6 +41,10 @@ import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
+import {
+  agyDirectSharedServerRevision,
+  onAgySharedServersRetire
+} from './agy-direct-login-revision'
 import { reconcileAgyDirectLoginFromDisk } from './agy-login-store-snapshot'
 import { antigravityBillingAccountId } from './agy-usage-limit-accounts'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
@@ -64,6 +68,7 @@ import {
   resolveAntigravityUserLaunchArgs
 } from './antigravity-cli-settings'
 import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
+import { publishAntigravitySessionToolEnv } from './antigravity-session-tool-env'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
 // `-c` is not refused: managed chats live elsewhere, so it would block agy for every Chat user.
@@ -208,7 +213,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       'full-access': 'default'
     },
     fullAccessAtLaunch: true,
-    fullAccessAnswersRequests: true
+    fullAccessAnswersRequests: true,
+    checkAutoOffered: true
   },
   instructions: deliverAntigravityInstructions,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
@@ -216,6 +222,11 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
+  // Concurrent `agy acp` processes run crash-recovery against each other on the shared store;
+  // strip the process-wide skip-permissions flag so mixed-mode chats share one server while Orca
+  // enforces full-access per lease, and publish per-session tool caller identity on disk.
+  sharedServer: { stripArgs: [AGY_SKIP_PERMISSIONS_FLAG] },
+  sharedToolProcess: { publishSessionEnv: publishAntigravitySessionToolEnv },
   privateTempDirectory: true,
   // `session/load` replays the whole conversation, which the chat already holds.
   resumePreference: 'resume',
@@ -234,6 +245,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     current: AGY_HOST_SELECTION.current,
     target: AGY_HOST_SELECTION.target,
     spawned: AGY_HOST_SELECTION.spawned,
+    directLoginRevision: agyDirectSharedServerRevision,
+    onSharedServersRetire: onAgySharedServersRetire,
     usedBy: (launch) =>
       !launch.antigravityChatAuth || savedChatAuthUsesAgyLogin(launch.antigravityChatAuth),
     launchedId: (launch, accountKey) =>

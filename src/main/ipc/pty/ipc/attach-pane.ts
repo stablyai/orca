@@ -22,8 +22,11 @@ export async function attachPaneView(
   raw: unknown,
   event?: IpcMainInvokeEvent
 ): Promise<PaneAttachReply<PtySpawnResult>> {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    throw new Error('pane_attach_request_invalid')
+  }
   const request = parsePaneAttachRequest(raw)
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !request || !deps.runtime) {
+  if (!request || !deps.runtime) {
     throw new Error('pane_attach_request_invalid')
   }
   if (

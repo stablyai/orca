@@ -11,6 +11,10 @@ import type {
   RuntimeSyncWindowGraph
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isTabWide } from '../session-tabs/layout/main-session-tab-rows'
+import type {
+  MainRowStatusMembersCollector,
+  MainRowStatusMembersContext
+} from './main-row-status-members'
 import type { RendererStatusMember } from './renderer-status-replica'
 import type { WindowStatusReplicaPool } from './window-status-replica-pool'
 
@@ -33,6 +37,9 @@ export type WindowStatusMembershipHost = {
   getStoredSnapshot: (worktreeId: string) => RuntimeMobileSessionTabsSnapshot | undefined
   getAcceptedStamp: (worktreeId: string) => AcceptedMobileSnapshotStamp | undefined
   allStoredWorktreeIds: () => Iterable<string>
+  mainRowCollector?: MainRowStatusMembersCollector
+  mainRowContext?: MainRowStatusMembersContext
+  boundWorktrees?: ReadonlySet<string>
 }
 
 export function collectWindowGraphWorktrees(
@@ -125,50 +132,62 @@ export function collectWindowStatusMembers(host: WindowStatusMembershipHost): {
       })
     }
   }
-  const boundTabIds = new Set(
-    [...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? [])
-  )
-  // Secondary windows send only changed snapshots/views, so background workspaces they own
-  // keep their fromMap membership until the window itself drops; also refresh any changed ones.
-  if (scopedWorktrees) {
-    for (const worktreeId of changedMobileWorktrees) {
-      if (fromMap.has(worktreeId)) {
-        scopedWorktrees.add(worktreeId)
+  if (!scopedWorktrees && host.mainRowCollector && host.mainRowContext) {
+    host.mainRowCollector.collect(
+      host.mainRowContext,
+      members,
+      reconciled,
+      retained,
+      rawBindings,
+      changedMobileWorktrees,
+      host.boundWorktrees
+    )
+  } else {
+    const boundTabIds = new Set(
+      [...rawBindings.keys()].flatMap((paneKey) => parsePaneKey(paneKey)?.tabId ?? [])
+    )
+    // Secondary windows send only changed snapshots/views, so background workspaces they own
+    // keep their fromMap membership until the window itself drops; also refresh any changed ones.
+    if (scopedWorktrees) {
+      for (const worktreeId of changedMobileWorktrees) {
+        if (fromMap.has(worktreeId)) {
+          scopedWorktrees.add(worktreeId)
+        }
       }
     }
-  }
-  const candidateWorktrees = scopedWorktrees ?? host.allStoredWorktreeIds()
-  for (const worktreeId of candidateWorktrees) {
-    const stored = host.getStoredSnapshot(worktreeId)
-    if (!stored || !mainWrites(worktreeId)) {
-      continue
-    }
-    const changed =
-      changedMobileWorktrees.has(worktreeId) ||
-      fromMap.get(worktreeId) !== stored ||
-      stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId))
-    if (!changed) {
-      continue
-    }
-    fromMap.set(worktreeId, stored)
-    reconciled.add(worktreeId)
-    retained.delete(worktreeId)
-    for (const tab of stored.tabs) {
-      if (tab.type !== 'terminal' || !isTerminalLeafId(tab.leafId)) {
+    const candidateWorktrees = scopedWorktrees ?? host.allStoredWorktreeIds()
+    for (const worktreeId of candidateWorktrees) {
+      const stored = host.getStoredSnapshot(worktreeId)
+      if (!stored || !mainWrites(worktreeId)) {
         continue
       }
-      const paneKey = makePaneKey(tab.parentTabId, tab.leafId)
-      const leafTitle =
-        host.getLeafPaneTitle(tab.parentTabId, tab.leafId)?.trim() ||
-        tab.parentLayout?.titlesByLeafId?.[tab.leafId]?.trim()
-      members.set(paneKey, {
-        paneKey,
-        leafId: tab.leafId,
-        worktreeId,
-        rendererPtyId: rawBindings.has(paneKey) ? rawBindings.get(paneKey)! : (tab.ptyId ?? null),
-        // What hides a Claude management title's status, as the window's rows named it.
-        statusSuppressionTitle: leafTitle || (isTabWide(tab) ? tab.title : '')
-      })
+      const changed =
+        changedMobileWorktrees.has(worktreeId) ||
+        fromMap.get(worktreeId) !== stored ||
+        stored.tabs.some((tab) => tab.type === 'terminal' && boundTabIds.has(tab.parentTabId))
+      if (!changed) {
+        continue
+      }
+      fromMap.set(worktreeId, stored)
+      reconciled.add(worktreeId)
+      retained.delete(worktreeId)
+      for (const tab of stored.tabs) {
+        if (tab.type !== 'terminal' || !isTerminalLeafId(tab.leafId)) {
+          continue
+        }
+        const paneKey = makePaneKey(tab.parentTabId, tab.leafId)
+        const leafTitle =
+          host.getLeafPaneTitle(tab.parentTabId, tab.leafId)?.trim() ||
+          tab.parentLayout?.titlesByLeafId?.[tab.leafId]?.trim()
+        members.set(paneKey, {
+          paneKey,
+          leafId: tab.leafId,
+          worktreeId,
+          rendererPtyId: rawBindings.has(paneKey) ? rawBindings.get(paneKey)! : (tab.ptyId ?? null),
+          // What hides a Claude management title's status, as the window's rows named it.
+          statusSuppressionTitle: leafTitle || (isTabWide(tab) ? tab.title : '')
+        })
+      }
     }
   }
   for (const worktreeId of retained) {

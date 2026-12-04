@@ -1,19 +1,20 @@
 import { OrcaRuntimeWithSleptLeafHandles } from './slept-leaf-handles'
-import type {
-  RuntimeRendererSyncWindowGraph,
-  RuntimeSyncWindowGraph,
-  RuntimeSyncWindowGraphResult
+import {
+  HEADLESS_RUNTIME_WINDOW_ID,
+  type RuntimeRendererSyncWindowGraph,
+  type RuntimeSyncWindowGraph,
+  type RuntimeSyncWindowGraphResult
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { assertUniqueRuntimeGraphTabIds } from './runtime-graph-tab-ids'
 import { isTerminalLeafId, makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import { keepDetachedPreAllocatedLeaves } from './detached-pre-allocated-leaves'
 import { LeafRecordReuse } from './unchanged-leaf-record'
 import { assertBrowserPageInventoryFrames } from '../session-tabs/inventory/mobile-session-inventory-base'
-import { readTerminalTailPreview } from '../terminal/output/tail/terminal-tail-state'
 import { haveOrchestrationRelevantLeavesChanged } from './sync-leaf-record'
+import * as windowGraphLeaves from './window-graph-stale-leaves'
 
 type Graph = RuntimeSyncWindowGraph
 
@@ -26,7 +27,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
   ): Graph
   declare protected terminalGroupGridSizes?: RuntimeSyncWindowGraph['terminalGroupGridSizes']
   declare protected singleGroupWorkspaceGridSize?: RuntimeSyncWindowGraph['singleGroupWorkspaceGridSize']
-  private readonly headlessGraphSeq = { value: 0 }
   private readonly leafRecordReuse = new LeafRecordReuse()
 
   /** A serve or orcad host: no owner window here ever answers a card. */
@@ -55,10 +55,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     assertUniqueRuntimeGraphTabIds(graph.tabs)
     assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
     const rendererGeneration = this.admitWindowPublisher(windowId, graph)
-    // Switch point: main's own rows change outside this sync, so only a window-owned build scopes the title check.
-    const scopedTitleAuthority = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? null
-      : this.beginScopedSessionTitleAuthority(windowId, rendererGeneration)
+    const scopedTitleAuthority = this.beginScopedSessionTitleAuthority(windowId, rendererGeneration)
     const previousTitleAuthority = scopedTitleAuthority ? null : this.captureSessionTitleAuthority()
     const rendererGraph = graph
     if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
@@ -66,264 +63,258 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       this.servesHeadlessGraph = true
       this.rendererGeneration = null
     }
-    graph = ORCA_LAYOUT_OWNER_IS_MAIN
-      ? this.withMainSurfaces(windowId, graph, options?.republishedByMain)
-      : graph
-
-    if (!options?.republishedByMain && this.windowPublishers.recordGrids(windowId, graph)) {
-      this.terminalGroupGridSizes = this.windowPublishers.grids.byGroupId
-      this.singleGroupWorkspaceGridSize = this.windowPublishers.grids.singleGroupFor(
-        this.authoritativeWindowId,
-        this.authoritativeWindowId
-      )
+    const previousActiveScoped = this.activeScopedTitleAuthority
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      this.activeScopedTitleAuthority = scopedTitleAuthority
     }
-    const graphWasReady = this.graphStatus === 'ready'
-    const previousTabs = this.tabs
-    const previousLeaves = this.leaves
-    this.terminalIdentity.replaceTabs(graph.tabs)
-    const lifecycleLeaves = this.reconcileMobileSessionRetirementFences(graph.leaves)
-    const isAuthoritativeGraphPublisher = windowId === this.authoritativeWindowId
-    const mobileSessionResyncWorktrees = new Set<string>()
-    const changedMobileWorktrees = this.syncMobileSessionTabs(
-      graph.mobileSessionTabs,
-      graph.unchangedMobileSessionWorktrees,
-      mobileSessionResyncWorktrees,
-      rendererGeneration,
-      rendererGraph.mobileSessionTabs,
-      scopedTitleAuthority?.record,
-      windowId
-    )
-    if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
-      const incomingMobileWorktrees =
-        graph.mobileSessionTabs !== undefined
-          ? new Set(graph.mobileSessionTabs.map((snapshot) => snapshot.worktree))
-          : null
-      this.windowPublishers.consumePendingMobileResync(
+    let mobileSessionResyncWorktrees: Set<string>
+    try {
+      graph = ORCA_LAYOUT_OWNER_IS_MAIN
+        ? this.withMainSurfaces(windowId, graph, options?.republishedByMain)
+        : graph
+      let trackedMainOwned = ORCA_LAYOUT_OWNER_IS_MAIN
+        ? (startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null)
+        : null
+
+      const grids = this.syncWindowGraphGrids(windowId, graph, options?.republishedByMain)
+      if (grids) {
+        this.terminalGroupGridSizes = grids.terminalGroupGridSizes
+        this.singleGroupWorkspaceGridSize = grids.singleGroupWorkspaceGridSize
+      }
+      const graphWasReady = this.graphStatus === 'ready'
+      const previousTabs = this.tabs
+      const previousLeaves = this.leaves
+      this.terminalIdentity.replaceTabs(graph.tabs)
+      const lifecycleLeaves = this.reconcileMobileSessionRetirementFences(graph.leaves)
+      const isAuthoritativeGraphPublisher = windowId === this.authoritativeWindowId
+      mobileSessionResyncWorktrees = new Set<string>()
+      const absorbedMobileAliases = new Map<string, string[]>()
+      const changedMobileWorktrees = this.syncMobileSessionTabs(
+        graph.mobileSessionTabs,
+        graph.unchangedMobileSessionWorktrees,
+        mobileSessionResyncWorktrees,
+        rendererGeneration,
+        rendererGraph.mobileSessionTabs,
+        scopedTitleAuthority?.record,
+        absorbedMobileAliases,
+        windowId
+      )
+      this.consumeWindowGraphMobileResync(
         windowId,
-        incomingMobileWorktrees,
-        (worktreeId) => this.mobileSessionTabsByWorktree.has(worktreeId),
+        graph.mobileSessionTabs,
         mobileSessionResyncWorktrees
       )
-    }
-    const nextLeaves = new Map<string, RuntimeLeafRecord>()
-    const rendererBindings =
-      graph === rendererGraph
-        ? new Map<string, string | null>()
-        : this.captureRendererStatusBindings(rendererGraph, changedMobileWorktrees)
-    const graphSyncedAt = this.nextTitleObservationSequence()
-    // Stamp this graph's surfaces; newer records survive until the next statement (pty-recorded-surface-topology.ts).
-    // Exempt the one-shot headless placeholder: it names no renderer panes and cannot re-stamp later claims (#18191).
-    if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
-      this.terminalIdentity.advanceGraphSequence()
-    }
-
-    // Preserve live CLI handles while reload briefly publishes leaves without PTYs.
-    const preserveLivePtysDuringReload = this.graphStatus === 'reloading'
-    const incomingPtyIds = new Set(lifecycleLeaves.map((leaf) => leaf.ptyId).filter(Boolean))
-    let owns = this.captureMainOwnership()
-    for (const leaf of lifecycleLeaves) {
-      if (leaf.ptyId) {
-        if (leaf.parked) {
-          this.orchestrationMailboxPointerDelivery.markPtyColdParked(leaf.ptyId)
-        } else {
-          this.orchestrationMailboxPointerDelivery.clearPtyColdParked(leaf.ptyId)
-        }
-      }
-      const leafKey = this.leafRecordReuse.keyOf(leaf, this.getLeafKey)
-      const existing = this.leaves.get(leafKey)
-      // Why: status rows are keyed by UUID leaf ids; older or mirrored leaves can't carry one.
-      if (
-        graph === rendererGraph &&
-        isTerminalLeafId(leaf.leafId) &&
-        (changedMobileWorktrees.has(leaf.worktreeId) || existing?.ptyId !== leaf.ptyId)
-      ) {
-        rendererBindings.set(makePaneKey(leaf.tabId, leaf.leafId), leaf.ptyId)
-      }
-      const ptyId =
-        leaf.ptyId === null &&
-        existing?.ptyId &&
-        (preserveLivePtysDuringReload ||
-          this.isLeafRemountingLivePty(existing.ptyId, incomingPtyIds))
-          ? existing.ptyId
-          : leaf.ptyId
-      const ptyGeneration =
-        existing && existing.ptyId !== ptyId
-          ? existing.ptyGeneration + 1
-          : (existing?.ptyGeneration ?? 0)
-      const existingPty = ptyId ? this.ptysById.get(ptyId) : undefined
-      // Retained history stays addressable; whether the terminal runs is graphLeafConnected's call.
-      const connected = this.graphLeafConnected(ptyId, leaf.worktreeId, owns(leaf.worktreeId))
-      const writable = this.graphStatus === 'ready' && connected
-      const input = { leaf, existing, existingPty, ptyId, ptyGeneration, connected, writable }
-      const nextLeaf = this.leafRecordReuse.record(leafKey, { ...input, graphSyncedAt })
-      nextLeaves.set(leafKey, nextLeaf)
-
-      // Main-owned pane presence does not prove its terminal is connected.
-      if (leaf.ptyId && connected && !owns(leaf.worktreeId)) {
-        this.recordPtyWorktree(leaf.ptyId, leaf.worktreeId, {
-          connected: true,
-          lastOutputAt: existing?.ptyId === leaf.ptyId ? existing.lastOutputAt : null,
-          preview:
-            existing?.ptyId === leaf.ptyId
-              ? existingPty
-                ? (existing.tailPreview ?? '')
-                : readTerminalTailPreview(existing)
-              : '',
-          tabId: leaf.tabId,
-          paneKey: this.makeRuntimePaneKey(leaf),
-          surfaceRecordedAtGraphSequence: this.graphSequence
-        })
-        owns = this.captureMainOwnership() // The record can move its workspace's partition.
+      const nextLeaves = new Map<string, RuntimeLeafRecord>()
+      const boundStatusWorktrees = new Set<string>()
+      const rendererBindings =
+        graph === rendererGraph
+          ? new Map<string, string | null>()
+          : this.captureRendererStatusBindings(
+              rendererGraph,
+              changedMobileWorktrees,
+              boundStatusWorktrees
+            )
+      const graphSyncedAt = this.nextTitleObservationSequence()
+      // Stamp this graph's surfaces; newer records survive until the next statement (pty-recorded-surface-topology.ts).
+      // Exempt the one-shot headless placeholder: it names no renderer panes and cannot re-stamp later claims (#18191).
+      if (windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
+        this.terminalIdentity.advanceGraphSequence()
       }
 
-      if (existing && (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration)) {
-        if (!this.retainLeafHandle(nextLeaf, existing.ptyId, ptyId, ptyGeneration)) {
-          this.invalidateLeafHandle(leafKey)
-        }
-      }
-    }
-    // Compute before stale-leaf preservation so a rebound PTY cannot acquire duplicate handles/React keys.
-    const nextPtyIds = new Set(
-      [...nextLeaves.values()].map((leaf) => leaf.ptyId).filter((ptyId): ptyId is string => !!ptyId)
-    )
-    for (const oldLeafKey of this.leaves.keys()) {
-      if (!nextLeaves.has(oldLeafKey)) {
-        const oldLeaf = this.leaves.get(oldLeafKey)
-        if (oldLeaf?.ptyId && !nextPtyIds.has(oldLeaf.ptyId)) {
-          // A cold-parked PTY remains alive without a graph leaf; hold its
-          // staged Enter until a live idle frame authorizes submission.
-          this.orchestrationMailboxPointerDelivery.markPtyColdParked(oldLeaf.ptyId)
-        }
-        const retainedIncarnation = oldLeaf?.ptyId
-          ? this.handleByPtyIncarnation.get(oldLeaf.ptyId)
-          : undefined
-        if (
-          preserveLivePtysDuringReload &&
-          oldLeaf?.ptyId &&
-          (this.handleByPtyId.has(oldLeaf.ptyId) ||
-            (retainedIncarnation &&
-              retainedIncarnation.incarnationId ===
-                this.ptysById.get(oldLeaf.ptyId)?.incarnationId)) &&
-          !nextPtyIds.has(oldLeaf.ptyId)
-        ) {
-          // CLI agents retain their exported handles while the reloaded renderer rebinds panes.
-          nextLeaves.set(oldLeafKey, oldLeaf)
-          nextPtyIds.add(oldLeaf.ptyId)
-        } else if (oldLeaf?.ptyId && nextPtyIds.has(oldLeaf.ptyId)) {
-          // The new live leaf owns this PTY; drop the stale alias to avoid duplicate handles/React keys.
-          // Preserve any shared PTY handle; invalidate leaf-unique handles so old waiters fail instead of hanging.
-          const oldHandle = this.handleByLeafKey.get(oldLeafKey)
-          const incarnationHandle = retainedIncarnation?.handle
-          if (
-            oldHandle !== undefined &&
-            (oldHandle === this.handleByPtyId.get(oldLeaf.ptyId) || oldHandle === incarnationHandle)
-          ) {
-            this.terminalIdentity.unbindLeaf(oldLeafKey)
+      // Preserve live CLI handles while reload briefly publishes leaves without PTYs.
+      const preserveLivePtysDuringReload = this.graphStatus === 'reloading'
+      const getIncomingPtyIds = windowGraphLeaves.createLazyIncomingPtyIds(lifecycleLeaves)
+      const nextPtyIds = new Set<string>()
+      let reusedOldLeafCount = 0
+      let owns = this.captureMainOwnership()
+      for (const leaf of lifecycleLeaves) {
+        if (leaf.ptyId) {
+          if (leaf.parked) {
+            this.orchestrationMailboxPointerDelivery.markPtyColdParked(leaf.ptyId)
           } else {
-            this.invalidateLeafHandle(oldLeafKey)
+            this.orchestrationMailboxPointerDelivery.clearPtyColdParked(leaf.ptyId)
           }
-        } else if (!this.carrySleptLeafHandle(oldLeafKey, nextLeaves)) {
-          this.invalidateLeafHandle(oldLeafKey)
+        }
+        const leafKey = this.leafRecordReuse.keyOf(leaf, this.getLeafKey)
+        const existing = this.leaves.get(leafKey)
+        // Why: status rows are keyed by UUID leaf ids; older or mirrored leaves can't carry one.
+        if (
+          graph === rendererGraph &&
+          isTerminalLeafId(leaf.leafId) &&
+          (changedMobileWorktrees.has(leaf.worktreeId) || existing?.ptyId !== leaf.ptyId)
+        ) {
+          rendererBindings.set(makePaneKey(leaf.tabId, leaf.leafId), leaf.ptyId)
+          boundStatusWorktrees.add(leaf.worktreeId)
+        }
+        const ptyId =
+          leaf.ptyId === null &&
+          existing?.ptyId &&
+          (preserveLivePtysDuringReload ||
+            this.isLeafRemountingLivePty(existing.ptyId, getIncomingPtyIds()))
+            ? existing.ptyId
+            : leaf.ptyId
+        const ptyGeneration =
+          existing && existing.ptyId !== ptyId
+            ? existing.ptyGeneration + 1
+            : (existing?.ptyGeneration ?? 0)
+        const existingPty = ptyId ? this.ptysById.get(ptyId) : undefined
+        // Retained history stays addressable; whether the terminal runs is graphLeafConnected's call.
+        const connected = this.graphLeafConnected(ptyId, leaf.worktreeId, owns(leaf.worktreeId))
+        const writable = this.graphStatus === 'ready' && connected
+        const nextLeaf = this.leafRecordReuse.record(leafKey, {
+          leaf,
+          existing,
+          existingPty,
+          ptyId,
+          ptyGeneration,
+          connected,
+          writable,
+          graphSyncedAt
+        })
+        if (existing !== undefined && !nextLeaves.has(leafKey)) {
+          reusedOldLeafCount += 1
+        }
+        nextLeaves.set(leafKey, nextLeaf)
+        if (nextLeaf.ptyId) {
+          nextPtyIds.add(nextLeaf.ptyId)
+        }
+
+        // Main-owned pane presence does not prove its terminal is connected.
+        if (leaf.ptyId && connected && !owns(leaf.worktreeId)) {
+          this.recordPtyWorktree(
+            leaf.ptyId,
+            leaf.worktreeId,
+            windowGraphLeaves.buildNonMainLeafPtyRecordUpdate({
+              leaf,
+              existing,
+              existingPty,
+              paneKey: this.makeRuntimePaneKey(leaf),
+              graphSequence: this.graphSequence
+            })
+          )
+          trackedMainOwned = windowGraphLeaves.trackMainOwnershipShift(
+            scopedTitleAuthority,
+            trackedMainOwned,
+            ORCA_LAYOUT_OWNER_IS_MAIN
+              ? (startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null)
+              : null
+          )
+          owns = this.captureMainOwnership() // The record can move its workspace's partition.
+        }
+
+        if (existing && (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration)) {
+          if (!this.retainLeafHandle(nextLeaf, existing.ptyId, ptyId, ptyGeneration)) {
+            this.invalidateLeafHandle(leafKey)
+          }
         }
       }
-    }
+      if (reusedOldLeafCount < this.leaves.size) {
+        windowGraphLeaves.reconcileStaleWindowGraphLeaves({
+          previousLeaves: this.leaves,
+          nextLeaves,
+          nextPtyIds,
+          preserveLivePtysDuringReload,
+          markPtyColdParked: (ptyId) =>
+            this.orchestrationMailboxPointerDelivery.markPtyColdParked(ptyId),
+          getIncarnationHandle: (ptyId) => this.handleByPtyIncarnation.get(ptyId),
+          getPtyIncarnationId: (ptyId) => this.ptysById.get(ptyId)?.incarnationId,
+          getHandleByPtyId: (ptyId) => this.handleByPtyId.get(ptyId),
+          getHandleByLeafKey: (leafKey) => this.handleByLeafKey.get(leafKey),
+          unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
+          carrySleptLeafHandle: (leafKey, leaves) => this.carrySleptLeafHandle(leafKey, leaves),
+          invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
+        })
+      }
 
-    keepDetachedPreAllocatedLeaves(
-      this.detachedPreAllocatedLeaves,
-      { leaves: nextLeaves, ptyIds: nextPtyIds },
-      (ptyId) => this.handleByPtyId.has(ptyId),
-      (leaf) => this.getLeafKey(leaf.tabId, leaf.leafId)
-    )
-
-    this.terminalIdentity.replaceLeaves(nextLeaves)
-    this.leafRecordReuse.settle(nextLeaves, this.leaves)
-    this.pruneSleptLeafHandles()
-    this.rebuildLeafPtyIndex()
-    this.followExportedPaneKeys()
-    this.reconcilePtyIncarnationHandles()
-    // Graph-only changes affect mobile handles/titles/liveness too; fan out the union on the same 50ms trailing edge, reading latest state at emission.
-    for (const worktreeId of this.collectMobileVisibleGraphChangedWorktrees(
-      previousTabs,
-      previousLeaves
-    )) {
-      if (changedMobileWorktrees.has(worktreeId)) {
-        continue
-      }
-      const stored = this.mobileSessionTabsByWorktree.get(worktreeId)
-      if (!stored) {
-        continue
-      }
-      // Clients discard same-epoch non-increasing versions; bump graph-only changes locally without changing accepted-renderer tracking.
-      this.storeMobileSessionSnapshot(worktreeId, {
-        ...stored,
-        snapshotVersion: stored.snapshotVersion + 1
-      })
-      changedMobileWorktrees.add(worktreeId)
-    }
-    this.markGraphReady(windowId)
-    if (
-      isAuthoritativeGraphPublisher &&
-      (windowId === HEADLESS_RUNTIME_WINDOW_ID || graph.mobileSessionTabs !== undefined)
-    ) {
-      if (mobileSessionResyncWorktrees.size === 0) {
-        this.markSessionTabsInventoryPublished()
-      } else {
-        this.sessionTabsInventoryPublicationEpoch = null
-      }
-    }
-    this.windowPublishers.recordGeneration(this.windowPublishers.get(windowId), rendererGeneration)
-    if (isAuthoritativeGraphPublisher && rendererGeneration !== undefined) {
-      this.rendererGeneration = rendererGeneration
-    }
-    const statusEpoch =
-      rendererGeneration ??
-      (isAuthoritativeGraphPublisher
-        ? this.rendererGeneration
-        : (this.windowPublishers.get(windowId)?.rendererGeneration ?? null))
-    if (typeof statusEpoch === 'string') {
-      this.reconcileRendererStatusMembership(
-        windowId,
-        statusEpoch,
-        isAuthoritativeGraphPublisher,
-        rendererGraph,
-        rendererBindings,
-        changedMobileWorktrees
+      keepDetachedPreAllocatedLeaves(
+        this.detachedPreAllocatedLeaves,
+        { leaves: nextLeaves, ptyIds: nextPtyIds },
+        (ptyId) => this.handleByPtyId.has(ptyId),
+        (leaf) => this.getLeafKey(leaf.tabId, leaf.leafId)
       )
-    }
-    if (scopedTitleAuthority) {
-      scopedTitleAuthority.republish(changedMobileWorktrees)
-    } else if (previousTitleAuthority) {
-      this.republishSessionTitleAuthorityChanges(previousTitleAuthority, changedMobileWorktrees)
-    }
-    for (const worktreeId of changedMobileWorktrees) {
-      if (this.mobileSessionTabsByWorktree.has(worktreeId)) {
-        this.scheduleMobileSessionTabsChanged(worktreeId)
+
+      this.terminalIdentity.replaceLeaves(nextLeaves)
+      const leavesChanged = this.leaves !== previousLeaves
+      this.leafRecordReuse.settle(nextLeaves, this.leaves)
+      this.pruneSleptLeafHandles()
+      if (leavesChanged) {
+        this.rebuildLeafPtyIndex()
       }
-    }
-    for (const [leafKey, leaf] of this.leaves) {
-      this.adoptPreAllocatedHandle(leaf)
-      if (leaf.ptyId && this._orchestrationDb?.hasAnyDispatchContexts()) {
-        this.issueHandle(leaf)
+      this.followExportedPaneKeys()
+      this.reconcilePtyIncarnationHandles()
+      // Graph-only changes affect mobile handles/titles/liveness too; fan out the union on the same 50ms trailing edge, reading latest state at emission.
+      if (this.tabs !== previousTabs || leavesChanged) {
+        windowGraphLeaves.bumpGraphOnlyMobileChangedWorktrees(
+          this.collectMobileVisibleGraphChangedWorktrees(previousTabs, previousLeaves),
+          changedMobileWorktrees,
+          this.mobileSessionTabsByWorktree,
+          (worktreeId, stored) => this.bumpMobileSessionSnapshotVersion(worktreeId, stored)
+        )
       }
-      const previousLeaf = previousLeaves.get(leafKey)
-      // A pane newly showing a terminal can bind it to the pane's Run or Dispatch mailbox.
+      this.markGraphReady(windowId)
       if (
-        this._orchestrationDb &&
-        leaf.ptyId &&
-        leaf.writable &&
-        (!graphWasReady || previousLeaf?.ptyId !== leaf.ptyId || !previousLeaf.writable)
+        isAuthoritativeGraphPublisher &&
+        (windowId === HEADLESS_RUNTIME_WINDOW_ID || graph.mobileSessionTabs !== undefined)
       ) {
-        this.deliverPendingMessagesForPty(leaf.ptyId)
+        if (mobileSessionResyncWorktrees.size === 0) {
+          this.markSessionTabsInventoryPublished()
+        } else {
+          this.sessionTabsInventoryPublicationEpoch = null
+        }
       }
-    }
+      const statusEpoch = this.recordWindowGenerationAndStatusEpoch(
+        windowId,
+        isAuthoritativeGraphPublisher,
+        rendererGeneration
+      )
+      if (typeof statusEpoch === 'string') {
+        this.reconcileRendererStatusMembership(
+          windowId,
+          statusEpoch,
+          isAuthoritativeGraphPublisher,
+          rendererGraph,
+          rendererBindings,
+          changedMobileWorktrees,
+          boundStatusWorktrees
+        )
+      }
+      if (scopedTitleAuthority) {
+        scopedTitleAuthority.republish(changedMobileWorktrees)
+      } else if (previousTitleAuthority) {
+        this.republishSessionTitleAuthorityChanges(previousTitleAuthority, changedMobileWorktrees)
+      }
+      if (absorbedMobileAliases.size > 0) {
+        this.emitAbsorbedMobileSessionAliases(absorbedMobileAliases, changedMobileWorktrees)
+      }
+      for (const worktreeId of changedMobileWorktrees) {
+        if (this.mobileSessionTabsByWorktree.has(worktreeId)) {
+          this.scheduleMobileSessionTabsChanged(worktreeId)
+        }
+      }
+      windowGraphLeaves.settleInstalledWindowGraphLeaves({
+        leaves: this.leaves,
+        previousLeaves,
+        graphWasReady,
+        hasOrchestrationDb: Boolean(this._orchestrationDb),
+        hasDispatchContexts: Boolean(this._orchestrationDb?.hasAnyDispatchContexts()),
+        adoptPreAllocatedHandle: (leaf) => this.adoptPreAllocatedHandle(leaf),
+        issueHandle: (leaf) => this.issueHandle(leaf),
+        deliverPendingMessagesForPty: (ptyId) => this.deliverPendingMessagesForPty(ptyId)
+      })
 
-    // createTerminal waits for graph sync; drain callbacks only after updating leaves.
-    for (const cb of Array.from(this.graphSyncCallbacks)) {
-      cb()
-    }
+      // createTerminal waits for graph sync; drain callbacks only after updating leaves.
+      for (const cb of Array.from(this.graphSyncCallbacks)) {
+        cb()
+      }
 
-    if (!graphWasReady || haveOrchestrationRelevantLeavesChanged(previousLeaves, this.leaves)) {
-      this.agentProjections.orchestrationReply.invalidate()
+      if (
+        !graphWasReady ||
+        (leavesChanged && haveOrchestrationRelevantLeavesChanged(previousLeaves, this.leaves))
+      ) {
+        this.agentProjections.orchestrationReply.invalidate()
+      }
+    } finally {
+      this.activeScopedTitleAuthority = previousActiveScoped
     }
 
     // Main reinstalling its own panes under the same publisher does not supersede that publisher's graph.
@@ -331,7 +322,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       windowId,
       graph,
       options,
-      headlessSeq: this.headlessGraphSeq,
       mobileSessionResyncWorktrees
     })
   }

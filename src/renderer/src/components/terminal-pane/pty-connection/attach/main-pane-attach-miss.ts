@@ -15,6 +15,7 @@ import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
 import { startPaneThroughMain } from '../spawn/main-pane-start-request'
 import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 type Reattach = () => Promise<boolean>
 
@@ -30,6 +31,9 @@ export function onPaneAttachMiss(
   miss: PaneAttachMiss,
   reattach: Reattach
 ): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return
+  }
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> MAIN HOLDS ${miss.state}`)
   switch (miss.state) {
     case 'held': {

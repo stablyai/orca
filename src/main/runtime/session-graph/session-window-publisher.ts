@@ -14,6 +14,8 @@ import type {
   RuntimeSyncWindowGraphResult
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
+import { MainRowStatusMembersCollector } from './main-row-status-members'
 
 export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWithAttachWindow {
   protected abstract hasTerminalStatusListeners(): boolean
@@ -59,10 +61,15 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     RendererStatusReplica,
     Map<string, RuntimeMobileSessionTabsSnapshot>
   >()
+  private readonly mainRowCollectors = new WeakMap<
+    RendererStatusReplica,
+    MainRowStatusMembersCollector
+  >()
 
   protected captureRendererStatusBindings(
     graph: RuntimeSyncWindowGraph,
-    worktrees: ReadonlySet<string>
+    worktrees: ReadonlySet<string>,
+    boundWorktrees?: Set<string>
   ): Map<string, string | null> {
     const bindings = new Map<string, string | null>()
     for (const leaf of graph.leaves) {
@@ -72,6 +79,7 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
           this.leaves.get(this.getLeafKey(leaf.tabId, leaf.leafId))?.ptyId !== leaf.ptyId)
       ) {
         bindings.set(makePaneKey(leaf.tabId, leaf.leafId), leaf.ptyId)
+        boundWorktrees?.add(leaf.worktreeId)
       }
     }
     return bindings
@@ -83,7 +91,8 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     isAuthoritative: boolean,
     graph: RuntimeSyncWindowGraph,
     rawBindings: ReadonlyMap<string, string | null>,
-    changedMobileWorktrees: Set<string>
+    changedMobileWorktrees: Set<string>,
+    boundWorktrees?: ReadonlySet<string>
   ): void {
     const pool = windowStatusReplicaPool(this)
     const replica = pool.ensureReplica(windowId)
@@ -91,6 +100,11 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     if (!fromMap) {
       fromMap = new Map()
       this.statusMembersFrom.set(replica, fromMap)
+    }
+    let mainRowCollector = this.mainRowCollectors.get(replica)
+    if (!mainRowCollector) {
+      mainRowCollector = new MainRowStatusMembersCollector()
+      this.mainRowCollectors.set(replica, mainRowCollector)
     }
     const { members, reconciled } = collectWindowStatusMembers({
       pool,
@@ -108,7 +122,16 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
       getStoredSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
       getAcceptedStamp: (worktreeId) =>
         this.acceptedRendererMobileSnapshotByWorktree.get(worktreeId),
-      allStoredWorktreeIds: () => this.mobileSessionTabsByWorktree.keys()
+      allStoredWorktreeIds: () => this.mobileSessionTabsByWorktree.keys(),
+      mainRowCollector,
+      mainRowContext: {
+        owned: startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null,
+        snapshots: this.mobileSessionTabsByWorktree,
+        tabs: this.tabs,
+        leaves: this.leaves,
+        getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId)
+      },
+      boundWorktrees
     })
     for (const worktreeId of pool.reconcileGraph(
       windowId,
@@ -177,20 +200,78 @@ export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWit
     return rendererGeneration
   }
 
+  protected syncWindowGraphGrids(
+    windowId: number,
+    graph: RuntimeSyncWindowGraph,
+    republishedByMain?: boolean
+  ): {
+    terminalGroupGridSizes?: RuntimeSyncWindowGraph['terminalGroupGridSizes']
+    singleGroupWorkspaceGridSize?: RuntimeSyncWindowGraph['singleGroupWorkspaceGridSize']
+  } | null {
+    if (republishedByMain || !this.windowPublishers.recordGrids(windowId, graph)) {
+      return null
+    }
+    return {
+      terminalGroupGridSizes: this.windowPublishers.grids.byGroupId,
+      singleGroupWorkspaceGridSize: this.windowPublishers.grids.singleGroupFor(
+        this.authoritativeWindowId,
+        this.authoritativeWindowId
+      )
+    }
+  }
+
+  protected consumeWindowGraphMobileResync(
+    windowId: number,
+    mobileSessionTabs: RuntimeSyncWindowGraph['mobileSessionTabs'],
+    mobileSessionResyncWorktrees: Set<string>
+  ): void {
+    if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      return
+    }
+    const incomingMobileWorktrees =
+      mobileSessionTabs !== undefined
+        ? new Set(mobileSessionTabs.map((snapshot) => snapshot.worktree))
+        : null
+    this.windowPublishers.consumePendingMobileResync(
+      windowId,
+      incomingMobileWorktrees,
+      (worktreeId) => this.mobileSessionTabsByWorktree.has(worktreeId),
+      mobileSessionResyncWorktrees
+    )
+  }
+
+  protected recordWindowGenerationAndStatusEpoch(
+    windowId: number,
+    isAuthoritative: boolean,
+    rendererGeneration: string | null | undefined
+  ): string | null {
+    this.windowPublishers.recordGeneration(this.windowPublishers.get(windowId), rendererGeneration)
+    if (isAuthoritative && rendererGeneration !== undefined) {
+      this.rendererGeneration = rendererGeneration
+    }
+    return (
+      rendererGeneration ??
+      (isAuthoritative
+        ? this.rendererGeneration
+        : (this.windowPublishers.get(windowId)?.rendererGeneration ?? null))
+    )
+  }
+
+  protected readonly headlessGraphSeq = { value: 0 }
+
   protected buildWindowGraphSyncReply(args: {
     windowId: number
     graph: RuntimeSyncWindowGraph
     options?: { includeAgentSenders?: boolean; republishedByMain?: boolean }
-    headlessSeq: { value: number }
     mobileSessionResyncWorktrees: ReadonlySet<string>
   }): () => RuntimeSyncWindowGraphResult | Promise<RuntimeSyncWindowGraphResult> {
-    const { windowId, graph, options, headlessSeq, mobileSessionResyncWorktrees } = args
+    const { windowId, graph, options, mobileSessionResyncWorktrees } = args
     const omitSenders =
       options?.includeAgentSenders === false || windowId === HEADLESS_RUNTIME_WINDOW_ID
     return this.windowPublishers.buildGraphReply({
       windowId,
       republishedByMain: options?.republishedByMain,
-      headlessSeq,
+      headlessSeq: this.headlessGraphSeq,
       isCurrentState: () => ({
         authoritativeWindowId: this.authoritativeWindowId,
         graphStatus: this.graphStatus

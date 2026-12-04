@@ -1,9 +1,14 @@
 const { existsSync } = require('node:fs')
 const { join } = require('node:path')
 
-// Only main-valued switches compile dark paths; marked main/mobile-web/orcad/template outputs cannot ship.
-// Packaging and release templates also reject enabled switch environment variables.
+// MULTIWINDOW BRANCH ONLY (never merge to main):
+// ORCA_LAYOUT_OWNER defaults on (`defaultOn: true`) so local dev, vitest, e2e, packaged, and ad hoc
+// builds of `multiwindow` run with main-owned layout on without setting ORCA_LAYOUT_OWNER=main.
+// Explicit ORCA_LAYOUT_OWNER=window still turns it off for switch-off tests.
+// assertNotDarkBuild allows defaultOn switches while continuing to refuse other dark switches.
 const DARK_BUILD_SWITCHES = [
+  // src/shared/workspace-layout/layout-owner-switch.ts: makes the startup setting able to pick the new layout path
+  { variable: 'ORCA_LAYOUT_OWNER', off: 'window', defaultOn: true },
   // src/shared/sidebar-list/feed/sidebar-inputs-switch.ts
   { variable: 'ORCA_SIDEBAR_INPUTS', off: 'window' }
 ]
@@ -12,8 +17,14 @@ function markerFileName(darkSwitch) {
   return `${darkSwitch.variable}_MAIN`
 }
 
+function isTurnedOn(darkSwitch, env) {
+  return darkSwitch.defaultOn
+    ? env[darkSwitch.variable] !== darkSwitch.off
+    : env[darkSwitch.variable] === 'main'
+}
+
 function turnedOn(env) {
-  return DARK_BUILD_SWITCHES.filter((darkSwitch) => env[darkSwitch.variable] === 'main')
+  return DARK_BUILD_SWITCHES.filter((darkSwitch) => isTurnedOn(darkSwitch, env))
 }
 
 /** Every switch's define: 'main' only when asked, so other builds fold the branches away. */
@@ -57,13 +68,14 @@ function assertUnmarked(outputDirs, switches) {
 }
 
 function assertNotDarkBuild(outputDirs, env = process.env) {
-  const [asked] = turnedOn(env)
+  const disallowed = DARK_BUILD_SWITCHES.filter((darkSwitch) => !darkSwitch.defaultOn)
+  const asked = disallowed.find((darkSwitch) => isTurnedOn(darkSwitch, env))
   if (asked) {
     throw new Error(
       `${asked.variable}=main is for dark test builds; unset it to package a release.`
     )
   }
-  assertUnmarked(outputDirs, DARK_BUILD_SWITCHES)
+  assertUnmarked(outputDirs, disallowed)
 }
 
 /** For a build that may itself be dark: refuses only outputs marked by a switch this build has off. */

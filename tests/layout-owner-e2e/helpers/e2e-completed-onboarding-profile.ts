@@ -4,7 +4,6 @@ import {
 } from '../../../src/shared/onboarding/onboarding-defaults'
 import { FEATURE_INTERACTION_IDS } from '../../../src/shared/feature-education/interactions/feature-interaction-catalog'
 import { FEATURE_TIP_IDS } from '../../../src/shared/feature-education/feature-tips'
-import { withUnaskedAgentsGranted } from '../../../src/shared/agent-hook-listener/configuration/agent-hook-consent'
 
 const SEEN_FIRST_RUN_CONTEXTUAL_TOUR_IDS = [
   'workspace-board',
@@ -23,9 +22,7 @@ export function getE2ECompletedOnboardingProfile() {
         optedIn: true,
         installId: '00000000-0000-4000-8000-000000000000',
         existedBeforeTelemetryRelease: false
-      },
-      // Answered hook consent, as a returning user has: the consent dialog hides the page from clicks and role queries.
-      agentHookConsent: withUnaskedAgentsGranted(undefined)
+      }
     },
     onboarding: {
       flowVersion: ONBOARDING_FLOW_VERSION,

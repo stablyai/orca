@@ -142,6 +142,7 @@ function buildProjectWindowRows(args: {
     sortBy: 'name',
     worktrees: visibleWorktrees,
     repoMap,
+    repos: args.repos,
     prGroupOf: () => 'in-progress',
     workspaceStatuses: [],
     projectOrderBy: 'manual',

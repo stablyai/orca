@@ -21,8 +21,9 @@ import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconc
 import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
 // oxfmt-ignore
 import { isAgentStatusHooksEnabledForAgent, isAgentStatusHooksSwitchedOnForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { startHostManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
-import { registerAgentHookConsentIpc } from '../agent-hooks/installation/agent-hook-consent-ipc'
+import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+// oxfmt-ignore
+import { ensureAgentHookBirthProof, runAfterAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
 import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
@@ -39,6 +40,7 @@ import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-
 import {
   registerDeferredDesktopCoreServices,
   scheduleDeferredMaintenance,
+  startDeferredProviderSync,
   WORKTREE_TRASH_SWEEP_FALLBACK_MS
 } from './desktop-core-deferred-maintenance'
 import { logStartupMilestone } from '../startup/diagnostics/startup-diagnostics'
@@ -270,7 +272,6 @@ export async function composeDesktopCore(
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   installAgentTurnWorktreeActivity()
   await initializeMainProcessPlugins(core, store)
-  registerAgentHookConsentIpc(store, { shouldHydrateShellPath: paths.isPackaged })
   startBrowserAutomation(core, runtime, native, paths.userData)
   let releaseProviderMaintenance: () => void = () => {}
   const providerMaintenanceReady = new Promise<void>((resolve) => {
@@ -285,22 +286,11 @@ export async function composeDesktopCore(
   )
   scheduleDeferredMaintenance(runtime, store, deps, () => releaseProviderMaintenance())
   native.startThemeAndSpeech(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
-  void providerMaintenanceReady.then(async () => {
-    const [{ startCodexStateDbBackfillRecoveryInBackground }, { getOrcaManagedCodexHomePath }] =
-      await Promise.all([
-        import('../codex/history/index/codex-state-db-backfill-recovery'),
-        import('../codex/configuration/homes/codex-home-paths')
-      ])
-    startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
-  })
-  // Grok's, Cursor's and Droid's own MCP files follow the host list.
-  void providerMaintenanceReady.then(async () => {
-    const { startMcpAgentFileSync } = await import('../mcp-servers/agent-files/mcp-agent-file-sync')
-    deps.registerCleanup(startMcpAgentFileSync())
-  })
+  startDeferredProviderSync(providerMaintenanceReady, deps.registerCleanup)
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
+  const birthProof = ensureAgentHookBirthProof(store, paths.userData)
   startCodexHooks({
-    startAfter: providerMaintenanceReady,
+    startAfter: birthProof?.then(() => providerMaintenanceReady) ?? providerMaintenanceReady,
     pathReady: paths.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve(),
     isEnabled: () => isAgentStatusHooksEnabledForAgent(store.getSettings(), 'codex'),
     shouldWarmAnswer: () => isAgentStatusHooksSwitchedOnForAgent(store.getSettings(), 'codex'),
@@ -312,9 +302,12 @@ export async function composeDesktopCore(
     }
   })
   if (shouldInstallManagedHooks(!paths.isPackaged)) {
-    core.installRemoteManagedAgentHooks = startHostManagedAgentHooks(store, {
-      isQuitting: native.isQuitting,
-      shouldHydrateShellPath: paths.isPackaged
+    runAfterAgentHookBirthProof(birthProof, () => {
+      void reconcileStartupManagedAgentHooks({
+        getSettings: () => store.getSettings(),
+        isQuitting: native.isQuitting,
+        shouldHydrateShellPath: paths.isPackaged
+      })
     })
   }
   native.startCrashObservers()

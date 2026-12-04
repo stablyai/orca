@@ -6,6 +6,18 @@ export type LayoutOwner = 'window' | 'main'
 /** Default on the multiwindow branch; pass 'window' via env or flag file to force off in tests. */
 export const DEFAULT_LAYOUT_OWNER: LayoutOwner = 'main'
 
+/** Substituted by the dark builds (config/dark-build-switches.cjs); undeclared elsewhere. */
+declare const ORCA_LAYOUT_OWNER: 'window' | 'main' | undefined
+
+/** Only a build made with ORCA_LAYOUT_OWNER=main can take the new path; packaging refuses such a build. */
+export const LAYOUT_OWNER_BUILD_ENABLED =
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside dark builds; a bare read throws.
+  typeof ORCA_LAYOUT_OWNER !== 'undefined' && ORCA_LAYOUT_OWNER === 'main'
+
+/** Why a host on a shipped build stays on the window path when its setting asks for main. */
+export const LAYOUT_OWNER_BUILD_DISABLED_WARNING =
+  '[layout-owner] this build was made without ORCA_LAYOUT_OWNER=main; using the window path'
+
 /** The desktop's override, either way; without it the desktop reads LAYOUT_OWNER_FLAG_FILE_NAME in userData. */
 export const LAYOUT_OWNER_ENV = 'ORCA_LAYOUT_OWNER'
 /** orcad and Electron serve read only this, so a desktop's choice never flips a server. */
