@@ -1,4 +1,4 @@
-import { chmod, readdir, rename, rm } from 'node:fs/promises'
+import { chmod, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
@@ -6,7 +6,9 @@ import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-fil
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import {
   archiveWithoutOverwrite,
-  restoreHeldWithoutOverwrite
+  preserveStageEntryOffPath,
+  restoreHeldAtomic,
+  restoreReadOnlyMode
 } from './native-file-credential-archive'
 import {
   hasReapableLockStagingEntry,
@@ -18,11 +20,10 @@ import {
   MAX_ANTIGRAVITY_CREDENTIAL_BYTES,
   PRIVATE_STAGE_ERROR,
   RECOVERY_CONFLICT,
+  classifyStageEntries,
   credentialStagePaths,
   hasReadOnlyRollbackEntry,
   isActiveStageEntry,
-  isAttemptTempEntry,
-  isHeldStageEntry,
   isRollbackStageEntry,
   lockStagingNonce,
   lstatBigIntOrNull,
@@ -30,6 +31,7 @@ import {
   readLiveCredentialStrict,
   readValidLiveCredential,
   verifyPrivateStageDir,
+  type ClassifiedStageEntries,
   type CredentialStagePaths
 } from './native-file-credential-stage'
 
@@ -39,66 +41,30 @@ function assertLockHeld(isCompromised: () => boolean): void {
   }
 }
 
-async function restoreReadOnlyMode(filePath: string): Promise<void> {
-  const meta = await lstatOrNull(filePath)
-  if (meta?.isFile() && meta.nlink === 1 && (meta.mode & 0o777) === 0o400) {
-    await chmod(filePath, 0o600)
-  }
-}
-
-async function preserveRollbackOffPath(
-  rollbackPath: string,
-  paths: CredentialStagePaths
-): Promise<void> {
-  await restoreReadOnlyMode(rollbackPath)
-  await archiveWithoutOverwrite(rollbackPath, paths, 'unconfirmed')
-}
-
-export async function transitionHeldToRollback(
-  heldPath: string,
-  rollbackPath: string,
-  isCompromised: () => boolean
-): Promise<boolean> {
-  try {
-    await rename(heldPath, rollbackPath)
-    return true
-  } catch (error) {
-    if (isCompromised() && errnoCodeOrUnknown(error) === 'ENOENT') {
-      return false
-    }
-    throw error
-  }
-}
-
-export async function restoreHeldViaRollback(
-  heldPath: string,
-  rollbackPath: string,
+async function archiveStageEntries(
   paths: CredentialStagePaths,
-  targetPath: string,
-  readRaw: (file: string) => Promise<string | null>,
-  parseCredential: (raw: string) => AntigravityNativeCredential,
+  entries: readonly string[],
   isCompromised: () => boolean
-): Promise<{ restored: boolean; competing: AntigravityNativeCredential | null }> {
-  assertLockHeld(isCompromised)
-  // Keep `heldPath` auto-recoverable until the canonical path is restored or confirmed live.
-  const restored = await restoreHeldWithoutOverwrite(heldPath, targetPath)
-  let competing: AntigravityNativeCredential | null = null
-  if (!restored) {
-    competing = await readValidLiveCredential(targetPath, readRaw, parseCredential)
-    if (!competing) {
-      throw new Error(RECOVERY_CONFLICT)
-    }
+): Promise<void> {
+  for (const entry of entries) {
+    assertLockHeld(isCompromised)
+    await preserveStageEntryOffPath(join(paths.stageDir, entry), paths)
   }
-  // Canonical token is now live; move held to rollback and persist dir before stageDir so rollback never outlives an unpersisted link.
-  const movedToRollback = await transitionHeldToRollback(heldPath, rollbackPath, isCompromised)
-  await bestEffortFsyncDirectory(paths.dir)
-  if (movedToRollback) {
-    await bestEffortFsyncDirectory(paths.stageDir)
-    if (!isCompromised()) {
-      await rm(rollbackPath, { force: true })
-    }
+}
+
+async function cleanupTransientStageEntries(
+  paths: CredentialStagePaths,
+  classified: ClassifiedStageEntries,
+  isCompromised: () => boolean
+): Promise<void> {
+  for (const entry of [...classified.probeEntries, ...classified.orphanTempEntries]) {
+    assertLockHeld(isCompromised)
+    await rm(join(paths.stageDir, entry), { force: true })
   }
-  return { restored, competing }
+  for (const { entry, nonce } of classified.lockStagingEntries) {
+    assertLockHeld(isCompromised)
+    await reapAbandonedLockStagingDir(join(paths.stageDir, entry), nonce)
+  }
 }
 
 export async function reconcileStaleStageUnlocked(
@@ -110,26 +76,15 @@ export async function reconcileStaleStageUnlocked(
   needLiveCredential = true
 ): Promise<{ recovered: boolean; liveCredential: AntigravityNativeCredential | null }> {
   const entries = await readdir(paths.stageDir)
-  const heldPaths: string[] = []
-  const rollbackPaths: string[] = []
-  for (const entry of entries) {
-    if (isAttemptTempEntry(paths.base, entry)) {
-      assertLockHeld(isCompromised)
-      await rm(join(paths.stageDir, entry), { force: true })
-    } else if (isHeldStageEntry(paths.base, entry)) {
-      heldPaths.push(join(paths.stageDir, entry))
-    } else if (isRollbackStageEntry(paths.base, entry)) {
-      rollbackPaths.push(join(paths.stageDir, entry))
-    } else {
-      const nonce = lockStagingNonce(paths.base, entry)
-      if (nonce) {
-        assertLockHeld(isCompromised)
-        await reapAbandonedLockStagingDir(join(paths.stageDir, entry), nonce)
-      }
-    }
-  }
+  // Classify all entries before deleting any `.tmp` so attempt-ID pairing with `.held` stays intact.
+  const classified = classifyStageEntries(paths.base, entries)
   const targetMeta = await lstatBigIntOrNull(path)
-  if (heldPaths.length === 0 && rollbackPaths.length === 0) {
+  if (
+    classified.prePublishHolds.length === 0 &&
+    classified.postPublishHolds.length === 0 &&
+    classified.rollbackEntries.length === 0
+  ) {
+    await cleanupTransientStageEntries(paths, classified, isCompromised)
     const liveCredential =
       needLiveCredential && targetMeta
         ? await readLiveCredentialStrict(path, readRaw, parseCredential)
@@ -143,32 +98,36 @@ export async function reconcileStaleStageUnlocked(
       throw new Error(RECOVERY_CONFLICT)
     }
     await bestEffortFsyncDirectory(paths.dir)
-    for (const heldPath of heldPaths) {
+    await cleanupTransientStageEntries(paths, classified, isCompromised)
+    for (const { entry, tempEntry } of classified.prePublishHolds) {
+      const heldPath = join(paths.stageDir, entry)
       const heldMeta = await lstatOrNull(heldPath)
       assertLockHeld(isCompromised)
       await (heldMeta?.isDirectory()
         ? archiveWithoutOverwrite(heldPath, paths, 'unconfirmed')
         : rm(heldPath, { force: true }))
+      if (tempEntry) {
+        assertLockHeld(isCompromised)
+        await rm(join(paths.stageDir, tempEntry), { force: true })
+      }
     }
-    for (const rollbackPath of rollbackPaths) {
-      const rollbackBig = await lstatBigIntOrNull(rollbackPath)
+    for (const entry of [...classified.postPublishHolds, ...classified.rollbackEntries]) {
+      const stagePath = join(paths.stageDir, entry)
+      const stageBig = await lstatBigIntOrNull(stagePath)
       assertLockHeld(isCompromised)
-      // Same inode proves rollback was restored live; a different inode may hold unverified displaced bytes.
-      if (rollbackBig && rollbackBig.dev === targetMeta.dev && rollbackBig.ino === targetMeta.ino) {
-        await rm(rollbackPath, { force: true })
-      } else if (rollbackBig) {
-        await preserveRollbackOffPath(rollbackPath, paths)
+      // Same inode proves the file was restored live; a different inode may hold unverified displaced bytes.
+      if (stageBig && stageBig.dev === targetMeta.dev && stageBig.ino === targetMeta.ino) {
+        await rm(stagePath, { force: true })
+      } else if (stageBig) {
+        await preserveStageEntryOffPath(stagePath, paths)
       }
     }
     return { recovered: false, liveCredential }
   }
-  if (heldPaths.length > 0) {
-    for (const rollbackPath of rollbackPaths) {
-      assertLockHeld(isCompromised)
-      await preserveRollbackOffPath(rollbackPath, paths)
-    }
-    const [primaryHeld, ...extraHolds] = heldPaths
-    const heldMeta = await lstatOrNull(primaryHeld!)
+  if (classified.prePublishHolds.length > 0) {
+    const [primary, ...extraHolds] = classified.prePublishHolds
+    const primaryHeld = join(paths.stageDir, primary!.entry)
+    const heldMeta = await lstatOrNull(primaryHeld)
     if (!heldMeta) {
       return { recovered: false, liveCredential: null }
     }
@@ -182,35 +141,56 @@ export async function reconcileStaleStageUnlocked(
       throw new Error(PRIVATE_STAGE_ERROR)
     }
     if (heldMeta.isFile() && heldMeta.nlink === 1 && (heldMeta.mode & 0o777) === 0o400) {
-      await chmod(primaryHeld!, 0o600)
+      assertLockHeld(isCompromised)
+      await chmod(primaryHeld, 0o600)
     }
     if (
       heldMeta.isFile() &&
-      !(await readValidLiveCredential(primaryHeld!, readRaw, parseCredential))
+      !(await readValidLiveCredential(primaryHeld, readRaw, parseCredential))
     ) {
       throw new Error(RECOVERY_CONFLICT)
     }
-    const rollbackPath = primaryHeld!.replace(/\.held$/, '.rollback')
-    const { restored, competing } = await restoreHeldViaRollback(
-      primaryHeld!,
-      rollbackPath,
+    const { restored, competing } = await restoreHeldAtomic(
+      primaryHeld,
       paths,
       path,
       readRaw,
       parseCredential,
       isCompromised
     )
+    if (primary!.tempEntry) {
+      assertLockHeld(isCompromised)
+      await rm(join(paths.stageDir, primary!.tempEntry), { force: true })
+    }
     for (const extra of extraHolds) {
       assertLockHeld(isCompromised)
-      await archiveWithoutOverwrite(extra, paths, 'unconfirmed')
+      await preserveStageEntryOffPath(join(paths.stageDir, extra.entry), paths)
+      if (extra.tempEntry) {
+        assertLockHeld(isCompromised)
+        await rm(join(paths.stageDir, extra.tempEntry), { force: true })
+      }
     }
+    await archiveStageEntries(
+      paths,
+      [...classified.postPublishHolds, ...classified.rollbackEntries],
+      isCompromised
+    )
+    await cleanupTransientStageEntries(paths, classified, isCompromised)
     const liveCredential =
       competing ?? (await readLiveCredentialStrict(path, readRaw, parseCredential))
     return { recovered: restored, liveCredential }
   }
-  // An absent live token with only `.rollback` must not be auto-restored (may follow post-publish logout).
-  for (const rollbackPath of rollbackPaths) {
-    await restoreReadOnlyMode(rollbackPath)
+  await archiveStageEntries(paths, classified.postPublishHolds, isCompromised)
+  await cleanupTransientStageEntries(paths, classified, isCompromised)
+  if (classified.rollbackEntries.length === 0) {
+    // Missing `<id>.tmp` proves `rename(temp, path)` already committed; an absent live token is an explicit logout.
+    await bestEffortFsyncDirectory(paths.stageDir)
+    return { recovered: false, liveCredential: null }
+  }
+  // An absent live token with legacy `.rollback` entries must not be auto-restored (may follow post-publish logout).
+  for (const entry of classified.rollbackEntries) {
+    assertLockHeld(isCompromised)
+    await restoreReadOnlyMode(join(paths.stageDir, entry))
   }
   throw new Error(RECOVERY_CONFLICT)
 }
