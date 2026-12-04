@@ -12,6 +12,7 @@ import { MOBILE_RELAY_CLIENT_PLATFORM } from '../transport/encryption/mobile-rel
 
 export type PairingCandidateClient = {
   sendRequest(method: string, params?: unknown): Promise<RpcResponse>
+  getTranscriptHashB64?: () => string | null
   close(): void
 }
 

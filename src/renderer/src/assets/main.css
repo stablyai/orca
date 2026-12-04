@@ -3884,7 +3884,6 @@ html.native-shell .app-layout {
   color: var(--muted-foreground);
   font-style: normal;
   opacity: 0.75;
-  margin-left: 3em;
 }
 
 .monaco-editor .orca-conflict-marker-label {

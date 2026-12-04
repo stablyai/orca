@@ -38,8 +38,13 @@ const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
 export type PairedE2EEClientCredential = PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential
 
 export class PairedE2EEAuthenticationError extends Error {
-  constructor() {
-    super('E2EE device authentication rejected')
+  constructor(
+    readonly code?: string,
+    readonly deviceId?: string
+  ) {
+    super(
+      code ? `E2EE device authentication rejected (${code})` : 'E2EE device authentication rejected'
+    )
   }
 }
 
@@ -119,6 +124,14 @@ export class PairedE2EEV2PhysicalChannel {
     return this.enqueueReady({ kind: 'binary', plaintext })
   }
 
+  getTranscriptHashB64(): string | null {
+    return this.args.handshake.transcriptHashB64()
+  }
+
+  getAuthKind(): 'token' | 'device-key' {
+    return this.args.credential.kind
+  }
+
   dispose(): void {
     this.generation++
     this.authSent = false
@@ -168,7 +181,10 @@ export class PairedE2EEV2PhysicalChannel {
       const reply =
         typeof plaintext === 'string' ? this.args.handshake.classifyAuthReply(plaintext) : null
       if (reply?.kind === 'rejected' && reply.type === 'e2ee_error') {
-        throw new PairedE2EEAuthenticationError()
+        throw new PairedE2EEAuthenticationError(
+          reply.errorCode ?? undefined,
+          reply.errorDeviceId ?? undefined
+        )
       }
       if (reply?.kind !== 'authenticated') {
         throw new Error('Invalid E2EE v2 authenticated response')
@@ -198,7 +214,7 @@ export class PairedE2EEV2PhysicalChannel {
     this.sendAuth(generation)
   }
 
-  // Why direct, not queued: auth is counter 0; token auth seals synchronously so pipelined RPCs strictly follow it.
+  // Why direct, not queued: auth is counter 0; sync credentials seal synchronously so pipelined RPCs strictly follow it.
   private sendAuth(generation: number): void {
     const authOptions = this.args.clientCapabilities
       ? { clientCapabilities: this.args.clientCapabilities }
@@ -247,7 +263,6 @@ export class PairedE2EEV2PhysicalChannel {
     return true
   }
 }
-
 function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }

@@ -51,7 +51,11 @@ function relayToHost(
     deviceRegistry: registry,
     e2eeKeypair: { ...desktop, publicKeyB64: desktopPublicKeyB64 },
     onText: (socket, plaintext, reply) => {
-      const request = JSON.parse(plaintext) as Record<string, unknown>
+      const parsed: unknown = JSON.parse(plaintext)
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        throw new Error('Expected JSON object request')
+      }
+      const request = Object.fromEntries(Object.entries(parsed))
       requests.push(request)
       capabilities.push(socket.clientCapabilities)
       reply(JSON.stringify({ id: request.id, ok: true, result: socket.device.deviceId }))

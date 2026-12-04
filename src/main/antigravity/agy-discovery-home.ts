@@ -8,7 +8,11 @@ import {
 } from '../filesystem/owned-temp-staging-root'
 import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { waitForAntigravityCredentialSwitchSettlement } from './native-file-credential-switch-wait'
+import {
+  hasCrossProcessAntigravityCredentialSwitch,
+  waitForAntigravityCredentialSwitchSettlement
+} from './native-file-credential-switch-wait'
+import { reconcileAbandonedAntigravityCredentialSwitch } from './native-file-credentials'
 
 // A crashed host's stdio child can briefly outlive it while its supervisor drains.
 const CRASH_GRACE_MS = 5 * 60_000
@@ -84,14 +88,26 @@ export async function agyDiscoveryHomeArgs(folder: string, sourceHome?: string):
     const tokenSource = join(from, 'antigravity-oauth-token')
     await copyFile(tokenSource, join(target, 'antigravity-oauth-token')).catch(async (error) => {
       if (isMissing(error) && appData === 'antigravity-cli' && process.platform !== 'win32') {
-        const settlement = await waitForAntigravityCredentialSwitchSettlement(
-          tokenSource,
-          AbortSignal.timeout(150)
-        )
-        if (settlement !== 'settled') {
+        const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenSource)
+        if (settlement === 'pending') {
+          const recovery = await reconcileAbandonedAntigravityCredentialSwitch(tokenSource)
+          if (recovery.status !== 'reconciled') {
+            throw new Error('Antigravity is switching accounts; try again in a moment.')
+          }
+        } else if (settlement !== 'settled') {
           throw new Error('Antigravity is switching accounts; try again in a moment.')
         }
-        await copyFile(tokenSource, join(target, 'antigravity-oauth-token')).catch(ignoreMissing)
+        await copyFile(tokenSource, join(target, 'antigravity-oauth-token')).catch(
+          async (retryError) => {
+            if (
+              isMissing(retryError) &&
+              (await hasCrossProcessAntigravityCredentialSwitch(tokenSource))
+            ) {
+              throw new Error('Antigravity is switching accounts; try again in a moment.')
+            }
+            ignoreMissing(retryError)
+          }
+        )
         return
       }
       ignoreMissing(error)

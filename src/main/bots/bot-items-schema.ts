@@ -8,6 +8,7 @@ import {
 } from '../sqlite/sqlite-schema-write-floor'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
 import {
+  BOT_ITEMS_REASSIGN_STEP,
   ensureItemsAccountsColumn,
   RESERVED_PREVIEW_STEP,
   returnPreviewAccountsStep
@@ -155,7 +156,7 @@ const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
 ]
 
 /** New steps go here, from step 6: step 5 is reserved for a preview's files. */
-const BOT_ITEMS_STEPS_FROM_6: readonly SqliteMigration[] = []
+const BOT_ITEMS_STEPS_FROM_6: readonly SqliteMigration[] = [BOT_ITEMS_REASSIGN_STEP]
 
 /** Each step once, in order; exported so a test can build an older file. */
 export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] =
@@ -279,6 +280,8 @@ export type BotItemRecord = {
   uid: string
   number: number
   ownerBotId: string
+  assigneeKind: 'owner' | null
+  reassignEvent: number | null
   chatId: string
   source: BotItemSource
   madeBy: BotItemMadeBy | null
@@ -324,4 +327,16 @@ export type BotItemMail = {
   ownerBotId: string
   chatId: string
   changes: { event: BotItemEventRecord; item: BotItemRecord }[]
+}
+
+export type BotItemReassignTarget =
+  | { kind: 'bot'; botId: string; name: string | null; chatId?: string; source?: BotItemSource }
+  | { kind: 'owner' }
+
+export type BotItemReassignOptions = {
+  note?: string
+  expectedVersion?: number
+  fromBotId?: string
+  fromBotName?: string | null
+  fromBotFolder?: string
 }

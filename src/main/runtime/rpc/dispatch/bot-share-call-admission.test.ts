@@ -51,6 +51,7 @@ import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
+import { BOT_ITEMS_METHODS } from '../methods/bots-items'
 import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots-items-owner-methods'
 import { botPeoplePicker } from '../../../../shared/bots/bot-chat-people'
 
@@ -297,6 +298,7 @@ beforeEach(() => {
       }),
       ...BOT_METHODS.filter((method) => method.name === 'bots.roster'),
       ...BOT_ITEMS_OWNER_METHODS,
+      ...BOT_ITEMS_METHODS.filter((method) => method.name === 'bots.items.owner.reassign'),
       ...BOT_METHODS.filter((method) => method.name === 'bots.list'),
       // Their real share decisions: every call below is refused before its handler.
       ...STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS.filter((method) =>
@@ -457,6 +459,14 @@ describe('the share guard', () => {
           })
         )
       ).toBe('not_found')
+      const reassign = (
+        item: string,
+        assignee: { kind: 'owner' } | { kind: 'bot'; botId: string }
+      ) => call('bots.items.owner.reassign', { botId: SHARED.id, item, assignee }).then(errorCode)
+      expect(await reassign(ownersUid, { kind: 'owner' })).toBeNull()
+      expect(await reassign(ownersUid, { kind: 'bot', botId: SHARED.id })).toBeNull()
+      expect(await reassign(otherBotsUid, { kind: 'owner' })).toBe('not_found')
+      expect(await reassign(ownersUid, { kind: 'bot', botId: OTHER.id })).toBe('not_found')
       // Her seen mark is her own; the owner's stays.
       const update = vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, change) => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mark's update is a function of the bot
@@ -812,6 +822,7 @@ describe('the share guard', () => {
         'bots.items.owner.list',
         'bots.items.owner.mark',
         'bots.items.owner.opened',
+        'bots.items.owner.reassign',
         'bots.items.owner.show',
         'bots.items.owner.snooze',
         'bots.items.owner.status',

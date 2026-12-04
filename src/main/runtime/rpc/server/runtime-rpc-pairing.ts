@@ -7,7 +7,7 @@ import type { DeviceRegistry } from './pairing/device-registry'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TokenDeviceEntry } from './pairing/device-entry'
+import { isSupersededMobileTokenRow, type TokenDeviceEntry } from './pairing/device-entry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
 import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import type {
@@ -212,12 +212,15 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       return null
     }
     const computerName = this.runtime.readMachineName()
-    return registry
-      .listDevices()
+    const all = registry.listDevices()
+    return all
       .filter(
         // Phones delegated by another desktop remain that desktop's relay responsibility.
         (device) =>
-          device.scope === 'mobile' && device.lastSeenAt > 0 && device.parentDeviceId === undefined
+          device.scope === 'mobile' &&
+          device.lastSeenAt > 0 &&
+          device.parentDeviceId === undefined &&
+          !isSupersededMobileTokenRow(device, all)
       )
       .map((device) => ({
         phoneKey: device.deviceId,
@@ -301,7 +304,6 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       console.error('[runtime] Failed to persist pairing credential:', error)
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
     }
-    const { hostDescriptor } = this
     const pairingUrl = encodePairingOffer({
       v: PAIRING_OFFER_VERSION,
       endpoint,
@@ -309,7 +311,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       publicKeyB64,
       pairedDeviceId: device.deviceId,
       scope,
-      ...(hostDescriptor && scope === 'runtime' ? { hostDescriptor } : {})
+      ...(this.hostDescriptor && scope === 'runtime' ? { hostDescriptor: this.hostDescriptor } : {})
     })
     return {
       available: true,

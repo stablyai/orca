@@ -6,6 +6,8 @@ import type SyncDatabase from './sync-database'
 
 export type SqliteMigration = {
   sql: string
+  /** Optional idempotent runner used by `migrateSqliteSchema` instead of `db.exec(sql)`. */
+  apply?: (db: SyncDatabase) => void
   /** A build without this step must not write the file: a rename, drop, changed meaning or CHECK, a
    *  NOT NULL column without a default, or a column whose value writers must keep up. A nullable
    *  column, index, table or trigger older builds can ignore does not raise it. */
@@ -77,7 +79,12 @@ export function migrateSqliteSchema(
   for (let step = version; step < migrations.length; step++) {
     db.exec('BEGIN IMMEDIATE')
     try {
-      db.exec(migrations[step]!.sql)
+      const migration = migrations[step]!
+      if (migration.apply) {
+        migration.apply(db)
+      } else {
+        db.exec(migration.sql)
+      }
       writeSqliteWriteFloor(db, writeFloorAfter(migrations, step + 1))
       db.exec(`PRAGMA user_version = ${step + 1}`)
       db.exec('COMMIT')

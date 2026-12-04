@@ -233,6 +233,12 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     identityFlagRoles: { from: 'target' }
   },
   {
+    path: ['orchestration', 'brief'],
+    summary: 'Print the full dispatch brief (preamble and task) for a Dispatch',
+    usage: 'orca orchestration brief --dispatch <dispatch_id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch']
+  },
+  {
     path: ['orchestration', 'ask'],
     summary: 'Ask the coordinator a question; Orca wakes you with the answer',
     usage:

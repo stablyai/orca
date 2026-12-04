@@ -12,8 +12,7 @@ import { RESERVED_PREVIEW_STEP } from './bot-items-accounts-column'
 import { BotItemsStore } from './bot-items-store'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot', chatId: 'home' }
-// A newer build's steps start with the reserved step 5.
-const NEWER = [...BOT_ITEMS_MIGRATIONS, RESERVED_PREVIEW_STEP]
+const NO_OP_STEP: SqliteMigration = { raisesWriteFloor: false, sql: 'SELECT 1' }
 // A newer build's additive step: a nullable column, a trigger of its own, and a redefinition of a
 // trigger this build's open-time DDL also writes.
 const NEWER_OWED_TRIGGER = `CREATE TRIGGER trg_active_item_links_event_owed
@@ -128,23 +127,23 @@ describe('items write floor', () => {
   it("opens today's file, which has no floor, as before on this build and on older and newer ones", () => {
     for (const [migrations, access] of [
       [BOT_ITEMS_MIGRATIONS, 'current'],
-      [BOT_ITEMS_MIGRATIONS.slice(0, 3), 'read-only'],
-      [NEWER, 'current']
+      [BOT_ITEMS_MIGRATIONS.slice(0, -1), 'read-only'],
+      [[...BOT_ITEMS_MIGRATIONS, NO_OP_STEP], 'current']
     ] as const) {
       const db = memoryFileOf(BOT_ITEMS_MIGRATIONS)
       expect(migrateSqliteSchema(db, migrations)).toBe(access)
       db.close()
     }
     const newer = memoryFileOf(BOT_ITEMS_MIGRATIONS)
-    migrateSqliteSchema(newer, NEWER)
-    expect(newer.pragma('user_version', { simple: true })).toBe(NEWER.length)
-    expect(floorOf(newer)).toBe(4)
+    migrateSqliteSchema(newer, [...BOT_ITEMS_MIGRATIONS, NO_OP_STEP])
+    expect(newer.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length + 1)
+    expect(floorOf(newer)).toBe(BOT_ITEMS_MIGRATIONS.length)
     newer.close()
   })
 
   it('keeps writing a file one additive step ahead, leaves its schema alone, and its rows round-trip', () => {
     const { path, uid: kept } = itemsFile()
-    migrateAs(path, [...NEWER, ADDITIVE])
+    migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE])
 
     const store = BotItemsStore.open(path)
     expect(store.readOnly).toBe(false)
@@ -153,7 +152,7 @@ describe('items write floor', () => {
     store.comment(kept, 'on the newer row', BOT)
     store.dispose()
 
-    migrateAs(path, [...NEWER, ADDITIVE])
+    migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE])
     const rows = readFile(path, (db) => ({
       owedTrigger: db
         .prepare("SELECT sql FROM sqlite_master WHERE name = 'trg_active_item_links_event_owed'")
@@ -168,7 +167,7 @@ describe('items write floor', () => {
         { uid: kept, note: null },
         { uid, note: '[]' }
       ],
-      version: NEWER.length + 1
+      version: BOT_ITEMS_MIGRATIONS.length + 1
     })
     const reopened = BotItemsStore.open(path)
     expect(reopened.get(uid)).toMatchObject({ title: 'Written by the older build' })
@@ -178,23 +177,31 @@ describe('items write floor', () => {
     reopened.dispose()
   })
 
-  it("keeps this build's file writable for v1.4.287, whose rows read as the owner's", () => {
-    const { path, uid } = itemsFile()
-    readFile(path, (db) => expect(openAsV1_4_287(db)).toBe(true))
-    const store = BotItemsStore.open(path)
-    expect(store.readOnly).toBe(false)
-    expect(store.get('older-row')).toMatchObject({ title: 'Older', actsForAccounts: null })
-    expect(store.get(uid)?.actsForAccounts).toBeNull()
-    store.dispose()
-  })
-
-  it("opens a preview's version-5 file read-write and returns it to v1.4.287", () => {
+  it("upgrades a v1.4.287 file with older rows reading as the owner's, and blocks v1.4.287 from writing a v6 file", () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-items-floor-'))
     dirs.push(dir)
     const path = join(dir, 'bot-items.sqlite')
-    // The preview ran the four steps, then added the column as step 5, recording no floor.
     readFile(path, (db) => {
-      for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.entries()) {
+      for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 4).entries()) {
+        db.exec(sql)
+        db.exec(`PRAGMA user_version = ${step + 1}`)
+      }
+      expect(openAsV1_4_287(db)).toBe(true)
+    })
+    const store = BotItemsStore.open(path)
+    expect(store.readOnly).toBe(false)
+    expect(store.get('older-row')).toMatchObject({ title: 'Older', actsForAccounts: null })
+    store.dispose()
+    readFile(path, (db) => expect(openAsV1_4_287(db)).toBe(false))
+  })
+
+  it("upgrades a preview's version-5 file to v6 with reassign columns and keeps acts_for_accounts", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-items-floor-'))
+    dirs.push(dir)
+    const path = join(dir, 'bot-items.sqlite')
+    // The preview ran the four steps, then added the accounts column as step 5, recording no floor.
+    readFile(path, (db) => {
+      for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 4).entries()) {
         db.exec(sql)
         db.exec(`PRAGMA user_version = ${step + 1}`)
       }
@@ -219,12 +226,47 @@ describe('items write floor', () => {
     store.dispose()
 
     readFile(path, (db) => {
-      expect(db.pragma('user_version', { simple: true })).toBe(4)
-      expect(openAsV1_4_287(db)).toBe(true)
+      expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
+      expect(floorOf(db)).toBe(BOT_ITEMS_MIGRATIONS.length)
     })
     const reopened = BotItemsStore.open(path)
-    expect(reopened.get(kim)?.actsForAccounts).toEqual(['acct-kim'])
-    expect(reopened.get('older-row')?.actsForAccounts).toBeNull()
+    expect(reopened.get(kim)).toMatchObject({
+      actsForAccounts: ['acct-kim'],
+      assigneeKind: null,
+      reassignEvent: null
+    })
+    reopened.dispose()
+  })
+
+  it('upgrades a main v5 file that already has reassign columns without duplicating them', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-items-floor-'))
+    dirs.push(dir)
+    const path = join(dir, 'bot-items.sqlite')
+    // Main (#56247) ran steps 1..4 plus assignee_kind/reassign_event at step 5 without acts_for_accounts.
+    readFile(path, (db) => {
+      for (const [step, { sql }] of BOT_ITEMS_MIGRATIONS.slice(0, 4).entries()) {
+        db.exec(sql)
+        db.exec(`PRAGMA user_version = ${step + 1}`)
+      }
+      db.exec(BOT_ITEMS_MIGRATIONS[5]!.sql)
+      db.exec('PRAGMA user_version = 5')
+    })
+
+    const store = BotItemsStore.open(path)
+    expect(store.readOnly).toBe(false)
+    const uid = add(store, 'From main v5')
+    store.dispose()
+
+    readFile(path, (db) => {
+      expect(db.pragma('user_version', { simple: true })).toBe(BOT_ITEMS_MIGRATIONS.length)
+      expect(floorOf(db)).toBe(BOT_ITEMS_MIGRATIONS.length)
+    })
+    const reopened = BotItemsStore.open(path)
+    expect(reopened.get(uid)).toMatchObject({
+      title: 'From main v5',
+      actsForAccounts: null,
+      assigneeKind: null
+    })
     reopened.dispose()
   })
 
@@ -275,8 +317,8 @@ describe('items write floor', () => {
 
   it('stays read-only on a file one floor-raising step ahead, and says why in words', () => {
     const { path, uid } = itemsFile()
-    migrateAs(path, [...NEWER, ADDITIVE, RAISING])
-    expect(readFile(path, floorOf)).toBe(NEWER.length + 2)
+    migrateAs(path, [...BOT_ITEMS_MIGRATIONS, ADDITIVE, RAISING])
+    expect(readFile(path, floorOf)).toBe(BOT_ITEMS_MIGRATIONS.length + 2)
 
     const store = BotItemsStore.open(path)
     expect(store.readOnly).toBe(true)
@@ -306,14 +348,20 @@ describe('items write floor', () => {
       sql: 'ALTER TABLE items ADD COLUMN half_done TEXT; SELECT * FROM no_such_table'
     }
     const db = new SyncDatabase(path)
-    expect(() => migrateSqliteSchema(db, [...NEWER, ADDITIVE, failing])).toThrow(/no_such_table/)
+    expect(() => migrateSqliteSchema(db, [...BOT_ITEMS_MIGRATIONS, ADDITIVE, failing])).toThrow(
+      /no_such_table/
+    )
     expect({
       version: db.pragma('user_version', { simple: true }),
       floor: floorOf(db),
       halfDone: db
         .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'half_done'")
         .get()
-    }).toEqual({ version: NEWER.length + 1, floor: 4, halfDone: undefined })
+    }).toEqual({
+      version: BOT_ITEMS_MIGRATIONS.length + 1,
+      floor: BOT_ITEMS_MIGRATIONS.length,
+      halfDone: undefined
+    })
     db.close()
   })
 })

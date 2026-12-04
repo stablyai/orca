@@ -11,6 +11,22 @@ const ITEMS_ACCOUNTS_COLUMN_SQL = 'ALTER TABLE items ADD COLUMN acts_for_account
 export const RESERVED_PREVIEW_STEP: SqliteMigration = { raisesWriteFloor: false, sql: 'SELECT 1' }
 const PREVIEW_VERSION = 5
 
+/** Step 6 (moved from main's step 5): idempotent because main #56247 files already added these at v5. */
+export const BOT_ITEMS_REASSIGN_STEP: SqliteMigration = {
+  raisesWriteFloor: true,
+  sql: 'ALTER TABLE items ADD COLUMN assignee_kind TEXT; ALTER TABLE items ADD COLUMN reassign_event INTEGER;',
+  apply: (db) => {
+    for (const [name, definition] of [
+      ['assignee_kind', 'TEXT'],
+      ['reassign_event', 'INTEGER']
+    ] as const) {
+      if (!db.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = ?").get(name)) {
+        db.exec(`ALTER TABLE items ADD COLUMN ${name} ${definition}`)
+      }
+    }
+  }
+}
+
 function hasItemsAccountsColumn(db: SyncDatabase): boolean {
   return !!db
     .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'acts_for_accounts'")

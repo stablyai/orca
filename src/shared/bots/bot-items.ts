@@ -52,7 +52,8 @@ export const BOT_ITEM_WRITE_METHOD_NAMES = [
   'bots.items.comment',
   'bots.items.done',
   'bots.items.cancel',
-  'bots.items.link'
+  'bots.items.link',
+  'bots.items.reassign'
 ] as const
 
 /** Item reads see only what the calling chat or worker may reach, so the CLI names its caller too. */
@@ -182,12 +183,21 @@ export type BotItemActor =
   | { kind: 'owner'; device?: string; person?: BotChatPerson }
   | { kind: 'orca'; why: string }
 
+/** Who acts on an item: its owning bot or the human owner; never an ephemeral worker. */
+export type BotItemAssignee =
+  | { kind: 'bot'; botId: string; name: string | null }
+  | { kind: 'owner' }
+export function botItemAssignee(item: Pick<BotItem, 'owner' | 'assignee'>): BotItemAssignee {
+  return item.assignee ?? { kind: 'bot', botId: item.owner.botId, name: item.owner.name }
+}
+
 export const BOT_ITEM_EVENT_KINDS = [
   'made',
   'edited',
   'status',
   'commented',
   'linked',
+  'reassigned',
   'snoozed',
   'unsnoozed',
   /** A linked automation ended: ran on its event or deadline, expired, or was cancelled. */
@@ -249,6 +259,8 @@ export type BotItem = {
   uid: string
   number: number
   owner: { botId: string; name: string | null }
+  /** Who is assigned to act on this item: the owning bot (default) or the human owner. Absent from older hosts. */
+  assignee?: BotItemAssignee
   title: string
   description: string | null
   doneMeans: string | null

@@ -8,15 +8,72 @@ import { createRootDispatch } from '../root-dispatch-test-fixture'
 import { dropDerivedDeliverySchema } from './derived-delivery-test-fixture'
 import { resolveOrchestrationMigrationStartVersion } from './orchestration-schema-version-skew'
 
-// Main shipped v52 as the progress columns; earlier sharing builds stamped v52 with acts_for only.
-const SHAPES = {
-  'main v52': { version: 52, drop: ['acts_for'], resumesAt: 52 },
-  'sharing v52': { version: 52, drop: ['progress_note', 'progress_updated_at'], resumesAt: 51 },
-  v51: { version: 51, drop: ['acts_for', 'progress_note', 'progress_updated_at'], resumesAt: 51 },
-  'v53 without acts_for': { version: 53, drop: ['acts_for'], resumesAt: 52 }
-} as const
+// Main shipped v52 (progress) and v53 (brief); earlier sharing previews stamped v52/v53/v54 with acts_for/starter_person.
+const SHAPES: Record<
+  string,
+  {
+    version: number
+    drop: readonly string[]
+    dropCoordinator?: readonly string[]
+    resumesAt: number
+  }
+> = {
+  'main v52': {
+    version: 52,
+    drop: ['brief_fetched_at', 'brief_context', 'acts_for', 'starter_person'],
+    dropCoordinator: ['starter_person'],
+    resumesAt: 52
+  },
+  'sharing v52': {
+    version: 52,
+    drop: [
+      'progress_note',
+      'progress_updated_at',
+      'brief_fetched_at',
+      'brief_context',
+      'starter_person'
+    ],
+    dropCoordinator: ['starter_person'],
+    resumesAt: 51
+  },
+  v51: {
+    version: 51,
+    drop: [
+      'progress_note',
+      'progress_updated_at',
+      'brief_fetched_at',
+      'brief_context',
+      'acts_for',
+      'starter_person'
+    ],
+    dropCoordinator: ['starter_person'],
+    resumesAt: 51
+  },
+  'main v53': {
+    version: 53,
+    drop: ['acts_for', 'starter_person'],
+    dropCoordinator: ['starter_person'],
+    resumesAt: 53
+  },
+  'sharing preview v53 (acts_for without brief_fetched_at)': {
+    version: 53,
+    drop: ['brief_fetched_at', 'brief_context', 'starter_person'],
+    dropCoordinator: ['starter_person'],
+    resumesAt: 52
+  },
+  'sharing preview v54 (acts_for + starter_person without brief_fetched_at)': {
+    version: 54,
+    drop: ['brief_fetched_at', 'brief_context'],
+    resumesAt: 52
+  },
+  'current v55': {
+    version: 55,
+    drop: [],
+    resumesAt: 55
+  }
+}
 
-describe('opening a v51-v53 database from main or an earlier sharing build', () => {
+describe('opening a v51-v55 database from main or an earlier sharing build', () => {
   const directories: string[] = []
   afterEach(() => {
     for (const directory of directories.splice(0)) {
@@ -44,7 +101,9 @@ describe('opening a v51-v53 database from main or an earlier sharing build', () 
     raw
       .prepare(
         `UPDATE dispatch_contexts SET chat_lineage = 1, acts_for = '[{"person":"alice"}]',
-          progress_note = 'halfway', progress_updated_at = '2026-11-20 00:00:00' WHERE id = ?`
+          starter_person = 'acct-alice',
+          progress_note = 'halfway', progress_updated_at = '2026-11-20 00:00:00',
+          brief_fetched_at = '2026-12-01T00:00:00.000Z', brief_context = '{"v":1}' WHERE id = ?`
       )
       .run(dispatch.id)
     raw.exec(`
@@ -56,7 +115,12 @@ describe('opening a v51-v53 database from main or an earlier sharing build', () 
     return { path, dispatchId: dispatch.id, runId: run.id }
   }
 
-  function shape(path: string, version: number, drop: readonly string[]): void {
+  function shape(
+    path: string,
+    version: number,
+    drop: readonly string[],
+    dropCoordinator: readonly string[] = []
+  ): void {
     const raw = new Database(path)
     dropDerivedDeliverySchema(raw)
     // Rebuilt on every open; the builds these shapes stand for had no trigger on the progress columns.
@@ -64,32 +128,54 @@ describe('opening a v51-v53 database from main or an earlier sharing build', () 
     for (const column of drop) {
       raw.exec(`ALTER TABLE dispatch_contexts DROP COLUMN ${column}`)
     }
+    for (const column of dropCoordinator) {
+      raw.exec(`ALTER TABLE coordinator_runs DROP COLUMN ${column}`)
+    }
     raw.pragma(`user_version = ${version}`)
     raw.close()
   }
 
-  for (const [name, { version, drop, resumesAt }] of Object.entries(SHAPES)) {
+  it('initializes a fresh database at v55 with both main brief and sharing columns', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'orca-v55-fresh-'))
+    directories.push(directory)
+    const db = new OrchestrationDb(join(directory, 'orchestration.db'))
+    try {
+      expect(db.db.pragma('user_version', { simple: true })).toBe(55)
+      expect(db.hasColumn('dispatch_contexts', 'brief_fetched_at')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'brief_context')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'acts_for')).toBe(true)
+      expect(db.hasColumn('dispatch_contexts', 'starter_person')).toBe(true)
+      expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
+    } finally {
+      db.close()
+    }
+  })
+
+  for (const [name, { version, drop, dropCoordinator, resumesAt }] of Object.entries(SHAPES)) {
     it(`adds only what a ${name} database lacks and keeps its rows`, () => {
       const { path, dispatchId, runId } = seed()
-      shape(path, version, drop)
+      shape(path, version, drop, dropCoordinator)
       const raw = new Database(path)
-      expect(resolveOrchestrationMigrationStartVersion(raw, version, 54)).toBe(resumesAt)
+      expect(resolveOrchestrationMigrationStartVersion(raw, version, 55)).toBe(resumesAt)
       raw.close()
 
       const db = new OrchestrationDb(path)
       try {
-        expect(db.db.pragma('user_version', { simple: true })).toBe(54)
+        expect(db.db.pragma('user_version', { simple: true })).toBe(55)
+        expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
         const row = db.getDispatchContextById(dispatchId)!
-        const dropped: readonly string[] = drop
         const kept = (column: string, value: unknown): unknown =>
-          dropped.includes(column) ? null : value
+          drop.includes(column) ? null : value
         expect(row).toMatchObject({
           id: dispatchId,
           assignee_handle: 'term_live',
           chat_lineage: 1,
           acts_for: kept('acts_for', '[{"person":"alice"}]'),
+          starter_person: kept('starter_person', 'acct-alice'),
           progress_note: kept('progress_note', 'halfway'),
-          progress_updated_at: kept('progress_updated_at', '2026-11-20 00:00:00')
+          progress_updated_at: kept('progress_updated_at', '2026-11-20 00:00:00'),
+          brief_fetched_at: kept('brief_fetched_at', '2026-12-01T00:00:00.000Z'),
+          brief_context: kept('brief_context', '{"v":1}')
         })
         expect(
           db.db.prepare('SELECT id, status FROM deliveries WHERE run_id = ? ORDER BY id').all(runId)
