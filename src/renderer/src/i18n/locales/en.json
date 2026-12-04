@@ -26583,6 +26583,15 @@
       "matchCount": "{{value0}} of {{value1}}",
       "clear": "Clear search",
       "clearButton": "Clear"
+    },
+    "automaticSwitch": {
+      "saveFailed": "Could not save automatic account switching",
+      "title": "Switch accounts automatically",
+      "dialogTitle": "Switch accounts automatically?",
+      "risk": "When an agent runs out of usage, Orca switches to your next saved account. Providers may restrict accounts that switch automatically.",
+      "acceptRisk": "I understand and accept this risk",
+      "cancel": "Cancel",
+      "confirm": "Turn on"
     }
   },
   "fileSearch": {

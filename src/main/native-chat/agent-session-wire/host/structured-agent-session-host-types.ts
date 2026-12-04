@@ -1,6 +1,9 @@
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ChatAccountRecovery } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AccountRecoveryRead } from '../../../providers/accounts/next-account-resolution'
+import type { RunAutomaticAccountSwitch } from '../../../providers/accounts/automatic-account-switch'
+import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
   AgentModelCatalogSource,
@@ -215,9 +218,12 @@ export type StructuredAgentSessionHostDeps = {
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
   usageLimitAutoContinue?: {
     isEnabled: () => boolean
+    isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
-    isWorkspaceAsleep: (workspaceId: string) => boolean
+    isWorkspaceAsleep: (workspaceId: string, hostId?: ExecutionHostId) => boolean
     readAccountRecovery?: (input: AccountRecoveryRead) => Promise<ChatAccountRecovery | undefined>
+    automaticSwitchAfter?: (provider: OrderedAccountProvider) => number
+    switchAccountAfterLimit?: RunAutomaticAccountSwitch
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
