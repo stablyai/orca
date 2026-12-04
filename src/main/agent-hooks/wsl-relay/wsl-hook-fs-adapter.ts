@@ -12,7 +12,9 @@ import {
   WSL_HOOK_FS_METHODS,
   type WslFsResult
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
+import { trackWslGuestHookWriter } from './wsl-guest-hook-writers'
 
 export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
@@ -20,10 +22,10 @@ export async function installWslGuestHooks(options: {
   codexHomePath: string | null
   distro: string
   installHooks: typeof installRemoteManagedAgentHooks
-  settings: ManagedHookDetectionSettings
+  settings: () => ManagedHookDetectionSettings
   warn: (message: string) => void
   /** Canonical runtime-host installer for redirected Codex homes. */
-  installCodex: (runtimeHomePath: string, distro: string) => Promise<AgentHookInstallStatus | null>
+  installCodex: WslHookRelayManagerDeps['installCodex']
 }): Promise<void> {
   const { mux, guestHome, codexHomePath, distro, installHooks, settings, warn, installCodex } =
     options
@@ -32,10 +34,11 @@ export async function installWslGuestHooks(options: {
   try {
     const detected = readManagedHookDetectionResult(
       await mux.request('preflight.detectAgents', {
-        commands: buildManagedHookDetectionCommands(settings, 'linux')
+        commands: buildManagedHookDetectionCommands(settings(), 'linux')
       })
     )
-    agents = detected.agents
+    const current = settings()
+    agents = detected.agents.filter((agent) => isAgentStatusHooksEnabledForAgent(current, agent))
     claudeVersion = detected.claudeVersion
   } catch (error) {
     warn(
@@ -50,7 +53,11 @@ export async function installWslGuestHooks(options: {
   }
   if (agents.includes('codex') && codexHomePath) {
     try {
-      const status = await installCodex(codexHomePath, distro)
+      const status = await trackWslGuestHookWriter('codex', () =>
+        installCodex(codexHomePath, distro, () =>
+          isAgentStatusHooksEnabledForAgent(settings(), 'codex')
+        )
+      )
       if (status?.state === 'error') {
         warn(
           `[agent-hooks] WSL Codex hook install for '${distro}' failed: ${status.detail ?? 'unknown error'}`
@@ -66,6 +73,9 @@ export async function installWslGuestHooks(options: {
   const remoteAgents = agents.filter((agent) => agent !== 'codex')
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
+    trackWriter: trackWslGuestHookWriter,
+    shouldContinue: (agent) =>
+      !mux.isDisposed() && isAgentStatusHooksEnabledForAgent(settings(), agent),
     ...(claudeVersion ? { claudeVersion } : {})
   })
   const failed = results.filter((r) => r.state === 'error').length

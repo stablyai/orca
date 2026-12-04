@@ -11,6 +11,7 @@ import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparati
 import type { CodexHookPassRequest } from './codex-hook-pass-worker'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 import { stripCodexManagedHookEffects } from './codex-hook-managed-strip'
+import { withCodexTrustGrantLedgerCleanup } from '../../trust/grants/codex-trust-grant-ledger'
 
 /**
  * Runs a hook pass's file effects on the Codex project trust worker. The caller holds the
@@ -99,7 +100,9 @@ async function recoverAfterWorkerFailure(
   if (request.mode === 'strip') {
     // Why: Off stays authoritative even with no worker. Strip only: the user-hook rebuild stays
     // on the worker, so approvals may sit in shifted slots until the next launch's refresh.
-    return stripCodexManagedHookEffects(request.runtimeHomePath, request.codexHashes)
+    return withCodexTrustGrantLedgerCleanup(async () =>
+      stripCodexManagedHookEffects(request.runtimeHomePath, request.codexHashes)
+    )
   }
   // Why: Codex still needs its mirrored config; the hook pass itself is never rerun on main.
   configPreparation?.run()

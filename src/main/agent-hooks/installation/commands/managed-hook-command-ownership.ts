@@ -1,5 +1,14 @@
-import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
 import { parseWindowsGuardedCmdHookCommand } from './windows-guarded-cmd-hook-command'
+import {
+  escapeRegExp,
+  isManagedScriptPathValue,
+  isOwnedNativeHookExecutable
+} from './managed-hook-script-ownership'
+export {
+  isManagedScriptPathValue,
+  isOwnedNativeHookExecutable,
+  withOrcaHookPathOwnership
+} from './managed-hook-script-ownership'
 import { isOrcaPosixCondition, unquoteSinglePosixToken } from './posix-condition-clauses'
 import { HOOK_PARENT_CAPTURE } from '../scripts/hook-process-capture'
 import {
@@ -35,23 +44,6 @@ const POSIX_WRAPPER_LEADING_PREFIXES = [
   new RegExp(`^${escapeRegExp(HOOK_PARENT_CAPTURE)}`),
   /^\[ -n "\$\{ORCA_PANE_KEY-[^"\r\n]*" \]\s*\|\|\s*exit 0;\s*/
 ]
-
-export const NATIVE_EXE_SUFFIX = new RegExp(
-  `(?:^|/)agent-hooks/${escapeRegExp(WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME)}$`
-)
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-export function isManagedScriptPathValue(
-  pathValue: string,
-  scriptNames: ReadonlySet<string>
-): boolean {
-  const normalized = pathValue.replaceAll('\\', '/')
-  const match = normalized.match(/(?:^|\/)agent-hooks\/([^/]+)$/)
-  return match !== null && scriptNames.has(match[1])
-}
 
 function isManagedScriptPath(rawPath: string, scriptNames: ReadonlySet<string>): boolean {
   const unquoted = unquoteSinglePosixToken(rawPath)
@@ -96,7 +88,7 @@ function isManagedNativeExecutableCommand(command: string, agentName: string): b
     exeToken = trimmed.slice(0, splitIdx)
     rest = trimmed.slice(splitIdx)
   }
-  if (!NATIVE_EXE_SUFFIX.test(exeToken.replaceAll('\\', '/'))) {
+  if (!isOwnedNativeHookExecutable(exeToken)) {
     return false
   }
   const args = rest.trim().split(/\s+/).filter(Boolean)

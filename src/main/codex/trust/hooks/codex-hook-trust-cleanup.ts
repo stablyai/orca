@@ -154,7 +154,8 @@ export function removeRuntimeManagedHookTrustEntries(
 }
 
 export function removeWslRuntimeManagedHookTrustEntries(
-  plan: CodexWslRuntimeHookInstallPlan
+  plan: CodexWslRuntimeHookInstallPlan,
+  options?: { includePreviousMounts: boolean }
 ): void {
   try {
     removeCodexManagedHookTrustEntries({
@@ -163,12 +164,20 @@ export function removeWslRuntimeManagedHookTrustEntries(
       sourcePaths: [plan.trustConfigPath],
       command: wrapReadablePosixHookCommand(plan.commandScriptPath),
       managedEventLabels: CODEX_MANAGED_EVENT_LABELS,
-      timeoutSec: MANAGED_HOOK_TIMEOUT_SECONDS
+      timeoutSec: MANAGED_HOOK_TIMEOUT_SECONDS,
+      ...(options?.includePreviousMounts ? { buildWslCommand: buildWslManagedHookCommand } : {})
     })
   } catch (error) {
+    if (options?.includePreviousMounts) {
+      throw error
+    }
     // Stale trust is inert once hooks.json no longer references the hook.
     console.warn('[codex-hook-service] failed to clean WSL trust entries', error)
   }
+}
+
+function buildWslManagedHookCommand(linuxRuntimeHome: string): string {
+  return wrapReadablePosixHookCommand(`${linuxRuntimeHome}/.orca/agent-hooks/codex-hook.sh`)
 }
 
 export function removeStaleWslRuntimeManagedHookTrustEntries(
@@ -182,8 +191,7 @@ export function removeStaleWslRuntimeManagedHookTrustEntries(
     desiredEntries,
     managedEventLabels: CODEX_MANAGED_EVENT_LABELS,
     timeoutSec: MANAGED_HOOK_TIMEOUT_SECONDS,
-    buildManagedCommand: (linuxRuntimeHome) =>
-      wrapReadablePosixHookCommand(`${linuxRuntimeHome}/.orca/agent-hooks/codex-hook.sh`),
+    buildManagedCommand: buildWslManagedHookCommand,
     priorLedgerHomes
   })
 }

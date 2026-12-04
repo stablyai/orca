@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import {
   OPENCODE_SQLITE_READER_FILENAME,
   OPENCODE_WSL_TEXT_TASK_FILENAME,
+  WSL_AGENT_HOOK_REMOVAL_HELPER_FILENAME,
   WSL_CLAUDE_PROFILE_HELPER_FILENAME,
   WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME,
   WSL_CODEX_CONFIG_SYNC_HELPER_FILENAME
@@ -55,6 +56,12 @@ console.log(`Built WSL hook relay → ${outDir}/wsl-agent-hook-relay.js`)
 await bundle('src/wsl-guest/wsl-browser-network-relay.ts', 'wsl-browser-network-relay.js')
 stampVersion('wsl-browser-network-relay.js', '.browser-network-version')
 console.log(`Built WSL browser network relay → ${outDir}/wsl-browser-network-relay.js`)
+
+await bundle(
+  'src/wsl-guest/commands/agent-hook-removal-entry.ts',
+  WSL_AGENT_HOOK_REMOVAL_HELPER_FILENAME,
+  { alias: JSONC_PARSER_ESM_ALIAS, external: ['electron'] }
+)
 
 await bundle(
   'src/main/claude-accounts/profiles/wsl/claude-profile-wsl-entry.ts',

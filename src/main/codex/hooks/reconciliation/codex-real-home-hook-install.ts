@@ -28,6 +28,7 @@ import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import { mutateRealHomeHooksPreservingUserTrust } from '../../trust/hooks/codex-user-hook-trust-moves'
 import { sweepRealHomeCodexHook } from './codex-real-home-hook-sweep'
 import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
+import { withCodexTrustGrantLedgerCleanup } from '../../trust/grants/codex-trust-grant-ledger'
 import {
   planRealHomeCodexHookEntries,
   type RealHomeCodexHookEntryPlan
@@ -279,21 +280,22 @@ export async function removeRealHomeCodexHookForOptOut(
   home: CodexHookHome = getRealHomeCodexHookHome()
 ): Promise<'removed' | 'unavailable'> {
   try {
-    return await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
-      invalidateSettledCodexHookHome(home.tomlPath)
-      const lane = sweepRealHomeCodexHook(home)
-      // Unreadable hooks may still need their approvals and ownership ledger; retry cleanup later.
-      if (lane === 'removed') {
-        // Codex hashes prove ownership even when the hook entry is already gone.
-        removeSystemManagedHookTrustEntries(
-          home.homePath,
-          home.keySourcePaths,
-          codexHashes,
-          home.tomlPath
-        )
-      }
-      return lane
-    })
+    return await runExclusivelyForCodexTrustConfig(home.tomlPath, () =>
+      withCodexTrustGrantLedgerCleanup(async () => {
+        invalidateSettledCodexHookHome(home.tomlPath)
+        const lane = sweepRealHomeCodexHook(home)
+        // Retain ownership proof for retries when hooks cannot be read.
+        if (lane === 'removed') {
+          removeSystemManagedHookTrustEntries(
+            home.homePath,
+            home.keySourcePaths,
+            codexHashes,
+            home.tomlPath
+          )
+        }
+        return lane
+      })
+    )
   } catch (error) {
     console.warn('[codex-real-home-hooks] opt-out cleanup failed:', error)
     return 'unavailable'

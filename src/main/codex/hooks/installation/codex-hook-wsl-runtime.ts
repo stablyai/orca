@@ -28,6 +28,7 @@ import {
   removeWslRuntimeManagedHookTrustEntries
 } from '../../trust/hooks/codex-hook-trust-cleanup'
 import { readCodexTrustGrantLedgerHomeForReconciliation } from '../../trust/grants/codex-managed-trust-reconciliation'
+import { withCodexTrustGrantLedgerCleanup } from '../../trust/grants/codex-trust-grant-ledger'
 import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import type {
   CodexWslRuntimeHookInstallPlan,
@@ -53,21 +54,23 @@ export function skippedWslHookInstallStatus(runtimeHomePath: string): AgentHookI
 
 /**
  * Serialize clear/grant/fallback per file so concurrent pane launches cannot interleave trust writes.
- * Null: skipped, because the distro is stopped and its UNC files would start it.
+ * Null: skipped because hooks are disabled or the distro is stopped.
  */
 export function installManagedHooksIntoWslRuntime(
-  plan: CodexWslRuntimeHookInstallPlan
+  plan: CodexWslRuntimeHookInstallPlan,
+  isHooksEnabled: () => boolean
 ): Promise<AgentHookInstallStatus | null> {
   return runExclusivelyForCodexTrustConfig(plan.tomlPath, () =>
-    installManagedHooksIntoWslRuntimeExclusively(plan)
+    installManagedHooksIntoWslRuntimeExclusively(plan, isHooksEnabled)
   )
 }
 
 async function installManagedHooksIntoWslRuntimeExclusively(
-  plan: CodexWslRuntimeHookInstallPlan
+  plan: CodexWslRuntimeHookInstallPlan,
+  isHooksEnabled: () => boolean
 ): Promise<AgentHookInstallStatus | null> {
   // Checked inside the queue, right before the first UNC read: a stop while queued must skip.
-  if (await isWslHookDistroBlocked(plan.wslDistro)) {
+  if (!isHooksEnabled() || (await isWslHookDistroBlocked(plan.wslDistro)) || !isHooksEnabled()) {
     return null
   }
   const config = readHooksJson(plan.configPath)
@@ -153,6 +156,15 @@ async function installManagedHooksIntoWslRuntimeExclusively(
       }
     }
     if (grant.lane === 'fallback') {
+      if (!isHooksEnabled()) {
+        return {
+          agent: 'codex',
+          state: 'partial',
+          configPath: plan.configPath,
+          managedHooksPresent: true,
+          detail: 'Hooks were written before they were disabled. Orca skipped writing trust.'
+        }
+      }
       // Upsert only Orca's entries to preserve user approvals not rebuilt here.
       upsertHookTrustEntries(plan.tomlPath, trustEntries)
     }
@@ -177,7 +189,11 @@ async function installManagedHooksIntoWslRuntimeExclusively(
 
 export function refreshWslRuntimeUserHooks(
   plan: CodexWslRuntimeHookInstallPlan
-): AgentHookInstallStatus {
+): Promise<AgentHookInstallStatus> {
+  return withCodexTrustGrantLedgerCleanup(async () => stripWslRuntimeHooks(plan))
+}
+
+function stripWslRuntimeHooks(plan: CodexWslRuntimeHookInstallPlan): AgentHookInstallStatus {
   const config = readHooksJson(plan.configPath)
   if (!config) {
     return {

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 
@@ -11,6 +11,7 @@ import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installatio
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { removeGeneratedHookFile } from '../agent-hooks/installation/scripts/remove-generated-hook-file'
 import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
@@ -238,7 +239,7 @@ export class DshHookService {
     }
   }
 
-  remove(): AgentHookInstallStatus {
+  async remove(): Promise<AgentHookInstallStatus> {
     const configPath = getDshConfigPath()
     const patchText = readTextOrAbsent(configPath)
     if (patchText === null) {
@@ -248,7 +249,10 @@ export class DshHookService {
     if (changed) {
       writePatchText(configPath, nextText)
     }
-    rmSync(getDshManagedHooksPath(), { force: true })
+    await removeGeneratedHookFile(
+      getDshManagedHooksPath(),
+      buildDshManagedHooksFile(getDshManagedCommand(getDshManagedScriptPath()))
+    )
     return this.getStatus()
   }
 }

@@ -13,7 +13,10 @@ import {
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../shared/orca-profiles/orca-profiles'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { ProfileStateOfflineLocation } from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
+import type {
+  AgentHookSettingsUpdate,
+  ProfileStateOfflineLocation
+} from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
 
 type AgentHookCommandResult = {
   enabled: boolean
@@ -70,10 +73,7 @@ async function readAdmittedHookSettingsFromDisk(): Promise<
   )
 }
 
-async function updateEnabledOnDisk(enabled: boolean): Promise<{
-  settingsPath: string
-  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>
-}> {
+async function updateEnabledOnDisk(enabled: boolean): Promise<AgentHookSettingsUpdate> {
   const { assertOfflineProfileStateMutationRuntime } =
     await import('../../main/persistence/profile-state/offline-access/profile-state-offline-settings.js')
   assertOfflineProfileStateMutationRuntime()
@@ -88,10 +88,7 @@ async function updateEnabledOnDisk(enabled: boolean): Promise<{
   }
 }
 
-async function updateAdmittedEnabledOnDisk(enabled: boolean): Promise<{
-  settingsPath: string
-  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>
-}> {
+async function updateAdmittedEnabledOnDisk(enabled: boolean): Promise<AgentHookSettingsUpdate> {
   const { updateAgentHookSettingsFromProfileState, readAgentHookSettingsFromProfileState } =
     await import('../../main/persistence/profile-state/offline-access/profile-state-offline-settings.js')
   let location = await getProfileStateLocation()

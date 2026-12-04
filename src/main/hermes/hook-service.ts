@@ -187,6 +187,7 @@ export class HermesHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
+    const pluginDir = getPluginDir()
     const parsed = readConfigFile(configPath)
     if (!parsed.ok) {
       return {
@@ -210,7 +211,6 @@ export class HermesHookService {
     if (next.content !== parsed.content) {
       writeConfigFile(configPath, next.content)
     }
-    const pluginDir = getPluginDir()
     if (getPluginFilesState(pluginDir).managed) {
       rmSync(pluginDir, { recursive: true, force: true })
     }

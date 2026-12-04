@@ -41,7 +41,8 @@ export type AgentHookSettings = Pick<
 >
 
 export type AgentHookSettingsUpdate = {
-  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'>
+  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'disabledTuiAgents'> &
+    Partial<Pick<GlobalSettings, 'codexManagedAccounts'>>
   settingsPath: string
 }
 
@@ -180,7 +181,7 @@ export function updateAgentHookSettingsInProfileState(
     writeProfileStateDomains(opened.db, { expectedRevision: revision, replacements })
     return {
       settingsPath: location.databaseFile,
-      settings: projectAgentHookSettings(settings)
+      settings: projectAgentHookSettings(settings, enabled)
     }
   } finally {
     opened.db.close()
@@ -196,7 +197,8 @@ export function assertOfflineProfileStateMutationRuntime(): void {
 }
 
 function projectAgentHookSettings(
-  settings: AgentHookSettingsUpdate['settings']
+  settings: AgentHookSettingsUpdate['settings'],
+  enabled: boolean
 ): AgentHookSettingsUpdate['settings'] {
   return {
     agentCmdOverrides: isRecord(settings.agentCmdOverrides)
@@ -208,7 +210,19 @@ function projectAgentHookSettings(
       : {},
     disabledTuiAgents: Array.isArray(settings.disabledTuiAgents)
       ? settings.disabledTuiAgents.filter((value) => typeof value === 'string')
-      : []
+      : [],
+    ...(!enabled &&
+    Array.isArray(settings.codexManagedAccounts) &&
+    settings.codexManagedAccounts.length
+      ? {
+          codexManagedAccounts: settings.codexManagedAccounts.filter(
+            (account) =>
+              isRecord(account) &&
+              typeof account.id === 'string' &&
+              typeof account.managedHomePath === 'string'
+          )
+        }
+      : {})
   }
 }
 

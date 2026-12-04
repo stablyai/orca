@@ -22,6 +22,13 @@ import { museHookService } from '../../muse/hook-service'
 import { openClaudeHookService } from '../../openclaude/hook-service'
 import { zcodeHookService } from '../../zcode/hook-service'
 
+import {
+  NON_CODEX_MANAGED_HOOK_REMOVERS,
+  NON_CODEX_MANAGED_HOOK_STATUS_READERS,
+  type ManagedAgentHookRemover,
+  type ManagedAgentHookStatusReader
+} from './non-codex-managed-hook-removers'
+
 export type ManagedAgentHookInstallOptions = {
   userInitiated?: boolean
   cliVersion?: string
@@ -35,16 +42,10 @@ export type ManagedAgentHookInstaller = readonly [
   ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
 export type ManagedAgentHookScriptRefresher = readonly [HookInstallAgent, () => Promise<void>]
-export type ManagedAgentHookRemover = readonly [
-  HookInstallAgent,
-  () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
-]
 export type ManagedAgentHookAsyncRemover = readonly [
   HookInstallAgent,
   () => Promise<AgentHookInstallStatus>
 ]
-export type ManagedAgentHookStatusReader = readonly [HookInstallAgent, () => AgentHookInstallStatus]
-
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
   ['claude', (options) => claudeHookService.install({ claudeVersion: options?.cliVersion })],
   ['openclaude', () => openClaudeHookService.install()],
@@ -95,28 +96,9 @@ export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScri
 ]
 
 export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
-  ['claude', () => claudeHookService.remove()],
-  ['openclaude', () => openClaudeHookService.remove()],
+  ...NON_CODEX_MANAGED_HOOK_REMOVERS.slice(0, 2),
   ['codex', () => codexHookService.remove()],
-  ['qoder', () => qoderHookService.remove()],
-  ['qoder-cn', () => qoderCnHookService.remove()],
-  ['qwen-code', () => qwenCodeHookService.remove()],
-  ['codebuddy', () => codebuddyHookService.remove()],
-  ['antigravity', () => antigravityHookService.remove()],
-  ['amp', () => ampHookService.remove()],
-  ['cursor', () => cursorHookService.remove()],
-  ['droid', () => droidHookService.remove()],
-  ['command-code', () => commandCodeHookService.remove()],
-  ['grok', () => grokHookService.remove()],
-  ['copilot', () => copilotHookService.remove()],
-  ['hermes', () => hermesHookService.remove()],
-  ['devin', () => devinHookService.remove()],
-  ['kimi', () => kimiHookService.remove()],
-  ['muse', () => museHookService.remove()],
-  ['zcode', () => zcodeHookService.remove()],
-  ['dsh', () => dshHookService.remove()],
-  ['jcode', () => jcodeHookService.remove()],
-  ['kiro', () => kiroHookService.remove()]
+  ...NON_CODEX_MANAGED_HOOK_REMOVERS.slice(2)
 ]
 
 export const MANAGED_AGENT_HOOK_ASYNC_REMOVERS: readonly ManagedAgentHookAsyncRemover[] = [
@@ -124,26 +106,7 @@ export const MANAGED_AGENT_HOOK_ASYNC_REMOVERS: readonly ManagedAgentHookAsyncRe
 ]
 
 export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusReader[] = [
-  ['claude', () => claudeHookService.getStatus()],
-  ['openclaude', () => openClaudeHookService.getStatus()],
+  ...NON_CODEX_MANAGED_HOOK_STATUS_READERS.slice(0, 2),
   ['codex', () => codexHookService.getStatus()],
-  ['qoder', () => qoderHookService.getStatus()],
-  ['qoder-cn', () => qoderCnHookService.getStatus()],
-  ['qwen-code', () => qwenCodeHookService.getStatus()],
-  ['codebuddy', () => codebuddyHookService.getStatus()],
-  ['antigravity', () => antigravityHookService.getStatus()],
-  ['amp', () => ampHookService.getStatus()],
-  ['cursor', () => cursorHookService.getStatus()],
-  ['droid', () => droidHookService.getStatus()],
-  ['grok', () => grokHookService.getStatus()],
-  ['command-code', () => commandCodeHookService.getStatus()],
-  ['copilot', () => copilotHookService.getStatus()],
-  ['hermes', () => hermesHookService.getStatus()],
-  ['devin', () => devinHookService.getStatus()],
-  ['kimi', () => kimiHookService.getStatus()],
-  ['muse', () => museHookService.getStatus()],
-  ['zcode', () => zcodeHookService.getStatus()],
-  ['dsh', () => dshHookService.getStatus()],
-  ['jcode', () => jcodeHookService.getStatus()],
-  ['kiro', () => kiroHookService.getStatus()]
+  ...NON_CODEX_MANAGED_HOOK_STATUS_READERS.slice(2)
 ]

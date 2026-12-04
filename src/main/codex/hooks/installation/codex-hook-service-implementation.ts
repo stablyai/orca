@@ -59,8 +59,12 @@ export class CodexHookService {
 
   async installForRuntimeHome(
     runtimeHomePath: string | null | undefined,
-    target?: CodexWslRuntimeHookTarget
+    target: CodexWslRuntimeHookTarget | undefined,
+    isHooksEnabled: () => boolean
   ): Promise<AgentHookInstallStatus | null> {
+    if (!isHooksEnabled()) {
+      return null
+    }
     const generation = this.supersedeWslReconciliation(runtimeHomePath)
     let installedTrustConfigPath: string | null = null
     let installSucceeded = false
@@ -72,7 +76,7 @@ export class CodexHookService {
     const reconcileSettledWslCanonicalPath = async (
       settlement: WslCanonicalPathSettlement
     ): Promise<void> => {
-      if (!runtimeHomePath) {
+      if (!runtimeHomePath || !isHooksEnabled()) {
         return
       }
       const key = getWslReconciliationKey(runtimeHomePath)
@@ -96,7 +100,12 @@ export class CodexHookService {
       }
       // The probe settled after the install; the distro may have stopped since (E9).
       const distro = resolvedPlan?.wslDistro ?? wslPlan?.wslDistro
-      if (!distro || (await isWslHookDistroBlocked(distro))) {
+      if (
+        !distro ||
+        (await isWslHookDistroBlocked(distro)) ||
+        !isHooksEnabled() ||
+        this.wslReconciliationGeneration.get(key) !== generation
+      ) {
         return
       }
       if (action === 'remove') {
@@ -113,7 +122,7 @@ export class CodexHookService {
       if (!resolvedPlan) {
         return
       }
-      const status = await installManagedHooksIntoWslRuntime(resolvedPlan)
+      const status = await installManagedHooksIntoWslRuntime(resolvedPlan, isHooksEnabled)
       if (!status) {
         return
       }
@@ -139,7 +148,9 @@ export class CodexHookService {
     )
     installedTrustConfigPath = wslPlan?.trustConfigPath ?? null
     try {
-      const status = wslPlan ? await installManagedHooksIntoWslRuntime(wslPlan) : null
+      const status = wslPlan
+        ? await installManagedHooksIntoWslRuntime(wslPlan, isHooksEnabled)
+        : null
       installSucceeded = status?.state === 'installed'
       return status
     } finally {
@@ -149,7 +160,8 @@ export class CodexHookService {
 
   installForRuntimeHomeSerialized(
     runtimeHomePath: string | null | undefined,
-    target?: CodexWslRuntimeHookTarget
+    target: CodexWslRuntimeHookTarget | undefined,
+    isHooksEnabled: () => boolean
   ): Promise<AgentHookInstallStatus | null> {
     if (!runtimeHomePath) {
       return Promise.resolve(null)
@@ -158,7 +170,7 @@ export class CodexHookService {
     return dedupeInFlightRun(
       this.wslInstallsInFlight,
       `${getWslReconciliationKey(runtimeHomePath)}\0${targetKey ?? ''}`,
-      () => this.installForRuntimeHome(runtimeHomePath, target)
+      () => this.installForRuntimeHome(runtimeHomePath, target, isHooksEnabled)
     )
   }
 
@@ -171,7 +183,11 @@ export class CodexHookService {
   ): Promise<AgentHookInstallStatus> {
     if (isHooksEnabled()) {
       // Install hooks into the managed account's launch home, where its Codex reads trust.
-      const wslStatus = await this.installForRuntimeHomeSerialized(runtimeHomePath, target)
+      const wslStatus = await this.installForRuntimeHomeSerialized(
+        runtimeHomePath,
+        target,
+        isHooksEnabled
+      )
       // A WSL home skipped for a stopped distro must not fall to the host writer, over UNC.
       if (!wslStatus && runtimeHomePath && isCodexWslRuntimeHome(runtimeHomePath, target)) {
         return skippedWslHookInstallStatus(runtimeHomePath)
@@ -187,7 +203,7 @@ export class CodexHookService {
       )
     }
     return (
-      this.refreshRuntimeUserHooksForRuntimeHome(runtimeHomePath, target) ??
+      (await this.refreshRuntimeUserHooksForRuntimeHome(runtimeHomePath, target)) ??
       (await this.refreshRuntimeUserHooksForLaunchPrep(
         runtimeHomePath ?? undefined,
         configPreparation
@@ -195,10 +211,10 @@ export class CodexHookService {
     )
   }
 
-  refreshRuntimeUserHooksForRuntimeHome(
+  async refreshRuntimeUserHooksForRuntimeHome(
     runtimeHomePath: string | null | undefined,
     target?: CodexWslRuntimeHookTarget
-  ): AgentHookInstallStatus | null {
+  ): Promise<AgentHookInstallStatus | null> {
     this.supersedeWslReconciliation(runtimeHomePath)
     const wslPlan = createCodexWslRuntimeHookInstallPlan(runtimeHomePath, target)
     return wslPlan ? refreshWslRuntimeUserHooks(wslPlan) : null

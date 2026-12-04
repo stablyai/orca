@@ -18,6 +18,7 @@ import {
 } from './codex-hook-install-effects'
 import { writeCodexRuntimeUserHookRefreshEffects } from './codex-hook-refresh-effects'
 import { writeCodexOffStripEffects } from './codex-hook-off-strip'
+import { withCodexTrustGrantLedgerCleanup } from '../../trust/grants/codex-trust-grant-ledger'
 
 export type CodexHookPassRequest =
   | { mode: 'install'; runtimeHomePath: string; hashes: CodexHookHashes }
@@ -129,6 +130,15 @@ function runGuarded(request: CodexHookPassWorkerRequest): CodexHookPassWorkerRes
 }
 
 export async function runCodexHookPassRequest(
+  request: CodexHookPassWorkerRequest
+): Promise<CodexHookPassWorkerResult> {
+  if (request.mode === 'strip') {
+    return withCodexTrustGrantLedgerCleanup(() => runObservedHookPass(request))
+  }
+  return runObservedHookPass(request)
+}
+
+async function runObservedHookPass(
   request: CodexHookPassWorkerRequest
 ): Promise<CodexHookPassWorkerResult> {
   if (!request.observation) {

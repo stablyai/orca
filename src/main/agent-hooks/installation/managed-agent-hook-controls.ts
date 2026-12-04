@@ -14,6 +14,7 @@ import {
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
+import { removeHooksForDisabledAgents } from './managed-agent-hook-removal'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
   MANAGED_AGENT_HOOK_INSTALLERS,
@@ -25,7 +26,10 @@ import {
 } from './managed-agent-hook-registry'
 
 type ManagedHookSettings = Partial<
-  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'>
+  Pick<
+    GlobalSettings,
+    'agentCmdOverrides' | 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'codexManagedAccounts'
+  >
 > | null
 
 type InstallOptions = {
@@ -44,6 +48,7 @@ type ApplyOptions = InstallOptions & {
 
 type RemoveOptions = {
   agents?: readonly AgentHookTarget[]
+  shouldRemove?: (agent: AgentHookTarget) => boolean
 }
 
 export type StartupManagedHookAction = 'install' | 'skip'
@@ -206,7 +211,7 @@ export async function removeManagedAgentHooks(
   const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
   for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {
-    if (allowed !== null && !allowed.has(agent)) {
+    if ((allowed !== null && !allowed.has(agent)) || options.shouldRemove?.(agent) === false) {
       continue
     }
     try {
@@ -250,26 +255,28 @@ export async function applyAgentStatusHooksEnabled(
   settings: ManagedHookSettings = null,
   options: ApplyOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
+  const { shouldContinue } = options
+  const shouldRemove = shouldContinue && ((agent: AgentHookTarget) => !shouldContinue(agent))
+  const removeDisabled = (agents = MANAGED_AGENT_HOOK_REMOVERS.map(([agent]) => agent)) =>
+    removeHooksForDisabledAgents({
+      agents,
+      accounts: settings?.codexManagedAccounts ?? [],
+      shouldRemove,
+      removeLocal: () => removeManagedAgentHooks({ agents, shouldRemove })
+    })
   if (!enabled) {
-    return options.keepSharedEntries
-      ? getManagedAgentHookStatuses()
-      : await removeManagedAgentHooks()
+    return options.keepSharedEntries ? getManagedAgentHookStatuses() : await removeDisabled()
   }
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents).filter(
     isManagedAgentHookTarget
   )
   const installed = await installManagedAgentHooks(settings, options)
-  const disabledToRemove = options.shouldContinue
-    ? disabled.filter((agent) => !options.shouldContinue?.(agent))
-    : disabled
+  const disabledToRemove = shouldRemove ? disabled.filter(shouldRemove) : disabled
   if (disabledToRemove.length === 0 || options.keepSharedEntries) {
     return installed
   }
   const removed = new Map(
-    (await removeManagedAgentHooks({ agents: disabledToRemove })).map((status) => [
-      status.agent,
-      status
-    ])
+    (await removeDisabled(disabledToRemove)).map((status) => [status.agent, status])
   )
   return installed.map((status) => removed.get(status.agent) ?? status)
 }

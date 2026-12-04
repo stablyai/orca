@@ -44,13 +44,13 @@ export function resolveManagedWslCodexShellPreflightTarget(
 
 export async function prepareManagedWslCodexHomeBeforeShellLaunch(args: {
   env: WslShellPreflightEnvironment
-  hooksEnabled: boolean
+  isHooksEnabled: () => boolean
   install?: (
     runtimeHomePath: string,
     target: CodexWslRuntimeHookTarget
   ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus | null> | null
 }): Promise<AgentHookInstallStatus | null> {
-  if (!args.hooksEnabled) {
+  if (!args.isHooksEnabled()) {
     return null
   }
   const target = resolveManagedWslCodexShellPreflightTarget(args.env)
@@ -62,13 +62,17 @@ export async function prepareManagedWslCodexHomeBeforeShellLaunch(args: {
     WSL_MANAGED_HOME_REALPATH_TIMEOUT_MS,
     null
   )
-  if (!realHome || !wslRuntimeHomePathsEqual(realHome, target.runtimeHomePath)) {
+  if (
+    !realHome ||
+    !wslRuntimeHomePathsEqual(realHome, target.runtimeHomePath) ||
+    !args.isHooksEnabled()
+  ) {
     return null
   }
   const install =
     args.install ??
     ((home: string, hookTarget: CodexWslRuntimeHookTarget) =>
-      codexHookService.installForRuntimeHomeSerialized(home, hookTarget))
+      codexHookService.installForRuntimeHomeSerialized(home, hookTarget, args.isHooksEnabled))
   // The guest shell asking is the user opening a terminal there: the install may touch its distro.
   return await runAsWslUserAct(target.wslDistro, async () =>
     install(target.runtimeHomePath, { runtime: 'wsl', wslDistro: target.wslDistro })

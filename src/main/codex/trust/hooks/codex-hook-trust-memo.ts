@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { normalizeRuntimePathForComparison as codexBinaryKey } from '../../../../shared/file-access/cross-platform-path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { isPlainObject } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
@@ -40,18 +41,27 @@ async function readMemo(): Promise<MemoFile> {
   }
 }
 
-function readMemoSync(): MemoFile {
+function readMemoSync(requireComplete = false): MemoFile {
   try {
-    return parseMemo(readFileSync(getCodexHookTrustMemoPath(), 'utf-8'))
-  } catch {
+    return parseMemo(readFileSync(getCodexHookTrustMemoPath(), 'utf-8'), requireComplete)
+  } catch (error) {
+    if (requireComplete && !isDefinitiveAbsence(error)) {
+      throw error
+    }
     return EMPTY_MEMO
   }
 }
 
-function parseMemo(content: string): MemoFile {
+function parseMemo(content: string, requireComplete = false): MemoFile {
   const parsed: unknown = JSON.parse(content)
+  if (requireComplete && (!isPlainObject(parsed) || !isPlainObject(parsed.versions))) {
+    throw new Error('Invalid saved Codex hook trust versions')
+  }
   return isPlainObject(parsed)
-    ? { binaries: readBinaries(parsed.binaries), versions: readVersions(parsed.versions) }
+    ? {
+        binaries: readBinaries(parsed.binaries),
+        versions: readVersions(parsed.versions, requireComplete)
+      }
     : EMPTY_MEMO
 }
 
@@ -69,16 +79,25 @@ function readBinaries(value: unknown): Record<string, BinaryRecord> {
     : {}
 }
 
-function readVersions(value: unknown): Record<string, VersionRecord> {
+function readVersions(value: unknown, requireComplete: boolean): Record<string, VersionRecord> {
   return isPlainObject(value)
     ? Object.fromEntries(
         Object.entries(value).flatMap(([key, record]): [string, VersionRecord][] => {
           if (!isPlainObject(record) || typeof record.command !== 'string') {
+            if (requireComplete) {
+              throw new Error('Invalid saved Codex hook trust version')
+            }
             return []
           }
-          const hashes = readHashes(record.hashes)
+          const hashes = readHashes(record.hashes, requireComplete)
           if (hashes) {
             return [[key, { command: record.command, hashes }]]
+          }
+          if (
+            requireComplete &&
+            (Object.hasOwn(record, 'hashes') || typeof record.failure !== 'string')
+          ) {
+            throw new Error('Incomplete saved Codex hook trust version')
           }
           return typeof record.failure === 'string'
             ? [[key, { command: record.command, failure: record.failure }]]
@@ -88,7 +107,7 @@ function readVersions(value: unknown): Record<string, VersionRecord> {
     : {}
 }
 
-function readHashes(value: unknown): CodexHookHashes | null {
+function readHashes(value: unknown, requireComplete: boolean): CodexHookHashes | null {
   if (!isPlainObject(value)) {
     return null
   }
@@ -98,6 +117,8 @@ function readHashes(value: unknown): CodexHookHashes | null {
     // Codex owns the hash format; accept any nonempty string it reports.
     if (hash === null || (typeof hash === 'string' && hash !== '')) {
       hashes[label] = hash
+    } else if (requireComplete && Object.hasOwn(value, label)) {
+      throw new Error('Invalid saved Codex hook approval hash')
     }
   }
   return Object.keys(hashes).length > 0 ? hashes : null
@@ -154,8 +175,10 @@ function findMemoizedVersionAnswer(
 }
 
 /** Retain old versions' hashes to recognize earlier Orca approvals. */
-export function readEveryMemoizedCodexHookHashes(): CodexHookHashes[] {
-  return Object.values(readMemoSync().versions).flatMap((record) =>
+export function readEveryMemoizedCodexHookHashes(options?: {
+  requireComplete?: boolean
+}): CodexHookHashes[] {
+  return Object.values(readMemoSync(options?.requireComplete).versions).flatMap((record) =>
     'hashes' in record ? [record.hashes] : []
   )
 }

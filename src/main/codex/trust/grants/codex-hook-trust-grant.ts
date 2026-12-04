@@ -105,10 +105,10 @@ type GrantAttempt = {
   startedAtMs: number
 }
 
-function completeGrant(
+async function completeGrant(
   attempt: GrantAttempt,
   result: CodexHookTrustGrantSessionResult
-): CodexManagedTrustGrantOutcome {
+): Promise<CodexManagedTrustGrantOutcome> {
   const { plan, expected, hostKey } = attempt
   const rejectGrant = (
     detail: unknown,
@@ -145,7 +145,7 @@ function completeGrant(
   }
   clearCodexTrustGrantCooldown(hostKey)
   try {
-    writeCodexTrustGrantLedgerHome(plan.runtimeHomePath, {
+    await writeCodexTrustGrantLedgerHome(plan.runtimeHomePath, {
       binary: attempt.currentStamp,
       entries: ledgerRecord
     })

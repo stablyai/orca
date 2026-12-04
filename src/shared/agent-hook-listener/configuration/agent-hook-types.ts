@@ -26,6 +26,10 @@ export const AGENT_HOOK_TARGETS = [
 ] as const
 export type AgentHookTarget = (typeof AGENT_HOOK_TARGETS)[number]
 
+export function isAgentHookTarget(value: unknown): value is AgentHookTarget {
+  return AGENT_HOOK_TARGETS.some((agent) => agent === value)
+}
+
 export type AgentHookInstallState = 'installed' | 'not_installed' | 'partial' | 'error' | 'skipped'
 
 export type AgentHookInstallSkipReason =

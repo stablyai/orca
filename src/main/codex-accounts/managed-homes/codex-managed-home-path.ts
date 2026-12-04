@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { parseWslUncPath, toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
@@ -11,28 +10,12 @@ import {
   assertOwnedHostCodexManagedHomePath,
   readOwnedHostCodexManagedHome
 } from './host-codex-managed-home-ownership'
-
-const WSL_MANAGED_HOME_TIMEOUT_MS = 5_000
-
-/** Runs a bash check in the distro, off the main thread and without the user's rc files; returns its fenced stdout. */
-export type ValidateWslPath = (distro: string, script: string) => Promise<string>
-
-const validateWslPathInDistro: ValidateWslPath = async (distro, script) => {
-  // Fenced although no rc file runs here, so a stray line can never be read as the path.
-  const fence = buildPosixStdoutFence(script, 'WSL')
-  const result = await runWslProcess({
-    distro,
-    loginPath: 'none',
-    script: fence.command,
-    shell: 'bash',
-    timeoutMs: WSL_MANAGED_HOME_TIMEOUT_MS
-  })
-  const payload = fence.readStdout(result.stdout)
-  if (result.code !== 0 || result.timedOut || payload === null) {
-    throw new Error(`The managed Codex home check in WSL ${distro} failed.`)
-  }
-  return payload
-}
+import {
+  matchesWslManagedHomePath,
+  validateWslPathInDistro,
+  WSL_MANAGED_HOME_CHECK,
+  type ValidateWslPath
+} from './wsl-codex-managed-home-ownership'
 
 export class CodexManagedHomePath {
   constructor(private readonly validateWslPath: ValidateWslPath = validateWslPathInDistro) {}
@@ -89,15 +72,12 @@ export class CodexManagedHomePath {
         expectedAccountId
       })
     }
-    if (
-      !wslInfo.linuxPath.includes('/.local/share/orca/codex-accounts/') ||
-      !wslInfo.linuxPath.endsWith('/home')
-    ) {
+    if (!matchesWslManagedHomePath(wslInfo.linuxPath)) {
       throw new Error('Managed WSL Codex home is outside Orca account storage.')
     }
     if (
       expectedAccountId !== undefined &&
-      !wslInfo.linuxPath.endsWith(`/.local/share/orca/codex-accounts/${expectedAccountId}/home`)
+      !matchesWslManagedHomePath(wslInfo.linuxPath, expectedAccountId)
     ) {
       throw new Error('Managed WSL Codex home does not match its persisted account ID.')
     }
@@ -147,7 +127,7 @@ export class CodexManagedHomePath {
         'printf "%s\\n" "$expected_marker" > "$marker"'
       ].join('\n'),
       shell: 'bash',
-      timeoutMs: WSL_MANAGED_HOME_TIMEOUT_MS
+      timeoutMs: 5_000
     })
     // Exit 41/42 refuses writing credentials into an unmarked or differently owned home.
     if (result.code !== 0 || result.timedOut) {
@@ -166,22 +146,9 @@ export class CodexManagedHomePath {
         await this.validateWslPath(
           wslInfo.distro,
           [
-            'set -euo pipefail',
-            `candidate=${quotePosixShell(wslInfo.linuxPath)}`,
-            'managed_root="${HOME%/}/.local/share/orca/codex-accounts"',
-            'candidate_real=$(readlink -f -- "$candidate")',
-            'managed_root_real=$(readlink -f -- "$managed_root")',
-            'test -f "$candidate_real/.orca-managed-home"',
-            ...(expectedAccountId === undefined
-              ? [
-                  'case "$candidate_real" in "$managed_root_real"/*/home) printf "%s\\n" "$candidate_real" ;; *) exit 35 ;; esac'
-                ]
-              : [
-                  `expected_marker=${quotePosixShell(expectedAccountId)}`,
-                  'test "$candidate_real" = "$managed_root_real/$expected_marker/home"',
-                  'test "$(cat "$candidate_real/.orca-managed-home")" = "$expected_marker"',
-                  'printf "%s\\n" "$candidate_real"'
-                ])
+            WSL_MANAGED_HOME_CHECK,
+            `check_home ${quotePosixShell(wslInfo.linuxPath)}${expectedAccountId === undefined ? '' : ` ${quotePosixShell(expectedAccountId)}`} || exit 35`,
+            'printf "%s\\n" "$candidate_real"'
           ].join('\n')
         )
       ).trim()
