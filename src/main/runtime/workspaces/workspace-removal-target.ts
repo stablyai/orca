@@ -63,7 +63,8 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     return resolveRuntimeWorktreeRemovalTarget({
       selector: worktreeSelector,
       store: this.store,
-      resolveWorktree: (selector, hostId) => this.resolveGitWorktreeSelector(selector, hostId),
+      resolveWorktree: (selector, hostId, skipScoped) =>
+        this.resolveGitWorktreeSelector(selector, hostId, undefined, skipScoped),
       resolveExplicitWorktreeIdScoped: (worktreeId, hostId, deferLineage, owner) =>
         this.resolveExplicitWorktreeIdScoped(worktreeId, hostId, undefined, deferLineage, owner),
       requiredHostId,

@@ -22,13 +22,18 @@ import type {
 import {
   resolveWorktreeRemovalMetadata,
   resolveWorktreeRemovalRepoOwner,
+  selectWorktreeRemovalOwner,
   type WorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 
 type RemovalSelection = {
   selector: string
   store: RuntimeStore | null
-  resolveWorktree: (selector: string, hostId?: ExecutionHostId) => Promise<ResolvedWorktree>
+  resolveWorktree: (
+    selector: string,
+    hostId?: ExecutionHostId,
+    skipScoped?: boolean
+  ) => Promise<ResolvedWorktree>
   resolveExplicitWorktreeIdScoped: (
     worktreeId: string,
     hostId?: ExecutionHostId,
@@ -53,24 +58,25 @@ async function resolveSelectedWorktree(
   const { selector, store, guard, requiredHostId } = args
   const exactTarget = parseExactWorktreeIdSelector(selector)
   const scoped =
-    exactTarget && requiredHostId && (!guard || getExplicitWorktreeIdSelector(selector))
+    exactTarget && (getExplicitWorktreeIdSelector(selector) || (!guard && requiredHostId))
   let owner = scoped ? readOwner(store, exactTarget.repoId, requiredHostId) : undefined
-  if (owner?.kind === 'ambiguous') {
+  if (requiredHostId && owner?.kind === 'ambiguous') {
     throw new Error('selector_ambiguous')
   }
   try {
-    const worktree = scoped
-      ? owner?.kind === 'resolved'
+    const worktree =
+      scoped && owner?.kind === 'resolved'
         ? await args.resolveExplicitWorktreeIdScoped(
             exactTarget.id,
-            requiredHostId,
+            getRepoExecutionHostId(owner.repo),
             guard?.deferLineage,
             owner
           )
-        : null
-      : await resolveCatalogWorktree(args, (resolved) => {
-          owner = resolved
-        })
+        : scoped && requiredHostId
+          ? null
+          : await resolveCatalogWorktree(args, owner, (resolved) => {
+              owner = resolved
+            })
     if (!worktree) {
       throw new Error('selector_not_found')
     }
@@ -102,15 +108,19 @@ async function resolveSelectedWorktree(
 
 async function resolveCatalogWorktree(
   args: RemovalSelection,
+  scopedOwner: WorktreeRemovalRepoOwner | undefined,
   setOwner: (owner: WorktreeRemovalRepoOwner) => void
 ): Promise<ResolvedWorktree> {
   const { selector, store, guard, requiredHostId } = args
   const generation = guard?.catalogGeneration()
   const inventoryRevision = getWorktreeScanMutationRevision()
   const lineageRevision = guard && store && worktreeLineageRevision(store)
-  const worktree = await args.resolveWorktree(selector, requiredHostId)
+  const worktree = await args.resolveWorktree(selector, requiredHostId, scopedOwner !== undefined)
   const hostId = worktree.hostId ?? requiredHostId
-  const owner = readOwner(store, worktree.repoId, requiredHostId ?? hostId)
+  const owner =
+    scopedOwner?.kind === 'ambiguous'
+      ? selectWorktreeRemovalOwner(scopedOwner.owners, hostId)
+      : (scopedOwner ?? readOwner(store, worktree.repoId, hostId))
   setOwner(owner)
   if (!guard) {
     return worktree

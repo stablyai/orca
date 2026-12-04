@@ -332,7 +332,7 @@ it.each([750, 7_500])(
       runtime,
       mainWindow: { isDestroyed: () => true },
       worktreeRemovalsInFlight: new Map()
-    } as WorktreeIpcContext
+    } as unknown as WorktreeIpcContext
     const handlers = new Map<string, IpcHandleListener>()
     const ipc = {
       handle: (channel: string, listener: IpcHandleListener) => handlers.set(channel, listener)
@@ -523,16 +523,16 @@ it.each([750, 7_500])(
               skipArchive: true,
               approvedNestedWorktrees
             })
-          } else {
-            await expect(
-              dispatch('worktree.rm', {
-                worktree: `id:${id}`,
-                hostId: 'local',
-                force: true,
-                approvedNestedWorktrees
-              })
-            ).resolves.toMatchObject({ ok: true, result: { removed: true } })
+            return
           }
+          await expect(
+            dispatch('worktree.rm', {
+              worktree: `id:${id}`,
+              hostId: 'local',
+              force: true,
+              approvedNestedWorktrees
+            })
+          ).resolves.toMatchObject({ ok: true, result: { removed: true } })
         }
       )
     }
