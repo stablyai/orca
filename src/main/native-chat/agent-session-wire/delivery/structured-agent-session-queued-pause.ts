@@ -141,8 +141,13 @@ export async function pickedSendTakenBack(
   if (!pending.forSubmission) {
     return false
   }
-  const { submissions } = await journal.reads.input({ kind: 'recoverable-submissions' })
-  return !submissions.some((entry) => entry.clientMessageId === pending.forSubmission)
+  // One point read: still owed is pending, or unknown and not yet recovered.
+  const submission = await journal.reads.submission(pending.forSubmission)
+  return !(
+    submission &&
+    (submission.dispatchState === 'pending' ||
+      (submission.dispatchState === 'unknown' && submission.recovered !== true))
+  )
 }
 
 /** Hold pre-switch pending submissions so none is handed to the new agent. Waiting cards are not

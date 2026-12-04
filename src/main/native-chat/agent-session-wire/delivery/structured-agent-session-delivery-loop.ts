@@ -199,7 +199,8 @@ export class StructuredAgentSessionDeliveryLoop {
     if (failedStart) {
       return this.fail(sessionId, failedStart, oldest.clientMessageId)
     }
-    if (await this.deps.commitPendingProviderSwitch?.(sessionId)) {
+    // A claimed pick still resolving its account wakes delivery again once it lands.
+    if (session.pickResolving || (await this.deps.commitPendingProviderSwitch?.(sessionId))) {
       return this.stop(sessionId)
     }
     if (

@@ -10,28 +10,56 @@ import {
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
 
-/** Stages the pick of a card the writer just claimed. The delivery loop commits it right before
- *  it hands that send over, so a pick never moves the chat unless its own message goes next.
- *  False: nothing to switch, or the host closed while the account resolved. */
-export async function stageQueuedStructuredAgentSessionTarget(
+/** The account a claimed card's pick launches under, read without holding the chat's lane.
+ *  Null: the pick names the agent the chat already runs. Throws when the agent can't be used. */
+export async function resolveQueuedStructuredAgentSessionTarget(
+  context: ProviderSwitchHostContext,
+  sessionId: string,
+  target: StructuredAgentSessionTargetSelection
+): Promise<AgentSessionAccountHome | null> {
+  const record = context.deps.store.getRecord(sessionId)
+  if (!record || target.agent === record.provider) {
+    return null
+  }
+  if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
+    throw new Error(`Could not resolve ${target.agent} for this queued message.`)
+  }
+  if (!context.deps.resolveSwitchAccountHome) {
+    throw new Error(`Could not resolve an account for ${target.agent}.`)
+  }
+  try {
+    return await context.deps.resolveSwitchAccountHome(
+      target.agent,
+      record,
+      queuedPickPermissionMode(target.agent, target.permissionMode, record.permissionMode)
+    )
+  } catch {
+    throw new Error(`Could not resolve an account for ${target.agent}.`)
+  }
+}
+
+/** Stages the pick of a card the writer claimed, with the account resolved for it. The delivery
+ *  loop commits it right before it hands that send over, so a pick never moves the chat unless its
+ *  own message goes next. False: nothing to switch. */
+export async function stageResolvedStructuredAgentSessionTarget(
   context: ProviderSwitchHostContext,
   sessionId: string,
   target: StructuredAgentSessionTargetSelection,
   clientMessageId: string,
-  closed: () => boolean
+  accountHome: AgentSessionAccountHome | null
 ): Promise<boolean> {
-  const record = context.deps.store.getRecord(sessionId)
-  if (!record) {
+  const latest = context.deps.store.getRecord(sessionId)
+  if (!latest) {
     return false
   }
-  if (target.agent === record.provider) {
+  if (target.agent === latest.provider) {
     // Its agent is already current: the pick may still narrow, never widen, what the chat may do.
     const narrowed = queuedPickPermissionMode(
       target.agent,
       target.permissionMode,
-      record.permissionMode
+      latest.permissionMode
     )
-    if (target.permissionMode && narrowed && narrowed !== record.permissionMode) {
+    if (target.permissionMode && narrowed && narrowed !== latest.permissionMode) {
       await context.deps.store.replaceSessionOptions({
         sessionId,
         fence: structuredAgentSessionConversationFence(context.deps.store, sessionId),
@@ -41,30 +69,9 @@ export async function stageQueuedStructuredAgentSessionTarget(
     }
     return false
   }
-  if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
-    throw new Error(`Could not resolve ${target.agent} for this queued message.`)
-  }
-  if (!context.deps.resolveSwitchAccountHome) {
+  if (!accountHome) {
+    // The chat moved off this pick's agent while it resolved; the account must be read again.
     throw new Error(`Could not resolve an account for ${target.agent}.`)
-  }
-  const requestedPermissionMode = queuedPickPermissionMode(
-    target.agent,
-    target.permissionMode,
-    record.permissionMode
-  )
-  let accountHome: AgentSessionAccountHome
-  try {
-    accountHome = await context.deps.resolveSwitchAccountHome(
-      target.agent,
-      record,
-      requestedPermissionMode
-    )
-  } catch {
-    throw new Error(`Could not resolve an account for ${target.agent}.`)
-  }
-  const latest = context.deps.store.getRecord(sessionId)
-  if (closed() || !latest || target.agent === latest.provider) {
-    return false
   }
   const options = filterSupportedSwitchOptions(context.deps.agents, target.agent, target.options)
   const permissionMode = queuedPickPermissionMode(
@@ -88,4 +95,25 @@ export async function stageQueuedStructuredAgentSessionTarget(
   })
   context.publishWorkChanged(sessionId)
   return true
+}
+
+/** Resolve and stage in one step, for a caller already inside the chat's lane (Send now). */
+export async function stageQueuedStructuredAgentSessionTarget(
+  context: ProviderSwitchHostContext,
+  sessionId: string,
+  target: StructuredAgentSessionTargetSelection,
+  clientMessageId: string,
+  closed: () => boolean
+): Promise<boolean> {
+  const accountHome = await resolveQueuedStructuredAgentSessionTarget(context, sessionId, target)
+  if (closed()) {
+    return false
+  }
+  return stageResolvedStructuredAgentSessionTarget(
+    context,
+    sessionId,
+    target,
+    clientMessageId,
+    accountHome
+  )
 }
