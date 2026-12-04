@@ -7,7 +7,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import {
+  agyDirectLoginRevision,
+  agyDirectSharedServerRevision,
   noteAgyDirectLoginChanged,
+  observeAgyDirectLoginGrant,
   resetAgyDirectLoginRevisionForTesting
 } from '../../antigravity/agy-direct-login-revision'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
@@ -160,6 +163,53 @@ function acquireInput(sessionId: string): StructuredAgentSessionAcquireInput {
   } as unknown as StructuredAgentSessionAcquireInput
 }
 
+function createTestAdapter(input: {
+  home: string
+  pool: AcpSharedServerPool
+  gate?: AcpLaunchGate
+  resumeFor?: (sessionId?: string) => string | null
+}) {
+  const accountHome = hostAccountHome(join(input.home, '.gemini'))
+  const spec = {
+    ...ANTIGRAVITY_LAUNCH_SPEC,
+    launchGate: input.gate,
+    account: { ...ANTIGRAVITY_LAUNCH_SPEC.account, prepare: async () => undefined },
+    launchAccount: {
+      ...ANTIGRAVITY_LAUNCH_SPEC.launchAccount,
+      atLaunch: async () => '',
+      current: () => '',
+      target: () => ''
+    }
+  }
+  const buildLaunch = (sessionId?: string): AcpStructuredLaunch => {
+    const resumeId = input.resumeFor?.(sessionId) ?? null
+    return {
+      spec,
+      accountHome,
+      command: 'agy',
+      prefixArgs: [],
+      args: ['acp'],
+      cwd: input.home,
+      env: { HOME: input.home },
+      envToDelete: [],
+      fullAccess: false,
+      resume: resumeId
+        ? { sessionId: resumeId, key: resumeId, mayBeUnsaved: async () => false, lossKeys: [] }
+        : null
+    }
+  }
+  const adapter = new AcpStructuredSessionAdapter({
+    spec,
+    dataDirectory: input.home,
+    resolveLaunch: async (req) => buildLaunch(req.identity.sessionId),
+    readLaunch: async (identity) => buildLaunch(identity.sessionId),
+    connect: unusedConnect,
+    sharedServerPool: input.pool,
+    readProcessStartTime: async () => 1
+  })
+  return { adapter, accountHome, spec }
+}
+
 const dirs: string[] = []
 afterEach(async () => {
   vi.useRealTimers()
@@ -239,7 +289,6 @@ describe('STA-22445: unproven session/close retires shared ACP root and frees re
     const refuseCloseIds = new Set(['wedged-sess'])
 
     const gate = new AcpLaunchGate('Antigravity')
-    const accountHome = hostAccountHome(join(home, '.gemini'))
     const pool = new AcpSharedServerPool({
       idleStopMs: 60_000,
       sessionCloseTimeoutMs: 25,
@@ -250,48 +299,11 @@ describe('STA-22445: unproven session/close retires shared ACP root and frees re
         return entry.process
       }
     })
-    const spec = {
-      ...ANTIGRAVITY_LAUNCH_SPEC,
-      launchGate: gate,
-      account: {
-        ...ANTIGRAVITY_LAUNCH_SPEC.account,
-        prepare: async () => undefined
-      },
-      launchAccount: {
-        ...ANTIGRAVITY_LAUNCH_SPEC.launchAccount,
-        atLaunch: async () => '',
-        current: () => '',
-        target: () => ''
-      }
-    }
-    const buildLaunch = (sessionId?: string): AcpStructuredLaunch => ({
-      spec,
-      accountHome,
-      command: 'agy',
-      prefixArgs: [],
-      args: ['acp'],
-      cwd: home,
-      env: { HOME: home },
-      envToDelete: [],
-      fullAccess: false,
-      resume:
-        sessionId === 'chat-fail'
-          ? {
-              sessionId: 'wedged-sess',
-              key: 'wedged-sess',
-              mayBeUnsaved: async () => false,
-              lossKeys: []
-            }
-          : null
-    })
-    const adapter = new AcpStructuredSessionAdapter({
-      spec,
-      dataDirectory: home,
-      resolveLaunch: async (input) => buildLaunch(input.identity.sessionId),
-      readLaunch: async (identity) => buildLaunch(identity.sessionId),
-      connect: unusedConnect,
-      sharedServerPool: pool,
-      readProcessStartTime: async () => 1
+    const { adapter, accountHome, spec } = createTestAdapter({
+      home,
+      pool,
+      gate,
+      resumeFor: (sessionId) => (sessionId === 'chat-fail' ? 'wedged-sess' : null)
     })
 
     // 1. Live sibling lease stays running on S0 while chat-fail hits refused session/close during open cleanup.
@@ -340,27 +352,27 @@ describe('STA-22445: unproven session/close retires shared ACP root and frees re
     openAbort.abort()
 
     // Closing chat-fail hits refused session/close for wedged-sess while live sibling runs:
-    // S0 drains (stays live for sibling), chat-fail finishes cleanly, AND spawn window frees immediately!
-    expect(await adapter.closeSession('chat-fail')).toBe(true)
+    // S0 drains (stays live for sibling), chat-fail stays unproven (returns false) until S0 exits,
+    // AND the same-account spawn window frees immediately so unrelated chats open on fresh S1.
+    expect(await adapter.closeSession('chat-fail')).toBe(false)
     await openPromise
     expect(spawned[0]!.process.rootVerdict).toBe('live')
     await expect(sibling.prompt([{ type: 'text', text: 'still alive' }])).resolves.toMatchObject({
       stopReason: 'end_turn'
     })
 
-    // Reopen chat-fail THROUGH THE ADAPTER while sibling STAYS OPEN on S0:
-    // must immediately launch fresh S1, bind wedged-sess, and free the same-account spawn window!
-    refuseCloseIds.clear()
-    const reopenedAcq = await adapter.acquire(acquireInput('chat-fail'))
+    // Unrelated chat opens immediately on fresh S1 while sibling STAYS OPEN on S0, and the
+    // same-account spawn window is not wedged!
+    const otherAcq = await adapter.acquire(acquireInput('chat-other'))
     expect(spawned).toHaveLength(2)
-    expect(reopenedAcq.process.pid).toBe(spawned[1]!.pid)
-    const reopenedOpen = await adapter.open({
-      sessionId: 'chat-fail',
+    expect(otherAcq.process.pid).toBe(spawned[1]!.pid)
+    const otherOpen = await adapter.open({
+      sessionId: 'chat-other',
       fence: 1,
-      acquisitionGeneration: reopenedAcq.acquisitionGeneration,
+      acquisitionGeneration: otherAcq.acquisitionGeneration,
       signal: new AbortController().signal
     })
-    expect(reopenedOpen.link?.handle.nativeId).toBe('wedged-sess')
+    expect(otherOpen.link?.handle.nativeId).toBe('sess-1')
 
     const windowRelease = await Promise.race([
       gate.enterSpawnWindow(acpSpawnWindowKey(accountHome)),
@@ -371,15 +383,29 @@ describe('STA-22445: unproven session/close retires shared ACP root and frees re
       windowRelease()
     }
 
-    // Sibling is STILL running cleanly on drained S0, and closing sibling immediately stops S0 (ignoring 60s idle grace).
+    // Sibling is STILL running cleanly on drained S0, and closing sibling immediately stops S0
+    // (ignoring 60s idle grace), which proves chat-fail's exit and lets chat-fail reopen cleanly.
     expect(spawned[0]!.process.rootVerdict).toBe('live')
     await expect(
-      sibling.prompt([{ type: 'text', text: 'still ok after reopen' }])
+      sibling.prompt([{ type: 'text', text: 'still ok after unrelated open' }])
     ).resolves.toMatchObject({
       stopReason: 'end_turn'
     })
     expect(await sibling.close()).toBe(true)
     await vi.waitFor(() => expect(spawned[0]!.process.rootVerdict).toBe('exited'))
+    expect(await adapter.closeSession('chat-fail')).toBe(true)
+
+    refuseCloseIds.clear()
+    const reopenedAcq = await adapter.acquire(acquireInput('chat-fail'))
+    expect(reopenedAcq.process.pid).toBe(spawned[1]!.pid)
+    const reopenedOpen = await adapter.open({
+      sessionId: 'chat-fail',
+      fence: 1,
+      acquisitionGeneration: reopenedAcq.acquisitionGeneration,
+      signal: new AbortController().signal
+    })
+    expect(reopenedOpen.link?.handle.nativeId).toBe('wedged-sess')
+    expect(await adapter.closeSession('chat-other')).toBe(true)
     expect(await adapter.closeSession('chat-fail')).toBe(true)
     await adapter.closeAll()
   })
@@ -416,7 +442,6 @@ describe('STA-22445: unproven session/close retires shared ACP root and frees re
       retireForOrphan: () => {},
       drain: () => {},
       retireForUnprovenClose: async () => false,
-      drainForUnprovenClose: async () => false,
       waitForStop: async () => false,
       onLeaseDetached: () => {
         detachedCount += 1
@@ -508,41 +533,7 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
         return entry.process
       }
     })
-    const spec = {
-      ...ANTIGRAVITY_LAUNCH_SPEC,
-      launchGate: undefined,
-      account: {
-        ...ANTIGRAVITY_LAUNCH_SPEC.account,
-        prepare: async () => undefined
-      },
-      launchAccount: {
-        ...ANTIGRAVITY_LAUNCH_SPEC.launchAccount,
-        atLaunch: async () => '',
-        current: () => '',
-        target: () => ''
-      }
-    }
-    const resolveLaunch = async (): Promise<AcpStructuredLaunch> => ({
-      spec,
-      accountHome: hostAccountHome(join(home, '.gemini')),
-      command: 'agy',
-      prefixArgs: [],
-      args: ['acp'],
-      cwd: home,
-      env: { HOME: home },
-      envToDelete: [],
-      fullAccess: false,
-      resume: null
-    })
-    const adapter = new AcpStructuredSessionAdapter({
-      spec,
-      dataDirectory: home,
-      resolveLaunch,
-      readLaunch: resolveLaunch,
-      connect: unusedConnect,
-      sharedServerPool: pool,
-      readProcessStartTime: async () => 1
-    })
+    const { adapter } = createTestAdapter({ home, pool })
 
     const acquire = (sessionId: string) => adapter.acquire(acquireInput(sessionId))
 
@@ -652,6 +643,47 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
     expect(spawned[8]!.process.rootVerdict).toBe('live')
     expect(await savedUnaffected.close()).toBe(true)
 
+    // 7. STA-22538: Direct sign-out (observeAgyDirectLoginGrant(null)) retires idle and busy direct
+    // servers without bumping agyDirectLoginRevision(), so new chats never reuse the old login.
+    const revBeforeLogout = agyDirectLoginRevision()
+    const serverRevBeforeLogout = agyDirectSharedServerRevision()
+    observeAgyDirectLoginGrant('grant-signed-in')
+    const revAfterSeed = agyDirectLoginRevision()
+    const beforeLogoutChat = await acquire('chat-before-logout')
+    expect(spawned).toHaveLength(10)
+    expect(beforeLogoutChat.process.pid).toBe(spawned[9]!.pid)
+    expect(await adapter.closeSession('chat-before-logout')).toBe(true)
+    expect(spawned[9]!.process.rootVerdict).toBe('live')
+
+    expect(observeAgyDirectLoginGrant(null)).toBe(false)
+    expect(agyDirectLoginRevision()).toBe(revAfterSeed)
+    expect(agyDirectLoginRevision()).toBe(revBeforeLogout)
+    expect(agyDirectSharedServerRevision()).toBeGreaterThan(serverRevBeforeLogout)
+    await vi.waitFor(() => expect(spawned[9]!.process.rootVerdict).toBe('exited'))
+
+    const afterLogoutChat = await acquire('chat-after-logout')
+    expect(spawned).toHaveLength(11)
+    expect(afterLogoutChat.process.pid).toBe(spawned[10]!.pid)
+
+    // While a busy chat holds S10, another sign-in -> sign-out transition drains S10 without
+    // killing it and routes a new chat to fresh S11 via bumped directSharedServerRevision.
+    observeAgyDirectLoginGrant('grant-signed-in-2')
+    const busyOnSignedIn = await acquire('chat-busy-before-logout')
+    expect(spawned).toHaveLength(12)
+    expect(busyOnSignedIn.process.pid).toBe(spawned[11]!.pid)
+    const revBeforeSecondLogout = agyDirectLoginRevision()
+    expect(observeAgyDirectLoginGrant(null)).toBe(false)
+    expect(agyDirectLoginRevision()).toBe(revBeforeSecondLogout)
+    expect(spawned[11]!.process.rootVerdict).toBe('live')
+
+    const freshAfterBusyLogout = await acquire('chat-fresh-after-busy-logout')
+    expect(spawned).toHaveLength(13)
+    expect(freshAfterBusyLogout.process.pid).toBe(spawned[12]!.pid)
+    expect(await adapter.closeSession('chat-busy-before-logout')).toBe(true)
+    await vi.waitFor(() => expect(spawned[11]!.process.rootVerdict).toBe('exited'))
+    expect(await adapter.closeSession('chat-after-logout')).toBe(true)
+    expect(await adapter.closeSession('chat-fresh-after-busy-logout')).toBe(true)
+
     await adapter.closeAll()
   })
 
@@ -663,7 +695,6 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
     let refuseRootExit = true
 
     const gate = new AcpLaunchGate('Antigravity')
-    const accountHome = hostAccountHome(join(home, '.gemini'))
     const pool = new AcpSharedServerPool({
       idleStopMs: 60_000,
       sessionCloseTimeoutMs: 25,
@@ -677,45 +708,11 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
         return entry.process
       }
     })
-    const spec = {
-      ...ANTIGRAVITY_LAUNCH_SPEC,
-      launchGate: gate,
-      account: {
-        ...ANTIGRAVITY_LAUNCH_SPEC.account,
-        prepare: async () => undefined
-      },
-      launchAccount: {
-        ...ANTIGRAVITY_LAUNCH_SPEC.launchAccount,
-        atLaunch: async () => '',
-        current: () => '',
-        target: () => ''
-      }
-    }
-    const buildLaunch = (): AcpStructuredLaunch => ({
-      spec,
-      accountHome,
-      command: 'agy',
-      prefixArgs: [],
-      args: ['acp'],
-      cwd: home,
-      env: { HOME: home },
-      envToDelete: [],
-      fullAccess: false,
-      resume: {
-        sessionId: 'stuck-sess',
-        key: 'stuck-sess',
-        mayBeUnsaved: async () => false,
-        lossKeys: []
-      }
-    })
-    const adapter = new AcpStructuredSessionAdapter({
-      spec,
-      dataDirectory: home,
-      resolveLaunch: async () => buildLaunch(),
-      readLaunch: async () => buildLaunch(),
-      connect: unusedConnect,
-      sharedServerPool: pool,
-      readProcessStartTime: async () => 1
+    const { adapter, accountHome } = createTestAdapter({
+      home,
+      pool,
+      gate,
+      resumeFor: () => 'stuck-sess'
     })
 
     // 1. Solo shared root whose session/close AND process.close() both fail MUST keep spawn window held!
@@ -794,8 +791,8 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
     expect(await recovered.close()).toBe(true)
 
     // 3. A server previously retired in 'guard' mode (e.g. empty sessionId on session/new) with a live
-    // sibling must upgrade to 'drain' when a refused session/close hits drainForUnprovenClose, waking
-    // any parked same-key opener immediately while keeping the live sibling running.
+    // sibling must upgrade to 'drain' when a refused session/close hits retireForUnprovenClose, waking
+    // any parked same-key opener immediately while keeping the live sibling running and leaving close unproven.
     let returnEmptyCreate = false
     const upgradeRefuseIds = new Set(['upgrade-refuse'])
     const upgradePool = new AcpSharedServerPool({
@@ -847,13 +844,16 @@ describe('STA-22446: direct agy login change reopens Antigravity chats on a fres
     await Promise.resolve()
     expect(await Promise.race([parkedOpener, Promise.resolve('parked' as const)])).toBe('parked')
 
-    // Refused session/close triggers drainForUnprovenClose -> upgrades guard-retired root to 'drain'
-    // and immediately wakes parkedOpener to spawn a fresh server while liveSib stays open!
-    expect(await refusedClose.close()).toBe(true)
+    // Refused session/close triggers retireForUnprovenClose -> upgrades guard-retired root to 'drain',
+    // returns false while liveSib keeps the root alive, and wakes parkedOpener to spawn a fresh server!
+    expect(await refusedClose.close()).toBe(false)
     const freshAfterUpgrade = await parkedOpener
     expect(freshAfterUpgrade.pid).not.toBe(liveSib.pid)
     expect(liveSib.closed).toBe(false)
     expect(await liveSib.close()).toBe(true)
+    expect(await badOrphan.close()).toBe(true)
+    await vi.waitFor(() => expect(refusedClose.exited).toBe(true))
+    expect(await refusedClose.close()).toBe(true)
 
     // 4. Same guard -> drain upgrade via retireMatching/drainMatching (login invalidation) wakes a parked opener.
     const badOrphan2 = await openUpgrade()

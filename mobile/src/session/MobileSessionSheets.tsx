@@ -53,6 +53,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
     showDictationSetup,
     closeDictationSetup,
     browserScreencastSupported,
+    browserHostSupport,
     quickCommandsSupported,
     showToast,
     confirmDiscardMarkdown,
@@ -75,9 +76,12 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
     sheetOpen: showCreateTabDrawer,
     worktreeId
   })
+  const canCreateBrowser =
+    !isFloatingWorkspaceRoute ||
+    (browserHostSupport.floatingWorkspace && browserScreencastSupported === true)
   const browserProfile = useMobileNewBrowserProfile(
     client,
-    showCreateTabDrawer && !isFloatingWorkspaceRoute && browserScreencastSupported === true
+    showCreateTabDrawer && canCreateBrowser && browserScreencastSupported === true
   )
   return (
     <>
@@ -108,12 +112,10 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         surfaceChoice={createTabAgentSurfaceChoice}
         agentStatusRow={createTabAgentStatusRow}
         bot={controller.botNewTabActions}
-        // Why: browser/markdown creation resolve a real worktree on the host
-        // (browser.tabCreate, files.createFile); the floating sentinel is
-        // terminal-only over RPC, so those options hide there.
-        canCreateBrowser={!isFloatingWorkspaceRoute}
+        canCreateBrowser={canCreateBrowser}
         browserProfileLabel={browserProfile.newTabLabel}
         onChooseBrowserProfile={() => browserProfile.setPickerOpen(true)}
+        // Why: files.createFile resolves a real worktree on the host; the floating sentinel has none.
         canCreateMarkdownNote={!isFloatingWorkspaceRoute && onPairedHost}
         onClose={() => setShowCreateTabDrawer(false)}
         onCreateAgent={(agent, nativeChatDefault) =>

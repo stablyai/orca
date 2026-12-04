@@ -22,7 +22,11 @@ import {
   getOriginGitHubApiRepository
 } from '../../repositories/github-api-repository-remote-probe'
 import { githubRepositorySlugArg } from '../../repositories/github-repository-host'
-import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
+import {
+  resolveGitHubRepoExecution,
+  type GitHubRepoExecOptions
+} from '../../repositories/github-api-repository'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 
 import { withSharedRemoteUrlReads } from '../../../git/remotes/remote-url-probe'
 import { isStableMissingGitRemoteError } from '../../../git/remotes/stable-missing-git-remote-error'
@@ -49,6 +53,69 @@ export type RepoUpstreamProbe = {
   // Undefined is unavailable evidence, never a durable non-fork verdict.
   upstream: OwnerRepo | null | undefined
   origin: GitHubApiRepository | null
+}
+
+async function queryGitHubForkParent(
+  origin: GitHubApiRepository,
+  ghOptions: GitHubRepoExecOptions,
+  signal?: AbortSignal
+): Promise<OwnerRepo | null | undefined> {
+  const timeoutSignal = abortSignalWithTimeout(signal, 10_000)
+  let acquired = false
+  try {
+    await acquire(timeoutSignal)
+    acquired = true
+    const { stdout } = await ghExecFileAsync(
+      ['repo', 'view', githubRepositorySlugArg(origin), '--json', 'isFork,parent'],
+      { ...ghOptions, timeout: 10_000, signal: timeoutSignal }
+    )
+    const data = JSON.parse(stdout) as {
+      isFork?: boolean
+      parent?: { name?: string; owner?: { login?: string } } | null
+    }
+    if (data.isFork === false) {
+      return null
+    }
+    const owner = data.parent?.owner?.login
+    const repo = data.parent?.name
+    return data.isFork === true &&
+      typeof owner === 'string' &&
+      owner.trim() &&
+      typeof repo === 'string' &&
+      repo.trim()
+      ? { owner, repo, ...(origin.host ? { host: origin.host } : {}) }
+      : undefined
+  } finally {
+    if (acquired) {
+      release()
+    }
+  }
+}
+
+/** Authoritative GitHub parent lookup for origin without trusting the local upstream remote. */
+export async function fetchGitHubForkParent(
+  repoPath: string,
+  connectionId?: string | null,
+  options: HostedReviewExecutionOptions & { signal?: AbortSignal } = {}
+): Promise<OwnerRepo | null> {
+  try {
+    const localGitOptions = hostedReviewLocalGitOptionArgs(options)[0] ?? {}
+    const execution = await resolveGitHubRepoExecution(
+      repoPath,
+      undefined,
+      connectionId,
+      localGitOptions
+    )
+    if (!execution.ownerRepo) {
+      return null
+    }
+    return (
+      (await queryGitHubForkParent(execution.ownerRepo, execution.ghOptions, options.signal)) ??
+      null
+    )
+  } catch {
+    return null
+  }
 }
 
 export async function probeRepoUpstream(
@@ -114,41 +181,9 @@ export async function probeRepoUpstream(
       if (upstream && !sameOwnerRepo(upstream, origin)) {
         return { upstream, origin }
       }
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 10_000)
-      let acquired = false
-      try {
-        await acquire(controller.signal)
-        acquired = true
-        const { stdout } = await ghExecFileAsync(
-          ['repo', 'view', githubRepositorySlugArg(origin), '--json', 'isFork,parent'],
-          { ...execution.ghOptions, timeout: 10_000, signal: controller.signal }
-        )
-        const data = JSON.parse(stdout) as {
-          isFork?: boolean
-          parent?: { name?: string; owner?: { login?: string } } | null
-        }
-        if (data.isFork === false) {
-          return { upstream: null, origin }
-        }
-        const owner = data.parent?.owner?.login
-        const repo = data.parent?.name
-        return {
-          upstream:
-            data.isFork === true &&
-            typeof owner === 'string' &&
-            owner.trim() &&
-            typeof repo === 'string' &&
-            repo.trim()
-              ? { owner, repo, ...(origin.host ? { host: origin.host } : {}) }
-              : undefined,
-          origin
-        }
-      } finally {
-        clearTimeout(timer)
-        if (acquired) {
-          release()
-        }
+      return {
+        upstream: await queryGitHubForkParent(origin, execution.ghOptions),
+        origin
       }
     } catch {
       return { upstream: undefined, origin }
