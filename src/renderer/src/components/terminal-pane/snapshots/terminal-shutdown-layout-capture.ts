@@ -177,6 +177,13 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
       consecutiveOvers += 1
     }
   }
+  if (best === null && maxRows > 0) {
+    // Keep a fitting viewport when even one scrollback row exceeds the cap (including scrollback <= 1).
+    const viewportOnly = serializeTail(0)
+    if (fitsSessionScrollbackByteLimit(viewportOnly)) {
+      return viewportOnly
+    }
+  }
   return best ?? ''
 }
 
