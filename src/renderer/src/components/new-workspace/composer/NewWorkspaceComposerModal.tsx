@@ -46,6 +46,7 @@ import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/
 import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { newWorkspaceAgentSetupHost } from './new-workspace-agent-setup-host'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
@@ -373,7 +374,7 @@ function QuickTabBody({
         agentPickerDraft={pickerDraft}
         agentSetupDisabled={
           observation.model.state !== 'settled' ||
-          observation.model.pickerContext?.executionHostId !== 'local'
+          !newWorkspaceAgentSetupHost(observation.model.pickerContext?.executionHostId)
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
