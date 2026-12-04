@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { FeishuChatId, FeishuOpenId, type FeishuGroupPolicy } from '../../shared/bots/feishu-local'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { cleanFeishuText } from './feishu-text'
 
 export const FEISHU_MESSAGE_EVENT = 'im.message.receive_v1'
 const messageKind = lazyZodSchema(() => z.enum(['text', 'image', 'file', 'post']))
@@ -82,7 +83,8 @@ export type FeishuInboundMessage = FeishuMessage | FeishuGroupMessage | FeishuRe
 
 export function messageText(raw: string): string | undefined {
   try {
-    return text.safeParse(JSON.parse(raw)).data?.text
+    const value = text.safeParse(JSON.parse(raw)).data?.text
+    return value === undefined ? undefined : cleanFeishuText(value)
   } catch {
     return undefined
   }
