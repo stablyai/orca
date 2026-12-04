@@ -574,9 +574,7 @@
       "pausedState": "En pausa",
       "queuedState": "En cola",
       "resume": "Reanudar",
-      "resumeSending": "Reanudar el envío de los mensajes en cola",
-      "foldedNextFrom": "{{summary}}, siguiente de {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, siguiente: {{message}}"
+      "resumeSending": "Reanudar el envío de los mensajes en cola"
     },
     "offlineQueue": {
       "failed": "No se pudo enviar: toca Enviar para reintentar",

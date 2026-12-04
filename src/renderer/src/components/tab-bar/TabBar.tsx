@@ -28,7 +28,6 @@ import {
   withPinnedHomeFirst
 } from './model/pinned-home-tab'
 import { resolveRenderedTabStrip } from './strip/rendered-tab-strip'
-import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 
 const EMPTY_ROWS: readonly ClientHostedBrowserRow[] = []
 const itemIdOf = (item: TabBarItem): string => item.id
@@ -108,17 +107,17 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () => stripSortableIdsWithoutPinnedHome(sortableIds, pinnedHomeId),
     [sortableIds, pinnedHomeId]
   )
-  const togglePinned = (item: TabBarItem, opts?: TabPinOptions): void => {
+  const togglePinned = (item: TabBarItem): void => {
     // pinTab/unpinTab mirror the change to the host for remote-server tabs.
     if (item.isPinned) {
-      runtime.unpinTab(item.unifiedTabId, opts)
+      runtime.unpinTab(item.unifiedTabId)
       return
     }
-    if (item.type === 'editor' && onPinFile && !opts?.layoutOwnerHandled) {
+    if (item.type === 'editor' && onPinFile) {
       onPinFile(item.data.id, item.unifiedTabId)
       return
     }
-    runtime.pinTab(item.unifiedTabId, opts)
+    runtime.pinTab(item.unifiedTabId)
   }
   const itemActions = useTabBarItemActions({
     props,

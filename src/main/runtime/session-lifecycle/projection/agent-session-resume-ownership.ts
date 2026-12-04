@@ -54,12 +54,9 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
 
   /** Whether main resumes this record into its pane. */
   protected isPaneOwnedResumeRecord(record: SleepingAgentSessionRecord): boolean {
-    // Originless legacy records (#29303) are the window's to clean up, unless main holds their pane.
+    // Originless legacy records prove no pane/host ownership; retain them for window cleanup (#29303).
     return (
-      record.origin === 'live' ||
-      record.origin === 'quit' ||
-      record.origin === 'worktree-sleep' ||
-      (record.origin === undefined && this.mainHoldsSleptPane(record.worktreeId, record.paneKey))
+      record.origin === 'live' || record.origin === 'quit' || record.origin === 'worktree-sleep'
     )
   }
 

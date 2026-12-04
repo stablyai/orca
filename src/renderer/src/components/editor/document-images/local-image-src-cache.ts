@@ -296,8 +296,7 @@ export function disposeLocalImageCacheState(): void {
 }
 
 // Every shown image, including one whose read failed, reads again when the window comes back.
-// Why both: a test that stubs only `window` leaves no `document` in the shared worker.
-if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+if (typeof window !== 'undefined') {
   window.addEventListener('focus', invalidateLocalImageCache)
   document.addEventListener('visibilitychange', invalidateWhenShownUnfocused)
 }

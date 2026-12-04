@@ -1,7 +1,7 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { StoreRuntimeState } from '../store-runtime-state'
-import { refileHeldLayouts } from './held-layouts'
+import { refileEditorViews } from './layout-editor-views'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { MembershipRewrites } from '../../../runtime/terminal/surface/workspace-session-membership-rewrites'
@@ -51,7 +51,10 @@ export type WorkspaceSessionOperationListener = (hostIds: readonly ExecutionHost
 
 /** Full saves may contain untracked session edits; an absent host makes all partitions candidates. */
 export function notifyWorkspaceSessionWritten(
-  runtime: Pick<StoreRuntimeState, 'workspaceSessionWriteListeners' | 'heldLayouts' | 'state'>,
+  runtime: Pick<
+    StoreRuntimeState,
+    'workspaceSessionWriteListeners' | 'layoutEditorViews' | 'state'
+  >,
   dirtyDomains?: readonly string[],
   hostId?: ExecutionHostId,
   workspaces?: ReadonlySet<string>,
@@ -67,7 +70,7 @@ export function notifyWorkspaceSessionWritten(
     return
   }
   // Refile views before listeners project the updated session.
-  const refiled = refileHeldLayouts(runtime)
+  const refiled = refileEditorViews(runtime)
   // A refiled view can move between any of the partition's workspaces; writes re-add WSL-move-frozen workspaces last, reordering the partition beyond the reported ones.
   const scoped =
     workspaces !== undefined &&
@@ -89,7 +92,7 @@ export function notifyWorkspaceSessionOperationEnded(
     StoreRuntimeState,
     | 'workspaceSessionWriteListeners'
     | 'workspaceSessionOperationListeners'
-    | 'heldLayouts'
+    | 'layoutEditorViews'
     | 'state'
   >,
   hostIds: readonly ExecutionHostId[] | null,

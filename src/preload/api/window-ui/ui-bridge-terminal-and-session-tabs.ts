@@ -1,4 +1,3 @@
-import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -144,12 +143,6 @@ export const uiTerminalAndSessionTabsApi = {
       callback(data)
     ipcRenderer.on('ui:agentLaunchPaneVerdict', listener)
     return () => ipcRenderer.removeListener('ui:agentLaunchPaneVerdict', listener)
-  },
-  onStartupDraftNotPasted: (callback: (data: StartupDraftNotPastedEvent) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: StartupDraftNotPastedEvent) =>
-      callback(data)
-    ipcRenderer.on('ui:startupDraftNotPasted', listener)
-    return () => ipcRenderer.removeListener('ui:startupDraftNotPasted', listener)
   },
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: PaneLaunchRecipe) => callback(data)
