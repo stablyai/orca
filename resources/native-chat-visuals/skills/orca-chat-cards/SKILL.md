@@ -89,7 +89,7 @@ Every component has `id` and `component`; optional `@accessibility`
 | Chart         | `chartType`: `bar`, `line` or `pie`; `labels` (strings); `series` `[{"label","values":[numbers]}]` (1 to 5; pie uses the first); `title`, `stacked`, `valueFormat`: `number`, `percent`, `currency` (+ `currency`)                                                      |
 | Metric        | `label`, `value`, `delta` (e.g. "+12%"), `trend`: `up`, `down`, `flat`; `caption`                                                                                                                                                                                       |
 | KeyValue      | `items` `[{"label","value"}]` or a binding                                                                                                                                                                                                                              |
-| Table         | `columns` `[{"key","label","align":"start"                                                                                                                                                                                                                              | "end"}]`, `rows`(objects keyed by column`key`, or a binding), `caption` |
+| Table         | `columns` `[{"key","label","align"}]` (`align`: `start` or `end`), `rows` (objects keyed by column `key`, or a binding), `caption`                                                                                                                                      |
 
 Inputs and Buttons take `@checks`:
 `[{"condition":{"@call":"required","args":{"value":{"@path":"/email"}}},"message":"Required"}]`
