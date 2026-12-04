@@ -8,7 +8,6 @@ import type {
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   nativeChatSessionChoiceShortLabel,
   type NativeChatSessionOptionSay
@@ -104,15 +103,12 @@ export function harnessDraftEditCommit(edit: AgentPickerEdit['kind']): { close: 
   return edit === 'choice' || edit === 'speed' ? { close: false } : null
 }
 
+/** The pill's options label; a pick of another agent shows through pendingSwitch, localized. */
 export function harnessSwitchOptionsLabel(
-  targetSelection: StructuredAgentSessionTargetSelection | undefined,
   pendingSwitch: AgentSessionPendingProviderSwitchSummary | null,
   liveOptionsLabel: string,
   say: NativeChatSessionOptionSay
 ): string {
-  if (targetSelection) {
-    return targetSelection.options?.effort ?? ''
-  }
   if (!pendingSwitch) {
     return liveOptionsLabel
   }
