@@ -5,7 +5,7 @@ import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
-import { AlertCircle, AlertTriangle, Info, Notebook } from 'lucide-react'
+import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
@@ -59,6 +59,7 @@ import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSi
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
 import { NativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
+import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../shared/agent-session/journal/codex-browser-completion'
 
 const BOT_CONTEXT_WORDS: Record<BotContextChange, () => string> = {
   soul: () => translate('components.native-chat.botContext.soul', BOT_CONTEXT_NOTE_COPY.soul),
@@ -95,6 +96,14 @@ export function NativeChatNoticeRow({
 
   if (block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return <NativeChatGoalCheckNotice text={block.text} />
+  }
+
+  if (block.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION) {
+    return (
+      <NativeChatEventRow icon={<Globe aria-hidden className="size-3.5" />} timestamp={timestamp}>
+        {block.text}
+      </NativeChatEventRow>
+    )
   }
 
   if (block.presentation === PULL_REQUEST_EVENT_PRESENTATION) {
@@ -241,6 +250,7 @@ export function NativeChatNoticeRow({
     [
       'notSignedIn',
       'savedConversationMissing',
+      'claudeBackgroundSessionOwned',
       'pluginInputRequired',
       'modelUnavailable',
       'providerUnavailable',

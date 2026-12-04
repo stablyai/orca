@@ -580,9 +580,7 @@
       "pausedState": "En pause",
       "queuedState": "En file d'attente",
       "resume": "Reprendre",
-      "resumeSending": "Reprendre l'envoi des messages en file d'attente",
-      "foldedNextFrom": "{{summary}}, suivant de {{sender}} : {{message}}",
-      "foldedNext": "{{summary}}, suivant : {{message}}"
+      "resumeSending": "Reprendre l'envoi des messages en file d'attente"
     },
     "offlineQueue": {
       "failed": "Échec de l'envoi — touchez Envoyer pour réessayer",
@@ -2493,7 +2491,17 @@
       "openFailed": "Impossible d'ouvrir ce PDF",
       "opening": "Ouverture du PDF…",
       "updateRequired": "Mettez à jour Orca Mobile pour ouvrir des PDF.",
-      "needsNewerOrca": "L’ouverture des PDF nécessite une version plus récente."
+      "needsNewerOrca": "L’ouverture des PDF nécessite une version plus récente.",
+      "noViewer": "Aucune app de ce téléphone ne peut ouvrir les PDF"
+    },
+    "documentPreview": {
+      "openFailed": "Impossible d'ouvrir ce document",
+      "updateRequired": "Mettez à jour Orca Mobile pour ouvrir des documents Office.",
+      "opening": "Ouverture du document…",
+      "open": "Ouvrir le document",
+      "needsNewerOrca": "L’ouverture des documents Office nécessite une version plus récente.",
+      "noViewer": "Aucune app de ce téléphone ne peut ouvrir ce document",
+      "tooLarge": "Les fichiers de plus de 256 Mo ne peuvent pas être ouverts sur le téléphone"
     },
     "unsavedEditsOffer": {
       "changedSince": "Modifié sur l'ordinateur depuis vos modifications de {{time}}",
@@ -3728,6 +3736,8 @@
       "you": "Vous",
       "sendAgainHint": "Renvoyer ce message",
       "steerHint": "Envoyer sans interrompre le modèle",
+      "interrupt": "Interrompre et envoyer",
+      "interruptHint": "Arrêter le tour en cours de l’agent et envoyer ce message maintenant",
       "sendNow": "Envoyer maintenant"
     },
     "queuedMessageComposer": {
@@ -6212,7 +6222,9 @@
           "kimiCredentialsMissingToken": "Le fichier d'identifiants Kimi ne contient pas de jeton d'accès",
           "kimiQuotaWindowsMissing": "La réponse d'utilisation Kimi ne contient pas de fenêtres de quota",
           "wslKimiHomeUnavailable": "Répertoire Kimi WSL indisponible pour {{distro}}",
-          "kimiSessionExpired": "Session Kimi expirée — exécutez kimi {{where}}, puis actualisez l'utilisation.",
+          "kimiSessionExpiredLocal": "La session Kimi a expiré — exécutez kimi sur l'ordinateur où tourne Orca, puis actualisez les données d'utilisation.",
+          "kimiSessionExpiredWsl": "La session Kimi a expiré — exécutez kimi dans WSL ({{distro}}), puis actualisez les données d'utilisation.",
+          "kimiSessionExpiredWslDefault": "La session Kimi a expiré — exécutez kimi dans la distribution WSL par défaut, puis actualisez les données d'utilisation.",
           "kimiUsageUnauthorizedHttp": "Requête d'utilisation Kimi non autorisée (HTTP {{status}})",
           "kimiUsageFailedHttp": "Échec de la requête d'utilisation Kimi (HTTP {{status}})",
           "grokNotSignedIn": "Non connecté à Grok — exécutez grok login",
@@ -6837,7 +6849,8 @@
         "showMore": "Afficher plus",
         "placeOf": "{{index}} sur {{total}}",
         "previous": "Élément précédent",
-        "next": "Élément suivant"
+        "next": "Élément suivant",
+        "numberLabel": "Élément {{number}}"
       },
       "readFailedShort": "Impossible de charger les éléments.",
       "lastRead": "Affichage des derniers éléments chargés.",
@@ -6946,7 +6959,11 @@
       "connectorFix": "Connectez-vous ou corrigez le problème",
       "questions": "{{count}} questions",
       "signInApps": "Se connecter à {{count}} apps",
-      "listSeparator": ", "
+      "listSeparator": ", ",
+      "sent": "« {{answer}} » envoyé",
+      "answer": "Répondre…",
+      "changed": "Cela a changé avant l’envoi de votre réponse. Vérifiez à nouveau.",
+      "alreadySent": "Elle a déjà été envoyée."
     },
     "access": {
       "titleOne": "Donner à {{person}} l’accès à {{name}} ?",
@@ -8599,6 +8616,8 @@
     "cloningName": "Clonage de {{name}}",
     "cloneRepository": "Cloner le dépôt",
     "clone": "Cloner",
+    "cancelClone": "Annuler le clonage",
+    "cancelCloneUnconfirmed": "Impossible de confirmer l’annulation. Le clonage est peut-être toujours en cours.",
     "cloningElapsed": "Clonage… {{elapsed}}",
     "repositoryUrl": "URL du dépôt",
     "name": "Nom",

@@ -4,7 +4,11 @@ import {
   type StructuredSessionRawPublicationInput,
   type StructuredSessionTabPublicationInput
 } from './structured-session-tab-publication'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../publication/session-tabs-change-publication'
+import {
+  collectVisibleLocalStructuredSessions,
+  projectVisibleStructuredSessionTabsBatch,
+  type VisibleStructuredSessionRow
+} from './structured-session-recovery-tab-projection'
 import { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from './structured-session-create-support'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -38,9 +42,14 @@ export type AgentLaunchScope = Parameters<
 >[0]
 
 export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce extends OrcaRuntimeWithGetStructuredAgentSessionCreateSupport {
-  protected abstract notifyMobileSessionTabSnapshots(
-    ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['notifyMobileSessionTabSnapshots']>
-  ): ReturnType<ScheduleMobileSessionTabsChangedMethods['notifyMobileSessionTabSnapshots']>
+  protected abstract notifyMobileSessionTabSnapshots(): void
+  protected abstract emitChangedMobileSessionTabWorktrees(
+    worktreeIds: Iterable<string>,
+    delivery?: 'reconciliation',
+    desktopChatOnly?: boolean
+  ): void
+  abstract resolveLocalStructuredSessionSnapshotWorktreeId(worktreeId: string): string
+  abstract resolveLocalStructuredSessionSnapshotDestination(worktreeId: string): string | null
 
   protected async restoreStructuredAgentSessionTabsOnce(): Promise<void> {
     await this.prepareStructuredAgentSessionStartupRestoration()
@@ -80,25 +89,9 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
         this.passiveStructuredSessionTabChangeEligible(change)
       )
     }
-    const savedOrders = new Map<string, MainSessionTabRows | undefined>()
-    for (const session of restored) {
-      if (host?.isSessionTabVisible(session.sessionId)) {
-        if (!savedOrders.has(session.workspaceId)) {
-          savedOrders.set(
-            session.workspaceId,
-            ORCA_LAYOUT_OWNER_IS_MAIN || !this.hasAuthoritativeWindow()
-              ? this.savedStructuredSessionTabOrder(session.workspaceId)
-              : undefined
-          )
-        }
-        this.projectStructuredAgentSessionTab({
-          ...session,
-          activate: false,
-          notify: false,
-          savedOrder: savedOrders.get(session.workspaceId)
-        })
-      }
-    }
+    const { changedWorktrees } = this.projectVisibleSessionRows(
+      restored.filter((session) => host?.isSessionTabVisible(session.sessionId) === true)
+    )
     const wasUnverifiable = this.structuredAgentSessionInventoryUnverifiable
     // No host means no one can say which chats exist; with none on disk, empty is the answer.
     this.structuredAgentSessionInventoryUnverifiable =
@@ -106,7 +99,40 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     // This restore published quietly; subscribers still hold the frames that said "cannot tell".
     if (wasUnverifiable && !this.structuredAgentSessionInventoryUnverifiable) {
       this.notifyMobileSessionTabSnapshots()
+    } else {
+      this.emitChangedMobileSessionTabWorktrees(changedWorktrees)
     }
+  }
+
+  private projectVisibleSessionRows(rows: Iterable<VisibleStructuredSessionRow>, repair = false) {
+    return projectVisibleStructuredSessionTabsBatch(this, rows, {
+      readSavedOrder: ORCA_LAYOUT_OWNER_IS_MAIN || !this.hasAuthoritativeWindow(),
+      getLocalSession: () => this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID),
+      fallbackSavedOrder: (id) => this.savedStructuredSessionTabOrder(id),
+      reopenClosedTabs: (ids) => this.clientSessionTabSelections.reopenManyForAllClients(ids),
+      shouldRepair: repair
+        ? (id, tabIds) => {
+            const keys =
+              this.acceptedRendererMobileSnapshotByWorktree.get(id)?.rendererTabIdentityKeys
+            return (
+              this.hasAuthoritativeWindow() &&
+              this.selectMobileSessionTabsListeners(id).some(
+                (s) => s.scope === 'agent-sessions' && s.clientKind !== 'mobile'
+              ) &&
+              tabIds.some((t) => !keys?.has(t))
+            )
+          }
+        : undefined
+    })
+  }
+
+  projectVisibleStructuredAgentSessionTabs(sessionIds: Iterable<string>): void {
+    const { changedWorktrees, repairedWorktrees } = this.projectVisibleSessionRows(
+      collectVisibleLocalStructuredSessions(sessionIds),
+      true
+    )
+    this.emitChangedMobileSessionTabWorktrees(changedWorktrees)
+    this.emitChangedMobileSessionTabWorktrees(repairedWorktrees, 'reconciliation', true)
   }
 
   async publishStructuredAgentSessionTab(

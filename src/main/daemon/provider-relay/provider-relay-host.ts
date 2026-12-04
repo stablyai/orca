@@ -9,6 +9,7 @@ import {
   TOOL_RELAY_FRONT_REQUIREMENT
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
+import { closeRelayForRemoval } from './provider-relay-close-state'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
 import { ProviderRelayEndedRetention } from './provider-relay-ended-retention'
 import type { ProviderRelayStream } from './provider-relay-attachment'
@@ -21,6 +22,7 @@ import {
 } from './provider-relay-directory'
 import { ProviderRelayWindowsJobs } from './provider-relay-windows-jobs'
 import { readProviderRelayAckFlags } from './provider-relay-ack-flags'
+import { providerRelayProcessOptions } from './provider-relay-process-options'
 
 const MAX_CHAT_KEY_CHARS = 1024
 /** Relay cleanup is disk work; shutdown waits for it only this long. */
@@ -36,6 +38,7 @@ type RelayHostOptions = {
   /** Holds a tool relay front (only where the relay protocol is advertised). */
   toolRelayFront?: boolean
   platform?: NodeJS.Platform
+  prepareDirectory?: (runtimeDir: string) => Promise<Prepared>
   acceptsWork: () => boolean
   onLiveCountChanged: () => void
   log: (event: string, details?: Record<string, unknown>) => void
@@ -45,11 +48,9 @@ type RelayHostOptions = {
 export class ProviderRelayHost {
   private readonly relays = new Map<string, ProviderRelay>()
   private readonly byChat = new ProviderRelayChatIndex<ProviderRelay>()
-  private readonly retention = new ProviderRelayEndedRetention<ProviderRelay>((relay) => {
-    if (!relay.live) {
-      this.remove(relay)
-    }
-  })
+  private readonly retention = new ProviderRelayEndedRetention<ProviderRelay>(
+    (relay) => void (!relay.live && relay.closeState.settled && this.remove(relay))
+  )
   private readonly cap = new ProviderRelayDetachedCap((event, details) =>
     this.options.log(event, details)
   )
@@ -92,8 +93,13 @@ export class ProviderRelayHost {
     return this.relays.size
   }
 
-  get runningCount(): number {
-    return [...this.relays.values()].filter((relay) => relay.live).length
+  sessionCounts(): { liveRelays: number; runningRelays: number; outstandingRelays: number } {
+    let [runningRelays, outstandingRelays] = [0, 0]
+    for (const relay of this.relays.values()) {
+      runningRelays += Number(relay.live)
+      outstandingRelays += Number(!relay.reclaimable)
+    }
+    return { liveRelays: this.liveCount, runningRelays, outstandingRelays }
   }
 
   async spawn(
@@ -129,6 +135,7 @@ export class ProviderRelayHost {
         platform: this.platform,
         inheritedEnv: {},
         ownerExecutable: spec.ownerExecutable,
+        ...providerRelayProcessOptions(this.platform),
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
@@ -249,13 +256,14 @@ export class ProviderRelayHost {
     return acked
   }
 
-  /** A closed chat wants nothing more from its agent, so the ended relay goes with its spool. */
-  async close(relayId: unknown, grace: unknown): Promise<void> {
+  /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
+  async close(relayId: unknown, grace: unknown, finishedOnly = false): Promise<boolean> {
     const relay = this.requireRelay(relayId)
-    await relay.close(grace === 'brief' ? 'brief' : undefined)
-    if (!relay.live && (await relay.drainExitForClose())) {
-      this.remove(relay)
+    if (!(await closeRelayForRemoval(relay, grace, finishedOnly))) {
+      return false
     }
+    this.remove(relay)
+    return true
   }
 
   async detach(clientId: string, relayId: unknown, policy?: unknown): Promise<void> {
@@ -312,9 +320,7 @@ export class ProviderRelayHost {
   }
 
   private removeIfFinished(relay: ProviderRelay): void {
-    if (relay.finished) {
-      this.remove(relay)
-    }
+    void (relay.finished && this.remove(relay))
   }
 
   private remove(relay: ProviderRelay): void {
@@ -331,17 +337,12 @@ export class ProviderRelayHost {
   private expireWhenAbandoned(relay: ProviderRelay): void {
     // A late stdout end on an already removed relay must not pin it with a timer.
     // Attached or not: a client that stops acking can't keep an ended agent's output forever.
-    if (this.registered(relay)) {
-      this.retention.schedule(relay)
-    }
+    void (this.registered(relay) && this.retention.schedule(relay))
   }
 
   private prepare(): Promise<Prepared> {
-    return (this.ready ??= prepareProviderRelayDirectory(this.options.runtimeDir).catch(
-      (error: unknown) => {
-        this.ready = null
-        throw error
-      }
-    ))
+    return (this.ready ??= (this.options.prepareDirectory ?? prepareProviderRelayDirectory)(
+      this.options.runtimeDir
+    ).catch((error: unknown) => ((this.ready = null), Promise.reject(error))))
   }
 }

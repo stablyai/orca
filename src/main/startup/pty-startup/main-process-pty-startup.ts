@@ -1,7 +1,7 @@
 import { installProviderProcessHost } from '../../provider-process/provider-process-spawn'
 import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
 import {
-  adoptExistingLazyRelayClient,
+  adoptExistingLazyRelayClients,
   ensureLazyRelayClient
 } from '../../daemon/provider-relay/lazy-relay-daemon-host'
 import { installProviderRelayRoute } from '../../provider-relay/app-provider-relays'
@@ -228,7 +228,10 @@ export function bindTerminalRuntimeStartupServices(
       async () => {
         await state.localPtyProviderStartupReady
         const primary = getProviderProcessHostClient()
-        if (primary?.getDaemonIdentity()?.providerSpawn) {
+        if (!primary) {
+          return null
+        }
+        if (primary.getDaemonIdentity()?.providerSpawn) {
           return primary
         }
         return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
@@ -247,7 +250,10 @@ export function bindTerminalRuntimeStartupServices(
       current: async () => {
         await state.localPtyProviderStartupReady
         const primary = getProviderRelayHostClient()
-        if (primary?.getDaemonIdentity()?.providerRelay) {
+        if (!primary) {
+          return null
+        }
+        if (primary.getDaemonIdentity()?.providerRelay) {
           return primary
         }
         return ensureLazyRelayClient(getDaemonEndpointFacts()?.runtimeDir ?? null)
@@ -257,10 +263,10 @@ export function bindTerminalRuntimeStartupServices(
         const clients = getProviderRelayHostClients().filter(
           (client) => client.getDaemonIdentity()?.providerRelay
         )
-        const lazy = await adoptExistingLazyRelayClient(
+        const lazyClients = await adoptExistingLazyRelayClients(
           getDaemonEndpointFacts()?.runtimeDir ?? null
         )
-        return lazy && !clients.includes(lazy) ? [lazy, ...clients] : clients
+        return [...lazyClients.filter((client) => !clients.includes(client)), ...clients]
       },
       appVersion: app.getVersion(),
       idleStopMs: () => nativeChatIdleStopMs(state.store?.getSettings()),

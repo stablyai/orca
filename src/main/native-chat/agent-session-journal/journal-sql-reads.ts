@@ -7,6 +7,7 @@ import type {
   JournalInputReader
 } from './journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
+import { withJournalSqlFindReads } from './journal-find-reads'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
 
@@ -51,7 +52,7 @@ export function journalSqlReads(
   const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
   const provenance = async (id: string) =>
     (await read({ kind: 'item-provenance', itemId: id })).provenance
-  return {
+  return withJournalSqlFindReads(readers, sessionId, {
     mailObservation: async (attempt) =>
       (await read({ kind: 'mail-observation', attempt })).observation,
     forkBoundary: async (itemId, inheritedAnchor, compareSubmissions) =>
@@ -139,6 +140,8 @@ export function journalSqlReads(
       (await read({ kind: 'message-options', clientMessageId })).options,
     continuationContext: async (boundary, signal) =>
       (await read({ kind: 'continuation-context', boundary }, { signal })).context,
+    continuationExcerpts: async (epoch, parts, signal) =>
+      (await read({ kind: 'continuation-excerpts', epoch, parts }, { signal })).excerpts,
     continuationSpill: async (spill) => (await read({ kind: 'continuation-spill', spill })).bytes,
     restartCut: async () => (await read({ kind: 'restart-cut' })).cut,
     latestPrompt: async () => (await read({ kind: 'latest-prompt' })).prompt,
@@ -214,5 +217,5 @@ export function journalSqlReads(
         afterOrdinal = page.nextOrdinal
       }
     }
-  }
+  })
 }

@@ -1,4 +1,6 @@
 import { mintDeviceCredential } from './device-credential'
+import { devicePrincipalOf } from './device-principal'
+import { hashPairingToken } from './device-token-hash'
 import type { DelegatedPhone } from '../../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import type { DeviceEntry } from './device-entry'
 
@@ -14,7 +16,8 @@ export function planDelegatedMobileDevices(
   phones: readonly DelegatedPhone[],
   // The parent installation that synced: several desktops can share one parent row.
   originClientInstanceId?: string,
-  now = Date.now()
+  now = Date.now(),
+  sessionTokens?: ReadonlyMap<string, string>
 ): { nextDevices: DeviceEntry[]; entries: DelegatedMobileDeviceEntry[] } {
   // A parent removed meanwhile (e.g. on disk) must not mint children nobody can revoke with it.
   if (!devices.some((device) => device.deviceId === parent.deviceId)) {
@@ -27,7 +30,7 @@ export function planDelegatedMobileDevices(
     )
     if (existing) {
       const origin = originClientInstanceId ?? existing.originClientInstanceId
-      const { token } = existing
+      const token = sessionTokens?.get(existing.deviceId) ?? existing.token
       if (
         token !== undefined &&
         existing.name === phone.name &&
@@ -35,25 +38,31 @@ export function planDelegatedMobileDevices(
       ) {
         return { ...existing, token, parentDeviceId: parent.deviceId, phoneKey: phone.phoneKey }
       }
+      const nextToken = token ?? mintDeviceCredential().token
       const updated: DelegatedMobileDeviceEntry = {
         ...existing,
         parentDeviceId: parent.deviceId,
         phoneKey: phone.phoneKey,
         name: phone.name,
         ...(origin ? { originClientInstanceId: origin } : {}),
-        // A row a hash-storing build left has no token to hand the phone: mint it a new one.
+        token: nextToken,
+        tokenHash: hashPairingToken(nextToken),
+        // A row loaded without its session token has no plaintext to hand the phone: mint it a new one,
+        // pinning callerFingerprint so persisted orchestration ownership survives host restarts.
         ...(token === undefined
           ? {
-              token: mintDeviceCredential().token,
+              callerFingerprint: devicePrincipalOf(existing).callerFingerprint,
               credentialRevision: (existing.credentialRevision ?? 0) + 1
             }
-          : { token })
+          : {})
       }
       nextDevices = nextDevices.map((device) => (device === existing ? updated : device))
       return updated
     }
+    const credential = mintDeviceCredential()
     const entry: DelegatedMobileDeviceEntry = {
-      ...mintDeviceCredential(),
+      ...credential,
+      tokenHash: hashPairingToken(credential.token),
       name: phone.name,
       scope: 'mobile',
       pairedAt: now,
