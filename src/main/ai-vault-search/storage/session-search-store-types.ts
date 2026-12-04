@@ -23,6 +23,8 @@ export type SessionSearchStateCounts = {
   /** Session counts distinguish indexed content from files that have only been discovered. */
   sessionsByAgent: Record<string, number>
   messages: number
+  /** Credentials and listed words replaced in stored text; a count, never content. */
+  redactions?: number
 }
 
 export type SessionSearchIndexStore = Pick<

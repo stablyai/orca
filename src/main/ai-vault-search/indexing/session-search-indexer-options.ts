@@ -1,5 +1,6 @@
 import type { SessionSearchClock } from './session-search-clock'
 import type { SessionSearchScanRoots } from '../discovery/session-search-scan-roots'
+import type { SessionSearchPrivacyLists } from '../storage/session-search-privacy'
 
 export const DEFAULT_SESSION_SEARCH_RECONCILE_INTERVAL_MS = 20_000
 export const DEFAULT_SESSION_SEARCH_RECENT_PER_AGENT = 12
@@ -15,6 +16,8 @@ export type SessionSearchIndexerOptions = {
   resolveRoots?: (signal: AbortSignal) => Promise<SessionSearchScanRoots>
   /** null = all history; otherwise only transcripts modified within this many days. */
   historyDays: number | null
+  /** Sessions and listed words kept out of the index; absent keeps nothing out. */
+  privacy?: SessionSearchPrivacyLists
   clock?: SessionSearchClock
   reconcileIntervalMs?: number
   recentPerAgent?: number

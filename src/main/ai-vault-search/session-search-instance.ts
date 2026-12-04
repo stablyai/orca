@@ -5,7 +5,10 @@ import type {
   AiVaultSearchStatus
 } from '../../shared/ai-vault/search/ai-vault-search-types'
 import { unavailableSessionSearchStatus } from '../../shared/ai-vault/search/ai-vault-search-client'
-import type { AiVaultSearchSettings } from '../../shared/ai-vault/search/ai-vault-search-settings'
+import {
+  DEFAULT_AI_VAULT_SEARCH_SETTINGS,
+  type AiVaultSearchSettings
+} from '../../shared/ai-vault/search/ai-vault-search-settings'
 import { SessionSearchIndexer } from './indexing/session-search-indexer'
 import { SessionSearchReaders } from './worker/session-search-readers'
 import { sessionSearchHistoryCutoffMs } from './session-search-retention-policy'
@@ -26,7 +29,7 @@ type LiveIndex = { indexer: SessionSearchIndexer; readers: SessionSearchReaders 
 /** Replace the writer and readers together, awaiting their exits before reopening or unlinking. */
 export class SessionSearchInstance {
   private live: LiveIndex | null = null
-  private settings: AiVaultSearchSettings = { enabled: false, historyDays: null }
+  private settings: AiVaultSearchSettings = DEFAULT_AI_VAULT_SEARCH_SETTINGS
   private transition: Promise<void> | null = null
   private readonly onError: (error: unknown) => void
   constructor(private readonly options: SessionSearchInstanceOptions) {
@@ -72,7 +75,11 @@ export class SessionSearchInstance {
       }
       const indexer = new SessionSearchIndexer({
         ...this.options,
-        historyDays: settings.historyDays
+        historyDays: settings.historyDays,
+        privacy: {
+          excludedSessionIds: settings.excludedSessionIds,
+          neverIndexSha256: settings.neverIndexSha256
+        }
       })
       try {
         await indexer.initialize()

@@ -38,6 +38,10 @@ export type SessionSearchIndexStatus = {
   /** Last full sweep with no deferred reads; null until one completes. */
   lastSweepCompletedAt: number | null
   sessionsByAgent: Record<string, number>
+  /** Sessions the owner keeps out of the index. */
+  sessionsExcluded: number
+  /** Credentials and listed words replaced before storage. */
+  itemsRedacted: number
 }
 
 /** Reconfigure by closing and constructing anew; persisted file rows determine which reads are owed. */
@@ -98,9 +102,14 @@ export class SessionSearchIndexer {
       )
     }
     // Claim ownership before async initialization so another indexer cannot race the writer open.
-    this.store = new SessionSearchWorkerStore(options.databasePath, onError, () => {
-      this.sweepNext = true
-    })
+    this.store = new SessionSearchWorkerStore(
+      options.databasePath,
+      onError,
+      () => {
+        this.sweepNext = true
+      },
+      options.privacy
+    )
     liveIndexerPaths.add(this.ownershipPath)
     this.store.setRetentionCutoffMs(this.cutoffMs())
     this.unregister = registerSessionSearchIndexConsumer(this.store)
@@ -150,7 +159,9 @@ export class SessionSearchIndexer {
       degradedRoots: this.degradedRoots.map((root) => ({ ...root })),
       lastReconcileAt: this.lastReconcileAt,
       lastSweepCompletedAt: this.lastSweepCompletedAt,
-      sessionsByAgent: { ...settled.sessionsByAgent }
+      sessionsByAgent: { ...settled.sessionsByAgent },
+      sessionsExcluded: this.options.privacy?.excludedSessionIds.length ?? 0,
+      itemsRedacted: settled.redactions ?? 0
     }
   }
 

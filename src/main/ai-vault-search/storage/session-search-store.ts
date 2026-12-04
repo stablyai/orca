@@ -26,6 +26,12 @@ import {
 } from './session-search-retention-delete'
 import { openSessionSearchDatabase } from './session-search-schema'
 import { seedSessionSearchDeletedRows } from './session-search-index-compaction'
+import type { SessionSearchPrivacyLists } from './session-search-privacy'
+import { applySessionSearchPrivacy } from './session-search-privacy-purge'
+import {
+  readSessionSearchStateCounts,
+  storedSessionSearchRedactions
+} from './session-search-state-counts'
 
 export class SessionSearchStore {
   private readonly db: SyncDatabase
@@ -46,11 +52,14 @@ export class SessionSearchStore {
         '[ai-vault-search] index write failed:',
         error instanceof Error ? error.name : 'IndexError'
       ),
-    private readonly onMessagesChanged: (delta: number) => void = () => undefined
+    private readonly onMessagesChanged: (delta: number) => void = () => undefined,
+    privacyLists?: SessionSearchPrivacyLists
   ) {
     this.db = openSessionSearchDatabase(path)
     ensureSessionSearchQuerySchema(this.db)
     seedSessionSearchDeletedRows(this.db)
+    // Before any reader opens, so an excluded session is never served from rows it left behind.
+    const privacy = applySessionSearchPrivacy(this.db, privacyLists)
     this.orphanCleanup = new SessionSearchOrphanCleanup(
       this.db,
       () => this.closed,
@@ -61,7 +70,8 @@ export class SessionSearchStore {
       this.db,
       SESSION_SEARCH_COMMIT_CHARS,
       (sessionRowId) => this.orphanCleanup.request(sessionRowId),
-      onMessagesChanged
+      onMessagesChanged,
+      privacy
     )
     this.orphanCleanup.request()
     this.scheduleIdleShrink()
@@ -243,38 +253,11 @@ export class SessionSearchStore {
   }
 
   stateCounts(): SessionSearchStateCounts {
-    const rows = this.db.prepare('SELECT state, count(*) AS n FROM files GROUP BY state').all() as {
-      state: SessionSearchFileState
-      n: number
-    }[]
-    const counts: SessionSearchStateCounts = {
-      current: 0,
-      due: 0,
-      failed: 0,
-      sessionsByAgent: this.sessionsByAgent(),
-      messages: 0
-    }
-    for (const row of rows) {
-      counts[row.state] = Number(row.n)
-    }
-    counts.messages = Number(
-      asRecord(this.db.prepare('SELECT count(*) AS n FROM messages').get())?.n ?? 0
-    )
-    return counts
+    return readSessionSearchStateCounts(this.db)
   }
 
-  // Count indexed sessions without scanning their messages on every status poll.
-  private sessionsByAgent(): Record<string, number> {
-    const rows = this.db.prepare('SELECT agent, count(*) AS n FROM sessions GROUP BY agent').all()
-    const counts: Record<string, number> = {}
-    for (const row of rows) {
-      const agent = asRecord(row)?.agent
-      const total = asRecord(row)?.n
-      if (typeof agent === 'string' && typeof total === 'number') {
-        counts[agent] = total
-      }
-    }
-    return counts
+  redactionCount(): number {
+    return storedSessionSearchRedactions(this.db)
   }
 
   /** Only proven deletion permits removal; unreadable sources retain their indexed rows. */

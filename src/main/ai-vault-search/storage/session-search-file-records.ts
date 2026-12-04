@@ -10,6 +10,11 @@ import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { EMPTY_CONTENT_HASH, type SessionContentHash } from './session-search-content-hash'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import {
+  NO_SESSION_SEARCH_PRIVACY,
+  redactSessionSearchText,
+  type SessionSearchPrivacy
+} from './session-search-privacy'
 
 /** Use the sidebar’s path normalization so indexed cwd keys join its folder groups. */
 export function cwdKey(cwd: string | null): string | null {
@@ -38,8 +43,12 @@ export class SessionSearchFileRecords {
   private cursorStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private deleteFileStmt: ReturnType<SyncDatabase['prepare']> | null = null
   private deleteSessionStmt: ReturnType<SyncDatabase['prepare']> | null = null
+  private addRedactionsStmt: ReturnType<SyncDatabase['prepare']> | null = null
 
-  constructor(private readonly db: SyncDatabase) {}
+  constructor(
+    private readonly db: SyncDatabase,
+    private readonly privacy: SessionSearchPrivacy = NO_SESSION_SEARCH_PRIVACY
+  ) {}
 
   close(): void {
     this.createSessionRowStmt = null
@@ -51,6 +60,16 @@ export class SessionSearchFileRecords {
     this.cursorStmt = null
     this.deleteFileStmt = null
     this.deleteSessionStmt = null
+    this.addRedactionsStmt = null
+  }
+
+  addRedactions(rowId: number, count: number): void {
+    if (count > 0) {
+      this.addRedactionsStmt ??= this.db.prepare(
+        'UPDATE sessions SET redactions = redactions + ? WHERE id = ?'
+      )
+      this.addRedactionsStmt.run(count, rowId)
+    }
   }
 
   indexedFile(path: string, identity: SessionSearchFileIdentity): SessionSearchIndexedFile | null {
@@ -112,12 +131,14 @@ export class SessionSearchFileRecords {
     candidate: SessionFileCandidate
   ): void {
     this.updateProvisionalStmt ??= this.db.prepare(
-      `UPDATE sessions SET session_id = ?, title = ?, cwd = ?, cwd_key = ?,
+      `UPDATE sessions SET session_id = ?, title = ?, title_redactions = ?, cwd = ?, cwd_key = ?,
          created_at = ?, updated_at = ? WHERE id = ?`
     )
+    const title = redactSessionSearchText(identity.title ?? '', this.privacy)
     this.updateProvisionalStmt.run(
       identity.sessionId,
-      identity.title ?? '',
+      title.text,
+      title.redactions,
       identity.cwd,
       cwdKey(identity.cwd),
       identity.createdAt,
@@ -140,15 +161,17 @@ export class SessionSearchFileRecords {
   updateSession(session: AiVaultSession, rowId: number, contentHash: SessionContentHash): void {
     this.updateSessionStmt ??= this.db.prepare(
       `UPDATE sessions SET agent = ?, session_id = ?, file_path = ?, codex_home = ?, title = ?,
-        cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?, message_count = ?, resume_command = ?,
-        content_hash = ?, content_hash_count = ? WHERE id = ?`
+        title_redactions = ?, cwd = ?, cwd_key = ?, branch = ?, created_at = ?, updated_at = ?,
+        message_count = ?, resume_command = ?, content_hash = ?, content_hash_count = ? WHERE id = ?`
     )
+    const title = redactSessionSearchText(session.title, this.privacy)
     this.updateSessionStmt.run(
       session.agent,
       session.sessionId,
       session.filePath,
       session.codexHome,
-      session.title,
+      title.text,
+      title.redactions,
       session.cwd,
       cwdKey(session.cwd),
       session.branch,
