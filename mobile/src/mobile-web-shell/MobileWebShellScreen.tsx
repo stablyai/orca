@@ -118,7 +118,7 @@ export function MobileWebShellScreen({
     pageRoutes,
     pageRouteGrants,
     routeGrants,
-    updateNotice,
+    noticeSlot,
     retry,
     reportShellFailure,
     reportDocumentStarted,
@@ -141,14 +141,8 @@ export function MobileWebShellScreen({
   })
   // Full screen from the download on, as on a phone; while checking, nobody knows the page owns it.
   useReportedHostAreaServing(ownsHostArea && state.kind !== 'checking')
-  const readySessionId = state.kind === 'ready' ? state.sessionId : null
   // One slot for the failed-update and route notices; the banner and the page's top inset read the same value.
-  const [banner, dismissBanner] = useShellBanner({
-    sessionId: readySessionId,
-    update: updateNotice,
-    updateMessages: UPDATE_NOTICE_MESSAGE,
-    routeNotice: notice
-  })
+  const [banner, dismissBanner] = useShellBanner(noticeSlot, UPDATE_NOTICE_MESSAGE, notice)
   const noticeShown = banner !== null
   // Edge-to-edge disables adjustResize and zeroes WebView IME insets, so visualViewport never shrinks; publish native keyboard height to the page.
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
@@ -157,6 +151,7 @@ export function MobileWebShellScreen({
     insets: pageFold.safeAreaInsets,
     topCovered: noticeShown
   })
+  const readySessionId = state.kind === 'ready' ? state.sessionId : null
   const keyRail = useShellKeyRail({ sessionId: readySessionId, overlay, routeGrants })
   const {
     snapshot,

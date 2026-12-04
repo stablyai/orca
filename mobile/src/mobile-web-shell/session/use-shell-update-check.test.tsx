@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
@@ -13,7 +13,7 @@ import {
   useMobileWebShellSession,
   type MobileWebShellSessionView
 } from './use-mobile-web-shell-session'
-import { useShellBanner, useShellUpdateCheck } from './use-shell-update-check'
+import { useShellBanner, useShellUpdateCheck, type ShellNoticeSlot } from './use-shell-update-check'
 import { createShellPageDeadline } from './shell-page-deadline'
 
 vi.mock('react-native', () => ({
@@ -137,62 +137,87 @@ const runtime: MobileWebShellRuntime = {
 }
 
 const ROUTE_NOTICE = 'route notice'
+const MESSAGES = { 'update-failed': 'update-failed' }
 const UPDATE_BANNER = { message: 'update-failed', tone: 'failure' }
 const ROUTE_BANNER = { message: ROUTE_NOTICE, tone: 'notice' }
+type Banner = ReturnType<typeof useShellBanner>[0]
 let renderer: ReactTestRenderer | undefined
 let view: MobileWebShellSessionView
-let banner: ReturnType<typeof useShellBanner>[0]
+let banner: Banner
 let dismissBanner: () => void
+// Every committed and uncommitted render, so a test can read what a render showed before its effects ran.
+let renders: { hostId: string; slot: ShellNoticeSlot | null; banner: Banner }[] = []
 // The session and the banner slot, composed as the screen composes them.
 function Harness(props: { hostId: string; notice?: string }) {
   view = useMobileWebShellSession({ hostId: props.hostId, routePathname: '/h/desk', runtime })
-  ;[banner, dismissBanner] = useShellBanner({
-    sessionId: view.state.kind === 'ready' ? view.state.sessionId : null,
-    update: view.updateNotice,
-    updateMessages: { 'update-failed': 'update-failed' },
-    routeNotice: props.notice
-  })
+  ;[banner, dismissBanner] = useShellBanner(view.noticeSlot, MESSAGES, props.notice)
+  renders.push({ hostId: props.hostId, slot: view.noticeSlot, banner })
   return null
 }
-const settle = () =>
-  act(async () => {
-    // Let the store, open and RPC promise chains run through the real effect runner.
-    for (let i = 0; i < 20; i += 1) {
-      await Promise.resolve()
+const mount = (element: ReactElement) =>
+  act(() => {
+    if (renderer) {
+      renderer.update(element)
+    } else {
+      renderer = create(element)
     }
   })
-const succeed = (read: Pending | undefined, assets = SHOWN_ASSETS) =>
-  read?.resolve({ id: 'r', ok: true, result: manifestReply(assets) })
-async function reply(answer: () => void) {
-  answer()
-  await settle()
+const shown = (hostId: string, notice?: string) => mount(createElement(Harness, { hostId, notice }))
+// Run the real effect chains for some promise turns, stopping early once the observation holds.
+async function run(turns: number, observed: () => boolean = () => false): Promise<void> {
+  if (turns > 0 && !observed()) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+    await run(turns - 1, observed)
+  }
+}
+// For a reply the shell must ignore there is nothing to observe, so let its promise chain run out.
+const flush = () => run(20)
+async function until(observed: () => boolean) {
+  await run(50, observed)
+  expect(observed()).toBe(true)
+}
+const update = () => view.noticeSlot?.update ?? null
+const noticed = () => update() !== null
+const cleared = () => view.noticeSlot !== null && update() === null
+const sessionId = () => view.noticeSlot?.sessionId ?? null
+async function ready(asked: number) {
+  act(() => edges.onGates?.(GATES))
+  await until(() => view.noticeSlot !== null && reads.length === asked)
 }
 async function shownPage(notice?: string) {
-  act(() => {
-    renderer = create(createElement(Harness, { hostId: 'h1', notice }))
-  })
-  act(() => edges.onGates?.(GATES))
-  await settle()
-  expect(view.state.kind).toBe('ready')
-  expect(reads).toHaveLength(1)
+  shown('h1', notice)
+  await ready(1)
 }
 async function resumed() {
+  const asked = reads.length
   act(() => edges.resume?.())
-  await settle()
+  await until(() => reads.length === asked + 1)
 }
-const fail = (read: Pending | undefined) => reply(() => read?.reject(new Error('boom')))
-const sessionId = () => (view.state.kind === 'ready' ? view.state.sessionId : null)
+const succeed = (read: Pending | undefined, assets = SHOWN_ASSETS) =>
+  read?.resolve({ id: 'r', ok: true, result: manifestReply(assets) })
+const fail = (read: Pending | undefined, message = 'boom') => read?.reject(new Error(message))
+async function failed(read: Pending | undefined) {
+  fail(read)
+  await until(noticed)
+}
+async function recovered() {
+  await resumed()
+  succeed(reads.at(-1))
+  await until(cleared)
+}
 // The document dies and the reducer remounts it under a new session id.
 async function remounted() {
   const before = sessionId()
   act(() => view.reportShellFailure('render-process-gone'))
-  await settle()
-  expect(sessionId()).not.toBe(before)
+  await until(() => sessionId() !== null && sessionId() !== before)
 }
 
 beforeEach(() => {
   edges.client = client
   reads = []
+  renders = []
   minted = 0
 })
 afterEach(() => {
@@ -201,117 +226,155 @@ afterEach(() => {
 })
 
 describe('update notice episode (rendered session hook)', () => {
-  it('shows a real failure, keeps a dismissal through a remount, clears on the shown build, and opens a new episode', async () => {
+  it('shows a real failure, keeps a dismissal through a remount, clears on the shown build, and shows a new failure', async () => {
     await shownPage()
-    await fail(reads[0])
-    const first = view.updateNotice
+    await failed(reads[0])
+    const first = update()
     expect(first).toMatchObject({ notice: 'update-failed', dismissed: false })
     expect(banner).toEqual(UPDATE_BANNER)
     act(() => dismissBanner())
-    expect(view.updateNotice?.dismissed).toBe(true)
+    expect(update()?.dismissed).toBe(true)
     expect(banner).toBeNull()
     await remounted()
-    expect(view.updateNotice?.dismissed).toBe(true)
+    expect(update()?.dismissed).toBe(true)
     expect(banner).toBeNull()
+    await recovered()
+    // A new failure in the document where the last one was dismissed is a new episode, and shows.
     await resumed()
-    await reply(() => succeed(reads[1]))
-    expect(view.updateNotice).toBeNull()
-    await resumed()
-    await fail(reads[2])
-    const second = view.updateNotice
-    expect(second).toMatchObject({ dismissed: false })
+    await failed(reads.at(-1))
+    const second = update()
     expect(second).not.toBe(first)
     expect(banner).toEqual(UPDATE_BANNER)
-    // The first episode's captured callback cannot dismiss the second.
+    // The first episode's own callback cannot dismiss the second.
     act(() => first?.dismiss())
-    expect(view.updateNotice).toBe(second)
+    expect(update()).toBe(second)
     expect(banner).toEqual(UPDATE_BANNER)
   })
 
-  it('shows nothing for a suspended read', async () => {
-    await shownPage()
-    await reply(() => reads[0]?.reject(new Error('Client suspended')))
-    expect(view.updateNotice).toBeNull()
-    expect(banner).toBeNull()
-  })
+  it.each(['Client suspended', 'Not connected: mobileWeb.bundle'])(
+    'shows nothing for a read refused with "%s"',
+    async (message) => {
+      await shownPage()
+      fail(reads[0], message)
+      await flush()
+      expect(update()).toBeNull()
+      expect(banner).toBeNull()
+    }
+  )
 
-  it('keeps one identity across unrelated steps', async () => {
+  it('keeps an open notice and its identity through unrelated steps and a read the link refused', async () => {
     await shownPage()
-    await fail(reads[0])
-    const episode = view.updateNotice
+    await failed(reads[0])
+    const episode = update()
     act(() => view.reportDocumentStarted())
     act(() => view.reportPageReady())
-    expect(view.updateNotice).toBe(episode)
+    expect(update()).toBe(episode)
+    await resumed()
+    fail(reads[1], 'Client suspended')
+    await flush()
+    expect(update()).toBe(episode)
+    expect(banner).toEqual(UPDATE_BANNER)
   })
 
-  it('resets on a host swap, and the old callback cannot dismiss the new host’s episode', async () => {
+  it('masks the old host’s document and episode before the passive reset, and ignores its callbacks', async () => {
     await shownPage()
-    await fail(reads[0])
-    const old = view.updateNotice
-    act(() => renderer?.update(createElement(Harness, { hostId: 'h2' })))
-    expect(view.updateNotice).toBeNull()
-    act(() => edges.onGates?.(GATES))
-    await settle()
-    await fail(reads[1])
-    const next = view.updateNotice
-    act(() => old?.dismiss())
-    expect(view.updateNotice).toBe(next)
-    expect(next?.dismissed).toBe(false)
+    await failed(reads[0])
+    const oldEpisode = update()
+    const oldDismiss = dismissBanner
+    renders = []
+    shown('h2')
+    // The first render under the new host runs before the reset effect; it must already show nothing.
+    expect(renders.length).toBeGreaterThan(0)
+    expect(renders.every((render) => render.slot === null && render.banner === null)).toBe(true)
+    await ready(2)
+    await failed(reads[1])
+    const next = update()
+    act(() => oldDismiss())
+    act(() => oldEpisode?.dismiss())
+    expect(update()).toBe(next)
+    expect(banner).toEqual(UPDATE_BANNER)
   })
 })
 
 describe('banner slot (session and slot composed as on the screen)', () => {
-  it('keeps the route notice hidden for the document where the update was dismissed, after the update clears', async () => {
+  it('keeps a route-only dismissal to its document, and still shows an update that fails after it', async () => {
     await shownPage(ROUTE_NOTICE)
-    await fail(reads[0])
-    // An open update episode holds the slot ahead of the route notice.
-    expect(banner).toEqual(UPDATE_BANNER)
+    expect(banner).toEqual(ROUTE_BANNER)
     act(() => dismissBanner())
-    await resumed()
-    await reply(() => succeed(reads[1]))
-    expect(view.updateNotice).toBeNull()
     expect(banner).toBeNull()
-    // A new document shows the route notice again, as a route-only dismissal does.
+    await failed(reads[0])
+    expect(banner).toEqual(UPDATE_BANNER)
+    await recovered()
+    expect(banner).toBeNull()
     await remounted()
     expect(banner).toEqual(ROUTE_BANNER)
   })
 
-  it('holds the slot while a dismissed update lasts, then yields to the route notice in a later document', async () => {
+  it('keeps the route notice pending at an update dismissal hidden through remount and recovery, and shows a different one', async () => {
     await shownPage(ROUTE_NOTICE)
-    await fail(reads[0])
+    await failed(reads[0])
+    // An open update episode holds the slot ahead of the route notice, even once dismissed.
+    expect(banner).toEqual(UPDATE_BANNER)
     act(() => dismissBanner())
     await remounted()
     expect(banner).toBeNull()
-    await resumed()
-    await reply(() => succeed(reads[1]))
-    expect(banner).toEqual(ROUTE_BANNER)
+    await recovered()
+    expect(banner).toBeNull()
+    shown('h1', 'another notice')
+    expect(banner).toEqual({ message: 'another notice', tone: 'notice' })
   })
 
   it('shows the route notice once an undismissed update clears', async () => {
     await shownPage(ROUTE_NOTICE)
-    await fail(reads[0])
+    await failed(reads[0])
+    await recovered()
+    expect(banner).toEqual(ROUTE_BANNER)
+  })
+
+  it('ignores a callback captured for an episode that cleared, when a later one shows in the same document', async () => {
+    await shownPage(ROUTE_NOTICE)
+    await failed(reads[0])
+    const stale = dismissBanner
+    await recovered()
     await resumed()
-    await reply(() => succeed(reads[1]))
-    expect(banner).toEqual(ROUTE_BANNER)
-  })
-
-  it('keeps a route-only dismissal to its document', async () => {
-    await shownPage(ROUTE_NOTICE)
-    expect(banner).toEqual(ROUTE_BANNER)
-    act(() => dismissBanner())
-    expect(banner).toBeNull()
-    await remounted()
-    expect(banner).toEqual(ROUTE_BANNER)
-  })
-
-  it('hides an update that fails after the slot was dismissed in that document, and shows it in the next', async () => {
-    await shownPage(ROUTE_NOTICE)
-    act(() => dismissBanner())
-    await fail(reads[0])
-    expect(view.updateNotice?.dismissed).toBe(false)
-    expect(banner).toBeNull()
-    await remounted()
+    await failed(reads.at(-1))
+    act(() => stale())
+    expect(update()?.dismissed).toBe(false)
     expect(banner).toEqual(UPDATE_BANNER)
+    // It remembered no route notice either.
+    await recovered()
+    expect(banner).toEqual(ROUTE_BANNER)
+  })
+
+  it('ignores an old document’s callback after the next document’s route notice was dismissed', async () => {
+    await shownPage(ROUTE_NOTICE)
+    const stale = dismissBanner
+    await remounted()
+    expect(banner).toEqual(ROUTE_BANNER)
+    act(() => dismissBanner())
+    expect(banner).toBeNull()
+    act(() => stale())
+    expect(banner).toBeNull()
+  })
+
+  it('remembers the dismissed pending route notice per host and input, generation and text', () => {
+    let slotBanner: Banner = null
+    let dismissSlot = (): void => {}
+    function Slot(props: { slot: ShellNoticeSlot }) {
+      ;[slotBanner, dismissSlot] = useShellBanner(props.slot, MESSAGES, ROUTE_NOTICE)
+      return null
+    }
+    const page = { scope: 'h1', sessionId: 'doc-1', generation: 'generations/a', update: null }
+    const show = (slot: ShellNoticeSlot) => mount(createElement(Slot, { slot }))
+    show({ ...page, update: { notice: 'update-failed', dismissed: false, dismiss: () => {} } })
+    expect(slotBanner).toEqual(UPDATE_BANNER)
+    act(() => dismissSlot())
+    show({ ...page, sessionId: 'doc-2' })
+    expect(slotBanner).toBeNull()
+    show({ ...page, sessionId: 'doc-2', generation: 'generations/b' })
+    expect(slotBanner).toEqual(ROUTE_BANNER)
+    show({ ...page, sessionId: 'doc-2', scope: 'h2' })
+    expect(slotBanner).toEqual(ROUTE_BANNER)
   })
 })
 
@@ -319,30 +382,32 @@ describe('overlapping manifest reads', () => {
   it('drops an older success that lands after a newer failure', async () => {
     await shownPage()
     await resumed()
-    expect(reads).toHaveLength(2)
-    await fail(reads[1])
-    await reply(() => succeed(reads[0]))
-    expect(view.updateNotice?.notice).toBe('update-failed')
+    await failed(reads[1])
+    succeed(reads[0])
+    await flush()
+    expect(update()?.notice).toBe('update-failed')
   })
 
   it('drops an older failure that lands after a newer success', async () => {
     await shownPage()
-    await fail(reads[0])
+    await failed(reads[0])
     await resumed()
     await resumed()
-    await reply(() => succeed(reads[2]))
-    expect(view.updateNotice).toBeNull()
-    await fail(reads[1])
-    expect(view.updateNotice).toBeNull()
+    succeed(reads[2])
+    await until(cleared)
+    fail(reads[1])
+    await flush()
+    expect(update()).toBeNull()
   })
 
   it('drops a reply that crosses a remount (flow guard, kept from base)', async () => {
     await shownPage()
-    await fail(reads[0])
+    await failed(reads[0])
     await resumed()
     await remounted()
-    await reply(() => succeed(reads[1]))
-    expect(view.updateNotice?.notice).toBe('update-failed')
+    succeed(reads[1])
+    await flush()
+    expect(update()?.notice).toBe('update-failed')
   })
 })
 
@@ -350,12 +415,10 @@ describe('read freshness in the runner', () => {
   it('lets only the newest read keep its reply or report', async () => {
     let check: ReturnType<typeof useShellUpdateCheck>[1] | undefined
     function Probe() {
-      check = useShellUpdateCheck()[1]
+      check = useShellUpdateCheck('h1', { kind: 'checking' })[1]
       return null
     }
-    act(() => {
-      renderer = create(createElement(Probe))
-    })
+    mount(createElement(Probe))
     const sent: unknown[] = []
     const manifest: ShellEffectContext['manifest'] = { current: null }
     const context: ShellEffectContext = {

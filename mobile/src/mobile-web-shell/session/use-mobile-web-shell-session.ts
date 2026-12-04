@@ -28,7 +28,7 @@ import {
 } from '../diagnostics/shell-lifecycle-log'
 import { shellPageFrame, type ShellPageFrame } from '../page-document/shell-page-frame'
 import { createShellPageDeadline } from './shell-page-deadline'
-import { useShellUpdateCheck, type UpdateNoticeEpisode } from './use-shell-update-check'
+import { useShellUpdateCheck, type ShellNoticeSlot } from './use-shell-update-check'
 import {
   createMobileWebShellSession,
   reduceMobileWebShellSession
@@ -50,8 +50,8 @@ export type MobileWebShellSessionView = {
   readonly ownsHostArea: boolean
   // Null until this connection's status opened the shown document's window; the bridge holds desktop-bound frames until then.
   readonly hostStatus: ReturnType<typeof useMobileWebShellGates>
-  // Explain fallback beside the running page without replacing it.
-  readonly updateNotice: UpdateNoticeEpisode | null
+  // Explain fallback beside the running page without replacing it; null unless this host and input's document is ready.
+  readonly noticeSlot: ShellNoticeSlot | null
   readonly retry: () => void
   readonly reportShellFailure: (
     reason: MobileWebShellReportedFailure,
@@ -98,7 +98,8 @@ export function useMobileWebShellSession(args: {
   const [pageFrame, setPageFrame] = useState(() => shellPageFrame(sessionRef.current))
   const [backClaimed, setBackClaimed] = useState(() => shellPageBackClaimed(sessionRef.current))
   const [downloadProgress] = useState(createDownloadProgressFeed)
-  const [updateNotice, updateCheck] = useShellUpdateCheck()
+  const scope = `${hostId}\0${routePathname}\0${appNamesRoute}`
+  const [noticeSlot, updateCheck] = useShellUpdateCheck(scope, state)
   const hostKey = useMemo(() => deriveHostCacheKey(hostId), [hostId])
   const startedAtRef = useRef(runtime.now())
   const epochRef = useRef(0)
@@ -219,9 +220,9 @@ export function useMobileWebShellSession(args: {
     setState(sessionRef.current.state)
     setPageReady(sessionRef.current.pageReady)
     setPageFrame(shellPageFrame(sessionRef.current))
-    updateCheck.reset()
+    updateCheck.reset(scope)
     return invalidate
-  }, [appNamesRoute, hostId, invalidate, routePathname, runtime, updateCheck])
+  }, [appNamesRoute, hostId, invalidate, routePathname, runtime, scope, updateCheck])
 
   // Log once per parked state identity; shared CHECKING keeps its first timer through checking-to-checking steps.
   useEffect(() => {
@@ -325,7 +326,7 @@ export function useMobileWebShellSession(args: {
     routeGrants: sessionRef.current.routeGrants,
     ownsHostArea: sessionRef.current.ownsHostArea,
     hostStatus,
-    updateNotice,
+    noticeSlot,
     retry,
     reportShellFailure,
     ...viewReporters,

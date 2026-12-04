@@ -55,8 +55,9 @@ export function updateFailureCauseOf(error: unknown): MobileWebShellUpdateFailur
   if (error instanceof RpcIncompatibleReplyError) {
     return { reason: 'reply-unreadable', hostCode: null }
   }
-  // Suspension (the app left the foreground) refused or retired the request before it was sent, so no
-  // bundle was judged. Other unmarked link errors (connect timeout, interrupted, closed, relay) stay visible.
+  // A suspended client (the app left the foreground) refuses a new request unsent, and also relabels any
+  // physical rejection not marked delivery-unknown, which can include a request already written. Either way
+  // no bundle was judged. Other unmarked link errors (connect timeout, interrupted, closed, relay) stay visible.
   if (isHostNotConnectedError(error)) {
     return { reason: 'no-connection', hostCode: null }
   }
