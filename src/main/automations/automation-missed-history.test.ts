@@ -49,7 +49,7 @@ it('retains every superseded slot on restart without replaying it', async () => 
   const history = () =>
     reopened
       .listAutomationRuns(automation.id)
-      .sort((a, b) => b.scheduledFor - a.scheduledFor)
+      .toSorted((a, b) => b.scheduledFor - a.scheduledFor)
       .map((run) => ({
         status: run.status,
         first: new Date(run.scheduledFor).toISOString(),
@@ -134,7 +134,7 @@ it('checkpoints bounded batches with their counts and does not fold across an of
   await reopenedRuns.recoverMissed(store.listAutomations()[0], through)
   const retained = store
     .listAutomationRuns(original.id)
-    .sort((a, b) => a.scheduledFor - b.scheduledFor)
+    .toSorted((a, b) => a.scheduledFor - b.scheduledFor)
   expect(retained.map((run) => [run.status, run.occurrenceCount ?? 1])).toEqual([
     ['skipped_missed', 599],
     ['skipped_unavailable', 2],

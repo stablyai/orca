@@ -41,6 +41,7 @@ function run(index: number): AutomationRun {
 async function lateCompletionWork(retained: number) {
   const work = { mutations: 0, syncFlushes: 0, flushes: 0, announcements: 0 }
   const operations: AutomationRunOperations = {
+    storageAuthority: 'desktop',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these two fields of the state.
     state: {
       automations: [],
