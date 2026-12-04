@@ -72,6 +72,7 @@ export function displaySlackMirrorKeys(link: ExternalConversationLink): External
 }
 
 const displayLinks = new WeakMap<ExternalConversationLink[], ExternalConversationLink[]>()
+const displayedLink = new WeakMap<ExternalConversationLink, ExternalConversationLink>()
 
 export function displayFolderSlackMirrors(folder: FolderWorkspace): FolderWorkspace {
   const links = folder.externalConversations
@@ -80,9 +81,18 @@ export function displayFolderSlackMirrors(folder: FolderWorkspace): FolderWorksp
   }
   let display = displayLinks.get(links)
   if (!display) {
-    const projected = links.map((link) =>
-      link?.source === 'slack' ? displaySlackMirrorKeys(link) : link
-    )
+    const projected = links.map((link) => {
+      if (link?.source !== 'slack') {
+        return link
+      }
+      const known = displayedLink.get(link)
+      if (known) {
+        return known
+      }
+      const current = displaySlackMirrorKeys(link)
+      displayedLink.set(link, current)
+      return current
+    })
     display = projected.some((link, index) => link !== links[index]) ? projected : links
     displayLinks.set(links, display)
   }
