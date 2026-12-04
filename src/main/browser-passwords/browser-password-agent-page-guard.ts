@@ -17,14 +17,13 @@
  *
  * Both checks and both marks run synchronously, so a script command and a fill can never both pass.
  *
- * The filled value itself is kept beside this, in memory, until the tab is destroyed, so every reply
- * an agent gets is scrubbed of it (browser-password-agent-filled-values.ts).
+ * The filled value itself is kept beside this, in memory, until the app quits, so every reply an
+ * agent gets is scrubbed of it (browser-password-agent-filled-values.ts).
  */
 import { webContents as electronWebContents } from 'electron'
 import { BrowserError } from '../browser/browser-error'
 import { askBrowserPasswordAgentDocument } from './browser-password-agent-document-query'
 import {
-  forgetBrowserPasswordAgentFilledValues,
   rememberBrowserPasswordAgentFilledValue,
   resetBrowserPasswordAgentFilledValuesForTests
 } from './browser-password-agent-filled-values'
@@ -87,10 +86,8 @@ function watchDocument(webContentsId: number): void {
   }
   // `did-navigate` fires for main-frame cross-document commits only; in-page routes keep the document.
   contents.on('did-navigate', () => browserPasswordAgentDocumentChanged(webContentsId))
-  contents.once('destroyed', () => {
-    pages.delete(webContentsId)
-    forgetBrowserPasswordAgentFilledValues(webContentsId)
-  })
+  // The filled values stay: another tab or a reply still on its way can carry them.
+  contents.once('destroyed', () => pages.delete(webContentsId))
 }
 
 /**
@@ -287,11 +284,11 @@ export function browserPasswordAgentTaint(webContentsId: number): string | null 
 /**
  * Marks a fill just before the password leaves main; the same tick as the last taint check. Returns
  * this fill's mark, for `clearBrowserPasswordAgentFilled` if the preload wrote no password. The value
- * is kept for reply scrubbing until the tab is destroyed, even if this fill wrote nothing.
+ * is kept for reply scrubbing until the app quits, even if this fill wrote nothing.
  */
 export function markBrowserPasswordAgentFilled(webContentsId: number, password: string): number {
   const guard = guardFor(webContentsId)
-  rememberBrowserPasswordAgentFilledValue(webContentsId, password)
+  rememberBrowserPasswordAgentFilledValue(password)
   const fill = nextFill++
   guard.fills.add(fill)
   guard.fillMayBeInHistory = true

@@ -26,7 +26,7 @@ describe('translateResult scrubs a password Orca filled', () => {
   })
 
   it('replaces it in a click reply, its change list and a snapshot', () => {
-    rememberBrowserPasswordAgentFilledValue(7, FILLED)
+    rememberBrowserPasswordAgentFilledValue(FILLED)
     const stdout = envelope({
       success: true,
       data: {
@@ -54,7 +54,7 @@ describe('translateResult scrubs a password Orca filled', () => {
   })
 
   it('replaces it in an error and in output it cannot parse', () => {
-    rememberBrowserPasswordAgentFilledValue(7, FILLED)
+    rememberBrowserPasswordAgentFilledValue(FILLED)
     const failed = translateResult(envelope({ success: false, error: `No element "${FILLED}"` }))
     expect(failed).toEqual({
       ok: false,

@@ -16,7 +16,7 @@ describe('browser.* RPC replies leave without a filled password', () => {
   afterEach(() => resetBrowserPasswordAgentFilledValuesForTests())
 
   it('scrubs a browser success that skipped agent-browser (tab titles, clipboard)', () => {
-    rememberBrowserPasswordAgentFilledValue(3, FILLED)
+    rememberBrowserPasswordAgentFilledValue(FILLED)
     const tabs = successResponse('1', meta, {
       tabs: [
         { title: `Welcome ${FILLED}`, url: `https://site.test/?p=${encodeURIComponent(FILLED)}` }
@@ -35,7 +35,7 @@ describe('browser.* RPC replies leave without a filled password', () => {
   it('leaves the envelope alone: id, runtime id and error code are not the reply', () => {
     // Made up: a short value that is also part of the request id, the runtime id and the code.
     const value = 'request-7f3a'
-    rememberBrowserPasswordAgentFilledValue(3, value)
+    rememberBrowserPasswordAgentFilledValue(value)
     const envelope = { runtimeId: `runtime-${value}` }
     const success = successResponse(`${value}-1`, envelope, { title: `Hello ${value}` })
     expect(scrubBrowserPasswordRpcResponse('browser.tabList', success)).toEqual(
@@ -55,7 +55,7 @@ describe('browser.* RPC replies leave without a filled password', () => {
   })
 
   it('scrubs a browser error message and its data', () => {
-    rememberBrowserPasswordAgentFilledValue(3, FILLED)
+    rememberBrowserPasswordAgentFilledValue(FILLED)
     const error = new BrowserError('browser_error', `Dialog said ${FILLED}`, { text: FILLED })
     const response = mapDispatcherError(
       { id: '3', authToken: 't', method: 'browser.click' },

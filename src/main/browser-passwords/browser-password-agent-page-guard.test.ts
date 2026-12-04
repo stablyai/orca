@@ -19,6 +19,7 @@ import {
   resetBrowserPasswordAgentPageGuardsForTests
 } from './browser-password-agent-page-guard'
 import { browserPasswordAgentFilledValues } from './browser-password-agent-filled-values'
+import { scrubBrowserPasswordReply } from './browser-password-agent-reply-scrub'
 
 // Made up for these tests only.
 const FILLED = 'e2e-Vt9kq-lantern-4417-zz'
@@ -151,20 +152,22 @@ describe('browser password agent page guard', () => {
     expect(() => assertBrowserPasswordAgentMayRead(8, '`get value`')).not.toThrow()
   })
 
-  it("keeps a fill's value for scrubbing through new documents and a no-write answer, until the tab is destroyed", () => {
+  it("keeps a fill's value for scrubbing through new documents, a no-write answer and the tab closing", () => {
     const page = tab(20)
     const other = tab(21)
     const fill = markBrowserPasswordAgentFilled(20, FILLED)
     markBrowserPasswordAgentFilled(21, 'e2e-Qx3mw-harbor-8820-yy')
     clearBrowserPasswordAgentFilled(20, fill)
     page.emit('did-navigate')
-    expect(browserPasswordAgentFilledValues()).toEqual(
-      ['e2e-Qx3mw-harbor-8820-yy', FILLED].sort((a, b) => b.length - a.length)
-    )
+    const both = ['e2e-Qx3mw-harbor-8820-yy', FILLED].sort((a, b) => b.length - a.length)
+    expect(browserPasswordAgentFilledValues()).toEqual(both)
+    // The page may have copied the value into another tab, and a reply may still be on its way.
     page.emit('destroyed')
-    expect(browserPasswordAgentFilledValues()).toEqual(['e2e-Qx3mw-harbor-8820-yy'])
     other.emit('destroyed')
-    expect(browserPasswordAgentFilledValues()).toEqual([])
+    expect(browserPasswordAgentFilledValues()).toEqual(both)
+    expect(scrubBrowserPasswordReply({ title: `Copied ${FILLED}` })).toEqual({
+      title: 'Copied [redacted]'
+    })
   })
 
   it('refuses an agent capture before it starts on a filled page, and drops one a fill lands during', async () => {

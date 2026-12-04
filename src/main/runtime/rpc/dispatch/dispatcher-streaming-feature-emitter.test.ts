@@ -28,7 +28,7 @@ describe('streamed replies', () => {
   afterEach(() => resetBrowserPasswordAgentFilledValuesForTests())
 
   it('scrub a filled password from each browser.* event, keeping it a stream event', () => {
-    rememberBrowserPasswordAgentFilledValue(3, FILLED)
+    rememberBrowserPasswordAgentFilledValue(FILLED)
     const { emit, replies } = emitterFor('browser.grab.watch')
     emit({ type: 'navigated', url: `https://site.test/done?p=${encodeURIComponent(FILLED)}` })
     expect(replies).toEqual([
@@ -43,7 +43,7 @@ describe('streamed replies', () => {
   })
 
   it('leave other methods alone', () => {
-    rememberBrowserPasswordAgentFilledValue(3, FILLED)
+    rememberBrowserPasswordAgentFilledValue(FILLED)
     const { emit, replies } = emitterFor('terminal.subscribe')
     emit({ data: FILLED })
     expect(replies[0]).toMatchObject({ result: { data: FILLED } })
