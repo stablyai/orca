@@ -9,7 +9,11 @@ import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/i
 import type { TabAgentLaunchOption } from '../create-entry/tab-agent-launch-options'
 import { buildTabCreateMenuOptions, type TabCreateMenuOption } from './tab-create-menu-options'
 import { resolveWindowsShellLaunchTarget } from './windows-shell-launch'
-import { buildWindowsShellMenuEntries } from './tab-bar-windows-shell-options'
+import {
+  buildWindowsShellMenuEntries,
+  windowsShellMenuEntriesFor
+} from './tab-bar-windows-shell-options'
+import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import type {
   getProjectRuntimeShellMenuMode,
   resolveWindowsPowerShellImplementationSetting
@@ -33,6 +37,7 @@ export function useTabBarCreateMenuController({
   defaultWindowsShell,
   defaultWindowsPowerShellImplementation,
   windowsTerminalCapabilities,
+  hostShells,
   onNewTerminalTab,
   onNewTerminalWithShell,
   onNewBrowserTab,
@@ -60,6 +65,8 @@ export function useTabBarCreateMenuController({
     typeof resolveWindowsPowerShellImplementationSetting
   >
   windowsTerminalCapabilities: WindowsTerminalCapabilities
+  /** The shells the host itself says it starts here, in place of this computer's probe of it. */
+  hostShells?: readonly BuiltInWindowsTerminalShell[]
   onNewTerminalTab: () => void
   onNewTerminalWithShell?: (shell: string) => void
   onNewBrowserTab: () => void
@@ -103,6 +110,9 @@ export function useTabBarCreateMenuController({
     selectedPickerAgent
   )
   const windowsShellEntries = useMemo(() => {
+    if (hostShells) {
+      return onNewTerminalWithShell ? windowsShellMenuEntriesFor(hostShells) : undefined
+    }
     return buildWindowsShellMenuEntries({
       showWindowsShellMenu,
       hasShellLauncher: Boolean(onNewTerminalWithShell),
@@ -113,6 +123,7 @@ export function useTabBarCreateMenuController({
     })
   }, [
     defaultWindowsShell,
+    hostShells,
     onNewTerminalWithShell,
     projectRuntimeShellMenuMode,
     showWindowsShellMenu,
@@ -146,6 +157,16 @@ export function useTabBarCreateMenuController({
       workspaceHasSimulatorTab
     ]
   )
+  // Why: menu models shell categories not executables; preserve the user's chosen PowerShell 7+ over
+  // inbox powershell.exe. The host's own shells go as categories: it applies its owner's choice at spawn.
+  const shellLaunchTarget = (shell: BuiltInWindowsTerminalShell): string =>
+    hostShells
+      ? shell
+      : resolveWindowsShellLaunchTarget(
+          shell,
+          defaultWindowsPowerShellImplementation,
+          windowsTerminalCapabilities.pwshAvailable
+        )
   const handleBaseSelectCreateMenuOption = (option: TabCreateMenuOption): void => {
     switch (option.kind) {
       case 'new-terminal':
@@ -157,13 +178,7 @@ export function useTabBarCreateMenuController({
           break
         }
         queueNewActiveTerminalFocusAfterNewTabMenuClose()
-        onNewTerminalWithShell(
-          resolveWindowsShellLaunchTarget(
-            option.shell,
-            defaultWindowsPowerShellImplementation,
-            windowsTerminalCapabilities.pwshAvailable
-          )
-        )
+        onNewTerminalWithShell(shellLaunchTarget(option.shell))
         break
       case 'new-browser':
         onNewBrowserTab()
@@ -213,6 +228,7 @@ export function useTabBarCreateMenuController({
     setCreateMenuQuery,
     createMenuOptions: pluginCreateMenu.menuOptions,
     windowsShellEntries,
+    shellLaunchTarget,
     handleSelectCreateMenuOption: pluginCreateMenu.onSelectMenuOption,
     launchAgentFromNewTabEntry,
     showStaticCreateMenuItems: !createMenuHasQuery

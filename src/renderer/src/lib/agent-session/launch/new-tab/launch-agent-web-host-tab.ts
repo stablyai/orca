@@ -15,7 +15,7 @@ import { pairedAgentLaunchInputs } from '../routing/paired-agent-launch-inputs'
 import { toast } from 'sonner'
 import { withClaudeLaunchAccount } from '@/lib/claude-launch-account'
 import { createWebRuntimeSessionTerminalResult } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-create-operation'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { completeWebHostAgentLaunch } from '@/lib/agent-session/launch/new-tab/web-host-agent-launch-completion'
 import { deliverCreatedWebRuntimeAgentSessionPrompt } from '@/runtime/hosted-terminals/creation/web-runtime-created-agent-prompt-delivery'
 import type { CreateWebRuntimeSessionTerminalOnHostArgs } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
@@ -82,7 +82,7 @@ export async function launchAgentInWebHostTab(args: {
   const hasPrompt = prompt.length > 0
   const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
   const runtimeId = environmentId
-    ? lastVerifiedRuntimeStatus(readRuntimeStatuses().get(environmentId))?.runtimeId
+    ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))?.runtimeId
     : undefined
   let legacyPreparationCancelled = false
   let startup: LaunchAgentStartupPromptPlan
@@ -108,7 +108,7 @@ export async function launchAgentInWebHostTab(args: {
     }
     // Why: prompt delivery is client-owned; the host supplies launch settings.
     const hostStatus = environmentId
-      ? lastVerifiedRuntimeStatus(readRuntimeStatuses().get(environmentId))
+      ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))
       : undefined
     const platform = args.launchPlatform ?? hostStatus?.hostPlatform
     startup = planHostedAgentPrompt(agent, prompt, promptDelivery, {
@@ -157,7 +157,7 @@ export async function launchAgentInWebHostTab(args: {
               })
             : null
           const status = environmentId
-            ? lastVerifiedRuntimeStatus(readRuntimeStatuses().get(environmentId))
+            ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))
             : undefined
           if (args.isCancelled?.()) {
             throw new DOMException('Agent launch cancelled', 'AbortError')
