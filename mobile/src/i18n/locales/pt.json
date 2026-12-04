@@ -6294,7 +6294,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "Ociosos: {{count}}",
       "offlineTitle": "{{desktop}} está offline",
       "offlineMessage": "Reconecte-o para abrir este agente.",
       "actions": "Ações para {{title}}",

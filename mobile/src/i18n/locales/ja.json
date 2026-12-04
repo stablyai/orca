@@ -6118,7 +6118,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "アイドル状態 {{count}} 件",
       "offlineTitle": "{{desktop}} はオフラインです",
       "offlineMessage": "この Agent を開くには、デスクトップを再接続してください。",
       "actions": "「{{title}}」の操作",

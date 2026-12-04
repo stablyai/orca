@@ -8756,7 +8756,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} idle",
       "offlineTitle": "{{desktop}} is offline",
       "offlineMessage": "Reconnect it to open this agent.",
       "actions": "Actions for {{title}}",
@@ -8771,7 +8770,14 @@
       "pairComputer": "Pair a computer to see its agents here.",
       "noComputerTitle": "No computer connected",
       "noComputerBody": "Agents show up here once a computer connects.",
-      "loading": "Loading agents…"
+      "loading": "Loading agents…",
+      "showMore": "Show {{shown}} more",
+      "showMoreGroups": "Show {{shown}} more {{groups}}",
+      "remaining": "{{left}} remaining",
+      "groupWorkspaces": "workspaces",
+      "groupProjects": "projects",
+      "groupAgents": "agents",
+      "groupComputers": "computers"
     },
     "actions": {
       "offlineHint": "Its desktop is offline.",
@@ -8813,7 +8819,10 @@
       "seenAgo": "Seen {{ago}} ago",
       "seenJustNow": "Seen just now",
       "clear": "Clear",
-      "results": "Results"
+      "idle": "Idle",
+      "results": "Results",
+      "needYouCount_one": "{{count}} needs you",
+      "needYouCount_other": "{{count}} need you"
     },
     "swipe": {
       "read": "Read",
