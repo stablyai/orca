@@ -79,10 +79,14 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  // Sonner unmounts a closing toast on a timer, and dismissing it again restarts one; let a
+  // closing toast go first, then dismiss the rest, so no timer outlives the environment.
+  await waitFor(() =>
+    expect(document.querySelector('[data-sonner-toast][data-removed="true"]')).toBeNull()
+  )
   act(() => {
     toast.dismiss()
   })
-  // Sonner unmounts a dismissed toast on a timer; let it finish before the environment goes.
   await waitFor(() => expect(document.querySelector('[data-sonner-toast]')).toBeNull())
   cleanup()
 })
