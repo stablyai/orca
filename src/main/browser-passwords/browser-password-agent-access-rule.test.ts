@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { readBrowserPasswordAgentAccess } from '../../shared/browser/passwords/browser-password-agent-access'
 import { LOCAL_CLI_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import {
+  approveBrowserPasswordAgentUse,
   browserPasswordAgentAuditCaller,
   chooseBrowserPasswordEntryForAgent,
-  decideBrowserPasswordAgentAccess
+  decideBrowserPasswordAgentAccess,
+  type BrowserPasswordAgentBot
 } from './browser-password-agent-access-rule'
+import type { BrowserPasswordAgentUse } from './browser-password-agent-approval'
+import { newBrowserPasswordAgentAuditTrail } from './browser-password-agent-audit-record'
 
 const ORIGIN = 'https://login.example.test'
 const allow = (...botIds: string[]) => ({
@@ -25,7 +29,8 @@ const entry = (id: string, username: string, never = false) => ({
 describe('decideBrowserPasswordAgentAccess', () => {
   const verifiedBot = browserPasswordAgentAuditCaller(LOCAL_CLI_RPC_CALLER, undefined, {
     kind: 'bot',
-    botId: 'bot-1'
+    botId: 'bot-1',
+    name: 'Scout'
   })
 
   it('asks when the entry has no setting or says ask', () => {
@@ -37,7 +42,8 @@ describe('decideBrowserPasswordAgentAccess', () => {
     expect(decideBrowserPasswordAgentAccess(allow('bot-1'), verifiedBot)).toBe('allow')
     const otherBot = browserPasswordAgentAuditCaller(undefined, undefined, {
       kind: 'bot',
-      botId: 'bot-2'
+      botId: 'bot-2',
+      name: 'Forge'
     })
     expect(decideBrowserPasswordAgentAccess(allow('bot-1'), otherBot)).toBe('ask')
   })
@@ -99,5 +105,48 @@ describe('readBrowserPasswordAgentAccess', () => {
     expect(readBrowserPasswordAgentAccess('never')).toBeNull()
     const many = allow(...Array.from({ length: 33 }, (_, i) => `b${i}`))
     expect(readBrowserPasswordAgentAccess(many)).toBeNull()
+  })
+})
+
+describe('approveBrowserPasswordAgentUse', () => {
+  const asked = (bot: BrowserPasswordAgentBot) => {
+    const uses: BrowserPasswordAgentUse[] = []
+    const decide = async (use: BrowserPasswordAgentUse) => {
+      uses.push(use)
+      return { allowed: false as const, reason: 'declined' as const }
+    }
+    const input = { caller: LOCAL_CLI_RPC_CALLER, agentSessionId: 'sess-1', bot }
+    const caller = browserPasswordAgentAuditCaller(input.caller, input.agentSessionId, bot)
+    const trail = newBrowserPasswordAgentAuditTrail()
+    return {
+      uses,
+      run: () => approveBrowserPasswordAgentUse(decide, input, caller, entry('e1', 'alice'), trail)
+    }
+  }
+
+  it('names a bot in the prompt only when main verified it by its token', async () => {
+    const verified = asked({ kind: 'bot', botId: 'bot-1', name: 'Scout' })
+    await verified.run()
+    expect(verified.uses.map((use) => use.botName)).toEqual(['Scout'])
+    for (const bot of [{ kind: 'ended' as const }, { kind: 'owner' as const }]) {
+      const unverified = asked(bot)
+      await unverified.run()
+      expect(unverified.uses.map((use) => use.botName)).toEqual([undefined])
+    }
+  })
+
+  it('records no approval when the prompt itself fails', async () => {
+    const trail = newBrowserPasswordAgentAuditTrail()
+    const input = {
+      caller: LOCAL_CLI_RPC_CALLER,
+      agentSessionId: undefined,
+      bot: { kind: 'owner' as const }
+    }
+    const caller = browserPasswordAgentAuditCaller(input.caller, undefined, input.bot)
+    const broken = () => Promise.reject(new Error('made-up prompt failure'))
+    await expect(
+      approveBrowserPasswordAgentUse(broken, input, caller, entry('e1', 'alice'), trail)
+    ).rejects.toThrow('made-up prompt failure')
+    expect(trail.approval).toBe('none')
   })
 })
