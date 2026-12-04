@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -23,6 +23,38 @@ afterEach(() => {
 })
 
 describe('resolveTrustedCodexSessionResumeHome', () => {
+  it('trusts a canonical rollout under a junction-backed home and rejects a dated directory escape', async () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-codex-junction-')))
+    tempRoots.push(root)
+    const physicalHome = join(root, 'physical-home')
+    const homePath = join(root, '.codex')
+    const rollout = join('2026', '12', '04', 'rollout-a.jsonl')
+    const physicalPath = join(physicalHome, 'sessions', rollout)
+    mkdirSync(join(physicalPath, '..'), { recursive: true })
+    writeFileSync(physicalPath, '{}\n')
+    symlinkSync(physicalHome, homePath, 'junction')
+    const outside = join(root, 'outside')
+    mkdirSync(outside)
+    writeFileSync(join(outside, 'rollout-a.jsonl'), '{}\n')
+    symlinkSync(outside, join(physicalHome, 'sessions', '2026', '12', '05'), 'junction')
+
+    const find = (transcriptPath: string) =>
+      findTrustedCodexSessionResume({
+        sessionId: 'session-a',
+        transcriptPath,
+        trustedCodexHomes: [homePath],
+        ...withoutHomeRanking
+      })
+    const canonicalRollout = process.platform === 'win32' ? `\\\\?\\${physicalPath}` : physicalPath
+    await expect(find(canonicalRollout)).resolves.toEqual({
+      homePath,
+      transcriptPath: join(homePath, 'sessions', rollout)
+    })
+    await expect(
+      find(join(homePath, 'sessions', '2026', '12', '05', 'rollout-a.jsonl'))
+    ).resolves.toBeNull()
+  })
+
   it('rejects unsafe or unrelated Windows namespace paths before probing files', () => {
     const fileIsRegular = vi.fn((): boolean => true)
     const trustedCodexHomes = ['C:\\Users\\Example\\.codex']
