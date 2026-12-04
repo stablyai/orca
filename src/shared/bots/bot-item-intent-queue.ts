@@ -1,7 +1,10 @@
 // One bot's read-state intents in the order its owner made them: per-item mark edits and Mark all read. Only the
 // head is ever sent, and the next one goes once its call settles, so the host applies them in the same order.
 // Pure: the caller owns the queues (one per `hostId\0botId`) and the seq counter.
-import type { BotItemActivityMark } from './bot-item-activity-marks'
+import {
+  BOT_ITEM_ACTIVITY_MARKS_PER_CALL,
+  type BotItemActivityMark
+} from './bot-item-activity-marks'
 
 export type BotItemMarkPatch = Record<string, BotItemActivityMark | null>
 
@@ -35,8 +38,9 @@ export function emptyBotItemIntentQueue<ReadAll>(): BotItemIntentQueue<ReadAll> 
 }
 
 /**
- * Adds an edit of per-item marks. It joins the last entry when that is an unsent marks edit, never across a Mark
- * all read; `unread`: the edit marks an item Unread.
+ * Adds an edit of per-item marks. It joins the last entry when that is an unsent marks edit with room for it (one
+ * call's worth), never across a Mark all read; `unread`: the edit marks an item Unread. Each entry goes in one call
+ * under its own seq, so a host's fence takes the entries of a long edit one after another.
  */
 export function enqueueBotItemMarks<ReadAll>(
   queue: BotItemIntentQueue<ReadAll>,
@@ -45,7 +49,14 @@ export function enqueueBotItemMarks<ReadAll>(
   unread: boolean
 ): void {
   const tail = queue.entries.at(-1)
-  if (tail?.kind === 'marks' && !tail.sent) {
+  const added = Object.keys(marks)
+  if (
+    tail?.kind === 'marks' &&
+    !tail.sent &&
+    Object.keys(tail.marks).length +
+      added.filter((uid) => !Object.hasOwn(tail.marks, uid)).length <=
+      BOT_ITEM_ACTIVITY_MARKS_PER_CALL
+  ) {
     Object.assign(tail.marks, marks)
     tail.seq = seq
   } else {

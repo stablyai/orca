@@ -3,6 +3,12 @@ import { useAppStore } from '@/store'
 import type * as BotHosts from '@/lib/bot-hosts'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotItemActivityMark } from '../../../shared/bots/bot-item-activity-marks'
+import {
+  advanceBotItemIntentFence,
+  isBotItemIntentStale,
+  type BotItemIntent,
+  type BotItemIntentFence
+} from '../../../shared/bots/bot-item-read-state'
 import { publishBots, readBotHostEpoch } from './bot-catalog-snapshot'
 import { sendBotHostLinkRead } from './bot-host-link-read'
 import {
@@ -196,4 +202,55 @@ it('sends a host that keeps no watermark its marks with no place in the order', 
   useAppStore.getState().applyBotItemActivityMarks({ [key('order-5', 'a')]: { seen: 2 } })
   await vi.advanceTimersByTimeAsync(100)
   expect(sentParams()).toEqual([{ botId: 'order-5', marks: { a: { seen: 2 } } }])
+})
+
+it('an edit longer than one call goes in calls one after another, each under its own number, and all of it lands', async () => {
+  const bot = botWith('long-1', {})
+  start(bot)
+  // The host as it fences: a call numbered at or below one it applied changes nothing.
+  const host: {
+    fence: BotItemIntentFence | undefined
+    marks: Record<string, BotItemActivityMark | null>
+    open: number
+    mostOpen: number
+  } = { fence: undefined, marks: {}, open: 0, mostOpen: 0 }
+  rpc.mockImplementation(
+    async (
+      _bot,
+      _method,
+      params: { marks: Record<string, BotItemActivityMark | null>; intent?: BotItemIntent }
+    ) => {
+      host.open += 1
+      host.mostOpen = Math.max(host.mostOpen, host.open)
+      // Held open a few turns: a second call sent alongside would be open now too.
+      for (let turn = 0; turn < 5; turn += 1) {
+        await Promise.resolve()
+      }
+      host.open -= 1
+      if (params.intent && isBotItemIntentStale(host.fence, params.intent)) {
+        throw new RuntimeRpcCallError({
+          id: 'r',
+          ok: false,
+          error: { code: 'item_changed', message: 'x' }
+        })
+      }
+      Object.assign(host.marks, params.marks)
+      host.fence = params.intent
+        ? (advanceBotItemIntentFence(host.fence, params.intent) ?? host.fence)
+        : host.fence
+      return { marks: host.marks }
+    }
+  )
+  const edits: Record<string, BotItemActivityMark> = {}
+  for (let n = 1; n <= 501; n += 1) {
+    edits[key('long-1', `u${n}`)] = { seen: n }
+  }
+  applyBotItemMarkEdits(edits)
+  await vi.advanceTimersByTimeAsync(2_000)
+
+  expect(Object.keys(host.marks)).toHaveLength(501)
+  const calls: { marks: object; intent?: BotItemIntent }[] = sentParams()
+  expect(calls.map((call) => Object.keys(call.marks).length)).toEqual([500, 1])
+  expect(calls[1].intent?.seq).toBeGreaterThan(calls[0].intent?.seq ?? Infinity)
+  expect(host.mostOpen).toBe(1)
 })
