@@ -115,7 +115,7 @@ export function botGroupRenameErrorMessage(error: unknown): string {
     : botErrorMessage(error)
 }
 
-export function botErrorMessage(error: unknown): string {
+export function botErrorMessage(error: unknown, fallback?: string): string {
   const coded = botFailureMessage(error)
   if (coded) {
     return coded
@@ -169,5 +169,5 @@ export function botErrorMessage(error: unknown): string {
   if (reason) {
     return reason
   }
-  return translate('bots.errors.generic', 'Something went wrong. Try again.')
+  return fallback ?? translate('bots.errors.generic', 'Something went wrong. Try again.')
 }

@@ -38,7 +38,7 @@ import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { botSkillProjectViews, relinkBotSkills } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView, linkBotOwnSkills } from '../../../bots/bot-own-skills'
-import { botHomeFolder } from '../../../bots/bot-home'
+import { assertBotOwnsHome, botHomeFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
 import { listedBotsFacts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
@@ -269,6 +269,10 @@ export const BOT_METHODS = [
       if (bot) {
         // Before anything goes: its home's purge would drop unsaved editor text, as on the desktop.
         refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
+        if (params.deleteFolder) {
+          // Before its tools are signed out, so a home another bot owns refuses with nothing changed.
+          await assertBotOwnsHome(localBotHomeFilesystem, botHomeFolder(bot), bot.id)
+        }
         // Listed first so a crash mid-delete still cleans up; nothing goes while the bot is here.
         await composioBotsOf(runtime).willDelete(bot.id)
         await forgetDeletedBotTools(runtime, bot)

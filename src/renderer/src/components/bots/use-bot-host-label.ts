@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -14,11 +15,14 @@ import {
  * in a paired web window, whose bots are all on its one server.
  */
 export function useBotHostLabel(hostId: ExecutionHostId): string | null {
-  return useAppStore((state) =>
-    hostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow()
-      ? null
-      : selectExecutionHostDisplayLabel(state, hostId)
-  )
+  return useAppStore((state) => botHostLabelOf(state, hostId))
+}
+
+/** useBotHostLabel read once, outside a render. */
+export function botHostLabelOf(state: AppState, hostId: ExecutionHostId): string | null {
+  return hostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow()
+    ? null
+    : selectExecutionHostDisplayLabel(state, hostId)
 }
 
 /**
