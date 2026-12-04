@@ -12,7 +12,8 @@ import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
   continuedOutsideNotice,
-  runHistoryCatchUp
+  runHistoryCatchUp,
+  StaleHistoryError
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
@@ -84,7 +85,6 @@ export async function catchUpCodexThread(input: {
       ),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn }) => {
       helpers?.discard()
-      helpers = undefined
       const view = await readView()
       if (view.workingHelpers) {
         input.onHelperCards?.({
@@ -110,7 +110,7 @@ export async function catchUpCodexThread(input: {
           input.sink.journalHistory?.() !== history ||
           (await history.reads.physicalCursor()).epoch !== view.epoch
         ) {
-          throw new Error('stale-history')
+          throw new StaleHistoryError()
         }
         check()
         await waitForPromiseWithSignal(

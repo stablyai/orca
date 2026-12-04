@@ -32,6 +32,13 @@ export function continuedOutsideNotice(rewound: boolean): AgentJournalItemBody {
 
 export type HistoryCatchUpJournalView = { physicalCursor: AgentJournalCursor }
 
+/** The journal moved under this attempt's read, so its plan is void. */
+export class StaleHistoryError extends Error {
+  constructor() {
+    super('stale-history')
+  }
+}
+
 /** A view certifies every named answer against physical progress, including context cuts. */
 export async function captureHistoryCatchUpView<View>(
   history: StructuredAgentSessionHistoryJournal,
@@ -47,7 +54,7 @@ export async function captureHistoryCatchUpView<View>(
     signal?.throwIfAborted()
     const after = await history.reads.physicalCursor(signal)
     if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
-      throw new Error('stale-history')
+      throw new StaleHistoryError()
     }
     return { ...view, physicalCursor }
   })
@@ -237,7 +244,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
           wrote ||= plan.mutations.length > 0
         }
       } catch (error) {
-        if (error instanceof Error && error.message === 'stale-history') {
+        if (error instanceof StaleHistoryError) {
           check()
           stale = true
         } else {
