@@ -596,6 +596,75 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
     expect(afterHeld).not.toBe(afterBump)
   })
 
+  it('seeds saved-partition-layout-cache on watched WorkspaceLayoutProjection cold loads unless transient tabs were pruned', () => {
+    const { session } = buildFleetWithChats()
+    const store = {
+      getWorkspaceSession: () => session,
+      getWorkspaceSessionHostIds: (): ExecutionHostId[] => [LOCAL_EXECUTION_HOST_ID],
+      getPtyBindingGeneration: () => undefined,
+      getPtyBindingGenerationVersion: () => 0,
+      getHeldLayouts: () => ({})
+    }
+    const projection = new WorkspaceLayoutProjection({
+      store: () => store,
+      homeHostId: () => LOCAL_EXECUTION_HOST_ID
+    })
+
+    projection.project()
+    const watched = projection.loaded(LOCAL_EXECUTION_HOST_ID, true)
+    const chatRead = loadChatTabLayout(LOCAL_EXECUTION_HOST_ID, session, key(0), store).loaded
+    expect(watched).toBe(chatRead)
+
+    // A session holding a transient diff tab without a held view prunes it under runtimeLayoutLoadContext
+    // and must not seed nameBasedLoadContext's saved-partition cache.
+    const withTransient: WorkspaceSessionState = {
+      ...session,
+      unifiedTabs: {
+        ...session.unifiedTabs,
+        [key(0)]: [
+          ...(session.unifiedTabs?.[key(0)] ?? []),
+          {
+            id: 'transient-diff-tab',
+            entityId: 'diff::file.ts',
+            groupId: `g-${key(0)}`,
+            worktreeId: key(0),
+            contentType: 'diff',
+            label: 'file.ts',
+            customLabel: null,
+            color: null,
+            sortOrder: 99,
+            createdAt: 100
+          }
+        ]
+      }
+    }
+    const transientStore = {
+      ...store,
+      getWorkspaceSession: () => withTransient
+    }
+    const transientProjection = new WorkspaceLayoutProjection({
+      store: () => transientStore,
+      homeHostId: () => LOCAL_EXECUTION_HOST_ID
+    })
+    transientProjection.project()
+    const watchedTransient = transientProjection.loaded(LOCAL_EXECUTION_HOST_ID, true)
+    const chatTransient = loadChatTabLayout(
+      LOCAL_EXECUTION_HOST_ID,
+      withTransient,
+      key(0),
+      transientStore
+    ).loaded
+    expect(watchedTransient).not.toBe(chatTransient)
+    expect(
+      watchedTransient?.layout.workspaces[key(0)]?.tabs.some(
+        (tab) => tab.id === 'transient-diff-tab'
+      )
+    ).toBe(false)
+    expect(
+      chatTransient.layout.workspaces[key(0)]?.tabs.some((tab) => tab.id === 'transient-diff-tab')
+    ).toBe(true)
+  })
+
   it('runs full-recompute oracle checks when ORCA_LAYOUT_CACHE_ORACLE=1 and throws if cached state drifts', async () => {
     vi.resetModules()
     process.env[LAYOUT_CACHE_ORACLE_ENV] = '1'

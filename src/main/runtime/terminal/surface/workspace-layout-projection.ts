@@ -2,17 +2,17 @@
 
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { UnwatchedPartitionCache } from './unwatched-partition-cache'
 import {
-  ProjectedPartition,
+  type ProjectedPartition,
+  loadProjectedPartition,
   runtimeLayoutLoadContext,
   scopedRoutesMatchPublished,
   type ProjectedLayout
 } from './projected-layout-partition'
-import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
+import { reloadWorkspaces } from './workspace-layout-partition-reload'
 import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
 import {
   verifyIncrementalProjectionRoutes,
@@ -277,18 +277,7 @@ export class WorkspaceLayoutProjection {
 
   /** `indexed` keeps what a later partial reload needs; one-off loads skip it. */
   private loadPartition(hostId: ExecutionHostId, indexed: boolean): ProjectedPartition {
-    const store = this.deps.store()
-    const session = store?.getWorkspaceSession?.(hostId)
-    if (!session) {
-      return new ProjectedPartition(hostId, null)
-    }
-    const context = runtimeLayoutLoadContext(store, hostId)
-    return new ProjectedPartition(
-      hostId,
-      indexed
-        ? loadWholePartition(hostId, session, context)
-        : { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context) }
-    )
+    return loadProjectedPartition(this.deps.store(), hostId, indexed)
   }
 
   private route(

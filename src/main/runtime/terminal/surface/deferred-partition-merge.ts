@@ -57,6 +57,8 @@ export type PartitionLoad = {
   refs?: PartitionRefs
   /** Pending partial reloads coalesced and materialized on first `loaded` access. */
   pending?: PendingPartitionMerge
+  /** True when `editorViewsOf` dropped at least one transient tab during this whole load. */
+  prunedTransientTabs?: boolean
 }
 
 function assemblePendingSlice(byKey: ReadonlyMap<string, WorkspacePartialSlice>): {

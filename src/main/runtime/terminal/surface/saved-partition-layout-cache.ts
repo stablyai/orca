@@ -170,6 +170,18 @@ function storeSessionRead(
   byHost.set(hostId, loaded)
 }
 
+/** Share an immutable load produced under a context proven equivalent to `nameBasedLoadContext()`. */
+export function seedSavedPartitionRead(
+  hostId: ExecutionHostId,
+  session: WorkspaceSessionState,
+  loaded: LoadedWorkspaceLayoutRead
+): void {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || bySession.get(session)?.has(hostId)) {
+    return
+  }
+  storeSessionRead(hostId, session, loaded)
+}
+
 function ownerHosts(owner: SavedPartitionCacheOwner): Map<ExecutionHostId, LastPartition> {
   let hosts = lastByOwner.get(owner)
   if (!hosts) {
