@@ -138,41 +138,52 @@ describe('rows that continue a turn', () => {
     ])
   })
 
-  it("sits a closed turn's kept task row close above its answer, but not an open turn's", () => {
-    const task: NativeChatMessage = {
-      ...row('task', 'assistant', ''),
-      blocks: [
-        {
-          type: 'background-task',
-          taskId: 'bg-1',
-          kind: 'command',
-          label: 'Run the parser tests',
-          state: 'done'
-        }
-      ]
+  // The journal writes task and subagent rows as system rows.
+  const kept = (id: string, block: NativeChatMessage['blocks'][number]): NativeChatMessage => ({
+    ...row(id, 'system', ''),
+    blocks: [block]
+  })
+  const task = kept('task', {
+    type: 'background-task',
+    taskId: 'bg-1',
+    kind: 'command',
+    label: 'Run the parser tests',
+    state: 'done'
+  })
+  const roster = kept('task', {
+    type: 'subagent-group',
+    groupId: 'ask',
+    agents: [
+      { id: 'a1', label: 'Review the parser', state: 'completed' },
+      { id: 'a2', label: 'Check the layout', state: 'completed' }
+    ]
+  })
+
+  it("sits a closed turn's kept task or subagent row close above its answer, but not an open turn's", () => {
+    for (const keptRow of [task, roster]) {
+      const rows = [turn[0]!, keptRow, turn[3]!]
+      const flags = (open: boolean) =>
+        buildNativeChatTranscriptSlots({
+          messages: rows,
+          turnKeys: rows.map(() => 'ask'),
+          liveTurnKey: undefined,
+          receipts: new Map(),
+          turnStatuses: {
+            active: null,
+            completedByTurn: { ask: { startedAt: 0, thinking: false, workedSeconds: 9 } }
+          },
+          turnDiffs: new Map(),
+          expandedTurnKeys: new Set(open ? ['ask'] : []),
+          isWorking: false,
+          lifecycleWorking: false
+        }).flatMap((slot) =>
+          slot.kind === 'message' && slot.message.id === 'task'
+            ? [[slot.continuesTurn === true, slot.endsBlock === true]]
+            : []
+        )
+      expect(flags(false)).toEqual([[true, false]])
+      expect(flags(true)).toEqual([[true, true]])
     }
-    const rows = [turn[0]!, task, turn[3]!]
-    const flags = (open: boolean) =>
-      buildNativeChatTranscriptSlots({
-        messages: rows,
-        turnKeys: rows.map(() => 'ask'),
-        liveTurnKey: undefined,
-        receipts: new Map(),
-        turnStatuses: {
-          active: null,
-          completedByTurn: { ask: { startedAt: 0, thinking: false, workedSeconds: 9 } }
-        },
-        turnDiffs: new Map(),
-        expandedTurnKeys: new Set(open ? ['ask'] : []),
-        isWorking: false,
-        lifecycleWorking: false
-      }).flatMap((slot) =>
-        slot.kind === 'message' && slot.message.id === 'task'
-          ? [[slot.continuesTurn === true, slot.endsBlock === true]]
-          : []
-      )
-    expect(flags(false)).toEqual([[true, false]])
-    expect(flags(true)).toEqual([[true, true]])
   })
 
   it("draws a closed turn's answer close under its bar's own gap", () => {

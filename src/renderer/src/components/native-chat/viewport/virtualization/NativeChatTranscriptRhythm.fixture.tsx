@@ -86,13 +86,13 @@ const toolCalls: NativeChatBlock[] = [
 
 const messages: NativeChatMessage[] = [
   row('ask', 'user', [text('Review the parser change with two subagents, then run the gate.')]),
-  row('spawn', 'assistant', [subagents]),
+  row('spawn', 'system', [subagents]),
   row('reply-1', 'assistant', [
     text(
       'Both reviews are done and the fix is in. The first run of the repo gate is still going in the background, so I will rerun it once it finishes, then commit and open the PR.'
     )
   ]),
-  row('wake', 'assistant', tasks),
+  row('wake', 'system', tasks),
   row('read', 'assistant', toolCalls),
   row('reply-2', 'assistant', [
     text(

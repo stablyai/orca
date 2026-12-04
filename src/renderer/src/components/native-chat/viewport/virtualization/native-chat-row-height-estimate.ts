@@ -176,9 +176,13 @@ export function nativeChatMetricsDrawOnlyWork(metrics: NativeChatRowContentMetri
   )
 }
 
-/** Whether the row's last drawn part is work: an assistant row draws its tool run after its words. */
+/** Whether the row's last drawn part is work: an assistant row draws its tool run after its words,
+ *  and the journal writes task and subagent rows as system rows. */
 export function nativeChatMetricsEndOnWork(metrics: NativeChatRowContentMetrics): boolean {
-  return metrics.role === 'reasoning' || (metrics.role === 'assistant' && drawsWork(metrics))
+  return (
+    metrics.role === 'reasoning' ||
+    ((metrics.role === 'assistant' || metrics.role === 'system') && drawsWork(metrics))
+  )
 }
 
 export function nativeChatMetricsDrawProse(metrics: NativeChatRowContentMetrics): boolean {
