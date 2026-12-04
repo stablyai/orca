@@ -31,6 +31,8 @@ import {
   useMobileHomeTabTitle
 } from './MobileHomeTabHeader'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { SectionHeader } from '../../components/list/ListGroup'
+import { useMobileFeedLayout } from '../mobile-feed-layout-preference'
 
 /** Home's first tab: bots, agents that need you or are working, the computers, and Tasks. */
 export function MobileHomeFeedTab(props: {
@@ -54,6 +56,8 @@ export function MobileHomeFeedTab(props: {
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
   const [refreshing, setRefreshing] = useState(false)
+  const simple = useMobileFeedLayout() === 'simple'
+  const [detailsExpanded, setDetailsExpanded] = useState(false)
   const animate = useFeedMotion(props.active)
   // Pull to refresh needs the fold settled after the scroll, not snapped.
   const tabTitle = useMobileHomeTabTitle({ refreshable: true })
@@ -103,6 +107,34 @@ export function MobileHomeFeedTab(props: {
   }
   const hasBots = data.bots.rows.length > 0
   const hasActiveAgents = data.activeAgents.length > 0 || data.activeRowsExpected > 0
+  // Keep connection controls in sight while any computer is not connected, or no work is active.
+  const canFoldDetails =
+    simple &&
+    hasActiveAgents &&
+    data.sortedHostCatalog.every((host) => data.hostStates[host.id] === 'connected')
+  const agents = hasActiveAgents ? (
+    <FeedSection key="agents">
+      <MobileHomeActiveAgents
+        rows={data.activeAgents}
+        expected={data.activeRowsExpected}
+        hosts={data.sortedHosts}
+        now={data.agentList.now}
+        handlers={props.agentHandlers}
+        first={simple || !hasBots}
+        onSeeAll={props.onSeeAllAgents}
+      />
+    </FeedSection>
+  ) : null
+  const bots = hasBots ? (
+    <FeedSection key="bots">
+      <MobileHomeBots
+        rows={data.bots.rows}
+        first={!simple || !hasActiveAgents}
+        onOpen={props.onOpenBot}
+        onSeeAll={props.onSeeAllBots}
+      />
+    </FeedSection>
+  ) : null
   return (
     <>
       {header}
@@ -126,47 +158,39 @@ export function MobileHomeFeedTab(props: {
           <FeedSection>
             <MobileHomeAppMoveBanner />
           </FeedSection>
-          {hasBots ? (
+          {simple ? [agents, bots] : [bots, agents]}
+          {canFoldDetails ? (
             <FeedSection>
-              <MobileHomeBots
-                rows={data.bots.rows}
-                onOpen={props.onOpenBot}
-                onSeeAll={props.onSeeAllBots}
+              <SectionHeader
+                title={t('home.feed.computersAndTasks', 'Computers and Tasks')}
+                expanded={detailsExpanded}
+                onToggle={() => setDetailsExpanded((expanded) => !expanded)}
               />
             </FeedSection>
           ) : null}
-          {hasActiveAgents ? (
+          {!canFoldDetails || detailsExpanded ? (
             <FeedSection>
-              <MobileHomeActiveAgents
-                rows={data.activeAgents}
-                expected={data.activeRowsExpected}
-                hosts={data.sortedHosts}
-                now={data.agentList.now}
-                handlers={props.agentHandlers}
-                first={!hasBots}
-                onSeeAll={props.onSeeAllAgents}
+              <MobileHomeHostList
+                autoConnectHostIds={data.autoConnectHostIds}
+                first={canFoldDetails || (!hasBots && !hasActiveAgents)}
+                hostAttempts={data.hostAttempts}
+                hostLastConnected={data.hostLastConnected}
+                hostConnections={data.hostConnections}
+                hosts={data.sortedHostCatalog}
+                hostStates={data.hostStates}
+                needsYouByHost={data.needsYouByHost}
+                worktreeInfo={data.worktreeInfo}
+                onOpen={props.onOpenHost}
+                onOpenActions={props.onOpenHostActions}
+                onPairDesktop={props.onPairDesktop}
+              />
+              <MobileHomeTasksSection
+                connectedHosts={data.connectedHosts}
+                onOpen={props.onOpenTasks}
               />
             </FeedSection>
           ) : null}
           <FeedSection>
-            <MobileHomeHostList
-              autoConnectHostIds={data.autoConnectHostIds}
-              first={!hasBots && !hasActiveAgents}
-              hostAttempts={data.hostAttempts}
-              hostLastConnected={data.hostLastConnected}
-              hostConnections={data.hostConnections}
-              hosts={data.sortedHostCatalog}
-              hostStates={data.hostStates}
-              needsYouByHost={data.needsYouByHost}
-              worktreeInfo={data.worktreeInfo}
-              onOpen={props.onOpenHost}
-              onOpenActions={props.onOpenHostActions}
-              onPairDesktop={props.onPairDesktop}
-            />
-            <MobileHomeTasksSection
-              connectedHosts={data.connectedHosts}
-              onOpen={props.onOpenTasks}
-            />
             <MobileHomeAppUpdateCard />
           </FeedSection>
         </FeedMotionContext>
