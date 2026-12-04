@@ -1,6 +1,6 @@
 import { once } from 'node:events'
 import { subscribe, unsubscribe } from 'node:diagnostics_channel'
-import { IncomingMessage } from 'node:http'
+import { IncomingMessage, request } from 'node:http'
 import { connect } from 'node:net'
 import { MessageChannel } from 'node:worker_threads'
 import { expect, it, vi } from 'vitest'
@@ -194,30 +194,45 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
   }
   const listening = next()
   serveHookIngress(port2, { token: 'test', generation: 0 })
-  const open: Promise<Response>[] = []
+  const open: Promise<number | undefined>[] = []
+  const abort = new AbortController()
   try {
     const ready = await listening
     if (ready.type !== 'listening') {
       throw new Error('Hook worker did not bind')
     }
     const post = (permission: boolean) =>
-      fetch(`http://127.0.0.1:${ready.port}/hook/claude`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-orca-agent-hook-token': 'test',
-          connection: 'close',
-          ...(permission
-            ? {
-                'x-orca-hook-decision': CLAUDE_PERMISSION_REQUEST_DECISION,
-                'x-fixture-order': 'permission'
-              }
-            : {})
-        },
-        body: JSON.stringify({
-          hook_event_name: permission ? 'PermissionRequest' : 'UserPromptSubmit'
-        }),
-        signal: AbortSignal.timeout(8_000)
+      new Promise<number | undefined>((resolve, reject) => {
+        const req = request(
+          {
+            host: '127.0.0.1',
+            port: ready.port,
+            path: '/hook/claude',
+            method: 'POST',
+            agent: false,
+            headers: {
+              'content-type': 'application/json',
+              'x-orca-agent-hook-token': 'test',
+              ...(permission
+                ? {
+                    'x-orca-hook-decision': CLAUDE_PERMISSION_REQUEST_DECISION,
+                    'x-fixture-order': 'permission'
+                  }
+                : {})
+            },
+            signal: abort.signal
+          },
+          (response) => {
+            response.resume()
+            resolve(response.statusCode)
+          }
+        )
+        req.once('error', reject)
+        req.end(
+          JSON.stringify({
+            hook_event_name: permission ? 'PermissionRequest' : 'UserPromptSubmit'
+          })
+        )
       })
     const occupied: number[] = []
     for (let index = 0; index < 8; index++) {
@@ -247,8 +262,10 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
     await Promise.all(open.slice(0, -1))
     vi.advanceTimersByTime(CLAUDE_PERMISSION_HOLD_BUDGET_MS)
     send({ type: 'reply', id: event.id, args: [200, '{}', true] })
-    await expect(permission).resolves.toMatchObject({ status: 200 })
+    await expect(permission).resolves.toBe(200)
   } finally {
+    const settled = Promise.allSettled(open)
+    abort.abort()
     const closed = once(port1, 'close', { signal: AbortSignal.timeout(2_000) })
     send({ type: 'shutdown' })
     await closed.finally(() => {
@@ -256,7 +273,7 @@ it('keeps the full permission reply window after waiting for relay credit', asyn
       port2.close()
       vi.useRealTimers()
     })
-    await Promise.allSettled(open)
+    await settled
   }
 })
 
