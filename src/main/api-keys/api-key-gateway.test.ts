@@ -215,6 +215,65 @@ describe('apiKeyEnvForRun', () => {
     expect(shown).toBe("node a.js 'x\\u000aKey: OTHER (Other)' 'ok\\u202etxt.exe'")
     expect(programName('/tmp/run\rme')).toBe('run\\u000dme')
     expect(shownCommandLine(['./bin/tool', '--flag=a,b'])).toBe('./bin/tool --flag=a,b')
+    expect(
+      shownCommandLine(['x', 'a\u061cb\u00ad', 'c\u2060\u2064d', 'e\u{e0041}', 'f\ud800'])
+    ).toBe("x 'a\\u061cb\\u00ad' 'c\\u2060\\u2064d' 'e\\u{e0041}' 'f\\ud800'")
+  })
+
+  it('refuses, unasked and unrecorded, a command too long to show in full', async () => {
+    const fake = setup()
+    const long = ['node', 'x'.repeat(700)]
+    expect(shownCommandLine(long)).toBe(long.join(' '))
+    const run = await apiKeyEnvForRun(fake.deps, gatewayFor(fake.deps), terminalAgent, {
+      keys: ['ASK'],
+      command: long
+    })
+    expect(run.status).toBe('invalid_request')
+    expect(fake.decide).not.toHaveBeenCalled()
+    expect(fake.audit).toEqual([])
+  })
+
+  it('refuses a key renamed between two lookups, which would give two names one use id', async () => {
+    let lookups = 0
+    const fake = setup(undefined, () => {
+      lookups += 1
+      return [entry('ask', { name: lookups === 1 ? 'OLD' : 'NEW' })]
+    })
+    const gateway = gatewayFor(fake.deps)
+    const add = vi.spyOn(gateway.grants, 'add')
+    const run = await apiKeyEnvForRun(fake.deps, gateway, terminalAgent, {
+      keys: ['OLD', 'NEW'],
+      command: ['node']
+    })
+    expect(run.status).toBe('invalid_request')
+    expect(fake.decide).not.toHaveBeenCalled()
+    expect(add).not.toHaveBeenCalled()
+  })
+
+  it('records every started key as failed, and grants nothing, when the gateway cannot start', async () => {
+    const fake = setup()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const port = {
+      grants: new ApiKeyGrants(() => clock),
+      origin: async (): Promise<string> => {
+        throw new Error('listen EADDRINUSE')
+      }
+    }
+    const add = vi.spyOn(port.grants, 'add')
+    const run = await apiKeyEnvForRun(fake.deps, port, terminalAgent, {
+      keys: ['ASK', 'ALLOW'],
+      command: ['node']
+    })
+    expect(run.status).toBe('failed')
+    expect(add).not.toHaveBeenCalled()
+    expect(fake.audit.map((line) => [line.keyName, line.result])).toEqual([
+      ['ASK', 'started'],
+      ['ALLOW', 'started'],
+      ['ASK', 'failed'],
+      ['ALLOW', 'failed']
+    ])
+    expect(fake.audit[2]?.useId).toBe(fake.audit[0]?.useId)
+    expect(fake.audit[3]?.useId).toBe(fake.audit[1]?.useId)
   })
 
   it("ends the run's grants when the CLI says the program exited", async () => {
@@ -262,6 +321,66 @@ describe('apiKeyEnvForBotLaunch', () => {
       await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's2' })
     ).toEqual({})
     expect(add).not.toHaveBeenCalled()
+  })
+
+  it('grants nothing for a launch that a relaunch of the chat overtook', async () => {
+    for (const held of ['list', 'started line'] as const) {
+      const fake = setup()
+      const gateway = gatewayFor(fake.deps)
+      const add = vi.spyOn(gateway.grants, 'add')
+      let release = (): void => undefined
+      const wait = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const { list } = fake.deps.store
+      const { append } = fake.deps.audit
+      if (held === 'list') {
+        vi.spyOn(fake.deps.store, 'list').mockImplementationOnce(async () => (await wait, list()))
+      } else {
+        vi.spyOn(fake.deps.audit, 'append').mockImplementationOnce(
+          async (one) => (await wait, append(one))
+        )
+      }
+      const first = apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's1' })
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      const second = await apiKeyEnvForBotLaunch(fake.deps, gateway, {
+        botId: 'bot-1',
+        sessionId: 's1'
+      })
+      release()
+      expect(await first).toEqual({})
+      expect(add).toHaveBeenCalledTimes(1)
+      expect(gateway.grants.live(second.ALLOW_BASE_URL.split('/')[3])).not.toBeNull()
+      const results = new Map<string, string[]>()
+      for (const line of fake.audit) {
+        results.set(line.useId ?? '', [...(results.get(line.useId ?? '') ?? []), line.result])
+      }
+      expect([...results.values()].every((one) => one[0] === 'started' && one.length === 2)).toBe(
+        true
+      )
+    }
+  })
+
+  it('leaves out, with a log line, a key whose variable another key already fills, and logs a launch the grant table turns away', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const allowBot = { mode: 'allow' as const, callers: [{ kind: 'bot' as const, botId: 'bot-1' }] }
+    const twins = [
+      entry('allow', { agentAccess: allowBot }),
+      entry('twin', { envName: 'ALLOW', agentAccess: allowBot })
+    ]
+    const fake = setup(undefined, () => twins)
+    const gateway = gatewayFor(fake.deps)
+    const env = await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's1' })
+    expect(Object.keys(env).sort()).toEqual(['ALLOW', 'ALLOW_BASE_URL'])
+    expect(warn).toHaveBeenCalledTimes(1)
+
+    warn.mockClear()
+    vi.spyOn(gateway.grants, 'add').mockReturnValue(null)
+    expect(
+      await apiKeyEnvForBotLaunch(fake.deps, gateway, { botId: 'bot-1', sessionId: 's2' })
+    ).toEqual({})
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(fake.audit.slice(-2).map((line) => line.result)).toEqual(['started', 'failed'])
   })
 })
 
