@@ -92,9 +92,11 @@ it('returns healthy folder markers while a different mount stalls', async () => 
   const fixture = await mkdtemp(join(tmpdir(), 'orca-folder-stat-'))
   const available = join(fixture, 'available')
   const stalled = join(fixture, 'stalled')
+  const availableMarker = join(available, '.git')
   const stalledMarker = join(stalled, '.git')
-  await mkdir(join(available, '.git'), { recursive: true })
-  const healthyMarker = await stat(join(available, '.git'))
+  await mkdir(availableMarker, { recursive: true })
+  const healthyMarker = await stat(availableMarker)
+  delayedStats.set(availableMarker, async () => healthyMarker)
   const blocked = Promise.withResolvers<Stats>()
   const entered = Promise.withResolvers<void>()
   delayedStats.set(stalledMarker, () => {
@@ -117,6 +119,7 @@ it('returns healthy folder markers while a different mount stalls', async () => 
     })
   } finally {
     blocked.resolve(healthyMarker)
+    delayedStats.delete(availableMarker)
     delayedStats.delete(stalledMarker)
     vi.useRealTimers()
     await rm(fixture, { recursive: true, force: true })
