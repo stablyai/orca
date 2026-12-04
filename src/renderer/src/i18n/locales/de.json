@@ -30969,6 +30969,8 @@
   },
   "usage": {
     "allHosts": {
+      "creditsAwaitingRefresh": "Zurücksetzungsguthaben wartet auf Aktualisierung",
+      "awaitingRefresh": "{{windows}} wartet auf Aktualisierung",
       "stale": "Veraltet",
       "notSelected": "nicht ausgewählt",
       "offline": "Offline",

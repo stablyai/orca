@@ -14,10 +14,13 @@ it('provides host-view labels and reset-credit plural forms in every supported l
       'connecting',
       'thisComputer',
       'unknownAccount',
-      'stale'
+      'stale',
+      'awaitingRefresh',
+      'creditsAwaitingRefresh'
     ]) {
       expect(catalog.usage.allHosts[key], `${locale}: allHosts.${key}`).toBeTruthy()
     }
+    expect(catalog.usage.allHosts.awaitingRefresh).toContain('{{windows}}')
     for (const key of ['aria', 'all', 'allTooltip', 'focused', 'focusedTooltip']) {
       expect(catalog.usage.hostView[key], `${locale}: hostView.${key}`).toBeTruthy()
     }

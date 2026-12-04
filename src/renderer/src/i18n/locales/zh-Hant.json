@@ -30568,6 +30568,8 @@
   },
   "usage": {
     "allHosts": {
+      "creditsAwaitingRefresh": "重設額度正在等待更新",
+      "awaitingRefresh": "{{windows}} 正在等待更新",
       "stale": "已過時",
       "notSelected": "未選取",
       "offline": "離線",

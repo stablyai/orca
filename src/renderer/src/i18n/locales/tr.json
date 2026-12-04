@@ -31352,6 +31352,8 @@
   },
   "usage": {
     "allHosts": {
+      "creditsAwaitingRefresh": "Sıfırlama kredileri güncellenmeyi bekliyor",
+      "awaitingRefresh": "{{windows}} güncellenmeyi bekliyor",
       "stale": "Güncel değil",
       "notSelected": "seçili değil",
       "offline": "Çevrimdışı",

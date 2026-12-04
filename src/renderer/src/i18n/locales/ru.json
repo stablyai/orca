@@ -31969,6 +31969,8 @@
   },
   "usage": {
     "allHosts": {
+      "creditsAwaitingRefresh": "Кредиты сброса ожидают обновления",
+      "awaitingRefresh": "{{windows}} ожидает обновления",
       "stale": "Устарело",
       "notSelected": "не выбрана",
       "offline": "Не в сети",

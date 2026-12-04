@@ -1,0 +1,218 @@
+// @vitest-environment happy-dom
+import React from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import type { AppState } from '../../../store/types'
+import type { ClaudeRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
+
+type TestState = Pick<
+  AppState,
+  | 'runtimeEnvironments'
+  | 'runtimeStatusByEnvironmentId'
+  | 'settings'
+  | 'statusBarItems'
+  | 'detectedAgentIds'
+  | 'rateLimits'
+  | 'refreshRateLimits'
+>
+
+const mocks = vi.hoisted<{ state: TestState | null }>(() => ({ state: null }))
+function state(): TestState {
+  if (!mocks.state) {
+    throw new Error('Test state not initialized')
+  }
+  return mocks.state
+}
+vi.mock('../../../store', () => ({
+  useAppStore: (select: (state: TestState) => unknown) => select(state())
+}))
+vi.mock('./use-wsl-owner-usage', () => ({ useWslOwnerUsage: () => ({ state: null }) }))
+vi.mock('@/i18n/use-ui-language-revision', () => ({ useUiLanguageRevision: () => 0 }))
+vi.mock('./UsagePopoverHeader', () => ({
+  UsagePopoverHeader: ({ onRefresh }: { onRefresh: () => void }) => (
+    <button onClick={onRefresh}>Refresh all</button>
+  )
+}))
+vi.mock('./UsagePopoverFooter', () => ({ UsagePopoverFooter: () => null }))
+vi.mock('./ProviderDetailsMenu', () => ({
+  ProviderDetailsMenu: ({ triggerContent }: { triggerContent: React.ReactNode }) => (
+    <div>{triggerContent}</div>
+  )
+}))
+vi.mock('./UsageRosterPanel', () => ({
+  UsageRow: ({ caption }: { caption: string }) => <span>{caption}</span>
+}))
+
+const { AllHostsUsagePanel } = await import('./AllHostsUsagePanel')
+const empty = () => ({
+  accounts: [],
+  activeAccountId: null,
+  activeAccountIdsByRuntime: { host: null, wsl: {} }
+})
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+const props = {
+  onHostViewChange: vi.fn(),
+  display: 'used' as const,
+  statusBarUsageMode: 'verbose' as const,
+  onStatusBarUsageModeChange: vi.fn(),
+  renderRow: (_p: unknown, row: React.ReactNode) => row,
+  actionsAvailable: true,
+  onUsageDetails: vi.fn(),
+  onManageAccounts: vi.fn()
+}
+
+const FIXED_NOW = 1_800_000_000_000
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(FIXED_NOW)
+  mocks.state = {
+    runtimeEnvironments: [],
+    runtimeStatusByEnvironmentId: new Map(),
+    settings: getDefaultSettings('/home/example'),
+    statusBarItems: ['claude'],
+    detectedAgentIds: ['claude'],
+    rateLimits: createEmptyRateLimitState({
+      claude: {
+        provider: 'claude',
+        session: { usedPercent: 20, windowMinutes: 300, resetsAt: null, resetDescription: null },
+        weekly: null,
+        updatedAt: FIXED_NOW,
+        status: 'ok',
+        error: null,
+        usageMetadata: { readingAccount: { accountId: 'a', runtime: 'host', wslDistro: null } }
+      }
+    }),
+    refreshRateLimits: vi.fn().mockResolvedValue(undefined)
+  }
+  Object.assign(window, {
+    api: {
+      claudeAccounts: { list: vi.fn().mockResolvedValue(empty()) },
+      codexAccounts: { list: vi.fn().mockResolvedValue(empty()) },
+      runtimeEnvironments: { subscribe: vi.fn() }
+    }
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+it('rereads roster on account changes and refresh, discarding older replies and unmounting safely', async () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const old = deferred<ClaudeRateLimitAccountsState>()
+  const fresh = deferred<ClaudeRateLimitAccountsState>()
+  const pendingRefresh = deferred<void>()
+  const list = vi
+    .fn()
+    .mockReturnValueOnce(old.promise)
+    .mockReturnValueOnce(fresh.promise)
+    .mockResolvedValue(empty())
+  window.api.claudeAccounts.list = list
+  state().refreshRateLimits = vi.fn().mockReturnValue(pendingRefresh.promise)
+  const { rerender, unmount } = render(<AllHostsUsagePanel {...props} />)
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(1))
+  state().settings = { ...state().settings!, activeClaudeManagedAccountId: 'a' }
+  rerender(<AllHostsUsagePanel {...props} />)
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+  const roster = (name: string) => ({
+    ...empty(),
+    accounts: [
+      {
+        id: 'a',
+        email: 'a@example.com',
+        displayName: name,
+        authMethod: 'subscription-oauth' as const,
+        createdAt: 0,
+        updatedAt: 0,
+        lastAuthenticatedAt: 0
+      }
+    ],
+    activeAccountId: 'a'
+  })
+  await act(async () => {
+    fresh.resolve(roster('New name'))
+    await fresh.promise
+  })
+  expect(screen.getByText(/New name/).textContent).toContain('Updated')
+  expect(screen.getByText(/New name/).textContent).not.toMatch(/ago/)
+  await act(async () => {
+    old.resolve(roster('Old name'))
+    await old.promise
+  })
+  expect(screen.queryByText(/Old name/)).toBeNull()
+  fireEvent.click(screen.getByText('Refresh all'))
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(3))
+  unmount()
+  await act(async () => {
+    pendingRefresh.resolve()
+    await pendingRefresh.promise
+  })
+  expect(errors).not.toHaveBeenCalled()
+})
+
+it('closes a host subscription on removal and opens a fresh one on reconnect', async () => {
+  const handlers: Parameters<typeof window.api.runtimeEnvironments.subscribe>[1][] = []
+  const closes: ReturnType<typeof vi.fn>[] = []
+  window.api.runtimeEnvironments.subscribe = vi.fn<typeof window.api.runtimeEnvironments.subscribe>(
+    async (_request, callbacks) => {
+      handlers.push(callbacks)
+      const unsubscribe = vi.fn()
+      closes.push(unsubscribe)
+      return { unsubscribe, sendBinary: () => true }
+    }
+  )
+  const host = {
+    id: 'remote',
+    name: 'Test host',
+    createdAt: 1,
+    updatedAt: 1,
+    lastUsedAt: null,
+    runtimeId: 'remote',
+    preferredEndpointId: 'remote',
+    endpoints: []
+  }
+  state().runtimeEnvironments = [host]
+  const { rerender, unmount } = render(<AllHostsUsagePanel {...props} />)
+  await waitFor(() => expect(handlers).toHaveLength(1))
+  state().runtimeEnvironments = []
+  rerender(<AllHostsUsagePanel {...props} />)
+  await waitFor(() => expect(closes[0]).toHaveBeenCalledTimes(1))
+  state().runtimeEnvironments = [host]
+  rerender(<AllHostsUsagePanel {...props} />)
+  await waitFor(() => expect(handlers).toHaveLength(2))
+  unmount()
+  await waitFor(() => expect(closes[1]).toHaveBeenCalledTimes(1))
+})
+
+it('names the reset window as awaiting refresh while keeping a current window', async () => {
+  const current = state().rateLimits.claude!
+  state().rateLimits = createEmptyRateLimitState({
+    claude: {
+      ...current,
+      session: { ...current.session!, resetsAt: FIXED_NOW - 1 },
+      weekly: { ...current.session!, windowMinutes: 10080, resetsAt: FIXED_NOW + 60_000 }
+    }
+  })
+  render(<AllHostsUsagePanel {...props} />)
+  expect(await screen.findByText(/5h awaiting refresh/)).toBeTruthy()
+})
+
+it('names every reset window even when a reading has both regular and named windows', async () => {
+  const current = state().rateLimits.claude!
+  state().rateLimits = createEmptyRateLimitState({
+    claude: {
+      ...current,
+      session: { ...current.session!, resetsAt: FIXED_NOW - 1 },
+      buckets: [{ ...current.session!, name: 'Model pool', resetsAt: FIXED_NOW - 1 }]
+    }
+  })
+  render(<AllHostsUsagePanel {...props} />)
+  expect(await screen.findByText(/5h, Model pool awaiting refresh/)).toBeTruthy()
+})

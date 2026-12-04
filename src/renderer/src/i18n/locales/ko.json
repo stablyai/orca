@@ -31329,6 +31329,8 @@
   },
   "usage": {
     "allHosts": {
+      "creditsAwaitingRefresh": "초기화 크레딧 업데이트 대기 중",
+      "awaitingRefresh": "{{windows}} 업데이트 대기 중",
       "stale": "오래된 데이터",
       "notSelected": "선택되지 않음",
       "offline": "오프라인",

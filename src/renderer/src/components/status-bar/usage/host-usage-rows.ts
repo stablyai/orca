@@ -1,36 +1,34 @@
+import { snapshotPresentation } from './host-usage-snapshot'
+export { hostUsageClockTimes, SAVED_USAGE_STALE_MS } from './host-usage-snapshot'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type {
   InactiveAccountUsage,
   ProviderRateLimits,
-  RateLimitRuntimeTarget
+  RateLimitRuntimeTarget,
+  UsageReadingAccount
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  getUsageWindowSections,
-  hasUsageData
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../../shared/agent-accounts/host-system-default-usage'
+import {
+  getClaudeStatusAccountsForTarget,
+  getClaudeStatusActiveId,
+  normalizeClaudeStatusRuntimeTarget
+} from '../accounts/status-bar-claude-accounts'
+import {
+  getCodexStatusAccountsForTarget,
+  getCodexStatusActiveId,
+  normalizeCodexStatusRuntimeTarget
+} from '../accounts/status-bar-codex-accounts'
+import {
+  getCodexStatusWslKey,
+  toCodexStatusRuntimeTarget
+} from '../accounts/status-bar-runtime-targets'
+import { claudeAccountDistroKey } from '../../../../../shared/claude-account-identity'
 
 type AccountProvider = 'claude' | 'codex'
 type Roster = ProviderAccountsSnapshot[AccountProvider]
 
-// Matches the existing rate-limit refresh freshness threshold.
-export const SAVED_USAGE_STALE_MS = 30 * 60_000
-export function hostUsageClockTimes(
-  readings: readonly ProviderRateLimits[]
-): (number | null | undefined)[] {
-  return readings.flatMap((reading) => [
-    ...getUsageWindowSections(reading).flatMap((section) =>
-      section.window ? [section.window.resetsAt] : []
-    ),
-    (reading.rateLimitResetCredits?.availableCount ?? 0) > 0
-      ? reading.rateLimitResetCredits?.nextExpiresAt
-      : null,
-    reading.updatedAt ? reading.updatedAt + SAVED_USAGE_STALE_MS : null
-  ])
-}
-
-export type ProviderAccountRows = {
-  roster: Roster
+export type ProviderAccountRows<P extends AccountProvider = AccountProvider> = {
+  roster: ProviderAccountsSnapshot[P]
   inactiveAccounts: InactiveAccountUsage[]
   rosterKnown?: boolean
   usageTarget?: RateLimitRuntimeTarget
@@ -43,15 +41,21 @@ export type HostUsageRow = {
   accountLabel: string | null
   inactive: boolean
   lastUpdatedAt?: number | null
-  snapshotState?: 'stale' | 'error' | 'unavailable' | null
+  resetReading?: ProviderRateLimits | null
+  creditsExpired?: boolean
+  snapshotState?: 'stale' | 'error' | 'unavailable' | 'reset' | null
 }
 
 function accountLabel(
   roster: Roster,
   accountId: string | null,
-  allowDefault: boolean
+  allowDefault: boolean,
+  scopedIds: ReadonlySet<string>
 ): string | null {
-  const account = accountId === null ? undefined : roster.accounts.find((a) => a.id === accountId)
+  const account =
+    accountId === null || !scopedIds.has(accountId)
+      ? undefined
+      : roster.accounts.find((a) => a.id === accountId)
   if (account) {
     return account.displayName?.trim() || account.email
   }
@@ -63,84 +67,141 @@ function accountLabel(
     : (('systemDefault' in roster ? roster.systemDefault?.email : null) ?? null)
 }
 
-function emptyReading(
+function matchesRuntime(
   provider: AccountProvider,
-  status: 'fetching' | 'unavailable'
-): ProviderRateLimits {
-  return { provider, session: null, weekly: null, updatedAt: 0, error: null, status }
+  target: RateLimitRuntimeTarget,
+  reading: UsageReadingAccount
+): boolean {
+  if (reading.runtime !== target.runtime) {
+    return false
+  }
+  if (target.runtime === 'host') {
+    return true
+  }
+  return provider === 'claude'
+    ? claudeAccountDistroKey(reading.wslDistro) === claudeAccountDistroKey(target.wslDistro)
+    : getCodexStatusWslKey(reading.wslDistro) === getCodexStatusWslKey(target.wslDistro)
 }
 
-function snapshotPresentation(
-  provider: AccountProvider,
-  reading: ProviderRateLimits | null,
-  fetching: boolean,
-  now: number
-): Pick<HostUsageRow, 'limits' | 'lastUpdatedAt' | 'snapshotState'> {
-  const updatedAt =
-    reading?.updatedAt && Number.isFinite(reading.updatedAt) ? reading.updatedAt : null
-  const failed = Boolean(reading && (reading.status === 'error' || reading.error))
-  const stale = Boolean(
-    reading &&
-    hasUsageData(reading) &&
-    (!updatedAt || now < updatedAt || now - updatedAt >= SAVED_USAGE_STALE_MS)
-  )
-  const unavailable = Boolean(reading && reading.status === 'unavailable' && hasUsageData(reading))
-  const snapshotState = failed ? 'error' : unavailable ? 'unavailable' : stale ? 'stale' : null
+function scopeAccountRows(
+  own:
+    | ({ provider: 'claude' } & ProviderAccountRows<'claude'>)
+    | ({ provider: 'codex' } & ProviderAccountRows<'codex'>)
+): ProviderAccountRows & {
+  activeId: string | null | undefined
+  scopedIds: Set<string>
+  target: RateLimitRuntimeTarget
+} {
+  const rawTarget = toCodexStatusRuntimeTarget(own.usageTarget)
+  const target =
+    own.provider === 'claude'
+      ? normalizeClaudeStatusRuntimeTarget(own.roster, rawTarget)
+      : normalizeCodexStatusRuntimeTarget(own.roster, rawTarget)
+  const scopedAccounts =
+    own.provider === 'claude'
+      ? getClaudeStatusAccountsForTarget(own.roster, target)
+      : getCodexStatusAccountsForTarget(own.roster, target)
+  const activeId =
+    own.provider === 'claude'
+      ? getClaudeStatusActiveId(own.roster, target)
+      : getCodexStatusActiveId(own.roster, target)
+  const scopedIds = new Set(scopedAccounts.map((account) => account.id))
+  const allIds = new Set(own.roster.accounts.map((account) => account.id))
+  const inactiveAccounts = own.inactiveAccounts.filter((entry) => {
+    const reading = entry.rateLimits?.usageMetadata?.readingAccount
+    if (reading && own.usageTarget) {
+      if (!matchesRuntime(own.provider, target, reading)) {
+        return false
+      }
+      if (
+        reading.accountId !==
+        (entry.accountId === HOST_SYSTEM_DEFAULT_USAGE_IDS[own.provider] ? null : entry.accountId)
+      ) {
+        return false
+      }
+    }
+    if (allIds.has(entry.accountId)) {
+      return scopedIds.has(entry.accountId)
+    }
+    return !own.usageTarget || !!reading
+  })
   return {
-    limits:
-      reading && !snapshotState
-        ? reading
-        : emptyReading(provider, fetching ? 'fetching' : 'unavailable'),
-    lastUpdatedAt: updatedAt,
-    snapshotState
+    ...own,
+    inactiveAccounts,
+    target,
+    scopedIds,
+    activeId
   }
 }
 
 /** Current readings are attributed only from their own metadata; saved rows come from the roster and cache. */
 export function hostUsageRows(
   providers: ProviderRateLimits[],
-  accounts: Partial<Record<AccountProvider, ProviderAccountRows>>,
+  accounts: { claude?: ProviderAccountRows<'claude'>; codex?: ProviderAccountRows<'codex'> },
   now = Date.now()
 ): HostUsageRow[] {
   const result: HostUsageRow[] = []
   const selected = new Map<AccountProvider, string | null>()
+  const scoped = {
+    ...(accounts.claude
+      ? { claude: scopeAccountRows({ ...accounts.claude, provider: 'claude' }) }
+      : {}),
+    ...(accounts.codex ? { codex: scopeAccountRows({ ...accounts.codex, provider: 'codex' }) } : {})
+  }
   for (const limits of providers) {
     const provider =
       limits.provider === 'claude' || limits.provider === 'codex' ? limits.provider : null
-    const own = provider ? accounts[provider] : undefined
+    const own = provider ? scoped[provider] : undefined
     const reading = limits.usageMetadata?.readingAccount
-    const accountId = reading ? reading.accountId : null
-    if (provider && reading) {
+    const mismatched = Boolean(
+      provider && own?.usageTarget && reading && !matchesRuntime(provider, own.target, reading)
+    )
+    const accountId = reading && !mismatched ? reading.accountId : null
+    if (provider && reading && !mismatched) {
       selected.set(provider, accountId)
     }
     result.push({
       key: limits.provider,
-      ...(provider
-        ? snapshotPresentation(provider, limits, limits.status === 'fetching', now)
-        : { limits }),
+      ...snapshotPresentation(
+        limits.provider,
+        mismatched ? null : limits,
+        limits.status === 'fetching',
+        now,
+        provider !== null
+      ),
       accountId,
       accountLabel:
-        own?.rosterKnown !== false && own && reading
+        own?.rosterKnown !== false && own && reading && !mismatched
           ? accountLabel(
               own.roster,
               accountId,
-              reading.runtime === 'host' && own.usageTarget?.runtime !== 'wsl'
+              reading.runtime === 'host' && own.usageTarget?.runtime !== 'wsl',
+              own.scopedIds
             )
           : null,
       inactive: Boolean(
-        own && own.rosterKnown !== false && reading && own.roster.activeAccountId !== accountId
+        own &&
+        reading &&
+        (mismatched ||
+          own.rosterKnown === false ||
+          own.activeId === undefined ||
+          own.activeId !== accountId)
       )
     })
   }
   for (const provider of ['claude', 'codex'] as const) {
-    const own = accounts[provider]
+    const own = scoped[provider]
     if (!own) {
       continue
     }
     const defaultId = HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
     const cache = new Map(own.inactiveAccounts.map((entry) => [entry.accountId, entry]))
     const ids = new Set([
-      ...(own.rosterKnown === false ? [] : own.roster.accounts.map((account) => account.id)),
+      ...(own.rosterKnown === false
+        ? []
+        : own.roster.accounts
+            .filter((account) => own.scopedIds.has(account.id))
+            .map((account) => account.id)),
       ...own.inactiveAccounts.map((entry) => entry.accountId)
     ])
     for (const rawId of ids) {
@@ -161,10 +222,12 @@ export function hostUsageRows(
                 own.roster,
                 accountId,
                 own.usageTarget?.runtime !== 'wsl' &&
-                  reading?.usageMetadata?.readingAccount?.runtime !== 'wsl'
+                  reading?.usageMetadata?.readingAccount?.runtime !== 'wsl',
+                own.scopedIds
               )
             : null,
-        inactive: own.rosterKnown === false || own.roster.activeAccountId !== accountId
+        inactive:
+          own.rosterKnown === false || own.activeId === undefined || own.activeId !== accountId
       })
     }
   }

@@ -31459,6 +31459,8 @@
   },
   "usage": {
     "allHosts": {
+      "creditsAwaitingRefresh": "Crédits de réinitialisation en attente d’actualisation",
+      "awaitingRefresh": "{{windows}} en attente d’actualisation",
       "stale": "Périmé",
       "notSelected": "non sélectionné",
       "offline": "Hors ligne",

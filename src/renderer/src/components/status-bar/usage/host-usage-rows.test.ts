@@ -20,7 +20,7 @@ const account = (id: string, email: string, displayName?: string) => ({
   id,
   email,
   displayName,
-  authMethod: 'subscription-oauth',
+  authMethod: 'subscription-oauth' as const,
   createdAt: 0,
   updatedAt: 0,
   lastAuthenticatedAt: 0
@@ -220,4 +220,193 @@ it('suppresses cached meters when the provider reports usage unavailable', () =>
   const unavailable = { ...reading('claude', 'a'), updatedAt: now, status: 'unavailable' as const }
   const [row] = hostUsageRows([unavailable], { claude: { roster, inactiveAccounts: [] } }, now)
   expect([row.limits.session, row.snapshotState]).toEqual([null, 'unavailable'])
+})
+
+it.each(['claude', 'codex'] as const)(
+  'scopes %s roster, cached accounts, and selection to each runtime and distro',
+  (provider) => {
+    const now = 1_800_000_000_000
+    const accounts = [
+      {
+        ...account('host', 'host@example.com'),
+        managedAuthRuntime: 'host',
+        managedHomeRuntime: 'host',
+        wslDistro: null
+      },
+      {
+        ...account('ubuntu', 'ubuntu@example.com'),
+        managedAuthRuntime: 'wsl',
+        managedHomeRuntime: 'wsl',
+        wslDistro: 'Ubuntu'
+      },
+      {
+        ...account('debian', 'debian@example.com'),
+        managedAuthRuntime: 'wsl',
+        managedHomeRuntime: 'wsl',
+        wslDistro: 'Debian'
+      }
+    ]
+    const scopedRoster = {
+      accounts,
+      activeAccountId: 'host',
+      activeAccountIdsByRuntime: { host: 'host', wsl: { Ubuntu: 'ubuntu', Debian: null } }
+    }
+    const cached = accounts.map((entry) => ({
+      accountId: entry.id,
+      rateLimits: { ...reading(provider, entry.id), updatedAt: now },
+      updatedAt: now,
+      isFetching: false
+    }))
+    const get = (runtime: 'host' | 'wsl', wslDistro: string | null, id: string | null) => {
+      const limits = {
+        ...reading(provider, id),
+        updatedAt: now,
+        usageMetadata: { readingAccount: { accountId: id, runtime, wslDistro } }
+      }
+      return hostUsageRows(
+        [limits],
+        {
+          [provider]: {
+            roster: scopedRoster,
+            inactiveAccounts: cached,
+            usageTarget: { runtime, wslDistro }
+          }
+        },
+        now
+      )
+    }
+    expect(get('host', null, 'host').map((row) => row.accountId)).toEqual(['host'])
+    const ubuntu = get('wsl', 'Ubuntu', 'ubuntu')
+    expect(ubuntu.map((row) => row.accountId)).toEqual(['ubuntu'])
+    expect(ubuntu[0].inactive).toBe(false)
+    const debian = get('wsl', 'Debian', null)
+    expect(debian.map((row) => row.accountId)).toEqual([null, 'debian'])
+    expect(debian[0].inactive).toBe(false)
+    expect(debian[1].inactive).toBe(true)
+  }
+)
+
+it('removes only elapsed usage windows while keeping a still-current window', () => {
+  const now = 1_800_000_000_000
+  const limits = {
+    ...reading('claude', 'a'),
+    updatedAt: now - 5 * 60_000,
+    session: { ...reading('claude').session!, resetsAt: now - 1 },
+    weekly: { ...reading('claude').session!, resetsAt: now + 60_000 }
+  }
+  const [row] = hostUsageRows([limits], { claude: { roster, inactiveAccounts: [] } }, now)
+  expect(row.limits.session).toBeNull()
+  expect(row.limits.weekly).not.toBeNull()
+  expect(row.snapshotState).toBe('reset')
+})
+
+it.each([0, 1, 2])('does not present stale credit-only readings with %s credits', (count) => {
+  const now = 1_800_000_000_000
+  const limits = {
+    ...reading('codex'),
+    session: null,
+    updatedAt: now - 31 * 60_000,
+    rateLimitResetCredits: { availableCount: count, nextExpiresAt: now + 60_000 }
+  }
+  const [row] = hostUsageRows([limits], {}, now)
+  expect(row.snapshotState).toBe('stale')
+  expect(row.limits.rateLimitResetCredits).toBeUndefined()
+})
+
+it('does not use a cached reading stamped for another runtime or account', () => {
+  const now = 1_800_000_000_000
+  const foreign = {
+    ...reading('claude', 'a'),
+    updatedAt: now,
+    usageMetadata: {
+      readingAccount: { accountId: 'a', runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    }
+  }
+  const rows = hostUsageRows(
+    [],
+    {
+      claude: {
+        roster,
+        usageTarget: { runtime: 'host', wslDistro: null },
+        inactiveAccounts: [
+          { accountId: 'a', rateLimits: foreign, updatedAt: now, isFetching: false }
+        ]
+      }
+    },
+    now
+  )
+  expect(rows.find((row) => row.accountId === 'a')?.limits.session).toBeNull()
+})
+
+it('keeps an unchanged current reading stable across renders', () => {
+  const now = 1_800_000_000_000
+  const current = {
+    ...reading('claude', 'a'),
+    updatedAt: now,
+    session: { ...reading('claude').session!, resetsAt: now + 60_000 }
+  }
+  const rows = hostUsageRows([current], { claude: { roster, inactiveAccounts: [] } }, now)
+  expect(rows[0].limits).toBe(current)
+})
+
+it('keeps a partially reset reading stable until another window expires', () => {
+  const now = 1_800_000_000_000
+  const current = {
+    ...reading('claude', 'a'),
+    updatedAt: now,
+    session: { ...reading('claude').session!, resetsAt: now - 1 },
+    weekly: { ...reading('claude').session!, resetsAt: now + 60_000 }
+  }
+  const makeRow = (time: number) =>
+    hostUsageRows([current], { claude: { roster, inactiveAccounts: [] } }, time)[0]
+  expect(makeRow(now).limits).toBe(makeRow(now + 1).limits)
+  expect(makeRow(now + 60_001).limits).not.toBe(makeRow(now).limits)
+})
+
+it('does not show a current meter from a different runtime under this host', () => {
+  const now = 1_800_000_000_000
+  const foreign = {
+    ...reading('claude', 'a'),
+    updatedAt: now,
+    usageMetadata: {
+      readingAccount: { accountId: 'a', runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    }
+  }
+  const [row] = hostUsageRows(
+    [foreign],
+    { claude: { roster, usageTarget: { runtime: 'host', wslDistro: null }, inactiveAccounts: [] } },
+    now
+  )
+  expect(row.limits.session).toBeNull()
+  expect(row.accountLabel).toBeNull()
+  expect(row.inactive).toBe(true)
+})
+
+it('removes a reset window from other usage providers too', () => {
+  const now = 1_800_000_000_000
+  const limits = {
+    ...reading('cursor'),
+    updatedAt: now,
+    session: { ...reading('cursor').session!, resetsAt: now - 1 },
+    weekly: { ...reading('cursor').session!, resetsAt: now + 60_000 }
+  }
+  const [row] = hostUsageRows([limits], {}, now)
+  expect(row.limits.session).toBeNull()
+  expect(row.limits.weekly).not.toBeNull()
+  expect(row.snapshotState).toBe('reset')
+})
+
+it.each([0, 1, 2])('does not claim %s credits remain after a credit expiry', (count) => {
+  const now = 1_800_000_000_000
+  const limits = {
+    ...reading('codex'),
+    session: null,
+    updatedAt: now - 60_000,
+    rateLimitResetCredits: { availableCount: count, nextExpiresAt: now - 1 }
+  }
+  const [row] = hostUsageRows([limits], {}, now)
+  expect(row.creditsExpired).toBe(count > 0)
+  if (count > 0) {
+    expect(row.limits.rateLimitResetCredits).toBeNull()
+  }
 })

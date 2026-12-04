@@ -89,7 +89,7 @@ export function scopeCodexAuthFailure(
   return limits
 }
 
-function getCodexStatusAccountsForTarget(
+export function getCodexStatusAccountsForTarget(
   state: CodexRateLimitAccountsState,
   target: CodexStatusRuntimeTarget
 ): CodexStatusAccount[] {

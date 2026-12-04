@@ -31161,6 +31161,8 @@
   },
   "usage": {
     "allHosts": {
+      "creditsAwaitingRefresh": "重置额度正在等待更新",
+      "awaitingRefresh": "{{windows}} 正在等待更新",
       "stale": "已过期",
       "notSelected": "未选择",
       "offline": "离线",
