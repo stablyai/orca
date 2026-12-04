@@ -236,6 +236,21 @@ describe('remote pane keeps a slow retry after the recovery cutoff', () => {
     expect(transport.getRecoveryState?.().phase).toBe('disconnected')
   })
 
+  it('stops probing a host that refuses the client outright', async () => {
+    const { transport, streamId } = await attachServerPane()
+    loseHost(streamId)
+    await vi.advanceTimersByTimeAsync(CUTOFF_MS)
+    runtimeCall.mockImplementation(async () => ({
+      ok: false,
+      error: { code: 'unauthorized', message: 'This device is no longer paired.' }
+    }))
+    const callsAtCutoff = runtimeCall.mock.calls.length
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000)
+    // The first probe's first call is the only one.
+    expect(runtimeCall.mock.calls.length - callsAtCutoff).toBe(1)
+    expect(transport.getRecoveryState?.()).toEqual(expect.not.objectContaining({ autoRetry: true }))
+  })
+
   it('does not spin on a broken handle the host keeps republishing', async () => {
     const { transport, streamId, publish } = await attachServerPane()
     answerLaterSubscribes((id) => emitStreamError(id, 'terminal_handle_stale'))

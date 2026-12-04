@@ -236,6 +236,13 @@ function isRecoverablePaneBindingError(error: unknown): boolean {
   )
 }
 
+// Answers that mean the host will not serve this client, as opposed to not being reachable.
+const SLOW_RETRY_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  'unauthorized',
+  'runtime_manually_disconnected',
+  'runtime_environment_asleep'
+])
+
 function isRemoteTerminalGoneMessage(message: string): boolean {
   return (
     message.includes('terminal_exited') ||
@@ -328,6 +335,8 @@ export function createRemoteRuntimePtyTransport(
   let autoRecoveryWindowSpent = false
   // Why: unchanged republishes of a handle whose post-cutoff reattach failed must not re-arm the window forever.
   let postDeadlineProbedSurface: string | null = null
+  // Why: a host that refused a probe outright is not coming back by retrying; only an outside trigger asks again.
+  let slowRetryRefused = false
   let settleHostSessionAttachRetry: ((retry: boolean) => void) | null = null
   let sameHandleEndReuseHandle: string | null = null
   let sameHandleEndReuseCount = 0
@@ -449,8 +458,11 @@ export function createRemoteRuntimePtyTransport(
         disconnectedInputGrace.reset()
         discardPendingInput()
       }
-      // Why not a probe: background attempts must neither extend nor restart the grace for typed input.
-      if (leftLatchForRetry && !recovery.isProbingAfterDeadline) {
+      if (leftLatchForRetry && recovery.isProbingAfterDeadline) {
+        // Why discard only: a background attempt must not release expired input, nor extend or restart its grace.
+        discardExpiredDisconnectedInput()
+      } else if (leftLatchForRetry) {
+        slowRetryRefused = false
         if (discardExpiredDisconnectedInput()) {
           // Why: a retry after the grace starts fresh; keys typed during it belong to this attempt.
           disconnectedInputGrace.reset()
@@ -476,6 +488,7 @@ export function createRemoteRuntimePtyTransport(
         recoveryCause = null
         autoRecoveryWindowSpent = false
         postDeadlineProbedSurface = null
+        slowRetryRefused = false
         // Why before the reset: input that outlived the grace must not release into the recovered pane.
         discardExpiredDisconnectedInput()
         disconnectedInputGrace.reset()
@@ -496,6 +509,7 @@ export function createRemoteRuntimePtyTransport(
         !destroyed &&
         !terminalEnded &&
         !awaitingSshSignIn &&
+        !slowRetryRefused &&
         surfacedErrorMessages.size === 0 &&
         !terminalCreateNeedsReconciliation &&
         !agentSessionRequiresHostAuthorityReplay &&
@@ -1434,6 +1448,13 @@ export function createRemoteRuntimePtyTransport(
     try {
       return unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
     } catch (error) {
+      if (
+        recovery.isProbingAfterDeadline &&
+        SLOW_RETRY_REFUSAL_CODES.has(toRemoteRuntimeClientErrorLike(error).code ?? '')
+      ) {
+        slowRetryRefused = true
+        recovery.abandonProbe()
+      }
       // Why await: the caller's retry must read the new revision, not race the catalog re-read.
       await refreshRuntimeEnvironmentsAfterPairingChange(error)
       throw error
@@ -2719,7 +2740,14 @@ export function createRemoteRuntimePtyTransport(
           // After deadline, a published surface permits one fenced-handle reattach per handle and incarnation, not one per snapshot or window.
           const probedSurface = `${previousHandle}\u0000${update.incarnationId ?? ''}`
           // Why the probe: its own attempt is in flight, and a second subscribe would share its epoch.
-          if (postDeadlineProbedSurface === probedSurface || recovery.isProbingAfterDeadline) {
+          if (postDeadlineProbedSurface === probedSurface) {
+            return
+          }
+          // Why not when a replacement is required: the probe then rejects this handle, so this publication is its only way back.
+          if (
+            recovery.isProbingAfterDeadline &&
+            getRecoveryReplacementPolicy(previousHandle) !== 'require-replacement'
+          ) {
             return
           }
           postDeadlineProbedSurface = probedSurface
