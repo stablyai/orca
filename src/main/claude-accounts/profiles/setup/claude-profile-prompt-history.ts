@@ -64,7 +64,7 @@ function appendHistory(destination: string, lines: string[]): void {
 }
 
 // Retain the renamed file until a later drain finds no appends from handles opened before the swap.
-function drainHistory(pending: string, destination: string, shared: Set<string>): void {
+function drainHistory(pending: string, destination: string, readShared: () => Set<string>): void {
   const content = readFileSync(pending)
   const cursor = `${pending}.offset`
   let offset = 0
@@ -87,6 +87,7 @@ function drainHistory(pending: string, destination: string, shared: Set<string>)
     return
   }
   // CLI rewrites can replay shared lines; append only missing ones.
+  const shared = readShared()
   const lines = content
     .subarray(offset)
     .toString('utf8')
@@ -155,7 +156,10 @@ export function mergeClaudeProfilePromptHistory(
   if (!lstatIfPresent(destination)) {
     writeFileSync(destination, '', { flag: 'wx', mode: 0o600 })
   }
-  const shared = new Set(readFileSync(destination, 'utf8').split('\n'))
+  // Read lazily: an already-linked account has nothing to drain, and the file can be large.
+  let sharedLines: Set<string> | undefined
+  const shared = (): Set<string> =>
+    (sharedLines ??= new Set(readFileSync(destination, 'utf8').split('\n')))
   const pendings: { name: string; generation: number }[] = []
   for (const item of readdirSync(profile, { withFileTypes: true })) {
     const generation = pendingGeneration(item.name)
@@ -206,6 +210,10 @@ export function mergeClaudeProfilePromptHistory(
   }
   let aside: string | undefined
   if (current) {
+    if (!replaced) {
+      // Read before moving the account's history: a bad shared file must fail with it in place.
+      shared()
+    }
     aside = nextFreePath(join(profile, replaced ? `${HISTORY}.orca-profile-conflict` : PENDING))
     renameFileWithWindowsRetry(source, aside)
   }

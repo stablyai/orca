@@ -174,7 +174,7 @@
 1 src/main/claude-accounts/profiles/routing/claude-profile-installed-router.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-routed-home.ts
-11 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
+10 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
 3 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 14 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 10 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts

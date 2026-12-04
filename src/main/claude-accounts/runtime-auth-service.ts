@@ -13,6 +13,7 @@ import {
   installClaudeWslProfileRouter
 } from './profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
+import { ClaudePreparedAccountRefresh } from './profiles/routing/claude-prepared-account-refresh'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
@@ -22,6 +23,7 @@ export type ClaudeAccountFolder = { configDir: string; readPath: string }
 export class ClaudeRuntimeAuthService {
   readonly router: ClaudeProfileRouter
   private readonly wslRouter?: ClaudeWslProfileRouter
+  private readonly refresh: ClaudePreparedAccountRefresh
   private readonly dataRoot = getAppEnvironment().getPath('userData')
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
@@ -42,6 +44,8 @@ export class ClaudeRuntimeAuthService {
     void this.publishAll().catch((error: unknown) => {
       console.warn('[claude-runtime-auth] Failed to publish the Claude account selection:', error)
     })
+    this.refresh = new ClaudePreparedAccountRefresh(this.router)
+    void this.refresh.run(store.getSettings().claudeManagedAccounts.map((account) => account.id))
   }
 
   prepareForClaudeLaunch(
@@ -113,12 +117,18 @@ export class ClaudeRuntimeAuthService {
     return { configDir: home, readPath: toWindowsWslPath(home, wsl.distro) }
   }
 
+  /** Quit: start no further startup account refresh; resolves when the current one finishes. */
+  stopStartupRefresh(): Promise<void> {
+    return this.refresh.stop()
+  }
+
   async removeAccountFolder(
     accountId: string,
     target: ClaudeAccountSelectionTarget
   ): Promise<void> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
+      this.refresh.fence(accountId)
       await this.router.removeAccount(accountId)
       return
     }
