@@ -44,7 +44,8 @@ export function sendBrowserLayoutCommand(
         settle(browserTabId)
       }
     },
-    refused: () => settle(null)
+    // A failed call may hide a change main applied; only main's own refusal says it did not.
+    refused: (code) => settle(null, code === 'call_failed')
   })
   if (!sent) {
     settle(null)

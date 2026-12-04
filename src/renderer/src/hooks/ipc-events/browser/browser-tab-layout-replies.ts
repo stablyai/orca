@@ -4,6 +4,7 @@ import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entr
 import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { BROWSER_TAB_CREATE_UNCONFIRMED } from '../../../../../shared/browser/workspaces/browser-tab-create-request'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 /** The code main answers when its layout refused the tab, as a paired desktop reads it. */
@@ -11,16 +12,21 @@ const REFUSED_CODE = 'browser_tab_not_found'
 
 /**
  * Answers a browser create once main's layout holds the tab (or page) asked for, so the frame
- * main's reply names already shows it; a refused open answers an error and starts nothing.
+ * main's reply names already shows it; a refused open answers an error and starts nothing. A
+ * failed call to main answers a distinct error: main may still have opened the tab.
  */
 export function replyOnceInLayout(requestId: string, pendingId: string, browserPageId: string) {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
     window.api.ui.replyTabCreate({ requestId, browserPageId })
     return
   }
-  afterPendingTab(pendingId, (outcome) =>
+  afterPendingTab(pendingId, (outcome, unconfirmed) =>
     window.api.ui.replyTabCreate(
-      outcome === null ? { requestId, error: REFUSED_CODE } : { requestId, browserPageId }
+      unconfirmed
+        ? { requestId, error: BROWSER_TAB_CREATE_UNCONFIRMED }
+        : outcome === null
+          ? { requestId, error: REFUSED_CODE }
+          : { requestId, browserPageId }
     )
   )
 }

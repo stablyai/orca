@@ -18,6 +18,9 @@ import {
   ownWorkspaceValues
 } from '@/lib/workspace/ownership/own-workspace-entries'
 
+/** A close this window cannot confirm: main may still show the tab, so it is no "not found". */
+const CLOSE_UNCONFIRMED_ERROR = 'browser_tab_close_unconfirmed'
+
 export type BrowserTabCloseRequest = {
   requestId: string
   tabId: string | null
@@ -35,8 +38,20 @@ function pairedServerWorkspaceError(): string {
 export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void {
   // A tab main's layout is still opening is not in the store yet: answer once that open settles,
   // so "not found" only ever means no tab will appear under this id.
-  if (data.tabId && isTabOpenPending(data.tabId)) {
-    afterPendingTab(data.tabId, () => handleBrowserTabCloseRequest(data))
+  const openingTabId = data.tabId
+  if (openingTabId && isTabOpenPending(openingTabId)) {
+    afterPendingTab(openingTabId, (outcome, unconfirmed) => {
+      // Main may hold the tab without this window seeing it: its call failed, or it took the open
+      // but its frame never came (the stream ended or main restarted). Answering "not found" here
+      // would let main forget the page's mark before the tab appears.
+      const unseen =
+        outcome !== null && !findBrowserTabWorktreeId(useAppStore.getState(), openingTabId)
+      if (unconfirmed || unseen) {
+        window.api.ui.replyTabClose({ requestId: data.requestId, error: CLOSE_UNCONFIRMED_ERROR })
+        return
+      }
+      handleBrowserTabCloseRequest(data)
+    })
     return
   }
   try {

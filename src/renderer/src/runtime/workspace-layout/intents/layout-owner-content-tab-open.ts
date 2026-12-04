@@ -48,9 +48,10 @@ export function openContentTabThroughLayoutOwner(
       release()
       settle(open.drawHere())
     },
-    refused: () => {
+    // A failed call may hide an open main applied; only main's own refusal says no tab comes.
+    refused: (code) => {
       release()
-      settle(null)
+      settle(null, code === 'call_failed')
     }
   })
   if (!sent) {

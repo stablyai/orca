@@ -6,6 +6,7 @@ import {
   MAX_EXPECTED_BROWSER_PAGES,
   takeBrowserPageDrive
 } from '../../../browser/guest-lifecycle/prompts/browser-page-drive-expectations'
+import { BROWSER_TAB_CREATE_UNCONFIRMED } from '../../../../shared/browser/workspaces/browser-tab-create-request'
 import { createDrivenBrowserTabInRenderer } from './browser-tab-renderer-create'
 
 type RendererRequest = {
@@ -18,7 +19,7 @@ type FakeRenderer = {
   live: boolean
   pages: Set<string>
   // What it does with the next tab it is asked to open, and whether it answers a close.
-  create: 'open' | 'refuse' | 'open-unanswered' | 'drop' | 'gone'
+  create: 'open' | 'refuse' | 'unconfirmed' | 'open-unanswered' | 'drop' | 'gone'
   answersClose: boolean
 }
 
@@ -55,6 +56,8 @@ async function handle(request: RendererRequest): Promise<unknown> {
       return { requestId: 'r', browserPageId: pageId }
     case 'refuse':
       return { requestId: 'r', error: 'No active worktree' }
+    case 'unconfirmed':
+      return { requestId: 'r', error: BROWSER_TAB_CREATE_UNCONFIRMED }
     case 'open-unanswered':
       renderer.pages.add(pageId)
       throw timedOut()
@@ -150,11 +153,15 @@ describe('a runtime-created tab', () => {
     await expect(open('unconfirmed')).rejects.toThrow('timed out')
     renderer.create = 'gone'
     await expect(open('renderer-gone')).rejects.toThrow('renderer_unavailable')
+    // The renderer's call to main's layout failed, so main may still have opened the tab.
+    renderer.create = 'unconfirmed'
+    await expect(open('open-unknown')).rejects.toThrow(BROWSER_TAB_CREATE_UNCONFIRMED)
     await settle()
-    expect(openingSlotsInUse()).toBe(2)
-    // A guest that registers under either id later starts marked.
+    expect(openingSlotsInUse()).toBe(3)
+    // A guest that registers under any of these ids later starts marked.
     expect(takeBrowserPageDrive('unconfirmed')).toEqual(AGENT)
     expect(takeBrowserPageDrive('renderer-gone')).toEqual(AGENT)
+    expect(takeBrowserPageDrive('open-unknown')).toEqual(AGENT)
   })
 
   it('is refused before the renderer opens anything when too many are still opening', async () => {
