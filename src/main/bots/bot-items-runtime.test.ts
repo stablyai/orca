@@ -104,6 +104,23 @@ it('counts old unanswered items on the host and refreshes at the next snooze exp
       othersLast: {},
       at: wakeAt + 5 * day
     })
+    const commentAt = wakeAt + 6 * day
+    store.ownerComment(
+      old.uid,
+      'I will respond this week.',
+      { kind: 'owner' },
+      [],
+      commentAt,
+      undefined,
+      undefined,
+      true
+    )
+    expect(await host.needsYouCounts(commentAt, true)).toEqual({
+      counts: { bot: 1 },
+      othersLast: { bot: old.othersLastEventId },
+      staleInMs: 5 * day,
+      at: commentAt
+    })
   } finally {
     store.dispose()
   }

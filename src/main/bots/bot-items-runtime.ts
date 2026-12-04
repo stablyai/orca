@@ -1,7 +1,6 @@
 // Bot items as this host serves them: per-profile store, wire views and linked workers; startup sends any owed mail.
 import type { Bot } from '../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
-import { readBotNeedsYouCounts } from './bot-item-needs-you-counts'
 import {
   botItemsChangeScope,
   type BotChangeScope,
@@ -19,7 +18,7 @@ import {
   type BotItemAutomations,
   type BotItemGitHubCache
 } from './bot-items-link-join'
-import type { BotItemsRemote } from './bot-items-ops'
+import { readBotNeedsYouCounts, type BotItemsRemote } from './bot-items-ops'
 import type { ItemWaitEnded } from '../../shared/automations/item-wait-events'
 import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'

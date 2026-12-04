@@ -167,6 +167,14 @@ describe('bot SQLite partial/covering index query plans', () => {
     ).toBe(true)
     expect(waitingPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
 
+    db.exec(`CREATE TRIGGER fail_status_test BEFORE INSERT ON item_events
+      WHEN NEW.kind = 'status' BEGIN SELECT RAISE(ABORT, 'status write failed'); END;`)
+    expect(store.needsYou([BOT.botId], now).counts).toEqual({ [BOT.botId]: 1 })
+    expect(() => store.set(needsYou.uid, { status: 'working' }, BOT, now)).toThrow(
+      'status write failed'
+    )
+    expect(store.needsYou([BOT.botId], now).counts).toEqual({ [BOT.botId]: 1 })
+
     db.prepare('UPDATE items SET snoozed_until = ? WHERE uid = ?').run(now + 1000, needsYou.uid)
     expect(store.needsYou([BOT.botId], now)).toEqual({
       counts: {},

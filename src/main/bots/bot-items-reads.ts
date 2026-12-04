@@ -17,8 +17,6 @@ import {
   text
 } from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import type { BotNeedsYouCounts } from '../../shared/bots/bot-change-scope'
-import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import {
@@ -44,8 +42,6 @@ export type BotItemListQuery = {
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
 
 export class BotItemsReads extends BotItemsTables {
-  private readonly needsYouCounts = new BotItemNeedsYouCounts(this.db)
-
   /** Links of a kind to any of these refs, across items. */
   linksTo(kind: BotItemLinkKind, refs: readonly string[]): BotItemLinkRecord[] {
     if (refs.length === 0) {
@@ -171,15 +167,6 @@ export class BotItemsReads extends BotItemsTables {
       )
       .map(itemRecordOf)
     return { items, counts }
-  }
-
-  /** Visible Needs you counts and newest non-owner events, plus when the next snooze ends. */
-  needsYou(
-    botIds: readonly string[],
-    now: number,
-    legacyDays?: Readonly<Record<string, number | null>>
-  ): BotNeedsYouCounts {
-    return this.needsYouCounts.read(botIds, now, legacyDays)
   }
 
   /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but

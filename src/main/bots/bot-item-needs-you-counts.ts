@@ -1,8 +1,5 @@
 import type { BotNeedsYouCounts } from '../../shared/bots/bot-change-scope'
-import type { Bot } from '../../shared/bot-types'
-import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
 import type SyncDatabase from '../sqlite/sync-database'
-import type { BotItemsRemote } from './bot-items-ops'
 import { optionalInteger } from './bot-items-rows'
 
 type BotCount = {
@@ -14,25 +11,6 @@ type BotCount = {
 }
 
 const DAY_MS = 86_400_000
-
-export function readBotNeedsYouCounts(
-  store: BotItemsRemote | null,
-  bots: readonly Bot[],
-  now: number,
-  legacy: boolean
-): BotNeedsYouCounts | Promise<BotNeedsYouCounts> {
-  if (!store) {
-    return { counts: {}, othersLast: {}, at: now }
-  }
-  const legacyDays = legacy
-    ? Object.fromEntries(bots.map((bot) => [bot.id, botItemStaleDays(bot.itemsStale)]))
-    : undefined
-  return store.needsYou(
-    bots.map(({ id }) => id),
-    now,
-    legacyDays
-  )
-}
 
 export class BotItemNeedsYouCounts {
   private readonly counts = new Map<string, BotCount>()
@@ -139,31 +117,34 @@ export class BotItemNeedsYouCounts {
 
   private watchWrites(): void {
     // This connection invalidates only affected owners. data_version covers other connections.
-    this.db.function('invalidate_bot_needs_you', (botId) => {
+    this.db.function('invalidate_bot_needs_you', (botId, visibleChanged) => {
       if (typeof botId === 'string') {
-        this.counts.delete(botId)
+        if (visibleChanged) {
+          this.counts.delete(botId)
+        }
         this.legacyCounts.delete(botId)
       }
       return null
     })
+    const visibleChanged = `OLD.status IS NOT NEW.status OR OLD.owner_bot_id IS NOT NEW.owner_bot_id OR
+      OLD.snoozed_until IS NOT NEW.snoozed_until OR OLD.others_last_event_id IS NOT NEW.others_last_event_id`
     this.db.exec(`
       CREATE TEMP TRIGGER IF NOT EXISTS bot_needs_you_insert AFTER INSERT ON main.items
       WHEN NEW.status = 'needs_you'
-      BEGIN SELECT invalidate_bot_needs_you(NEW.owner_bot_id); END;
+      BEGIN SELECT invalidate_bot_needs_you(NEW.owner_bot_id, 1); END;
 
       CREATE TEMP TRIGGER IF NOT EXISTS bot_needs_you_delete AFTER DELETE ON main.items
       WHEN OLD.status = 'needs_you'
-      BEGIN SELECT invalidate_bot_needs_you(OLD.owner_bot_id); END;
+      BEGIN SELECT invalidate_bot_needs_you(OLD.owner_bot_id, 1); END;
 
       CREATE TEMP TRIGGER IF NOT EXISTS bot_needs_you_update
-      AFTER UPDATE OF status, owner_bot_id, snoozed_until, others_last_event_id ON main.items
+      AFTER UPDATE OF status, owner_bot_id, snoozed_until, others_last_event_id, last_activity_at ON main.items
       WHEN (OLD.status = 'needs_you' OR NEW.status = 'needs_you') AND (
-        OLD.status IS NOT NEW.status OR OLD.owner_bot_id IS NOT NEW.owner_bot_id OR
-        OLD.snoozed_until IS NOT NEW.snoozed_until OR OLD.others_last_event_id IS NOT NEW.others_last_event_id
+        ${visibleChanged} OR OLD.last_activity_at IS NOT NEW.last_activity_at
       )
       BEGIN
-        SELECT invalidate_bot_needs_you(OLD.owner_bot_id) WHERE OLD.status = 'needs_you';
-        SELECT invalidate_bot_needs_you(NEW.owner_bot_id)
+        SELECT invalidate_bot_needs_you(OLD.owner_bot_id, (${visibleChanged})) WHERE OLD.status = 'needs_you';
+        SELECT invalidate_bot_needs_you(NEW.owner_bot_id, 1)
           WHERE NEW.status = 'needs_you' AND (OLD.status != 'needs_you' OR OLD.owner_bot_id IS NOT NEW.owner_bot_id);
       END;
     `)
