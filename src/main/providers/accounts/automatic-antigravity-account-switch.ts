@@ -80,7 +80,7 @@ export async function switchAntigravityAfterLimit(
     return undefined
   }
   const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
-  if (!service.automaticSelectionIdle()) {
+  if (!(await service.automaticSelectionReady()) || deps.settings() !== settings) {
     return undefined
   }
   const previous = settings.automaticAccountSwitchHistory?.antigravity

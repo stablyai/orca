@@ -74,6 +74,9 @@ export class AntigravityAccountService {
 
   readonly automaticSelectionIdle = () => this.backend.automaticSelection && this.pending === 0
 
+  readonly automaticSelectionReady = async () =>
+    this.pending === 0 && (await this.backend.automaticSelection?.()) === true && this.pending === 0
+
   /** Never reads a login whose read could raise a keychain dialog: such a login is named from
    *  the last read while its keychain item is unchanged, else listed as signed in but unread. */
   async listAccounts(): Promise<AntigravityAccountState> {

@@ -17,7 +17,7 @@ export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] &
   parse?(contents: string): AntigravityNativeCredential
   write(contents: string, expected: string | null, beforeWrite?: () => void): Promise<void>
   /** Prompt-free publication that honors beforeWrite at the credential boundary. */
-  automaticSelection?: true
+  automaticSelection?: () => Promise<boolean>
 }
 export type AntigravityAccountLogin = {
   vault: AntigravityAccountVault

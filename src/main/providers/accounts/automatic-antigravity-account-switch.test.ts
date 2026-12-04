@@ -138,7 +138,13 @@ function account(id: string, credentials: string, remainingFraction: number, upd
 }
 
 async function fixture(
-  options: { stale?: boolean; unknown?: boolean; failReadback?: boolean; locked?: boolean } = {}
+  options: {
+    stale?: boolean
+    unknown?: boolean
+    failReadback?: boolean
+    locked?: boolean
+    exchangeUnavailable?: boolean
+  } = {}
 ) {
   const home = antigravityHostAccountHome(root)
   const directory = join(root, '.gemini', 'antigravity-cli')
@@ -179,6 +185,7 @@ async function fixture(
       store,
       {
         ...backend,
+        ...(options.exchangeUnavailable ? { automaticSelection: async () => false } : {}),
         read: options.locked
           ? async () => {
               throw new Error('locked')
@@ -337,6 +344,15 @@ async function fixture(
     }
   }
 }
+
+it('does not prepare a hold or read quota evidence without atomic exchange support', async () => {
+  const rig = await fixture({ exchangeUnavailable: true })
+  rig.consent(NOW - 3)
+  expect(await rig.tick()).toBeUndefined()
+  expect(rig.preflights()).toBe(0)
+  expect(rig.history()).toBeUndefined()
+  expect(await rig.native()).toBe(SOURCE)
+})
 
 it.runIf(exchangeSupported)(
   'consumes simultaneous cuts once across restart and holds the displaced login until reset',

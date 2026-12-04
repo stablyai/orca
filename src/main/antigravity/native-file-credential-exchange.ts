@@ -5,6 +5,29 @@ import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-fil
 import { stageCredentialFile } from '../credentials/credential-file-io'
 import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from './native-file-credential-stage'
 
+const MV = '/usr/bin/mv'
+let exchangeSupport: Promise<boolean> | undefined
+
+export function supportsAntigravityCredentialExchange(): Promise<boolean> {
+  exchangeSupport ??= runProcess({
+    program: MV,
+    args: ['--help'],
+    timeoutMs: 2_000,
+    maxOutputBytes: 64 * 1024,
+    killOnOutputLimit: true
+  })
+    .then(
+      ({ code, stdout, timedOut, outputTruncated }) =>
+        code === 0 &&
+        !timedOut &&
+        !outputTruncated &&
+        stdout.includes('--exchange') &&
+        stdout.includes('--no-copy')
+    )
+    .catch(() => false)
+  return exchangeSupport
+}
+
 export async function exchangeAntigravityCredential(
   path: string,
   contents: string,
@@ -12,6 +35,9 @@ export async function exchangeAntigravityCredential(
   beforeWrite: () => void,
   readCredential: (path: string) => Promise<string | null>
 ): Promise<void> {
+  if (!(await supportsAntigravityCredentialExchange())) {
+    throw new Error('Automatic Antigravity switching requires credential file exchange support.')
+  }
   const recovery = `${path}.orca-swap`
   const staged = join(recovery, 'token')
   await mkdir(recovery, { mode: 0o700 })
@@ -26,9 +52,7 @@ export async function exchangeAntigravityCredential(
     // The exchange preserves the inode actually replaced, even if a standalone login won the race.
     keep = true
     const args = ['--exchange', '--no-copy', '-T', '--', staged, path]
-    const result = await runProcess({ program: '/usr/bin/mv', args, timeoutMs: 2_000 }).catch(
-      () => null
-    )
+    const result = await runProcess({ program: MV, args, timeoutMs: 2_000 }).catch(() => null)
     const [displaced, installed] = await Promise.all([staged, path].map(readCredential)).finally(
       () => Promise.all([dirname(path), recovery].map(bestEffortFsyncDirectory))
     )
