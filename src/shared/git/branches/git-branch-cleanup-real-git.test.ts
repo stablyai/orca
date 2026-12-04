@@ -63,15 +63,23 @@ describe('branch cleanup with real Git', () => {
     await git(remote, ['merge', '-q', '--squash', 'feature'])
     await git(remote, ['commit', '-qm', 'squash feature'])
     await commit(remote, 'dir/main-only')
+    const capabilities = new GitCapabilityCache()
+    capabilities.rememberSupported('merge-tree-write-tree')
+    let readWitness = false
+    const runGitWithWitness: GitBranchCleanupExec = (args, options) => {
+      readWitness ||= args[0] === 'ls-tree'
+      return runGit(args, options)
+    }
 
     await expect(
       branchHasNoUnmergedChangesOnAnyTarget(
-        runGit,
+        runGitWithWitness,
         'feature',
         ['refs/heads/main'],
-        new GitCapabilityCache()
+        capabilities
       )
     ).resolves.toBe(true)
+    expect(readWitness).toBe(true)
   })
 
   it.each([

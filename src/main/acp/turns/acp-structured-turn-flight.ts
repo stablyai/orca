@@ -201,6 +201,8 @@ export class AcpTurnFlight {
     const { clientMessageId } = entry.send
     lane.apply(lane.translator.promptResult(clientMessageId, result, now(), cancel))
     this.ctx.sink.accept(clientMessageId)
+    // Only an answered prompt proves its turn ended; a failed one may leave the agent's turn running.
+    this.ctx.deps.withdrawPromptRequests(clientMessageId)
     this.finish(entry, lost)
   }
 

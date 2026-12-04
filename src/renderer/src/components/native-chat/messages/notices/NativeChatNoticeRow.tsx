@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
+import { BotTurnedOffLine } from '@/components/bots/BotTurnedOffLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
@@ -140,6 +141,9 @@ export function NativeChatNoticeRow({
   }
   if (block.tidyUp) {
     return <BotTidyUpLine note={block.tidyUp} />
+  }
+  if (block.lookAroundOff || block.tidyUpOff) {
+    return <BotTurnedOffLine block={block} />
   }
   if (block.botContext) {
     const { botId, changed } = block.botContext

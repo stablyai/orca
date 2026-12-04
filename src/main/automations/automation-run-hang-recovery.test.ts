@@ -121,10 +121,11 @@ async function botAutomationService(
       return send
     },
     // A Chat paused on a usage limit takes the prompt into its queue at once.
-    sendToChat: async (_bot, text) => {
+    sendToChat: async (_bot, _home, text) => {
       sent.push(text)
       return send
     },
+    homeOf: () => 'owner',
     sendToBotChat: async () => send,
     sendToSession: async () => send,
     release: async () => {}
