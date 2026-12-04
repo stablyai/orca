@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type ClipboardEvent } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { basename } from '@/lib/path'
 import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
@@ -25,12 +26,12 @@ export type NativeChatQuestionAttachment = {
   question: number
   name: string
   path: string | null
-  /** The SSH connection a remote workspace's file is read through, for its preview. */
   connectionId?: string
 }
 
 /** Where the card's files go: the chat behind it, as its composer would send them. */
 export type NativeChatQuestionAttachTo = {
+  target: RuntimeClientTarget
   paneKey: string
   tabId: string
   worktreeId?: string
@@ -41,22 +42,13 @@ export type NativeChatQuestionAttachTo = {
 export type NativeChatQuestionAttachments = {
   list: (question: number) => NativeChatQuestionAttachment[]
   sentPaths: (question: number) => string[]
-  /** A file is still uploading; the answer waits for it. */
   pending: boolean
   pick: () => void
   paste: (event: ClipboardEvent) => void
   remove: (id: string) => void
-  /** The question on screen, which new files join when it takes a typed answer. */
   setQuestion: (question: number, takesFiles: boolean) => void
   hostEnvironmentId?: string
-}
-
-function tooManyNotice(): string {
-  return translate(
-    'components.native-chat.question.tooManyAttachments',
-    'An answer takes up to {{count}} files.',
-    { count: AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS }
-  )
+  dropScope: string
 }
 
 function pastedImageName(): string {
@@ -70,16 +62,17 @@ const notify = (notice: string | null): void => {
   }
 }
 
-/** Files on each question of a card, taken in by the composer's own intake (picker, drop, paste)
- *  and uploaded where the chat runs; kept with the prompt's view so a released tab keeps them. */
+/** Each question's files, through the composer's intake, kept with the prompt's view. */
 export function useNativeChatQuestionAttachments({
   memoryKey,
   attachTo,
-  disabled
+  disabled,
+  collapsed
 }: {
   memoryKey?: string
   attachTo: NativeChatQuestionAttachTo
   disabled: boolean
+  collapsed: boolean
 }): NativeChatQuestionAttachments {
   const [items, setItems] = useNativeChatViewState<NativeChatQuestionAttachment[]>(
     memoryKey === undefined ? undefined : `question-attachments:${memoryKey}`,
@@ -88,9 +81,11 @@ export function useNativeChatQuestionAttachments({
   )
   const itemsRef = useRef(items)
   const questionRef = useRef({ at: 0, takesFiles: false })
+  const collapsedRef = useRef(collapsed)
   useLayoutEffect(() => {
     itemsRef.current = items
-  }, [items])
+    collapsedRef.current = collapsed
+  }, [items, collapsed])
 
   const write = useCallback(
     (next: (current: NativeChatQuestionAttachment[]) => NativeChatQuestionAttachment[]) => {
@@ -126,6 +121,15 @@ export function useNativeChatQuestionAttachments({
   const begin = useCallback(
     (name: string): string | null => {
       const { at, takesFiles } = questionRef.current
+      if (collapsedRef.current) {
+        notify(
+          translate(
+            'components.native-chat.question.attachFolded',
+            'Open the question to attach files to its answer.'
+          )
+        )
+        return null
+      }
       if (!takesFiles) {
         notify(
           translate(
@@ -139,7 +143,13 @@ export function useNativeChatQuestionAttachments({
         itemsRef.current.filter((item) => item.question === at).length >=
         AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS
       ) {
-        notify(tooManyNotice())
+        notify(
+          translate(
+            'components.native-chat.question.tooManyAttachments',
+            'An answer takes up to {{count}} files.',
+            { count: AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS }
+          )
+        )
         return null
       }
       const item = { id: createNonSecureContextUuid(), question: at, name, path: null }
@@ -197,7 +207,7 @@ export function useNativeChatQuestionAttachments({
   // Copied files and a lone picture attach; any text pastes into the field as typed.
   const paste = useCallback(
     (event: ClipboardEvent): void => {
-      if (disabled) {
+      if (disabled || !event.clipboardData?.types.includes('Files')) {
         return
       }
       const copied = clipboardEventCopiedFilePaths(event)
@@ -255,6 +265,7 @@ export function useNativeChatQuestionAttachments({
     setQuestion: (at, takesFiles) => {
       questionRef.current = { at, takesFiles }
     },
-    hostEnvironmentId: attachTo.runtimeEnvironmentId ?? undefined
+    hostEnvironmentId: attachTo.runtimeEnvironmentId ?? undefined,
+    dropScope: attachTo.paneKey
   }
 }

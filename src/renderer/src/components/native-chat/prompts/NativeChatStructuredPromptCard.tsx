@@ -15,7 +15,6 @@ import {
 } from '../pane/dock/native-chat-dock-joined-card'
 import type { useStructuredPromptResponseHold } from './use-structured-prompt-response-hold'
 import type { NativeChatQuestionAttachTo } from './use-native-chat-question-attachments'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 type PromptResponse = ReturnType<typeof useStructuredPromptResponseHold>
 type PromptItem = Parameters<PromptResponse['holds']>[0]
@@ -35,8 +34,7 @@ export function NativeChatStructuredPromptCard({
   onCancel: () => void
   shouldFocus: boolean
   answerInputRef: RefObject<HTMLTextAreaElement | null>
-  /** The chat a question's files go to, once its host says it takes them. */
-  attachTo?: NativeChatQuestionAttachTo & { target: RuntimeClientTarget }
+  attachTo?: NativeChatQuestionAttachTo
 }): React.JSX.Element | null {
   const joined = useNativeChatDockJoinedCard('prompt')
   const promptKey = prompt ? `${prompt.itemId}:${prompt.revision}` : undefined

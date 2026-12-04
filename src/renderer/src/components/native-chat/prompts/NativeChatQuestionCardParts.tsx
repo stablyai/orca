@@ -53,7 +53,6 @@ export type NativeChatQuestionCardProps = {
   memoryKey?: string
   /** A card drawn flush on top (the dock's usage-limit card); the card squares its top corners under it. */
   joinedAbove?: React.ReactNode
-  /** Files on each typed-answer question, where the chat's host takes them. */
   attachments?: NativeChatQuestionAttachments
 }
 

@@ -22,6 +22,7 @@ import type {
   AgentJournalRenderItem
 } from './agent-session-journal-types'
 import { AGENT_JOURNAL_PROMPT_INTENTS } from './agent-session-journal-types'
+import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
 
 const ToolMetadata = {
   mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
@@ -103,13 +104,6 @@ const PromptOption = z.object({
   description: z.string().optional(),
   preview: z.string().optional(),
   intent: z.enum(AGENT_JOURNAL_PROMPT_INTENTS).optional()
-})
-
-const FreeTextInput = z.object({
-  allowEmpty: z.boolean().optional(),
-  multiline: z.boolean().optional(),
-  initialValue: z.string().optional(),
-  placeholder: z.string().optional()
 })
 
 const Question = z.object({

@@ -1,10 +1,12 @@
 import { MobileNativeChatStructuredAsk } from './MobileNativeChatStructuredAsk'
 import { useState } from 'react'
-import type { MobileNativeChatAskAttachTo } from './use-mobile-native-chat-ask-attachments'
-import { useMobileNativeChatAskFileControls } from './MobileNativeChatAskAttachButton'
+import {
+  useMobileNativeChatAskAttachments,
+  type MobileNativeChatAskAttachTo
+} from './use-mobile-native-chat-ask-attachments'
+
 import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-chat-question'
 
-/** A structured chat question on the stepped ask card. */
 export function MobileNativeChatQuestion({
   question,
   onAnswer,
@@ -22,14 +24,13 @@ export function MobileNativeChatQuestion({
   onCollapse?: () => void
   notice?: string | null
   autoFocus?: boolean
-  /** The chat the answer's files upload to; null where its host takes none on an answer. */
   attachTo?: Omit<MobileNativeChatAskAttachTo, 'scope'> | null
 }): React.JSX.Element {
   const cancel = onCancel && (() => onCancel(question.prompt))
   // Picks and step belong to one question: a caller that keeps the card mounted for the next starts fresh.
   const key = mobileChatQuestionKey(question)
   const [step, setStep] = useState(0)
-  const files = useMobileNativeChatAskFileControls(
+  const files = useMobileNativeChatAskAttachments(
     attachTo && question.prompt
       ? { ...attachTo, scope: `${question.prompt.itemId}:${question.prompt.expectedRevision}` }
       : null,

@@ -154,8 +154,7 @@ export function useNativeChatPasteBridge({
         return
       }
       const answerInput = questionAnswerInputRef?.current
-      // A focused answer owns paste even while a queued-message editor is open; a native paste
-      // reaches its own handler, which takes pictures and copied files as attachments.
+      // A focused answer owns paste even while a queued-message editor is open; native, so it takes files.
       if (answerInput && activeElement === answerInput) {
         event.preventDefault()
         if (isWebClientLocation()) {

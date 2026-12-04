@@ -88,7 +88,8 @@ export function useBotDraftImages({
   sessionId,
   editText,
   showToast,
-  markersInText = true
+  markersInText = true,
+  admits
 }: {
   client: RpcClient | null
   draftKey: string
@@ -99,6 +100,7 @@ export function useBotDraftImages({
   showToast: (message: string) => void
   /** False keeps the words free of [Image #N], as a chat's composer does; the photos ride in order. */
   markersInText?: boolean
+  admits?: () => boolean
 }) {
   const t = useMobileTranslation()
   const picker = useMediaPicker()
@@ -237,7 +239,7 @@ export function useBotDraftImages({
     try {
       // Stream one picked photo at a time so multi-select doesn't hold every raw base64 in memory at once.
       for await (const picked of picker.pickImages('library')) {
-        if (!draft.active) {
+        if (!draft.active || admits?.() === false) {
           return
         }
         try {
@@ -260,6 +262,9 @@ export function useBotDraftImages({
           ) {
             break
           }
+        }
+        if (admits?.() === false) {
+          return
         }
       }
     } catch (error) {

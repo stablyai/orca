@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { retireMobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
 import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
 import { mobileChatQuestionKey } from './mobile-native-chat-question'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
@@ -60,6 +61,17 @@ export function useMobileNativeChatPromptCards({
   const [collapsedKey, setCollapsedKey] = useState<string | null>(null)
   const shownTitle = shown?.questions?.[0]?.question ?? shown?.question ?? ''
   const shownPrompt = shown?.prompt
+  // Answered elsewhere, stopped from the strip or the tab closed: its files' drafts go with it.
+  const filesSession = structured?.visualSource?.sessionId
+  const filesScope = shownPrompt && `${shownPrompt.itemId}:${shownPrompt.expectedRevision}`
+  const filesCount = shown?.questions.length ?? 0
+  useEffect(() => {
+    if (!filesSession || !filesScope) {
+      return
+    }
+    return () =>
+      retireMobileNativeChatAskFiles({ sessionId: filesSession, scope: filesScope }, filesCount)
+  }, [filesSession, filesScope, filesCount])
   const turnId = structured?.turnId
   const collapsedQuestion = useMemo<MobileNativeChatCollapsedPrompt | null>(
     () =>

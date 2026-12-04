@@ -10,6 +10,7 @@ import {
   nativeChatQuestionCardLabel
 } from './NativeChatQuestionCardHeader'
 import { NativeChatQuestionAnswerField } from './NativeChatQuestionAnswerField'
+import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { usePromptCardColumn } from './NativeChatPromptCollapse'
 import { useNativeChatPromptCardFocus } from './use-native-chat-prompt-card-focus'
@@ -163,20 +164,13 @@ export function NativeChatQuestionCard({
     if (latchRef.current || blockedRef.current) {
       return
     }
-    const resolved: AskAnswerSelection[] = prompt.questions.map((_, i) => {
-      const files = attachments?.sentPaths(i) ?? []
-      return {
-        indices: pickedOptions(i, sel),
-        other: typedAnswerChosen(i, sel, oth) ? typedText(i, oth) : '',
-        ...(files.length > 0 ? { attachments: files } : {})
-      }
-    })
+    const resolved: AskAnswerSelection[] = prompt.questions.map((_, i) => ({
+      indices: pickedOptions(i, sel),
+      other: typedAnswerChosen(i, sel, oth) ? typedText(i, oth) : '',
+      attachments: attachments?.sentPaths(i)
+    }))
     const answeredSteps = resolved.map(
-      (s, i) =>
-        s.indices.length > 0 ||
-        (s.other ?? '').length > 0 ||
-        (s.attachments?.length ?? 0) > 0 ||
-        acceptsEmpty(i)
+      (s, i) => s.indices.length > 0 || !!s.other || !!s.attachments?.length || acceptsEmpty(i)
     )
     // With nothing to dismiss, or a caller that needs every answer, only a whole answer goes, from
     // any path (pick, Enter, Submit): an empty step is shown instead.
@@ -288,6 +282,7 @@ export function NativeChatQuestionCard({
       ref={cardRef}
       data-native-chat-prompt-card-focus={shouldFocus || undefined}
       data-native-chat-question-card
+      data-native-chat-composer-scope={attachments?.dropScope}
       // How many choices its digit keys pick, for a surface that sends other typing elsewhere.
       data-native-chat-question-options={q.options.length}
       role="group"
@@ -391,11 +386,15 @@ export function NativeChatQuestionCard({
                     }
                   }}
                   onEnter={() => confirm(true)}
-                  files={
-                    attachments && takesFiles
-                      ? { control: attachments, question: index }
-                      : undefined
-                  }
+                  attach={takesFiles ? attachments : undefined}
+                />
+              ) : null}
+              {attachments && takesFiles ? (
+                <NativeChatQuestionAttachmentChips
+                  className="mx-3.5 mt-2.5"
+                  files={attachments.list(index)}
+                  hostEnvironmentId={attachments.hostEnvironmentId}
+                  onRemove={isSubmitting ? undefined : attachments.remove}
                 />
               ) : null}
             </div>

@@ -5,6 +5,7 @@ import { agentSessionFailureFact } from '../../../../shared/agent-session/failur
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
+  AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
   agentSessionPromptQuestions,
   agentSessionProviderQuestionAnswers,
   isValidAgentSessionQuestionAnswers,
@@ -22,7 +23,6 @@ import { refuse } from '../../../../shared/agent-session/failures/agent-session-
 import type { AgentSessionPromptResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
 import '../providers/structured-agent-session-adapter'
-import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 import { isAgentSessionAttachmentExpiredError } from '../../agent-session-attachments/agent-session-attachment-claims'
 import {
   AgentSessionPromptAnswerRejectedError,
@@ -34,6 +34,7 @@ import {
   readContextStructuredAgentSessionWork,
   readContextStructuredAgentSessionTurnScope
 } from '../observations/structured-agent-session-read-work'
+import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 
 export type AgentSessionPromptRequest = {
   itemId: string
@@ -109,7 +110,11 @@ async function resolvedWithSameChoice(
   }
   const { item, prompt } = settled
   const choice = readPromptChoice(prompt, input)
-  return choice?.selectedOptionId === prompt.resolution.selectedOptionId
+  // The packed id can match while the files differ; a retry carries the same files.
+  const files = (answers?: AgentSessionQuestionAnswer[]) =>
+    JSON.stringify(answers?.flatMap((answer) => answer.attachments ?? []) ?? [])
+  return choice?.selectedOptionId === prompt.resolution.selectedOptionId &&
+    files(choice.answers) === files(prompt.resolution.answers)
     ? { itemId: item.itemId, revision: item.revision, resolution: prompt.resolution }
     : null
 }
@@ -146,6 +151,18 @@ export async function performPrompt(
     )
   }
   const { response } = choice
+  // File lines can push a typed answer past what a provider's reply holds.
+  if (
+    choice.answers?.some((answer) => answer.attachments?.length) &&
+    response.kind === 'answers' &&
+    response.answers.some(
+      ({ other }) =>
+        other !== undefined &&
+        Buffer.byteLength(other, 'utf8') > AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES
+    )
+  ) {
+    return invalid('optionRejected', 'The answer is too long with its files. Shorten it.')
+  }
   const missing = await missingAttachments(choice.answers)
   if (missing.length > 0) {
     return invalid(

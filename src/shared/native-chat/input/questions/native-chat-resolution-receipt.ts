@@ -47,7 +47,6 @@ export type NativeChatReceiptAnswer = {
   key: string
   question: string | null
   answer: string | null
-  /** Host paths of the files sent with the answer. */
   attachments?: string[]
 }
 

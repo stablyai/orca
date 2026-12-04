@@ -10,8 +10,7 @@ import type {
   AgentJournalToolCallItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
-/** Items that can name store uploads: messages, tool calls through the images they returned, and
- *  question answers through the files attached to them. */
+/** Items that name store uploads: messages, tool calls' returned images, question answers' files. */
 export type AgentSessionAttachmentReferrer =
   | AgentJournalMessageItem
   | AgentJournalToolCallItem

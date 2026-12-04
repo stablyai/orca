@@ -80,7 +80,11 @@ export function useMobileStructuredPromptResponses(args: {
           'agentSession.respondTo:question',
           { ...target, ...fields }
         )
-      if (questionAnswersSupported === true) {
+      // Files were offered only by a host that takes them; packing would drop them.
+      if (
+        questionAnswersSupported === true ||
+        answers.some((answer) => answer.attachments?.length)
+      ) {
         return send({ answers })
       }
       const optionId = legacyAgentSessionSelectedOptionId(body, answers)

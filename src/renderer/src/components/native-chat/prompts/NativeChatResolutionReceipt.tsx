@@ -29,7 +29,6 @@ export function NativeChatResolutionReceipt({
   runtimeContext
 }: {
   body: NativeChatResolvedPrompt
-  /** Where the transcript reads its images, so an answer's pictures show as a message's do. */
   runtimeContext?: RuntimeFileOperationArgs | null
   /** Message this receipt stands in for; keys the question row's disclosure. */
   disclosureId?: string
@@ -88,20 +87,21 @@ export function NativeChatResolutionReceipt({
         return (
           <div key={answer.key}>
             {heading ? <NativeChatQuestionText content={heading} /> : null}
-            {answer.answer === '' && answer.attachments ? null : (
-              <p className="line-clamp-3 whitespace-pre-wrap break-words">
-                {answer.answer === ''
-                  ? t(
-                      'components.native-chat.receipt.emptyAnswer',
-                      NATIVE_CHAT_RECEIPT_COPY.emptyAnswer
-                    )
-                  : (answer.answer ??
-                    t(
-                      'components.native-chat.receipt.unavailable',
-                      NATIVE_CHAT_RECEIPT_COPY.unavailable
-                    ))}
-              </p>
-            )}
+            <p
+              hidden={answer.answer === '' && answer.attachments !== undefined}
+              className="line-clamp-3 whitespace-pre-wrap break-words"
+            >
+              {answer.answer === ''
+                ? t(
+                    'components.native-chat.receipt.emptyAnswer',
+                    NATIVE_CHAT_RECEIPT_COPY.emptyAnswer
+                  )
+                : (answer.answer ??
+                  t(
+                    'components.native-chat.receipt.unavailable',
+                    NATIVE_CHAT_RECEIPT_COPY.unavailable
+                  ))}
+            </p>
             {answer.attachments ? (
               <>
                 <NativeChatImageAttachments

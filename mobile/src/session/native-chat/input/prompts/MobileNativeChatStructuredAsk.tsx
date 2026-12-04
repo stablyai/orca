@@ -5,7 +5,7 @@ import {
   structuredQuestionCard
 } from '../../../../../../src/shared/native-chat/input/questions/structured-agent-question-card'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
-import type { MobileNativeChatAskFileControls } from './MobileNativeChatAskAttachButton'
+import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
 
 /** Grouped structured prompts use the terminal ask card, as on desktop. */
 export function MobileNativeChatStructuredAsk({
@@ -25,7 +25,7 @@ export function MobileNativeChatStructuredAsk({
   onCollapse?: () => void
   notice?: string | null
   autoFocus?: boolean
-  files?: MobileNativeChatAskFileControls | null
+  files?: MobileNativeChatAskFiles | null
   onStepChange?: (index: number) => void
 }): React.JSX.Element {
   return (

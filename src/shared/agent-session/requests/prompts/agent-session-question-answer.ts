@@ -16,7 +16,6 @@ export const AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH = 1024
 /** Largest typed answer to one question, in UTF-8 bytes. */
 export const AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES = 64 * 1024
 
-/** Files attached to one answer, at most this many. */
 export const AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS = 10
 
 export type AgentSessionQuestionAnswer = {
@@ -220,12 +219,11 @@ export function isValidAgentSessionQuestionAnswers(
     if ((hasOther || attachments > 0) && !question.freeTextQuestionId) {
       return false
     }
-    if (attachments > 0 && question.freeTextInput?.typedValue) {
-      return false
-    }
     if (
-      attachments > AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS ||
-      new Set(answer.attachments).size !== attachments
+      attachments > 0 &&
+      (question.freeTextInput?.typedValue ||
+        attachments > AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS ||
+        new Set(answer.attachments).size !== attachments)
     ) {
       return false
     }
@@ -246,18 +244,7 @@ export function isValidAgentSessionQuestionAnswers(
   )
 }
 
-/** One line per file, as the agent reads it in the typed answer; it opens the path with its own tools. */
-export function agentSessionAnswerAttachmentLines(paths: readonly string[]): string {
-  return paths
-    .map(
-      (path) =>
-        `${isAgentInlineImagePath(path) ? 'Attached image' : 'Attached file'}: ${JSON.stringify(path)}`
-    )
-    .join('\n')
-}
-
-/** The answers a provider gets: no reply format carries a file, so each one's paths join its typed
- *  text, and a picked single choice becomes that text (its label first) so the files go with it. */
+/** No provider's reply carries a file: each path joins the typed text, a single pick's label first. */
 export function agentSessionProviderQuestionAnswers(
   questions: readonly AgentJournalQuestion[],
   answers: readonly AgentSessionQuestionAnswer[]
@@ -279,7 +266,15 @@ export function agentSessionProviderQuestionAnswers(
     return {
       questionId: answer.questionId,
       optionIds: picked.length > 0 ? [] : answer.optionIds,
-      other: [...typed, agentSessionAnswerAttachmentLines(attachments)].join('\n\n')
+      other: [
+        ...typed,
+        attachments
+          .map(
+            (path) =>
+              `Attached ${isAgentInlineImagePath(path) ? 'image' : 'file'}: ${JSON.stringify(path)}`
+          )
+          .join('\n')
+      ].join('\n\n')
     }
   })
 }

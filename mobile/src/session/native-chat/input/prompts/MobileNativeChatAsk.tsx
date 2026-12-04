@@ -42,7 +42,7 @@ import {
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
-import type { MobileNativeChatAskFileControls } from './MobileNativeChatAskAttachButton'
+import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
 
 type Props = {
   prompt: AskPrompt
@@ -70,8 +70,7 @@ type Props = {
   /** False while the card is hidden/collapsed so a free-text box never steals focus mid-typing. */
   autoFocus?: boolean
   /** Where files on a typed answer upload; absent where the host takes none on an answer. */
-  /** Files on typed answers, where the host takes them; told which step is on screen. */
-  files?: MobileNativeChatAskFileControls | null
+  files?: MobileNativeChatAskFiles | null
   onStepChange?: (index: number) => void
 }
 
@@ -203,12 +202,7 @@ export function MobileNativeChatAsk({
   const anyAnswered = (sel = selections) => prompt.questions.some((_, i) => isAnswered(i, sel))
 
   const submit = async (sel: number[][]): Promise<void> => {
-    if (
-      !anyAnswered(sel) ||
-      busy() ||
-      askFiles?.uploadingAnywhere() ||
-      askFiles?.refuseOverLimit()
-    ) {
+    if (!anyAnswered(sel) || busy() || askFiles?.uploadingAnywhere()) {
       return
     }
     setBusyControl('confirm')

@@ -88,7 +88,6 @@ export type MobileNativeChatController = {
   nativeChatPromptKey: string | null
   /** Only a structured chat's journal question; a terminal chat's questions are asks. */
   nativeChatQuestion: MobileChatQuestion | null
-  /** Where files on that question's answer upload; null where the host takes none. */
   nativeChatQuestionAttachTo: { client: RpcClient; sessionId: string } | null
   // Keep dismissal above chat-view unmounts so toggling views cannot resurrect an answered ask.
   nativeChatAsk: AskPrompt | null
