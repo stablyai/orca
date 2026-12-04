@@ -25,7 +25,7 @@ export function gitCommonDirectoryIdentity(signature: string): string | null {
   return inodeSeparator === -1 ? signature : signature.slice(inodeSeparator + 1, sizeSeparator)
 }
 
-function classifySignatureDiff(
+export function classifySignatureDiff(
   prevSignature: string | null | undefined,
   nextSignature: string | null | undefined
 ): 'create' | 'update' | 'delete' | null {

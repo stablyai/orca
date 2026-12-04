@@ -1,5 +1,7 @@
 import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-poller'
 
+export const WORKTREE_STAT_CAPACITY = 'Worktree stat worker capacity exhausted'
+
 type GitStatQuery = {
   owner: number
   commonDirPath: string
@@ -27,7 +29,6 @@ export type WorktreeStatResult =
       events: WorktreeBasePollEvent[]
       didFullScan: boolean
       dirGateMissed: boolean
-      rootMissing: boolean
       rootStatMissing: boolean
       rootIdentity: string | null
       pokeCursor?: number

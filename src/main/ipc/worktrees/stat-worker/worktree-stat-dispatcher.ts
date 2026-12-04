@@ -1,7 +1,8 @@
-import type {
-  WorktreeStatMessage,
-  WorktreeStatReply,
-  WorktreeStatRequest
+import {
+  WORKTREE_STAT_CAPACITY,
+  type WorktreeStatMessage,
+  type WorktreeStatReply,
+  type WorktreeStatRequest
 } from './worktree-stat-protocol'
 import { WorktreeStatQueries } from './worktree-stat-queries'
 
@@ -21,30 +22,29 @@ export function createWorktreeStatDispatcher(queries = new WorktreeStatQueries()
   const scopes = new Set<string>()
   const inFlight = new Map<number, { stop: AbortController; owner?: number }>()
   return async (message: WorktreeStatMessage): Promise<WorktreeStatReply | undefined> => {
-    switch (message.type) {
-      case 'read-active':
-        return { id: message.id, active: inFlight.has(message.id) }
-      case 'cancel':
-        inFlight.get(message.id)?.stop.abort()
-        return
-      case 'forget':
-        queries.forget(message.owner)
-        for (const read of inFlight.values()) {
-          if (read.owner === message.owner) {
-            read.stop.abort()
-          }
+    if (message.type === 'read-active') {
+      return { id: message.id, active: inFlight.has(message.id) }
+    }
+    if (message.type === 'cancel') {
+      inFlight.get(message.id)?.stop.abort()
+      return
+    }
+    if (message.type === 'forget') {
+      queries.forget(message.owner)
+      for (const read of inFlight.values()) {
+        if (read.owner === message.owner) {
+          read.stop.abort()
         }
-        return
-      case 'directory':
-      case 'folder-markers':
-      case 'git-common':
-      case 'git-primary':
-        break
+      }
+      return
     }
     const { id } = message
     const scope = statScope(message)
-    if (scopes.has(scope) || scopes.size >= 16) {
+    if (scopes.has(scope)) {
       return { id, ok: false, error: 'Worktree stat worker already has pending reads' }
+    }
+    if (scopes.size >= 16) {
+      return { id, ok: false, error: WORKTREE_STAT_CAPACITY }
     }
     const stop = new AbortController()
     scopes.add(scope)

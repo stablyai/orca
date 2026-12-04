@@ -6,6 +6,7 @@ import {
 import type { WorktreeBasePollEvent } from '../creation/worktree-base-directory-poller'
 import { gitCommonFileSignature } from './worktree-git-common-entry-snapshot'
 import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
+import { classifySignatureDiff } from './worktree-git-common-snapshot-diff'
 
 export type PrimaryMetadataSnapshot = {
   signatures: Map<string, string>
@@ -40,22 +41,6 @@ export async function snapshotPrimaryCheckoutMetadata(
   return { signatures, statusRefPaths }
 }
 
-function classifyMetadataSignatureDiff(
-  prevSignature: string | undefined,
-  nextSignature: string | undefined
-): WorktreeBasePollEvent['type'] | null {
-  if (prevSignature === undefined && nextSignature === undefined) {
-    return null
-  }
-  if (prevSignature === undefined) {
-    return 'create'
-  }
-  if (nextSignature === undefined) {
-    return 'delete'
-  }
-  return prevSignature === nextSignature ? null : 'update'
-}
-
 export function diffPrimaryMetadata(
   prev: PrimaryMetadataSnapshot,
   next: PrimaryMetadataSnapshot
@@ -67,7 +52,7 @@ export function diffPrimaryMetadata(
     if (isStatusRef && (!prev.statusRefPaths.has(path) || !next.statusRefPaths.has(path))) {
       continue
     }
-    const type = classifyMetadataSignatureDiff(prev.signatures.get(path), next.signatures.get(path))
+    const type = classifySignatureDiff(prev.signatures.get(path), next.signatures.get(path))
     if (type) {
       events.push({ type, path })
     }

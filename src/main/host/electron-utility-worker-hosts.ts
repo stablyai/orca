@@ -92,14 +92,16 @@ export function installElectronWorktreeStatHost(): void {
     undefined,
     { sampleHeaps: false }
   )
-  installWorktreeStatWorker(() =>
-    host.spawn({
-      filename: resolveWorkerThreadEntryPath(
-        currentWorkerEntryLayout(__dirname),
-        'worktree-stat-worker-entry.js'
-      ),
-      name: 'orca-worktree-stat'
-    })
+  installWorktreeStatWorker(
+    () =>
+      host.spawn({
+        filename: resolveWorkerThreadEntryPath(
+          currentWorkerEntryLayout(__dirname),
+          'worktree-stat-worker-entry.js'
+        ),
+        name: 'orca-worktree-stat'
+      }),
+    () => host.stop()
   )
 }
 

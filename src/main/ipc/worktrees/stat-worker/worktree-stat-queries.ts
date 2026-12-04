@@ -14,7 +14,11 @@ import {
 } from '../git/worktree-git-common-primary-snapshot'
 import { diffGitCommon, type GitCommonSnapshot } from '../git/worktree-git-common-snapshot-diff'
 import { RECONCILIATION_POKE_SLICE, snapshotGitCommon } from '../git/worktree-git-common-snapshot'
-import type { WorktreeStatQuery, WorktreeStatResult } from './worktree-stat-protocol'
+import {
+  WORKTREE_STAT_CAPACITY,
+  type WorktreeStatQuery,
+  type WorktreeStatResult
+} from './worktree-stat-protocol'
 
 type Checkpoint<T> = { revision: number; snapshot: T }
 type Marker = { timely: Promise<string | null | undefined>; signature?: string | null }
@@ -74,7 +78,6 @@ export class WorktreeStatQueries {
       reset: !previous && query.previous !== undefined,
       didFullScan: next.didFullScan,
       dirGateMissed,
-      rootMissing: next.worktreesDirSignature === 'missing',
       rootStatMissing,
       rootIdentity: next.worktreesDirIdentity,
       pokeCursor
@@ -85,7 +88,7 @@ export class WorktreeStatQueries {
     let marker = this.markers.get(path)
     if (!marker) {
       if (this.markers.size >= 16) {
-        return null
+        throw new Error(WORKTREE_STAT_CAPACITY)
       }
       const read = withBackgroundWorktreeFsSlot(
         async () => {
@@ -142,16 +145,12 @@ export class WorktreeStatQueries {
         }
       }
       case 'directory': {
-        try {
-          const value = await withBackgroundWorktreeFsSlot(() => stat(query.path), {
-            scopeKey: dirname(query.path),
-            priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
-            signal
-          })
-          return { type: query.type, exists: value.isDirectory() }
-        } catch {
-          return { type: query.type, exists: false }
-        }
+        const value = await withBackgroundWorktreeFsSlot(() => stat(query.path), {
+          scopeKey: dirname(query.path),
+          priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
+          signal
+        }).catch(() => undefined)
+        return { type: query.type, exists: value?.isDirectory() ?? false }
       }
       case 'folder-markers': {
         const live = new Set(query.paths)

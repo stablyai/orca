@@ -31,29 +31,19 @@ export type RotatingPokeSlice = {
   onNextCursor: (nextCursor: number) => void
 }
 
-async function snapshotStatusRefSignatures(
-  paths: ReadonlySet<string>,
+async function snapshotSignatures(
+  paths: Iterable<string>,
+  commonDirPath: string | undefined,
   signal?: AbortSignal
 ): Promise<Map<string, string>> {
   const signatures = new Map<string, string>()
   for (const path of paths) {
-    const signature = await gitCommonFileSignature(path, signal)
+    const signature = await gitCommonFileSignature(
+      commonDirPath ? join(commonDirPath, path) : path,
+      signal
+    )
     if (signature !== null) {
       signatures.set(path, signature)
-    }
-  }
-  return signatures
-}
-
-async function snapshotPrimaryCheckoutSignatures(
-  commonDirPath: string,
-  signal?: AbortSignal
-): Promise<Map<string, string>> {
-  const signatures = new Map<string, string>()
-  for (const name of PRIMARY_CHECKOUT_METADATA_FILES) {
-    const signature = await gitCommonFileSignature(join(commonDirPath, name), signal)
-    if (signature !== null) {
-      signatures.set(name, signature)
     }
   }
   return signatures
@@ -82,9 +72,9 @@ export async function snapshotGitCommon(
           signal
         )
         const primarySignatures = includePrimary
-          ? await snapshotPrimaryCheckoutSignatures(commonDirPath, signal)
+          ? await snapshotSignatures(PRIMARY_CHECKOUT_METADATA_FILES, commonDirPath, signal)
           : new Map<string, string>()
-        const statusRefSignatures = await snapshotStatusRefSignatures(statusRefPaths, signal)
+        const statusRefSignatures = await snapshotSignatures(statusRefPaths, undefined, signal)
         // List every tick: coarse directory signatures can miss add/remove changes before the backstop.
         let entryPaths: string[]
         signal?.throwIfAborted()

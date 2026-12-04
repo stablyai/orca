@@ -2,12 +2,13 @@ import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semap
 import { LazyWorkerThreadHost } from '../../../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../../../worker-threads/worker-thread-transport'
 import type { WorktreeStatQueries } from './worktree-stat-queries'
-import type {
-  WorktreeStatQuery,
-  WorktreeStatReply,
-  WorktreeStatRequest,
-  WorktreeStatResponse,
-  WorktreeStatResult
+import {
+  WORKTREE_STAT_CAPACITY,
+  type WorktreeStatQuery,
+  type WorktreeStatReply,
+  type WorktreeStatRequest,
+  type WorktreeStatResponse,
+  type WorktreeStatResult
 } from './worktree-stat-protocol'
 
 const WORKTREE_STAT_TIMEOUT_MS = 30_000
@@ -16,22 +17,34 @@ const MAX_QUEUED_READS = 2048
 export const WORKTREE_STAT_RETRY_MS = 2_000
 const statOwners = new Set<number>()
 
-type PendingRead = {
-  resolve: (response: WorktreeStatReply) => void
-  reject: (error: Error) => void
-}
+type PendingRead = Pick<PromiseWithResolvers<WorktreeStatReply>, 'resolve' | 'reject'>
 
 class WorktreeStatClient {
   private nextId = 0
+  private nextRestartAt = 0
   private readonly reads = new PrioritySemaphore(8)
   private readonly pending = new Map<number, PendingRead>()
   private readonly host: LazyWorkerThreadHost<WorktreeStatReply>
 
-  constructor(factory: WorkerThreadFactory) {
+  constructor(factory: WorkerThreadFactory, restart?: () => void) {
     this.host = new LazyWorkerThreadHost({
       factory,
       idleTeardownMs: 10 * 60_000,
-      onMessage: (response) => this.pending.get(response.id)?.resolve(response),
+      onMessage: (response) => {
+        if (
+          'ok' in response &&
+          !response.ok &&
+          response.error === WORKTREE_STAT_CAPACITY &&
+          this.pending.has(response.id) &&
+          Date.now() >= this.nextRestartAt
+        ) {
+          this.nextRestartAt = Date.now() + WORKTREE_STAT_TIMEOUT_MS
+          restart?.()
+          this.disconnect(new Error(response.error))
+        } else {
+          this.pending.get(response.id)?.resolve(response)
+        }
+      },
       onExit: (code) => this.disconnect(new Error(`Worktree stat worker exited with code ${code}`)),
       onError: (error) => this.disconnect(error),
       isIdle: () => this.pending.size === 0 && statOwners.size === 0,
@@ -55,10 +68,6 @@ class WorktreeStatClient {
       query.type === 'git-common' || query.type === 'folder-markers' ? 1 : 0,
       signal
     )
-    if (signal?.aborted) {
-      release()
-      throw signal.reason
-    }
     const id = ++this.nextId
     const response = Promise.withResolvers<WorktreeStatResponse>()
     const abort = () => {
@@ -68,6 +77,7 @@ class WorktreeStatClient {
     let timeout: NodeJS.Timeout | undefined
     signal?.addEventListener('abort', abort, { once: true })
     try {
+      signal?.throwIfAborted()
       const worker = this.host.ensure()
       if (!worker) {
         throw new Error('Worktree stat worker unavailable')
@@ -148,8 +158,11 @@ export function createWorktreeStatOwner(): { owner: number; forget: () => void }
   }
 }
 
-export function installWorktreeStatWorker(factory: WorkerThreadFactory): void {
-  client = new WorktreeStatClient(factory)
+export function installWorktreeStatWorker(
+  factory: WorkerThreadFactory,
+  restart?: () => void
+): void {
+  client = new WorktreeStatClient(factory, restart)
 }
 
 export async function readWorktreeStats(
@@ -159,19 +172,18 @@ export async function readWorktreeStats(
 ): Promise<WorktreeStatResult> {
   if (bootstrap) {
     const deadline = new AbortController()
-    const timeout = setTimeout(() => deadline.abort(), 5_000)
+    const expired = Promise.withResolvers<never>()
+    const timeout = setTimeout(() => {
+      deadline.abort()
+      expired.reject(deadline.signal.reason)
+    }, 5_000)
     timeout.unref?.()
-    try {
-      return await readWorktreeStats(
-        query,
-        signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal
-      )
-    } finally {
+    const bounded = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal
+    return Promise.race([readWorktreeStats(query, bounded), expired.promise]).finally(() =>
       clearTimeout(timeout)
-    }
+    )
   }
   if (!client) {
-    // Node hosts and test callers have no Electron utility host installed.
     localQueries ??= import('./worktree-stat-queries').then(
       ({ WorktreeStatQueries }) => new WorktreeStatQueries()
     )

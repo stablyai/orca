@@ -144,6 +144,12 @@ export class UtilityWorkerHost {
     return this.crashLoop?.pauseMessage ?? null
   }
 
+  stop(): void {
+    if (this.host) {
+      stopChild(this.host)
+    }
+  }
+
   /** A user asked again: clear the crash history and let the next spawn start a fresh host. */
   retry(): void {
     this.crashLoop?.retry()

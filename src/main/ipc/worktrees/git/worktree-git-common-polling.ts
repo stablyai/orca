@@ -56,7 +56,6 @@ export async function startGitCommonPolling(
   let timerDueAt = 0
   let revision: number | undefined
   let rootIdentity: string | null = null
-  let rootWasMissing = false
   const stop = new AbortController()
   const { owner, forget } = createWorktreeStatOwner()
   const read = async (
@@ -89,7 +88,6 @@ export async function startGitCommonPolling(
   if (initial) {
     revision = initial.revision
     rootIdentity = initial.rootIdentity
-    rootWasMissing = initial.rootMissing
     if (initial.rootStatMissing) {
       options.onRootMissing?.(true)
     }
@@ -145,10 +143,9 @@ export async function startGitCommonPolling(
       const recoveringBaseline = revision === undefined || next.reset
       const rootChanged = next.reset && rootIdentity !== null && rootIdentity !== next.rootIdentity
       // A present-to-missing edge already retires through the normal diff.
-      if (next.rootStatMissing && (recoveringBaseline || rootWasMissing)) {
+      if (next.rootStatMissing && (recoveringBaseline || rootIdentity === null)) {
         options.onRootMissing?.(recoveringBaseline)
       }
-      rootWasMissing = next.rootMissing
       revision = next.revision
       rootIdentity = next.rootIdentity
       pokeSliceCursor = next.pokeCursor ?? pokeSliceCursor

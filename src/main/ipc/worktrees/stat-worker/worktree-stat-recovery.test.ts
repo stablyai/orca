@@ -202,3 +202,86 @@ it('bounds watcher setup and releases cancelled reads waiting behind a stalled c
     await rm(fixture, { recursive: true, force: true })
   }
 })
+
+it.each(['scopes', 'markers'])(
+  'restarts a saturated worker and reads a healthy path (%s)',
+  async (kind) => {
+    const fixture = await mkdtemp(join(tmpdir(), 'orca-stat-capacity-'))
+    const directory = await stat(fixture)
+    const held = Promise.withResolvers<Stats>()
+    const paths = Array.from({ length: 17 }, (_, index) => join(fixture, String(index)))
+    for (const path of paths) {
+      delayedStats.set(kind === 'scopes' ? path : join(path, '.git'), () => held.promise)
+    }
+    const first = createWorktreeStatDispatcher()
+    let dispatch = first
+    const worker = inProcessWorker((message: WorktreeStatMessage) => dispatch(message))
+    let restarted = false
+    installWorktreeStatWorker(
+      () => {
+        if (worker.controls.spawned > 0) {
+          dispatch = createWorktreeStatDispatcher()
+        }
+        return worker.factory()
+      },
+      () => {
+        restarted = true
+        held.resolve(directory)
+      }
+    )
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      if (kind === 'scopes') {
+        paths.slice(0, 16).forEach((path, index) => {
+          void first({ type: 'directory', path, id: 100 + index })
+        })
+      }
+      const rejected = expect(
+        readWorktreeStats(
+          kind === 'scopes'
+            ? { type: 'directory', path: fixture }
+            : { type: 'folder-markers', paths }
+        )
+      ).rejects.toThrow('capacity exhausted')
+      await vi.advanceTimersByTimeAsync(30_000)
+      await rejected
+      expect(restarted).toBe(true)
+      expect(await readWorktreeStats({ type: 'directory', path: fixture })).toEqual({
+        type: 'directory',
+        exists: true
+      })
+    } finally {
+      held.resolve(directory)
+      delayedStats.clear()
+      vi.useRealTimers()
+      await rm(fixture, { recursive: true, force: true })
+    }
+  }
+)
+
+it('enforces the setup deadline before a local native stat can complete', async () => {
+  vi.resetModules()
+  const { readWorktreeStats: localRead } = await import('./worktree-stat-client')
+  const fixture = await mkdtemp(join(tmpdir(), 'orca-local-stat-'))
+  const directory = await stat(fixture)
+  const entered = Promise.withResolvers<void>()
+  const held = Promise.withResolvers<Stats>()
+  delayedStats.set(fixture, () => {
+    entered.resolve()
+    return held.promise
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const rejected = expect(
+      localRead({ type: 'directory', path: fixture }, undefined, true)
+    ).rejects.toThrow()
+    await entered.promise
+    await vi.advanceTimersByTimeAsync(5_000)
+    await rejected
+  } finally {
+    held.resolve(directory)
+    delayedStats.delete(fixture)
+    vi.useRealTimers()
+    await rm(fixture, { recursive: true, force: true })
+  }
+})
