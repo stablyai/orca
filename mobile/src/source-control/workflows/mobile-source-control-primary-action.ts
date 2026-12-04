@@ -154,6 +154,8 @@ export function buildMobileSourceControlPrimaryAction(
 
 export type MobileBranchRemoteAction = {
   label: string
+  /** Sync both ways or send up (push, publish). */
+  direction: 'up' | 'both'
   disabled: boolean
   loading: boolean
   run: () => Promise<void>
@@ -180,6 +182,7 @@ export function buildMobileBranchRemoteAction(
     getMobileForcePushBlockedReason(args.review, t) !== undefined
   return {
     label: getMobilePrimaryActionLabel(decision, 0, t),
+    direction: decision.kind === 'sync' ? 'both' : 'up',
     disabled: decision.disabled || ioBusy || forcePushBlocked,
     loading: isLoadingDecision(decision, args.busyAction),
     run: () => runMobilePrimaryAction(decision, args.handlers)

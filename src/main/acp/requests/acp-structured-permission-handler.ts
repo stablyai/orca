@@ -9,25 +9,35 @@ import type { AcpStructuredPrompts } from './acp-structured-prompts'
 /** A chat's permission answers: none while nobody can answer, Orca's own in full access, else the person's. */
 export function acpStructuredPermissionHandler(
   session: () => childState.AcpStructuredChild | null,
-  spec: AcpLaunchSpec,
+  _spec: AcpLaunchSpec,
   prompts: AcpStructuredPrompts
 ): AcpPermissionHandler {
   return (request, context) => {
     const child = session()
     if (
-      spec.autonomousTools ||
       !childState.isAcpReadySession(child) ||
+      child.spec.autonomousTools ||
       !child.turns?.acceptsRequests
     ) {
       // Nobody can answer during Stop, a steer or teardown.
       return { outcome: { outcome: 'cancelled' } }
     }
+    const running = acpRunningPermission(child)
+    const modeValue = child.options.configOptions.find(
+      (option) => option.id === child.options.modeConfigId()
+    )?.currentValue
+    const fullAccessConfirmed =
+      (child.permission === 'full-access' && running === 'full-access') ||
+      (child.permission === 'own' &&
+        child.launchArgsGrantFullAccess &&
+        running === 'own' &&
+        modeValue !== undefined &&
+        modeValue !== 'plan')
     // Do not auto-approve questions or permissions outside a confirmed full-access mode.
     if (
-      child.permission === 'full-access' &&
-      acpRunningPermission(child) === 'full-access' &&
-      acpAnswersRequests(spec) &&
-      !spec.dialect.request?.('session/request_permission', request)
+      fullAccessConfirmed &&
+      acpAnswersRequests(child.spec) &&
+      !child.spec.dialect.request?.('session/request_permission', request)
     ) {
       const allow = request.options.find((option) => option.kind === 'allow_once')
       if (allow) {

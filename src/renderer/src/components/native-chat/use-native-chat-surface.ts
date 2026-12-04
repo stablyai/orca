@@ -30,7 +30,7 @@ import {
 import type { NativeChatFileLinkContext } from './links/actions/native-chat-file-link-context'
 
 export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
-  Partial<Pick<NativeChatMessageListHandle, 'messageCopyText'>>
+  Partial<Pick<NativeChatMessageListHandle, 'messageCopyText' | 'revealFindRow'>>
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */
 export type NativeChatSurfaceMenu = Omit<
@@ -96,7 +96,8 @@ export function useNativeChatSurface({
   const keybindings = useAppStore((state) => state.keybindings)
   const appearance = useNativeChatStoreAppearanceStyle()
   useNativeChatFontSize(conversationShown && active, rootRef)
-  const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef)
+  const findKey = JSON.stringify([tabId, sessionId])
+  const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)
   const { onLinkClick, openFile, linkActionRequest, requestLinkActions, closeLinkActions } =
     useNativeChatLinkActions(fileLinkContext, rootRef, { sessionId, isVisible })
   const rootInput = useNativeChatRootInputRouting({
@@ -156,6 +157,7 @@ export function useNativeChatSurface({
     rootProps,
     appearance,
     find,
+    findKey,
     onLinkClick,
     openFile,
     requestLinkActions,

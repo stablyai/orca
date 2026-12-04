@@ -31,6 +31,14 @@ export function markPhoneOpenedBrowserPage(worktreeId: string, browserPageId: st
   trimOldestKeys(phoneOpenedPageKeys)
 }
 
+export function unmarkPhoneOpenedBrowserPage(worktreeId: string, browserPageId: string): void {
+  const pageKey = makeBrowserViewModePageKey(worktreeId, browserPageId)
+  if (!pageKey) {
+    return
+  }
+  phoneOpenedPageKeys.delete(pageKey)
+}
+
 function defaultMobileBrowserViewMode(url: string): MobileBrowserViewMode {
   try {
     const parsed = new URL(url)

@@ -3,14 +3,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
-import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
@@ -37,7 +35,8 @@ import {
 } from '../../../src/shared/bots/use-bot-chat-search'
 import { MobileBotTextButton } from './MobileBotTextButton'
 import { MobileBotWorkerRow } from './MobileBotWorkerRow'
-import { ChatLeading, useMobileBotChatLabel } from './MobileBotChatLeading'
+import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
+import { MobileBotRowAge } from './items/MobileBotItemRow'
 import { MobileBotChatSearchNotes } from './MobileBotChatSearchNotes'
 import { MobileBotChatMenu } from './MobileBotChatDelete'
 
@@ -146,17 +145,20 @@ function ChatGroup({
           <ListRow
             title={title}
             subtitle={line || undefined}
-            leading={<ChatLeading chat={chat} />}
+            leading={<ChatBadgedIcon chat={chat} />}
+            emphasis="content"
             strong={chat.unread}
-            value={chat.lastActiveAt > 0 ? formatTimeAgo(chat.lastActiveAt, now, t) : undefined}
             accessory={
               <>
+                {chat.lastActiveAt > 0 ? (
+                  <MobileBotRowAge at={chat.lastActiveAt} now={now} />
+                ) : null}
                 {chat.unseen ? (
                   <Text style={styles.newTag}>{t('bots.chats.newTag', 'New')}</Text>
                 ) : null}
                 {hasWorkers && !matches ? (
                   <Pressable
-                    hitSlop={10}
+                    hitSlop={14}
                     accessibilityRole="button"
                     accessibilityState={{ expanded: open }}
                     accessibilityLabel={
@@ -164,9 +166,10 @@ function ChatGroup({
                         ? t('bots.chats.fold', 'Fold {{name}}', { name: title })
                         : t('bots.chats.unfold', 'Unfold {{name}}', { name: title })
                     }
-                    onPress={() =>
+                    onPress={(event) => {
+                      event.stopPropagation()
                       setBotChatFold(hostKey, bot.id, chat.chatId, open ? 'folded' : 'open')
-                    }
+                    }}
                   >
                     <DisclosureChevron expanded={open} collapsedDeg={-90} expandedDeg={0}>
                       <ChevronDown size={16} color={colors.textMuted} />
@@ -238,34 +241,42 @@ function openChat(chat: BotChatTreeChat, actions: BotChatTreeActions) {
   }
 }
 
-/** The bot's chats, Home first, each opening as the desktop's do. */
+/** The bot's own chats, as the tree lists them: a group room session's row stays out, its workers
+ *  under Home Chat, as on the desktop. */
+export function botOwnChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
+  return botOwnChatTree({ chats: [...chats], workspaceChats: {} }).chats
+}
+
+/** Whether the bot's own chats are more than Home alone, so a search has something to find. */
+export function botChatTreeSearchable(ownChats: readonly BotChatTreeChat[]): boolean {
+  return !botChatListView(ownChats, { steps: 0, query: '', search: null }).onlyHome
+}
+
+/** The bot's chats, Home first, each opening as the desktop's do; the panel's bottom bar searches them. */
 export function MobileBotChatTree({
   bot,
   hostKey,
-  chats: treeChats,
+  chats,
   loadMore,
   search,
+  query,
   actions
 }: {
   bot: TreeBot
   /** The phone's key for the bot's host; folds are kept under it. */
   hostKey: string
-  /** In tree order. */
+  /** The bot's own chats (`botOwnChats`), in tree order. */
   chats: readonly BotChatTreeChat[]
   loadMore: (chatId: string) => void
   /** Asks the bot's host to search every chat and worker. */
   search: BotChatSearchAsk
+  /** The panel's search bar's text. */
+  query: string
   actions: BotChatTreeActions
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  // As on the desktop: a group room session's row stays out, its workers under Home Chat.
-  const chats = useMemo(
-    () => botOwnChatTree({ chats: [...treeChats], workspaceChats: {} }).chats,
-    [treeChats]
-  )
   const [steps, setSteps] = useState(0)
-  const [query, setQuery] = useState('')
   const searchState = useBotChatSearch(search, chats, query)
   const view = botChatListView(chats, { steps, query, search: searchState })
   const group = ({ chat, matches }: BotChatSearchHit) => (
@@ -281,18 +292,7 @@ export function MobileBotChatTree({
   )
   return (
     <View>
-      <SectionHeader
-        title={t('bots.chats.title', 'Chats')}
-        trailing={<Text style={styles.count}>{chats.length}</Text>}
-      />
-      {view.onlyHome ? null : (
-        <MobileSearchField
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('bots.chats.search', 'Search chats and workers')}
-          style={styles.search}
-        />
-      )}
+      <SectionHeader title={t('bots.chats.title', 'Chats')} count={chats.length} />
       {view.found.length > 0 ? <ListGroup>{view.found.map(group)}</ListGroup> : null}
       <MobileBotChatSearchNotes view={view} retry={searchState?.retry} />
       {view.onlyHome ? (
@@ -331,8 +331,6 @@ export function MobileBotChatTree({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   step: { paddingLeft: spacing.xl + spacing.md, paddingVertical: 2 },
-  count: { fontSize: 13, color: colors.textMuted },
-  search: { marginBottom: spacing.sm },
   note: {
     fontSize: 12,
     color: colors.textMuted,

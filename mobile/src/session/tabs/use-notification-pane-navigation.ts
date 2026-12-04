@@ -1,6 +1,7 @@
 import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
 import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { useEffect, useRef } from 'react'
+import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import { useSessionRouteRequest } from '../use-session-route-request'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import { notificationPaneTab } from './notification-pane-tab'
@@ -32,6 +33,10 @@ export function useNotificationPaneNavigation({
       return
     }
     if (!paneKey || !terminalsLoaded) {
+      return
+    }
+    if (paneKey === BOT_ITEMS_OPEN_PANE_KEY) {
+      applied.current = request
       return
     }
     const tab = notificationPaneTab(sessionTabs, paneKey)

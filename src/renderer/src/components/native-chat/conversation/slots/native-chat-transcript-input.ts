@@ -44,4 +44,10 @@ export type NativeChatTranscriptSlotsInput = {
   liveReasoningId?: string | null
   /** Agent rows here are a bot's answers, whose quiet marker never draws. */
   botAnswers?: boolean
+  /** A bot's own chat: item bookkeeping leaves it, asks draw as Needs you cards, and background
+   *  updates fold (`nativeChatBotChatFolds`). */
+  botChat?: boolean
+  unfoldBotUpdates?: boolean
+  foldedRequestMail?: ReadonlySet<string>
+  timedRows?: readonly { key: string; at: number }[]
 }

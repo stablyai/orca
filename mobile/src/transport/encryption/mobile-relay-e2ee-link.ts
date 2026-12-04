@@ -1,4 +1,7 @@
 import {
+  encodeRelayPhoneAuthHeader,
+  RELAY_PHONE_AUTH_HEADER,
+  RELAY_PHONE_E2EE_HELLO_HEADER,
   RelayPhoneHelloSchema,
   type RelayPhoneHello
 } from '../../../../src/shared/remote-runtime/relay/mobile-relay-phone-protocol'
@@ -8,10 +11,13 @@ import {
 } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
 import { latchHostToE2EEV2 } from './e2ee-v2-host-latch'
 import { MobileE2EEV2ClientSession } from './mobile-e2ee-v2-client-session'
-import { MobileE2EEV2PhysicalChannel } from './mobile-e2ee-v2-physical-channel'
+import {
+  MobileE2EEV2PhysicalChannel,
+  type MobileE2EEV2AuthCredential
+} from './mobile-e2ee-v2-physical-channel'
+import { encodeBase64Url } from './mobile-session-id-encoding'
 import { receiveBinaryAsBase64, websocketPayloadToUint8 } from './websocket-payload-bytes'
 import { relayConnectWebSocketUrl } from '../relay/mobile-relay-connect-url'
-import { WsInboundMessageQueue } from '../../../../src/shared/network/websocket/ws-inbound-message-queue'
 
 // Native WebSockets normally emit close immediately after error or a relay-hello
 // refusal; bound the missing-close case so recovery is never left pending.
@@ -33,7 +39,9 @@ type MobileRelayE2eeLinkOptions = {
   credential: string
   expectedCredentialKind: 'invite' | 'resume'
   deviceToken: string
+  authCredential?: MobileE2EEV2AuthCredential
   desktopPublicKeyB64: string
+  onReadyAccepted?: () => void
   onAuthenticated: () => void
   onText: (plaintext: string) => void
   onBinary: (plaintext: Uint8Array) => void
@@ -43,7 +51,7 @@ type MobileRelayE2eeLinkOptions = {
   // Fired once relay-auth is on the wire: from here the cell owns the wait.
   onOpen?: () => void
   onError: (error: Error) => void
-  createSocket?: (url: string) => WebSocket
+  createSocket?: (url: string, headers?: Record<string, string>) => WebSocket
 }
 
 export class MobileRelayE2eeLink {
@@ -54,7 +62,6 @@ export class MobileRelayE2eeLink {
   private closed = false
   private rejectedHelloCode: number | null = null
   private closeGraceTimer: ReturnType<typeof setTimeout> | null = null
-  private readonly inbound: WsInboundMessageQueue
 
   constructor(options: MobileRelayE2eeLinkOptions) {
     this.options = options
@@ -64,14 +71,29 @@ export class MobileRelayE2eeLink {
       transport: 'relay',
       relayHostId: options.endpoint.relayHostId
     })
-    this.socket = (options.createSocket ?? ((url) => receiveBinaryAsBase64(new WebSocket(url))))(
-      relayConnectWebSocketUrl(options.endpoint.cellUrl, options.endpoint.relayHostId)
-    )
+    const upgradeHeaders: Record<string, string> = {
+      [RELAY_PHONE_AUTH_HEADER]: encodeRelayPhoneAuthHeader(options.credential),
+      [RELAY_PHONE_E2EE_HELLO_HEADER]: encodeBase64Url(
+        new TextEncoder().encode(JSON.stringify(session.hello))
+      )
+    }
+    const url = relayConnectWebSocketUrl(options.endpoint.cellUrl, options.endpoint.relayHostId)
+    this.socket = options.createSocket
+      ? options.createSocket(url, upgradeHeaders)
+      : receiveBinaryAsBase64(createNativeRelayWebSocket(url, upgradeHeaders))
+    // Overlap Curve25519 ECDH with the OS TCP/TLS handshake so acceptReady() only runs HKDF.
+    queueMicrotask(() => {
+      if (!this.closed) {
+        session.precomputeSharedSecret()
+      }
+    })
     this.channel = new MobileE2EEV2PhysicalChannel({
       session,
       socket: this.socket,
       deviceToken: options.deviceToken,
+      authCredential: options.authCredential,
       decodeBinary: websocketPayloadToUint8,
+      onReadyAccepted: options.onReadyAccepted,
       onAuthenticated: () => {
         latchHostToE2EEV2(options.desktopPublicKeyB64)
         options.onAuthenticated()
@@ -80,19 +102,6 @@ export class MobileRelayE2eeLink {
       onBinary: options.onBinary,
       onError: (error) => this.fail(error)
     })
-    this.inbound = new WsInboundMessageQueue(
-      async (raw) => {
-        if (this.closed || this.rejectedHelloCode !== null) {
-          return
-        }
-        if (!this.outerReady) {
-          this.acceptHello(raw)
-        } else {
-          await this.channel.handleMessage(raw)
-        }
-      },
-      (error) => this.fail(asError(error))
-    )
     this.bindSocket()
   }
 
@@ -100,8 +109,20 @@ export class MobileRelayE2eeLink {
     return !this.closed && this.channel.sendText(plaintext)
   }
 
+  sendEarlyText(plaintext: string): boolean {
+    return !this.closed && this.channel.sendEarlyText(plaintext)
+  }
+
   sendBinary(plaintext: Uint8Array): boolean {
     return !this.closed && this.channel.sendBinary(plaintext)
+  }
+
+  getTranscriptHashB64(): string | null {
+    return this.channel.getTranscriptHashB64()
+  }
+
+  isDeviceKeyAuthenticated(): boolean {
+    return this.channel.getAuthKind() === 'device-key'
   }
 
   close(): void {
@@ -110,30 +131,44 @@ export class MobileRelayE2eeLink {
     }
     this.closed = true
     this.clearCloseGrace()
-    this.inbound.dispose()
     this.channel.dispose()
     this.socket.close()
   }
 
   private bindSocket(): void {
     this.socket.onopen = () => {
-      try {
-        this.socket.send(
-          JSON.stringify({
-            type: 'relay-auth',
-            v: 1,
-            mode: 'connect',
-            credential: this.options.credential
-          })
-        )
-      } catch (error) {
-        this.fail(asError(error))
-        return
+      // Always send relay-auth for older relays that ignore Authorization header auth; new relays drop this single redundant frame.
+      if (!this.outerReady) {
+        try {
+          this.socket.send(
+            JSON.stringify({
+              type: 'relay-auth',
+              v: 1,
+              mode: 'connect',
+              credential: this.options.credential
+            })
+          )
+        } catch (error) {
+          this.fail(asError(error))
+          return
+        }
       }
       this.options.onOpen?.()
     }
     this.socket.onmessage = (event) => {
-      void this.inbound.enqueue(event.data)
+      if (this.closed || this.rejectedHelloCode !== null) {
+        return
+      }
+      // Once outer relay-hello is accepted synchronously, dispatch straight to channel to avoid a second inbound Promise queue.
+      if (this.outerReady) {
+        void this.channel.handleMessage(event.data)
+        return
+      }
+      try {
+        this.acceptHello(event.data)
+      } catch (error) {
+        this.fail(asError(error))
+      }
     }
     // `error` is often delivered just before `close`; wait for close so a
     // typed relay code is not replaced by a generic transport error.
@@ -201,7 +236,10 @@ export class MobileRelayE2eeLink {
     }
     this.outerReady = true
     this.options.onHello?.(parsed.data)
-    this.channel.start()
+    // When the relay already forwarded x-orca-e2ee-hello and is streaming e2ee_ready next, avoid a duplicate e2ee_hello.
+    if (!parsed.data.e2eeHelloForwarded) {
+      this.channel.start()
+    }
   }
 
   private fail(error: Error): void {
@@ -210,11 +248,19 @@ export class MobileRelayE2eeLink {
     }
     this.closed = true
     this.clearCloseGrace()
-    this.inbound.dispose()
     this.channel.dispose()
     this.options.onError(error)
     this.socket.close()
   }
+}
+
+function createNativeRelayWebSocket(url: string, headers: Record<string, string>): WebSocket {
+  if (typeof navigator === 'undefined' || navigator.product !== 'ReactNative') {
+    return new WebSocket(url)
+  }
+  // React Native's WebSocket constructor accepts a 3rd `{ headers }` option on iOS/Android.
+  const socket: unknown = Reflect.construct(WebSocket, [url, undefined, { headers }])
+  return socket instanceof WebSocket ? socket : new WebSocket(url)
 }
 
 function asError(error: unknown): Error {

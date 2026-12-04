@@ -25,7 +25,11 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
       if (params.enabled === true && grabSetModeBehavior.failEnable) {
         return Promise.resolve({ ok: false, reason: 'injection-failed' })
       }
-      return Promise.resolve({ ok: true, clean: params.enabled === false })
+      return Promise.resolve(
+        params.enabled === false
+          ? { ok: true, clean: true, cleanFrameMark: 1 }
+          : { ok: true, clean: false }
+      )
     }
     if (method === 'browser.grab.await') {
       return new Promise((_resolve, reject) => {
@@ -177,6 +181,7 @@ describe('useRemoteBrowserPageAnnotate palette and Draw state machine', () => {
           chromeShortcutScope: 'focused',
           busy: false,
           frameUrl,
+          frameCleanMark: 1,
           stagedPage: false,
           grabSupported: true,
           imageRef: env.imageRef,
@@ -242,6 +247,7 @@ describe('useRemoteBrowserPageAnnotate palette and Draw state machine', () => {
           chromeShortcutScope: 'focused',
           busy: false,
           frameUrl,
+          frameCleanMark: 1,
           stagedPage: false,
           grabSupported: true,
           imageRef: env.imageRef,
@@ -298,6 +304,7 @@ describe('streamed page keyboard proxy with annotate palette shortcuts', () => {
         chromeShortcutScope: 'focused',
         busy: false,
         frameUrl: 'blob:frame-1',
+        frameCleanMark: 1,
         stagedPage: false,
         grabSupported: true,
         imageRef,

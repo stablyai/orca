@@ -1,3 +1,6 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { QUEUED_MESSAGE_HELD_PROVIDER_SWITCH } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { JournalSubmissionSelector } from '../../agent-session-journal/journal-submission-selector'
 import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
@@ -129,4 +132,63 @@ export async function liftStructuredQueueRestartHold(
   fence: number
 ): Promise<void> {
   await journal.write({ kind: 'queue-resume', fence, onlyRestarted: true })
+}
+
+/** Whether a staged queued pick lost its claimed send to a Stop, restart or failure. */
+export async function pickedSendTakenBack(
+  journal: StructuredAgentSessionHostSession['journal'],
+  pending: { forSubmission?: string }
+): Promise<boolean> {
+  if (!pending.forSubmission) {
+    return false
+  }
+  const { submissions } = await journal.reads.input({ kind: 'recoverable-submissions' })
+  return !submissions.some((entry) => entry.clientMessageId === pending.forSubmission)
+}
+
+/** Hold pre-switch pending submissions and waiting cards with per-card holds so nothing auto-dispatches on switch. */
+export async function holdProviderSwitchQueuedTurns(
+  journal: StructuredAgentSessionHostSession['journal'],
+  /** A staged queued pick's own claimed send runs on the new agent instead of waiting. Cards
+   *  carrying their own pick are never held: each dispatches to the agent chosen for it. */
+  record: Pick<AgentSessionRecord, 'lease' | 'pendingProviderSwitch'>
+): Promise<boolean> {
+  const fence = record.lease.runtimeFence
+  const forSubmission = record.pendingProviderSwitch?.forSubmission
+  let changed = false
+  const hadPendingSubmission = (
+    await journal.reads.input({ kind: 'recoverable-submissions' })
+  ).submissions.some(
+    (submission) =>
+      isQueuedAgentJournalSubmission(submission) && submission.clientMessageId !== forSubmission
+  )
+  if (hadPendingSubmission) {
+    const hold = forSubmission
+      ? { cause: 'chatClosed' as const, select: { except: [forSubmission] } }
+      : { cause: 'chatClosed' as const }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold-unsent returns the settled newest sequence or writer failure.
+    const result = (await journal.write({ kind: 'hold-unsent', fence, hold }))
+      .value as JournalWriterSettled<number | null>
+    if ('failure' in result) {
+      throw restoreJournalSqlFailure(result.failure)
+    }
+    changed = result.value !== null
+  }
+  // Treat an unknown cached waitingCount (undefined) conservatively by listing cards.
+  if (hadPendingSubmission || journal.queuedMessages.waitingCount() !== 0) {
+    const cards = await journal.queuedMessages.list()
+    const messageIds = cards
+      .filter(
+        (card) => card.state === 'waiting' && card.holdReason === null && !card.targetSelection
+      )
+      .map((card) => card.messageId)
+    if (messageIds.length > 0) {
+      await journal.queuedMessages.hold({
+        messageIds,
+        reason: QUEUED_MESSAGE_HELD_PROVIDER_SWITCH
+      })
+      changed = true
+    }
+  }
+  return changed
 }

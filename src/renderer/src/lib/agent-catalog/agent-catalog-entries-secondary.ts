@@ -159,6 +159,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.bqagent_label', 'bqagent'),
       cmd: 'bqagent',
       homepageUrl: 'https://github.com/BussanQ/bqAgent'
+    },
+    {
+      id: 'reasonix',
+      label: translate('auto.lib.agent.catalog.reasonix_label', 'Reasonix'),
+      cmd: 'reasonix',
+      searchAliases: ['deepseek'],
+      homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
     }
   ]
 }

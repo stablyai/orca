@@ -32,6 +32,7 @@ import { PR_CHECKS_EAGER_PREFETCH_LIMIT } from '../../task-page-source-context'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import { sameOptionalGitHubOwnerRepo } from './task-page-github-review-model'
 import { recomputeOn } from '@/lib/recompute-on'
+import { getPRChecksCacheTtl } from '@/store/github/cache/cache-identity'
 
 function hasChecks(
   row: Partial<GitHubWorkItem>,
@@ -43,7 +44,12 @@ function hasChecks(
   )
 }
 
-type PRCheckRead = { contract: PRCheckContract; patch?: Partial<GitHubWorkItem> }
+type PRCheckRead = {
+  contract: PRCheckContract
+  patch?: Partial<GitHubWorkItem>
+  observedAt?: number
+  ttlMs?: number
+}
 
 export function useTaskPagePRCheckHydration(
   model: TaskPageJiraCreationMetadataModel,
@@ -157,10 +163,15 @@ export function useTaskPagePRCheckHydration(
         ])
         const priorRead = checkReads.get(readKey)
         if (priorRead?.contract.current()) {
-          if (priorRead.patch) {
-            patchChecks(priorRead.patch)
+          if (!priorRead.patch) {
+            return
           }
-          return
+          // Replays stay TTL-bounded like demand reads; same-head CI status can still change.
+          const replayTtl = priorRead.ttlMs ?? getPRChecksCacheTtl(undefined)
+          if (Date.now() - (priorRead.observedAt ?? 0) <= replayTtl) {
+            patchChecks(priorRead.patch)
+            return
+          }
         }
         const entry: PRCheckRead = { contract }
         checkReads.set(readKey, entry)
@@ -225,6 +236,11 @@ export function useTaskPagePRCheckHydration(
             // Keep only patches the row will skip on, so a reapply cannot repeat every render.
             if (hasChecks(patch, contract)) {
               entry.patch = patch
+              entry.observedAt = Date.now()
+              // An empty detail list gets the demand path's shorter TTL; checks may start late.
+              entry.ttlMs = getPRChecksCacheTtl(
+                Array.isArray(result) ? { data: result, fetchedAt: entry.observedAt } : undefined
+              )
             }
             patchChecks(patch)
           })

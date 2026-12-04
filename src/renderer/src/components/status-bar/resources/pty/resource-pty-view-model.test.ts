@@ -18,15 +18,46 @@ it('orders workspaces by their live activity stamp, not the stale record', () =>
       worktreeId: worktree.id,
       agentOwnership: 'absent'
     })),
-    bindings: { tabsByWorktree: {}, ptyIdsByTabId: {}, workspaceSessionReady: true },
+    bindings: {
+      tabsByWorktree: {
+        [older.id]: [
+          {
+            id: 'tab-older',
+            ptyId: `pty-${older.id}`,
+            worktreeId: older.id,
+            title: 'Terminal 1',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 1
+          }
+        ],
+        [newer.id]: [
+          {
+            id: 'tab-newer',
+            ptyId: `pty-${newer.id}`,
+            worktreeId: newer.id,
+            title: 'Terminal 1',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 2
+          }
+        ]
+      },
+      ptyIdsByTabId: {
+        'tab-older': [`pty-${older.id}`],
+        'tab-newer': [`pty-${newer.id}`]
+      },
+      workspaceSessionReady: true
+    },
     worktrees: [older, newer],
     repos: [],
     projectGroups: [],
-    runtimePaneTitlesByTabId: {},
     activityStamps: store.getState()
   })
-  expect(groupResourcePtyRows(rows)[0]!.workspaces.map((workspace) => workspace.id)).toEqual([
-    older.id,
-    newer.id
+  expect(groupResourcePtyRows(rows).map((group) => group.key)).toEqual([
+    `workspace:${older.id}`,
+    `workspace:${newer.id}`
   ])
 })

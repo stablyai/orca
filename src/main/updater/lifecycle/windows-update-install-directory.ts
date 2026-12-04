@@ -40,6 +40,10 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
   }
 }
 
+// The uninstaller stages the install in $PLUGINSDIR\old-install ($PLUGINSDIR is %TEMP%\ns*.tmp);
+// a failed update leaves Orca running from that copy, which must not become InstallLocation (#54220).
+const UNINSTALLER_STAGING_DIRECTORY = /[\\/]ns[^\\/]*\.tmp[\\/]old-install$/i
+
 // NSIS updates install to the registry's InstallLocation, which a moved install leaves pointing at the
 // default per-user folder; returns the running folder to pass as /D= so the update replaces the copy the user runs.
 export function resolveWindowsUpdateInstallDirectory(
@@ -51,7 +55,11 @@ export function resolveWindowsUpdateInstallDirectory(
   }
   const installDirectory = win32.dirname(exePath)
   // spawn quotes a spaced arg as "/D=...", and NSIS keeps the trailing quote in INSTDIR, breaking the update.
-  if (/\s/.test(installDirectory) || !isDedicatedOrcaInstallDirectory(installDirectory)) {
+  if (
+    /\s/.test(installDirectory) ||
+    UNINSTALLER_STAGING_DIRECTORY.test(installDirectory) ||
+    !isDedicatedOrcaInstallDirectory(installDirectory)
+  ) {
     return undefined
   }
   return installDirectory

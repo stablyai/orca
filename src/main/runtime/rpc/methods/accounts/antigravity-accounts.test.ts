@@ -8,6 +8,23 @@ import {
 import { agentModelCatalogFingerprint } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-fingerprint'
 import { agentModelCatalogStore as store } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { parseAgyModelListing } from '../../../../antigravity/antigravity-model-listing'
+import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
+import {
+  antigravityAgySignIn,
+  lastAntigravityAgySignedOut,
+  noteAgyLoginChanged
+} from '../../../../antigravity/antigravity-chat-route'
+import { forgetAgyLogin } from './agy-login-change'
+import { AgentModelCatalogUnavailableError } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
+
+// These account switches use the fixture's login, regardless of which CLI is installed on the host.
+vi.mock(
+  '../../../../../shared/shell/command-resolution/node-cli-command-async-resolution',
+  async (original) => ({
+    ...(await original<object>()),
+    resolveCliCommandAsync: async (command: string) => command
+  })
+)
 
 const agy = vi.hoisted(() => new Map<string, unknown>())
 const login = vi.hoisted(() => {
@@ -203,4 +220,56 @@ it("a Refresh started after a switch lists the new account, even as the launch H
   login.launchStore = undefined
   expect(store.get(shellHome)?.models.map((model) => model.id)).toEqual(['gemini-5-b-high'])
   expect(probes).toBe(1)
+})
+
+it('selecting another host account clears stale notSignedIn catalog failures and bumps sign-in revision', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const [hostAgy] = antigravityHostCatalogFingerprints()
+  store.probeFailed(
+    hostAgy!,
+    'antigravity',
+    new AgentModelCatalogUnavailableError({ reason: 'notSignedIn' })
+  )
+  antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
+  const before = antigravityChatSignIn.get()
+  if ('stream' in select) {
+    throw new Error('select streams')
+  }
+  await select.handler({ target: { runtime: 'host' }, accountId: host.b }, context)
+  expect(store.failure(hostAgy!)).toBeNull()
+  const after = antigravityChatSignIn.get()
+  expect(after.revision).toBeGreaterThan(before.revision)
+  expect(after.value.auth).not.toBe('signedOut')
+})
+
+it('completed in-app Google sign-in keeps immediate auth detection and rechecks signed in', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forgetAgyLogin reads only settings from the runtime store.
+  const runtime = {
+    requireStore: () => ({
+      getSettings: () => ({ antigravityChatAuth: { method: 'oauth-personal' } })
+    })
+  } as unknown as RpcContext['runtime']
+  try {
+    antigravityChatSignIn.set({ auth: 'signedOut', flow: null })
+    const before = antigravityChatSignIn.get()
+    forgetAgyLogin(runtime, { signedIn: true })
+    // Caller (`publish`) publishes the revision once, while route state already holds the signed-in proof.
+    expect(antigravityChatSignIn.get().revision).toBe(before.revision)
+    expect(lastAntigravityAgySignedOut()).toBe(false)
+    expect(
+      await antigravityAgySignIn({
+        command: process.execPath,
+        homePath: '/nonexistent-home',
+        env: {},
+        envToDelete: [],
+        stateDirectory: '/nonexistent-state',
+        settings: { antigravityChatAuth: { method: 'oauth-personal' } },
+        startsProgram: true
+      })
+    ).toBe('signedIn')
+  } finally {
+    noteAgyLoginChanged()
+    antigravityChatSignIn.set({ auth: 'unknown', flow: null })
+  }
 })
