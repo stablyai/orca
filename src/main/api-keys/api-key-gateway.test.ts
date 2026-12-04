@@ -220,6 +220,15 @@ describe('apiKeyEnvForRun', () => {
     ).toBe("x 'a\\u061cb\\u00ad' 'c\\u2060\\u2064d' 'e\\u{e0041}' 'f\\ud800'")
   })
 
+  it('shows a line break and the text of its escape differently', () => {
+    const lineBreak = shownCommandLine(['x', 'a\nb'])
+    const escapeText = shownCommandLine(['x', 'a\\u000ab'])
+    expect(lineBreak).toBe("x 'a\\u000ab'")
+    expect(escapeText).toBe("x 'a\\\\u000ab'")
+    expect(shownCommandLine(['x', "a\\'b"])).toBe("x 'a\\\\'\\''b'")
+    expect(programName('C:\\tools\\run\u000ame.exe')).toBe('run\\u000ame.exe')
+  })
+
   it('refuses, unasked and unrecorded, a command too long to show in full', async () => {
     const fake = setup()
     const long = ['node', 'x'.repeat(700)]
@@ -377,8 +386,15 @@ describe('apiKeyEnvForBotLaunch', () => {
       for (const line of fake.audit) {
         results.set(line.useId ?? '', [...(results.get(line.useId ?? '') ?? []), line.result])
       }
-      expect([...results.values()].every((one) => one[0] === 'started' && one.length === 2)).toBe(
-        true
+      // Held at its started line, the overtaken launch records that it failed; held before that,
+      // it records nothing. Only the relaunch's use is granted.
+      expect([...results.values()].sort()).toEqual(
+        held === 'list'
+          ? [['started', 'granted']]
+          : [
+              ['started', 'failed'],
+              ['started', 'granted']
+            ]
       )
     }
   })

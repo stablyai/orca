@@ -1,6 +1,7 @@
 /**
  * The one place a person decides whether an agent may use a secret Orca holds (a saved login, an
- * API key). Touch ID where it can prompt, otherwise an Orca dialog naming the caller and the secret.
+ * API key). Touch ID where it can prompt, otherwise an Orca dialog naming the caller and the secret;
+ * a question Touch ID's one line can't hold always gets the dialog.
  * Unlike the Settings reveal, nothing here passes without asking (no Windows/Linux pass-through) and
  * no earlier yes is reused. One question at a time across every kind of secret.
  */
@@ -43,6 +44,11 @@ async function decide(prompt: AgentSecretPrompt): Promise<AgentSecretDecision> {
   const e2e = e2eApproval()
   if (e2e) {
     return e2e
+  }
+  if (prompt.touchIdReason === null) {
+    // Why not Touch ID: a finger on the sensor would approve what only the dialog shows. A Touch ID
+    // lockout doesn't refuse these either, since they never use Touch ID.
+    return askWithDialog(prompt.dialog)
   }
   let method: Awaited<ReturnType<typeof browserPasswordReauthMethod>>
   try {
