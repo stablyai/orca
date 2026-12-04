@@ -33,7 +33,7 @@ import {
   stageAndPreflightOrcadRelease,
   type StagedOrcadCandidate
 } from './orcad-remote-updater-staging'
-import { createSupersededSlotCollection, probeOrcadSlotComplete } from './orcad-staged-slots'
+import { probeOrcadSlotComplete } from './orcad-staged-slots'
 import { closeOrcadTerminalAdmissionForRestart } from './orcad-terminal-restart-safety'
 
 // P12 turns this on together with the supervisor's cutover; until then no client is told to call here.
@@ -114,14 +114,9 @@ export async function createOrcadRemoteUpdaterController(
       }
     })
   }
-  const collection = createSupersededSlotCollection(
-    (keepSlotDirs, stop) =>
-      gcSlots({ userDataPath, host, installRoot, keepSlotDirs, signal: stop }),
-    signal
-  )
-  /** Every operation starts here: a collection still running behind an earlier answer lets go. */
-  const takeStore = async (): Promise<void> => {
-    await collection.yield()
+  const collectSuperseded = (keepSlotDirs: readonly string[]): Promise<unknown> =>
+    gcSlots({ userDataPath, host, installRoot, keepSlotDirs, signal }).catch(() => undefined)
+  const assertStoreWritable = async (): Promise<void> => {
     if (!(await probeOrcadRemoteStoreWritable(userDataPath, signal))) {
       throw new Error('Update storage directory is not writable.')
     }
@@ -129,8 +124,8 @@ export async function createOrcadRemoteUpdaterController(
 
   const runCheck = async (checkOptions?: UpdateCheckOptions): Promise<void> => {
     try {
-      await takeStore()
       await rm(orcadUpdateNoticePath(userDataPath), { force: true }).catch(() => undefined)
+      await assertStoreWritable()
       const resolved = await resolveRelease({ arch, targetTag: checkOptions?.targetTag, signal })
       signal.throwIfAborted()
       if (
@@ -144,13 +139,12 @@ export async function createOrcadRemoteUpdaterController(
       // A copy: the resolver's object is not ours to trust later.
       checkedRelease = { ...resolved.release }
       const stands = await stagedOrcadReleaseStands(stagedCandidate, checkedRelease, isSlotComplete)
-      // A stop during the slot probe publishes no answer.
-      signal.throwIfAborted()
-      if (stagedCandidate && !stands) {
+      if (stagedCandidate && !stands && !signal.aborted) {
         stagedCandidate = null
-        // Behind the answer: the release is offered without waiting for the old slot to go.
-        collection.start([])
+        await collectSuperseded([])
       }
+      // A stop during the slot probe or the collection publishes no answer.
+      signal.throwIfAborted()
       status = stagedCandidate
         ? { state: 'downloaded', version: stagedCandidate.appVersion }
         : { state: 'available', version: checkedRelease.version, changelog: null }
@@ -166,7 +160,6 @@ export async function createOrcadRemoteUpdaterController(
 
   const runDownload = async (release: OrcadReleaseTarget): Promise<void> => {
     try {
-      await collection.yield()
       const staged = await stageRelease({
         userDataPath,
         installRoot,
@@ -183,9 +176,8 @@ export async function createOrcadRemoteUpdaterController(
       })
       signal.throwIfAborted()
       stagedCandidate = { ...staged, release }
+      await collectSuperseded([staged.remoteDir])
       status = { state: 'downloaded', version: staged.appVersion }
-      // Behind the answer: the build is installable without waiting for superseded slots to go.
-      collection.start([staged.remoteDir])
     } catch (error) {
       stagedCandidate = null
       status = {
@@ -205,7 +197,7 @@ export async function createOrcadRemoteUpdaterController(
   ): Promise<void> => {
     let admission: { release: () => void } | null = null
     try {
-      await takeStore()
+      await assertStoreWritable()
       if (!(await isSlotComplete(candidate.remoteDir))) {
         stagedCandidate = null
         throw new Error('Staged update slot is incomplete. Download the update again.')
@@ -301,7 +293,6 @@ export async function createOrcadRemoteUpdaterController(
     close: async () => {
       lifetime.abort(new Error('This server is stopping.'))
       await operation?.settled
-      await collection.settled()
     }
   }
 }

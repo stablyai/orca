@@ -1,15 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { getEventListeners } from 'node:events'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import {
-  orcadPendingActivationPath,
-  orcadUpdateNoticePath
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { orcadPendingActivationPath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { LiveDaemonGeneration } from '../../daemon/launch/daemon-generation-liveness'
 import {
   TerminalUpdateAdmission,
@@ -337,89 +334,6 @@ describe('version pins', () => {
   })
 })
 
-describe('collecting superseded slots', () => {
-  /** A collection that ends only when it is cancelled, as one walking many slots would. */
-  const heldCollection = () => {
-    const events: string[] = []
-    return {
-      events,
-      gcUnpinnedSlots: ({ signal }: { signal?: AbortSignal }) =>
-        new Promise<never>((_resolve, reject) => {
-          events.push('collecting')
-          signal?.addEventListener('abort', () => {
-            events.push('collection cancelled')
-            reject(signal.reason)
-          })
-        })
-    }
-  }
-
-  it('reports the download and accepts its install while the collection is still running', async () => {
-    const collection = heldCollection()
-    const server = await makeServer({ gcUnpinnedSlots: collection.gcUnpinnedSlots })
-
-    await server.download()
-    expect(collection.events).toEqual(['collecting'])
-
-    await expect(server.updater.install('runtime')).resolves.toMatchObject({ accepted: true })
-    expect(collection.events).toEqual(['collecting', 'collection cancelled'])
-  })
-
-  it('cancels a running collection before a check touches the update store', async () => {
-    const server = await makeServer({
-      gcUnpinnedSlots: ({ signal }) =>
-        new Promise<never>((_resolve, reject) => {
-          signal?.addEventListener('abort', () => {
-            noticeWhenCancelled.push(existsSync(notice))
-            reject(signal.reason)
-          })
-        })
-    })
-    const notice = orcadUpdateNoticePath(server.userDataPath)
-    const noticeWhenCancelled: boolean[] = []
-    await server.download()
-    await mkdir(dirname(notice), { recursive: true })
-    await writeFile(notice, '{}')
-
-    server.updater.check('runtime')
-    await vi.waitFor(() => expect(server.state()).not.toBe('checking'))
-
-    // The check removes the notice; the collection was told to stop while it was still there.
-    expect(noticeWhenCancelled).toEqual([true])
-    expect(existsSync(notice)).toBe(false)
-  })
-
-  it('offers a replacement and downloads it while the replaced build is still being collected', async () => {
-    const collection = heldCollection()
-    const published = { sha: 'a'.repeat(64) }
-    const server = await makeServer({
-      gcUnpinnedSlots: collection.gcUnpinnedSlots,
-      resolveRelease: async () => ({
-        available: true,
-        release: {
-          tag: 'v1.4.301',
-          version: '1.4.301',
-          assetName: 'orca-server-linux-x64.tar.gz',
-          tarballUrl: 'https://example.invalid/orca-server-linux-x64.tar.gz',
-          expectedSha256: published.sha
-        }
-      })
-    })
-    await server.download()
-    published.sha = 'b'.repeat(64)
-
-    await server.download()
-
-    expect(collection.events).toEqual([
-      'collecting',
-      'collection cancelled',
-      'collecting',
-      'collection cancelled',
-      'collecting'
-    ])
-  })
-})
-
 describe('checking again after a download', () => {
   const release = (version: string, expectedSha256: string) => ({
     tag: `v${version}`,
@@ -468,6 +382,35 @@ describe('checking again after a download', () => {
     await probing.promise
     const closed = server.updater.close()
     probe.resolve(false)
+    await closed
+
+    expect(server.updater.getSnapshot('runtime').status).toMatchObject({
+      state: 'error',
+      message: expect.stringMatching(/stopping/)
+    })
+  })
+
+  it('publishes no answer for a check the host stopped while it collected a superseded build', async () => {
+    const collecting = Promise.withResolvers<void>()
+    const collected = Promise.withResolvers<{ state: 'collected' }>()
+    const published = { release: release('1.4.301', 'a'.repeat(64)) }
+    const server = await makeServer({
+      resolveRelease: async () => ({ available: true, release: published.release }),
+      gcUnpinnedSlots: ({ keepSlotDirs }) => {
+        if (keepSlotDirs?.length) {
+          return Promise.resolve({ state: 'collected' })
+        }
+        collecting.resolve()
+        return collected.promise
+      }
+    })
+    await server.download()
+    published.release = release('1.4.301', 'b'.repeat(64))
+
+    server.updater.check('runtime')
+    await collecting.promise
+    const closed = server.updater.close()
+    collected.resolve({ state: 'collected' })
     await closed
 
     expect(server.updater.getSnapshot('runtime').status).toMatchObject({
