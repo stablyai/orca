@@ -19,35 +19,47 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { PrepareCodexSessionResume } from '../../../ipc/pty/host-env/types'
-import { sweepCodexThreadLockFolder, WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
-import { basename, join } from 'node:path'
+import { startCodexThreadLockProbe, WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
+import { join } from 'node:path'
 import { mkdir, realpath } from 'node:fs/promises'
 import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
+import { threadIdsOf } from '../bridges/codex-legacy-session-copy-writer-locks'
 
-/** The existing probe's 10 s watchdog bounds one helper, scoped to the resumed thread. */
-async function waitForWindowsCodexThreadWriter(
+async function probeWindowsCodexThreadWriter(
   homes: string[],
-  threadId: string
-): Promise<boolean> {
+  threadIds: string[],
+  mode: 'check' | 'wait'
+) {
   try {
     const dirs = new Map<string, string>()
     for (const home of new Set(homes)) {
       const locks = join(home, WRITER_LOCKS)
-      await mkdir(locks, { recursive: true })
+      if (mode === 'wait') {
+        await mkdir(locks, { recursive: true })
+      }
       const physical = await realpath(locks)
       dirs.set(normalizeRuntimePathForComparison(physical), physical)
     }
     return (
-      (await sweepCodexThreadLockFolder([...dirs.values()], [threadId], { waitForIdle: true })) ===
-      'swept'
-    )
+      await startCodexThreadLockProbe([...dirs.values()], false, [], undefined, threadIds, {
+        windowsWriterProbe: mode
+      })
+    )?.answer
   } catch {
-    return false
+    return undefined
   }
 }
 
 export function createCodexSessionResumeLaunchPreparation(deps: {
-  getRuntimeHome: () => CodexRuntimeHomeService | null
+  getRuntimeHome: () => Pick<
+    CodexRuntimeHomeService,
+    | 'getHostCodexHomePathsForSessionDiscovery'
+    | 'getRetainedHostCodexHookHomePaths'
+    | 'isHostSystemDefaultRealHomeSelected'
+    | 'prepareAccountHistoryForPinnedHome'
+    | 'resolveSelectedHostAccountCodexHomePathForResume'
+  > | null
   getSettings: () => GlobalSettings | undefined
 }) {
   // Pinned homes bypass the selected-account preparation done by pane spawn.
@@ -102,11 +114,8 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       resolveVerifiedResumeHome: async (sessionSource) => {
         if (args.accountRestart) {
           const { ptyId, homeRoute, stop } = args.accountRestart
-          const id = args.providerSession.id
-          const filename = basename(sessionSource.transcriptPath)
-            .toLowerCase()
-            .replace(/\.zst$/, '')
-          if (!filename.endsWith(`-${id.toLowerCase()}.jsonl`)) {
+          const rollout = parseCodexRolloutThreadId(sessionSource.transcriptPath)
+          if (rollout?.threadId !== args.providerSession.id.toLowerCase()) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
           const originalHomes =
@@ -115,15 +124,22 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
               : homeRoute
                 ? runtimeHome.getRetainedHostCodexHookHomePaths([ptyId])
                 : [sessionSource.homePath]
-          if (originalHomes.length === 0) {
+          const threadIds = threadIdsOf(sessionSource.transcriptPath)
+          // A missing lock alone cannot distinguish an exited writer from a client without locks.
+          if (
+            originalHomes.length === 0 ||
+            (await probeWindowsCodexThreadWriter(originalHomes, threadIds, 'check')) !== 'held'
+          ) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
           await stop()
+          // The existing probe watchdog bounds the wait after the PTY stop.
           if (
-            !(await waitForWindowsCodexThreadWriter(
+            (await probeWindowsCodexThreadWriter(
               [...originalHomes, sessionSource.homePath, targetHome],
-              id
-            ))
+              threadIds,
+              'wait'
+            )) !== 'idle'
           ) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }

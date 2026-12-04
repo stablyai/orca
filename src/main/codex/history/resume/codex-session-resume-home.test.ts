@@ -7,6 +7,13 @@ import {
   resolveCodexSessionResumeProvenance,
   resolveTrustedCodexSessionResumeHome
 } from './codex-session-resume-home'
+import { realpath } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return { ...fs, realpath: vi.fn(fs.realpath) }
+})
 
 const tempRoots: string[] = []
 
@@ -37,12 +44,14 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     mkdirSync(outside)
     writeFileSync(join(outside, 'rollout-a.jsonl'), '{}\n')
     symlinkSync(outside, join(physicalHome, 'sessions', '2026', '12', '05'), 'junction')
+    const wslHome = String.raw`\\wsl$\OrcaFixture\home\fixture\.codex`
+    vi.mocked(realpath).mockClear()
 
     const find = (transcriptPath: string) =>
       findTrustedCodexSessionResume({
         sessionId: 'session-a',
         transcriptPath,
-        trustedCodexHomes: [homePath],
+        trustedCodexHomes: [wslHome, homePath],
         ...withoutHomeRanking
       })
     const canonicalRollout = process.platform === 'win32' ? `\\\\?\\${physicalPath}` : physicalPath
@@ -53,6 +62,7 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     await expect(
       find(join(homePath, 'sessions', '2026', '12', '05', 'rollout-a.jsonl'))
     ).resolves.toBeNull()
+    expect(realpath).not.toHaveBeenCalledWith(join(wslHome, 'sessions'))
   })
 
   it('rejects unsafe or unrelated Windows namespace paths before probing files', () => {

@@ -23,7 +23,11 @@ vi.mock('@orca/process-host', async (importOriginal) => {
   }
 })
 
-import { holdThreadLockFolders, sweepCodexThreadLockFolder } from './codex-thread-writer-locks'
+import {
+  holdThreadLockFolders,
+  startCodexThreadLockProbe,
+  sweepCodexThreadLockFolder
+} from './codex-thread-writer-locks'
 
 const MINE = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
 const OTHER = '0199a1b3-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
@@ -81,6 +85,11 @@ describe('sweepCodexThreadLockFolder', () => {
       const heldPath = join(locks, `${MINE}.lock`)
       const unrelatedPath = join(locks, `${OTHER}.lock`)
       writeFileSync(unrelatedPath, '')
+      const probe = (mode: 'check' | 'wait') =>
+        startCodexThreadLockProbe([locks], false, [], undefined, [MINE], {
+          windowsWriterProbe: mode
+        })
+      await expect(probe('check')).resolves.toEqual({ answer: 'idle' })
       const writer = spawnProcess({
         program: windowsPowerShellPath(),
         args: [
@@ -97,13 +106,13 @@ describe('sweepCodexThreadLockFolder', () => {
       try {
         const firstOutput = await Promise.race([once(writer.stdout, 'data'), closed])
         expect(String(firstOutput[0]).trim()).toBe('held')
-        const waitForIdle = () => sweepCodexThreadLockFolder([locks], [MINE], { waitForIdle: true })
-        await expect(waitForIdle()).resolves.toBe('unknown')
+        await expect(probe('check')).resolves.toEqual({ answer: 'held' })
+        await expect(probe('wait')).resolves.toBeNull()
         expect(existsSync(heldPath)).toBe(true)
 
         // Release only once the second probe has started.
         spawnHook.onChild = () => writer.stdin.end('\n')
-        await expect(waitForIdle()).resolves.toBe('swept')
+        await expect(probe('wait')).resolves.toEqual({ answer: 'idle' })
         expect(existsSync(heldPath)).toBe(false)
         expect(existsSync(unrelatedPath)).toBe(true)
       } finally {

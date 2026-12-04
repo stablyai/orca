@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -8,6 +8,50 @@ import type { PtySpawnIpcDeps } from './spawn-types'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { getLocalPtyProvider } from '../provider/registry'
 import { DaemonPtyInventoryObservation } from '../../../daemon/providers/adapter/daemon-pty-inventory-observation'
+import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
+import { CODEX_WINDOWS_RESTART_UNAVAILABLE } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+
+it.runIf(process.platform === 'win32')(
+  'keeps a verified conversation running when the old writer has no lock evidence',
+  async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-unproven-writer-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)
+    try {
+      const home = join(dataDir, 'codex')
+      const day = join(home, 'sessions', '2026', '12', '04')
+      const id = '00000000-0000-4000-8000-000000000726'
+      const transcriptPath = join(day, `rollout-2026-12-04T00-00-00-${id}.jsonl`)
+      await mkdir(day, { recursive: true })
+      await writeFile(transcriptPath, '{}\n')
+      const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+        getSettings: () => getDefaultSettings(dataDir),
+        getRuntimeHome: () => ({
+          getHostCodexHomePathsForSessionDiscovery: () => [home],
+          getRetainedHostCodexHookHomePaths: () => [home],
+          isHostSystemDefaultRealHomeSelected: () => false,
+          prepareAccountHistoryForPinnedHome: async () => {},
+          resolveSelectedHostAccountCodexHomePathForResume: () => home
+        })
+      })
+      await expect(
+        prepareCodexSessionResumeForLaunch({
+          providerSession: { key: 'session_id', id, transcriptPath },
+          target: { runtime: 'host' },
+          useSelectedAccount: true,
+          accountRestart: {
+            ptyId: 'pty-old',
+            stop: async () => {
+              throw new Error('Reached the stop without writer proof')
+            }
+          }
+        })
+      ).rejects.toThrow(CODEX_WINDOWS_RESTART_UNAVAILABLE)
+    } finally {
+      vi.unstubAllEnvs()
+      await rm(dataDir, { recursive: true, force: true })
+    }
+  }
+)
 
 it('keeps the old native Windows Codex PTY when its resume cannot be verified', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-restart-'))

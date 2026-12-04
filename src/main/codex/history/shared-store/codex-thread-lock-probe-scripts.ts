@@ -1,4 +1,4 @@
-// The helper scripts that sweep and hold Codex's thread-writer-locks folders (see startProbe).
+// The helper scripts that sweep and hold Codex's thread-writer-locks folders.
 export const COORDINATION_LOCK = '.coordination.lock'
 export const THREAD_LOCK_NAME =
   /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})\.lock$/i
@@ -136,6 +136,7 @@ export const POWERSHELL_PROBE = [
   "$sweepStdin = $env:ORCA_CODEX_SWEEP_STDIN -eq '1'",
   "$sweep = if ($sweepStdin) { @([Console]::In.ReadToEnd() -split '\\r?\\n' | Where-Object { $_ }) } else { @($env:ORCA_CODEX_SWEEP_IDS -split ',' | Where-Object { $_ }) }",
   "$waitForIdle = $env:ORCA_CODEX_HOLD -eq 'wait'",
+  "$checkOnly = $env:ORCA_CODEX_HOLD -eq 'check'",
   'do {',
   '$coordination = @()',
   '$retry = $false',
@@ -159,8 +160,8 @@ export const POWERSHELL_PROBE = [
   "    try { $l = [IO.File]::Open($path, 'Open', 'ReadWrite', 'ReadWrite, Delete') }",
   "    catch [IO.FileNotFoundException] { continue } catch { Answer 'unknown' }",
   '    $free = $false',
-  "    try { $l.Lock(0, 1); $l.Unlock(0, 1); $free = $true } catch { if (($_.Exception.GetBaseException().HResult -band 0xFFFF) -eq 33) { if (($i -eq 0 -or $waitForIdle) -and ($ids.Count -eq 0 -or $ids -contains [IO.Path]::GetFileNameWithoutExtension($path))) { $held = $true } } else { $l.Dispose(); Answer 'unknown' } } finally { $l.Dispose() }",
-  '    if ($free) { try { [IO.File]::Delete($path) } catch {} }',
+  "    try { $l.Lock(0, 1); $l.Unlock(0, 1); $free = $true } catch { if (($_.Exception.GetBaseException().HResult -band 0xFFFF) -eq 33) { if (($i -eq 0 -or $waitForIdle -or $checkOnly) -and ($ids.Count -eq 0 -or $ids -contains [IO.Path]::GetFileNameWithoutExtension($path))) { $held = $true } } else { $l.Dispose(); Answer 'unknown' } } finally { $l.Dispose() }",
+  '    if ($free -and !$checkOnly) { try { [IO.File]::Delete($path) } catch {} }',
   '  }',
   '}',
   'if ($waitForIdle -and $held) {',
