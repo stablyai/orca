@@ -164,7 +164,11 @@ export class StructuredAgentSessionQueuedMessageDrain {
         }
       : undefined
     const result = await journal.claimAutomaticSubmission(
-      { clientMessageId: createStructuredAgentSessionOperationId(randomUUID), fence },
+      {
+        clientMessageId: createStructuredAgentSessionOperationId(randomUUID),
+        fence,
+        ...(this.deps.onMessageAdmitted ? { includeFirstAdmission: true } : {})
+      },
       async () => {
         const selection = await this.deps.captureSelection(sessionId, journal)
         if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
@@ -194,6 +198,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
           sessionId,
           workspaceId: record.location.workspaceId,
           clientMessageId: result.clientMessageId,
+          ...(result.firstAdmissionId ? { firstAdmissionId: result.firstAdmissionId } : {}),
           body: result.body,
           joinsRunningTurn: result.steer
         })

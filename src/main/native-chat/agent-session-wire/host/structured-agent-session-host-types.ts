@@ -399,6 +399,8 @@ export type AdmittedMessage = {
   workspaceId: string
   /** The send's id; its journal item is `agentJournalSubmissionKey(clientMessageId)`. */
   clientMessageId: string
+  /** The same message's original admission, for side effects already keyed on that attempt. */
+  firstAdmissionId?: string
   body: AgentJournalMessageItem
   /** Sent into the running turn rather than opening one. */
   joinsRunningTurn: boolean

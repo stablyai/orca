@@ -23,6 +23,10 @@ import { readAgentAccountSwitchFrame } from '../../../../../shared/native-chat/t
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionAccountMoveEdge } from '../../recovery/structured-agent-session-account-move-holds'
+import { SlackMirror } from '../../../../external-conversations/slack-mirror'
+import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
@@ -198,18 +202,88 @@ it('sends a fresh message once on the selected account after a failed worker dis
   expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
 })
 
-it('keeps a send that races new work and delivers the edited text once on the selected account', async () => {
+it('delivers a raced and edited send on the selected account with one Slack post through a retry', async () => {
   const chat = await idleClaudeChat()
   await chat.hitUsageLimit()
   chat.select('/homes/b')
   let dispatchOpen = false
   const { host } = chat.rig
   host.deps.hasOpenDispatch = () => dispatchOpen
-  host.deps.onMessageAdmitted = () => {
-    dispatchOpen = true
+  const firstPost = Promise.withResolvers<void>()
+  const loseFirstReply = Promise.withResolvers<void>()
+  const admitted: string[] = []
+  const requests: string[] = []
+  const posted = new Map<string, string>()
+  const folder: { id: string; externalConversations: ExternalConversationLink[] } = {
+    id: 'folder',
+    externalConversations: [
+      {
+        source: 'slack',
+        externalId: 'T1:C9:1700000000.000001:U5',
+        sessionId: SESSION,
+        agent: 'claude',
+        paneKey: `native-chat:${SESSION}`,
+        bot: { kind: 'bot', botId: 'bot' },
+        createdAt: 1,
+        mirror: true,
+        mirrorChosen: true
+      }
+    ]
+  }
+  const mirror = new SlackMirror({
+    store: {
+      getRepos: () => [],
+      getWorktreeMeta: () => undefined,
+      getAllWorktreeMeta: () => ({}),
+      setWorktreeMeta: () => {},
+      getFolderWorkspace: () => folder,
+      getFolderWorkspaces: () => [folder],
+      updateFolderWorkspace: (_id, { externalConversations }) => {
+        folder.externalConversations = externalConversations
+      }
+    },
+    cloud: () => ({
+      cloudFeatures: () => new Set(['slack.mirror']),
+      call: async (path, body, schema) => {
+        if (
+          !path.endsWith('/mirror') ||
+          !body ||
+          typeof body !== 'object' ||
+          !('clientMessageId' in body) ||
+          typeof body.clientMessageId !== 'string'
+        ) {
+          throw new Error('Expected a mirror post')
+        }
+        const key = body.clientMessageId
+        requests.push(key)
+        if (!posted.has(key)) {
+          posted.set(key, String(posted.size + 1))
+        }
+        if (requests.length === 1) {
+          firstPost.resolve()
+          await loseFirstReply.promise
+          return { ok: false, status: null, error: 'transient', retryAfterMs: null }
+        }
+        return { ok: true, value: schema.parse({ ts: posted.get(key) }) }
+      }
+    }),
+    orcaName: () => 'QA',
+    botSetting: () => undefined,
+    emitTurnEnd: () => true,
+    readMessage: async () => null,
+    signal: new AbortController().signal,
+    random: () => 0
+  })
+  host.deps.onMessageAdmitted = (message) => {
+    if (admitted.length === 0) {
+      dispatchOpen = true
+    }
+    admitted.push(message.clientMessageId)
+    mirror.admitted({ ...message, workspaceId: folderWorkspaceKey(folder.id) })
   }
   const sent = chat.rig.send('Update staging')
   expect(await sent.result).toMatchObject({ ok: true })
+  await firstPost.promise
   await eventually(async () =>
     expect((await chat.rig.submission(sent.id))?.keptAsQueuedMessageId).toBe(sent.id)
   )
@@ -239,13 +313,21 @@ it('keeps a send that races new work and delivers the edited text once on the se
   ).toMatchObject({ ok: true, value: { status: 'updated' } })
 
   dispatchOpen = false
-  host.deps.onMessageAdmitted = undefined
   chat.dispatchEnded(SESSION)
   const delivery = () =>
     chat.rig.dispatch.mock.calls
       .map(([input]) => input)
       .filter((input) => JSON.stringify(input.body.blocks).includes('Update '))
   await eventually(() => expect(delivery()).toHaveLength(1))
+  loseFirstReply.resolve()
+  const postKey = agentJournalSubmissionKey(sent.id)
+  await eventually(() =>
+    expect(folder.externalConversations[0]?.mirrorPosts?.[postKey]?.state).toBe('posted')
+  )
+  expect(admitted).toHaveLength(2)
+  expect(admitted[1]).not.toBe(sent.id)
+  expect(requests).toEqual([sent.id, sent.id])
+  expect([...posted.keys()]).toEqual([sent.id])
   expect(delivery()[0]).toMatchObject({
     fence: chat.child()?.fence,
     body: { blocks: [{ type: 'text', text: 'Update production' }] }

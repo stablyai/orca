@@ -123,13 +123,17 @@ export class SlackMirror extends SlackMirrorLinks {
     if (!isPersonsMessage(message.body) || !slackMirrorMayPost(link) || !this.enabled()) {
       return
     }
-    const itemId = agentJournalSubmissionKey(message.clientMessageId)
+    const clientMessageId = message.firstAdmissionId ?? message.clientMessageId
+    const itemId = agentJournalSubmissionKey(clientMessageId)
     const posts = this.turnPosts.get(message.sessionId) ?? new Set<string>()
     posts.add(itemId)
     this.turnPosts.set(message.sessionId, posts)
+    if (link.mirrorPosts?.[itemId]) {
+      return
+    }
     // Recorded now, so a turn that ends before the post answers waits for it.
     this.record(linked, itemId, { state: 'posting', at: Date.now() })
-    void this.postOnce(message.sessionId, itemId, message.clientMessageId, message.body)
+    void this.postOnce(message.sessionId, itemId, clientMessageId, message.body)
   }
 
   /** Whether the thread saw the chat's running turn: one of its messages is posted or posting, not

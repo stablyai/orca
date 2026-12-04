@@ -57,6 +57,7 @@ export type JournalAutomaticSubmissionResult =
       kind: 'claimed'
       messageId: string
       clientMessageId: string
+      firstAdmissionId?: string
       body: AgentJournalMessageItem
       /** Handed into the running turn rather than opening one. */
       steer: boolean

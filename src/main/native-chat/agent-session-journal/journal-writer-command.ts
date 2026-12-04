@@ -90,7 +90,12 @@ export type JournalWriterCommand = {
 
 export type JournalWriterInputOperation =
   | ({ kind: 'send-admission' } & JournalSendAdmission)
-  | { kind: 'automatic-submission'; clientMessageId: string; fence: number }
+  | {
+      kind: 'automatic-submission'
+      clientMessageId: string
+      fence: number
+      includeFirstAdmission?: true
+    }
   | { kind: 'queue-batch'; batch: AgentSessionQueueBatch; clientMessageId: string; fence: number }
   | { kind: 'edit-lease'; operation: JournalDomainEditLeaseOperation }
   | {

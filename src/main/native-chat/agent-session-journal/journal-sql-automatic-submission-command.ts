@@ -13,6 +13,24 @@ import { journalSqlFailure } from './journal-sql-failure'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import type { JournalWriterCommand } from './journal-writer-command'
 
+/** A direct send kept as a card keeps its key. A card's earlier claims share its family. */
+function firstQueuedAdmission(scope: JournalSqlScope, messageId: string): string | undefined {
+  const direct = scope.db
+    .prepare(`SELECT message_id FROM journal_submission_attempts
+      WHERE session_id=? AND epoch=? AND message_id=? AND current=1
+        AND CASE WHEN json_valid(payload_json)
+          THEN json_extract(payload_json, '$.keptAsQueuedMessageId')=message_id END`)
+    .get(...scope.prefix, messageId)
+  const first =
+    direct ??
+    scope.db
+      .prepare(`SELECT message_id FROM journal_submission_attempts INDEXED BY journal_submission_family
+        WHERE session_id=? AND epoch=? AND admission_family_id=? AND current=1
+        ORDER BY attempt_sequence,attempt_index,ordinal LIMIT 1`)
+      .get(...scope.prefix, messageId)
+  return first ? String(scope.examined(first).message_id) : undefined
+}
+
 /** SQL owns the selected card, its sparse intent and its conversion failure policy. */
 export function applyJournalSqlAutomaticSubmissionCommand(
   db: Database.Database,
@@ -100,6 +118,10 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   const restoreRequestEvents = checkpointJournalRequestEvents(db)
   db.exec('SAVEPOINT journal_automatic_submission')
   try {
+    const firstAdmissionId =
+      operation.includeFirstAdmission && !card.body.from
+        ? firstQueuedAdmission(scope, card.messageId)
+        : undefined
     const result = applyJournalDomainSubmission(
       db,
       stateDirectory,
@@ -135,6 +157,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         kind: 'claimed',
         messageId: card.messageId,
         clientMessageId: operation.clientMessageId,
+        ...(firstAdmissionId ? { firstAdmissionId } : {}),
         body: card.body,
         steer: steer === true,
         ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})

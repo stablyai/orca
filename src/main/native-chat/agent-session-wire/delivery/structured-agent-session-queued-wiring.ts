@@ -102,7 +102,9 @@ export function wireStructuredAgentSessionQueuedMessages(
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
     queuedAgentMessageOwed: (sessionId, from) =>
       context().deps.queuedAgentMessageOwed?.(sessionId, from) ?? 'owed',
-    onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
+    get onMessageAdmitted() {
+      return context().deps.onMessageAdmitted
+    },
     commitPendingProviderSwitch: (sessionId) =>
       commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
     stageTargetSelection: (sessionId, target, clientMessageId, closed) =>
