@@ -1,7 +1,8 @@
-// Hold dnd-kit drag-end teardown until main's answering move frame flushes for one store write and one React commit.
+// Hold pointer-sensor drag-end until main's answering move frame flushes synchronously on SyncLane.
 
-import { useCallback, useRef, type RefObject } from 'react'
-import type { CancelDrop } from '@dnd-kit/core'
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
+import type { DragEndEvent } from '@dnd-kit/core'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { TabDragActivationSnapshot } from '../../../store/slices/tabs/tabs-slice-contract'
 import type { TabGroupPanelGeometrySnapshot } from './tab-group-panel-split-target'
@@ -16,6 +17,8 @@ export type SettledHeldTabDrop = {
   restoreSnapshot: boolean
   sourceRestore?: TabDragItemData
 }
+
+export type HoldTabDragEndHandler = (event: DragEndEvent, completeEnd: () => void) => boolean
 
 type PendingHeldDrop = {
   handled: boolean
@@ -39,7 +42,7 @@ export function useHeldTabDragEnd({
   releaseMissedEndFallback: () => void
   releaseWebviewDragPassthrough: () => void
 }): {
-  cancelDrop: CancelDrop | undefined
+  holdDragEnd: HoldTabDragEndHandler | undefined
   abortHeldDragEnd: () => void
   consumeHeldDragEnd: () => SettledHeldTabDrop | null
 } {
@@ -62,16 +65,12 @@ export function useHeldTabDragEnd({
     }
   }, [])
 
-  const holdDragEnd = useCallback<CancelDrop>(
-    (event) => {
+  const holdDragEnd = useCallback<HoldTabDragEndHandler>(
+    (event, completeEnd) => {
       if (!ORCA_LAYOUT_OWNER_IS_MAIN || !tabDragActiveRef.current) {
         return false
       }
       let settled = false
-      let resolveDrop!: (cancel: boolean) => void
-      const wait = new Promise<boolean>((resolve) => {
-        resolveDrop = resolve
-      })
       let cleanupInterrupts = (): void => {}
       let heldResolved: { activeData: TabDragItemData; targetGroupId: string } | null = null
       const finishHeld = (restoreSnapshot: boolean, sourceRestore?: TabDragItemData): void => {
@@ -85,7 +84,8 @@ export function useHeldTabDragEnd({
           restoreSnapshot,
           sourceRestore
         }
-        resolveDrop(false)
+        // Without cancelDrop, dnd-kit's onEnd runs synchronously; caller's flushSync keeps it on SyncLane.
+        completeEnd()
       }
       const held = tryHoldMainOwnedTabDragDrop({
         event,
@@ -94,20 +94,22 @@ export function useHeldTabDragEnd({
         snapshot: preDragActivationSnapshotRef.current,
         onFrame: () => finishHeld(false),
         onSettled: (outcome, moveAsToday) => {
-          if (outcome === 'asToday') {
-            const moved = moveAsToday?.() ?? false
-            const sourceRestore =
-              moved && heldResolved
-                ? resolveSourceGroupRestoreOnDrop(
-                    heldResolved.activeData,
-                    heldResolved.targetGroupId,
-                    false
-                  )
-                : undefined
-            finishHeld(!moved, sourceRestore)
-            return
-          }
-          finishHeld(true)
+          flushSync(() => {
+            if (outcome === 'asToday') {
+              const moved = moveAsToday?.() ?? false
+              const sourceRestore =
+                moved && heldResolved
+                  ? resolveSourceGroupRestoreOnDrop(
+                      heldResolved.activeData,
+                      heldResolved.targetGroupId,
+                      false
+                    )
+                  : undefined
+              finishHeld(!moved, sourceRestore)
+              return
+            }
+            finishHeld(true)
+          })
         }
       })
       if (!held) {
@@ -122,34 +124,44 @@ export function useHeldTabDragEnd({
       releaseMissedEndFallback()
       releaseWebviewDragPassthrough()
 
-      const abort = (): void => {
+      const abort = (flushSynchronously: boolean): void => {
         if (settled) {
           return
         }
         held.cancelWait()
-        finishHeld(true)
+        if (flushSynchronously) {
+          flushSync(() => finishHeld(true))
+        } else {
+          finishHeld(true)
+        }
       }
+      const abortOnInterrupt = (): void => abort(true)
+      const abortWithoutFlushSync = (): void => abort(false)
       if (typeof window !== 'undefined') {
         const onKeydown = (keyEvent: KeyboardEvent): void => {
           if (keyEvent.code === 'Escape') {
-            abort()
+            abort(true)
           }
         }
-        const timer = window.setTimeout(abort, HELD_DRAG_END_SAFETY_CAP_MS)
-        window.addEventListener('pointerdown', abort, { capture: true })
-        window.addEventListener('blur', abort)
+        const timer = window.setTimeout(abortOnInterrupt, HELD_DRAG_END_SAFETY_CAP_MS)
+        window.addEventListener('pointerdown', abortOnInterrupt, { capture: true })
+        window.addEventListener('blur', abortOnInterrupt)
         window.addEventListener('keydown', onKeydown, { capture: true })
         cleanupInterrupts = () => {
           window.clearTimeout(timer)
-          window.removeEventListener('pointerdown', abort, { capture: true })
-          window.removeEventListener('blur', abort)
+          window.removeEventListener('pointerdown', abortOnInterrupt, { capture: true })
+          window.removeEventListener('blur', abortOnInterrupt)
           window.removeEventListener('keydown', onKeydown, { capture: true })
         }
       }
       if (!settled) {
-        pendingHeldDropRef.current = { handled: false, restoreSnapshot: true, abort }
+        pendingHeldDropRef.current = {
+          handled: false,
+          restoreSnapshot: true,
+          abort: abortWithoutFlushSync
+        }
       }
-      return wait
+      return true
     },
     [
       dragGeometryRef,
@@ -161,8 +173,18 @@ export function useHeldTabDragEnd({
     ]
   )
 
+  const holdDragEndRef = useRef<HoldTabDragEndHandler>(holdDragEnd)
+  useLayoutEffect(() => {
+    holdDragEndRef.current = holdDragEnd
+  }, [holdDragEnd])
+
+  const stableHoldDragEnd = useCallback<HoldTabDragEndHandler>(
+    (event, completeEnd) => holdDragEndRef.current(event, completeEnd),
+    []
+  )
+
   return {
-    cancelDrop: ORCA_LAYOUT_OWNER_IS_MAIN ? holdDragEnd : undefined,
+    holdDragEnd: ORCA_LAYOUT_OWNER_IS_MAIN ? stableHoldDragEnd : undefined,
     abortHeldDragEnd,
     consumeHeldDragEnd
   }

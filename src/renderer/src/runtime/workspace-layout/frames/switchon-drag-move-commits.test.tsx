@@ -1,0 +1,415 @@
+// @vitest-environment happy-dom
+// Verify drag-move commits through a real DndContext + TabDragPointerSensor without act() masking SyncLane vs DefaultLane splits.
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import { Profiler, useRef } from 'react'
+import { DndContext, DragOverlay } from '@dnd-kit/core'
+import { SortableContext, useSortable } from '@dnd-kit/sortable'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
+import { _resetLayoutFramePositionForTests } from '@/runtime/workspace-layout/frames/layout-frame-position'
+import { hasHeldDragEnds } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
+import { installLayoutFrameApplyCheck } from '@/runtime/workspace-layout/testing/workspace-layout-frame-apply-check.test-fixture'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
+import { useTabDragSplit } from '@/components/tab-group/drag/useTabDragSplit'
+import { TabGroupBodyDroppable } from '@/components/tab-group/drag/TabGroupBodyDroppable'
+import {
+  flushMicrotasks,
+  GROUP_A,
+  GROUP_B,
+  seedTwoGroupState,
+  tabDragData,
+  WT
+} from './switchon-one-commit.test-fixture'
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => {
+  const { runtimeRpcClientWithLayoutApply } =
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  const actual = await importOriginal<typeof RuntimeRpcCallModule>()
+  return runtimeRpcClientWithLayoutApply({
+    ...actual,
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+})
+
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
+
+vi.mock('@/store/index', async () => {
+  const { createTestStore: makeStore } = await import('@/store/testing/app-store-test-fixture')
+  return { useAppStore: makeStore() }
+})
+
+const { useAppStore: store } = await import('@/store/index')
+
+function rectFor(left: number, top: number, width: number, height: number): DOMRect {
+  return new DOMRect(left, top, width, height)
+}
+
+function SortableTestTab({
+  tabId,
+  groupId,
+  index,
+  rect
+}: {
+  tabId: string
+  groupId: string
+  index: number
+  rect: DOMRect
+}): React.JSX.Element {
+  const { attributes, listeners, setNodeRef } = useSortable({
+    id: `terminal:${tabId}`,
+    data: tabDragData(tabId, groupId, index)
+  })
+  return (
+    <button
+      ref={(el) => {
+        if (el) {
+          el.getBoundingClientRect = () => rect
+        }
+        setNodeRef(el)
+      }}
+      data-testid={`tab-${tabId}`}
+      data-group-id={groupId}
+      {...attributes}
+      {...listeners}
+    >
+      {tabId}
+    </button>
+  )
+}
+
+function TestGroupShell({
+  groupId,
+  bodyRect,
+  tabRects,
+  onShellRender
+}: {
+  groupId: string
+  bodyRect: DOMRect
+  tabRects: Record<string, DOMRect>
+  onShellRender: () => void
+}): React.JSX.Element {
+  onShellRender()
+  const tabOrder = store(
+    (s) => s.groupsByWorktree[WT]?.find((g) => g.id === groupId)?.tabOrder ?? []
+  )
+  const bodyNodeRef = useRef<HTMLDivElement | null>(null)
+  const setBodyDropRefRef = useRef<((node: HTMLDivElement | null) => void) | null>(null)
+  return (
+    <div data-tab-group-strip-id={groupId}>
+      <SortableContext items={tabOrder.map((id) => `terminal:${id}`)}>
+        {tabOrder.map((tabId, index) => (
+          <SortableTestTab
+            key={tabId}
+            tabId={tabId}
+            groupId={groupId}
+            index={index + 1}
+            rect={tabRects[tabId] ?? rectFor(index * 100, 0, 100, 32)}
+          />
+        ))}
+      </SortableContext>
+      <TabGroupBodyDroppable
+        groupId={groupId}
+        worktreeId={WT}
+        bodyNodeRef={bodyNodeRef}
+        setBodyDropRefRef={setBodyDropRefRef}
+      />
+      <div
+        ref={(el) => {
+          if (el) {
+            el.getBoundingClientRect = () => bodyRect
+          }
+          bodyNodeRef.current = el
+          setBodyDropRefRef.current?.(el)
+        }}
+        data-tab-group-body-id={groupId}
+        data-worktree-id={WT}
+      />
+    </div>
+  )
+}
+
+function waitMacrotask(ms = 25): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+  'switch-on real DndContext drag move commit count (no act masking)',
+  () => {
+    let main: TabsDrawnFromMain | undefined
+    let oracle: ReturnType<typeof installLayoutFrameApplyCheck> | undefined
+
+    beforeEach(() => {
+      _resetLayoutFramePositionForTests()
+      vi.stubGlobal(
+        'window',
+        Object.assign(globalThis.window, {
+          api: {
+            worktrees: { updateMeta: vi.fn() },
+            pty: {
+              spawn: vi.fn().mockResolvedValue({ id: 'pty-spawn' }),
+              write: vi.fn(),
+              resize: vi.fn(),
+              kill: vi.fn()
+            }
+          }
+        })
+      )
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe(): void {}
+          unobserve(): void {}
+          disconnect(): void {}
+        }
+      )
+      oracle = installLayoutFrameApplyCheck()
+    })
+
+    afterEach(() => {
+      cleanup()
+      oracle?.uninstall()
+      oracle = undefined
+      main?.close()
+      main = undefined
+      layoutApplyTestTransport.reset()
+      _resetLayoutFramePositionForTests()
+    })
+
+    async function bootAndRender() {
+      seedTwoGroupState(store)
+      main = await drawTabsFromMain(store)
+      oracle?.forgetBuilds()
+
+      let commits = 0
+      let shellRenders = 0
+      let latestDragActive = false
+      const tabRects: Record<string, DOMRect> = {
+        t1: rectFor(0, 0, 100, 32),
+        t2: rectFor(100, 0, 100, 32),
+        t3: rectFor(400, 0, 100, 32)
+      }
+      const bodyRectA = rectFor(0, 32, 350, 400)
+      const bodyRectB = rectFor(400, 32, 350, 400)
+
+      function WorkspaceDragTree(): React.JSX.Element {
+        const drag = useTabDragSplit({ worktreeId: WT, enabled: true })
+        latestDragActive = drag.activeDrag !== null
+        return (
+          <div ref={drag.setDragRootNode}>
+            <DndContext
+              sensors={drag.sensors}
+              collisionDetection={drag.collisionDetection}
+              onDragStart={drag.onDragStart}
+              onDragMove={drag.onDragMove}
+              onDragOver={drag.onDragOver}
+              onDragEnd={drag.onDragEnd}
+              onDragCancel={drag.onDragCancel}
+              autoScroll={false}
+            >
+              <TestGroupShell
+                groupId={GROUP_A}
+                bodyRect={bodyRectA}
+                tabRects={tabRects}
+                onShellRender={() => {
+                  shellRenders += 1
+                }}
+              />
+              <TestGroupShell
+                groupId={GROUP_B}
+                bodyRect={bodyRectB}
+                tabRects={tabRects}
+                onShellRender={() => {
+                  shellRenders += 1
+                }}
+              />
+              {drag.activeDrag ? (
+                <DragOverlay dropAnimation={null}>
+                  <div data-testid="drag-overlay">dragging</div>
+                </DragOverlay>
+              ) : null}
+            </DndContext>
+          </div>
+        )
+      }
+
+      const rendered = render(
+        <Profiler
+          id="real-dnd-tree"
+          onRender={() => {
+            commits += 1
+          }}
+        >
+          <WorkspaceDragTree />
+        </Profiler>
+      )
+      await waitMacrotask()
+      return {
+        rendered,
+        get commits() {
+          return commits
+        },
+        get shellRenders() {
+          return shellRenders
+        },
+        get dragActive() {
+          return latestDragActive
+        },
+        resetCounts() {
+          commits = 0
+          shellRenders = 0
+        }
+      }
+    }
+
+    async function performDrag(
+      el: HTMLElement,
+      start: { x: number; y: number },
+      end: { x: number; y: number }
+    ): Promise<void> {
+      fireEvent.pointerDown(el, {
+        isPrimary: true,
+        button: 0,
+        clientX: start.x,
+        clientY: start.y
+      })
+      // Two distance-exceeding samples activate TabDragPointerSensor without waiting 50ms.
+      fireEvent.pointerMove(document, { clientX: start.x + 20, clientY: start.y })
+      fireEvent.pointerMove(document, { clientX: start.x + 30, clientY: start.y })
+      await waitMacrotask()
+      fireEvent.pointerMove(document, { clientX: end.x, clientY: end.y })
+      await waitMacrotask()
+      fireEvent.pointerUp(document, { clientX: end.x, clientY: end.y })
+    }
+
+    it('cross-group drag move tears down DragOverlay in the same SyncLane commit with 1 store write and <= 2 commits', async () => {
+      const ctx = await bootAndRender()
+      const tab2 = ctx.rendered.getByTestId('tab-t2')
+
+      // Start dragging t2 over Group B's tab t3 (right side -> index 1 in Group B).
+      fireEvent.pointerDown(tab2, { isPrimary: true, button: 0, clientX: 150, clientY: 16 })
+      fireEvent.pointerMove(document, { clientX: 170, clientY: 16 })
+      fireEvent.pointerMove(document, { clientX: 185, clientY: 16 })
+      await waitMacrotask()
+      expect(ctx.dragActive).toBe(true)
+      expect(ctx.rendered.queryByTestId('drag-overlay')).not.toBeNull()
+
+      fireEvent.pointerMove(document, { clientX: 485, clientY: 16 })
+      await waitMacrotask()
+
+      layoutApplyTestTransport.answerWith('pending')
+      let storeWrites = 0
+      const unsub = store.subscribe(() => {
+        storeWrites += 1
+      })
+      ctx.resetCounts()
+
+      // Drop: pointerup must do 0 store writes and 0 commits while held.
+      fireEvent.pointerUp(document, { clientX: 485, clientY: 16 })
+      await flushMicrotasks()
+      expect(storeWrites).toBe(0)
+      expect(ctx.commits).toBe(0)
+      expect(hasHeldDragEnds()).toBe(true)
+      expect(ctx.dragActive).toBe(true)
+
+      // Answer from main WITHOUT act(): SyncLane flush must commit move AND tear down DragOverlay before any macrotask.
+      layoutApplyTestTransport.answerWith('apply')
+      layoutApplyTestTransport.answerPending()
+      await main!.settle()
+      await flushMicrotasks()
+
+      expect(storeWrites).toBe(1)
+      expect(hasHeldDragEnds()).toBe(false)
+      expect(ctx.dragActive).toBe(false)
+      expect(ctx.rendered.queryByTestId('drag-overlay')).toBeNull()
+      expect(
+        store.getState().groupsByWorktree[WT]?.find((g) => g.id === GROUP_B)?.tabOrder
+      ).toEqual(['t3', 't2'])
+      expect(store.getState().activeGroupIdByWorktree[WT]).toBe(GROUP_B)
+      expect(store.getState().activeTabId).toBe('t2')
+
+      const commitsAfterFlush = ctx.commits
+      const shellRendersAfterFlush = ctx.shellRenders
+      expect(commitsAfterFlush).toBeLessThanOrEqual(2)
+      expect(shellRendersAfterFlush).toBe(2)
+
+      // Yield macrotasks so any stray DefaultLane / AnimationManager / SetDroppableDisabled commits would fire.
+      await waitMacrotask()
+      unsub()
+
+      expect(storeWrites).toBe(1)
+      expect(ctx.commits).toBe(commitsAfterFlush)
+      expect(ctx.shellRenders).toBe(2)
+      expect(oracle?.failures).toEqual([])
+    })
+
+    it('same-group reorder commits in 1 store write and <= 2 React commits with zero trailing macrotask commits', async () => {
+      const ctx = await bootAndRender()
+      const tab2 = ctx.rendered.getByTestId('tab-t2')
+
+      fireEvent.pointerDown(tab2, { isPrimary: true, button: 0, clientX: 150, clientY: 16 })
+      fireEvent.pointerMove(document, { clientX: 130, clientY: 16 })
+      fireEvent.pointerMove(document, { clientX: 110, clientY: 16 })
+      await waitMacrotask()
+      fireEvent.pointerMove(document, { clientX: 15, clientY: 16 })
+      await waitMacrotask()
+
+      layoutApplyTestTransport.answerWith('pending')
+      let storeWrites = 0
+      const unsub = store.subscribe(() => {
+        storeWrites += 1
+      })
+      ctx.resetCounts()
+
+      fireEvent.pointerUp(document, { clientX: 15, clientY: 16 })
+      await flushMicrotasks()
+      expect(storeWrites).toBe(0)
+      expect(ctx.commits).toBe(0)
+      expect(hasHeldDragEnds()).toBe(true)
+
+      layoutApplyTestTransport.answerWith('apply')
+      layoutApplyTestTransport.answerPending()
+      await main!.settle()
+      await flushMicrotasks()
+
+      const commitsAfterFlush = ctx.commits
+      expect(commitsAfterFlush).toBeLessThanOrEqual(2)
+      expect(ctx.dragActive).toBe(false)
+      expect(ctx.rendered.queryByTestId('drag-overlay')).toBeNull()
+
+      await waitMacrotask()
+      unsub()
+
+      expect(storeWrites).toBe(1)
+      expect(ctx.commits).toBe(commitsAfterFlush)
+      expect(ctx.shellRenders).toBe(2)
+      expect(
+        store.getState().groupsByWorktree[WT]?.find((g) => g.id === GROUP_A)?.tabOrder
+      ).toEqual(['t2', 't1'])
+      expect(oracle?.failures).toEqual([])
+    })
+
+    it('interrupting a held drop with Escape clears drag state synchronously without leaving a hold', async () => {
+      const ctx = await bootAndRender()
+      const tab2 = ctx.rendered.getByTestId('tab-t2')
+      layoutApplyTestTransport.answerWith('pending')
+      await performDrag(tab2, { x: 150, y: 16 }, { x: 485, y: 16 })
+      await flushMicrotasks()
+      expect(hasHeldDragEnds()).toBe(true)
+      expect(ctx.dragActive).toBe(true)
+
+      fireEvent.keyDown(window, { code: 'Escape' })
+      expect(hasHeldDragEnds()).toBe(false)
+      expect(ctx.dragActive).toBe(false)
+      expect(ctx.rendered.queryByTestId('drag-overlay')).toBeNull()
+    })
+  }
+)

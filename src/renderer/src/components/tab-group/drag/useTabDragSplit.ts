@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
 import {
-  type CancelDrop,
   type CollisionDetection,
   type DragEndEvent,
   type DragMoveEvent,
@@ -16,7 +15,7 @@ import type { TabDragActivationSnapshot } from '../../../store/slices/tabs/tabs-
 import { useHoveredTabInsertion, type HoveredTabInsertion } from './tab-insertion'
 import { captureTabDragActivationSnapshot } from './tab-drag-preview-activation'
 import { getDragPointer } from './tab-drag-pointer'
-import { TabDragPointerSensor } from './tab-drag-pointer-sensor'
+import { TabDragPointerSensor, type TabDragPointerSensorOptions } from './tab-drag-pointer-sensor'
 import {
   captureTabGroupPanelGeometrySnapshot,
   type TabGroupPanelGeometrySnapshot
@@ -65,7 +64,6 @@ export function useTabDragSplit({
   enabled?: boolean
 }): {
   activeDrag: TabDragItemData | null
-  cancelDrop: CancelDrop | undefined
   collisionDetection: CollisionDetection
   hoveredDropTarget: HoveredTabDropTarget | null
   hoveredTabInsertion: HoveredTabInsertion | null
@@ -96,7 +94,7 @@ export function useTabDragSplit({
     releaseWebviewDragPassthrough,
     setDragRootNode: setGestureRootNode
   } = useTabDragGestureLifecycle({ clearDragStateRef, tabDragActiveRef })
-  const { cancelDrop, abortHeldDragEnd, consumeHeldDragEnd } = useHeldTabDragEnd({
+  const { holdDragEnd, abortHeldDragEnd, consumeHeldDragEnd } = useHeldTabDragEnd({
     worktreeId,
     tabDragActiveRef,
     dragGeometryRef,
@@ -127,9 +125,12 @@ export function useTabDragSplit({
   // Use an impossible activation distance for hidden worktrees; changing sensor count changes dnd-kit effect dependency length.
   const activationDistance = getTabDragActivationDistance(enabled)
   // Why memoized: fresh options rebuild every tab's drag listeners and wake every tab through dnd-kit's context.
-  const pointerSensorOptions = useMemo(
-    () => ({ activationConstraint: { distance: activationDistance } }),
-    [activationDistance]
+  const pointerSensorOptions = useMemo<TabDragPointerSensorOptions>(
+    () => ({
+      activationConstraint: { distance: activationDistance },
+      ...(holdDragEnd ? { onHoldEnd: holdDragEnd } : {})
+    }),
+    [activationDistance, holdDragEnd]
   )
   const pointerSensor = useSensor(TabDragPointerSensor, pointerSensorOptions)
   const sensors = useSensors(pointerSensor)
@@ -257,7 +258,6 @@ export function useTabDragSplit({
 
   return {
     activeDrag,
-    cancelDrop,
     collisionDetection,
     hoveredDropTarget,
     hoveredTabInsertion: tabInsertion.hoveredTabInsertion,

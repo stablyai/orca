@@ -26,6 +26,7 @@ import {
 import { resetPaneStartOwnersForTests } from '@/store/terminals/tabs/creation/pane-start-owner'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { useTabDragSplit } from '@/components/tab-group/drag/useTabDragSplit'
+import type { TabDragPointerSensorOptions } from '@/components/tab-group/drag/tab-drag-pointer-sensor'
 import type { TabPaneDropData } from '@/components/tab-group/drag/tab-drag-data'
 import { recordTabDragPointer } from '@/components/tab-group/drag/tab-drag-pointer'
 import {
@@ -511,21 +512,20 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       }
     }
 
-    /** Mirror @dnd-kit/core's createHandler(DragEnd): await cancelDrop, then batch onDragEnd. */
-    async function dispatchDndPointerUp(
+    /** Mirror TabDragPointerSensor.handleEnd: consult onHoldEnd, else invoke dnd-kit's onEnd synchronously. */
+    function dispatchDndPointerUp(
       harness: ReturnType<typeof mountDragHarness>,
       event: DragEndEvent
-    ): Promise<void> {
-      const shouldCancel = harness.api.cancelDrop
-        ? await Promise.resolve(harness.api.cancelDrop(event))
-        : false
-      unstable_batchedUpdates(() => {
-        if (shouldCancel) {
-          harness.api.onDragCancel()
-        } else {
+    ): void {
+      const sensorOptions: TabDragPointerSensorOptions | undefined = harness.api.sensors[0]?.options
+      const completeEnd = (): void => {
+        unstable_batchedUpdates(() => {
           harness.api.onDragEnd(event)
-        }
-      })
+        })
+      }
+      if (!sensorOptions?.onHoldEnd?.(event, completeEnd)) {
+        completeEnd()
+      }
     }
 
     it('holds drag-end until main’s move frame flushes: one store write, one React commit, identical end state', async () => {
@@ -557,7 +557,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       harness.resetCommits()
 
       const dropEvent = dragEndEvent(draggedTab, tabB)
-      const pointerUpPromise = dispatchDndPointerUp(harness, dropEvent)
+      dispatchDndPointerUp(harness, dropEvent)
       await flushMicrotasks()
 
       // Pointerup itself did zero store writes and zero React commits while waiting for main's frame.
@@ -570,7 +570,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
         layoutApplyTestTransport.answerWith('apply')
         layoutApplyTestTransport.answerPending()
         await main!.settle()
-        await pointerUpPromise
       })
       unsub()
 
@@ -610,7 +609,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       })
       harness.resetCommits()
 
-      const pointerUpPromise = dispatchDndPointerUp(harness, dragEndEvent(draggedTab, tabA1))
+      dispatchDndPointerUp(harness, dragEndEvent(draggedTab, tabA1))
       await flushMicrotasks()
       expect(storeWrites).toBe(0)
       expect(harness.commits).toBe(0)
@@ -619,7 +618,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
         layoutApplyTestTransport.answerWith('apply')
         layoutApplyTestTransport.answerPending()
         await main!.settle()
-        await pointerUpPromise
       })
       unsub()
 
@@ -646,14 +644,13 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       expect(store.getState().activeGroupIdByWorktree[WT]).toBe(GROUP_B)
 
       layoutApplyTestTransport.answerWith('pending')
-      const pointerUpPromise = dispatchDndPointerUp(harness, dragEndEvent(draggedTab, paneB))
+      dispatchDndPointerUp(harness, dragEndEvent(draggedTab, paneB))
       await flushMicrotasks()
       expect(hasHeldDragEnds()).toBe(true)
 
       await act(async () => {
         layoutApplyTestTransport.answerPending({ ok: false, code: 'tab_not_found' })
         await main!.settle()
-        await pointerUpPromise
       })
 
       expect(hasHeldDragEnds()).toBe(false)
@@ -677,7 +674,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       })
 
       layoutApplyTestTransport.answerWith('pending')
-      const pointerUpPromise = dispatchDndPointerUp(harness, dragEndEvent(draggedTab, paneB))
+      dispatchDndPointerUp(harness, dragEndEvent(draggedTab, paneB))
       await flushMicrotasks()
 
       // User explicitly clicks t1 in Group A before main's move frame lands.
@@ -689,7 +686,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
         layoutApplyTestTransport.answerWith('apply')
         layoutApplyTestTransport.answerPending()
         await main!.settle()
-        await pointerUpPromise
       })
 
       // Move still landed in Group B, and focus stayed on t1 in Group A.
@@ -720,7 +716,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
       })
       harness.resetCommits()
 
-      const pointerUpPromise = dispatchDndPointerUp(harness, dragEndEvent(draggedTab, paneB))
+      dispatchDndPointerUp(harness, dragEndEvent(draggedTab, paneB))
       await flushMicrotasks()
       expect(storeWrites).toBe(0)
       expect(harness.commits).toBe(0)
@@ -729,7 +725,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
         layoutApplyTestTransport.answerWith('apply')
         layoutApplyTestTransport.answerPending()
         await main!.settle()
-        await pointerUpPromise
       })
       unsub()
 
@@ -755,7 +750,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
         storeWrites += 1
       })
       try {
-        const pointerUpPromise = dispatchDndPointerUp(harness, dragEndEvent(draggedTab, paneB))
+        dispatchDndPointerUp(harness, dragEndEvent(draggedTab, paneB))
         await flushMicrotasks()
         vi.advanceTimersByTime(1_000)
         await flushMicrotasks()
@@ -768,7 +763,6 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('switch-on one commit per layout actio
           layoutApplyTestTransport.answerWith('apply')
           layoutApplyTestTransport.answerPending()
           await main!.settle()
-          await pointerUpPromise
         })
       } finally {
         unsub()

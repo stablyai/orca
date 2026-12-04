@@ -17,7 +17,10 @@ import {
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { framePaneTreesPatch } from './workspace-layout-frame-pane-trees'
 import { framePaneFactsShown, framePaneStartsPatch } from './workspace-layout-frame-pane-starts'
-import { restoreHeldDragEndsForFlush } from './workspace-layout-frame-drag-end'
+import {
+  applyFlushWithHeldDragEnds,
+  restoreHeldDragEndsForFlush
+} from './workspace-layout-frame-drag-end'
 import {
   hasPatchKeys,
   layoutFrameFlushPatch,
@@ -165,12 +168,9 @@ export function openWorkspaceLayoutFrameSync(
       : { patch: {}, waiting: paneTreeKeys }
     paneTreeKeys = trees.waiting
     const treePatch = trees.patch
-    // Resolve matched drag-ends right before setState so their continuation runs before React's
-    // useSyncExternalStore microtask, coalescing the move and drag teardown into one commit.
-    for (const held of heldDrags) {
-      held.resolve()
-    }
-    show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
+    applyFlushWithHeldDragEnds(heldDrags, () => {
+      show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
+    })
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
     }
