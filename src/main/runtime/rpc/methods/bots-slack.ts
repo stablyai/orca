@@ -24,6 +24,7 @@ import {
   type BotSlackApp,
   type BotSlackLink
 } from '../../../../shared/bot-types'
+import { connectorSessionMatches } from '../../../connector-cloud/connector-transport'
 import { UNREADABLE_ANSWER } from '../../../connector-cloud/connector-cloud-request'
 import { CONNECT_ACCOUNT_CHANGED } from '../../../../shared/connectors/connector-cloud-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -106,13 +107,16 @@ async function setUpSlackApp(
   const cloud = runtime.getConnectorCloud()
   const accountChanged = { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
   const rejected = { ...UNREADABLE_ANSWER, ...accountChanged }
-  if (expectedAccountId !== undefined && cloud?.knownAccount() !== expectedAccountId) {
+  if (
+    expectedAccountId !== undefined &&
+    !connectorSessionMatches(expectedAccountId, cloud?.knownAccount())
+  ) {
     return accountChanged
   }
   const setUp = async () => {
     // The account can change while the host says hello, or while Slack prepares the app.
     const account = cloud?.signedInAccount() ?? null
-    if (expectedAccountId !== undefined && account !== expectedAccountId) {
+    if (expectedAccountId !== undefined && !connectorSessionMatches(expectedAccountId, account)) {
       return accountChanged
     }
     const result = await withHostCloudClient(context, (client) =>
@@ -121,13 +125,20 @@ async function setUpSlackApp(
         teamId,
         expectedAccountId === undefined
           ? undefined
-          : () => (cloud?.signedInAccount() === expectedAccountId ? undefined : rejected)
+          : () =>
+              connectorSessionMatches(expectedAccountId, cloud?.signedInAccount())
+                ? undefined
+                : rejected
       )
     )
-    if (result.ok && (cloud?.signedInAccount() ?? null) !== account) {
-      return accountChanged
-    }
     if (result.ok) {
+      const current = cloud?.signedInAccount() ?? null
+      if (
+        current !== account ||
+        (expectedAccountId !== undefined && !connectorSessionMatches(expectedAccountId, current))
+      ) {
+        return accountChanged
+      }
       await recordSlack(runtime, botId, { set: { appId: result.value.appId, teamId } })
     }
     return result

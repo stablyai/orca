@@ -20,7 +20,7 @@ import {
   BotSlackSetUpForAccount
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { getCompiledSchema } from '../../../schema-validation/zod-schema-compilation'
-import { guardPairedSlackSetupDispatch } from '../requests/paired-slack-setup-dispatch'
+import { guardPairedSlackSetupDispatch } from '../../../connector-cloud/connector-transport'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../catalog/runtime-environment-preference'
 import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../pairing/runtime-environment-pairing-verification'
