@@ -169,7 +169,6 @@
 2 src/main/daemon/endpoint/identity/daemon-ready-identity.ts
 3 src/main/daemon/endpoint/publication/daemon-endpoint-lifecycle.ts
 7 src/main/daemon/endpoint/publication/daemon-endpoint-ownership.ts
-1 src/main/daemon/endpoint/publication/daemon-endpoint-probe.ts
 3 src/main/daemon/endpoint/publication/daemon-private-file-modes.ts
 2 src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
 3 src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts

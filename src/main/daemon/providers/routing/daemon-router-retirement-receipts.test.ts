@@ -8,6 +8,7 @@ import { ProviderRelay } from '../../provider-relay/provider-relay'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
+import { DaemonServerLifecycle } from '../../server/daemon-server-lifecycle'
 import type { ProviderRelayListResult } from '../../protocol/daemon-provider-relay-protocol'
 import type { ListSessionsResult, ShutdownIfIdleResult } from '../../protocol/daemon-rpc-contract'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
@@ -59,6 +60,11 @@ describe.skipIf(process.platform === 'win32')('daemon retirement receipts and re
     const fixture = await daemon()
     const successor = await fixture.start()
     const identity = successor.client.getDaemonIdentity()!
+    // The fixture must survive disconnect so the idle RPC is the only path that can retire it.
+    vi.spyOn(
+      DaemonServerLifecycle.prototype,
+      'onLastAuthenticatedClientDisconnected'
+    ).mockImplementation(() => {})
     successor.client.disconnect()
 
     const result = await cleanupDaemonForProtocol(fixture.dir, PROTOCOL_VERSION, undefined, {
