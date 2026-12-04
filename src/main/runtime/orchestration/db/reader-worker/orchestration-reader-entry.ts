@@ -8,6 +8,7 @@ import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
+import { readWorkerLineageRows } from '../dispatch-context/batch-worker-lineage'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
 import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
 import type { OrchestrationDbConnection } from '../orchestration-db'
@@ -73,6 +74,8 @@ function runRead(
       return readWorkerReportWaitRows(connection, request.args.runId)
     case 'workerCreatedWorktrees':
       return listWorkerCreatedWorktrees(connection, request.args.worktreeIds)
+    case 'workerLineageRows':
+      return readWorkerLineageRows(connection, request.args.dispatchIds)
     case 'botOrchestrationRows':
       return queryBotOrchestrationRows(connection, request.args.worktreeIds)
   }
