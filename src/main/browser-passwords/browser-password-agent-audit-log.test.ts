@@ -24,6 +24,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import type { BrowserPasswordAgentAuditRecord } from '../../shared/browser/passwords/browser-password-agent-access'
 import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
+import { recordBeforeUse } from '../agent-secrets/sealed-audit-log'
 import {
   BrowserPasswordAgentAuditLog,
   type BrowserPasswordAgentAuditSeal
@@ -114,7 +115,7 @@ describe('BrowserPasswordAgentAuditLog', () => {
     for (let at = 1; at <= 6; at += 1) {
       await log.append(record(at))
     }
-    let appended: Promise<void> | undefined
+    let appended: Promise<boolean> | undefined
     fsHooks.afterRead = async (readPath) => {
       if (!readPath.endsWith('.1') || appended) {
         return
@@ -164,12 +165,61 @@ describe('BrowserPasswordAgentAuditLog', () => {
     expect((await log.read()).map((r) => r.at)).toEqual([1])
   })
 
-  it('writes nothing, and never plain text, when storage cannot seal', async () => {
+  it('writes nothing, and never plain text, when storage cannot seal, and says so', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const log = new BrowserPasswordAgentAuditLog(() => path, { ...sealer, seal: () => null })
-    await expect(log.append(record(1))).resolves.toBeUndefined()
+    await expect(log.append(record(1))).resolves.toBe(false)
     expect(readdirSync(dir)).toEqual([])
     expect(warn).toHaveBeenCalledTimes(1)
     warn.mockRestore()
+    await expect(
+      new BrowserPasswordAgentAuditLog(() => path, sealer).append(record(2))
+    ).resolves.toBe(true)
+  })
+
+  it('reads a use once: its result, or its started line when no result followed', async () => {
+    const log = new BrowserPasswordAgentAuditLog(() => path, sealer)
+    await log.append({ ...record(1), useId: 'u1', result: 'started' })
+    await log.append({ ...record(2), useId: 'u1', result: 'signed_in' })
+    await log.append({ ...record(3), useId: 'u2', result: 'started' })
+    await log.append({ ...record(4), result: 'denied' })
+    expect(readFileSync(path, 'utf8').split('\n').filter(Boolean)).toHaveLength(4)
+    expect((await log.read()).map((r) => `${r.at} ${r.result}`)).toEqual([
+      '4 denied',
+      '3 started',
+      '2 signed_in'
+    ])
+    expect((await log.read({ limit: 2 })).map((r) => r.at)).toEqual([4, 3])
+  })
+
+  it('uses a value only once its started line is on disk, and never when it cannot be written', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const broken = new BrowserPasswordAgentAuditLog(() => path, { ...sealer, seal: () => null })
+    const refused = vi.fn(async () => 'filled')
+    await expect(
+      recordBeforeUse((line) => broken.append(line), [record(1)], refused)
+    ).resolves.toEqual({ recorded: false })
+    expect(refused).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+
+    const log = new BrowserPasswordAgentAuditLog(() => path, sealer)
+    const started: BrowserPasswordAgentAuditRecord = {
+      ...record(2),
+      useId: 'u1',
+      result: 'started'
+    }
+    const used = await recordBeforeUse(
+      (line) => log.append(line),
+      [started],
+      async () => (await log.read()).map((r) => r.result)
+    )
+    expect(used).toEqual({ recorded: true, value: ['started'] })
+    // A writer that throws instead of answering counts as not written.
+    const thrown = vi.fn(async () => 'sent')
+    await expect(
+      recordBeforeUse(() => Promise.reject(new Error('disk full')), [record(3)], thrown)
+    ).resolves.toEqual({ recorded: false })
+    expect(thrown).not.toHaveBeenCalled()
   })
 })
