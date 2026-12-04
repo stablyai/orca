@@ -61,7 +61,12 @@ export function useBoundedReadRetry(
     return () => next.dispose()
   }, [])
   useEffect(() => {
-    if (!enabled || !scheduler) {
+    if (!scheduler) {
+      return
+    }
+    if (!enabled) {
+      // Not reading now: an armed try is dropped, and the count starts over when it reads again.
+      scheduler.landed()
       return
     }
     if (failed) {
