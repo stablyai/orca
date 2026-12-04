@@ -57,10 +57,10 @@ export function NoWindowCommandRow({
   onCopy: (target: 'command', value: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  // Drop what bash, PowerShell or cmd would still expand inside double quotes.
+  // Letters, digits, spaces, dots, dashes and underscores only: PowerShell also ends a string at curly quotes.
   const name =
     useThisComputerName()
-      ?.replace(/["$`\\!%]/g, '')
+      ?.replace(/[^\p{L}\p{N} ._-]/gu, '')
       .trim() || 'my-computer'
   const command = `orca environment add --name "${name}" --pairing-code "${link}"`
   return (
