@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ApiKeyAuditRecord } from '../../shared/api-keys/api-keys-types'
 import { API_KEY_NOT_RECORDED_DETAIL, callApiWithKey, listApiKeysForAgent } from './api-key-agent'
 import { bot, ENTRIES, entry, setup, terminalAgent, VALUES } from './api-key-agent.test-fixtures'
+import { readApiKeyAuditRecord } from './api-key-audit-log'
 
 const http = (key: string) => ({
   key,
@@ -176,15 +177,24 @@ describe('callApiWithKey access', () => {
     }
   })
 
-  it('still sends when only the value or the note changed while the person decides', async () => {
+  it('sends the new value when only the value or the note changed while the person decides', async () => {
     let current = ENTRIES
+    let value = VALUES.ask
+    const rotated = 'sk-ask-rotated-0005'
     const { deps, decide, fetch } = setup(undefined, () => current)
+    const read = deps.store.valueWithEntry
+    deps.store.valueWithEntry = async (id) => {
+      const found = await read(id)
+      return found.ok ? { ok: true, value: { ...found.value, value } } : found
+    }
     decide.mockImplementationOnce(async () => {
       current = ENTRIES.map((one) => (one.id === 'ask' ? { ...one, updatedAt: 2 } : one))
+      value = rotated
       return { allowed: true, via: 'touch-id' }
     })
     expect(await callApiWithKey(deps, terminalAgent, http('ASK'))).toMatchObject({ status: 'ok' })
     expect(fetch).toHaveBeenCalledTimes(1)
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).get('X-Api-Key')).toBe(rotated)
   })
 
   it('sends nothing when the key turns to never while the person decides', async () => {
@@ -223,6 +233,25 @@ describe('callApiWithKey access', () => {
     expect(fetch).not.toHaveBeenCalled()
     expect(results(audit)).toEqual(['started', 'denied'])
     expect(audit[1]).toMatchObject({ approval: 'allow-rule', result: 'denied' })
+  })
+
+  it('says Orca could not ask, naming no method, when the question could not be put', async () => {
+    const { deps, fetch } = setup({ allowed: false, reason: 'unavailable' })
+    expect(await callApiWithKey(deps, terminalAgent, http('ASK'))).toEqual({
+      status: 'denied',
+      detail: 'Orca could not ask the user right now. Nothing was sent.'
+    })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('records a method name too long to send so the record still reads back', async () => {
+    const { deps, audit } = setup()
+    const method = 'X'.repeat(300)
+    await callApiWithKey(deps, terminalAgent, { ...http('ASK'), method })
+    expect(audit).toHaveLength(1)
+    expect(readApiKeyAuditRecord(JSON.stringify(audit[0]))).toMatchObject({
+      method: method.slice(0, 256)
+    })
   })
 
   it('sends nothing when a use the person allowed cannot be counted', async () => {

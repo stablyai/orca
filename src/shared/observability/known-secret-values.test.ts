@@ -66,4 +66,43 @@ describe('known secret values', () => {
     expect(once).toBe('child said [redacted], then [redacted:labeled-kv]')
     expect(redactString(once)).toBe(once)
   })
+
+  it('redacts a credential whose label, Bearer word or URL scheme is part of a value, whole', () => {
+    rememberKnownSecretValue('Bearer zq-start-1188')
+    rememberKnownSecretValue('PASSWORD=zq-start-2299')
+    rememberKnownSecretValue('https://zq-start-3300')
+    expect(redactString('sent Bearer zq-start-1188.privateSuffix end')).toBe(
+      'sent [redacted:labeled-kv] end'
+    )
+    expect(redactString('set PASSWORD=zq-start-2299-privateSuffix end')).toBe(
+      'set [redacted:labeled-kv] end'
+    )
+    expect(redactString('see https://zq-start-3300:privateSuffix@example.test/p')).toBe(
+      'see [redacted]@example.test/p'
+    )
+  })
+
+  it('redacts the URL, form and JSON encoded copies of a value', () => {
+    const value = 'zq+plain/value=1188 "x"'
+    rememberKnownSecretValue(value)
+    const copies = [
+      encodeURIComponent(value),
+      new URLSearchParams({ k: value }).toString().slice(2),
+      JSON.stringify(value).slice(1, -1),
+      JSON.stringify(value).slice(1, -1).replaceAll('/', '\\/')
+    ]
+    for (const copy of copies) {
+      expect(redactKnownSecretValues(`child said ${copy} end`)).toBe('child said [redacted] end')
+    }
+  })
+
+  it('keeps every value for the whole run, however many were handed out', () => {
+    const many = Array.from({ length: 300 }, (_, i) => `zq-many-values-${i}`)
+    for (const value of many) {
+      rememberKnownSecretValue(value)
+    }
+    expect(redactKnownSecretValues(`first ${many[0]}, last ${many[299]}`)).toBe(
+      'first [redacted], last [redacted]'
+    )
+  })
 })

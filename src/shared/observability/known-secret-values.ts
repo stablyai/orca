@@ -1,87 +1,79 @@
+import {
+  mergeRedactionSpans,
+  replaceRedactionSpans,
+  spansOfCopies,
+  type RedactionSpan
+} from './redaction-spans'
+
 /**
  * Exact secret values this process handed to a program (API keys put into a bot's or a
  * `orca keys run` child's environment). Log redaction and bot-output scrubbing replace any copy of
- * one with `[redacted]`, since a program that holds a key can print it. In memory only; values
- * shorter than 8 characters are not kept, as replacing them would mangle ordinary text.
+ * one with `[redacted]`, since a program that holds a key can print it. In memory only, and kept
+ * for the whole run: a program may print a key it got hours ago. Values shorter than 8 characters
+ * are not kept, as replacing them would mangle ordinary text.
  */
 /** Exported so whatever saves such a value can refuse a shorter one, which would go unscrubbed. */
 export const KNOWN_SECRET_MIN_LENGTH = 8
-const MAX_VALUES = 256
 const values = new Set<string>()
 let sorted: string[] = []
+
+/**
+ * The forms a program or an API may print a secret in: as saved, URL encoded, form encoded, and
+ * escaped inside a JSON string (also with `/` escaped, as some encoders write it).
+ */
+export function secretEchoForms(value: string): string[] {
+  const json = JSON.stringify(value).slice(1, -1)
+  return [
+    value,
+    encodeURIComponent(value),
+    new URLSearchParams({ k: value }).toString().slice(2),
+    json,
+    json.replaceAll('/', '\\/')
+  ]
+}
 
 export function rememberKnownSecretValue(value: string): void {
   if (value.length < KNOWN_SECRET_MIN_LENGTH || values.has(value)) {
     return
   }
   values.add(value)
-  if (values.size > MAX_VALUES) {
-    const oldest = values.values().next().value
-    if (oldest !== undefined) {
-      values.delete(oldest)
-    }
-  }
   // Longest first so a value inside another leaves no part behind.
-  sorted = [...values].sort((a, b) => b.length - a.length)
+  sorted = [...new Set([...values].flatMap(secretEchoForms))].sort((a, b) => b.length - a.length)
 }
 
+/** Every form of every value kept, longest first. */
 export function knownSecretValues(): readonly string[] {
   return sorted
 }
 
-type Span = { start: number; end: number; tag: string | null }
+/** A credential a detector found: `span` is what it redacts, `reach` all it matched (a label too). */
+export type FoundCredential = { reach: { start: number; end: number }; span: RedactionSpan }
 
 /**
- * Replaces every copy of a known value with `valueMark` (`[redacted]` unless given). A `tokens`
- * match (a provider key shape) that overlaps one is replaced whole under its own tag, so neither
- * the rest of that token nor a part of the value past the token's end stays visible.
+ * Replaces every copy of a known value with `valueMark` (`[redacted]` unless given). A credential
+ * `findCredentials` sees in the original text that overlaps one is replaced whole with it, under
+ * the credential's tag. So neither the rest of a provider token nor the rest of a credential whose
+ * label or URL scheme sits inside the value stays visible once the value has been marked.
  */
 export function redactKnownSecretValues(
   text: string,
-  tokens: readonly { tag: string; re: RegExp }[] = [],
+  findCredentials: (text: string) => Iterable<FoundCredential> = () => [],
   valueMark = '[redacted]'
 ): string {
   if (sorted.length === 0 || typeof text !== 'string' || text.length === 0) {
     return text
   }
-  const spans: Span[] = []
-  for (const value of sorted) {
-    for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + 1)) {
-      spans.push({ start: at, end: at + value.length, tag: null })
-    }
-  }
-  if (spans.length === 0) {
+  const known = mergeRedactionSpans(spansOfCopies(text, sorted))
+  if (known.length === 0) {
     return text
   }
-  const values = spans.length
-  for (const { tag, re } of tokens) {
-    for (const match of text.matchAll(re)) {
-      const start = match.index
-      const end = start + match[0].length
-      if (spans.slice(0, values).some((span) => start < span.end && end > span.start)) {
-        spans.push({ start, end, tag })
-      }
+  const spans = [...known]
+  for (const { reach, span } of findCredentials(text)) {
+    if (known.some((value) => reach.start < value.end && reach.end > value.start)) {
+      spans.push(span)
     }
   }
-  return replaceSpans(text, spans, valueMark)
-}
-
-/** Overlapping spans become one; the first tag among them names it. */
-function replaceSpans(text: string, spans: Span[], valueMark: string): string {
-  spans.sort((a, b) => a.start - b.start)
-  let out = ''
-  let at = 0
-  for (let i = 0; i < spans.length;) {
-    const { start } = spans[i]
-    let { end, tag } = spans[i]
-    for (i++; i < spans.length && spans[i].start < end; i++) {
-      end = Math.max(end, spans[i].end)
-      tag ??= spans[i].tag
-    }
-    out += `${text.slice(at, start)}${tag ? `[redacted:${tag}]` : valueMark}`
-    at = end
-  }
-  return out + text.slice(at)
+  return replaceRedactionSpans(text, spans, valueMark)
 }
 
 /** Tests only. */
