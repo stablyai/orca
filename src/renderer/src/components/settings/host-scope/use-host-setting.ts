@@ -80,6 +80,7 @@ export function useServerSettingValue<T>(args: {
   )
   // A slower reply to an earlier write, or one from the previous host, must not undo a later state.
   const generation = useRef(0)
+  const activeOwner = useRef(environmentId)
   const settle = useCallback(
     (owner: string, settings: HostSettingsReply): void => {
       const value = read(settings)
@@ -110,6 +111,7 @@ export function useServerSettingValue<T>(args: {
   }, [environmentId])
 
   useEffect(() => {
+    activeOwner.current = environmentId
     if (!environmentId) {
       return
     }
@@ -144,8 +146,8 @@ export function useServerSettingValue<T>(args: {
       if (!environmentId) {
         return
       }
-      const written = ++generation.current
-      if (shown !== undefined) {
+      const written = activeOwner.current === environmentId ? ++generation.current : null
+      if (written !== null && shown !== undefined) {
         setRemote((prev) => ({
           environmentId,
           confirmed: prev?.environmentId === environmentId ? prev.confirmed : { state: 'loading' },
@@ -159,7 +161,7 @@ export function useServerSettingValue<T>(args: {
           updates,
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
         )
-        if (written === generation.current) {
+        if (activeOwner.current === environmentId && written === generation.current) {
           settle(environmentId, result.settings)
         }
       } catch (error) {
@@ -168,16 +170,18 @@ export function useServerSettingValue<T>(args: {
           id: `host-setting:${environmentId}`,
           description: errorMessage(error)
         })
-        onFailure?.()
+        if (activeOwner.current === environmentId) {
+          onFailure?.()
+        }
         // Put back what the host really has, unless a later edit took over.
         void readHostSettings(environmentId).then(
           (result) => {
-            if (written === generation.current) {
+            if (activeOwner.current === environmentId && written === generation.current) {
               settle(environmentId, result.settings)
             }
           },
           () => {
-            if (written === generation.current) {
+            if (activeOwner.current === environmentId && written === generation.current) {
               failRead(environmentId)
             }
           }

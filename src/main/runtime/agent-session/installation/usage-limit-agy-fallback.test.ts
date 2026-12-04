@@ -62,6 +62,7 @@ it('rotates saved agy accounts with recent quota, rejects a stale manual switch,
     launchUsesSavedAccounts: async () => true
   })
   const fallback = new UsageLimitAccountFallback({
+    launchEnvironment: async () => ({}),
     settings: () => settings,
     now: () => clock,
     usage: () => null,

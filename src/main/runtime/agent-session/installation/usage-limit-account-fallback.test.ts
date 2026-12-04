@@ -34,6 +34,7 @@ it('selects the first opted-in account with fresh room and never overwrites a la
   const snapshot = settings()
   let clock = NOW
   const fallback = new UsageLimitAccountFallback({
+    launchEnvironment: async () => ({}),
     settings: () => snapshot,
     now: () => clock,
     launchHome: async () => ({ variable: 'CODEX_HOME', path: '/homes/a' }),
@@ -60,4 +61,48 @@ it('selects the first opted-in account with fresh room and never overwrites a la
   const retry = await fallback.prepare(record)
   expect(await retry!()).toBe(true)
   expect(snapshot.activeCodexManagedAccountId).toBe('c')
+})
+
+it('rejects Claude API billing while allowing a subscription account fallback', async () => {
+  const snapshot: Partial<GlobalSettings> = {
+    activeClaudeManagedAccountId: 'a',
+    claudeManagedAccounts: [
+      {
+        id: 'b',
+        email: 'b@example.com',
+        managedAuthPath: '/homes/b',
+        authMethod: 'subscription-oauth',
+        createdAt: 0,
+        updatedAt: 0,
+        lastAuthenticatedAt: 0
+      }
+    ],
+    nativeChatUsageLimitAccountFallback: { codex: [], claude: ['b'], checkIntervalMinutes: 1 }
+  }
+  let env: Record<string, string> = { ANTHROPIC_API_KEY: 'fixture-key' }
+  let selected = 'a'
+  const fallback = new UsageLimitAccountFallback({
+    settings: () => snapshot,
+    now: () => NOW,
+    launchEnvironment: async () => env,
+    launchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/homes/a' }),
+    usage: () => ({
+      readUsageLimitFallbackAccount: async () => ({ ...reading(20), provider: 'claude' })
+    }),
+    select: async (_provider, id) => {
+      selected = id
+    }
+  })
+  const record = {
+    ...hostTestRestingOptionsRecord(),
+    provider: 'claude' as const,
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/homes/a' }
+  }
+  expect(await fallback.prepare(record)).toBeNull()
+  expect(selected).toBe('a')
+  env = {}
+  const apply = await fallback.prepare(record)
+  expect(apply).not.toBeNull()
+  expect(await apply!()).toBe(true)
+  expect(selected).toBe('b')
 })

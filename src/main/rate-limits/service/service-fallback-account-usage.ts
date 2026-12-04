@@ -46,6 +46,8 @@ export abstract class RateLimitServiceFallbackAccountUsage extends RateLimitServ
       const generation = this.inactiveClaudeAccountsGeneration
       const { fetchInactiveClaudeAccountUsage } =
         await import('../providers/claude/claude-managed-account-usage')
+      const before = cache.get(accountId) ?? null
+      const startedAt = Date.now()
       const reading = await fetchInactiveClaudeAccountUsage(account, {
         allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
         networkProxySettings: this.networkProxySettingsResolver?.(),
@@ -58,9 +60,15 @@ export abstract class RateLimitServiceFallbackAccountUsage extends RateLimitServ
       ) {
         return null
       }
-      cache.set(accountId, reading)
+      const merged = this.applyInactiveClaudeFetch(
+        reading,
+        before,
+        cache.get(accountId) ?? null,
+        startedAt
+      )
+      cache.set(accountId, merged)
       this.pushToRenderer()
-      return reading
+      return merged
     } finally {
       this.finishFetchCycle(controller)
     }

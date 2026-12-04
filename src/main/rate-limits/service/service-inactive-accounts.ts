@@ -102,7 +102,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
   }
 
-  private applyInactiveClaudeFetch(
+  protected applyInactiveClaudeFetch(
     fresh: ProviderRateLimits,
     before: ProviderRateLimits | null,
     current: ProviderRateLimits | null,

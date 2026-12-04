@@ -1,3 +1,4 @@
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -41,6 +42,7 @@ export class UsageLimitAccountFallback {
       settings: () => FallbackSettings
       usage: () => Pick<RateLimitService, 'readUsageLimitFallbackAccount'> | null
       select: (provider: 'claude' | 'codex', accountId: string) => Promise<void>
+      launchEnvironment: (record: AgentSessionRecord) => Promise<Record<string, string | undefined>>
       launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
       now?: () => number
     }
@@ -88,6 +90,16 @@ export class UsageLimitAccountFallback {
         return null
       }
     }
+    const usesSubscription = async () => {
+      if (provider !== 'claude') {
+        return true
+      }
+      const env = await this.deps.launchEnvironment(record)
+      return !CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => env[name]?.trim())
+    }
+    if (!(await usesSubscription())) {
+      return null
+    }
     this.checked.set(provider, { key, at: now })
     const selected = (snapshot: FallbackSettings) =>
       provider === 'codex'
@@ -128,6 +140,9 @@ export class UsageLimitAccountFallback {
         (provider === 'antigravity' && reading.buckets?.some((bucket) => bucket.usedPercent >= 100))
       ) {
         continue
+      }
+      if (!(await usesSubscription())) {
+        return null
       }
       return async () => {
         const current = this.deps.settings()
