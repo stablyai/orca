@@ -583,6 +583,21 @@ it('bounds prioritized entered-submissions SQL reads to limit and forwards Abort
   expect(result.submissions.at(-1)?.clientMessageId).toBe('rec-0076')
   expect(scope.work.rows).toBe(576)
 
+  // Verify subquery LIMIT prevents scanning excluded queued=1 rows beyond limit.
+  for (let i = 0; i < 650; i++) {
+    f.admit(`queued-${String(i).padStart(4, '0')}`)
+  }
+  const queuedScope = new JournalSqlScope(f.db, target.sessionId, target.epoch)
+  const queuedResult = readJournalSqlInput(queuedScope, {
+    kind: 'entered-submissions',
+    prioritizedLimit: 576
+  })
+  expect(queuedResult.kind).toBe('entered-submissions')
+  if (queuedResult.kind === 'entered-submissions') {
+    expect(queuedResult.submissions).toEqual([])
+  }
+  expect(queuedScope.work.rows).toBe(0)
+
   const seenSignals: (AbortSignal | undefined)[] = []
   const reads = journalSqlReads(
     {

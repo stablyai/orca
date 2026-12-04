@@ -1,7 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import { waitForReplay } from '../dispatch/claude-structured-dispatch-waiters'
-import { retireClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
+import {
+  retireClaudeDispatchWaiters,
+  settleCancelledClaudeDispatchWaiters
+} from '../dispatch/claude-structured-dispatch'
 import { claudeHeldSends, claudeHoldsDispatch } from './claude-command-lifecycle'
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -519,6 +522,26 @@ it('bounds body reads to 64 newest waiters, preserves holds across overflow/evic
     expect.objectContaining({ clientMessageId: 'msg-1', state: 'unknown' })
   ])
   expect(claudeHeldSends(session).has('msg-1')).toBe(false)
+
+  // Explicit cancellation receipt settles a held overflow send as rejected/unrun and clears its hold.
+  const overflow3Uuid = claudePromptUuidForSubmission(chatId, agentJournalSubmissionKey('msg-2'))
+  resolveClaudeReplayTurn(session, {
+    type: 'command_lifecycle',
+    command_uuid: overflow3Uuid,
+    state: 'queued',
+    session_id: SESSION
+  })
+  expect(claudeHeldSends(session).has('msg-2')).toBe(true)
+  expect(claudeHoldsDispatch(session)).toBe(true)
+  const cancelledOverflow: ClaudeLateDispatchOutcome[] = []
+  settleCancelledClaudeDispatchWaiters(session, [overflow3Uuid], (outcome) =>
+    cancelledOverflow.push(outcome)
+  )
+  expect(cancelledOverflow).toEqual([
+    expect.objectContaining({ clientMessageId: 'msg-2', state: 'rejected', unrun: true })
+  ])
+  expect(claudeHeldSends(session).has('msg-2')).toBe(false)
+  expect(claudeHoldsDispatch(session)).toBe(false)
 
   // Cancellation during the first body read admits zero further reads or waiters.
   const cancelledSession = freshClaudeSession()

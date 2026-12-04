@@ -12,11 +12,7 @@ import {
   rejectClaudeDispatchWaiters,
   releaseClaudeDispatchWaitersInDoubt
 } from '../dispatch/claude-structured-dispatch'
-import { claudeDispatchRejection } from '../dispatch/claude-structured-dispatch-content'
-import {
-  forgetOverflowDispatchWaiter,
-  overflowDispatchWaiters
-} from '../dispatch/claude-structured-dispatch-waiters'
+import { overflowDispatchWaiters } from '../dispatch/claude-structured-dispatch-waiters'
 import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import { claudeText } from '../journal/claude-structured-item-translation'
 import { isRootClaudeFrame } from './claude-turn-opening'
@@ -60,13 +56,12 @@ export function observeClaudeCommandLifecycle(
         reason: DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED
       })
     } else if (isTerminalState(state)) {
-      forgetOverflowDispatchWaiter(session, commandUuid)
-      onSettledLate?.({
-        clientMessageId: overflow.clientMessageId,
-        state: 'rejected',
-        unrun: true,
-        ...claudeDispatchRejection(agentSessionFailureFact(UNSTARTED_VERDICT[state]))
-      })
+      rejectClaudeDispatchWaiters(
+        session,
+        [commandUuid],
+        agentSessionFailureFact(UNSTARTED_VERDICT[state]),
+        onSettledLate
+      )
     } else if (state === 'completed' && overflow.commandLifecycle === 'queued') {
       delete overflow.commandLifecycle
       onSettledLate?.({

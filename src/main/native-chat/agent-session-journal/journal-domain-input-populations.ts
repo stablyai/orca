@@ -27,8 +27,8 @@ export function journalDomainPrioritizedEnteredInputs(
     return []
   }
   const selected: AgentJournalSubmission[] = []
-  const collect = (sql: string, max: number): void => {
-    const rows = scope.db.prepare(sql).all(...scope.prefix, max)
+  const collect = (sql: string, ...params: readonly number[]): void => {
+    const rows = scope.db.prepare(sql).all(...scope.prefix, ...params)
     for (const row of rows) {
       scope.examined(row)
       const input = scope.decode<AgentJournalSubmission>(row.payload_json)
@@ -37,22 +37,28 @@ export function journalDomainPrioritizedEnteredInputs(
       }
     }
   }
+  // Subquery LIMIT bounds index traversal even when many newer queued=1 rows sit ahead of handed sends.
   collect(
-    `SELECT payload_json FROM journal_submission_attempts INDEXED BY journal_submission_recovery
-    WHERE session_id=? AND epoch=? AND current=1
-      AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
-      AND queued=0
-    ORDER BY ordinal DESC,message_id DESC LIMIT ?`,
+    `SELECT payload_json FROM (
+      SELECT payload_json, queued
+      FROM journal_submission_attempts INDEXED BY journal_submission_recovery
+      WHERE session_id=? AND epoch=? AND current=1
+        AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
+      ORDER BY ordinal DESC,message_id DESC LIMIT ?
+    ) WHERE queued=0`,
     limit
   )
   const remaining = limit - selected.length
   if (remaining > 0) {
     collect(
-      `SELECT payload_json FROM journal_submission_attempts INDEXED BY journal_submission_unsettled
-      WHERE session_id=? AND epoch=? AND current=1
-        AND dispatch_state IN ('pending','unknown')
-        AND dispatch_state='unknown' AND recovered=1 AND queued=0
-      ORDER BY ordinal DESC,message_id DESC LIMIT ?`,
+      `SELECT payload_json FROM (
+        SELECT payload_json, dispatch_state, recovered, queued
+        FROM journal_submission_attempts INDEXED BY journal_submission_unsettled
+        WHERE session_id=? AND epoch=? AND current=1
+          AND dispatch_state IN ('pending','unknown')
+        ORDER BY ordinal DESC,message_id DESC LIMIT ?
+      ) WHERE dispatch_state='unknown' AND recovered=1 AND queued=0 LIMIT ?`,
+      limit,
       remaining
     )
   }
