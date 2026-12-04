@@ -2,6 +2,7 @@
 import { getParkedTerminalWatcherPaneIdsByPtyId } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
+import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
 import type { RuntimeMountedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
@@ -30,7 +31,7 @@ export function addMountedPanes(
   state: Pick<AppState, 'runtimePaneTitlesByTabId'> &
     Partial<Pick<AppState, 'runtimePaneTitleAuthoritativeRevisionByTabId'>>
 ): void {
-  const paneTitles = state.runtimePaneTitlesByTabId[tabId] ?? {}
+  const paneTitles = readLiveRuntimePaneTitles(state.runtimePaneTitlesByTabId, tabId) ?? {}
   const paneTitleRevs = state.runtimePaneTitleAuthoritativeRevisionByTabId?.[tabId]
   addMountedLeaves(
     graph,
@@ -52,7 +53,7 @@ export function addParkedPanes(
     Partial<Pick<AppState, 'runtimePaneTitleAuthoritativeRevisionByTabId'>>
 ): void {
   const parkedPaneIdsByPtyId = getParkedTerminalWatcherPaneIdsByPtyId(tabId)
-  const paneTitles = state.runtimePaneTitlesByTabId[tabId] ?? {}
+  const paneTitles = readLiveRuntimePaneTitles(state.runtimePaneTitlesByTabId, tabId) ?? {}
   const paneTitleRevs = state.runtimePaneTitleAuthoritativeRevisionByTabId?.[tabId]
   addMountedLeaves(
     graph,

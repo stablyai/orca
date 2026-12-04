@@ -4,6 +4,7 @@ import {
   DaemonRequestTimeoutError
 } from '../daemon/protocol/daemon-errors'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
+import { beginProviderRelaySpawn, retainProviderRelay } from './provider-relay-ownership'
 
 type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
 
@@ -43,26 +44,32 @@ async function settle(channel: ProviderRelayChannel | null, chatKey: string): Pr
   throw new KeptProviderRelayUnreachableError(chatKey)
 }
 
-/** Before anything starts for a chat whose spawn went unanswered: refused until its window ends. */
-export async function settleUnansweredSpawn(
-  channel: ProviderRelayChannel | null,
-  chatKey: string
-): Promise<void> {
-  // Entries are in deadline order, so a launch reclaims only the expired ones at the front.
-  const now = Date.now()
+function pruneExpired(now: number): void {
+  // Entries are in deadline order, so only the expired ones at the front are reclaimed.
   for (const [chat, { until }] of unresolved) {
     if (now < until) {
       break
     }
     unresolved.delete(chat)
   }
+}
+
+/** Before anything starts for a chat whose spawn went unanswered: refused until its window ends. */
+export async function settleUnansweredSpawn(
+  channel: () => Promise<ProviderRelayChannel | null>,
+  chatKey: string
+): Promise<void> {
   const entry = unresolved.get(chatKey)
   if (!entry) {
     return
   }
+  if (Date.now() >= entry.until) {
+    unresolved.delete(chatKey)
+    return
+  }
   // Once a listing answered, the window alone decides; until then a retry looks for a leftover.
   if (!entry.listed) {
-    await settle(channel, chatKey)
+    await settle(await channel(), chatKey)
   }
   throw new KeptProviderRelayUnreachableError(chatKey)
 }
@@ -83,16 +90,27 @@ export async function spawnSettlingUnanswered(
   chatKey: string,
   spawn: () => Promise<Spawned>
 ): Promise<Spawned> {
+  const instance = channel.daemonInstance ?? null
+  const finish = beginProviderRelaySpawn(instance)
   try {
-    return await spawn()
+    const reply = await spawn()
+    if ('relayId' in reply) {
+      retainProviderRelay(reply.daemonInstance ?? instance, reply.relayId)
+    }
+    finish(false)
+    return reply
   } catch (error) {
+    const unanswered = spawnMayHaveStarted(error)
+    finish(unanswered)
     // A daemon's own refusal, or a request never sent, started nothing: the chat starts as before.
-    if (!spawnMayHaveStarted(error)) {
+    if (!unanswered) {
       return { refused: 'unavailable' }
     }
+    const now = Date.now()
+    pruneExpired(now)
     // Moved to the back, keeping the map in deadline order.
     unresolved.delete(chatKey)
-    unresolved.set(chatKey, { until: Date.now() + UNANSWERED_SPAWN_ENDED_MS, listed: false })
+    unresolved.set(chatKey, { until: now + UNANSWERED_SPAWN_ENDED_MS, listed: false })
     // Never a direct start in its place: the daemon may still start this one.
     return await settle(channel, chatKey)
   }

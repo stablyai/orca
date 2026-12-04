@@ -1,9 +1,9 @@
 import { useNativeChatPickerContext } from './use-native-chat-picker-context'
-import {
+import type {
   applyNativeChatMention as applyMention,
-  writeNativeChatComposerText,
-  type NativeChatComposerInput
+  NativeChatComposerInput
 } from '../editor/native-chat-composer-input'
+import { useNativeChatPickerCompletion } from './use-native-chat-picker-completion'
 import {
   useCallback,
   useEffect,
@@ -24,7 +24,6 @@ import {
   isSkillPickerTriggered,
   type ComposerAutocomplete
 } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
-import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
 import {
   classifyNativeChatSend,
   type NativeChatSendClassification,
@@ -36,8 +35,6 @@ import { nativeChatPickerCommands } from '../../../../../../shared/native-chat/i
 import { useNativeChatSkills } from './use-native-chat-skills'
 import { useNativeChatPreferredSuggestion } from './use-native-chat-preferred-suggestion'
 import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal'
-import { nativeChatFileMentionToken } from './native-chat-file-mention-token'
-import { emitNativeChatPickerItemAccepted } from '@/components/native-chat/telemetry/native-chat-telemetry'
 
 export type NativeChatPickerState = {
   autocomplete: ComposerAutocomplete
@@ -135,32 +132,36 @@ export function useNativeChatPickerState(args: {
     skillOriginRef.current = null
   })
   const lastOpenKeyRef = useRef<string | null>(null)
-  const derive = useCallback(
-    (value: string, at: number, dismissedTriggerKey: string | null) =>
-      deriveComposerAutocomplete(
-        value,
-        at,
-        pickerCommands,
-        discovery.skills,
-        profile,
-        discovery,
-        dismissedTriggerKey,
-        sessionSkills,
-        commandAvailable,
-        mentionNameMatches
-      ),
-    [discovery, pickerCommands, profile, sessionSkills, commandAvailable, mentionNameMatches]
-  )
   const derivedAutocomplete = useMemo<ComposerAutocomplete>(
     () =>
       recalledFromHistory || disabled
         ? { mode: 'none' }
-        : derive(
+        : deriveComposerAutocomplete(
             draft,
             caret,
-            dismissed?.context === dismissalContext ? dismissed.triggerKey : null
+            pickerCommands,
+            discovery.skills,
+            profile,
+            discovery,
+            dismissed?.context === dismissalContext ? dismissed.triggerKey : null,
+            sessionSkills,
+            commandAvailable,
+            mentionNameMatches
           ),
-    [caret, derive, dismissalContext, dismissed, disabled, draft, recalledFromHistory]
+    [
+      caret,
+      commandAvailable,
+      disabled,
+      discovery,
+      dismissalContext,
+      dismissed,
+      draft,
+      mentionNameMatches,
+      pickerCommands,
+      profile,
+      recalledFromHistory,
+      sessionSkills
+    ]
   )
   const autocomplete = useMemo(
     () =>
@@ -194,63 +195,22 @@ export function useNativeChatPickerState(args: {
     return () => onPickerDemand?.(false)
   }, [dismissalContext, menuOpen, onPickerDemand])
 
-  // The editor may be ahead of this render when a key lands just before the pick.
-  const liveDraft = useCallback((): [string, number] => {
-    const input = textareaRef.current
-    return input ? [input.value, input.selectionStart ?? input.value.length] : [draft, caret]
-  }, [caret, draft, textareaRef])
-
-  const commitCompletion = useCallback(
-    (result: { draft: string; caret: number }) => {
-      const textarea = textareaRef.current
-      // Mark the draft dirty before the suppressed transaction saves its chip document.
-      setDraft(result.draft)
-      // An IME composition owns the field; the draft reaches it once the composition settles.
-      if (textarea && !isComposing()) {
-        writeNativeChatComposerText(textarea, result.draft, result.caret)
-      }
-      setCaret(result.caret)
-      setActiveSuggestion(0)
-      clearDismissed()
-    },
-    [clearDismissed, isComposing, setActiveSuggestion, setCaret, setDraft, textareaRef]
-  )
-
-  const completeItem = useCallback(
-    (item: NativeChatPickerItem) => {
-      if (disabledRef.current || autocomplete.mode !== 'slash') {
-        return
-      }
-      const [text, at] = liveDraft()
-      const result = applyPickerSuggestion(text, at, item)
-      if (item.kind === 'skill' && textareaRef.current?.insertSkill) {
-        const from = result.caret - result.insertedToken.length - 1
-        textareaRef.current.insertSkill(from, result.replacedEnd, result.insertedToken, item.path)
-      }
-      commitCompletion(result)
-      skillOriginRef.current = item.kind === 'skill' ? result.insertedToken : null
-      emitNativeChatPickerItemAccepted({ agent, itemKind: item.kind })
-    },
-    [agent, autocomplete, commitCompletion, liveDraft, textareaRef]
-  )
-
-  const completeMention = useCallback(
-    (path: string, token?: Parameters<typeof applyMention>[4], from?: number) => {
-      if (!disabledRef.current && (from !== undefined || autocomplete.mode === 'mention')) {
-        commitCompletion(
-          applyMention(
-            textareaRef.current,
-            ...liveDraft(),
-            path,
-            token ?? nativeChatFileMentionToken(terminalTabId, path),
-            from,
-            mentionNameMatches
-          )
-        )
-      }
-    },
-    [autocomplete, commitCompletion, liveDraft, mentionNameMatches, terminalTabId, textareaRef]
-  )
+  const { completeItem, completeMention } = useNativeChatPickerCompletion({
+    agent,
+    terminalTabId,
+    draft,
+    caret,
+    autocomplete,
+    disabledRef,
+    skillOriginRef,
+    textareaRef,
+    isComposing,
+    mentionNameMatches,
+    setDraft,
+    setCaret,
+    setActiveSuggestion,
+    clearDismissed
+  })
 
   const handleDraftOrCaretChange = useCallback(
     (value: string, nextCaret: number) => {
@@ -269,12 +229,35 @@ export function useNativeChatPickerState(args: {
         clearDismissed()
         return
       }
-      const next = derive(value, nextCaret, null)
+      const next = deriveComposerAutocomplete(
+        value,
+        nextCaret,
+        pickerCommands,
+        discovery.skills,
+        profile,
+        discovery,
+        null,
+        sessionSkills,
+        commandAvailable,
+        mentionNameMatches
+      )
       if (next.mode === 'none' || next.triggerKey !== dismissed.triggerKey) {
         clearDismissed()
       }
     },
-    [clearDismissed, derive, dismissalContext, dismissed, draft, handleMentionChange]
+    [
+      clearDismissed,
+      commandAvailable,
+      discovery,
+      dismissalContext,
+      dismissed,
+      draft,
+      handleMentionChange,
+      mentionNameMatches,
+      pickerCommands,
+      profile,
+      sessionSkills
+    ]
   )
 
   const classifySend = useCallback(

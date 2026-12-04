@@ -3,6 +3,7 @@
 import React, { useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
+import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import {
   AddRemoteHostDialog,
   type AddRemoteHostMode
@@ -18,7 +19,7 @@ import {
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { createBot, useHostBots } from '@/lib/bot-catalog'
+import { useHostBots } from '@/lib/bot-catalog'
 import { handleScreenFormSubmitKey } from '@/lib/keyboard/screen-submit-shortcut'
 import { BOT_NAME_MAX_LENGTH, type Bot, type BotAgent } from '../../../../shared/bot-types'
 import { botCreateErrorMessage } from './bot-presentation'
@@ -30,7 +31,7 @@ import { NewBotPictureButton } from './NewBotPictureButton'
 import { useNewBotHostLooks, useNewBotPicture } from './use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from './use-new-bot-generate-face'
 import { useNewBotAgentMenu } from './use-bot-agent-choices'
-import { useBotCreateHost } from './bot-create-hosts'
+import { useBotOfferHostChoice, type BotOfferDialogAcceptance } from './use-bot-offer-host-choice'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -44,7 +45,6 @@ import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../shared/bots/bot-avatar-col
 import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
 import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
 import { NewBotTemplateParts } from './NewBotTemplateParts'
-import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-params'
 import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
 import { BARE_HEADING_CLASS, FIELD_ERROR, keyboardNavMarkerHandlers } from './new-bot-bare-fields'
@@ -54,6 +54,7 @@ import {
   canonicalDraft,
   draftOf,
   editedProposal,
+  hasUnsavedNewBotDraft,
   identityTooLong,
   shownDraft,
   shownTemplateIdentity
@@ -79,13 +80,13 @@ export function NewBotDialog({
   agentAskedBy,
   takingOver,
   proposal,
-  fromOffer,
   origin,
   returnFocusTo,
   onImport,
   hosts,
   offerHostId,
-  fromShare
+  fromShare,
+  offerAcceptance
 }: {
   open: boolean
   /** Closed with `made` once that bot is created, else dismissed. */
@@ -106,8 +107,6 @@ export function NewBotDialog({
   /** A proposed bot (a template, a suggestion, a bot's card): prefills the dialog, and its purpose seeds
    *  the new bot's SOUL.md. Mount the dialog when it opens. */
   proposal?: BotProposal
-  /** The bot-create card the proposal came from: the new bot is recorded against it. */
-  fromOffer?: BotCreateParams['fromOffer']
   /** Where the proposal came from ("From Support triage, for your work"), in place of the description. */
   origin?: string
   /** Opened programmatically, it has no trigger to give focus back to on Cancel; this takes its place. */
@@ -116,13 +115,14 @@ export function NewBotDialog({
   onImport?: () => void
   /** The computers it may go on; every one by default. */
   hosts?: readonly ExecutionHostId[]
-  /** The computer of the bot that proposed it (`fromOffer`): picked first. Made on another computer,
-   *  it is a plain new bot, since that bot and the workspaces it named aren't there. */
+  /** The proposing bot's computer, picked first. Made on another, the workspaces it named stay behind. */
   offerHostId?: ExecutionHostId
   /** Made from a reviewed link, said in place of the description: its picture first, Ask picked first,
    *  and Back returns to the review.
    *  Create writes the reviewed bot, so there is no purpose to type. */
   fromShare?: NewBotShareSource
+  /** From a bot's card: the new bot is recorded against it, on whichever computer accepts it. */
+  offerAcceptance?: BotOfferDialogAcceptance
 }): React.JSX.Element {
   const t = useTranslate()
   const nameErrorId = useId()
@@ -136,7 +136,8 @@ export function NewBotDialog({
   const [draft, setDraft] = useState(() => draftOf(proposal, initialPurpose))
   const shown = shownDraft(proposal, draft, t)
   const keepDraft = (next: typeof draft): void => setDraft(canonicalDraft(proposal, next, t))
-  const hostChoice = useBotCreateHost(open, hosts, offerHostId)
+  const offer = useBotOfferHostChoice(open, hosts, offerHostId, offerAcceptance, proposal)
+  const { hostChoice, create } = offer
   const { hostId, blocked, label } = hostChoice.host
   const hostBots = useHostBots(hostId)
   const name = typedName ?? (fromShare ? freeBotName(fromShare.review.bot.name, hostBots) : '')
@@ -168,6 +169,11 @@ export function NewBotDialog({
     () => new Set(template?.skills ?? [])
   )
 
+  const hasUnsavedDraft = hasUnsavedNewBotDraft(
+    { typedName, draft, setupDirty: picture.dirty || agentSetup.dirty, skills: kept },
+    { proposal, fromShare: fromShare !== undefined, initialName, initialPurpose }
+  )
+
   const close = (made?: Bot): void => {
     setSubmitted(false)
     setName(fromShare ? null : (proposal?.name ?? ''))
@@ -181,6 +187,7 @@ export function NewBotDialog({
     hostChoice.reset()
     onOpenChange(false, made)
   }
+  const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft, close)
   const handleOpenChange = (next: boolean): void => {
     if (createInFlight.current) {
       return
@@ -214,18 +221,16 @@ export function NewBotDialog({
           createNewBotFromShare(fromShare, hostId, { name: trimmedName, setup, intent }, picture)
         )
       } else {
-        const offerHere = hostId === (offerHostId ?? LOCAL_EXECUTION_HOST_ID)
         bot = await follow(
-          createBot(hostId, {
+          create(hostId, {
             ...(made
               ? proposalCreateParams(
-                  offerHere ? made : { ...made, worktrees: undefined },
+                  offer.here ? made : { ...made, worktrees: undefined },
                   agentSetup.setup.agent,
                   {
                     templatePackages,
                     skills: [...kept],
-                    templateNameShown: template ? botTemplateWord(template, 'name', t) : undefined,
-                    fromOffer: offerHere ? fromOffer : undefined
+                    templateNameShown: template ? botTemplateWord(template, 'name', t) : undefined
                   }
                 )
               : { name: trimmedName }),
@@ -234,7 +239,7 @@ export function NewBotDialog({
             avatarColor: picture.avatarColor,
             avatarOutfit: picture.avatarOutfit,
             ...(takingOver ? { takingOver } : {})
-          }).then(picture.saveUpload)
+          }).then((created) => created && picture.saveUpload(created))
         )
       }
     } catch (error) {
@@ -254,7 +259,7 @@ export function NewBotDialog({
     // its agent starting.
     createdBot.current = true
     close(bot)
-    void openCreatedBot(bot).then((opened) => {
+    void openCreatedBot(bot, offer.reveal(bot)).then((opened) => {
       if (opened || takingOver) {
         onCreated?.(bot)
       }
@@ -381,7 +386,8 @@ export function NewBotDialog({
               onSetupChange={agentSetup.setSetup}
               keptPermission={agentSetup.intent}
               chatDefault={agentSetup.chatDefault}
-              onAddHost={hosts ? undefined : setAddHostMode}
+              onAddHost={hosts || offerAcceptance ? undefined : setAddHostMode}
+              onManageHosts={handleManageHosts}
               showSubmitFeedback={submitted}
               agentAsked={
                 agentAskedBy && initialAgent && agentSetup.initial
@@ -389,28 +395,23 @@ export function NewBotDialog({
                   : undefined
               }
             />
-            {template ? <NewBotTakesOver worktrees={proposal?.worktrees} /> : null}
+            <NewBotTakesOver worktrees={offer.omitted} staysBehind />
+            {template ? <NewBotTakesOver worktrees={offer.worktrees} /> : null}
             {template ? (
               <NewBotTemplateParts
                 template={template}
                 packages={templatePackages}
                 hostLabel={submitted && blocked ? undefined : label}
                 kept={kept}
-                onKeptChange={(skill, on) => {
-                  const next = new Set(kept)
-                  if (on) {
-                    next.add(skill)
-                  } else {
-                    next.delete(skill)
-                  }
-                  setKept(next)
-                }}
+                onKeptChange={(skill, on) =>
+                  setKept(new Set(on ? [...kept, skill] : [...kept].filter((s) => s !== skill)))
+                }
               />
             ) : proposal ? (
               <div className="border-t border-border pt-4">
                 <NewBotProposalFields
                   draft={shown}
-                  worktrees={proposal.worktrees}
+                  worktrees={offer.worktrees}
                   onChange={(fields) => keepDraft({ ...draft, ...fields })}
                 />
               </div>

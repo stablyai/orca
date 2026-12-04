@@ -45,6 +45,7 @@ export function BotRunsOnPicker({
   onSetupChange,
   keptPermission,
   onAddHost,
+  onManageHosts,
   showSubmitFeedback = false,
   chatDefault,
   agentAsked
@@ -61,6 +62,7 @@ export function BotRunsOnPicker({
   /** A bot from a link: the owner's permission, kept apart from the agent (`useBotAgentSetup`). */
   keptPermission?: BotPermissionIntent
   onAddHost?: (mode: 'ssh' | 'server') => void
+  onManageHosts?: () => void
   showSubmitFeedback?: boolean
   /** Chat default as the Agent menu's first choice (`useBotAgentSetup`). */
   chatDefault?: BotAgentChatDefault
@@ -110,11 +112,12 @@ export function BotRunsOnPicker({
   const controls = (
     <>
       <div className="min-w-0 space-y-1">
-        <Label variant="settings">{t('bots.new.computer', 'Computer')}</Label>
+        <Label variant="settings">{t('bots.new.computer', 'Host')}</Label>
         <div ref={computerRef}>
           <BotComputerPicker
             hostChoice={hostChoice}
             onAddHost={onAddHost}
+            onManageHosts={onManageHosts}
             errorId={computerError ? computerErrorId : undefined}
           />
         </div>

@@ -7,8 +7,17 @@ import type {
   PendingRuntimeSubscription
 } from './subscriptions/runtime-environment-subscription-setup'
 import { ipcMain } from 'electron'
+import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import { observeWslOrcadHostResponse } from '../../wsl/orcad/wsl-orcad-host-environments'
+import { manuallyDisconnectedResponse } from './requests/runtime-environment-call-failure'
+import { getRuntimeEnvironmentStatus } from './status/runtime-environment-status-probe'
 import { getRuntimeEnvironmentRegistryRoot } from './catalog/runtime-environment-registry-root'
-import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import {
+  listEnvironments,
+  resolveEnvironment
+} from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { Store } from '../../persistence/loading-store/store'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
@@ -149,6 +158,7 @@ let stopPreferenceWatch: (() => void) | undefined
 
 export async function registerRuntimeEnvironmentHandlers(
   store: Store,
+  readDesktopConnectorAccount: () => string | null,
   hostInitialization?: Promise<void>
 ): Promise<void> {
   stopPreferenceWatch?.()
@@ -173,8 +183,13 @@ export async function registerRuntimeEnvironmentHandlers(
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
   registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
-  registerRuntimeEnvironmentPassiveHandlers(getUserDataPath, (environment, method, response) =>
-    recordHostRepoCatalogAnswer(store, environment, method, response)
+  registerPassiveRuntimeEnvironmentStatusHandler()
+  registerRuntimeEnvironmentPassiveHandlers(
+    getUserDataPath,
+    readDesktopConnectorAccount,
+    (environment, method, response) =>
+      recordHostRepoCatalogAnswer(store, environment, method, response),
+    store
   )
   setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)
   setRefusedPairingHandlers({
@@ -220,5 +235,40 @@ export async function registerRuntimeEnvironmentHandlers(
         }
       }
     })
+  )
+}
+
+function registerPassiveRuntimeEnvironmentStatusHandler(): void {
+  ipcMain.handle(
+    'runtimeEnvironments:getStatus',
+    async (
+      _event,
+      args: { selector: string; timeoutMs?: number; observeOnly?: true; force?: true }
+    ): Promise<RuntimeRpcResponse<RuntimeStatus>> => {
+      const environment = await resolveEnvironment(getUserDataPath(), args.selector)
+      if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+        return manuallyDisconnectedResponse(environment)
+      }
+      const response = await getRuntimeEnvironmentStatus(
+        getUserDataPath(),
+        environment.id,
+        args.timeoutMs,
+        { observeOnly: args.observeOnly, force: args.force }
+      )
+      observeWslOrcadHostResponse(environment.id, 'status.get', response)
+      if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+        return manuallyDisconnectedResponse(environment)
+      }
+      if (
+        response.ok &&
+        response.result.remoteUpdateSupport?.automatic &&
+        getActiveTeamCapabilities()?.teamPolicy !== undefined
+      ) {
+        const { gateStatusResponseWithClientPolicy } =
+          await import('../../updater/releases/remote-server-release-policy')
+        return gateStatusResponseWithClientPolicy(response)
+      }
+      return response
+    }
   )
 }
