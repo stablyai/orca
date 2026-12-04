@@ -1024,11 +1024,17 @@
         "systemFont": "System font",
         "fontPreviewLabel": "Chat font preview",
         "fontPreview": "The quick brown fox jumps over the lazy dog.",
+        "fontPreviewLineSpacing": "Longer replies wrap cleanly at your chosen line height.",
         "title": "Chat UI",
         "textSize": "Text size",
         "textSizeDescription": "Messages, tool activity and the message box. {{increase}} / {{decrease}} in a chat change this too.",
         "codeTextSize": "Code text size",
         "codeTextSizeDescription": "Code blocks, inline code, commands and tool output.",
+        "lineHeight": "Line height",
+        "lineHeightDescription": "Line spacing for message paragraphs and lists.",
+        "lineHeightKeywordLineHeight": "line height",
+        "lineHeightKeywordLineSpacing": "line spacing",
+        "lineHeightKeywordLeading": "leading",
         "width": "Width",
         "widthDescription": "How wide messages and the message box can grow in a wide pane.",
         "resetAppearance": "Reset chat appearance",
@@ -8735,8 +8741,8 @@
               "lockedReason": "This workspace is locked by Git. Git reported: {{value0}}. Run git worktree unlock <worktree-path> from its repository, then retry deletion.",
               "unstoppedPty": "Orca could not confirm every terminal in this workspace has exited, so it stopped before deleting any files. Use Force Delete to remove it anyway.",
               "unstoppedPtyLive": "This workspace still has running terminals, so Orca stopped before deleting any files. Force Delete will kill them and discard any uncommitted work they hold.",
-              "runningAgentSession": "Orca could not confirm every agent session in this workspace has closed, so it stopped before deleting any files. Use Force Delete to remove it anyway.",
-              "runningAgentSessionLive": "This workspace still has running agent sessions that Orca could not close, so it stopped before deleting any files. Force Delete will discard any work they hold.",
+              "runningAgentSession": "Orca could not confirm every agent session in this workspace has closed. Use Force Delete to remove it anyway.",
+              "runningAgentSessionLive": "This workspace still has running agent sessions that Orca could not close. Force Delete will discard any work they hold.",
               "submodules": "This workspace contains submodules, so Git deletes it only with Force Delete. Force Delete also permanently removes anything in those submodules that was never pushed: commits, local branches and stashes."
             },
             "failure": {
@@ -15741,7 +15747,8 @@
         "accountsPaneActionErrors": {
           "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
           "codexSignInUnavailable": "Codex sign-in is temporarily unavailable. Please try again in a minute.",
-          "claudeSignInFailed": "Claude sign-in failed. Please try again."
+          "claudeSignInFailed": "Claude sign-in failed. Please try again.",
+          "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `{{command}}` is on your {{pathVariable}} (restart Orca if you just installed it), then try again."
         },
         "StatusBarUsageFormatSetting": {
           "reset": "Reset",
@@ -26819,6 +26826,7 @@
       "keepChildren": "Keep children",
       "forceReason": {
         "runningAgentSession": "Couldn't delete because an agent session is still running.",
+        "runningAgentSessionUnconfirmed": "Couldn't confirm all agent sessions have closed.",
         "unstoppedPty": "Couldn't delete because a terminal process is still running.",
         "submodules": "Contains submodules. Force delete permanently removes their unpushed commits, local branches, and stashes.",
         "orphanDirectory": "Workspace folder remains on disk without Git registration.",
@@ -27627,6 +27635,10 @@
     "endTerminalsWithNoTab_one": "End {{count}} terminal with no tab",
     "endTerminalsWithNoTab_other": "End {{count}} terminals with no tab",
     "killAllSessionsMenu": "Kill all sessions…",
+    "memoryUnavailable": "Memory unavailable",
+    "terminalsNotMeasured_one": "{{count}} terminal not measured",
+    "terminalsNotMeasured_other": "{{count}} terminals not measured",
+    "unmeasuredTerminals": "Unmeasured terminals",
     "sharedWithTeammates": "Shared with teammates",
     "teammateTerminal": "Terminal",
     "killTeammateTerminal": "Force-quits {{name}}'s terminal. Any unsaved work in the pane is lost. This can't be undone."
@@ -28234,6 +28246,7 @@
     "composedChoicesNote": "{{agent}} effort and speed choices are included in the model argument.",
     "searchAgentModels": "Search {{agent}} models…",
     "searchAllModelsAndAgents": "Search all models and agents",
+    "searchAllModelsAndAgentsPlaceholder": "Search all agents & models…",
     "moreModelsWithCount": "More models ({{total}})",
     "select": "Select agent",
     "promptPlaceholder": "Add a prompt (optional): / for skills, @ for files",

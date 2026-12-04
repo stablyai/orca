@@ -7,7 +7,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type * as AtomicFileWrite from '../../plugins/installation/plugin-atomic-file-write'
 
-const disk = vi.hoisted(() => ({ writes: 0, held: Promise.resolve() }))
+const disk = vi.hoisted(() => ({
+  beforeWrite: vi.fn<() => Promise<void>>(),
+  observeWrite: vi.fn<(completion: Promise<void>) => void>()
+}))
 
 vi.mock('../../plugins/installation/plugin-atomic-file-write', async (load) => {
   const real = await load<typeof AtomicFileWrite>()
@@ -16,9 +19,10 @@ vi.mock('../../plugins/installation/plugin-atomic-file-write', async (load) => {
     writePluginFileAtomically: async (
       ...args: Parameters<typeof real.writePluginFileAtomically>
     ) => {
-      disk.writes += 1
-      await disk.held
-      return real.writePluginFileAtomically(...args)
+      await disk.beforeWrite()
+      const completion = real.writePluginFileAtomically(...args)
+      disk.observeWrite(completion)
+      return completion
     }
   }
 })
@@ -54,29 +58,49 @@ async function writesForBurst(spawns: number): Promise<number> {
   })
   vi.resetModules()
   const { terminalMcpPanes } = await import('./terminal-mcp-panes')
-  let release = (): void => {}
-  disk.held = new Promise((resolve) => (release = resolve))
-  disk.writes = 0
+  const started = Promise.withResolvers<void>()
+  const held = Promise.withResolvers<void>()
+  const first = Promise.withResolvers<{ completion: Promise<void> }>()
+  const burst = Promise.withResolvers<{ completion: Promise<void> }>()
+  const last = Promise.withResolvers<{ completion: Promise<void> }>()
+  const writes = [first, burst, last]
+  let writeIndex = 0
+  disk.beforeWrite
+    .mockReset()
+    .mockResolvedValue(undefined)
+    .mockImplementationOnce(() => {
+      started.resolve()
+      return held.promise
+    })
+  disk.observeWrite.mockReset().mockImplementation((completion) => {
+    writes[writeIndex]?.resolve({ completion })
+    writeIndex += 1
+  })
   terminalMcpPanes.record('pty-first', pane(-1))
-  await vi.waitFor(() => expect(disk.writes).toBe(1))
+  await started.promise
   for (let index = 0; index < spawns; index += 1) {
     terminalMcpPanes.record(`pty-${index}`, pane(index))
   }
-  release()
+  held.resolve()
   const file = join(userData, 'mcp-terminal-panes.json')
   const saved = (): Record<string, unknown> => {
     const written: { panes: Record<string, unknown> } = JSON.parse(readFileSync(file, 'utf8'))
     return written.panes
   }
-  // Every record of the burst still reaches the file.
-  await vi.waitFor(() => {
-    expect(Object.keys(saved())).toHaveLength(Math.min(spawns + 1, 500))
-    expect(saved()[`pty-${spawns - 1}`]).toEqual(pane(spawns - 1))
-  })
+  // Read only after the replace completes so the test cannot contend with it on Windows.
+  const { completion: firstCompletion } = await first.promise
+  await firstCompletion
+  const { completion: burstCompletion } = await burst.promise
+  await burstCompletion
+  const panes = saved()
+  expect(Object.keys(panes)).toHaveLength(Math.min(spawns + 1, 500))
+  expect(panes[`pty-${spawns - 1}`]).toEqual(pane(spawns - 1))
   // A later spawn's write runs after every write queued before it, so the count is final then.
   terminalMcpPanes.record('pty-last', pane(spawns))
-  await vi.waitFor(() => expect(saved()['pty-last']).toEqual(pane(spawns)))
-  return disk.writes
+  const { completion: lastCompletion } = await last.promise
+  await lastCompletion
+  expect(saved()['pty-last']).toEqual(pane(spawns))
+  return disk.beforeWrite.mock.calls.length
 }
 
 it('replaces the pane file once for a burst of spawns behind a stuck write', async () => {

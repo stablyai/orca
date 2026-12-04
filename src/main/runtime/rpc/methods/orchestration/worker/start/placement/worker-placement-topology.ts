@@ -17,6 +17,7 @@ import {
   savedChatPermissionMode
 } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { acpAutoPermissionDependsOnSession } from '../../../../../../../acp/launch/acp-launch-registry'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
@@ -152,11 +153,18 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
       ? undefined
       : parentPermission?.mode
+  // Why: only a coordinator on the same agent proves its account offers Auto; another agent's worker asks.
+  const accountGatedAuto =
+    parentPermission?.agent !== args.agent &&
+    inheritedMode === 'auto' &&
+    acpAutoPermissionDependsOnSession(args.agent)
   const options =
     support && inheritedMode !== undefined
       ? {
           ...selection,
-          [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: savedChatPermissionMode(support, inheritedMode)
+          [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: accountGatedAuto
+            ? 'ask'
+            : savedChatPermissionMode(support, inheritedMode)
         }
       : selection
   const created = await createStructuredWorkerSession({

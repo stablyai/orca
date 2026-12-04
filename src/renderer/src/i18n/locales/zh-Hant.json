@@ -906,11 +906,17 @@
         "systemFont": "系統字型",
         "fontPreviewLabel": "聊天字型預覽",
         "fontPreview": "敏捷的棕色狐狸躍過懶狗。",
+        "fontPreviewLineSpacing": "較長回覆會依所選行高換行顯示。",
         "title": "聊天介面",
         "textSize": "文字大小",
         "textSizeDescription": "訊息、工具活動和訊息輸入框。在聊天中按 {{increase}} / {{decrease}} 也會更改此設定。",
         "codeTextSize": "程式碼文字大小",
         "codeTextSizeDescription": "程式碼區塊、行內程式碼、命令和工具輸出。",
+        "lineHeight": "行高",
+        "lineHeightDescription": "訊息段落與清單的行距。",
+        "lineHeightKeywordLineHeight": "行高",
+        "lineHeightKeywordLineSpacing": "行距",
+        "lineHeightKeywordLeading": "行間距",
         "width": "寬度",
         "widthDescription": "訊息和訊息輸入框在寬窗格中可延伸到的最大寬度。",
         "resetAppearance": "重設聊天外觀",
@@ -2072,6 +2078,7 @@
       "unsupported": "{{host}} 上無法使用 MCP 伺服器。",
       "title": "MCP 伺服器",
       "description": "你的代理程式可使用的伺服器。變更會套用至新的工作階段。",
+      "retry": "重試",
       "repo": {
         "on": "已在此存放庫中開啟",
         "add": "為此存放庫新增伺服器",
@@ -8159,8 +8166,6 @@
               "lockedReason": "此工作區被 Git 鎖定。Git 報告：{{value0}}。請在其存放庫中執行 git worktree unlock <worktree-path>，然後重試刪除。",
               "unstoppedPty": "Orca 無法確認此工作區的所有終端機都已結束，因此尚未刪除任何檔案。若仍要刪除，請選擇「強制刪除」。",
               "unstoppedPtyLive": "此工作區仍有正在執行的終端機，因此 Orca 在刪除任何檔案之前就停止了。強制刪除將終止這些終端機，並捨棄其中所有尚未提交的工作。",
-              "runningAgentSession": "Orca 無法確認此工作區的所有代理程式工作階段都已關閉，因此尚未刪除任何檔案。若仍要刪除，請選擇「強制刪除」。",
-              "runningAgentSessionLive": "此工作區仍有 Orca 無法關閉且正在執行的代理程式工作階段，因此 Orca 在刪除任何檔案之前就停止了。強制刪除將捨棄這些工作階段中保留的所有工作。",
               "submodules": "此工作區包含子模組，因此 Git 必須透過「強制刪除」才能刪除此工作區。「強制刪除」也會永久移除這些子模組中所有從未推送的內容，包括提交、本機分支和儲藏。"
             },
             "failure": {
@@ -14143,7 +14148,7 @@
           },
           "loadFailed": "Orca 無法載入 SSH 主機和未完成的遷移。請重新開啟設定以重試。",
           "outcome": {
-            "live": "未完成：此伺服器上的終端機仍在執行。請關閉它們後重試。",
+            "live": "未完成：此伺服器上仍有使用中的終端機或保持開啟的聊天。請關閉後重試。",
             "unverifiable": "未完成：Orca 無法確認此伺服器上正在執行什麼。請在可連線至主機時重試。",
             "migration": "未完成：遷移到此伺服器的操作尚未完成。請先繼續該操作。",
             "deferred": "尚未完成：伺服器尚未準備好執行此操作。請稍後重試。",
@@ -26257,6 +26262,9 @@
     },
     "browserProcesses": "瀏覽器分頁",
     "sharedAgentProcesses": "共用代理程式行程",
+    "memoryUnavailable": "無法取得記憶體資訊",
+    "terminalsNotMeasured_other": "{{count}} 個終端機未測量",
+    "unmeasuredTerminals": "未測量的終端機",
     "sharedWithTeammates": "與隊友共享",
     "teammateTerminal": "終端機",
     "killTeammateTerminal": "強制結束 {{name}} 的終端機。窗格中所有未儲存的工作都會遺失。這無法復原。"

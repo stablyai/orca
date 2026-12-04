@@ -1,4 +1,6 @@
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { defineMethod } from '../../core'
+import { guardedWorkspaceRemoval } from './guarded-workspace-removal'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/bot-group-runtime'
@@ -62,13 +64,25 @@ export const FOLDER_WORKSPACE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: FolderWorkspaceDelete,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime } = context
       assertNotBotGroupHomeFolderWorkspace(runtime, params.folderWorkspaceId)
-      return runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
-        requireUniqueId: params.requireUniqueId,
-        runHooks: params.runHooks,
-        allowFailedArchiveHook: params.allowFailedArchiveHook
-      })
+      const remove = () =>
+        runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
+          requireUniqueId: params.requireUniqueId,
+          runHooks: params.runHooks,
+          allowFailedArchiveHook: params.allowFailedArchiveHook,
+          reportDetachedChildren: params.reportDetachedChildren
+        })
+      return params.guardChildWorkers
+        ? guardedWorkspaceRemoval(
+            context,
+            folderWorkspaceKey(params.folderWorkspaceId),
+            undefined,
+            params.reportDetachedChildren === true,
+            remove
+          )
+        : remove()
     }
   }),
   defineMethod({

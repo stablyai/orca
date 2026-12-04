@@ -44,7 +44,8 @@ export async function resolveArchivableCheckout(
   target: RuntimeWorktreeRemovalTarget,
   requiredHostId: ExecutionHostId | undefined
 ): Promise<{ hostId: ExecutionHostId }> {
-  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, requiredHostId)
+  const owner =
+    target.owner ?? resolveWorktreeRemovalRepoOwner(store, target.repoId, requiredHostId)
   if (owner.kind !== 'resolved' || isFolderRepo(owner.repo)) {
     throw new Error('Only a Git worktree in a tracked project can be archived.')
   }
@@ -130,7 +131,7 @@ export async function unmarkArchiveIfCheckoutRemains(
     })
     return
   }
-  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+  const owner = target.owner ?? resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
   if (owner.kind !== 'resolved') {
     return
   }

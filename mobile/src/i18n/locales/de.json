@@ -8403,7 +8403,7 @@
     "workspacesAllBut": "Alle außer {{names}}",
     "workspacesNone": "Keine",
     "appliesToNew": "Gilt für neue Sitzungen",
-    "restartSessions": "Neu starten ({{count}})",
+    "restartAction": "Neu starten",
     "restarted": "Neu gestartete Sitzungen: {{count}}",
     "agentFileTitle": "{{server}} für {{agent}} aktivieren?",
     "agentFileMessage": "Orca legt deine MCP-Server in der Einstellungsdatei von {{agent}} ({{file}}) ab. Deine eigenen Einträge bleiben, wie sie sind.",

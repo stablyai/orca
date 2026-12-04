@@ -2,6 +2,10 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import {
+  StructuredSessionTeardownRefusedError,
+  type WorktreeRemovalRefusedReply
+} from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
@@ -17,7 +21,10 @@ import {
   getWorktreeRemovalInFlightKey,
   getWorktreeRemovalOptionsKey
 } from './worktree-removal-coordinator'
-import { resolveRepoForExecutionHost } from '../repo-host-ownership'
+import {
+  resolveWorktreeRemovalRepoOwner,
+  type ResolvedWorktreeRemovalOwner
+} from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { withNestedPreservedBranches } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import {
   finishAcceptedWorktreeRemoval,
@@ -40,21 +47,26 @@ export function registerWorktreeRemovalHandlers(
 ): void {
   const { store, options, worktreeRemovalsInFlight } = context
 
-  ipc.handle('worktrees:previewNestedRemoval', async (_event, args: RemoveWorktreeArgs) => {
-    const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
-    const repo = resolveRepoForExecutionHost(store, repoId, args.hostId)
-    if (!repo) {
+  function resolveOwner(repoId: string, hostId: RemoveWorktreeArgs['hostId']) {
+    const owner = resolveWorktreeRemovalRepoOwner(store, repoId, hostId)
+    if (owner.kind !== 'resolved') {
       throw new Error(`Repo not found: ${repoId}`)
     }
+    return owner
+  }
+
+  ipc.handle('worktrees:previewNestedRemoval', async (_event, args: RemoveWorktreeArgs) => {
+    const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
+    const { repo } = resolveOwner(repoId, args.hostId)
     return previewNestedWorktreeRemoval(context, repo, worktreePath, getRepoExecutionHostId(repo))
   })
 
-  const remove = async (args: RemoveWorktreeArgs): Promise<RemoveWorktreeResult> => {
-    const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
-    const repo = resolveRepoForExecutionHost(store, repoId, args.hostId)
-    if (!repo) {
-      throw new Error(`Repo not found: ${repoId}`)
-    }
+  const remove = async (
+    args: RemoveWorktreeArgs,
+    owner: ResolvedWorktreeRemovalOwner,
+    { repoId, worktreePath }: ReturnType<typeof parseWorktreeId>
+  ): Promise<RemoveWorktreeResult> => {
+    const { repo } = owner
     assertWslMoveRepoWritable(store, repo)
     // Legacy callers omit hostId; the resolved repo supplies removal ownership.
     const removalHostId = getRepoExecutionHostId(repo)
@@ -81,7 +93,7 @@ export function registerWorktreeRemovalHandlers(
             worktreePath,
             hostId: removalHostId,
             removalArgs: args,
-            remove
+            remove: (child) => remove(child, owner, parseWorktreeId(child.worktreeId))
           })
         : { preserved: [] }
       if (nested.replacementCheckoutAtPath) {
@@ -108,7 +120,8 @@ export function registerWorktreeRemovalHandlers(
           repo,
           repoId,
           worktreePath,
-          removalHostId
+          removalHostId,
+          owner
         )
       }
       // Read before the purge drops the row; listeners hear `removed` after it.
@@ -147,19 +160,21 @@ export function registerWorktreeRemovalHandlers(
       }
     }
   }
-  ipc.handle('worktrees:remove', (_event, args: RemoveWorktreeArgs) => {
-    const repo = resolveRepoForExecutionHost(
-      store,
-      parseWorktreeId(args.worktreeId).repoId,
-      args.hostId
-    )
-    return repo
-      ? runWorkspaceLifecycleCommand(
+  ipc.handle(
+    'worktrees:remove',
+    async (
+      _event,
+      args: RemoveWorktreeArgs
+    ): Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply> => {
+      const parsed = parseWorktreeId(args.worktreeId)
+      const owner = resolveOwner(parsed.repoId, args.hostId)
+      try {
+        return await runWorkspaceLifecycleCommand(
           context.runtime.workspaceLifecycle,
-          workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
+          workspaceLifecycleKey(getRepoExecutionHostId(owner.repo), args.worktreeId),
           {
             kind: 'delete',
-            run: () => remove(args),
+            run: () => remove(args, owner, parsed),
             lostContact: deleteLostContact,
             observe: observeTerminals(context.runtime, `id:${args.worktreeId}`),
             delete: {
@@ -169,6 +184,13 @@ export function registerWorktreeRemovalHandlers(
             }
           }
         )
-      : remove(args)
-  })
+      } catch (error) {
+        // Electron forwards only the message; the refusal's proof must cross as data.
+        if (error instanceof StructuredSessionTeardownRefusedError) {
+          return { refused: error.data, message: error.message }
+        }
+        throw error
+      }
+    }
+  )
 }
