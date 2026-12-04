@@ -182,4 +182,29 @@ describe('resolvePosixPaneShellPath', () => {
       '/usr/local/bin/pwsh'
     )
   })
+
+  it('starts no lookup for a spawn that stopped waiting before its turn', async () => {
+    vi.useFakeTimers()
+    try {
+      hungDirs.add('/Volumes/stale').add('/Volumes/other')
+      const spawns = [
+        resolvePosixPaneShellPathForSpawn('pwsh', '/Volumes/stale'),
+        resolvePosixPaneShellPathForSpawn('pwsh', '/Volumes/other')
+      ]
+
+      await vi.advanceTimersByTimeAsync(POSIX_PANE_SHELL_RESOLVE_TIMEOUT_MS)
+
+      await expect(Promise.all(spawns)).resolves.toEqual(['pwsh', 'pwsh'])
+    } finally {
+      vi.useRealTimers()
+    }
+    // The first mount answers; the second spawn gave up, so its mount is never touched.
+    hungDirs.delete('/Volumes/stale')
+    releaseHung()
+    executables.add('/usr/local/bin/pwsh')
+    expect(await resolvePosixPaneShellPathForSpawn('pwsh', '/usr/local/bin')).toBe(
+      '/usr/local/bin/pwsh'
+    )
+    expect(hungChecks).toEqual(['/Volumes/stale/pwsh'])
+  })
 })

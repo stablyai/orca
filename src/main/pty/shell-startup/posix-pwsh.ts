@@ -107,28 +107,54 @@ export async function resolvePosixPaneShellPath(
   return shellPath
 }
 
-let outstandingLookup: { key: string; lookup: Promise<string> } | undefined
+let runningLookup: { key: string; lookup: Promise<string> } | undefined
 
-/** resolvePosixPaneShellPath, one at a time. A timed-out caller stops waiting, but a hung mount's
- *  fs check stays queued on the thread pool that every fs call shares. Sharing or queueing behind
- *  the outstanding lookup keeps that to one request, however many panes and probes start. */
-function serializedPaneShellLookup(shellPath: string, spawnPathValue: string): Promise<string> {
-  const key = `${shellPath}\0${spawnPathValue}`
-  if (outstandingLookup?.key === key) {
-    return outstandingLookup.lookup
-  }
-  const previous = outstandingLookup?.lookup.catch(() => shellPath)
-  const lookup = (previous ?? Promise.resolve(shellPath)).then(() =>
-    resolvePosixPaneShellPath(shellPath, spawnPathValue)
-  )
-  outstandingLookup = { key, lookup }
+function startPaneShellLookup(
+  key: string,
+  shellPath: string,
+  spawnPathValue: string
+): Promise<string> {
+  const entry = { key, lookup: resolvePosixPaneShellPath(shellPath, spawnPathValue) }
+  runningLookup = entry
   const settled = (): void => {
-    if (outstandingLookup?.lookup === lookup) {
-      outstandingLookup = undefined
+    if (runningLookup === entry) {
+      runningLookup = undefined
     }
   }
-  lookup.then(settled, settled)
-  return lookup
+  entry.lookup.then(settled, settled)
+  return entry.lookup
+}
+
+/** resolvePosixPaneShellPath, one at a time. A timed-out caller stops waiting, but a hung mount's
+ *  fs check stays queued on the thread pool that every fs call shares. A caller shares the running
+ *  lookup for its shell and PATH, or waits for it to end and then starts its own. Nothing is queued
+ *  for a caller, so one that gives up (`expired` settles first) leaves no work behind. */
+async function serializedPaneShellLookup(
+  shellPath: string,
+  spawnPathValue: string,
+  deadline: number,
+  expired: Promise<null>
+): Promise<string | null> {
+  const key = `${shellPath}\0${spawnPathValue}`
+  for (;;) {
+    const running = runningLookup
+    if (!running && Date.now() >= deadline) {
+      return null
+    }
+    if (!running) {
+      return Promise.race([startPaneShellLookup(key, shellPath, spawnPathValue), expired])
+    }
+    if (running.key === key) {
+      return Promise.race([running.lookup, expired])
+    }
+    const ended = running.lookup.then(
+      () => true,
+      () => true
+    )
+    if ((await Promise.race([ended, expired])) === null) {
+      return null
+    }
+  }
 }
 
 /** resolvePosixPaneShellPath within a probe's budget, which ends at `deadline` (ms since epoch):
@@ -146,7 +172,7 @@ export async function resolvePosixPaneShellPathBy(
     timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()))
   })
   try {
-    return await Promise.race([serializedPaneShellLookup(shellPath, spawnPathValue), expired])
+    return await serializedPaneShellLookup(shellPath, spawnPathValue, deadline, expired)
   } finally {
     clearTimeout(timer)
   }
