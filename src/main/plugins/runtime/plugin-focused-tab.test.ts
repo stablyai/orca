@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { workspaceChangedPayloadSchema } from '../../../shared/plugins/events/plugin-events'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { MobileSessionSnapshotsByWorktree } from '../../runtime/session-tabs/publication/mobile-session-snapshots-by-worktree'
 import {
@@ -12,6 +14,7 @@ import { watchPluginWorkspaceContext } from './plugin-runtime-binding'
 const LEAF = '11111111-1111-4111-8111-111111111111'
 
 function snapshot(activeTabId: string, snapshotVersion = 1): RuntimeMobileSessionTabsSnapshot {
+  const row = { title: 'tab', isActive: false }
   return {
     worktree: 'folder:bot',
     publicationEpoch: 'epoch-1',
@@ -20,26 +23,39 @@ function snapshot(activeTabId: string, snapshotVersion = 1): RuntimeMobileSessio
     activeTabId,
     activeTabType: null,
     tabs: [
-      { type: 'agent-session', id: 'tab-a', sessionId: 'chat-aaaaaaaa', agent: 'claude' },
-      { type: 'agent-session', id: 'tab-b', sessionId: 'chat-bbbbbbbb', agent: 'codex' },
-      { type: 'terminal', id: 'term-tab', parentTabId: 'tab-t', leafId: LEAF },
-      { type: 'file', id: 'file-tab' }
-    ]
-  } as unknown as RuntimeMobileSessionTabsSnapshot
-}
-
-const records: Record<string, { providerHandleChain: unknown[] }> = {
-  'chat-aaaaaaaa': {
-    providerHandleChain: [
-      { handle: { nativeId: 'old-claude-session' } },
-      { handle: { nativeId: 'claude-session-a' } }
+      { ...row, type: 'agent-session', id: 'tab-a', sessionId: 'chat-aaaaaaaa', agent: 'claude' },
+      { ...row, type: 'agent-session', id: 'tab-b', sessionId: 'chat-bbbbbbbb', agent: 'codex' },
+      { ...row, type: 'terminal', id: 'term-tab', parentTabId: 'tab-t', leafId: LEAF },
+      {
+        ...row,
+        type: 'file',
+        id: 'file-tab',
+        filePath: '/bot/a.ts',
+        relativePath: 'a.ts',
+        language: 'typescript',
+        isDirty: false
+      }
     ]
   }
 }
-const readRecord = (id: string) =>
-  (records[id] ?? null) as Parameters<typeof pluginFocusedTab>[1] extends (id: string) => infer R
-    ? R
-    : never
+
+function link(linkId: string, nativeId: string): AgentSessionProviderHandleLink {
+  return {
+    linkId,
+    handle: { transport: 'claude-sdk', agent: 'claude', nativeId },
+    origin: 'created',
+    mintedAtFence: 1,
+    observedAt: 1
+  }
+}
+
+const records = new Map([
+  [
+    'chat-aaaaaaaa',
+    { providerHandleChain: [link('l1', 'old-claude-session'), link('l2', 'claude-session-a')] }
+  ]
+])
+const readRecord = (id: string) => records.get(id) ?? null
 
 describe('focused session in workspace context', () => {
   const terminals = [
@@ -91,7 +107,7 @@ describe('focused session in workspace context', () => {
     const snapshots = new MobileSessionSnapshotsByWorktree()
     snapshots.set('folder:bot', snapshot('tab-a'))
     const emitted: unknown[] = []
-    const delegate = {
+    const delegate: PluginRuntimeDelegate = {
       resolveActiveWorktreeContext: async () => ({
         worktreeId: 'folder:bot',
         path: '/bot',
@@ -99,9 +115,10 @@ describe('focused session in workspace context', () => {
         displayName: 'CRM bot'
       }),
       listTerminals: async () => ({ terminals: [] }),
-      readFocusedTab: (worktreeId: string) =>
-        pluginFocusedTab(snapshots.get(worktreeId), readRecord)
-    } as unknown as PluginRuntimeDelegate
+      sendTerminal: async () => ({ accepted: false }),
+      dispatchPluginNotification: async () => ({ delivered: false }),
+      readFocusedTab: (worktreeId) => pluginFocusedTab(snapshots.get(worktreeId), readRecord)
+    }
     const stop = watchPluginWorkspaceContext({
       delegate,
       events: { emitEvent: (_event, payload) => emitted.push(payload), wantsEvent: () => true },
@@ -113,8 +130,7 @@ describe('focused session in workspace context', () => {
     const activeSessions = () =>
       emitted.map(
         (payload) =>
-          (payload as { context: { activeAgent: { orcaSessionId: string } } }).context.activeAgent
-            .orcaSessionId
+          workspaceChangedPayloadSchema.parse(payload).context?.activeAgent?.orcaSessionId
       )
 
     snapshots.set('folder:bot', snapshot('tab-b', 2))
