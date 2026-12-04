@@ -1,8 +1,8 @@
 import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '../document/ipynb-parse'
 
 /**
- * Output text, images and HTML a notebook draws at once. Drawn output never exceeds the file's
- * bytes, so every notebook under the 50 MiB text-file limit still draws all of its output.
+ * Output text, images and HTML a notebook draws at once. Drawn output is normally no larger than
+ * the file, so notebooks under the 50 MiB text-file limit still draw all of their output.
  */
 export const NOTEBOOK_OUTPUT_DRAW_BUDGET_CHARS = 50 * 1024 * 1024
 
@@ -33,7 +33,8 @@ function mimeValueChars(value: unknown): number {
     }
     return chars
   }
-  return value !== null && typeof value === 'object' ? JSON.stringify(value).length : 0
+  // Why: measure the pretty-printed text the output view draws, not the compact form.
+  return value !== null && typeof value === 'object' ? JSON.stringify(value, null, 2).length : 0
 }
 
 function outputDrawChars(output: IpynbOutput): number {

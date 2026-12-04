@@ -13,11 +13,11 @@ const notebookTab: OpenFile = {
   isDirty: false
 }
 
-function model(content: string) {
+function model(content: string, draft?: string) {
   return getEditorPanelRenderModel({
     activeFile: notebookTab,
     fileContents: { [notebookTab.id]: { content, isBinary: false } },
-    editorDrafts: {},
+    editorDrafts: draft === undefined ? {} : { [notebookTab.id]: draft },
     gitStatusEntries: undefined,
     gitBranchEntries: undefined,
     // The user last chose the raw JSON view for this tab.
@@ -37,4 +37,8 @@ it('keeps a notebook past the text-file limit out of the raw JSON editor', () =>
   expect(large.mdViewMode).toBe('rich')
   expect(large.availableEditorToggleModes).not.toContain('source')
   expect(large.hasEditorToggle).toBe(false)
+
+  // A Source draft that grows past the limit, perhaps as invalid JSON, stays in Source to be fixed.
+  const grownDraft = model('{"cells":[]}', ' '.repeat(MAX_NOTEBOOK_SOURCE_VIEW_CHARS + 1))
+  expect(grownDraft.mdViewMode).toBe('source')
 })

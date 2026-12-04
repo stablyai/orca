@@ -8,7 +8,10 @@ const MIB = 1024 * 1024
  */
 export const MAX_NOTEBOOK_FILE_SIZE = 128 * MIB
 
-/** Matches the text-file limit: a notebook's raw JSON past it stays out of text editors. */
+/**
+ * UTF-16 units, as the text editor holds them: the most any file under the 50 MiB text-file
+ * limit can decode to. A notebook's raw JSON past it stays out of text editors.
+ */
 export const MAX_NOTEBOOK_SOURCE_VIEW_CHARS = 50 * MIB
 
 /** A read-only tab shows a notebook only as raw JSON, so it keeps the text-file limit. */
