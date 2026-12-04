@@ -3,7 +3,9 @@
  * most which login; a person confirms each use unless the login allows that verified bot, and agent
  * use can be off for a login; the password goes from the vault to the tab's preload and nowhere
  * else. Results carry ids, origins, usernames and a status, never a value. Every `login` call leaves
- * one sealed line in the agent login record (browser-password-agent-audit-log.ts).
+ * one sealed line in the agent login record (browser-password-agent-audit-log.ts), and an approved
+ * one a `started` line before it, on disk before the password leaves the vault. When that line can't
+ * be written the call fills nothing and ends `failed`.
  */
 import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
@@ -17,10 +19,8 @@ import type {
   BrowserPasswordAgentLoginsResult
 } from '../../shared/browser/passwords/browser-password-agent-login'
 import { BrowserError } from '../browser/browser-error'
-import type {
-  BrowserPasswordAgentAuditCaller,
-  BrowserPasswordAgentAuditRecord
-} from '../../shared/browser/passwords/browser-password-agent-access'
+import { newSealedAuditUseId, recordBeforeUse } from '../agent-secrets/sealed-audit-log'
+import type { BrowserPasswordAgentAuditCaller } from '../../shared/browser/passwords/browser-password-agent-access'
 import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 import {
   BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL,
@@ -31,12 +31,7 @@ import {
   type BrowserPasswordAgentBot
 } from './browser-password-agent-access-rule'
 import {
-  decideBrowserPasswordAgentUse,
-  type BrowserPasswordAgentDecision,
-  type BrowserPasswordAgentUse
-} from './browser-password-agent-approval'
-import { browserPasswordAgentAuditLog } from './browser-password-agent-audit-log'
-import {
+  browserPasswordAgentAuditAttempt,
   browserPasswordAgentAuditRecord,
   newBrowserPasswordAgentAuditTrail,
   type BrowserPasswordAgentAuditTrail
@@ -50,26 +45,25 @@ import {
   toBrowserPasswordAgentLoginEntry
 } from './browser-password-agent-login-rules'
 import {
+  defaultBrowserPasswordAgentLoginDeps,
+  type AgentLoginGuest,
+  type BrowserPasswordAgentLoginDeps
+} from './browser-password-agent-login-deps'
+import {
   browserPasswordAgentTaint,
   clearBrowserPasswordAgentFilled,
   markBrowserPasswordAgentFilled
 } from './browser-password-agent-page-guard'
 import {
-  browserPasswordAgentGuest,
-  requestBrowserPasswordAgentReply
-} from './browser-password-agent-guests'
-import {
   awaitBrowserPasswordAgentVerdict,
-  probeBrowserPasswordAgentChallenge,
-  type BrowserPasswordAgentGuestRequest,
-  type BrowserPasswordAgentWait
+  probeBrowserPasswordAgentChallenge
 } from './browser-password-agent-login-verdict'
-import type { BrowserPasswordLoginTracker } from './browser-password-login-tracker'
 import { toBrowserPasswordOrigin } from './browser-password-origin'
-import type { BrowserPasswordStore } from './browser-password-store'
-import { browserPasswordVaultForGuest } from './browser-password-vault-access'
 
 export const BROWSER_PASSWORD_AGENT_UNAVAILABLE_CODE = 'browser_password_unavailable'
+
+export const BROWSER_PASSWORD_AGENT_NOT_RECORDED_DETAIL =
+  'Orca could not record this use, so it did not fill the password. Ask the user to check that Orca can write to its data folder.'
 
 const FILL_REPLY_TIMEOUT_MS = 5000
 
@@ -87,42 +81,6 @@ export type BrowserPasswordAgentLoginInput = {
    * is on. A live check: asked before the prompt and again right before the fill.
    */
   networkTaint: () => string | null
-}
-
-type AgentLoginGuest = {
-  guest: WebContents
-  browserProfileId: string
-  tracker: Pick<BrowserPasswordLoginTracker, 'awaitNextAttemptOutcome'>
-  vault: Pick<BrowserPasswordStore, 'list' | 'getPassword' | 'markUsed'>
-  /** Hides the fill picker, which would otherwise offer the same login beside the agent's fill. */
-  clearFocus: () => void
-}
-
-export type BrowserPasswordAgentLoginDeps = {
-  resolveGuest: (guestWebContentsId: number) => AgentLoginGuest | null
-  decide: (use: BrowserPasswordAgentUse) => Promise<BrowserPasswordAgentDecision>
-  request: BrowserPasswordAgentGuestRequest
-  wait: BrowserPasswordAgentWait
-  audit: (record: BrowserPasswordAgentAuditRecord) => Promise<void>
-}
-
-const defaultDeps: BrowserPasswordAgentLoginDeps = {
-  resolveGuest: (guestWebContentsId) => {
-    const state = browserPasswordAgentGuest(guestWebContentsId)
-    const target = state ? browserPasswordVaultForGuest(state.guest) : null
-    return state && target ? { ...state, ...target } : null
-  },
-  decide: decideBrowserPasswordAgentUse,
-  request: (guest, channel, request, timeoutMs) =>
-    requestBrowserPasswordAgentReply(guest.id, guest.mainFrame, channel, request, timeoutMs),
-  wait: (delayMs) => {
-    let timer: NodeJS.Timeout | undefined
-    const promise = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, delayMs)
-    })
-    return { promise, cancel: () => clearTimeout(timer) }
-  },
-  audit: (record) => browserPasswordAgentAuditLog().append(record)
 }
 
 function requireGuest(
@@ -163,7 +121,7 @@ function exactEntries(
  */
 export function listBrowserPasswordLoginsForAgent(
   guestWebContentsId: number,
-  deps: BrowserPasswordAgentLoginDeps = defaultDeps
+  deps: BrowserPasswordAgentLoginDeps = defaultBrowserPasswordAgentLoginDeps
 ): BrowserPasswordAgentLoginsResult {
   const { guest, vault } = requireGuest(deps, guestWebContentsId)
   const origin = toBrowserPasswordOrigin(guest.mainFrame.origin)
@@ -176,11 +134,12 @@ export function listBrowserPasswordLoginsForAgent(
 
 /**
  * Fills (and optionally submits) a saved login into a desktop browser tab for an agent, and records
- * the call, whatever its result, in the agent login record once it ends.
+ * the call, whatever its result, in the agent login record once it ends. That last write can fail
+ * after the fill; it only warns, and the `started` line stays as the record of the fill.
  */
 export async function loginWithBrowserPasswordForAgent(
   input: BrowserPasswordAgentLoginInput,
-  deps: BrowserPasswordAgentLoginDeps = defaultDeps
+  deps: BrowserPasswordAgentLoginDeps = defaultBrowserPasswordAgentLoginDeps
 ): Promise<BrowserPasswordAgentLoginResult> {
   const trail = newBrowserPasswordAgentAuditTrail()
   const caller = browserPasswordAgentAuditCaller(input.caller, input.agentSessionId, input.bot)
@@ -199,7 +158,8 @@ async function signIn(
   trail: BrowserPasswordAgentAuditTrail,
   caller: BrowserPasswordAgentAuditCaller
 ): Promise<BrowserPasswordAgentLoginResult> {
-  const { guest, tracker, vault, clearFocus } = requireGuest(deps, input.guestWebContentsId, trail)
+  const resolved = requireGuest(deps, input.guestWebContentsId, trail)
+  const { guest, vault } = resolved
   const frame = guest.mainFrame
   const origin = toBrowserPasswordOrigin(frame.origin)
   trail.pageOrigin = origin
@@ -242,7 +202,27 @@ async function signIn(
   if (refused) {
     return { status: 'denied', entryId: entry.id, detail: refused }
   }
+  // Why: no password leaves the vault for a page unless the record already says so.
+  trail.useId = newSealedAuditUseId()
+  const used = await recordBeforeUse(
+    deps.audit,
+    [browserPasswordAgentAuditAttempt(trail, caller, Date.now())],
+    () => fillApproved(input, deps, resolved, frame, origin, entry)
+  )
+  return used.recorded
+    ? used.value
+    : { status: 'failed', entryId: entry.id, detail: BROWSER_PASSWORD_AGENT_NOT_RECORDED_DETAIL }
+}
 
+/** The rest of an approved call, once its `started` line is on disk. */
+async function fillApproved(
+  input: BrowserPasswordAgentLoginInput,
+  deps: BrowserPasswordAgentLoginDeps,
+  { guest, tracker, vault, clearFocus }: AgentLoginGuest,
+  frame: WebContents['mainFrame'],
+  origin: string,
+  entry: BrowserPasswordEntrySummary
+): Promise<BrowserPasswordAgentLoginResult> {
   // Why again after the prompt: the page can navigate, and the agent can run script, while it is up.
   if (
     guest.isDestroyed() ||
