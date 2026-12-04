@@ -145,6 +145,7 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
     const codeSpanBracketDest = `\`[\`](${'*x'.repeat(8_000)})`
     const nestedLinkDest = `[x [a](b)](${'*x'.repeat(8_000)})`
     const controlCharDest = `[a](\u0001${'*x'.repeat(8_000)})`
+    const htmlSmuggledDest = `<a title="[">](/${'*x'.repeat(250)}) `.repeat(45)
 
     for (const valid of [
       longUrl,
@@ -166,7 +167,8 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
       unmatchedAutolinkDest,
       codeSpanBracketDest,
       nestedLinkDest,
-      controlCharDest
+      controlCharDest,
+      htmlSmuggledDest
     ]) {
       expect(countMdastType(mdastProcessor.parse(bounded), 'markdownLiteralText')).toBe(1)
     }

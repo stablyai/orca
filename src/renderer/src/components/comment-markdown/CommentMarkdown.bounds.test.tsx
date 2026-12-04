@@ -89,6 +89,10 @@ describe('CommentMarkdown renderer, SSR, and live splitter parse bounds', () => 
     const fileRunaway = renderSsr(`file://${'AV.VVx'.repeat(2_600)}`)
     expect(fileRunaway).toContain(MARKDOWN_LITERAL_TEXT_CLASS)
     expect(fileRunaway).toContain('font-kerning:none')
+
+    const smuggled = `<a title="[">](/${'*x'.repeat(250)}) `.repeat(45)
+    const smuggledSplit = splitMarkdownTopLevelBlocks(smuggled, null, true)
+    expect(smuggledSplit.blocks.some((block) => block.literalText)).toBe(true)
   })
 
   it('preserves ordinary indented code, long bold lists, long tables, and escapes hostile HTML in SSR', () => {

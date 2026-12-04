@@ -127,7 +127,8 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
               }
             }
             if (scan.safeExempt) {
-              if (++delims > MAX_CONTAINER_DELIMITERS) {
+              delims += 1 + scan.delims
+              if (delims > MAX_CONTAINER_DELIMITERS) {
                 return true
               }
               if (runStart >= 0 && i - runStart > MAX_UNBROKEN_RUN) {

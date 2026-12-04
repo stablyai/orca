@@ -6,7 +6,7 @@ const MAX_LINK_DEST_PARENS = 32
 export type LinkDestinationScan =
   | { status: 'none' }
   | { status: 'exhausted' }
-  | { status: 'matched'; end: number; safeExempt: boolean }
+  | { status: 'matched'; end: number; safeExempt: boolean; delims: number }
 
 const INLINE_DELIMITERS = new Set([42, 95, 126, 96, 91, 93, 60, 36, 92, 38, 64])
 const SAFE_URL_PREFIX = /^(?:https?:\/\/|mailto:|file:\/\/|\/|#|\.\.?\/)/i
@@ -84,7 +84,8 @@ export function scanCompleteLinkDestination(
           return {
             status: 'matched',
             end: i + 1,
-            safeExempt: safeDataImage || safeUrl || safeShort
+            safeExempt: safeDataImage || safeUrl || safeShort,
+            delims: destDelims
           }
         }
         depth--
