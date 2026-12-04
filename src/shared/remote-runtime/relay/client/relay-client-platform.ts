@@ -22,7 +22,7 @@ export type RelayClientPlatform = {
   primitives: PairedE2EEPrimitives
   // Events must start only after createSocket returns, as WebSocket's do.
   createSocket: (url: string, events: RelayClientSocketEvents) => RelayClientSocket
-  decodeBinary: (raw: unknown) => Promise<Uint8Array | null>
+  decodeBinary: (raw: unknown) => Uint8Array | null | Promise<Uint8Array | null>
   // Null for a binary frame that is not compressed; throws on a corrupt one.
   inflateFrame: (frame: Uint8Array) => InflatedFrame | null
   // A client that also dials this host directly latches it so that path never offers legacy framing.

@@ -17,6 +17,7 @@ import { MOBILE_PAIRED_E2EE_PRIMITIVES } from './mobile-paired-e2ee-primitives'
 import { createPairedE2EEClientHandshake } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { PairedE2EEV2PhysicalChannel } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import { derivePairedE2EEV2KeySchedule as deriveMobileE2EEV2KeySchedule } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
+import { websocketPayloadToUint8SyncOrAsync } from './websocket-payload-bytes'
 
 const desktop = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
 const client = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(2))
@@ -175,5 +176,123 @@ describe('mobile E2EE v2 client session', () => {
     expect(ctx.errors.map((error) => error.message)).toEqual([
       'Too many E2EE v2 decryption failures'
     ])
+  })
+
+  it('decodes sync binary payloads in one microtask and preserves FIFO order and dispose isolation for async Blobs', async () => {
+    const { ready, schedule } = setup()
+    const binaries: Uint8Array[] = []
+    const errors: Error[] = []
+    let authenticated = false
+    const channel = new PairedE2EEV2PhysicalChannel({
+      handshake: createPairedE2EEClientHandshake({
+        primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
+        hostPublicKeyB64: Buffer.from(desktop.publicKey).toString('base64'),
+        framing: 'v2',
+        transport: 'relay',
+        relayHostId: 'AbCdEf0123_-xyZ9',
+        clientNonce: new Uint8Array(32).fill(3),
+        clientKeyPair: client
+      }),
+      socket: { OPEN: 1, readyState: 1, bufferedAmount: 0, send: () => {} },
+      credential: { kind: 'token', deviceToken: 'token' },
+      decodeBinary: websocketPayloadToUint8SyncOrAsync,
+      inflateFrame: () => null,
+      onAuthenticated: () => {
+        authenticated = true
+      },
+      onText: () => {},
+      onBinary: (plaintext) => binaries.push(plaintext),
+      onError: (error) => errors.push(error)
+    })
+
+    const sealBinary = (bytes: Uint8Array, counter: bigint): Uint8Array =>
+      sealMobileE2EEV2Frame({
+        payload: bytes,
+        key: schedule.desktopToMobileKey,
+        sessionId: schedule.sessionId,
+        direction: 'desktop-to-mobile',
+        payloadKind: 'binary',
+        counter
+      })
+
+    channel.start()
+    await channel.handleMessage(JSON.stringify(ready))
+    await channel.handleMessage(
+      desktopTextFrame(
+        JSON.stringify({
+          type: 'e2ee_authenticated',
+          v: 2,
+          transcriptHashB64: Buffer.from(schedule.transcriptHash).toString('base64')
+        }),
+        schedule,
+        0n
+      )
+    )
+    expect(authenticated).toBe(true)
+
+    const b64Frame = sealBinary(new Uint8Array([10]), 1n)
+    const p1 = channel.handleMessage({ base64: Buffer.from(b64Frame).toString('base64') })
+    await Promise.resolve()
+    expect(binaries).toEqual([new Uint8Array([10])])
+    await p1
+
+    const uint8Frame = sealBinary(new Uint8Array([20]), 2n)
+    const p2 = channel.handleMessage(uint8Frame)
+    await Promise.resolve()
+    expect(binaries).toEqual([new Uint8Array([10]), new Uint8Array([20])])
+    await p2
+
+    const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
+      const copy = new ArrayBuffer(bytes.byteLength)
+      new Uint8Array(copy).set(bytes)
+      return copy
+    }
+
+    const arrayBufFrame = sealBinary(new Uint8Array([30]), 3n)
+    const p3 = channel.handleMessage(toArrayBuffer(arrayBufFrame))
+    await Promise.resolve()
+    expect(binaries).toEqual([new Uint8Array([10]), new Uint8Array([20]), new Uint8Array([30])])
+    await p3
+
+    // An async Blob payload followed by a sync Uint8Array frame must deliver in strict FIFO order.
+    let resolveBlob!: (buf: ArrayBuffer) => void
+    const asyncBlob = {
+      arrayBuffer: () =>
+        new Promise<ArrayBuffer>((resolve) => {
+          resolveBlob = resolve
+        })
+    }
+    const blobFrame = sealBinary(new Uint8Array([40]), 4n)
+    const afterBlobFrame = sealBinary(new Uint8Array([50]), 5n)
+    const p4 = channel.handleMessage(asyncBlob)
+    const p5 = channel.handleMessage(afterBlobFrame)
+    await Promise.resolve()
+    expect(binaries.length).toBe(3)
+    resolveBlob(toArrayBuffer(blobFrame))
+    await Promise.all([p4, p5])
+    expect(binaries).toEqual([
+      new Uint8Array([10]),
+      new Uint8Array([20]),
+      new Uint8Array([30]),
+      new Uint8Array([40]),
+      new Uint8Array([50])
+    ])
+
+    // Disposing while an async Blob decode is in flight must drop the late completion.
+    let resolveStale!: (buf: ArrayBuffer) => void
+    const staleBlob = {
+      arrayBuffer: () =>
+        new Promise<ArrayBuffer>((resolve) => {
+          resolveStale = resolve
+        })
+    }
+    const staleFrame = sealBinary(new Uint8Array([60]), 6n)
+    const pendingStale = channel.handleMessage(staleBlob)
+    await Promise.resolve()
+    channel.dispose()
+    resolveStale(toArrayBuffer(staleFrame))
+    await pendingStale
+    expect(binaries.length).toBe(5)
+    expect(errors).toEqual([])
   })
 })

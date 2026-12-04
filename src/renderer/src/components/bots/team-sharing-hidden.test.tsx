@@ -5,6 +5,9 @@
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
+import { BotsSettingsPane } from '@/components/settings/bots/BotsSettingsPane'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/components/settings/host-scope/settings-host-scope'
 import { useAppStore } from '@/store/index'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
@@ -15,6 +18,7 @@ import {
 } from '@/runtime/teammate-view/teammate-view-owner'
 import { useTeammateViewLifetime } from '@/runtime/teammate-view/teammate-view-lifetime'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { Bot } from '../../../../shared/bot-types'
 import { useBotPeoplePick } from './BotPersonPickItems'
@@ -120,4 +124,28 @@ it('leaves a teammate’s workspace for the owner’s own when sharing is switch
 
   act(() => sharing.publish({ hosts: [], sharing: false, requests: [] }))
   expect(useAppStore.getState().activeWorktreeId).toBe('folder:home-1')
+})
+
+it('hides Ask before removing access in Settings › Bots until team sharing is offered', async () => {
+  render(
+    <TooltipProvider>
+      <ConfirmationDialogProvider>
+        <BotsSettingsPane
+          settings={{ ...getDefaultSettings('/Users/test'), botsEnabled: true }}
+          updateSettings={() => {}}
+          updateCleanupSettings={() => {}}
+          cleanupHostScope={LOCAL_SETTINGS_HOST_SCOPE}
+        />
+      </ConfirmationDialogProvider>
+    </TooltipProvider>
+  )
+  expect(screen.getByText('Ask before a new Home Chat')).toBeTruthy()
+  expect(screen.queryByText('Ask before removing access')).toBeNull()
+
+  const sharing = await act(async () => offerTeamSharing())
+  stopSharing = sharing.stop
+  expect(screen.getByText('Ask before removing access')).toBeTruthy()
+
+  act(() => sharing.publish({ hosts: [], sharing: false, requests: [] }))
+  expect(screen.queryByText('Ask before removing access')).toBeNull()
 })

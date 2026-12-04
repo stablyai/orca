@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -33,6 +34,7 @@ export function BotsSettingsPane({
   const accounts = useBotSettingsAccounts(computers)
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots)
   const enabled = !blocked && settings.botsEnabled !== false
+  const sharingOffered = useTeamSharingOffered()
   const query = useAppStateValue((state) => state.settingsSearchQuery)
   const showCleanup = matchesSettingsSearch(query, [
     getWorkspaceCleanupSettingsSearchParts().botWorkspaces
@@ -70,7 +72,7 @@ export function BotsSettingsPane({
             }
           />
         ) : null}
-        {enabled ? (
+        {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}
             description={t(

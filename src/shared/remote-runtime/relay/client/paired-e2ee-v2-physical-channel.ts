@@ -58,7 +58,7 @@ export class PairedE2EEV2PhysicalChannel {
       credential: PairedE2EEClientCredential
       // What this client reads, declared in its auth: the host gates methods on them.
       clientCapabilities?: readonly string[]
-      decodeBinary: (raw: unknown) => Promise<Uint8Array | null>
+      decodeBinary: (raw: unknown) => Uint8Array | null | Promise<Uint8Array | null>
       inflateFrame: (frame: Uint8Array) => InflatedFrame | null
       onReadyAccepted?: () => void
       onAuthenticated: () => void
@@ -116,7 +116,7 @@ export class PairedE2EEV2PhysicalChannel {
     this.outboundQueue.dispose()
   }
 
-  private async processMessage(raw: unknown, generation: number): Promise<void> {
+  private processMessage(raw: unknown, generation: number): void | Promise<void> {
     if (generation !== this.generation) {
       return
     }
@@ -125,11 +125,24 @@ export class PairedE2EEV2PhysicalChannel {
       return
     }
     const { channel } = this.args.handshake
-    const plaintext =
-      typeof raw === 'string' ? channel.openText(raw) : await this.openBinary(raw, generation)
-    if (generation !== this.generation) {
+    if (typeof raw === 'string') {
+      this.finishOpenedMessage(channel.openText(raw))
       return
     }
+    const decoded = this.args.decodeBinary(raw)
+    if (decoded === null || decoded instanceof Uint8Array) {
+      this.finishOpenedMessage(decoded ? channel.openBinary(decoded) : null)
+      return
+    }
+    return decoded.then((bytes) => {
+      if (generation !== this.generation) {
+        return
+      }
+      this.finishOpenedMessage(bytes ? channel.openBinary(bytes) : null)
+    })
+  }
+
+  private finishOpenedMessage(plaintext: string | Uint8Array | null): void {
     if (plaintext === null) {
       if (this.state === 'awaiting-authenticated') {
         throw new Error('E2EE v2 authentication decryption failed')
@@ -199,14 +212,6 @@ export class PairedE2EEV2PhysicalChannel {
     } catch (error) {
       this.args.onError(asError(error))
     }
-  }
-
-  private async openBinary(raw: unknown, generation: number): Promise<Uint8Array | null> {
-    const bytes = await this.args.decodeBinary(raw)
-    if (!bytes || generation !== this.generation) {
-      return null
-    }
-    return this.args.handshake.channel.openBinary(bytes)
   }
 
   private enqueueReady(item: OutboundItem): boolean {

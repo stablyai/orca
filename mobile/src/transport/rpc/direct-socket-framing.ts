@@ -10,7 +10,10 @@ import {
 } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import { inflateMobileCompressedFrame } from '../encryption/compressed-frame-inflate'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
-import { websocketPayloadToUint8 } from '../encryption/websocket-payload-bytes'
+import {
+  websocketPayloadToUint8,
+  websocketPayloadToUint8SyncOrAsync
+} from '../encryption/websocket-payload-bytes'
 
 export type DirectSocketFramingEvents = {
   onReadyAccepted: () => void
@@ -54,7 +57,7 @@ function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) 
     }),
     socket: args.socket,
     credential: { kind: 'token', deviceToken: args.deviceToken },
-    decodeBinary: websocketPayloadToUint8,
+    decodeBinary: websocketPayloadToUint8SyncOrAsync,
     inflateFrame: inflateMobileCompressedFrame,
     onReadyAccepted: () => {
       readyAccepted = true

@@ -21,6 +21,6 @@ export const NODE_RELAY_CLIENT_PLATFORM: RelayClientPlatform = {
     ws.on('close', (code, reason) => events.onClose(code, reason.toString()))
     return ws
   },
-  decodeBinary: async (raw) => (raw instanceof Uint8Array ? raw : null),
+  decodeBinary: (raw) => (raw instanceof Uint8Array ? raw : null),
   inflateFrame: (frame) => inflateCompressedFrame(frame, NODE_COMPRESSED_FRAME_CODEC)
 }
