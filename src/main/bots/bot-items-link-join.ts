@@ -150,7 +150,7 @@ export class BotItemLinkJoin {
     }
     const workspace = await readWorkspace(
       worker,
-      openPrOnly ? { openPrOnly: true } : undefined
+      openPrOnly ? { openPrOnly: true, skipGoneCheck: true } : undefined
     ).catch(() => null)
     const pr = workspace && workspace !== 'gone' ? workspace.pullRequest : null
     if (!pr) {

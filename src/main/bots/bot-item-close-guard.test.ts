@@ -557,4 +557,56 @@ describe('bot item close guard', () => {
     expect(h.listAutomations).toHaveBeenCalledTimes(2)
     expect(updated.filter((v) => v.kind === 'automation' && v.active)).toHaveLength(0)
   })
+
+  it('batch-reads server-owned remote workers without selecting tasks.result or last_report', async () => {
+    db.db
+      .prepare(
+        `INSERT INTO remote_run_links (conversation_id, run_id, environment_id, peer_fingerprint, home_fingerprint, server_name, state)
+         VALUES ('conv_1', 'run_legacy_local', 'env_srv', 'fp_peer', 'fp_home', 'Build Box', 'open')`
+      )
+      .run()
+    const refs: { kind: 'dispatch'; ref: string }[] = []
+    for (let i = 0; i < 5; i++) {
+      const task = db.createTask({ runId: 'run_legacy_local', spec: `Remote task ${i}` })
+      db.updateTaskStatus(
+        task.id,
+        'completed',
+        JSON.stringify({ subject: `Remote ${i}`, body: 'r'.repeat(32_768) })
+      )
+      const dispatchId = `ctx_remote_${i}`
+      db.db
+        .prepare(
+          `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, worker_state, agent, last_report)
+           VALUES (?, 'conv_1', 'run_legacy_local', 'env_srv', ?, ?, ?, 'codex', ?)`
+        )
+        .run(
+          dispatchId,
+          task.id,
+          i === 0 ? 'dispatched' : 'completed',
+          i === 0 ? 'ready' : 'succeeded',
+          'z'.repeat(32_768)
+        )
+      refs.push({ kind: 'dispatch', ref: dispatchId })
+    }
+    const h = createHarness()
+    const item = h.addItem('Remote workers', refs)
+    const rawLinks = store.links(item.uid)
+    const remoteQueries: string[] = []
+    const origPrepare = db.db.prepare.bind(db.db)
+    const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+      if (sql.includes('remote_dispatches') || sql.includes('FROM tasks')) {
+        remoteQueries.push(sql)
+      }
+      return origPrepare(sql)
+    })
+    try {
+      const views = await h.context.runtime.botItems.join.readCloseGuardLinkViews(rawLinks)
+      expect(remoteQueries).toHaveLength(1)
+      expect(remoteQueries[0]).not.toMatch(/\bresult\b|\blast_report\b|SELECT \*/)
+      expect(views[0]).toMatchObject({ kind: 'dispatch', state: 'working', host: 'Build Box' })
+      expect(views[1]).toMatchObject({ kind: 'dispatch', state: 'completed', host: 'Build Box' })
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })

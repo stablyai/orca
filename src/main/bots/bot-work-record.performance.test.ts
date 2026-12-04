@@ -192,6 +192,21 @@ describe('bot_work open-row storm performance contract', () => {
     // Hardcoded exact bound: 1 repo path + 5 live worktrees + 1 gone worktree = 7 unique paths.
     expect(fsExistsSpy).toHaveBeenCalledTimes(7)
 
+    // Close-guard reads skip filesystem existence probes entirely when the repo has no open PRs.
+    const guardRead = workspaceReader(runtime)
+    fsExistsSpy.mockClear()
+    const guardResults = await Promise.all(
+      Array.from({ length: 100 }, (_, i) =>
+        guardRead(makeWorker(`g-${i}`, { state: 'completed', worktreeId: worktreeFor(i) }), {
+          openPrOnly: true,
+          skipGoneCheck: true
+        })
+      )
+    )
+    expect(guardResults.every((entry) => entry === null)).toBe(true)
+    expect(fsExistsSpy).toHaveBeenCalledTimes(0)
+    expect(showCalls).toBe(0)
+
     const fullRead = workspaceReader(runtime)
     fsExistsSpy.mockClear()
     await Promise.all(

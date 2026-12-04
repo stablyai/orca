@@ -5,7 +5,7 @@ import {
   batchResolveWorkerLineages
 } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import { sessionWorkerIsWorking } from '../../shared/orchestration-session-workers'
-import { readServerOwnedWorker } from './bot-work-server-owned-worker'
+import { readServerOwnedWorkers } from './bot-work-server-owned-worker'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotWorkWorker } from './bot-work-types'
 
@@ -50,14 +50,13 @@ export async function readWorkers(
   })
   const reads = new Map(workerReads.map((entry) => [entry.dispatchId, entry]))
   const workers = new Map<string, BotWorkWorker | null>()
+  const remoteCandidateIds: string[] = []
   for (const [dispatchId, latest] of latestOf) {
     if (!latest) {
-      const owned =
-        latest === null
-          ? null
-          : await readServerOwnedWorker(runtime, dispatchId).catch(() => undefined)
-      if (owned !== undefined) {
-        workers.set(dispatchId, owned)
+      if (latest === null) {
+        workers.set(dispatchId, null)
+      } else {
+        remoteCandidateIds.push(dispatchId)
       }
       continue
     }
@@ -86,6 +85,16 @@ export async function readWorkers(
       startedAt: read?.startedAt ?? Date.now(),
       settledAt: read?.settledAt ?? null
     })
+  }
+  if (remoteCandidateIds.length > 0) {
+    const remoteWorkers = await readServerOwnedWorkers(runtime, remoteCandidateIds).catch(
+      () => undefined
+    )
+    if (remoteWorkers) {
+      for (const [id, worker] of remoteWorkers) {
+        workers.set(id, worker)
+      }
+    }
   }
   return workers
 }
