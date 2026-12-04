@@ -1,0 +1,196 @@
+// Perf contract for the Agents tab's load order (mobile Agents tab PR 1): the tab used to mount every row it
+// held, 3,070 at owner scale, and re-render each one on the 30 s clock. Reverting the tab to mapping every
+// row fails the 55 and 80 counts; handing rows `now` again fails the tick count.
+import { createElement, Fragment, type ReactElement, type ReactNode } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, expect, it, vi } from 'vitest'
+import type * as RowText from './agent-list-row-text'
+import { agentListPreview } from './agent-list-row-text'
+import type { AgentListRowHandlers } from './MobileAgentListRows'
+import { largeAgentListInput, LARGE_LIST_NOW } from './test-support/large-agent-list-fixture'
+import type { MobileHomeData } from '../home/use-mobile-home-data'
+import { MobileHomeAgentsTab } from '../home/tabs/MobileHomeAgentsTab'
+
+vi.mock('react-native', () => {
+  type Section = { key: string; data: readonly unknown[] }
+  // Renders every item it is handed, so the count measures what the tab hands over, not windowing.
+  const SectionList = (props: {
+    sections: readonly Section[]
+    renderItem: (info: { item: unknown; index: number; section: Section }) => ReactNode
+    renderSectionHeader: (info: { section: Section }) => ReactNode
+    renderSectionFooter: (info: { section: Section }) => ReactNode
+    ListHeaderComponent?: ReactElement
+    ListEmptyComponent?: ReactElement | null
+    ListFooterComponent?: ReactElement | null
+  }) =>
+    createElement(
+      'SectionList',
+      null,
+      props.ListHeaderComponent,
+      props.sections.length === 0 ? props.ListEmptyComponent : null,
+      props.sections.map((section) =>
+        createElement(
+          Fragment,
+          { key: section.key },
+          props.renderSectionHeader({ section }),
+          section.data.map((item, index) =>
+            createElement(Fragment, { key: index }, props.renderItem({ item, index, section }))
+          ),
+          props.renderSectionFooter({ section })
+        )
+      ),
+      props.ListFooterComponent
+    )
+  return {
+    AccessibilityInfo: {
+      isReduceMotionEnabled: () => Promise.resolve(false),
+      addEventListener: () => ({ remove: () => {} })
+    },
+    Alert: { alert: () => {} },
+    Animated: { SectionList },
+    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
+    Easing: { linear: (v: number) => v, bezier: () => (v: number) => v },
+    Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
+    Pressable: ({ children, ...props }: { children?: unknown }) =>
+      createElement(
+        'PressableHost',
+        props,
+        typeof children === 'function' ? children({ pressed: false }) : children
+      ),
+    RefreshControl: 'RefreshControl',
+    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+    Text: 'Text',
+    View: 'View'
+  }
+})
+
+vi.mock('lucide-react-native', () => ({
+  Bell: 'Bell',
+  Check: 'Check',
+  CheckCheck: 'CheckCheck',
+  ChevronDown: 'ChevronDown',
+  ChevronRight: 'ChevronRight',
+  ChevronsUpDown: 'ChevronsUpDown',
+  Ellipsis: 'Ellipsis',
+  Eye: 'Eye',
+  EyeOff: 'EyeOff',
+  SquareTerminal: 'SquareTerminal',
+  Trash2: 'Trash2',
+  WifiOff: 'WifiOff',
+  X: 'X'
+}))
+
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getItem: () => Promise.resolve(null), setItem: () => Promise.resolve() }
+}))
+
+vi.mock('./agent-list-row-text', async (importOriginal) => {
+  const actual = await importOriginal<typeof RowText>()
+  return { ...actual, agentListPreview: vi.fn(actual.agentListPreview) }
+})
+
+// The tab's chrome and each row's leaf widgets are outside what this contract counts.
+vi.mock('../home/tabs/MobileHomeTabHeader', () => ({
+  useMobileHomeTabTitle: () => ({ scrollProps: {} }),
+  MobileHomeTabHeader: () => null,
+  MobileHomeTabTitle: () => null
+}))
+vi.mock('../home/tabs/MobileHomeTabComputer', () => ({
+  useHomeTabComputer: () => ({ computer: null, picker: null })
+}))
+vi.mock('../home/tabs/MobileHomeAgentsBottomBar', () => ({ MobileHomeAgentsBottomBar: () => null }))
+vi.mock('../home/tabs/MobileHomeTabEmpty', () => ({ MobileHomeTabEmpty: () => null }))
+vi.mock('../components/feedback/MobileStateView', () => ({ MobileStateView: () => null }))
+vi.mock('../components/nav-bar/NavBarButton', () => ({ NavBarButton: () => null }))
+vi.mock('../components/nav-bar/PullDownMenu', () => ({ PullDownMenu: () => null }))
+vi.mock('../components/list/SwipeRowActions', () => ({
+  SwipeRowActions: (props: { children: (guard: (fn: () => void) => () => void) => ReactNode }) =>
+    props.children((fn) => fn)
+}))
+vi.mock('../components/icons/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
+vi.mock('../bots/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
+vi.mock('./presentation/AgentSpinner', () => ({ AgentSpinner: () => null }))
+vi.mock('../home/MobileHomeSectionHeading', () => ({ MobileHomeSectionHeading: () => null }))
+vi.mock('../host-descriptors/use-host-display', () => ({
+  useHostDisplay: () => ({ title: 'Computer' })
+}))
+vi.mock('../host-catalog/selection/use-connected-host-picker', () => ({
+  hostPickerOptions: () => []
+}))
+vi.mock('../layout/responsive-layout', () => ({
+  useResponsiveLayout: () => ({ isWideLayout: false, contentMaxWidth: 0 })
+}))
+
+let renderer: ReactTestRenderer | undefined
+
+afterEach(() => {
+  act(() => renderer?.unmount())
+  renderer = undefined
+  vi.useRealTimers()
+})
+
+const handlers: AgentListRowHandlers = {
+  onOpen: () => {},
+  onLongPress: () => {},
+  onSetRead: () => {},
+  onClear: () => {}
+}
+
+function homeData(now: number): MobileHomeData {
+  const agentList = { ...largeAgentListInput(), now }
+  return {
+    sortedHosts: agentList.hosts.map((host) => ({ id: host.id, name: host.id })),
+    hostStates: agentList.hostStates,
+    worktreeInfo: agentList.worktreeInfo,
+    unreachableHosts: new Set<string>(),
+    hostCatalogLoaded: true,
+    agentList,
+    refreshAgents: () => Promise.resolve()
+  } as unknown as MobileHomeData
+}
+
+const tab = (data: MobileHomeData) =>
+  createElement(MobileHomeAgentsTab, {
+    data,
+    handlers,
+    active: true,
+    onBarHeightChange: () => {}
+  })
+
+function root() {
+  if (!renderer) {
+    throw new Error('not rendered')
+  }
+  return renderer.root
+}
+
+// Each agent row is one pressable carrying its long-press action.
+const mountedRows = () =>
+  root().findAll(
+    (node) =>
+      node.type === 'PressableHost' && node.props.accessibilityActions?.[0]?.name === 'longpress'
+  ).length
+
+it('hands the list 55 rows, 25 more per tap, and redraws no row on a clock tick', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(LARGE_LIST_NOW)
+  act(() => {
+    renderer = create(tab(homeData(LARGE_LIST_NOW)))
+  })
+  expect(mountedRows()).toBe(55)
+
+  const showMoreDone = root().find(
+    (node) =>
+      node.type === 'PressableHost' &&
+      node.props.accessibilityLabel === 'Show 25 more, 734 remaining'
+  )
+  act(() => showMoreDone.props.onPress())
+  expect(mountedRows()).toBe(80)
+
+  const rowRenders = vi.mocked(agentListPreview).mock.calls.length
+  act(() => {
+    vi.advanceTimersByTime(30_000)
+    renderer?.update(tab(homeData(LARGE_LIST_NOW + 30_000)))
+  })
+  expect(vi.mocked(agentListPreview).mock.calls.length - rowRenders).toBe(0)
+})

@@ -6,10 +6,14 @@ import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTab
 
 export type MobileHomeTabTitleState = ReturnType<typeof useMobileHomeTabTitle>
 
-// ScrollView exposes scrollTo; FlatList exposes scrollToOffset.
+// ScrollView exposes scrollTo; FlatList exposes scrollToOffset; SectionList scrolls through its responder.
 type ScrollableListRef = {
   scrollTo?: (options: { y?: number; animated?: boolean }) => void
   scrollToOffset?: (options: { offset: number; animated?: boolean }) => void
+  getScrollResponder?: () =>
+    | { scrollTo(options: { y: number; animated: boolean }): void }
+    | null
+    | undefined
 }
 
 // Whether the page title has slid under the bar; only the bar reads it, so a fold never redraws the list.
@@ -49,6 +53,8 @@ export function useMobileHomeTabTitle(options: { refreshable?: boolean } = {}) {
       node.scrollToOffset({ offset, animated: true })
     } else if (typeof node.scrollTo === 'function') {
       node.scrollTo({ y: offset, animated: true })
+    } else {
+      node.getScrollResponder?.()?.scrollTo({ y: offset, animated: true })
     }
   }, [])
   const onOffset = useCallback(
