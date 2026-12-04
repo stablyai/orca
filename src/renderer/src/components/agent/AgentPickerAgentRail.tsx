@@ -13,19 +13,25 @@ import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/ag
 type Agent = AgentPickerEntry['agent']
 
 // The Blank Terminal pane has no search; its list takes focus instead. False when the pane has neither.
-const focusSearch = (from: Element) => {
+const focusSearch = (from: Element, onlyFollowing = false) => {
   const picker = from.closest<HTMLElement>('[data-agent-launch-picker]')
   const target = picker?.querySelector<HTMLElement>(
     '[cmdk-input]:not(:disabled), [data-agent-picker-blank-terminal]'
   )
+  if (
+    !target ||
+    (onlyFollowing && !(from.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING))
+  ) {
+    return false
+  }
   // Why: preventScroll keeps the model list still; only the picker scrolls, so typing stays visible.
-  target?.focus({ preventScroll: true })
-  if (picker && target) {
+  target.focus({ preventScroll: true })
+  if (picker) {
     const box = picker.getBoundingClientRect()
     const at = target.getBoundingClientRect()
     picker.scrollTop += Math.min(0, at.top - box.top) + Math.max(0, at.bottom - box.bottom)
   }
-  return Boolean(target)
+  return true
 }
 
 // Fades whichever rail edge has more agents past it, so an overflowing rail shows it scrolls.
@@ -171,7 +177,11 @@ export function returnToAgentRail(event: KeyboardEvent<HTMLElement>) {
     const selectedTab = event.currentTarget.querySelector<HTMLElement>(
       '[role="tab"][aria-selected="true"]'
     )
-    if (!selectedTab || selectedTab.getClientRects().length === 0) {
+    if (
+      !selectedTab ||
+      selectedTab.getClientRects().length === 0 ||
+      !(selectedTab.compareDocumentPosition(event.target) & Node.DOCUMENT_POSITION_FOLLOWING)
+    ) {
       return
     }
     event.preventDefault()
@@ -267,8 +277,8 @@ function AgentPickerAgentList({
         } else if (event.key === 'End') {
           move(tabs.length - 1)
         } else if ((event.key === 'Tab' && !event.shiftKey) || event.key === 'ArrowRight') {
-          // Without a search to take focus, Tab moves on as usual.
-          if (focusSearch(event.currentTarget) || event.key === 'ArrowRight') {
+          // Search sits above the rail in DOM order, so forward Tab moves on into the pane/footer unless a following pane target (Blank Terminal) takes focus.
+          if (focusSearch(event.currentTarget, event.key === 'Tab') || event.key === 'ArrowRight') {
             event.preventDefault()
           }
         } else if (onLeaveUp && event.key === 'Tab' && event.shiftKey) {
