@@ -1,14 +1,17 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import type { AutomaticAccountSwitchCut } from '../../../providers/accounts/automatic-account-switch'
 import { switchUsageEvidence } from './usage-limit-account-usage'
 
+afterEach(() => vi.useRealTimers())
+
 it('reads at the selected account cut and skips network when its latest usage has room', async () => {
   const settings = getDefaultSettings('/fixture')
   const hostId = agentSessionRecordFixture({ sessionId: 'fixture' }).location.executionHostId
-  const now = Date.now()
+  const now = 1_800_000_000_000
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(now)
   const cut = (id: string, home: string, turnEndedAt: number): AutomaticAccountSwitchCut => ({
     id,
     record: agentSessionRecordFixture({ sessionId: id }),
