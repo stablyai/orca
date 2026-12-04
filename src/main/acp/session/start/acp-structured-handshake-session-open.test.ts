@@ -104,7 +104,7 @@ async function openCursorChat(
     launch,
     connection,
     options: new AcpStructuredOptions(),
-    prompts: { withdrawAll: () => {} },
+    prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
     child: {
       ended: false,
       closeRequested: false,
@@ -233,7 +233,7 @@ async function openAntigravityChat(
     },
     connection,
     options,
-    prompts: { withdrawAll: () => {} },
+    prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
     child,
     abandoned: () => false,
     lanes: {
@@ -517,7 +517,7 @@ describe('pre-session authenticate failure on reopen', () => {
       launch,
       connection,
       options: new AcpStructuredOptions(),
-      prompts: { withdrawAll: () => {} },
+      prompts: { withdrawAll: () => {}, withdrawPrompt: () => {} },
       child: {
         ended: false,
         closeRequested: false,

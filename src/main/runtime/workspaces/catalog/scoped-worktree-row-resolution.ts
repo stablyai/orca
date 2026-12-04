@@ -1,15 +1,11 @@
-import {
-  splitWorktreeIdForFilesystem,
-  composeWorktreeId,
-  worktreeIdentityKey
-} from '../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem, worktreeIdentityKey } from '../../../../shared/worktree/id'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { scanRowIndex, scanRowsWithIds } from './scoped-worktree-scan-index'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
   getConnectedWorktreeLineageIds,
@@ -19,6 +15,7 @@ import { observationForRuntimeResult } from './runtime-worktree-catalog-read'
 import { getLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
+import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import {
   projectRepoWorktreeRows,
   scanRepoWorktreeRows,
@@ -32,6 +29,7 @@ type OwnerRead = {
   scan: RepoWorktreeRowsScan | null
   metaById: Record<string, WorktreeMeta>
   stamped: Map<string, WorktreeMeta>
+  ownedMeta: Map<string, WorktreeMeta | undefined>
 }
 
 /** Owner repos already scanned and stamped by one batch of id lookups, so each repo's rows are read
@@ -58,9 +56,11 @@ async function readOwner(
         resolveLocalProjectRuntimesForRepos(store, [repo]),
         ownerCount
       )
-  // Stamp the whole scan as a full join would; only the projection below is narrowed.
+  if (scan?.ok) {
+    adoptUnicodeVariantWorktreeMeta(store, repo, scan.worktrees)
+  }
   const metaById = store.getAllWorktreeMeta() ?? {}
-  return { scan, metaById, stamped: stampRepoWorktreeRows(deps, repo, scan, metaById, ownerCount) }
+  return { scan, metaById, stamped: new Map(), ownedMeta: new Map() }
 }
 
 export type ScopedWorktreeOwner = { repo: Repo; ownerCount: number }
@@ -168,14 +168,24 @@ function projectOwnerRows(
   ownerCount: number,
   ids: ReadonlySet<string>
 ): RepoWorktreeRow[] {
-  return projectRepoWorktreeRows(
-    deps,
-    repo,
-    scanRowsWithIds(repo, observation.scan, ids),
-    observation.metaById,
-    ownerCount,
-    observation.stamped
-  )
+  const { scan, metaById, stamped, ownedMeta } = observation
+  const missing = new Set([...ids].filter((id) => !stamped.has(id) && !ownedMeta.has(id)))
+  if (scan && missing.size > 0) {
+    const sub = scanRowsWithIds(repo, scan, missing)
+    for (const [id, meta] of stampRepoWorktreeRows(
+      deps,
+      repo,
+      sub,
+      metaById,
+      ownerCount,
+      ownedMeta,
+      false
+    )) {
+      stamped.set(id, meta)
+    }
+  }
+  const kept = scanRowsWithIds(repo, scan, ids)
+  return projectRepoWorktreeRows(deps, repo, kept, metaById, ownerCount, stamped, ownedMeta)
 }
 
 async function projectScopedLineage(
@@ -227,69 +237,20 @@ async function projectScopedLineage(
       const scan = isFolderRepo(relatedRepo)
         ? null
         : await scanRepoWorktreeRows(deps, relatedRepo, projectRuntimeByRepoId, count)
-      const stamped = stampRepoWorktreeRows(deps, relatedRepo, scan, observation.metaById, count)
+      if (scan?.ok) {
+        adoptUnicodeVariantWorktreeMeta(store, relatedRepo, scan.worktrees)
+      }
       const kept = scanRowsWithIds(
         relatedRepo,
         scan,
         relatedIdsByRepo.get(relatedRepo.id) ?? new Set()
       )
-      return projectRepoWorktreeRows(deps, relatedRepo, kept, observation.metaById, count, stamped)
+      const { metaById } = observation
+      const owned = new Map<string, WorktreeMeta | undefined>()
+      const stamped = stampRepoWorktreeRows(deps, relatedRepo, kept, metaById, count, owned, false)
+      return projectRepoWorktreeRows(deps, relatedRepo, kept, metaById, count, stamped, owned)
     })
   )
   const projected = projectResolvedWorktreeLineage([...ownerRows, ...otherRows.flat()], lineageById)
   return projected[ownerRows.findIndex((row) => row.id === targetId)] ?? null
-}
-
-type ScanRowIndex = {
-  /** Scan positions by composed worktree id. */
-  byId: Map<string, number[]>
-  /** Composed worktree ids by identity key, in scan order. */
-  byIdentity: Map<string, string[]>
-}
-
-// Observed scans are never mutated, so each is keyed once and later lookups read only their own rows.
-const scanRowIndexes = new WeakMap<readonly GitWorktreeInfo[], Map<string, ScanRowIndex>>()
-
-function scanRowIndex(repo: Repo, worktrees: readonly GitWorktreeInfo[]): ScanRowIndex {
-  let byRepo = scanRowIndexes.get(worktrees)
-  if (!byRepo) {
-    byRepo = new Map()
-    scanRowIndexes.set(worktrees, byRepo)
-  }
-  let index = byRepo.get(repo.id)
-  if (!index) {
-    index = { byId: new Map(), byIdentity: new Map() }
-    for (const [position, git] of worktrees.entries()) {
-      const id = composeWorktreeId(repo.id, git.path)
-      const positions = index.byId.get(id)
-      if (positions) {
-        positions.push(position)
-        continue
-      }
-      index.byId.set(id, [position])
-      const key = worktreeIdentityKey(id)
-      const spellings = index.byIdentity.get(key)
-      if (spellings) {
-        spellings.push(id)
-      } else {
-        index.byIdentity.set(key, [id])
-      }
-    }
-    byRepo.set(repo.id, index)
-  }
-  return index
-}
-
-/** The scan limited to the Git checkouts with these ids, in scan order; a folder repo has no scan to narrow. */
-function scanRowsWithIds(
-  repo: Repo,
-  scan: RepoWorktreeRowsScan | null,
-  ids: ReadonlySet<string>
-): RepoWorktreeRowsScan | null {
-  if (!scan) {
-    return null
-  }
-  const { byId } = scanRowIndex(repo, scan.worktrees)
-  const positions = [...ids].flatMap((id) => byId.get(id) ?? []).sort((a, b) => a - b)
-  return { ...scan, worktrees: positions.map((position) => scan.worktrees[position]) }
 }
