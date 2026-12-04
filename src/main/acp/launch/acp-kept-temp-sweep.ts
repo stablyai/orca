@@ -1,7 +1,8 @@
-import { opendir, readFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { jsonProperty } from '../../../shared/json-stream/json-value-property'
+import { openDirectory } from '../../../shared/open-directory'
 import type {
   ProviderRelayInfo,
   ProviderRelayListResult
@@ -131,7 +132,7 @@ export async function* sweepAcpKeptTempRoot(
   root: string,
   deps: Evidence & { logger?: StructuredAgentSessionLogger } = {}
 ): AsyncGenerator<{ scanned: number; removed: number; preserved: number }> {
-  const directory = await opendir(root).catch((error: NodeJS.ErrnoException) => {
+  const directory = await openDirectory(root).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') {
       throw error
     }
