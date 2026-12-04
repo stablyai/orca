@@ -52,6 +52,7 @@ import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
 
 import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
+import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
 import { useNativeChatPromptEditorHandle } from '../../native-chat-prompt-editor-handle'
 import { useAppStore } from '@/store'
 import {
@@ -150,7 +151,12 @@ function NativePromptEditor({
         if (!content) {
           return false
         }
-        view.dispatch(view.state.tr.replaceSelection(new Slice(content.content, 1, 1)))
+        // Tagged as a paste, so undo takes it back on its own.
+        view.dispatch(
+          view.state.tr
+            .replaceSelection(new Slice(content.content, 1, 1))
+            .setMeta('uiEvent', 'paste')
+        )
         return true
       },
       transformPasted: addedSlice.transformPasted,
@@ -401,12 +407,14 @@ function NativePromptEditor({
     [editor, scopeKey, applyPosition, textPositions]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
+  const languagePicker = useNativeChatComposerMarkdown(editor)
   useNativeChatComposerMount(scopeKey ?? '', input, isComposing, disabled)
 
   return (
     <NativeChatPastedTextScopeProvider value={scopeKey ?? ''}>
       <NativeChatImageRowProvider value={imageRow}>
         <NativeChatComposerEditorView editor={editor} />
+        {languagePicker}
         <EditorContent
           editor={editor}
           {...events}

@@ -1,0 +1,261 @@
+import type { Nodes, Root } from 'mdast'
+import { unified } from 'unified'
+import remarkParse from 'remark-parse'
+import remarkGfm from 'remark-gfm'
+import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
+import { BoundedMap } from '../../../../../../../shared/collections/bounded-map'
+import {
+  closesFence,
+  openingFence,
+  type Fence
+} from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+
+export type MarkdownMark = 'strong' | 'emphasis' | 'strike' | 'code'
+
+/** Offsets are in the prompt text, which has one editor paragraph per line. */
+export type MarkdownSyntax = {
+  /** A styled run; its `open`/`close` markers show only while the selection touches it. */
+  marks: { mark: MarkdownMark; from: number; to: number; open: number; close: number }[]
+  /** A line style; `marker` shows only while the caret is on the line. */
+  lines: { line: number; style: 'h1' | 'h2' | 'h3' | 'quote' | 'rule' | 'muted'; marker?: Range }[]
+  /** `-`, `*` or `+` drawn as a dot, and `[ ]`/`[x]` drawn as a checkbox, until the caret touches. */
+  bullets: Range[]
+  tasks: (Range & { checked: boolean })[]
+  code: CodeBlock[]
+}
+
+type Range = { from: number; to: number }
+
+/** A fenced block by line: the opening fence, its body, and the closing fence when there is one. */
+export type CodeBlock = {
+  open: number
+  close: number | null
+  /** The line's info string, which the language picker rewrites. */
+  info: Range
+  language: string
+  body: Range
+}
+
+type Chunk = { kind: 'markdown' | 'code'; line: number; from: number; to: number }
+
+const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCjkFriendly)
+// Bigger blocks stay plain: parsing them on every keystroke would outlast a frame.
+const MAX_PARSED_BLOCK = 20_000
+const blockCache = new BoundedMap<string, Omit<MarkdownSyntax, 'code'>>({ maxEntries: 400 })
+
+/** The styling the text calls for; each blank-line separated block is parsed once per content. */
+export function readMarkdownSyntax(text: string): MarkdownSyntax {
+  const syntax: MarkdownSyntax = { marks: [], lines: [], bullets: [], tasks: [], code: [] }
+  for (const chunk of markdownChunks(text)) {
+    if (chunk.kind === 'code') {
+      syntax.code.push(codeBlock(text, chunk))
+      continue
+    }
+    const source = text.slice(chunk.from, chunk.to)
+    if (source.length > MAX_PARSED_BLOCK) {
+      continue
+    }
+    let block = blockCache.get(source)
+    if (!block) {
+      block = parseBlock(source)
+      blockCache.set(source, block)
+    }
+    const at = <T extends Range>(range: T): T => ({
+      ...range,
+      from: range.from + chunk.from,
+      to: range.to + chunk.from
+    })
+    syntax.marks.push(...block.marks.map(at))
+    syntax.bullets.push(...block.bullets.map(at))
+    syntax.tasks.push(...block.tasks.map(at))
+    syntax.lines.push(
+      ...block.lines.map((line) => ({
+        ...line,
+        line: line.line + chunk.line,
+        marker: line.marker && at(line.marker)
+      }))
+    )
+  }
+  return syntax
+}
+
+/** Blank-line separated blocks, with every fenced code block as its own chunk. */
+function* markdownChunks(text: string): Generator<Chunk> {
+  let open: Chunk | null = null
+  let fence: Fence | null = null
+  let line = 0
+  for (let start = 0; start <= text.length; line++) {
+    const newline = text.indexOf('\n', start)
+    const end = newline === -1 ? text.length : newline
+    const content = text.slice(start, end)
+    if (fence) {
+      open!.to = end
+      if (closesFence(content, fence)) {
+        yield open!
+        open = null
+        fence = null
+      }
+    } else if ((fence = openingFence(content))) {
+      if (open) {
+        yield open
+      }
+      open = { kind: 'code', line, from: start, to: end }
+    } else if (content.trim() === '') {
+      if (open) {
+        yield open
+      }
+      open = null
+    } else if (open) {
+      open.to = end
+    } else {
+      open = { kind: 'markdown', line, from: start, to: end }
+    }
+    start = end + 1
+  }
+  if (open) {
+    yield open
+  }
+}
+
+function codeBlock(text: string, chunk: Chunk): CodeBlock {
+  const lines = text.slice(chunk.from, chunk.to).split('\n')
+  const first = lines[0]
+  const fence = openingFence(first)!
+  const infoStart = first.indexOf(fence.marker) + fence.marker.length
+  const info = first.slice(infoStart)
+  const closed = lines.length > 1 && closesFence(lines.at(-1)!, fence)
+  const bodyFrom = chunk.from + first.length + 1
+  return {
+    open: chunk.line,
+    close: closed ? chunk.line + lines.length - 1 : null,
+    info: { from: chunk.from + infoStart, to: chunk.from + first.length },
+    language: info.trim().split(/\s/)[0]?.toLowerCase() ?? '',
+    body: {
+      from: Math.min(bodyFrom, chunk.to),
+      to: closed ? Math.max(bodyFrom, chunk.to - lines.at(-1)!.length - 1) : chunk.to
+    }
+  }
+}
+
+function parseBlock(source: string): Omit<MarkdownSyntax, 'code'> {
+  const block: Omit<MarkdownSyntax, 'code'> = { marks: [], lines: [], bullets: [], tasks: [] }
+  const lineStarts = [0]
+  for (let index = source.indexOf('\n'); index !== -1; index = source.indexOf('\n', index + 1)) {
+    lineStarts.push(index + 1)
+  }
+  const lineText = (line: number): string =>
+    source.slice(lineStarts[line], (lineStarts[line + 1] ?? source.length + 1) - 1)
+  const visit = (node: Nodes): void => {
+    const from = node.position?.start.offset
+    const to = node.position?.end.offset
+    if (from === undefined || to === undefined) {
+      return
+    }
+    const firstLine = node.position!.start.line - 1
+    const lastLine = node.position!.end.line - 1
+    switch (node.type) {
+      case 'strong':
+      case 'emphasis':
+      case 'delete': {
+        const run =
+          node.type === 'strong' ? 2 : node.type === 'emphasis' ? 1 : runLength(source, from)
+        if (
+          !literalDelimiter(source, from, from + run) &&
+          !literalDelimiter(source, to - run, to)
+        ) {
+          const mark = node.type === 'delete' ? 'strike' : node.type
+          block.marks.push({ mark, from, to, open: run, close: run })
+        }
+        break
+      }
+      case 'inlineCode': {
+        const run = runLength(source, from)
+        block.marks.push({ mark: 'code', from, to, open: run, close: run })
+        return
+      }
+      case 'heading': {
+        const atx = /^ {0,3}#{1,6}(?:[ \t]+|$)/.exec(lineText(firstLine))
+        const style = node.depth === 1 ? 'h1' : node.depth === 2 ? 'h2' : 'h3'
+        if (atx) {
+          const start = lineStarts[firstLine]
+          block.lines.push({
+            line: firstLine,
+            style,
+            marker: { from: start, to: start + atx[0].length }
+          })
+        } else {
+          for (let line = firstLine; line < lastLine; line++) {
+            block.lines.push({ line, style })
+          }
+          block.lines.push({ line: lastLine, style: 'muted' })
+        }
+        break
+      }
+      case 'blockquote':
+        for (let line = firstLine; line <= lastLine; line++) {
+          const marker = /^[ \t]{0,3}(?:>[ \t]?)+/.exec(lineText(line))
+          const start = lineStarts[line]
+          block.lines.push({
+            line,
+            style: 'quote',
+            ...(marker ? { marker: { from: start, to: start + marker[0].length } } : {})
+          })
+        }
+        break
+      case 'thematicBreak':
+        block.lines.push({ line: firstLine, style: 'rule', marker: { from, to } })
+        return
+      case 'listItem': {
+        const marker = /^[-*+]|^\d{1,9}[.)]/.exec(source.slice(from))
+        if (marker && !/\d/.test(marker[0])) {
+          block.bullets.push({ from, to: from + 1 })
+        }
+        const box = marker && /^[ \t]+(\[([ xX])\])/.exec(source.slice(from + marker[0].length))
+        if (box && node.checked != null) {
+          const start = from + marker[0].length + box[0].length - box[1].length
+          block.tasks.push({ from: start, to: start + 3, checked: box[2] !== ' ' })
+        }
+        break
+      }
+      case 'code':
+      case 'html':
+        return
+    }
+    if ('children' in node) {
+      for (const child of node.children) {
+        visit(child)
+      }
+    }
+  }
+  visit(parser.parse(source) as Root)
+  return block
+}
+
+function runLength(text: string, from: number): number {
+  let end = from
+  while (text[end] === text[from]) {
+    end++
+  }
+  return end - from
+}
+
+// A slash, a scheme or a file extension makes a word a path, URL or filename.
+const PATH_LIKE = /[\\/]|:\/\/|\.[A-Za-z0-9]{1,10}$/
+
+/** A delimiter inside a path or filename is text: `__init__.py`, `src/*.ts`. One at either end of
+ *  the word still delimits, so `_src/app.ts_` is emphasis. */
+function literalDelimiter(text: string, from: number, to: number): boolean {
+  let start = from
+  while (start > 0 && !/\s/.test(text[start - 1])) {
+    start--
+  }
+  let end = to
+  while (end < text.length && !/\s/.test(text[end])) {
+    end++
+  }
+  const word = text.slice(start, end).replace(/[.,;:!?)\]'"]+$/, '')
+  if (from === start || to >= start + word.length) {
+    return false
+  }
+  return PATH_LIKE.test(word.replace(/^[*_~]+|[*_~]+$/g, ''))
+}
