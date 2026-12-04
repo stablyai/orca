@@ -1,16 +1,14 @@
-import { EventEmitter } from 'node:events'
-import type { Worker } from 'node:worker_threads'
+import { Worker } from 'node:worker_threads'
 import { expect, it, vi } from 'vitest'
 import { setHookIngressSpawner, startHostedHookIngress } from './hosted-hook-ingress'
 import type { HookHttpResponse } from './hook-http-request'
 
 it('releases a permission reply whose host never reports socket closure', async () => {
   vi.useFakeTimers()
-  const worker = Object.assign(new EventEmitter(), {
-    postMessage: () => {},
-    terminate: () => Promise.resolve(0)
+  const worker = new Worker('require("node:worker_threads").parentPort.on("message", () => {})', {
+    eval: true
   })
-  setHookIngressSpawner(() => worker as unknown as Worker)
+  setHookIngressSpawner(() => worker)
   const response = Promise.withResolvers<HookHttpResponse>()
   const ingress = startHostedHookIngress({
     token: 'test',
@@ -40,5 +38,6 @@ it('releases a permission reply whose host never reports socket closure', async 
     ingress.close()
     setHookIngressSpawner(undefined)
     vi.useRealTimers()
+    await worker.terminate()
   }
 })

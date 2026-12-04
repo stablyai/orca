@@ -18,7 +18,7 @@ it('publishes a bound port that accepts hooks through shutdown', async () => {
   const listening = once(port1, 'message', { signal: AbortSignal.timeout(2_000) })
   serveHookIngress(port2, { token: 'test', generation: 0 })
   try {
-    const [ready] = (await listening) as [HookIngressOutput]
+    const [ready]: HookIngressOutput[] = await listening
     expect(ready.type).toBe('listening')
     if (ready.type !== 'listening') {
       throw new Error('Hook worker did not bind')
@@ -67,7 +67,7 @@ it('does not relay a stalled consumer’s backlog and preserves its final status
     send({ type: 'handled', id })
   }
   try {
-    const [ready] = (await listening) as [HookIngressOutput]
+    const [ready]: HookIngressOutput[] = await listening
     if (ready.type !== 'listening') {
       throw new Error('Hook ingress did not listen')
     }

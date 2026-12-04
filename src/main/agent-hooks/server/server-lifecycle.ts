@@ -48,9 +48,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     }
     this.statusHooksEnabled = options?.statusHooksEnabled !== false
 
-    if (options?.env) {
-      this.env = options.env
-    }
+    this.env = options?.env ?? this.env
     if (options?.userDataPath) {
       // Namespace dev endpoints per instance; packaged endpoints stay stable for PTY reconnect.
       this.configureEndpointPaths(options.userDataPath, options.endpointNamespace)
@@ -160,9 +158,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     const onTruncated: HookHttpHandler['onTruncated'] = (source, error, observations) =>
       this.transportInterference.record({ source, error, observations })
     const publish = (port: number): void => {
-      if (this.port !== port) {
-        this.endpointFileWritten = false
-      }
+      this.endpointFileWritten = this.endpointFileWritten && this.port === port
       this.port = port
       this.activateClaudeHelperObservations()
       this.maybeWriteEndpointFile()

@@ -1,4 +1,5 @@
 import { parentPort, workerData, type MessagePort } from 'node:worker_threads'
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { listenForAgentHooks } from '../../../shared/agent-hook-listener/transport/agent-hook-startup'
 import {
   CLAUDE_STATUSLINE_PATHNAME,
@@ -68,14 +69,13 @@ function snapshotKey(request: HookHttpRequest): string | undefined {
 
 function isTool({ pathname, body, headers }: HookHttpRequest): boolean {
   const source = resolveHookSource(pathname)
-  if (!source || headers['x-orca-hook-decision'] || !body || typeof body !== 'object') {
+  if (!source || headers['x-orca-hook-decision'] || !isRecord(body)) {
     return false
   }
-  const fields = body as Record<string, unknown>
   const payload =
-    typeof fields.payload === 'string' ? parseJsonObjectString(fields.payload) : fields.payload
-  const nested = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {}
-  const event = readFirstString(fields, EVENT_FIELDS) ?? readFirstString(nested, EVENT_FIELDS)
+    typeof body.payload === 'string' ? parseJsonObjectString(body.payload) : body.payload
+  const nested = isRecord(payload) ? payload : {}
+  const event = readFirstString(body, EVENT_FIELDS) ?? readFirstString(nested, EVENT_FIELDS)
   const name = normalizeHookEventName(
     source === 'copilot' ? resolveCopilotEventName(event, nested) : event
   )
@@ -253,6 +253,7 @@ export function serveHookIngress(port: MessagePort, start: HookIngressStart): vo
   })
 }
 
-if (parentPort && typeof workerData?.token === 'string') {
-  serveHookIngress(parentPort, workerData as HookIngressStart)
+const start: HookIngressStart | undefined = workerData
+if (parentPort && typeof start?.token === 'string') {
+  serveHookIngress(parentPort, start)
 }
