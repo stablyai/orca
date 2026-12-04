@@ -9,6 +9,7 @@ import { build } from 'esbuild'
 import { expect, it } from 'vitest'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { readPosixProcessRow } from '../../../provider-process/provider-process-row-read'
 
 async function bundleGuest(home: string): Promise<string> {
   const bundled = join(home, 'history.cjs')
@@ -22,6 +23,63 @@ async function bundleGuest(home: string): Promise<string> {
   })
   return bundled
 }
+
+it.skipIf(process.platform !== 'linux')(
+  'will not exec an indexer for an unreaped owner',
+  async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-history-zombie-owner-'))
+    try {
+      const bundled = await bundleGuest(home)
+      const owner = await readPosixProcessRow(process.pid)
+      if (!owner || owner === 'unverifiable') {
+        throw new Error('Cannot identify the test owner')
+      }
+      const fixture = join(home, 'zombie.cjs')
+      await mkdir(join(home, '.local', 'share', 'orca', 'codex-account-history'), {
+        recursive: true
+      })
+      await writeFile(
+        fixture,
+        `const fs = require('node:fs/promises')
+const readFile = fs.readFile
+fs.readFile = async (...args) => {
+  const value = await readFile(...args)
+  if (args[0] !== '/proc/${process.pid}/stat') return value
+  const state = value.lastIndexOf(') ') + 2
+  return value.slice(0, state) + 'Z' + value.slice(state + 1)
+}
+`
+      )
+      const child = spawnProcess({
+        program: process.execPath,
+        args: [
+          '--require',
+          fixture,
+          bundled,
+          '--history-indexer',
+          String(process.pid),
+          owner.startedAt,
+          'exit 0'
+        ],
+        env: { ...process.env, HOME: home },
+        detached: true
+      })
+      const closed = once(child, 'close')
+      let stderr = ''
+      child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+        stderr = (stderr + chunk.slice(-4096)).slice(-4096)
+      })
+      try {
+        expect(await closed).toEqual([1, null])
+        expect(stderr).toContain('WSL history indexer owner retired before execution')
+      } finally {
+        child.stdin.end()
+      }
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+)
 
 it.skipIf(process.platform === 'win32')(
   'a productive guest import preserves JSON framing and marker debt',

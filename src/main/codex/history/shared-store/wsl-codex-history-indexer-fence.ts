@@ -75,7 +75,7 @@ export class WslCodexHistoryIndexerFence {
     const self = await readPosixProcessRow(process.pid)
     const checkOwner = async (): Promise<void> => {
       const row = await readPosixProcessRow(pid)
-      if (!row || row === 'unverifiable' || row.startedAt !== startedAt) {
+      if (!row || row === 'unverifiable' || row.zombie || row.startedAt !== startedAt) {
         throw new Error('WSL history indexer owner retired before execution')
       }
     }
