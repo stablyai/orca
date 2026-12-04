@@ -170,7 +170,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       return { membership, summaries }
     }
     let { membership, summaries } = await loadSummaries()
-    let preGit = collectBotCleanupPreGitContext({
+    let preGit = await collectBotCleanupPreGitContext({
       store,
       runtime,
       summaries,
@@ -189,7 +189,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: backfillIds, signal })
         ;({ membership, summaries } = await loadSummaries())
         // Refresh orchestration snapshot and read current automation index so work started during PR backfill is never missed.
-        preGit = collectBotCleanupPreGitContext({
+        preGit = await collectBotCleanupPreGitContext({
           store,
           runtime,
           summaries,
