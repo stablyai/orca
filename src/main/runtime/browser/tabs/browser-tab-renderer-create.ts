@@ -9,7 +9,10 @@ import {
   settleExpectedBrowserPageDrive
 } from '../../../browser/guest-lifecycle/prompts/browser-page-drive-expectations'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
-import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
+import {
+  BROWSER_TAB_CREATE_UNCONFIRMED,
+  type BrowserTabCreateRequest
+} from '../../../../shared/browser/workspaces/browser-tab-create-request'
 import { closeBrowserTabInRenderer } from './browser-tab-renderer-close'
 
 // Covers placement probe (15s) + browser.tabCreate (15s) + snapshot refresh (15s) + materialization (8s).
@@ -62,16 +65,19 @@ export async function createDrivenBrowserTabInRenderer(
     } else if (error instanceof Error && error.message === TAB_CREATE_TIMEOUT_MESSAGE) {
       void cancelUnsettledBrowserTab(windowId, expectedPageId)
     }
-    // A renderer that went away may restore the tab as it reloads, so its id stays held.
+    // A renderer that went away may restore the tab as it reloads, and an unconfirmed open may
+    // still appear, so its id stays held.
     throw error
   }
 }
 
 /**
  * The caller was told this tab failed, yet the renderer may still have opened it: it is closed,
- * and its id freed only once the renderer confirms it is gone, so no late guest registers unmarked.
- * The renderer answers a close only once the create sent before it settled, even one its layout
- * is still opening, so "not found" means no tab will open under this id.
+ * and its id freed only on the renderer's "closed" or "not found", so no late guest registers
+ * unmarked. With main owning the layout, the renderer holds a close until the open before it
+ * settles. It then closes a tab main's frame drew, answers "not found" only after main refused
+ * the open, and answers an error when the outcome is unknown (the call failed, or the frame never
+ * came). Any error or timeout keeps the id held.
  */
 async function cancelUnsettledBrowserTab(windowId: number, browserPageId: string): Promise<void> {
   try {
@@ -130,7 +136,10 @@ export async function createBrowserTabInRenderer(
     timeoutMessage: TAB_CREATE_TIMEOUT_MESSAGE
   })
   if (reply.error) {
-    throw new BrowserTabCreateRefusedError(reply.error)
+    // The renderer could not learn whether main's layout opened it: the tab may still appear.
+    throw reply.error === BROWSER_TAB_CREATE_UNCONFIRMED
+      ? new Error(reply.error)
+      : new BrowserTabCreateRefusedError(reply.error)
   }
   const browserPageId = reply.browserPageId!
   withCaller(() =>

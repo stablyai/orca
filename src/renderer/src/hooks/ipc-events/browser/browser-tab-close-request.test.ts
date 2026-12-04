@@ -1,44 +1,81 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type {
+  PublishedTab,
+  PublishedWorkspaceLayout
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { RuntimeLayoutStreamStatus } from '@/runtime/workspace-layout/frames/runtime-layout-client'
 
-// Main's layout answers each command later, through the frame it draws; it and the preload are
-// the only stand-ins. Main frees a driven tab's id only on this window's "closed" or "not found"
-// (browser-tab-renderer-create.test.ts), so neither may come while the tab can still appear.
-const layout = vi.hoisted(() => {
-  type Handlers = {
-    apply?: (result: { tabId?: string }) => void
-    refused?: (code: string) => void
-  }
-  const asks: { command: { type: string; tabIds?: string[] }; handlers: Handlers }[] = []
-  return { asks }
-})
+// Main stands behind its two boundaries here: the RPC that takes each layout intent, and the
+// layout stream that delivers its frames. Everything this window does with them is production
+// code. Main frees a driven tab's id only on this window's "closed" or "not found"
+// (browser-tab-renderer-create.test.ts), so neither may come while the tab could still appear.
+
+type Deferred = { resolve: (value: unknown) => void; reject: (reason: unknown) => void }
+type LayoutRpc = { command: { type: string; tabIds?: string[] }; reply: Deferred }
+type LayoutStream = {
+  onFrame: (frame: WorkspaceLayoutChangeFrame) => void
+  onStatus: (status: RuntimeLayoutStreamStatus) => void
+  onPosition?: (seq: number) => void
+}
+
+const main = vi.hoisted((): { rpcs: LayoutRpc[]; stream: LayoutStream | null } => ({
+  rpcs: [],
+  stream: null
+}))
 
 vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
   ORCA_LAYOUT_OWNER_IS_MAIN: true
 }))
-vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', () => ({
-  sendLayoutApply: (
-    _state: unknown,
-    _worktreeId: string,
-    command: (typeof layout.asks)[number]['command'],
-    handlers: (typeof layout.asks)[number]['handlers']
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: (_target: unknown, method: string, params?: { command?: unknown }) =>
+    new Promise((resolve, reject) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every layout.apply carries its command.
+      const command = params?.command as LayoutRpc['command']
+      if (method === 'layout.apply') {
+        main.rpcs.push({ command, reply: { resolve, reject } })
+      }
+    })
+}))
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
+  subscribeRuntimeLayout: (
+    _target: unknown,
+    _filter: unknown,
+    onFrame: LayoutStream['onFrame'],
+    onStatus: LayoutStream['onStatus'],
+    onPosition?: LayoutStream['onPosition']
   ) => {
-    layout.asks.push({ command, handlers })
-    return true
+    main.stream = { onFrame, onStatus, onPosition }
+    return { close: () => {} }
   }
 }))
+vi.mock('@/store/index', async () => {
+  const { createTestStore } = await import('@/store/testing/app-store-test-fixture')
+  return { useAppStore: createTestStore() }
+})
 
-const { useAppStore } = await import('@/store/index')
+const { useAppStore: store } = await import('@/store/index')
+const { openWorkspaceLayoutFrameSync } =
+  await import('@/runtime/workspace-layout/frames/workspace-layout-frame-sync')
+const { _resetLayoutFramePositionForTests } =
+  await import('@/runtime/workspace-layout/frames/layout-frame-position')
 const { _resetPendingTabsForTests } =
   await import('@/runtime/workspace-layout/intents/layout-owner-pending-tabs')
 const { registerBrowserRequestIpcBridge } = await import('./browser-request-ipc-bridge')
 
 const WT = 'repo-1::/work/one'
+const GROUP = 'group-1'
+const URL = 'https://chat.example.com/'
+const EPOCH = 'epoch-1'
 let opened = 0
 let pageId = ''
+let seq = 1
 
 type Reply = { requestId: string; error?: string; code?: string }
 const listeners = new Map<string, (request: Record<string, unknown>) => void>()
 const closeReplies: Reply[] = []
+const createReplies: (Reply & { browserPageId?: string })[] = []
 
 /** This window's preload: main's requests reach the bridge, and its replies are what main reads. */
 const ui = new Proxy(
@@ -46,7 +83,7 @@ const ui = new Proxy(
   {
     get: (_target, name: string) => {
       if (name === 'replyTabCreate') {
-        return () => {}
+        return (reply: Reply) => createReplies.push(reply)
       }
       if (name === 'replyTabClose') {
         return (reply: Reply) => closeReplies.push(reply)
@@ -62,95 +99,106 @@ const ui = new Proxy(
   }
 )
 
+async function settle(): Promise<void> {
+  for (let i = 0; i < 8; i += 1) {
+    await Promise.resolve()
+  }
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  for (let i = 0; i < 8; i += 1) {
+    await Promise.resolve()
+  }
+}
+
 function fromMain(listener: string, request: Record<string, unknown>): void {
   const deliver = listeners.get(listener)
   expect(deliver, `the bridge listens on ${listener}`).toBeDefined()
   deliver!(request)
 }
 
-function layoutAsk(type: string): (typeof layout.asks)[number] {
-  const found = layout.asks.find((entry) => entry.command.type === type)
-  expect(found, `main's layout was asked to ${type}`).toBeDefined()
+function layoutRpc(type: string): LayoutRpc {
+  const found = main.rpcs.find((rpc) => rpc.command.type === type)
+  expect(found, `main was asked to ${type}`).toBeDefined()
   return found!
 }
 
+function browserTab(id: string): PublishedTab {
+  return {
+    id,
+    kind: 'browser',
+    entityId: id,
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    createdAt: 1000,
+    customTitle: null,
+    color: null
+  }
+}
+
+function workspace(browserTabIds: string[]): PublishedWorkspaceLayout {
+  return {
+    worktreeId: WT,
+    groups: [{ id: GROUP, tabIds: browserTabIds }],
+    groupLayout: { type: 'leaf', groupId: GROUP },
+    tabs: browserTabIds.map(browserTab),
+    editorFiles: [],
+    browserTabs: browserTabIds.map((id) => ({
+      id,
+      label: URL,
+      sessionProfileId: null,
+      sessionPartition: null,
+      pageIds: [id],
+      createdAt: 1000
+    }))
+  }
+}
+
+/** Main's frame: the workspace as main holds it, at the next position of its stream. */
+function sendFrame(browserTabIds: string[], epoch = EPOCH): number {
+  seq += 1
+  main.stream!.onFrame({
+    type: 'snapshot',
+    epoch,
+    seq,
+    workspaces: [{ key: WT, layout: workspace(browserTabIds) }]
+  })
+  main.stream!.onPosition?.(seq)
+  return seq
+}
+
 /** Main opens an agent's tab, gives up waiting on it, and asks this window to close it. */
-function openThenCancel(): void {
+async function openThenCancel(): Promise<LayoutRpc> {
   fromMain('onRequestTabCreate', {
     requestId: 'create-1',
-    url: 'https://chat.example.com/',
+    url: URL,
     worktreeId: WT,
     browserPageId: pageId,
     activate: false
   })
-  expect(layoutAsk('openBrowserTab').command).toMatchObject({ tabId: pageId })
+  await settle()
+  const open = layoutRpc('openBrowserTab')
+  expect(open.command).toMatchObject({ tabId: pageId, pageId })
   fromMain('onRequestTabClose', { requestId: 'cancel-1', tabId: pageId })
+  await settle()
+  // "Not found" now would free the page's mark while main can still draw the tab.
+  expect(closeReplies).toEqual([])
+  return open
 }
 
-/** Main's late frame draws the tab and its page, then answers the open. */
-function drawOpenedTab(): void {
-  const page = {
-    id: pageId,
-    workspaceId: pageId,
-    worktreeId: WT,
-    url: 'https://chat.example.com/',
-    title: 'Chat',
-    loading: true,
-    faviconUrl: null,
-    canGoBack: false,
-    canGoForward: false,
-    loadError: null,
-    createdAt: 0,
-    browserRuntimeEnvironmentId: null
-  }
-  useAppStore.setState((s) => ({
-    browserTabsByWorktree: {
-      ...s.browserTabsByWorktree,
-      [WT]: [
-        ...(s.browserTabsByWorktree[WT] ?? []),
-        {
-          id: pageId,
-          worktreeId: WT,
-          activePageId: pageId,
-          pageIds: [pageId],
-          url: page.url,
-          title: page.title,
-          loading: true,
-          faviconUrl: null,
-          canGoBack: false,
-          canGoForward: false,
-          loadError: null,
-          createdAt: 0
-        }
-      ]
-    },
-    browserPagesByWorkspace: { ...s.browserPagesByWorkspace, [pageId]: [page] },
-    unifiedTabsByWorktree: {
-      ...s.unifiedTabsByWorktree,
-      [WT]: [
-        ...(s.unifiedTabsByWorktree[WT] ?? []),
-        {
-          id: pageId,
-          entityId: pageId,
-          groupId: 'group-1',
-          worktreeId: WT,
-          contentType: 'browser',
-          label: 'Chat',
-          customLabel: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: 0
-        }
-      ]
-    }
-  }))
-  layoutAsk('openBrowserTab').handlers.apply?.({ tabId: pageId })
+const isDrawn = (): boolean =>
+  (store.getState().browserTabsByWorktree[WT] ?? []).some((tab) => tab.id === pageId) ||
+  pageId in store.getState().browserPagesByWorkspace
+
+/** The close answer when main may still hold the tab: an error, never "not found". */
+function expectUnconfirmedAnswer(): void {
+  expect(closeReplies).toEqual([{ requestId: 'cancel-1', error: 'browser_tab_close_unconfirmed' }])
 }
 
 describe("cancelling a runtime tab main's layout is still opening", () => {
   const unsubs: (() => void)[] = []
+  let sync: ReturnType<typeof openWorkspaceLayoutFrameSync> | null = null
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    _resetLayoutFramePositionForTests()
+    store.setState(store.getInitialState(), true)
     // A window: its events and timers, and the preload's api.
     vi.stubGlobal(
       'window',
@@ -162,44 +210,91 @@ describe("cancelling a runtime tab main's layout is still opening", () => {
     )
     registerBrowserRequestIpcBridge(unsubs)
     pageId = `agent-page-${++opened}`
-    useAppStore.setState({
-      groupsByWorktree: {
-        [WT]: [{ id: 'group-1', worktreeId: WT, activeTabId: null, tabOrder: [] }]
-      },
-      activeGroupIdByWorktree: { [WT]: 'group-1' }
-    })
+    seq = 1
+    store.setState({ groupsByWorktree: { [WT]: [] } })
+    sync = openWorkspaceLayoutFrameSync(store)
+    sync.start()
+    sendFrame([])
+    await settle()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    for (const rpc of main.rpcs) {
+      rpc.reply.reject(new Error('test_cleanup'))
+    }
+    await settle()
+    main.rpcs.length = 0
+    sync?.close()
+    sync = null
     unsubs.splice(0).forEach((unsub) => unsub())
-    layout.asks.length = 0
     closeReplies.length = 0
+    createReplies.length = 0
     _resetPendingTabsForTests()
+    _resetLayoutFramePositionForTests()
     vi.unstubAllGlobals()
   })
 
-  it('closes the tab its late frame draws, answering only once main dropped it', () => {
-    openThenCancel()
-    // "Not found" now would free the page's mark while main can still draw the tab.
-    expect(closeReplies).toEqual([])
+  it('closes the tab main draws through main, answering once its frame dropped it', async () => {
+    const open = await openThenCancel()
+    open.reply.resolve({ ok: true, result: { tabId: pageId }, frameSeq: sendFrame([pageId]) })
+    await settle()
+    expect(isDrawn()).toBe(true)
 
-    drawOpenedTab()
-    // The page exists now, and a guest registering for it still starts marked.
-    const close = layoutAsk('closeTabs')
+    // The drawn tab is closed through main, and the answer waits for main's frame without it.
+    const close = layoutRpc('closeTabs')
     expect(close.command.tabIds).toEqual([pageId])
     expect(closeReplies).toEqual([])
-    close.handlers.apply?.({})
+    close.reply.resolve({ ok: true, result: {}, frameSeq: sendFrame([]) })
+    await settle()
+    expect(isDrawn()).toBe(false)
     expect(closeReplies).toEqual([{ requestId: 'cancel-1' }])
   })
 
-  it('answers not found only once main refused the open, as no tab can appear', () => {
-    openThenCancel()
-    expect(closeReplies).toEqual([])
-
-    layoutAsk('openBrowserTab').handlers.refused?.('refused')
+  it('answers not found once main refused the open, as no tab can appear', async () => {
+    const open = await openThenCancel()
+    open.reply.resolve({ ok: false, code: 'group_not_found' })
+    await settle()
     expect(closeReplies).toEqual([
       expect.objectContaining({ requestId: 'cancel-1', code: 'browser_tab_not_found' })
     ])
-    expect(layout.asks.map((entry) => entry.command.type)).toEqual(['openBrowserTab'])
+    expect(createReplies).toEqual([{ requestId: 'create-1', error: 'browser_tab_not_found' }])
+    expect(main.rpcs.map((rpc) => rpc.command.type)).toEqual(['openBrowserTab'])
+  })
+
+  it('never answers not found when the stream ends before the open’s frame', async () => {
+    const open = await openThenCancel()
+    // Main took the open; its frame is still to come when the stream is lost.
+    open.reply.resolve({ ok: true, result: { tabId: pageId }, frameSeq: seq + 1 })
+    await settle()
+    expect(closeReplies).toEqual([])
+    main.stream!.onStatus({ state: 'lost' })
+    await settle()
+    expect(isDrawn()).toBe(false)
+    expectUnconfirmedAnswer()
+    // Main took the open, so the create answers with the page: main keeps its mark while it lasts.
+    expect(createReplies).toEqual([{ requestId: 'create-1', browserPageId: pageId }])
+  })
+
+  it('never answers not found when main restarts before the open’s frame', async () => {
+    const open = await openThenCancel()
+    open.reply.resolve({ ok: true, result: { tabId: pageId }, frameSeq: seq + 1 })
+    await settle()
+    expect(closeReplies).toEqual([])
+    // A restarted main's stream counts anew, so the frame the reply named never comes.
+    sendFrame([], 'epoch-2')
+    await settle()
+    expectUnconfirmedAnswer()
+  })
+
+  it('never answers not found when the call to main fails, as main may have applied it', async () => {
+    const open = await openThenCancel()
+    open.reply.reject(new Error('connection reset'))
+    await settle()
+    expect(main.rpcs.map((rpc) => rpc.command.type)).toEqual(['openBrowserTab'])
+    expectUnconfirmedAnswer()
+    // Nor is the create answered as refused, which would free the page's mark too.
+    expect(createReplies).toEqual([
+      { requestId: 'create-1', error: 'browser_tab_create_unconfirmed' }
+    ])
   })
 })

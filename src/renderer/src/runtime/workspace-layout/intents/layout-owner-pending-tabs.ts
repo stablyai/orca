@@ -2,6 +2,8 @@
 
 /** The tab main's frame shows (its own id for a repeat open), or null when main refused. */
 type Outcome = string | null
+/** `unconfirmed`: main's call failed, so a null outcome may hide a change main applied. */
+type Waiter = (outcome: Outcome, unconfirmed: boolean) => void
 
 /** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it. */
 type PendingAsk = { kind: 'open'; groupId?: string } | { kind: 'close'; cleansFile?: true }
@@ -10,7 +12,7 @@ type PendingTab = {
   worktreeId: string
   entityId: string
   ask: PendingAsk
-  waiters: ((outcome: Outcome) => void)[]
+  waiters: Waiter[]
 }
 
 const pending = new Map<string, PendingTab>()
@@ -37,7 +39,7 @@ export function beginPendingTab(
   worktreeId: string,
   entityId: string,
   ask: PendingAsk
-): (outcome: Outcome) => void {
+): (outcome: Outcome, unconfirmed?: boolean) => void {
   const entry: PendingTab = { worktreeId, entityId, ask, waiters: [] }
   const replaced = pending.get(tabId)
   if (replaced) {
@@ -50,14 +52,14 @@ export function beginPendingTab(
   tabs.add(tabId)
   workspaces.set(worktreeId, tabs)
   byEntity.set(entityId, workspaces)
-  return (outcome) => {
+  return (outcome, unconfirmed = false) => {
     if (pending.get(tabId) !== entry) {
       return
     }
     forgetPendingTab(tabId, entry)
     for (const run of entry.waiters) {
       try {
-        run(outcome)
+        run(outcome, unconfirmed)
       } catch (error) {
         console.warn('[layout-owner] pending tab waiter threw:', error)
       }
@@ -66,12 +68,12 @@ export function beginPendingTab(
 }
 
 /** Runs `run` once main answered for this tab; at once with its own id when nothing is pending. */
-export function afterPendingTab(tabId: string, run: (outcome: Outcome) => void): void {
+export function afterPendingTab(tabId: string, run: Waiter): void {
   const entry = pending.get(tabId)
   if (entry) {
     entry.waiters.push(run)
   } else {
-    run(tabId)
+    run(tabId, false)
   }
 }
 
@@ -184,7 +186,7 @@ export function retirePendingWorkspaceTabs(
       forgetPendingTab(id, entry)
       queueMicrotask(() => {
         for (const waiter of entry.waiters) {
-          waiter(null)
+          waiter(null, false)
         }
       })
     }
