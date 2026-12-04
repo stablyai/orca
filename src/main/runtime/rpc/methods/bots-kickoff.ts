@@ -2,6 +2,7 @@ import { BotChat } from '../../../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../../../shared/bot-types'
 import { botFirstKickoff } from '../../../../shared/bots/bot-import'
 import { releaseReplacedHomes } from '../../../bots/bot-home-chat-name'
+import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { retryBotKickoff } from '../../../bots/bot-kickoff-retry'
 import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
 import { requireStructuredHost, runtimeBotChats } from '../../../bots/bot-chat-session'
@@ -59,6 +60,12 @@ export const BOT_KICKOFF_METHODS = [
         const opened = current()
         if (opened) {
           await releaseReplacedHomes(await requireStructuredHost(runtime), opened)
+          // An explicit open republishes the Home tab: a windowless host's snapshot can be rebuilt
+          // without a Home row while the store still says its tab is visible, which leaves the
+          // phone opening the bot on "No tabs open".
+          await showBotSessionTab(runtime, opened, id).catch((error: unknown) =>
+            console.warn('[bots] could not republish a bot Home tab', error)
+          )
         }
         return id
       })
