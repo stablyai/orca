@@ -34,9 +34,11 @@ var key = C.gestureKey
 try { document.currentScript.remove() } catch (_) {}
 var clock = Date.now
 var pressedAt = -Infinity
-function pressed(event) { if (event.isTrusted) pressedAt = clock() }
+// A held key repeats without a new press; a screen reader's activation arrives as a click alone.
+function pressed(event) { if (event.isTrusted && !event.repeat) pressedAt = clock() }
 window.addEventListener('pointerdown', pressed, true)
 window.addEventListener('keydown', pressed, true)
+window.addEventListener('click', pressed, true)
 function takeGesture() {
   if (clock() - pressedAt > 5000) return null
   pressedAt = -Infinity
