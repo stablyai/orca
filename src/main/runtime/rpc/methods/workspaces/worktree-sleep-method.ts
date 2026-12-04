@@ -1,7 +1,7 @@
 import { WorktreeSleepParams } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
-import { defineMethod } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 
-export const WORKTREE_SLEEP_METHOD = defineMethod({
+export const WORKTREE_SLEEP_METHOD = defineLayoutWriteMethod({
   name: 'worktree.sleep',
   permission: 'workspace',
   params: WorktreeSleepParams,

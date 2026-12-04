@@ -29,8 +29,13 @@ type RuntimeWorkspaceSessionDependencies = {
   hasRuntimeOwnedPtyCandidate: (
     session: WorkspaceSessionState,
     worktreeId: string,
-    tabs: WorkspaceSessionState['tabsByWorktree'][string]
+    tabs: WorkspaceSessionState['tabsByWorktree'][string],
+    expiredLeaseTabIdsByWorktree?: ReadonlyMap<string, ReadonlySet<string | undefined>>
   ) => boolean
+  collectRecentExpiredSshLeaseTabIdsByWorktree?: () => ReadonlyMap<
+    string,
+    ReadonlySet<string | undefined>
+  >
   getCachedWorktrees?: () => readonly CachedWorktreeHost[] | null
 }
 
@@ -79,6 +84,19 @@ export class RuntimeWorkspaceSessionController {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || !splitWorktreeId(worktreeId)) {
       return null
     }
+    if (store.getRepoRegistrations) {
+      const registrations = store.getRepoRegistrations(repoId)
+      if (registrations.length < 2) {
+        return null
+      }
+      return resolveTwinRepoSessionHostId(
+        store,
+        registrations,
+        repoId,
+        worktreeId,
+        this.deps.getCachedWorktrees?.() ?? null
+      )
+    }
     // Only registered repos can have twins; avoid hydrating the inventory on every routing lookup.
     const inventory = repos ?? (store.getRepo?.(repoId) ? store.getRepos?.() : undefined)
     return inventory
@@ -121,6 +139,9 @@ export class RuntimeWorkspaceSessionController {
     const preferredHostId = this.getPreferredHostId(worktreeId, store)
     if (!preferredHostId) {
       return null
+    }
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
+      return preferredHostId
     }
     const persistedHostIds = store?.getWorkspaceSessionHostIds?.()
     if (!store.getWorkspaceSession || !persistedHostIds) {
@@ -202,9 +223,14 @@ export class RuntimeWorkspaceSessionController {
       return new Map()
     }
     const repos = store?.getRepos?.() ?? []
-    const repoHostIdByRepoId = new Map(
-      repos.map((repo) => [repo.id, getRepoExecutionHostId(repo)] as const)
-    )
+    const repoHostIdByRepoId = new Map<string, ExecutionHostId>()
+    const twinRepoIds = new Set<string>()
+    for (const repo of repos) {
+      if (repoHostIdByRepoId.has(repo.id)) {
+        twinRepoIds.add(repo.id)
+      }
+      repoHostIdByRepoId.set(repo.id, getRepoExecutionHostId(repo))
+    }
     const folderHostIdByWorkspaceId = new Map(
       (store?.getFolderWorkspaces?.() ?? []).map((workspace) => {
         if (ORCA_LAYOUT_OWNER_IS_MAIN) {
@@ -235,29 +261,42 @@ export class RuntimeWorkspaceSessionController {
       }
       sessionsByHostId.set(hostId, session)
     }
+    const sessionHostIds = [...sessionsByHostId.keys()]
+    const expiredLeaseTabIdsByWorktree = !includeAllPersistedWorktrees
+      ? this.deps.collectRecentExpiredSshLeaseTabIdsByWorktree?.()
+      : undefined
     for (const [hostId, session] of sessionsByHostId) {
       for (const [worktreeId, tabs] of Object.entries(session.tabsByWorktree ?? {})) {
+        if (
+          !includeAllPersistedWorktrees &&
+          !this.deps.hasRuntimeOwnedPtyCandidate(
+            session,
+            worktreeId,
+            tabs,
+            expiredLeaseTabIdsByWorktree
+          )
+        ) {
+          continue
+        }
         const scope = parseWorkspaceKey(worktreeId)
         const rawWorktreeId = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
         const repoId = getRepoIdFromWorktreeId(rawWorktreeId)
         const catalogOwnerHostId =
           scope?.type === 'folder'
             ? (folderHostIdByWorkspaceId.get(scope.folderWorkspaceId) ?? null)
-            : (this.getTwinRepoHostId(store, repoId, rawWorktreeId, repos) ??
+            : ((twinRepoIds.has(repoId)
+                ? this.getTwinRepoHostId(store, repoId, rawWorktreeId, repos)
+                : null) ??
               repoHostIdByRepoId.get(repoId) ??
               LOCAL_EXECUTION_HOST_ID)
         const ownerHostId = this.resolveHostId(
           worktreeId,
           catalogOwnerHostId ?? LOCAL_EXECUTION_HOST_ID,
-          [...sessionsByHostId.keys()],
+          sessionHostIds,
           (candidateHostId) =>
             sessionsByHostId.get(candidateHostId) ?? store.getWorkspaceSession!(candidateHostId)
         )
-        if (
-          ownerHostId === hostId &&
-          (includeAllPersistedWorktrees ||
-            this.deps.hasRuntimeOwnedPtyCandidate(session, worktreeId, tabs))
-        ) {
+        if (ownerHostId === hostId) {
           targets.set(worktreeId, session)
         }
       }

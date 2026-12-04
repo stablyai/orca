@@ -21,6 +21,7 @@ import {
 import { HostOpenRetryScheduler } from './host-open-retry-scheduler'
 import { openHostClientEntry, type HostClientStoreEntry } from './host-entry-opener'
 import { shouldPreserveActiveRelay } from '../relay/relay-reconnect-preservation'
+import { requestHostBundleRefresh } from '../../mobile-web-shell/update-recovery/host-bundle-refresh'
 import {
   connectionLogStore,
   recordConnectionRevival
@@ -63,6 +64,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   // Cache loaded profiles to avoid a second keychain/storage pass on cold start.
   const primedHostsRef = useRef<Map<string, HostProfile>>(new Map())
+  // Remember hosts that connected this session so manual Retry does not demote them to cold Tailnet dormancy.
+  const previouslyConnectedHostsRef = useRef<Set<string>>(new Set())
 
   const notifyHostState = (hostId: string, state: ConnectionState) =>
     notifyHostStateListeners(stateListenersRef.current, hostId, state)
@@ -84,6 +87,9 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     }
     if (options.forgetPrimedHost) {
       primedHostsRef.current.delete(hostId)
+      if (!options.preserveAcquisitions) {
+        previouslyConnectedHostsRef.current.delete(hostId)
+      }
     }
     entry?.unsubState()
     entry?.unsubConnectionPath()
@@ -105,6 +111,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
           pendingOpens: pendingOpensRef.current,
           pendingAcquisitions: pendingAcquisitionsRef.current,
           primedHosts: primedHostsRef.current,
+          previouslyConnectedHosts: previouslyConnectedHostsRef.current,
           retryScheduler,
           notifyHostState,
           notifyAllHosts
@@ -253,12 +260,16 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         // Keep a Relay-active host on its existing recovery state; rebuilding the
         // facade starts the unreachable direct endpoint before Relay can race it.
         entry.client.notifyForeground('app-resume')
+        requestHostBundleRefresh(hostId)
         return
       }
       // Preserve owners across close/re-pair while keeping observers from becoming owners.
       const savedRefCount = acquisitionsRef.current.count(hostId)
       manualDemandRef.current.add(hostId)
       if (entry) {
+        if (entry.client.getLastConnectedAt() !== null) {
+          previouslyConnectedHostsRef.current.add(hostId)
+        }
         entry.unsubState()
         entry.unsubConnectionPath()
         entry.client.close()
@@ -274,6 +285,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       }
       // Keep Retry amber throughout reopen.
       notifyHostState(hostId, 'connecting')
+      // Notify after closing the retiring client so mounted screens wait for the replacement connection.
+      requestHostBundleRefresh(hostId)
       await openEntry(hostId, true)
     },
     [openEntry]

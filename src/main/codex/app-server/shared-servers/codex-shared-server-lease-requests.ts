@@ -129,9 +129,10 @@ export async function sendCodexLeaseRequest(
           }
         }
         if (CARRIES_HISTORY.has(method) && owner.open && !callerGone) {
-          // A helper another chat already holds stays with it, with its liveness and cleanup.
-          for (const child of codexChildThreadIdsInHistory(result)) {
-            if (owner.open && !owner.heldByOther(child)) {
+          // A helper another chat already holds stays with it, with its liveness and cleanup; one
+          // this chat holds already has nothing waiting (a long history names it many times).
+          for (const child of new Set(codexChildThreadIdsInHistory(result))) {
+            if (owner.open && !owner.threads.has(child) && !owner.heldByOther(child)) {
               owner.claim(child, false, true)
             }
           }

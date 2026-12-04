@@ -11,7 +11,7 @@ import type {
   StateWriteListener,
   WorktreeMetaWriteListener
 } from './profile-writing/write-scheduling'
-import type { PartitionEditorViews } from './workspace-sessions/layout-editor-views'
+import type { PartitionHeldLayout } from './workspace-sessions/held-layouts'
 import type { ActiveViewPreference } from '../preferences/active-view-preference'
 import {
   getProfileTerminalScrollbackSnapshotRoot,
@@ -33,7 +33,7 @@ import type {
   AutomationStorageAuthority
 } from '../scheduling-automations/automation-owner-projection'
 import type { ProfileStatePersistenceAuthority } from './profile-writing/profile-state-authority'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { AutomationRunsChangeTracker } from './automation-state/automation-runs-change-tracker'
 import { resolveNewPaneShellPath } from '../migrating-orcad-catalog/terminal-history/orcad-shell-history-installer'
 import { OrcadTerminalRestoreHintStore } from '../migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store'
 
@@ -88,7 +88,7 @@ export class StoreRuntimeState {
   firstPendingSaveAt: number | null = null
   /** Null requests complete-document fallback. */
   dirtyProfileStateDomains: Set<string> | null = new Set()
-  pendingAutomationRunsAfter: readonly AutomationRun[] | undefined
+  readonly automationRunsChanges = new AutomationRunsChangeTracker()
   githubCacheDirty = false
   githubCachePersistedAt = Date.now()
   githubCachePersistTimer: ReturnType<typeof setTimeout> | null = null
@@ -121,7 +121,7 @@ export class StoreRuntimeState {
   /** In-memory host/leaf binding generations; layout-owner builds only. */
   readonly ptyBindingGenerations = new Map<string, number>()
   /** In-memory editor views by partition; layout-owner builds only. */
-  readonly layoutEditorViews = new Map<ExecutionHostId, PartitionEditorViews>()
+  readonly heldLayouts = new Map<ExecutionHostId, PartitionHeldLayout>()
   readonly stateWriteListeners = new Set<StateWriteListener>()
   readonly worktreeMetaWriteListeners = new Set<WorktreeMetaWriteListener>()
   // This store's workspaceMetadata position: a new epoch per process, one seq per published record.

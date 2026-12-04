@@ -89,6 +89,9 @@ export async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.resolveSwitchAccountHome
+      ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }
+      : {}),
     ...(deps.canSwitchAntigravityAccount
       ? { canSwitchAntigravityAccount: deps.canSwitchAntigravityAccount }
       : {}),
@@ -126,7 +129,12 @@ export async function installOnJournal(
     force ? host.flushStreamedEvents(sessionId) : host.flushStreamedEvents(sessionId, true)
   )
   // A kept shared agent reads which chats' runs it still carries.
-  installProviderRelayRecords({ get: store.getRecord, list: store.listRecords })
+  installProviderRelayRecords({
+    get: store.getRecord,
+    list: store.listRecords,
+    endPooledRunPart: (sessionId, workload) =>
+      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
+  })
   if (deps.attentionDelivery) {
     const installed = host
     const delivery = deps.attentionDelivery
@@ -161,6 +169,19 @@ export async function installOnJournal(
               writeStructuredAgentSessionOrcaNote(installed, sessionId, clientMessageId, body),
             { outcome }
           )
+        }
+      }
+    })
+  }
+  const turnReplied = deps.turnContext?.turnReplied
+  if (turnReplied) {
+    // Held ends too: a reply is final when its turn ends, even if a later turn supersedes it before its work finishes.
+    host.subscribeTurnCompletions({
+      id: 'host-turn-replied',
+      includeHeld: true,
+      emit: (event) => {
+        if (event.type === 'completion') {
+          turnReplied(event.completion.sessionId, event.completion.turnId)
         }
       }
     })

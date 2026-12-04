@@ -10,6 +10,10 @@ import {
 } from '../../../browser/cdp/input/browser-element-functions'
 import { typedInputSteps } from '../../../browser/cdp/input/cdp-keyboard-us-layout'
 import {
+  runExternalChromiumMouseInput,
+  type ExternalChromiumCdpContext
+} from './external-chromium-mouse-input'
+import {
   agentBrowserError,
   agentBrowserEvalCommand,
   type AgentBrowserStep,
@@ -176,11 +180,12 @@ async function type(
   await flush()
 }
 
-/** Fill, clear, select, select-all and type, acting on the element the agent named; null for other methods. */
+/** Fill, clear, select, select-all, type, and pointer actions; null for other methods. */
 export async function runExternalChromiumPageInput(
   session: PageInputSession,
   method: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  cdpContext?: ExternalChromiumCdpContext
 ): Promise<unknown> {
   const element = String(params.element ?? '')
   switch (method) {
@@ -209,6 +214,10 @@ export async function runExternalChromiumPageInput(
       await type(session, input, typeof params.expectUrl === 'string')
       return { typed: true }
     }
+    case 'browserMouseClick':
+    case 'browserMouseDown':
+    case 'browserMouseUp':
+      return runExternalChromiumMouseInput(session, method, params, cdpContext)
     default:
       return null
   }

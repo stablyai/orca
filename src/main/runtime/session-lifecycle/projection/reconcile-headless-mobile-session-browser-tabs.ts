@@ -20,12 +20,17 @@ import {
 } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { sshRemotePtyLeaseAllowsReattach } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { SSH_PANE_RECOVERY_GRACE_MS } from '../../terminal/recovery/ssh-pane-recovery-window'
 import { findTerminalTabIdForLeaf } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
 import { isServeMintedPtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import {
+  collectRecentExpiredSshLeaseTabIdsForWorktree,
+  EMPTY_EXPIRED_LEASE_TAB_IDS,
+  indexRecentExpiredSshLeaseTabIdsByWorktree,
+  isRecentExpiredSshLease,
+  type SshRemotePtyLeaseRecord
+} from './expired-ssh-lease-index'
 
 export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs extends OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession {
   protected abstract getAcceptedRendererIdentityKeysForMobileSessionSnapshot(
@@ -155,17 +160,29 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
   }
 
   protected workspaceSessionHasRuntimeOwnedPtyCandidate(session: WorkspaceSessionState): boolean {
+    let expiredLeaseTabIdsByWorktree:
+      | ReadonlyMap<string, ReadonlySet<string | undefined>>
+      | undefined
+    const getExpired = () =>
+      (expiredLeaseTabIdsByWorktree ??= this.collectRecentExpiredSshLeaseTabIdsByWorktree())
     return Object.entries(session.tabsByWorktree ?? {}).some(([worktreeId, tabs]) =>
-      this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(session, worktreeId, tabs)
+      this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
+        session,
+        worktreeId,
+        tabs,
+        getExpired
+      )
     )
   }
 
   protected workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
     session: WorkspaceSessionState,
     worktreeId: string,
-    tabs: WorkspaceSessionState['tabsByWorktree'][string]
+    tabs: WorkspaceSessionState['tabsByWorktree'][string],
+    expiredLeaseTabIdsByWorktree?:
+      | ReadonlyMap<string, ReadonlySet<string | undefined>>
+      | (() => ReadonlyMap<string, ReadonlySet<string | undefined>>)
   ): boolean {
-    // Sweep leases lazily once per workspace for all tabs; serve/SSH-owned tabs may need no sweep.
     let recoverableTabIds: ReadonlySet<string | undefined> | undefined
     return tabs.some((tab) => {
       if (this.isServeOrSshOwnedPtyId(tab.ptyId)) {
@@ -179,7 +196,15 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
         return true
       }
       // Why: expiry keeps pane coordinates so paired viewers can request a fresh shell.
-      recoverableTabIds ??= this.collectRecentExpiredSshLeaseTabIds(worktreeId)
+      if (!recoverableTabIds) {
+        const map =
+          typeof expiredLeaseTabIdsByWorktree === 'function'
+            ? expiredLeaseTabIdsByWorktree()
+            : expiredLeaseTabIdsByWorktree
+        recoverableTabIds = map
+          ? (map.get(worktreeId) ?? EMPTY_EXPIRED_LEASE_TAB_IDS)
+          : this.collectRecentExpiredSshLeaseTabIds(worktreeId)
+      }
       return recoverableTabIds.has(tab.id)
     })
   }
@@ -206,46 +231,42 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
     )
   }
 
-  /** Choose the first eligible orphan: superseded/recycled leases name a successor and must neither offer refused recovery nor shadow a reattachable lease. */
-  private isRecentExpiredSshLeaseForWorktree(
-    lease: ReturnType<NonNullable<RuntimeStore['getSshRemotePtyLeases']>>[number],
-    worktreeId: string,
-    now: number
-  ): boolean {
-    return (
-      lease.state === 'expired' &&
-      lease.worktreeId === worktreeId &&
-      sshRemotePtyLeaseAllowsReattach(lease) &&
-      lease.updatedAt <= now &&
-      now - lease.updatedAt <= SSH_PANE_RECOVERY_GRACE_MS
-    )
-  }
-
   /**
    * Leaf is the pane's identity; the frozen tabId is only trustworthy while nothing else can say
    * where the leaf actually lives.
    */
-  private resolveExpiredSshLeaseTabId(
-    lease: ReturnType<NonNullable<RuntimeStore['getSshRemotePtyLeases']>>[number]
-  ): string | undefined {
-    const currentTabId = lease.leafId
-      ? this.findCurrentTerminalTabIdForLeaf(lease.targetId, lease.leafId)
-      : undefined
-    return currentTabId ?? lease.tabId
+  private resolveExpiredSshLeaseTabId(lease: SshRemotePtyLeaseRecord): string | undefined {
+    return (
+      (lease.leafId
+        ? this.findCurrentTerminalTabIdForLeaf(lease.targetId, lease.leafId)
+        : undefined) ?? lease.tabId
+    )
   }
 
-  /** The tabs a recent eligible expired lease still names, resolved in one sweep of the leases. */
+  /** Index all recent eligible expired leases by worktree in one sweep so multi-worktree scans avoid O(W × L). */
+  protected collectRecentExpiredSshLeaseTabIdsByWorktree(): ReadonlyMap<
+    string,
+    ReadonlySet<string | undefined>
+  > {
+    return indexRecentExpiredSshLeaseTabIdsByWorktree(
+      this.store?.getSshRemotePtyLeases?.(),
+      Date.now(),
+      SSH_PANE_RECOVERY_GRACE_MS,
+      (lease) => this.resolveExpiredSshLeaseTabId(lease)
+    )
+  }
+
+  /** The tabs a recent eligible expired lease still names for one worktree. */
   protected collectRecentExpiredSshLeaseTabIds(
     worktreeId: string
   ): ReadonlySet<string | undefined> {
-    const now = Date.now()
-    const tabIds = new Set<string | undefined>()
-    for (const lease of this.store?.getSshRemotePtyLeases?.() ?? []) {
-      if (this.isRecentExpiredSshLeaseForWorktree(lease, worktreeId, now)) {
-        tabIds.add(this.resolveExpiredSshLeaseTabId(lease))
-      }
-    }
-    return tabIds
+    return collectRecentExpiredSshLeaseTabIdsForWorktree(
+      this.store?.getSshRemotePtyLeases?.(),
+      worktreeId,
+      Date.now(),
+      SSH_PANE_RECOVERY_GRACE_MS,
+      (lease) => this.resolveExpiredSshLeaseTabId(lease)
+    )
   }
 
   protected getRecentExpiredSshLease(
@@ -253,21 +274,19 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
     tabId: string,
     leafId: string | undefined,
     ptyId?: string
-  ): ReturnType<NonNullable<RuntimeStore['getSshRemotePtyLeases']>>[number] | null {
+  ): SshRemotePtyLeaseRecord | null {
     const now = Date.now()
     return (
-      this.store?.getSshRemotePtyLeases?.().find((lease) => {
-        if (!this.isRecentExpiredSshLeaseForWorktree(lease, worktreeId, now)) {
-          return false
-        }
-        return (
+      this.store?.getSshRemotePtyLeases?.().find(
+        (lease) =>
+          lease.worktreeId === worktreeId &&
+          isRecentExpiredSshLease(lease, now, SSH_PANE_RECOVERY_GRACE_MS) &&
           this.resolveExpiredSshLeaseTabId(lease) === tabId &&
           // Compare normalized ids: leases store relay form while callers supply ssh:<target>@@<pty> app form.
           (ptyId === undefined ||
             lease.ptyId === toComparableRelaySshPtyId(lease.targetId, ptyId)) &&
           (leafId === undefined || lease.leafId === undefined || lease.leafId === leafId)
-        )
-      }) ?? null
+      ) ?? null
     )
   }
 
@@ -284,11 +303,11 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
   }
 
   protected hasServeOrSshOwnedBinding(tab: RuntimeMobileSessionTerminalTab): boolean {
-    if (this.isServeOrSshOwnedPtyId(tab.ptyId)) {
-      return true
-    }
-    return Object.values(tab.parentLayout?.ptyIdsByLeafId ?? {}).some((ptyId) =>
-      this.isServeOrSshOwnedPtyId(ptyId)
+    return (
+      this.isServeOrSshOwnedPtyId(tab.ptyId) ||
+      Object.values(tab.parentLayout?.ptyIdsByLeafId ?? {}).some((ptyId) =>
+        this.isServeOrSshOwnedPtyId(ptyId)
+      )
     )
   }
 }

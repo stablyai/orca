@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
@@ -17,13 +18,20 @@ import {
   pluginFailure,
   pluginRequest,
   pluginResult,
-  normalizePluginErrorCode,
   readPluginEnvelope,
   type PluginEnvelope,
-  type PluginErrorCode,
   type PluginRequest,
   type PluginResponse
 } from '../../../../shared/plugins/frames/plugin-protocol'
+import {
+  CANCELLED_PLUGIN_ERROR,
+  createHostCallError,
+  createPanelHandlerFailure,
+  toWorkerErrorMessage,
+  type PluginHostCallError
+} from './plugin-host-call-errors'
+
+export type { PluginHostCallError }
 import {
   pluginDataChangedSchema,
   pluginWorkerPanelRequestParamsSchema
@@ -38,12 +46,6 @@ import {
   type PluginWorkerOrcaApi
 } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
 
-export type PluginHostCallError = Error & {
-  code: PluginErrorCode
-  retryable: boolean
-  retryAfterMs?: number
-}
-
 export type PluginWorkerRuntimeOptions = {
   send: (message: PluginEnvelope) => void
   importModule?: (specifier: string) => Promise<unknown>
@@ -54,29 +56,6 @@ export type PluginWorkerRuntimeOptions = {
 
 export type PluginWorkerRuntime = {
   handleMessage(raw: unknown): Promise<void>
-}
-
-function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? (error.stack ?? error.message) : String(error)
-}
-
-function hostCallError(error: PluginResponse['error']): PluginHostCallError {
-  return Object.assign(new Error(error?.message ?? 'host call failed'), {
-    code: normalizePluginErrorCode(error?.code),
-    retryable: error?.retryable === true,
-    ...(error?.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs })
-  })
-}
-
-const CANCELLED = pluginError('cancelled', 'cancelled')
-
-/** A handler's own `{ code }` (a known one) reaches the panel; anything else is `action_failed`. */
-function handlerFailure(error: unknown) {
-  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
-  return pluginError(
-    normalizePluginErrorCode(code),
-    error instanceof Error ? error.message : String(error)
-  )
 }
 
 export function createPluginWorkerRuntime(
@@ -90,27 +69,46 @@ export function createPluginWorkerRuntime(
   const eventHandlers = tables.events
   const pendingHostCalls = new Map<number, (response: PluginResponse) => void>()
   const runningCommands = new Map<number, AbortController>()
+  const activeHookSignal = new AsyncLocalStorage<AbortSignal>()
   let nextHostCallId = 0
   let initialized = false
   let shuttingDown = false
   let deactivate: (() => unknown) | null = null
 
+  async function withCancelSignal<T>(
+    id: number,
+    run: (signal: AbortSignal) => Promise<T> | T
+  ): Promise<T> {
+    const controller = new AbortController()
+    runningCommands.set(id, controller)
+    try {
+      return await run(controller.signal)
+    } finally {
+      if (runningCommands.get(id) === controller) {
+        runningCommands.delete(id)
+      }
+    }
+  }
+
   function hostCall(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
-    if (signal?.aborted) {
-      return Promise.reject(hostCallError(CANCELLED))
+    const hookSignal = activeHookSignal.getStore()
+    const effective =
+      signal && hookSignal ? AbortSignal.any([signal, hookSignal]) : (signal ?? hookSignal)
+    if (effective?.aborted) {
+      return Promise.reject(createHostCallError(CANCELLED_PLUGIN_ERROR))
     }
     const id = nextHostCallId++
     return new Promise<unknown>((resolve, reject) => {
       const abort = (): void => {
         pendingHostCalls.delete(id)
         send(pluginCancel(id))
-        reject(hostCallError(CANCELLED))
+        reject(createHostCallError(CANCELLED_PLUGIN_ERROR))
       }
-      signal?.addEventListener('abort', abort, { once: true })
+      effective?.addEventListener('abort', abort, { once: true })
       pendingHostCalls.set(id, (response) => {
-        signal?.removeEventListener('abort', abort)
+        effective?.removeEventListener('abort', abort)
         if (response.error) {
-          reject(hostCallError(response.error))
+          reject(createHostCallError(response.error))
         } else {
           resolve(response.result)
         }
@@ -169,15 +167,13 @@ export function createPluginWorkerRuntime(
         )
         return
       }
-      const controller = new AbortController()
-      runningCommands.set(request.id, controller)
       try {
-        const value = await handler(parsed.data.args, { signal: controller.signal })
+        const value = await withCancelSignal(request.id, (signal) =>
+          handler(parsed.data.args, { signal })
+        )
         send(pluginResult(request.id, value))
       } catch (error) {
-        send(pluginFailure(request.id, pluginError('action_failed', toErrorMessage(error))))
-      } finally {
-        runningCommands.delete(request.id)
+        send(pluginFailure(request.id, pluginError('action_failed', toWorkerErrorMessage(error))))
       }
       return
     }
@@ -189,9 +185,12 @@ export function createPluginWorkerRuntime(
       try {
         const { event, payload } = pluginWorkerHookParamsSchema.parse(request.params)
         const handlers = tables.hooks.get(event) ?? []
-        send(pluginResult(request.id, await runPluginWorkerHookHandlers(handlers, payload)))
+        const result = await withCancelSignal(request.id, (signal) =>
+          activeHookSignal.run(signal, () => runPluginWorkerHookHandlers(handlers, payload, signal))
+        )
+        send(pluginResult(request.id, result))
       } catch (error) {
-        send(pluginFailure(request.id, pluginError('action_failed', toErrorMessage(error))))
+        send(pluginFailure(request.id, pluginError('action_failed', toWorkerErrorMessage(error))))
       }
       return
     }
@@ -201,7 +200,7 @@ export function createPluginWorkerRuntime(
         try {
           await handler(parsed.success ? parsed.data.payload : undefined)
         } catch (error) {
-          send(pluginWorkerLog('error', toErrorMessage(error)))
+          send(pluginWorkerLog('error', toWorkerErrorMessage(error)))
         }
       }
       send(pluginResult(request.id, null))
@@ -222,15 +221,16 @@ export function createPluginWorkerRuntime(
       )
       return
     }
-    const controller = new AbortController()
-    runningCommands.set(request.id, controller)
     try {
       const { input, panel } = parsed.data
-      send(pluginResult(request.id, await handler(input, { panel, signal: controller.signal })))
+      send(
+        pluginResult(
+          request.id,
+          await withCancelSignal(request.id, (signal) => handler(input, { panel, signal }))
+        )
+      )
     } catch (error) {
-      send(pluginFailure(request.id, handlerFailure(error)))
-    } finally {
-      runningCommands.delete(request.id)
+      send(pluginFailure(request.id, createPanelHandlerFailure(error)))
     }
   }
 
@@ -240,7 +240,7 @@ export function createPluginWorkerRuntime(
       try {
         listener({ key: change.success ? change.data.key : '' })
       } catch (error) {
-        send(pluginWorkerLog('error', toErrorMessage(error)))
+        send(pluginWorkerLog('error', toWorkerErrorMessage(error)))
       }
     }
   }
@@ -253,7 +253,7 @@ export function createPluginWorkerRuntime(
     try {
       await deactivate?.()
     } catch (error) {
-      send(pluginWorkerLog('error', toErrorMessage(error)))
+      send(pluginWorkerLog('error', toWorkerErrorMessage(error)))
     }
     exit(0)
   }
@@ -296,12 +296,15 @@ export function createPluginWorkerRuntime(
             settle?.(message)
             return
           }
-          case 'cancel':
-            runningCommands.get(message.id)?.abort()
+          case 'cancel': {
+            const controller = runningCommands.get(message.id)
+            runningCommands.delete(message.id)
+            controller?.abort()
+          }
         }
       } catch (error) {
         // Failed activation cannot become ready; report and exit without waiting for the parent timeout.
-        send(pluginWorkerFatal(toErrorMessage(error)))
+        send(pluginWorkerFatal(toWorkerErrorMessage(error)))
         exit(1)
       }
     }

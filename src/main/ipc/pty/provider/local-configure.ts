@@ -4,7 +4,7 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { isPwshAvailableAsync } from '../../../pty/shell-startup/pwsh'
+import { findWindowsPwshAsync } from '../../../providers/shell-launch/windows/powershell-launch-async'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import type { LocalPtyProviderOptions } from '../../../providers/local-pty/local-pty-provider-types'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -38,6 +38,7 @@ export function configureLocalPtyProvider(args: {
   getSettings?: () => GlobalSettings
   getSelectedCodexHomePath?: GetSelectedCodexHomePath
   trustedTerminalHandleEnv: Set<string>
+  invalidateHiddenRendererPtyTail?: (id: string) => void
 }): void {
   // Daemon providers assemble their own environment; configure only the in-process provider.
   if (!(localProvider instanceof LocalPtyProvider)) {
@@ -155,7 +156,7 @@ export function configureLocalPtyProvider(args: {
     getDefaultShell: () => getSettings?.()?.terminalDefaultShell,
     getWindowsPowerShellImplementation: () =>
       getSettings ? (getSettings()?.terminalWindowsPowerShellImplementation ?? 'auto') : undefined,
-    pwshAvailable: () => isPwshAvailableAsync(),
+    findPwsh: () => findWindowsPwshAsync(),
     // Daemon-off launches build their env here: the same user-act rule as the daemon path.
     buildSpawnEnv: (id, baseEnv, ctx) =>
       runAsWslLaunchUserAct(
@@ -172,6 +173,8 @@ export function configureLocalPtyProvider(args: {
         return
       }
       const viewShown = ORCA_LAYOUT_OWNER_IS_MAIN && visibleRendererPtys.has(id)
+      // Flush any withheld hidden-drop marker before teardown wipes drop memory so kept panes still restore final output.
+      args.invalidateHiddenRendererPtyTail?.(id)
       clearProviderPtyState(id, { exitProven: true })
       ptyOwnership.delete(id)
       runtime?.onPtyExit(id, code, incarnationId, {
