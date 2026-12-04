@@ -43,11 +43,9 @@ export type RuntimeApi = {
     call: (args: {
       method: string
       params?: unknown
-      modelCatalogReadId?: string
       /** An orchestration mutation's contract and idempotency key, as the CLI sends them. */
       orchestration?: { contractVersion: number; requestId: string }
     }) => Promise<RuntimeRpcResponse<unknown>>
-    cancelModelCatalogRead: (id: string) => Promise<void>
     subscribe: (
       args: { method: string; params?: unknown },
       callback: (response: RuntimeRpcResponse<unknown>) => void

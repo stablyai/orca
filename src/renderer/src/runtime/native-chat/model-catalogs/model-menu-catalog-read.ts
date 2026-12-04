@@ -10,7 +10,6 @@ export type ModelMenuReadScope = {
 }
 type Request = {
   live: boolean
-  controller: AbortController
   claims: Set<{ signal: AbortSignal }>
   completion: Promise<AgentSessionModelCatalogResult>
 }
@@ -36,7 +35,6 @@ export async function readModelMenuCatalog(
   if (!request) {
     const record: Request = {
       live: true,
-      controller: new AbortController(),
       claims: new Set(),
       completion: Promise.resolve()
         .then(() => {
@@ -54,10 +52,7 @@ export async function readModelMenuCatalog(
               ...(scope.worktree ? { worktree: scope.worktree } : {}),
               ...(waited ? { waitForListing: true } : {})
             },
-            {
-              beforeSend,
-              signal: scope.target.kind === 'local' || waited ? record.controller.signal : undefined
-            }
+            { beforeSend }
           )
         })
         .finally(() => {
@@ -71,7 +66,6 @@ export async function readModelMenuCatalog(
     pending.set(key, record)
     const stop = subscribeModelMenuInvalidation(scope.target, () => {
       record.live = false
-      record.controller.abort()
       if (pending.get(key) === record) {
         pending.delete(key)
       }
@@ -84,7 +78,6 @@ export async function readModelMenuCatalog(
     current.claims.delete(claim)
     if (!current.claims.size) {
       current.live = false
-      current.controller.abort()
       if (pending.get(key) === current) {
         pending.delete(key)
       }

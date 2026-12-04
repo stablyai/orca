@@ -122,12 +122,7 @@ export function createAgentModelCatalogService(
         const operation = params.operation ?? captureRead({ ...params, deadline })
         await waitForAgentModelCatalogRead({
           params,
-          reader: {
-            deadline,
-            signal: params.signal
-              ? AbortSignal.any([operation.signal, params.signal])
-              : operation.signal
-          },
+          reader: { deadline, signal: operation.signal },
           store: deps.store,
           refresh: () => lookup.request(params, operation),
           binding: () => bindings.get(requestKey(params))

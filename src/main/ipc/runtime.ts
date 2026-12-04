@@ -40,7 +40,6 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   ipcMain.removeHandler('runtime:syncWindowGraph')
   ipcMain.removeHandler('runtime:getStatus')
   ipcMain.removeHandler('runtime:call')
-  ipcMain.removeHandler('runtime:cancelModelCatalogRead')
   ipcMain.removeHandler('runtime:subscribe')
   ipcMain.removeAllListeners('runtime:unsubscribe')
   ipcMain.removeHandler('ephemeralVm:resumeWorkspace')
@@ -126,65 +125,37 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       args: {
         method: string
         params?: unknown
-        modelCatalogReadId?: string
         orchestration?: { contractVersion: number; requestId: string }
       }
     ): Promise<RuntimeRpcResponse<unknown>> => {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
       }
-      const readId =
-        args.method === 'agentSession.modelCatalog' && typeof args.modelCatalogReadId === 'string'
-          ? `model-catalog:${args.modelCatalogReadId}`
-          : null
-      const reads = readId ? desktopSenders.subscriptionsFor(event.sender) : undefined
-      const controller = readId ? new AbortController() : undefined
-      if (readId && controller) {
-        reads?.get(readId)?.abort()
-        reads?.set(readId, controller)
-      }
-      return dispatcher
-        .dispatch(
-          {
-            id: 'desktop-ipc',
-            authToken: 'desktop-ipc',
-            // The renderer ships with this main process, so it always speaks the current contract.
-            orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
-            method: args.method,
-            params: args.params,
-            ...(args.orchestration
-              ? {
-                  orchestrationContractVersion: args.orchestration.contractVersion,
-                  orchestrationRequestId: args.orchestration.requestId
-                }
-              : {})
-          },
-          {
-            clientId: 'desktop-renderer',
-            caller: DESKTOP_RPC_CALLER,
-            signal: controller?.signal,
-            clientKind: 'runtime',
-            connectionId: desktopSenders.connectionIdFor(event.sender),
-            clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
-          }
-        )
-        .finally(() => {
-          if (readId && reads?.get(readId) === controller) {
-            reads?.delete(readId)
-          }
-        })
+      return dispatcher.dispatch(
+        {
+          id: 'desktop-ipc',
+          authToken: 'desktop-ipc',
+          // The renderer ships with this main process, so it always speaks the current contract.
+          orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+          method: args.method,
+          params: args.params,
+          ...(args.orchestration
+            ? {
+                orchestrationContractVersion: args.orchestration.contractVersion,
+                orchestrationRequestId: args.orchestration.requestId
+              }
+            : {})
+        },
+        {
+          clientId: 'desktop-renderer',
+          caller: DESKTOP_RPC_CALLER,
+          clientKind: 'runtime',
+          connectionId: desktopSenders.connectionIdFor(event.sender),
+          clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+        }
+      )
     }
   )
-
-  ipcMain.handle('runtime:cancelModelCatalogRead', (event, id: string) => {
-    if (event.senderFrame !== event.sender.mainFrame || typeof id !== 'string') {
-      return
-    }
-    const reads = desktopSenders.existingSubscriptionsFor(event.sender)
-    const key = `model-catalog:${id}`
-    reads?.get(key)?.abort()
-    reads?.delete(key)
-  })
 
   ipcMain.handle(
     'runtime:subscribe',

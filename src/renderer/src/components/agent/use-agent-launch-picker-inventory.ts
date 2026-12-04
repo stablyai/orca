@@ -42,7 +42,6 @@ import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../sha
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import {
   currentAgentPickerAcquisition,
-  notifyAgentPickerSelectionChanged,
   observeAgentPickerAcquisition
 } from './agent-launch-picker-acquisition'
 import {
@@ -61,8 +60,9 @@ export function useAgentLaunchPickerInventory(
   open: boolean,
   selected?: AgentPickerEntry['agent']
 ): AgentPickerEntry[] {
-  const source = useAgentLaunchPickerInventorySource(worktreeId, model, open, selected)
-  return useAgentPickerInventoryEntries(source)
+  return useAgentPickerInventoryEntries(
+    useAgentLaunchPickerInventorySource(worktreeId, model, open, selected)
+  )
 }
 export function useAgentLaunchPickerInventorySource(
   worktreeId: string | undefined,
@@ -78,6 +78,9 @@ export function useAgentLaunchPickerInventorySource(
     readLocalRuntimeCapabilityObservation
   )
   const selectedRef = useRef(selected)
+  useLayoutEffect(() => {
+    selectedRef.current = selected
+  }, [selected])
   const context = model.state === 'settled' ? model.pickerContext : undefined
   const settings = context ? context.settings : store.getState().settings
   const pickerRoute = () =>
@@ -207,10 +210,6 @@ export function useAgentLaunchPickerInventorySource(
       observesHostCatalog
     ]
   )
-  useLayoutEffect(() => {
-    selectedRef.current = selected
-    notifyAgentPickerSelectionChanged(key)
-  }, [key, selected])
   const build = (defaults: AgentPickerDefaultSettings | null | undefined) =>
     model.state === 'settled'
       ? agentPickerEntriesFromRows(
@@ -261,6 +260,7 @@ export function useAgentLaunchPickerInventorySource(
     if (!viewActive || !open || (!target && !cliDiscoveryRuntime) || model.state !== 'settled') {
       return
     }
+    const controller = new AbortController()
     return observeAgentPickerAcquisition(
       key,
       fallback,
@@ -275,7 +275,7 @@ export function useAgentLaunchPickerInventorySource(
                     pairingRevision: context?.pairingRevision,
                     ...(context?.runtimeId ? { runtimeId: context.runtimeId } : {})
                   },
-                  new AbortController().signal
+                  controller.signal
                 ).catch(() => null)
                 return defaults
                   ? build(defaults.settings).map((entry) => ({

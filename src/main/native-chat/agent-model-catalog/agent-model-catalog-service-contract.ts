@@ -64,7 +64,6 @@ export type AgentModelCatalogService = {
 
 export type AgentModelCatalogReadParams = {
   agent: string
-  signal?: AbortSignal
   /** Older readers follow only actual wait expiry, so retain their terminal wait. */
   progress?: boolean
   records?: AgentModelCatalogReadRecords | null
