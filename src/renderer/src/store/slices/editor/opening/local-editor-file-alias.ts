@@ -1,7 +1,6 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { AppState } from '../../../types'
@@ -10,6 +9,54 @@ import type { OpenFileOptions } from '../types/editor-files-slice'
 import type { OpenFile } from '../types/open-file'
 
 type FileToOpen = Omit<OpenFile, 'id' | 'isDirty'>
+export type EditorFileAliasIndex = Map<string, Map<string, OpenFile[]>>
+
+const aliasesByOpenFiles = new WeakMap<OpenFile[], EditorFileAliasIndex>()
+const normalizedPaths = new WeakMap<OpenFile, string>()
+
+export function usesLocalMacFileIdentity(): boolean {
+  return !isPairedWebClientWindow() && getRendererAppPlatform() === 'darwin'
+}
+
+export function indexEditorFileAlias(index: EditorFileAliasIndex, file: OpenFile): void {
+  if (
+    file.mode !== 'edit' ||
+    runtimeOwnerKey(file.runtimeEnvironmentId) !== null ||
+    file.externalSshTargetId
+  ) {
+    return
+  }
+  let path = normalizedPaths.get(file)
+  if (path === undefined) {
+    path = file.filePath.normalize('NFC')
+    normalizedPaths.set(file, path)
+  }
+  let workspace = index.get(file.worktreeId)
+  if (!workspace) {
+    workspace = new Map()
+    index.set(file.worktreeId, workspace)
+  }
+  const files = workspace.get(path)
+  if (files) {
+    files.push(file)
+  } else {
+    workspace.set(path, [file])
+  }
+}
+
+export function rememberEditorFileAliases(
+  openFiles: OpenFile[],
+  index: EditorFileAliasIndex
+): void {
+  aliasesByOpenFiles.set(openFiles, index)
+}
+
+export function carryEditorFileAliases(previous: OpenFile[], openFiles: OpenFile[]): void {
+  const index = aliasesByOpenFiles.get(previous)
+  if (index) {
+    rememberEditorFileAliases(openFiles, index)
+  }
+}
 
 export function isLocalEditorFile(state: AppState, file: FileToOpen): boolean {
   const route = file.operationProvenance?.generation.route
@@ -18,6 +65,7 @@ export function isLocalEditorFile(state: AppState, file: FileToOpen): boolean {
     !file.externalSshTargetId &&
     !file.terminalArtifactGrantId &&
     runtimeOwnerKey(file.runtimeEnvironmentId) === null &&
+    runtimeOwnerKey(route?.runtimeEnvironmentId) === null &&
     (!route?.executionHostId || route.executionHostId === LOCAL_EXECUTION_HOST_ID) &&
     getConnectionIdForFileFromState(state, file.worktreeId, file.filePath) === null
   )
@@ -37,27 +85,25 @@ export function editorFileAliasCandidates(
         : state.settings?.activeRuntimeEnvironmentId
   if (
     file.mode !== 'edit' ||
-    isPairedWebClientWindow() ||
-    getRendererAppPlatform() !== 'darwin' ||
+    !usesLocalMacFileIdentity() ||
     (options?.executionHostId && options.executionHostId !== LOCAL_EXECUTION_HOST_ID) ||
     runtimeOwnerKey(runtimeEnvironmentId) !== null
   ) {
     return
   }
-  const key = file.filePath.normalize('NFC')
-  const candidates: OpenFile[] = []
-  for (const open of state.openFiles) {
-    if (open.worktreeId !== file.worktreeId || open.mode !== 'edit') {
-      continue
-    }
-    if (open.filePath === file.filePath && runtimeOwnerKey(open.runtimeEnvironmentId) === null) {
-      return
-    }
-    if (open.filePath.normalize('NFC') === key && isLocalEditorFile(state, open)) {
-      candidates.push(open)
-    }
+  const bucket = aliasesByOpenFiles
+    .get(state.openFiles)
+    ?.get(file.worktreeId)
+    ?.get(file.filePath.normalize('NFC'))
+  if (
+    !bucket ||
+    bucket.some((open) => open.filePath === file.filePath) ||
+    !isLocalEditorFile(state, file)
+  ) {
+    return
   }
-  return candidates.length > 0 && isLocalEditorFile(state, file) ? candidates : undefined
+  const candidates = bucket.filter((open) => isLocalEditorFile(state, open))
+  return candidates.length > 0 ? candidates : undefined
 }
 
 const pendingIdentities = new Map<string, Promise<string | undefined>>()
@@ -85,7 +131,7 @@ async function requestFileIdentity(
     const { fileIdentity } = await window.api.fs.stat({
       filePath,
       includeFileIdentity: true,
-      ...(userNamed ? { access: userNamedFileAccess() } : {})
+      ...(userNamed ? { access: { kind: 'user-file' as const } } : {})
     })
     return fileIdentity
   } catch {

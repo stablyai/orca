@@ -120,46 +120,60 @@ export function createOpenFileAction(
     const candidates = editorFileAliasCandidates(get(), file, options)
     return candidates && findEditorFileAlias(file, candidates)
   }
-  const pendingPreviews = new Map<string, object>()
+  const pendingOpens = new Map<string, symbol>()
   return {
     openFile: (file, options) => {
       const workspaceId = options?.placementWorkspaceId ?? file.worktreeId
-      if (options?.selection !== 'none') {
-        pendingPreviews.delete(workspaceId)
+      const selects = options?.selection !== 'none'
+      if (selects) {
+        pendingOpens.delete(workspaceId)
       }
       const verifying = resolveAlias(file, options)
       if (!verifying) {
         return open(file, options, null).fileId
       }
-      const request = {}
-      if (options?.preview) {
-        pendingPreviews.set(workspaceId, request)
+      const request = Symbol()
+      if (selects) {
+        pendingOpens.set(workspaceId, request)
       }
-      const { activeWorktreeId, activeFileIdByWorktree, activeGroupIdByWorktree } = get()
-      const selection = activeFileIdByWorktree[workspaceId]
-      const group = activeGroupIdByWorktree[workspaceId]
+      const start = get()
+      const group = start.activeGroupIdByWorktree[workspaceId]
+      const activeTab = group ? start.activeTabIdByGroup[group] : undefined
+      const activeFile = start.activeFileIdByWorktree[workspaceId]
+      const activeType = start.activeTabTypeByWorktree[workspaceId]
+      const activeWorktree = start.activeWorktreeId
       return verifying.then((alias) => {
         const current = get()
-        const ownsPreview = pendingPreviews.get(workspaceId) === request
-        if (ownsPreview) {
-          pendingPreviews.delete(workspaceId)
+        const latest = pendingOpens.get(workspaceId) === request
+        if (latest) {
+          pendingOpens.delete(workspaceId)
         }
-        const moved =
-          current.activeFileIdByWorktree[workspaceId] !== selection ||
+        const background =
+          !selects ||
+          !latest ||
+          current.activeFileIdByWorktree[workspaceId] !== activeFile ||
+          current.activeTabTypeByWorktree[workspaceId] !== activeType ||
           current.activeGroupIdByWorktree[workspaceId] !== group ||
-          current.activeWorktreeId !== activeWorktreeId
+          (group && current.activeTabIdByGroup[group] !== activeTab) ||
+          current.activeWorktreeId !== activeWorktree
         // A delayed open must not replace the preview or focus the editor after the user moved on.
-        if (options?.preview && (!ownsPreview || moved)) {
-          return alias?.id ?? file.filePath
+        if (options?.preview && background) {
+          return undefined
         }
-        const placement = moved
-          ? { ...options, selection: 'none' as const, focusEditor: false }
-          : options
-        return open(file, placement, null, undefined, alias).fileId
+        const placement: OpenFileOptions = {
+          ...options,
+          targetGroupId: options?.targetGroupId ?? group ?? undefined,
+          ...(background ? { selection: 'none', focusEditor: false } : {})
+        }
+        const opened = open(file, placement, null, undefined, alias)
+        if (background && !options?.preview) {
+          get().makePreviewFilePermanent(opened.fileId, opened.result?.viewStateId)
+        }
+        return opened.fileId
       })
     },
     openFileForLink: (file, options, intent, onShown, isCurrentRequest) => {
-      pendingPreviews.delete(options?.placementWorkspaceId ?? file.worktreeId)
+      pendingOpens.delete(options?.placementWorkspaceId ?? file.worktreeId)
       const verifying = resolveAlias(file, options)
       const show = (alias?: OpenFile) =>
         open(

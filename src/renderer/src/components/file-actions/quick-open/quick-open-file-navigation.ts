@@ -165,6 +165,9 @@ export async function openQuickOpenFile(
   if (!literalSelected && navigation.line !== undefined) {
     const fileId = typeof opened === 'string' ? opened : await opened
     assertCurrent()
+    if (!fileId) {
+      return
+    }
     if (detectLanguage(filePath) === 'markdown') {
       useAppStore.getState().setMarkdownViewMode(fileId, 'source')
     }

@@ -40,6 +40,10 @@ export function openAnnotationLocation(params: {
   if (typeof fileId === 'string') {
     reveal(fileId)
   } else {
-    void fileId.then(reveal)
+    void fileId.then((id) => {
+      if (id) {
+        reveal(id)
+      }
+    })
   }
 }

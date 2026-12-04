@@ -29,7 +29,7 @@ export function openMatchResult(params: {
       runtimeEnvironmentId: string | null
     },
     options: { suppressActiveRuntimeFallback: boolean }
-  ) => string | Promise<string>
+  ) => string | Promise<string | undefined>
   setPendingEditorReveal: (
     reveal: {
       filePath: string
@@ -98,7 +98,9 @@ export function openMatchResult(params: {
     void opened.then((fileId) => {
       if (pendingReveals.get(revealRafRef) === request) {
         pendingReveals.delete(revealRafRef)
-        reveal(fileId)
+        if (fileId) {
+          reveal(fileId)
+        }
       }
     })
   }

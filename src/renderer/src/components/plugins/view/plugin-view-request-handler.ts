@@ -208,6 +208,9 @@ async function openEditor(
     },
     { preview: false }
   )
+  if (!fileId) {
+    return fail(requestId, 'editor_unavailable', 'The editor did not open.')
+  }
   useCustomEditorViewStore.getState().setChoice(fileId, editor.key)
   if (!capture) {
     return { requestId, ok: true }

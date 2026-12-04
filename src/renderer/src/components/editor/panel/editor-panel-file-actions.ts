@@ -35,7 +35,11 @@ export function editorPanelFileActions(
     if (typeof openedFileId === 'string') {
       setView(openedFileId)
     } else {
-      void openedFileId.then(setView)
+      void openedFileId.then((id) => {
+        if (id) {
+          setView(id)
+        }
+      })
     }
   }
   const handleOpenMarkdownPreview = (): void => {
