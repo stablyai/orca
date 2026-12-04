@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentLaunchSurface } from '../../../shared/agent-launch/contracts/agent-launch-surface'
+import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { PluginHostParams } from '../../../shared/plugins/workers/plugin-host-api'
 import { resolveStructuredAgentSessionCreateSupport } from '../../native-chat/agent-launch/structured-agent-session-create-support'
 import { onJournalReceiptCommitted } from '../../native-chat/agent-session-journal/writing/journal-row-writer'
@@ -52,9 +53,9 @@ function launchFixture({
   const publishedChats: { sessionId: string; activate?: boolean }[] = []
   let approved = true
 
-  const location = {
+  const location: AgentSessionExecutionLocation = {
     workspaceId,
-    workspaceKind: 'git-worktree' as const,
+    workspaceKind: 'git-worktree',
     executionHostId: connectionId ? `ssh:${connectionId}` : 'local',
     wslDistro: null
   }
