@@ -164,15 +164,17 @@ function rankEntryMatches(
         .sort((a, b) => a - b)
         .map((at) => models[at])
     : models
-  // A level can only add a word some level of this agent matches.
-  const effortScores = words.map((word) => score(word, index.effortWords))
+  // A level can only add a word some level of this agent matches; read once, and only if a model matches.
+  let effortScores: number[] | undefined
   for (const model of candidates) {
     const modelWords = modelTokens(model)
     const shown = words.map((word, i) => Math.max(agentScores[i], score(word, modelWords)))
     if (!shown.some((value, i) => value > agentScores[i])) {
       continue
     }
-    const effortQuery = shown.some((value, i) => effortScores[i] > value)
+    effortScores ??= words.map((word) => score(word, index.effortWords))
+    const scores = effortScores
+    const effortQuery = shown.some((value, i) => scores[i] > value)
       ? model.efforts.filter((effort) =>
           words.some((word, i) => score(word, effortTokens(effort)) > shown[i])
         )
@@ -182,9 +184,12 @@ function rankEntryMatches(
       const values = effort
         ? words.map((word, i) => Math.max(shown[i], score(word, effortTokens(effort))))
         : shown
+      if (values.includes(0)) {
+        continue
+      }
       const total = values.reduce((a, b) => a + b, 0)
       // Full, a match no stronger than the last kept one can't displace it: one comparison, no record.
-      if (!values.includes(0) && !fullAt(best, limit, total)) {
+      if (!fullAt(best, limit, total)) {
         keepBest(best, { entry, model, effort, score: total }, limit)
       }
     }
