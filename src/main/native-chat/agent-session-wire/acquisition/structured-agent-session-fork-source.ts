@@ -215,6 +215,13 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         launchEnv
       })
     }
+    // A running turn's reply is left out of the copy; one with no turn record (imported) is final.
+    if (portable && selected.checkpoint.turnId && !selected.checkpoint.settled) {
+      fail(
+        `${name} can only fork a finished response. Wait for it to finish, then try again.`,
+        'turnActive'
+      )
+    }
     if (capability === 'tip' && (!selected.latest || !selected.checkpoint.settled)) {
       fail(
         `${name} can only fork its latest finished response. Wait for it to finish, then try again.`,
