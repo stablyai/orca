@@ -1,12 +1,29 @@
 import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { Translate } from '@/i18n/use-translate'
 
-export function getSettingsCheckoutsSearchEntry(setups: readonly ProjectHostSetup[], t: Translate) {
+export function getSettingsCheckoutsSearchEntry(
+  setups: readonly ProjectHostSetup[],
+  t: Translate,
+  hostLabels: readonly string[] = []
+) {
   return {
     title: t('settings.projects.checkouts', 'Checkouts'),
-    keywords: setups.map((setup) => setup.path)
+    keywords: [
+      ...hostLabels,
+      ...setups.flatMap((setup) => {
+        const host = parseExecutionHostId(getSettingsCheckoutHostId(setup))
+        return host?.kind === 'ssh'
+          ? [setup.path, 'ssh', host.targetId]
+          : host?.kind === 'runtime'
+            ? [setup.path, 'remote', 'server']
+            : [setup.path]
+      })
+    ]
   }
 }
 
@@ -51,16 +68,20 @@ export function getSettingsProjectNameSuffixes(
   )
 }
 
+export function getSettingsCheckoutHostGroupKey(setup: ProjectHostSetup): string {
+  return JSON.stringify([
+    setup.hostId,
+    getSettingsCheckoutHostId(setup),
+    setup.runtimeOwnerEnvironmentId
+  ])
+}
+
 export function groupSettingsCheckoutsByHost(
   setups: readonly ProjectHostSetup[]
 ): ProjectHostSetup[][] {
   const groups = new Map<string, ProjectHostSetup[]>()
   for (const setup of setups) {
-    const key = JSON.stringify([
-      setup.hostId,
-      getSettingsCheckoutHostId(setup),
-      setup.runtimeOwnerEnvironmentId
-    ])
+    const key = getSettingsCheckoutHostGroupKey(setup)
     const group = groups.get(key)
     if (group) {
       group.push(setup)

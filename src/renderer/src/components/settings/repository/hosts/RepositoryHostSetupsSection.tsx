@@ -21,6 +21,7 @@ import { matchesSettingsSearch } from '../../search/settings-search'
 import { getSettingsSetupCheckoutKey } from '../../navigation/settings-project-list'
 import {
   getSettingsCheckoutFolderName,
+  getSettingsCheckoutHostGroupKey,
   getSettingsCheckoutHostId,
   getSettingsCheckoutsSearchEntry,
   groupSettingsCheckoutsByHost
@@ -110,9 +111,15 @@ export function RepositoryCheckoutsSection({
   const setupHostOptions = buildSetupHostOptions({ projectHostSetups, hostOptions }, t)
   const hostOptionById = new Map(hostOptions.map((option) => [option.id, option]))
   const [removeKey, setRemoveKey] = useState<string | null>(null)
-  const checkoutToRemove = setups.find((setup) => getSettingsSetupCheckoutKey(setup) === removeKey)
+  const checkoutToRemove =
+    setups.length > 1
+      ? setups.find((setup) => getSettingsSetupCheckoutKey(setup) === removeKey)
+      : undefined
+  if (removeKey !== null && !checkoutToRemove) {
+    setRemoveKey(null)
+  }
   const [isRemovingCheckout, setIsRemovingCheckout] = useState(false)
-  const searchEntry = getSettingsCheckoutsSearchEntry(setups, t)
+  const searchEntry = getSettingsCheckoutsSearchEntry(projectHostSetups, t, hostLabels)
   if (!matchesSettingsSearch(searchQuery, [searchEntry, { title: repo.displayName }])) {
     return null
   }
@@ -162,7 +169,11 @@ export function RepositoryCheckoutsSection({
                       )
                     : null
         return (
-          <div key={getSettingsSetupCheckoutKey(first)} role="group" aria-label={hostLabels[index]}>
+          <div
+            key={getSettingsCheckoutHostGroupKey(first)}
+            role="group"
+            aria-label={hostLabels[index]}
+          >
             <div
               data-settings-row=""
               className={cn(
@@ -261,7 +272,7 @@ export function RepositoryCheckoutsSection({
         setupHostOptions={setupHostOptions}
         selectionKey={selectionKey}
       />
-      {checkoutToRemove && setups.length > 1 ? (
+      {checkoutToRemove ? (
         <RepositoryRemoveProjectSection
           repo={repo}
           setups={[checkoutToRemove]}
