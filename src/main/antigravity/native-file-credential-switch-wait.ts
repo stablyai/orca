@@ -1,15 +1,19 @@
 import { lstat, readdir, stat } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { credentialStagePaths, isHeldStageEntry } from './native-file-credential-stage'
+import {
+  credentialStagePaths,
+  isHeldStageEntry,
+  isRollbackStageEntry
+} from './native-file-credential-stage'
 
 const CROSS_PROCESS_SETTLE_ATTEMPTS = 10
 const CROSS_PROCESS_SETTLE_MS = 15
 const activeSwitchWaiters = new Map<string, Promise<void>>()
 
 type SharedCrossProcessPoll = {
-  promise: Promise<'settled' | 'pending'>
+  promise: Promise<'settled' | 'pending' | 'conflict'>
   cancel: AbortController
   waiters: number
 }
@@ -33,46 +37,64 @@ function pauseAbortable(ms: number, signal: AbortSignal): Promise<boolean> {
   })
 }
 
-/** True when a cross-process switch lock or pre-link hold exists, or marker I/O failed. */
-export async function hasCrossProcessAntigravityCredentialSwitch(
+async function probeStageState(
   path: string,
   signal?: AbortSignal
-): Promise<boolean> {
+): Promise<'clear' | 'active' | 'conflict'> {
   if (process.platform === 'win32') {
-    return false
+    return 'clear'
   }
   if (signal?.aborted) {
-    return true
+    return 'active'
   }
   const paths = credentialStagePaths(path)
   try {
     await lstat(paths.lockPath)
-    return true
+    return 'active'
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
-      return true
+      return 'active'
     }
   }
   if (signal?.aborted) {
-    return true
+    return 'active'
   }
   try {
     const entries = await readdir(paths.stageDir)
-    return entries.some((entry) => isHeldStageEntry(paths.base, entry))
+    const lockName = basename(paths.lockPath)
+    if (entries.some((entry) => entry === lockName || isHeldStageEntry(paths.base, entry))) {
+      return 'active'
+    }
+    if (entries.some((entry) => isRollbackStageEntry(paths.base, entry))) {
+      return 'conflict'
+    }
+    return 'clear'
   } catch (error) {
-    return !isDefinitiveAbsence(error)
+    return isDefinitiveAbsence(error) ? 'clear' : 'active'
   }
+}
+
+/** True when a cross-process switch lock, pre-link hold, or unresolved rollback exists, or marker I/O failed. */
+export async function hasCrossProcessAntigravityCredentialSwitch(
+  path: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  return (await probeStageState(path, signal)) !== 'clear'
 }
 
 async function pollCrossProcessSettlement(
   path: string,
   signal: AbortSignal
-): Promise<'settled' | 'pending'> {
+): Promise<'settled' | 'pending' | 'conflict'> {
   if (signal.aborted) {
     return 'pending'
   }
-  if (!(await hasCrossProcessAntigravityCredentialSwitch(path, signal))) {
+  const initialState = await probeStageState(path, signal)
+  if (initialState === 'clear') {
     return 'settled'
+  }
+  if (initialState === 'conflict') {
+    return 'conflict'
   }
   for (let attempt = 0; attempt < CROSS_PROCESS_SETTLE_ATTEMPTS; attempt++) {
     if (signal.aborted) {
@@ -92,25 +114,30 @@ async function pollCrossProcessSettlement(
     if (signal.aborted) {
       return 'pending'
     }
-    if (!(await hasCrossProcessAntigravityCredentialSwitch(path, signal))) {
+    const state = await probeStageState(path, signal)
+    if (state === 'clear') {
       return 'settled'
+    }
+    if (state === 'conflict') {
+      return 'conflict'
     }
   }
   if (signal.aborted) {
     return 'pending'
   }
-  return (await hasCrossProcessAntigravityCredentialSwitch(path, signal)) ? 'pending' : 'settled'
+  const finalState = await probeStageState(path, signal)
+  return finalState === 'clear' ? 'settled' : finalState === 'conflict' ? 'conflict' : 'pending'
 }
 
 /**
  * Waits for an active in-process or cross-process POSIX switch on `path` (coalesced per path).
  * Returns `'aborted'` if `signal` cancelled, `'pending'` if still held after the bounded wait,
- * or `'settled'` when no active switch remains (caller should re-check `path`).
+ * `'conflict'` if an unresolved rollback remains with no active lock/hold, or `'settled'`.
  */
 export async function waitForAntigravityCredentialSwitchSettlement(
   path: string,
   signal?: AbortSignal
-): Promise<'settled' | 'pending' | 'aborted'> {
+): Promise<'settled' | 'pending' | 'conflict' | 'aborted'> {
   if (process.platform === 'win32') {
     return 'settled'
   }

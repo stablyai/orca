@@ -9,35 +9,48 @@ import {
   restoreHeldWithoutOverwrite
 } from './native-file-credential-archive'
 import {
+  hasReapableLockStagingEntry,
+  reapAbandonedLockStagingDir,
+  withCredentialSwitchLock
+} from './native-file-credential-lock'
+import {
   ANTIGRAVITY_CREDENTIAL_CONFLICT,
   MAX_ANTIGRAVITY_CREDENTIAL_BYTES,
   PRIVATE_STAGE_ERROR,
   RECOVERY_CONFLICT,
   credentialStagePaths,
+  hasReadOnlyRollbackEntry,
   isActiveStageEntry,
   isAttemptTempEntry,
   isHeldStageEntry,
   isRollbackStageEntry,
+  lockStagingNonce,
   lstatBigIntOrNull,
   lstatOrNull,
   readLiveCredentialStrict,
   readValidLiveCredential,
   verifyPrivateStageDir,
-  withCredentialSwitchLock,
   type CredentialStagePaths
 } from './native-file-credential-stage'
+
+function assertLockHeld(isCompromised: () => boolean): void {
+  if (isCompromised()) {
+    throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+  }
+}
+
+async function restoreReadOnlyMode(filePath: string): Promise<void> {
+  const meta = await lstatOrNull(filePath)
+  if (meta?.isFile() && meta.nlink === 1 && (meta.mode & 0o777) === 0o400) {
+    await chmod(filePath, 0o600)
+  }
+}
 
 async function preserveRollbackOffPath(
   rollbackPath: string,
   paths: CredentialStagePaths
 ): Promise<void> {
-  const meta = await lstatOrNull(rollbackPath)
-  if (!meta) {
-    return
-  }
-  if (meta.isFile() && meta.nlink === 1 && (meta.mode & 0o777) === 0o400) {
-    await chmod(rollbackPath, 0o600)
-  }
+  await restoreReadOnlyMode(rollbackPath)
   await archiveWithoutOverwrite(rollbackPath, paths, 'unconfirmed')
 }
 
@@ -50,9 +63,7 @@ export async function restoreHeldViaRollback(
   parseCredential: (raw: string) => AntigravityNativeCredential,
   isCompromised: () => boolean
 ): Promise<{ restored: boolean; competing: AntigravityNativeCredential | null }> {
-  if (isCompromised()) {
-    throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-  }
+  assertLockHeld(isCompromised)
   // Transition to non-auto-restoring rollback before exposing the live link so a later logout cannot resurrect it.
   await rename(heldPath, rollbackPath)
   await bestEffortFsyncDirectory(paths.stageDir)
@@ -80,60 +91,6 @@ export async function restoreHeldViaRollback(
   return { restored, competing }
 }
 
-export async function restoreAfterPublishError(
-  heldPath: string,
-  rollbackPath: string,
-  paths: CredentialStagePaths,
-  targetPath: string,
-  priorMode: number | null,
-  readRaw: (file: string) => Promise<string | null>,
-  parseCredential: (raw: string) => AntigravityNativeCredential,
-  isCompromised: () => boolean
-): Promise<void> {
-  if (isCompromised()) {
-    return
-  }
-  try {
-    if (!(await lstatOrNull(rollbackPath))) {
-      if (!(await lstatOrNull(heldPath))) {
-        return
-      }
-      if (priorMode !== null) {
-        await chmod(heldPath, priorMode).catch(() => {})
-      }
-      await restoreHeldViaRollback(
-        heldPath,
-        rollbackPath,
-        paths,
-        targetPath,
-        readRaw,
-        parseCredential,
-        isCompromised
-      )
-      return
-    }
-    if (priorMode !== null) {
-      await chmod(rollbackPath, priorMode).catch(() => {})
-    }
-    let restored = false
-    try {
-      restored = await restoreHeldWithoutOverwrite(rollbackPath, targetPath)
-    } catch {
-      if (!isCompromised()) {
-        await rename(rollbackPath, heldPath).catch(() => {})
-        await bestEffortFsyncDirectory(paths.stageDir).catch(() => {})
-      }
-      return
-    }
-    if (restored || (await readValidLiveCredential(targetPath, readRaw, parseCredential))) {
-      await bestEffortFsyncDirectory(paths.dir)
-      if (!isCompromised()) {
-        await rm(rollbackPath, { force: true })
-      }
-    }
-  } catch {}
-}
-
 export async function reconcileStaleStageUnlocked(
   path: string,
   paths: CredentialStagePaths,
@@ -147,14 +104,18 @@ export async function reconcileStaleStageUnlocked(
   const rollbackPaths: string[] = []
   for (const entry of entries) {
     if (isAttemptTempEntry(paths.base, entry)) {
-      if (isCompromised()) {
-        throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-      }
+      assertLockHeld(isCompromised)
       await rm(join(paths.stageDir, entry), { force: true })
     } else if (isHeldStageEntry(paths.base, entry)) {
       heldPaths.push(join(paths.stageDir, entry))
     } else if (isRollbackStageEntry(paths.base, entry)) {
       rollbackPaths.push(join(paths.stageDir, entry))
+    } else {
+      const nonce = lockStagingNonce(paths.base, entry)
+      if (nonce) {
+        assertLockHeld(isCompromised)
+        await reapAbandonedLockStagingDir(join(paths.stageDir, entry), nonce)
+      }
     }
   }
   const targetMeta = await lstatBigIntOrNull(path)
@@ -165,18 +126,14 @@ export async function reconcileStaleStageUnlocked(
         : null
     return { recovered: false, liveCredential }
   }
-  if (isCompromised()) {
-    throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-  }
+  assertLockHeld(isCompromised)
   if (targetMeta) {
     const liveCredential = await readValidLiveCredential(path, readRaw, parseCredential)
     if (!liveCredential) {
       throw new Error(RECOVERY_CONFLICT)
     }
     await bestEffortFsyncDirectory(paths.dir)
-    if (isCompromised()) {
-      throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-    }
+    assertLockHeld(isCompromised)
     for (const heldPath of heldPaths) {
       const heldMeta = await lstatOrNull(heldPath)
       await (heldMeta?.isDirectory()
@@ -194,14 +151,17 @@ export async function reconcileStaleStageUnlocked(
     }
     return { recovered: false, liveCredential }
   }
-  for (const rollbackPath of rollbackPaths) {
-    await preserveRollbackOffPath(rollbackPath, paths)
-  }
   if (heldPaths.length > 0) {
+    for (const rollbackPath of rollbackPaths) {
+      await preserveRollbackOffPath(rollbackPath, paths)
+    }
     const [primaryHeld, ...extraHolds] = heldPaths
     const heldMeta = await lstatOrNull(primaryHeld!)
     if (!heldMeta) {
       return { recovered: false, liveCredential: null }
+    }
+    if (heldMeta.isDirectory()) {
+      throw new Error(RECOVERY_CONFLICT)
     }
     if (
       heldMeta.isFile() &&
@@ -211,6 +171,12 @@ export async function reconcileStaleStageUnlocked(
     }
     if (heldMeta.isFile() && heldMeta.nlink === 1 && (heldMeta.mode & 0o777) === 0o400) {
       await chmod(primaryHeld!, 0o600)
+    }
+    if (
+      heldMeta.isFile() &&
+      !(await readValidLiveCredential(primaryHeld!, readRaw, parseCredential))
+    ) {
+      throw new Error(RECOVERY_CONFLICT)
     }
     const rollbackPath = primaryHeld!.replace(/\.held$/, '.rollback')
     const { restored, competing } = await restoreHeldViaRollback(
@@ -229,7 +195,11 @@ export async function reconcileStaleStageUnlocked(
       competing ?? (await readLiveCredentialStrict(path, readRaw, parseCredential))
     return { recovered: restored, liveCredential }
   }
-  return { recovered: false, liveCredential: null }
+  // An absent live token with only `.rollback` cannot distinguish pre-link crash from post-publish logout.
+  for (const rollbackPath of rollbackPaths) {
+    await restoreReadOnlyMode(rollbackPath)
+  }
+  throw new Error(RECOVERY_CONFLICT)
 }
 
 /** Recovers or reaps any active stage artifacts on POSIX; returns the post-lock credential when reconciled. */
@@ -237,7 +207,8 @@ export async function reconcilePosixCredentialStage(
   path: string,
   pathWasPresent: boolean,
   readRaw: (file: string) => Promise<string | null>,
-  parseCredential: (raw: string) => AntigravityNativeCredential
+  parseCredential: (raw: string) => AntigravityNativeCredential,
+  options: { maxAttempts?: number } = {}
 ): Promise<
   | { reconciled: true; credential: AntigravityNativeCredential | null }
   | { reconciled: false; stageExists: boolean }
@@ -260,9 +231,34 @@ export async function reconcilePosixCredentialStage(
     }
     throw error
   }
-  if (!entries.some((entry) => isActiveStageEntry(paths.base, entry, pathWasPresent))) {
+  const hasActive = entries.some((entry) => isActiveStageEntry(paths.base, entry, pathWasPresent))
+  if (
+    !hasActive &&
+    !(await hasReapableLockStagingEntry(paths.stageDir, paths.base, entries, lockStagingNonce))
+  ) {
     return { reconciled: false, stageExists: true }
   }
+  const onlyRollbackConflict =
+    !pathWasPresent &&
+    entries.some((entry) => isRollbackStageEntry(paths.base, entry)) &&
+    entries.every(
+      (entry) =>
+        isRollbackStageEntry(paths.base, entry) || !isActiveStageEntry(paths.base, entry, false)
+    )
+  if (
+    onlyRollbackConflict &&
+    (await lstatOrNull(path)) === null &&
+    !(await hasReadOnlyRollbackEntry(paths.stageDir, paths.base, entries)) &&
+    !(await hasReapableLockStagingEntry(paths.stageDir, paths.base, entries, lockStagingNonce))
+  ) {
+    throw new Error(RECOVERY_CONFLICT)
+  }
+  const lockOptions =
+    options.maxAttempts !== undefined
+      ? { maxAttempts: options.maxAttempts }
+      : pathWasPresent
+        ? { maxAttempts: 0 }
+        : {}
   try {
     return await withCredentialSwitchLock(
       paths,
@@ -277,7 +273,7 @@ export async function reconcilePosixCredentialStage(
         )
         return { reconciled: true as const, credential: liveCredential }
       },
-      pathWasPresent ? { maxAttempts: 0 } : {}
+      lockOptions
     )
   } catch (error) {
     // When a valid live credential is already readable, skip opportunistic cleanup if another lock is held.

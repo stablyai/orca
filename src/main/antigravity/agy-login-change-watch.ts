@@ -71,11 +71,11 @@ export function reconcileAgyLoginWatchAfterInAppSignIn(): Promise<boolean> {
     if (followers.size === 0) {
       return
     }
-    for (const [dir, snapshot] of snapshots) {
+    snapshots.forEach((snapshot, dir) => {
       if (seen.has(dir)) {
         seen.set(dir, snapshot)
       }
-    }
+    })
   })
 }
 
@@ -120,13 +120,9 @@ async function publishChanges(): Promise<void> {
   }
   if (moved) {
     const effective = resolveEffectiveDirectLoginSnapshot(activeStores, seen)
-    const stillCurrent = await publishAgyLoginStoreChange(effective, () => at === generation)
-    if (!stillCurrent) {
-      return
-    }
-    loginRevision += 1
-    for (const follower of followers) {
-      follower(loginRevision)
+    if (await publishAgyLoginStoreChange(effective, () => at === generation)) {
+      loginRevision += 1
+      followers.forEach((follower) => follower(loginRevision))
     }
   }
 }
@@ -288,17 +284,17 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
   } catch {
     // Nothing to watch on this host.
   }
-  if (!generationAbort) {
-    generationAbort = new AbortController()
-  }
+  generationAbort ??= new AbortController()
   const at = generation
   const watchSignal = generationAbort.signal
   activeStores = stores
   const setups: Promise<void>[] = [watching]
+  const newlyAttached = new Set<string>()
   for (const store of stores) {
     if (!watchers.has(store.dir) && attaching.get(store.dir) !== generation) {
-      setups.push(attach(store, home))
+      newlyAttached.add(store.dir)
       setups.push(
+        attach(store, home),
         readAgyLoginStoreSnapshot(store, { signal: watchSignal }).then((contents) => {
           if (at === generation && !seen.has(store.dir)) {
             seen.set(store.dir, contents)
@@ -318,36 +314,41 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
     await publishAgyLoginStoreChange(effective, () => at === generation, {
       notifySignedOut: false
     })
+    if (at === generation) {
+      activeStores.forEach((store) => {
+        const retries = pendingSwitchRetries.get(store.dir) ?? 0
+        if (
+          newlyAttached.has(store.dir) &&
+          seen.get(store.dir)?.pending &&
+          retries < MAX_PENDING_SWITCH_RETRIES
+        ) {
+          changed(store)
+        }
+      })
+    }
   })
   let released = false
-  const ready = watching
   return {
-    ready,
+    ready: watching,
     release: () => {
       if (released) {
         return
       }
       released = true
       followers.delete(follower)
-      if (followers.size === 0) {
-        generation += 1
-        generationAbort?.abort()
-        generationAbort = null
-        for (const watcher of watchers.values()) {
-          watcher.close()
-        }
-        watchers.clear()
-        seen.clear()
-        pendingSwitchRetries.clear()
-        activeStores = []
-        pending.clear()
-        keychainReadAt = null
-        if (settle) {
-          clearTimeout(settle)
-          settle = null
-        }
-        watching = Promise.resolve()
+      if (followers.size > 0) {
+        return
       }
+      generation += 1
+      generationAbort?.abort()
+      generationAbort = null
+      watchers.forEach((watcher) => watcher.close())
+      ;[watchers, seen, pendingSwitchRetries, pending].forEach((map) => map.clear())
+      activeStores = []
+      keychainReadAt = null
+      clearTimeout(settle ?? undefined)
+      settle = null
+      watching = Promise.resolve()
     }
   }
 }

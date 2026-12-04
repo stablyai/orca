@@ -1,26 +1,33 @@
 import { constants } from 'node:fs'
-import { link, open, rename, rm, type FileHandle } from 'node:fs/promises'
+import { chmod, link, open, rename, rm, type FileHandle } from 'node:fs/promises'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
 import { isHardLinkUnsupported } from '../filesystem/hard-link-unsupported-error'
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import {
   reconcileStaleStageUnlocked,
-  restoreAfterPublishError,
   restoreHeldViaRollback
 } from './native-file-credential-recovery'
-import { archiveWithoutOverwrite, linkFileWithoutOverwrite } from './native-file-credential-archive'
+import {
+  archiveWithoutOverwrite,
+  linkFileWithoutOverwrite,
+  restoreHeldWithoutOverwrite
+} from './native-file-credential-archive'
+import { withCredentialSwitchLock } from './native-file-credential-lock'
 import {
   ANTIGRAVITY_CREDENTIAL_CONFLICT,
   MAX_ANTIGRAVITY_CREDENTIAL_BYTES,
+  RECOVERY_CONFLICT,
   credentialStagePaths,
   decodeUtf8CredentialBytes,
   ensurePrivateStageDir,
+  lstatBigIntOrNull,
+  lstatOrNull,
   markPublishedError,
   newAttemptStageFiles,
   readPrivateHandleBounded,
   readValidLiveCredential,
-  withCredentialSwitchLock
+  type CredentialStagePaths
 } from './native-file-credential-stage'
 import { enterActiveCredentialSwitch } from './native-file-credential-switch-wait'
 
@@ -30,6 +37,60 @@ const POSIX_READ_FLAGS =
   constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
 const POSIX_CREATE_PRIVATE_FLAGS =
   constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0)
+
+async function restoreAfterPublishError(
+  heldPath: string,
+  rollbackPath: string,
+  paths: CredentialStagePaths,
+  targetPath: string,
+  priorMode: number | null,
+  readRaw: (file: string) => Promise<string | null>,
+  parseCredential: (raw: string) => AntigravityNativeCredential,
+  isCompromised: () => boolean
+): Promise<void> {
+  if (isCompromised()) {
+    return
+  }
+  try {
+    if (!(await lstatOrNull(rollbackPath))) {
+      if (!(await lstatOrNull(heldPath))) {
+        return
+      }
+      if (priorMode !== null) {
+        await chmod(heldPath, priorMode).catch(() => {})
+      }
+      await restoreHeldViaRollback(
+        heldPath,
+        rollbackPath,
+        paths,
+        targetPath,
+        readRaw,
+        parseCredential,
+        isCompromised
+      )
+      return
+    }
+    if (priorMode !== null) {
+      await chmod(rollbackPath, priorMode).catch(() => {})
+    }
+    let restored = false
+    try {
+      restored = await restoreHeldWithoutOverwrite(rollbackPath, targetPath)
+    } catch {
+      if (!isCompromised()) {
+        await rename(rollbackPath, heldPath).catch(() => {})
+        await bestEffortFsyncDirectory(paths.stageDir).catch(() => {})
+      }
+      return
+    }
+    if (restored || (await readValidLiveCredential(targetPath, readRaw, parseCredential))) {
+      await bestEffortFsyncDirectory(paths.dir)
+      if (!isCompromised()) {
+        await rm(rollbackPath, { force: true })
+      }
+    }
+  } catch {}
+}
 
 async function stageAndProbeTempFile(
   tempPath: string,
@@ -108,10 +169,22 @@ export async function publishPosixCredentialFile(
         }
         return
       }
+      // Refuse to displace a directory: pre-creating a regular sentinel makes POSIX rename(dir, file) fail atomically with ENOTDIR.
+      const liveBeforeQuarantine = await lstatBigIntOrNull(path)
+      if (!liveBeforeQuarantine || liveBeforeQuarantine.isDirectory() || isCompromised()) {
+        throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+      }
+      const sentinel = await open(held, POSIX_CREATE_PRIVATE_FLAGS, 0o600)
+      await sentinel.close()
       try {
+        if (isCompromised()) {
+          throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
+        }
         await rename(path, held)
       } catch (error) {
-        if (errnoCodeOrUnknown(error) === 'ENOENT') {
+        await rm(held, { force: true }).catch(() => {})
+        const code = errnoCodeOrUnknown(error)
+        if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR') {
           throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
         }
         throw error
@@ -139,12 +212,18 @@ export async function publishPosixCredentialFile(
       } catch {
         heldMatches = false
       }
-      if (!heldMatches) {
-        if (priorMode !== null) {
+      const releaseHeldHandle = async (restoreMode: boolean): Promise<void> => {
+        if (restoreMode && priorMode !== null) {
           await heldHandle?.chmod(priorMode).catch(() => {})
         }
         await heldHandle?.close().catch(() => {})
         heldHandle = undefined
+      }
+      if (!heldMatches) {
+        await releaseHeldHandle(true)
+        if ((await lstatBigIntOrNull(held))?.isDirectory()) {
+          throw new Error(RECOVERY_CONFLICT)
+        }
         await restoreHeldViaRollback(
           held,
           rollback,
@@ -168,11 +247,7 @@ export async function publishPosixCredentialFile(
         }
         published = await linkFileWithoutOverwrite(temp, path)
       } catch (error) {
-        if (priorMode !== null) {
-          await heldHandle?.chmod(priorMode).catch(() => {})
-        }
-        await heldHandle?.close().catch(() => {})
-        heldHandle = undefined
+        await releaseHeldHandle(true)
         await restoreAfterPublishError(
           held,
           rollback,
@@ -186,11 +261,7 @@ export async function publishPosixCredentialFile(
         throw error
       }
       if (!published) {
-        if (priorMode !== null) {
-          await heldHandle?.chmod(priorMode).catch(() => {})
-        }
-        await heldHandle?.close().catch(() => {})
-        heldHandle = undefined
+        await releaseHeldHandle(true)
         if (await readValidLiveCredential(path, readRaw, parseCredential)) {
           await bestEffortFsyncDirectory(paths.dir)
           if (!isCompromised()) {
@@ -206,11 +277,7 @@ export async function publishPosixCredentialFile(
           metaBefore !== undefined &&
           (metaAfter.size !== metaBefore.size || metaAfter.mtimeNs !== metaBefore.mtimeNs)
         if (displacedMutated) {
-          if (priorMode !== null) {
-            await heldHandle!.chmod(priorMode).catch(() => {})
-          }
-          await heldHandle!.close()
-          heldHandle = undefined
+          await releaseHeldHandle(true)
           if (!isCompromised()) {
             await archiveWithoutOverwrite(rollback, paths, 'conflict')
           }

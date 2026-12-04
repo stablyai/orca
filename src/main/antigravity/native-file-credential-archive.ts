@@ -8,7 +8,6 @@ import {
   PRIVATE_STAGE_ERROR,
   RECOVERY_CONFLICT,
   lstatBigIntOrNull,
-  lstatOrNull,
   type CredentialStagePaths
 } from './native-file-credential-stage'
 
@@ -91,18 +90,8 @@ export async function restoreHeldWithoutOverwrite(held: string, target: string):
     }
   }
   if (meta.isDirectory()) {
-    if ((await lstatOrNull(target)) !== null) {
-      return false
-    }
-    try {
-      await rename(held, target)
-      return true
-    } catch (error) {
-      if (['EEXIST', 'ENOTEMPTY', 'ENOTDIR'].includes(errnoCodeOrUnknown(error))) {
-        return false
-      }
-      throw error
-    }
+    // POSIX rename(dir, emptyDir) can overwrite an empty directory created concurrently at target.
+    throw new Error(RECOVERY_CONFLICT)
   }
   return linkFileWithoutOverwrite(held, target)
 }

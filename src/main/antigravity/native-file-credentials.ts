@@ -1,6 +1,6 @@
 import { constants, existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, open, readFile, stat, type FileHandle } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { writeCredentialFileAtomic } from '../credentials/integration-credential-file'
@@ -146,6 +146,49 @@ export async function readAntigravityCredentialFile(path: string): Promise<strin
   } catch {
     throw new Error('The Antigravity execution-host credential file could not be read safely.')
   }
+}
+
+type AbandonedRecoveryResult =
+  | { status: 'reconciled'; contents: string | null }
+  | { status: 'locked' | 'failed' }
+
+const abandonedRecoveryInFlight = new Map<string, Promise<AbandonedRecoveryResult>>()
+
+/** Coalesced non-blocking abandoned-switch recovery for POSIX launch paths; returns recovered bytes when restored. */
+export function reconcileAbandonedAntigravityCredentialSwitch(
+  path: string
+): Promise<AbandonedRecoveryResult> {
+  if (process.platform === 'win32') {
+    return Promise.resolve({ status: 'reconciled', contents: null })
+  }
+  const key = resolve(path)
+  const existing = abandonedRecoveryInFlight.get(key)
+  if (existing) {
+    return existing
+  }
+  const run = (async (): Promise<AbandonedRecoveryResult> => {
+    try {
+      const result = await reconcilePosixCredentialStage(
+        path,
+        false,
+        readPrivatePosixCredentialFile,
+        parseAntigravityNativeCredential,
+        { maxAttempts: 0 }
+      )
+      return {
+        status: 'reconciled',
+        contents: result.reconciled ? (result.credential?.contents ?? null) : null
+      }
+    } catch (error) {
+      return { status: errnoCodeOrUnknown(error) === 'ELOCKED' ? 'locked' : 'failed' }
+    }
+  })().finally(() => {
+    if (abandonedRecoveryInFlight.get(key) === run) {
+      abandonedRecoveryInFlight.delete(key)
+    }
+  })
+  abandonedRecoveryInFlight.set(key, run)
+  return run
 }
 
 export function createAntigravityFileCredentialBackend(

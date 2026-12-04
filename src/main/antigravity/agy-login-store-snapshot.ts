@@ -141,7 +141,7 @@ export async function readAgyLoginStoreSnapshot(
     return initial ?? { contents: 'none', grantId: null, readable: true, uncertain: false }
   }
   const settlement = await waitForAntigravityCredentialSwitchSettlement(path, options?.signal)
-  if (settlement === 'aborted') {
+  if (settlement === 'aborted' || settlement === 'conflict') {
     return { contents: 'unreadable', grantId: null, readable: false, uncertain: false }
   }
   if (settlement === 'pending') {

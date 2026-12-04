@@ -59,7 +59,7 @@ export async function agyCredentialPresence(
       return 'absent'
     }
     const settlement = await waitForAntigravityCredentialSwitchSettlement(tokenPath, signal)
-    if (settlement === 'aborted' || settlement === 'pending') {
+    if (settlement !== 'settled') {
       return 'locked'
     }
     return (await exists(tokenPath)) ? 'present' : 'absent'

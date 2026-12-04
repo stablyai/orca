@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { chmod, lstat, mkdir, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { lock } from 'proper-lockfile'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { isSafeOwnedDirectory } from '../../shared/secure-storage/owned-private-directory'
@@ -17,8 +16,6 @@ export const RECOVERY_CONFLICT =
 
 const STAGE_DIR_NAME = '.orca-credential-switch'
 const ARCHIVE_DIR_NAME = 'archive'
-const MAX_LOCK_ATTEMPTS = 16
-const pause = (ms: number): Promise<void> => new Promise((resolveFn) => setTimeout(resolveFn, ms))
 
 export type CredentialStagePaths = {
   dir: string
@@ -126,6 +123,15 @@ export function isAttemptTempEntry(base: string, entry: string): boolean {
   return entry.startsWith(prefix) && /^[0-9a-f]+\.(tmp|probe)$/.test(entry.slice(prefix.length))
 }
 
+export function lockStagingNonce(base: string, entry: string): string | null {
+  const prefix = `${base}.lock-staging.`
+  if (!entry.startsWith(prefix)) {
+    return null
+  }
+  const nonce = entry.slice(prefix.length)
+  return /^[0-9a-f]{24}$/.test(nonce) ? nonce : null
+}
+
 export function isHeldStageEntry(base: string, entry: string): boolean {
   const prefix = `${base}.`
   return (
@@ -140,6 +146,23 @@ export function isRollbackStageEntry(base: string, entry: string): boolean {
     entry === `${base}.rollback` ||
     (entry.startsWith(prefix) && /^[0-9a-f]+\.rollback$/.test(entry.slice(prefix.length)))
   )
+}
+
+export async function hasReadOnlyRollbackEntry(
+  stageDir: string,
+  base: string,
+  entries: readonly string[]
+): Promise<boolean> {
+  for (const entry of entries) {
+    if (!isRollbackStageEntry(base, entry)) {
+      continue
+    }
+    const meta = await lstatOrNull(join(stageDir, entry))
+    if (meta?.isFile() && meta.nlink === 1 && (meta.mode & 0o777) === 0o400) {
+      return true
+    }
+  }
+  return false
 }
 
 export function isActiveStageEntry(base: string, entry: string, pathWasPresent: boolean): boolean {
@@ -193,42 +216,6 @@ export async function ensurePrivateStageDir(stageDir: string): Promise<void> {
   }
   if (!isSafeOwnedDirectory(await lstat(stageDir))) {
     throw new Error(PRIVATE_STAGE_ERROR)
-  }
-}
-
-export async function withCredentialSwitchLock<T>(
-  paths: CredentialStagePaths,
-  run: (isCompromised: () => boolean) => Promise<T>,
-  options: { maxAttempts?: number } = {}
-): Promise<T> {
-  const maxAttempts = options.maxAttempts ?? MAX_LOCK_ATTEMPTS
-  let compromised: Error | undefined
-  let release: (() => Promise<void>) | undefined
-  for (let attempt = 0; ; attempt++) {
-    try {
-      release = await lock(paths.stageDir, {
-        lockfilePath: paths.lockPath,
-        realpath: false,
-        stale: 10_000,
-        retries: 0,
-        onCompromised: (error) => {
-          compromised = error
-        }
-      })
-      break
-    } catch (error) {
-      if (errnoCodeOrUnknown(error) !== 'ELOCKED' || attempt >= maxAttempts) {
-        throw error
-      }
-      await pause(Math.min(200, 15 * (attempt + 1)))
-    }
-  }
-  try {
-    return await run(() => Boolean(compromised))
-  } finally {
-    if (!compromised) {
-      await release().catch(() => {})
-    }
   }
 }
 

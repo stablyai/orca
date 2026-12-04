@@ -14,6 +14,7 @@ import {
   statSync,
   symlinkSync,
   unlinkSync,
+  utimesSync,
   writeFileSync,
   writeSync
 } from 'node:fs'
@@ -25,7 +26,8 @@ import { AntigravityAccountService } from './native-account-service'
 import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
 import { credential } from './native-account-test-fixtures'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
-import { antigravityCredentialStageDir } from './native-file-credential-stage'
+import { withCredentialSwitchLock } from './native-file-credential-lock'
+import { antigravityCredentialStageDir, credentialStagePaths } from './native-file-credential-stage'
 import { hasCrossProcessAntigravityCredentialSwitch } from './native-file-credential-switch-wait'
 import {
   createAntigravityFileCredentialBackend,
@@ -384,8 +386,10 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     expectStandalonePreserved(dir, stageDir, path, createError)
 
     let renamed = false
-    race.onBeforeRename = () => {
-      renamed = true
+    race.onBeforeRename = (from) => {
+      if (from === path) {
+        renamed = true
+      }
     }
     race.onLink = () => {
       throw Object.assign(new Error('links unsupported'), { code: 'EOPNOTSUPP' })
@@ -461,15 +465,65 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     expect(recoveryNames(dir, stageDir)).toEqual([])
 
     const rollbackFile = join(stageDir, 'antigravity-oauth-token.rollback')
-    writeFileSync(rollbackFile, saved, { mode: 0o600 })
+    writeFileSync(rollbackFile, saved, { mode: 0o400 })
     unlinkSync(path)
-    expect(await backend.read()).toBeNull()
+    await expect(backend.read()).rejects.toThrow(/recovery credential/)
     expect(existsSync(path)).toBe(false)
+    expect(statSync(rollbackFile).mode & 0o777).toBe(0o600)
+
+    publishStandalone(path)
+    expect((await backend.read())?.contents).toBe(STANDALONE)
     const archiveDir = join(stageDir, 'archive')
     const unconfirmed = join(archiveDir, 'antigravity-oauth-token.unconfirmed')
     expect(statSync(archiveDir).mode & 0o777).toBe(0o700)
     expect(readFileSync(unconfirmed, 'utf8')).toBe(saved)
     expect(statSync(unconfirmed).mode & 0o777).toBe(0o600)
+  })
+
+  it('serializes concurrent stale-lock reclaim and preserves foreign or fresh-empty lock entries', async () => {
+    const { path, stageDir } = tokenFile()
+    mkdirSync(stageDir, { mode: 0o700 })
+    const paths = credentialStagePaths(path)
+
+    // A fresh empty lock directory is treated as held and never overwritten.
+    mkdirSync(paths.lockPath, { mode: 0o700 })
+    await expect(
+      withCredentialSwitchLock(paths, async () => {}, { maxAttempts: 0 })
+    ).rejects.toMatchObject({ code: 'ELOCKED' })
+
+    // A foreign non-empty lease file is rejected rather than deleted.
+    const foreignLease = join(paths.lockPath, 'deadbeef0000111122223333.lease')
+    writeFileSync(foreignLease, 'not-a-lease', { mode: 0o600 })
+    const staleMtimeSec = 1
+    utimesSync(foreignLease, staleMtimeSec, staleMtimeSec)
+    utimesSync(paths.lockPath, staleMtimeSec, staleMtimeSec)
+    await expect(
+      withCredentialSwitchLock(paths, async () => {}, { maxAttempts: 0 })
+    ).rejects.toThrow(/private credential staging directory/)
+    expect(readFileSync(foreignLease, 'utf8')).toBe('not-a-lease')
+
+    // A valid empty 24-hex stale lease is reclaimed cleanly by at most one contender at a time.
+    writeFileSync(foreignLease, '', { mode: 0o600 })
+    utimesSync(foreignLease, staleMtimeSec, staleMtimeSec)
+    utimesSync(paths.lockPath, staleMtimeSec, staleMtimeSec)
+    let active = 0
+    let maxActive = 0
+    let completed = 0
+    await Promise.all(
+      Array.from({ length: 4 }, () =>
+        withCredentialSwitchLock(paths, async () => {
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          await Promise.resolve()
+          completed += 1
+          active -= 1
+        })
+      )
+    )
+
+    expect(maxActive).toBe(1)
+    expect(completed).toBe(4)
+    expect(existsSync(paths.lockPath)).toBe(false)
   })
 
   it('tightens an owned 0775 parent on Linux/WSL and rejects world-writable or non-0700 stage dirs', async () => {
@@ -528,6 +582,22 @@ describe.skipIf(process.platform === 'win32')('manual Antigravity token-file sel
     const bomToken = `\uFEFF${expected}`
     writeFileSync(path, bomToken, { mode: 0o600 })
     expect(await readAntigravityCredentialFile(path)).toBe(bomToken)
+
+    // Swapping in a directory right before quarantine fails atomically with ENOTDIR without displacing it.
+    unlinkSync(path)
+    writeFileSync(path, expected, { mode: 0o600 })
+    race.onBeforeRename = (from) => {
+      if (from === path) {
+        race.onBeforeRename = null
+        unlinkSync(path)
+        mkdirSync(path, { mode: 0o700 })
+        writeFileSync(join(path, 'keep'), 'user-data', { mode: 0o600 })
+      }
+    }
+    await expect(backend.write(credential('chosen'), expected)).rejects.toThrow(CONFLICT)
+    expect(lstatSync(path).isDirectory()).toBe(true)
+    expect(readFileSync(join(path, 'keep'), 'utf8')).toBe('user-data')
+    expect(recoveryNames(dir, stageDir)).toEqual([])
   })
 })
 
