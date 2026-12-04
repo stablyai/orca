@@ -267,18 +267,10 @@ export function resolveTerminalTabAttentionBadge({
   return null
 }
 
-/** Map a container activity status onto AgentStateDot's vocabulary (no unread — that's a bell). */
+/** Map a container activity status onto AgentStateDot's vocabulary for the tab strip (seen done and idle leave only the identity icon). */
 export function terminalTabActivityToAgentDotState(
   status: TerminalTabActivityStatus
-):
-  | 'working'
-  | 'monitoring'
-  | 'permission'
-  | 'failed'
-  | 'interrupted'
-  | 'unconfirmed'
-  | 'done'
-  | null {
+): 'working' | 'monitoring' | 'permission' | 'failed' | 'interrupted' | 'unconfirmed' | null {
   switch (status) {
     case 'working':
     case 'monitoring':
@@ -286,8 +278,8 @@ export function terminalTabActivityToAgentDotState(
     case 'failed':
     case 'interrupted':
     case 'unconfirmed':
-    case 'done':
       return status
+    case 'done':
     case 'active':
     case 'inactive':
       return null
