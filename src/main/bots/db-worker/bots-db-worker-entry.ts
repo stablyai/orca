@@ -55,6 +55,7 @@ const STORES: Record<BotsDbStoreName, (path: string) => OpenStore> = {
     const store = new FeishuInbox(path)
     return {
       dispose: () => store.close(),
+      shrinkMemory: () => store.shrinkMemory(),
       call: (op, args) => {
         if (!isFeishuOp(op)) {
           return { found: false }
