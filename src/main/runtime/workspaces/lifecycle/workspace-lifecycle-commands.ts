@@ -161,11 +161,9 @@ export function queueTerminalWorkspaceCommand<T>(
     : queue.submitResolving(() => lookedUpKey(runtime, selector), command)
 }
 
-/** Resolve the workspace id before queueing so name-based deletes wait for its sleep; unresolved workspaces run unqueued. */
 export function queueWorkspaceDelete<T>(
-  runtime: LifecycleRuntime & ObservingRuntime,
-  selector: string,
-  hostId: string | undefined,
+  runtime: Pick<LifecycleRuntime, 'workspaceLifecycle'> & ObservingRuntime,
+  target: { id: string; hostId?: ExecutionHostId },
   requested: Partial<Record<RemovalFlag, boolean>> &
     Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
@@ -186,16 +184,20 @@ export function queueWorkspaceDelete<T>(
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.
     key: `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
     force: removal.allowUnverifiedPtyStop,
-    label: getExplicitWorktreeIdSelector(selector) ?? selector
+    label: target.id
   }
   const command: LifecycleCommand<T> = {
     kind: 'delete',
-    run: () => run({ ...removal, ...(hostId ? { hostId } : {}) }),
+    run: () => run({ ...removal, ...(target.hostId ? { hostId: target.hostId } : {}) }),
     lostContact: deleteLostContact,
-    observe: observeTerminals(runtime, selector),
+    observe: observeTerminals(runtime, `id:${target.id}`),
     delete: options
   }
-  return submitCheckoutDelete(runtime, selector, hostId, command)
+  return runWorkspaceLifecycleCommand(
+    runtime.workspaceLifecycle,
+    workspaceLifecycleKey(target.hostId ?? LOCAL_EXECUTION_HOST_ID, target.id),
+    command
+  )
 }
 
 /** Archive deletes the checkout, so it queues as a delete; its own key refuses to join a plain delete. */

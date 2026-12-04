@@ -1,18 +1,17 @@
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { RuntimeWorkspaceMetadata } from '../workspace-metadata'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
-  getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import {
   getRuntimeWorktreeRemovalOptionsKey,
-  type RemoveManagedWorktreeOptions,
-  type RuntimeWorktreeRemovalTarget
+  type RemoveManagedWorktreeOptions
 } from '../catalog/runtime-worktree-selection'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
 import {
@@ -21,16 +20,22 @@ import {
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 
+import {
+  assertRuntimeWorktreeRemovalTargetUnchanged,
+  type ResolvedRuntimeWorktreeRemovalTarget
+} from './runtime-worktree-removal-target'
+
 export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorkspaceMetadata {
   abstract removeWorktreeMetadataAndHistory(
     store: RuntimeStore,
     worktreeId: string,
     hostId?: ExecutionHostId
   ): Promise<void>
-  protected abstract resolveWorktreeRemovalTarget(
+  abstract resolveWorktreeRemovalTarget(
     worktreeSelector: string,
-    requiredHostId?: ExecutionHostId
-  ): Promise<RuntimeWorktreeRemovalTarget>
+    requiredHostId?: ExecutionHostId,
+    inferHost?: boolean
+  ): Promise<ResolvedRuntimeWorktreeRemovalTarget>
   protected abstract joinPendingWorktreeRemoval(
     worktreeId: string,
     options: RemoveManagedWorktreeOptions
@@ -53,6 +58,17 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     worktreeSelector: string,
     options: RemoveManagedWorktreeOptions = {}
   ): Promise<RemoveWorktreeResult & { warning?: string }> {
+    const target = await this.resolveWorktreeRemovalTarget(
+      worktreeSelector,
+      parseExecutionHostId(options.hostId)?.id
+    )
+    return this.removeResolvedManagedWorktree(target, options)
+  }
+
+  async removeResolvedManagedWorktree(
+    removalTarget: ResolvedRuntimeWorktreeRemovalTarget,
+    options: RemoveManagedWorktreeOptions = {}
+  ): Promise<RemoveWorktreeResult & { warning?: string }> {
     const {
       force = false,
       runHooks = false,
@@ -62,22 +78,14 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     } = options
     const store = this.requireStore()
     const cleanupHostId = parseExecutionHostId(hostId)?.id
-    const removalTarget = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
     const [mods, { removeOrphanOrFolderWorktree }, { removeRuntimeRegisteredLocalWorktree }] =
       await Promise.all([
         import('./workspace-removal-modules'),
         import('./workspace-registration-removal'),
         import('./runtime-registered-local-worktree-removal')
       ])
-    // The repo row names the host; a caller may omit hostId for a worktree on another host.
-    const fenceOwner = mods.resolveWorktreeRemovalRepoOwner(
-      store,
-      removalTarget.repoId,
-      cleanupHostId
-    )
-    const fenceHostId =
-      fenceOwner.kind === 'resolved' ? getRepoExecutionHostId(fenceOwner.repo) : cleanupHostId
-    if (isWslMoveSourceHost(fenceHostId)) {
+    const { repo, hostId: removalHostId } = removalTarget
+    if (isWslMoveSourceHost(removalHostId)) {
       assertWslMoveWorkspaceWritable(store, removalTarget.id)
     }
     // Why: a retry or a second client asking while Git still deletes joins that removal.
@@ -91,7 +99,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       kind: 'removed' as const,
       worktreeId: removalTarget.id,
       path: removalTarget.path,
-      ...worktreeHostIdentity(store, removalTarget.id, fenceHostId)
+      ...worktreeHostIdentity(store, removalTarget.id, removalHostId)
     }
     const emitRemoved = (): void => this.emitWorktreeLifecycle(removed)
     const cleanupScopeKey = preservedBranchCleanupScopeKey({
@@ -111,18 +119,9 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     }
     const removal = (async (): Promise<RemoveWorktreeResult & { warning?: string }> => {
       return withWorktreeSpan({ stage: 'remove', path: removalTarget.path }, async () => {
-        const repoOwner = mods.resolveWorktreeRemovalRepoOwner(
-          store,
-          removalTarget.repoId,
-          cleanupHostId
-        )
-        if (repoOwner.kind === 'ambiguous') {
-          throw new Error(
-            `Workspace identity is ambiguous across hosts: ${removalTarget.id}. Retry with an explicit host.`
-          )
+        if (!repo || isFolderRepo(repo)) {
+          await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
         }
-        const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
-        const removalHostId = repo ? (cleanupHostId ?? getRepoExecutionHostId(repo)) : cleanupHostId
         const purgeRemovedWorktree = (): Promise<void> =>
           this.purgeRemovedWorktree(store, removalTarget.id, removalTarget.repoId, removalHostId)
         const orphanOrFolderResult = await removeOrphanOrFolderWorktree({
@@ -155,6 +154,9 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           mods.resolveWorktreeRemovalHome(route),
           localWorktreeGitOptions
         )
+        if (!registeredWorktree) {
+          await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
+        }
         if (
           await this.retryFailedRemoval(
             route,
@@ -208,6 +210,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             localWorktreeGitOptions
           )
         ) {
+          await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
           const removalResult = await mods.removeStaleLocalWorktreeRegistration({
             canonicalWorktreePath,
             repoPath: repo!.path,

@@ -389,11 +389,12 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     })
 
     await expect(
-      resolveArchivableCheckout(
-        store,
-        { id: `repo::${worktreePath}`, repoId: 'repo', path: worktreePath },
-        'local'
-      )
+      resolveArchivableCheckout(store, {
+        id: `repo::${worktreePath}`,
+        repoId: 'repo',
+        path: worktreePath,
+        repo
+      })
     ).rejects.toThrow('Only a linked Git worktree that is still on disk can be archived.')
   })
 
@@ -421,7 +422,7 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     const worktreeId = `repo::${worktreePath}`
     const accepted = await removeRuntimeRegisteredLocalWorktree({
       repo,
-      target: { id: worktreeId, repoId: 'repo', path: worktreePath },
+      target: { id: worktreeId, repoId: 'repo', path: worktreePath, repo },
       registeredWorktree: {
         path: worktreePath,
         head,

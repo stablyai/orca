@@ -1,9 +1,9 @@
-import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
-import type {
-  RemoveManagedWorktreeOptions,
-  RuntimeWorktreeRemovalTarget
-} from './catalog/runtime-worktree-selection'
-import { resolveRuntimeWorktreeRemovalTarget } from './removal/runtime-worktree-removal-target'
+import type { RepoWorktreeRowDeps } from './catalog/repo-worktree-row-resolution'
+import type { RemoveManagedWorktreeOptions } from './catalog/runtime-worktree-selection'
+import {
+  resolveRuntimeWorktreeRemovalTarget,
+  type ResolvedRuntimeWorktreeRemovalTarget
+} from './removal/runtime-worktree-removal-target'
 import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { splitWorktreeId, worktreeIdsEqual } from '../../../shared/worktree/id'
@@ -43,26 +43,26 @@ import { RuntimeAgentLaunchPreparation } from '../terminal/launch/runtime-agent-
 import { worktreeHostIdentity } from '../../persistence/worktree-meta-host-identity'
 
 export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeAgentLaunchPreparation {
-  protected abstract resolveExplicitWorktreeIdScoped(
-    worktreeId: string,
-    requiredHostId?: ExecutionHostId
-  ): Promise<ResolvedWorktree | null>
+  protected abstract repoWorktreeRowDeps(): RepoWorktreeRowDeps
 
   protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
 
   protected abstract notifyMobileSessionTabsRemoved(worktreeId: string): void
 
-  protected async resolveWorktreeRemovalTarget(
-    worktreeSelector: string,
-    requiredHostId?: ExecutionHostId
-  ): Promise<RuntimeWorktreeRemovalTarget> {
+  async resolveWorktreeRemovalTarget(
+    selector: string,
+    requiredHostId?: ExecutionHostId,
+    inferHost = false
+  ): Promise<ResolvedRuntimeWorktreeRemovalTarget> {
     return resolveRuntimeWorktreeRemovalTarget({
-      selector: worktreeSelector,
-      store: this.store,
-      resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
-      resolveExplicitWorktreeIdScoped: (worktreeId, hostId) =>
-        this.resolveExplicitWorktreeIdScoped(worktreeId, hostId),
-      ...(requiredHostId ? { requiredHostId } : {})
+      selector,
+      store: this.requireStore(),
+      rowDeps: () => this.repoWorktreeRowDeps(),
+      validateSelector: (value) => this.getValidatedExplicitWorktreeIdSelector(value),
+      matchWorktree: (value, rows) => this.matchWorktreeSelector(value, rows),
+      resolveWorktree: (value) => this.resolveGitWorktreeSelector(value),
+      requiredHostId,
+      inferHost
     })
   }
 

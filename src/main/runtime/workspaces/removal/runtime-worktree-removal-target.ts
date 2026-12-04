@@ -4,42 +4,195 @@ import {
   type RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { composeWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
+import {
+  isRuntimePathAbsolute,
+  normalizeRuntimePathForComparison
+} from '../../../../shared/file-access/cross-platform-path'
+import { differentCheckoutAtPathError } from '../../../../shared/worktree/removal/removal'
+import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
+import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
+import {
+  captureAcceptedCheckoutGuard,
+  type AcceptedCheckoutGuard
+} from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import {
+  projectRepoWorktreeRows,
+  scanRepoWorktreeRows,
+  type RepoWorktreeRowDeps
+} from '../catalog/repo-worktree-row-resolution'
+import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 
-export async function resolveRuntimeWorktreeRemovalTarget(args: {
+export type ResolvedRuntimeWorktreeRemovalTarget = RuntimeWorktreeRemovalTarget & {
+  repo: Repo | undefined
+  hostId?: ExecutionHostId
+  instanceId?: string
+  checkoutGuard?: AcceptedCheckoutGuard
+}
+
+type RemovalTargetReads = {
   selector: string
-  store: RuntimeStore | null
+  store: RuntimeStore
+  rowDeps: () => RepoWorktreeRowDeps
+  validateSelector: (selector: string) => string | null
+  matchWorktree: (selector: string, rows: ResolvedWorktree[]) => ResolvedWorktree
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
-  resolveExplicitWorktreeIdScoped: (
-    worktreeId: string,
-    hostId: ExecutionHostId
-  ) => Promise<ResolvedWorktree | null>
   requiredHostId?: ExecutionHostId
-}): Promise<RuntimeWorktreeRemovalTarget> {
+  /** Older RPC clients omit the host and pin the matching row before removal. */
+  inferHost?: boolean
+}
+
+async function readExplicitRemovalCandidates(
+  args: RemovalTargetReads,
+  exact: RuntimeWorktreeRemovalTarget | null,
+  matchPath: string | undefined
+): Promise<ResolvedWorktree[]> {
+  const { store, requiredHostId } = args
+  const repoCounts = new Map<string, number>()
+  const repos = store.getRepos().filter((repo) => {
+    repoCounts.set(repo.id, (repoCounts.get(repo.id) ?? 0) + 1)
+    return (
+      (!exact || repo.id === exact.repoId) &&
+      (requiredHostId === undefined || getRepoExecutionHostId(repo) === requiredHostId)
+    )
+  })
+  const deps = { ...args.rowDeps(), rowMemo: undefined, claimLineagePrune: () => null }
+  const runtimes = resolveLocalProjectRuntimesForRepos(store, repos)
+  const identityKey = exact && worktreeIdentityKey(exact.id)
+  const pathKey = matchPath === undefined ? undefined : normalizeRuntimePathForComparison(matchPath)
+  // A path can sit outside its repo root. Search raw observations and project only matching rows.
+  const byRepo = await Promise.all(
+    repos.map(async (repo) => {
+      const count = repoCounts.get(repo.id)!
+      if (isFolderRepo(repo)) {
+        if (pathKey !== undefined && normalizeRuntimePathForComparison(repo.path) !== pathKey) {
+          return []
+        }
+        return projectRepoWorktreeRows(deps, repo, null, {}, count)
+      }
+      const scan = await scanRepoWorktreeRows(deps, repo, runtimes, count)
+      const worktrees = scan.worktrees.filter(({ path }) =>
+        exact
+          ? worktreeIdentityKey(composeWorktreeId(repo.id, path)) === identityKey
+          : normalizeRuntimePathForComparison(path) === pathKey
+      )
+      const metaById: ReturnType<RuntimeStore['getAllWorktreeMeta']> = {}
+      for (const { path } of worktrees) {
+        const id = composeWorktreeId(repo.id, path)
+        const meta = store.getWorktreeMeta(id)
+        if (meta) {
+          metaById[id] = meta
+        }
+      }
+      return projectRepoWorktreeRows(deps, repo, { ...scan, worktrees }, metaById, count)
+    })
+  )
+  return byRepo.flat()
+}
+
+export async function resolveRuntimeWorktreeRemovalTarget(
+  args: RemovalTargetReads
+): Promise<ResolvedRuntimeWorktreeRemovalTarget> {
+  const { selector, store, requiredHostId } = args
+  args.validateSelector(selector)
+  const matchPath = selector.startsWith('path:')
+    ? selector.slice(5)
+    : isRuntimePathAbsolute(selector)
+      ? selector
+      : undefined
+  const exact = matchPath === undefined ? parseExactWorktreeIdSelector(selector) : null
+  if (selector.startsWith('id:') && !exact) {
+    throw new Error('selector_not_found')
+  }
+  let worktree: ResolvedWorktree | undefined
+  let target: RuntimeWorktreeRemovalTarget
   try {
-    const exactTarget = parseExactWorktreeIdSelector(args.selector)
-    const worktree =
-      exactTarget && args.requiredHostId
-        ? ((await args.resolveExplicitWorktreeIdScoped(exactTarget.id, args.requiredHostId)) ??
-          (() => {
-            throw new Error('selector_not_found')
-          })())
-        : await args.resolveWorktree(args.selector)
-    const target = { id: worktree.id, repoId: worktree.repoId, path: worktree.path }
-    return worktree.pushTarget ? { ...target, pushTarget: worktree.pushTarget } : target
+    worktree =
+      exact || matchPath !== undefined
+        ? args.matchWorktree(
+            exact && requiredHostId ? `id:${exact.id}` : selector,
+            await readExplicitRemovalCandidates(args, exact, matchPath)
+          )
+        : await args.resolveWorktree(selector)
+    target = { id: worktree.id, repoId: worktree.repoId, path: worktree.path }
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== 'selector_not_found') {
-      throw error
-    }
-    const target = parseExactWorktreeIdSelector(args.selector)
-    const meta = target ? args.store?.getWorktreeMeta(target.id) : undefined
+    const meta = exact ? store.getWorktreeMeta(exact.id) : undefined
     if (
-      !target ||
+      !(error instanceof Error) ||
+      error.message !== 'selector_not_found' ||
+      !exact ||
       !meta ||
-      (args.requiredHostId !== undefined && meta.hostId !== args.requiredHostId)
+      (requiredHostId !== undefined && meta.hostId !== requiredHostId)
     ) {
       throw error
     }
-    return meta.pushTarget ? { ...target, pushTarget: meta.pushTarget } : target
+    target = exact
   }
+
+  const pinnedHost = requiredHostId ?? (args.inferHost ? worktree?.hostId : undefined)
+  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, pinnedHost)
+  if (owner.kind === 'ambiguous') {
+    throw new Error(
+      `Workspace identity is ambiguous across hosts: ${target.id}. Retry with an explicit host.`
+    )
+  }
+  const repo = owner.kind === 'resolved' ? owner.repo : undefined
+  const hostId = repo ? getRepoExecutionHostId(repo) : pinnedHost
+  const meta = removalTargetMeta(store, target.id, hostId)
+  const pushTarget = worktree?.pushTarget ?? meta?.pushTarget
+  const instanceId = worktree?.instanceId ?? meta?.instanceId
+  const checkoutGuard =
+    repo &&
+    hostId === LOCAL_EXECUTION_HOST_ID &&
+    !isFolderRepo(repo) &&
+    !worktree?.isMainWorktree &&
+    !areWorktreePathsEqual(repo.path, target.path)
+      ? await captureAcceptedCheckoutGuard(
+          target.path,
+          getLocalProjectWorktreeGitOptions(store, repo)
+        )
+      : undefined
+  return {
+    ...target,
+    repo,
+    ...(hostId ? { hostId } : {}),
+    ...(pushTarget ? { pushTarget } : {}),
+    ...(instanceId ? { instanceId } : {}),
+    ...(checkoutGuard ? { checkoutGuard } : {})
+  }
+}
+
+function removalTargetMeta(store: RuntimeStore, id: string, hostId?: ExecutionHostId) {
+  return hostId && store.getWorktreeMetaForHost
+    ? readWorktreeMetaForHost(store, id, hostId)
+    : store.getWorktreeMeta(id)
+}
+
+export function assertRuntimeWorktreeRemovalInstanceUnchanged(
+  store: RuntimeStore,
+  target: ResolvedRuntimeWorktreeRemovalTarget
+): void {
+  if (
+    target.instanceId !== undefined &&
+    removalTargetMeta(store, target.id, target.hostId)?.instanceId !== target.instanceId
+  ) {
+    throw differentCheckoutAtPathError(target.path)
+  }
+}
+
+export async function assertRuntimeWorktreeRemovalTargetUnchanged(
+  store: RuntimeStore,
+  target: ResolvedRuntimeWorktreeRemovalTarget
+): Promise<void> {
+  assertRuntimeWorktreeRemovalInstanceUnchanged(store, target)
+  await target.checkoutGuard?.verify()
 }

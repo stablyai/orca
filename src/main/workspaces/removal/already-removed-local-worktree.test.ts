@@ -87,7 +87,7 @@ function deleteThroughRuntime(
 ): Promise<RemoveWorktreeResult> {
   return removeRuntimeRegisteredLocalWorktree({
     repo: repo(),
-    target: { id: `repo::${worktreePath}`, repoId: 'repo', path: worktreePath },
+    target: { id: `repo::${worktreePath}`, repoId: 'repo', path: worktreePath, repo: repo() },
     registeredWorktree,
     removedPushTarget: undefined,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no push target, so cleanup never reads the store.

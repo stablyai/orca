@@ -90,7 +90,7 @@ export function listStoredWorktreeRowsForRepo(
   const expectedHostId = getRepoExecutionHostId(repo)
   const byWorktreeId = new Map<string, GitWorktreeInfo>()
   for (const [worktreeId, meta] of Object.entries(
-    readAllWorktreeMetaForHost(store, expectedHostId)
+    readAllWorktreeMetaForHost(store, expectedHostId, repo.id)
   )) {
     const parsed = splitWorktreeId(worktreeId)
     // An archived row has no checkout, so it must not come back as a live worktree.

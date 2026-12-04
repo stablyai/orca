@@ -219,48 +219,28 @@ export const WORKTREE_METHODS = [
       if (runtime.ownsRecipeWorkspaceRemoval?.(params)) {
         return runtime.removeRecipeWorkspace(params)
       }
-      // Translate a paired client's runtime-local host spelling before host-qualified reads.
-      let resolvedHostId = resolvePairedCallerHostId(
+      // Translate the caller host, then use the same checkout identity for queuing and deletion.
+      const hostId = resolvePairedCallerHostId(
         () => runtime.listRepos(),
         params.worktree,
         params.hostId
       )
-      // Older mobile omits hostId; resolve ambiguity before pinning removal and refuse ids shared by two hosts.
-      if (!resolvedHostId) {
-        try {
-          resolvedHostId = (await runtime.showManagedWorktree(params.worktree)).hostId
-          if (!resolvedHostId) {
-            throw new Error('worktree.rm could not resolve the workspace host')
-          }
-        } catch (error) {
-          // Git may omit a stale path: selector_not_found must reach removeManagedWorktree; propagate other resolution failures.
-          if (!(error instanceof Error) || error.message !== 'selector_not_found') {
-            throw error
-          }
-        }
-      }
-      // Parse id: selectors for repo stamping; resolving again scans and rejects ids shared by hosts. Leave other selectors unstamped.
+      const target = await runtime.resolveWorktreeRemovalTarget(params.worktree, hostId, true)
       const explicitWorktreeId = getExplicitWorktreeIdSelector(params.worktree)
       const repoId = explicitWorktreeId ? splitWorktreeId(explicitWorktreeId)?.repoId : undefined
-      const result = await queueWorkspaceDelete(
-        runtime,
-        params.worktree,
-        resolvedHostId,
-        params,
-        (removal) => {
-          const options = {
-            ...removal,
-            waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
-          }
-          return params.approvedNestedWorktrees
-            ? runtime.removeManagedWorktreeWithNested(
-                params.worktree,
-                params.approvedNestedWorktrees,
-                options
-              )
-            : runtime.removeManagedWorktree(params.worktree, options)
+      const result = await queueWorkspaceDelete(runtime, target, params, (removal) => {
+        const options = {
+          ...removal,
+          waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
         }
-      )
+        return params.approvedNestedWorktrees
+          ? runtime.removeResolvedManagedWorktreeWithNested(
+              target,
+              params.approvedNestedWorktrees,
+              options
+            )
+          : runtime.removeResolvedManagedWorktree(target, options)
+      })
       return {
         removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
         ...result,
