@@ -3,16 +3,17 @@ import {
   findClosingBacktickRun,
   isInlineDelimiter,
   isMarkdownWhitespace,
+  MAX_CONTAINER_CHARS,
+  MAX_CONTAINER_DELIMITERS,
+  MAX_UNBROKEN_RUN,
   scanCompleteLinkDestination
 } from './markdown-link-destination-scan'
 
-const MAX_UNBROKEN_RUN = 1_024
-const MAX_CONTAINER_CHARS = 16_000
-const MAX_CONTAINER_DELIMITERS = 256
 const MAX_DOCUMENT_DELIMITERS = 16_384
 const MAX_DOCUMENT_EXCESS_WORK = 16_384
 const EXCESS_WORK_BASELINE = 16
 const MAX_LINK_DEST_SCAN = 262_144
+const MAX_UNCLOSED_HTML_COMMENTS = 64
 
 const HTTP_BARE_URL_PREFIX = /^https?:\/\//i
 const CHUNK_ESCAPES: Record<number, string> = { [-5]: '\r', [-4]: '\n', [-3]: '\r\n', [-2]: '\t' }
@@ -32,32 +33,28 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
   let runDots = 0
   let runHasNonAscii = false
   let lastCloseParen = -2
+  let lastCommentClose = -2
+  let unclosedHtmlComments = 0
   let codeSpanCloseAt = -1
   let escaped = false
   const openLabels: OpenLabelFrame[] = []
   const unclosedBacktickRuns = new Set<number>()
   const destScanBudget = { remaining: MAX_LINK_DEST_SCAN }
 
-  const resetRun = (): void => {
-    runStart = -1
-    runDelims = 0
-    runDots = 0
-    runHasNonAscii = false
-  }
-
   const flushRun = (end: number): boolean => {
-    if (runStart < 0) {
-      return false
-    }
+    const start = runStart
     const exceeds =
-      end - runStart > MAX_UNBROKEN_RUN &&
+      start >= 0 &&
+      end - start > MAX_UNBROKEN_RUN &&
       !(
         !runHasNonAscii &&
         runDelims <= MAX_CONTAINER_DELIMITERS &&
         runDots <= MAX_CONTAINER_DELIMITERS &&
-        HTTP_BARE_URL_PREFIX.test(text.slice(runStart, runStart + 8))
+        HTTP_BARE_URL_PREFIX.test(text.slice(start, start + 8))
       )
-    resetRun()
+    runStart = -1
+    runDelims = runDots = 0
+    runHasNonAscii = false
     return exceeds
   }
 
@@ -74,81 +71,65 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
       }
       const ticks = runEnd - i
       if (inCodeSpan) {
-        if (i === codeSpanCloseAt) {
-          codeSpanCloseAt = -1
-        }
+        codeSpanCloseAt = i === codeSpanCloseAt ? -1 : codeSpanCloseAt
       } else if (!unclosedBacktickRuns.has(ticks)) {
         const closeAt = findClosingBacktickRun(text, runEnd, ticks)
-        if (closeAt === -1) {
-          unclosedBacktickRuns.add(ticks)
-        } else {
-          codeSpanCloseAt = closeAt
-        }
+        codeSpanCloseAt = closeAt === -1 ? (unclosedBacktickRuns.add(ticks), -1) : closeAt
       }
-      if (runStart < 0) {
-        runStart = i
-      }
-      delims += ticks
-      runDelims += ticks
-      effectiveLen += ticks
-      if (delims > MAX_CONTAINER_DELIMITERS || effectiveLen > MAX_CONTAINER_CHARS) {
+      runStart = runStart < 0 ? i : runStart
+      if (
+        (delims += ticks) > MAX_CONTAINER_DELIMITERS ||
+        (effectiveLen += ticks) > MAX_CONTAINER_CHARS
+      ) {
         return true
       }
+      runDelims += ticks
       i = runEnd - 1
       continue
     }
 
-    if (!inCodeSpan && !wasEscaped) {
-      if (code === 91) {
-        let j = i - 1
-        if (j >= 0 && text.charCodeAt(j) === 33) {
-          while (--j >= 0 && text.charCodeAt(j) === 92) {
-            // Count preceding backslashes to distinguish \! from \\!
-          }
-          openLabels.push({ isImage: (i - 2 - j) % 2 === 0, hasLink: false })
-        } else {
-          openLabels.push({ isImage: false, hasLink: false })
+    if (!inCodeSpan && !wasEscaped && code === 91) {
+      let j = i - 1
+      let isImage = false
+      if (j >= 0 && text.charCodeAt(j) === 33) {
+        while (--j >= 0 && text.charCodeAt(j) === 92) {
+          // Count preceding backslashes to distinguish \! from \\!
         }
-      } else if (code === 93 && text.charCodeAt(i + 1) === 40) {
-        const top = openLabels.at(-1)
-        if (top && (top.isImage || !top.hasLink)) {
-          if (lastCloseParen === -2) {
-            lastCloseParen = text.lastIndexOf(')')
-          }
-          const scan = scanCompleteLinkDestination(text, i + 1, lastCloseParen, destScanBudget)
-          if (scan.status === 'exhausted') {
-            return true
-          }
-          if (scan.status === 'matched') {
-            openLabels.pop()
-            if (!top.isImage) {
-              for (const frame of openLabels) {
-                frame.hasLink ||= !frame.isImage
-              }
+        isImage = (i - 2 - j) % 2 === 0
+      }
+      openLabels.push({ isImage, hasLink: false })
+    } else if (!inCodeSpan && !wasEscaped && code === 93 && text.charCodeAt(i + 1) === 40) {
+      const top = openLabels.at(-1)
+      if (top && (top.isImage || !top.hasLink)) {
+        lastCloseParen = lastCloseParen === -2 ? text.lastIndexOf(')') : lastCloseParen
+        const scan = scanCompleteLinkDestination(text, i + 1, lastCloseParen, destScanBudget)
+        if (scan.status === 'exhausted') {
+          return true
+        }
+        if (scan.status === 'matched') {
+          openLabels.pop()
+          if (!top.isImage) {
+            for (const frame of openLabels) {
+              frame.hasLink ||= !frame.isImage
             }
-            if (scan.safeExempt) {
-              delims += 1 + scan.delims
-              if (delims > MAX_CONTAINER_DELIMITERS) {
-                return true
-              }
-              if (runStart >= 0 && i - runStart > MAX_UNBROKEN_RUN) {
-                const prefix = text.charCodeAt(runStart) === 33 ? runStart + 1 : runStart
-                const plainLabel =
-                  text.charCodeAt(prefix) === 91 &&
-                  runDelims <= 1 &&
-                  !text.slice(prefix + 1, i).includes('.')
-                if (!plainLabel && flushRun(i)) {
-                  return true
-                }
-              }
-              resetRun()
-              effectiveLen += 2
-              if (effectiveLen > MAX_CONTAINER_CHARS) {
-                return true
-              }
-              i = scan.end - 1
-              continue
+          }
+          if (scan.safeExempt) {
+            const prefix =
+              runStart >= 0 && text.charCodeAt(runStart) === 33 ? runStart + 1 : runStart
+            const plainLabel =
+              prefix >= 0 &&
+              text.charCodeAt(prefix) === 91 &&
+              runDelims <= 1 &&
+              !text.slice(prefix + 1, i).includes('.')
+            if (
+              (delims += 1 + scan.delims) > MAX_CONTAINER_DELIMITERS ||
+              flushRun(plainLabel ? -1 : i) ||
+              (effectiveLen += 2) > MAX_CONTAINER_CHARS
+            ) {
+              return true
             }
+            i = scan.end - 1
+            continue
           }
         }
       }
@@ -160,22 +141,20 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
       }
       continue
     }
-    if (runStart < 0) {
-      runStart = i
-    }
-    if (code < 0x21 || code > 0x7e) {
-      runHasNonAscii = true
-    }
-    if (code === 46) {
-      runDots++
-    }
-    if (isInlineDelimiter(code)) {
-      runDelims++
-      if (++delims > MAX_CONTAINER_DELIMITERS) {
+    runStart = runStart < 0 ? i : runStart
+    runHasNonAscii ||= code < 0x21 || code > 0x7e
+    runDots += code === 46 ? 1 : 0
+    if (code === 60 && !inCodeSpan && text.startsWith('<!--', i)) {
+      lastCommentClose = lastCommentClose === -2 ? text.lastIndexOf('-->') : lastCommentClose
+      if (i > lastCommentClose && ++unclosedHtmlComments > MAX_UNCLOSED_HTML_COMMENTS) {
         return true
       }
     }
-    if (++effectiveLen > MAX_CONTAINER_CHARS) {
+    if (isInlineDelimiter(code)) {
+      runDelims++
+      delims++
+    }
+    if (delims > MAX_CONTAINER_DELIMITERS || ++effectiveLen > MAX_CONTAINER_CHARS) {
       return true
     }
   }
@@ -184,15 +163,14 @@ export function exceedsInlineParseBounds(text: string, budget: InlineParseBudget
     return true
   }
   const excess = Math.max(0, delims - EXCESS_WORK_BASELINE)
-  const nextDelims = budget.delims + delims
-  const nextExcessWork = budget.excessWork + excess * excess
-  if (nextDelims > MAX_DOCUMENT_DELIMITERS || nextExcessWork > MAX_DOCUMENT_EXCESS_WORK) {
+  if (
+    (budget.delims += delims) > MAX_DOCUMENT_DELIMITERS ||
+    (budget.excessWork += excess * excess) > MAX_DOCUMENT_EXCESS_WORK
+  ) {
     budget.delims = MAX_DOCUMENT_DELIMITERS + 1
     budget.excessWork = MAX_DOCUMENT_EXCESS_WORK + 1
     return true
   }
-  budget.delims = nextDelims
-  budget.excessWork = nextExcessWork
   return false
 }
 
@@ -202,18 +180,16 @@ export function serializeMicromarkChunks(writes: readonly { chunks: Chunk[] }[])
   let atTab = false
   for (const { chunks } of writes) {
     for (const chunk of chunks) {
-      if (chunk === null) {
+      if (chunk === null || (chunk === -1 && atTab)) {
         continue
       }
-      if (typeof chunk === 'string') {
-        parts.push(chunk)
-        atTab = false
-        continue
-      }
-      if (chunk === -1 && atTab) {
-        continue
-      }
-      parts.push(chunk === -1 ? ' ' : (CHUNK_ESCAPES[chunk] ?? String.fromCharCode(chunk)))
+      parts.push(
+        typeof chunk === 'string'
+          ? chunk
+          : chunk === -1
+            ? ' '
+            : (CHUNK_ESCAPES[chunk] ?? String.fromCharCode(chunk))
+      )
       atTab = chunk === -2
     }
   }

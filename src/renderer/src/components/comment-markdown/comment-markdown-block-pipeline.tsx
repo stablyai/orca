@@ -9,6 +9,7 @@ import {
   CommentMarkdownClosingFenceContext,
   createClosingFenceCheck
 } from './comment-markdown-code-fence'
+import { runWithMarkdownParseBudget } from '../../../../shared/markdown/markdown-parse-bounds'
 import {
   splitMarkdownTopLevelBlocks,
   type HtmlRendersAsText,
@@ -99,10 +100,11 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
     [props.rehypePlugins, math, renderMath, fadeFrom, fadeHoldFrom, fadeHoldTo, fadeBase]
   )
   const parsedPlugins = React.useMemo<RemarkPlugins>(() => {
-    if (!block?.tree) {
+    if (!block?.tree && !block?.budgetBefore) {
       return props.remarkPlugins ?? []
     }
     const tree = block.tree
+    const budgetBefore = block.budgetBefore
     const source = markdownBlockContent(block)
     // Transforms mutate mdast; each render owns a fresh copy of the pristine parse.
     function reuseParsedBlock(this: Processor): void {
@@ -110,7 +112,14 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
       if (!parse) {
         return
       }
-      this.parser = (value, file) => (value === source ? structuredClone(tree) : parse(value, file))
+      this.parser = (value, file) => {
+        if (tree && value === source) {
+          return structuredClone(tree)
+        }
+        return budgetBefore
+          ? runWithMarkdownParseBudget(budgetBefore, () => parse(value, file)).result
+          : parse(value, file)
+      }
     }
     return [...(props.remarkPlugins ?? []), reuseParsedBlock]
   }, [block, props.remarkPlugins])

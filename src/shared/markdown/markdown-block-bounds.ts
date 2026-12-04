@@ -6,31 +6,25 @@ const MAX_TABLE_COLUMNS = 256
 
 // Strictly O(n): every valid GFM table delimiter row pairs a '-' run with '|' or ':' on the same line.
 export function hasGfmTableDelimiterHint(doc: string): boolean {
-  let i = doc.indexOf('-')
-  while (i !== -1) {
+  for (let i = doc.indexOf('-'); i !== -1; i = doc.indexOf('-', i)) {
     let end = i + 1
     while (end < doc.length && doc.charCodeAt(end) === 45) {
       end++
     }
-    const prev = i > 0 ? doc.charCodeAt(i - 1) : -1
-    const next = end < doc.length ? doc.charCodeAt(end) : -1
-    if (prev === 58 || next === 58 || prev === 124 || next === 124) {
+    if ((i > 0 && doc.charCodeAt(i - 1) === 58) || doc.charCodeAt(end) === 58) {
       return true
     }
     let left = i - 1
     while (left >= 0 && (doc.charCodeAt(left) === 32 || doc.charCodeAt(left) === 9)) {
       left--
     }
-    if (left >= 0 && doc.charCodeAt(left) === 124) {
-      return true
-    }
     while (end < doc.length && (doc.charCodeAt(end) === 32 || doc.charCodeAt(end) === 9)) {
       end++
     }
-    if (end < doc.length && doc.charCodeAt(end) === 124) {
+    if ((left >= 0 && doc.charCodeAt(left) === 124) || doc.charCodeAt(end) === 124) {
       return true
     }
-    i = doc.indexOf('-', end)
+    i = end
   }
   return false
 }
@@ -47,25 +41,15 @@ export function wrapTableConstruct(orig: Construct): Construct {
       let pipes = 0
       const step: State = (code: Code) => {
         if (code === -5 || code === -4 || code === -3) {
-          chars = 0
-          pipes = 0
+          chars = pipes = 0
         } else {
-          if (code === 124) {
-            pipes++
-          }
+          pipes += code === 124 ? 1 : 0
           if (++chars > MAX_TABLE_ROW_CHARS || pipes > MAX_TABLE_COLUMNS) {
             return doneNok(code)
           }
         }
         const next = current(code)
-        if (
-          settled ||
-          !next ||
-          next === ok ||
-          next === nok ||
-          next === doneOk ||
-          next === doneNok
-        ) {
+        if (settled || !next || next === doneOk || next === doneNok) {
           return next
         }
         current = next

@@ -22,7 +22,8 @@ export type MarkdownBlock = {
   text: string
   literalMath?: boolean
   literalText?: boolean
-  /** Accumulated document parse budget after this block so incremental tail reparses match full-document parses. */
+  /** Accumulated document parse budget before/after this block so reparsed blocks match full-document parses. */
+  budgetBefore?: InlineParseBudget
   budgetAfter?: InlineParseBudget
   /** Parser-owned end, excluding separators held for the next block. */
   end?: number
@@ -79,19 +80,11 @@ function wholeDocument(
   literalMath = false,
   literalText = false
 ): MarkdownBlockSplit {
-  return {
-    source,
-    blocks: [
-      {
-        start: 0,
-        line: 1,
-        text: source,
-        literalMath,
-        ...(literalText ? { literalText: true } : {})
-      }
-    ],
-    whole: true
+  const block: MarkdownBlock = { start: 0, line: 1, text: source, literalMath }
+  if (literalText) {
+    block.literalText = true
   }
+  return { source, blocks: [block], whole: true }
 }
 
 export function splitMarkdownTopLevelBlocks(
@@ -105,11 +98,8 @@ export function splitMarkdownTopLevelBlocks(
   let parse = parseTree
   const grewFromPrevious = previous !== null && source.startsWith(previous.source)
   if (grewFromPrevious && previous.whole && !math) {
-    if (previous.blocks[0]?.literalText) {
-      return wholeDocument(source, false, true)
-    }
-    if (source.length <= 256) {
-      return wholeDocument(source, false, false)
+    if (previous.blocks[0]?.literalText || source.length <= 256) {
+      return wholeDocument(source, false, Boolean(previous.blocks[0]?.literalText))
     }
     const wholeTree = parse && canReuse(source) ? parse(source) : blockParser.parse(source)
     const whole = wholeDocument(source, false, hasMarkdownLiteralText(wholeTree))
@@ -162,21 +152,22 @@ export function splitMarkdownTopLevelBlocks(
     const child = tree.children[index]
     const text = tail.slice(start, starts[index + 1])
     const line = index === 0 ? 1 : (points[index]?.line ?? 1)
+    const budgetBefore =
+      runningBudget.delims || runningBudget.excessWork ? runningBudget : undefined
     const blockEndOffset = starts[index + 1] ?? tail.length
     while (
       checkpointIndex < checkpoints.length &&
       checkpoints[checkpointIndex].offset <= blockEndOffset
     ) {
-      runningBudget = checkpoints[checkpointIndex].budget
-      checkpointIndex++
+      runningBudget = checkpoints[checkpointIndex++].budget
     }
-    const literalText = hasMarkdownLiteralText(child)
     const block: MarkdownBlock = {
       start: base + start,
       line: baseLine + line - 1,
       text,
+      ...(budgetBefore ? { budgetBefore } : {}),
       budgetAfter: runningBudget,
-      ...(literalText ? { literalText: true } : {}),
+      ...(hasMarkdownLiteralText(child) ? { literalText: true } : {}),
       ...(math
         ? {
             literalMath: hasLiteralMath(child),
@@ -191,6 +182,8 @@ export function splitMarkdownTopLevelBlocks(
       prior.text === text &&
       prior.literalMath === block.literalMath &&
       prior.literalText === block.literalText &&
+      prior.budgetBefore?.delims === block.budgetBefore?.delims &&
+      prior.budgetBefore?.excessWork === block.budgetBefore?.excessWork &&
       prior.budgetAfter?.delims === block.budgetAfter?.delims &&
       prior.budgetAfter?.excessWork === block.budgetAfter?.excessWork &&
       prior.end === block.end

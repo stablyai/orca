@@ -1,6 +1,6 @@
-const MAX_UNBROKEN_RUN = 1_024
-const MAX_CONTAINER_CHARS = 16_000
-const MAX_CONTAINER_DELIMITERS = 256
+export const MAX_UNBROKEN_RUN = 1_024
+export const MAX_CONTAINER_CHARS = 16_000
+export const MAX_CONTAINER_DELIMITERS = 256
 const MAX_LINK_DEST_PARENS = 32
 
 export type LinkDestinationScan =
@@ -30,69 +30,58 @@ export function findClosingBacktickRun(text: string, from: number, ticks: number
   return -1
 }
 
+function skipWs(text: string, i: number, limit: number, budget: { remaining: number }): number {
+  while (i <= limit && isMarkdownWhitespace(text.charCodeAt(i))) {
+    if (--budget.remaining < 0) {
+      return -1
+    }
+    i++
+  }
+  return i
+}
+
 function scanOptionalLinkTail(
   text: string,
   from: number,
   lastCloseParen: number,
-  scanBudget: { remaining: number },
-  hadWhitespace: boolean
+  budget: { remaining: number }
 ): { end: number; delims: number } | 'exhausted' | null {
-  let i = from
-  let delims = 0
-  while (i <= lastCloseParen && isMarkdownWhitespace(text.charCodeAt(i))) {
-    if (--scanBudget.remaining < 0) {
-      return 'exhausted'
-    }
-    hadWhitespace = true
-    i++
+  let i = skipWs(text, from, lastCloseParen, budget)
+  if (i === -1 || (i <= lastCloseParen && text.charCodeAt(i) === 41)) {
+    return i === -1 ? 'exhausted' : { end: i + 1, delims: 0 }
   }
-  if (i <= lastCloseParen && text.charCodeAt(i) === 41) {
-    return { end: i + 1, delims }
-  }
-  if (!hadWhitespace || i > lastCloseParen) {
-    return null
-  }
-  const opener = text.charCodeAt(i)
+  const opener = i > from && i <= lastCloseParen ? text.charCodeAt(i) : -1
   const closer = opener === 34 ? 34 : opener === 39 ? 39 : opener === 40 ? 41 : -1
   if (closer === -1) {
     return null
   }
-  i++
-  const titleStart = i
+  const titleStart = ++i
+  let delims = 0
   let escaped = false
   while (i <= lastCloseParen) {
-    if (--scanBudget.remaining < 0) {
-      return 'exhausted'
+    if (--budget.remaining < 0 || i - titleStart > MAX_UNBROKEN_RUN) {
+      return budget.remaining < 0 ? 'exhausted' : null
     }
-    if (i - titleStart > MAX_UNBROKEN_RUN) {
-      return null
-    }
-    const code = text.charCodeAt(i)
+    const code = text.charCodeAt(i++)
     if (escaped) {
       escaped = false
     } else if (code === 92) {
       escaped = true
       delims++
-      i++
       continue
     } else if (code === closer) {
-      i++
       break
     } else if (opener === 40 && code === 40) {
       return null
     }
-    if (isInlineDelimiter(code)) {
-      delims++
-    }
-    i++
+    delims += isInlineDelimiter(code) ? 1 : 0
   }
-  while (i <= lastCloseParen && isMarkdownWhitespace(text.charCodeAt(i))) {
-    if (--scanBudget.remaining < 0) {
-      return 'exhausted'
-    }
-    i++
-  }
-  return i <= lastCloseParen && text.charCodeAt(i) === 41 ? { end: i + 1, delims } : null
+  i = skipWs(text, i, lastCloseParen, budget)
+  return i === -1
+    ? 'exhausted'
+    : i <= lastCloseParen && text.charCodeAt(i) === 41
+      ? { end: i + 1, delims }
+      : null
 }
 
 // Validates CommonMark link destination (bare or <...>) + optional title and checks safe content.
@@ -100,25 +89,15 @@ export function scanCompleteLinkDestination(
   text: string,
   openParen: number,
   lastCloseParen: number,
-  scanBudget: { remaining: number }
+  budget: { remaining: number }
 ): LinkDestinationScan {
-  if (openParen >= lastCloseParen) {
-    return { status: 'none' }
-  }
-  let pos = openParen + 1
-  while (pos <= lastCloseParen && isMarkdownWhitespace(text.charCodeAt(pos))) {
-    if (--scanBudget.remaining < 0) {
-      return { status: 'exhausted' }
-    }
-    pos++
-  }
-  if (pos > lastCloseParen) {
-    return { status: 'none' }
+  const pos = skipWs(text, openParen + 1, lastCloseParen, budget)
+  if (pos === -1 || pos > lastCloseParen) {
+    return { status: pos === -1 ? 'exhausted' : 'none' }
   }
   const pointed = text.charCodeAt(pos) === 60
   const destStart = pointed ? pos + 1 : pos
   let destEnd = -1
-  let afterDest = -1
   let depth = 0
   let escaped = false
   let destDelims = pointed ? 1 : 0
@@ -126,105 +105,68 @@ export function scanCompleteLinkDestination(
   let hasNonAscii = false
 
   for (let i = destStart; i <= lastCloseParen; i++) {
-    if (--scanBudget.remaining < 0) {
+    if (--budget.remaining < 0) {
       return { status: 'exhausted' }
     }
     const code = text.charCodeAt(i)
-    if (pointed) {
-      if (code === 10 || code === 13 || code < 0x20 || code === 0x7f) {
+    if ((code < 0x20 || code === 0x7f) && (pointed || !isMarkdownWhitespace(code))) {
+      return { status: 'none' }
+    }
+    if (!pointed && isMarkdownWhitespace(code)) {
+      if (depth !== 0 || i === destStart) {
         return { status: 'none' }
       }
-      if (!escaped) {
-        if (code === 92) {
-          escaped = true
-          destDelims++
-          continue
-        }
-        if (code === 60) {
-          return { status: 'none' }
-        }
-        if (code === 62) {
-          destEnd = i
-          afterDest = i + 1
-          break
-        }
-      } else {
-        escaped = false
+      destEnd = i
+      break
+    }
+    if (escaped) {
+      escaped = false
+    } else if (code === 92) {
+      escaped = true
+      destDelims++
+      continue
+    } else if (pointed && (code === 60 || code === 62)) {
+      if (code === 60) {
+        return { status: 'none' }
       }
-    } else {
-      if (isMarkdownWhitespace(code)) {
-        if (depth !== 0 || i === destStart) {
+      destEnd = i
+      break
+    } else if (!pointed && (code === 40 || code === 41)) {
+      if (code === 40) {
+        if (++depth > MAX_LINK_DEST_PARENS) {
           return { status: 'none' }
         }
+        continue
+      }
+      if (depth === 0) {
         destEnd = i
-        afterDest = i
         break
       }
-      if (code < 0x20 || code === 0x7f) {
-        return { status: 'none' }
-      }
-      if (!escaped) {
-        if (code === 92) {
-          escaped = true
-          destDelims++
-          continue
-        }
-        if (code === 40) {
-          if (++depth > MAX_LINK_DEST_PARENS) {
-            return { status: 'none' }
-          }
-          continue
-        }
-        if (code === 41) {
-          if (depth === 0) {
-            destEnd = i
-            afterDest = i
-            break
-          }
-          depth--
-          continue
-        }
-      } else {
-        escaped = false
-      }
+      depth--
+      continue
     }
-    if (code > 0x7e) {
-      hasNonAscii = true
-    }
-    if (isInlineDelimiter(code)) {
-      destDelims++
-    }
-    if (code === 46) {
-      destDots++
-    }
+    hasNonAscii ||= code > 0x7e
+    destDelims += isInlineDelimiter(code) ? 1 : 0
+    destDots += code === 46 ? 1 : 0
   }
-  if (destEnd === -1) {
-    return { status: 'none' }
+  const tail =
+    destEnd === -1
+      ? null
+      : scanOptionalLinkTail(text, destEnd + (pointed ? 1 : 0), lastCloseParen, budget)
+  if (tail === 'exhausted' || !tail) {
+    return { status: tail ? 'exhausted' : 'none' }
   }
-  const tail = scanOptionalLinkTail(text, afterDest, lastCloseParen, scanBudget, false)
-  if (tail === 'exhausted') {
-    return { status: 'exhausted' }
-  }
-  if (!tail) {
-    return { status: 'none' }
-  }
-  const totalDelims = destDelims + tail.delims
+  const delims = destDelims + tail.delims
   const destLen = destEnd - destStart
-  const safeDataImage =
-    destLen > 19 &&
-    text.slice(destStart, destStart + 11).toLowerCase() === 'data:image/' &&
-    SAFE_DATA_IMAGE_BASE64.test(text.slice(destStart, destEnd))
-  const bounded = totalDelims <= MAX_CONTAINER_DELIMITERS && destDots <= MAX_CONTAINER_DELIMITERS
-  const safeUrl =
-    bounded &&
-    destLen <= MAX_CONTAINER_CHARS &&
-    !hasNonAscii &&
-    SAFE_URL_PREFIX.test(text.slice(destStart, destStart + 8))
-  const safeShort = bounded && destLen <= MAX_UNBROKEN_RUN
-  return {
-    status: 'matched',
-    end: tail.end,
-    safeExempt: safeDataImage || safeUrl || safeShort,
-    delims: totalDelims
-  }
+  const bounded = delims <= MAX_CONTAINER_DELIMITERS && destDots <= MAX_CONTAINER_DELIMITERS
+  const safeExempt =
+    (bounded &&
+      (destLen <= MAX_UNBROKEN_RUN ||
+        (destLen <= MAX_CONTAINER_CHARS &&
+          !hasNonAscii &&
+          SAFE_URL_PREFIX.test(text.slice(destStart, destStart + 8))))) ||
+    (destLen > 19 &&
+      text.slice(destStart, destStart + 11).toLowerCase() === 'data:image/' &&
+      SAFE_DATA_IMAGE_BASE64.test(text.slice(destStart, destEnd)))
+  return { status: 'matched', end: tail.end, safeExempt, delims }
 }

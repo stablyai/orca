@@ -95,21 +95,15 @@ describe('CommentMarkdown renderer, SSR, and live splitter parse bounds', () => 
     expect(smuggledSplit.blocks.some((block) => block.literalText)).toBe(true)
   })
 
-  it('matches reopened SSR strong and literal counts when streaming delimiter-heavy paragraphs', () => {
-    const para = `${'**word** '.repeat(30)}\n\n`
-    let content = para
-    const view = render(
-      <CommentMarkdown
-        content={content}
-        growing
-        math
-        unknownHtmlAsText
-        singleTildeStrikethrough={false}
-      />
-    )
-    for (let i = 1; i < 6; i++) {
-      content += para
-      view.rerender(
+  it('matches reopened SSR strong and literal counts when streaming column-1, indented, and BOM delimiter-heavy paragraphs', () => {
+    const cases = [
+      ['column-1', '', `${'**word** '.repeat(30)}\n\n`, 6],
+      ['indented', '', ` ${'**word** '.repeat(30)}\n\n`, 12],
+      ['leading-bom', '\uFEFF', `${'**word** '.repeat(30)}\n\n`, 12]
+    ] as const
+    for (const [, prefix, para, count] of cases) {
+      let content = `${prefix}${para}`
+      const view = render(
         <CommentMarkdown
           content={content}
           growing
@@ -118,17 +112,30 @@ describe('CommentMarkdown renderer, SSR, and live splitter parse bounds', () => 
           singleTildeStrikethrough={false}
         />
       )
+      for (let i = 1; i < count; i++) {
+        content += para
+        view.rerender(
+          <CommentMarkdown
+            content={content}
+            growing
+            math
+            unknownHtmlAsText
+            singleTildeStrikethrough={false}
+          />
+        )
+      }
+      const reopenedHtml = renderSsr(content)
+      const streamedStrongs = view.container.querySelectorAll('strong').length
+      const streamedLiterals = view.container.querySelectorAll(
+        `.${MARKDOWN_LITERAL_TEXT_CLASS}`
+      ).length
+      const reopenedStrongs = reopenedHtml.match(/<strong>/g)?.length ?? 0
+      const reopenedLiterals =
+        reopenedHtml.match(new RegExp(MARKDOWN_LITERAL_TEXT_CLASS, 'g'))?.length ?? 0
+      expect(streamedStrongs).toBe(reopenedStrongs)
+      expect(streamedLiterals).toBe(reopenedLiterals)
+      cleanup()
     }
-    const reopenedHtml = renderSsr(content)
-    const streamedStrongs = view.container.querySelectorAll('strong').length
-    const streamedLiterals = view.container.querySelectorAll(
-      `.${MARKDOWN_LITERAL_TEXT_CLASS}`
-    ).length
-    const reopenedStrongs = reopenedHtml.match(/<strong>/g)?.length ?? 0
-    const reopenedLiterals =
-      reopenedHtml.match(new RegExp(MARKDOWN_LITERAL_TEXT_CLASS, 'g'))?.length ?? 0
-    expect(streamedStrongs).toBe(reopenedStrongs)
-    expect(streamedLiterals).toBe(reopenedLiterals)
   })
 
   it('preserves ordinary indented code, long bold lists, long tables, and escapes hostile HTML in SSR', () => {

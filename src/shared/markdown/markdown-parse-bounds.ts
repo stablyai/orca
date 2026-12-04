@@ -1,6 +1,6 @@
 /// <reference types="remark-parse" />
 
-import type { Data, Literal, Nodes, PhrasingContent } from 'mdast'
+import type { Data, Literal, Nodes } from 'mdast'
 import type { Extension as FromMarkdownExtension } from 'mdast-util-from-markdown'
 import type {
   Chunk,
@@ -27,67 +27,36 @@ import {
 
 export type { InlineParseBudget }
 export type MarkdownBudgetCheckpoint = { offset: number; budget: InlineParseBudget }
-
 export const MARKDOWN_LITERAL_TEXT_CLASS = 'markdown-literal-text'
 
 const INIT_CONSTRUCT_NAME = 'orcaParseBoundsInit'
 const DEFAULT_DOCUMENT_CODES = [42, 43, 45, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 62, 91]
 
-type MarkdownLiteralTextNode = Literal & {
-  type: 'markdownLiteralText'
-  data?: Data
-}
+type MarkdownLiteralTextNode = Literal & { type: 'markdownLiteralText'; data?: Data }
 
+/* oxlint-disable typescript/consistent-type-definitions -- Declaration merging registers custom parser/mdast nodes. */
 declare module 'micromark-util-types' {
-  // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers parser tokens.
   interface TokenTypeMap {
     markdownLiteralText: 'markdownLiteralText'
   }
-  // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging extends upstream tokens.
   interface Token {
     _orcaLiteralValue?: string
   }
-  // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging marks bounded parser instances.
   interface ParseContext {
     _orcaBoundsInstalled?: boolean
   }
 }
-
 declare module 'mdast' {
-  // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers literal nodes.
   interface RootContentMap {
     markdownLiteralText: MarkdownLiteralTextNode
   }
-  // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers literal phrasing nodes.
   interface PhrasingContentMap {
     markdownLiteralText: MarkdownLiteralTextNode
   }
 }
+/* oxlint-enable typescript/consistent-type-definitions */
 
 type BufferedWrite = { skip: Point | undefined; chunks: Chunk[]; tasklist: boolean }
-
-function replayWrites(
-  tokenizer: TokenizeContext,
-  writes: readonly BufferedWrite[],
-  trailingFlag: boolean,
-  forwardTasklist: boolean
-): void {
-  if (trailingFlag) {
-    tokenizer._contentTypeTextTrailing = true
-  }
-  for (const entry of writes) {
-    if (entry.skip) {
-      tokenizer.defineSkip(entry.skip)
-    }
-    if (forwardTasklist && entry.tasklist) {
-      tokenizer._gfmTasklistFirstContentOfListItem = true
-    }
-    tokenizer.write(entry.chunks)
-    if (forwardTasklist && entry.tasklist) {
-      tokenizer._gfmTasklistFirstContentOfListItem = undefined
-    }
-  }
-}
 
 function installBoundsOnParser(
   parser: ParseContext,
@@ -102,53 +71,38 @@ function installBoundsOnParser(
 
   const openContainers: number[] = []
   const wrappedCache = new WeakMap<Construct, Construct>()
-  const wrapOnce = (construct: Construct): Construct => {
-    let wrapped = wrappedCache.get(construct)
-    if (!wrapped) {
-      wrapped = wrapContainerConstruct(construct, openContainers)
-      wrappedCache.set(construct, wrapped)
+  const wrapOnce = (c: Construct): Construct => {
+    let w = wrappedCache.get(c)
+    if (!w) {
+      wrappedCache.set(c, (w = wrapContainerConstruct(c, openContainers)))
     }
-    return wrapped
+    return w
   }
-
   for (const key of Object.keys(parser.constructs.document)) {
     const list = parser.constructs.document[key]
     if (Array.isArray(list)) {
       parser.constructs.document[key] = list
-        .filter((construct) => construct.name !== INIT_CONSTRUCT_NAME)
-        .map((construct) => (construct.exit ? wrapOnce(construct) : construct))
+        .filter((c) => c.name !== INIT_CONSTRUCT_NAME)
+        .map((c) => (c.exit ? wrapOnce(c) : c))
     }
   }
-
-  const flowNull = parser.constructs.flow.null
-  if (Array.isArray(flowNull)) {
+  if (Array.isArray(parser.constructs.flow.null)) {
     parser.constructs.flow.null = allowTables
-      ? flowNull.map((c) => (c.name === 'table' ? wrapTableConstruct(c) : c))
-      : flowNull.filter((c) => c.name !== 'table')
+      ? parser.constructs.flow.null.map((c) => (c.name === 'table' ? wrapTableConstruct(c) : c))
+      : parser.constructs.flow.null.filter((c) => c.name !== 'table')
   }
-
   const origText = parser.text
-  const fullTextConstructs = parser.constructs.text
-  const plainTextConstructs: ConstructRecord = {
-    '-5': fullTextConstructs['-5'],
-    '-4': fullTextConstructs['-4'],
-    '-3': fullTextConstructs['-3']
+  const full = parser.constructs.text
+  const plain: ConstructRecord = { '-5': full['-5'], '-4': full['-4'], '-3': full['-3'] }
+  const budget: InlineParseBudget = {
+    delims: initialBudget?.delims ?? 0,
+    excessWork: initialBudget?.excessWork ?? 0
   }
-  const budget: InlineParseBudget = initialBudget
-    ? { delims: initialBudget.delims, excessWork: initialBudget.excessWork }
-    : { delims: 0, excessWork: 0 }
 
   parser.text = (from) => {
     const events: Event[] = []
     const writes: BufferedWrite[] = []
     let pendingSkip: Point | undefined
-    const defaultPoint: Point = {
-      line: from?.line ?? 1,
-      column: from?.column ?? 1,
-      offset: from?.offset ?? 0,
-      _index: 0,
-      _bufferIndex: -1
-    }
     const wrapper: TokenizeContext = {
       code: null,
       previous: null,
@@ -156,13 +110,16 @@ function installBoundsOnParser(
       events,
       _contentTypeTextTrailing: false,
       _gfmTasklistFirstContentOfListItem: false,
-      now: () => defaultPoint,
+      now: () => ({
+        line: from?.line ?? 1,
+        column: from?.column ?? 1,
+        offset: from?.offset ?? 0,
+        _index: 0,
+        _bufferIndex: -1
+      }),
       sliceSerialize: () => '',
       sliceStream: () => [],
-      defineSkip(value: Point): undefined {
-        pendingSkip = value
-        return undefined
-      },
+      defineSkip: (value: Point) => ((pendingSkip = value), undefined),
       write(chunks: Chunk[]): Event[] {
         const trailing = Boolean(wrapper._contentTypeTextTrailing)
         writes.push({
@@ -176,25 +133,31 @@ function installBoundsOnParser(
         }
         const text = serializeMicromarkChunks(writes)
         const literal = exceedsInlineParseBounds(text, budget)
-        let tokenizer: TokenizeContext
         if (literal) {
-          parser.constructs.text = plainTextConstructs
+          parser.constructs.text = plain
         }
+        let tokenizer: TokenizeContext
         try {
           tokenizer = origText(from)
-          replayWrites(tokenizer, writes, trailing, !literal)
+          tokenizer._contentTypeTextTrailing = trailing
+          for (const entry of writes) {
+            if (entry.skip) {
+              tokenizer.defineSkip(entry.skip)
+            }
+            tokenizer._gfmTasklistFirstContentOfListItem =
+              !literal && entry.tasklist ? true : undefined
+            tokenizer.write(entry.chunks)
+            tokenizer._gfmTasklistFirstContentOfListItem = undefined
+          }
         } finally {
-          parser.constructs.text = fullTextConstructs
+          parser.constructs.text = full
         }
         const first = tokenizer.events[0]
         const last = tokenizer.events.at(-1)
         if (checkpoints && last) {
-          checkpoints.push({
-            offset: last[1].end.offset,
-            budget: { delims: budget.delims, excessWork: budget.excessWork }
-          })
+          checkpoints.push({ offset: last[1].end.offset, budget: { ...budget } })
         }
-        const literalToken: Token | undefined =
+        const tok: Token | undefined =
           literal && first && last
             ? {
                 type: 'markdownLiteralText',
@@ -203,14 +166,14 @@ function installBoundsOnParser(
                 _orcaLiteralValue: text
               }
             : undefined
-        if (literalToken && first) {
-          events.push(['enter', literalToken, first[2]])
+        if (tok && first) {
+          events.push(['enter', tok, first[2]])
         }
         for (const event of tokenizer.events) {
           events.push(event)
         }
-        if (literalToken && last) {
-          events.push(['exit', literalToken, last[2]])
+        if (tok && last) {
+          events.push(['exit', tok, last[2]])
         }
         return events
       }
@@ -219,25 +182,24 @@ function installBoundsOnParser(
   }
 }
 
-let currentAllowTables = true
-let currentInitialBudget: InlineParseBudget | null = null
-let currentCheckpoints: MarkdownBudgetCheckpoint[] | null = null
+let runState: {
+  allowTables: boolean
+  budget: InlineParseBudget | null
+  checkpoints: MarkdownBudgetCheckpoint[] | null
+} = { allowTables: true, budget: null, checkpoints: null }
 
 /** Runs a parse carrying an earlier settled prefix's budget and records per-container checkpoints. */
 export function runWithMarkdownParseBudget<T>(
   initialBudget: InlineParseBudget | undefined,
   run: () => T
 ): { result: T; checkpoints: MarkdownBudgetCheckpoint[] } {
-  const prevBudget = currentInitialBudget
-  const prevCheckpoints = currentCheckpoints
+  const prev = runState
   const checkpoints: MarkdownBudgetCheckpoint[] = []
-  currentInitialBudget = initialBudget ?? null
-  currentCheckpoints = checkpoints
+  runState = { allowTables: prev.allowTables, budget: initialBudget ?? null, checkpoints }
   try {
     return { result: run(), checkpoints }
   } finally {
-    currentInitialBudget = prevBudget
-    currentCheckpoints = prevCheckpoints
+    runState = prev
   }
 }
 
@@ -245,7 +207,7 @@ export function runWithMarkdownParseBudget<T>(
 const initConstruct: Construct = {
   name: INIT_CONSTRUCT_NAME,
   tokenize(effects, ok, nok) {
-    installBoundsOnParser(this.parser, currentAllowTables, currentInitialBudget, currentCheckpoints)
+    installBoundsOnParser(this.parser, runState.allowTables, runState.budget, runState.checkpoints)
     return effects.attempt(this.parser.constructs.document, ok, nok)
   }
 }
@@ -253,8 +215,7 @@ const initConstruct: Construct = {
 const literalTextFromMarkdown: FromMarkdownExtension = {
   enter: {
     markdownLiteralText(token) {
-      const node: PhrasingContent = { type: 'markdownLiteralText', value: '' }
-      this.enter(node, token)
+      this.enter({ type: 'markdownLiteralText', value: '' }, token)
       this.buffer()
     }
   },
@@ -263,7 +224,7 @@ const literalTextFromMarkdown: FromMarkdownExtension = {
       const buffered = this.resume()
       const value = token._orcaLiteralValue ?? buffered
       const node = this.stack.at(-1)
-      if (node && node.type === 'markdownLiteralText') {
+      if (node?.type === 'markdownLiteralText') {
         node.value = value
         node.data = {
           hName: 'span',
@@ -279,48 +240,46 @@ const literalTextFromMarkdown: FromMarkdownExtension = {
 /** Bounds runaway Markdown at micromark's real block-to-inline boundary with zero pre-scanning. */
 export function remarkMarkdownParseBounds(this: Processor): void {
   const data = this.data()
-  const documentInit: ConstructRecord = { null: initConstruct }
-  for (const code of DEFAULT_DOCUMENT_CODES) {
-    documentInit[code] = initConstruct
-  }
+  const documentInit: ConstructRecord = Object.fromEntries(
+    [...DEFAULT_DOCUMENT_CODES, 'null'].map((k) => [k, initConstruct])
+  )
   const initExtension: MicromarkExtension = { document: documentInit }
   ;(data.micromarkExtensions ??= []).push(initExtension)
   ;(data.fromMarkdownExtensions ??= []).push(literalTextFromMarkdown)
   const baseParse = this.parser
-  if (baseParse) {
-    this.parser = (doc, file) => {
-      const activeExtensions = this.data('micromarkExtensions')
-      if (Array.isArray(activeExtensions)) {
-        for (const ext of activeExtensions) {
-          if (ext?.document && ext !== initExtension) {
-            for (const key of Object.keys(ext.document)) {
-              documentInit[key] ??= initConstruct
-            }
+  if (!baseParse) {
+    return
+  }
+  this.parser = (doc, file) => {
+    const active = this.data('micromarkExtensions')
+    if (Array.isArray(active)) {
+      for (const ext of active) {
+        if (ext?.document && ext !== initExtension) {
+          for (const key of Object.keys(ext.document)) {
+            documentInit[key] ??= initConstruct
           }
         }
-        const idx = activeExtensions.indexOf(initExtension)
-        if (idx !== -1 && idx !== activeExtensions.length - 1) {
-          activeExtensions.splice(idx, 1)
-          activeExtensions.push(initExtension)
-        }
       }
-      const previous = currentAllowTables
-      currentAllowTables = hasGfmTableDelimiterHint(doc)
-      try {
-        return baseParse.call(this, doc, file)
-      } finally {
-        currentAllowTables = previous
+      const idx = active.indexOf(initExtension)
+      if (idx !== -1 && idx !== active.length - 1) {
+        active.splice(idx, 1)
+        active.push(initExtension)
       }
+    }
+    const prev = runState
+    runState = { ...prev, allowTables: hasGfmTableDelimiterHint(doc) }
+    try {
+      return baseParse.call(this, doc, file)
+    } finally {
+      runState = prev
     }
   }
 }
 
 export function hasMarkdownLiteralText(node: Nodes | undefined): boolean {
-  if (!node) {
-    return false
-  }
-  return (
-    node.type === 'markdownLiteralText' ||
-    ('children' in node && node.children.some(hasMarkdownLiteralText))
+  return Boolean(
+    node &&
+    (node.type === 'markdownLiteralText' ||
+      ('children' in node && node.children.some(hasMarkdownLiteralText)))
   )
 }

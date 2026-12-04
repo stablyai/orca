@@ -270,7 +270,7 @@ const CommentMarkdown = React.memo(
                 return (
                   <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
                     <MemoizedMarkdown
-                      block={block.tree ? block : undefined}
+                      block={block.tree || block.budgetBefore ? block : undefined}
                       remarkPlugins={activeRemarkPlugins}
                       rehypePlugins={activeRehypePlugins}
                       math={math}

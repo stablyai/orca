@@ -11,7 +11,6 @@ import {
   commentMarkdownRehypePlugins
 } from '../../markdown/chat-markdown-pipeline'
 import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
-import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
@@ -73,8 +72,7 @@ function collect(node: Nodes, out: string[], inCode: boolean): void {
 /** The text runs a message's markdown draws, one parse through the transcript's own pipeline. */
 export function nativeChatFindText(markdown: string): string {
   processor ??= createProcessor()
-  const source = boundUnclosedHtmlComments(markdown)
   const segments: string[] = []
-  collect(processor.runSync(processor.parse(source), source), segments, false)
+  collect(processor.runSync(processor.parse(markdown), markdown), segments, false)
   return segments.join(NATIVE_CHAT_FIND_SEGMENT_BREAK)
 }

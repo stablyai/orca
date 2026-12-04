@@ -6,6 +6,7 @@ import type { Nodes as HastNodes } from 'hast'
 import { describe, expect, it } from 'vitest'
 import { nativeChatFindText } from '../native-chat/find/native-chat-find-text'
 import { chatMarkdownRemarkPlugins, commentMarkdownRehypePlugins } from './chat-markdown-pipeline'
+import { boundUnclosedHtmlComments } from './markdown-html-comment-guard'
 import { MARKDOWN_LITERAL_TEXT_CLASS } from './markdown-parse-bounds'
 
 const mdastProcessor = unified().use(remarkParse).use(chatMarkdownRemarkPlugins)
@@ -226,7 +227,20 @@ describe('Markdown parse bounds at the block-to-inline boundary', () => {
     expect(nativeChatFindText(quotedMultiline)).toBe(`${'AV.VVx'.repeat(200)}\n*End*`)
 
     const commentsAndFence = `\`\`\`txt\ncode\n\`\`\`\n\n${'<!--'.repeat(70)} ${'[a]('.repeat(2_000)}`
-    expect(nativeChatFindText(commentsAndFence)).toContain('[a]('.repeat(100))
+    expect(boundUnclosedHtmlComments(commentsAndFence)).toContain('&lt;!--')
+    expect(nativeChatFindText(commentsAndFence)).toBe('code\n')
+
+    const unclosedCommentsRunaway = `prefix ${'<!--'.repeat(70)} ${'AV.VVx'.repeat(200)}`
+    expect(nativeChatFindText(unclosedCommentsRunaway)).toBe(unclosedCommentsRunaway)
+    expect(
+      countMdastType(mdastProcessor.parse(`prefix ${'<!--'.repeat(70)}`), 'markdownLiteralText')
+    ).toBe(1)
+    expect(
+      countMdastType(
+        mdastProcessor.parse(`prefix ${'<!-- x -->'.repeat(70)}`),
+        'markdownLiteralText'
+      )
+    ).toBe(0)
 
     expect(nativeChatFindText('A*_A_*').split('\0')).toEqual(['A*', 'A', '*'])
   })
