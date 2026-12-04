@@ -14,10 +14,17 @@ type Agent = AgentPickerEntry['agent']
 
 // The Blank Terminal pane has no search; its list takes focus instead. False when the pane has neither.
 const focusSearch = (from: Element) => {
-  const target = from
-    .closest('[data-agent-launch-picker]')
-    ?.querySelector<HTMLElement>('[cmdk-input]:not(:disabled), [data-agent-picker-blank-terminal]')
+  const picker = from.closest<HTMLElement>('[data-agent-launch-picker]')
+  const target = picker?.querySelector<HTMLElement>(
+    '[cmdk-input]:not(:disabled), [data-agent-picker-blank-terminal]'
+  )
+  // Why: preventScroll keeps the model list still; only the picker scrolls, so typing stays visible.
   target?.focus({ preventScroll: true })
+  if (picker && target) {
+    const box = picker.getBoundingClientRect()
+    const at = target.getBoundingClientRect()
+    picker.scrollTop += Math.min(0, at.top - box.top) + Math.max(0, at.bottom - box.bottom)
+  }
   return Boolean(target)
 }
 
@@ -50,26 +57,40 @@ const bindAgentRailScroll = (rail: HTMLElement | null) => {
   if (!rail) {
     return
   }
-  // Once the user scrolls the rail themselves, layout changes stop pulling it back to an agent.
+  // Once the user scrolls the rail themselves, layout changes keep their offset instead of an agent.
   let userScrolled = false
+  let userOffset = 0
+  // Why: a resize's clamp also fires scroll; only scrolls at the height the user scrolled at count.
+  let userHeight = 0
   // A press on an agent picks it rather than scrolling; only the rail itself (its scrollbar) counts.
   const onUserScroll = (event: Event) => {
     if (event.type !== 'pointerdown' || event.target === rail) {
       userScrolled = true
+      userHeight = rail.clientHeight
     }
   }
   const settle = () => {
-    // A keyboard-focused agent wins over the browsed one, so a resize never hides focus.
+    // A keyboard-focused agent always stays in view; the browsed one only until the user scrolls.
+    const focused = rail.querySelector<HTMLElement>('[role="tab"]:focus')
     const target =
-      rail.querySelector<HTMLElement>('[role="tab"]:focus') ??
-      rail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-    if (target && !userScrolled) {
+      focused ??
+      (userScrolled ? null : rail.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))
+    if (target) {
       revealAgent(rail, target)
     } else {
+      if (userScrolled) {
+        // Why: a taller viewport clamps scrollTop; the user's offset comes back when it shrinks.
+        rail.scrollTop = userOffset
+      }
       markScrollEdges(rail)
     }
   }
-  const onScroll = () => markScrollEdges(rail)
+  const onScroll = () => {
+    if (userScrolled && rail.clientHeight === userHeight) {
+      userOffset = rail.scrollTop
+    }
+    markScrollEdges(rail)
+  }
   const userInput = ['wheel', 'touchmove', 'pointerdown'] as const
   rail.addEventListener('scroll', onScroll, { passive: true })
   for (const type of userInput) {
