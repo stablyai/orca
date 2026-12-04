@@ -95,19 +95,18 @@ function readCreditBalance(payload: unknown): number | null {
   return parts.reduce<number>((sum, part) => sum + (part ?? 0), 0)
 }
 
-/** Plan label: `data.plan?.name`, `data.planName`, then `data.metadata.plan`. */
+/** Plan label: `data.planId` is the live canonical field; friendly names are last-resort fallbacks. */
 function readPlanType(payload: unknown): string | null {
   const data = unwrap(payload)
   if (!isRecord(data)) {
     return null
   }
-  const candidates: unknown[] = []
+  const candidates: unknown[] = [data.planId, data.planName]
   if (isRecord(data.plan)) {
     candidates.push(data.plan.name)
-  } else if (typeof data.plan === 'string') {
+  } else {
     candidates.push(data.plan)
   }
-  candidates.push(data.planName)
   if (isRecord(data.metadata)) {
     candidates.push(data.metadata.plan)
   }

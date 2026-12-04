@@ -6,6 +6,9 @@ const RENAMED_CLAUDE_PLANS = new Map([
   ['max_20x', 'Ultra']
 ])
 
+// Command Code reports a Stripe price id slug, not a display name.
+const COMMAND_CODE_PLANS = new Map([['individual-goat', 'GOAT']])
+
 export function formatPlanLabel(
   planType: string | null | undefined,
   provider: ProviderRateLimits['provider'] | undefined
@@ -18,6 +21,10 @@ export function formatPlanLabel(
   const renamed = provider === 'claude' ? RENAMED_CLAUDE_PLANS.get(lower) : undefined
   if (renamed) {
     return renamed
+  }
+  if (provider === 'command-code') {
+    // Unknown slugs are omitted rather than title-cased into a fake product name.
+    return COMMAND_CODE_PLANS.get(lower) ?? null
   }
   return lower
     .split(/[\s_-]+/)

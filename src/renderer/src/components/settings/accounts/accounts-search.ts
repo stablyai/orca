@@ -280,7 +280,7 @@ export const getAccountsCommandCodeSearchEntries = createLocalizedCatalog(() => 
     title: translate('auto.components.settings.accounts.search.commandCode.title', 'Command Code'),
     description: translate(
       'auto.components.settings.accounts.search.commandCode.description',
-      'Save a Command Code API key to see plan usage and credits.'
+      'Save a Command Code API key, or sign in with the Command Code CLI, to see plan usage and credits below.'
     ),
     keywords: [
       ...translateSearchKeyword(

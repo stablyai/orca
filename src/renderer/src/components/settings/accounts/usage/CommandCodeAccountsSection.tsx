@@ -13,6 +13,7 @@ import { getAccountsCommandCodeSearchEntries } from '../accounts-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { formatPlanLabel } from '@/components/status-bar/usage/usage-roster-formatting'
 import { usageCredentialAccessNotice, type UsageCredentialHost } from './usage-credential-host'
 import { UsageApiKeyField } from './UsageApiKeyField'
 import { useUsageApiKeyCredentials } from './use-usage-api-key-credentials'
@@ -117,6 +118,7 @@ export function CommandCodeAccountsSection({
   const cliSource = configured ? null : (status?.cliCredentialSource ?? null)
   const hasCredential = configured || cliSource !== null
   const sessionPercent = usage?.session ? Math.round(usage.session.usedPercent) : null
+  const planLabel = formatPlanLabel(usage?.planType, 'command-code')
   const weeklyPercent = usage?.weekly ? Math.round(usage.weekly.usedPercent) : null
   const balance = usage?.extraUsage?.unit === 'credits' ? usage.extraUsage.balance : null
   // The web client has no local key store, so only a remote host's key can be edited there.
@@ -204,10 +206,10 @@ export function CommandCodeAccountsSection({
       </SearchableSetting>
       {hasCredential && usage && (
         <div className="space-y-1 py-3 text-sm text-muted-foreground">
-          {usage.planType && (
+          {planLabel && (
             <p>
               {t('auto.components.settings.AccountsPane.commandCode.plan', 'Plan: {{plan}}', {
-                plan: usage.planType
+                plan: planLabel
               })}
             </p>
           )}
