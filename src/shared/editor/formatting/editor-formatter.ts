@@ -5,6 +5,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const editorFormatterSchema = lazyZodSchema(() =>
   z.object({
     command: z.string().max(4096),
+    autoDetect: z.boolean().optional(),
     include: z.array(z.string().min(1).max(512)).max(32)
   })
 )

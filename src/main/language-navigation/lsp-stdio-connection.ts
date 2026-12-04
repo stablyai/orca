@@ -34,6 +34,8 @@ export function asLanguageServerRecord(value: unknown): Record<string, unknown> 
 export class LanguageServerTimeoutError extends Error {}
 
 const SERVER_SHUTDOWN_TIMEOUT_MS = 1_000
+const STDIN_DRAIN_TIMEOUT_MS = 5_000
+const MAX_PENDING_WRITE_BYTES = 32 * 1024 * 1024
 
 export class LanguageServerStdioConnection {
   private readonly child: ChildProcessWithoutNullStreams
@@ -42,6 +44,7 @@ export class LanguageServerStdioConnection {
   private nextId = 0
   private failure?: Error
   private closing?: Promise<void>
+  private drainTimer?: ReturnType<typeof setTimeout>
 
   constructor(
     program: string,
@@ -74,6 +77,10 @@ export class LanguageServerStdioConnection {
     this.child.stdout.on('end', () => this.fail(new Error('Language server closed its output')))
     this.child.on('error', (error) => this.fail(error))
     this.child.stdin.on('error', (error) => this.fail(error))
+    this.child.stdin.on('drain', () => {
+      clearTimeout(this.drainTimer)
+      this.drainTimer = undefined
+    })
     this.child.stdout.on('error', (error) => this.fail(error))
     this.child.once('exit', () => this.fail(new Error('Language server exited')))
   }
@@ -96,7 +103,11 @@ export class LanguageServerStdioConnection {
         finish()
         reject(error)
         if (!this.failure) {
-          this.notify('$/cancelRequest', { id })
+          try {
+            this.notify('$/cancelRequest', { id })
+          } catch (reason) {
+            this.fail(reason instanceof Error ? reason : new Error('Language server cancel failed'))
+          }
         }
       }
       const onAbort = (): void => {
@@ -161,7 +172,20 @@ export class LanguageServerStdioConnection {
     if (this.failure) {
       throw this.failure
     }
-    this.child.stdin.write(encodeLanguageServerMessage(message))
+    const frame = encodeLanguageServerMessage(message)
+    const { stdin } = this.child
+    if (stdin.writableLength + frame.length > MAX_PENDING_WRITE_BYTES) {
+      const error = new Error('Language server input exceeds the pending write limit')
+      this.fail(error)
+      throw error
+    }
+    if (!stdin.write(frame) && !this.drainTimer) {
+      this.drainTimer = setTimeout(
+        () => this.fail(new Error('Language server input did not drain')),
+        STDIN_DRAIN_TIMEOUT_MS
+      )
+      this.drainTimer.unref()
+    }
   }
 
   private fail(error: Error): void {
@@ -169,6 +193,8 @@ export class LanguageServerStdioConnection {
       return
     }
     this.failure = error
+    clearTimeout(this.drainTimer)
+    this.child.stdin.destroy()
     for (const response of this.responses.values()) {
       response.reject(error)
     }

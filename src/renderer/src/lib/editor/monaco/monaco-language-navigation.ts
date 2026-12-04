@@ -143,7 +143,11 @@ export function installMonacoLanguageNavigation(monaco: typeof Monaco): () => vo
         model.getVersionId() !== modelVersion ||
         revision !==
           JSON.stringify(
-            providers.find((candidate) => navigationLanguage(candidate, model.uri.path))
+            providers.find(
+              (candidate) =>
+                (query.kind !== 'diagnostic' || candidate.diagnostics) &&
+                navigationLanguage(candidate, model.uri.path)
+            )
           )
       ) {
         return undefined

@@ -2,12 +2,14 @@ import { runProcess } from '@orca/process-host'
 import { basename, dirname, join, matchesGlob, relative } from 'node:path'
 import { lstat, realpath } from 'node:fs/promises'
 import {
-  DEFAULT_FORMATTER_INCLUDE,
   editorFormatterArgv,
   editorFormatterSchema,
   type EditorFormatResult
 } from '../../shared/editor/formatting/editor-formatter'
-import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../shared/execution-host/execution-host'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { RuntimeFileExplorerPath } from '../runtime/files/file-target'
@@ -55,17 +57,22 @@ export async function formatEditorText(
       (row) =>
         row.id === target.worktree.repoId && getRepoExecutionHostId(row) === target.executionHostId
     )
-  const config = repo?.editorFormatter && editorFormatterSchema.parse(repo.editorFormatter)
-  const command = config?.command.trim()
-  if (!command && target.executionHostId !== 'local') {
+  if (!repo?.editorFormatter) {
+    return { kind: 'skipped' }
+  }
+  const {
+    command: configuredCommand,
+    autoDetect,
+    include
+  } = editorFormatterSchema.parse(repo.editorFormatter)
+  const command = configuredCommand.trim()
+  if (!command && !(autoDetect && target.executionHostId === LOCAL_EXECUTION_HOST_ID)) {
     return { kind: 'skipped' }
   }
   const relativePath = relative(target.worktree.path, target.path).replace(/\\/g, '/')
   if (
     !isPathInsideOrEqual(target.worktree.path, target.path) ||
-    !(config?.include ?? [DEFAULT_FORMATTER_INCLUDE]).some((glob) =>
-      matchesGlob(relativePath, glob)
-    )
+    !include.some((glob) => matchesGlob(relativePath, glob))
   ) {
     return { kind: 'skipped' }
   }

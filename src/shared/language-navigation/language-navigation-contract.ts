@@ -100,6 +100,8 @@ export const languageDiagnosticSchema = lazyZodSchema(() =>
   })
 )
 
+const diagnosticItems = lazyZodSchema(() => z.array(languageDiagnosticSchema).max(1_000))
+
 export const languageNavigationResultSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.strictObject({
@@ -109,7 +111,8 @@ export const languageNavigationResultSchema = lazyZodSchema(() =>
     }),
     z.strictObject({
       kind: z.literal('diagnostics'),
-      items: z.array(languageDiagnosticSchema).max(1_000)
+      items: diagnosticItems,
+      lint: z.union([diagnosticItems, z.literal('pending')]).optional()
     }),
     z.strictObject({ kind: z.literal('unavailable') })
   ])

@@ -70,6 +70,7 @@ export function installWorkspaceEditorActions(
         if (!isCurrent()) {
           return
         }
+        operation.assertCurrent()
         if (formatted.kind === 'skipped') {
           toast.info(
             translate(

@@ -78,13 +78,14 @@ export class PublishedLanguageDiagnostics {
     }
   }
 
-  wait(uri: string, signal: AbortSignal): Promise<DiagnosticItems> {
+  wait(uri: string, signal: AbortSignal): Promise<DiagnosticItems | undefined> {
     const report = this.reports.get(uri)
     if (report?.items) {
       return Promise.resolve(report.items)
     }
-    return report
-      ? withTimeout(waitForPromiseWithSignal(report.promise, signal), 2_000, [])
-      : Promise.resolve([])
+    if (!report) {
+      return Promise.reject(new Error('Language server has no diagnostic report for this document'))
+    }
+    return waitForPromiseWithSignal(withTimeout(report.promise, 2_000, undefined), signal)
   }
 }

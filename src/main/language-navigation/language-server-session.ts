@@ -1,40 +1,30 @@
 import { realpath } from 'node:fs/promises'
 import { extname, basename, isAbsolute } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import type {
-  LanguageNavigationDocument,
-  LanguageNavigationPosition,
-  LanguageNavigationResult
-} from '../../shared/language-navigation/language-navigation-contract'
+import { pathToFileURL } from 'node:url'
+import type { LanguageNavigationResult } from '../../shared/language-navigation/language-navigation-contract'
 import { throwIfSignalAborted } from '../../shared/concurrency/abort-signal-reason'
-import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { normalizeLanguageServerLocations, workspaceDocumentUri } from './language-navigation-paths'
 import { asLanguageServerRecord, LanguageServerStdioConnection } from './lsp-stdio-connection'
 import { PublishedLanguageDiagnostics, pullLanguageDiagnostics } from './languageServerDiagnostics'
 import { LanguageServerWorkspaceWatch } from './lsp-workspace-watch'
+import { LanguageServerDocumentSync } from './lsp-document-sync'
 import type { LanguageNavigationServiceQuery } from './language-navigation-service'
 
 const INITIALIZE_TIMEOUT_MS = 10_000
 const QUERY_TIMEOUT_MS = 25_000
-const SOURCE_READ_LIMIT_BYTES = 2 * 1024 * 1024
-const DOCUMENT_PATH_CONCURRENCY = 16
 
-type OpenDocument = { languageId: string; text: string; version: number }
-
-function documentEnd(text: string): LanguageNavigationPosition {
-  const lines = text.split(/\r\n|\r|\n/)
-  return { line: lines.length - 1, character: lines.at(-1)?.length ?? 0 }
-}
+export type LanguageServerQueryResult =
+  | Extract<LanguageNavigationResult, { kind: 'ok' | 'diagnostics' }>
+  | { kind: 'diagnostics-pending' }
 
 export class LanguageServerSession {
-  private readonly documents = new Map<string, OpenDocument>()
+  private readonly documents: LanguageServerDocumentSync
   private readonly watch: LanguageServerWorkspaceWatch
   private readonly connection: LanguageServerStdioConnection
   private readonly rootUri: string
   private readonly folders: { uri: string; name: string }[]
   private readonly diagnosticsEnabled: boolean
-  private incremental = false
   private supportsReferences = false
   private supportsImplementation = false
   private supportsDefinition = false
@@ -92,12 +82,17 @@ export class LanguageServerSession {
       onFailure,
       (method, params) => this.publishedDiagnostics?.receive(method, params)
     )
+    this.documents = new LanguageServerDocumentSync(
+      root,
+      this.connection,
+      this.publishedDiagnostics
+    )
   }
 
   async query(
     input: LanguageNavigationServiceQuery,
     signal: AbortSignal
-  ): Promise<Extract<LanguageNavigationResult, { kind: 'ok' | 'diagnostics' }>> {
+  ): Promise<LanguageServerQueryResult> {
     const supported = {
       references: this.supportsReferences,
       implementation: this.supportsImplementation,
@@ -113,7 +108,7 @@ export class LanguageServerSession {
     if (!sourceUri || !sourceLanguage) {
       throw new Error('Language server source is unavailable')
     }
-    await this.syncDocuments(input, sourceUri, sourceLanguage, signal)
+    await this.documents.sync(input, sourceUri, sourceLanguage, signal)
     if (input.kind === 'diagnostic') {
       const items = this.publishedDiagnostics
         ? await this.publishedDiagnostics.wait(sourceUri, signal)
@@ -124,7 +119,7 @@ export class LanguageServerSession {
             QUERY_TIMEOUT_MS,
             signal
           )
-      return { kind: 'diagnostics', items }
+      return items === undefined ? { kind: 'diagnostics-pending' } : { kind: 'diagnostics', items }
     }
     const params = { textDocument: { uri: sourceUri }, position: input.position }
     const result = await this.connection.request(
@@ -180,8 +175,7 @@ export class LanguageServerSession {
     ) {
       throw new Error('Language server returned unsupported capabilities')
     }
-    const sync = capabilities.textDocumentSync
-    this.incremental = (asLanguageServerRecord(sync)?.change ?? sync) === 2
+    this.documents.configure(capabilities.textDocumentSync)
     this.supportsReferences =
       capabilities.referencesProvider === true ||
       asLanguageServerRecord(capabilities.referencesProvider) !== undefined
@@ -193,86 +187,6 @@ export class LanguageServerSession {
       asLanguageServerRecord(capabilities.definitionProvider) !== undefined
     this.diagnosticProvider = asLanguageServerRecord(capabilities.diagnosticProvider)
     this.connection.notify('initialized', {})
-  }
-
-  private async syncDocuments(
-    input: LanguageNavigationServiceQuery,
-    sourceUri: string,
-    sourceLanguage: string,
-    signal: AbortSignal
-  ): Promise<void> {
-    const next = new Map<string, Pick<LanguageNavigationDocument, 'text' | 'languageId'>>()
-    for (let offset = 0; offset < input.documents.length; offset += DOCUMENT_PATH_CONCURRENCY) {
-      throwIfSignalAborted(signal)
-      const batch = await Promise.all(
-        input.documents.slice(offset, offset + DOCUMENT_PATH_CONCURRENCY).map(async (doc) => {
-          if (
-            input.provider.documents[extname(doc.relativePath).toLowerCase()] !== doc.languageId
-          ) {
-            return null
-          }
-          const uri =
-            doc.relativePath === input.relativePath
-              ? sourceUri
-              : await workspaceDocumentUri(this.root, doc.relativePath)
-          return uri ? { uri, doc } : null
-        })
-      )
-      for (const entry of batch) {
-        if (entry && (!next.has(entry.uri) || entry.doc.relativePath === input.relativePath)) {
-          next.set(entry.uri, entry.doc)
-        }
-      }
-    }
-    if (!next.has(sourceUri)) {
-      const { buffer } = await readNodeFileWithinLimit(
-        fileURLToPath(sourceUri),
-        SOURCE_READ_LIMIT_BYTES,
-        {
-          regularFileOnly: true,
-          signal
-        }
-      )
-      next.set(sourceUri, { text: buffer.toString('utf8'), languageId: sourceLanguage })
-    }
-    throwIfSignalAborted(signal)
-    for (const [uri, previous] of this.documents) {
-      if (next.get(uri)?.languageId !== previous.languageId) {
-        this.connection.notify('textDocument/didClose', { textDocument: { uri } })
-        this.documents.delete(uri)
-        this.publishedDiagnostics?.close(uri)
-      }
-    }
-    for (const [uri, doc] of next) {
-      this.syncDocument(uri, doc)
-    }
-  }
-
-  private syncDocument(
-    uri: string,
-    doc: Pick<LanguageNavigationDocument, 'text' | 'languageId'>
-  ): void {
-    const previous = this.documents.get(uri)
-    if (doc.text === previous?.text) {
-      return
-    }
-    const version = (previous?.version ?? -1) + 1
-    const { text, languageId } = doc
-    this.publishedDiagnostics?.expect(uri, version, !previous)
-    if (!previous) {
-      this.connection.notify('textDocument/didOpen', {
-        textDocument: { uri, version, text, languageId }
-      })
-    } else {
-      const range = this.incremental
-        ? { start: { line: 0, character: 0 }, end: documentEnd(previous.text) }
-        : undefined
-      this.connection.notify('textDocument/didChange', {
-        textDocument: { uri, version },
-        contentChanges: [{ range, text }]
-      })
-    }
-    this.documents.set(uri, { text, languageId, version })
   }
 
   private handleServerRequest(method: string, params: unknown): unknown {

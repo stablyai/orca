@@ -1445,7 +1445,7 @@
       }
     },
     "editorFormatOnSave": {
-      "description": "在手動儲存和自動儲存前格式化文字。使用自動偵測或手動設定的專案格式化工具。預設關閉。",
+      "description": "在手動儲存和自動儲存前使用專案設定中啟用的格式化工具。預設關閉。",
       "keywords": "格式化工具 儲存時格式化 prettier biome gofmt",
       "47b45a6179": "儲存時格式化"
     },
@@ -1470,7 +1470,9 @@
       "saving": "儲存中…",
       "save": "儲存格式化工具",
       "placeholder": "npx --no-install prettier --stdin-filepath \"${file}\"",
-      "commandHelp": "在檔案所在主機的工作區根目錄中執行。從 stdin 讀取緩衝區，且只能將格式化後的文字輸出到 stdout。使用 ${file} 或 ${relativeFile} 表示路徑。引數會直接傳遞，不經由 shell。請勿使用 --write。命令留空時自動偵測 Oxfmt 或 Prettier。清空包含規則可停用此專案的格式化。",
+      "commandHelp": "在檔案所在主機的工作區根目錄中執行。從 stdin 讀取緩衝區，且只能將格式化後的文字輸出到 stdout。使用 ${file} 或 ${relativeFile} 表示路徑。引數會直接傳遞，不經由 shell。請勿使用 --write。指令留空時將略過格式化，本機專案已啟用自動偵測時除外。",
+      "autoDetect": "自動偵測格式化工具",
+      "autoDetectHelp": "指令留空時，允許 Orca 執行此本機專案安裝的 Oxfmt 或 Prettier。",
       "include": "包含的 glob（每行一個）",
       "includeHelp": "比對相對於工作區根目錄的路徑。沒有相符的 glob 時不會格式化。* 和 ** 會略過以點開頭的名稱；請明確列出，例如 .github/**/*.yml。若要使用此指令，請在一般 > 編輯器中啟用「儲存時格式化」。",
       "710343e374": "格式化工具指令"

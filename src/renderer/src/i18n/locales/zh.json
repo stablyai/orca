@@ -749,7 +749,7 @@
       }
     },
     "editorFormatOnSave": {
-      "description": "在手动保存和自动保存前格式化文本。使用自动识别或手动配置的项目格式化程序。默认关闭。",
+      "description": "在手动保存和自动保存前使用项目设置中启用的格式化程序。默认关闭。",
       "keywords": "格式化程序 保存时格式化 prettier biome gofmt",
       "47b45a6179": "保存时格式化"
     },
@@ -773,7 +773,9 @@
       "command": "命令",
       "saving": "正在保存…",
       "save": "保存格式化程序",
-      "commandHelp": "在文件所在主机的工作区根目录中运行。从 stdin 读取缓冲区，并且只能向 stdout 输出格式化后的文本。使用 ${file} 或 ${relativeFile} 表示路径。参数直接传递，不经过 shell。请勿使用 --write。命令留空时自动识别 Oxfmt 或 Prettier。清空包含规则可禁用此项目的格式化。",
+      "commandHelp": "在文件所在主机的工作区根目录中运行。从 stdin 读取缓冲区，并且只能向 stdout 输出格式化后的文本。使用 ${file} 或 ${relativeFile} 表示路径。参数直接传递，不经过 shell。请勿使用 --write。命令留空时将跳过格式化，本地项目已启用自动检测时除外。",
+      "autoDetect": "自动检测格式化程序",
+      "autoDetectHelp": "命令留空时，允许 Orca 运行此本地项目安装的 Oxfmt 或 Prettier。",
       "include": "包含的 glob（每行一个）",
       "includeHelp": "匹配相对于工作区根目录的路径。没有匹配的 glob 时不会格式化。* 和 ** 会跳过以点开头的名称；请明确列出，例如 .github/**/*.yml。要使用此命令，请在通用 > 编辑器中启用“保存时格式化”",
       "710343e374": "格式化程序命令",

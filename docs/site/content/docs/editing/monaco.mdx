@@ -10,7 +10,7 @@ Files save on blur and after short idle periods. There is no "dirty" dot because
 
 ## Formatting
 
-Orca detects project-installed Oxfmt or Prettier from configuration files in the workspace. It checks from the file's directory toward the workspace root and prefers Oxfmt when both tools are configured in the same directory. Set a command in **Settings → Projects** to override detection, or clear the include patterns to disable formatting for that project.
+Set a formatter command in **Settings → Projects**. For a local project, you can leave the command empty and enable **Auto-detect formatter** to allow Orca to run project-installed Oxfmt or Prettier. Orca checks from the file's directory toward the workspace root and prefers Oxfmt when both tools are configured in the same directory. An empty command with detection off, or an empty list of include patterns, disables formatting for the project.
 
 Use **Format Document with Project Formatter** on the current buffer. Enable **Format on Save** in **Settings → General → Editor** to use the same formatter on save.
 

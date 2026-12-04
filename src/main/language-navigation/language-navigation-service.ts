@@ -1,12 +1,9 @@
-import type {
-  LanguageNavigationResult,
-  LanguageNavigationServerQuery
-} from '../../shared/language-navigation/language-navigation-contract'
+import type { LanguageNavigationServerQuery } from '../../shared/language-navigation/language-navigation-contract'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../shared/concurrency/abort-signal-reason'
-import { LanguageServerSession } from './language-server-session'
+import { LanguageServerSession, type LanguageServerQueryResult } from './language-server-session'
 import { LanguageServerTimeoutError } from './lsp-stdio-connection'
 
 export type LanguageNavigationProvider = {
@@ -51,7 +48,7 @@ export class LanguageNavigationService {
   query(
     input: LanguageNavigationServiceQuery,
     signal?: AbortSignal
-  ): Promise<Extract<LanguageNavigationResult, { kind: 'ok' | 'diagnostics' }>> {
+  ): Promise<LanguageServerQueryResult> {
     throwIfSignalAborted(signal)
     if (this.disposed) {
       return Promise.reject(new Error('Language navigation is unavailable'))
@@ -75,6 +72,9 @@ export class LanguageNavigationService {
     // Serialize full document snapshots with their query so two views can't mix draft versions.
     const result = session.queue.then(async () => {
       const server = await waitForPromiseWithSignal(session.ready, combined)
+      if (session.stale) {
+        throw new Error('Language server index is stale')
+      }
       return server.query(input, combined)
     })
     session.queue = result.then(

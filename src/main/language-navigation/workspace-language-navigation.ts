@@ -14,7 +14,11 @@ import type {
 import { isFloatingWorkspaceSelector } from '../../shared/workspace/identity/floating-workspace-worktree'
 import { requireLocalRuntimeFileRoute } from '../runtime/files/file-target'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { LanguageNavigationService } from './language-navigation-service'
+import type {
+  LanguageNavigationService,
+  LanguageNavigationServiceQuery
+} from './language-navigation-service'
+import { throwIfSignalAborted } from '../../shared/concurrency/abort-signal-reason'
 
 export const LANGUAGE_NAVIGATION_UNAVAILABLE = { kind: 'unavailable' } as const
 
@@ -43,22 +47,35 @@ export async function queryWorkspaceLanguageNavigation(
     input.kind !== 'diagnostic' ||
     provider.id !== `${ORCAD_TYPESCRIPT_NAVIGATION_PLUGIN_KEY}/typescript`
   ) {
-    return service.query(query, signal)
+    const result = await service.query(query, signal)
+    return result.kind === 'diagnostics-pending' ? LANGUAGE_NAVIGATION_UNAVAILABLE : result
   }
-  const [types, lint] = await Promise.all([
-    service.query(query, signal),
-    queryProjectOxlint(service, query, signal).catch(() => undefined)
+  const [typeCheck, lintCheck] = await Promise.allSettled([
+    Promise.resolve().then(() => service.query(query, signal)),
+    queryProjectOxlint(service, query, signal)
   ])
-  return types.kind === 'diagnostics' && lint?.kind === 'diagnostics'
-    ? { kind: 'diagnostics', items: [...types.items, ...lint.items].slice(0, 1_000) }
-    : types
+  if (signal) {
+    throwIfSignalAborted(signal)
+  }
+  const types = typeCheck.status === 'fulfilled' ? typeCheck.value : undefined
+  const lint = lintCheck.status === 'fulfilled' ? lintCheck.value : undefined
+  if (types?.kind !== 'diagnostics' && !lint) {
+    return LANGUAGE_NAVIGATION_UNAVAILABLE
+  }
+  const items = types?.kind === 'diagnostics' ? types.items : []
+  if (lint?.kind === 'diagnostics-pending') {
+    return { kind: 'diagnostics', items, lint: 'pending' }
+  }
+  return lint?.kind === 'diagnostics'
+    ? { kind: 'diagnostics', items, lint: lint.items }
+    : { kind: 'diagnostics', items }
 }
 
 async function queryProjectOxlint(
   service: LanguageNavigationService,
-  query: Parameters<LanguageNavigationService['query']>[0],
+  query: LanguageNavigationServiceQuery,
   signal?: AbortSignal
-): Promise<LanguageNavigationResult | undefined> {
+) {
   const workspaceRoot = await realpath(query.workspaceRoot)
   const uri = await workspaceDocumentUri(workspaceRoot, query.relativePath)
   if (!uri || signal?.aborted) {

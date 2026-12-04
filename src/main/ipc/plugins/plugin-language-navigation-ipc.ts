@@ -205,6 +205,9 @@ export function registerPluginLanguageNavigationHandlers(
         expectedEnvironmentPairingRevision,
         ...input
       } = parsed.data
+      if (runtimeEnvironmentId !== null && expectedEnvironmentPairingRevision === undefined) {
+        return LANGUAGE_NAVIGATION_UNAVAILABLE
+      }
       const [key, contributionId, extra] = input.providerId.split('/')
       const owner = forSender(event.sender)
       const plugin = key && extra === undefined ? pluginService.findApprovedPlugin(key, true) : null
@@ -240,10 +243,7 @@ export function registerPluginLanguageNavigationHandlers(
         await pluginService.whenReady()
         requireActive()
         let result: LanguageNavigationResult
-        if (runtimeEnvironmentId) {
-          if (expectedEnvironmentPairingRevision === undefined) {
-            return LANGUAGE_NAVIGATION_UNAVAILABLE
-          }
+        if (runtimeEnvironmentId !== null) {
           const reply = await callRuntimeEnvironment(
             userDataPath,
             runtimeEnvironmentId,
@@ -252,7 +252,7 @@ export function registerPluginLanguageNavigationHandlers(
             20_000,
             expectedEnvironmentPairingRevision,
             undefined,
-            { signal: abort.signal, wake: true }
+            { signal: abort.signal, wake: true, responseTimeoutMs: 40_000 }
           )
           const validated = reply.ok && languageNavigationResultSchema.safeParse(reply.result)
           result = validated && validated.success ? validated.data : LANGUAGE_NAVIGATION_UNAVAILABLE
