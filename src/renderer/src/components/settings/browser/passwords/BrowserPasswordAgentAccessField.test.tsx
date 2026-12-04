@@ -5,7 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BrowserPasswordAgentAccess } from '../../../../../../shared/browser/passwords/browser-password-agent-access'
 import { BrowserPasswordAgentAccessField } from './BrowserPasswordAgentAccessField'
 
-const bots = vi.hoisted(() => ({ enabled: true, list: [] as { id: string; name: string }[] }))
+const bots = vi.hoisted((): { enabled: boolean; list: { id: string; name: string }[] } => ({
+  enabled: true,
+  list: []
+}))
 vi.mock('@/lib/bot-catalog', () => ({
   useBots: (enabled: boolean) => (enabled ? bots.list : []),
   useBotsEnabled: () => bots.enabled

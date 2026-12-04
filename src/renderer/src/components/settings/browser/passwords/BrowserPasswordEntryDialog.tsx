@@ -76,6 +76,22 @@ function accessFailureText(
     : translate('settings.browser.passwords.agent.saveFailed', 'Could not change agent access.')
 }
 
+/**
+ * Runs `work` with `busy` on until it ends, and says whether it ended without throwing. Kept outside
+ * the component because the React Compiler cannot compile a try/finally.
+ */
+async function whileBusy(busy: (on: boolean) => void, work: () => Promise<void>): Promise<boolean> {
+  busy(true)
+  try {
+    await work()
+    return true
+  } catch {
+    return false
+  } finally {
+    busy(false)
+  }
+}
+
 export function BrowserPasswordEntryDialog({
   browserProfileId,
   start,
@@ -150,13 +166,8 @@ function BrowserPasswordEntryForm({
       setSaving(on)
       onSaving(on)
     }
-    busy(true)
-    try {
-      await saveDraft()
-    } catch {
+    if (!(await whileBusy(busy, saveDraft))) {
       setError(failureText('unavailable'))
-    } finally {
-      busy(false)
     }
   }
 
