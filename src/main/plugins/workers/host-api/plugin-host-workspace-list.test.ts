@@ -126,10 +126,14 @@ describe('listPluginWorkspaces', () => {
       }
     }
     const expected = { workspaces: LOCAL_ROWS, truncated: false }
-    expect(await listPluginWorkspaces(localCall, false)).toEqual(expected)
-    expect(
-      await listPluginWorkspaces(localCall, false, localCall, { pairedRuntimes: empty })
-    ).toEqual(expected)
+    const withoutHosts = await listPluginWorkspaces(localCall, false)
+    const withNoServers = await listPluginWorkspaces(localCall, false, localCall, {
+      pairedRuntimes: empty
+    })
+    for (const result of [withoutHosts, withNoServers]) {
+      // Strict: an old caller sees no new key, not even an empty skippedHosts.
+      expect(JSON.parse(JSON.stringify(result))).toStrictEqual(expected)
+    }
   })
 
   it('lists each answering server within its budget, and a slow, failing, malformed or offline one never costs the others', async () => {

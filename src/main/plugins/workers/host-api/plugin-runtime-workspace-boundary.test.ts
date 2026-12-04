@@ -111,6 +111,23 @@ describe('paired-server workspace ids', () => {
     expect(opened).toHaveLength(3)
   })
 
+  it('workspace.open refuses a non-canonical paired-server id instead of trying this Orca', async () => {
+    const { call, runtimeCalls, opened } = harness()
+    for (const workspaceId of [
+      'runtime:wsl:x|repo1::/a',
+      'runtime:env%2Da|repo1::/home/me/app',
+      'runtime:env-a|'
+    ]) {
+      expect(await call('workspace.open', { workspaceId })).toEqual({
+        ok: false,
+        code: 'invalid_params',
+        error: 'this workspace is on a paired Orca server; only workspace.open takes its id'
+      })
+    }
+    expect(runtimeCalls).toEqual([])
+    expect(opened).toEqual([])
+  })
+
   it('every other workspace method refuses a paired-server id without asking this Orca', async () => {
     const { call, runtimeCalls, opened } = harness()
     const attempts: [string, Record<string, unknown>][] = [
