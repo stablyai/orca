@@ -102,7 +102,7 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
 // Saved copies (`settings.json.bak.1`, `x.old`, `x.tmp`, `x~`, `settings copy.json`) can hold old
 // keys. Only unambiguous backup forms: settings may read any other file from the account folder.
 const SAVED_COPY_SUFFIX = /\.(bak|backup|orig|old)\d*([-_ ~][^.]*)?(\.[\d\-_:tz]+)*$|\.tmp$|~$/
-const JSON_BACKUP = /\.json\.(bak|backup|orig|old)/
+const JSON_BACKUP = /\.json\.(bak|backup|orig|old)\d*(\.[^.]+)*$/
 const DATA_COPY =
   / (- )?copy( \d+| \(\d+\))?\.(json[5cl]?|ya?ml|toml|txt|ini|env|conf|cfg|xml|plist|db|sqlite3?)$/
 const SETTINGS_VARIANT = /^settings\..+\.json[5c]?$/

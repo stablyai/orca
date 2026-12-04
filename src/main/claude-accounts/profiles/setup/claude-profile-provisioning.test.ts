@@ -39,7 +39,8 @@ describe('provisionClaudeProfile', () => {
       'corp-ca.pem',
       'settings.conf',
       'DAEMON-helper.sh',
-      'old-key.txt'
+      'old-key.txt',
+      'status.json.backup-helper.sh'
     ]
     const leaked = [
       'settings.json.bak',
@@ -72,7 +73,7 @@ describe('provisionClaudeProfile', () => {
     mkdirSync(join(root, 'scripts'))
     symlinkSync(join(root, 'scripts'), join(defaultHome, 'scripts.bak'), 'junction')
 
-    await provisionClaudeProfile({ profileHome, userHome, platform: 'linux' })
+    await provisionClaudeProfile({ profileHome, userHome })
 
     const copied = readdirSync(profileHome)
     expect(copied.filter((name) => leaked.includes(name))).toEqual([])
