@@ -1,5 +1,8 @@
 import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
-import { WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS } from '../worktree-operation-options'
+import {
+  preparedCheckoutDiscardWaitMs,
+  WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS
+} from '../worktree-operation-options'
 import type { PreparationRemovalOutcome } from './worktree-preparation-discard'
 
 export type SettledPreparationDiscard = {
@@ -195,9 +198,10 @@ export abstract class WorktreePreparationDisposal {
       () => this.disposalOwner?.before() ?? Promise.resolve(true),
       leaseRetirement.signal
     )
+    // Wait out the removal itself, so an eviction frees its pool slot before the next preparation.
     const result = await sharedPromiseSettlementWaiters(settled)
       .wait({
-        timeoutMs: WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
+        timeoutMs: preparedCheckoutDiscardWaitMs(),
         onAbandon: () => {
           eligible = false
           leaseRetirement.abort()

@@ -6,11 +6,8 @@ import type { PreparationRemovalOutcome } from './worktree-preparation-discard'
 import { WorktreePreparationLockOwnershipError } from './worktree-preparation-lock'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { getLocalRepoRefMaintenance } from '../../refs/maintenance/local-repo-ref-maintenance'
-import {
-  WORKTREE_CREATE_PREPARATION_TTL_MS,
-  preparationWorkBudget,
-  type GitWorktreeExecOptions
-} from '../worktree-operation-options'
+import { preparationWorkBudget, type GitWorktreeExecOptions } from '../worktree-operation-options'
+import { PreparedCheckoutAvailability } from './worktree-preparation-availability'
 
 export { WORKTREE_CREATE_PREPARATION_TTL_MS } from '../worktree-operation-options'
 
@@ -18,7 +15,7 @@ export class WorktreePreparationOperation extends WorktreePreparationDisposal {
   readonly controller = new AbortController()
   readonly signal: AbortSignal
   private readonly transferred = Promise.withResolvers<void>()
-  private readonly availableUntil = Date.now() + WORKTREE_CREATE_PREPARATION_TTL_MS
+  private readonly availability = new PreparedCheckoutAvailability()
   private readonly writers = new Set<Promise<unknown>>()
   private raw: Promise<void> = Promise.resolve()
   private timer?: NodeJS.Timeout
@@ -167,11 +164,13 @@ export class WorktreePreparationOperation extends WorktreePreparationDisposal {
         return
       }
       this.workUntil = Date.now() + preparationWorkBudget(this.options, refresh)
+      this.availability.building(this.workUntil)
       this.schedule()
       try {
         await work()
         await Promise.allSettled(this.writers)
         this.signal.throwIfAborted()
+        this.availability.ready()
       } catch (error) {
         if (error instanceof WorktreePreparationLockOwnershipError) {
           this.authorityRevoked = true
@@ -195,7 +194,7 @@ export class WorktreePreparationOperation extends WorktreePreparationDisposal {
     }
     const until = this.claimed
       ? this.workUntil
-      : Math.min(this.availableUntil, this.workUntil ?? this.availableUntil)
+      : Math.min(this.availability.until, this.workUntil ?? this.availability.until)
     if (until === undefined) {
       return
     }

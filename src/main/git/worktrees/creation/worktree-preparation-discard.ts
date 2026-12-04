@@ -18,6 +18,7 @@ import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
 import {
+  resolveWorktreeAddTimeoutMs,
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
   type GitExecOptionsForWorktree,
   type GitWorktreeExecOptions
@@ -33,6 +34,7 @@ import { restoreMissingGitlink } from './worktree-preparation-gitlink'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import { gitCleanupOptions } from './worktree-preparation-cleanup-options'
 import { preparationPathAbsent } from './worktree-preparation-path-state'
+import { runUnderWorktreeDeleteLimit } from '../removal/worktree-delete-limit'
 
 export { gitCleanupOptions } from './worktree-preparation-cleanup-options'
 
@@ -207,16 +209,24 @@ export async function performDiscardPreparedWorktree(
     if (cleanupGitOptions.canStart?.() === false) {
       return 'skipped'
     }
-    await gitExecFileAsync(
-      [
-        ...windowsLongPathGitArgs(repoPath),
-        'worktree',
-        'remove',
-        '--force',
-        ...(expectedLockReason === undefined ? [] : ['--force']),
-        worktreePath
-      ],
-      cleanupGitOptions
+    // Deleting a full checkout can take minutes: queue it with worktree deletes, outside general
+    // admission, under the budget the checkout was written with. Ownership checks keep their bound.
+    await runUnderWorktreeDeleteLimit(() =>
+      gitExecFileAsync(
+        [
+          ...windowsLongPathGitArgs(repoPath),
+          'worktree',
+          'remove',
+          '--force',
+          ...(expectedLockReason === undefined ? [] : ['--force']),
+          worktreePath
+        ],
+        {
+          ...cleanupGitOptions,
+          timeout: options.timeout ?? resolveWorktreeAddTimeoutMs(),
+          admissionExempt: true
+        }
+      )
     )
     await Promise.allSettled(writers)
     if (
