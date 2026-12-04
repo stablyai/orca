@@ -105,7 +105,13 @@ function ScriptedVisualFrame({
     }
     const onMessage = (event: MessageEvent): void => {
       // Every visual's traffic reaches every frame's listener; read only this visual's channel.
-      if ((event.data as { channel?: unknown } | null)?.channel !== channel) {
+      const data: unknown = event.data
+      if (
+        typeof data !== 'object' ||
+        data === null ||
+        !('channel' in data) ||
+        data.channel !== channel
+      ) {
         return
       }
       const frame = frameRef.current

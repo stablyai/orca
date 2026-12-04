@@ -35,8 +35,13 @@ function bootVisual(channel: string) {
   runInNewContext(script, { window, document, setTimeout })
   const fire = (type: string, event: Record<string, unknown>) =>
     listeners.get(type)?.forEach((listener) => listener(event))
+  const sendPrompt = window.sendPrompt
+  if (typeof sendPrompt !== 'function') {
+    throw new Error('The visual has no sendPrompt')
+  }
   return {
-    sendPrompt: window.sendPrompt as (text: string) => Promise<void>,
+    sendPrompt: (text: string): Promise<unknown> =>
+      Promise.resolve(Reflect.apply(sendPrompt, undefined, [text])),
     posted,
     press: (isTrusted: boolean) => fire('pointerdown', { isTrusted }),
     reply: (data: unknown) => fire('message', { source: host, data })
@@ -87,8 +92,10 @@ it.each([
 
 it('carries the gesture key once per trusted press inside the visual, never otherwise', async () => {
   const visual = bootVisual('chan')
-  const gestureOf = (index: number) =>
-    (readNativeChatVisualFrameMessage(visual.posted[index], 'chan') as { gesture: unknown }).gesture
+  const gestureOf = (index: number) => {
+    const message = readNativeChatVisualFrameMessage(visual.posted[index], 'chan')
+    return message && 'gesture' in message ? message.gesture : undefined
+  }
   const ask = async (index: number) => {
     const sent = visual.sendPrompt('Explain this step')
     visual.reply(nativeChatVisualPromptReply(index + 1, 'chan'))

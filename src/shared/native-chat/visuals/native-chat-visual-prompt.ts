@@ -26,14 +26,18 @@ export type NativeChatVisualPromptRequest = {
 }
 
 /** The gesture key a frame message carries, if any. */
-export function readNativeChatVisualGesture(data: object): string | null {
-  const gesture = 'gesture' in data ? data.gesture : null
+export function readNativeChatVisualGesture(data: unknown): string | null {
+  const gesture =
+    typeof data === 'object' && data !== null && 'gesture' in data ? data.gesture : null
   return typeof gesture === 'string' && gesture.length <= MAX_ID_LENGTH ? gesture : null
 }
 
 export function readNativeChatVisualPromptRequest(
-  data: object
+  data: unknown
 ): NativeChatVisualPromptRequest | null {
+  if (typeof data !== 'object' || data === null) {
+    return null
+  }
   const id = 'id' in data ? data.id : undefined
   if (
     !('method' in data) ||
