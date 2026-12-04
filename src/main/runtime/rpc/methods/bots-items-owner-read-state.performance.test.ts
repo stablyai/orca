@@ -19,7 +19,16 @@ import {
 } from './bots-items-owner-read-state.test-fixture'
 
 const cleanups: (() => void)[] = []
-afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
+afterEach(() => {
+  cleanups.splice(0).forEach((cleanup) => cleanup())
+  vi.useRealTimers()
+})
+
+/** Production deadlines (a snapshot's, a worker call's) on a clock that never moves, so a slow runner can't
+ *  time a read out and change what a contract counts; the in-process worker answers on `setImmediate`, left real. */
+function holdDeadlines(): void {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+}
 
 function host(): ReadStateHost {
   const opened = openReadStateHost()
@@ -27,7 +36,10 @@ function host(): ReadStateHost {
   return opened
 }
 
+// Guards #56948: a read-state call that changes nothing a client sees (a no-op, or only its client's place in the
+// intent fence) sends no bots notice, so no window or phone reloads its bot list for it.
 it('sends one bots notice per changing read-state edit and none for a no-op', async () => {
+  holdDeadlines()
   const h = host()
   const [a, b] = await h.needsYou(2)
   await h.opened({})
@@ -50,12 +62,18 @@ it('sends one bots notice per changing read-state edit and none for a no-op', as
   expect(h.notices()).toBe(3)
 })
 
-it("reads a bot's snapshot with a seek to its Needs you rows and the newest event with one key seek", () => {
+// Guards #56948: every read-state call reads this snapshot, so it stays a seek however many items a host keeps.
+it("reads a bot's snapshot with a seek to its Needs you rows and the newest event with one key read", () => {
   const dir = mkdtempSync(join(tmpdir(), 'bot-items-snapshot-plan-'))
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   const file = join(dir, 'bot-items.sqlite')
   const store = BotItemsStore.open(file)
-  cleanups.push(() => store.dispose())
+  let db: SyncDatabase | null = null
+  // Both handles closed before the folder goes: Windows refuses to remove a file SQLite still holds open.
+  cleanups.push(() => {
+    db?.close()
+    store.dispose()
+    rmSync(dir, { recursive: true, force: true })
+  })
   // The statements the snapshot itself prepares, so the plans below follow any change to its SQL.
   const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
   cleanups.push(() => prepare.mockRestore())
@@ -63,10 +81,10 @@ it("reads a bot's snapshot with a seek to its Needs you rows and the newest even
   const statements = prepare.mock.calls.map(([sql]) => sql)
   prepare.mockRestore()
   expect(statements).toHaveLength(2)
-  const db = new SyncDatabase(file)
-  cleanups.push(() => db.close())
+  const plans = new SyncDatabase(file)
+  db = plans
   const [rows, latest] = statements.map((sql) =>
-    db
+    plans
       .prepare(`EXPLAIN QUERY PLAN ${sql}`)
       .all(...(sql.includes('?') ? [BOT_ID] : []))
       .map((row) => String(row.detail))
@@ -75,13 +93,22 @@ it("reads a bot's snapshot with a seek to its Needs you rows and the newest even
   // A seek to this bot's Needs you rows on either bot-scoped index; never a scan of every item.
   expect(rows).toMatch(/^SEARCH items USING (COVERING )?INDEX idx_items_\w+ \(owner_bot_id=\?/)
   expect(rows).not.toContain('SCAN')
-  // The newest event: one seek on the key.
+  // The newest event: the last key read, then out of the loop, never a walk over the events.
   expect(latest).not.toContain('SCAN')
-  expect(latest).toMatch(/SEARCH item_events/)
+  const program = plans.prepare(`EXPLAIN ${statements[1]}`).all()
+  const opcodes = program.map((op) => String(op.opcode))
+  const loopEnd = opcodes.findIndex((opcode) => opcode === 'Next' || opcode === 'Prev')
+  const step = opcodes.indexOf('AggStep')
+  expect(opcodes).toContain('Last')
+  expect(opcodes[step + 1]).toBe('Goto')
+  expect(Number(program[step + 1].p2)).toBeGreaterThan(loopEnd)
 })
 
+// Guards #45990's paging, which a visit in #56948 leans on: a bot's open items in one store read up to 100, and a
+// page at a time past that.
 // Seeds 101 items one add at a time through the real bots DB worker: slow on a loaded runner.
-it('reads up to 100 open items in one store read, and pages past that (H17)', async () => {
+it('reads up to 100 open items in one store read, and pages past that', async () => {
+  holdDeadlines()
   const dir = mkdtempSync(join(tmpdir(), 'bot-items-open-pages-'))
   const client = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
   cleanups.push(() => {

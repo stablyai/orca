@@ -262,7 +262,11 @@ export class BotItemsReads extends BotItemsTables {
     try {
       return read()
     } finally {
-      this.db.exec('COMMIT')
+      // Read only: nothing to commit, and a failed read's error is not masked by a transaction SQLite already
+      // ended.
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
     }
   }
 

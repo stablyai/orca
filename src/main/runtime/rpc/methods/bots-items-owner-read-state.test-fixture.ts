@@ -86,6 +86,8 @@ export type ReadStateHost = {
   notices: () => number
   /** Runs inside each bot update before its edit, after the update read the bot's home. */
   beforeEdit: { run: (() => Promise<void> | void) | null }
+  /** With a home: runs inside each bot update after its edit, as the update writes the home, before the save. */
+  beforeHomeWrite: { run: (() => Promise<void> | void) | null }
   opened: (params: Record<string, unknown>) => Promise<ReadStateReply>
   mark: (params: Record<string, unknown>) => Promise<ReadStateReply>
   /** Items in Needs you, oldest first, each with its newest event by anyone but the owner. */
@@ -96,7 +98,7 @@ export type ReadStateHost = {
   dispose: () => void
 }
 
-export function openReadStateHost(options: { snapshotTimeoutMs?: number } = {}): ReadStateHost {
+export function openReadStateHost(options: { home?: boolean } = {}): ReadStateHost {
   const dir = mkdtempSync(join(tmpdir(), 'bot-item-read-state-'))
   const file = join(dir, 'bot-items.sqlite')
   const client = new BotsDbWorkerClient(inProcessWorker(handleBotsDbRequest).factory)
@@ -107,6 +109,16 @@ export function openReadStateHost(options: { snapshotTimeoutMs?: number } = {}):
   const savedCursors: number[] = []
   const notify = vi.fn()
   const beforeEdit: ReadStateHost['beforeEdit'] = { run: null }
+  const beforeHomeWrite: ReadStateHost['beforeHomeWrite'] = { run: null }
+  // The bot's home as files, when it has one: an update then rewrites it between its edit and its save.
+  const homeFiles = new Map<string, string>()
+  if (options.home) {
+    const { id, name, agent, members, avatar } = botRecord()
+    homeFiles.set(
+      join('bots', 'eng', 'bot.json'),
+      JSON.stringify({ id, name, agent, members, avatar })
+    )
+  }
   const beforeSnapshot: ReadStateHost['beforeSnapshot'] = { run: null }
   const profile = { value: '/profiles/a' }
   let snapshots = 0
@@ -128,19 +140,28 @@ export function openReadStateHost(options: { snapshotTimeoutMs?: number } = {}):
   const never = vi.fn()
   const filesystem: BotHomeFilesystem = {
     // The update's home read: the point a test holds a queued edit at.
-    readText: async () => {
+    readText: async (path) => {
       await beforeEdit.run?.()
-      return null
+      return homeFiles.get(path) ?? null
     },
     readBytes: never,
     listNames: never,
     statFile: vi.fn().mockResolvedValue(null),
     writeBytes: never,
     replaceBytes: never,
-    writeText: never,
+    writeText: async (path, text, write) => {
+      if (write?.exclusive && homeFiles.has(path)) {
+        return false
+      }
+      homeFiles.set(path, text)
+      return true
+    },
     replaceText: never,
     reserveDirectory: never,
-    makeDirectory: never,
+    // The home write's first step.
+    makeDirectory: async () => {
+      await beforeHomeWrite.run?.()
+    },
     removeTree: never
   }
   const bots = new BotController({
@@ -164,10 +185,7 @@ export function openReadStateHost(options: { snapshotTimeoutMs?: number } = {}):
     },
     writes,
     profile: () => profile.value,
-    update: (botId, edit) => bots.update(botId, edit),
-    ...(options.snapshotTimeoutMs !== undefined
-      ? { snapshotTimeoutMs: options.snapshotTimeoutMs }
-      : {})
+    update: (botId, edit, guard) => bots.update(botId, edit, guard)
   })
   const runtime = { getRuntimeId: () => 'host', bots, botItems: { store: () => remote, reads } }
   const dispatcher = new RpcDispatcher({
@@ -205,6 +223,7 @@ export function openReadStateHost(options: { snapshotTimeoutMs?: number } = {}):
     savedCursors,
     notices: () => notify.mock.calls.length,
     beforeEdit,
+    beforeHomeWrite,
     opened: (params) => call('bots.items.owner.opened', { botId: BOT_ID, ...params }),
     mark: (params) => call('bots.items.owner.mark', { botId: BOT_ID, ...params }),
     needsYou: async (count, at) => {

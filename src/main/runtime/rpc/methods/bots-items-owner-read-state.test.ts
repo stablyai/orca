@@ -15,8 +15,8 @@ afterEach(() => {
   hosts.splice(0).forEach((host) => host.dispose())
 })
 
-function host(): ReadStateHost {
-  const opened = openReadStateHost()
+function host(options: { home?: boolean } = {}): ReadStateHost {
+  const opened = openReadStateHost(options)
   hosts.push(opened)
   return opened
 }
@@ -444,6 +444,30 @@ describe('a snapshot judged at apply time', () => {
     )
     gate.release()
     expect((await visit).seenEventId).toBe(e(woken.ol - 1))
+  })
+
+  it("an unsnooze while the update writes the bot's home saves nothing stale and retries on a fresh snapshot", async () => {
+    const h = host({ home: true })
+    const [woken] = await h.needsYou(2)
+    await h.remote.ownerSnooze(
+      {
+        items: [{ uid: woken.uid, othersLastEventId: woken.ol }],
+        until: Date.now() + DAY_MS
+      },
+      OWNER
+    )
+    const gate = editGate()
+    h.beforeHomeWrite.run = gate.wait
+    const visit = h.opened({})
+    await gate.entered
+    h.beforeHomeWrite.run = null
+    await h.remote.ownerSnooze(
+      { items: [{ uid: woken.uid, othersLastEventId: woken.ol }], until: null },
+      OWNER
+    )
+    gate.release()
+    expect((await visit).seenEventId).toBe(e(woken.ol - 1))
+    expect(h.savedCursors.every((cursor) => cursor < woken.ol)).toBe(true)
   })
 
   it('a mark that never gets a consistent snapshot keeps its marks and leaves the cursor (H12b)', async () => {

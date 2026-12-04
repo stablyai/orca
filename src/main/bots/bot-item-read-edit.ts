@@ -11,6 +11,7 @@ import {
   type BotItemReadEdit,
   type BotItemsNeedsYouSnapshot
 } from '../../shared/bots/bot-item-read-state'
+import type { BotUpdateOptions } from './bot-controller-store'
 import { BotItemError } from './bot-item-error'
 import { BotItemReadReconciler } from './bot-item-read-reconciler'
 
@@ -31,10 +32,13 @@ export type BotItemReadEditHost = {
   writes: { readonly value: number }
   /** The profile whose items and bots an edit reads: a switch between its snapshot and its write collides. */
   profile: () => string
-  /** Defaults to `BOT_ITEM_READ_SNAPSHOT_TIMEOUT_MS`. */
-  snapshotTimeoutMs?: number
-  /** The bot's serialized update: the edit reads the bot as saved; null writes nothing. */
-  update: (botId: string, edit: (bot: Bot) => BotHostUpdates | null) => Promise<Bot>
+  /** The bot's serialized update: the edit reads the bot as saved; null writes nothing, and so does a false
+   *  `stillCurrent`, asked after the update's last await, right before the save. */
+  update: (
+    botId: string,
+    edit: (bot: Bot) => BotHostUpdates | null,
+    options?: BotUpdateOptions
+  ) => Promise<Bot>
 }
 
 /** The bot's update for one call, or null when it changes nothing; refuses a Mark all read its own client
@@ -80,10 +84,7 @@ async function readSnapshot(
     const snapshot = await Promise.race([
       read,
       new Promise<null>((resolve) => {
-        timer = setTimeout(
-          () => resolve(null),
-          host.snapshotTimeoutMs ?? BOT_ITEM_READ_SNAPSHOT_TIMEOUT_MS
-        )
+        timer = setTimeout(() => resolve(null), BOT_ITEM_READ_SNAPSHOT_TIMEOUT_MS)
         timer.unref?.()
       })
     ])
@@ -120,7 +121,8 @@ export type BotItemSnapshotEditOutcome =
 /**
  * Up to three snapshot-based tries. The generation and profile are read before each snapshot and compared inside
  * the serialized update, at apply time, with `now` taken there too, so a snooze that ends or an item that goes
- * stale meanwhile is judged as of the write. No snapshot at all (failed, too slow, or one still unanswered) ends
+ * stale meanwhile is judged as of the write; compared again just before the save, so an item write during the
+ * update's home write collides too. No snapshot at all (failed, too slow, or one still unanswered) ends
  * the tries as collided. `alive` lets a background caller stop between steps.
  */
 export async function editBotItemReadsOnSnapshot(
@@ -142,17 +144,30 @@ export async function editBotItemReadsOnSnapshot(
     const tried: { outcome: 'applied' | 'collided' | 'stopped' } = {
       outcome: 'applied'
     }
-    const bot = await host.update(botId, (current) => {
-      if (!alive()) {
-        tried.outcome = 'stopped'
-        return null
+    const unchanged = () => host.writes.value === generation && host.profile() === profile
+    const bot = await host.update(
+      botId,
+      (current) => {
+        if (!alive()) {
+          tried.outcome = 'stopped'
+          return null
+        }
+        if (!unchanged()) {
+          tried.outcome = 'collided'
+          return null
+        }
+        return botItemReadUpdates(current, snapshot, Date.now(), request)
+      },
+      {
+        stillCurrent: () => {
+          if (unchanged()) {
+            return true
+          }
+          tried.outcome = 'collided'
+          return false
+        }
       }
-      if (host.writes.value !== generation || host.profile() !== profile) {
-        tried.outcome = 'collided'
-        return null
-      }
-      return botItemReadUpdates(current, snapshot, Date.now(), request)
-    })
+    )
     if (tried.outcome === 'stopped' || !alive()) {
       return { kind: 'stopped' }
     }
@@ -163,10 +178,11 @@ export async function editBotItemReadsOnSnapshot(
   return { kind: 'collided' }
 }
 
-/** What runs a bot's reconcile later, once a call fell back to an edit without a snapshot. */
+/** What runs a bot's reconcile later, once a call fell back to an edit without a snapshot. `cap` is an older
+ *  client's explicit `seenEventId`; undefined moves the cursor to the watermark. */
 export type BotItemReadFollowUp = {
-  settle: (botId: string) => void
-  schedule: (botId: string) => void
+  settle: (botId: string, cap: number | undefined) => void
+  schedule: (botId: string, cap: number | undefined) => void
 }
 
 /** The bot after a read-state call; `onSnapshot` is false when it landed without one (no cursor move or prune). */
@@ -185,7 +201,7 @@ export async function editBotItemReads(
 ): Promise<BotItemReadEditResult> {
   const outcome = await editBotItemReadsOnSnapshot(host, botId, request)
   if (outcome.kind === 'applied') {
-    followUp.settle(botId)
+    followUp.settle(botId, request.seenEventId)
     return { bot: outcome.bot, onSnapshot: true }
   }
   if (request.readAll) {
@@ -194,7 +210,7 @@ export async function editBotItemReads(
   const bot = await host.update(botId, (current) =>
     botItemReadUpdates(current, null, Date.now(), request)
   )
-  followUp.schedule(botId)
+  followUp.schedule(botId, request.seenEventId)
   return { bot, onSnapshot: false }
 }
 
@@ -234,7 +250,15 @@ export class BotItemReadEdits {
 
   private newReconciler(): BotItemReadReconciler {
     return new BotItemReadReconciler(
-      async (botId, alive) => (await editBotItemReadsOnSnapshot(this.host, botId, {}, alive)).kind,
+      async (botId, cap, alive) =>
+        (
+          await editBotItemReadsOnSnapshot(
+            this.host,
+            botId,
+            cap === undefined ? {} : { seenEventId: cap },
+            alive
+          )
+        ).kind,
       this.warn
     )
   }

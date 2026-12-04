@@ -269,7 +269,6 @@ export const BOT_METHODS = [
         await forgetDeletedBotTools(runtime, bot)
       }
       const deleted = await runtime.bots.delete(params)
-      runtime.botItems.reads.botDeleted(params.botId)
       if (bot) {
         releaseDeletedBotLinks(runtime, bot)
         await composioBotsOf(runtime).forget(bot.id)

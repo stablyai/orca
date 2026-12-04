@@ -1,12 +1,15 @@
 // Moves a bot's read cursor later when a read-state call could not get a consistent snapshot and applied its
-// marks without one. One entry per bot at most; each try is a visit (no marks), retried with backoff
-// (250 ms doubling to 8 s: 6 tries, 15,750 ms of timer delay), then dropped: the next visit or mark recomputes.
+// marks without one. One entry per bot at most; each try is a visit (no marks), capped at an older client's
+// explicit cursor when every call it stands for sent one, retried with backoff (250 ms doubling to 8 s: 6 tries,
+// 15,750 ms of timer delay), then dropped: the next visit or mark recomputes.
 
 /** What one try did: applied on a snapshot, collided with item writes again, or stopped between steps. */
 export type BotItemReadReconcileOutcome = 'applied' | 'collided' | 'stopped'
 
 type Entry = {
   token: symbol
+  /** The explicit cursor the visit stops at; undefined: the watermark. */
+  cap: number | undefined
   attempt: number
   timer: ReturnType<typeof setTimeout> | null
   cancelled: boolean
@@ -20,21 +23,29 @@ export class BotItemReadReconciler {
   private stopped = false
 
   constructor(
-    /** One visit-form edit; `alive` is false once this try was settled, cancelled or stopped. */
+    /** One visit-form edit, stopping at `cap` when set; `alive` is false once this try was settled, cancelled or
+     *  stopped. */
     private readonly attempt: (
       botId: string,
+      cap: number | undefined,
       alive: () => boolean
     ) => Promise<BotItemReadReconcileOutcome>,
     private readonly warn: (error: unknown) => void = () => {}
   ) {}
 
-  /** Coalesced: a bot already waiting keeps its timer and its count. */
-  schedule(botId: string): void {
-    if (this.stopped || this.entries.has(botId)) {
+  /** Coalesced: a bot already waiting keeps its timer and its count, its cap raised to cover this call too. */
+  schedule(botId: string, cap: number | undefined): void {
+    if (this.stopped) {
+      return
+    }
+    const waiting = this.entries.get(botId)
+    if (waiting) {
+      waiting.cap = widerCap(waiting.cap, cap)
       return
     }
     const entry: Entry = {
       token: Symbol(botId),
+      cap,
       attempt: 0,
       timer: null,
       cancelled: false
@@ -43,9 +54,13 @@ export class BotItemReadReconciler {
     this.arm(botId, entry)
   }
 
-  /** A snapshot-based edit landed for the bot: nothing is left to reconcile. */
-  settle(botId: string): void {
-    this.cancel(botId)
+  /** A snapshot-based edit landed for the bot, capped at `cap`: nothing is left to reconcile unless the bot waits
+   *  for a cursor past that cap. */
+  settle(botId: string, cap: number | undefined): void {
+    const entry = this.entries.get(botId)
+    if (entry && widerCap(entry.cap, cap) === cap) {
+      this.retire(botId, entry)
+    }
   }
 
   /** The bot was deleted. */
@@ -101,7 +116,7 @@ export class BotItemReadReconciler {
     }
     let outcome: BotItemReadReconcileOutcome
     try {
-      outcome = await this.attempt(botId, () => this.isCurrent(botId, entry))
+      outcome = await this.attempt(botId, entry.cap, () => this.isCurrent(botId, entry))
     } catch (error) {
       // A bot gone or a store that can't answer: the next visit or mark recomputes.
       this.warn(error)
@@ -125,4 +140,9 @@ export class BotItemReadReconciler {
     }
     this.arm(botId, entry)
   }
+}
+
+/** The later of two cursor caps; undefined (the watermark) is past any. */
+function widerCap(a: number | undefined, b: number | undefined): number | undefined {
+  return a === undefined || b === undefined ? undefined : Math.max(a, b)
 }

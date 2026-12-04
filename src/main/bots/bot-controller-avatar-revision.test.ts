@@ -34,6 +34,7 @@ vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 describe('BotController', () => {
   let store: Store
   let bots: BotController
+  const notify = vi.fn()
   const botsRoot = () => botsRootFolder()
 
   beforeEach(() => {
@@ -52,7 +53,7 @@ describe('BotController', () => {
     })
     bots = new BotController({
       getStore: () => store,
-      notifyBotsWritten: vi.fn(),
+      notifyBotsWritten: notify,
       createFolderWorkspace: async (input) =>
         (await projectGroups.createFolderWorkspace(input)).folderWorkspace,
       deleteFolderWorkspace: vi.fn(async () => undefined),
@@ -247,6 +248,19 @@ describe('BotController', () => {
       const manual = await bots.setAvatarImage(bot.id, squarePng(512, 1))
       expect((await bots.update(bot.id, { ...look, lookAtRevision: 2 })).avatar).toBe(manual.avatar)
       expect(await bots.readAvatarImage(bot.id)).toEqual(Buffer.from(squarePng(512, 1)))
+    })
+
+    it('notifies clients when a host-only save adopts a newer picture from the home, and not when it changes nothing they see', async () => {
+      const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
+      const saved = await bots.setAvatarImage(bot.id, squarePng(512))
+      // The profile's debounced save of the new picture never happened.
+      store.saveBot(bot)
+      notify.mockClear()
+      const fenced = await bots.update(bot.id, { itemIntentFence: [['win-1', 1]] })
+      expect(fenced).toMatchObject({ avatar: saved.avatar, avatarRevision: 1 })
+      expect(notify).toHaveBeenCalledTimes(1)
+      await bots.update(bot.id, { itemIntentFence: [['win-1', 2]] })
+      expect(notify).toHaveBeenCalledTimes(1)
     })
 
     it("keeps the revision in the home's bot.json, so a profile that lost its last save still refuses, renamed or not", async () => {

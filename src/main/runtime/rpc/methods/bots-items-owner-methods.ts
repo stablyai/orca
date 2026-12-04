@@ -287,7 +287,6 @@ const MARK = defineMethod({
     const prune = (params.prune ?? []).filter((uid) => !Object.hasOwn(params.marks, uid))
     const { bot, onSnapshot } = await context.runtime.botItems.reads.edit(params.botId, {
       marks: params.marks,
-      ...(prune.length > 0 ? { prune } : {}),
       ...(params.intent ? { intent: params.intent } : {})
     })
     // Landed without a snapshot: its marks are in, and an asked item that still has a mark is the device's to

@@ -276,7 +276,7 @@ describe('a raised cursor never turns a read item unread (S3)', () => {
           if (isBotItemMarkUnread(ol, c1, mark)) {
             continue
           }
-          // The host drops a `seen` the raised cursor covers.
+          // A `seen` the raised cursor covers, dropped once its item leaves Needs you or past the 500 bound.
           let compacted = mark
           if (mark?.seen !== undefined && mark.seen <= c2) {
             const { seen: _covered, ...rest } = mark
