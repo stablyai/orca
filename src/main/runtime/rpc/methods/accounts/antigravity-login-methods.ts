@@ -36,7 +36,8 @@ function bindLoginStream(
  *  agy wrote elsewhere (a terminal sign-in, a token refresh) without a Refresh. */
 export const ANTIGRAVITY_LOGIN_METHODS = [
   defineStreamingMethod({
-    // Only Settings' host account rows follow it, so chats never watch agy's login stores.
+    // Settings' host account rows follow it; usage-limited Antigravity chats on agy's own login
+    // also subscribe on the host while blocked.
     name: 'accounts.antigravityLoginSubscribe',
     permission: 'accounts-admin',
     params: null,

@@ -1,9 +1,10 @@
 import { RateLimitServiceResultPolicy } from './service-result-policy'
-import { withCodexReadingAccount } from '../providers/codex/codex-reading-account'
+import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import {
   isSystemDefaultClaudeAuth,
   type MiniMaxResolvedConfig,
   type ZcodePlanResolvedConfig,
+  type DeepSeekResolvedConfig,
   type OpenCodeGoResolvedConfig,
   toErrorMessage
 } from './service-types'
@@ -169,7 +170,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
         this.getCodexProvenance(target, codexHomePath)
     // Still the redeemed home, so its account (if it is that account's own home) took this reading.
     const attributed = stillActive
-      ? withCodexReadingAccount(fresh, currentCodexHome.readingAccount)
+      ? withUsageReadingAccount(fresh, currentCodexHome.readingAccount)
       : fresh
     const scopedCodex = this.applyStalePolicy(attributed, stateBeforeReset.codex)
     if (stillActive) {
@@ -265,6 +266,17 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     } catch (error) {
       // Key decryption failure affects ZCode only, not sibling refreshes.
       return { config: { site: 'zai', apiKey: '' }, error: toErrorMessage(error) }
+    }
+  }
+
+  protected async resolveDeepSeekConfig(): Promise<DeepSeekResolvedConfig> {
+    try {
+      return {
+        config: (await this.deepSeekConfigResolver?.()) ?? { apiKey: '', source: null },
+        error: null
+      }
+    } catch (error) {
+      return { config: { apiKey: '', source: null }, error: toErrorMessage(error) }
     }
   }
 }

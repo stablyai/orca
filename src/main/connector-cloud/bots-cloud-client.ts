@@ -10,6 +10,7 @@ import {
   ConnectorBotSlackStateResponse,
   ConnectorSlackGrantResponse,
   BOT_SLACK_SIGN_IN_OFF,
+  slackCloudFailure,
   type BotSlackResult,
   type ConnectorBotAvatarRequest,
   type ConnectorBotSlackPostAsRequest
@@ -39,6 +40,7 @@ import {
   ConnectorConnectStartRequestSchema,
   ConnectorConnectStartSchema
 } from '../../../cloud/packages/connector-contract/src/connect-messages'
+import type { ConnectorCallOptions } from './connector-transport'
 import type { ConnectorCloud } from './connector-cloud'
 import type { ConnectorResult } from './connector-cloud-request'
 
@@ -53,15 +55,7 @@ const teamQuery = (teamId: string | undefined, separator: '?' | '&'): string =>
   teamId === undefined ? '' : `${separator}team=${encodeURIComponent(teamId)}`
 
 function answer<T>(result: ConnectorResult<T>): BotSlackResult<T> {
-  if (result.ok) {
-    return result
-  }
-  const error =
-    result.error ??
-    (result.status === null
-      ? BOT_SLACK_DESKTOP_ERRORS.unreachable
-      : BOT_SLACK_DESKTOP_ERRORS.failed)
-  return { ok: false, error }
+  return result.ok ? result : slackCloudFailure(result)
 }
 
 /** A bare 404 is a cloud without that source's routes; a 404 with a code is that code. */
@@ -120,14 +114,19 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
         )
       ),
     /** Creates or resumes the bot's app; the link installs it. */
-    setUpSlackApp: async (botId: string, teamId: string) =>
+    setUpSlackApp: async (
+      botId: string,
+      teamId: string,
+      beforeSend?: ConnectorCallOptions['beforeSend']
+    ) =>
       answer(
         await cloud.call(
           `${botSlack(botId)}/apps`,
           { v: 1, teamId },
           ConnectorBotSlackAppResponse,
           {
-            timeoutMs: APP_SETUP_TIMEOUT_MS
+            timeoutMs: APP_SETUP_TIMEOUT_MS,
+            beforeSend
           }
         )
       ),

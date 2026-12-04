@@ -24,6 +24,16 @@ type WindowWakePtyBinding = IDisposable & {
 
 const DPR_RECOVERY_RETRY_FRAMES = 16
 
+function measureWakeRecovery(kind: string, clearGlyphAtlases: boolean, recover: () => void): void {
+  const startedAt = performance.now()
+  recordTerminalFreezeBreadcrumb(kind, { clearGlyphAtlases })
+  try {
+    recover()
+  } finally {
+    recordTerminalFreezeBreadcrumb(`${kind}:end`, { durationMs: performance.now() - startedAt })
+  }
+}
+
 export function useTerminalWindowWakeRecovery({
   isVisible,
   isChatViewMode,
@@ -68,44 +78,46 @@ export function useTerminalWindowWakeRecovery({
       clearGlyphAtlases: boolean,
       source: 'focus' | 'visibilitychange' | 'system-resumed'
     ): void => {
-      // Record trigger and atlas-clear evidence for wake diagnosis; source-specific kinds prevent focus/resume coalescing while same-source repeats fold.
-      recordTerminalFreezeBreadcrumb(`wake-recovery:${source}`, { clearGlyphAtlases })
-      // Focus and visibility often fire together; keep one immediate recovery and one settled RAF pass.
-      if (wakeRecoveryFrameId !== null) {
-        // A coalesced settled pass may only strengthen: later focus must not cancel a genuine wake’s atlas clear.
-        settledClearGlyphAtlases = settledClearGlyphAtlases || clearGlyphAtlases
-        return
-      }
-      const manager = managerRef.current
-      if (!manager) {
-        return
-      }
-      recoverVisibleTerminalWindowWake({
-        manager,
-        isActive: isActiveRef.current,
-        isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(manager),
-        clearGlyphAtlases
-      })
-      if (typeof requestAnimationFrame !== 'function') {
-        reassertPanePtySizes()
-        return
-      }
-      settledClearGlyphAtlases = clearGlyphAtlases
-      wakeRecoveryFrameId = requestAnimationFrame(() => {
-        wakeRecoveryFrameId = null
-        const clearGlyphAtlasesOnSettle = settledClearGlyphAtlases
-        settledClearGlyphAtlases = false
-        const settledManager = managerRef.current
-        if (!settledManager || !isVisibleRef.current) {
+      measureWakeRecovery(`wake-recovery:${source}`, clearGlyphAtlases, () => {
+        // Focus and visibility often fire together; keep one immediate recovery and one settled RAF pass.
+        if (wakeRecoveryFrameId !== null) {
+          // A coalesced settled pass may only strengthen: later focus must not cancel a genuine wake’s atlas clear.
+          settledClearGlyphAtlases = settledClearGlyphAtlases || clearGlyphAtlases
+          return
+        }
+        const manager = managerRef.current
+        if (!manager) {
           return
         }
         recoverVisibleTerminalWindowWake({
-          manager: settledManager,
+          manager,
           isActive: isActiveRef.current,
-          isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(settledManager),
-          clearGlyphAtlases: clearGlyphAtlasesOnSettle
+          isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(manager),
+          clearGlyphAtlases
         })
-        reassertPanePtySizes()
+        if (typeof requestAnimationFrame !== 'function') {
+          reassertPanePtySizes()
+          return
+        }
+        settledClearGlyphAtlases = clearGlyphAtlases
+        wakeRecoveryFrameId = requestAnimationFrame(() => {
+          measureWakeRecovery(`wake-recovery:${source}:settled`, settledClearGlyphAtlases, () => {
+            wakeRecoveryFrameId = null
+            const clearGlyphAtlasesOnSettle = settledClearGlyphAtlases
+            settledClearGlyphAtlases = false
+            const settledManager = managerRef.current
+            if (!settledManager || !isVisibleRef.current) {
+              return
+            }
+            recoverVisibleTerminalWindowWake({
+              manager: settledManager,
+              isActive: isActiveRef.current,
+              isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(settledManager),
+              clearGlyphAtlases: clearGlyphAtlasesOnSettle
+            })
+            reassertPanePtySizes()
+          })
+        })
       })
     }
     // Frequent refocus atlas clears race xterm page merging; retry WebGL/refit with pane-scoped repaint instead.

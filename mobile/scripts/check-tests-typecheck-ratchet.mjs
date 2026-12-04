@@ -14,7 +14,12 @@ const ERROR_LINE = /^(\S.*?)\(\d+,\d+\): error TS\d+:/
 
 // Tests outside the RN program. Checked transfers are the roots of tsconfig.test.node.json and must pass
 // that strict program; the rest are legacy runtime-only allowances whose bodies nothing typechecks.
-export const TESTS_OUTSIDE_PROGRAM = new Map([])
+export const TESTS_OUTSIDE_PROGRAM = new Map([
+  [
+    'src/worktree/catalog/large-catalog-page.test.ts',
+    'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
+  ]
+])
 
 // Normalize tsc’s host separators to POSIX baseline paths or Windows reports every entry stale and added.
 const toPosix = (filePath) => filePath.replaceAll('\\', '/')

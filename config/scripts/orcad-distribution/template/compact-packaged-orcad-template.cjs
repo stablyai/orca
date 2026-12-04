@@ -124,7 +124,8 @@ function compactPackagedOrcadTemplate(resourcesDir) {
   }
 
   if (removedCount > 0) {
-    manifest.schemaVersion = 5
+    // packagedCommonPaths needs schemaVersion >= 5; verify derives standalone from 6, so never downgrade it.
+    manifest.schemaVersion = Math.max(manifest.schemaVersion ?? 3, 5)
     manifest.packagedCommonPaths = packagedCommonPaths
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
     pruneEmptyDirs(templateDir, templateDir)
