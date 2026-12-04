@@ -48,7 +48,7 @@ export const BOT_REQUEST_OUTCOME_METHOD = defineMethod({
 /** What Orca's record says of a request's message, as the reading below says it: for Find, which
  *  counts a request as the chat shows it. */
 export function readBotRequestAdmission(
-  db: Pick<OrchestrationDb, 'getBotRequest' | 'getMessageById'>,
+  db: OrchestrationDb,
   messageId: string
 ): BotRequestMailHostReading {
   const request = db.getBotRequest(messageId) ? db.getMessageById(messageId) : undefined
