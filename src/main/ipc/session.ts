@@ -156,14 +156,18 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
         : null
     const relayStatus = carriedRelayStatus(applied)
     const withRelays = relayStatus ? { relays: relayStatus } : {}
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN && isNoopWindowSessionPatch(stored, save)) {
+    if (
+      ORCA_LAYOUT_OWNER_IS_MAIN
+        ? Object.keys(save).length === 0
+        : isNoopWindowSessionPatch(stored, save)
+    ) {
       if (applied?.patch) {
         store.patchWorkspaceSessionRelays(applied.patch, hostId, applied.changedTabIds)
         applied.stored()
         return { status: 'applied', ...withRelays }
       }
       noteWindowSessionSaveUnchanged(hostId)
-      return { status: 'unchanged', ...withRelays }
+      return { status: 'unchanged', ...withRelays, ...(unkept ? { unkept } : {}) }
     }
     // One publish for the entries and the relay ids that ride with them.
     store.patchWorkspaceSession({ ...save, ...applied?.patch }, hostId, written)

@@ -50,6 +50,10 @@ export function openCodeWslPath(path: string): ReturnType<typeof parseWslUncPath
   return process.platform === 'win32' ? parseWslUncPath(path) : null
 }
 
+export function existingOpenCodeWslClient(distro: string): OpenCodeSqliteWorkerClient | undefined {
+  return clients.get(distro.toLowerCase())
+}
+
 export async function openCodeWslClient(
   distro: string,
   dbPath: string,

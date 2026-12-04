@@ -6,7 +6,8 @@ import { codexJournalItem } from '../items/codex-structured-item-translation'
 import {
   codexItemIdentity,
   readCodexThreadItem,
-  type CodexThreadItem
+  type CodexThreadItem,
+  codexTurnItemKey
 } from '../items/codex-thread-item-identity'
 import { createCodexStructuredItemStreams } from '../items/codex-structured-item-streams'
 import type { CodexHelperName } from '../items/codex-collab-agent-item-translation'
@@ -45,7 +46,7 @@ export class CodexJournalItems {
   readonly ordinals = new CodexTurnOrdinals()
   readonly activeItems = new Map<string, CodexActiveJournalItem>()
   readonly streams
-  /** Each item's row, by `codexStructuredItemKey`. */
+  /** Each item's row: live by `codexStructuredItemKey`; imported or seeded by `codexTurnItemKey`. */
   readonly identities = new Map<string, AgentJournalItemIdentity>()
   private readonly details = new Map<string, string>()
 
@@ -244,10 +245,10 @@ export class CodexJournalItems {
     turnId: string | null,
     item: Parameters<typeof codexItemIdentity>[0]['item']
   ): AgentJournalItemIdentity {
-    const key = this.deps.historyImport
-      ? JSON.stringify([threadId, turnId, item.id])
-      : codexStructuredItemKey(threadId, item.id)
-    const existing = this.identities.get(key)
+    const turnKey = codexTurnItemKey(threadId, turnId, item.id)
+    const key = this.deps.historyImport ? turnKey : codexStructuredItemKey(threadId, item.id)
+    // A row history import left running is seeded under its turn; its live end updates it.
+    const existing = this.identities.get(turnKey) ?? this.identities.get(key)
     // Providers can reuse a message id in a later turn; that message is a new row.
     if (existing && !(turnId && existing.provider === 'codex' && existing.turnId !== turnId)) {
       return existing
