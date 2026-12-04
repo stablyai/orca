@@ -21,7 +21,9 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 
 // Toasts render outside the React tree, and item rows handle their own toggle/switch on click.
 // Nested menus/dialogs/pickers inside BotItemView are React descendants, so Radix DismissableLayer keeps them open.
-const KEEP_OPEN_OUTSIDE_SELECTOR = '[data-sonner-toaster], [data-activity-inbox-item-row]'
+// The whole row, so its read/clear actions and checkbox don't dismiss the popover either.
+const KEEP_OPEN_OUTSIDE_SELECTOR =
+  '[data-sonner-toaster], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls]'
 
 function shouldIgnoreOutsideInteraction(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(KEEP_OPEN_OUTSIDE_SELECTOR) !== null
@@ -42,7 +44,7 @@ export function ActivityInboxBotItemPopover({
   canOpenInBot?: boolean
   onOpenChange: (open: boolean) => void
   onOpenInBot: () => void
-  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLLIElement>) => React.ReactNode
+  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
 }): React.JSX.Element {
   return (
     <ActivityInboxBotItemPopoverFrame
@@ -84,11 +86,11 @@ export function ActivityInboxBotItemPopoverFrame({
   canOpenInBot?: boolean
   onOpenChange: (open: boolean) => void
   onOpenInBot: () => void
-  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLLIElement>) => React.ReactNode
+  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
   children: (commentRef: React.RefObject<BotItemCommentBoxHandle | null>) => React.ReactNode
 }): React.JSX.Element {
   const contentId = useId()
-  const anchorRef = useRef<HTMLLIElement | null>(null)
+  const anchorRef = useRef<HTMLDivElement | null>(null)
   const paneRef = useRef<HTMLDivElement | null>(null)
   const commentRef = useRef<BotItemCommentBoxHandle | null>(null)
   // Radix fires onCloseAutoFocus in a setTimeout after unmount, so record inside-dismissal intent before closing.
@@ -126,9 +128,11 @@ export function ActivityInboxBotItemPopoverFrame({
           if (dismissedFromInsideRef.current) {
             dismissedFromInsideRef.current = false
             event.preventDefault()
-            anchorRef.current?.querySelector<HTMLButtonElement>('button')?.focus({
-              preventScroll: true
-            })
+            anchorRef.current
+              ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
+              ?.focus({
+                preventScroll: true
+              })
           }
         }}
         onEscapeKeyDown={(event) => {
@@ -153,7 +157,7 @@ export function ActivityInboxBotItemPopoverFrame({
             event.preventDefault()
           }
         }}
-        className="flex h-[min(860px,calc(100vh-24px),var(--radix-popover-content-available-height,860px))] w-[min(460px,var(--radix-popover-content-available-width,460px))] min-w-[280px] flex-col [--bot-item-surface:var(--popover)]"
+        className="flex h-[min(860px,calc(100vh-24px),var(--radix-popover-content-available-height,860px))] w-[min(460px,var(--radix-popover-content-available-width,460px))] min-w-[280px] flex-col [--bot-item-gutter:16px] [--bot-item-surface:#ffffff] dark:[--bot-item-surface:rgb(31,31,35)]"
       >
         <ActivityInboxBotItemPopoverPane
           bot={bot}
@@ -213,7 +217,7 @@ function ActivityInboxBotItemPopoverPane({
         }
       }}
     >
-      <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-2">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-4 py-2">
         <BotAvatar bot={bot} className="size-4 shrink-0 rounded-full text-[9px]" />
         <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
           {bot.name}

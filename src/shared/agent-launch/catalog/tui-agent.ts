@@ -45,6 +45,7 @@ export type TuiAgent =
   | 'zcode' // ZCode (Z.ai `zcode` CLI)
   | 'prime-agent' // Prime Agent (Prime Intellect)
   | 'dsh' // DeepSeek Harness (`dsh`, launched through its `dsh-tui` terminal profile)
+  | 'reasonix' // Reasonix (DeepSeek-native, `reasonix` CLI)
   | 'jcode'
 
 /** A named launch setup of a built-in agent. It starts the base agent with its own command,

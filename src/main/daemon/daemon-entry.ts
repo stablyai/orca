@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
 import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
 import { warmWindowsConptyOnce } from './pty-subprocess/windows-conpty-warmup'
-import { warmPwshAvailabilityCache } from '../pty/shell-startup/pwsh'
+import { shutdownSharedRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { detectOwnCgroupScopeUnit, ownFreshDaemonScope } from './process-scopes/daemon-cgroup-scope'
@@ -19,7 +19,10 @@ import {
 } from '../providers/shell-launch/macos/tcc-login-shell'
 import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-session-death-watch'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
-import { readCurrentDaemonReadyIdentity } from './endpoint/identity/daemon-ready-identity'
+import {
+  readCurrentDaemonReadyIdentity,
+  reportDaemonReady
+} from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
 import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
 import {
@@ -62,8 +65,6 @@ async function main(): Promise<void> {
     daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
   startDaemonScopeDeathWatch({ daemonScope, log })
-  void warmPwshAvailabilityCache()
-
   // Detached stderr is unavailable; retain TCC preflight failures in diagnostic logs.
   const runMacosLoginPreflight = async (): Promise<void> => {
     const outcome = await prepareMacosTccLoginShell()
@@ -112,6 +113,7 @@ async function main(): Promise<void> {
         await daemon.shutdown()
         daemon = null
       }
+      await shutdownSharedRustPtyHostClient()
     } catch (err) {
       daemonLog.log('shutdown-error', { message: (err as Error)?.message })
     } finally {
@@ -183,9 +185,7 @@ async function main(): Promise<void> {
       process.platform === 'darwin' &&
       process.ppid === 1 &&
       process.env.ORCA_PROVIDER_HOST === '1' &&
-      /\/(?:Orca Agents|Orca Terminal Host)\.app\/Contents\/MacOS\/(?:Orca Agents|orca-terminal-host)$/.test(
-        process.execPath
-      ),
+      process.execPath.endsWith('/Orca Agents.app/Contents/MacOS/Orca Agents'),
     ...(pidPath ? { pidPath } : {}),
     ...(launchNonce ? { launchNonce } : {}),
     ...(pidPath ? { startedAtMs } : {}),
@@ -226,23 +226,21 @@ async function main(): Promise<void> {
           : {})
       }),
     onIdleShutdown: () => {
+      shutdownDeadline.cancel()
       deathWatch?.stop()
       shuttingDown = true
       daemonLog.log('shutdown', { reason: 'idle' })
-      process.exit(0)
+      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
     },
     onRpcShutdown: () => {
       shutdownDeadline.cancel()
-      process.exit(0)
+      void shutdownSharedRustPtyHostClient().finally(() => process.exit(0))
     },
     onShutdownRequested: beginShutdown
   })
   deathWatch?.start()
 
-  if (process.send) {
-    process.send({ type: 'ready', ...readyIdentity })
-  }
-  daemonLog.log('ready')
+  reportDaemonReady(readyIdentity, daemonLog)
 
   warmWindowsConptyOnce()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.

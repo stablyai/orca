@@ -17,6 +17,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
   agentCopy?: string
+  userConversationName?: string
 }): string {
   return computeAgentSessionPayloadFingerprint({
     method: 'agentSession.create',
@@ -30,7 +31,8 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
       firstMessage: params.firstMessage,
       optionsMode: params.optionsMode,
       options: params.options,
-      agentCopy: params.agentCopy
+      agentCopy: params.agentCopy,
+      userConversationName: params.userConversationName
     }
   })
 }

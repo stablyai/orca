@@ -33,6 +33,7 @@ import { useMobileNativeChatTailFollow } from './transcript/viewport/use-mobile-
 import { useMobileNativeChatTurnDisclosure } from './transcript/turn-state/use-mobile-native-chat-turn-disclosure'
 import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile-native-chat-input-lease'
 import { MobileNativeChatLiveLine } from './transcript/messages/MobileNativeChatLiveLine'
+import { tuiAgentDisplayName } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { MobileNativeChatAwaitingInputRow } from './transcript/messages/MobileNativeChatAwaitingInputRow'
 import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftComposer'
@@ -179,6 +180,8 @@ export function MobileNativeChatView({
   )
   // Lock only terminal-backed Send (shown or deferred): it can answer an agent prompt, while drafting is harmless and structured sends queue.
   const expandedPromptOwnsSend = !structuredActivityUi && (promptShown || promptDeferred)
+  // The card shows the question (an approval comes first; OMP's card can't), so its pending line steps aside.
+  const asksNow = promptShown && (ask != null ? !askRequiresTerminal : permission == null)
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
@@ -285,6 +288,7 @@ export function MobileNativeChatView({
     ) : turns.liveLine ? (
       <MobileNativeChatLiveLine
         line={turns.liveLine}
+        waitingOn={agent ? (tuiAgentDisplayName(agent) ?? agent) : null}
         onToggleReasoning={turns.onToggleReasoning}
         fontScale={fontScale}
       />
@@ -388,12 +392,12 @@ export function MobileNativeChatView({
                           layoutKey
                         }}
                         {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
-                        itemJump={itemJump}
                         rows={turns.listMessages}
                         runs={turns.presentation.workRuns.heads}
                         roots={disclosures.roots}
                         contentContainerStyle={styles.listContent}
-                        pinchGesture={pinchGesture}
+                        {...{ itemJump, pinchGesture }}
+                        promptCardState={asksNow ? 'shown' : collapsed ? 'folded' : null}
                       />
                     </MobileWorkerApprovalReceiptsContext>
                   </MobileNativeChatScrollRootsBoundary>

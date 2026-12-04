@@ -8,16 +8,18 @@ import {
   createPendingWorkerLaunchReceipt,
   formatDroppedRetryLaunchWarning,
   joinWorkerStartWarnings,
-  parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
-  type OrchestrationWorkerLaunchReceipt,
-  type RecordedWorkerLaunchOptions
+  type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
+import {
+  parseRecordedWorkerLaunchOptions,
+  type RecordedWorkerLaunchOptions
+} from './launch/worker-recorded-launch-options'
 
 type RetryLaunchRuntime = Partial<Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher'>>
 
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
-  /launch-time model selection|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
+  /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
 
 /** Rehydrates `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
 export function withRetryWorkerLaunchDefaults<

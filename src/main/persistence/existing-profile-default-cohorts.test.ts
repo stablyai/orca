@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { nativeChatMarksNewMessages } from '../../shared/native-chat/settings/native-chat-appearance-settings'
+import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   closeTestStores,
+  createSqliteTestStore,
   createStore,
   dataFile,
   readPersistedState,
@@ -13,12 +15,17 @@ import {
   writePersistedStateJson
 } from './persistence-test-harness'
 import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
+import { openProfileStateDatabase } from './profile-state/database/profile-state-database'
+import { readProfileStateRevision } from './profile-state/database/profile-state-revision'
+import { writeProfileStateDomains } from './profile-state/documents/profile-state-domain-writes'
+import * as versionedExport from './profile-state/legacy-json/profile-state-versioned-export'
 import {
   updateAgentHookSettingsFromProfileState,
   updateAgentHookSettingsInProfileState
 } from './profile-state/offline-access/profile-state-offline-settings'
 import { initializeNewOrcaProfileState } from '../orca-profiles/storage/new-profile-state'
 import { getOrcaProfileDataFile } from '../orca-profiles/profile-storage-paths'
+import { Store } from './loading-store/store'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -186,6 +193,360 @@ describe('existing-profile default cohorts', () => {
     expect(downgraded.deleteAgentTranscriptsWithWorkspace).toBe(false)
   })
 
+  const telemetryOnlyProfile = {
+    settings: {
+      telemetry: { optedIn: true, existedBeforeTelemetryRelease: false, installId: 'install-1' }
+    }
+  }
+  const excludedNewProfileAudience = { version: 1, membership: 'excluded', basis: 'new-profile' }
+  const noCardNotices = { worktreeCardsIntroNoticeSeen: true, worktreeCardsUpdateNoticeSeen: true }
+  const noFreshProfileNotices = {
+    ...noCardNotices,
+    statusBarCompactChangeNoticeDismissed: true,
+    usagePercentageDisplayChangeNoticeDismissed: true
+  }
+  const offlineLocation = () => ({
+    dataFile: dataFile(),
+    databaseFile: profileStateDatabaseFile(testState.dir),
+    profileId: 'persistence-test'
+  })
+
+  async function expectCardsAcrossRestart(
+    open: () => Store,
+    newCards: boolean,
+    notices: Record<string, boolean>,
+    hooksEnabled?: boolean,
+    chatUiTip?: ReturnType<Store['getChatUiLaunchTipVariant']>
+  ): Promise<void> {
+    for (let run = 0; run < 2; run++) {
+      const store = open()
+      expect(store.getSettings().experimentalNewWorktreeCardStyle).toBe(newCards)
+      expect(store.getUI()).toMatchObject(notices)
+      if (hooksEnabled !== undefined) {
+        expect(store.getSettings().agentStatusHooksEnabled).toBe(hooksEnabled)
+      }
+      if (chatUiTip !== undefined) {
+        expect(store.getChatUiLaunchTipVariant()).toBe(chatUiTip)
+      }
+      await store.flushAsync()
+      await closeTestStores()
+    }
+  }
+
+  it.each([
+    [
+      'inherited opt-in',
+      { optedIn: true, installId: 'inherited', existedBeforeTelemetryRelease: true }
+    ],
+    [
+      'inherited opt-out',
+      { optedIn: false, installId: 'inherited', existedBeforeTelemetryRelease: true }
+    ],
+    ['no consent', undefined]
+  ] as const)(
+    'starts a profile created with %s on the new cards without notices',
+    async (_, telemetry) => {
+      installFakeAppEnvironment({ getPath: () => testState.dir })
+      initializeNewOrcaProfileState('persistence-test', telemetry, testState.dir)
+      const createdFile = getOrcaProfileDataFile('persistence-test', testState.dir)
+      expect(readPersistedState(createdFile).chatUiLaunchTipAudience).toEqual(
+        excludedNewProfileAudience
+      )
+      await expectCardsAcrossRestart(
+        () => createSqliteTestStore(Store, { dataFile: createdFile }),
+        true,
+        noCardNotices,
+        undefined,
+        'none'
+      )
+    }
+  )
+
+  // Preservation controls: these pass with or without the fix.
+  it('starts a new profile on the new cards without notices and keeps a later Classic choice', async () => {
+    await expectCardsAcrossRestart(createStore, true, noCardNotices, undefined, 'none')
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(excludedNewProfileAudience)
+    const store = createStore()
+    store.updateSettings({ experimentalNewWorktreeCardStyle: false })
+    await store.flushAsync()
+    await closeTestStores()
+    await expectCardsAcrossRestart(createStore, false, noCardNotices)
+  })
+
+  it.each([
+    ['saved Classic', { experimentalNewWorktreeCardStyle: false }, false, true, false],
+    ['saved New', { experimentalNewWorktreeCardStyle: true }, true, false, false],
+    ['no saved choice', { theme: 'dark' }, false, false, false]
+  ])(
+    'keeps an existing profile with %s on its cards and notice state',
+    async (_, settings, newCards, introSeen, updateSeen) => {
+      const notices = {
+        worktreeCardsIntroNoticeSeen: introSeen,
+        worktreeCardsUpdateNoticeSeen: updateSeen
+      }
+      writeDataFile({ ...legacyProfile(settings), ui: notices })
+      await expectCardsAcrossRestart(createStore, newCards, notices)
+    }
+  )
+
+  it('excludes raw telemetry-only startup from the Chat UI upgrade across restart', async () => {
+    writeDataFile(telemetryOnlyProfile)
+    await expectCardsAcrossRestart(createStore, true, noCardNotices, undefined, 'none')
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(excludedNewProfileAudience)
+  })
+
+  const offlineFreshProfiles = [
+    ['an absent profile', undefined],
+    ['telemetry-only JSON', telemetryOnlyProfile]
+  ] as const
+
+  async function expectOfflineFreshProfile(): Promise<void> {
+    const persisted = readPersistedState()
+    expect(persisted.chatUiLaunchTipAudience).toEqual(excludedNewProfileAudience)
+    expect(persisted.settings.agentStatusHooksEnabled).toBe(false)
+    await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, false, 'none')
+  }
+
+  it.each(offlineFreshProfiles)(
+    'starts %s on the new cards without notices after an offline hooks change',
+    async (_, saved) => {
+      if (saved) {
+        writeDataFile(saved)
+      }
+      updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+      await expectOfflineFreshProfile()
+    }
+  )
+
+  function interruptOfflineHooksAfterPublishing(): void {
+    const exportFailure = new Error('interrupted before writing the recovery export')
+    const writeExport = vi
+      .spyOn(versionedExport, 'writeVersionedProfileStateExport')
+      .mockImplementationOnce(() => {
+        throw exportFailure
+      })
+    try {
+      const location = offlineLocation()
+      expect(() => updateAgentHookSettingsFromProfileState(location, false)).toThrow(exportFailure)
+      expect(existsSync(location.databaseFile)).toBe(true)
+      const published = readPersistedState()
+      expect(published.chatUiLaunchTipAudience).toEqual(excludedNewProfileAudience)
+      expect(published.settings.agentStatusHooksEnabled).not.toBe(false)
+    } finally {
+      writeExport.mockRestore()
+    }
+  }
+
+  it.each(offlineFreshProfiles)(
+    'opens %s without notices after publication interrupted the offline hooks change',
+    async (_, saved) => {
+      if (saved) {
+        writeDataFile(saved)
+      }
+      interruptOfflineHooksAfterPublishing()
+      await expectCardsAcrossRestart(createStore, true, noFreshProfileNotices, undefined, 'none')
+    }
+  )
+
+  it.each(offlineFreshProfiles)(
+    'retries an interrupted offline hooks change for %s before reopening',
+    async (_, saved) => {
+      if (saved) {
+        writeDataFile(saved)
+      }
+      interruptOfflineHooksAfterPublishing()
+      updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+      await expectOfflineFreshProfile()
+    }
+  )
+
+  it('seeds fresh notices on an already imported telemetry-only SQLite profile', async () => {
+    writePersistedStateJson(dataFile(), JSON.stringify(telemetryOnlyProfile))
+    updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+    await expectOfflineFreshProfile()
+  })
+
+  it('seeds fresh notices on a telemetry-only SQLite profile whose run history was removed', async () => {
+    writePersistedStateJson(
+      dataFile(),
+      JSON.stringify({ ...telemetryOnlyProfile, automationRuns: [{ id: 'run-1' }] })
+    )
+    const { databaseFile, profileId } = offlineLocation()
+    const { db } = openProfileStateDatabase(databaseFile, profileId)
+    try {
+      writeProfileStateDomains(db, {
+        expectedRevision: readProfileStateRevision(db),
+        replacements: [{ domain: 'automationRuns', payload: null }]
+      })
+    } finally {
+      db.close()
+    }
+    expect(readPersistedState()).toEqual(telemetryOnlyProfile)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+    await expectOfflineFreshProfile()
+  })
+
+  it('seeds fresh notices on an empty revision-zero SQLite profile', async () => {
+    const { databaseFile, profileId } = offlineLocation()
+    openProfileStateDatabase(databaseFile, profileId).db.close()
+    updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+    await expectOfflineFreshProfile()
+    // The default UI's markers survive, so the setup guide skips legacy progress handling.
+    expect(createStore().getUI().setupGuideBrowserMilestoneMigrated).toBe(true)
+  })
+
+  it.each([
+    ['Classic', false, true, false],
+    ['New', true, false, true]
+  ])(
+    'keeps a saved %s choice and notice state through an offline hooks change',
+    async (_, newCards, introSeen, compactDismissed) => {
+      const notices = {
+        worktreeCardsIntroNoticeSeen: introSeen,
+        worktreeCardsUpdateNoticeSeen: false,
+        statusBarCompactChangeNoticeDismissed: compactDismissed,
+        usagePercentageDisplayChangeNoticeDismissed: !compactDismissed
+      }
+      writeDataFile({
+        ...legacyProfile({ experimentalNewWorktreeCardStyle: newCards }),
+        ui: notices
+      })
+      updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+      await expectCardsAcrossRestart(createStore, newCards, notices, false)
+    }
+  )
+
+  it.each([
+    ['direct', updateAgentHookSettingsInProfileState],
+    ['maintenance', updateAgentHookSettingsFromProfileState]
+  ] as const)(
+    'changes only the hooks setting of a saved Classic profile through the %s entry despite a corrupt unrelated domain',
+    (_, update) => {
+      const saved = {
+        experimentalNewWorktreeCardStyle: false,
+        theme: 'dark',
+        agentStatusHooksEnabled: true,
+        agentCmdOverrides: { claude: 'my-claude' },
+        disabledTuiAgents: ['gemini']
+      }
+      writePersistedStateJson(
+        dataFile(),
+        JSON.stringify({
+          ...legacyProfile(saved),
+          ui: { worktreeCardsIntroNoticeSeen: true, worktreeCardsUpdateNoticeSeen: false }
+        })
+      )
+      const location = offlineLocation()
+      const storedRows = () => {
+        const { db } = openProfileStateDatabase(location.databaseFile, location.profileId)
+        try {
+          return db
+            .prepare('SELECT * FROM profile_state_documents ORDER BY domain')
+            .all()
+            .map((row) => ({ ...row }))
+        } finally {
+          db.close()
+        }
+      }
+      const { db } = openProfileStateDatabase(location.databaseFile, location.profileId)
+      try {
+        db.prepare('UPDATE profile_state_documents SET payload = ? WHERE domain = ?').run(
+          '{"pr":',
+          'githubCache'
+        )
+      } finally {
+        db.close()
+      }
+      // A whole-profile read rejects the row, so the update must not read it.
+      expect(() => readPersistedState()).toThrow(/githubCache/)
+      const before = storedRows()
+
+      expect(update(location, false)).toEqual({
+        settingsPath: location.databaseFile,
+        settings: {
+          agentCmdOverrides: { claude: 'my-claude' },
+          disabledTuiAgents: ['gemini']
+        }
+      })
+
+      const after = storedRows()
+      const otherRows = (rows: typeof before) => rows.filter((row) => row.domain !== 'settings')
+      expect(otherRows(after)).toEqual(otherRows(before))
+      const settingsRow = after.find((row) => row.domain === 'settings')
+      const settings = JSON.parse(String(settingsRow?.payload))
+      expect(settings).toMatchObject({ ...saved, agentStatusHooksEnabled: false })
+      expect(settings).not.toHaveProperty('telemetry')
+    }
+  )
+
+  it.each([
+    [
+      'eligible',
+      { version: 1, membership: 'eligible', basis: 'chat-ui-off' },
+      { version: 1, membership: 'eligible', basis: 'chat-ui-off' },
+      'chat-ui-off'
+    ],
+    [
+      'excluded',
+      { version: 1, membership: 'excluded', basis: 'new-profile' },
+      { version: 1, membership: 'excluded', basis: 'new-profile' },
+      'none'
+    ],
+    [
+      'malformed',
+      { version: 0, membership: 'eligible', basis: 'chat-ui-off' },
+      { version: 1, membership: 'excluded', basis: 'unreadable-record' },
+      'none'
+    ]
+  ] as const)(
+    'preserves a saved %s Chat UI audience through the offline write before interpreting it on load',
+    async (_, saved, loaded, variant) => {
+      writePersistedStateJson(
+        dataFile(),
+        JSON.stringify({ ...telemetryOnlyProfile, chatUiLaunchTipAudience: saved })
+      )
+      updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+      expect(readPersistedState().chatUiLaunchTipAudience).toEqual(saved)
+      for (let run = 0; run < 2; run++) {
+        const store = createStore()
+        expect(store.getChatUiLaunchTipVariant()).toBe(variant)
+        await store.flushAsync()
+        await closeTestStores()
+        expect(readPersistedState().chatUiLaunchTipAudience).toEqual(loaded)
+      }
+    }
+  )
+
+  it('keeps a telemetry settings row with existing UI state eligible for the Chat UI upgrade', async () => {
+    writePersistedStateJson(
+      dataFile(),
+      JSON.stringify({ ...telemetryOnlyProfile, ui: { sidebarWidth: 300 } })
+    )
+    updateAgentHookSettingsFromProfileState(offlineLocation(), false)
+    expect(readPersistedState().chatUiLaunchTipAudience).toBeUndefined()
+    const store = createStore()
+    expect(store.getChatUiLaunchTipVariant()).toBe('chat-ui-off')
+    await store.flushAsync()
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual({
+      version: 1,
+      membership: 'eligible',
+      basis: 'chat-ui-off'
+    })
+  })
+
+  it('keeps an existing Chat UI opt-in eligible when recording its audience', async () => {
+    writeDataFile(legacyProfile({ experimentalNativeChat: true }))
+    const store = createStore()
+    expect(store.getChatUiLaunchTipVariant()).toBe('chat-ui-on')
+    expect(store.getSettings().agentDefaultSurface).toBe('chat')
+    await store.flushAsync()
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual({
+      version: 1,
+      membership: 'eligible',
+      basis: 'chat-ui-on'
+    })
+  })
+
   it('marks new chat messages only for existing profiles without a choice', async () => {
     const fresh = createStore()
     expect(nativeChatMarksNewMessages(fresh.getSettings())).toBe(false)
@@ -208,7 +569,7 @@ describe('existing-profile default cohorts', () => {
 
   it('keeps New messages on for an existing profile after an offline write that spreads defaults', async () => {
     writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
-    updateAgentHookSettingsInProfileState(
+    updateAgentHookSettingsFromProfileState(
       {
         dataFile: dataFile(),
         databaseFile: profileStateDatabaseFile(testState.dir),

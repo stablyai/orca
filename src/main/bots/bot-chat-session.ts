@@ -9,12 +9,14 @@ import {
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
-import type { StructuredAgentSessionCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
+import type { InProcessCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
+export { requireStructuredHost } from './bot-structured-host'
 import {
   sendAgentTurn,
   type StructuredAgentTurnHost,
@@ -40,19 +42,17 @@ import {
 } from './bot-run-message-body'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
-import { showBotSessionTab } from './bot-session-tab-show'
+import {
+  showBotSessionTab,
+  syncBotSessionTabSnapshot,
+  type BotSessionTabHost
+} from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
-  QueuedCarryHost & {
-    deps: {
-      store: {
-        isSessionTabVisible?: (sessionId: string) => boolean
-      }
-    }
-  }
+  QueuedCarryHost &
+  BotSessionTabHost
 
 export type BotChatDependencies = {
   bots: Pick<BotController, 'list' | 'setChatSession'>
@@ -62,6 +62,8 @@ export type BotChatDependencies = {
   createChat: (bot: Bot, sessionId: string) => Promise<void>
   /** Shows the Chat's tab again if it was closed. */
   showTab: (bot: Bot, sessionId: string) => Promise<void>
+  /** Repairs a persisted-visible tab missing from the live snapshot without reloading durable visibility. */
+  syncVisibleTab?: (host: BotChatHost, bot: Bot, sessionId: string) => boolean
   /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab. */
   closeChat: (
     sessionId: string
@@ -121,11 +123,13 @@ export function botChatSessions(deps: BotChatDependencies) {
     )
 
   const shown = async (host: BotChatHost, bot: Bot, sessionId: string): Promise<string> => {
-    // Already visible on this host: skip republishing its tab (avoids loading the full host tab index).
-    if (host.deps.store.isSessionTabVisible?.(sessionId) === true) {
-      return sessionId
+    // Already visible in the durable store: repair a missing live snapshot without reloading the host tab index.
+    if (
+      host.deps.store.isSessionTabVisible?.(sessionId) !== true ||
+      deps.syncVisibleTab?.(host, bot, sessionId) === false
+    ) {
+      await deps.showTab(bot, sessionId)
     }
-    await deps.showTab(bot, sessionId)
     return sessionId
   }
 
@@ -253,8 +257,6 @@ export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): strin
   return `id:${folderWorkspaceKey(bot.folderWorkspaceId)}`
 }
 
-export { requireStructuredHost } from './bot-structured-host'
-
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its
  *  model, options and permission override, if any); the launch adds the preamble. With `message`, that message starts it,
  *  under the caller's id so its turn can be found. A `background` one (a thread's or a run's) gets no
@@ -270,7 +272,7 @@ export async function startBotSession(
     actsFor?: BotConversationActsFor
     /** Background work that cancels instead of installing the host once it is shutting down. */
     refuseDuringShutdown?: true
-  } & Pick<StructuredAgentSessionCreateOptions, 'beforeFirstMessage' | 'beforeDelivery'> = {}
+  } & InProcessCreateOptions = {}
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
@@ -325,6 +327,7 @@ export async function startBotSession(
           }
         }
       : {}),
+    userConversationName: input.userConversationName,
     beforeFirstMessage: input.beforeFirstMessage,
     beforeDelivery: input.beforeDelivery,
     atRest: true,
@@ -339,12 +342,8 @@ export async function startBotSession(
 }
 
 /** Stops a bot's conversation and removes its tab; its history stays. */
-export function closeBotSession(
-  runtime: OrcaRuntimeService,
-  sessionId: string
-): ReturnType<typeof closeStructuredAgentSessionChild> {
-  return closeStructuredAgentSessionChild(sessionId, { runtime })
-}
+export const closeBotSession = (runtime: OrcaRuntimeService, sessionId: string) =>
+  closeStructuredAgentSessionChild(sessionId, { runtime })
 
 /** The bot as a chat on `agent` runs it: another agent starts on its own defaults, since the bot's
  *  launch belongs to its agent. */
@@ -360,6 +359,8 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
       await startBotSession(runtime, bot, { sessionId, actsFor: { actsFor: [...OWNER_ACTS_FOR] } })
     },
     showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
+    syncVisibleTab: (host, bot, sessionId) =>
+      syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
   })

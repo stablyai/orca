@@ -63,6 +63,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
   atRest?: boolean
+  userConversationName?: string
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
 }): Promise<PreparedStructuredAgentSessionCreate> {
@@ -150,6 +151,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ? {
           atRest: {
             firstMessage: args.firstMessage,
+            userConversationName: args.userConversationName,
             beforeFirstMessage: args.beforeFirstMessage,
             beforeDelivery: args.beforeDelivery
           }
@@ -192,10 +194,7 @@ export async function commitStructuredAgentSessionCreate(args: {
               const sessionId = prepared.attachParams.envelope.sessionId
               const tableId =
                 prepared.attachParams.surfaceTabId ?? structuredAgentSessionTabId(sessionId)
-              args.capture?.({
-                tableId,
-                presentation: { raw: null, saved: [] }
-              })
+              args.capture?.({ tableId, presentation: { raw: null, saved: [] } })
               if (
                 ORCA_LAYOUT_OWNER_IS_MAIN &&
                 structuredAgentSessionClosedBeforeCreate(sessionId)
@@ -228,10 +227,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     result.value.tabId ??
     prepared.attachParams.surfaceTabId ??
     structuredAgentSessionTabId(result.value.sessionId)
-  args.capture?.({
-    tableId: surfaceTabId,
-    presentation: { raw: null, saved: [] }
-  })
+  args.capture?.({ tableId: surfaceTabId, presentation: { raw: null, saved: [] } })
   // A chat closed while it was being made gets no tab to show before main closes it.
   if (
     ORCA_LAYOUT_OWNER_IS_MAIN &&
@@ -286,6 +282,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   publishTab?: false
   firstMessage?: StructuredAgentSessionFirstMessage
   signal?: AbortSignal
+  userConversationName?: string
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {

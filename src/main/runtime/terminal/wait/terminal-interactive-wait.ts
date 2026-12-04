@@ -28,9 +28,10 @@ import type { ExactWorkerProviderSession } from '../../../../shared/orchestratio
 import { selectExactWorkerProviderSession } from '../../orchestration/workers/transcripts/worker-provider-session'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { AGENT_COPY_OPTION_ID } from '../../../../shared/agent-launch/catalog/agent-copies'
+import { withAgentCopyOption } from '../../../../shared/agent-launch/catalog/agent-copies'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/shell/launch/windows-terminal-shell'
+import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import {
   resolveStartupShell,
   type AgentStartupShell
@@ -250,7 +251,11 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
       resolveLocalWindowsAgentStartupShell({
         platform,
         isRemote: Boolean(workspace.connectionId),
-        terminalWindowsShell: this.store?.getSettings().terminalWindowsShell
+        terminalWindowsShell: workspace.connectionId
+          ? undefined
+          : await resolveEffectiveWindowsTerminalShellAsync(
+              this.store?.getSettings().terminalWindowsShell
+            )
       })
     )
     return this.resolveOrchestrationAgentLauncher(selector, platform, shell)
@@ -299,10 +304,7 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
         platform: launchRuntime.platform,
         isRemote: false,
         shell: undefined,
-        sessionOptions: {
-          model: target.model,
-          ...(target.agentCopy ? { [AGENT_COPY_OPTION_ID]: target.agentCopy } : {})
-        }
+        sessionOptions: withAgentCopyOption({ model: target.model }, target.agentCopy)
       }),
       cwd: path,
       hostIdentity: this.getRuntimeId()

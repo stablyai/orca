@@ -1,13 +1,10 @@
 import {
   subscribeDedicatedWebRuntime,
-  observeCrewSubscriptionSetup,
-  enrollWebRuntimeSubscription,
-  type WebRuntimeCrewSetupOutcome
+  enrollWebRuntimeSubscription
 } from './web-runtime-dedicated-subscription'
 import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
-import type { RuntimeEnvironmentSetupFailure } from '../../../../../shared/remote-runtime/host-catalog/runtime-environment-subscription-setup'
 import { RuntimeHostStatusOwner } from '../../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import type {
   RuntimeHostStatusSnapshot,
@@ -44,7 +41,6 @@ export class WebRuntimeClient {
       // Absent: the connection's token over legacy framing, as before device keys.
       credential?: WebRuntimeCredentialSource
       allowKeyMigration?: boolean
-      crewAttempt?: true
       assertCurrent?: () => void
       status?: {
         environmentId: string
@@ -65,7 +61,6 @@ export class WebRuntimeClient {
         reconnect: options.reconnect,
         credential: options.credential,
         allowKeyMigration: options.allowKeyMigration,
-        crewAttempt: options.crewAttempt,
         assertCurrent: options.assertCurrent,
         onStateChanged: (state) => {
           if (state === 'auth-failed') {
@@ -144,45 +139,22 @@ export class WebRuntimeClient {
     }
   }
 
-  subscribeCrewAttempt(
-    params: unknown,
-    callbacks: WebRuntimeSubscriptionCallbacks,
-    options?: WebRuntimeSubscribeOptions
-  ): Promise<WebRuntimeCrewSetupOutcome<WebRuntimeTransportSubscriptionHandle>> {
-    return observeCrewSubscriptionSetup((observe) => {
-      throwIfSignalAborted(options?.signal)
-      return this.subscribeDedicated(
-        'orchestration.crewSubscribe',
-        params,
-        callbacks,
-        options,
-        observe
-      )
-    })
-  }
-
   private subscribeDedicated(
     method: string,
     params: unknown,
     callbacks: WebRuntimeSubscriptionCallbacks,
-    options?: WebRuntimeSubscribeOptions,
-    observeFailure?: (failure: RuntimeEnvironmentSetupFailure) => void
+    options?: WebRuntimeSubscribeOptions
   ): Promise<WebRuntimeTransportSubscriptionHandle> {
     return subscribeDedicatedWebRuntime({
       createClient: () =>
         new WebRuntimeClient(this.connection, {
-          credential: this.credential,
-          ...(observeFailure
-            ? { reconnect: false, crewAttempt: true, assertCurrent: options?.assertCurrent }
-            : {})
+          credential: this.credential
         }),
       children: this.childClients,
       subscribe: (client, wrapped) =>
         client.subscribeOnCurrentConnection(method, params, wrapped, options),
-      getSetupFailure: (client) => client.transport.setupFailure,
       callbacks,
-      options,
-      observeFailure
+      options
     })
   }
 

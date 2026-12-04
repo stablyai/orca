@@ -13,6 +13,10 @@ export function recordSessionSpawnPaneKey(session: Session, paneKey: string | un
   }
 }
 
+export function getSessionSpawnPaneKey(session: Session): string | null {
+  return spawnPaneKeys.get(session) ?? null
+}
+
 const wslGuestRoots = new WeakMap<Session, WslGuestRoot>()
 
 /** A WSL session's guest root shell, as its own launch output reported it. */
@@ -33,6 +37,7 @@ export function listLiveTerminalHostSessions(
     const paneKey = spawnPaneKeys.get(session)
     const wslGuestRoot = wslGuestRoots.get(session)
     const foregroundProcess = session.getForegroundProcess({ cachedOnly: true })
+    const diagnostics = session.getEmulatorDiagnostics()
     result.push({
       sessionId: session.sessionId,
       ...(foregroundProcess ? { foregroundProcess } : {}),
@@ -50,6 +55,14 @@ export function listLiveTerminalHostSessions(
       cols: size?.cols ?? 0,
       rows: size?.rows ?? 0,
       createdAt: 0,
+      ...(diagnostics.emulatorState !== 'disposed'
+        ? {
+            emulatorState: diagnostics.emulatorState,
+            ...(diagnostics.suspendedBytes > 0
+              ? { suspendedBytes: diagnostics.suspendedBytes }
+              : {})
+          }
+        : {}),
       agentSessionOwners: agentSessionOwners.listForPty(session.sessionId)
     })
   }

@@ -3,12 +3,15 @@ import { revokeRemoteFilePreviewGrants } from '../../../media/preview-grant-regi
 import { clearBrowserRoutePartitionStorageForEnvironment } from '../../../browser/routing/partitions/browser-route-partition-storage-runtime'
 import { retireBrowserRoutePartitionStorageForEnvironment } from '../../../browser/routing/partitions/browser-route-partition-storage-retirement'
 import { clearRuntimeEnvironmentCapabilityEvidence } from '../connections/runtime-environment-capability-evidence'
+import { notifyRuntimeEnvironmentRemoved } from './runtime-environment-removal-hooks'
 import { clearRuntimeEnvironmentManualDisconnect } from '../connectivity/runtime-environment-manual-disconnect'
 import { forgetPairedPortForwards } from '../../../ports/paired-forwards/paired-port-forwards'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { forgetSavedPartitionLayout } from '../../../runtime/terminal/surface/saved-partition-layout-cache'
 import {
   forgetRemoteLayoutSnapshot,
   type RemoteLayoutSnapshotStore
@@ -31,11 +34,16 @@ export function retireRemovedRuntimeEnvironment(
     void desktopChatCreationHistory(userDataPath).removeEnvironment(environmentId)
   }
   clearRuntimeEnvironmentCapabilityEvidence(environmentId)
+  notifyRuntimeEnvironmentRemoved(environmentId)
   revokeRemoteFilePreviewGrants(environmentId)
   // Its forwards stop listening here before its pairing credential goes away, and never come back.
   void forgetPairedPortForwards(environmentId)
   // Retained session partitions make listings advertise the removed server as a known host.
-  store.removeWorkspaceSessionHost(toRuntimeExecutionHostId(environmentId))
+  const removedHostId = toRuntimeExecutionHostId(environmentId)
+  store.removeWorkspaceSessionHost(removedHostId)
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    forgetSavedPartitionLayout(store, removedHostId)
+  }
   forgetRemoteLayoutSnapshot(store, environmentId)
   store.setHostRepoCatalogSnapshot(environmentId, null)
   clearRuntimeEnvironmentManualDisconnect(environmentId)
