@@ -1,7 +1,7 @@
 # Design: Mobile Agents Tab — Server-Side Pagination & Virtualized Grouped Lists
 
-**Status:** Proposal (source-only design, D3 revision)  
-**Author:** Design task (`task_66fb0747549d` / D1 `task_d08164f00857` / D2 `task_76bb8e7987c6` / D3 `task_e16280ba641e`)  
+**Status:** Proposal (source-only design, D4/D5 final revision)  
+**Author:** Design task (`task_66fb0747549d` / D1 `task_d08164f00857` / D2 `task_76bb8e7987c6` / D3 `task_e16280ba641e` / D4 `task_b14367764fe0`)  
 **Target:** Orca Mobile (React Native / iOS & Android) + Orca Desktop Runtime RPC  
 **Scope:** Engineering design doc (source-only)
 
@@ -144,37 +144,38 @@ type AgentsListPageResult = {
 **Store isolation decision (dedicated store sharing PR #56671's bound & lifecycle helpers)**:
 `AgentListSnapshotStore` is a **dedicated, typed store** with its own entry map, per-owner slot caps, and global byte budget — completely separate from `RuntimeRpcStagedReplies`'s entries and slots (`src/main/runtime/rpc/server/runtime-rpc-staged-replies.ts:85-289`), so agent-list snapshots **cannot displace** hosted `rpc.callInParts` or `reply_staged` replies (and vice versa). Instead of duplicating timer/budget/socket-eviction code, both stores share extracted lifecycle helpers (check-before-evict LRU slot eviction, global byte-cap admission, `unref()`ed idle expiry timer with `refresh()`, and socket-close release).
 
-**Full `AgentListSnapshotStore` contract**:
+**Full `AgentListSnapshotStore` contract (transport-owned lifetime)**:
+`AgentListSnapshotStore` is owned by `OrcaRuntimeRpcServer` (the RPC transport layer, alongside `RuntimeRpcStagedReplies` in `runtime-rpc-lifecycle.ts`), making it directly accessible to both method dispatch and WebSocket close/teardown hooks.
+
 1. **Isolated entry kinds**:
    - `'agents-list'` (`AgentsListSnapshot`): per-owner cap = **4 slots**.
    - `'bots-home'` (`BotsHomeAgentsSnapshot`, PR 4): per-owner cap = **2 slots**.
    - Entry kinds do not displace each other; LRU eviction only considers entries with the same `(ownerKey, entryKind)`.
-2. **Authenticated ownership, local callers & current-authority checks**:
+2. **Authenticated ownership, local callers, effective visibility & current-authority checks**:
    - Every entry is bound to `ownerKey`:
      - Paired mobile/remote callers: authenticated `deviceId` (delegated phones carry their authenticated caller identity).
      - Local desktop / owner CLI callers (`OWNER_RPC_CALLER_SCOPE`, `src/main/runtime/rpc/callers/rpc-caller-scope.ts:11`): dedicated `'local-owner'` key, isolated from all paired `deviceId`s.
-   - Every snapshot entry also records `{ runtimeEpoch, visibilityDefaults: supportsWorktreeVisibilitySourceDefaults(context) }`.
-   - On **every** read (`agents.listPage`, `agents.listWorkers`, `bots.homeAgentsSnapshot`) and every bulk action referencing `snapshotId`: desktop verifies `entry.ownerKey === callerOwnerKey`, re-runs current caller authorization (`denyRpcMethodForCaller`, `permission: 'workspace'`), and verifies `entry.visibilityDefaults === currentVisibilityDefaults` and `entry.runtimeEpoch === currentRuntimeEpoch`. A revoked device or narrowed scope is denied immediately even if it holds an older `snapshotId`.
-3. **Byte accounting (including transient builds)**:
+   - **Effective-visibility generation**: Per `src/main/runtime/workspaces/process-listing/workspace-process-listing.ts:141-165`, workspace visibility depends on `runtimeHiddenRepos(this.store)`, hidden hosts, repo-host ownership (`resolveWorktreeHostRouting`), and `visibilitySettings`, not just `visibilityDefaults`. The host maintains a monotonic `effectiveVisibilityGeneration` bumped whenever hidden repos, hidden hosts, repo-host ownership, or workspace visibility settings change.
+   - Every snapshot entry records `{ runtimeEpoch, visibilityDefaults, effectiveVisibilityGeneration }`.
+   - On **every** read (`agents.listPage`, `agents.listWorkers`, `bots.homeAgentsSnapshot`) and every bulk action referencing `snapshotId`: desktop verifies `entry.ownerKey === callerOwnerKey`, re-runs current caller authorization (`denyRpcMethodForCaller`, `permission: 'workspace'`), and verifies `entry.runtimeEpoch === currentRuntimeEpoch`, `entry.visibilityDefaults === currentVisibilityDefaults`, and `entry.effectiveVisibilityGeneration === currentEffectiveVisibilityGeneration`. If visibility changed or narrowed (e.g., a repo was hidden after capture), desktop **invalidates the snapshot** immediately (drops it and returns `snapshot_expired`) across pages, children (`listWorkers`), Bot data, and bulk actions.
+3. **Incremental byte-budget reservation & shared-build cancellation/refund**:
    - Store limits: **16 MiB per single snapshot**, **64 MiB global cap** across all `AgentListSnapshotStore` entries + active transient build reservations.
-   - **Transient build accounting**: Before materializing a new projection, the store reserves a conservative transient build estimate (e.g., `max(256 KiB, estimatedAgentCount * 1.5 KiB)`, bounded by 16 MiB) against the 64 MiB global cap (coalesced via single-flight per `(ownerKey, visibilityDefaults, filterHash)` so concurrent identical opens share one reservation). Once built, the reservation is replaced by the measured serialized/projected footprint of the retained snapshot (rows + group arrays + `workerLineageByParent`), or released immediately on error/abort.
+   - **Incremental reservation during construction**: Rather than guessing a fixed count-based estimate upfront, the builder measures exact UTF-8/projected bytes as rows, groups, and `workerLineageByParent` are materialized, growing its reservation in **256 KiB chunks** against the 16 MiB single / 64 MiB global cap **before** allocating the next chunk (bounding transient overage to at most one 256 KiB chunk). If a chunk growth fails, construction aborts immediately, refunds its entire reservation, and returns `snapshot_budget_exceeded`.
+   - **Shared single-flight cancellation & refund ownership**: Concurrent identical opens for `(ownerKey, visibilityDefaults, effectiveVisibilityGeneration, filterHash)` share one in-flight build that tracks a ref-counted `waiters: Set<AbortSignal>`. If one caller aborts, only that caller's promise rejects and it is removed from `waiters`; the build continues for remaining waiters. Only when **all** waiters have aborted (`waiters.size === 0`) is the build cancelled, discarded, and its entire transient byte reservation refunded.
 4. **Failed-allocation behavior**:
    - Following `runtime-rpc-staged-replies.ts:103-106`, check `globalBytes - sameOwnerSameKindDisplacedBytes + newBytes <= 64 MiB` **before** evicting any same-owner entry.
    - **Never evict another device's snapshot.**
-   - If the snapshot exceeds 16 MiB or cannot fit in the 64 MiB global cap, **refuse allocation** with error code `snapshot_budget_exceeded` (leaving all existing snapshots untouched). On `snapshot_budget_exceeded`, the client falls back cleanly to a one-shot page-1 legacy read (or surfaces `"Too busy to load · Retry"` if legacy fallback is unavailable) without corrupting any loaded list.
+   - If allocation fails (exceeds 16 MiB or 64 MiB global cap), **refuse the new snapshot** with `snapshot_budget_exceeded` (leaving all existing snapshots untouched). Do **not** promise a paged legacy fallback: legacy `worktree.ps` fetches the **full catalog** and may fail with `reply_too_large` for delegated phones (> 4 MiB). On `snapshot_budget_exceeded`, the client surfaces a bounded inline `"Host busy · Retry"` state (and only offers an explicit full-catalog legacy read on direct non-delegated hosts if needed).
 5. **Release, abort, idle expiry & socket close**:
    - **Explicit release**: `agents.releaseSnapshot({ snapshotId })` (ownership-checked) lets the client drop superseded snapshots immediately on filter/search/groupBy change or tab unmount.
-   - **Abort**: If the opening request's `AbortSignal` aborts before build completion (`signal?.aborted`, matching `runtime-rpc-staged-replies.ts:162, 227`), the projection is discarded and never admitted; its transient reservation is freed.
    - **Idle expiry**: `60_000 ms` idle timer (`timer.unref?.()`), refreshed on every valid read against `snapshotId`; expiry drops the entry and frees its bytes.
-   - **Socket close**: `dropSocket(socket)` frees all entries created on that direct socket immediately on disconnect (`runtime-rpc-staged-replies.ts:176-182`). For delegated phones (where the relay-to-execution-host socket may outlive a phone disconnect), the 60s idle TTL + per-owner slot cap bounds memory.
-6. **Atomic capture & dirty-during-build behavior**:
-   - Desktop maintains a monotonic `sourceMutationSeq` incremented on any agent/worktree/verdict change.
-   - Opening a snapshot reads `seqBefore = sourceMutationSeq`, captures **one** single projection pass over runtime agent sources + `AgentListPublication` verdicts, and atomically derives **all** snapshot fields from that one projection: `(runtimeEpoch, revision, capturedAt, monotonicCapturedMs, visibilityDefaults, filterHash, totals, orderedGroups, orderedRowsByGroup, workerLineageByParent)`.
-   - After the pass, desktop checks `seqAfter = sourceMutationSeq`:
-     - If `seqAfter === seqBefore`: stamp `revision = seqBefore`.
-     - If `seqAfter !== seqBefore` (dirty during build): keep the internally coherent projection and stamp `revision = seqBefore` (strictly `< seqAfter`). Because `agents.summary` reports `seqAfter`, the client is immediately notified (`'List changed · Refresh'`) on the next summary check without risking an infinite rebuild loop under continuous churn.
+   - **Socket close**: `dropSocket(socket)` frees all entries bound to that direct WebSocket immediately on actual socket close (`runtime-rpc-staged-replies.ts:176-182`). Not every logical connection cutover closes a socket; when an actual socket close does drop a snapshot, the next read receives `snapshot_expired` and triggers clean whole-chain replacement from offset 0 (never appending to the old chain). For delegated phones where the relay-to-execution-host socket outlives a phone drop, the 60s idle TTL + per-owner slot cap bounds retention.
+6. **Coherent capture boundary without retry-until-quiet**:
+   - In `workspace-process-listing.ts:43-78, 111-124`, `getWorktreePs` has async refresh steps (`listResolvedWorktreeSnapshot`, `refreshPtyWorktreeRecordsFromController`) followed by a **synchronous** in-memory projection phase (`buildRuntimeWorktreePsSummaries` → `collectRuntimeWorktreeAgentSources` → `attachRuntimeWorktreeAgentRows`).
+   - The snapshot capture boundary is defined at the **synchronous projection phase** (immediately after the async refresh steps complete): on that single Node event-loop turn, desktop atomically samples `(revision = sourceMutationSeq, capturedAt = Date.now(), monotonicCapturedMs = performance.now(), effectiveVisibilityGeneration)` together with the synchronous read of `ptysById`, `tabs`, `paneAgentStatuses`, `readAgentListPublication()`, and `agentOrchestrationProjection`.
+   - Because the projection pass is synchronous, all rows, membership, order, groups, `workerLineageByParent`, `revision`, and `capturedAt` belong to one coherent frame with **no** retry-until-quiet loop. Any mutation that lands *after* the synchronous pass increments `sourceMutationSeq`, so `agents.summary` naturally reports the newer revision and surfaces `'List changed · Refresh'`.
 7. **Honest progress guarantee & non-appending recovery**:
-   - Traversal is **complete and deterministic** (zero lost rows, zero duplicates, zero section-migration drift) **only while the exact snapshot remains retained and authorized** (within the 60s idle window and 64 MiB store cap, with unchanged caller authority).
+   - Traversal is **complete and deterministic** (zero lost rows, zero duplicates, zero section-migration drift) **only while the exact snapshot remains retained, visible, and authorized** (within the 60s idle window, 64 MiB store cap, and unchanged `effectiveVisibilityGeneration` / caller authority).
    - Live changes never mutate a retained snapshot; `agents.summary` reports live `(runtimeEpoch, revision)` and triggers the **`List changed · Refresh`** pill when `summary.revision !== activeSnapshot.revision`.
    - On `snapshot_expired`, `not_found`, or `runtimeEpoch` mismatch, recovery **discards the entire old chain and restarts at offset 0 (page 1) once** automatically (never appending a fresh offset-0 page onto an old chain!), displaying `"List refreshed from latest state"`. (Memory figures remain estimates until measured at runtime.)
 
@@ -210,7 +211,7 @@ Every new endpoint enforces both input limits and a **hard full-envelope UTF-8 b
 
 | Endpoint | Input limits | Hard UTF-8 envelope cap | Over-budget / oversized-first-item rule |
 | :--- | :--- | :---: | :--- |
-| **`agents.listPage`** | `limit ≤ 50` rows / `≤ 30` groups; `previewLimit ≤ 25` (≤ 60 total); `query/groupKey ≤ 256`; `cursor ≤ 1024` | **256 KiB** | Stop before 256 KiB (`hasMore: true, truncatedByBytes: true, nextCursor`). Oversized first group reduces `previewLimit` down to `0` (header-only). Oversized first row drops optional display fields (`reducedProjection: true`, preserving canonical IDs); if canonical IDs + envelope still > 256 KiB, return `row_exceeds_page_budget`. |
+| **`agents.listPage`** | `limit ≤ 50` rows / `≤ 30` groups; `previewLimit ≤ 25` (≤ 60 total); `query/groupKey ≤ 256`; `cursor ≤ 1024` | **256 KiB** | Stop before 256 KiB (`hasMore: true, truncatedByBytes: true, nextCursor`). Oversized first group reduces `previewLimit` down to `0` (header-only); if the header itself still exceeds 256 KiB with zero previews, emit a safe opaque `groupHandle` (trimmed display `title ≤ 160`, canonical target kept intact on host) or return `row_exceeds_page_budget` — **never** truncate a canonical target. Oversized first row drops optional display fields (`reducedProjection: true`, preserving canonical IDs); if canonical IDs + envelope still > 256 KiB, return `row_exceeds_page_budget`. |
 | **`agents.summary`** | none | **64 KiB** | Pack `counts` + metadata first; pack `activePreview` rows (up to 10) while envelope ≤ 64 KiB. Oversized preview row uses `reducedProjection: true` or is omitted from `activePreview` (`truncatedByBytes: true`) so `counts` + `revision` always fit ≤ 64 KiB. |
 | **`agents.listWorkers`** | `limit ≤ 50`; `parentPaneKey ≤ 256`; `cursor ≤ 1024` | **128 KiB** | Same packing, `truncatedByBytes`, `reducedProjection: true`, and `row_exceeds_page_budget` rule against **128 KiB**. |
 | **`agents.getRows`** | `paneKeys.length ≤ 50`; each key ≤ 256 | **64 KiB** | Pack results while envelope ≤ 64 KiB; remaining keys returned in `unpackedPaneKeys: string[]` so client fetches them in the next chunk. Oversized single row uses `reducedProjection: true`, else per-key `{ kind: 'error', paneKey, code: 'row_exceeds_page_budget' }`. |
@@ -258,9 +259,10 @@ When `hostFilter === null` (`All computers`) across multiple paired hosts:
    - Per merged section/group, client tracks `{ snapshotId, buffer, cursor, hasMore, status: 'ready' | 'loading' | 'error' | 'offline' }` per host.
    - If *any* connected host has `buffer.length === 0 && hasMore === true && status === 'ready'`, the merger **MUST NOT emit a row from another host that could sort after that exhausted host's next row**; it fetches that host's next page first.
    - Only hosts with `hasMore === false`, `status === 'offline'`, or `status === 'error'` are excluded from the frontier.
-4. **Exact vs. provisional global group totals & recovered hosts**:
-   - **Exact total (`provisional: false`)**: Every paired host in scope has a `ready` snapshot (even if some groups are collapsed or truncated, each host's immutable snapshot reports exact `totalCount`).
-   - **Provisional total (`provisional: true`)**: Any host in scope is `offline`, `loading`, or `error`; UI renders `N+` alongside `"1 computer offline"` or `"<host> couldn't load · Retry"`.
+4. **Complete group metadata, exact vs. provisional global totals & recovered hosts**:
+   - **Complete bounded `agent`-type summary**: Under `groupBy: 'agent'`, each host's page-1 overview response includes a bounded `agentTypeSummary` array (`≤ 32` distinct types: `{ agentTypeKey, title, totalCount, needsYouCount, unreadCount, latestAt }`, fitting in ~2–3 KiB) so the client does not miss an agent-type contribution sitting below a host's overview `groups[]` cursor.
+   - **Exact total (`provisional: false`)**: Every paired host in scope has a `ready` snapshot **and** group discovery is complete for that group key (either via `agentTypeSummary`, `groupBy: 'status'`, or `hasMore === false` on every host's group list).
+   - **Provisional total (`provisional: true`)**: Any host in scope is `offline`, `loading`, or `error`, **or** a host's overview `groups[]` still has `hasMore === true` without a complete bounded type summary; UI renders `N+` alongside `"1 computer offline"` / `"Loading more…"` / `"<host> couldn't load · Retry"`.
    - **Recovered host**: When an offline/errored host reconnects (or succeeds on `Retry`), if near the top (< 120 pt) client opens its snapshot and recomputes the merged frontier from offset 0; if scrolled down (≥ 120 pt), client surfaces **`<host> connected · Refresh`** without jumping scroll or appending out-of-order rows.
 5. **Generation guard**: Client increments a monotonic `generation` counter on any `filterHash`, `hostFilter`, or connection change, discarding late responses from older generations.
 
@@ -281,10 +283,11 @@ When `hostFilter === null` (`All computers`) across multiple paired hosts:
 - **Distinct predicates (never conflate `unread` with `clearable`)**:
   - **`agentActivity.markAllRead({ filter, section?, snapshotId })`**: targets all matching panes with **`unread === true`** across **all** statuses (`Needs you`, `Failed`, `Working`, `Done`, `Idle`) — **MUST NOT filter by `clearable`**!
   - **`agentActivity.clearFinished({ filter, section: 'done' | 'all', snapshotId })`**: targets only matching panes with **`clearable === true`** (and when `section === 'done'`, restricted to `Done` — never active or `Failed` rows).
-- **Cutoff enforced at application time in BOTH renderer and windowless paths**:
+- **Cutoff enforced at application time in BOTH renderer and windowless paths (preserving optional-call compatibility)**:
   - Existing `agentActivity.clear` (`src/main/runtime/rpc/methods/workspaces/agent-activity-methods.ts:116-134`) has **no** cutoff parameter today.
-  - Extend `AgentPaneActivityChange` (`kind: 'clear'`) and **both** the desktop renderer handler (`runtime.applyAgentPaneActivity`) **and** the windowless fallback (`applyOrMarkWithoutWindow`) to accept `upToTimestamp: number` (= `snapshot.capturedAt` on the host's own clock, never phone time and never handler arrival time).
-  - At application time, both paths check each target pane's latest turn/activity timestamp `<= upToTimestamp` before clearing (and in windowless mode, record `activityClearedAtByPaneKey[key] = Math.min(upToTimestamp, hostNow)`), guaranteeing a turn that finished in transit *after* `snapshot.capturedAt` is strictly preserved in both renderer and headless modes!
+  - Extend `AgentPaneActivityChange` (`kind: 'clear'`) with an **optional** `upToTimestamp?: number`, plumbed directly into **both** the desktop renderer's clear handler (`runtime.applyAgentPaneActivity`) **and** the windowless fallback (`applyOrMarkWithoutWindow` / `activityClearedAtByPaneKey`).
+  - When `upToTimestamp` is **omitted** (existing `agentActivity.clear` callers / older phones), both renderer and windowless paths preserve their exact prior behavior (`requestedAt = Date.now()`).
+  - When `upToTimestamp` is **provided** (scoped `agentActivity.clearFinished`, set to `snapshot.capturedAt` on the host's own clock — never phone time and never handler arrival time), both paths verify at application time that each target pane's latest turn/activity timestamp is `<= upToTimestamp` before clearing (and in windowless mode, record `activityClearedAtByPaneKey[key] = Math.min(upToTimestamp, hostNow)`), guaranteeing a turn finishing in transit *after* `snapshot.capturedAt` is preserved in both renderer and headless modes.
 - **Expired-snapshot selection semantics**:
   - If `snapshotId` is still retained in `AgentListSnapshotStore` (and owned/authorized), desktop resolves the exact target `paneKeys` and `upToTimestamp = snapshot.capturedAt` from that snapshot.
   - If `snapshotId` has **expired** (`not_found` / `snapshot_expired`), desktop applies **zero mutations** and returns `snapshot_expired`. The phone refreshes to a fresh snapshot, shows `"List updated before action · Try again"`, and never silently clears unseen newly-finished agents.
@@ -318,9 +321,12 @@ When no desktop window has published `AgentListPublication` (`runtime-worktree-a
 
 #### 3.5.3 Freshness, Legacy Status Decay & Monotonic Read-Time TTL
 
-- **Legacy fallback (`worktree.ps` without window verdicts, `mobile/src/agents/agent-list-rows.ts:120`)**: Because `agentDotState(agent, now)` decays active non-verdict rows to `idle` as `now` advances, `<RelativeTime at={row.timeAt} />` only owns *display* age strings (`2m`, `5m`). A lightweight decay timer schedules a single wakeup at the earliest non-verdict active row's next decay boundary and triggers a list recompute only when a row's `dotState` actually transitions — preventing active rows from being stranded without causing a 30s full-list re-render storm.
+- **Legacy fallback (`worktree.ps` without window verdicts, `mobile/src/agents/agent-list-rows.ts:120`)**: Because `agentDotState(agent, now)` decays active non-verdict rows into their exact legacy target states (e.g., `idle` or `unverifiable` depending on `hasLivePty`, `structuredHostOwned`, and `restoredUnconfirmed`), `<RelativeTime at={row.timeAt} />` only owns *display* age strings (`2m`, `5m`). A lightweight decay timer schedules a single wakeup at the earliest non-verdict active row's next decay boundary and triggers a list recompute only when `agentDotState(agent, now)` actually changes — preserving exact legacy decay states without stranding active rows or causing a 30s full-list re-render storm.
 - **Retained snapshot pages (`agents.listPage`)**: Retained pages explicitly display the **immutable historical snapshot** captured at `capturedAt` (plus bounded display-only overlays from `agents.getRows` / `pendingActivity`, §3.5.6); `agents.summary` updates counts/badges and surfaces `'List changed · Refresh'` when live state changes.
-- **Read-time monotonic TTL**: When capturing a snapshot, the host records `monotonicCapturedMs = performance.now()` (or `process.hrtime.bigint()`) and each non-verdict active row's `expiresAtMonotonicMs`. On every `agents.listPage` or `agents.summary` **read**, desktop computes `freshnessTtlMs = Math.max(0, expiresAtMonotonicMs - nowMonotonicMs)` **at read time** using the monotonic clock (immune to wall-clock jumps and capture-to-read lag). The phone converts `freshnessTtlMs` to a local monotonic deadline (`performance.now() + freshnessTtlMs`) and refreshes `agents.summary` (only while `homeFocused`) if the earliest deadline expires without a push event.
+- **Read-time monotonic TTL, zero-TTL deduplication & time-derived revision visibility**:
+  - When capturing a snapshot, the host records `monotonicCapturedMs = performance.now()` (or `process.hrtime.bigint()`) and each non-verdict active row's `expiresAtMonotonicMs`. On every `agents.listPage` or `agents.summary` **read**, desktop computes `freshnessTtlMs = Math.max(0, expiresAtMonotonicMs - nowMonotonicMs)` **at read time** using the monotonic clock.
+  - **Time-derived revision visibility**: Desktop's `agents.summary` computes a lightweight decayed-status signature (or advances `revision` when any non-verdict row crosses its decay threshold) so time-derived state changes are visible to the client's `summary.revision !== activeSnapshot.revision` check even when no hook/PTY event fired.
+  - **Zero-TTL deduplication**: Client converts `freshnessTtlMs` to a local monotonic deadline (`performance.now() + freshnessTtlMs`) and deduplicates zero-TTL invalidations per `(hostId, snapshotId, revision)` — triggering at most **one** `agents.summary` refresh for a given `(snapshotId, revision)` so a row at `freshnessTtlMs === 0` cannot spin a tight refresh loop (and only while `homeFocused`).
 
 #### 3.5.4 `SectionList` Scroll Adapter
 
@@ -336,7 +342,7 @@ When no desktop window has published `AgentListPublication` (`runtime-worktree-a
 
 - All new RPCs (`agents.listPage`, `agents.summary`, `agents.listWorkers`, `agents.getRows`, `agents.releaseSnapshot`, `agentActivity.markAllRead`, `agentActivity.clearFinished`, `bots.homeAgentsSnapshot`) declare `permission: 'workspace'` and are allowlisted in `EXECUTION_HOST_METHODS` (`src/main/runtime/rpc/server/runtime-rpc-mobile-method-routing.ts:15`).
 - All projections enforce `supportsWorktreeVisibilitySourceDefaults(context)` (`worktree-catalog-methods.ts:35-38`).
-- Every snapshot read re-checks `ownerKey`, `runtimeEpoch`, `visibilityDefaults`, and current caller authorization (§3.2.2).
+- Every snapshot read and bulk action re-checks `ownerKey`, `runtimeEpoch`, `visibilityDefaults`, `effectiveVisibilityGeneration`, and current caller authorization (§3.2.2).
 
 #### 3.5.6 Optimistic Write Recovery, Targeted Rereads & Display Overlays vs. Immutable Order
 
@@ -345,11 +351,11 @@ Preserve `useAgentActivityWrites` (`mobile/src/agents/use-agent-activity-writes.
   - `pendingActivity` and `agents.getRows` patches apply **display-only overlays** (`unread`, `dotState`, `preview`, `cleared`/`removed` visual hiding, `syncUncertain`) on top of the retained snapshot's rows **without** mutating the immutable snapshot's offset indices, group membership, or sort order. Structural re-sorting happens only on refresh to a new snapshot.
 - **Single-row `setRead` / `clear` recovery**:
   1. Apply optimistic overlay under `(hostId, token)` (`tokenRef.current += 1`).
-  2. On success, failure, or timeout/partial write: call **`agents.getRows({ paneKeys })`** (chunked ≤ 50 keys/request, looping over `unpackedPaneKeys` if budget-truncated, ≤ 64 KiB/reply).
-  3. Each returned entry is an explicit union: `{ kind: 'row', row, revision }`, `{ kind: 'cleared', paneKey, revision }`, `{ kind: 'removed', paneKey, revision }`, or `{ kind: 'error', paneKey, code }`.
-  4. **Revision/generation fencing**: Client tracks `lastAppliedRevisionByPaneKey[hostId:paneKey]`. A slow earlier `agents.getRows` reply (`reply.revision < lastAppliedRevisionByPaneKey[key]`) MUST NOT overwrite a newer confirmed result!
-  5. Only after observers receive the fenced authoritative patch (`notifyManager.schedule`), clear `pending` entries where `entry.token === token` — preserving any overlapping newer write (`token2 > token1`) on the same `paneKey`.
-  6. **Failed-reread uncertainty**: If `agents.getRows` itself fails (network drop/timeout), clear the optimistic overlay, mark the affected row(s) with `syncUncertain: true` (subtle muted/retry indicator rather than asserting stale truth), and refresh `agents.summary` on reconnect.
+  2. On success, failure, or timeout/partial write: call **`agents.getRows({ paneKeys })`** (chunked ≤ 50 keys/request, looping over `unpackedPaneKeys` if budget-truncated, ≤ 64 KiB/reply). The response carries `{ runtimeEpoch, revision, results, unpackedPaneKeys? }`, where each entry is an explicit union: `{ kind: 'row', row }`, `{ kind: 'cleared', paneKey }`, `{ kind: 'removed', paneKey }`, or `{ kind: 'error', paneKey, code }`.
+  3. **Cross-epoch revision fencing**: Client tracks `lastAppliedByPaneKey[hostId:paneKey] = { runtimeEpoch, revision }`, resetting all entries for `hostId` whenever `runtimeEpoch` changes (or on reconnect with a new epoch) so an old-epoch `revision: 100` can never reject a new-epoch `revision: 2`. Within the same `runtimeEpoch`, a slow earlier reply (`reply.revision < last.revision`) is discarded so it never overwrites a newer confirmed result.
+  4. **Token & generation isolation on both success AND failure (whole-RPC or per-key)**:
+     - On success: after observers receive the fenced patch (`notifyManager.schedule`), clear only `pending` entries where `entry.token === token` — preserving any overlapping newer write (`token2 > token1`) on the same `paneKey`.
+     - On whole-RPC `agents.getRows` failure OR per-key `{ kind: 'error' }`: clear **only** `pending` entries matching `entry.token === token` (never clearing a newer `token2 > token` on the same `paneKey`), and mark `syncUncertain: true` on `paneKey` **only if** no newer active token or newer fenced `(runtimeEpoch, revision)` exists for `paneKey`. Thus an earlier failed read can never clear or overwrite a later optimistic write or newer confirmed result (`use-agent-activity-writes.ts:99-104`).
 - **Scoped bulk `markAllRead` / `clearFinished`**: Apply bulk optimistic overlay; on settle (success or failure), invalidate the active snapshot and open a fresh page-1 snapshot + `agents.summary` before clearing the bulk token.
 
 - **Regression scenario (Points 4b & 5 — fenced page-4 reread, failed reread, monotonic TTL & legacy decay)**:
@@ -386,18 +392,19 @@ Preserve `useAgentActivityWrites` (`mobile/src/agents/use-agent-activity-writes.
 
 #### 3.6.2 Older-Host Fallback, Authorization Denial & Reconnect Capability Reset
 
-- **Established unavailable-method path vs. genuine authorization denial**:
-  - Per `src/main/runtime/rpc/callers/rpc-caller-scope.ts:24-36` and `mobile/src/transport/rpc/mobile-method-unavailable.ts:1-10`, older hosts check `MOBILE_RPC_METHOD_ALLOWLIST.has(methodName)` before dispatch and return `code: 'forbidden'` with `message: "Method 'agents.listPage' is not available to mobile clients"` (or `code: 'method_not_found'`).
-  - Therefore, client treats `isMobileMethodUnavailableError(error.code, error.message)` (specifically `code === 'method_not_found'`, `message?.includes('not available to mobile clients')`, or older-host allowlist `code === 'forbidden'` without a permission-grant/revocation denial) as **older-host fallback** to **independently authorized** legacy `worktree.ps` (which itself enforces full host authorization, so a genuinely revoked/unauthorized device still fails on `worktree.ps`).
-  - Genuine authorization denials (`unauthorized`, `unauthenticated`, `device_revoked`, or `forbidden` with a non-allowlist denial message such as `"needs the ... permission"` or `"not available to a phone connected through a paired desktop"` when `worktree.ps` is also denied) surface an explicit authorization error and never trigger silent fallback.
+- **Established missing-method allowlist refusal vs. managed-auth / authorization denial**:
+  - Per `src/main/runtime/rpc/callers/rpc-caller-scope.ts:24-36`, older hosts check `MOBILE_RPC_METHOD_ALLOWLIST.has(methodName)` before dispatch and return `code: 'forbidden'` with `message: "Method 'agents.listPage' is not available to mobile clients"` (or `code: 'method_not_found'`).
+  - However, `src/main/runtime/rpc/dispatch/managed-auth-rpc-fence.ts:17-44` **also** returns `code: 'forbidden'` for organization sign-in / policy lockouts, and `mobile/src/transport/rpc/mobile-method-unavailable.ts:1-10` broadly matches any `code === 'forbidden'`.
+  - Therefore, **before** using the broad `forbidden` helper, the Agents paging client checks for the specific missing-method allowlist refusal: fall back to independently permissioned legacy `worktree.ps` **only** when `code === 'method_not_found'` OR `(code === 'forbidden' && message?.includes('not available to mobile clients'))`.
+  - Managed-auth sign-in/policy lockouts (`managedAuthRpcFence`), pairing-grant denials (`"needs the ... permission"`), and `unauthorized`/`unauthenticated`/`device_revoked` errors surface as explicit auth/policy errors and never trigger silent fallback.
 - **Capability reset on reconnect (even without a new `runtimeEpoch`)**:
   - Capability flags (`desktopSupportsAgentPaging`, `desktopSupportsBotsSnapshot`) reset on **every host reconnect / connection-state transition to `connected`** (matching `bridge-client-reply-in-parts.ts:121-123` `connectionChanged()`), **as well as** on `runtimeEpoch` change — ensuring an older host that never sends `runtimeEpoch` is re-probed immediately after an upgrade and reconnect.
 - When falling back on an older desktop, the client uses PR 1's virtualized `Animated.SectionList` + collapsible groups + client slicing while keeping bulk actions scoped to the full matching legacy catalog (§3.4.2).
 
-- **Regression scenario (Point 1 — old-host `forbidden` fallback, real auth denial & reconnect reset)**:
-  1. Older desktop refuses `agents.listPage` with `{ code: 'forbidden', message: "Method 'agents.listPage' is not available to mobile clients" }`. Client recognizes `isMobileMethodUnavailableError`, caches fallback for this connection, and renders the Agents tab cleanly via independently authorized `worktree.ps` + PR 1 virtualization.
+- **Regression scenario (Point 1 — allowlist `forbidden` fallback, managed-auth denial & reconnect reset)**:
+  1. Older desktop refuses `agents.listPage` with `{ code: 'forbidden', message: "Method 'agents.listPage' is not available to mobile clients" }`. Client matches the specific missing-method allowlist refusal, caches fallback for this connection, and renders the Agents tab cleanly via independently permissioned `worktree.ps` + PR 1 virtualization.
   2. Desktop upgrades in place and phone reconnects (even though the older host never sent `runtimeEpoch`): reconnect resets `desktopSupportsAgentPaging`, phone re-probes `agents.listPage`, and switches to server-side pagination automatically.
-  3. A revoked phone receives `unauthorized` / `device_revoked` (or `forbidden` for missing pairing grant): client shows an explicit authorization error and does not silently fall back.
+  3. A phone blocked by `managedAuthRpcFence` (`code: 'forbidden'`, sign-in/policy message) or a revoked device (`unauthorized` / `device_revoked` / pairing-grant denial) receives an explicit auth/policy error and never silently falls back to `worktree.ps`.
 
 ---
 
@@ -416,7 +423,7 @@ Preserve `useAgentActivityWrites` (`mobile/src/agents/use-agent-activity-writes.
 | Failure mode | Mitigation |
 | :--- | :--- |
 | **1. Moving keys & section migration** | Atomic immutable snapshot in `AgentListSnapshotStore` guarantees complete, gap-free, duplicate-free offset traversal while retained and authorized; `agents.summary` surfaces `'List changed · Refresh'` when live `revision` advances (§3.2.2). |
-| **2. Snapshot expiry / eviction / reconnect / budget refusal** | `snapshot_expired` / `not_found` discards the old chain and restarts at page 1 once with `"List refreshed from latest state"`; `snapshot_budget_exceeded` never evicts another device and falls back cleanly (§3.2.2). |
+| **2. Snapshot expiry / eviction / reconnect / budget refusal** | `snapshot_expired` / `not_found` discards the old chain and restarts at page 1 once with `"List refreshed from latest state"`; `snapshot_budget_exceeded` never evicts another device and surfaces `"Host busy · Retry"` (§3.2.2). |
 | **3. Paired host offline / recovered host** | Per-host snapshots; offline/errored host marks global totals `provisional: true` (`N+`) + inline `Offline`/`Retry`; reconnecting mid-scroll surfaces `"<host> connected · Refresh"` (§3.3.3). |
 | **4. Very large workspace (940 agents) & oversized rows** | 5-row preview + `Show 25 more` + `Search inside <workspace>`; `Idle` collapsed; strict per-endpoint UTF-8 full-envelope budgets with `reducedProjection: true` or `row_exceeds_page_budget` — works in single frames on delegated phones (§3.2.5). |
 | **5. Partial / overlapping writes & expired-snapshot bulk actions** | `markAllRead` targets `unread === true` (never `clearable`); `clearFinished` enforces `snapshot.capturedAt` cutoff in both renderer and windowless paths and refuses expired snapshots; single-row writes reconcile via revision-fenced, chunked `agents.getRows` preserving overlapping tokens (§3.4.2, §3.5.6). |
@@ -429,7 +436,7 @@ Interactive static HTML mockup (invented data only, dark-mode Orca mobile palett
 
 - **Path**: `docs/mobile-agents-pagination-mockup.html`
 - **UX rules enforced**: No leading left chevrons before row or section labels (titles flush-left, chevrons trailing right); no zig-zag right-heavy second rows (stacked lines share the same left rail; balanced pagination footers).
-- **No UX changes required for D3 revision**: All D3 revisions are store-isolation, fallback-classification, byte-budget, cutoff/reread, and freshness-clock contracts; the visual layout and interactive flows remain unchanged.
+- **No UX changes required for D4/D5 revision**: All D4/D5 repairs are visibility-generation, incremental construction, cross-epoch fencing, group-metadata, and integration-control contracts; the visual layout and interactive flows remain unchanged.
 
 ---
 
