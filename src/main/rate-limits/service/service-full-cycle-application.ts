@@ -1,60 +1,14 @@
-import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
+import { RateLimitServiceCommandCodeCycle } from './service-command-code-cycle'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
-import {
-  EMPTY_COMMAND_CODE_KEY_RESULT,
-  startCommandCodeUsageFetch
-} from './service-command-code-fetch'
+import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
+import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GatedUsageProvider } from './service-types'
 
-export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
-  // Runs beside the sibling cycle so a slow key read or fetch never delays other providers.
-  private async runCommandCodeCycle(signal: AbortSignal): Promise<void> {
-    const providerSignal = this.providerUsageAbortSignal('command-code')
-    const blocked = providerSignal.aborted || !this.isProviderUsageEnabled('command-code')
-    const generationAtStart = this.commandCodeFetchGeneration
-    const keyResult = blocked
-      ? EMPTY_COMMAND_CODE_KEY_RESULT
-      : await this.resolveCommandCodeApiKey()
-    // A key change mid-read queued its own refresh; this read may hold the old key.
-    if (
-      signal.aborted ||
-      blocked ||
-      providerSignal.aborted ||
-      !this.isProviderUsageEnabled('command-code') ||
-      generationAtStart !== this.commandCodeFetchGeneration
-    ) {
-      return
-    }
-    const previous = this.state.commandCode
-    const { changed, generation } = this.advanceCommandCodeGeneration(keyResult)
-    this.updateState({
-      ...this.state,
-      commandCode: this.withFetchingStatus(changed ? null : previous, 'command-code')
-    })
-    const settled = await startCommandCodeUsageFetch({
-      keyResult,
-      signal: AbortSignal.any([signal, providerSignal])
-    })
-    if (
-      signal.aborted ||
-      providerSignal.aborted ||
-      !this.isProviderUsageEnabled('command-code') ||
-      generation !== this.commandCodeFetchGeneration
-    ) {
-      return
-    }
-    const commandCode = settleSiblingProviderResult('command-code', settled)
-    this.trackActiveFailureStreak('command-code', commandCode)
-    this.updateState({
-      ...this.state,
-      commandCode: changed ? commandCode : this.applyStalePolicy(commandCode, previous)
-    })
-  }
-
+export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceCommandCodeCycle {
   protected async runFetchAllCycle(
     signal: AbortSignal,
     options?: { force?: boolean }
@@ -71,10 +25,33 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'muse'),
       onBeforeFetch: (muse) => this.updateState({ ...this.state, muse })
     })
+    // Runs beside the sibling cycle so a slow key read or fetch never delays other providers.
     const commandCodeCycleAbort = new AbortController()
     const commandCodeCycle = this.runCommandCodeCycle(
       AbortSignal.any([signal, commandCodeCycleAbort.signal])
     )
+    const deepseekBeforeFetch = this.state.deepseek
+    const deepseekProviderSignal = this.providerUsageAbortSignal('deepseek')
+    const deepseekCycle = new AbortController()
+    const deepseekTask = startDeepSeekUsageFetch({
+      signal: AbortSignal.any([signal, deepseekProviderSignal, deepseekCycle.signal]),
+      enabled: this.isProviderUsageEnabled('deepseek'),
+      rateLimitedUntilMs: !options?.force
+        ? deepseekBeforeFetch?.usageMetadata?.retryAtMs
+        : undefined,
+      previous: deepseekBeforeFetch,
+      resolveConfig: () => this.resolveDeepSeekConfig(),
+      getGeneration: () => this.deepseekFetchGeneration,
+      getLastConfigHash: () => this.lastDeepSeekConfigHash,
+      onConfigChanged: (nextHash) => {
+        this.lastDeepSeekConfigHash = nextHash
+        this.deepseekFetchGeneration += 1
+      },
+      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'deepseek'),
+      onBeforeFetch: (deepseek) => this.updateState({ ...this.state, deepseek }),
+      getCurrent: () => this.state.deepseek
+    })
+    const copilotTask = startCopilotUsageFetch(this.copilotUsageHost(), signal)
     let prepared
     try {
       prepared = await this.prepareFetchAllCycle(signal, options)
@@ -84,7 +61,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         commandCodeCycleAbort.abort()
         // The key read is uncancellable and its result is dropped, so a queued refresh must not wait on it.
         void commandCodeCycle.catch(() => {})
-        await museResultPromise
+        deepseekCycle.abort()
+        copilotTask.abort()
+        await Promise.all([museResultPromise, deepseekTask.promise, copilotTask.promise])
+        deepseekTask.restoreIfAborted()
       }
     }
     if (!prepared) {
@@ -120,6 +100,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       zcodeResultPromise
     } = prepared
     if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
       return
     }
 
@@ -141,6 +122,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         : null
     const gateAt = latestCodexHome?.skip ? Date.now() : codexGateAt
     if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
       return
     }
     const latestClaudeAuthPreparation =
@@ -148,6 +130,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         ? await this.claudeAuthPreparationResolver?.(claudeTarget)
         : undefined
     if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
       return
     }
     const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
@@ -231,6 +214,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       zcodeResultPromise
     ])
     if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
       return
     }
     const shouldApplyGrok = !grokDisabled && isCurrent('grok')
@@ -286,8 +270,13 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const museSettled = await museResultPromise
+    const [museSettled, deepseekFetch, copilotSettled] = await Promise.all([
+      museResultPromise,
+      deepseekTask.promise,
+      copilotTask.promise
+    ])
     if (signal.aborted) {
+      deepseekTask.restoreIfAborted()
       return
     }
     const muse = resolveMuseCycleState({
@@ -303,5 +292,20 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
     this.updateState({ ...this.state, muse })
     await commandCodeCycle
+    const deepseek = resolveDeepSeekCycleState({
+      enabledNow: this.isProviderUsageEnabled('deepseek'),
+      aborted: deepseekProviderSignal.aborted,
+      currentGeneration: this.deepseekFetchGeneration,
+      fetchGeneration: deepseekFetch.generation,
+      configChanged: deepseekFetch.configChanged,
+      skipped: deepseekFetch.skipped,
+      settled: deepseekFetch.settled,
+      beforeFetch: deepseekBeforeFetch,
+      current: this.state.deepseek,
+      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      onSettled: (reading) => this.trackActiveFailureStreak('deepseek', reading)
+    })
+    const copilot = copilotTask.resolve(copilotSettled)
+    this.updateState({ ...this.state, muse, deepseek, copilot })
   }
 }

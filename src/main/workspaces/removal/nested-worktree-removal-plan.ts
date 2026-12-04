@@ -67,17 +67,25 @@ export function assertNestedWorktreeRemovalApproval(
 
 export type NestedPreservedBranches = NonNullable<RemoveWorktreeResult['nestedPreservedBranches']>
 
-/** Deletes a plan's nested children deepest-first, stopping at the first failure. */
+export type NestedWorktreeChildrenRemovalResult = {
+  preserved: NestedPreservedBranches
+  replacementCheckoutAtPath?: true
+}
+
+/** Deletes a plan's nested children deepest-first, stopping at the first failure or replacement checkout. */
 export async function removeNestedWorktreePlanChildren(
   repoId: string,
   plan: readonly GitWorktreeInfo[],
   removeChild: (worktreeId: string, child: GitWorktreeInfo) => Promise<RemoveWorktreeResult>
-): Promise<NestedPreservedBranches> {
+): Promise<NestedWorktreeChildrenRemovalResult> {
   const preserved: NestedPreservedBranches = []
   for (const child of plan.slice(0, -1)) {
     const worktreeId = composeWorktreeId(repoId, child.path)
     try {
       const result = await removeChild(worktreeId, child)
+      if (result.replacementCheckoutAtPath) {
+        return { preserved, replacementCheckoutAtPath: true }
+      }
       if (result.preservedBranch) {
         preserved.push({ worktreeId, ...result.preservedBranch })
       }
@@ -92,7 +100,7 @@ export async function removeNestedWorktreePlanChildren(
       )
     }
   }
-  return preserved
+  return { preserved }
 }
 
 /** Names nested deletions that already happened when the parent's own delete fails. */

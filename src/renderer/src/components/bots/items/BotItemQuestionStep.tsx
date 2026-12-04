@@ -285,38 +285,40 @@ export function BotItemQuestionStep({
         )
       })}
       {shown !== undefined && shownDecision ? (
-        <div className={cn('mt-1.5', BOT_ITEM_OPEN_QUESTION_BLOCK)}>
+        <div className="mt-1.5">
           <div className={BOT_ITEM_OPEN_QUESTION_TEXT}>
             <BotItemMarkdown text={shownDecision.question} />
           </div>
-          <BotItemQuickReplyRows
-            key={shown}
-            rowsRef={rows}
-            question={shownDecision.question}
-            quickReplies={shownDecision.replies}
-            multi={shownMulti}
-            multiAction={hasOtherOpen ? 'next' : 'none'}
-            checked={shownMulti ? shownChecked : undefined}
-            onCheckedChange={(update) =>
-              setChecks((previous) => ({
-                ...previous,
-                [shown]: update(checkedOf(previous, shown))
-              }))
-            }
-            onPick={(reply, edit) =>
-              edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
-            }
-            onOther={(words) => hold(shown, words)}
-            onAnswerInBox={(words) => {
-              steps.bind(shown)
-              setDraft(shown, '')
-              setCheck(shown, undefined)
-              actions.type(words)
-            }}
-            current={picks[shown]?.words}
-            other={drafts[shown] ?? ''}
-            onOtherChange={(words) => setDraft(shown, words)}
-          />
+          <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
+            <BotItemQuickReplyRows
+              key={shown}
+              rowsRef={rows}
+              question={shownDecision.question}
+              quickReplies={shownDecision.replies}
+              multi={shownMulti}
+              multiAction={hasOtherOpen ? 'next' : 'none'}
+              checked={shownMulti ? shownChecked : undefined}
+              onCheckedChange={(update) =>
+                setChecks((previous) => ({
+                  ...previous,
+                  [shown]: update(checkedOf(previous, shown))
+                }))
+              }
+              onPick={(reply, edit) =>
+                edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
+              }
+              onOther={(words) => hold(shown, words)}
+              onAnswerInBox={(words) => {
+                steps.bind(shown)
+                setDraft(shown, '')
+                setCheck(shown, undefined)
+                actions.type(words)
+              }}
+              current={picks[shown]?.words}
+              other={drafts[shown] ?? ''}
+              onOtherChange={(words) => setDraft(shown, words)}
+            />
+          </div>
         </div>
       ) : null}
       <div className="mt-2 flex items-center gap-2">

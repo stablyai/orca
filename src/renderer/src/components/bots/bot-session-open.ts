@@ -5,13 +5,18 @@ import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-ho
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
-import { watchBotOpenIntent, type BotOpenIntent } from './bot-open-intent'
+import {
+  cancelPendingChatOpen,
+  watchChatOpenIntent,
+  type ChatOpenIntent
+} from '@/lib/agent-session/open/chat-open-intent'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import { useAppStore } from '@/store'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import type { Bot } from '../../../../shared/bot-types'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
@@ -36,7 +41,7 @@ function admitHome(bot: BotHome): ReturnType<typeof activateAndRevealFolderWorks
  *  moved to another workspace since asking, so the window stays where they put it. */
 async function admitServerBotHome(
   bot: BotHome,
-  intent: BotOpenIntent
+  intent: ChatOpenIntent
 ): Promise<'opened' | 'refused' | 'notified' | 'stale'> {
   if (intent.moved()) {
     return 'stale'
@@ -64,9 +69,9 @@ async function admitServerBotHome(
 
 /** The user's click on a bot chat. A pending thread link yields to it now, as to any newer
  *  navigation, not once the Home step below has finished. */
-function clickBotOpen(): BotOpenIntent {
+function clickBotOpen(): ChatOpenIntent {
   cancelPendingBotThreadOpen()
-  return watchBotOpenIntent()
+  return watchChatOpenIntent()
 }
 
 /**
@@ -78,9 +83,21 @@ function clickBotOpen(): BotOpenIntent {
 export async function openBotChatTab(
   bot: BotHome,
   sessionId: string,
-  intent: BotOpenIntent = clickBotOpen()
+  intent: ChatOpenIntent = clickBotOpen()
 ): Promise<boolean> {
   const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
+  if (isBotGroupMemberSession(sessionId)) {
+    const moved = intent.moved()
+    intent.stop()
+    if (moved) {
+      return false
+    }
+    return activateAiVaultStructuredSession(
+      { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
+      { retry },
+      botTarget(bot)
+    )
+  }
   // The home switch below is this open's own move; nothing past it is watched.
   const home = await admitServerBotHome(bot, intent).finally(intent.stop)
   if (home !== 'opened') {
@@ -96,10 +113,12 @@ export async function openBotChatTab(
   if (intent.linkOpened()) {
     return false
   }
+  const target = botTarget(bot)
+  const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   return activateAiVaultStructuredSession(
-    { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
+    { structuredSession: { sessionId, workspaceId } },
     { retry },
-    botTarget(bot)
+    target
   )
 }
 
@@ -127,6 +146,9 @@ async function markSeen(bot: BotRef, sessionIds: string[]): Promise<void> {
 
 /** The chat's tab when it is the one on screen, where activating it again would change nothing. */
 function shownChatTab(bot: BotHome, sessionId: string): { id: string } | null {
+  if (isBotGroupMemberSession(sessionId)) {
+    return null
+  }
   const state = useAppStore.getState()
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   if (state.activeView !== 'terminal' || state.activeWorktreeId !== workspaceId) {
@@ -142,6 +164,7 @@ export function openBotSession(bot: BotHome & BotRef, sessionId: string): void {
   const shown = shownChatTab(bot, sessionId)
   if (shown) {
     cancelPendingBotThreadOpen()
+    cancelPendingChatOpen()
     targetBotChatLatest(sessionId)
     requestNativeChatComposerFocus(shown.id, { revealDraft: true })
     return

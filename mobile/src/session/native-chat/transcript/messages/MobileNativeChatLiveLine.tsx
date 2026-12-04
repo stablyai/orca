@@ -17,10 +17,13 @@ import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mob
 // Keep the clock in the turn bar; the live line may disclose reasoning whose standalone row is hidden.
 export function MobileNativeChatLiveLine({
   line,
+  waitingOn,
   onToggleReasoning,
   fontScale
 }: {
   line: LiveLine
+  /** The chat's agent, named on the line until the turn's first output. */
+  waitingOn: string | null
   onToggleReasoning: (key: string) => void
   fontScale: number
 }): React.JSX.Element {
@@ -29,7 +32,8 @@ export function MobileNativeChatLiveLine({
   const t = useMobileTranslation()
   const { reasoning, reasoningExpanded } = line
   const open = reasoning !== null && reasoningExpanded
-  const label = formatMobileNativeChatActiveTurnLabel(line, t)
+  const waitingFor = line.awaitsAgent ? waitingOn : null
+  const label = formatMobileNativeChatActiveTurnLabel({ ...line, waitingFor }, t)
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
   return (

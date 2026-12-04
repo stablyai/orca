@@ -12,8 +12,6 @@ import {
 } from '../navigation/file-explorer-operation-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
-import { useAppStore } from '@/store'
-import { findLocalMacOpenEditFileAlias } from '@/store/slices/editor/file-ids/editor-file-ids'
 
 type UseFileExplorerHandlersParams = {
   activeWorktreeId: string | null
@@ -197,12 +195,7 @@ export function useFileExplorerHandlers({
       if (!activeWorktreeId || node.isDirectory) {
         return
       }
-      const state = useAppStore.getState()
-      const alias =
-        node.operationOwner?.kind === 'local'
-          ? findLocalMacOpenEditFileAlias(state, activeWorktreeId, node.path, { preferExact: true })
-          : undefined
-      makePreviewFilePermanent(alias?.id ?? node.path)
+      makePreviewFilePermanent(node.path)
     },
     [activeWorktreeId, makePreviewFilePermanent]
   )

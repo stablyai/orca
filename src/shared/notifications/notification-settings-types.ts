@@ -53,6 +53,15 @@ export function usesCustomNotificationSound(soundId: string | null | undefined):
   return !!soundId && soundId !== 'system' && soundId !== 'none'
 }
 
+export function getEffectiveNotificationSoundId(
+  settings: Pick<NotificationSettings, 'customSoundId' | 'customSoundPath'>
+): NotificationSettings['customSoundId'] {
+  return settings.customSoundId ?? (settings.customSoundPath ? 'custom' : 'system')
+}
+
+/** Main asks the trusted renderer to play a sound it muted a banner for. */
+export const NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL = 'notifications:playSoundRequested'
+
 export type NotificationEventSource = 'agent-task-complete' | 'terminal-bell' | 'test'
 
 export type StructuredNotificationRead = StructuredAttentionRead & {

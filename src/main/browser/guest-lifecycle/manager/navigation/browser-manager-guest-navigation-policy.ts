@@ -12,10 +12,8 @@ import {
   settleBrowserGuestSubframe
 } from './browser-guest-frame-user-agent-demand'
 import { watchDecisionBlockedMainFrames } from '../../../sessions/requests/browser-session-request-decisions'
-import {
-  BrowserManagerGuestPopupPolicy,
-  isLocalFileLinkFromLocalPage
-} from '../popups/browser-manager-guest-popup-policy'
+import { BrowserManagerGuestPopupPolicy } from '../popups/browser-manager-guest-popup-policy'
+import { isLocalFileLinkFromLocalPage } from '../popups/browser-local-file-link-policy'
 import { allowPageUnload } from '../../navigation/browser-guest-unload-policy'
 import { initiatingFrameUrl } from '../../prompts/browser-external-app-launch'
 import { isSameExtensionNavigation } from '../../../../../shared/browser/extensions/browser-extension-url'
@@ -25,7 +23,11 @@ import {
   remoteTabFaviconUrl
 } from '../../../../../shared/browser/browser-favicon-url'
 
+import { WindowPageRows } from '../window-page-rows'
+
 export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManagerGuestPopupPolicy {
+  readonly windowPageRows = new WindowPageRows()
+
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
     const navigationGuard = (
       event: Electron.Event<{ initiator?: Electron.WebFrameMain | null }>,
@@ -208,10 +210,10 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       }
     }
 
-    // Renderer webviews keep their own icon. An offscreen page's icon arriving publishes; later
-    // swaps (animated or status icons) ride the page's next publish instead of one per frame.
+    // A listed page's icon arriving publishes; later swaps (animated or status icons) ride the page's
+    // next publish instead of one per frame.
     const faviconUpdatedHandler = (_event: Electron.Event, favicons: string[]): void => {
-      if (!this.isListedAsServerPage(guest.id)) {
+      if (!this.isListedAsServerPage(guest.id) && !this.windowPageRows.observed) {
         return
       }
       const next = remoteTabFaviconUrl(pickDisplayableFaviconUrl(favicons))
@@ -228,7 +230,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
 
     // Offscreen pages have no renderer; titles parse after commit and loads finish later.
     const offscreenStateChangedHandler = (): void => {
-      if (this.isListedAsServerPage(guest.id)) {
+      if (this.isListedAsServerPage(guest.id) || this.windowPageRows.observed) {
         this.offscreenGuestStateNotices.schedule(String(guest.id))
       }
     }

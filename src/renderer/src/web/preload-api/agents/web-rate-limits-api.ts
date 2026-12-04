@@ -5,6 +5,11 @@ import type {
   RuntimeTargetUsageProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import {
+  applyAccountUsageUpdates,
+  readAccountUsageDelta,
+  readAccountsRosterRevision
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import {
@@ -83,14 +88,29 @@ function startStream(): void {
   }
   streamStarting = true
   let handle: { unsubscribe: () => void } | null = null
+  let streamState: RateLimitState | null = null
+  let rosterRevision: number | undefined
   // Start in the promise chain: disconnected getClientForEnvironment throws synchronously, but streamStarting must reset for resubscribe.
   void Promise.resolve()
     .then(() =>
       getClientForEnvironment(environment).subscribe('accounts.subscribe', null, {
         onResponse: (response) => {
-          const state = response.ok ? readSnapshotRateLimits(response.result) : null
+          if (!response.ok) {
+            return
+          }
+          const delta = readAccountUsageDelta(response.result)
+          if (delta) {
+            if (streamState && delta.rosterRevision === rosterRevision) {
+              streamState = applyAccountUsageUpdates(streamState, delta.updates)
+              publishRateLimits(streamState)
+            }
+            return
+          }
+          const state = readSnapshotRateLimits(response.result)
           // Why: a server whose snapshot predates usage publishes nothing, not empty bars.
           if (state) {
+            streamState = state
+            rosterRevision = readAccountsRosterRevision(response.result)
             publishRateLimits(state)
           }
         },
@@ -183,8 +203,10 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     fetchInactiveCodexAccounts: refreshInactive,
     refreshGrok: () => readRateLimits(true, 'grok'),
     refreshCursor: () => readRateLimits(true, 'cursor'),
+    refreshCopilot: () => readRateLimits(true, 'copilot'),
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
+    refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).
     readUsageForRuntimeTarget: async () => null,
     onUpdate: (callback) => {
