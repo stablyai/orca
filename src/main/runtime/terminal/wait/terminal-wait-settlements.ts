@@ -300,12 +300,15 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   }
 
   private deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord) {
-    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
-      readTerminalWaitText(pty)
-    )
-    // Why no blocked reader: a refusal here re-arms a recheck that a lingering tail prompt
-    // would spin, so delivery keeps its own, blocked-blind, reading of the same ranking.
-    const verdict = evaluateTuiIdle({ ...evidence, readTailBlockedReason: () => null })
+    const readWait = () => readTerminalWaitText(pty)
+    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, readWait)
+    // Why no blocked reader or cursor-draft veto: a lingering tail prompt would spin rechecks, and
+    // delivery runs `ptyDeliveryHold` first so its capped draft hold owns ready-lane draft checks.
+    const verdict = evaluateTuiIdle({
+      ...evidence,
+      readTailBlockedReason: () => null,
+      readComposerHoldsDraft: undefined
+    })
     return { verdict, readScreenInputVeto: evidence.readScreenInputVeto }
   }
 
