@@ -1,3 +1,4 @@
+import type { AutomaticAccountSwitchCut } from '../../../providers/accounts/automatic-account-switch'
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
@@ -266,8 +267,20 @@ export function switchUsageEvidence(deps: {
         return
       }
       const home = await deps.resolveLaunchHome(cuts[0].record)
-      const trigger = home && cuts.find((cut) => sameAccountHome(cut.home, home) && isCurrent(cut))
-      if (!home || !trigger) {
+      if (!home) {
+        return
+      }
+      let trigger: AutomaticAccountSwitchCut | undefined
+      for (const cut of cuts) {
+        if (
+          sameAccountHome(cut.home, home) &&
+          isCurrent(cut) &&
+          (!trigger || cut.cut.turnEndedAt > trigger.cut.turnEndedAt)
+        ) {
+          trigger = cut
+        }
+      }
+      if (!trigger) {
         return
       }
       const scope = await deps.accountUsage(provider, home)
