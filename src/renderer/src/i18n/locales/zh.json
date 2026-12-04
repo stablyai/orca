@@ -3356,9 +3356,6 @@
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "打开现有工作区",
-        "cbb47ee0dc": "仅适用于本地 Git 项目",
-        "d861de981b": "部分检出",
-        "090cfedeb4": "写备注",
         "f8728aa4f9": "备注",
         "0ee17638fe": "工作区名称",
         "2688050e4b": "名称",
@@ -3398,8 +3395,6 @@
         "chooseRunTarget": "选择目标",
         "noRunTargets": "此项目还没有可用的运行目标",
         "perWorkspaceEnvHint": "通过环境模板按需创建环境",
-        "branchName": "分支名称",
-        "branchNamePlaceholder": "feature/my-branch",
         "connectTimedOut": "连接超时，可能仍在后台连接中",
         "connectingHost": "正在连接…",
         "connectHost": "连接",
@@ -4035,15 +4030,11 @@
         "52404f8096": "当前选项卡",
         "739bda980c": "主要",
         "556e7232ca": "当前",
-        "684e8d7bc2": "收集你最近的工作树和打开的选项卡",
-        "ff908adfe9": "加载跳跃目标",
         "4ee378034d": "跳转到...",
         "f7fda8d562": "在 Orca 中创建工作树或打开选项卡即可开始",
         "1628fd7dfa": "没有活动的工作树、设置、操作或打开的选项卡",
         "b781ae05e3": "键入以搜索工作树、设置、选项卡和操作",
         "f60f8730be": "没有其他工作树可供切换",
-        "c4afa68159": "尝试工作树、项目、设置、操作、标签页标题、智能体提示、URL、PR 或端口",
-        "dbd9d87eec": "没有结果符合你的搜索",
         "2c38630a01": "工作区不再存在",
         "7726ce9970": "手机模拟器选项卡不再存在",
         "d7d496a451": "浏览器页面不再存在",
@@ -4062,7 +4053,6 @@
         "projectBadge": "项目",
         "repoGroupBadge": "仓库组",
         "pluginCommandFailed": "无法运行插件命令",
-        "27f10cca63": "搜索聊天、终端、工作区、任务、设置和操作...",
         "2770f02910": "搜索聊天、终端、工作区、任务、设置和操作",
         "recentChatsTerminalsHeader": "最近的聊天和终端",
         "lastActiveTime": "{{value0}}前活跃",
@@ -4498,7 +4488,6 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "请重试创建工作树后再发送",
-            "sendBlockedHeld": "工作树就绪后发送",
             "openingChat": "正在打开聊天…"
           },
           "WorktreeSetupSteps": {
@@ -7883,25 +7872,18 @@
           "branch": {
             "batch": {
               "toast": {
-                "a3cdd9d9e6_one": "Git 保留 {{count}} 本地分支，因为它可能包含未合并的提交，保留的分支不保留工作区文件夹，他们的提交保留在存储库中，Orca 可能会继续在后台释放工作区磁盘空间",
-                "a3cdd9d9e6_other": "Git 保留 {{count}} 本地分支，因为它们可能包含未合并的提交，保留的分支不保留工作区文件夹，他们的提交保留在存储库中，Orca 可能会继续在后台释放工作区磁盘空间",
-                "6310412304_one": "审查 {{count}} 分行",
-                "6310412304_other": "审查 {{count}} 分支",
                 "cea24c2b7d_one": "{{count}} 工作区已删除",
                 "cea24c2b7d_other": "{{count}} 工作区已删除",
-                "0e0379f24a_one": "保留 {{count}} 分支",
-                "0e0379f24a_other": "保留 {{count}} 分支",
-                "4cf75caab7": "{{value0}}，{{value1}}",
                 "e61d78054f": "删除本地分支：{{value0}}",
                 "1e1a5f6763": "已删除本地分支：{{value0}}",
                 "43d9395605": "{{value0}} 已删除，{{value1}} 未删除",
                 "d42f1f14e0_one": "重试 {{count}} 分支",
                 "d42f1f14e0_other": "重试 {{count}} 分支",
-                "0e0379f24a": "保留 {{count}} 分支",
-                "6310412304": "审查 {{count}} 分支",
-                "a3cdd9d9e6": "Git 保留 {{count}} 本地分支，因为它们可能包含未合并的提交，保留的分支不保留工作区文件夹，他们的提交保留在存储库中，Orca 可能会继续在后台释放工作区磁盘空间",
                 "cea24c2b7d": "{{count}} 工作区已删除",
-                "d42f1f14e0": "重试 {{count}} 分支"
+                "d42f1f14e0": "重试 {{count}} 分支",
+                "0e0379f24a_one": "保留 {{count}} 分支",
+                "0e0379f24a_other": "保留 {{count}} 分支",
+                "0e0379f24a": "保留 {{count}} 分支"
               }
             }
           }
@@ -14549,8 +14531,7 @@
             "741ff8a0d2": "推送并创建 {{value0}}"
           },
           "FileExplorer": {
-            "79b1537dd3": "选择一个工作区来浏览文件",
-            "2f4483d6c4": "没有文件匹配此筛选条件"
+            "79b1537dd3": "选择一个工作区来浏览文件"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "新建文件夹",
@@ -14593,7 +14574,6 @@
             "31b4c3195d": "更多文件管理器操作",
             "d95e30fe28": "刷新文件管理器",
             "6026b16950": "全部折叠",
-            "c1f3f3ec70": "搜索文件内容",
             "openInApp": "在 {{app}} 中打开"
           },
           "FileExplorerTreeStatus": {
@@ -14706,17 +14686,6 @@
             "localPortInUse": "端口 {{port}} 已被占用。请选择其他本地端口",
             "localPortRequiresPrivileges": "端口 {{port}} 需要提升权限。请使用本地端口 ≥ 1024"
           },
-          "Search": {
-            "1abfb25a66": "输入要在文件中搜索的内容",
-            "d56d140747": "按 Enter 进行搜索",
-            "98c8435e36": "选择要搜索的工作区",
-            "dcc294f28d": "(结果被截断)",
-            "resultsInFiles": "{{files}}中共 {{results}}",
-            "resultCount_one": "{{count}} 个结果",
-            "resultCount_other": "{{count}} 个结果",
-            "fileCount_one": "{{count}} 个文件",
-            "fileCount_other": "{{count}} 个文件"
-          },
           "SearchFilters": {
             "01e4671ccf": "例如 *.min.js、dist/**",
             "0a6412a895": "要排除的文件",
@@ -14724,10 +14693,10 @@
             "a69ee1bd0e": "要包含的文件"
           },
           "SearchHeader": {
+            "693cbeadd0": "搜索",
             "6234a5ef85": "使用正则表达式",
             "4567e6e0b6": "匹配整个单词",
-            "464ae3974f": "区分大小写",
-            "693cbeadd0": "搜索"
+            "464ae3974f": "区分大小写"
           },
           "SearchQueryRow": {
             "queryLabel": "搜索文件",
@@ -15848,16 +15817,6 @@
             "description": "“{{value0}}”将被删除，删除后，也将无法通过 {{value1}} 自身的命令行恢复",
             "remoteDescription": "“{{value0}}”将从 {{value2}} 删除。删除后，也无法再从 {{value1}} 自己的命令行恢复",
             "confirm": "删除"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "查找文件",
-            "4d5a6b2a49": "清除文件筛选器",
-            "7a9fb1e6aa": "内容"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "名称",
-            "b3c8f1a902": "按名称筛选文件",
-            "f8a2c4d1e0": "资源管理器搜索模式"
           },
           "GitHistoryCommitFiles": {
             "b2c3d4e5f6": "此提交没有文件更改"
@@ -19788,9 +19747,6 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "label": "父工作树",
-        "noParent": "无父工作树",
-        "description": "在侧边栏中将此工作区嵌套到另一个工作树下，不会更改基础分支",
         "searchPlaceholder": "搜索工作树...",
         "noMatches": "无匹配项"
       },
@@ -21277,7 +21233,9 @@
         "showLessRows": "收起",
         "moreRows": "还有 {{value0}} 条",
         "editReturned": "你编辑的内容已放入聊天输入框",
-        "commandsUnsupported": "排队的消息中无法保存命令"
+        "commandsUnsupported": "排队的消息中无法保存命令",
+        "tooLongToSave": "内容太长，无法保存。请缩短内容。",
+        "tooLongToSaveQuoted": "内容太长，无法保存。请缩短内容或移除引用。"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
@@ -22103,6 +22061,8 @@
       },
       "antigravityAuth": {
         "chipLabel": "更改 Antigravity 登录方式（当前：{{method}}）",
+        "verifyGoogleAccount": "验证 Google 账号",
+        "googleVerificationHelp": "Google 验证帮助",
         "chipTitle": "Antigravity 登录方式：{{method}}",
         "menuTitle": "Antigravity 登录方式",
         "detected": "已检测",
@@ -22199,6 +22159,20 @@
         "removed": "已移除",
         "remove": "移除",
         "added": "已添加"
+      },
+      "reply": {
+        "action": "回复",
+        "showOriginal": "显示原消息",
+        "originalUnavailable": "消息不可用",
+        "cancel": "取消回复",
+        "replyingToLabel": "正在回复 {{name}}",
+        "replyingToName": "正在回复 <name>{{name}}</name>",
+        "repliedTo": "回复了 {{name}}",
+        "repliedToYou": "回复了你的消息",
+        "agentFallback": "智能体",
+        "cancelled": "已取消回复",
+        "replyingToYouLabel": "正在回复你的消息",
+        "replyingToYouName": "正在回复<name>你的消息</name>"
       },
       "htmlPreview": "HTML 预览",
       "htmlView": "HTML 视图",
@@ -25181,20 +25155,39 @@
       "label": "文件浏览器根目录",
       "full": "仓库根目录",
       "back": "返回 {{path}}",
-      "searchScope": "搜索范围：工作区文件",
       "retry": "重试",
       "sparseStatus": "稀疏检出",
       "scopeDetails": "关于稀疏检出范围",
       "scopeExplanation": "文件夹选择器只改变显示范围，不会改变检出的文件，仓库根目录视图也会显示根目录和上级文件夹中已检出的文件",
-      "searchExplanation": "“名称”筛选当前查看的文件夹，“内容”搜索整个工作区，稀疏检出排除的文件不会被搜索",
-      "findInFolder": "在 {{path}} 中查找",
       "folderLoadError": "无法加载此文件夹：",
-      "emptyFolder": "此文件夹中没有文件"
+      "emptyFolder": "此文件夹中没有文件",
+      "combinedSearchExplanation": "搜索磁盘上现有的文件。"
     },
     "trashFailed": {
       "titleRecycleBin": "无法将“{{name}}”移到回收站。是否永久删除？",
       "titleTrash": "无法将“{{name}}”移到废纸篓。是否永久删除？",
       "description": "此操作无法撤销"
+    },
+    "combinedSearch": {
+      "files": "文件",
+      "filesIn": "{{path}} 中的文件",
+      "text": "文本",
+      "textInWorkspace": "工作区中的文本",
+      "showAll": "显示全部 {{count}} 项",
+      "noResults": "无结果",
+      "refine": "匹配项过多",
+      "searching": "正在搜索…",
+      "noFiles": "没有文件",
+      "noMatches": "无匹配项",
+      "textMatchCountTruncated": "{{count}}+ 个文本匹配项",
+      "textMatchCount_other": "{{count}} 个文本匹配项",
+      "searchTextFor": "在文本中搜索“{{query}}”",
+      "searchFailed": "搜索失败",
+      "fileOptionCollapsed_other": "{{name}}，{{count}} 个匹配项，已折叠",
+      "fileOptionCollapsedWithFolder_other": "{{name}}，{{folder}}，{{count}} 个匹配项，已折叠",
+      "fileOptionExpanded_other": "{{name}}，{{count}} 个匹配项，已展开",
+      "fileOptionExpandedWithFolder_other": "{{name}}，{{folder}}，{{count}} 个匹配项，已展开",
+      "matchOption": "第 {{line}} 行：{{preview}}"
     }
   },
   "sparsePreset": {
@@ -25643,7 +25636,11 @@
       "includeSummary": "包含：{{patterns}}",
       "excludeSummary": "排除：{{patterns}}"
     },
-    "noResults": "没有结果。请尝试其他搜索或调整筛选条件"
+    "includePatternTooLong": "包含模式过长",
+    "excludePatternTooLong": "排除模式过长",
+    "textTooLong": "搜索文本过长",
+    "unavailable": "此处不可用",
+    "textTimedOut": "搜索超时"
   },
   "csv": {
     "detectingDelimiter": "正在检测分隔符…",
@@ -25747,7 +25744,6 @@
         "localOnlyOnly": "仅本地文件将被删除",
         "uncommittedShort": "{{count}} 未提交",
         "uncountedShort": "未提交",
-        "unsavedShort": "{{count}} 未保存",
         "uncommittedPlusShort_one": "{{count}}+ 未提交",
         "uncommittedPlusShort_other": "{{count}}+ 未提交"
       },
@@ -27792,7 +27788,6 @@
       "weekdays": "工作日，{{schedule}}"
     },
     "palette": {
-      "placeholder": "搜索 bots、聊天、终端、工作区、任务、设置和操作...",
       "description": "搜索 bots、聊天、终端、工作区、任务、设置和操作",
       "scopedPlaceholder": "搜索 bots...",
       "scopedLabel": "搜索 bots",
@@ -30718,6 +30713,14 @@
         "kept": "Orca Cloud 会加密保存此令牌，之后在此工作区添加 bots 只需点击一下",
         "label": "配置刷新令牌",
         "accessPasted": "这是 Access Token。请复制它旁边的 Refresh Token",
+        "openIn": "打开方式…",
+        "regularBrowser": "此电脑的默认浏览器",
+        "regularSignIn": "使用默认浏览器中的 Slack 登录状态。",
+        "defaultBrowser": "默认",
+        "localOrcaBrowser": "此电脑上的 Orca 浏览器",
+        "localOrcaSignIn": "使用此电脑的 Orca 浏览器中的 Slack 登录状态。",
+        "pairedOrcaBrowser": "{{host}} 上的 Orca 浏览器",
+        "pairedOrcaSignIn": "使用 {{host}} 的 Orca 浏览器中的 Slack 登录状态。",
         "openSettings": "打开 Slack 应用设置",
         "generate": "为此工作区生成令牌",
         "copyRefresh": "复制 Refresh Token"
@@ -31343,17 +31346,5 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办"
-  },
-  "agentHookConsent": {
-    "safe": {
-      "remove": "在支持“移除”的情况下，可随时在“设置 › 代理”中移除钩子"
-    },
-    "settings": {
-      "installing": "正在安装…",
-      "removing": "正在移除…",
-      "hostTitle": "{{host}} 上的代理状态钩子",
-      "hostUnavailable": "主机不可用",
-      "hostDescription": "“安装”和“移除”修改的是 {{host}} 上的智能体设置，而非此电脑上的设置"
-    }
   }
 }

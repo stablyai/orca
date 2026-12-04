@@ -50,6 +50,10 @@ import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSecti
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
 import { useAccountsPaneOrder } from './accounts-pane-order'
 import { useAccountsPaneRoster } from './use-accounts-pane-roster'
+import {
+  AutomaticAccountSwitchingSetting,
+  useAutomaticAccountSwitching
+} from './providers/AutomaticAccountSwitchingSetting'
 
 export function AccountsPane({
   settings,
@@ -143,6 +147,12 @@ export function AccountsPane({
     reloadRoster,
     t
   )
+  const automaticSwitching = useAutomaticAccountSwitching({
+    available: accountOrder !== undefined && !wslHostDistro,
+    environmentId: scopeEnvironmentId,
+    settings,
+    updateSettingsOrThrow
+  })
   const claudeSectionShown = matchesSettingsSearch(searchQuery, getAccountsClaudeSearchEntries())
   const codexSectionShown = matchesSettingsSearch(searchQuery, getAccountsCodexSearchEntries())
   const { claudeAccountUsage, codexAccountUsage } = useObservedAccountUsage({
@@ -252,7 +262,10 @@ export function AccountsPane({
     })
   const model: AccountsPaneSectionModel = {
     settings,
-    accountOrder,
+    accountOrder: accountOrder && {
+      ...accountOrder,
+      save: automaticSwitching?.enabled ? accountOrder.save : undefined
+    },
     accountOwner,
     updateSettings,
     updateSettingsOrThrow,
@@ -319,7 +332,15 @@ export function AccountsPane({
     entries: ReturnType<typeof getAccountsLocationSearchEntries>,
     node: React.JSX.Element
   ): React.JSX.Element | null => (readsOwnerLocalAccounts && matches(entries) ? node : null)
+  const automaticSwitchLabel = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
   const visibleSections = [
+    automaticSwitching && matchesSettingsSearch(searchQuery, { title: automaticSwitchLabel }) ? (
+      <AutomaticAccountSwitchingSetting
+        key={`automatic-switch:${accountOwnerKey}`}
+        label={automaticSwitchLabel}
+        switching={automaticSwitching}
+      />
+    ) : null,
     wslSupportedPlatform &&
     !isRemoteAccountScope &&
     !wslHostDistro &&
@@ -332,6 +353,8 @@ export function AccountsPane({
       <AntigravityAccountsSection
         key={`antigravity:${accountOwnerKey}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
         owner={accountOwner}
+        accountSwitchingEnabled={accountOrder !== undefined}
+        reorderEnabled={automaticSwitching?.enabled === true}
         target={{ runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }}
         label={accountRuntimeSentenceLabel}
         ownerPlatform={accountOwnerPlatform}

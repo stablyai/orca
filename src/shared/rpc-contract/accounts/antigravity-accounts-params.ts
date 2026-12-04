@@ -20,6 +20,13 @@ export const AntigravityAccountMutationParams = lazyZodSchema(() =>
     .strict()
 )
 
+export const AntigravityAccountReorderParams = lazyZodSchema(() =>
+  z.strictObject({
+    target: AntigravityAccountTargetParams,
+    accountIds: z.array(z.string().min(1).max(128)).max(4096)
+  })
+)
+
 export const AntigravityAccountSelectParams = lazyZodSchema(() =>
   z
     .object({

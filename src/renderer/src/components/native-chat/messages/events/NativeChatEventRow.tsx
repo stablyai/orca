@@ -300,7 +300,7 @@ export function NativeChatEventRow({
               <ChevronRight
                 aria-hidden
                 className={cn(
-                  'pointer-events-none size-3.5 shrink-0 transition-transform',
+                  'pointer-events-none size-3.5 shrink-0 transition-transform [[data-native-chat-bot-fold-member]_&]:order-last [[data-native-chat-bot-fold-member]_&]:translate-x-1.25',
                   shown && 'rotate-90'
                 )}
               />

@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import type {
   AntigravityAccountUsage,
+  AntigravityQuotaReading,
   ProviderRateLimits,
   RateLimitBucket,
   RateLimitRuntimeTarget,
@@ -11,6 +13,16 @@ import type { AntigravityNativeCredential } from './native-credential-codec'
 export type StoredAntigravityUsage = {
   target: RateLimitRuntimeTarget
   rateLimits: ProviderRateLimits
+  quotaEvidence?: AntigravityQuotaReading & { accountId: string; grant: string }
+}
+
+export function antigravityOAuthGrant(credential: AntigravityNativeCredential): string | undefined {
+  if (!['consumer', 'oauth-personal'].includes(credential.authMethod) || !credential.refreshToken) {
+    return undefined
+  }
+  return createHash('sha256')
+    .update(`${credential.authMethod}\n${credential.refreshToken}`)
+    .digest('hex')
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,6 +62,23 @@ function isRuntimeTarget(value: unknown): value is RateLimitRuntimeTarget {
     isRecord(value) &&
     (value.runtime === 'host' || value.runtime === 'wsl') &&
     (value.wslDistro === null || typeof value.wslDistro === 'string')
+  )
+}
+
+function isQuotaEvidence(
+  value: unknown
+): value is NonNullable<StoredAntigravityUsage['quotaEvidence']> {
+  return (
+    isRecord(value) &&
+    value.pool === 'gemini-weekly' &&
+    typeof value.accountId === 'string' &&
+    typeof value.grant === 'string' &&
+    /^[a-f0-9]{64}$/.test(value.grant) &&
+    typeof value.remainingFraction === 'number' &&
+    value.remainingFraction >= 0 &&
+    value.remainingFraction <= 1 &&
+    typeof value.resetsAt === 'number' &&
+    Number.isFinite(value.resetsAt)
   )
 }
 
@@ -98,12 +127,18 @@ export function sanitizeStoredAntigravityUsage(
     }
     const rateLimits = sanitizeStoredRateLimits(entry.rateLimits)
     if (rateLimits) {
+      const evidence = entry.quotaEvidence
       valid.push({
         target: {
           runtime: entry.target.runtime,
           wslDistro: entry.target.runtime === 'wsl' ? entry.target.wslDistro : null
         },
-        rateLimits
+        rateLimits,
+        ...(entry.target.runtime === 'host' &&
+        entry.target.wslDistro === null &&
+        isQuotaEvidence(evidence)
+          ? { quotaEvidence: evidence }
+          : {})
       })
     }
   }
@@ -180,7 +215,8 @@ export function storedAntigravityReading(
 export function withStoredAntigravityReading(
   account: StoredAntigravityAccount,
   target: RateLimitRuntimeTarget,
-  rateLimits: ProviderRateLimits
+  rateLimits: ProviderRateLimits,
+  quotaEvidence?: StoredAntigravityUsage['quotaEvidence']
 ): StoredAntigravityUsage[] {
   const normalizedTarget: RateLimitRuntimeTarget =
     target.runtime === 'wsl'
@@ -188,7 +224,7 @@ export function withStoredAntigravityReading(
       : { runtime: 'host', wslDistro: null }
   return [
     ...(account.usage ?? []).filter((entry) => !isSameAntigravityUsageTarget(entry.target, target)),
-    { target: normalizedTarget, rateLimits }
+    { target: normalizedTarget, rateLimits, ...(quotaEvidence ? { quotaEvidence } : {}) }
   ]
 }
 

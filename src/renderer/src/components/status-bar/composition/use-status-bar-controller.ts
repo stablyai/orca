@@ -6,7 +6,11 @@ import { selectFloatingWorkspaceHasUnread } from '../../../store/workspaces/floa
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { isStatusBarItemAvailable, isZcodeStatusBarItemAvailable } from './status-bar-agent-gating'
+import {
+  isAntigravityStatusBarItemAvailable,
+  isStatusBarItemAvailable,
+  isZcodeStatusBarItemAvailable
+} from './status-bar-agent-gating'
 import {
   getVisibleUsageProvider,
   isAnyUsageProviderFetching,
@@ -127,7 +131,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleCommandCode = getVisibleUsageProvider('command-code', commandCode, usageSettings)
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', deepseek, usageSettings)
   const showCliProvider = (
-    id: 'claude' | 'codex' | 'antigravity' | 'kimi' | 'grok' | 'muse',
+    id: 'claude' | 'codex' | 'kimi' | 'grok' | 'muse',
     visible: ProviderRateLimits | null
   ): boolean =>
     visible !== null &&
@@ -136,7 +140,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showClaude = showCliProvider('claude', visibleClaude)
   const showCodex = showCliProvider('codex', visibleCodex)
   const showKimi = showCliProvider('kimi', visibleKimi)
-  const showAntigravity = showCliProvider('antigravity', visibleAntigravity)
+  const showAntigravity =
+    visibleAntigravity !== null &&
+    statusBarItems.includes('antigravity') &&
+    isAntigravityStatusBarItemAvailable(
+      detectedAgentIds,
+      visibleAntigravity,
+      rateLimits.antigravityTarget
+    )
   // MiniMax supports cookie/API-key usage without an installed CLI.
   const showMiniMax = visibleMiniMax !== null && statusBarItems.includes('minimax')
   const showGrok = showCliProvider('grok', visibleGrok)

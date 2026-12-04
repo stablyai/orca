@@ -62,6 +62,7 @@ export type OwnedMobileTerminalCreateOptions = {
   targetGroupId?: string
   afterDesktopTabId?: string
   presentation?: RuntimeTerminalPresentation
+  surfaceOwner?: false
   supportsSplitGroupPlacement?: boolean
   launchConfig?: SleepingAgentLaunchConfig
   /** A mail wake's attempt id, so main can tell the process it started. */
