@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { refuseUnclassified } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -21,6 +22,7 @@ type HostState = {
   startFlight: boolean
   childPhase: 'starting' | 'ready' | null
   targetUnresolved?: boolean
+  refuseNextSend?: boolean
   beforeAdmission?: () => void
   lease: {
     ownerProcess: number | null
@@ -33,6 +35,9 @@ type HostState = {
 function makeRig(state: HostState) {
   const db = new OrchestrationDb(':memory:')
   const admittedOperations: string[] = []
+  let journalObserver:
+    | Parameters<StructuredAgentSessionHost['observeConversationPublications']>[1]
+    | undefined
 
   const agentStarting = () => state.startFlight || state.childPhase === 'starting'
   const agentRunning = () => state.startFlight || state.childPhase !== null
@@ -65,7 +70,16 @@ function makeRig(state: HostState) {
         listConversations: () => []
       }
     },
-    observeConversationPublications: () => () => {},
+    observeConversationPublications: (
+      _id: string,
+      observer: NonNullable<typeof journalObserver>
+    ) => {
+      journalObserver = observer
+      observer.next({ kind: 'reset', source: {}, journal: null })
+      return () => {
+        journalObserver = undefined
+      }
+    },
     currentWorkAtRest: async () => ({
       activeTurnId: () => null,
       hasActionablePrompt: () => false
@@ -87,6 +101,13 @@ function makeRig(state: HostState) {
       }
     ) => {
       await params.beforeRun?.()
+      if (state.refuseNextSend) {
+        state.refuseNextSend = false
+        return {
+          ok: false as const,
+          refusal: refuseUnclassified('agent_session_operation_capacity', 'Try again shortly')
+        }
+      }
       state.beforeAdmission?.()
       params.admitting?.()
       admittedOperations.push(params.envelope.clientOperationId)
@@ -152,7 +173,8 @@ function makeRig(state: HostState) {
     structuredPointerDelivery,
     coordinator,
     redrive,
-    admittedOperations
+    admittedOperations,
+    publishJournalReset: () => journalObserver?.next({ kind: 'reset', source: {}, journal: null })
   }
 }
 
@@ -246,6 +268,28 @@ describe('structured mail after restart', () => {
 
     expect(rig.admittedOperations).toEqual([])
     expect(rig.db.getMessageById(message.id)?.read).toBe(0)
+  })
+
+  it('delivers refused fresh mail on a journal edge while the agent is stopped', async () => {
+    const state: HostState = {
+      startFlight: false,
+      childPhase: null,
+      lease: null,
+      refuseNextSend: true
+    }
+    rig = makeRig(state)
+    const message = putMail(rig.db, 'worker_done')
+    rig.coordinator.deliverForHandle(MAILBOX)
+    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
+    expect(state.refuseNextSend).toBe(false)
+    expect(rig.db.getMessageById(message.id)?.delivered_at).toBeNull()
+
+    rig.publishJournalReset()
+    await vi.runOnlyPendingTimersAsync()
+    await rig.structuredPointerDelivery.afterPass(MAILBOX, async () => {})
+
+    expect(rig.admittedOperations).toHaveLength(1)
+    expect(rig.db.getMessageById(message.id)?.delivered_at).toBeTruthy()
   })
 
   it('keeps unread mail parked on the older idle status retry when the agent is stopped', async () => {

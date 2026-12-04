@@ -147,7 +147,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     // The watch stays through its own redrive: only a move, or the last obligation ending, ends it.
     for (const [mailboxHandle, parked] of this.parking.parkedFor(sessionId)) {
       this.settledState.invalidate(mailboxHandle)
-      const runningOnly = !this.freshBurstWaiting(mailboxHandle)
+      const runningOnly = parked.runningAgentOnly
       void this.deliver(mailboxHandle, parked.reservedTypes, runningOnly).catch(() => undefined)
     }
   }
