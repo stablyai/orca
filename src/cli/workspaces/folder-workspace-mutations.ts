@@ -4,6 +4,7 @@ import {
   formatArchiveHookLine,
   getArchiveHookChoice,
   printRemovalHookWarnings,
+  requireArchiveHookPin,
   resolveArchiveHookRequest
 } from './worktree-archive-hook-choice'
 import type { ArchiveHookReport } from '../../shared/worktree/removal/archive-hook-decision'
@@ -23,7 +24,6 @@ import {
   folderWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
 import { formatWorktreeShow } from './workspace-format'
-import { requireArchiveHookPin } from './worktree-removal-request'
 import { printResult } from '../output/command-result-output'
 import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'

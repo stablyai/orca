@@ -2,6 +2,7 @@ import { getPresentStringFlag } from '../arguments/flags'
 import { printHookWarning } from './worktree-removal-warnings'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
+import { WORKTREE_ARCHIVE_HOOK_PIN_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
@@ -164,4 +165,32 @@ export function formatArchiveHookLine(report: ArchiveHookReport): string {
     return `archiveHook: skipped (${report.reason})`
   }
   return report.ran === false ? 'archiveHook: none ran' : 'archiveHook: outcome unknown'
+}
+
+// Checked on the status the call dispatches to: a host restarted into an older build would drop the pin.
+export function assertArchiveHookPinSupported(capabilities: readonly string[] | undefined): void {
+  if (!capabilities?.includes(WORKTREE_ARCHIVE_HOOK_PIN_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      ARCHIVE_HOOK_UNDECIDED_CODE,
+      "This Orca host can't check the approved archive hook. Nothing was deleted. Update Orca there, or pass --archive run or --archive skip."
+    )
+  }
+}
+
+/** Request selection for a mutation carrying approvedArchiveHash. */
+export function requireArchiveHookPin<T>(params: T): { paramsForStatus: (raw: unknown) => T } {
+  return {
+    paramsForStatus: (raw) => {
+      const capabilities =
+        raw !== null &&
+        typeof raw === 'object' &&
+        'capabilities' in raw &&
+        Array.isArray(raw.capabilities) &&
+        raw.capabilities.every((item): item is string => typeof item === 'string')
+          ? raw.capabilities
+          : undefined
+      assertArchiveHookPinSupported(capabilities)
+      return params
+    }
+  }
 }

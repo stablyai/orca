@@ -1,9 +1,5 @@
 import { z } from 'zod'
-import {
-  WORKTREE_ARCHIVE_HOOK_PIN_RUNTIME_CAPABILITY,
-  WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY
-} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { ARCHIVE_HOOK_UNDECIDED_CODE } from '../../shared/worktree/removal/archive-hook-decision'
+import { WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type {
   RuntimeWorktreeRecord,
   RuntimeWorktreeRemoveResult
@@ -18,6 +14,7 @@ import { getRequiredWorktreeSelector } from '../workspace-selection/workspace-se
 import { removeIfFolderWorkspace } from './folder-workspace-mutations'
 import {
   archiveHookReport,
+  assertArchiveHookPinSupported,
   formatArchiveHookLine,
   getArchiveHookChoice,
   printRemovalHookWarnings,
@@ -94,26 +91,6 @@ export async function requestWorktreeRemoval(
 }
 
 const BranchPolicyStatus = z.object({ capabilities: z.array(z.string()).optional() })
-
-// Checked on the status the call dispatches to: a host restarted into an older build would drop the pin.
-function assertArchiveHookPinSupported(capabilities: readonly string[] | undefined): void {
-  if (!capabilities?.includes(WORKTREE_ARCHIVE_HOOK_PIN_RUNTIME_CAPABILITY)) {
-    throw new RuntimeClientError(
-      ARCHIVE_HOOK_UNDECIDED_CODE,
-      "This Orca host can't check the approved archive hook. Nothing was deleted. Update Orca there, or pass --archive run or --archive skip."
-    )
-  }
-}
-
-/** Request selection for a mutation carrying approvedArchiveHash. */
-export function requireArchiveHookPin<T>(params: T): { paramsForStatus: (raw: unknown) => T } {
-  return {
-    paramsForStatus: (raw) => {
-      assertArchiveHookPinSupported(BranchPolicyStatus.safeParse(raw).data?.capabilities)
-      return params
-    }
-  }
-}
 
 export const runWorktreeRemoval: CommandHandler = async ({ flags, client, cwd, json }) => {
   const archiveChoice = getArchiveHookChoice(flags)
