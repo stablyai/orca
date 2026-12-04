@@ -205,7 +205,9 @@ export function createAgentHookConsentService(
   function answerQuestion(
     choice: AgentHookQuestionChoice,
     agent?: AgentHookTarget,
-    pinned?: { hostId: string; questionId: string }
+    pinned?: { hostId: string; questionId: string },
+    // The host's question takes an answer only for an agent it is asking about.
+    onlyAsked = false
   ): Promise<AgentHookAnswerResult | null> {
     const apply = async (): Promise<AgentHookAnswerResult | null> => {
       const settings = store.getSettings()
@@ -216,9 +218,11 @@ export function createAgentHookConsentService(
         return null
       }
       const asked = openQuestionAgents()
-      const closed = agent
-        ? readAgentHookConsent(settings, agent) !== null || readAgentHookPrompt(settings) !== null
-        : asked.length === 0
+      const closed = !agent
+        ? asked.length === 0
+        : onlyAsked
+          ? !asked.includes(agent)
+          : readAgentHookConsent(settings, agent) !== null || readAgentHookPrompt(settings) !== null
       if (closed) {
         const stored = {
           prompt: readAgentHookPrompt(settings),

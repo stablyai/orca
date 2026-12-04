@@ -61,3 +61,18 @@ it('holds no question and takes no answer on a host that already used Orca', asy
     expect(writes).toEqual([])
   }
 })
+
+it('takes no answer for an agent the host is not asking about', async () => {
+  const { service, writes } = host({
+    agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION,
+    disabledTuiAgents: ['claude']
+  })
+  expect(service.openQuestion('host-a')?.agents).not.toContain('claude')
+  for (const choice of ['install', 'install-all', 'dont-ask-again'] as const) {
+    expect(await service.answerQuestion(choice, 'claude', undefined, true)).toMatchObject({
+      outcome: 'already-answered',
+      statuses: []
+    })
+  }
+  expect(writes).toEqual([])
+})

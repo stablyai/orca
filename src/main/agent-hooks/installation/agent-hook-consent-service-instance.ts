@@ -120,5 +120,5 @@ export async function answerAgentHookOpenQuestion(
   const service = await loadAgentHookConsentService(store, {
     shouldHydrateShellPath: getAppEnvironment().isPackaged()
   })
-  return service.answerQuestion(choice, agent, pinned)
+  return service.answerQuestion(choice, agent, pinned, true)
 }
