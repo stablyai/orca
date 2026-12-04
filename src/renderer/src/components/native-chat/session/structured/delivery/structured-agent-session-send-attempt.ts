@@ -148,6 +148,7 @@ export async function attemptStructuredAgentSessionSend(args: {
     ...(entry.options ? { options: entry.options } : {}),
     ...(entry.selection !== undefined ? { selection: entry.selection } : {}),
     ...(sendOptionsAgent ? { optionsAgent: sendOptionsAgent } : {}),
+    ...(entry.targetSelection ? { targetSelection: entry.targetSelection } : {}),
     ...(entry.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: entry.usageLimitContinuationOfTurnItemId }
       : {})

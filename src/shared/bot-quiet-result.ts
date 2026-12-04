@@ -3,16 +3,23 @@ import { isTextBlock, type NativeChatBlock } from './native-chat/native-chat-typ
 /** A bot's whole final reply can be this marker to stay silent. */
 export const BOT_QUIET_MARKER = 'NO_REPLY'
 
-const ONLY_MARKER = new RegExp(`^[\`*_]*${BOT_QUIET_MARKER}[\`*_.!]*$`)
+/** Markdown dressing, or the few stray characters some models fuse onto the marker (`NO_REPLYgm`,
+ *  `NO_REPLY志`): one short glued token is still the marker, but a following word makes it prose and
+ *  a leading `_` an identifier like `NO_REPLY_TOKEN`. */
+const MARKER_TAIL = '(?:[`*_.!]*|[^\\s_]\\S{0,15})'
+const ONLY_MARKER = new RegExp(`^[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}$`, 'u')
 
 /** A standalone marker, including the model's usual Markdown dressing. */
 export function isQuietBotResult(message: string): boolean {
   return ONLY_MARKER.test(message.trim())
 }
 
-const INLINE_MARKER_START = /^NO_REPLY[ \t]+/
+const INLINE_MARKER_START = new RegExp(`^${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]+`, 'u')
 const INLINE_MARKER_END = /[.!?][ \t]+([`*_]*N\S*)$/
-const LEADING_MARKER_LINES = /^(?:[ \t]*[`*_]*NO_REPLY[`*_.!]*[ \t]*\r?\n(?:[ \t]*\r?\n)*)+/
+const LEADING_MARKER_LINES = new RegExp(
+  `^(?:[ \\t]*[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]*\\r?\\n(?:[ \\t]*\\r?\\n)*)+`,
+  'u'
+)
 
 function withoutLeadingMarker(message: string): string {
   const start = message.trimStart()
@@ -70,17 +77,11 @@ export type QuietBotAnswerRow = {
 }
 
 const MARKER_DRESSING = /^[`*_]*/
-const MARKER_TRAILING_DRESSING = /^[`*_.!]*$/
 
 /** A possible whole marker while it is still arriving. */
 function isGrowingMarker(words: string): boolean {
   const bare = words.replace(MARKER_DRESSING, '')
-  return (
-    bare.length > 0 &&
-    (BOT_QUIET_MARKER.startsWith(bare) ||
-      (bare.startsWith(BOT_QUIET_MARKER) &&
-        MARKER_TRAILING_DRESSING.test(bare.slice(BOT_QUIET_MARKER.length))))
-  )
+  return bare.length > 0 && (BOT_QUIET_MARKER.startsWith(bare) || isQuietBotResult(bare))
 }
 
 /** A quiet answer that said nothing reads "Nothing to report" unless its turn acted. */
