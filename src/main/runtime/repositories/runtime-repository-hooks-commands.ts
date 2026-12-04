@@ -12,7 +12,6 @@ import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-t
 import { getEffectiveHooks, hasHooksFile, loadHooks } from '../../workspace-hooks/hooks'
 import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
 import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook-config'
-import { resolveHookCommandSourcePolicy } from '../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import {
   getSetupConfig,
   getSetupTrustContent
@@ -23,6 +22,7 @@ import { inspectSetupScriptImportCandidates } from '../../../shared/workspace-se
 import { joinWorktreeRelativePath } from '../files/paths/runtime-relative-paths'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { hashOrcaHookTrustContent } from '../../workspace-hooks/created-worktree-setup-trust'
+import { archiveTrust } from '../../workspace-hooks/archive-hook-trust-content'
 import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
 
 type RuntimeRepositoryHooksCommandsDeps<TRepo extends WorkspaceHookOwner> = {
@@ -110,7 +110,11 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
 
   async checkRepoHooks(
     repoSelector: string,
-    options: { background?: boolean; createSource?: SetupHooksCreateSource } = {}
+    options: {
+      background?: boolean
+      createSource?: SetupHooksCreateSource
+      signal?: AbortSignal
+    } = {}
   ) {
     const repo = await this.deps.resolveRepo(repoSelector)
     if (isFolderRepo(repo) && !isRepoOnCatalogHost(repo)) {
@@ -131,7 +135,7 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
         }
       }
     }
-    return inspectWorkspaceHooks(repo, options.background)
+    return inspectWorkspaceHooks(repo, options.background, options.signal)
   }
 
   async inspectRepoSetupScriptImports(repoSelector: string) {
@@ -159,22 +163,4 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
 
 function hookTrust(scriptContent: string): { contentHash: string; scriptContent: string } {
   return { contentHash: hashOrcaHookTrustContent(scriptContent), scriptContent }
-}
-
-function archiveTrust(
-  repo: WorkspaceHookOwner,
-  sharedHooks: OrcaHooks | null
-): { contentHash: string; scriptContent: string; sharedFolder?: string } | null {
-  const localArchive = repo.hookSettings?.scripts.archive?.trim()
-  const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
-    hasLocalScript: Boolean(localArchive)
-  })
-  const sharedArchive = sharedHooks?.scripts.archive?.trim()
-  if (policy === 'local-only' || !sharedArchive) {
-    return null
-  }
-  // Clients ask for a folder's archive on its own: it runs in the folder every workspace shares.
-  return isFolderRepo(repo)
-    ? { ...hookTrust(sharedArchive), sharedFolder: repo.path }
-    : hookTrust(sharedArchive)
 }

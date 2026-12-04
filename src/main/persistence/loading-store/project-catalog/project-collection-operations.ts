@@ -168,8 +168,8 @@ export class ProjectCollectionOperations {
     return getFolderWorkspaceOperations(this).getFolderWorkspaces()
   }
 
-  getFolderWorkspace(id: string): FolderWorkspace | undefined {
-    return getFolderWorkspaceOperations(this).getFolderWorkspace(id)
+  getFolderWorkspace(id: string, requireUniqueId = false): FolderWorkspace | undefined {
+    return getFolderWorkspaceOperations(this).getFolderWorkspace(id, requireUniqueId)
   }
 
   createFolderWorkspace(

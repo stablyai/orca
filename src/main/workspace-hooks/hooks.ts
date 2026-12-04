@@ -22,10 +22,16 @@ import {
   signalProcessTree
 } from '@orca/process-host/process-tree-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 
 const HOOK_TIMEOUT = 120_000
 
-type HookProcessOutcome = { success: boolean; output: string; exitCode?: number }
+// started:false marks a spawn that never ran, so removal can report the hook did not run.
+type HookProcessOutcome = { success: boolean; output: string; exitCode?: number; started?: false }
+const interruptedHook: HookProcessOutcome = {
+  success: false,
+  output: 'Orca shut down while the hook was running.'
+}
 
 /** Timed-out hooks cannot prove completion, even if their SIGTERM handler exits 0 (#19334). */
 function classifyHookProcessResult(
@@ -166,10 +172,19 @@ export function runHook(
   repo: WorkspaceHookOwner,
   hooksPath?: string,
   projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
-  options: { identity?: HookWorkspaceIdentity; timeoutMs?: number; hooks?: OrcaHooks } = {}
+  options: {
+    identity?: HookWorkspaceIdentity
+    timeoutMs?: number
+    hooks?: OrcaHooks
+    signal?: AbortSignal
+  } = {}
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
-): Promise<{ success: boolean; output: string; exitCode?: number }> {
+): Promise<HookProcessOutcome> {
   const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
+  const signal = options.signal
+  if (signal?.aborted) {
+    return Promise.resolve({ ...interruptedHook, started: false })
+  }
   // A caller that already resolved the hooks passes them, so orca.yaml is read once.
   const hooks = options.hooks ?? getEffectiveHooks(repo, hooksPath)
   const script = hooks?.scripts[hookName]
@@ -198,18 +213,24 @@ export function runHook(
       }
     }
 
-    return runWslProcess({
-      distro: wslInfo.distro ?? undefined,
-      loginPath: 'preferred',
-      script: `${wslCli.scriptPrefix}${script}`,
-      // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
-      shell: 'bash',
-      cwd: wslInfo.linuxPath,
-      env: guestEnv,
-      timeoutMs
-    })
+    return waitForPromiseWithSignal(
+      runWslProcess({
+        distro: wslInfo.distro ?? undefined,
+        loginPath: 'preferred',
+        script: `${wslCli.scriptPrefix}${script}`,
+        // Match native Bash hook semantics; sh would reject Bash-only scripts inside WSL.
+        shell: 'bash',
+        cwd: wslInfo.linuxPath,
+        env: guestEnv,
+        timeoutMs,
+        signal
+      }),
+      signal
+    )
       .then((result) => classifyHookProcessResult(result, { hookName, cwd, timeoutMs }))
-      .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
+      .catch((error: unknown) =>
+        signal?.aborted ? interruptedHook : hookSpawnFailure(error, { hookName, cwd })
+      )
   }
 
   const shellHookEnv: NodeJS.ProcessEnv = { ...process.env }
@@ -220,6 +241,10 @@ export function runHook(
   return getHookShell().then(
     (shell) =>
       new Promise<HookProcessOutcome>((resolve) => {
+        if (signal?.aborted) {
+          resolve({ ...interruptedHook, started: false })
+          return
+        }
         // Settle at the deadline even if the hook traps SIGTERM or keeps running (#19334).
         let settled = false
         let deadline: NodeJS.Timeout | undefined
@@ -228,6 +253,7 @@ export function runHook(
             return
           }
           settled = true
+          signal?.removeEventListener('abort', onAbort)
           if (deadline) {
             clearTimeout(deadline)
           }
@@ -245,6 +271,11 @@ export function runHook(
           // POSIX groups let signals reach descendants; Windows detached would create a new console.
           ...(process.platform === 'win32' ? {} : { detached: true })
         })
+        const onAbort = (): void => {
+          void forceTerminateProcessTree(child).catch(() => {})
+          settle(interruptedHook)
+        }
+        signal?.addEventListener('abort', onAbort, { once: true })
         const stdout = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
         const stderr = createOutputSink(HOOK_OUTPUT_LIMIT_BYTES)
         child.stdout?.on('data', (chunk: Buffer | string) => stdout.write(chunk))
@@ -254,13 +285,17 @@ export function runHook(
           stream?.on('error', () => {})
         }
         child.on('error', (error) => {
-          settle(hookProcessError(error, readSink(stdout), readSink(stderr), { hookName, cwd }))
+          const outcome = hookProcessError(error, readSink(stdout), readSink(stderr), {
+            hookName,
+            cwd
+          })
+          settle(child.pid === undefined ? { ...outcome, started: false } : outcome)
         })
-        child.on('close', (code, signal) => {
+        child.on('close', (code, closeSignal) => {
           settle(
             classifyHookProcessResult(
               {
-                code: signal ? null : code,
+                code: closeSignal ? null : code,
                 stdout: readSink(stdout),
                 stderr: readSink(stderr),
                 timedOut: false

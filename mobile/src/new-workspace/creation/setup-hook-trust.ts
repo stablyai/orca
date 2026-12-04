@@ -27,20 +27,6 @@ export function usesVersionedOrcaHookTrust(
   return !repos || isOrcaHookRepoIdOnSeveralHosts(repos, repoId)
 }
 
-export function isOrcaHookTrusted(
-  trust: PersistedTrustedOrcaHooks,
-  repos: readonly { id: string }[] | null,
-  repoId: string,
-  kind: OrcaHookTrustKind,
-  contentHash: string,
-  options: { sharedFolderArchive?: boolean } = {}
-): boolean {
-  return (
-    (repos !== null && isOrcaHookRepoTrusted(trust, repos, repoId, options)) ||
-    isOrcaHookContentApproved(trust, repoId, kind, contentHash)
-  )
-}
-
 export function wasOrcaHookPreviouslyApproved(
   trust: PersistedTrustedOrcaHooks,
   repoId: string,
