@@ -1,5 +1,5 @@
 // A bot's general settings, one subpage each: its agent and model, and its permissions.
-import { Check } from 'lucide-react'
+import { Check, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmBotAgentSwitch } from '@/components/bots/bot-home-chat-confirm'
 import { useBotSettingsAgentMenu } from '@/components/bots/use-bot-agent-choices'
@@ -80,7 +80,8 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
         />
         {menu.unavailable ? (
           // The picker still shows the bot's agent; this says why it can't run here as it is now.
-          <p className="text-xs text-muted-foreground">
+          <p className="flex items-center gap-1.5 text-xs text-status-warning-text">
+            <TriangleAlert aria-hidden className="size-3 shrink-0" />
             {menu.unavailable === 'off'
               ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
               : chatUnavailableLabel(menu.unavailable, t)}
