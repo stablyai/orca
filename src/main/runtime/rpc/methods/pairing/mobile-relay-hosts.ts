@@ -54,12 +54,17 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
     params: MobileRelayHostWorktreesParamsSchema,
     handler: async (params, ctx) => {
       const reader = capablePhone(ctx, `relay-host-rows:${params.hostId}`)
-      const result = (await ctx.mobileRelayHosts?.worktrees(params.hostId, reader)) ?? {
-        worktrees: null
-      }
+      // Why: like worktree.ps, snapshot pollers get coarse activity so server terminal output does not move the id every poll.
+      const snapshotPoll = params.afterSnapshotId !== undefined || params.acceptRowDelta === true
+      const result = (await (snapshotPoll
+        ? ctx.mobileRelayHosts?.worktrees(params.hostId, reader, { coarseActivity: true })
+        : ctx.mobileRelayHosts?.worktrees(params.hostId, reader))) ?? { worktrees: null }
       // Why: a server without rows yet gets the plain reply.
       if (!result.worktrees) {
         rowHashesByServer.delete(params.hostId)
+        return result
+      }
+      if (!snapshotPoll) {
         return result
       }
       return resolveWorktreeCatalogSnapshot(
