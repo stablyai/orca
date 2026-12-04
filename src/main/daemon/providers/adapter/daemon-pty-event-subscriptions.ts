@@ -4,11 +4,7 @@ import { emitPtyListeners } from './daemon-pty-listener-emission'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import { DaemonPtySessionInventory } from './daemon-pty-session-inventory'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import {
-  countLiveDaemonSessions,
-  type ListSessionsResult,
-  type ShutdownIfIdleResult
-} from '../../protocol/daemon-rpc-contract'
+import { requestClientIdleRetirement } from '../routing/daemon-legacy-idle-retirement'
 import type { DaemonIdleRetirementResult } from './daemon-pty-runtime-state'
 import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
 import { readDaemonWslQuitCwds } from '../wsl/daemon-wsl-sleep-cwd'
@@ -128,30 +124,21 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       this.reopenAfterRefusedIdleRetirement()
       return { state: 'unverifiable' }
     }
-    try {
-      const result = await this.client.request<ShutdownIfIdleResult>('shutdownIfIdle', undefined)
-      if (result.retiring) {
-        this.idleRetirementState = 'retiring'
-        return { state: 'retiring' }
-      }
-      let liveSessions: number | null = null
-      try {
-        const inventory = await this.client.request<ListSessionsResult>('listSessions', undefined)
-        liveSessions = countLiveDaemonSessions(inventory)
-      } catch {
-        liveSessions = null
-      }
+    const result = await requestClientIdleRetirement(this.client)
+    if (result.state === 'retiring') {
+      this.idleRetirementState = 'retiring'
+      return result
+    }
+    if (result.state === 'busy') {
       this.reopenAfterRefusedIdleRetirement()
       return {
-        state: 'busy',
-        liveSessions,
+        ...result,
         admissionReopened: true
       }
-    } catch {
-      // The daemon may have accepted before contact was lost; keep admission and respawn fenced.
-      this.idleRetirementState = 'unverifiable'
-      return { state: 'unverifiable' }
     }
+    // The daemon may have accepted before contact was lost; keep admission and respawn fenced.
+    this.idleRetirementState = 'unverifiable'
+    return result
   }
 
   /** True once this daemon accepted idle retirement: it is leaving and never serves again. */

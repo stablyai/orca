@@ -9,184 +9,224 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 // Relay-only legacy daemons emit no PTY exit when their last chat relay ends; recheck, backing off.
 export const LEGACY_RELAY_RECHECK_MS = 60_000
 export const LEGACY_RELAY_RECHECK_MAX_MS = 30 * 60_000
-const RELAY_EXIT_SETTLE_RECHECK_MS = 500
-const RELAY_EXIT_RETRY_MS = 1_000
-const RELAY_EXIT_RETRY_ATTEMPTS = 3
 
-export function nextLegacyRelayRecheckDelayMs(currentMs: number): number {
-  return Math.min(currentMs * 2, LEGACY_RELAY_RECHECK_MAX_MS)
-}
+export type ClientIdleRetirementResult =
+  | { state: 'retiring' }
+  | { state: 'busy'; liveSessions: number | null }
+  | { state: 'unverifiable' }
 
-export type LegacyClientRetirementOutcome = 'retiring' | 'busy' | 'unsupported' | 'unverifiable'
-
-/**
- * Checks whether an older-protocol daemon has 0 live sessions/relays and, if drained, requests
- * atomic server-side idle retirement via `shutdownIfIdle`.
- */
-export async function tryRetireDrainedLegacyClient(
+/** Requests atomic server-side idle retirement via `shutdownIfIdle`, reading live counts when refused. */
+export async function requestClientIdleRetirement(
   client: DaemonClient
-): Promise<LegacyClientRetirementOutcome> {
-  if (client.protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION) {
-    return 'unsupported'
-  }
-  if (!client.isConnected()) {
-    return 'unverifiable'
-  }
+): Promise<ClientIdleRetirementResult> {
   try {
-    const inventory = await client.request<ListSessionsResult>('listSessions', undefined)
-    if (countLiveDaemonSessions(inventory) > 0) {
-      return 'busy'
-    }
     const result = await client.request<ShutdownIfIdleResult>('shutdownIfIdle', undefined)
-    return result.retiring ? 'retiring' : 'busy'
+    if (result.retiring) {
+      return { state: 'retiring' }
+    }
+    let liveSessions: number | null = null
+    try {
+      const inventory = await client.request<ListSessionsResult>('listSessions', undefined)
+      liveSessions = countLiveDaemonSessions(inventory)
+    } catch {
+      liveSessions = null
+    }
+    return { state: 'busy', liveSessions }
   } catch {
-    return 'unverifiable'
+    return { state: 'unverifiable' }
   }
 }
 
-function isRelayExitEvent(raw: unknown): boolean {
-  return (
-    typeof raw === 'object' &&
-    raw !== null &&
-    'type' in raw &&
-    raw.type === 'event' &&
-    'event' in raw &&
-    raw.event === 'relayExit'
-  )
+export type DrainedLegacyInventory = {
+  sessions: readonly unknown[]
+  liveRelays: number
 }
 
-type MonitoredLegacyRelayClient = {
-  timer: ReturnType<typeof setTimeout> | null
-  nextBackoffMs: number
-  postExitRetriesRemaining: number
-  inFlight: boolean
-  pendingPostExitRecheck: boolean
-  removeEventListener: () => void
+export type DrainedLegacyRetirementHooks<T> = {
+  isActive: (target: T) => boolean
+  hasRetiredForIdle?: (target: T) => boolean
+  canMonitorRecheck?: (target: T) => boolean
+  isEligible: (target: T) => boolean
+  shouldDefer?: () => boolean
+  listSessionsAndRelays: (target: T) => Promise<DrainedLegacyInventory>
+  requestIdleRetirement: (
+    target: T
+  ) => Promise<{ state: 'retiring' | 'busy' | 'unsupported' | 'unverifiable' }>
+  onRetired: (target: T, disposed: boolean) => void
 }
 
 /**
- * Retires adopted older-protocol relay-only daemons once they hold no live relays, mirroring
- * `DaemonDrainedLegacyRetirement` for legacy primary daemons.
+ * Shared drained-legacy monitor used by both `DaemonDrainedLegacyRetirement` (primary legacy
+ * daemons) and `lazy-relay-daemon-host` (legacy relay-only daemons) with one set of timing and
+ * server-fenced `shutdownIfIdle` rules.
  */
-export class DrainedLegacyRelayClientRetirement {
-  private readonly entries = new Map<DaemonClient, MonitoredLegacyRelayClient>()
+export class DrainedLegacyRetirementMonitor<T> {
+  private readonly inFlight = new Set<T>()
+  private readonly pendingRecheck = new Set<T>()
+  private readonly deferred = new Set<T>()
+  private readonly relayMonitored = new Set<T>()
+  private readonly relayRecheckTimers = new Map<T, ReturnType<typeof setTimeout>>()
+  private readonly relayRecheckDelays = new Map<T, number>()
+  private disposed = false
 
-  constructor(private readonly onRetired: (client: DaemonClient) => void) {}
-
-  monitor(client: DaemonClient): void {
-    if (client.protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION || this.entries.has(client)) {
-      return
-    }
-    const removeEventListener = client.onEvent((raw) => {
-      if (isRelayExitEvent(raw)) {
-        this.noteRelayExited(client)
-      }
-    })
-    this.entries.set(client, {
-      timer: null,
-      nextBackoffMs: LEGACY_RELAY_RECHECK_MS,
-      postExitRetriesRemaining: 0,
-      inFlight: false,
-      pendingPostExitRecheck: false,
-      removeEventListener
-    })
-    void this.check(client)
-  }
-
-  untrack(client: DaemonClient): void {
-    const entry = this.entries.get(client)
-    if (!entry) {
-      return
-    }
-    this.clearTimer(entry)
-    entry.removeEventListener()
-    this.entries.delete(client)
-  }
+  constructor(private readonly hooks: DrainedLegacyRetirementHooks<T>) {}
 
   dispose(): void {
-    for (const client of this.entries.keys()) {
-      this.untrack(client)
+    this.disposed = true
+    this.pendingRecheck.clear()
+    this.deferred.clear()
+    this.relayMonitored.clear()
+    for (const timer of this.relayRecheckTimers.values()) {
+      clearTimeout(timer)
+    }
+    this.relayRecheckTimers.clear()
+    this.relayRecheckDelays.clear()
+  }
+
+  forget(target: T): void {
+    this.clearRelayRecheck(target)
+    this.relayRecheckDelays.delete(target)
+    this.relayMonitored.delete(target)
+    this.deferred.delete(target)
+    this.pendingRecheck.delete(target)
+  }
+
+  resetBackoff(target: T): void {
+    this.relayRecheckDelays.delete(target)
+  }
+
+  runDeferred(): void {
+    if (this.disposed || this.hooks.shouldDefer?.() === true || this.deferred.size === 0) {
+      return
+    }
+    const targets = [...this.deferred]
+    this.deferred.clear()
+    for (const target of targets) {
+      void this.check(target)
     }
   }
 
-  private clearTimer(entry: MonitoredLegacyRelayClient): void {
-    if (entry.timer !== null) {
-      clearTimeout(entry.timer)
-      entry.timer = null
+  async check(target: T): Promise<void> {
+    if (this.disposed || !this.hooks.isActive(target)) {
+      return
+    }
+    if (this.hooks.hasRetiredForIdle?.(target) === true) {
+      this.forget(target)
+      this.hooks.onRetired(target, false)
+      return
+    }
+    if (!this.hooks.isEligible(target)) {
+      this.maybeRescheduleRelayRecheck(target)
+      return
+    }
+    if (this.hooks.shouldDefer?.() === true) {
+      this.deferred.add(target)
+      return
+    }
+    if (this.inFlight.has(target)) {
+      this.pendingRecheck.add(target)
+      return
+    }
+    this.clearRelayRecheck(target)
+    this.inFlight.add(target)
+    let retired = false
+    try {
+      // Read-only inventory pre-check avoids fencing busy legacy daemons with requestIdleRetirement.
+      const inventory = await this.hooks.listSessionsAndRelays(target)
+      if (inventory.sessions.length > 0) {
+        this.relayMonitored.delete(target)
+        return
+      }
+      if (inventory.liveRelays > 0) {
+        this.relayMonitored.add(target)
+        this.scheduleRelayRecheck(target)
+        return
+      }
+      if (!this.hooks.isEligible(target)) {
+        return
+      }
+      if (this.hooks.shouldDefer?.() === true) {
+        this.deferred.add(target)
+        return
+      }
+      // Older v67 relay-only daemons omit liveRelays from listSessions; safety rests on server-side shutdownIfIdle refusal.
+      const result = await this.hooks.requestIdleRetirement(target)
+      if (result.state !== 'retiring') {
+        if (result.state === 'busy') {
+          this.relayMonitored.add(target)
+        }
+        return
+      }
+      retired = true
+      this.forget(target)
+      this.hooks.onRetired(target, this.disposed)
+    } catch {
+      // Transient IPC/probe errors must never break routing or disconnect a potentially live daemon.
+    } finally {
+      this.inFlight.delete(target)
+      if (!retired) {
+        this.maybeRescheduleRelayRecheck(target)
+      }
+      if (this.pendingRecheck.delete(target)) {
+        void this.check(target)
+      }
     }
   }
 
-  private schedule(client: DaemonClient, entry: MonitoredLegacyRelayClient, delayMs: number): void {
-    this.clearTimer(entry)
+  private clearRelayRecheck(target: T): void {
+    const timer = this.relayRecheckTimers.get(target)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      this.relayRecheckTimers.delete(target)
+    }
+  }
+
+  private scheduleRelayRecheck(target: T): void {
+    if (this.disposed || !this.hooks.isActive(target) || this.relayRecheckTimers.has(target)) {
+      return
+    }
+    const delayMs = this.relayRecheckDelays.get(target) ?? LEGACY_RELAY_RECHECK_MS
+    this.relayRecheckDelays.set(target, Math.min(delayMs * 2, LEGACY_RELAY_RECHECK_MAX_MS))
     const timer = setTimeout(() => {
-      entry.timer = null
-      void this.check(client)
+      this.relayRecheckTimers.delete(target)
+      void this.check(target)
     }, delayMs)
     timer.unref?.()
-    entry.timer = timer
+    this.relayRecheckTimers.set(target, timer)
   }
 
-  private noteRelayExited(client: DaemonClient): void {
-    const entry = this.entries.get(client)
-    if (!entry) {
-      return
+  private maybeRescheduleRelayRecheck(target: T): void {
+    if (
+      !this.disposed &&
+      this.relayMonitored.has(target) &&
+      this.hooks.isActive(target) &&
+      (this.hooks.canMonitorRecheck?.(target) ?? true)
+    ) {
+      this.scheduleRelayRecheck(target)
     }
-    entry.nextBackoffMs = LEGACY_RELAY_RECHECK_MS
-    entry.postExitRetriesRemaining = RELAY_EXIT_RETRY_ATTEMPTS
-    if (entry.inFlight) {
-      entry.pendingPostExitRecheck = true
-      return
-    }
-    // Wait briefly so the attached child's final relayAck removes the finished relay on the daemon.
-    this.schedule(client, entry, RELAY_EXIT_SETTLE_RECHECK_MS)
   }
+}
 
-  private async check(client: DaemonClient): Promise<void> {
-    const entry = this.entries.get(client)
-    if (!entry) {
-      return
-    }
-    if (!client.isConnected()) {
-      this.untrack(client)
-      return
-    }
-    if (entry.inFlight) {
-      return
-    }
-    this.clearTimer(entry)
-    entry.inFlight = true
-    let outcome: LegacyClientRetirementOutcome = 'unverifiable'
-    try {
-      outcome = await tryRetireDrainedLegacyClient(client)
-    } finally {
-      entry.inFlight = false
-    }
-    if (outcome === 'retiring') {
-      this.untrack(client)
-      this.onRetired(client)
+/** Builds a drained-legacy monitor for direct `DaemonClient` connections (e.g. older relay-only hosts). */
+export function createLegacyClientRetirementMonitor(options: {
+  isActive: (client: DaemonClient) => boolean
+  onRetired: (client: DaemonClient) => void
+}): DrainedLegacyRetirementMonitor<DaemonClient> {
+  return new DrainedLegacyRetirementMonitor<DaemonClient>({
+    isActive: (client) => options.isActive(client) && client.isConnected(),
+    isEligible: (client) =>
+      client.protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION && client.isConnected(),
+    listSessionsAndRelays: async (client) => {
+      const result = await client.request<ListSessionsResult>('listSessions', undefined)
+      return {
+        sessions: result.sessions.filter((session) => session.isAlive),
+        liveRelays: countLiveDaemonSessions({ sessions: [], liveRelays: result.liveRelays })
+      }
+    },
+    requestIdleRetirement: (client) => requestClientIdleRetirement(client),
+    onRetired: (client) => {
+      options.onRetired(client)
       client.disconnect()
-      return
     }
-    if (this.entries.get(client) !== entry || !client.isConnected()) {
-      this.untrack(client)
-      return
-    }
-    if (outcome === 'unsupported') {
-      this.untrack(client)
-      return
-    }
-    if (entry.pendingPostExitRecheck) {
-      entry.pendingPostExitRecheck = false
-      this.schedule(client, entry, RELAY_EXIT_SETTLE_RECHECK_MS)
-      return
-    }
-    if (entry.postExitRetriesRemaining > 0) {
-      entry.postExitRetriesRemaining -= 1
-      this.schedule(client, entry, RELAY_EXIT_RETRY_MS)
-      return
-    }
-    const delayMs = entry.nextBackoffMs
-    entry.nextBackoffMs = nextLegacyRelayRecheckDelayMs(delayMs)
-    this.schedule(client, entry, delayMs)
-  }
+  })
 }

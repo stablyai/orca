@@ -8,6 +8,7 @@ import {
   PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
   PROTOCOL_VERSION
 } from '../protocol/daemon-protocol-version'
+import { LEGACY_RELAY_RECHECK_MS } from '../providers/routing/daemon-legacy-idle-retirement'
 import {
   adoptExistingLazyRelayClients,
   ensureLazyRelayClient,
@@ -38,6 +39,7 @@ async function startFakeRelayServer(
     protocolVersion?: number
     launchNonce?: string
     liveRelays?: () => number
+    omitLiveRelaysField?: boolean
     onShutdownIfIdle?: () => boolean
   } = {}
 ): Promise<{
@@ -85,7 +87,9 @@ async function startFakeRelayServer(
               `${JSON.stringify({
                 id: msg.id,
                 ok: true,
-                payload: { sessions: [], liveRelays, runningRelays: liveRelays }
+                payload: options.omitLiveRelaysField
+                  ? { sessions: [] }
+                  : { sessions: [], liveRelays, runningRelays: liveRelays }
               })}\n`
             )
           } else if (msg?.type === 'shutdownIfIdle' && msg.id !== undefined) {
@@ -128,6 +132,7 @@ describeUnix('lazy-relay-daemon-host', () => {
   const closers: (() => Promise<void>)[] = []
 
   afterEach(async () => {
+    vi.useRealTimers()
     await shutdownLazyRelayClient({ killDaemon: true })
     await Promise.all(closers.splice(0).map((close) => close()))
     await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
@@ -230,6 +235,39 @@ describeUnix('lazy-relay-daemon-host', () => {
     })
     expect(currentSrv.shutdownIfIdleCalls()).toBe(0)
     expect(currentClient?.isConnected()).toBe(true)
+  })
+
+  it('rechecks and retires a v67 relay host that omits liveRelays from listSessions once shutdownIfIdle stops refusing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-v67-busy-'))
+    tempDirs.push(primaryDir)
+    const relayDir = relayRuntimeDirFor(primaryDir)
+    await mkdir(relayDir, { recursive: true, mode: 0o700 })
+
+    let busy = true
+    const legacySrv = await startFakeRelayServer(
+      getDaemonSocketPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
+      getDaemonTokenPath(relayDir, PREVIOUS_PROTOCOL_VERSION),
+      {
+        protocolVersion: PREVIOUS_PROTOCOL_VERSION,
+        omitLiveRelaysField: true,
+        onShutdownIfIdle: () => !busy
+      }
+    )
+    closers.push(legacySrv.close)
+
+    const adopted = await adoptExistingLazyRelayClients(primaryDir)
+    const legacyClient = adopted.find((c) => c.protocolVersion === PREVIOUS_PROTOCOL_VERSION)
+    await vi.waitFor(() => expect(legacySrv.shutdownIfIdleCalls()).toBe(1))
+    expect(legacyClient?.isConnected()).toBe(true)
+
+    // Once the relay finishes on the server, the scheduled backoff recheck retires and disconnects it.
+    busy = false
+    await vi.advanceTimersByTimeAsync(LEGACY_RELAY_RECHECK_MS)
+    await vi.waitFor(() => {
+      expect(legacySrv.shutdownIfIdleCalls()).toBe(2)
+      expect(legacyClient?.isConnected()).toBe(false)
+    })
   })
 
   it('aborts and shuts down a relay launch superseded by shutdownLazyRelayClient({ killDaemon: true })', async () => {

@@ -21,6 +21,7 @@ import {
   installDaemonProvider
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { DaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-routing'
+import { LEGACY_RELAY_RECHECK_MS } from '../../daemon/providers/routing/daemon-legacy-idle-retirement'
 import { DaemonRelayServer } from '../../daemon/server/daemon-relay-server'
 import { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import {
@@ -67,6 +68,7 @@ describeUnix(
     let v67Client: DaemonClient | null = null
 
     afterEach(async () => {
+      vi.useRealTimers()
       installProviderRelayRunGate(null)
       installProviderRelayRoute(null)
       v67Client?.disconnect()
@@ -81,6 +83,7 @@ describeUnix(
     })
 
     it('finds an older-version relay host holding an agent, reattaches without returning unknown, and retires it once drained', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
       const userDataDir = await mkdtemp(join(os.tmpdir(), 'orca-legacy-relay-wire-'))
       tempDirs.push(userDataDir)
       setAppEnvironment({
@@ -239,8 +242,17 @@ describeUnix(
         { timeout: 5_000 }
       )
 
+      const exited = new Promise<void>((resolve) => {
+        reattached!.child.once('close', () => resolve())
+      })
       reattached!.child.stdin.write('bye\n')
-      await vi.waitFor(() => expect(idleShutdownFired).toBe(true), { timeout: 6_000 })
+      await exited
+      // Wait for the attached child's final relayAck to drain the relay on the v67 host, then advance the backoff timer.
+      await vi.waitFor(async () => {
+        expect(await providerRelayRunLiveness(chatRecord, { fresh: true })).toBe('gone')
+      })
+      await vi.advanceTimersByTimeAsync(LEGACY_RELAY_RECHECK_MS)
+      await vi.waitFor(() => expect(idleShutdownFired).toBe(true))
     })
   }
 )
