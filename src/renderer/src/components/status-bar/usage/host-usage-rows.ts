@@ -4,8 +4,7 @@ import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/obser
 import type {
   InactiveAccountUsage,
   ProviderRateLimits,
-  RateLimitRuntimeTarget,
-  UsageReadingAccount
+  RateLimitRuntimeTarget
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../../shared/agent-accounts/host-system-default-usage'
 import {
@@ -18,11 +17,8 @@ import {
   getCodexStatusActiveId,
   normalizeCodexStatusRuntimeTarget
 } from './all-hosts-codex-accounts'
-import {
-  getCodexStatusWslKey,
-  toCodexStatusRuntimeTarget
-} from '../accounts/status-bar-runtime-targets'
-import { claudeAccountDistroKey } from '../../../../../shared/claude-account-identity'
+import { toCodexStatusRuntimeTarget } from '../accounts/status-bar-runtime-targets'
+import { matchesRuntime } from './host-usage-runtime-match'
 
 type AccountProvider = 'claude' | 'codex'
 type Roster = ProviderAccountsSnapshot[AccountProvider]
@@ -66,26 +62,6 @@ function accountLabel(
   return 'systemDefaultEmail' in roster
     ? (roster.systemDefaultEmail ?? null)
     : (('systemDefault' in roster ? roster.systemDefault?.email : null) ?? null)
-}
-
-function matchesRuntime(
-  provider: AccountProvider,
-  target: RateLimitRuntimeTarget,
-  reading: UsageReadingAccount
-): boolean {
-  if (reading.runtime !== target.runtime) {
-    return false
-  }
-  if (target.runtime === 'host') {
-    return true
-  }
-  if (!reading.wslDistro || !target.wslDistro) {
-    return true
-  }
-  return provider === 'claude'
-    ? claudeAccountDistroKey(reading.wslDistro) === claudeAccountDistroKey(target.wslDistro)
-    : getCodexStatusWslKey(reading.wslDistro).toLowerCase() ===
-        getCodexStatusWslKey(target.wslDistro).toLowerCase()
 }
 
 function scopeAccountRows(
@@ -157,6 +133,9 @@ function scopeAccountRows(
       return false
     }
     const reading = entry.rateLimits?.usageMetadata?.readingAccount
+    if (target.runtime === 'wsl' && entry.rateLimits && !reading?.wslDistro) {
+      return false
+    }
     if (reading && own.usageTarget) {
       if (!matchesRuntime(own.provider, target, reading)) {
         return false
@@ -217,8 +196,8 @@ export function hostUsageRows(
     const mismatched = Boolean(
       provider &&
       own?.usageTarget &&
-      reading &&
-      (!matchesRuntime(provider, own.target, reading) || knownOtherOwner)
+      ((own.usageTarget.runtime === 'wsl' && !reading?.wslDistro) ||
+        (reading && (!matchesRuntime(provider, own.target, reading) || knownOtherOwner)))
     )
     const accountId = reading && !mismatched ? reading.accountId : null
     if (provider && reading && !mismatched) {

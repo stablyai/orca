@@ -36,7 +36,6 @@ import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { useAccountOwnerUsage, type OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { useResetCountdownClock } from './useResetCountdownClock'
-import { finishMountedRefresh } from './finish-mounted-refresh'
 import { watchAllHostsLocalRoster } from './watch-all-hosts-local-roster'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
@@ -350,7 +349,9 @@ export function AllHostsUsagePanel({
       refreshLocal(),
       ...[...refreshers.values()].map((refresh) => refresh())
     ]).then(() => {
-      finishMountedRefresh(mounted, () => setRefreshing(false))
+      if (mounted.current) {
+        setRefreshing(false)
+      }
     })
   }
   return (
