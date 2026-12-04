@@ -1,19 +1,13 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import type { BackgroundLinkPage } from './background-link-page-reveal'
 import type { OpenHttpLinkOptions } from './http-link-destinations'
 
 // One id, so another background open replaces the toast instead of stacking a second one.
 export const BACKGROUND_LINK_OPEN_TOAST_ID = 'http-link-background-open'
 
-export type BackgroundLinkOpenTarget = {
-  /** The workspace whose browser holds the page. */
-  worktreeId: string
-  /** The page, when it renders on this desktop. */
-  pageId: string | null
-}
-
 /** A background open changes nothing on screen, so say it happened and offer to bring it forward. */
-export function showBackgroundLinkOpenToast(target: BackgroundLinkOpenTarget): void {
+export function showBackgroundLinkOpenToast(page: BackgroundLinkPage): void {
   toast(translate('browser.linkOpenedInBackground.title', 'Opened in background'), {
     id: BACKGROUND_LINK_OPEN_TOAST_ID,
     action: {
@@ -21,7 +15,7 @@ export function showBackgroundLinkOpenToast(target: BackgroundLinkOpenTarget): v
       // Loaded on demand: revealing reads the store, which imports link routing.
       onClick: () => {
         void import('./background-link-page-reveal').then(({ revealBackgroundLinkPage }) =>
-          revealBackgroundLinkPage(target)
+          revealBackgroundLinkPage(page)
         )
       }
     }
@@ -40,6 +34,18 @@ export function confirmingBackgroundLinkOpen(
   }
   return (result) => {
     onComplete?.(result)
-    showBackgroundLinkOpenToast({ worktreeId, pageId: result.pageId })
+    const { pageId } = result
+    // Only an open that produced a page confirms: a refused, unsupported or superseded one reports
+    // none, and must not replace the toast of an open that did.
+    if (!pageId) {
+      return
+    }
+    // Loaded on demand like Show: the page's tab and host live in the store.
+    void import('./background-link-page-reveal').then(({ backgroundLinkPage }) => {
+      const page = backgroundLinkPage(worktreeId, pageId)
+      if (page) {
+        showBackgroundLinkOpenToast(page)
+      }
+    })
   }
 }

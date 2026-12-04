@@ -92,7 +92,8 @@ it("the background-open toast's Show is not swallowed by the popover's outside-c
       <Toaster />
     </>
   )
-  act(() => showBackgroundLinkOpenToast({ worktreeId: 'folder:bot', pageId: 'page-1' }))
+  const page = { worktreeId: 'folder:bot', workspaceId: 'bw-1', pageId: 'page-1' }
+  act(() => showBackgroundLinkOpenToast(page))
   // The popover starts listening for outside presses a tick after it opens.
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -103,9 +104,7 @@ it("the background-open toast's Show is not swallowed by the popover's outside-c
   fireEvent.click(show)
 
   expect(onOpenChange).not.toHaveBeenCalled()
-  await waitFor(() =>
-    expect(reveal).toHaveBeenCalledWith({ worktreeId: 'folder:bot', pageId: 'page-1' })
-  )
+  await waitFor(() => expect(reveal).toHaveBeenCalledWith(page))
 })
 
 it('lifts toasts above the popover only while it is open', () => {
