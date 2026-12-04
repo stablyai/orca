@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { evaluateAgentStateRules } from './agent-state-rules-engine'
 import { evaluateTuiIdle } from '../terminal/wait/tui-idle-evidence'
 
@@ -66,19 +66,32 @@ describe('Mistral Vibe composer rule (#56911)', () => {
 })
 
 describe('Mistral Vibe tui-idle ranking (#56911)', () => {
+  // Why: evaluateTuiIdle ages the status, output, and title clocks against Date.now(); pin it so
+  // "fresh" and "stale" are fixed offsets instead of depending on how fast the test runs.
+  const NOW = 1_700_000_000_000
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it.each([
-    ['a fresh first-party working status', null, Date.now()],
+    ['a fresh first-party working status', null, NOW],
     ['a recorded working status beside a stale first-party one', 'working' as const, 0]
   ])('lets %s outrank positive composer evidence', (_name, lastAgentStatus, updatedAt) => {
     const ranked = evaluateTuiIdle({
-      record: { lastAgentStatus, lastOutputAt: Date.now(), lastOscTitle: 'Vibe' },
+      record: { lastAgentStatus, lastOutputAt: NOW, lastOscTitle: 'Vibe' },
       readTailBlockedReason: () => null,
       readPositiveBodyEvidence: () => true,
       readQuietReadyBodyEvidence: () => false,
       readAgentRuleVerdict: () => null,
       readScreenInputVeto: () => false,
       readProgramSignInWaitScreen: () => false,
-      titleObservedAtEpochMs: Date.now(),
+      titleObservedAtEpochMs: NOW,
       agent: 'mistral-vibe',
       firstPartyStatus: { state: 'working', updatedAt },
       quiescenceMs: 500
