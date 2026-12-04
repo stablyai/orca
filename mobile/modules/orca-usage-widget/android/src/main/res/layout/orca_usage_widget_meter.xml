@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- match_parent with equal weights splits a row's limits evenly; in a column it is one full-width line. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:orientation="vertical">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/orca_usage_widget_label"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="@color/orca_usage_widget_text_muted"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/orca_usage_widget_value"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:fontFeatureSettings="tnum"
+        android:singleLine="true"
+        android:textColor="@color/orca_usage_widget_text_secondary"
+        android:textSize="11sp" />
+  </LinearLayout>
+
+  <FrameLayout
+      android:layout_width="match_parent"
+      android:layout_height="6dp"
+      android:layout_marginTop="3dp"
+      android:background="@drawable/orca_usage_widget_track">
+
+    <ImageView
+        android:id="@+id/orca_usage_widget_fill"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/orca_usage_widget_fill_muted" />
+  </FrameLayout>
+
+  <TextView
+      android:id="@+id/orca_usage_widget_resets"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:ellipsize="end"
+      android:fontFeatureSettings="tnum"
+      android:singleLine="true"
+      android:textColor="@color/orca_usage_widget_text_muted"
+      android:textSize="10sp" />
+</LinearLayout>

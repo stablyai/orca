@@ -2514,7 +2514,11 @@
       "updatedJustNow": "Az önce güncellendi",
       "pairComputer": "Ajan hesabı kullanımını görmek için bir masaüstü bilgisayarla eşleştirin.",
       "addAccountsOnComputer": "Masaüstünde Ayarlar → Hesaplar bölümünden hesap ekleyin.",
-      "openComputerAccountsHint": "Bu masaüstünün hesaplarını açar"
+      "openComputerAccountsHint": "Bu masaüstünün hesaplarını açar",
+      "widgetAutomaticDesktop": "En son güncellenen",
+      "widgetResetsIn": "{{duration}} içinde sıfırlanır",
+      "widgetLimit": "Limit",
+      "widgetLimitAutomatic": "En yüksek kullanım"
     },
     "bottomBar": {
       "newWorkspace": "Yeni çalışma alanı"

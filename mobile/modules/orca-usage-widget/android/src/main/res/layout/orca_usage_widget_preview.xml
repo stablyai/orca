@@ -1,0 +1,295 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/orca_usage_widget_bg"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+  <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:fontFamily="sans-serif-medium"
+      android:text="@string/orca_usage_widget_label"
+      android:textColor="@color/orca_usage_widget_text_primary"
+      android:textSize="13sp" />
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="4dp"
+    android:paddingBottom="4dp">
+
+      <ImageView
+          android:layout_width="16dp"
+          android:layout_height="16dp"
+          android:importantForAccessibility="no"
+          android:src="@drawable/orca_usage_widget_claude" />
+
+      <TextView
+          android:layout_width="84dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="6dp"
+          android:fontFamily="sans-serif-medium"
+          android:text="Claude"
+          android:textColor="@color/orca_usage_widget_text_primary"
+          android:textSize="13sp" />
+
+      <LinearLayout
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="8dp"
+          android:layout_weight="1"
+          android:divider="@drawable/orca_usage_widget_gap"
+          android:orientation="horizontal"
+          android:showDividers="middle">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+          <TextView
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:text="5h"
+              android:textColor="@color/orca_usage_widget_text_muted"
+              android:textSize="11sp" />
+
+          <TextView
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:text="42%"
+              android:textColor="@color/orca_usage_widget_text_secondary"
+              android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="3dp"
+            android:background="@drawable/orca_usage_widget_track"
+            android:orientation="horizontal"
+            android:weightSum="100">
+
+          <ImageView
+              android:layout_width="0dp"
+              android:layout_height="match_parent"
+              android:layout_weight="42"
+              android:background="@color/orca_usage_widget_green" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="3h 51m"
+            android:textColor="@color/orca_usage_widget_text_muted"
+            android:textSize="10sp" />
+      </LinearLayout>
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+          <TextView
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:text="Fable"
+              android:textColor="@color/orca_usage_widget_text_muted"
+              android:textSize="11sp" />
+
+          <TextView
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:text="89%"
+              android:textColor="@color/orca_usage_widget_text_secondary"
+              android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="3dp"
+            android:background="@drawable/orca_usage_widget_track"
+            android:orientation="horizontal"
+            android:weightSum="100">
+
+          <ImageView
+              android:layout_width="0dp"
+              android:layout_height="match_parent"
+              android:layout_weight="89"
+              android:background="@color/orca_usage_widget_red" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="2d 4h"
+            android:textColor="@color/orca_usage_widget_text_muted"
+            android:textSize="10sp" />
+      </LinearLayout>
+      </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="4dp"
+    android:paddingBottom="4dp">
+
+      <ImageView
+          android:layout_width="16dp"
+          android:layout_height="16dp"
+          android:importantForAccessibility="no"
+          android:src="@drawable/orca_usage_widget_codex" />
+
+      <TextView
+          android:layout_width="84dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="6dp"
+          android:fontFamily="sans-serif-medium"
+          android:text="Codex"
+          android:textColor="@color/orca_usage_widget_text_primary"
+          android:textSize="13sp" />
+
+      <LinearLayout
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="8dp"
+          android:layout_weight="1"
+          android:divider="@drawable/orca_usage_widget_gap"
+          android:orientation="horizontal"
+          android:showDividers="middle">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+          <TextView
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:text="5h"
+              android:textColor="@color/orca_usage_widget_text_muted"
+              android:textSize="11sp" />
+
+          <TextView
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:text="15%"
+              android:textColor="@color/orca_usage_widget_text_secondary"
+              android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="3dp"
+            android:background="@drawable/orca_usage_widget_track"
+            android:orientation="horizontal"
+            android:weightSum="100">
+
+          <ImageView
+              android:layout_width="0dp"
+              android:layout_height="match_parent"
+              android:layout_weight="15"
+              android:background="@color/orca_usage_widget_green" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="1h 12m"
+            android:textColor="@color/orca_usage_widget_text_muted"
+            android:textSize="10sp" />
+      </LinearLayout>
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+          <TextView
+              android:layout_width="0dp"
+              android:layout_height="wrap_content"
+              android:layout_weight="1"
+              android:text="7d"
+              android:textColor="@color/orca_usage_widget_text_muted"
+              android:textSize="11sp" />
+
+          <TextView
+              android:layout_width="wrap_content"
+              android:layout_height="wrap_content"
+              android:text="64%"
+              android:textColor="@color/orca_usage_widget_text_secondary"
+              android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_marginTop="3dp"
+            android:background="@drawable/orca_usage_widget_track"
+            android:orientation="horizontal"
+            android:weightSum="100">
+
+          <ImageView
+              android:layout_width="0dp"
+              android:layout_height="match_parent"
+              android:layout_weight="64"
+              android:background="@color/orca_usage_widget_amber" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="5d 2h"
+            android:textColor="@color/orca_usage_widget_text_muted"
+            android:textSize="10sp" />
+      </LinearLayout>
+      </LinearLayout>
+    </LinearLayout>
+  </LinearLayout>
+</LinearLayout>

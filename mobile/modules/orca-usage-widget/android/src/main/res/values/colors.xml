@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- mobile-theme.ts light palette; the track is translucentFill, as UsageBar draws it. -->
+  <color name="orca_usage_widget_background">#FAFAFA</color>
+  <color name="orca_usage_widget_border">#E5E5E5</color>
+  <color name="orca_usage_widget_text_primary">#0A0A0A</color>
+  <color name="orca_usage_widget_text_secondary">#525252</color>
+  <color name="orca_usage_widget_text_muted">#696969</color>
+  <color name="orca_usage_widget_track">#29787880</color>
+  <color name="orca_usage_widget_green">#147638</color>
+  <color name="orca_usage_widget_amber">#CA8A04</color>
+  <color name="orca_usage_widget_red">#E40014</color>
+  <color name="orca_usage_widget_letter_tile">#33696969</color>
+</resources>

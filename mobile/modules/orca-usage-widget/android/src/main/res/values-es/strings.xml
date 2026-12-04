@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="orca_usage_widget_label">Uso de agentes</string>
+  <string name="orca_usage_widget_description">Límites de las cuentas de agentes de tus escritorios emparejados.</string>
+  <string name="orca_usage_widget_open_app">Abre Orca para cargar el uso.</string>
+</resources>

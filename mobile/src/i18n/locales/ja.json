@@ -2515,7 +2515,11 @@
       "updatedJustNow": "たった今更新",
       "pairComputer": "Agent アカウントの使用状況を表示するには、デスクトップとペアリングしてください。",
       "addAccountsOnComputer": "デスクトップの「設定」→「アカウント」からアカウントを追加してください。",
-      "openComputerAccountsHint": "このデスクトップのアカウントを開きます"
+      "openComputerAccountsHint": "このデスクトップのアカウントを開きます",
+      "widgetAutomaticDesktop": "最近更新したもの",
+      "widgetResetsIn": "{{duration}}後にリセット",
+      "widgetLimit": "上限",
+      "widgetLimitAutomatic": "使用率が最も高いもの"
     },
     "activeAgents": {
       "heading": "アクティブ",

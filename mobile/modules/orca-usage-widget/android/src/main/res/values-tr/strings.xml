@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="orca_usage_widget_label">Ajan kullanımı</string>
+  <string name="orca_usage_widget_description">Eşleştirilmiş bilgisayarlarınızdaki ajan hesabı limitleri.</string>
+  <string name="orca_usage_widget_open_app">Kullanımı yüklemek için Orca\'yı açın.</string>
+</resources>

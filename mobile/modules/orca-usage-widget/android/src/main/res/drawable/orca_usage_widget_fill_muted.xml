@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<clip xmlns:android="http://schemas.android.com/apk/res/android" android:clipOrientation="horizontal" android:gravity="start">
+  <shape android:shape="rectangle">
+    <solid android:color="@color/orca_usage_widget_text_muted" />
+    <corners android:radius="3dp" />
+  </shape>
+</clip>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="orca_usage_widget_label">Использование агентов</string>
+  <string name="orca_usage_widget_description">Лимиты учётных записей агентов на сопряжённых компьютерах.</string>
+  <string name="orca_usage_widget_open_app">Откройте Orca, чтобы загрузить данные об использовании.</string>
+</resources>

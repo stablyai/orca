@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AgentIcons.tsx OpenCodeGoIcon -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp" android:viewportWidth="300" android:viewportHeight="300">
+  <group android:translateX="30">
+    <path android:fillColor="#4B4646" android:pathData="M180 240 H60 V120 H180 V240 Z" />
+    <path android:fillColor="#F1ECEC" android:fillType="evenOdd" android:pathData="M180 60 H60 V240 H180 V60 Z M240 300 H0 V0 H240 V300 Z" />
+  </group>
+</vector>

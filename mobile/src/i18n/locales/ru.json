@@ -2640,7 +2640,11 @@
       "updatedJustNow": "Обновлено только что",
       "pairComputer": "Выполните сопряжение с компьютером, чтобы видеть использование учётных записей агентов.",
       "addAccountsOnComputer": "Добавьте учётные записи в разделе «Настройки → Учётные записи» в приложении на компьютере.",
-      "openComputerAccountsHint": "Открывает учётные записи этого компьютера"
+      "openComputerAccountsHint": "Открывает учётные записи этого компьютера",
+      "widgetAutomaticDesktop": "Обновлённый последним",
+      "widgetResetsIn": "Сброс через {{duration}}",
+      "widgetLimit": "Лимит",
+      "widgetLimitAutomatic": "Наибольшее использование"
     },
     "bottomBar": {
       "newWorkspace": "Новое рабочее пространство"

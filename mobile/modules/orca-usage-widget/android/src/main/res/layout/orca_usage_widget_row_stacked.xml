@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="3dp"
+    android:paddingBottom="3dp">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+
+    <FrameLayout
+        android:layout_width="14dp"
+        android:layout_height="14dp">
+
+      <ImageView
+          android:id="@+id/orca_usage_widget_icon"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:importantForAccessibility="no"
+          android:scaleType="fitCenter" />
+
+      <TextView
+          android:id="@+id/orca_usage_widget_letter"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:background="@drawable/orca_usage_widget_letter_tile"
+          android:fontFamily="sans-serif-medium"
+          android:gravity="center"
+          android:includeFontPadding="false"
+          android:textColor="@color/orca_usage_widget_text_secondary"
+          android:textSize="10sp" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/orca_usage_widget_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:singleLine="true"
+        android:textColor="@color/orca_usage_widget_text_primary"
+        android:textSize="12sp" />
+  </LinearLayout>
+
+  <LinearLayout
+      android:id="@+id/orca_usage_widget_meters"
+      android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+      android:divider="@drawable/orca_usage_widget_gap"
+      android:orientation="vertical"
+      android:showDividers="middle" />
+</LinearLayout>
