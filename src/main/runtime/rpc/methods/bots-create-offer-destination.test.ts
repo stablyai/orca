@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironmentFromStore } from '../../../../shared/remote-runtime/host-store/runtime-environment-selection'
 import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { pairedRuntimeConnectionIdentity } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { storedItemBody } from '../../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { runtimeEnvironmentRevisionFailure } from '../../../ipc/runtime-environments/requests/runtime-environment-revision-guard'
@@ -95,6 +96,7 @@ function pairedFixture(
       defineMethod({
         name: 'status.get',
         permission: 'workspace',
+        share: 'not-shared',
         params: null,
         handler: () => ({
           capabilities: options.old ? [] : [BOTS_CREATE_RUNTIME_CAPABILITY],
@@ -109,6 +111,7 @@ function pairedFixture(
         : defineMethod({
             name: 'bots.agentChoices',
             permission: 'workspace',
+            share: 'not-shared',
             params: options.legacyNameCheck ? null : BotAgentChoices,
             handler: (params) => ({
               agents: [proposer.agent],
@@ -134,7 +137,10 @@ function pairedFixture(
         environmentId: saved.id,
         name: saved.name,
         pairingRevision: saved.pairingRevision,
-        ...pairedOrchestrationPeers(connection.hostPublicKeyB64, connection.credential.deviceToken)
+        ...pairedOrchestrationPeers(
+          connection.hostPublicKeyB64,
+          pairedRuntimeConnectionIdentity(connection)
+        )
       }
     },
     call: async (selector, method, params, _timeout, _envelope, revision, send) => {

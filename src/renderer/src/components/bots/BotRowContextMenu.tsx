@@ -13,7 +13,8 @@ import {
   Play,
   Plus,
   Settings,
-  Trash2
+  Trash2,
+  UserPlus
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -83,11 +84,13 @@ export function BotRowMenuItems({
   bot,
   home,
   offline,
+  onShare,
   onCreateSquadWithBot
 }: {
   bot: Bot
   home: FolderWorkspace
   offline: boolean
+  onShare?: () => void
   onCreateSquadWithBot?: (botKey: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -100,6 +103,12 @@ export function BotRowMenuItems({
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
       </ContextMenuItem>
+      {onShare ? (
+        <ContextMenuItem disabled={offline} onSelect={onShare}>
+          <UserPlus className="size-3.5" />
+          {t('bots.row.share', 'Share…')}
+        </ContextMenuItem>
+      ) : null}
       <ContextMenuItem
         disabled={offline}
         onSelect={() => run(updateBot(bot, { paused: !bot.paused }))}

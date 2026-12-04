@@ -33,7 +33,7 @@ export type ActivityInboxEntry =
       at: number
       thread: AgentPaneThread
       ask: boolean
-      /** Read rows stay listed, dimmed, until cleared. */
+      /** Read rows stay listed, drawn read, until cleared. */
       read: boolean
       /** Blocked on you: it stays until answered, opened or not. */
       todo?: true

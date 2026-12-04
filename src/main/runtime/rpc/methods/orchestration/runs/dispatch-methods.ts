@@ -3,21 +3,19 @@ import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
-  authorizeDispatchBriefAccess,
-  buildStoredDispatchBriefPreamble,
   buildWindowsDispatchBriefPointer,
   resolveBriefPointerCliCommand,
   shouldUseWindowsDispatchBriefPointer
 } from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
+import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
 import { resolveDispatchCliTarget } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
-import { resolveDispatchCreator } from './dispatch-creator'
+import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
 import {
   injectRejectedError,
   taskNotStartableError
 } from '../../../../orchestration/coordinator/dispatch/task-dispatch-refusal'
 import {
-  BriefParams,
   DispatchParams,
   DispatchShowParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
@@ -39,6 +37,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.dispatch',
     permission: 'workspace',
+    share: 'not-shared',
     params: DispatchParams,
     access: {
       kind: 'writes',
@@ -48,7 +47,13 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     },
     handler: async (
       params,
-      { orchestrationCaller, runtime, revalidateLegacyCoordinator, orchestrationMutation },
+      {
+        orchestrationCaller,
+        runtime,
+        revalidateLegacyCoordinator,
+        orchestrationMutation,
+        callerScope
+      },
       { task }
     ) => {
       const db = runtime.getOrchestrationDb()
@@ -159,7 +164,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         hostScope: dispatchAuthority?.hostScope
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
-        creator: resolveDispatchCreator(runtime, params.from, orchestrationCaller),
+        creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
         maxDepth: runtime.getNestedWorkerMaxDepth()
       })
 
@@ -248,6 +253,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.dispatchShow',
     permission: 'workspace',
+    share: 'not-shared',
     params: DispatchShowParams,
     access: { kind: 'reads', targets: { task: 'task' } },
     handler: (params, { runtime }) => {
@@ -286,42 +292,5 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     }
   }),
 
-  defineOrchestrationMethod({
-    name: 'orchestration.brief',
-    permission: 'workspace',
-    params: BriefParams,
-    access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
-    handler: (params, ctx) => {
-      const { runtime } = ctx
-      const db = runtime.getOrchestrationDb()
-      const dispatch = db.getDispatchContextById(params.dispatch)
-      if (!dispatch) {
-        throw new OrchestrationError(
-          'dispatch_not_found',
-          `Dispatch ${params.dispatch} was not found.`
-        )
-      }
-      const task = db.getTask(dispatch.task_id)
-      if (!task) {
-        throw new OrchestrationError('task_not_found', `Task ${dispatch.task_id} was not found.`)
-      }
-      const { stampFetched } = authorizeDispatchBriefAccess({ dispatch, db, runtime, ctx })
-      const preamble = buildStoredDispatchBriefPreamble({
-        runtime,
-        db,
-        dispatch,
-        task,
-        devMode: params.devMode
-      })
-      const fetchedAt = stampFetched
-        ? db.recordDispatchBriefFetched(dispatch.id)
-        : dispatch.brief_fetched_at
-      return {
-        dispatchId: dispatch.id,
-        taskId: task.id,
-        fetchedAt,
-        preamble
-      }
-    }
-  })
+  ORCHESTRATION_BRIEF_METHOD
 ]

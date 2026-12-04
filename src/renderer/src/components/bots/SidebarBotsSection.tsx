@@ -21,6 +21,8 @@ import { BotSquadRow } from './BotSquadRow'
 import type { BotSquadDialogMode } from './BotSquadDialog'
 import { useBotSquadActions } from './use-bot-squad-actions'
 import { useBotSidebarDrag } from './use-bot-sidebar-drag'
+import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
+import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
@@ -60,6 +62,7 @@ export function SidebarBotsSection({
   reorderable?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const hasRequests = useSharedBotRequests().length > 0
   const bots = useBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
@@ -94,7 +97,15 @@ export function SidebarBotsSection({
   )
   // Compute home & worker statuses once and share across sorting, folded preview, and Squad summaries.
   const savedHomes = useMemo(() => savedEntries.map((entry) => entry.home), [savedEntries])
-  const savedHomeWorkers = useBotHomeWorkers(savedHomes)
+  const savedHomeBots = useMemo(
+    () =>
+      savedEntries.map((entry) => ({
+        home: entry.home,
+        bot: entry.kind === 'bot' ? entry.bot : null
+      })),
+    [savedEntries]
+  )
+  const savedHomeWorkers = useBotHomeWorkers(savedHomeBots)
   const homeWorkersByHostIdentity = useMemo(
     () =>
       new Map(
@@ -263,10 +274,12 @@ export function SidebarBotsSection({
             data-bot-sidebar-list=""
             className={cn(
               'bot-sidebar-scrollbar relative flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]',
-              displayRows.length > 0 && 'pb-1 px-1',
+              (displayRows.length > 0 || hasRequests) && 'pb-1 px-1',
               collapsed && 'hidden'
             )}
           >
+            {/* Shares offered to this account sit first, where each agent will join the list. */}
+            {collapsed ? null : <SharedBotRequestRows />}
             {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
             {savedEntries.length > 0 && displayRows.length === 0 ? (
               collapsed ? null : (
@@ -275,7 +288,7 @@ export function SidebarBotsSection({
                 </div>
               )
             ) : displayRows.length === 0 ? (
-              collapsed || cardHidden ? null : (
+              collapsed || hasRequests || cardHidden ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
               )
             ) : collapsed ? null : (

@@ -103,6 +103,7 @@ export const BOT_SQUAD_METHODS = [
   defineMethod({
     name: 'bots.squads.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { runtime }) => ({
       squads: normalizeBotSquads(runtime.getUIState().botSquads)
@@ -111,6 +112,7 @@ export const BOT_SQUAD_METHODS = [
   defineMethod({
     name: 'bots.squads.create',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSquadCreateParams,
     handler: (params, { runtime }) => {
       const name = normalizeBotSquadName(params.name)
@@ -138,6 +140,7 @@ export const BOT_SQUAD_METHODS = [
   defineMethod({
     name: 'bots.squads.rename',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSquadRenameParams,
     handler: (params, { runtime }) => {
       const name = normalizeBotSquadName(params.name)
@@ -154,6 +157,7 @@ export const BOT_SQUAD_METHODS = [
   defineMethod({
     name: 'bots.squads.delete',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSquadDeleteParams,
     handler: (params, { runtime }) => {
       const ui = runtime.getUIState()
@@ -168,6 +172,7 @@ export const BOT_SQUAD_METHODS = [
   defineMethod({
     name: 'bots.squads.assign',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotSquadAssignParams,
     handler: (params, { runtime }) => {
       const existing = normalizeBotSquads(runtime.getUIState().botSquads)

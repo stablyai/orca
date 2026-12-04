@@ -6,6 +6,7 @@ import { storedBotCreateOffer } from './stored-bot-create-offer-schema'
 export { storedBotCreateOffer } from './stored-bot-create-offer-schema'
 import { SentSessionRequestSchema } from '../../../shared/native-chat/transcript/events/sent-session-request'
 import { storedRefusalReference } from './durable-rows/journal-storage-refusal-schema'
+import { storedBotSetupNotes } from './journal-storage-bot-setup-schema'
 
 const text = lazyZodSchema(() => z.string().optional())
 
@@ -21,7 +22,8 @@ export const storedConnectorAsker = lazyZodSchema(() =>
     messageRef: text,
     noAccess: z.array(z.object({ name: text, text: z.string() })).optional(),
     via: z.object({ userId: z.string(), name: z.string() }).optional(),
-    app: z.literal(true).optional()
+    app: z.literal(true).optional(),
+    viaAccount: text
   })
 )
 
@@ -189,7 +191,8 @@ export const storedAutomationRun = lazyZodSchema(() =>
           .optional()
       })
       .optional(),
-    instructionsLength: z.number()
+    instructionsLength: z.number(),
+    home: text
   })
 )
 
@@ -204,7 +207,8 @@ export const storedAutomationRunNotStarted = {
         name: text,
         workspaceId: z.string().nullable().optional(),
         role: z.string().nullable().optional(),
-        placeKind: text
+        placeKind: text,
+        viaAccount: text
       })
     )
   ),
@@ -258,12 +262,12 @@ export const storedBotStatusNotes = {
   tidyUp: lazyZodSchema(() => z.object({ botId: z.string(), changes: z.number() }).optional()),
   lookAroundOff: lazyZodSchema(() => z.object({ botId: z.string(), count: z.number() }).optional()),
   tidyUpOff: lazyZodSchema(() =>
+    // The reader validates failure with readBotFailure; strict storage carries it whole.
     z
       .object({
         botId: z.string(),
         count: z.number(),
         error: z.string(),
-        // The reader validates it with readBotFailure; strict storage carries it whole.
         failure: z.unknown().optional()
       })
       .optional()
@@ -276,32 +280,7 @@ export const storedBotStatusNotes = {
   botImportDone: lazyZodSchema(() => storedBotImportDone.optional()),
   botRequest: lazyZodSchema(() => storedBotRequestCard.optional()),
   sentSessionRequest: lazyZodSchema(() => SentSessionRequestSchema.optional()),
-  googleSetup: lazyZodSchema(() =>
-    z
-      .object({
-        botId: z.string(),
-        runId: z.string(),
-        card: z.string(),
-        step: text,
-        copy: z.number().optional()
-      })
-      .optional()
-  ),
-  composioSetup: lazyZodSchema(() =>
-    z
-      .object({
-        botId: z.string(),
-        card: z.string(),
-        app: z.object({ slug: z.string(), name: z.string() }).optional(),
-        hookId: z.string().optional(),
-        trigger: z
-          .object({ slug: z.string(), name: z.string(), config: z.string().optional() })
-          .optional(),
-        reason: z.string().optional(),
-        step: z.object({ index: z.number(), total: z.number() }).optional()
-      })
-      .optional()
-  ),
+  ...storedBotSetupNotes,
   // Saved by builds that had bot take-over; still read so those chats open, as their plain text.
   workspaceRemoved: lazyZodSchema(() =>
     z.object({ botId: z.string(), name: z.string() }).optional()
