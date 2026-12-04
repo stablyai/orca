@@ -198,6 +198,7 @@ export async function resolveHostPinnedRemoteTarget(options: {
         includePrerelease: selection.includePrerelease,
         ...(selection.minimumVersion ? { minimumVersion: selection.minimumVersion } : {}),
         minReleaseAgeMs: updateDelayDaysToMs(selection.delayDays),
+        arch: process.arch,
         probeManifestStatus: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
         skipDaemonProtocolHold: true
       })

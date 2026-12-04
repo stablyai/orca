@@ -153,19 +153,14 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     if (releaseTagsResult.state === 'not-ready') {
       this.clearPrereleaseFallbackContext()
       let lastGoodTag = releaseTagsResult.lastGoodTag
-      if (
-        !lastGoodTag &&
-        !includePublishingWindowFallback &&
-        !minimumVersion &&
-        this.activeCheckContext?.localJoined
-      ) {
-        const currentTag = `v${currentVersion}`
-        const currentManifest = await getPlatformManifestStatus(currentTag)
+      const fallbackCandidate = releaseTagsResult.publishingWindowCandidateTag
+      if (!lastGoodTag && fallbackCandidate && this.activeCheckContext?.localJoined) {
+        const fallbackManifest = await getPlatformManifestStatus(fallbackCandidate)
         if (!this.isActiveUpdateCheckAttempt(attemptId)) {
           return 'not-available'
         }
-        if (currentManifest.readiness === 'ready') {
-          lastGoodTag = currentTag
+        if (fallbackManifest.readiness === 'ready') {
+          lastGoodTag = fallbackCandidate
         }
       }
       if (lastGoodTag) {

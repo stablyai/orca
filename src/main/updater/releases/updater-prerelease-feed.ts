@@ -66,7 +66,12 @@ type FetchNewerReleaseTagsBaseResult =
       daemonProtocolHeldTag?: string
       hadChannelCandidates?: boolean
     }
-  | { tags: string[]; state: 'not-ready'; lastGoodTag?: string }
+  | {
+      tags: string[]
+      state: 'not-ready'
+      lastGoodTag?: string
+      publishingWindowCandidateTag?: string
+    }
   | { tags: string[]; state: 'unavailable'; unavailableReason: 'feed' | 'manifest' }
 
 export type FetchNewerReleaseTagsResult = FetchNewerReleaseTagsBaseResult & {
@@ -262,9 +267,14 @@ async function resolveNewerReleaseTags(
     const lastGoodTag = includePublishingWindowFallback
       ? manifestResults.find(({ readiness }) => readiness === 'ready')?.tag
       : undefined
+    const publishingWindowCandidateTag = !includePublishingWindowFallback
+      ? probeWindow.find(({ version }) => compareVersions(version, currentVersion) <= 0)?.tag
+      : undefined
     return lastGoodTag
       ? { tags: [], state: 'not-ready', lastGoodTag }
-      : { tags: [], state: 'not-ready' }
+      : publishingWindowCandidateTag
+        ? { tags: [], state: 'not-ready', publishingWindowCandidateTag }
+        : { tags: [], state: 'not-ready' }
   }
 
   if (primaryIndex > 0) {
