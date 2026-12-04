@@ -1,3 +1,4 @@
+import { CustomBrowserMenu } from '@/components/link-actions/CustomBrowserMenu'
 import { useMemo, useRef } from 'react'
 import {
   Clipboard,
@@ -44,6 +45,7 @@ import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
 
 type TerminalContextMenuProps = {
+  customBrowserUrl?: string
   open: boolean
   onOpenChange: (open: boolean) => void
   menuPoint: { x: number; y: number }
@@ -195,7 +197,8 @@ function TerminalContextMenuItems({
   onCopyPaneId,
   canCopyAgentSessionId,
   onCopyAgentSessionId,
-  agentIdCopy
+  agentIdCopy,
+  customBrowserUrl
 }: TerminalContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   // Why: one primary binding prevents Windows/Linux shortcut labels from forcing row wraps.
@@ -221,6 +224,7 @@ function TerminalContextMenuItems({
   const showClearPaneTitleShortcut = shortcuts.clearPaneTitle !== 'Unassigned'
   return (
     <>
+      <CustomBrowserMenu url={customBrowserUrl} nested />
       <DropdownMenuItem onSelect={onCopy}>
         <Copy />
         {t('auto.components.terminal.pane.TerminalContextMenu.f3eeb1de13', 'Copy')}

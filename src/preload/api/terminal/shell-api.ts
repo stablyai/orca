@@ -1,3 +1,4 @@
+import type { CustomBrowser } from '../../../shared/browser/navigation/custom-browser'
 import type { RepoIconPickResult } from '../../../shared/repository/appearance/repo-icon-pick-failure-copy'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { ShellPathExistence } from '../../../shared/file-access/path-existence-batch'
@@ -14,6 +15,9 @@ import type {
 } from '../../../shared/workspace/ports/forwarded-url-open'
 
 export type ShellApi = {
+  listCustomBrowsers?: () => Promise<CustomBrowser[]>
+  saveCustomBrowsers?: (browsers: CustomBrowser[]) => Promise<CustomBrowser[]>
+  openCustomBrowser?: (id: string, url: string) => Promise<void>
   /** Every OS open names the path's owner; main refuses anything not owned by this computer. */
   openPath: (path: string, ownerHostId: ExecutionHostId) => Promise<void>
   openInFileManager: (

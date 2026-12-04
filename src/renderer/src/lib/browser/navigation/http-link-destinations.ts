@@ -1,3 +1,4 @@
+import { isLoopbackHttpUrl } from '../../../../../shared/workspace/ports/localhost-worktree-labels'
 import { showLinkOpenInGroupRefusedToast } from '@/components/terminal-pane/links/files/terminal-file-open-in-group-toast'
 import { beginLinkOpenRequest } from '../../links/link-open-request'
 import { translate } from '@/i18n/i18n'
@@ -116,7 +117,18 @@ export function buildHttpLinkActions(
     openInSourceGroup: () => void | Promise<void>
   },
   t: Translate = translate
-): { primary: HttpLinkAction; alternate?: HttpLinkAction; secondaryActions?: HttpLinkAction[] } {
+): {
+  primary: HttpLinkAction
+  alternate?: HttpLinkAction
+  secondaryActions?: HttpLinkAction[]
+  customBrowserUrl?: string
+} {
+  const customBrowserUrl =
+    source?.url &&
+    source.sourceOwner?.kind !== 'unknown' &&
+    (source.sourceOwner?.kind === 'local' || !isLoopbackHttpUrl(source.url))
+      ? source.url
+      : undefined
   const primaryDestination = destinations?.primary
   const primary: HttpLinkAction = {
     external: primaryDestination === 'system',
@@ -146,10 +158,11 @@ export function buildHttpLinkActions(
       : undefined
   const alternateDestination = destinations?.alternate
   if (!alternateDestination) {
-    return { primary, ...(secondaryActions ? { secondaryActions } : {}) }
+    return { primary, customBrowserUrl, ...(secondaryActions ? { secondaryActions } : {}) }
   }
   return {
     primary,
+    customBrowserUrl,
     ...(secondaryActions ? { secondaryActions } : {}),
     alternate: {
       external: alternateDestination === 'system',

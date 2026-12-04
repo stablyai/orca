@@ -1,3 +1,4 @@
+import { CustomBrowserMenu } from '@/components/link-actions/CustomBrowserMenu'
 import { Copy, ExternalLink, FileText, Globe, Quote, Search, Trash2, Undo2 } from 'lucide-react'
 import {
   useNativeChatRewindConfirm,
@@ -47,6 +48,7 @@ export function NativeChatContextMenuTargetItems({
           </DropdownMenuItem>
         ) : null
       )}
+      <CustomBrowserMenu url={link?.customBrowserUrl} nested />
       {link ? (
         <DropdownMenuItem onSelect={() => copyText(link.destination)}>
           <Copy />

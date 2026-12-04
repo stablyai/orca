@@ -47,7 +47,7 @@ export type TerminalFileLinkActionDeps = {
 
 export type FileLinkActions = Pick<
   LinkActionRequest,
-  'destination' | 'kind' | 'primary' | 'alternate' | 'secondaryActions'
+  'destination' | 'kind' | 'primary' | 'alternate' | 'secondaryActions' | 'customBrowserUrl'
 >
 
 export function handleTerminalFileLink(

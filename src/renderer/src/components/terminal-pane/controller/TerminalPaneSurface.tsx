@@ -202,6 +202,7 @@ export function TerminalPaneSurface({
             onOpenChange={contextMenu.setOpen}
             onRestoreTerminalFocus={contextMenu.onRestoreTerminalFocus}
             menuPoint={contextMenu.point}
+            customBrowserUrl={contextMenu.customBrowserUrl}
             menuOpenedAtRef={contextMenu.menuOpenedAtRef}
             canClosePane={canCloseTerminalPane({
               paneCount: contextMenu.paneCount,

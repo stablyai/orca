@@ -17,6 +17,7 @@ import { resetTerminalInputModes } from '../input/terminal-input-mode-reset'
 import { focusPaneIfFocusUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 
 type TerminalMenuState = {
+  customBrowserUrl?: string
   open: boolean
   setOpen: React.Dispatch<React.SetStateAction<boolean>>
   point: { x: number; y: number }
@@ -97,6 +98,7 @@ export function useTerminalPaneContextMenu({
   })
 
   const {
+    customBrowserUrl,
     open,
     setOpen,
     point,
@@ -200,6 +202,7 @@ export function useTerminalPaneContextMenu({
   const menuPaneId = menuPane?.id ?? null
 
   return {
+    customBrowserUrl,
     open,
     setOpen,
     point,

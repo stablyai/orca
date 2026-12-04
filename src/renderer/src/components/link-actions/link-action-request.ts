@@ -15,6 +15,7 @@ export type LinkActionRequest = {
   primary: LinkAction
   alternate?: LinkAction
   /** Rows after primary/alternate that have no click shortcut. */
+  customBrowserUrl?: string
   secondaryActions?: readonly LinkAction[]
   /** Hands focus back to the surface that owned the click (terminal, chat transcript). */
   restoreFocus: () => void

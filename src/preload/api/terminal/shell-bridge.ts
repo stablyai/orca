@@ -1,3 +1,4 @@
+import type { CustomBrowser } from '../../../shared/browser/navigation/custom-browser'
 import type { RepoIconPickResult } from '../../../shared/repository/appearance/repo-icon-pick-failure-copy'
 import { ipcRenderer } from 'electron'
 import type {
@@ -16,6 +17,12 @@ import type {
 } from '../../../shared/workspace/ports/forwarded-url-open'
 
 export const shellApi = {
+  listCustomBrowsers: (): Promise<CustomBrowser[]> =>
+    ipcRenderer.invoke('shell:listCustomBrowsers'),
+  saveCustomBrowsers: (browsers: CustomBrowser[]): Promise<CustomBrowser[]> =>
+    ipcRenderer.invoke('shell:saveCustomBrowsers', browsers),
+  openCustomBrowser: (id: string, url: string): Promise<void> =>
+    ipcRenderer.invoke('shell:openCustomBrowser', id, url),
   openPath: (path: string, ownerHostId: ExecutionHostId): Promise<void> =>
     ipcRenderer.invoke('shell:openPath', path, ownerHostId),
 

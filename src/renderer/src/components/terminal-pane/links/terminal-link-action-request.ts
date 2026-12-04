@@ -25,7 +25,13 @@ export type TerminalLinkActionContext = {
 
 type LinkActionDetails = Pick<
   TerminalLinkActionRequest,
-  'destination' | 'copyValue' | 'kind' | 'primary' | 'alternate' | 'secondaryActions'
+  | 'destination'
+  | 'copyValue'
+  | 'kind'
+  | 'primary'
+  | 'alternate'
+  | 'secondaryActions'
+  | 'customBrowserUrl'
 >
 
 export function requestTerminalLinkAction(

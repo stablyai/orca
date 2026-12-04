@@ -98,6 +98,10 @@ export function getBrowserPaneSearchEntries(
       title: t('auto.components.settings.browser.search.f0eb09ce09', 'Link routing'),
       description: getBrowserLinkRoutingDescription(platform, undefined, t),
       keywords: [
+        ...translateSearchKeyword(
+          'browser.custom.keywords',
+          'custom browser executable arguments profile'
+        ),
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword('auto.components.settings.browser.search.44d14df30d', 'preview'),
         ...translateSearchKeyword('auto.components.settings.browser.search.bea27bac4b', 'links'),

@@ -1,3 +1,4 @@
+import { CustomBrowserMenu } from './CustomBrowserMenu'
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { Check, Copy, ExternalLink, Globe, Settings } from 'lucide-react'
 import { toast } from 'sonner'
@@ -71,6 +72,9 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
   const copyInFlightRef = useRef(false)
   const contentRef = useRef<HTMLDivElement>(null)
   const dismissOnOutsidePointerDown = useEffectEvent((event: PointerEvent): void => {
+    if (event.target instanceof Element && event.target.closest('[data-custom-browser-menu]')) {
+      return
+    }
     if (!request || (event.target instanceof Node && contentRef.current?.contains(event.target))) {
       return
     }
@@ -174,6 +178,14 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
           className="w-max min-w-52 max-w-[min(21rem,calc(100vw-1rem))] p-1"
           data-link-action-popover
           data-terminal-link-action-popover
+          onInteractOutside={(event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest('[data-custom-browser-menu]')
+            ) {
+              event.preventDefault()
+            }
+          }}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
           onEscapeKeyDown={() => request.restoreFocus()}
@@ -235,6 +247,7 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
               onRun={() => runAction(request.alternate!)}
             />
           ) : null}
+          <CustomBrowserMenu url={request.customBrowserUrl} onClose={() => onClose()} />
           {request.secondaryActions?.map((action) => (
             <ActionRow
               key={action.label}

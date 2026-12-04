@@ -1,3 +1,4 @@
+import { CustomBrowsersSetting } from './routing/CustomBrowsersSetting'
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -310,6 +311,8 @@ export function BrowserPane({
               updateSettings={updateSettings}
             />
           ) : null}
+
+          {showLinkRouting ? <CustomBrowsersSetting /> : null}
 
           {showLinkRoutingModifier ? (
             <BrowserLinkRoutingModifierSetting

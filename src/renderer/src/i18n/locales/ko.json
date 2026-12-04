@@ -24355,6 +24355,22 @@
       "hoverReadFailed": "마우스를 올린 요소를 읽을 수 없습니다",
       "noHover": "마우스를 올린 요소 없음",
       "copyFailed": "복사하지 못함"
+    },
+    "custom": {
+      "title": "Custom browsers",
+      "description": "Add browsers for Open in… on links. Configuration and launches stay on this device. System Browser and Orca Browser remain available.",
+      "edit": "Edit",
+      "remove": "Remove",
+      "name": "Name",
+      "executable": "Executable path",
+      "pathHelp": "Use the full path to a local executable, not a command or app folder.",
+      "args": "Arguments (optional)",
+      "argsHelp": "One argument per line, without shell quotes. For example: --profile-directory=Work. The link URL is appended as the final argument.",
+      "save": "Save browser",
+      "add": "Add browser",
+      "cancel": "Cancel",
+      "openIn": "Open in…",
+      "keywords": "custom browser executable arguments profile"
     }
   },
   "runtimeRpc": {

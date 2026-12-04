@@ -1,3 +1,6 @@
+import { getTerminalBufferPositionForMouseEvent } from '../input/pointer/terminal-mouse-buffer-position'
+import { findTerminalHttpLinkAtBufferPosition } from '../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
+import { isLoopbackHttpUrl } from '../../../../../shared/workspace/ports/localhost-worktree-labels'
 import { useEffect, useRef, useState } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -17,6 +20,7 @@ type UseTerminalContextMenuTriggerDeps = {
 }
 
 type TerminalContextMenuTrigger = {
+  customBrowserUrl?: string
   open: boolean
   setOpen: React.Dispatch<React.SetStateAction<boolean>>
   point: { x: number; y: number }
@@ -34,6 +38,7 @@ export function useTerminalContextMenuTrigger({
   pasteResolvedPane
 }: UseTerminalContextMenuTriggerDeps): TerminalContextMenuTrigger {
   const menuOpenedAtRef = useRef(0)
+  const [customBrowserUrl, setCustomBrowserUrl] = useState<string>()
   const [open, setOpen] = useState(false)
   const [point, setPoint] = useState({ x: 0, y: 0 })
 
@@ -86,6 +91,22 @@ export function useTerminalContextMenuTrigger({
       return
     }
 
+    const position =
+      clickedPane &&
+      event.target instanceof Node &&
+      clickedPane.terminal.element?.contains(event.target)
+        ? getTerminalBufferPositionForMouseEvent(clickedPane.terminal, event.nativeEvent)
+        : null
+    const url =
+      clickedPane && position
+        ? findTerminalHttpLinkAtBufferPosition(
+            clickedPane.terminal.buffer.active,
+            position,
+            clickedPane.terminal.cols
+          )
+        : null
+    // This menu has no link-owner routing context; never interpret a remote loopback as local.
+    setCustomBrowserUrl(url && !isLoopbackHttpUrl(url) ? url : undefined)
     menuOpenedAtRef.current = Date.now()
     const bounds = boundsElement.getBoundingClientRect()
     setPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
@@ -125,6 +146,7 @@ export function useTerminalContextMenuTrigger({
   }
 
   return {
+    customBrowserUrl,
     open,
     setOpen,
     point,

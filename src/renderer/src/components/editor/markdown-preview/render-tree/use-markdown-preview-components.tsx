@@ -1,3 +1,4 @@
+import { MarkdownBrowserMenu } from '../links/MarkdownBrowserMenu'
 import React, { useContext, useMemo } from 'react'
 import type { Components } from 'react-markdown'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
@@ -318,7 +319,7 @@ export function useMarkdownPreviewComponents({
 
         const isMiddleClickable = isMarkdownPreviewExternalHttpHref(href, filePath)
 
-        return (
+        const link = (
           <a
             {...props}
             href={href}
@@ -335,6 +336,17 @@ export function useMarkdownPreviewComponents({
           >
             {children}
           </a>
+        )
+        return isMiddleClickable && href ? (
+          <MarkdownBrowserMenu
+            url={href}
+            sourceOwner={sourceOwner}
+            worktreeId={sourceRoutingWorktreeId}
+          >
+            {link}
+          </MarkdownBrowserMenu>
+        ) : (
+          link
         )
       },
       code: ({ className, children, ...props }) => {

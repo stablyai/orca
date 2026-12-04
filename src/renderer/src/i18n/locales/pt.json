@@ -1658,6 +1658,22 @@
       "hoverReadFailed": "Não foi possível ler o elemento sob o cursor",
       "noHover": "Nenhum elemento sob o cursor",
       "copyFailed": "Não foi possível copiar"
+    },
+    "custom": {
+      "title": "Custom browsers",
+      "description": "Add browsers for Open in… on links. Configuration and launches stay on this device. System Browser and Orca Browser remain available.",
+      "edit": "Edit",
+      "remove": "Remove",
+      "name": "Name",
+      "executable": "Executable path",
+      "pathHelp": "Use the full path to a local executable, not a command or app folder.",
+      "args": "Arguments (optional)",
+      "argsHelp": "One argument per line, without shell quotes. For example: --profile-directory=Work. The link URL is appended as the final argument.",
+      "save": "Save browser",
+      "add": "Add browser",
+      "cancel": "Cancel",
+      "openIn": "Open in…",
+      "keywords": "custom browser executable arguments profile"
     }
   },
   "settings": {

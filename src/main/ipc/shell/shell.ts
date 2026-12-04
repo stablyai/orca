@@ -1,3 +1,4 @@
+import { registerCustomBrowserHandlers } from './custom-browser-handlers'
 import { translateMain } from '../../i18n/main-i18n'
 import { BrowserWindow, ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -173,6 +174,8 @@ export function registerShellHandlers(
     (_event, request: ShellOpenExternalEditorRequest): Promise<ShellOpenExternalEditorResult> =>
       openInExternalEditor(store, request, listRuntimeEnvironments)
   )
+
+  registerCustomBrowserHandlers(ipc)
 
   registerForwardedUrlOpenHandler(ipc)
 
