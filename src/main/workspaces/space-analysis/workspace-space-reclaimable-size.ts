@@ -2,6 +2,7 @@ import { constants, type BigIntStats } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path'
 import { parseDocument } from 'yaml'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { openDirectory } from '../../../shared/open-directory'
 
 const MAX_ENTRIES = 200_000
@@ -11,6 +12,16 @@ const MAX_PNPM_MANIFEST_BYTES = 256 * 1024
 function isInside(root: string, path: string): boolean {
   const rel = relative(root, path)
   return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+}
+
+async function lstatIfPresent(path: string): Promise<BigIntStats | undefined> {
+  try {
+    return await lstat(path, { bigint: true })
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  }
 }
 
 async function pnpmStoreDevice(path: string): Promise<bigint | undefined> {
@@ -28,12 +39,12 @@ async function pnpmStoreDevice(path: string): Promise<bigint | undefined> {
     let parent = root
     for (const component of components.slice(0, -1)) {
       parent = join(parent, component)
-      if (!(await lstat(parent, { throwIfNoEntry: false }))?.isDirectory()) {
+      if (!(await lstatIfPresent(parent))?.isDirectory()) {
         return undefined
       }
     }
   }
-  const stats = await lstat(path, { bigint: true, throwIfNoEntry: false })
+  const stats = await lstatIfPresent(path)
   return stats?.isDirectory() ? stats.dev : undefined
 }
 
@@ -47,7 +58,7 @@ async function sharedPnpmVirtualStore(
   device: bigint
 ): Promise<string | undefined> {
   const manifest = join(nodeModules, '.modules.yaml')
-  const stats = await lstat(manifest, { throwIfNoEntry: false })
+  const stats = await lstatIfPresent(manifest)
   if (!stats) {
     return undefined
   }
@@ -59,7 +70,7 @@ async function sharedPnpmVirtualStore(
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
   )
   try {
-    const current = await file.stat()
+    const current = await file.stat({ bigint: true })
     if (
       !current.isFile() ||
       current.dev !== stats.dev ||
@@ -68,9 +79,10 @@ async function sharedPnpmVirtualStore(
     ) {
       throw new Error('Package manifest could not be inspected')
     }
-    const contents = Buffer.alloc(current.size + 1)
+    const size = Number(current.size)
+    const contents = Buffer.alloc(size + 1)
     const { bytesRead } = await file.read(contents, 0, contents.length, 0)
-    if (bytesRead !== current.size) {
+    if (bytesRead !== size) {
       throw new Error('Package manifest changed during measurement')
     }
     const doc = parseDocument(contents.toString('utf8', 0, bytesRead))

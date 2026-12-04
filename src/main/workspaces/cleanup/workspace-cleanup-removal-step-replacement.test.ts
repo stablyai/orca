@@ -242,6 +242,18 @@ it('completes removal and leaves the size unknown when measurement cannot inspec
   await expect(lstat(checkout)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
+it('measures node_modules without a pnpm manifest', async () => {
+  const nodeModules = join(checkout, 'node_modules')
+  await mkdir(nodeModules)
+  await writeFile(join(nodeModules, 'payload'), randomBytes(16 * 1024))
+  const run = await runCleanup(async () => {
+    await rm(checkout, { recursive: true })
+    return {}
+  })
+  expect(run.rows[0]).toMatchObject({ outcome: 'removed' })
+  expect(run.freedBytes).toBeGreaterThanOrEqual(16 * 1024)
+})
+
 it('does not report measured bytes if a replacement checkout kept the workspace', async () => {
   await writeFile(join(checkout, 'payload'), randomBytes(16 * 1024))
 
