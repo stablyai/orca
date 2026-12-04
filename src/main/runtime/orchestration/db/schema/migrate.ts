@@ -23,57 +23,56 @@ import { migrateV49 } from './migrate-v49'
 import { migrateV50 } from './migrate-v50'
 import { migrateV51 } from './migrate-v51'
 import { migrateV52 } from './migrate-v52'
-import { migrateV53 } from './migrate-v53'
+import { ensureDispatchBriefColumns, migrateV53 } from './migrate-v53'
 import { DROP_REMOVED_WORK_TRIGGERS_SQL } from '../reset/removed-orchestration-work-store'
 
 // CREATE TABLE IF NOT EXISTS won't alter existing tables; migrate atomically before bumping user_version.
 export function migrate(this: OrchestrationDb): void {
   const storedVersion = this.db.pragma('user_version', { simple: true }) as number
   const current = resolveOrchestrationMigrationStartVersion(this.db, storedVersion, SCHEMA_VERSION)
-  if (current >= SCHEMA_VERSION) {
-    return
+  if (current < SCHEMA_VERSION) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      this.db.exec(
+        'DROP TRIGGER IF EXISTS trg_deliveries_one_outstanding; DROP VIEW IF EXISTS outstanding_deliveries;'
+      )
+      // Why: their bodies name columns a step may drop or rebuild; the open after migrate recreates them.
+      this.db.exec(DROP_REMOVED_WORK_TRIGGERS_SQL)
+      applySchemaMigrationsV2ToV12.call(this, current)
+      applySchemaMigrationsV13ToV30.call(this, current)
+      migrateMailboxPointerEnterV33.call(this, current)
+      migrateRoleMailboxDeliveryV34.call(this, current)
+      migrateV35.call(this, current)
+      migrateV36.call(this, current)
+      migrateV37.call(this, current)
+      migrateV38.call(this, current)
+      migrateV39.call(this, current)
+      migrateV40.call(this, current)
+      // Run v41 after older steps that recreate the unique index.
+      migrateV41.call(this, current)
+      migrateV42.call(this, current)
+      migrateV43.call(this, current)
+      migrateV44.call(this, current)
+      migrateV45.call(this, current)
+      migrateV46.call(this, current)
+      migrateV47.call(this, current)
+      migrateV48.call(this, current)
+      migrateV49.call(this, current)
+      migrateV50.call(this, current)
+      migrateV51.call(this, current)
+      migrateV52.call(this, current)
+      migrateV53.call(this, current)
+      this.createMailboxDeliveryIndexesIfPossible()
+      // Recreate derived objects after table rebuilds; existing views would prevent RENAME.
+      this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
+      this.db.pragma(`user_version = ${SCHEMA_VERSION}`)
+      this.db.exec('COMMIT')
+    } catch (err) {
+      this.db.exec('ROLLBACK')
+      throw err
+    }
   }
-
-  this.db.exec('BEGIN IMMEDIATE')
-  try {
-    this.db.exec(
-      'DROP TRIGGER IF EXISTS trg_deliveries_one_outstanding; DROP VIEW IF EXISTS outstanding_deliveries;'
-    )
-    // Why: their bodies name columns a step may drop or rebuild; the open after migrate recreates them.
-    this.db.exec(DROP_REMOVED_WORK_TRIGGERS_SQL)
-    applySchemaMigrationsV2ToV12.call(this, current)
-    applySchemaMigrationsV13ToV30.call(this, current)
-    migrateMailboxPointerEnterV33.call(this, current)
-    migrateRoleMailboxDeliveryV34.call(this, current)
-    migrateV35.call(this, current)
-    migrateV36.call(this, current)
-    migrateV37.call(this, current)
-    migrateV38.call(this, current)
-    migrateV39.call(this, current)
-    migrateV40.call(this, current)
-    // Run v41 after older steps that recreate the unique index.
-    migrateV41.call(this, current)
-    migrateV42.call(this, current)
-    migrateV43.call(this, current)
-    migrateV44.call(this, current)
-    migrateV45.call(this, current)
-    migrateV46.call(this, current)
-    migrateV47.call(this, current)
-    migrateV48.call(this, current)
-    migrateV49.call(this, current)
-    migrateV50.call(this, current)
-    migrateV51.call(this, current)
-    migrateV52.call(this, current)
-    migrateV53.call(this, current)
-    this.createMailboxDeliveryIndexesIfPossible()
-    // Recreate derived objects after table rebuilds; existing views would prevent RENAME.
-    this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
-    this.db.pragma(`user_version = ${SCHEMA_VERSION}`)
-    this.db.exec('COMMIT')
-  } catch (err) {
-    this.db.exec('ROLLBACK')
-    throw err
-  }
+  ensureDispatchBriefColumns.call(this)
 }
 
 export type SchemaMigrateMethods = {
