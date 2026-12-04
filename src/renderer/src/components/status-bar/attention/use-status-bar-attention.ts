@@ -1,7 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { useRemoteServerUpdateActionable } from '@/runtime/hosts/updates/use-remote-server-update-actionable'
+import { useRemoteServerUpdateWithdrawn } from '@/runtime/hosts/updates/use-remote-server-update-actionable'
 import { useAgentCliUpdateGroups } from '@/components/agent-cli-update/use-agent-cli-update-groups'
 import {
   localNativeChatRestartStore,
@@ -119,7 +119,7 @@ export function useStatusBarAttention(): StatusBarAttention {
   const updateStatus = useAppStore((state) => state.updateStatus)
   const serverUpdates = useAppStore((state) => state.remoteServerUpdates)
   const serversRunning = useAppStore((state) => state.remoteServerUpdatesRunning)
-  const serverUpdateActionable = useRemoteServerUpdateActionable()
+  const serverUpdateWithdrawn = useRemoteServerUpdateWithdrawn()
   const skillRun = useLatestSkillUpdateRun()
   const cliGroups = useAgentCliUpdateGroups()
 
@@ -155,10 +155,10 @@ export function useStatusBarAttention(): StatusBarAttention {
     () =>
       [
         appUpdateNotice(updateStatus, t),
-        serverUpdatesNotice([...serverUpdates.values()], serversRunning, t, serverUpdateActionable),
+        serverUpdatesNotice([...serverUpdates.values()], serversRunning, t, serverUpdateWithdrawn),
         skillUpdateNotice(skillRun, t)
       ].filter((notice): notice is AttentionUpdateNotice => notice !== null),
-    [updateStatus, serverUpdates, serversRunning, serverUpdateActionable, skillRun, t]
+    [updateStatus, serverUpdates, serversRunning, serverUpdateWithdrawn, skillRun, t]
   )
   const cliFact = useMemo(
     () => agentCliUpdatesFact(cliGroups.flatMap((group) => group.rows)),

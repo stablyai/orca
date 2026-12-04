@@ -17,7 +17,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { isListedRemoteServer } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { joinAndReconcileRemoteServerUpdates } from '@/runtime/hosts/updates/reconcile-uncovered-remote-server-updates'
 import { wslHostEnvironmentLabel } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 const PENGUIN = <LinuxPenguinIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -81,35 +81,10 @@ export function BotComputerPicker({
     if (!missingUpdateKey) {
       return
     }
-    let cancelled = false
-    const requested = missingUpdateKey.split('\n')
-    void refreshUpdates(undefined, { joinInFlight: true, preserveFailureDetails: true })
-      .then(() => {
-        if (cancelled) {
-          return
-        }
-        // Joining a scoped pass leaves other picker hosts unchecked; request only those still missing.
-        const { remoteServerUpdates: updates, runtimeEnvironments: listed } = useAppStore.getState()
-        const listedById = new Map(listed.map((env) => [env.id, env]))
-        const uncovered = requested.filter((id) => {
-          if (updates.has(id)) {
-            return false
-          }
-          const env = listedById.get(id)
-          return Boolean(env && isListedRemoteServer(env))
-        })
-        if (uncovered.length > 0) {
-          return refreshUpdates(undefined, {
-            environmentIds: uncovered,
-            preserveFailureDetails: true
-          })
-        }
-        return undefined
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
+    return joinAndReconcileRemoteServerUpdates({
+      refresh: refreshUpdates,
+      requestedIds: missingUpdateKey.split('\n')
+    })
   }, [missingUpdateKey, refreshUpdates])
 
   const reconnect = (environmentId: string): void => {

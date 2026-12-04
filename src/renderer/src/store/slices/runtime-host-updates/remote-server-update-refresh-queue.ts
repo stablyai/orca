@@ -1,8 +1,13 @@
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 
 export type RemoteServerUpdateRefreshMode = {
-  /** Passive mount/open: join any in-flight refresh without queuing another pass or changing options. */
-  joinInFlight?: true
+  /**
+   * Passive mount/open:
+   * - `true`: join any in-flight refresh without queuing another pass or changing options.
+   * - `'full'`: join an in-flight full-inventory refresh; if only a scoped refresh is active,
+   *   queue a full pass instead of adopting the scoped result.
+   */
+  joinInFlight?: true | 'full'
   /** Scope this refresh to specific server IDs so unrelated servers remain untouched. */
   environmentIds?: readonly string[]
   /** Preserve failure details and active explicit channel results across routine status observations. */
@@ -90,10 +95,12 @@ export function createRemoteServerUpdateRefreshQueue<TResult = void>(deps: {
     environmentIds: ReadonlySet<string> | null,
     preserveFailureDetails: boolean
   ) => Promise<RemoteServerUpdateRefreshPassOutcome<TResult>>
+  mergeDeferredResult?: (first: TResult, followUp: TResult, wasFullPass: boolean) => TResult
   onIdle: () => void
 }) {
   let active = false
   let inFlight: Promise<TResult | undefined> | null = null
+  let inFlightIsFull = false
   const pending: PendingPass<TResult>[] = []
 
   const enqueue = (
@@ -124,11 +131,13 @@ export function createRemoteServerUpdateRefreshQueue<TResult = void>(deps: {
     active = true
     // Assign before runPass runs synchronously so re-entrant joinInFlight callers see this promise.
     inFlight = initial.promise
+    inFlightIsFull = initial.environmentIds === null
     void (async () => {
       let current: PendingPass<TResult> | null = initial
       try {
         while (current) {
           inFlight = current.promise
+          inFlightIsFull = current.environmentIds === null
           let deferred: readonly string[] | undefined
           let passResult: TResult | undefined
           try {
@@ -151,8 +160,19 @@ export function createRemoteServerUpdateRefreshQueue<TResult = void>(deps: {
             continue
           }
           if (deferred) {
+            const { resolve, reject } = current
+            const firstResult = passResult
+            const wasFullPass = current.environmentIds === null
             const queued = enqueue(current.options, new Set(deferred), false, true)
-            queued.then(current.resolve, current.reject)
+            queued.then(
+              (followUp) =>
+                resolve(
+                  followUp !== undefined && firstResult !== undefined && deps.mergeDeferredResult
+                    ? deps.mergeDeferredResult(firstResult, followUp, wasFullPass)
+                    : followUp
+                ),
+              reject
+            )
           } else {
             current.resolve(passResult)
           }
@@ -165,6 +185,7 @@ export function createRemoteServerUpdateRefreshQueue<TResult = void>(deps: {
       } finally {
         active = false
         inFlight = null
+        inFlightIsFull = false
         deps.onIdle()
       }
     })()
@@ -180,7 +201,10 @@ export function createRemoteServerUpdateRefreshQueue<TResult = void>(deps: {
       const preserveFailureDetails = Boolean(mode?.preserveFailureDetails)
       if (mode?.joinInFlight) {
         if (active) {
-          return inFlight ?? Promise.resolve(undefined)
+          if (mode.joinInFlight === true || inFlightIsFull) {
+            return inFlight ?? Promise.resolve(undefined)
+          }
+          return enqueue(options, scope, preserveFailureDetails)
         }
         if (deps.isBatchRunning() || deps.isChecking()) {
           return Promise.resolve(undefined)

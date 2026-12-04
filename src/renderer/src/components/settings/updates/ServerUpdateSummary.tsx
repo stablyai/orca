@@ -3,21 +3,33 @@ import { Fragment } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getRemoteServerNewerThanClientVersion } from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import { hasRemoteServerUpdateActionPhase } from '@/store/slices/runtime-host-updates/remote-server-update-eligibility'
 import { UPDATING_PHASES, getSessionsMayDropLabel } from './server-restart-copy'
 
 type SummaryPart = { id: string; text: string; count: number; destructive?: boolean }
+type EntryPredicate = (entry: RemoteServerUpdateEntry) => boolean
+const NOT_WITHDRAWN: EntryPredicate = () => false
 
-function serverSummaryParts(entries: RemoteServerUpdateEntry[], t: Translate): SummaryPart[] {
-  const count = (phase: RemoteServerUpdateEntry['phase']): number =>
-    entries.filter((entry) => entry.phase === phase).length
-  const available = count('available')
-  const failed = count('failed')
-  const settled = entries.filter((entry) => entry.phase === 'current' || entry.phase === 'updated')
+function serverSummaryParts(
+  entries: RemoteServerUpdateEntry[],
+  isActionable: EntryPredicate,
+  isWithdrawn: EntryPredicate,
+  t: Translate
+): SummaryPart[] {
+  const activeEntries = entries.filter((entry) => !isWithdrawn(entry))
+  const available = activeEntries.filter(
+    (entry) => entry.phase === 'available' && isActionable(entry)
+  ).length
+  // Every failure counts, actionable or not, so the summary matches the red rows it folds.
+  const failed = activeEntries.filter((entry) => entry.phase === 'failed').length
+  const settled = activeEntries.filter(
+    (entry) => entry.phase === 'current' || entry.phase === 'updated'
+  )
   // A newer server needs nothing from its own updater; this app is the one behind.
   const newer = settled.filter((entry) => getRemoteServerNewerThanClientVersion(entry)).length
   const current = settled.length - newer
-  const manual = count('manual')
-  const offline = count('offline')
+  const manual = activeEntries.filter((entry) => entry.phase === 'manual').length
+  const offline = activeEntries.filter((entry) => entry.phase === 'offline').length
   const parts: SummaryPart[] = [
     // First, so the narrow summary never folds a failure into "N other".
     {
@@ -157,10 +169,14 @@ function UpdatingSummary({
 /** The Servers subtitle: the restart warning while Update all is armed, progress while updates run, else counts. */
 export function ServerUpdateSummary({
   entries,
-  armed
+  armed,
+  isActionable = hasRemoteServerUpdateActionPhase,
+  isWithdrawn = NOT_WITHDRAWN
 }: {
   entries: RemoteServerUpdateEntry[]
   armed: boolean
+  isActionable?: EntryPredicate
+  isWithdrawn?: EntryPredicate
 }): React.JSX.Element {
   const t = useTranslate()
   if (armed) {
@@ -171,14 +187,16 @@ export function ServerUpdateSummary({
       </span>
     )
   }
-  const updating = entries.filter((entry) => UPDATING_PHASES.has(entry.phase)).length
+  const updating = entries.filter(
+    (entry) => !isWithdrawn(entry) && UPDATING_PHASES.has(entry.phase)
+  ).length
   if (updating > 0) {
     return (
       <UpdatingSummary
         updating={updating}
-        failed={entries.filter((entry) => entry.phase === 'failed').length}
+        failed={entries.filter((entry) => entry.phase === 'failed' && !isWithdrawn(entry)).length}
       />
     )
   }
-  return <ServerSummary parts={serverSummaryParts(entries, t)} />
+  return <ServerSummary parts={serverSummaryParts(entries, isActionable, isWithdrawn, t)} />
 }

@@ -8,6 +8,9 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/run
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { RemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
 
+/** A check of the current revision that covers every fixture entry. */
+const settledCheck = async (): Promise<{ revision: number }> => ({ revision: 0 })
+
 function manual(name: string, support: RemoteServerUpdateSupport | null): RemoteServerUpdateEntry {
   return {
     environmentId: name,
@@ -75,8 +78,9 @@ export const manualUpdateReasons = defineFixture({
   store: {
     remoteServerUpdateDialogOpen: true,
     remoteServerUpdates: new Map(entries.map((entry) => [entry.environmentId, entry])),
-    // Opening the dialog refreshes against real servers; keep the fixture's entries.
-    refreshRemoteServerUpdates: async () => undefined
+    // Opening the dialog refreshes against real servers; keep the fixture's entries and answer
+    // with a check that covers them, so the dialog settles instead of waiting or offering Retry.
+    refreshRemoteServerUpdates: settledCheck
   },
   render: () => <RemoteServerUpdateDialog />
 })
@@ -86,7 +90,7 @@ const offlineStore = {
   remoteServerUpdates: new Map(
     [...offlineEntries, manual('mac-serve', null)].map((entry) => [entry.environmentId, entry])
   ),
-  refreshRemoteServerUpdates: async () => undefined
+  refreshRemoteServerUpdates: settledCheck
 }
 
 export const offlineServers = defineFixture({
@@ -118,7 +122,7 @@ export const manyServersWithUpdates = defineFixture({
   store: {
     remoteServerUpdateDialogOpen: true,
     remoteServerUpdates: new Map(manyServers.map((entry) => [entry.environmentId, entry])),
-    refreshRemoteServerUpdates: async () => undefined
+    refreshRemoteServerUpdates: settledCheck
   },
   render: () => <RemoteServerUpdateDialog />
 })
@@ -164,7 +168,7 @@ export const refusedServers = defineFixture({
       ['example-revoked', refused('example-revoked', 'access-revoked')],
       ['example-replaced', refused('example-replaced', 'server-replaced')]
     ]),
-    refreshRemoteServerUpdates: async () => undefined
+    refreshRemoteServerUpdates: settledCheck
   },
   render: () => <RemoteServerUpdateDialog />
 })
@@ -197,12 +201,18 @@ export const retryableFailedAfterRefresh = defineFixture({
   width: 640,
   store: {
     remoteServerUpdateDialogOpen: true,
+    remoteServerUpdatesCheckRevision: 1,
+    remoteServerUpdateDialogOpeningId: 1,
     remoteServerUpdates: new Map(retryableEntries.map((entry) => [entry.environmentId, entry])),
     runtimeStatusByEnvironmentId: new Map([
       ['example-build', reachable('example-build', '1.4.276')],
       ['example-staging', reachable('example-staging', '1.4.280')]
     ]),
-    refreshRemoteServerUpdates: async () => undefined
+    refreshRemoteServerUpdates: async () => ({
+      revision: 1,
+      fullInventory: true,
+      checkedEnvironmentIds: retryableEntries.map((entry) => entry.environmentId)
+    })
   },
   render: () => <RemoteServerUpdateDialog />
 })

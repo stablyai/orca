@@ -1,3 +1,4 @@
+import { hasReachedAppVersion } from '../../../../../shared/app-lifecycle/identity/app-version'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 
@@ -22,7 +23,39 @@ export function isRemoteServerUpdateWithdrawn(
 export function hasRemoteServerUpdateActionPhase(
   entry: RemoteServerUpdateEntry | undefined
 ): boolean {
-  return entry?.phase === 'available' || entry?.phase === 'failed'
+  if (!entry || entry.support?.automatic === false) {
+    return false
+  }
+  if (entry.phase === 'failed' && entry.failedTargetVersion !== undefined) {
+    return offersNewerBuild(entry)
+  }
+  return entry.phase === 'available' || entry.phase === 'failed'
+}
+
+/**
+ * Whether the action re-attempts the failed target ("Retry"). A kept diagnostic whose fresh offer
+ * is another build installs that offer instead, so its action reads "Update".
+ */
+export function isRemoteServerUpdateRetry(entry: RemoteServerUpdateEntry): boolean {
+  return (
+    entry.phase === 'failed' &&
+    (entry.failedTargetVersion === undefined || entry.failedTargetVersion === entry.targetVersion)
+  )
+}
+
+/**
+ * A kept failure diagnostic is information only: Retry shows only when the fresh offer beside it
+ * would install a newer build, never just to clear the diagnostic on a host already current.
+ */
+function offersNewerBuild(entry: RemoteServerUpdateEntry): boolean {
+  const { currentVersion, targetVersion } = entry
+  if (!targetVersion) {
+    return false
+  }
+  if (!currentVersion) {
+    return true
+  }
+  return currentVersion !== targetVersion && !hasReachedAppVersion(currentVersion, targetVersion)
 }
 
 /** Whether Update/Retry may start for this entry; every surface and Start share this rule. */
