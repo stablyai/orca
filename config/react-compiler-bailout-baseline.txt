@@ -42,7 +42,6 @@
 1 src/renderer/src/components/bots/google/setup-cards/GoogleSetupChoiceCards.tsx
 1 src/renderer/src/components/bots/google/use-google-client-file.ts
 1 src/renderer/src/components/bots/linear/BotLinearSetupFlow.tsx
-1 src/renderer/src/components/bots/slack/use-bot-slack-setup.ts
 1 src/renderer/src/components/bots/use-bot-group-transcript.ts
 1 src/renderer/src/components/bots/use-bot-workspace-order.ts
 1 src/renderer/src/components/bots/webhooks/WebhookRotateDialog.tsx
@@ -203,7 +202,7 @@
 1 src/renderer/src/components/native-chat/session/options/terminal/use-native-chat-session-option-command.ts
 3 src/renderer/src/components/native-chat/session/structured/delivery/use-structured-agent-session-delivery-notices.ts
 1 src/renderer/src/components/native-chat/session/structured/use-structured-agent-session.ts
-16 src/renderer/src/components/native-chat/session/terminal/assembly/use-native-chat-assembled-messages.ts
+15 src/renderer/src/components/native-chat/session/terminal/assembly/use-native-chat-assembled-messages.ts
 1 src/renderer/src/components/native-chat/session/terminal/delivery/use-native-chat-launch-prompt-delivery-notice.ts
 1 src/renderer/src/components/native-chat/session/terminal/delivery/use-native-chat-pending-delivery.ts
 2 src/renderer/src/components/native-chat/session/terminal/read/use-native-chat-live-session.ts
@@ -553,7 +552,7 @@
 2 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-search.ts
 2 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-url.ts
 1 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-quick-actions.ts
-10 src/renderer/src/components/worktree-jump/worktree-jump-palette-surface.tsx
+8 src/renderer/src/components/worktree-jump/worktree-jump-palette-surface.tsx
 1 src/renderer/src/hooks/composer-state/async-composer-state.ts
 1 src/renderer/src/hooks/composer-state/linked-work-items/github-submit-resolution.ts
 1 src/renderer/src/hooks/composer-state/submission/folder-submit-orchestration.ts

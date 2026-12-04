@@ -166,6 +166,7 @@ export function useStructuredAgentSessionOptionState(args: {
         optionCatalog,
         newLaunch,
         coherentCatalog,
+        accountRecoveryEnabled: accountSwitchingEnabled,
         authority: () => structuredSessionSelectionAuthority(target),
         isCurrent: () => isCurrentContext() && controller.isCurrent(),
         request: () =>
@@ -199,18 +200,12 @@ export function useStructuredAgentSessionOptionState(args: {
       takesSelection,
       optionCatalog,
       coherentCatalog,
+      accountSwitchingEnabled,
       isCurrentContext
     ]
   )
 
   const seenContextRefresh = useRef(contextRefresh)
-  const lastAccountSwitchingEnabled = useRef(accountSwitchingEnabled)
-  useEffect(() => {
-    if (lastAccountSwitchingEnabled.current !== accountSwitchingEnabled) {
-      lastAccountSwitchingEnabled.current = accountSwitchingEnabled
-      rereadOptions()
-    }
-  }, [accountSwitchingEnabled, rereadOptions])
   const orderHostId = getRuntimeTargetHostId(target)
   const watchesAccountOrder =
     target.kind === 'environment' ||

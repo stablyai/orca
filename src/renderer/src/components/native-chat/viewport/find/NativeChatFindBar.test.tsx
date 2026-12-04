@@ -6,12 +6,18 @@ import type { NativeChatFindResult } from '../../../../../../shared/native-chat/
 import { NativeChatFindBar } from './NativeChatFindBar'
 import { NativeChatHostFindContext, type NativeChatHostFind } from './native-chat-host-find'
 
+const noop = () => {}
+
 function Transcript({
   search,
-  settled = false
+  settled = false,
+  botUnfolded,
+  revealRow = noop
 }: {
   search: NativeChatHostFind['search']
   settled?: boolean
+  botUnfolded?: boolean
+  revealRow?: (id: string) => void
 }) {
   const [query, setQuery] = useState('preview')
   const rootRef = useRef<HTMLDivElement>(null)
@@ -21,7 +27,19 @@ function Transcript({
     <NativeChatHostFindContext
       value={{
         search,
-        items: [],
+        items:
+          botUnfolded === undefined
+            ? []
+            : [
+                {
+                  itemId: 'hidden-reply',
+                  revision: 1,
+                  sequence: 1,
+                  observedAt: 1,
+                  turnScope: { kind: 'thread' },
+                  body: { kind: 'message', role: 'assistant', blocks: [] }
+                }
+              ],
         liveItems: settled
           ? [
               {
@@ -54,10 +72,10 @@ function Transcript({
             takeOpenFocus: () => false,
             isOpenedHere: () => true,
             revealMatch: () => {},
-            revealRow: () => {}
+            revealRow
           }}
         />
-        <div data-native-chat-transcript-column="">
+        <div data-native-chat-transcript-column="" data-native-chat-bot-find-unfolded={botUnfolded}>
           <div data-native-chat-row-key="preview">A preview on screen</div>
         </div>
       </div>
@@ -68,6 +86,35 @@ function Transcript({
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+})
+
+it('waits for Bot Chat Find to unfold before revealing a host hit', async () => {
+  vi.useFakeTimers()
+  const revealRow = vi.fn()
+  const search: NativeChatHostFind['search'] = async ({ index }) => ({
+    complete: true,
+    totalMatches: 1,
+    covered: [],
+    before: 0,
+    match:
+      index === undefined
+        ? null
+        : {
+            itemId: 'hidden-reply',
+            sequence: 1,
+            occurrence: 0,
+            index
+          }
+  })
+  const view = render(<Transcript search={search} botUnfolded={false} revealRow={revealRow} />)
+  await act(() => vi.advanceTimersByTimeAsync(100))
+  fireEvent.click(screen.getByRole('button', { name: 'Next match' }))
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(revealRow).not.toHaveBeenCalled()
+
+  view.rerender(<Transcript search={search} botUnfolded revealRow={revealRow} />)
+  await act(() => vi.advanceTimersByTimeAsync(32))
+  expect(revealRow).toHaveBeenCalledExactlyOnceWith('hidden-reply', expect.any(Function))
 })
 
 it('clears a known count on host failure and ignores the canceled query on recovery', async () => {

@@ -350,3 +350,25 @@ describe('ssh config IdentityFile', () => {
     ])
   })
 })
+
+describe('ssh config HostName tokens', () => {
+  it('expands %h to each lowercased alias and %% to %, leaving plain HostNames unchanged', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host dev1 Dev2',
+        '  HostName %h.corp.example.com',
+        'Host odd',
+        '  HostName 100%%.example.com',
+        'Host plain',
+        '  HostName 10.0.0.5'
+      ].join('\n')
+    )
+
+    expect(hosts.map(({ host, hostname }) => [host, hostname])).toEqual([
+      ['dev1', 'dev1.corp.example.com'],
+      ['Dev2', 'dev2.corp.example.com'],
+      ['odd', '100%.example.com'],
+      ['plain', '10.0.0.5']
+    ])
+  })
+})

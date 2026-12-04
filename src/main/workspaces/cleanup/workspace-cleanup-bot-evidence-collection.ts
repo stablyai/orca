@@ -17,7 +17,7 @@ import { readWorktreeBotItemsCleanupHolds } from './workspace-cleanup-bot-item-h
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
-  readBotOrchestrationSnapshot,
+  readBotOrchestrationSnapshotOffThread,
   type BotOrchestrationSnapshot
 } from './workspace-cleanup-bot-orchestration'
 import {
@@ -131,26 +131,28 @@ export type BotCleanupPostGitContext = BotCleanupPreGitContext & {
   heldFileWorktreeIds: ReadonlySet<string>
 }
 
-export function collectBotCleanupPreGitContext(args: {
+export async function collectBotCleanupPreGitContext(args: {
   store: RuntimeStore
   runtime: OrcaRuntimeService
   summaries: readonly RuntimeWorktreePsSummary[]
   anyRuleEnabled: boolean
   readAutomationIndex?: () => BotAutomationIndex
-}): BotCleanupPreGitContext {
+}): Promise<BotCleanupPreGitContext> {
   const { store, runtime, summaries, anyRuleEnabled } = args
-  const bots = store.getBots?.() ?? []
+  const readBots = () => store.getBots?.() ?? []
+  const orchestrationSnapshot = anyRuleEnabled
+    ? await readBotOrchestrationSnapshotOffThread({
+        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+        worktreeIds: summaries.map((summary) => summary.worktreeId),
+        readBots
+      })
+    : { status: 'absent' as const }
+  // Read after the await so a bot or automation created during the orchestration read is seen.
+  const bots = readBots()
   const botHomeKeys = new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
   const automationIndex = args.readAutomationIndex
     ? args.readAutomationIndex()
     : buildBotAutomationIndex(store)
-  const orchestrationSnapshot = anyRuleEnabled
-    ? readBotOrchestrationSnapshot({
-        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
-        worktreeIds: summaries.map((summary) => summary.worktreeId),
-        bots
-      })
-    : { status: 'absent' as const }
   const orchestrationByWorktreeId =
     orchestrationSnapshot.status === 'ok' ? orchestrationSnapshot.byWorktreeId : null
   const orchestrationUnverified = orchestrationSnapshot.status === 'unverified'

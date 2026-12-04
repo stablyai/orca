@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "Auf {{device}} öffnen",
-      "openOn": "Auf einem anderen Computer öffnen",
+      "openOnNamed": "Wird auf {{device}} angezeigt",
+      "openOn": "Wird auf einem anderen Computer angezeigt",
       "offlineNamed": "{{device}} ist offline",
       "offline": "Der Computer, der diese Seite anzeigt, ist offline"
     },
@@ -333,26 +333,26 @@
       "ask": {
         "camera": "Die Kamera verwenden",
         "microphone": "Das Mikrofon verwenden",
-        "location": "Den Standort ermitteln",
+        "location": "Den Standort des Computers ermitteln",
         "notifications": "Benachrichtigungen anzeigen",
         "clipboard": "In die Zwischenablage kopierte Texte und Bilder lesen",
-        "midi": "MIDI-Geräte verwenden",
-        "windowManagement": "Fenster auf allen Bildschirmen verwalten",
-        "idleDetection": "Erkennen, wann dieses Gerät aktiv genutzt wird",
-        "localNetwork": "Auf Apps auf diesem Gerät und Geräte im lokalen Netzwerk zugreifen"
+        "midi": "Verbundene MIDI-Geräte verwenden",
+        "windowManagement": "Fenster auf allen verbundenen Bildschirmen verwalten",
+        "idleDetection": "Erkennen, wann jemand den Computer aktiv nutzt",
+        "localNetwork": "Auf Apps auf dem Computer und Geräte in seinem lokalen Netzwerk zugreifen"
       },
-      "fileTitle": "Diese Datei möchte",
-      "permissionTitle": "{{site}} möchte",
+      "fileTitle": "Diese Berechtigungen auf dem Host gelten für alle lokalen Dateien in diesem Browser",
+      "permissionTitle": "Auf dem Computer, auf dem diese Seite läuft, möchte {{site}}:",
       "block": "Blockieren",
       "allow": "Zulassen",
       "signInTitle": "Anmelden",
       "signInDescription": "{{origin}} fordert einen Benutzernamen und ein Passwort an.",
-      "signInInsecure": "Die Verbindung zu dieser Website ist nicht privat.",
+      "signInInsecure": "Die Verbindung des Computers, auf dem diese Seite läuft, zu dieser Website ist unverschlüsselt.",
       "signInRetry": "Der Benutzername oder das Passwort wurde nicht akzeptiert.",
       "signIn": "Anmelden",
-      "openLinkTitle": "Diesen {{scheme}}-Link öffnen?",
-      "openLinkDescription": "{{origin}} möchte eine andere Anwendung öffnen.",
-      "openLinkAnonymous": "Eine Seite im Browser möchte eine andere Anwendung öffnen.",
+      "openLinkTitle": "Diesen {{scheme}}-Link auf diesem Gerät öffnen?",
+      "openLinkDescription": "{{origin}} möchte auf diesem Gerät eine andere App öffnen.",
+      "openLinkAnonymous": "Eine Browserseite möchte auf diesem Gerät eine andere App öffnen.",
       "openLink": "Link öffnen",
       "username": "Benutzername",
       "password": "Passwort"
@@ -2631,6 +2631,7 @@
       "terminals_one": "{{count}} Terminal",
       "terminals_other": "{{count}} Terminals",
       "upToDate": "Aktuell",
+      "alreadyCurrent": "Orca ist aktuell",
       "updateComputerFirst": "Zuerst {{computer}} aktualisieren"
     },
     "updateNotice": {
@@ -3215,6 +3216,8 @@
       "interrupt": "Terminal unterbrechen",
       "alt": "Alt",
       "shift": "Shift",
+      "latchOnce": "Nur für die nächste Taste",
+      "latchLocked": "Bleibt aktiv",
       "keysModeLabel": "Tastenmodus: Eingaben gehen direkt an das Terminal. Zum Nachrichtenmodus wechseln",
       "messageModeLabel": "Nachrichtenmodus: Schreiben, dann senden. Zum Tastenmodus wechseln",
       "moreKeys": "Weitere Tasten und Aktionen",

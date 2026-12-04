@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "已在 {{device}} 上打开",
-      "openOn": "已在另一台电脑上打开",
+      "openOnNamed": "正在 {{device}} 上显示",
+      "openOn": "正在另一台电脑上显示",
       "offlineNamed": "{{device}} 已离线",
       "offline": "显示此页面的电脑已离线"
     },
@@ -333,26 +333,26 @@
       "ask": {
         "camera": "使用摄像头",
         "microphone": "使用麦克风",
-        "location": "获取位置信息",
+        "location": "获取电脑的位置信息",
         "notifications": "显示通知",
         "clipboard": "查看复制到剪贴板的文本和图像",
-        "midi": "使用 MIDI 设备",
-        "windowManagement": "管理所有显示器上的窗口",
-        "idleDetection": "检测你是否正在使用此设备",
-        "localNetwork": "访问此设备上的应用和本地网络中的设备"
+        "midi": "使用已连接的 MIDI 设备",
+        "windowManagement": "管理所有已连接显示器上的窗口",
+        "idleDetection": "检测何时有人正在使用电脑",
+        "localNetwork": "访问电脑上的应用及其本地网络中的设备"
       },
-      "fileTitle": "此文件请求执行以下操作",
-      "permissionTitle": "{{site}} 请求执行以下操作",
+      "fileTitle": "下列权限在运行页面的电脑上生效，适用于此浏览器中的所有本地文件",
+      "permissionTitle": "{{site}} 请求在运行此页面的电脑上执行以下操作",
       "block": "阻止",
       "allow": "允许",
       "signInTitle": "登录",
       "signInDescription": "{{origin}} 要求输入用户名和密码",
-      "signInInsecure": "你与此网站的连接不是私密连接",
+      "signInInsecure": "运行此页面的电脑与此网站之间的连接未加密",
       "signInRetry": "用户名或密码不正确",
       "signIn": "登录",
-      "openLinkTitle": "打开此 {{scheme}} 链接？",
-      "openLinkDescription": "{{origin}} 想要打开另一个应用程序",
-      "openLinkAnonymous": "浏览器中的某个页面想要打开另一个应用程序",
+      "openLinkTitle": "在此设备上打开此 {{scheme}} 链接？",
+      "openLinkDescription": "{{origin}} 想在此设备上打开另一个应用",
+      "openLinkAnonymous": "浏览器中的网页想在此设备上打开另一个应用",
       "openLink": "打开链接",
       "username": "用户名",
       "password": "密码"

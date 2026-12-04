@@ -8,9 +8,20 @@ const mocks = vi.hoisted(() => {
   const state: {
     distro: string | null
     settings: unknown
+    statusBarVisible: boolean
+    statusBarItems: string[] | undefined
     focused: boolean
     readUsageForRuntimeTarget: Mock
-  } = { distro: null, settings: null, focused: true, readUsageForRuntimeTarget: vi.fn() }
+    readAntigravityUsageForTarget: Mock
+  } = {
+    distro: null,
+    settings: null,
+    statusBarVisible: true,
+    statusBarItems: undefined,
+    focused: true,
+    readUsageForRuntimeTarget: vi.fn(),
+    readAntigravityUsageForTarget: vi.fn()
+  }
   return state
 })
 
@@ -22,12 +33,20 @@ vi.mock('@/attention/orca-window-foreground-focus', () => ({
 }))
 vi.mock('../../../store/index', () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({ settings: mocks.settings, runtimeEnvironments: [] })
+    selector({
+      settings: mocks.settings,
+      statusBarVisible: mocks.statusBarVisible,
+      statusBarItems: mocks.statusBarItems,
+      runtimeEnvironments: []
+    })
 }))
 
-const { useOwnerUsageRateLimits } = await import('./use-owner-usage-rate-limits')
+const { useAccountOwnerUsage, useOwnerUsageRateLimits } =
+  await import('./use-owner-usage-rate-limits')
 const { readWslProviderUsage, wslProviderUsageKey } =
   await import('@/runtime/provider-accounts/observations/wsl-owner-usage-store')
+const { invalidateWslAntigravityOwnerUsage } =
+  await import('@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-store')
 
 function provider(id: ProviderRateLimits['provider'], usedPercent: number): ProviderRateLimits {
   return {
@@ -48,10 +67,18 @@ describe('WSL host owner usage', () => {
   beforeEach(() => {
     mocks.distro = null
     mocks.settings = null
+    mocks.statusBarVisible = true
+    mocks.statusBarItems = undefined
     mocks.focused = true
     mocks.readUsageForRuntimeTarget.mockReset().mockReturnValue(new Promise(() => {}))
+    mocks.readAntigravityUsageForTarget.mockReset().mockReturnValue(new Promise(() => {}))
     Object.assign(window, {
-      api: { rateLimits: { readUsageForRuntimeTarget: mocks.readUsageForRuntimeTarget } }
+      api: {
+        rateLimits: {
+          readUsageForRuntimeTarget: mocks.readUsageForRuntimeTarget,
+          readAntigravityUsageForTarget: mocks.readAntigravityUsageForTarget
+        }
+      }
     })
   })
   afterEach(() => {
@@ -302,5 +329,307 @@ describe('WSL host owner usage', () => {
     rerender()
     expect(readWslProviderUsage(wslProviderUsageKey('Debian', 'codex', 'acct-3'))).toBeNull()
     unmount()
+  })
+
+  it('reads WSL Antigravity usage on an isolated lane, keeps holds across switches, and invalidates cleanly', async () => {
+    mocks.distro = 'Ubuntu-Agy'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({
+      claude: { accountId: null, reading: provider('claude', 20) }
+    })
+    const agyPending = Promise.withResolvers<unknown>()
+    mocks.readAntigravityUsageForTarget.mockReturnValueOnce(agyPending.promise)
+    const { result, rerender } = renderHook(() => useOwnerUsageRateLimits(local))
+    await act(async () => {})
+    // Claude renders immediately while Antigravity is still probing WSL.
+    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(20)
+    expect(result.current.rateLimits.antigravity?.status).toBe('fetching')
+    expect(result.current.rateLimits.antigravityTarget).toEqual({
+      runtime: 'wsl',
+      wslDistro: 'Ubuntu-Agy'
+    })
+
+    const heldReading: ProviderRateLimits = {
+      ...provider('antigravity', 0),
+      session: null,
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'missing-credentials', retryAtMs: Number.MAX_SAFE_INTEGER }
+    }
+    const agyAccount = {
+      accountId: 'agy-1',
+      email: 'dev@example.com',
+      active: true,
+      selected: true,
+      rateLimits: provider('antigravity', 15)
+    }
+    await act(async () => {
+      agyPending.resolve({ reading: heldReading, accounts: [agyAccount] })
+    })
+    expect(result.current.rateLimits.antigravity?.status).toBe('unavailable')
+    expect(result.current.rateLimits.antigravityAccounts).toEqual([agyAccount])
+
+    // Leaving and returning to the distro preserves the sign-in hold instead of reopening browser sign-in.
+    mocks.distro = null
+    rerender()
+    mocks.distro = 'Ubuntu-Agy'
+    rerender()
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    // A wildcard invalidation (default-distro fallback) must never clear another distro's sign-in hold.
+    await act(async () => {
+      invalidateWslAntigravityOwnerUsage(null)
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    mocks.readAntigravityUsageForTarget.mockResolvedValueOnce({
+      reading: provider('antigravity', 14),
+      accounts: [agyAccount]
+    })
+    await act(async () => {
+      await result.current.refreshRemote?.()
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(2)
+    expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(14)
+
+    // Switching WSL Antigravity accounts immediately clears stale quota and active accounts, then re-reads.
+    const nextRead = Promise.withResolvers<unknown>()
+    mocks.readAntigravityUsageForTarget.mockReturnValueOnce(nextRead.promise)
+    act(() => {
+      invalidateWslAntigravityOwnerUsage('Ubuntu-Agy')
+    })
+    expect(result.current.rateLimits.antigravity?.status).toBe('fetching')
+    expect(result.current.rateLimits.antigravityAccounts).toEqual([])
+    await act(async () => {
+      nextRead.resolve({ reading: provider('antigravity', 3), accounts: [] })
+    })
+    expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(3)
+  })
+
+  it('reuses live desktop Antigravity usage for named or default WSL distros and hides unconfigured providers', async () => {
+    mocks.distro = 'Ubuntu-Live'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({})
+    const refreshAntigravity = vi.fn().mockResolvedValue(undefined)
+    Object.assign(window.api.rateLimits, { refreshAntigravity })
+    const unavailable = (id: ProviderRateLimits['provider']): ProviderRateLimits => ({
+      provider: id,
+      session: null,
+      weekly: null,
+      updatedAt: 1,
+      error: 'Not installed',
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'cli-unavailable' }
+    })
+    const liveAgy = provider('antigravity', 9)
+    const liveAgyAccounts = [
+      { accountId: 'a1', email: 'a@example.com', active: true, selected: true, rateLimits: liveAgy }
+    ]
+    const desktopLocal = createEmptyRateLimitState({
+      antigravity: liveAgy,
+      antigravityTarget: { runtime: 'wsl', wslDistro: 'Ubuntu-Live' },
+      antigravityAccounts: liveAgyAccounts,
+      opencodeGo: unavailable('opencode-go'),
+      kimi: unavailable('kimi'),
+      minimax: unavailable('minimax'),
+      grok: unavailable('grok'),
+      cursor: unavailable('cursor'),
+      zcode: unavailable('zcode'),
+      muse: unavailable('muse')
+    })
+
+    const { result, rerender } = renderHook(({ state }) => useOwnerUsageRateLimits(state), {
+      initialProps: { state: desktopLocal }
+    })
+    expect(mocks.readAntigravityUsageForTarget).not.toHaveBeenCalled()
+    expect(result.current.rateLimits.antigravity).toBe(liveAgy)
+    expect(result.current.rateLimits.antigravityAccounts).toEqual(liveAgyAccounts)
+    // Uninstalled desktop providers stay null instead of turning into "WSL usage isn't shown yet".
+    expect(result.current.rateLimits.opencodeGo).toBeNull()
+    expect(result.current.rateLimits.kimi).toBeNull()
+    expect(result.current.rateLimits.minimax).toBeNull()
+    expect(result.current.rateLimits.grok).toBeNull()
+    expect(result.current.rateLimits.cursor).toBeNull()
+    expect(result.current.rateLimits.zcode).toBeNull()
+    expect(result.current.rateLimits.muse).toBeNull()
+
+    // "Default distro" (wslDistro: null) matched via resolved authProvenance also stays live without double-probing.
+    const defaultDistroAgy: ProviderRateLimits = {
+      ...liveAgy,
+      usageMetadata: { authProvenance: 'wsl:ubuntu-live:account:a1' }
+    }
+    rerender({
+      state: createEmptyRateLimitState({
+        antigravity: defaultDistroAgy,
+        antigravityTarget: { runtime: 'wsl', wslDistro: null },
+        antigravityAccounts: liveAgyAccounts
+      })
+    })
+    expect(mocks.readAntigravityUsageForTarget).not.toHaveBeenCalled()
+    expect(result.current.rateLimits.antigravity).toBe(defaultDistroAgy)
+
+    await act(async () => {
+      await result.current.refreshRemote?.()
+    })
+    expect(refreshAntigravity).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips WSL Antigravity probing when statusBarVisible is false, hidden from statusBarItems, or excluded by caller', () => {
+    mocks.distro = 'Ubuntu-Hidden'
+    mocks.statusBarVisible = false
+    const { result, rerender } = renderHook(() => useOwnerUsageRateLimits(local))
+    expect(mocks.readAntigravityUsageForTarget).not.toHaveBeenCalled()
+    expect(result.current.rateLimits.antigravity).toBeNull()
+
+    mocks.statusBarVisible = true
+    mocks.statusBarItems = ['claude', 'codex']
+    rerender()
+    expect(mocks.readAntigravityUsageForTarget).not.toHaveBeenCalled()
+
+    mocks.statusBarItems = ['claude', 'codex', 'antigravity']
+    const claudeOnly = renderHook(() =>
+      useAccountOwnerUsage(
+        { target: { kind: 'local' }, wslHostDistro: 'Ubuntu-ClaudeOnly' },
+        local,
+        null,
+        {
+          includeAntigravity: false
+        }
+      )
+    )
+    expect(mocks.readAntigravityUsageForTarget).not.toHaveBeenCalled()
+    expect(claudeOnly.result.current.rateLimits.antigravity).toBeNull()
+
+    rerender()
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+  })
+
+  it('settles unavailable WSL Antigravity readings until explicit refresh or account mutation', async () => {
+    vi.useFakeTimers()
+    mocks.distro = 'Ubuntu-Absent'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({})
+    const missingCli: ProviderRateLimits = {
+      ...provider('antigravity', 0),
+      session: null,
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'cli-unavailable' }
+    }
+    mocks.readAntigravityUsageForTarget.mockResolvedValue({ reading: missingCli, accounts: [] })
+
+    const { result, rerender } = renderHook(({ state }) => useOwnerUsageRateLimits(state), {
+      initialProps: { state: local }
+    })
+    await act(async () => {})
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    // Repeated focus and desktop-poller pushes over 15 minutes must not re-spawn WSL agy.
+    for (let i = 0; i < 6; i += 1) {
+      await act(() => vi.advanceTimersByTimeAsync(150_000))
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'))
+        rerender({ state: { ...local } })
+      })
+    }
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    // After the 30-minute unavailable cooldown elapses, a temporary outage can recover automatically.
+    mocks.readAntigravityUsageForTarget.mockResolvedValueOnce({
+      reading: provider('antigravity', 19),
+      accounts: []
+    })
+    await act(() => vi.advanceTimersByTimeAsync(16 * 60 * 1000))
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(2)
+    expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(19)
+
+    // Signed-out (missing-credentials) also uses the long cooldown and is lifted immediately on account mutation.
+    const signedOut: ProviderRateLimits = {
+      ...provider('antigravity', 0),
+      session: null,
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'missing-credentials' }
+    }
+    mocks.readAntigravityUsageForTarget.mockResolvedValueOnce({ reading: signedOut, accounts: [] })
+    await act(() => vi.advanceTimersByTimeAsync(100_000))
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(3)
+    await act(() => vi.advanceTimersByTimeAsync(600_000))
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(3)
+
+    // Explicit refresh lifts the cooldown immediately as well.
+    mocks.readAntigravityUsageForTarget.mockResolvedValueOnce({ reading: signedOut, accounts: [] })
+    await act(async () => {
+      await result.current.refreshRemote?.()
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(4)
+
+    mocks.readAntigravityUsageForTarget.mockResolvedValueOnce({
+      reading: provider('antigravity', 7),
+      accounts: []
+    })
+    await act(async () => {
+      invalidateWslAntigravityOwnerUsage('Ubuntu-Absent')
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(5)
+    expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(7)
+  })
+
+  it('backs off transient WSL Antigravity errors exponentially instead of re-polling every 90s', async () => {
+    vi.useFakeTimers()
+    mocks.distro = 'Ubuntu-Err'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({})
+    const failedRead: ProviderRateLimits = {
+      ...provider('antigravity', 0),
+      session: null,
+      status: 'error',
+      error: 'Timed out'
+    }
+    mocks.readAntigravityUsageForTarget.mockResolvedValue({ reading: failedRead, accounts: [] })
+
+    const { result, rerender } = renderHook(({ state }) => useOwnerUsageRateLimits(state), {
+      initialProps: { state: local }
+    })
+    await act(async () => {})
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    // 90s later is still inside the first 180s error backoff window.
+    await act(() => vi.advanceTimersByTimeAsync(100_000))
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      rerender({ state: { ...local } })
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    // After 180s total, the 1st retry runs; its failure doubles backoff to 360s.
+    await act(() => vi.advanceTimersByTimeAsync(85_000))
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(2)
+
+    await act(() => vi.advanceTimersByTimeAsync(200_000))
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(2)
+
+    // After 360s since the 2nd failure (total ~10 min), only 3 probes ran total; a success resets backoff.
+    mocks.readAntigravityUsageForTarget.mockResolvedValueOnce({
+      reading: provider('antigravity', 12),
+      accounts: []
+    })
+    await act(() => vi.advanceTimersByTimeAsync(165_000))
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(3)
+    expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(12)
   })
 })

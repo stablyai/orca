@@ -3,6 +3,7 @@ import {
   isTuiAgentEnabled,
   TUI_AGENT_AUTO_PICK_ORDER
 } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -168,6 +169,7 @@ export function prepareFederationAttachmentWorkerStart(args: {
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
     createsWorktree,
+    surface: 'terminal',
     terminal: params.terminal,
     agent: params.agent,
     model: params.model,
@@ -181,6 +183,7 @@ function resolveWorkerStartAgent(args: {
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
   createsWorktree: boolean
+  surface?: AgentLaunchSurface
   terminal?: string
   agent?: string
   model?: string
@@ -213,6 +216,7 @@ function resolveWorkerStartAgent(args: {
         agent,
         openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
         createsWorktree: args.createsWorktree,
+        ...(args.surface ? { surface: args.surface } : {}),
         model: args.model,
         effort: args.effort,
         inheritedLaunchPreferences: args.inheritedLaunchPreferences

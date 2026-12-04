@@ -5,6 +5,7 @@ import {
   structuredOnlyModelLaunchRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
@@ -159,6 +160,7 @@ export function resolveWorkerLaunchPreferences(args: {
   agent: TuiAgent
   openCodeModelLaunchSupported?: boolean
   createsWorktree?: boolean
+  surface?: AgentLaunchSurface
   model?: string
   effort?: string
   inheritedLaunchPreferences?: boolean
