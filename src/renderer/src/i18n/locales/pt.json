@@ -10677,7 +10677,7 @@
           },
           "loadFailed": "O Orca não conseguiu carregar os hosts SSH e as movimentações pendentes. Reabra as Configurações para tentar novamente.",
           "outcome": {
-            "live": "Não concluído: ainda há terminais em execução neste servidor. Feche-os e tente novamente.",
+            "live": "Não concluído: ainda há terminais ou chats mantidos abertos e ativos neste servidor. Feche-os e tente novamente.",
             "unverifiable": "Não concluído: o Orca não conseguiu confirmar o que está em execução neste servidor. Tente novamente quando o host estiver acessível.",
             "migration": "Não concluído: há uma movimentação para este servidor pendente. Retome-a primeiro.",
             "deferred": "Ainda não concluído: o servidor não está pronto para isso. Tente novamente mais tarde.",
