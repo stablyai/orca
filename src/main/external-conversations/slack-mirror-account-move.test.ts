@@ -1,7 +1,10 @@
 import { expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type {
+  ExternalConversationLink,
+  SlackMirrorPost
+} from '../../shared/connectors/external-conversation-link'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
 import { SlackMirror } from './slack-mirror'
@@ -77,6 +80,7 @@ function thread(failedFirst = false) {
     }
   }
   const messages = new Map([[original, message('Update staging')]])
+  let newest = 'first-send'
   const restart = () =>
     new SlackMirror({
       store,
@@ -87,6 +91,16 @@ function thread(failedFirst = false) {
         await readReply
         return messages.get(agentJournalSubmissionKey(id)) ?? null
       },
+      readmittedIds: async (_sessionId, ids) =>
+        ids.includes('first-send') && newest !== 'first-send'
+          ? [
+              {
+                clientMessageId: 'first-send',
+                firstAdmittedAs: 'first-send',
+                latestAdmittedAs: newest
+              }
+            ]
+          : [],
       emitTurnEnd: () => true,
       signal: new AbortController().signal
     })
@@ -120,6 +134,17 @@ function thread(failedFirst = false) {
       return reply.resolve
     },
     posts: () => readLinks(store, workspace)[0]?.mirrorPosts,
+    simulateStableLinkRewrite: () => {
+      const [stable] = record.externalConversations as ExternalConversationLink[]
+      const mirrorPosts = Object.fromEntries(
+        Object.entries(stable!.mirrorPosts ?? {}).map(([key, { state, at, error }]) => [
+          key,
+          { state, at, ...(error ? { error } : {}) } satisfies SlackMirrorPost
+        ])
+      )
+      record = { ...record, externalConversations: [{ ...stable!, mirrorPosts }] }
+      return mirrorPosts
+    },
     link: () => readLinks(store, workspace)[0],
     admit: () => send('first-send', messages.get(original)!),
     redeliver: (text: string, replace = false, id = 'visible-send') => {
@@ -128,10 +153,32 @@ function thread(failedFirst = false) {
         ...(replace ? { typedBy: { by: 'device', deviceId: 'phone', account: 'Sam' } } : {})
       }
       messages.set(agentJournalSubmissionKey(id), body)
+      newest = id
       send(id, body, 'first-send')
     }
   }
 }
+
+it('keeps the original cloud key for a stable host and restores Retry on the new item after re-upgrade', async () => {
+  const chat = thread(true)
+  chat.admit()
+  await expect.poll(() => chat.posts()?.[original]?.state).toBe('failed')
+  chat.redeliver('Update production')
+  expect(chat.posts()?.[visible]?.state).toBe('failed')
+
+  const savedByStable = chat.simulateStableLinkRewrite()
+  expect(Object.keys(savedByStable)).toEqual([original])
+  const upgraded = chat.restart()
+  await upgraded.restoreDisplay('s1')
+  expect(await upgraded.retry('s1', visible)).toBe(true)
+  expect(await upgraded.deleteFromSlack('s1', visible)).toBe(true)
+  expect(chat.calls).toMatchObject([
+    { path: '/post', body: { clientMessageId: 'first-send' } },
+    { path: '/post', body: { clientMessageId: 'first-send' } },
+    { path: '/update', body: { clientMessageId: 'first-send', text: 'Update production' } },
+    { path: '/delete', body: { clientMessageId: 'first-send' } }
+  ])
+})
 
 it('keeps mirroring off when it is turned off while Retry reads the failed message', async () => {
   const chat = thread(true)

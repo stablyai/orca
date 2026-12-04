@@ -18,6 +18,10 @@ import {
   type LinkedConversation
 } from './external-conversation-links'
 import { releaseHeldTurnEnds, withHeldTurnEnd, type ConversationTurnEnd } from './slack-mirror-held'
+import type { JournalReadmittedId } from '../native-chat/agent-session-journal/journal-input-reads'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { clientMessageIdOf } from './slack-mirror-link-keys'
+import { movedSlackMirrorPost } from './slack-mirror-handover'
 
 export type SlackMirrorLinkDeps = {
   store: ExternalConversationLinkStore
@@ -25,9 +29,12 @@ export type SlackMirrorLinkDeps = {
   emitTurnEnd: (event: ConversationTurnEnd) => boolean
   /** Link facts changed, so clients reread the workspace. */
   onLinked?: () => void
+  readmittedIds?: (sessionId: string, ids: readonly string[]) => Promise<JournalReadmittedId[]>
 }
 
 export class SlackMirrorLinks {
+  private readonly restoringDisplay = new WeakMap<ExternalConversationLink, Promise<void>>()
+
   constructor(protected readonly deps: SlackMirrorLinkDeps) {
     // A post this process didn't start was cut short by a quit: it reads as failed, with Retry.
     for (const linked of allLinks(deps.store)) {
@@ -42,6 +49,60 @@ export class SlackMirrorLinks {
       if (posting.length > 0) {
         this.write(linked, link)
       }
+    }
+  }
+
+  /** An older build keeps canonical post keys but can strip the display association on a write. */
+  restoreDisplay(sessionId: string): Promise<void> | undefined {
+    const linked = this.linkOfSession(sessionId)
+    const read = this.deps.readmittedIds
+    if (!linked || !read || !linked.link.mirrorPosts) {
+      return undefined
+    }
+    const pending = this.restoringDisplay.get(linked.link)
+    if (pending) {
+      return pending
+    }
+    const ids = Object.entries(linked.link.mirrorPosts).flatMap(([key, post]) => {
+      const id = !post.firstAdmittedAs && !post.clientMessageId && clientMessageIdOf(key)
+      return id ? [id] : []
+    })
+    if (!ids.length) {
+      return undefined
+    }
+    const restore = read(sessionId, ids)
+      .then((admissions) => this.keepRestoredDisplay(sessionId, linked, admissions))
+      .catch(() => {
+        this.restoringDisplay.delete(linked.link)
+      })
+    this.restoringDisplay.set(linked.link, restore)
+    return restore
+  }
+
+  private keepRestoredDisplay(
+    sessionId: string,
+    before: LinkedConversation,
+    admissions: readonly JournalReadmittedId[]
+  ): void {
+    const linked = this.linkOfSession(sessionId)
+    if (!linked || linked.link !== before.link) {
+      return
+    }
+    let next = linked.link
+    for (const { clientMessageId, firstAdmittedAs, latestAdmittedAs } of admissions) {
+      const stored = agentJournalSubmissionKey(clientMessageId)
+      const visible = agentJournalSubmissionKey(latestAdmittedAs)
+      const post = next.mirrorPosts?.[stored]
+      if (post && (stored === visible || !next.mirrorPosts?.[visible])) {
+        next = movedSlackMirrorPost(next, stored, visible, {
+          ...post,
+          firstAdmittedAs,
+          ...(stored !== visible ? { clientMessageId, edited: true as const } : {})
+        })
+      }
+    }
+    if (next !== linked.link) {
+      this.write(linked, next)
     }
   }
 

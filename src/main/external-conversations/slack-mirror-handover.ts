@@ -1,24 +1,15 @@
 // A message handed over again as a later send keeps its one Slack post: the post's record moves to
 // the item the chat shows now, and remembers the send it went under.
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  agentJournalSubmissionKey,
-  parseAgentJournalItemKey
-} from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   ExternalConversationLink,
   SlackMirrorPost
 } from '../../shared/connectors/external-conversation-link'
 import { withSlackMirrorPost } from '../../shared/connectors/slack-mirror-state'
 import { slackMirrorContent, slackMirrorTypist } from './slack-mirror-cloud'
-
-/** The send id behind a person's message item; null for any other item. */
-export function clientMessageIdOf(itemId: string): string | null {
-  const identity = parseAgentJournalItemKey(itemId)
-  return identity?.provider === 'orca' && 'clientMessageId' in identity
-    ? identity.clientMessageId
-    : null
-}
+import { clientMessageIdOf } from './slack-mirror-link-keys'
+export { clientMessageIdOf } from './slack-mirror-link-keys'
 
 /** The send a post went to Slack under: its own item's, unless it moved there from another. */
 export function slackMirrorCloudId(itemId: string, post: SlackMirrorPost): string | null {

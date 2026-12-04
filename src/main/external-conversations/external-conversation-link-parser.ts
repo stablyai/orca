@@ -7,6 +7,7 @@ import {
   SLACK_MIRROR_POST_STATES,
   type ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
+import { displaySlackMirrorKeys, storeSlackMirrorKeys } from './slack-mirror-link-keys'
 
 // A terminal pane's link from an older Orca has no session and is skipped.
 const ExternalConversationLinkSchema = lazyZodSchema(() =>
@@ -41,6 +42,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
           at: z.number(),
           error: z.string().max(64).optional(),
           clientMessageId: z.string().min(1).optional(),
+          visibleItemId: z.string().min(1).optional(),
           firstAdmittedAs: z.string().min(1).optional(),
           edited: z.literal(true).optional(),
           replacePending: z.literal(true).optional(),
@@ -63,6 +65,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
 
 // Cache only objects freshly constructed by ExternalConversationLinkSchema so raw caller inputs always validate.
 const parsedLinkObjects = new WeakMap<object, ExternalConversationLink>()
+const storedLinks = new WeakMap<ExternalConversationLink, ExternalConversationLink>()
 
 export function parseExternalConversationLink(entry: unknown): ExternalConversationLink | null {
   if (typeof entry === 'object' && entry !== null) {
@@ -75,8 +78,27 @@ export function parseExternalConversationLink(entry: unknown): ExternalConversat
   if (!parsed.success) {
     return null
   }
-  parsedLinkObjects.set(parsed.data, parsed.data)
-  return parsed.data
+  const link = parsed.data.source === 'slack' ? displaySlackMirrorKeys(parsed.data) : parsed.data
+  parsedLinkObjects.set(link, link)
+  if (link !== parsed.data) {
+    storedLinks.set(link, parsed.data)
+  }
+  return link
+}
+
+export function externalConversationLinkForStorage(
+  link: ExternalConversationLink
+): ExternalConversationLink {
+  const cached = storedLinks.get(link)
+  if (cached) {
+    return cached
+  }
+  const stored = link.source === 'slack' ? storeSlackMirrorKeys(link) : link
+  storedLinks.set(link, stored)
+  if (parsedLinkObjects.has(link)) {
+    parsedLinkObjects.set(stored, link)
+  }
+  return stored
 }
 
 export function linksOf(value: unknown): ExternalConversationLink[] {

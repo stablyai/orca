@@ -210,8 +210,9 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
     if (!sent || !current) {
       return this.convergeSettled(sessionId, itemId, cloudId, UNREADABLE)
     }
+    const change = slackMirrorChange(sent, current, record.edited === true)
     let answer: ConnectorResult<unknown> = { ok: true, value: undefined }
-    if (!posted) {
+    if (!posted && change !== 'replace') {
       // A failed earlier send finishes first, so a half-posted one is found, never posted twice.
       answer = await postSlackMirrorMessage(call, {
         clientMessageId: cloudId,
@@ -220,8 +221,7 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
         orcaName: this.deps.orcaName()
       })
     }
-    const change = answer.ok ? slackMirrorChange(sent, current, record.edited === true) : null
-    if (!change || change === 'none') {
+    if (!answer.ok || change === 'none') {
       return this.convergeSettled(sessionId, itemId, cloudId, answer)
     }
     const now = this.linkOfSession(sessionId)
@@ -233,7 +233,7 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
     if (key !== itemId) {
       return this.converge(sessionId, key, true)
     }
-    const body = { v: 1 as const, clientMessageId: cloudId, conversation }
+    const body: SlackMirrorDeleteBody = { v: 1, clientMessageId: cloudId, conversation }
     if (change === 'replace') {
       if (this.record(now, itemId, { ...latest, replacePending: true })) {
         await this.replace(sessionId, itemId, body, call)

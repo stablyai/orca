@@ -4,6 +4,7 @@ import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-w
 import type { FolderWorkspacePathStatusRequest } from '../../../shared/folder-workspaces/folder-workspace-path-status'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { notifyReposChanged } from './repos-changed-notification'
+import { displayFolderSlackMirrors } from '../../external-conversations/slack-mirror-link-keys'
 import {
   FolderWorkspaceCreateArgs,
   FolderWorkspacePathStatusArgs,
@@ -27,7 +28,9 @@ export function registerFolderWorkspaceHandlers(
   runtime: Pick<OrcaRuntimeService, 'deleteFolderWorkspace' | 'createFolderWorkspace'> &
     Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>
 ): void {
-  ipcMain.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
+  ipcMain.handle('folderWorkspaces:list', (): FolderWorkspace[] =>
+    visibleFolderWorkspaces(store).map(displayFolderSlackMirrors)
+  )
 
   ipcMain.handle('folderWorkspaces:get', (_event, rawArgs: unknown): FolderWorkspace | null => {
     const args = parseProjectGroupIpcArgs(
@@ -35,7 +38,8 @@ export function registerFolderWorkspaceHandlers(
       rawArgs,
       'invalid_folder_workspace_get_args'
     )
-    return visibleFolderWorkspace(store, args.folderWorkspaceId)
+    const folder = visibleFolderWorkspace(store, args.folderWorkspaceId)
+    return folder && displayFolderSlackMirrors(folder)
   })
 
   ipcMain.handle('folderWorkspaces:getPathStatus', async (_event, rawArgs: unknown) => {
@@ -77,7 +81,7 @@ export function registerFolderWorkspaceHandlers(
         isLocalWslMoveRow(existing) &&
         shouldDropWslMoveProjectUpdate(store, ref, args.updates)
       ) {
-        return existing
+        return existing && displayFolderSlackMirrors(existing)
       }
       if (
         typeof args.updates.folderPath === 'string' &&
@@ -106,7 +110,7 @@ export function registerFolderWorkspaceHandlers(
       if (updated) {
         notifyReposChanged(mainWindow)
       }
-      return updated
+      return updated && displayFolderSlackMirrors(updated)
     }
   )
 

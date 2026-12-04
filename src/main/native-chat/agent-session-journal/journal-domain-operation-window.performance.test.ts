@@ -242,6 +242,16 @@ it('reads one original admission ID at the same cost across large retry families
         })
       ).toEqual({ kind: 'first-linked-id', id: 'm0' })
       expect(scope.work).toEqual({ rows: 1, decodedBytes: 0 })
+      const recovery = new JournalSqlScope(db, 'chat', 'epoch')
+      expect(
+        readJournalSqlInput(recovery, { kind: 'readmitted-ids', clientMessageIds: ['m0'] })
+      ).toEqual({
+        kind: 'readmitted-ids',
+        admissions: [
+          { clientMessageId: 'm0', firstAdmittedAs: 'm0', latestAdmittedAs: `m${attempts - 1}` }
+        ]
+      })
+      expect(recovery.work).toEqual({ rows: 3, decodedBytes: 0 })
     } finally {
       db.close()
     }

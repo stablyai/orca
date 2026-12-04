@@ -23,6 +23,10 @@ import {
 } from './journal-domain-input-populations'
 import { journalDomainStoppedHistoryInputs } from './journal-domain-stopped-inputs'
 import { readJournalDomainEarliestAcceptedOperationSequence } from './journal-domain-send-and-prompt-reads'
+import {
+  firstLinkedAdmissionId,
+  readJournalDomainReadmittedIds
+} from './journal-domain-readmissions'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Named current-row reads run synchronously inside the caller's ready physical-epoch snapshot. */
@@ -87,26 +91,16 @@ function readInput(
         kind: operation.kind,
         submissions: [...journalDomainAcceptedInputsAfter(scope, operation.sequence)]
       }
-    case 'first-linked-id': {
-      const { messageId, clientMessageId } = operation
-      const kept = scope.db
-        .prepare(`SELECT message_id FROM journal_submission_attempts
-          WHERE session_id=? AND epoch=? AND message_id=? AND current=1`)
-        .get(...scope.prefix, messageId)
-      const first =
-        kept ??
-        scope.db
-          .prepare(`SELECT message_id FROM journal_submission_attempts
-          INDEXED BY journal_submission_family
-          WHERE session_id=? AND epoch=? AND admission_family_id=? AND current=1
-            AND message_id<>?
-          ORDER BY attempt_sequence,attempt_index,ordinal LIMIT 1`)
-          .get(...scope.prefix, messageId, clientMessageId)
+    case 'first-linked-id':
       return {
         kind: operation.kind,
-        id: first ? String(scope.examined(first).message_id) : undefined
+        id: firstLinkedAdmissionId(scope, operation.messageId, operation.clientMessageId)
       }
-    }
+    case 'readmitted-ids':
+      return {
+        kind: operation.kind,
+        admissions: readJournalDomainReadmittedIds(scope, operation.clientMessageIds)
+      }
     case 'linked-to':
       return {
         kind: operation.kind,

@@ -14,7 +14,9 @@ import {
   getStructuredAgentSessionHost,
   onStructuredAgentSessionHostChanged
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { SlackMirror } from './slack-mirror'
+import type { SlackMirror } from './slack-mirror'
+import { createSlackMirror } from './slack-mirror-installation'
+import { slackMirrorAvailable } from '../../shared/connectors/slack-mirror-state'
 import { connectorAskerImages } from './connector-asker-images'
 import { postConnectorAction } from '../connector-cloud/connector-actions'
 import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
@@ -82,7 +84,7 @@ export function installExternalConversations(
 ): {
   current(): ExternalConversationSeam | null
   /** Posts the owner's Orca-typed messages to their bot chats' Slack threads; lives with the seam. */
-  slackMirror(): SlackMirror | null
+  slackMirror(sessionId?: string): SlackMirror | null
   /** A bot thread in this chat is no longer new, on every client. */
   threadSeen(sessionId: string): void
 } {
@@ -97,18 +99,10 @@ export function installExternalConversations(
       return seam
     }
     const made = (signal: AbortSignal) =>
-      new SlackMirror({
-        store,
+      createSlackMirror(store, {
         cloud: () => runtime.getConnectorCloud?.() ?? null,
         orcaName: () => runtime.getConnectorCloud?.()?.orcaAccountName() ?? '',
         botSetting: (botId) => store.getBots?.().find((bot) => bot.id === botId)?.slackMirror,
-        readMessage: async (sessionId, clientMessageId) => {
-          const reads = await getStructuredAgentSessionHost()?.journalReads(sessionId)
-          // A returned submission disappears from history but still owns the original Slack post.
-          return (await reads?.submissionBody(clientMessageId)) ?? null
-        },
-        flush: async () =>
-          store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false, trackedOnly: true }),
         emitTurnEnd: (event) => seam?.tellTurnEnd(event) ?? false,
         onLinked: linked,
         signal
@@ -219,7 +213,11 @@ export function installExternalConversations(
   }
   return {
     current,
-    slackMirror: () => (current(), mirror),
+    slackMirror: (sessionId) =>
+      sessionId &&
+      !findLinksForSession(store, sessionId).some(({ link }) => slackMirrorAvailable(link))
+        ? null
+        : (current(), mirror),
     threadSeen: (sessionId) => {
       if (markThreadSeen(store, sessionId)) {
         runtime.onConversationLinked?.()

@@ -17,7 +17,11 @@ import {
   type ExternalConversationLinkStore,
   type LinkedConversation
 } from './external-conversation-link-index'
-import { linksOf, parseExternalConversationLink } from './external-conversation-link-parser'
+import {
+  externalConversationLinkForStorage,
+  linksOf,
+  parseExternalConversationLink
+} from './external-conversation-link-parser'
 
 export { linksOf }
 export type { ExternalConversationLinkStore, LinkedConversation }
@@ -61,7 +65,9 @@ export function writeLink(
     )
   }
   const validated = parseExternalConversationLink(link) ?? link
-  writeWorkspaceRecord(store, workspace, { externalConversations: [...others, validated] })
+  writeWorkspaceRecord(store, workspace, {
+    externalConversations: [...others, validated].map(externalConversationLinkForStorage)
+  })
   // The record writer refuses ambiguous hosts; verify that the link actually persisted.
   if (!readLinks(store, workspace).some((current) => current.paneKey === link.paneKey)) {
     throw new Error('external_conversation_link_unwritten')
@@ -79,7 +85,9 @@ export function removeLink(
       JSON.stringify(['conversation', key.source, key.externalId])
     ])
     const kept = readLinks(store, linked.workspace).filter((link) => !sameConversation(link, key))
-    writeWorkspaceRecord(store, linked.workspace, { externalConversations: kept })
+    writeWorkspaceRecord(store, linked.workspace, {
+      externalConversations: kept.map(externalConversationLinkForStorage)
+    })
   }
   return linked
 }
