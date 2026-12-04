@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
+import { hashKey, useQueries, type QueryObserverResult } from '@tanstack/react-query'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
+import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { hostObserverOptions } from '../../query/host-query'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -8,7 +9,13 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import { homeBotRows } from './home-bot-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { homeBotsQuery, type HomeComputerBots } from './home-bots-query'
+import {
+  homeBotsQuery,
+  homeRelayedBotGroupsQuery,
+  type HomeComputerBots,
+  type HomeRelayedBotGroups
+} from './home-bots-query'
+import { mergeHomeRelayedBotGroups, selectHomeRelayedGroupTargets } from './home-relayed-bot-groups'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
 import {
   foldKeptHomeComputer,
@@ -18,6 +25,9 @@ import {
 } from './kept-home-computers'
 
 const combine = (results: QueryObserverResult<HomeComputerBots>[]) =>
+  results.map((result) => result.data)
+
+const combineRelayedGroups = (results: QueryObserverResult<HomeRelayedBotGroups>[]) =>
   results.map((result) => result.data)
 
 /** Home's bots: one read per paired computer, each computer's last answers kept, and the rows. */
@@ -48,7 +58,7 @@ export function useHomeBots(args: {
   )
   const results = useQueries({ queries, combine, subscribed })
   // A read is live only on the connection it came over; one from before a reconnect is kept, not live.
-  const { reads, fresh } = useMemo(() => {
+  const { rawReads, fresh } = useMemo(() => {
     const byHost: Record<string, HomeComputerBots | undefined> = {}
     const current = new Set<string>()
     homeHosts.forEach(({ hostId, client }, at) => {
@@ -63,7 +73,7 @@ export function useHomeBots(args: {
         current.add(hostId)
       }
     })
-    return { reads: byHost, fresh: current }
+    return { rawReads: byHost, fresh: current }
   }, [homeHosts, results, hostStates])
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const records = useSyncExternalStore(subscribeKeptHomeComputers, keptHomeComputers)
@@ -83,6 +93,48 @@ export function useHomeBots(args: {
     }
     return { kept: byHost, hydrated: done }
   }, [hostIds, records])
+  const computedRelayedTargets = useMemo(
+    () =>
+      selectHomeRelayedGroupTargets({
+        hosts,
+        hostStates,
+        unreachableHosts,
+        botsByHost: rawReads,
+        freshHosts: fresh,
+        kept,
+        hydrated
+      }),
+    [hosts, hostStates, unreachableHosts, rawReads, fresh, kept, hydrated]
+  )
+  // Keep target identity stable across kept-store folds so merged reads settle without re-folding.
+  const relayedTargets = useKeptByKey(hashKey(computedRelayedTargets), computedRelayedTargets)
+  const relayedGroupQueries = useMemo(() => {
+    const clientsByHost = new Map(homeHosts.map((host) => [host.hostId, host.client]))
+    return relayedTargets.map((target) =>
+      hostObserverOptions(
+        homeRelayedBotGroupsQuery,
+        clientsByHost.get(target.pairedHostId) ?? null,
+        target.pairedHostId,
+        { exec: target.executionHost },
+        NO_HOST_LIST_INPUT
+      )
+    )
+  }, [relayedTargets, homeHosts])
+  const relayedGroupResults = useQueries({
+    queries: relayedGroupQueries,
+    combine: combineRelayedGroups,
+    subscribed
+  })
+  const reads = useMemo(
+    () =>
+      mergeHomeRelayedBotGroups({
+        reads: rawReads,
+        freshHosts: fresh,
+        targets: relayedTargets,
+        results: relayedGroupResults
+      }),
+    [rawReads, fresh, relayedTargets, relayedGroupResults]
+  )
   const bots = useMemo(
     () =>
       homeBotRows({

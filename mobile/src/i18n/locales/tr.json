@@ -566,9 +566,7 @@
       "pausedState": "Duraklatıldı",
       "queuedState": "Sıraya alındı",
       "resume": "Devam ettir",
-      "resumeSending": "Kuyruktaki mesajları göndermeye devam et",
-      "foldedNextFrom": "{{summary}}, sıradaki {{sender}} tarafından: {{message}}",
-      "foldedNext": "{{summary}}, sıradaki: {{message}}"
+      "resumeSending": "Kuyruktaki mesajları göndermeye devam et"
     },
     "offlineQueue": {
       "failed": "Gönderilemedi — yeniden denemek için Gönder'e dokunun",
@@ -2430,7 +2428,17 @@
       "openFailed": "Bu PDF açılamadı",
       "opening": "PDF açılıyor…",
       "updateRequired": "PDF'leri açmak için Orca Mobile'ı güncelleyin",
-      "needsNewerOrca": "PDF açmak daha yeni bir sürüm gerektirir."
+      "needsNewerOrca": "PDF açmak daha yeni bir sürüm gerektirir.",
+      "noViewer": "Bu telefonda PDF açabilen bir uygulama yok"
+    },
+    "documentPreview": {
+      "openFailed": "Bu belge açılamadı",
+      "updateRequired": "Office belgelerini açmak için Orca Mobile'ı güncelleyin",
+      "opening": "Belge açılıyor…",
+      "open": "Belgeyi aç",
+      "needsNewerOrca": "Office belgelerini açmak daha yeni bir sürüm gerektirir.",
+      "noViewer": "Bu telefonda bu belgeyi açabilen bir uygulama yok",
+      "tooLarge": "256 MB’tan büyük dosyalar telefonda açılamaz"
     },
     "unsavedEditsOffer": {
       "changedSince": "Düzenlemelerinizden ({{time}}) sonra masaüstünde değişti",

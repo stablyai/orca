@@ -574,9 +574,7 @@
       "pausedState": "En pausa",
       "queuedState": "En cola",
       "resume": "Reanudar",
-      "resumeSending": "Reanudar el envío de los mensajes en cola",
-      "foldedNextFrom": "{{summary}}, siguiente de {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, siguiente: {{message}}"
+      "resumeSending": "Reanudar el envío de los mensajes en cola"
     },
     "offlineQueue": {
       "failed": "No se pudo enviar: toca Enviar para reintentar",
@@ -2493,7 +2491,17 @@
       "openFailed": "No se pudo abrir este PDF",
       "opening": "Abriendo PDF…",
       "updateRequired": "Actualiza Orca Mobile para abrir archivos PDF",
-      "needsNewerOrca": "Abrir PDF requiere una versión más reciente."
+      "needsNewerOrca": "Abrir PDF requiere una versión más reciente.",
+      "noViewer": "Ninguna app de este teléfono puede abrir archivos PDF"
+    },
+    "documentPreview": {
+      "openFailed": "No se pudo abrir este documento",
+      "updateRequired": "Actualiza Orca Mobile para abrir documentos de Office",
+      "opening": "Abriendo documento…",
+      "open": "Abrir documento",
+      "needsNewerOrca": "Abrir documentos de Office requiere una versión más reciente.",
+      "noViewer": "Ninguna app de este teléfono puede abrir este documento",
+      "tooLarge": "Los archivos de más de 256 MB no se pueden abrir en el teléfono"
     },
     "unsavedEditsOffer": {
       "changedSince": "Modificado en el ordenador después de tus cambios de {{time}}",

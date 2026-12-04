@@ -582,9 +582,7 @@
       "pausedState": "Приостановлено",
       "queuedState": "В очереди",
       "resume": "Продолжить",
-      "resumeSending": "Возобновить отправку сообщений из очереди",
-      "foldedNextFrom": "{{summary}}, следующее от {{sender}}: {{message}}",
-      "foldedNext": "{{summary}}, следующее: {{message}}"
+      "resumeSending": "Возобновить отправку сообщений из очереди"
     },
     "offlineQueue": {
       "failed": "Не отправлено — нажмите «Отправить», чтобы повторить",
@@ -2556,7 +2554,17 @@
       "openFailed": "Не удалось открыть этот PDF",
       "opening": "Открытие PDF…",
       "updateRequired": "Обновите Orca Mobile, чтобы открывать PDF",
-      "needsNewerOrca": "Для открытия PDF нужна более новая версия."
+      "needsNewerOrca": "Для открытия PDF нужна более новая версия.",
+      "noViewer": "На этом телефоне нет приложения для открытия PDF"
+    },
+    "documentPreview": {
+      "openFailed": "Не удалось открыть этот документ",
+      "updateRequired": "Обновите Orca Mobile, чтобы открывать документы Office",
+      "opening": "Открытие документа…",
+      "open": "Открыть документ",
+      "needsNewerOrca": "Для открытия документов Office нужна более новая версия.",
+      "noViewer": "На этом телефоне нет приложения для открытия этого документа",
+      "tooLarge": "Файлы больше 256 МБ нельзя открыть на телефоне"
     },
     "unsavedEditsOffer": {
       "changedSince": "Изменён на компьютере после ваших правок от {{time}}",
