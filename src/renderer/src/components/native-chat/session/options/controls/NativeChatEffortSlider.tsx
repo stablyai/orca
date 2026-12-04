@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 
-export type NativeChatEffortStop = { value: string; label: string }
+/** `label` is the compact text beside the track; `name`, when given, is what assistive tech announces. */
+export type NativeChatEffortStop = { value: string; label: string; name?: string }
 
 type NativeChatEffortSliderProps = {
   /** Levels weakest first; empty draws the disabled track. */
@@ -54,6 +55,7 @@ export function NativeChatEffortSlider({
   const track = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<{
     pointerId: number
+    value: string | undefined
     x: number
     moved: boolean
     index: number
@@ -111,7 +113,7 @@ export function NativeChatEffortSlider({
         aria-valuemin={empty ? undefined : 0}
         aria-valuemax={empty ? undefined : count - 1}
         aria-valuenow={empty ? undefined : Math.max(0, index)}
-        aria-valuetext={current?.label ?? unsetLabel ?? emptyReason}
+        aria-valuetext={current ? (current.name ?? current.label) : (unsetLabel ?? emptyReason)}
         title={empty ? (unsetLabel ?? emptyReason) : undefined}
         tabIndex={off ? undefined : 0}
         data-dragging={drag?.moved || undefined}
@@ -138,6 +140,7 @@ export function NativeChatEffortSlider({
             x: event.clientX,
             moved: false,
             index: at.index,
+            value: stops[at.index]?.value,
             f: fractionOf(at.index)
           })
         }}
@@ -149,16 +152,18 @@ export function NativeChatEffortSlider({
             return
           }
           const at = pointAt(event.clientX)
-          setDrag({ ...drag, moved: true, index: at.index, f: at.f })
+          setDrag({ ...drag, moved: true, index: at.index, value: stops[at.index]?.value, f: at.f })
         }}
         onPointerUp={(event) => {
           if (drag?.pointerId !== event.pointerId) {
             return
           }
           setDrag(null)
-          // A level applied by key mid-drag is still landing; this release would be dropped.
-          if (!busy) {
-            commit(drag.index)
+          // Commit the level the user saw, by value: the stops may have changed under a held drag.
+          // A disabled slider writes nothing, and a level applied by key mid-drag is still landing.
+          const next = stops.findIndex((stop) => stop.value === drag.value)
+          if (!off && !busy && next !== -1) {
+            commit(next)
           }
         }}
         // A cancelled or lost drag writes nothing; only its own pointer can end it.

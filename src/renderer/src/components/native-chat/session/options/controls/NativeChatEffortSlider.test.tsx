@@ -174,3 +174,31 @@ it('keeps an enabled slider’s position numeric when its value is unknown', () 
   expect(slider.getAttribute('aria-valuenow')).toBe('0')
   expect(slider.getAttribute('aria-valuetext')).toBe('Not set')
 })
+
+it('announces a level by its full name while showing the compact one', () => {
+  const { slider } = renderSlider({
+    stops: [{ value: 'xhigh', label: 'XHigh', name: 'Extra high' }],
+    value: 'xhigh'
+  })
+  expect(slider.getAttribute('aria-valuetext')).toBe('Extra high')
+  expect(screen.getByText('XHigh')).toBeTruthy()
+})
+
+it('commits the level a held drag showed, and nothing once the slider is disabled', () => {
+  const onValueChange = vi.fn()
+  const props = { stops: STOPS, value: 'medium', onValueChange, ariaLabel: 'Effort' }
+  const { rerender } = render(<NativeChatEffortSlider {...props} />)
+  const slider = screen.getByRole('slider', { name: 'Effort' })
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 222, 28))
+  // Press on High (index 2); the list then loses `low`, so index 2 would now be Extra high.
+  fireEvent.pointerDown(slider, { clientX: 111, button: 0, pointerId: 1 })
+  rerender(<NativeChatEffortSlider {...props} stops={STOPS.slice(1)} />)
+  fireEvent.pointerUp(slider, { clientX: 111, pointerId: 1 })
+  expect(onValueChange).toHaveBeenLastCalledWith('high')
+  onValueChange.mockClear()
+  rerender(<NativeChatEffortSlider {...props} />)
+  fireEvent.pointerDown(slider, { clientX: 11, button: 0, pointerId: 2 })
+  rerender(<NativeChatEffortSlider {...props} disabled />)
+  fireEvent.pointerUp(slider, { clientX: 11, pointerId: 2 })
+  expect(onValueChange).not.toHaveBeenCalled()
+})

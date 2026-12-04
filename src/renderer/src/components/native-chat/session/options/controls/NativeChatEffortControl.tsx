@@ -100,7 +100,8 @@ export function NativeChatEffortControl({
             ? []
             : stops.map((choice) => ({
                 value: choice.value,
-                label: nativeChatSessionChoiceShortLabel(choice, say, descriptor.id)
+                label: nativeChatSessionChoiceShortLabel(choice, say, descriptor.id),
+                name: nativeChatSessionChoiceLabel(choice, say, descriptor.id)
               }))
         }
         value={level}
