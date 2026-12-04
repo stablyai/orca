@@ -110,6 +110,10 @@ export async function applySettingsUpdateSideEffects(args: {
   if (APPEARANCE_MENU_KEYS.some((key) => key in sanitizedArgs)) {
     rebuildAppMenu()
   }
+  if ('wakatime' in sanitizedArgs) {
+    const { wakatimeService } = await import('../../wakatime/wakatime-service')
+    wakatimeService.reconcileSettings(result.wakatime)
+  }
 
   // Emit only allowlisted keys without raw values; new value kinds require matching schema support.
   for (const key of Object.keys(sanitizedArgs)) {

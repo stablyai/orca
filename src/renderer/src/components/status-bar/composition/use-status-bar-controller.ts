@@ -165,6 +165,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
   const showGitBlame = statusBarItems.includes('git-blame')
+  const showWakaTime = statusBarItems.includes('wakatime')
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
   // Respect per-item visibility in the roster so its trigger cannot bypass hidden status items.
@@ -286,6 +287,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showPorts,
     showResourceUsage,
     showSsh,
+    showWakaTime,
     statusBarItems,
     statusBarUsageMode,
     toggleStatusBarItem,

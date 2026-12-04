@@ -17,7 +17,30 @@ import type { Translate } from '@/i18n/use-translate'
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
+import { HourTrackingSettingsPane } from '../hour-tracking/HourTrackingSettingsPane'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+
+export function renderHourTrackingSettingsSection(
+  context: SettingsRenderContext,
+  t: Translate = translate
+): React.JSX.Element | null {
+  const { model, navigation, view } = context
+  return model.showDesktopOnlySettings ? (
+    <SettingsSection
+      id="hour-tracking"
+      title={t('hourTracking.settings.title', 'Hour Tracking')}
+      description={t(
+        'hourTracking.settings.description',
+        'Track coding, terminal, agent, review, and browsing hours across your workspaces.'
+      )}
+      searchEntries={navigation.getSectionSearchEntries('hour-tracking')}
+    >
+      {view.isSectionMounted('hour-tracking') ? (
+        <HourTrackingSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
+      ) : null}
+    </SettingsSection>
+  ) : null
+}
 
 export function renderOrcaAccountSettingsSection(
   context: SettingsRenderContext,

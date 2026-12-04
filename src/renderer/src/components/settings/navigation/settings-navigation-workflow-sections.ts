@@ -9,12 +9,14 @@ import { getMobileEmulatorSearchEntries } from '@/components/settings/mobile/emu
 import { getQuickCommandsPaneSearchEntries } from '@/components/settings/quick-commands/quick-commands-search'
 import { getShareSkillsSettingsSearchEntries } from '@/components/settings/skills/sharing/share-skills-settings-search'
 import { getTasksPaneSearchEntries } from '@/components/settings/tasks/tasks-search'
+import { getHourTrackingSettingsSearchEntries } from '@/components/settings/hour-tracking/hour-tracking-settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import {
   BookOpen,
   CalendarClock,
+  Clock,
   Files,
   History,
   GitBranch,
@@ -112,6 +114,21 @@ export function buildWorkflowSettingsSections(
       ],
       group: 'workflows'
     },
+    ...(showDesktopOnlySettings
+      ? [
+          {
+            id: 'hour-tracking' as const,
+            title: t('hourTracking.settings.title', 'Hour Tracking'),
+            description: t(
+              'hourTracking.settings.description',
+              'Track coding, terminal, agent, review, and browsing hours across your workspaces.'
+            ),
+            icon: Clock,
+            searchEntries: getHourTrackingSettingsSearchEntries(t),
+            group: 'workflows' as const
+          }
+        ]
+      : []),
     {
       id: 'git',
       title: t('auto.hooks.useSettingsNavigationMetadata.09607cb0fe', 'Git & Source Control'),
