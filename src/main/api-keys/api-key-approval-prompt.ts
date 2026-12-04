@@ -39,7 +39,7 @@ export function apiKeyApprovalPrompt(
     },
     translate
   )
-  const asked = questionCopy(translate, entry, who.middle, question, pastLimit !== null)
+  const asked = questionCopy(translate, entry, who.middle, question, pastLimit)
   return {
     touchIdReason: asked.touchId,
     dialog: {
@@ -72,17 +72,14 @@ function questionCopy(
   entry: ApiKeyEntry,
   caller: string,
   question: ApiKeyUseQuestion,
-  pastLimit: boolean
-): { title: string; touchId: string; lines: string[] } {
+  pastLimit: ApiKeyPastLimit | null
+): { title: string; touchId: string | null; lines: string[] } {
   if (question.kind === 'program') {
-    const named = { caller, key: entry.name, program: question.program }
     return {
       title: translate('apiKeyApproval.program.title', 'Let a program use an API key?'),
-      touchId: translate(
-        'apiKeyApproval.program.touchId',
-        'let {{caller}} run {{program}} with {{key}} until it exits',
-        named
-      ),
+      // Why no Touch ID: the person must read the whole command and the hosts it may reach, which
+      // only the dialog shows; Touch ID's one line could name the program alone.
+      touchId: null,
       lines: [
         translate('apiKeyApproval.program.command', 'Command: {{command}}', {
           command: question.command
@@ -98,19 +95,35 @@ function questionCopy(
   const named = { caller, key: entry.name, method: question.method, target: question.target }
   return {
     title: translate('apiKeyApproval.request.title', 'Use an API key?'),
-    touchId: pastLimit
-      ? translate(
-          'apiKeyApproval.request.touchIdPastLimit',
-          "let {{caller}} send {{key}} with {{method}} to {{target}}, past the key's daily limit",
-          named
-        )
-      : translate(
-          'apiKeyApproval.request.touchId',
-          'let {{caller}} send {{key}} with {{method}} to {{target}}',
-          named
-        ),
+    touchId: requestTouchId(translate, named, pastLimit),
     lines: [translate('apiKeyApproval.request.line', 'Request: {{method}} {{target}}', named)]
   }
+}
+
+function requestTouchId(
+  translate: AgentSecretTranslate,
+  named: Record<string, string>,
+  pastLimit: ApiKeyPastLimit | null
+): string {
+  if (pastLimit === null) {
+    return translate(
+      'apiKeyApproval.request.touchId',
+      'let {{caller}} send {{key}} with {{method}} to {{target}}',
+      named
+    )
+  }
+  // Why not the past-limit text: a count that failed says nothing about the limit.
+  return pastLimit === 'uncounted'
+    ? translate(
+        'apiKeyApproval.request.touchIdUncounted',
+        "let {{caller}} send {{key}} with {{method}} to {{target}}; Orca could not count today's uses of the key",
+        named
+      )
+    : translate(
+        'apiKeyApproval.request.touchIdPastLimit',
+        "let {{caller}} send {{key}} with {{method}} to {{target}}, past the key's daily limit",
+        named
+      )
 }
 
 function pastLimitLine(

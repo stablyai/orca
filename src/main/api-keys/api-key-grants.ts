@@ -4,9 +4,9 @@
  * request, and carries who it is for and how that was approved. It holds no value.
  *
  * A `keys run` grant is a lease its CLI renews while the child runs and ends when the child exits; a
- * CLI that dies stops renewing, so the grant lapses. A bot launch's grant lasts until that launch's
- * agent is closed by a person or dies while idle, the chat launches again, or the time limit. No grant
- * lives past {@link API_KEY_GRANT_MAX_MS}.
+ * CLI that dies stops renewing, so the grant lapses. A bot launch's grant lasts until that launch
+ * ends (its start fails or its agent stops in any way), the chat launches again, or the time limit. No
+ * grant lives past {@link API_KEY_GRANT_MAX_MS}.
  */
 import { randomBytes } from 'node:crypto'
 import type { ApiKeyAuditRecord, ApiKeyEnvLaunch } from '../../shared/api-keys/api-keys-types'
