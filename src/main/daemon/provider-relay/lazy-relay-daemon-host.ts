@@ -200,14 +200,19 @@ export async function adoptExistingLazyRelayClients(
  */
 export async function ensureLazyRelayClient(
   primaryRuntimeDir: string | null,
-  launcherFactory: (relayDir: string) => DaemonLauncher = (relayDir) =>
-    createOutOfProcessLauncher(relayDir, {
-      macosLoginSessionWatch: process.platform === 'darwin',
-      disableRustDaemon: true,
-      macLaunchdLabelSuffix: 'relay',
-      entryFileName: 'daemon-relay-entry.js'
-    })
+  launcherFactory?: (relayDir: string) => DaemonLauncher,
+  options?: { macosLoginSessionWatch?: boolean }
 ): Promise<DaemonClient | null> {
+  const macosLoginSessionWatch = options?.macosLoginSessionWatch ?? process.platform === 'darwin'
+  const resolveLauncher =
+    launcherFactory ??
+    ((relayDir: string) =>
+      createOutOfProcessLauncher(relayDir, {
+        macosLoginSessionWatch,
+        disableRustDaemon: true,
+        macLaunchdLabelSuffix: 'relay',
+        entryFileName: 'daemon-relay-entry.js'
+      }))
   if (!primaryRuntimeDir || (process.platform !== 'darwin' && process.platform !== 'linux')) {
     return null
   }
@@ -231,7 +236,7 @@ export async function ensureLazyRelayClient(
       if (epoch !== shutdownEpoch) {
         return null
       }
-      const launcher = launcherFactory(relayRuntimeDir)
+      const launcher = resolveLauncher(relayRuntimeDir)
       const handle = await launcher(socketPath, tokenPath, pidPath)
       if (epoch !== shutdownEpoch) {
         handle.releaseAdoptionLease?.()
