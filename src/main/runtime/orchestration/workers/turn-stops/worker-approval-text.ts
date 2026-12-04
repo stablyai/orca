@@ -22,12 +22,12 @@ export function describeCoordinatorAnswer(
   const commands = [
     ...(approve
       ? [
-          `\`orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason "<reason>"\``
+          `\`orchestration approve --dispatch ${dispatchId} --prompt ${approvalId} --reason '<reason>'\``
         ]
       : []),
     ...(deny
       ? [
-          `\`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason "<what to do instead>"\``
+          `\`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\``
         ]
       : [])
   ]

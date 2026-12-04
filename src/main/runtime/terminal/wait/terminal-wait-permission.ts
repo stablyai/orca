@@ -31,8 +31,6 @@ import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-list
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
 import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 
-import type { OrcaRuntimeWithStopExactTerminalsForWorktree } from '../stop/worktree-terminal-stop-targets'
-
 export type TerminalWaitPermissionInputs = ReturnType<
   OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission['getTerminalWaitPermissionInputs']
 >
@@ -49,12 +47,6 @@ export type TerminalInteractiveWaitEvidence = {
 }
 
 export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission extends OrcaRuntimeWithAgentPromptRequestCorrelation {
-  protected abstract getExistingTerminalHandlesForPtyId(
-    ...args: Parameters<
-      OrcaRuntimeWithStopExactTerminalsForWorktree['getExistingTerminalHandlesForPtyId']
-    >
-  ): ReturnType<OrcaRuntimeWithStopExactTerminalsForWorktree['getExistingTerminalHandlesForPtyId']>
-
   readOpenCodeStartupPromptOwner(ptyId: string, incarnationId: string, launchToken: string) {
     const pty = this.ptysById.get(ptyId)
     if (!pty || pty.incarnationId !== incarnationId) {
@@ -193,29 +185,6 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
       respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
       readScreenLines: () => this.readLiveTerminalScreenLines(ptyId)
     })
-  }
-
-  private readHookRowJoinForPty(ptyId: string): {
-    handles: string[]
-    paneKeys: Set<string>
-    hookRows: readonly AgentStatusIpcPayload[]
-  } | null {
-    const pty = this.ptysById.get(ptyId)
-    if (!pty) {
-      return null
-    }
-    const paneKeys = this.collectPaneKeysForPty(ptyId)
-    const ptyPaneKey = this.paneOfPty(pty).paneKey
-    if (ptyPaneKey) {
-      paneKeys.add(ptyPaneKey)
-    }
-    const readPane = this.getAgentStatusSnapshotForPaneFn
-    const hookRows = readPane
-      ? [...new Set([...paneKeys].flatMap((key) => readPane(key)))]
-      : this.getAgentStatusSnapshotFn?.()
-    return hookRows
-      ? { handles: this.getExistingTerminalHandlesForPtyId(ptyId), paneKeys, hookRows }
-      : null
   }
 
   private resolveTuiIdleHookBlockedText(

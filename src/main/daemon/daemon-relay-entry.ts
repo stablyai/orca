@@ -4,7 +4,10 @@ import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appima
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import { probeMacosLoginSessionAlive } from '../providers/shell-launch/macos/tcc-login-shell'
 import { setDaemonProcessName } from './daemon-process-name'
-import { readCurrentDaemonReadyIdentity } from './endpoint/identity/daemon-ready-identity'
+import {
+  readCurrentDaemonReadyIdentity,
+  reportDaemonReady
+} from './endpoint/identity/daemon-ready-identity'
 import {
   DAEMON_EXIT_ENDPOINT_OCCUPIED,
   DaemonEndpointUnavailableError
@@ -26,9 +29,7 @@ function canHostProviderSpawn(): boolean {
   ) {
     return false
   }
-  return /\/(?:Orca Agents|Orca Terminal Host)\.app\/Contents\/MacOS\/(?:Orca Agents|orca-terminal-host)$/.test(
-    process.execPath
-  )
+  return process.execPath.endsWith('/Orca Agents.app/Contents/MacOS/Orca Agents')
 }
 
 export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise<void> {
@@ -145,10 +146,7 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
   await server.start()
   deathWatch?.start()
 
-  if (process.send) {
-    process.send({ type: 'ready', ...readyIdentity })
-  }
-  daemonLog.log('ready')
+  reportDaemonReady(readyIdentity, daemonLog)
 }
 
 if (process.env.ORCA_RELAY_ENTRY_NO_AUTOSTART !== '1') {
