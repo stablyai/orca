@@ -30968,6 +30968,21 @@
     }
   },
   "usage": {
+    "allHosts": {
+      "stale": "Veraltet",
+      "notSelected": "nicht ausgewählt",
+      "offline": "Offline",
+      "connecting": "Verbinde…",
+      "thisComputer": "Dieser Computer",
+      "unknownAccount": "Unbekanntes Konto"
+    },
+    "hostView": {
+      "aria": "Angezeigte Hosts",
+      "all": "Alle Hosts",
+      "allTooltip": "Dieser Computer und alle gekoppelten Hosts",
+      "focused": "Fokussierter Host",
+      "focusedTooltip": "Der Host des fokussierten Arbeitsbereichs"
+    },
     "failure": {
       "unavailable": "Die Nutzung ist nicht verfügbar. Zum erneuten Verbinden „Aktualisieren“ versuchen.",
       "setting": "Die Änderung der Erfassung konnte nicht bestätigt werden. Erneut versuchen, die Einstellung zu ändern.",

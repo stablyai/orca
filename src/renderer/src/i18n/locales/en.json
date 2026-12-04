@@ -32304,10 +32304,12 @@
       "retry": "Refresh"
     },
     "allHosts": {
+      "stale": "Stale",
       "notSelected": "not selected",
       "offline": "Offline",
       "connecting": "Connecting…",
-      "thisComputer": "This computer"
+      "thisComputer": "This computer",
+      "unknownAccount": "Unknown account"
     },
     "hostView": {
       "aria": "Hosts shown",

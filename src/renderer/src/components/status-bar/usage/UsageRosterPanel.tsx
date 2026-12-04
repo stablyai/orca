@@ -110,7 +110,7 @@ export function UsageRow({
         )}
       </div>
       {caption ? (
-        <span className="truncate pl-[30px] text-2xs text-muted-foreground">{caption}</span>
+        <span className="break-words pl-[30px] text-2xs text-muted-foreground">{caption}</span>
       ) : null}
       {state.detail ? (
         <span className="pl-[30px] text-[11px] break-words text-muted-foreground">

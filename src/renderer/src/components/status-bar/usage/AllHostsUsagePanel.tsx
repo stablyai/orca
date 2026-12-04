@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   accountOwnerFor,
   wslHostDistroForTarget
@@ -16,10 +16,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import {
-  getUsageWindowSections,
-  hasUsageData
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import {
   ownerUsageSettings,
@@ -30,8 +27,8 @@ import { UsagePopoverHeader, type UsageHostView } from './UsagePopoverHeader'
 import { UsagePopoverFooter } from './UsagePopoverFooter'
 import { isRuntimeHostContactRevoked } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { UsageRow } from './UsageRosterPanel'
-import { formatResetCreditExpiry } from './provider-usage-panel'
-import { hostUsageRows, type HostUsageRow } from './host-usage-rows'
+import { formatResetCreditExpiry, formatTimeAgo } from './provider-usage-panel'
+import { hostUsageClockTimes, hostUsageRows, type HostUsageRow } from './host-usage-rows'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { useAccountOwnerUsage, type OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
@@ -46,12 +43,26 @@ export type RenderHostUsageRow = (
   usage: OwnerUsageRateLimits
 ) => React.ReactNode
 
-function rowCaption(row: HostUsageRow, t: Translate): string | null {
+function rowCaption(row: HostUsageRow, t: Translate, locale: string): string | null {
   const credits = row.limits.rateLimitResetCredits?.availableCount ?? 0
   return (
     [
-      row.accountLabel,
+      row.accountLabel ??
+        (row.limits.provider === 'claude' || row.limits.provider === 'codex'
+          ? t('usage.allHosts.unknownAccount', 'Unknown account')
+          : null),
       row.inactive ? t('usage.allHosts.notSelected', 'not selected') : null,
+      row.limits.provider === 'claude' || row.limits.provider === 'codex'
+        ? row.lastUpdatedAt
+          ? t('auto.components.status.bar.tooltip.updatedAgo', 'Updated {{time}}', {
+              time: formatTimeAgo(row.lastUpdatedAt, t)
+            })
+          : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
+        : null,
+      row.snapshotState === 'stale' ? t('usage.allHosts.stale', 'Stale') : null,
+      row.snapshotState === 'error'
+        ? t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed')
+        : null,
       credits > 0
         ? t(
             'auto.components.status.bar.tooltip.rateLimitResetsAvailable',
@@ -67,7 +78,7 @@ function rowCaption(row: HostUsageRow, t: Translate): string | null {
             row.limits.rateLimitResetCredits?.nextExpiresAt,
             credits,
             t
-          )?.replace(/^\p{Lu}/u, (letter) => letter.toLocaleLowerCase())
+          )?.replace(/^\p{Lu}/u, (letter) => letter.toLocaleLowerCase(locale))
         : null
     ]
       .filter(Boolean)
@@ -93,6 +104,7 @@ function HostUsageSection({
   refreshers: Map<string, () => Promise<void>>
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const environments = useAppStore((s) => s.runtimeEnvironments)
   const local = useAppStore((s) => s.rateLimits)
   const settings = useAppStore((s) => s.settings)
@@ -122,30 +134,46 @@ function HostUsageSection({
     statusBarItems,
     remote ? null : detectedAgentIds
   )
-  const accountRows = (provider: 'claude' | 'codex') =>
-    getOwnerAccountRows(
+  const accountRows = (provider: 'claude' | 'codex') => {
+    const rows = getOwnerAccountRows(
       provider,
       usage,
       localAccounts?.[provider] ?? EMPTY_ROSTERS[provider],
       EMPTY_ROSTERS[provider]
     )
+    return {
+      ...rows,
+      rosterKnown:
+        rows.rosterKnown &&
+        (remote && !distro
+          ? true
+          : localAccounts !== null && !localAccounts.failedProviders?.includes(provider))
+    }
+  }
   const status = usage.remoteUnreachable
     ? t('usage.allHosts.offline', 'Offline')
     : remote && !distro && usage.accounts === null
       ? t('usage.allHosts.connecting', 'Connecting…')
       : null
-  // Why: an unreachable or still-connecting host has no readings it can vouch for yet.
+  const claude = accountRows('claude')
+  const codex = accountRows('codex')
+  const cached = [...claude.inactiveAccounts, ...codex.inactiveAccounts]
+  const clockReadings = [
+    ...providers,
+    ...cached.flatMap((entry) => (entry.rateLimits ? [entry.rateLimits] : []))
+  ]
+  const now = useResetCountdownClock(hostUsageClockTimes(clockReadings))
+  // An unreachable or still-connecting host has no readings it can vouch for yet.
   const rows = status
     ? []
-    : hostUsageRows(providers, {
-        claude: accountRows('claude'),
-        codex: accountRows('codex')
-      })
-  const now = useResetCountdownClock(
-    rows.flatMap((row) =>
-      getUsageWindowSections(row.limits).flatMap((s) => (s.window ? [s.window.resetsAt] : []))
-    )
-  )
+    : hostUsageRows(
+        providers,
+        {
+          ...(statusBarItems.includes('claude') ? { claude } : {}),
+          ...(statusBarItems.includes('codex') ? { codex } : {})
+        },
+        now
+      )
   if (rows.length === 0 && !status) {
     return null
   }
@@ -166,7 +194,7 @@ function HostUsageSection({
             showSignInAction={false}
             now={now}
             mode={mode}
-            caption={rowCaption(row, t)}
+            caption={rowCaption(row, t, locale)}
           />
         )
         if (isOwnerNotSetUpPlaceholder(row.limits)) {
@@ -228,6 +256,13 @@ export function AllHostsUsagePanel({
   const refreshLocal = useAppStore((s) => s.refreshRateLimits)
   const [localAccounts, setLocalAccounts] = useState<ProviderAccountsSnapshot | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const [refreshers] = useState(() => new Map<string, () => Promise<void>>())
   // Why: remote rosters ride each host's stream; this one labels the local accounts while open.
   useEffect(
@@ -241,7 +276,11 @@ export function AllHostsUsagePanel({
     void Promise.allSettled([
       refreshLocal(),
       ...[...refreshers.values()].map((refresh) => refresh())
-    ]).then(() => setRefreshing(false))
+    ]).then(() => {
+      if (mounted.current) {
+        setRefreshing(false)
+      }
+    })
   }
   return (
     <div data-usage-all-hosts="" className="@container w-full text-xs">
