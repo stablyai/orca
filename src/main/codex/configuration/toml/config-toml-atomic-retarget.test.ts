@@ -39,12 +39,14 @@ it('refuses to publish when a regular config path is replaced by a symlink befor
     writeFileSync(configPath, 'model = "v1"\n')
     writeFileSync(externalTarget, 'model = "external"\n')
 
+    let symlinkCreated = false
     beforeTempWrite.mockImplementation((path) => {
       if (path.endsWith('.tmp')) {
         beforeTempWrite.mockReset()
         unlinkSync(configPath)
         try {
           symlinkSync(externalTarget, configPath)
+          symlinkCreated = true
         } catch {
           // Restore on platforms without symlink privilege.
           writeFileSync(configPath, 'model = "v1"\n')
@@ -55,8 +57,9 @@ it('refuses to publish when a regular config path is replaced by a symlink befor
     const result = writeTomlConfigAtomically(configPath, 'model = "v2"\n', 'model = "v1"\n', {
       backup: false
     })
-    if (lstatSync(configPath).isSymbolicLink()) {
+    if (symlinkCreated) {
       expect(result).toBe(false)
+      expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
       expect(readFileSync(externalTarget, 'utf-8')).toBe('model = "external"\n')
     }
   } finally {
