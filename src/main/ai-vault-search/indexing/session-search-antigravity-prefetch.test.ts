@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import {
   antigravityHistoryPromptHash,
-  findAntigravityPromptBucketWorkspace
+  findAntigravityPromptBucketWorkspace,
+  indexAntigravityHistory
 } from '../../ai-vault/scanners/antigravity/antigravity-history-prompt'
 import { cohortAntigravityCandidatesByRoot } from '../../ai-vault/scanners/antigravity/antigravity-workspace-scan'
 import { createAntigravityWorkspaceResolver } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-history'
@@ -154,6 +155,37 @@ it('binary-searches prompt buckets, caps opening-prompt reads at 256 KiB, cohort
     })
 
     // Already-parsed sessions without allowOpeningPromptRead never trigger opening-prompt reads.
+    // ID-bearing history.jsonl rows stay out of byPrompt so another session cannot steal their workspace.
+    const idOnlyHistory = indexAntigravityHistory(
+      JSON.stringify({
+        conversationId: 'conv-a',
+        display: 'continue',
+        workspace: '/Users/ada/repo-a',
+        timestamp: '2026-12-04T09:05:00.000Z'
+      })
+    )
+    expect(idOnlyHistory.byId.get('conv-a')).toBe('/Users/ada/repo-a')
+    expect(idOnlyHistory.byPrompt.size).toBe(0)
+
+    // ACP sessions without a .meta cwd fall through to summary DB lookup.
+    const acpSummaryResolver = createAntigravityWorkspaceResolver(
+      async () => null,
+      async (_dbPath, sessionId) => (sessionId === 'acp-no-meta' ? '/Users/ada/acp-summary' : null)
+    )
+    expect(
+      (
+        await acpSummaryResolver.enrich(
+          {
+            agent: 'antigravity',
+            sessionId: 'acp-no-meta',
+            filePath:
+              '/state/antigravity-acp/brain/acp-no-meta/.system_generated/logs/transcript.jsonl',
+            cwd: null
+          },
+          '/state/antigravity-acp/history.jsonl'
+        )
+      ).cwd
+    ).toBe('/Users/ada/acp-summary')
     const legacyRoot = join(tmpDir, 'legacy-root')
     const legacyHistory = join(legacyRoot, 'history.jsonl')
     await mkdir(join(legacyRoot, 'brain', 'leg-0', '.system_generated', 'logs'), {

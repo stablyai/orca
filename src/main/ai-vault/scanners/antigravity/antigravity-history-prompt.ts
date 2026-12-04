@@ -81,13 +81,13 @@ export function indexAntigravityHistory(content: string | null): AntigravityHist
       } else if (index.byId.get(id) !== workspace) {
         index.byId.set(id, null)
       }
+      // Keep ID-bearing rows out of byPrompt so another conversation cannot match them by prompt.
+      continue
     }
     if (!promptHash) {
       continue
     }
-    if (!id) {
-      index.hasPromptOnlyEntries = true
-    }
+    index.hasPromptOnlyEntries = true
     const entries = index.byPrompt.get(promptHash) ?? []
     entries.push({ timestampMs: entryTimestampMs, workspace })
     index.byPrompt.set(promptHash, entries)
@@ -144,4 +144,26 @@ export function findAntigravityPromptBucketWorkspace(
   // Prompt hash and timestamp proximity identify a workspace only when one history row matches.
   const second = entries[lo + 1]
   return second && second.timestampMs <= maxTime ? null : first.workspace
+}
+
+export function findAntigravityIndexedWorkspace(
+  session: {
+    sessionId: string
+    antigravityOpeningPrompt?: { hash: string; timestamp: string | null }
+  },
+  index: {
+    byId: ReadonlyMap<string, string | null>
+    byPrompt: ReadonlyMap<string, readonly AntigravityHistoryEntry[]>
+    workspaceUriPathById: ReadonlyMap<string, string | null>
+  }
+): string | null {
+  if (index.byId.has(session.sessionId)) {
+    return index.byId.get(session.sessionId) ?? null
+  }
+  // WorkspaceURIs paths are last because they are not canonicalized (/tmp vs /private/tmp).
+  return (
+    findAntigravityPromptBucketWorkspace(session.antigravityOpeningPrompt, index.byPrompt) ??
+    index.workspaceUriPathById.get(session.sessionId) ??
+    null
+  )
 }

@@ -21,7 +21,7 @@ import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem
 import { parseJsonObject } from '../../parsing/session-json-object'
 import {
   estimateAntigravityWorkspaceIndexBytes,
-  findAntigravityPromptBucketWorkspace,
+  findAntigravityIndexedWorkspace,
   indexAntigravityHistory,
   type AntigravityHistoryIndex
 } from './antigravity-history-prompt'
@@ -132,6 +132,11 @@ export type AntigravitySummaryWorkspaceLookup = (
   historyPath: string
 ) => Promise<string | null>
 
+const EMPTY_ALREADY_RESOLVED = {
+  byId: new Map<string, string | null>(),
+  workspaceUriPathById: new Map<string, string | null>()
+}
+
 export function createAntigravityWorkspaceResolver(
   readHistory: (historyPath: string, onTransientError?: () => void) => Promise<string | null>,
   lookupSummaryWorkspace?: AntigravitySummaryWorkspaceLookup,
@@ -217,6 +222,30 @@ export function createAntigravityWorkspaceResolver(
     return pending
   }
 
+  async function enrichFromSummary<T extends AntigravityWorkspaceTarget>(
+    session: T,
+    historyPath: string,
+    alreadyResolved: Parameters<AntigravitySummaryWorkspaceLookup>[2]
+  ): Promise<T> {
+    if (!lookupSummaryWorkspace) {
+      return session
+    }
+    try {
+      const summaryWorkspace = await lookupSummaryWorkspace(
+        antigravitySummariesDbPath(historyPath),
+        session.sessionId,
+        alreadyResolved,
+        historyPath
+      )
+      return summaryWorkspace ? { ...session, cwd: summaryWorkspace } : session
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw error
+      }
+      return session
+    }
+  }
+
   return {
     async enrich(session, historyPath, enrichOptions) {
       if (session.agent !== 'antigravity' || session.cwd) {
@@ -238,17 +267,17 @@ export function createAntigravityWorkspaceResolver(
           const resolved = typeof metadata?.cwd === 'string' ? metadata.cwd.trim() : ''
           return resolved && resolved.length <= 4096 ? resolved : null
         })
-        return cwd ? { ...session, cwd } : session
+        return cwd
+          ? { ...session, cwd }
+          : enrichFromSummary(session, historyPath, EMPTY_ALREADY_RESOLVED)
       }
       const resolvedIndex = await memoizeMetadata(indexes, historyPath, historyPath, () =>
         loadWorkspaceIndex(historyPath).then((built) => {
           const maxBytes = options?.maxRetainedIndexBytes
           if (maxBytes !== undefined) {
             const bytes = estimateAntigravityWorkspaceIndexBytes(built)
-            const prev = indexBytes.get(historyPath) ?? 0
+            retainedIndexBytes += bytes - (indexBytes.get(historyPath) ?? 0)
             indexBytes.set(historyPath, bytes)
-            retainedIndexBytes += bytes - prev
-            // Always retain the active root for the current scan; evict older sibling roots over budget.
             while (retainedIndexBytes > maxBytes && indexBytes.size > 1) {
               const oldest = indexBytes.keys().next().value
               if (oldest === undefined || oldest === historyPath) {
@@ -275,44 +304,15 @@ export function createAntigravityWorkspaceResolver(
               )
             }
           : session
-      const workspace = findAntigravityWorkspace(targetSession, resolvedIndex)
+      const workspace = findAntigravityIndexedWorkspace(targetSession, resolvedIndex)
       if (
         workspace !== null ||
         resolvedIndex.byId.has(session.sessionId) ||
-        resolvedIndex.workspaceUriPathById.has(session.sessionId) ||
-        !lookupSummaryWorkspace
+        resolvedIndex.workspaceUriPathById.has(session.sessionId)
       ) {
         return workspace ? { ...session, cwd: workspace } : session
       }
-      try {
-        const summaryWorkspace = await lookupSummaryWorkspace(
-          antigravitySummariesDbPath(historyPath),
-          session.sessionId,
-          resolvedIndex,
-          historyPath
-        )
-        return summaryWorkspace ? { ...session, cwd: summaryWorkspace } : session
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') {
-          throw error
-        }
-        return session
-      }
+      return enrichFromSummary(session, historyPath, resolvedIndex)
     }
   }
-}
-
-function findAntigravityWorkspace(
-  session: AntigravityWorkspaceTarget,
-  index: AntigravityWorkspaceIndex
-): string | null {
-  if (index.byId.has(session.sessionId)) {
-    return index.byId.get(session.sessionId) ?? null
-  }
-  // WorkspaceURIs paths are last because they are not canonicalized (/tmp vs /private/tmp).
-  return (
-    findAntigravityPromptBucketWorkspace(session.antigravityOpeningPrompt, index.byPrompt) ??
-    index.workspaceUriPathById.get(session.sessionId) ??
-    null
-  )
 }

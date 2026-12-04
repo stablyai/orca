@@ -28,6 +28,8 @@ export type RootBackfillState = {
   fullWrapPending: boolean
   /** Completed full sweeps under persistent optional-metadata failure at this fingerprint. */
   partialFailureSweeps: number
+  /** True when an earlier deadline-limited pass in this sweep saw an optional metadata failure. */
+  partialFailurePending?: boolean
   /** history.jsonl fingerprint last fully checked for legacy prompt-only matches. */
   promptCheckedHistoryFingerprint?: string | null
   /** Highest cursor checked at promptCheckedHistoryFingerprint so WAL-only churn skips prefix reads. */
@@ -70,6 +72,7 @@ export function initRootBackfillState(
     fullCursor: keepCursor,
     fullWrapPending: keepCursor !== null,
     partialFailureSweeps: 0,
+    partialFailurePending: false,
     promptCheckedHistoryFingerprint: keepPromptChecked ? beforeHistoryFp : null,
     promptCheckedMaxCursor: keepPromptChecked ? (existing.promptCheckedMaxCursor ?? null) : null,
     recentCheckedPaths: new Set()
@@ -133,6 +136,7 @@ export function commitBackfillPass(
   if (progress.afterFingerprint !== progress.beforeFingerprint) {
     state.fingerprint = progress.afterFingerprint
     state.partialFailureSweeps = 0
+    state.partialFailurePending = false
     state.recentCheckedPaths.clear()
     if (
       historyFingerprintFromWorkspaceFingerprint(progress.afterFingerprint) !==
@@ -155,8 +159,13 @@ export function commitBackfillPass(
     return
   }
   const historyFp = historyFingerprintFromWorkspaceFingerprint(progress.afterFingerprint)
-  if (progress.partialFailure) {
+  const effectivePartialFailure = Boolean(
+    progress.partialFailure ||
+    (progress.full && !progress.incomplete && state.partialFailurePending)
+  )
+  if (effectivePartialFailure) {
     if (progress.full && !progress.incomplete) {
+      state.partialFailurePending = false
       // Allow one retry sweep for transient errors; settle afterward until metadata changes.
       state.partialFailureSweeps += 1
       if (state.partialFailureSweeps > MAX_PARTIAL_FAILURE_SWEEPS) {
@@ -169,6 +178,7 @@ export function commitBackfillPass(
     }
     if (progress.full) {
       state.fullCursor = progress.lastFullCursor
+      state.partialFailurePending = true
     }
     return
   }

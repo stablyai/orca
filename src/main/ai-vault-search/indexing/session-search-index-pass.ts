@@ -113,7 +113,6 @@ export async function runSessionSearchIndexPass(
       }
       admitted = true
       read += 1
-      readPaths.add(path)
       try {
         await parseAgentSessionFileCached(
           candidate,
@@ -123,6 +122,7 @@ export async function runSessionSearchIndexPass(
           options.signal,
           true
         )
+        readPaths.add(path)
       } catch (error) {
         throwIfAiVaultScanCancelled(options.signal)
         console.warn(

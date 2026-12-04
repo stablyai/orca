@@ -18,6 +18,7 @@ import {
   type BackfillItem
 } from './session-search-antigravity-backfill-cursor'
 import {
+  ACP_ALL_MISSING_FINGERPRINT,
   ALL_MISSING_FINGERPRINT,
   antigravityAcpWorkspaceFingerprint,
   antigravityWorkspaceFingerprint,
@@ -63,6 +64,7 @@ export async function backfillAntigravitySessionCwds(args: {
   if (!acceptsReads()) {
     return { outOfTime: false }
   }
+  args.cache?.syncRetentionCutoff(args.store.retentionCutoff)
   invalidateRootsWithReadFailures(args)
   const byHistoryPath = collectMissingCwdItems({
     retentionCutoff: args.store.retentionCutoff,
@@ -110,7 +112,7 @@ export async function backfillAntigravitySessionCwds(args: {
     const beforeHistoryFp = historyFingerprintFromWorkspaceFingerprint(beforeFingerprint)
     if (
       beforeFingerprint === ALL_MISSING_FINGERPRINT ||
-      (isAcpRoot && beforeFingerprint === 'missing')
+      (isAcpRoot && beforeFingerprint === ACP_ALL_MISSING_FINGERPRINT)
     ) {
       recordMissingBackfillRoot(state, items, args.full)
       args.cache?.setBackfill(historyPath, state)

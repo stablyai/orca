@@ -26,6 +26,7 @@ import {
 const MAX_ROOT_MEMOS = 2_048
 export const MAX_PARSED_INDEX_BYTES = ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES
 export const ALL_MISSING_FINGERPRINT = 'missing|missing|missing|missing|missing|missing'
+export const ACP_ALL_MISSING_FINGERPRINT = 'missing|missing|missing'
 
 type WorkspaceIndex = Parameters<AntigravityWorkspaceIndexCache['set']>[2]
 
@@ -41,6 +42,7 @@ export class AntigravityWorkspaceSearchCache {
   private readonly parsedIndexes = new Map<string, CachedRootIndex>()
   private parsedIndexBytes = 0
   private lastRootCursor: string | null = null
+  private lastRetentionCutoff: number | null | undefined = undefined
 
   readonly indexCache: AntigravityWorkspaceIndexCache = {
     get: (historyPath, fingerprint) => {
@@ -139,11 +141,22 @@ export class AntigravityWorkspaceSearchCache {
     this.lastRootCursor = historyPath
   }
 
+  /** Drop completion memos if retention widens so newly eligible older rows are not skipped. */
+  syncRetentionCutoff(cutoff: number | null): void {
+    const prev = this.lastRetentionCutoff
+    this.lastRetentionCutoff = cutoff
+    if (prev !== undefined && prev !== null && (cutoff === null || cutoff < prev)) {
+      this.roots.clear()
+      this.lastRootCursor = null
+    }
+  }
+
   clear(): void {
     this.roots.clear()
     this.parsedIndexes.clear()
     this.parsedIndexBytes = 0
     this.lastRootCursor = null
+    this.lastRetentionCutoff = undefined
   }
 
   private evictParsedIndexes(): void {
@@ -182,19 +195,14 @@ export async function antigravityAcpWorkspaceFingerprint(
   signal?: AbortSignal
 ): Promise<string | null> {
   const conversationsDir = join(dirname(historyPath), 'conversations')
-  try {
-    const stats = await wslGatedStat(conversationsDir, 'scan', signal)
-    return stats.isDirectory() ? `dir:${stats.mtimeMs}:${stats.size}` : 'missing'
-  } catch (error) {
-    throwIfAiVaultScanCancelled(signal)
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw error
-    }
-    if (error instanceof WslTranscriptFsError) {
-      return null
-    }
-    return 'missing'
-  }
+  const summariesDbPath = antigravitySummariesDbPath(historyPath)
+  const walPath = `${summariesDbPath}-wal`
+  return statFingerprint(
+    [conversationsDir, summariesDbPath, walPath],
+    walPath,
+    signal,
+    conversationsDir
+  )
 }
 
 export async function antigravityWorkspaceFingerprint(
@@ -220,13 +228,17 @@ export async function antigravityWorkspaceFingerprint(
 async function statFingerprint(
   paths: readonly string[],
   walPath: string | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  dirPath?: string
 ): Promise<string | null> {
   try {
     const parts = await Promise.all(
       paths.map(async (path) => {
         try {
           const stats = await wslGatedStat(path, 'scan', signal)
+          if (path === dirPath) {
+            return stats.isDirectory() ? `dir:${stats.mtimeMs}:${stats.size}` : 'missing'
+          }
           // Read-only WAL opens can create/remove a 0-byte -wal file; treat empty WAL as absent.
           if (!stats.isFile() || (path === walPath && stats.size === 0)) {
             return 'missing'
