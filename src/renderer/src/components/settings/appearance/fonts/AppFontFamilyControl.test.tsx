@@ -46,7 +46,7 @@ function renderControl(initialValue: string): {
 } {
   const onUpdate = vi.fn()
   render(<Harness initialValue={initialValue} onUpdate={onUpdate} />)
-  return { input: screen.getByRole('combobox') as HTMLInputElement, onUpdate }
+  return { input: screen.getByRole<HTMLInputElement>('combobox'), onUpdate }
 }
 
 function clickClear(): void {

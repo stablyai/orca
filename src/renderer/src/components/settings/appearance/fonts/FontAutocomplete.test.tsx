@@ -42,7 +42,7 @@ describe('FontAutocomplete clear button', () => {
   it('commits an empty value immediately in change mode', () => {
     const onChange = vi.fn()
     render(<Harness onChange={onChange} />)
-    const input = screen.getByRole('combobox') as HTMLInputElement
+    const input = screen.getByRole<HTMLInputElement>('combobox')
 
     clickClear()
 
@@ -54,7 +54,7 @@ describe('FontAutocomplete clear button', () => {
   it('defers committing an empty value until blur in blur mode', () => {
     const onChange = vi.fn()
     render(<Harness commitMode="blur" onChange={onChange} />)
-    const input = screen.getByRole('combobox') as HTMLInputElement
+    const input = screen.getByRole<HTMLInputElement>('combobox')
 
     clickClear()
     expect(onChange).not.toHaveBeenCalled()
