@@ -59,7 +59,9 @@ function createDeps(): RuntimeProjectGroupDependencies {
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal store double for deleteFolderWorkspaceRow coalescing test.
     getStore: () => store as never,
-    resolveRepo: () => undefined,
+    resolveRepo: async () => {
+      throw new Error('unexpected resolveRepo')
+    },
     resolveFolderConnectionId: () => null,
     acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
     teardownFolderWorkspacePtys: async () => {},
