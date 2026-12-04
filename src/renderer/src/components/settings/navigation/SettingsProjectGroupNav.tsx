@@ -31,11 +31,7 @@ export function useSettingsProjectGroupCollapse(
   projectTree: readonly SettingsProjectTreeNode[],
   activeSectionId: string,
   revealRequestTick = 0
-): {
-  collapsedGroupIds: ReadonlySet<string>
-  toggleGroup: (groupId: string) => void
-  revealSection: (sectionId: string) => void
-} {
+) {
   const [collapsedGroupIds, setCollapsedGroupIds] = useState<ReadonlySet<string>>(() => new Set())
   const [revealedTarget, setRevealedTarget] = useState({
     sectionId: activeSectionId,
@@ -172,22 +168,9 @@ function SettingsProjectGroupScriptsRow({
 
 function SettingsProjectGroupRow({
   node,
-  collapsedGroupIds,
-  onToggleGroup,
-  activeSectionId,
-  activeCheckout,
-  projectSuffixes,
-  navItemClassName,
-  onSelectSection
-}: {
+  ...shared
+}: Omit<SettingsProjectGroupNavProps, 'nodes'> & {
   node: SettingsProjectGroupTreeNode
-  collapsedGroupIds: ReadonlySet<string>
-  onToggleGroup: (groupId: string) => void
-  activeSectionId: string
-  activeCheckout?: ProjectHostSetup
-  projectSuffixes: ReadonlyMap<string, string>
-  navItemClassName: (active: boolean) => string
-  onSelectSection: (sectionId: string, checkout?: SettingsProjectHostSelection) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hostId = getRepoExecutionHostId(node.group)
@@ -196,9 +179,22 @@ function SettingsProjectGroupRow({
     isRemoteHost ? selectExecutionHostDisplayLabel(state, hostId, { t }) : null
   )
   const hasChildren = node.scriptsEntries.length > 0 || node.children.length > 0
-  const open = !collapsedGroupIds.has(node.group.id)
+  const open = !shared.collapsedGroupIds.has(node.group.id)
   const groupTitle = remoteHostLabel ? `${node.group.name} (${remoteHostLabel})` : node.group.name
   const paddingInlineStart = getSettingsProjectNavPaddingStart(node.depth)
+  const headerContent = (
+    <>
+      <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+        <FolderTree className="size-3" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1 truncate">
+        {node.group.name}
+        {remoteHostLabel ? (
+          <span className="font-normal text-muted-foreground"> ({remoteHostLabel})</span>
+        ) : null}
+      </span>
+    </>
+  )
 
   if (!hasChildren) {
     return (
@@ -207,40 +203,24 @@ function SettingsProjectGroupRow({
         className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] font-semibold text-worktree-sidebar-foreground"
         title={groupTitle}
       >
-        <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-          <FolderTree className="size-3" aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1 truncate">
-          {node.group.name}
-          {remoteHostLabel ? (
-            <span className="font-normal text-muted-foreground"> ({remoteHostLabel})</span>
-          ) : null}
-        </span>
+        {headerContent}
       </div>
     )
   }
 
   return (
-    <Collapsible open={open} onOpenChange={() => onToggleGroup(node.group.id)}>
+    <Collapsible open={open} onOpenChange={() => shared.onToggleGroup(node.group.id)}>
       <CollapsibleTrigger asChild>
         <button
           type="button"
           style={{ paddingInlineStart }}
           className={cn(
-            navItemClassName(false),
+            shared.navItemClassName(false),
             'pe-0 font-semibold text-worktree-sidebar-foreground'
           )}
           title={groupTitle}
         >
-          <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-            <FolderTree className="size-3" aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1 truncate">
-            {node.group.name}
-            {remoteHostLabel ? (
-              <span className="font-normal text-muted-foreground"> ({remoteHostLabel})</span>
-            ) : null}
-          </span>
+          {headerContent}
           <span className="flex h-5 w-6 shrink-0 items-center justify-center text-muted-foreground">
             <ChevronRight
               className={cn('size-3 transition-transform duration-150', open && 'rotate-90')}
@@ -258,21 +238,12 @@ function SettingsProjectGroupRow({
                 entry={entry}
                 showHostSuffix={node.scriptsEntries.length > 1}
                 depth={node.depth + 1}
-                active={activeSectionId === entry.sectionId}
-                navItemClassName={navItemClassName}
-                onSelectSection={onSelectSection}
+                active={shared.activeSectionId === entry.sectionId}
+                navItemClassName={shared.navItemClassName}
+                onSelectSection={shared.onSelectSection}
               />
             ))}
-            <SettingsProjectGroupNav
-              nodes={node.children}
-              collapsedGroupIds={collapsedGroupIds}
-              onToggleGroup={onToggleGroup}
-              activeSectionId={activeSectionId}
-              activeCheckout={activeCheckout}
-              projectSuffixes={projectSuffixes}
-              navItemClassName={navItemClassName}
-              onSelectSection={onSelectSection}
-            />
+            <SettingsProjectGroupNav nodes={node.children} {...shared} />
           </div>
         </CollapsibleContent>
       ) : null}
@@ -282,39 +253,25 @@ function SettingsProjectGroupRow({
 
 export function SettingsProjectGroupNav({
   nodes,
-  collapsedGroupIds,
-  onToggleGroup,
-  activeSectionId,
-  activeCheckout,
-  projectSuffixes,
-  navItemClassName,
-  onSelectSection
+  ...shared
 }: SettingsProjectGroupNavProps): React.JSX.Element {
   return (
     <>
       {nodes.map((node) =>
         node.kind === 'group' ? (
-          <SettingsProjectGroupRow
-            key={`group:${node.group.id}`}
-            node={node}
-            collapsedGroupIds={collapsedGroupIds}
-            onToggleGroup={onToggleGroup}
-            activeSectionId={activeSectionId}
-            activeCheckout={activeCheckout}
-            projectSuffixes={projectSuffixes}
-            navItemClassName={navItemClassName}
-            onSelectSection={onSelectSection}
-          />
+          <SettingsProjectGroupRow key={`group:${node.group.id}`} node={node} {...shared} />
         ) : (
           <SettingsProjectNavRow
             key={node.section.project?.selectionKey ?? node.section.id}
             section={node.section}
             depth={node.depth}
-            suffix={projectSuffixes.get(node.section.id)}
-            active={activeSectionId === node.section.id}
-            activeCheckout={activeSectionId === node.section.id ? activeCheckout : undefined}
-            navItemClassName={navItemClassName}
-            onSelectSection={onSelectSection}
+            suffix={shared.projectSuffixes.get(node.section.id)}
+            active={shared.activeSectionId === node.section.id}
+            activeCheckout={
+              shared.activeSectionId === node.section.id ? shared.activeCheckout : undefined
+            }
+            navItemClassName={shared.navItemClassName}
+            onSelectSection={shared.onSelectSection}
           />
         )
       )}

@@ -30,10 +30,7 @@ export const SETTINGS_CHECKOUT_EXTRA_INDENT = 24
 const EMPTY_FOLDER_COUNTS: ReadonlyMap<string, number> = new Map()
 const EMPTY_SCRIPTS_ENTRIES: readonly SettingsProjectGroupScriptsEntry[] = []
 
-export type SettingsProjectGroupScriptsEntry = {
-  sectionId: string
-  group: ProjectGroup
-}
+export type SettingsProjectGroupScriptsEntry = { sectionId: string; group: ProjectGroup }
 
 export type SettingsProjectGroupTreeNode = {
   kind: 'group'
@@ -61,18 +58,11 @@ export function getSettingsGroupSectionId(ownerId: string): string {
   return `group-${encodeURIComponent(ownerId)}`
 }
 
-function getHostScopedRepoKey(hostId: string, repoId: string): string {
-  return `${hostId}\0${repoId}`
-}
-
-function indexRepos(repos: readonly Repo[]): {
-  reposByHostAndId: Map<string, Repo>
-  reposById: Map<string, Repo>
-} {
+function indexRepos(repos: readonly Repo[]) {
   const reposByHostAndId = new Map<string, Repo>()
   const reposById = new Map<string, Repo>()
   for (const repo of repos) {
-    const hostKey = getHostScopedRepoKey(getRepoExecutionHostId(repo), repo.id)
+    const hostKey = `${getRepoExecutionHostId(repo)}\0${repo.id}`
     if (!reposByHostAndId.has(hostKey)) {
       reposByHostAndId.set(hostKey, repo)
     }
@@ -83,26 +73,7 @@ function indexRepos(repos: readonly Repo[]): {
   return { reposByHostAndId, reposById }
 }
 
-/** Pre-index repos once so multi-project header lookups stay linear. */
-export function createSettingsProjectHeaderRepoLookup(
-  repos: readonly Repo[]
-): (project: SettingsProject) => Repo | undefined {
-  const { reposByHostAndId, reposById } = indexRepos(repos)
-  const repoOrder = getLogicalRepoOrderRankById(repos.map((repo) => repo.id))
-  return (project) => selectHeaderRepoFromIndex(project, reposByHostAndId, reposById, repoOrder)
-}
-
 /** Pick the checkout the sidebar uses for a project's header: local first, then earliest catalog rank. */
-export function getSettingsProjectHeaderRepo(
-  project: SettingsProject,
-  repos: readonly Repo[],
-  repoOrder?: ReadonlyMap<string, number>
-): Repo | undefined {
-  const { reposByHostAndId, reposById } = indexRepos(repos)
-  const order = repoOrder ?? getLogicalRepoOrderRankById(repos.map((repo) => repo.id))
-  return selectHeaderRepoFromIndex(project, reposByHostAndId, reposById, order)
-}
-
 function selectHeaderRepoFromIndex(
   project: SettingsProject,
   reposByHostAndId: ReadonlyMap<string, Repo>,
@@ -116,32 +87,37 @@ function selectHeaderRepoFromIndex(
 
   for (const setup of project.setups) {
     const repo =
-      reposByHostAndId.get(getHostScopedRepoKey(setup.hostId, setup.repoId)) ??
-      reposById.get(setup.repoId)
+      reposByHostAndId.get(`${setup.hostId}\0${setup.repoId}`) ?? reposById.get(setup.repoId)
     if (!repo) {
       continue
     }
     const rank = repoOrder.get(repo.id) ?? Number.POSITIVE_INFINITY
-    if (setup.hostId === LOCAL_EXECUTION_HOST_ID) {
-      if (!bestLocal || rank < bestLocalRank) {
-        bestLocal = repo
-        bestLocalRank = rank
-      }
+    if (setup.hostId === LOCAL_EXECUTION_HOST_ID && (!bestLocal || rank < bestLocalRank)) {
+      bestLocal = repo
+      bestLocalRank = rank
     }
     if (!bestAny || rank < bestAnyRank) {
       bestAny = repo
       bestAnyRank = rank
     }
   }
-
   return bestLocal ?? bestAny
+}
+
+/** Pre-index repos once so multi-project header lookups stay linear. */
+export function createSettingsProjectHeaderRepoLookup(
+  repos: readonly Repo[]
+): (project: SettingsProject) => Repo | undefined {
+  const { reposByHostAndId, reposById } = indexRepos(repos)
+  const repoOrder = getLogicalRepoOrderRankById(repos.map((repo) => repo.id))
+  return (project) => selectHeaderRepoFromIndex(project, reposByHostAndId, reposById, repoOrder)
 }
 
 function getProjectActivityItems(
   project: SettingsProject,
   repoLastActivityAt: ReadonlyMap<string, number> | undefined
 ): ActivityItem[] {
-  if (!repoLastActivityAt || repoLastActivityAt.size === 0) {
+  if (!repoLastActivityAt?.size) {
     return []
   }
   let maxActivityAt = Number.NEGATIVE_INFINITY
@@ -179,10 +155,7 @@ export function buildSettingsProjectTree(args: {
       continue
     }
     seenOwnerIds.add(owner.id)
-    const entry: SettingsProjectGroupScriptsEntry = {
-      sectionId: getSettingsGroupSectionId(owner.id),
-      group
-    }
+    const entry = { sectionId: getSettingsGroupSectionId(owner.id), group }
     const existing = scriptsEntriesByGroupId.get(group.id)
     if (existing) {
       existing.push(entry)
@@ -196,12 +169,6 @@ export function buildSettingsProjectTree(args: {
     if (!section.project) {
       continue
     }
-    const headerRepo = selectHeaderRepoFromIndex(
-      section.project,
-      reposByHostAndId,
-      reposById,
-      repoOrder
-    )
     entries.push([
       section.id,
       {
@@ -210,7 +177,7 @@ export function buildSettingsProjectTree(args: {
           projectOrderBy === 'recent'
             ? getProjectActivityItems(section.project, args.repoLastActivityAt)
             : [],
-        repo: headerRepo,
+        repo: selectHeaderRepoFromIndex(section.project, reposByHostAndId, reposById, repoOrder),
         repoIds: new Set(section.project.setups.map((setup) => setup.repoId)),
         section
       }
@@ -219,13 +186,11 @@ export function buildSettingsProjectTree(args: {
 
   const roots: SettingsProjectTreeNode[] = []
   const groupStack: { depth: number; children: SettingsProjectTreeNode[] }[] = []
-
   const appendAtDepth = (depth: number, node: SettingsProjectTreeNode): void => {
     while (groupStack.length > 0 && (groupStack.at(-1)?.depth ?? -1) >= depth) {
       groupStack.pop()
     }
-    const target = groupStack.at(-1)?.children ?? roots
-    target.push(node)
+    ;(groupStack.at(-1)?.children ?? roots).push(node)
   }
 
   walkProjectGroupTree(
@@ -239,12 +204,11 @@ export function buildSettingsProjectTree(args: {
     },
     {
       group: (group, depth) => {
-        const scriptsEntries = scriptsEntriesByGroupId.get(group.id) ?? EMPTY_SCRIPTS_ENTRIES
         const node: SettingsProjectGroupTreeNode = {
           kind: 'group',
           group,
           depth,
-          scriptsEntries,
+          scriptsEntries: scriptsEntriesByGroupId.get(group.id) ?? EMPTY_SCRIPTS_ENTRIES,
           children: []
         }
         appendAtDepth(depth, node)
@@ -253,11 +217,7 @@ export function buildSettingsProjectTree(args: {
       },
       projects: (projectEntries, depth) => {
         for (const [, entry] of projectEntries) {
-          appendAtDepth(depth, {
-            kind: 'repo',
-            section: entry.section,
-            depth
-          })
+          appendAtDepth(depth, { kind: 'repo', section: entry.section, depth })
         }
       }
     }
@@ -274,18 +234,10 @@ export function collectRepoLastActivityAt(
 ): Map<string, number> {
   const activityByRepoId = new Map<string, number>()
   for (const repo of repos) {
-    const worktrees = worktreesByRepo[repo.id]
-    if (!worktrees || worktrees.length === 0) {
-      continue
-    }
     let max = activityByRepoId.get(repo.id) ?? Number.NEGATIVE_INFINITY
-    for (const worktree of worktrees) {
-      if (worktree.isArchived) {
-        continue
-      }
-      const stamp = selectWorkspaceLastActivityAt(worktreeActivityStamps, worktree)
-      if (stamp > max) {
-        max = stamp
+    for (const worktree of worktreesByRepo[repo.id] ?? []) {
+      if (!worktree.isArchived) {
+        max = Math.max(max, selectWorkspaceLastActivityAt(worktreeActivityStamps, worktree))
       }
     }
     if (max !== Number.NEGATIVE_INFINITY) {
