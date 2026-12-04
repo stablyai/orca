@@ -60,15 +60,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
     opts: OwnedMobileTerminalCreateOptions = {}
   ): Promise<RuntimeMobileSessionCreateTerminalResult> {
     this.pruneOwnedMobileDispatchRecipes()
-    const workspace = await this.resolveTerminalWorkspaceLaunchScope(
-      `id:${worktreeId}`,
-      undefined,
-      {
-        wslUserAct: opts.wslUserAct === true,
-        passiveCodexRestore: opts.resumeOrigin === 'saved' && opts.launchAgent === 'codex',
-        restoreTabId: opts.identity?.tabId
-      }
-    )
+    const workspace = await this.resolveMobileTerminalLaunchScope(worktreeId, opts)
     const cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, opts.cwd)
     // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals still call pty.spawn.
     const stableSessionId =
@@ -304,7 +296,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       this.persistHeadlessTerminalActiveLeaf(worktreeId, tab, stored)
     }
     const result = this.toMobileSessionTabsResult(stored)
-    this.createMobileSessionTabsDelivery()(result, ++this.mobileSessionTabsChangeSequence)
+    void this.createMobileSessionTabsDelivery()(result, ++this.mobileSessionTabsChangeSequence)
     const created = result.tabs.find((candidate) => candidate.id === tab.id)
     if (!created || created.type !== 'terminal') {
       throw new Error('terminal_handle_stale')

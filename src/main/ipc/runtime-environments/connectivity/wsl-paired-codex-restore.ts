@@ -1,4 +1,6 @@
 import { TerminalSpawnDeferredError } from '../../../daemon/admission/terminal-spawn-deferred-error'
+import type { IpcMain } from 'electron'
+import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { assertPrivateWslCodexHistoryForRestore } from '../../../codex/history/shared-store/wsl-private-codex-history'
 import {
   getPreferredPairedRuntimeConnection,
@@ -17,6 +19,24 @@ export type PairedCodexRestorePane = {
   leafId?: string
   nestedSshTargetId?: string
   expectedPairingRevision?: number
+}
+
+export function registerPairedCodexRestore(
+  handle: IpcMain['handle'],
+  getUserDataPath: () => string,
+  getSettings: () => GlobalSettings
+): void {
+  handle(
+    'runtimeEnvironments:resolvePairedCodexRestore',
+    async (_event, pane: PairedCodexRestorePane & { selector: string }) => {
+      const settings = getSettings()
+      if (process.platform !== 'win32' || settings.codexShareHistoryAcrossAccounts !== false) {
+        return null
+      }
+      const environment = await resolveEnvironment(getUserDataPath(), pane.selector)
+      return resolvePairedCodexRestore(environment, settings, pane)
+    }
+  )
 }
 
 export async function resolvePairedCodexRestore(

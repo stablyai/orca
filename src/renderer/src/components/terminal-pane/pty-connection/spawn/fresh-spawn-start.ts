@@ -22,7 +22,7 @@ import {
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
-import { releaseDeferredCwdFence } from './deferred-spawn-release'
+import { clearPendingSpawnSerializer, releaseDeferredCwdFence } from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
@@ -66,14 +66,8 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     const preSignalPromise = session.runtimeEnvironmentId
       ? Promise.resolve(null)
       : window.api.pty.declarePendingPaneSerializer(session.cacheKey).catch(() => null)
-    const clearPreSignaledSerializer = (): void => {
-      // Slow serializer declarations must not block successor spawns; finish disposed pre-bind cleanup independently.
-      void preSignalPromise.then((gen) => {
-        if (typeof gen === 'number') {
-          void window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
-        }
-      })
-    }
+    const clearPreSignaledSerializer = (): void =>
+      clearPendingSpawnSerializer(session.cacheKey, preSignalPromise)
 
     session.transportConnectInFlightSince = Date.now()
     session.pendingSpawnDeferral = null

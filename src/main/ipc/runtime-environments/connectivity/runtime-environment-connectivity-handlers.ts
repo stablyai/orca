@@ -41,7 +41,7 @@ import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-statu
 import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
 import { withWslOrcadAccountEnv } from '../../../wsl/orcad/wsl-orcad-account-env'
-import { resolvePairedCodexRestore, type PairedCodexRestorePane } from './wsl-paired-codex-restore'
+import { registerPairedCodexRestore } from './wsl-paired-codex-restore'
 import { clearSshCredentialDeclinedForEnvironment } from '../../../ssh/authentication/ssh-credential-decline'
 import {
   disconnectManagedHostOfEnvironmentForUser,
@@ -70,19 +70,9 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   ipcMain.handle('runtimeEnvironments:desktopCreatedChatIds', () =>
     desktopChatCreationHistory(getUserDataPath()).sessionIds()
   )
-  ipcMain.handle('runtimeEnvironments:getStatusSnapshots', () =>
-    getRuntimeEnvironmentStatusSnapshots()
-  )
-  ipcMain.handle(
-    'runtimeEnvironments:resolvePairedCodexRestore',
-    async (_event, pane: PairedCodexRestorePane & { selector: string }) => {
-      const settings = store.getSettings()
-      if (process.platform !== 'win32' || settings.codexShareHistoryAcrossAccounts !== false) {
-        return null
-      }
-      const environment = await resolveEnvironment(getUserDataPath(), pane.selector)
-      return resolvePairedCodexRestore(environment, settings, pane)
-    }
+  ipcMain.handle('runtimeEnvironments:getStatusSnapshots', getRuntimeEnvironmentStatusSnapshots)
+  registerPairedCodexRestore(ipcMain.handle.bind(ipcMain), getUserDataPath, () =>
+    store.getSettings()
   )
   ipcMain.handle('runtimeEnvironments:list', async () => {
     const environments = (await listEnvironments(getUserDataPath())).filter(

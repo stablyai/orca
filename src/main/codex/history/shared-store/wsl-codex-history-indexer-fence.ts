@@ -7,7 +7,6 @@ import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure
 
 export const WSL_HISTORY_INDEXER_MODE = '--history-indexer'
 
-type Writer = { boot_id: string; group_id: number }
 type FenceConnection = { db: DatabaseSync; read: StatementSync; clear: StatementSync }
 
 export class WslCodexHistoryIndexerFence {
@@ -43,15 +42,19 @@ export class WslCodexHistoryIndexerFence {
   canPublish(): boolean {
     try {
       const { read, clear } = this.database()
-      const writer = read.get() as Writer | undefined
+      const writer = read.get()
       if (!writer) {
         return true
       }
-      const boot = profileStateAccessBootIdentity()
-      if ((!boot || boot === writer.boot_id) && !providerGroupAbsent(writer.group_id)) {
+      const { boot_id, group_id } = writer
+      if (typeof boot_id !== 'string' || typeof group_id !== 'number') {
         return false
       }
-      return clear.run(writer.boot_id, writer.group_id).changes === 1
+      const boot = profileStateAccessBootIdentity()
+      if ((!boot || boot === boot_id) && !providerGroupAbsent(group_id)) {
+        return false
+      }
+      return clear.run(boot_id, group_id).changes === 1
     } catch (error) {
       if (isTransientSqliteContention(error)) {
         return false

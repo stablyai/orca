@@ -264,10 +264,10 @@ process.kill = (pid, signal) => {
           const replies = successorLines[Symbol.asyncIterator]()
           const inspect = async (id: number): Promise<unknown> => {
             successor.stdin.write(`${JSON.stringify({ id, op: 'has-markers', storeHome })}\n`)
-            return JSON.parse((await replies.next()).value)
+            return JSON.parse((await replies.next()).value ?? 'null')
           }
           try {
-            expect(JSON.parse((await replies.next()).value)).toEqual({ id: 0, event: 'ready' })
+            expect((await replies.next()).value).toBe('{"id":0,"event":"ready"}')
             expect(await inspect(1)).toEqual({ id: 1, result: 'pending', pendingIncomplete: true })
             await expect
               .poll(() => readFile(retired, 'utf8').catch(() => ''), { timeout: 6000 })
