@@ -1,6 +1,7 @@
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import React, { useCallback } from 'react'
 import {
+  ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
@@ -65,6 +66,7 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'selectionSize'
   | 'onViewFile'
   | 'onCopyPaths'
+  | 'onPasteIntoDir'
   | 'onStartNew'
   | 'onStartRename'
   | 'onDuplicate'
@@ -89,6 +91,7 @@ export function FileExplorerRowContextMenu({
   selectionSize,
   onViewFile,
   onCopyPaths,
+  onPasteIntoDir,
   onStartNew,
   onStartRename,
   onDuplicate,
@@ -104,6 +107,7 @@ export function FileExplorerRowContextMenu({
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
+  const pasteShortcutLabel = useShortcutLabel('fileExplorer.paste')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
   const showRemoteDownloadAction = shouldShowRemoteDownloadAction(
     node,
@@ -166,6 +170,15 @@ export function FileExplorerRowContextMenu({
         <ContextMenuItem onSelect={handleCopyFile}>
           <Copy />
           {t('auto.components.right.sidebar.FileExplorerRow.98a79948b3', 'Copy')}
+        </ContextMenuItem>
+      )}
+      {onPasteIntoDir && selectionSize === 1 && (
+        <ContextMenuItem disabled={writesBlocked} onSelect={() => onPasteIntoDir(targetDir)}>
+          <ClipboardPaste />
+          {t('auto.components.right.sidebar.FileExplorerRow.paste', 'Paste')}
+          {pasteShortcutLabel !== 'Unassigned' ? (
+            <ContextMenuShortcut>{pasteShortcutLabel}</ContextMenuShortcut>
+          ) : null}
         </ContextMenuItem>
       )}
       <ContextMenuItem onSelect={() => onCopyPaths('absolute')}>

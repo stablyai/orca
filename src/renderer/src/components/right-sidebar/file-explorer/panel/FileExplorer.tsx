@@ -366,6 +366,14 @@ function FileExplorerFiles(): React.JSX.Element {
         worktreePath={displayRootPath ?? worktreePath}
         displayDepth={displayDepth}
         onStartNew={inlineInputState.startNew}
+        onPaste={
+          paneState.paste.canPasteUI && displayRootPath
+            ? () => {
+                // Background paste lands on the displayed root like New Folder, never the row selection.
+                void paneState.paste.pasteInto(displayRootPath)
+              }
+            : undefined
+        }
       />
     </>
   )
