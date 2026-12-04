@@ -13,6 +13,7 @@ import {
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import {
+  botItemGroupOf,
   botItemStaleDays,
   botItemsClosedInTimeOrder,
   filterBotItems,
@@ -38,6 +39,8 @@ import {
 } from './items/phone-needs-you-asks'
 import { useNeedsYouUnanswered } from './items/needs-you-held-answers'
 import { usePhoneBotItems, type PhoneBotItems } from './items/use-phone-bot-items'
+import { phoneBotItemDot, type PhoneBotItemDot } from './items/phone-bot-item-dot'
+import { usePhoneBotItemMarksVersion } from './items/phone-bot-item-marks'
 import { groupItemsFresh, memberItemReads } from './phone-group-items-freshness'
 import { recomputeOn } from '../hooks/recompute-on'
 export { memberItemReads } from './phone-group-items-freshness'
@@ -288,10 +291,23 @@ export function useMobileBotGroupItems({
   )
   // Answered here under the member-prefixed keys the group's rows answer with.
   const asks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker)
+  // Each member's live Needs you rows follow its read state as it moves, this phone's marks included.
+  usePhoneBotItemMarksVersion()
+  const dots = new Map<string, PhoneBotItemDot | null>()
   const isUnseen = (item: BotItem) => {
     const owner = ownerOf.get(item.uid)
     const seen = owner ? readOf(owner)?.read?.seenEventId : undefined
-    return seen !== undefined && isBotItemUnseen(item, seen)
+    if (!owner || seen === undefined) {
+      return false
+    }
+    if (botItemGroupOf(item, botItemStaleDays(owner.itemsStale), now) !== 'needs_you') {
+      return isBotItemUnseen(item, seen)
+    }
+    if (!dots.has(owner.id)) {
+      dots.set(owner.id, phoneBotItemDot(hostKey, owner, seen))
+    }
+    const live = dots.get(owner.id)
+    return live ? live(item) : isBotItemUnseen(item, seen)
   }
   const allRead = group !== null && shownReads.length === shownBots.length
   const failed =

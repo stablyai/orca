@@ -50,12 +50,14 @@ import {
 } from './phone-needs-you-asks'
 import type { BotItemSheet } from './MobileBotItemSheets'
 import type { PhoneBotItems } from './use-phone-bot-items'
+import { usePhoneBotItemDot } from './phone-bot-item-dot'
 import type { ToastContent } from '../../components/feedback/toast-content'
 import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './needs-you-held-answers'
 import { shownRowCount } from '../../../../src/shared/list-overflow'
 
 export function MobileBotItemsTab({
   bot,
+  hostKey,
   items,
   filter,
   onClearFilter,
@@ -75,6 +77,8 @@ export function MobileBotItemsTab({
   showToast
 }: {
   bot: PhoneBot
+  /** The phone's key for the bot's host (`hostBotsKey`). */
+  hostKey: string
   items: PhoneBotItems
   filter: BotItemFilter
   onClearFilter: () => void
@@ -101,6 +105,8 @@ export function MobileBotItemsTab({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
+  // A live Needs you row follows the bot's read state as it moves; the rest keep the mark they opened with.
+  const liveDot = usePhoneBotItemDot(hostKey, bot, read?.seenEventId)
   useNeedsYouAnswersOwner(true, showToast)
   const botName = bot.name
   const failed = items.error !== null
@@ -210,7 +216,7 @@ export function MobileBotItemsTab({
         item={item}
         stale={id === 'stale'}
         snoozed={id === 'snoozed'}
-        unseen={isBotItemUnseen(item, seenEventId)}
+        unseen={id === 'needs_you' && liveDot ? liveDot(item) : isBotItemUnseen(item, seenEventId)}
         checked={selecting ? selected.has(item.uid) : null}
         now={now}
         disabled={disabled}

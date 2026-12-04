@@ -229,6 +229,7 @@ export function MobileBotPanel(props: {
       >
         <MobileBotItemsTab
           bot={bot}
+          hostKey={props.hostKey}
           items={items}
           filter={filter}
           onClearFilter={() => changeFilter(BOT_ITEM_NO_FILTER)}
