@@ -47,11 +47,7 @@ function preferencesForWorkspace(state: AppState, workspace: ProspectiveWorkspac
   return { desktop, owner }
 }
 
-/** The current owner model map shares the existing availability fallback. */
-export function readAgentLaunchPreferencesForWorkspace(
-  state: AppState,
-  workspace: ProspectiveWorkspace
-): AgentLaunchPreferences {
+function cachedPreferencesForWorkspace(state: AppState, workspace: ProspectiveWorkspace) {
   const { desktop, owner } = preferencesForWorkspace(state, workspace)
   const snapshot = owner
     ? cachedSnapshot(
@@ -59,7 +55,27 @@ export function readAgentLaunchPreferencesForWorkspace(
         snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId)
       )
     : null
+  return { desktop, owner, snapshot }
+}
+
+/** The current owner model map shares the existing availability fallback. */
+export function readAgentLaunchPreferencesForWorkspace(
+  state: AppState,
+  workspace: ProspectiveWorkspace
+): AgentLaunchPreferences {
+  const { desktop, owner, snapshot } = cachedPreferencesForWorkspace(state, workspace)
   return effectiveAgentLaunchPreferences(owner, desktop, snapshot)
+}
+
+/** Null until the workspace's runtime host has answered, so callers wait instead of auto-picking. */
+export function readAnsweredAgentLaunchPreferencesForWorkspace(
+  state: AppState,
+  workspace: ProspectiveWorkspace
+): AgentLaunchPreferences | null {
+  const { desktop, owner, snapshot } = cachedPreferencesForWorkspace(state, workspace)
+  return owner && snapshot === null
+    ? null
+    : effectiveAgentLaunchPreferences(owner, desktop, snapshot)
 }
 
 export function readAgentLaunchPreferencesForWorktree(

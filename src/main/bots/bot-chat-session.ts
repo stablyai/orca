@@ -40,18 +40,17 @@ import { closeReplacedBotChat, dropReplacedChatMail } from './bot-chat-replaceme
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
 import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
-import { showBotSessionTab } from './bot-session-tab-show'
+import {
+  showBotSessionTab,
+  syncBotSessionTabSnapshot,
+  type BotSessionTabHost
+} from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
-  QueuedCarryHost & {
-    deps: {
-      store: {
-        isSessionTabVisible?: (sessionId: string) => boolean
-      }
-    }
-  }
+  QueuedCarryHost &
+  BotSessionTabHost
 
 export type BotChatDependencies = {
   bots: Pick<BotController, 'list' | 'setHome'>
@@ -62,6 +61,8 @@ export type BotChatDependencies = {
   createChat: (bot: Bot, sessionId: string, of: BotHomeOf) => Promise<void>
   /** Shows the owner's Home tab again if it was closed. */
   showTab: (bot: Bot, sessionId: string) => Promise<void>
+  /** Repairs a persisted-visible tab missing from the live snapshot without reloading durable visibility. */
+  syncVisibleTab?: (host: BotChatHost, bot: Bot, sessionId: string) => boolean
   /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab. */
   closeChat: (
     sessionId: string
@@ -99,8 +100,12 @@ export function botChatSessions(deps: BotChatDependencies) {
     of: BotHomeOf,
     sessionId: string
   ): Promise<string> => {
-    // Already visible on this host: skip republishing its tab (avoids loading the full host tab index).
-    if (of === 'owner' && host.deps.store.isSessionTabVisible?.(sessionId) !== true) {
+    // Already visible in the durable store: repair a missing live snapshot without reloading the host tab index.
+    if (
+      of === 'owner' &&
+      (host.deps.store.isSessionTabVisible?.(sessionId) !== true ||
+        deps.syncVisibleTab?.(host, bot, sessionId) === false)
+    ) {
       await deps.showTab(bot, sessionId)
     }
     return sessionId
@@ -291,12 +296,8 @@ export async function startBotSession(
 }
 
 /** Stops a bot's conversation and removes its tab; its history stays. */
-export function closeBotSession(
-  runtime: OrcaRuntimeService,
-  sessionId: string
-): ReturnType<typeof closeStructuredAgentSessionChild> {
-  return closeStructuredAgentSessionChild(sessionId, { runtime })
-}
+export const closeBotSession = (runtime: OrcaRuntimeService, sessionId: string) =>
+  closeStructuredAgentSessionChild(sessionId, { runtime })
 
 /** The bot as a chat on `agent` runs it: another agent starts on its own defaults, since the bot's
  *  launch belongs to its agent. */
@@ -315,6 +316,8 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
       })
     },
     showTab: (bot, sessionId) => showBotSessionTab(runtime, bot, sessionId),
+    syncVisibleTab: (host, bot, sessionId) =>
+      syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
   })

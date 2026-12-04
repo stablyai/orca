@@ -21,7 +21,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
     const worktree = await runtime.updateManagedWorktreeMeta(
       params.worktree,
       {
-        displayName: params.displayName,
+        displayName: params.displayName?.trim(),
         ...(params.firstAgentMessageRenameError === null
           ? { firstAgentMessageRenameError: null }
           : {}),

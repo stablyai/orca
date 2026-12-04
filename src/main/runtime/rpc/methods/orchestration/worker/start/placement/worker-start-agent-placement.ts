@@ -3,25 +3,19 @@ import type { RuntimeTerminalCreate } from '../../../../../../../../shared/termi
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
  * Structured create refusals fail start through the worker error contract instead of silently downgrading. */
 
-import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-person'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-launch-executor'
-import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { WORKER_START_VOCABULARY } from '../../../structured-workers/orchestration-worker-start-mode'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { tearDownFailedWorkerStart } from '../readiness/failed-worker-start-teardown'
 import type { WorkerStartInput } from '../worker-start-input'
-import {
-  createExistingWorktreeWorkerTerminal,
-  createStructuredWorkerSessionForWorktree,
-  type WorkerEffect,
-  type WorkerSetupReceipt
-} from './worker-placement-topology'
+import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worker-worktree-creation'
+import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-surface-factory'
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import {
   structuredWorkerLaunchReceipt,
@@ -32,7 +26,6 @@ import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-st
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
 type PlacedWorktree = { id: string; repoId: string }
-type WorkerStructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>>
 
 export type WorkerAgentPlacement = {
   /** The mode that actually ran; a created worktree can settle it later than the caller could. */
@@ -163,6 +156,7 @@ async function launchWorkerAgent(
         target: existing
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
+        ...(args.launch.preferences ? { sessionOptions: args.launch.preferences } : {}),
         launchSource: 'orchestration'
       },
       decidedMode: args.mode,
@@ -257,68 +251,6 @@ function launchedWorkerReceipt(
   const receipt = structuredWorkerLaunchReceipt(args.launch.receipt, session.options)
   recordWorkerLaunchObservation(args.db, args.dispatchId, receipt)
   return receipt
-}
-
-/** Create worker-specific background chat/redrive/mailbox or worker-task terminal without moving the sidebar. */
-function workerSurfaceFactory(
-  args: WorkerAgentPlacementArgs,
-  agent: TuiAgent,
-  onTerminalCreation: (terminal: RuntimeTerminalCreate) => void,
-  onStructuredSession: (session: WorkerStructuredSession) => void,
-  startupPrompt: string | undefined,
-  onStartupPromptCarry: ((carried: boolean) => void) | undefined
-): AgentLaunchSurfaceFactory {
-  const recordSurfaceStage = (worktreeId: string): void => {
-    args.db.recordWorkerStage({
-      dispatchId: args.dispatchId,
-      stage: 'terminal_creating',
-      worktreeId,
-      effects: args.effects
-    })
-  }
-  return {
-    createStructuredSession: async ({ worktreeId }) => {
-      recordSurfaceStage(worktreeId)
-      const dispatch = args.db.getDispatchContextById(args.dispatchId)
-      const session = await createStructuredWorkerSessionForWorktree({
-        runtime: args.runtime,
-        worktreeId,
-        agent,
-        dispatchId: args.dispatchId,
-        parentPermission: args.parentPermission,
-        ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
-        effects: args.effects,
-        person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
-      })
-      onStructuredSession(session)
-      return {
-        sessionId: session.identity.sessionId,
-        handle: session.identity.handle,
-        fence: session.fence
-      }
-    },
-    createTerminalAgent: async ({ worktreeId }) => {
-      recordSurfaceStage(worktreeId)
-      const dispatch = args.db.getDispatchContextById(args.dispatchId)
-      const terminal = await createExistingWorktreeWorkerTerminal({
-        runtime: args.runtime,
-        worktreeId,
-        agent,
-        ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
-        ...(startupPrompt ? { startupPrompt } : {}),
-        ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
-        taskId: args.taskId,
-        effects: args.effects,
-        person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
-      })
-      onTerminalCreation(terminal)
-      return {
-        handle: terminal.handle,
-        terminalCreation: terminal,
-        ...(terminal.warning ? { warning: terminal.warning } : {})
-      }
-    }
-  }
 }
 
 const requireResolved = <T>(value: T | undefined, label: string): T => {

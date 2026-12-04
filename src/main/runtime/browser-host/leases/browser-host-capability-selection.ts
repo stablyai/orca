@@ -66,16 +66,35 @@ export function selectActiveBrowserHostLease(
   options: { ofDevice?: string } = {}
 ): BrowserHostLease {
   const { ofDevice } = options
-  return selectBrowserHostLease(
-    new Map(
-      [...leasesByClientId].filter(
-        ([, state]) =>
-          state.status === 'active' &&
-          (ofDevice === undefined || state.lease.pairedDeviceId === ofDevice)
-      )
-    ),
-    browserHostClientId,
-    requiredCapabilities,
-    { ownDevice: ofDevice !== undefined }
-  )
+  if (browserHostClientId) {
+    const exact = leasesByClientId.get(browserHostClientId)
+    if (
+      !exact ||
+      exact.status !== 'active' ||
+      (ofDevice !== undefined && exact.lease.pairedDeviceId !== ofDevice)
+    ) {
+      throw new Error('browser_host_unavailable')
+    }
+    if (!hasCapabilities(exact.lease, requiredCapabilities)) {
+      throw new Error('browser_host_capability_unavailable')
+    }
+    return exact.lease
+  }
+  const capable: BrowserHostLease[] = []
+  for (const state of leasesByClientId.values()) {
+    if (
+      state.status === 'active' &&
+      (ofDevice === undefined ? !state.lease.teammate : state.lease.pairedDeviceId === ofDevice) &&
+      hasCapabilities(state.lease, requiredCapabilities)
+    ) {
+      capable.push(state.lease)
+    }
+  }
+  if (capable.length > 1) {
+    throw new BrowserHostAmbiguousError(capable.map((lease) => lease.browserHostClientId))
+  }
+  if (!capable[0]) {
+    throw new Error('browser_host_unavailable')
+  }
+  return capable[0]
 }

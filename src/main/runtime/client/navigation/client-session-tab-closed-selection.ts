@@ -100,8 +100,77 @@ export function forgetClosedClientSessionSelection(
   }
 }
 
+export type ClosedClientWorktreeIndex = {
+  byIdentity: Map<string, Map<string, Set<string>>>
+  identitiesByClient: Map<string, Set<string>>
+}
+
+export function createClosedClientWorktreeIndex(): ClosedClientWorktreeIndex {
+  return { byIdentity: new Map(), identitiesByClient: new Map() }
+}
+
+export function syncClosedClientWorktreeIndex(
+  index: ClosedClientWorktreeIndex,
+  clientNavigationId: string,
+  worktreeId: string,
+  hasClosed: boolean
+): void {
+  const identity = worktreeIdentityKey(worktreeId)
+  if (hasClosed) {
+    let byClient = index.byIdentity.get(identity)
+    if (!byClient) {
+      byClient = new Map()
+      index.byIdentity.set(identity, byClient)
+    }
+    let keys = byClient.get(clientNavigationId)
+    if (!keys) {
+      keys = new Set()
+      byClient.set(clientNavigationId, keys)
+    }
+    keys.add(worktreeId)
+    let identities = index.identitiesByClient.get(clientNavigationId)
+    if (!identities) {
+      identities = new Set()
+      index.identitiesByClient.set(clientNavigationId, identities)
+    }
+    identities.add(identity)
+    return
+  }
+  const byClient = index.byIdentity.get(identity)
+  const keys = byClient?.get(clientNavigationId)
+  if (!keys?.delete(worktreeId) || keys.size > 0) {
+    return
+  }
+  byClient!.delete(clientNavigationId)
+  if (byClient!.size === 0) {
+    index.byIdentity.delete(identity)
+  }
+  const identities = index.identitiesByClient.get(clientNavigationId)
+  if (identities?.delete(identity) && identities.size === 0) {
+    index.identitiesByClient.delete(clientNavigationId)
+  }
+}
+
+export function clearClosedClientIndexForClient(
+  index: ClosedClientWorktreeIndex,
+  clientNavigationId: string
+): void {
+  const identities = index.identitiesByClient.get(clientNavigationId)
+  if (!identities) {
+    return
+  }
+  for (const identity of identities) {
+    const byClient = index.byIdentity.get(identity)
+    if (byClient?.delete(clientNavigationId) && byClient.size === 0) {
+      index.byIdentity.delete(identity)
+    }
+  }
+  index.identitiesByClient.delete(clientNavigationId)
+}
+
 export function forgetClosedClientSessionTabsByWorktree(
   statesByClient: ReadonlyMap<string, Map<string, StoredClientSessionTabSelection>>,
+  index: ClosedClientWorktreeIndex,
   worktreeId: string,
   tabIds: readonly string[],
   sees: (clientNavigationId: string) => boolean = () => true
@@ -125,25 +194,44 @@ export function forgetClosedClientSessionTabsByWorktree(
       revision: state.revision + 1,
       closedTabIds: closed.closedTabIds
     })
+    syncClosedClientWorktreeIndex(
+      index,
+      clientNavigationId,
+      worktreeId,
+      closed.closedTabIds.size > 0
+    )
     persistedSelectionChanged ||= state.shouldPersist && closed.selectionChanged
   }
   return persistedSelectionChanged
 }
-
 /** Unhides `tabId` across matching clients of a workspace's list when the host republishes it. */
-export function reopenClosedClientSessionTabByWorktree(
+export function reopenClosedTabForAllClients(
   statesByClient: ReadonlyMap<string, Map<string, StoredClientSessionTabSelection>>,
+  index: ClosedClientWorktreeIndex,
   worktreeId: string,
   tabId: string,
-  sees: (clientNavigationId: string) => boolean
+  sees: (clientNavigationId: string) => boolean = () => true
 ): void {
-  for (const [clientNavigationId, statesByWorktree] of statesByClient) {
+  const byClient = index.byIdentity.get(worktreeIdentityKey(worktreeId))
+  if (!byClient) {
+    return
+  }
+  for (const [clientNavigationId, keys] of byClient) {
     if (!sees(clientNavigationId)) {
       continue
     }
-    for (const [key, state] of statesByWorktree) {
+    const statesByWorktree = statesByClient.get(clientNavigationId)
+    if (!statesByWorktree) {
+      clearClosedClientIndexForClient(index, clientNavigationId)
+      continue
+    }
+    for (const key of keys) {
+      const state = statesByWorktree.get(key)
+      if (!state || state.closedTabIds.size === 0) {
+        syncClosedClientWorktreeIndex(index, clientNavigationId, key, false)
+        continue
+      }
       if (
-        state.closedTabIds.size === 0 ||
         !state.closedTabIds.has(tabId) ||
         (key !== worktreeId && !worktreeIdsEqual(key, worktreeId))
       ) {
@@ -152,22 +240,27 @@ export function reopenClosedClientSessionTabByWorktree(
       const closedTabIds = new Set(state.closedTabIds)
       closedTabIds.delete(tabId)
       statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
+      syncClosedClientWorktreeIndex(index, clientNavigationId, key, closedTabIds.size > 0)
     }
   }
 }
 
 /** Batch variant for startup/crash recovery: indexes recovered worktrees once and skips empty hidden sets. */
-export function reopenClosedClientSessionTabsBatch(
+export function reopenManyClosedTabsForAllClients(
   statesByClient: ReadonlyMap<string, Map<string, StoredClientSessionTabSelection>>,
+  index: ClosedClientWorktreeIndex,
   tabIdsByWorktree: ReadonlyMap<string, ReadonlySet<string>>,
-  sees: (worktreeId: string, clientNavigationId: string) => boolean
+  sees: (worktreeId: string, clientNavigationId: string) => boolean = () => true
 ): void {
-  if (tabIdsByWorktree.size === 0 || statesByClient.size === 0) {
+  if (tabIdsByWorktree.size === 0 || index.byIdentity.size === 0) {
     return
   }
   const byIdentity = new Map<string, Set<string>>()
   for (const [worktreeId, tabIds] of tabIdsByWorktree) {
     const identity = worktreeIdentityKey(worktreeId)
+    if (!index.byIdentity.has(identity)) {
+      continue
+    }
     let merged = byIdentity.get(identity)
     if (!merged) {
       merged = new Set()
@@ -177,24 +270,37 @@ export function reopenClosedClientSessionTabsBatch(
       merged.add(tabId)
     }
   }
-  for (const [clientNavigationId, statesByWorktree] of statesByClient) {
-    for (const [key, state] of statesByWorktree) {
-      if (state.closedTabIds.size === 0 || !sees(key, clientNavigationId)) {
+  for (const [identity, tabIds] of byIdentity) {
+    const byClient = index.byIdentity.get(identity)
+    if (!byClient) {
+      continue
+    }
+    for (const [clientNavigationId, keys] of byClient) {
+      const statesByWorktree = statesByClient.get(clientNavigationId)
+      if (!statesByWorktree) {
+        clearClosedClientIndexForClient(index, clientNavigationId)
         continue
       }
-      const tabIds = byIdentity.get(worktreeIdentityKey(key))
-      if (!tabIds) {
-        continue
-      }
-      let closedTabIds: Set<string> | null = null
-      for (const tabId of tabIds) {
-        if (state.closedTabIds.has(tabId)) {
-          closedTabIds ??= new Set(state.closedTabIds)
-          closedTabIds.delete(tabId)
+      for (const key of keys) {
+        if (!sees(key, clientNavigationId)) {
+          continue
         }
-      }
-      if (closedTabIds) {
-        statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
+        const state = statesByWorktree.get(key)
+        if (!state || state.closedTabIds.size === 0) {
+          syncClosedClientWorktreeIndex(index, clientNavigationId, key, false)
+          continue
+        }
+        let closedTabIds: Set<string> | null = null
+        for (const tabId of tabIds) {
+          if (state.closedTabIds.has(tabId)) {
+            closedTabIds ??= new Set(state.closedTabIds)
+            closedTabIds.delete(tabId)
+          }
+        }
+        if (closedTabIds) {
+          statesByWorktree.set(key, { ...state, revision: state.revision + 1, closedTabIds })
+          syncClosedClientWorktreeIndex(index, clientNavigationId, key, closedTabIds.size > 0)
+        }
       }
     }
   }

@@ -25,7 +25,7 @@ import type { BotItemRecord } from './bot-items-schema'
 type TextField = 'title' | 'description' | 'doneMeans'
 
 const WAIT_WORDS = {
-  missing: '--status waiting needs --note "<what it waits on>".',
+  missing: "--status waiting needs --note '<what it waits on>'.",
   tooLong: `Keep the wait to one line (up to ${BOT_ITEM_LIMITS.wait} characters); put details in --comment.`
 }
 

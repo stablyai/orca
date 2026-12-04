@@ -15,10 +15,11 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
     if (mainRename) {
       return mainRename
     }
+    // As the tab rename in the window: the name is stored trimmed, a blank one resets it.
+    const customTitle = title?.trim() || null
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       // Keep manual names out of process-title evidence or they read as the shell reclaiming the pane (#20626).
-      const customTitle = title?.trim() || null
       pty.pty.manualTitle = customTitle
       const recordedTabId = (): string | null => this.paneOfPty(pty.pty).tabId
       this.touchMobileSessionSnapshotsForPty(pty.pty.ptyId)
@@ -37,7 +38,7 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
       }
       for (const leaf of this.leaves.values()) {
         if (leaf.ptyId === pty.pty.ptyId) {
-          this.notifier?.renameTerminal(leaf.tabId, title, leaf.worktreeId)
+          this.notifier?.renameTerminal(leaf.tabId, customTitle, leaf.worktreeId)
           return { handle, tabId: leaf.tabId, title }
         }
       }
@@ -45,13 +46,13 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
       // A window without this pane cannot publish the rename for paired clients.
       if (this.notifier?.renameTerminal && tabId) {
         this.publishUnrenderedTerminalTitle(pty.pty.worktreeId, tabId, customTitle)
-        this.notifier.renameTerminal(tabId, title, list)
+        this.notifier.renameTerminal(tabId, customTitle, list)
       }
       return { handle, tabId, title }
     }
     this.assertGraphReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
-    this.notifier?.renameTerminal(leaf.tabId, title, leaf.worktreeId)
+    this.notifier?.renameTerminal(leaf.tabId, customTitle, leaf.worktreeId)
     return { handle, tabId: leaf.tabId, title }
   }
 

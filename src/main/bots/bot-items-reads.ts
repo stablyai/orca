@@ -186,28 +186,50 @@ export class BotItemsReads extends BotItemsTables {
     return { items, counts }
   }
 
-  /** Every Needs you item's bot, last activity, snooze and newest event by anyone but the owner in
-   *  `people`'s scope (`botItemListScope`, as the list reads it), so the bot list counts what needs
-   *  the viewer and says whether any of it is new to them. */
-  needsYou(people: Pick<BotItemListQuery, 'actsForAccounts'> = {}): {
+  /** Needs you items' bot, last activity, snooze and newest non-owner event in `people`'s scope
+   *  (`botItemListScope`); cutoffs skip stale rows via covering indexes. */
+  needsYou(
+    people: Pick<BotItemListQuery, 'actsForAccounts'> = {},
+    cutoffs?: readonly { botId: string; minActivityAt: number | null }[]
+  ): {
     botId: string
     lastActivityAt: number
     snoozedUntil: number | null
     othersLastEventId: number
   }[] {
     const person = peopleScope(people)
-    return this.db
-      .prepare(
-        `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
-           WHERE status = 'needs_you'${person.sql}`
-      )
-      .all(...person.args)
-      .map((row) => ({
-        botId: String(row.owner_bot_id),
-        lastActivityAt: Number(row.last_activity_at),
-        snoozedUntil: optionalInteger(row, 'snoozed_until'),
-        othersLastEventId: Number(row.others_last_event_id)
-      }))
+    const cols =
+      'SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items'
+    const raw = !cutoffs
+      ? this.db.prepare(`${cols} WHERE status = 'needs_you'${person.sql}`).all(...person.args)
+      : cutoffs.flatMap(({ botId, minActivityAt }) =>
+          minActivityAt === null
+            ? this.db
+                .prepare(`${cols} WHERE status = 'needs_you' AND owner_bot_id = ?${person.sql}`)
+                .all(botId, ...person.args)
+            : this.db
+                .prepare(
+                  `${cols} WHERE status = 'needs_you' AND owner_bot_id = ? AND last_activity_at > ?${person.sql}
+                   UNION ALL
+                   ${cols} WHERE status = 'needs_you' AND owner_bot_id = ? AND snoozed_until IS NOT NULL
+                     AND snoozed_until > ? AND last_activity_at <= ?${person.sql}`
+                )
+                .all(
+                  botId,
+                  minActivityAt,
+                  ...person.args,
+                  botId,
+                  minActivityAt,
+                  minActivityAt,
+                  ...person.args
+                )
+        )
+    return raw.map((row) => ({
+      botId: String(row.owner_bot_id),
+      lastActivityAt: Number(row.last_activity_at),
+      snoozedUntil: optionalInteger(row, 'snoozed_until'),
+      othersLastEventId: Number(row.others_last_event_id)
+    }))
   }
 
   /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but

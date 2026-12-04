@@ -39,9 +39,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
   abstract notifyMobileSessionTabsChanged(worktreeId?: string): void
   protected abstract persistClientHostedBrowserPagesForWorktree(worktreeId: string): void
 
-  protected abstract projectStructuredAgentSessionTab(
-    input: StructuredSessionRawPublicationInput
-  ): void
+  abstract projectStructuredAgentSessionTab(input: StructuredSessionRawPublicationInput): void
   protected abstract changeWindowlessChatTabs(
     worktreeId: string,
     changes: readonly ChatTabChange[]

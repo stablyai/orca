@@ -1,6 +1,7 @@
 // What a bot's other chats did lately, for each turn of one of its chats: so a chat knows what was
 // already settled elsewhere, whoever asked there.
 
+import { quietBotResultText } from '../../shared/bot-quiet-result'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
 import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
@@ -58,7 +59,9 @@ export function botRecentChatsSection(
   }
   const lines = chats.map((chat) => {
     const title = chat.title ? inlineUntrusted(chat.title, BOT_RECENT_CHATS.titleChars) : ''
-    const said = chat.lastSaid ? inlineUntrusted(chat.lastSaid, BOT_RECENT_CHATS.replyChars) : ''
+    // A quiet answer said nothing, and echoing its marker here would prime other chats to repeat it.
+    const words = chat.lastSaid ? quietBotResultText(chat.lastSaid) : ''
+    const said = words ? inlineUntrusted(words, BOT_RECENT_CHATS.replyChars) : ''
     return [
       `${BOT_CHAT_ID_PREFIX}${chat.id}`,
       title ? JSON.stringify(title) : '(untitled)',
