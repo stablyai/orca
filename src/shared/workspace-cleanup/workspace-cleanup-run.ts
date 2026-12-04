@@ -52,7 +52,7 @@ export type WorkspaceCleanupRunRow = WorkspaceCleanupWorkspaceRef &
     keptOnRecheck?: true
     /** The unmerged branch Git kept after the checkout was removed. */
     branchKept?: string
-    /** Estimated checkout bytes reclaimed; absent when measurement was unavailable. */
+    /** Estimated bytes reclaimed for a removed checkout, or the cached size for a kept checkout. */
     sizeBytes?: number
     /** Plain-words failure for 'failed' rows. */
     error?: string

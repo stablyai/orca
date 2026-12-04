@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { formatWorkspaceCleanupRun } from '../../../cli/workspaces/workspace-cleanup-format'
+import { formatBytes } from '../../../shared/text/format-bytes'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -13,6 +15,7 @@ import { partialRuntimeStore } from '../../runtime/construction/test-context/run
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
 import type * as WorkspaceCleanupRunEvidence from './workspace-cleanup-run-evidence'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
+import { partitionDecidedWorkspaceCleanups } from './workspace-cleanup-enabled-rules'
 
 const { collectWorkspacesMock } = vi.hoisted(() => ({
   collectWorkspacesMock: vi.fn()
@@ -109,6 +112,13 @@ async function runCleanup(removeManagedWorktree: () => Promise<RemoveWorktreeRes
     removeManagedWorktree
   } as unknown as OrcaRuntimeService
 
+  const { removals } = partitionDecidedWorkspaceCleanups([
+    {
+      workspace,
+      ref: { ...ref, sizeBytes: 1_000_000 },
+      evaluation: { action: 'delete', reason: 'merged' }
+    }
+  ])
   const results = await removeWorkspacesForCleanup({
     runtime,
     store: partialRuntimeStore({ getGitHubCache: () => ({ pr: {}, issue: {} }) }),
@@ -116,7 +126,7 @@ async function runCleanup(removeManagedWorktree: () => Promise<RemoveWorktreeRes
       ...getDefaultWorkspaceCleanupRules(),
       merged: { enabled: true, afterMinutes: 0 }
     }),
-    removals: [{ workspace, ref, reason: 'merged' }],
+    removals,
     now: () => 1_800_000_000_000,
     readAutomationIndex: () => ({
       automationsById: new Map(),
@@ -173,6 +183,7 @@ it('reports reclaimed blocks once and leaves shared package storage and symlink 
   })
   expect(run.rows[0]).toMatchObject({ outcome: 'removed', sizeBytes: expected })
   expect(run.freedBytes).toBe(expected)
+  expect(formatWorkspaceCleanupRun(run)).toContain(`Freed ${formatBytes(expected)}.`)
   await expect(lstat(checkout)).rejects.toMatchObject({ code: 'ENOENT' })
   expect((await lstat(externalLink)).size).toBe(128 * 1024)
 })
