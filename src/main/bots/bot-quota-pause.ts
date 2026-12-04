@@ -5,10 +5,7 @@ import type { usageLimitAccountSources } from '../runtime/agent-session/installa
 import { botQuotaAccountMatches } from './bot-quota-account'
 import { botQuotaHasWindow, botQuotaMeter, botQuotaIsLow } from './bot-quota-reading'
 import type { Bot } from '../../shared/bot-types'
-import {
-  DEFAULT_BOT_QUOTA_PAUSE_PERCENT,
-  type BotQuotaAvailability
-} from '../../shared/bots/bot-quota-pause-settings'
+import { DEFAULT_BOT_QUOTA_PAUSE_PERCENT } from '../../shared/bots/bot-quota-pause-settings'
 import { botStartOptions } from './bot-start-options'
 
 function quotaTarget(runtime: OrcaRuntimeService, bot: Bot) {
@@ -20,39 +17,22 @@ function quotaTarget(runtime: OrcaRuntimeService, bot: Bot) {
   }
 }
 
-export async function botQuotaAvailability(
-  runtime: OrcaRuntimeService,
-  bot: Bot
-): Promise<BotQuotaAvailability> {
+export async function botQuotaReadable(runtime: OrcaRuntimeService, bot: Bot): Promise<boolean> {
   const target = quotaTarget(runtime, bot)
   const meter = botQuotaMeter(target)
-  if (!meter) {
-    return 'unsupported'
-  }
   const rates = runtime.getUsageRateLimits()
-  const reading = rates?.usageReading(meter)
-  if (!reading || !rates || !botQuotaHasWindow(target, reading, Date.now())) {
-    return 'unavailable'
+  const reading = meter && rates?.usageReading(meter)
+  if (!rates || !meter || !reading || !botQuotaHasWindow(target, reading, Date.now())) {
+    return false
   }
   const sources = runtime.usageAccountSources()
   const witness = sources.accountWitness(bot.agent)
-  const matches = await botQuotaAccountMatches(
-    runtime,
-    sources,
-    rates,
-    bot,
-    reading,
-    target.model
-  ).catch(() => null)
-  if (
-    matches === null ||
-    rates.usageReading(meter) !== reading ||
-    witness !== sources.accountWitness(bot.agent) ||
-    !botQuotaHasWindow(target, reading, Date.now())
-  ) {
-    return 'unavailable'
-  }
-  return matches ? 'readable' : 'unmatched'
+  return (
+    (await botQuotaAccountMatches(runtime, sources, rates, bot, reading, target.model)) &&
+    witness === sources.accountWitness(bot.agent) &&
+    rates.usageReading(meter) === reading &&
+    botQuotaHasWindow(target, reading, Date.now())
+  )
 }
 
 export function watchBotQuota(

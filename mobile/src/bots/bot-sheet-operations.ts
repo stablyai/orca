@@ -1,5 +1,4 @@
 import * as z from 'zod'
-import { BOT_QUOTA_AVAILABILITY } from '../../../src/shared/bots/bot-quota-pause-settings'
 import {
   BotActivityViewSchema,
   type BotActivityView,
@@ -20,10 +19,7 @@ export const botQuotaRead = bindDeferredRpcOperation(
     method: 'bots.quotaAvailability',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'bot-quota-availability',
-      z.object({ availability: z.enum(BOT_QUOTA_AVAILABILITY) })
-    )
+    read: rpcResultVariant('bot-quota-availability', z.object({ readable: z.boolean() }))
   })
 )
 

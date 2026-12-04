@@ -6369,12 +6369,6 @@
     }
   },
   "bots": {
-    "quotaAvailability": {
-      "readable": "Na última verificação, o host conseguiu ler a cota deste bot.",
-      "unsupported": "Este agente e modelo não informam a cota.",
-      "unmatched": "Pausa automática indisponível. O host não conseguiu associar a cota à conta de cobrança deste bot.",
-      "unavailable": "A cota não foi verificada. A pausa automática precisa de uma leitura do host deste bot."
-    },
     "quotaResume": {
       "title": "Retomar {{name}}?",
       "description": "A cota restante estava abaixo de {{percent}}% quando o bot foi pausado. Se ainda estiver abaixo do limite atual, o bot poderá pausar novamente.",
@@ -6383,6 +6377,8 @@
       "resume": "Retomar"
     },
     "quotaPause": {
+      "unavailable": "O host não conseguiu verificar a cota deste bot. A pausa automática está inativa.",
+      "turnOff": "Desativar",
       "title": "Pausar quando a cota estiver baixa",
       "invalid": "Insira um número inteiro de 1 a 100.",
       "percent": "Limite de cota restante (%)"

@@ -27487,12 +27487,6 @@
     "terminalUnverifiable": "Orca 無法確認 WSL 發行版 {{distro}} 是否正在執行，因此沒有啟動此終端機。請啟動該發行版後重試。"
   },
   "bots": {
-    "quotaAvailability": {
-      "readable": "上次檢查時，執行主機能讀取此機器人的額度。",
-      "unsupported": "此代理與模型組合不提供額度讀數。",
-      "unmatched": "自動暫停無法使用。執行主機無法將額度與此機器人的計費帳戶配對。",
-      "unavailable": "額度尚未核實。自動暫停需要此機器人執行主機的額度讀數。"
-    },
     "quotaResume": {
       "title": "恢復 {{name}}？",
       "description": "上次暫停時，剩餘額度低於 {{percent}}%。如果額度仍低於目前門檻，恢復後可能會再次暫停。",
@@ -29924,7 +29918,10 @@
     },
     "settingsView": {
       "quotaPause": {
+        "unavailable": "執行主機暫時無法確認這個機器人的剩餘額度，自動暫停尚未生效。",
+        "turnOff": "關閉",
         "title": "額度不足時暫停",
+        "detail": "依據 Orca 能讀取的此代理程式剩餘額度判斷。",
         "invalid": "請輸入 1 到 100 之間的整數。",
         "percent": "剩餘額度門檻（%）"
       },

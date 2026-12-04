@@ -6130,12 +6130,6 @@
     }
   },
   "bots": {
-    "quotaAvailability": {
-      "readable": "Son kontrolde ana makine bu botun kotasını okuyabildi.",
-      "unsupported": "Bu ajan ve model kota bildirmiyor.",
-      "unmatched": "Otomatik duraklatma kullanılamıyor. Ana makine kotayı bu botun faturalandırma hesabıyla eşleştiremedi.",
-      "unavailable": "Kota doğrulanmadı. Otomatik duraklatma için bu botun ana makinesinden bir kota okuması gerekiyor."
-    },
     "quotaResume": {
       "title": "{{name}} devam etsin mi?",
       "description": "Bot duraklatıldığında kalan kota %{{percent}} altındaydı. Kota hâlâ geçerli eşiğin altındaysa bot tekrar duraklatılabilir.",
@@ -6144,6 +6138,8 @@
       "resume": "Devam et"
     },
     "quotaPause": {
+      "unavailable": "Ana makine bu botun kotasını doğrulayamadı. Otomatik duraklatma şu anda etkin değil.",
+      "turnOff": "Kapat",
       "title": "Kota azaldığında duraklat",
       "invalid": "1 ile 100 arasında bir tam sayı girin.",
       "percent": "Kalan kota eşiği (%)"

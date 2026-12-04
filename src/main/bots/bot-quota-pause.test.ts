@@ -12,7 +12,7 @@ import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BotUpdate } from '../../shared/rpc-contract/bots-lifecycle-params'
 import { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import { usageLimitAccountSources } from '../runtime/agent-session/installation/usage-limit-account-usage'
-import { botQuotaAvailability, watchBotQuota } from './bot-quota-pause'
+import { botQuotaReadable, watchBotQuota } from './bot-quota-pause'
 import { botQuotaIsLow } from './bot-quota-reading'
 
 vi.mock('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome', async (original) => ({
@@ -207,24 +207,26 @@ it('only reports a reading for the bot’s current billing setup, independent of
     path: testState.dir
   })
   vi.spyOn(runtime, 'usageAccountSources').mockReturnValue(sources)
-  const read = (target = bot) => botQuotaAvailability(runtime, target)
-  await expect(read()).resolves.toBe('readable')
-  await expect(read({ ...bot, quotaPauseEnabled: false })).resolves.toBe('readable')
-  await expect(read({ ...bot, agent: 'pi' })).resolves.toBe('unsupported')
+  const read = (target = bot) => botQuotaReadable(runtime, target)
+  await expect(read()).resolves.toBe(true)
+  await expect(read({ ...bot, quotaPauseEnabled: false })).resolves.toBe(true)
+  await expect(read({ ...bot, agent: 'pi' })).resolves.toBe(false)
   account = { ...account, home: join(testState.dir, 'other-account') }
-  await expect(read()).resolves.toBe('unmatched')
+  await expect(read()).resolves.toBe(false)
   account = { ...account, home: testState.dir }
   current = null
-  await expect(read()).resolves.toBe('unavailable')
+  await expect(read()).resolves.toBe(false)
   current = { ...reading, updatedAt: 0 }
-  await expect(read()).resolves.toBe('unavailable')
+  await expect(read()).resolves.toBe(false)
   current = reading
   writeFileSync(join(testState.dir, 'config.toml'), 'model_provider = "custom"')
-  await expect(read()).resolves.toBe('unmatched')
+  await expect(read()).resolves.toBe(false)
   rmSync(join(testState.dir, 'config.toml'))
   writeFileSync(
     join(testState.dir, 'auth.json'),
     JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'fixture' })
   )
-  await expect(read()).resolves.toBe('unmatched')
+  await expect(read()).resolves.toBe(false)
+  writeFileSync(join(testState.dir, 'auth.json'), '{}')
+  await expect(read()).resolves.toBe(false)
 })

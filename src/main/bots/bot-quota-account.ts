@@ -9,7 +9,7 @@ import {
   agentSessionAccountHomesEqual
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { codexLaunchUsesOpenAiProvider } from '../codex/structured/launch/codex-structured-launch-args'
-import { isCodexSubscriptionAuth } from '../codex-accounts/credentials/codex-account-identity'
+import { hasStoredCodexSubscription } from '../codex-accounts/credentials/managed-codex-auth-readiness'
 import { MAX_AGENT_STATE_FILE_BYTES } from '../codex/configuration/agent-state-file-reader'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
 import type { Bot } from '../../shared/bot-types'
@@ -72,9 +72,7 @@ export async function botQuotaAccountMatches(
       // A fresh reading can outlive a switch to API-key billing in the same home.
       const auth = await codexHomeFile(path, 'auth.json')
       if (
-        auth === null
-          ? env.OPENAI_API_KEY || env.CODEX_API_KEY
-          : !isCodexSubscriptionAuth(JSON.parse(auth))
+        auth === null ? env.OPENAI_API_KEY || env.CODEX_API_KEY : !hasStoredCodexSubscription(auth)
       ) {
         return false
       }

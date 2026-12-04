@@ -28603,12 +28603,6 @@
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
-    "quotaAvailability": {
-      "readable": "At the last check, the host could read this bot’s quota.",
-      "unsupported": "This agent and model do not report quota.",
-      "unmatched": "Auto-pause unavailable. The host couldn’t match quota to this bot’s billing account.",
-      "unavailable": "Quota is unverified. Auto-pause needs a reading from this bot’s host."
-    },
     "quotaResume": {
       "title": "Resume {{name}}?",
       "description": "Remaining quota fell below {{percent}}% when this bot paused. It may pause again if quota is still below its current threshold.",
@@ -31365,7 +31359,10 @@
     },
     "settingsView": {
       "quotaPause": {
+        "unavailable": "The host couldn’t verify this bot’s quota. Auto-pause is inactive.",
+        "turnOff": "Turn off",
         "title": "Pause on low quota",
+        "detail": "Uses the remaining quota Orca can read for this agent.",
         "invalid": "Enter a whole number from 1 to 100.",
         "percent": "Remaining quota threshold (%)"
       },
