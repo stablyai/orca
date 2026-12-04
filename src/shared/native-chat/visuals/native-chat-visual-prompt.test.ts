@@ -24,24 +24,28 @@ function bootVisual(channel: string) {
   const posted: unknown[] = []
   const listeners = new Map<string, ((event: Record<string, unknown>) => void)[]>()
   const host = { postMessage: (data: unknown) => posted.push(data) }
-  const window: Record<string, unknown> = {
+  const globals: { sendPrompt?: (text: string) => Promise<unknown> } = {}
+  const window = {
     parent: host,
     top: host,
     addEventListener: (type: string, listener: (event: Record<string, unknown>) => void) => {
       listeners.set(type, [...(listeners.get(type) ?? []), listener])
+    },
+    // The script installs its global here.
+    set sendPrompt(installed: (text: string) => Promise<unknown>) {
+      globals.sendPrompt = installed
     }
   }
   const document = { addEventListener: () => {}, getElementById: () => null }
   runInNewContext(script, { window, document, setTimeout })
   const fire = (type: string, event: Record<string, unknown>) =>
     listeners.get(type)?.forEach((listener) => listener(event))
-  const sendPrompt = window.sendPrompt
-  if (typeof sendPrompt !== 'function') {
+  const { sendPrompt } = globals
+  if (!sendPrompt) {
     throw new Error('The visual has no sendPrompt')
   }
   return {
-    sendPrompt: (text: string): Promise<unknown> =>
-      Promise.resolve(Reflect.apply(sendPrompt, undefined, [text])),
+    sendPrompt,
     posted,
     press: (isTrusted: boolean) => fire('pointerdown', { isTrusted }),
     reply: (data: unknown) => fire('message', { source: host, data })
