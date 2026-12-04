@@ -40,11 +40,21 @@ export function openHostLogicalClient(
 
   setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(host.endpoint))
   const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog)
+  let wasBackgrounded = AppState.currentState === 'background'
   endpointLifecycle.setForeground(
-    options?.backgroundSend === true || AppState.currentState === 'active'
+    options?.backgroundSend === true || AppState.currentState === 'active',
+    false
   )
   const appStateSubscription = AppState.addEventListener('change', (state) => {
-    endpointLifecycle.setForeground(options?.backgroundSend === true || state === 'active')
+    if (state === 'background') {
+      wasBackgrounded = true
+    }
+    const active = state === 'active'
+    const fromBackground = active && wasBackgrounded
+    if (active) {
+      wasBackgrounded = false
+    }
+    endpointLifecycle.setForeground(options?.backgroundSend === true || active, fromBackground)
   })
   // A definite revocation (K6): cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.

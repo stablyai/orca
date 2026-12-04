@@ -12,8 +12,7 @@ import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileS
 import type { OrcaRuntimeWithSyncMobileSessionTabs as SyncMobileSessionTabsMethods } from '../session-tabs/restoration/mobile-session-reconciliation'
 import { OrcaRuntimeWithNotifySshStateChanged } from '../workspaces/workspace-host-notifications'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { WorkspaceViewReports } from '../view-facts/workspace-view-reports'
-import type { ReportedWorkspaceView } from '../../../shared/workspace-layout/workspace-layout-reported-view'
+import { ActiveGroupViewFacts } from '../view-facts/active-group-view-facts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
@@ -56,64 +55,33 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   }
 
   /** Main-owned panes do not prove liveness or override certified exits; terminal records decide (L80). */
-  protected graphLeafConnected(
-    ptyId: string | null,
-    worktreeId: string,
-    mainDecides = this.mainDecidesLiveness(worktreeId)
-  ): boolean {
+  protected graphLeafConnected(ptyId: string | null, worktreeId: string): boolean {
     if (ptyId === null || this.getPtyLivenessVerdict(ptyId)?.status === 'exited') {
       return false
     }
-    return !mainDecides || this.ptysById.get(ptyId)?.connected === true
+    return !this.mainDecidesLiveness(worktreeId) || this.ptysById.get(ptyId)?.connected === true
   }
 
-  /** What each client shows of main's workspaces: the window's graph reports and paired desktops'. */
-  protected readonly viewReports = new WorkspaceViewReports()
-
-  /** A report changed what main-owned rows show (session-tabs-inventory.ts). */
-  protected abstract mainOwnedViewReported(workspaces: Iterable<string>): void
-
-  /** Layout-owner builds: main, not a window frame, writes this workspace's rows. */
-  protected abstract mainWritesSessionRows(worktreeId: string): boolean
-
-  /** mainWritesSessionRows (and mainDecidesLiveness) read once for a loop over many workspaces. */
-  protected abstract captureMainOwnership(): (worktreeId: string) => boolean
-
-  protected hasHostWindow(): boolean {
-    return (
-      this.authoritativeWindowId !== null &&
-      this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID
-    )
-  }
+  /** The group each workspace shows, as the attached window last reported it (syncWindowGraph). */
+  protected readonly activeGroupViewFacts = new ActiveGroupViewFacts()
 
   /** A paired desktop's `layout.reportView`: its reports count until its connection closes. */
   reportClientView(
     connectionId: string,
     activeGroupByWorkspace: Readonly<Record<string, string | null>>,
-    viewByWorkspace?: Readonly<Record<string, ReportedWorkspaceView>>,
     refresh = false
   ): void {
-    if (
-      this.viewReports.reportFromClient(
-        connectionId,
-        activeGroupByWorkspace,
-        viewByWorkspace,
-        refresh
-      )
-    ) {
+    if (this.activeGroupViewFacts.mergeFromClient(connectionId, activeGroupByWorkspace, refresh)) {
       this.registerSubscriptionCleanup(
         `layout-view:${connectionId}`,
-        () => this.mainOwnedViewReported(this.viewReports.dropClient(connectionId)),
+        () => this.activeGroupViewFacts.dropClient(connectionId),
         connectionId
       )
     }
-    this.mainOwnedViewReported(
-      new Set([...Object.keys(activeGroupByWorkspace), ...Object.keys(viewByWorkspace ?? {})])
-    )
   }
 
   protected editorOpenGroupFor(worktreeId: string): string | undefined {
-    return this.viewReports.groupFor(worktreeId, this.hasHostWindow(), () => {
+    return this.activeGroupViewFacts.groupFor(worktreeId, () => {
       const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
       return hostId
         ? this.store?.getWorkspaceSession?.(hostId)?.activeGroupIdByWorktree?.[worktreeId]

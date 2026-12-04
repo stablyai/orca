@@ -74,13 +74,7 @@ export function loadBrowserTabs(args: WorkspaceLoadArgs): LayoutBrowserTab[] | u
     return {
       id: tab.id,
       createdAt: tab.createdAt,
-      ...pickStoredFields(tab, [
-        'label',
-        'sessionProfileId',
-        'sessionPartition',
-        'pageIds',
-        'clientHost'
-      ])
+      ...pickStoredFields(tab, ['label', 'sessionProfileId', 'sessionPartition', 'pageIds'])
     }
   })
 }

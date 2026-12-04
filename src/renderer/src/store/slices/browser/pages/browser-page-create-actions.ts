@@ -10,7 +10,6 @@ import type {
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
 import {
-  assertBrowserPageIdUnused,
   buildBrowserPage,
   findPage,
   findWorkspace,
@@ -35,14 +34,13 @@ export function createBrowserPageCreateActions(
       if (!workspace) {
         return null
       }
-      assertBrowserPageIdUnused(get(), options?.browserPageId)
       const page = buildBrowserPage(
         workspaceId,
         workspace.worktreeId,
         url,
         options?.title,
         options?.browserRuntimeEnvironmentId,
-        options?.browserPageId,
+        undefined,
         options?.docLocation
       )
       if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {

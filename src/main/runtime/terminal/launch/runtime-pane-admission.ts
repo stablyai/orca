@@ -19,7 +19,6 @@ import {
   type PaneResumeOutcomes,
   type PaneStartStatuses
 } from '../surface/pane-start-statuses'
-import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 
 type Spawn = NonNullable<RuntimePtyController['spawn']>
@@ -31,8 +30,6 @@ export type PaneStartArgs = {
     keepOnFailure: boolean
     resumeOutcomes?: Pick<PaneResumeOutcomes, 'set' | 'clear'>
     resumesSleepingRecord?: boolean
-    /** What a failed start shows; null shows nothing. */
-    failureShown?: (error: unknown) => unknown
   }
 }
 type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
@@ -43,8 +40,6 @@ type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
   groupId?: string
   afterTabId?: string
 }
-/** Spawn inputs looked up only once the pane is written, so main's frame shows it without waiting on them. */
-type AfterAdmission = () => Promise<Partial<Parameters<Spawn>[0]>>
 
 /** The pane its placement names: a new tab, or a split beside its parent pane. */
 function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
@@ -149,27 +144,12 @@ export async function startInAdmittedPane<T>(
   }
 }
 
-/** A tab main recorded closed; a split whose parent pane left; a create into a held tab naming a pane it lacks. */
-function admissionRefusal(code: LayoutRefusalCode, split: boolean): string {
-  if (code === 'tab_closed') {
-    return 'tab_not_found'
-  }
-  if (split) {
-    return 'terminal_split_source_not_found'
-  }
-  return code === 'pane_not_found' || code === 'pane_in_other_tab' ? TERMINAL_PANE_CLOSED : code
-}
-
 /** Publish pane/tab/group before spawn and mark starting early so views cannot race their own spawn.
  * Withdraw new panes on failure or attachment elsewhere, unless failure retention applies. */
 export async function spawnInAdmittedPane(
   store: RuntimeStore | null | undefined,
   controller: Pick<RuntimePtyController, 'spawn'>,
-  {
-    startStatus,
-    afterAdmission,
-    ...args
-  }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission }
+  { startStatus, ...args }: AdmittedSpawnArgs & PaneStartArgs
 ): ReturnType<Spawn> {
   const { groupId: _groupId, afterTabId: _afterTabId, ...spawnArgs } = args
   const paneKey = `${args.tabId}:${args.leafId}`
@@ -199,13 +179,15 @@ export async function spawnInAdmittedPane(
     admitted: TerminalPaneAdmissionOutcome | undefined
   ): Promise<Awaited<ReturnType<Spawn>>> => {
     if (admitted !== undefined && admitted !== 'admitted' && admitted !== 'exists') {
-      throw new Error(admissionRefusal(admitted, args.placement?.kind === 'split'))
+      // A tab main recorded closed, or a split whose parent pane left the layout.
+      throw new Error(
+        admitted === 'tab_closed' ? 'tab_not_found' : 'terminal_split_source_not_found'
+      )
     }
     admittedAs = admitted
-    const looked = afterAdmission ? await afterAdmission() : {}
     noteCallerOpenedTerminal(spawnArgs.preAllocatedHandle)
     // SAFETY: Callers require spawn; a lost capability during admission keeps the original failure.
-    return controller.spawn!({ ...spawnArgs, ...looked })
+    return controller.spawn!(spawnArgs)
   }
   try {
     // A reconnect into its own pane skips admission: the pane is already written.
@@ -227,17 +209,15 @@ export async function spawnInAdmittedPane(
     ) {
       args.paneSpawnOperation.acquisition.surfaceWithdrawn = true
     }
-    const shown = startStatus?.failureShown ? startStatus.failureShown(error) : error
     // Retained panes show failure; user-closed panes stay gone and contended panes attach to the winner.
     if (
       startStatus &&
       admittedAs &&
-      shown !== null &&
       !(error instanceof PaneOwnerContentionError) &&
       (startStatus.keepOnFailure || admittedAs === 'exists') &&
       paneStillWritten(store, args)
     ) {
-      startStatus.sink.set(paneKey, paneStartFailure(shown))
+      startStatus.sink.set(paneKey, paneStartFailure(error))
     } else {
       startStatus?.sink.clear(paneKey)
     }

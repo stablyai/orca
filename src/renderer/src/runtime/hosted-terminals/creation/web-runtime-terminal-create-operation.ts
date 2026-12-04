@@ -44,10 +44,7 @@ import {
   createdTerminalLeafId,
   readCreatedAgentTerminalIdentity
 } from './web-runtime-terminal-identity'
-import {
-  activateFrameDrawnCreatedTerminal,
-  settleWebRuntimeTerminalPlacement
-} from '../placement/web-runtime-terminal-placement-settlement'
+import { settleWebRuntimeTerminalPlacement } from '../placement/web-runtime-terminal-placement-settlement'
 import { buildPlainCreateTerminalParams } from './web-runtime-plain-terminal-create-params'
 import {
   createAgentSessionTrustWorktreeOptions,
@@ -256,9 +253,6 @@ export async function createWebRuntimeSessionTerminalResult(
       // Require a post-create list; deduped in-flight lists may predate placement.
       ...(placementTabId ? { afterCurrentInFlight: true } : {})
     })
-    if (!placementTabId && createdTabId && args.activate !== false) {
-      await activateFrameDrawnCreatedTerminal(environmentId, args.worktreeId, createdTabId)
-    }
     if (placementTabId) {
       await settleWebRuntimeTerminalPlacement(
         environmentId,

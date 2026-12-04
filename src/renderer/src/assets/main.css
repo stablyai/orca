@@ -2392,7 +2392,7 @@ html.native-shell .app-layout {
   box-shadow: 0 1px 2px color-mix(in srgb, var(--worktree-sidebar-foreground) 3%, transparent);
 }
 
-/* Experimental v2 card style: borderless native list selection (a theme's active border still wins).
+/* Minimal (v2) card style: borderless native list selection (a theme's active border still wins).
    Hover skips active cards: navigation sets the active attribute before React drops the hover class.
    Must stay before the family-root rule, which ties on specificity and has to keep winning. */
 .worktree-sidebar-card-hover[data-worktree-card-v2]:not([data-worktree-card-selected]):not(

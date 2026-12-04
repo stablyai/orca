@@ -1,5 +1,4 @@
 import { removePaneKeys } from '../../slices/agent-status/pane-authority/agent-status-pane-keyed-records'
-import { forgetPaneStartOwnersForTab } from '../tabs/creation/pane-start-owner'
 import type { AppState } from '../../types'
 import { forgetAgentHibernationTabOutput } from '@/lib/agent-session/hibernation/agent-hibernation-output-activity'
 import { forgetForegroundTerminalTabs } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
@@ -39,7 +38,6 @@ export function sweepRetiredTerminalTabState(
   forgetNativeChatPromptDismissalsForTab(tabId)
   forgetForegroundTerminalTabs([tabId])
   forgetAgentStartupDeliveriesForTabs([tabId])
-  forgetPaneStartOwnersForTab(tabId)
 }
 
 /** Build a sweep patch from state already excluding retired tabs; module registries are also mutated. */

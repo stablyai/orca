@@ -98,11 +98,6 @@ function repairRestoredSessions(state: PersistedState, repair: SessionRepair): P
   }
 }
 
-/** Load-time repair: sweep unattached terminal rows, then bind each tab's panes. */
-export function repairPersistedTabTerminalPanes(state: PersistedState): PersistedState {
-  return bindPersistedTabTerminalPanes(sweepPersistedUnattachedTerminalRows(state))
-}
-
 /** Load-time binding lets main retain terminals before panes mount. */
 export function bindPersistedTabTerminalPanes(state: PersistedState): PersistedState {
   return repairRestoredSessions(state, bindTabTerminalPanesInSession)
