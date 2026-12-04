@@ -19,7 +19,14 @@ import { keepConnectedLinearLogin } from '../../../linear/accounts/linear-login-
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '../../../../../cloud/packages/connector-contract/src/connect-messages'
 import type { ConnectorConnectSource } from '../../../../shared/connectors/connector-cloud-contract'
 import { defineMethod, InvalidArgumentError } from '../core'
+import { requireTeamSharing } from './bots-caller-gates'
 import { withHostCloudClient } from './bots-slack'
+
+function assertConnectSourceAllowed(source: ConnectorConnectSource): void {
+  if (source === 'slack') {
+    requireTeamSharing()
+  }
+}
 
 // Linear's link hands the linked user's own sign-in to this host, which keeps it.
 const keepLogin = (source: ConnectorConnectSource) =>
@@ -31,8 +38,9 @@ export const BOT_CONNECT_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: ConnectorConnectStart,
-    handler: async ({ source, switchAccount, addAccess, returnTo }, context) =>
-      withHostCloudClient(context, (client) =>
+    handler: async ({ source, switchAccount, addAccess, returnTo }, context) => {
+      assertConnectSourceAllowed(source)
+      return withHostCloudClient(context, (client) =>
         startConnectorTrip(source, client, {
           switchAccount,
           keepLogin: keepLogin(source),
@@ -40,6 +48,7 @@ export const BOT_CONNECT_METHODS = [
           ...(returnTo ? { returnTo } : {})
         })
       )
+    }
   }),
   defineMethod({
     name: 'bots.connect.wait',
@@ -54,6 +63,7 @@ export const BOT_CONNECT_METHODS = [
     share: 'not-shared',
     params: ConnectorConnectCancel,
     handler: async ({ source }) => {
+      assertConnectSourceAllowed(source)
       cancelConnectorConnect(source)
       return { cancelled: true }
     }
@@ -64,6 +74,7 @@ export const BOT_CONNECT_METHODS = [
     share: 'not-shared',
     params: ConnectorConnectRedeemParams,
     handler: async ({ source, result }, context) => {
+      assertConnectSourceAllowed(source)
       if (!CONNECTOR_CONNECT_CODE_PATTERN.test(result)) {
         throw new InvalidArgumentError('That is not an Orca connect link.')
       }

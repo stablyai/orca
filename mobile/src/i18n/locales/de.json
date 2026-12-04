@@ -7757,7 +7757,8 @@
       "original": {
         "viewOriginal": "Original anzeigen",
         "originalGone": "Nicht mehr verfügbar",
-        "copiedFrom": "Kopiert von {{who}}"
+        "copiedFrom": "Kopiert von {{who}}",
+        "sharedBy": "Geteilt von {{who}}"
       },
       "sameLinkShort": "Bereits erstellte Kopien bleiben unverändert.",
       "invite": {

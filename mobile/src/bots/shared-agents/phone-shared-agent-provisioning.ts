@@ -3,6 +3,7 @@
 // its keys and share credential here; only their public halves and the credential's hash leave it.
 import nacl from 'tweetnacl'
 import {
+  SHARED_BOTS_PHONE_ERRORS,
   SHARED_BOTS_PHONE_LIST_METHOD,
   SHARED_BOTS_PHONE_PROVISION_METHOD,
   SharedBotPhoneGrant,
@@ -17,9 +18,25 @@ import {
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { PhoneSharedAgent, PhoneSharedAgentStore } from './phone-shared-agent-store'
+import type { SharedHostRelayCredential } from '../../../../src/shared/remote-runtime/relay/client/shared-host-relay-connection'
 import type { SharedBotHostView } from '../../../../src/shared/bots/shared-bot-hosts'
 
 type Computer = { pairedHostId: string; client: UnvalidatedRpcRequestPort }
+
+/** How the phone reaches the host with what it keeps: its resume credential, else an unexpired invite
+ *  the relay hasn't refused; null when only a fresh key (through the computer) would. */
+export function phoneSharedAgentCredential(
+  entry: PhoneSharedAgent,
+  now: number
+): SharedHostRelayCredential | null {
+  if (entry.resume) {
+    return { kind: 'resume', token: entry.resume.token, version: entry.resume.version }
+  }
+  const { relay } = entry.offer
+  return relay.inviteExpiresAt > now && relay.inviteToken !== entry.refusedInvite
+    ? { kind: 'invite', inviteToken: relay.inviteToken }
+    : null
+}
 
 /** A listed share the phone has no key to yet: shown, unreachable, nothing held, until a key comes. */
 export function awaitingKeyView(share: SharedBotPhoneShare): SharedBotHostView {
@@ -38,12 +55,26 @@ export function awaitingKeyView(share: SharedBotPhoneShare): SharedBotHostView {
 // A computer away doesn't hold its follow (and every later one) until it is back.
 const LIST_READ_OPTIONS = { timeoutMs: 15_000, budgetSpansConnect: true }
 
-/** The computer's list, or null when it gave none (offline, or too old to list shared agents). */
-export async function readComputerShares(computer: Computer): Promise<SharedBotsPhoneList | null> {
+export type ComputerSharesRead =
+  | { kind: 'ok'; list: SharedBotsPhoneList }
+  | { kind: 'refused' }
+  | { kind: 'unavailable' }
+
+/** The computer's list, refused when team sharing is off there, or unavailable when offline/older. */
+export async function readComputerShares(computer: Computer): Promise<ComputerSharesRead> {
   const answer = await computer.client
     .sendRequest(SHARED_BOTS_PHONE_LIST_METHOD, undefined, LIST_READ_OPTIONS)
     .catch(() => null)
-  return answer?.ok ? (SharedBotsPhoneList.safeParse(answer.result).data ?? null) : null
+  if (!answer) {
+    return { kind: 'unavailable' }
+  }
+  if (!answer.ok) {
+    return answer.error.message === SHARED_BOTS_PHONE_ERRORS.refused
+      ? { kind: 'refused' }
+      : { kind: 'unavailable' }
+  }
+  const parsed = SharedBotsPhoneList.safeParse(answer.result)
+  return parsed.success ? { kind: 'ok', list: parsed.data } : { kind: 'unavailable' }
 }
 
 /** Keeps exactly the shares the computer lists under it; asks for a key to each new one. */

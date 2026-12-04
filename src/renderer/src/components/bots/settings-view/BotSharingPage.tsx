@@ -43,6 +43,7 @@ import { useBotHostLabel } from '../use-bot-host-label'
 import type { BotSettingsPage } from './bot-settings-place'
 import { botSharingState, botSharingValue } from './bot-sharing-state'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { BotCopyLinkOnlySharingView } from './BotCopyLinkOnlySharingView'
 
 /** The agent's sharing as a row: its teammates' names, else On or Off, opening Settings › Sharing. */
 export function BotSharingGroup({
@@ -104,20 +105,32 @@ export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
         }
     }
   }
+  const sharingOffered = useTeamSharingOffered()
   return (
     <>
-      {useTeamSharingOffered() ? <BotTeammatesGroup bot={bot} /> : null}
-      <BotShareLinkView
-        read={linkState.read}
-        reread={linkState.reread}
-        otherLinks={linkState.otherLinks}
-        updatedHere={updatedHere}
-        updating={updating}
-        onCreate={() => setOpen('dialog')}
-        onUpdate={() => link && void update(link)}
-        onChangeIncluded={() => setOpen('dialog')}
-        onStop={() => setOpen('stop')}
-      />
+      {sharingOffered ? (
+        <>
+          <BotTeammatesGroup bot={bot} />
+          <BotShareLinkView
+            read={linkState.read}
+            reread={linkState.reread}
+            otherLinks={linkState.otherLinks}
+            updatedHere={updatedHere}
+            updating={updating}
+            onCreate={() => setOpen('dialog')}
+            onUpdate={() => link && void update(link)}
+            onChangeIncluded={() => setOpen('dialog')}
+            onStop={() => setOpen('stop')}
+          />
+        </>
+      ) : (
+        <BotCopyLinkOnlySharingView
+          bot={bot}
+          read={linkState.read}
+          reread={linkState.reread}
+          onShare={() => setOpen('dialog')}
+        />
+      )}
       {open === 'dialog' ? (
         <BotSharePreview
           bot={bot}

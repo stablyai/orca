@@ -12,13 +12,11 @@ import {
   BotTeamSharesResend
 } from '../../../../shared/rpc-contract/bots-team-shares-params'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
-import { ownerOnly } from './bots-caller-gates'
+import { ownerOnly, requireTeamSharing } from './bots-caller-gates'
 import { removeBotShare } from '../../../bots/team-share/bot-share-access'
 import { sendBotInviteEmail } from '../../../bots/team-share/bot-invite-email'
-import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
-const SHARING_OFF = 'Sharing with teammates is not on for this Orca account.'
 
 /** Sharing is the owner's alone: never an agent's CLI, nor a teammate (admission refuses them too). */
 function sharerOnly(context: RpcContext): void {
@@ -27,9 +25,7 @@ function sharerOnly(context: RpcContext): void {
     throw new InvalidArgumentError(OWNER_ONLY)
   }
   // Off, the share list stays as stored until sharing is back.
-  if (!teamSharingOn()) {
-    throw new InvalidArgumentError(SHARING_OFF)
-  }
+  requireTeamSharing()
 }
 
 /** Emails each invite and marks the ones that went out; the share reaches them in Orca either way. */

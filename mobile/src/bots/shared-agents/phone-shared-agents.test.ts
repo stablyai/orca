@@ -20,6 +20,7 @@ vi.mock('../../host-credentials/pairing-keychain', () => ({
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
 import { openBotTeamShareHeldMessage } from '../../../../src/shared/bots/bot-team-share-seal'
+import { SHARED_BOTS_PHONE_ERRORS } from '../../../../src/shared/bots/bot-share-phone'
 import {
   isSharedBotNewChatId,
   SHARED_BOT_HOST_ERRORS,
@@ -438,4 +439,28 @@ describe('a new chat while the shared agent’s host is away', () => {
       ])
     }
   )
+
+  it('forgets cached shares and clears sharingOffered when the desktop refuses team sharing', async () => {
+    const agents = new PhoneSharedAgents(() => 1_000)
+    const desktop = computer()
+    cloud()
+    expect(agents.isSharingOffered('computer-1')).toBe(false)
+
+    await agents.syncComputer('computer-1', desktop.client)
+    expect(agents.isSharingOffered('computer-1')).toBe(true)
+    expect(agents.views('computer-1')).toHaveLength(1)
+
+    const refusedClient = {
+      sendRequest: async () => ({
+        id: 'req-refused',
+        ok: false as const,
+        error: { code: 'forbidden', message: SHARED_BOTS_PHONE_ERRORS.refused }
+      })
+    }
+    await agents.syncComputer('computer-1', refusedClient)
+    expect(agents.isSharingOffered('computer-1')).toBe(false)
+    expect(agents.views('computer-1')).toEqual([])
+    expect(agents.requests('computer-1')).toEqual([])
+    expect(agents.find('computer-1', 'env-1')).toBeUndefined()
+  })
 })

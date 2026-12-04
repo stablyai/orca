@@ -34,6 +34,9 @@ import {
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { C, O, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
+import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 const rows: ProcRow[] = []
 vi.mock('../../memory/host-process-index', () => ({
@@ -279,4 +282,10 @@ it('counts surviving teammate terminals after a host restart without changing th
   const replyBefore = toPairedMemoryReply(beforeSnapshot)
   expect(replyAfter.teammates).toEqual(afterSnapshot.teammates)
   expect(replyAfter.totalMemory - replyBefore.totalMemory).toBe(300 * MB)
+
+  // Switching team sharing off omits teammate rows from snapshots while keeping totals intact.
+  delete process.env.ORCA_TEST_TEAM_SHARING
+  const offSnapshot = await collectMemorySnapshot(r.profile)
+  expect(offSnapshot.teammates).toBeUndefined()
+  expect(toPairedMemoryReply(offSnapshot).teammates).toBeUndefined()
 })

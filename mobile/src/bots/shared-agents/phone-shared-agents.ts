@@ -8,7 +8,6 @@ import {
   type SharedBotHostView
 } from '../../../../src/shared/bots/shared-bot-hosts'
 import type { RpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
-import type { SharedHostRelayCredential } from '../../../../src/shared/remote-runtime/relay/client/shared-host-relay-connection'
 import {
   SharedHostRelayLink,
   type SharedHostLink
@@ -30,6 +29,7 @@ import { PhoneSharedAgentHeldPoll } from './phone-shared-agent-held-poll'
 import { PhoneSharedAgentKeptReads } from './phone-shared-agent-kept-reads'
 import {
   awaitingKeyView,
+  phoneSharedAgentCredential,
   readComputerShares,
   syncComputerShares
 } from './phone-shared-agent-provisioning'
@@ -41,23 +41,10 @@ import type {
 import { answerComputerRequest } from './phone-shared-agent-requests'
 import { watchPhoneSharedAgents } from './phone-shared-agent-watch'
 
+export { phoneSharedAgentCredential } from './phone-shared-agent-provisioning'
+
 type Link = SharedHostRelayLink<PhoneSharedAgent>
 type Computer = { pairedHostId: string; client: UnvalidatedRpcRequestPort }
-
-/** How the phone reaches the host with what it keeps: its resume credential, else an unexpired invite
- *  the relay hasn't refused; null when only a fresh key (through the computer) would. */
-export function phoneSharedAgentCredential(
-  entry: PhoneSharedAgent,
-  now: number
-): SharedHostRelayCredential | null {
-  if (entry.resume) {
-    return { kind: 'resume', token: entry.resume.token, version: entry.resume.version }
-  }
-  const { relay } = entry.offer
-  return relay.inviteExpiresAt > now && relay.inviteToken !== entry.refusedInvite
-    ? { kind: 'invite', inviteToken: relay.inviteToken }
-    : null
-}
 
 export class PhoneSharedAgents {
   private readonly store = new PhoneSharedAgentStore()
@@ -71,6 +58,7 @@ export class PhoneSharedAgents {
   // Listed by a computer but with no key here yet (its host wasn't reached): shown, not callable.
   private readonly awaitingKey = new Map<string, readonly SharedBotPhoneShare[]>()
   private readonly requestsOf = new Map<string, readonly SharedBotPhoneRequest[]>()
+  private readonly sharingOfferedByHost = new Map<string, boolean>()
   private readonly follows = new PhoneSharedAgentFollows<UnvalidatedRpcRequestPort>(
     (pairedHostId, client, applied) => this.followComputer({ pairedHostId, client }, applied)
   )
@@ -124,13 +112,12 @@ export class PhoneSharedAgents {
   private async followComputer(computer: Computer, applied: () => void): Promise<void> {
     await this.ready()
     const { pairedHostId } = computer
-    const list = await readComputerShares(computer)
-    const shares = list?.shares ?? null
-    if (list) {
-      this.requestsOf.set(pairedHostId, list.requests ?? [])
-    }
-    if (shares) {
-      const listed = new Set(shares.map((share) => share.shareId))
+    const read = await readComputerShares(computer)
+    const list = read.kind === 'ok' ? read.list : null
+    if (read.kind === 'refused' || list) {
+      this.sharingOfferedByHost.set(pairedHostId, read.kind === 'ok')
+      this.requestsOf.set(pairedHostId, list?.requests ?? [])
+      const listed = new Set((list?.shares ?? []).map((share) => share.shareId))
       for (const entry of this.store.list()) {
         if (entry.pairedHostId === pairedHostId && !listed.has(entry.shareId)) {
           this.forget(entry.shareId)
@@ -138,6 +125,12 @@ export class PhoneSharedAgents {
         }
       }
     }
+    if (read.kind === 'refused') {
+      this.awaitingKey.set(pairedHostId, [])
+      applied()
+      return this.changed()
+    }
+    const shares = list?.shares ?? null
     // What a revoke check waits for: the list, not the keys and dials that follow.
     applied()
     if (shares) {
@@ -162,6 +155,11 @@ export class PhoneSharedAgents {
         })
     )
     this.changed()
+  }
+
+  /** Whether the computer has explicitly offered team sharing; false when off, offline or unknown. */
+  isSharingOffered(pairedHostId: string): boolean {
+    return this.sharingOfferedByHost.get(pairedHostId) === true
   }
 
   /** The shares offered to the computer's account that wait for Accept or Decline. */

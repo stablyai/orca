@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import Database from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../orchestration-db'
@@ -188,4 +189,90 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
       }
     })
   }
+
+  it('lets origin/main OrchestrationDb open, create, and read dispatches on a DB stamped by this branch', () => {
+    const { path, dispatchId } = seed()
+    const repoRoot = resolve(import.meta.dirname, '../../../../../..')
+
+    let hasOriginMain = false
+    try {
+      execFileSync('git', ['rev-parse', '--verify', 'origin/main'], {
+        cwd: repoRoot,
+        stdio: 'ignore'
+      })
+      hasOriginMain = true
+    } catch {
+      hasOriginMain = false
+    }
+    if (!hasOriginMain) {
+      const raw = new Database(path)
+      try {
+        const columns = raw
+          .prepare("SELECT name FROM pragma_table_info('dispatch_contexts')")
+          .all()
+          .map((row) =>
+            typeof row === 'object' && row !== null && 'name' in row ? String(row.name) : ''
+          )
+        expect(columns).toContain('brief_fetched_at')
+        expect(columns).toContain('brief_context')
+      } finally {
+        raw.close()
+      }
+      return
+    }
+
+    const checkoutDir = mkdtempSync(join(tmpdir(), 'orca-main-db-downgrade-'))
+    directories.push(checkoutDir)
+    const mainDir = join(checkoutDir, 'main')
+    const tarPath = join(checkoutDir, 'main.tar')
+    mkdirSync(mainDir, { recursive: true })
+    execFileSync(
+      'git',
+      [
+        'archive',
+        '--format=tar',
+        '-o',
+        tarPath,
+        'origin/main',
+        '--',
+        'src/main',
+        'src/shared',
+        'package.json',
+        'tsconfig.json'
+      ],
+      { cwd: repoRoot }
+    )
+    execFileSync('tar', ['-xf', tarPath, '-C', mainDir])
+    symlinkSync(join(repoRoot, 'node_modules'), join(mainDir, 'node_modules'), 'junction')
+    symlinkSync(join(repoRoot, 'packages'), join(mainDir, 'packages'), 'junction')
+
+    const probePath = join(mainDir, 'downgrade-probe.ts')
+    writeFileSync(
+      probePath,
+      [
+        'import { OrchestrationDb } from "./src/main/runtime/orchestration/db/orchestration-db"',
+        `const db = new OrchestrationDb(${JSON.stringify(path)})`,
+        'try {',
+        `  const seeded = db.getDispatchContextById(${JSON.stringify(dispatchId)})`,
+        `  if (!seeded || seeded.id !== ${JSON.stringify(dispatchId)}) throw new Error("seeded dispatch unreadable")`,
+        '  const run = db.createRun({ objective: "downgrade", coordinatorHandle: "coord", coordinatorPaneKey: "tab:22222222-2222-4222-8222-222222222222" })',
+        '  const task = db.createTask({ runId: run.id, spec: "downgrade task" })',
+        '  const created = db.createDispatchContext({ taskId: task.id, assigneeHandle: "term_main", creator: { kind: "system" } })',
+        '  const loaded = db.getDispatchContextById(created.id)',
+        '  if (!loaded || loaded.id !== created.id || loaded.assignee_handle !== "term_main") throw new Error("created dispatch unreadable")',
+        '  db.recordDispatchBriefFetched(created.id)',
+        '  db.recordDispatchBriefContext(created.id, { extraSpec: "brief-ctx" })',
+        '  const updated = db.getDispatchContextById(created.id)',
+        '  if (!updated?.brief_fetched_at || !updated.brief_context?.includes("brief-ctx")) throw new Error("brief update unreadable")',
+        '} finally {',
+        '  db.close()',
+        '}'
+      ].join('\n')
+    )
+
+    execFileSync(process.execPath, [join(repoRoot, 'node_modules/tsx/dist/cli.mjs'), probePath], {
+      cwd: mainDir,
+      stdio: 'pipe'
+    })
+  })
 })

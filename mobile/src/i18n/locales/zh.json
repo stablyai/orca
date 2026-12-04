@@ -8075,7 +8075,7 @@
       "copyFailed": "无法复制链接",
       "previewChanged": "预览已更改。请先查看再发布",
       "movedHere": "此链接已在其他地方更新",
-      "shareBot": "发送副本…",
+      "shareBot": "分享 bot…",
       "countOf": "已选 {{picked}}/{{all}}",
       "removeSecret": "移除密钥后才能发布",
       "title": "分享 bot",
@@ -8193,7 +8193,8 @@
       "original": {
         "viewOriginal": "查看原始版本",
         "originalGone": "已不可用",
-        "copiedFrom": "复制自 {{who}}"
+        "copiedFrom": "复制自 {{who}}",
+        "sharedBy": "由 {{who}} 分享"
       },
       "sameLinkShort": "已制作的副本保持不变",
       "invite": {

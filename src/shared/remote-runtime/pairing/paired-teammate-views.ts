@@ -29,6 +29,11 @@ export function bindPairedTeammateView(view: unknown, environmentId: unknown): v
   }
 }
 
+/** Clears all in-memory teammate-view bindings (e.g. when team sharing turns off). */
+export function clearPairedTeammateViews(): void {
+  hostOfView.clear()
+}
+
 /** The paired server a view environment reaches, or null for any other environment. */
 export function pairedTeammateViewHost(environmentId: string): string | null {
   return hostOfView.get(environmentId) ?? null

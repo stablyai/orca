@@ -29843,7 +29843,8 @@
       "copy": {
         "viewOriginal": "檢視原始版本",
         "originalGone": "已不可用",
-        "copiedFrom": "複製自 {{who}}"
+        "copiedFrom": "複製自 {{who}}",
+        "sharedBy": "由 {{who}} 分享"
       },
       "error": {
         "blocked": "要分享的內容中發現了機密資訊。請移除後重試。",
@@ -29865,7 +29866,11 @@
         "ownWorkspace": "你會在 {{owner}} 的電腦上擁有自己的聊天、終端機和瀏覽器分頁，並使用 {{owner}} 的帳號。",
         "everyoneSeesChats": "所有有權存取的人都能看到 {{name}} 的全部聊天。",
         "pausesThere": "那台電腦關機時它會暫停。"
-      }
+      },
+      "shareBot": "分享機器人…",
+      "manageSharing": "管理分享…",
+      "isShared": "{{name}} 已分享",
+      "manageLinks": "管理連結"
     },
     "host": {
       "errors": {

@@ -29700,7 +29700,8 @@
       "copy": {
         "viewOriginal": "Özgün sürümü görüntüle",
         "originalGone": "Artık kullanılamıyor",
-        "copiedFrom": "Kopyalandığı kişi: {{who}}"
+        "copiedFrom": "Kopyalandığı kişi: {{who}}",
+        "sharedBy": "Paylaşan: {{who}}"
       },
       "error": {
         "blocked": "Paylaşılacak içerikte gizli bilgi bulundu. Bu bilgiyi kaldırıp yeniden deneyin.",
@@ -29712,7 +29713,11 @@
         "unavailable": "Orca Cloud henüz bot paylaşımlarını kabul etmiyor.",
         "avatarRefused": "Orca Cloud botun resmini kabul etmedi. Başka bir resim seçip yeniden deneyin.",
         "tooLarge": "Bu bot paylaşılamayacak kadar büyük. Bazı bellek dosyalarını veya becerileri paylaşım dışında bırakıp yeniden deneyin."
-      }
+      },
+      "shareBot": "Botu paylaş…",
+      "manageSharing": "Paylaşımı yönet…",
+      "isShared": "{{name}} paylaşılıyor",
+      "manageLinks": "Bağlantıları yönet"
     },
     "upNext": {
       "lookNow": "Şimdi göz at",

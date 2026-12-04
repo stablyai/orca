@@ -399,4 +399,32 @@ describe('the phone credential outbox', () => {
       '/v1/connector/bots/bot-1/shares/share-alice/devices/phone-b'
     ])
   })
+
+  it('skips cloud deletes and retry timers while the team-sharing gate is off', async () => {
+    const deletes: string[] = []
+    let enabled = false
+    const cloud = {
+      call: async (path: string) => {
+        deletes.push(path)
+        enabled = false
+        return { ok: false as const, status: 503, error: null, retryAfterMs: null }
+      }
+    }
+    const outbox = new BotSharePhoneCredentialOutbox(
+      userDataPath,
+      () => cloud,
+      () => enabled
+    )
+    const phoneA = { botId: 'bot-1', shareId: 'share-alice', deviceId: 'phone-a' }
+    await outbox.remove(phoneA)
+    await outbox.drain()
+    expect(deletes).toEqual([])
+    expect(outbox.pending()).toEqual([phoneA])
+
+    // Flipping off mid-drain stops further work and never arms a retry timer.
+    enabled = true
+    await outbox.drain()
+    expect(deletes).toHaveLength(1)
+    outbox.stop()
+  })
 })

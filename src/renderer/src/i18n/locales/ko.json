@@ -30700,7 +30700,8 @@
       "copy": {
         "viewOriginal": "원본 보기",
         "originalGone": "더 이상 사용할 수 없음",
-        "copiedFrom": "복사한 곳: {{who}}"
+        "copiedFrom": "복사한 곳: {{who}}",
+        "sharedBy": "공유한 사람: {{who}}"
       },
       "error": {
         "blocked": "공유할 내용에서 시크릿이 발견되었습니다. 제거한 다음 다시 시도하세요.",
@@ -30722,7 +30723,11 @@
         "ownWorkspace": "{{owner}}님의 컴퓨터에서 내 채팅, 터미널, 브라우저 탭을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
         "everyoneSeesChats": "접근 권한이 있는 모든 사람이 {{name}}의 모든 채팅을 볼 수 있습니다.",
         "pausesThere": "그 컴퓨터가 꺼져 있는 동안에는 일시 중지됩니다."
-      }
+      },
+      "shareBot": "봇 공유…",
+      "manageSharing": "공유 관리…",
+      "isShared": "{{name}} 공유 중",
+      "manageLinks": "링크 관리"
     },
     "host": {
       "errors": {

@@ -30020,7 +30020,8 @@
       "copy": {
         "viewOriginal": "オリジナルを表示",
         "originalGone": "利用できなくなりました",
-        "copiedFrom": "{{who}} からコピー"
+        "copiedFrom": "{{who}} からコピー",
+        "sharedBy": "{{who}} が共有"
       },
       "error": {
         "blocked": "共有される内容にシークレットが見つかりました。削除してから、もう一度お試しください。",
@@ -30042,7 +30043,11 @@
         "ownWorkspace": "{{owner}} さんのコンピュータ上に自分専用のチャット、ターミナル、ブラウザタブを持ち、{{owner}} さんのアカウントを使います。",
         "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
         "pausesThere": "そのコンピュータがオフの間は一時停止します。"
-      }
+      },
+      "shareBot": "ボットを共有…",
+      "manageSharing": "共有を管理…",
+      "isShared": "{{name}} は共有されています",
+      "manageLinks": "リンクを管理"
     },
     "host": {
       "errors": {

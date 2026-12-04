@@ -301,7 +301,9 @@ function BotPanelHeaderActions({
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setSharing('copy')}>
               <Share2 />
-              {t('bots.share.shareCopy', 'Send a copy…')}
+              {sharingOffered
+                ? t('bots.share.shareCopy', 'Send a copy…')
+                : t('bots.share.shareBot', 'Share bot…')}
             </DropdownMenuItem>
             {folderPath ? (
               <>

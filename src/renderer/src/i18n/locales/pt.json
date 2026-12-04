@@ -30744,7 +30744,8 @@
       "copy": {
         "viewOriginal": "Ver original",
         "originalGone": "Não está mais disponível",
-        "copiedFrom": "Copiado de {{who}}"
+        "copiedFrom": "Copiado de {{who}}",
+        "sharedBy": "Compartilhado por {{who}}"
       },
       "error": {
         "blocked": "Foi encontrado um segredo no conteúdo a ser compartilhado. Remova-o e tente de novo.",
@@ -30797,7 +30798,11 @@
         "ownWorkspace": "Você tem suas próprias conversas, terminais e abas do navegador no computador de {{owner}}, usando as contas de {{owner}}.",
         "everyoneSeesChats": "Todos com acesso veem todas as conversas de {{name}}.",
         "pausesThere": "Ele pausa enquanto esse computador está desligado."
-      }
+      },
+      "shareBot": "Compartilhar bot…",
+      "manageSharing": "Gerenciar compartilhamento…",
+      "isShared": "{{name}} está compartilhado",
+      "manageLinks": "Gerenciar links"
     },
     "upNext": {
       "lookNow": "Dar uma olhada agora",
