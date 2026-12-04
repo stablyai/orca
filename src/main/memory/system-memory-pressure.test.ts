@@ -28,19 +28,31 @@ describe('readSystemMemoryLevel', () => {
     ).toBe('none')
   })
 
-  // The default reader falls back to Node's freemem on hosts without Electron's getSystemMemoryInfo
-  // (e.g. orcad), so the memory gate still reports pressure there rather than silently never running.
+  // The default reader falls back to Node's freemem only on Windows (where freemem is available
+  // memory). On Linux and macOS os.freemem() is MemFree / free pages, not the MemAvailable /
+  // free+fileBacked quantity the thresholds assume, so those hosts report no pressure rather than a
+  // false critical that would park every resume.
   it.each([
-    ['linux', 300 * 1024 * 1024, 'critical'],
-    ['linux', 700 * 1024 * 1024, 'moderate'],
-    ['linux', 2 * 1024 * 1024 * 1024, 'none'],
-    ['darwin', 700 * 1024 * 1024, 'critical'],
-    ['win32', 300 * 1024 * 1024, 'critical']
+    ['win32', 300 * 1024 * 1024, 'critical'],
+    ['win32', 700 * 1024 * 1024, 'moderate'],
+    ['win32', 2 * 1024 * 1024 * 1024, 'none']
   ] as const)('falls back to Node freemem on %s (%d bytes)', (platform, freeBytes, level) => {
     const freemem = vi.spyOn(os, 'freemem').mockReturnValue(freeBytes)
     const totalmem = vi.spyOn(os, 'totalmem').mockReturnValue(16 * 1024 ** 3)
     try {
       expect(readSystemMemoryLevel(platform)).toBe(level)
+    } finally {
+      freemem.mockRestore()
+      totalmem.mockRestore()
+    }
+  })
+
+  it('reports no pressure on non-Electron linux and darwin, where freemem is not the threshold quantity', () => {
+    const freemem = vi.spyOn(os, 'freemem').mockReturnValue(300 * 1024 * 1024)
+    const totalmem = vi.spyOn(os, 'totalmem').mockReturnValue(16 * 1024 ** 3)
+    try {
+      expect(readSystemMemoryLevel('linux')).toBe('none')
+      expect(readSystemMemoryLevel('darwin')).toBe('none')
     } finally {
       freemem.mockRestore()
       totalmem.mockRestore()

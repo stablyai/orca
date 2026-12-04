@@ -25,27 +25,33 @@ export function availablePhysicalKB(platform: NodeJS.Platform, info: MemoryInfo)
 }
 
 /** Electron reports free/available/fileBacked in KiB; on hosts without it (orcad) Node's freemem
- *  stands in for available as a conservative underestimate, so a genuinely low host still reads
- *  pressure rather than the gate silently never running. */
-function readSystemMemoryInfo(): MemoryInfo {
+ *  stands in for the reading only on Windows, where it is available memory (ullAvailPhys). On Linux
+ *  and macOS os.freemem() is MemFree / free pages, not the MemAvailable / free+fileBacked quantity
+ *  those thresholds assume, so those hosts report no pressure rather than a false critical that
+ *  would park every resume. */
+function readSystemMemoryInfo(platform: NodeJS.Platform): MemoryInfo {
   if (typeof process.getSystemMemoryInfo === 'function') {
     return process.getSystemMemoryInfo()
   }
+  if (platform !== 'win32') {
+    return {}
+  }
   const free = Math.floor(os.freemem() / 1024)
-  return { total: Math.floor(os.totalmem() / 1024), free, available: free, fileBacked: 0 }
+  return { total: Math.floor(os.totalmem() / 1024), free }
 }
 
 /** An unknown platform or a failed reading never counts as pressure. */
 export function readSystemMemoryLevel(
   platform: NodeJS.Platform = process.platform,
-  read: () => MemoryInfo = readSystemMemoryInfo
+  read?: () => MemoryInfo
 ): SystemMemoryLevel {
   const thresholds = THRESHOLDS_KB[platform]
   if (!thresholds) {
     return 'none'
   }
   try {
-    const kb = availablePhysicalKB(platform, read())
+    const info = read ? read() : readSystemMemoryInfo(platform)
+    const kb = availablePhysicalKB(platform, info)
     return kb === null || kb > thresholds.moderate
       ? 'none'
       : kb > thresholds.critical
