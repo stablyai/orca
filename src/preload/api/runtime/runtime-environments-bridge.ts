@@ -65,6 +65,8 @@ export const runtimeEnvironmentsApi = {
     ipcRenderer.invoke('runtimeEnvironments:repairFromPairingCode', args),
   resolve: (args: { selector: string }): Promise<PublicKnownRuntimeEnvironment> =>
     ipcRenderer.invoke('runtimeEnvironments:resolve', args),
+  rename: (args: { selector: string; name: string }): Promise<PublicKnownRuntimeEnvironment> =>
+    ipcRenderer.invoke('runtimeEnvironments:rename', args),
   remove: (args: { selector: string }): Promise<RuntimeEnvironmentRemoval> =>
     ipcRenderer.invoke('runtimeEnvironments:remove', args),
   disconnect: (args: {

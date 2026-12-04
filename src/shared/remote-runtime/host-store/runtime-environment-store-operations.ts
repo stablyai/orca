@@ -140,6 +140,28 @@ export function parseRemotePairingCode(userDataPath: string, pairingCode: string
   return offer
 }
 
+export function renameEnvironment(
+  userDataPath: string,
+  selector: string,
+  args: { name: string; now?: number }
+): KnownRuntimeEnvironment {
+  const name = args.name.trim()
+  if (!name) {
+    throw new RuntimeEnvironmentStoreError('invalid_argument', 'Server name is required.')
+  }
+  const renamed = updatePersistedEnvironment(userDataPath, selector, (existing, environments) => {
+    const colliding = findCollidingEnvironmentName(
+      environments.filter((entry) => entry.id !== existing.id),
+      name
+    )
+    if (colliding) {
+      throw remoteServerPairingStoreError('nameTaken', { name: colliding.name })
+    }
+    return { ...existing, name, updatedAt: args.now ?? Date.now() }
+  })
+  return resolveEnvironment(userDataPath, renamed.id)
+}
+
 export function removeEnvironment(userDataPath: string, selector: string): KnownRuntimeEnvironment {
   const environment = resolveEnvironmentFromStore(readEnvironmentStore(userDataPath), selector)
   assertNoIndependentSshAccess(environment)
@@ -174,25 +196,38 @@ export function replaceEnvironmentPairing(
   offer: PairingOffer,
   args: { now: number; runtimeId?: string; connectionDependency?: 'ssh-tunnel' }
 ): KnownRuntimeEnvironment {
+  return updatePersistedEnvironment(userDataPath, selector, (existing) => {
+    const previousPairingRevision = existing.pairingRevision ?? existing.createdAt
+    const environment = createEnvironmentFromPairingOffer({
+      id: existing.id,
+      name: existing.name,
+      now: existing.createdAt,
+      offer,
+      runtimeId: args.runtimeId ?? existing.runtimeId,
+      ...(existing.source ? { source: existing.source } : {}),
+      ...getPairingConnectionDependency(args.connectionDependency, offer)
+    })
+    return {
+      ...environment,
+      createdAt: existing.createdAt,
+      updatedAt: args.now,
+      pairingRevision: Math.max(args.now, previousPairingRevision + 1),
+      lastUsedAt: existing.lastUsedAt
+    }
+  })
+}
+
+function updatePersistedEnvironment(
+  userDataPath: string,
+  selector: string,
+  update: (
+    existing: PersistedRuntimeEnvironment,
+    environments: readonly PersistedRuntimeEnvironment[]
+  ) => PersistedRuntimeEnvironment
+): PersistedRuntimeEnvironment {
   const store = readPersistedEnvironmentStore(userDataPath)
   const existing = resolveEnvironmentFromStore(store, selector)
-  const previousPairingRevision = existing.pairingRevision ?? existing.createdAt
-  const environment = createEnvironmentFromPairingOffer({
-    id: existing.id,
-    name: existing.name,
-    now: existing.createdAt,
-    offer,
-    runtimeId: args.runtimeId ?? existing.runtimeId,
-    ...(existing.source ? { source: existing.source } : {}),
-    ...getPairingConnectionDependency(args.connectionDependency, offer)
-  })
-  const next = {
-    ...environment,
-    createdAt: existing.createdAt,
-    updatedAt: args.now,
-    pairingRevision: Math.max(args.now, previousPairingRevision + 1),
-    lastUsedAt: existing.lastUsedAt
-  }
+  const next = update(existing, store.environments)
   writeEnvironmentStore(userDataPath, {
     version: 1,
     environments: store.environments
