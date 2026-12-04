@@ -1,12 +1,13 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type * as FsPromises from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../shared/repository/repo-types'
 import { composeWorktreeId } from '../../shared/worktree/id'
 
 const { statfs } = vi.hoisted(() => ({ statfs: vi.fn() }))
 vi.mock('node:fs/promises', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('node:fs/promises')>()),
+  ...(await importOriginal<typeof FsPromises>()),
   statfs
 }))
 vi.mock('electron', () => ({ webContents: {} }))
@@ -92,9 +93,12 @@ it('resumes with the unprobed disks after two native reads outlive the scan', as
   vi.useFakeTimers()
   const slowA = join(fixture, 'slow-a', 'workspace')
   const slowB = join(fixture, 'slow-b', 'workspace')
+  const finishSlowReads: (() => void)[] = []
   statfs.mockImplementation((path: string) => {
     if (path === slowA || path === slowB) {
-      return new Promise((resolve) => setTimeout(() => resolve(HEALTHY), 30_000))
+      return new Promise((resolve) => {
+        finishSlowReads.push(() => resolve(HEALTHY))
+      })
     }
     return Promise.resolve(path === fullWorkspace ? FULL : HEALTHY)
   })
@@ -104,8 +108,11 @@ it('resumes with the unprobed disks after two native reads outlive the scan', as
   const first = readPerfNoticeSignals(store)
   await vi.advanceTimersByTimeAsync(15_000)
   await first
-  expect(vi.getTimerCount()).toBe(2) // Only the two native reads are still pending.
-  await vi.advanceTimersByTimeAsync(25_000)
+  expect(vi.getTimerCount()).toBe(0)
+  for (const finish of finishSlowReads.splice(0)) {
+    finish()
+  }
+  await vi.advanceTimersByTimeAsync(0)
 
   const resumed = readPerfNoticeSignals(store)
   await vi.advanceTimersByTimeAsync(15_000)
