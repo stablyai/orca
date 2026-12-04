@@ -219,6 +219,7 @@ export async function openCodexStructuredSession(
   current()
   const catalogAccess = codexAcquireCatalogAccess(deps, launch, sessionId)
   const session: CodexSession = {
+    ...(launch.slackMemory ? { slackMemory: launch.slackMemory } : {}),
     ...(launch.readOnly ? { readOnly: launch.readOnly } : {}),
     events: input.events,
     account: start.account,

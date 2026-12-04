@@ -19,6 +19,10 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import {
+  isSlackExecutionId,
+  slackExecutionMutationRefusal
+} from '../operations/slack-execution-authority'
 
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
@@ -69,6 +73,9 @@ export async function admitStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams,
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
+  if (queueOnly && isSlackExecutionId(ctx.sessionId)) {
+    return slackExecutionMutationRefusal()
+  }
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   const pendingSwitch = record?.pendingProviderSwitch
   const staleOptionsAgent = Boolean(

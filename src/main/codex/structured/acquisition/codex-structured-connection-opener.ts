@@ -5,6 +5,7 @@ import {
 import { codexLaunchToolsKey } from '../../app-server/codex-app-server-relay'
 import { reportCodexServerLaunch } from '../../app-server/codex-server-launch-telemetry'
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
+import { isSlackExecutionId } from '../../../native-chat/agent-session-wire/operations/slack-execution-authority'
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
 import { takeProviderRelayHandedBack } from '../../../provider-relay/app-provider-relays'
@@ -53,6 +54,9 @@ export function codexConnectionOpener(
 ): CodexConnectionOpen {
   if (deps.openConnection) {
     return deps.openConnection
+  }
+  if (isSlackExecutionId(sessionId)) {
+    return spawnCodexAppServerConnection
   }
   // One whose tool grants end with this app starts its own too, but first reattaches the chat's
   // kept agent, so no second one ever runs beside it.

@@ -13,19 +13,23 @@ import { isNativeLocalLocation } from '../../../../shared/execution-host/executi
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
-import {
-  createNativeChatVisualsDelivery,
-  type NativeChatVisualsLaunch,
-  type PrepareNativeChatVisuals
+import type {
+  NativeChatVisualsLaunch,
+  PrepareNativeChatVisuals
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
-import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
 import {
   sealStructuredSessionChildAsync,
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import {
+  isSlackExecutionId,
+  type SlackExecutionLaunch
+} from '../../../native-chat/agent-session-wire/operations/slack-execution-authority'
+
+export { structuredAgentLaunchSources } from './structured-agent-launch-sources'
 
 /** Where a launch's shared inputs come from. */
 export type StructuredAgentLaunchSources = {
@@ -40,6 +44,7 @@ export type StructuredAgentLaunchSources = {
   /** The user's per-agent environment overlay from settings. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
+  resolveSlackExecutionLaunch?: (record: AgentSessionRecord) => Promise<SlackExecutionLaunch>
   prepareVisuals?: PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
   resolveInstructions?: (
@@ -102,6 +107,7 @@ export type StructuredAgentLaunchBasis = {
   /** The run needs no tools (`toolFreeSession`): it gets no skills either, and a part that can't
    *  turn tools off refuses every request and stops the run at its first tool call. */
   toolFree: boolean
+  slackMemory?: SlackExecutionLaunch['memory']
 }
 
 export type StructuredLaunchRequest = {
@@ -197,8 +203,15 @@ async function composedPart<L>(
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
+  const scoped = isSlackExecutionId(record.sessionId)
+  const execution = scoped ? await sources.resolveSlackExecutionLaunch?.(record) : undefined
+  if (scoped && !execution) {
+    throw new Error('Slack execution launch binding is unavailable on this host')
+  }
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
-  const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
+  const launchDirectory = once(
+    () => execution?.launchDirectory() ?? resolveAgentSessionLaunchDirectory(sources, record)
+  )
   // The launch after one refused its daemon front gets its tools at the app's own address.
   const mayFront = !read && !takeProviderRelayFrontRefused(record.sessionId)
   const pin = (front: string | null) =>
@@ -209,8 +222,8 @@ async function composedPart<L>(
   })
   let environments = readEnvironments()
   const refresh = sources.refreshAfterMissingProgram
-  const readOnly = sources.readOnlySession?.(record.sessionId) ?? null
-  const toolFree = toolFreeSession(readOnly)
+  const readOnly = execution ? 'reply-only' : (sources.readOnlySession?.(record.sessionId) ?? null)
+  const toolFree = !execution && toolFreeSession(readOnly)
   const basis: StructuredAgentLaunchBasis = {
     record,
     launchDirectory,
@@ -226,14 +239,16 @@ async function composedPart<L>(
       let read: Promise<string | null> | null = null
       return (linkedSkills: string | null = null) =>
         (read ??= (async () =>
-          sources.resolveInstructions
-            ? sources.resolveInstructions(
-                record,
-                await launchDirectory(),
-                linkedSkills,
-                definition.instructionsEachStart
-              )
-            : linkedSkills)())
+          execution
+            ? execution.instructions()
+            : sources.resolveInstructions
+              ? sources.resolveInstructions(
+                  record,
+                  await launchDirectory(),
+                  linkedSkills,
+                  definition.instructionsEachStart
+                )
+              : linkedSkills)())
     })(),
     // A read-only session gets none: Look around keeps every tool off.
     toolServers: once(async (relays: boolean = false) => {
@@ -247,12 +262,12 @@ async function composedPart<L>(
       return tools
     }),
     linkedSkills: once(async () =>
-      toolFree
+      execution || toolFree
         ? NO_LINKED_SKILLS
         : ((await sources.resolveLinkedSkills?.(record)) ?? NO_LINKED_SKILLS)
     ),
     linkedSkillsRefused: (linkedSkills) =>
-      sources.reportLinkedSkills?.(record.sessionId, linkedSkills),
+      execution ? undefined : sources.reportLinkedSkills?.(record.sessionId, linkedSkills),
     commandSettings: once(() => sources.resolveCommandSettings?.() ?? {}),
     ...(refresh
       ? {
@@ -265,11 +280,14 @@ async function composedPart<L>(
     // Ask, whatever the chat chose: the agent's part answers its asks from the read-only allow-list.
     ...(readOnly ? { permissionMode: 'ask' as const } : permissionMode ? { permissionMode } : {}),
     readOnly,
-    toolFree
+    toolFree,
+    ...(execution?.memory ? { slackMemory: execution.memory } : {})
   }
   // A launch that resolves no tools leaves no earlier launch's pin behind.
   pin(null)
-  await sources.prepareLaunch?.(record, await launchDirectory())
+  if (!execution) {
+    await sources.prepareLaunch?.(record, await launchDirectory())
+  }
   const composed = await part(basis, identity)
   return {
     ...composed,
@@ -321,47 +339,5 @@ export function composeStructuredLaunchRead<L>(
     )
     admittedRecord(definition, sources.store, identity.sessionId)
     return { ...launch, cwd, env, envToDelete: [...inheritedEnvToDelete] }
-  }
-}
-
-/** The shared launch inputs of the runtime an agent's adapter is built in. */
-export function structuredAgentLaunchSources(
-  context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'environment'>
-): StructuredAgentLaunchSources {
-  const { deps } = context
-  return {
-    store: context.store,
-    resolveWorkspacePath: deps.resolveWorkspacePath,
-    resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
-    resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
-    refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
-    ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
-    ...(deps.resolveAgentCommandSettings
-      ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
-      : {}),
-    ...(deps.resolveSessionInstructions
-      ? { resolveInstructions: deps.resolveSessionInstructions }
-      : {}),
-    ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
-    ...(deps.resolveSessionToolServers
-      ? { resolveToolServers: deps.resolveSessionToolServers }
-      : {}),
-    ...(deps.prepareSessionLaunch ? { prepareLaunch: deps.prepareSessionLaunch } : {}),
-    ...(deps.resolveSessionLinkedSkills
-      ? { resolveLinkedSkills: deps.resolveSessionLinkedSkills }
-      : {}),
-    ...(deps.reportSessionLinkedSkills
-      ? { reportLinkedSkills: deps.reportSessionLinkedSkills }
-      : {}),
-    // Wired by the real hosts only, so a test runtime never loads the bundled skill.
-    ...(deps.nativeChatVisuals
-      ? {
-          prepareVisuals: createNativeChatVisualsDelivery({
-            stateDirectory: deps.stateDirectory,
-            logger: deps.logger,
-            isEnabled: deps.nativeChatVisuals.isEnabled
-          })
-        }
-      : {})
   }
 }
