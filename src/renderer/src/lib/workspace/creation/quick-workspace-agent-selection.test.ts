@@ -25,6 +25,7 @@ describe('quickWorkspaceCopyPickerInputs', () => {
 
     expect(inputs.legacyLaunchInputs?.agentArgs).toBeUndefined()
     expect(inputs.launchInputs?.agentArgs).toBeUndefined()
+    expect(JSON.stringify(inputs)).not.toContain('/base-only')
     expect(inputs.legacyLaunchInputs?.sessionOptions).toMatchObject({
       agentCopy: 'claude.code-mode'
     })
