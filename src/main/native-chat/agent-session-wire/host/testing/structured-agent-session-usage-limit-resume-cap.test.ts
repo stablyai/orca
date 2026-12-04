@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
+import { StructuredAgentSessionUsageLimitContinue } from '../../recovery/structured-agent-session-usage-limit-continue'
 import {
-  StructuredAgentSessionUsageLimitContinue,
   USAGE_LIMIT_CONTINUE_MAX_RESUME_HOLD_MS as MAX_HOLD,
   USAGE_LIMIT_CONTINUE_MAX_RESUMING as CAP
-} from '../../recovery/structured-agent-session-usage-limit-continue'
+} from '../../recovery/structured-agent-session-usage-limit-resume'
 import type { UsageLimitSweepDeps } from '../../recovery/structured-agent-session-host-background'
 import type { HostUsageLimitCut } from '../../recovery/structured-agent-session-usage-limit-chain'
 

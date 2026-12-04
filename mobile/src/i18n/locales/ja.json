@@ -455,7 +455,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "添付画像",
-      "image": "画像",
       "openImageHint": "画像をフルサイズで開きます。"
     },
     "nativeChatToolLine": {
@@ -1288,7 +1287,11 @@
       "once": "1 回だけ許可",
       "always": "{{server}} を常に許可",
       "deny": "拒否",
-      "thisServer": "このサーバー"
+      "thisServer": "このサーバー",
+      "onThisServer": "このサーバー",
+      "serverAccess": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
+      "allow": "許可",
+      "notNow": "今はしない"
     },
     "mcp": {
       "status": {
@@ -7359,7 +7362,8 @@
       "runningCount": "実行中 {{count}} 件",
       "needsYouCount": "{{count}} 件が対応待ち",
       "open": "開く",
-      "delete": "チャットを削除"
+      "delete": "チャットを削除",
+      "noMessages": "まだメッセージはありません"
     },
     "panel": {
       "needYou_other": "{{count}} 件が対応待ち",
@@ -7464,13 +7468,6 @@
       "composioKeyNeedsPermission": "この Composio のキーには権限が不足しています。{{permission}} が必要です。",
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。"
     },
-    "pairedServers": {
-      "heading": "ペアリング済みサーバー",
-      "remove": "削除",
-      "removeServer": "{{server}} を削除",
-      "unnamed": "ペアリング済みサーバー",
-      "footer": "これらのサーバーの Agent はあなたの承認なしで質問できます。"
-    },
     "automations": {
       "couldNotFinish": "完了できませんでした",
       "runNow": "今すぐ実行",
@@ -7492,7 +7489,8 @@
       "waitingCount": "{{count}} 件のイベント待ち",
       "waitingFor": "{{label}} 待ち",
       "waitingForUntil": "{{label}} 待ち · {{time}} まで",
-      "idle": "アイドル"
+      "idle": "アイドル",
+      "permissionNeeded": "許可が必要です"
     },
     "apps": {
       "line": {
@@ -7620,7 +7618,6 @@
       "updatedAt": "{{date}} に更新",
       "upToDate": "最新",
       "changedSince": "その後ボットに変更あり",
-      "copy": "コピー",
       "copyLink": "リンクをコピー",
       "secretFoundTitle": "シークレットが見つかりました",
       "secretWhere": "{{flag}}: {{where}} の {{line}} 行目",
@@ -7725,11 +7722,21 @@
       "linkNoLongerAvailable": "この共有リンクは利用できなくなりました。",
       "signInOtherSite": "コンピューターから別のサイトのサインインリンクが送られてきたため、開きませんでした。",
       "original": {
-        "sharedBy": "{{who}} が共有",
         "viewOriginal": "オリジナルを表示",
-        "originalGone": "利用できなくなりました"
+        "originalGone": "利用できなくなりました",
+        "copiedFrom": "{{who}} からコピー",
+        "sharedBy": "{{who}} が共有"
       },
-      "sameLinkShort": "作成済みのコピーはそのままです。"
+      "sameLinkShort": "作成済みのコピーはそのままです。",
+      "invite": {
+        "invitedYou": "{{owner}} さんから招待されました",
+        "view": "招待を表示",
+        "sharedWithYou": "{{owner}} さんがあなたと共有しました",
+        "ownWorkspace": "{{owner}} さんのコンピュータ上に自分専用のチャット、ターミナル、ブラウザタブを持ち、{{owner}} さんのアカウントを使います。",
+        "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
+        "pausesThere": "そのコンピュータがオフの間は一時停止します。",
+        "uses": "使用サービス"
+      }
     },
     "settingsPage": {
       "off": "オフ",

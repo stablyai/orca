@@ -1,3 +1,4 @@
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../../../../shared/settings/host-owned-settings'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import {
   switchFreeIdentity as attemptIdentity,
@@ -22,16 +23,7 @@ import {
   usageLimitCutDisposition,
   type UsageLimitCutDisposition
 } from './structured-agent-session-usage-limit-disposition'
-
-/** Sessions a host may be resuming at once: the cap a fleet waits behind, held until each resumed
- *  turn has finished (not merely begun). A handful resumes in one pass; a large fleet starts across
- *  later passes instead of all at once. */
-export const USAGE_LIMIT_CONTINUE_MAX_RESUMING = 2
-
-/** Longest a resume slot is held when its turn never reports an end (or the chat closes without
- *  one), so a stuck turn cannot stall the fleet. Long enough to cover a normal resumed turn, short
- *  enough to bound the delay for a pathological one. */
-export const USAGE_LIMIT_CONTINUE_MAX_RESUME_HOLD_MS = 15 * 60_000
+import { UsageLimitResumeSlots } from './structured-agent-session-usage-limit-resume'
 
 export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
@@ -40,8 +32,10 @@ export class StructuredAgentSessionUsageLimitContinue {
   private timer: ReturnType<typeof setInterval> | undefined
   private stopSettings: (() => void) | undefined
   private stopAccounts?: () => void
+  private stopSwitchEvidence?: () => void
+  private pendingSwitches?: { apply: () => Promise<void> }
   private running = false
-  private tickAgain = false
+  private nextTick: boolean | undefined
   private disposed = false
   private readonly attempts = new Map<string, Attempt>()
   private readonly cancelling = new Set<string>()
@@ -50,8 +44,8 @@ export class StructuredAgentSessionUsageLimitContinue {
   private shown = new Set<string>()
   private readonly limitedProviders: UsageLimitProviderTracker
   private readonly told = new Set<(sessionId?: string) => void>()
-  /** Sessions whose resume is in flight, by the fence of the turn they resumed and when it began. */
-  private readonly resuming = new Map<string, { at: number; fence: number }>()
+  /** Sessions whose resumed turn is still running, bounded by the resume cap. */
+  private readonly resumeSlots = new UsageLimitResumeSlots()
 
   /** A chat's (or, with none named, every chat's) continue may have ended without a status publish:
    *  the setting turned, or the chat closed. */
@@ -76,8 +70,21 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.timer.unref?.()
     // A newly selected saved account can free a held chat at once.
     this.stopAccounts = this.deps.host.usageLimitAutoContinue?.subscribeAccounts?.(this.tick)
+    this.stopSwitchEvidence = this.deps.host.usageLimitAutoContinue?.subscribeSwitchEvidence?.(
+      (provider) => {
+        if (this.deps.switchRetries?.evidenceChanged(provider)) {
+          this.deps.switchRetries.wake(this.tickSwitchEvidence)
+        }
+      }
+    )
     let enabled = this.enabled()
     this.stopSettings = this.deps.host.usageLimitAutoContinue?.subscribe(() => {
+      this.deps.switchRetries?.cancelReads()
+      for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+        if (this.deps.switchRetries?.evidenceChanged(provider)) {
+          this.deps.switchRetries.wake(this.tickSwitchEvidence)
+        }
+      }
       // Other settings writes change nothing published here.
       if (this.enabled() !== enabled) {
         enabled = !enabled
@@ -93,6 +100,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
+  private tickSwitchEvidence = (): Promise<void> => this.tick(true)
 
   /** Only a loaded chat with a cut has a schedule whose state can change; an unknown reset gains
    *  or loses one as the chat's account moves. */
@@ -110,10 +118,13 @@ export class StructuredAgentSessionUsageLimitContinue {
     clearInterval(this.timer)
     this.stopSettings?.()
     this.stopAccounts?.()
+    this.stopSwitchEvidence?.()
+    this.deps.switchRetries?.clear()
+    this.pendingSwitches = undefined
     this.limitedProviders.clear()
     this.cold.clear()
     this.attempts.clear()
-    this.resuming.clear()
+    this.resumeSlots.clear()
     this.holds.clear()
   }
 
@@ -149,9 +160,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     for (const id of [...this.attempts.keys()].filter((id) => !shown.has(id))) {
       this.attempts.delete(id)
     }
-    for (const id of [...this.resuming.keys()].filter((id) => !shown.has(id))) {
-      this.resuming.delete(id)
-    }
+    this.resumeSlots.retain(shown)
     this.limitedProviders.retain(shown)
     this.cold.retain(shown)
     this.holds.retain(shown)
@@ -218,6 +227,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
     const key = JSON.stringify([input.sessionId, identity(input)])
     this.cancelling.add(key)
+    this.deps.switchRetries?.cancelReads()
     return this.deps
       .serialize(input.sessionId, async () => {
         const cut = await this.cold.read(input.sessionId, true)
@@ -231,14 +241,21 @@ export class StructuredAgentSessionUsageLimitContinue {
       .finally(() => this.cancelling.delete(key))
   }
 
-  tick = async (): Promise<void> => {
-    if (this.running || this.disposed) {
-      this.tickAgain ||= !this.disposed
+  tick = async (onlySwitches = false): Promise<void> => {
+    if (this.disposed) {
+      return
+    }
+    if (this.running) {
+      this.nextTick = (this.nextTick ?? true) && onlySwitches
       return
     }
     // Off, nothing is sent, but an account switch still moves when Continue applies.
     this.running = true
     try {
+      if (onlySwitches) {
+        await this.pendingSwitches?.apply()
+        return
+      }
       const visible = openUsageLimitChats(this.deps.host.store)
       this.retainShown(visible)
       await this.cold.readUnread(visible)
@@ -247,6 +264,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         () => !this.disposed,
         (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)]))
       )
+      this.pendingSwitches = automatic
       const due: { id: string; cut: Cut; at: number }[] = []
       for (const id of visible) {
         if (!this.deps.sessions.has(id) && !this.cold.has(id)) {
@@ -290,24 +308,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       // Publish after attribution so account or auth-method moves update loaded chats in the same tick.
       await this.publishScheduled()
       due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
-      // Admit at most the cap, oldest cut first; a slot is held until its resumed turn has actually
-      // finished (not merely begun), so a fleet's running agents stay bounded instead of piling up.
-      await this.releaseFinishedResumes()
-      const pending = due.filter(({ id }) => !this.resuming.has(id))
-      const room = USAGE_LIMIT_CONTINUE_MAX_RESUMING - this.resuming.size
-      if (pending.length > 0 && this.deps.memoryLevel?.() === 'critical') {
-        this.noteDeferred('memory-pressure')
-      } else {
-        for (const next of pending.slice(0, room)) {
-          const fence = await this.send(next.id, next.cut)
-          if (fence !== undefined) {
-            this.resuming.set(next.id, { at: this.deps.now(), fence })
-          }
-        }
-        if (pending.length > room) {
-          this.noteDeferred('resume-cap')
-        }
-      }
+      await this.resumeSlots.admit(this.deps, due, this.send.bind(this))
     } catch (error) {
       this.deps.host.logger.warn('usage-limit continue sweep failed', {
         scope: 'usage-limit-continue',
@@ -315,9 +316,10 @@ export class StructuredAgentSessionUsageLimitContinue {
       })
     } finally {
       this.running = false
-      if (this.tickAgain && !this.disposed) {
-        this.tickAgain = false
-        void this.tick()
+      if (this.nextTick !== undefined && !this.disposed) {
+        const onlySwitches = this.nextTick
+        this.nextTick = undefined
+        void this.tick(onlySwitches)
       }
     }
   }
@@ -332,23 +334,5 @@ export class StructuredAgentSessionUsageLimitContinue {
       id,
       cut
     })
-  }
-
-  /** Releases a resume slot once its resumed turn has finished, or its max hold time has passed. */
-  private async releaseFinishedResumes(): Promise<void> {
-    const now = this.deps.now()
-    for (const [id, held] of this.resuming) {
-      if (now - held.at >= USAGE_LIMIT_CONTINUE_MAX_RESUME_HOLD_MS) {
-        this.resuming.delete(id)
-      } else if (!(await this.deps.agentHasOpenWork?.(id, held.fence).catch(() => false))) {
-        // The turn at `fence` has no more work (it ended or was superseded), or the read threw.
-        this.resuming.delete(id)
-      }
-    }
-  }
-
-  /** Report why sessions stay parked: the in-flight cap, or host memory pressure. */
-  private noteDeferred(reason: 'resume-cap' | 'memory-pressure'): void {
-    this.deps.host.logger.warn('usage-limit deferred', { scope: 'usage-limit-continue', reason })
   }
 }

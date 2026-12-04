@@ -88,11 +88,18 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       return
     }
     const tabId = paneKey !== physicalPaneKey ? parsedPaneKey?.tabId : reportedTabId
-    const worktreeId = event.worktreeId?.trim() || undefined
     const connectionId =
       typeof event.connectionId === 'string' && event.connectionId.trim().length > 0
         ? event.connectionId.trim()
         : null
+    const worktreeId = this.filedHookWorkspace(
+      paneKey,
+      event.worktreeId?.trim() || undefined,
+      connectionId
+    )
+    if (worktreeId === null) {
+      return
+    }
     const retainedLaunchTokenHash = this.retainedOwnerLaunchTokenHash(paneKey, {
       worktreeId,
       connectionId
