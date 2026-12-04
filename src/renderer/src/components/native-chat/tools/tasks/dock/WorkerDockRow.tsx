@@ -18,9 +18,14 @@ import {
   type NativeChatEventBadge
 } from '../../../messages/events/NativeChatEventRow'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../../../../../../shared/agent-status/presentation/agent-type-label'
+import {
+  workerActivityBadgeLabel,
+  workerDockActivityBadge
+} from '../../../../../../../shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockRowView = WorkerDockEntry & {
   retired?: boolean
@@ -71,10 +76,9 @@ function Age({ at, visible }: { at: number | null; visible: boolean }) {
   )
 }
 
-/** One panel row on one line: status mark, title and age; on hover or focus Stop or Clear cover
- *  the row's end.
- *  The open button stretches over the whole row, so a press anywhere but the action opens it. A row
- *  whose details have not arrived yet keeps the same button, so focus on it survives their arrival. */
+/** One panel row: status mark, title and age, over a state other than plain running or its note
+ *  when it has one; on hover or focus Stop or Clear cover the age. A row whose details have not
+ *  arrived yet keeps the same button, so focus on it survives their arrival. */
 export const WorkerDockRow = memo(function WorkerDockRow({
   id,
   row,
@@ -97,8 +101,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const rowId = row?.id ?? id ?? ''
   const loading = t('components.native-chat.workerDock.loadingWorker', 'Loading worker…')
   const title = row ? workerDockRowTitle(row) : loading
-  // An unreadable state has no label anywhere: the row reads as its title and time only.
-  const state = !row || row.state === 'unavailable' ? '' : workerDockStateLabel(t, row.state)
+  const activity = row ? workerDockActivityBadge(row) : null
+  const state = activity
+    ? workerActivityBadgeLabel(activity, t)
+    : row
+      ? workerDockStateLabel(t, row.state)
+      : ''
   // A remote chat's worker is shown, not driven, here: its label says where to act instead.
   const remote =
     row?.kind === 'worker' && row.ownerActionsAvailable === false
@@ -128,63 +136,88 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   ]
     .filter(Boolean)
     .join(' · ')
+  // Line 2 only when it says something the icon and title do not: a state other than plain running,
+  // else its note (the label above also says when the note was written).
+  const detail = row && row.state !== 'running' ? state : progressNote
   return (
     <div
       data-worker-dock-row={rowId}
       data-worker-dock-state={row?.state ?? 'loading'}
       // `isolate` keeps the status mark's z-index (below) inside this row.
-      className="group/worker relative isolate flex min-w-0 rounded-md pr-2 text-foreground hover:bg-accent has-focus-visible:bg-accent"
+      className="group/worker relative isolate flex min-w-0 rounded-md text-foreground hover:bg-accent has-focus-visible:bg-accent"
     >
-      <button
-        type="button"
+      {/* The open button stretches over the whole row, so a press anywhere but the action opens it. */}
+      <ActivityRowButton
         data-worker-dock-open={rowId}
         aria-label={label}
         aria-disabled={row ? undefined : true}
-        className="flex h-8 min-w-0 flex-1 items-center gap-2 pl-2 text-left text-sm whitespace-nowrap after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring aria-disabled:text-muted-foreground"
+        className={cn(
+          detail ? 'py-2' : 'py-1.5',
+          'after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring'
+        )}
         onClick={(event) => {
           if (row) {
             onOpen(row, event.currentTarget)
           }
         }}
-      >
-        {/* Painted last in the row (above the action's z-10): the running spinner is its own
-            compositor layer, and whatever the row paints after it moves into a separate layer.
-            Before this, the stretched hit area and the end cover sat in that layer while the
-            row's hover fill stayed in the list's, so the fill could show in two halves.
-            Decorative, so a press on it reaches the row's hit area. */}
-        <span className="pointer-events-none relative z-20 flex h-5 w-3 shrink-0 items-center justify-center">
-          {row?.kind === 'worker' ? (
-            <NativeChatEventIcon
-              badge={workerDockBadge(row)}
-              badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
-            >
-              <AgentTypeIcon agentType={row.agent ?? null} size={14} />
-            </NativeChatEventIcon>
-          ) : (
-            <WorkerDockGlyph glyph={row ? workerDockGlyph(row) : 'queued'} />
-          )}
-        </span>
-        {/* A command reads as mono. */}
-        <span
-          className={cn('min-w-0 flex-1 truncate', row?.kind === 'command' && 'font-mono text-xs')}
-        >
-          {title}
-        </span>
-        {row && row.changedAt !== null ? (
-          <span className="shrink-0 text-xs text-muted-foreground">
-            <Age at={row.changedAt} visible={visible} />
+        icon={
+          // Painted last in the row (above the action's z-10): the running spinner is its own
+          // compositor layer, and whatever the row paints after it moves into a separate layer, so
+          // the row's hover fill could show in two halves. Decorative: a press reaches the row.
+          <span className="pointer-events-none relative z-20 flex h-5 w-3 items-center justify-center">
+            {row?.kind === 'worker' ? (
+              <NativeChatEventIcon
+                badge={activity ?? workerDockBadge(row)}
+                badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
+              >
+                <AgentTypeIcon agentType={row.agent ?? null} size={14} />
+              </NativeChatEventIcon>
+            ) : (
+              <WorkerDockGlyph glyph={row ? workerDockGlyph(row) : 'queued'} />
+            )}
           </span>
-        ) : null}
-      </button>
-      {/* Over the row's end on hover or focus, so at rest the title has the row's whole width. At rest it
+        }
+        title={
+          // A command reads as mono; a loading row is muted.
+          <span
+            className={cn(
+              row?.kind === 'command' && 'font-mono text-xs font-normal',
+              !row && 'text-muted-foreground'
+            )}
+          >
+            {title}
+          </span>
+        }
+        meta={
+          row && row.changedAt !== null ? <Age at={row.changedAt} visible={visible} /> : undefined
+        }
+        // Hidden while Stop or Clear shows over it, so a wide age never peeks out beside the action.
+        metaClassName={
+          pending
+            ? 'group-has-[[data-worker-dock-action]]/worker:invisible'
+            : 'group-[:hover:has([data-worker-dock-action])]/worker:invisible group-[:focus-within:has([data-worker-dock-action])]/worker:invisible [@media(pointer:coarse)]:group-has-[[data-worker-dock-action]]/worker:invisible'
+        }
+        detail={
+          detail ? (
+            <span
+              data-worker-dock-detail=""
+              className="block truncate text-2xs text-muted-foreground"
+            >
+              {detail}
+            </span>
+          ) : undefined
+        }
+      />
+      {/* Over the age on hover or focus, so at rest the title has the row's whole width. At rest it
           is transparent and takes no presses (a press there opens the row), but stays in the
           accessibility tree and the tab order; focus inside the row shows it. */}
       <div
         data-worker-dock-hover=""
         className={cn(
-          // Inset by the focus ring's width, so a focused row's ring closes on all four sides.
           // Empty (no action applies), it draws nothing, so it never covers the age.
-          'pointer-events-none absolute inset-y-[2px] right-[2px] flex items-center gap-1 rounded-r-[4px] bg-accent pr-1.5 pl-1.5 [&:not(:has(button,svg))]:hidden',
+          'pointer-events-none absolute right-1.5 flex items-center gap-1 rounded-[4px] bg-accent pl-1 [&:not(:has(button,svg))]:hidden',
+          // Centered on a one-line row, so a touch-sized action stays inside it.
+          detail ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
           pending
             ? 'opacity-100 [&>*]:pointer-events-auto'
             : // Takes presses whenever it shows. Hover is not gated on (hover: hover): Linux can report

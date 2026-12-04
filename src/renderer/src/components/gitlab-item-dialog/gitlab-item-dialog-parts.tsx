@@ -17,6 +17,8 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export type JobTraceState = {
   loading: boolean
   trace?: string
+  /** The job's `finishedAt` when the trace was requested. */
+  finishedAt?: string
   error?: string
 }
 

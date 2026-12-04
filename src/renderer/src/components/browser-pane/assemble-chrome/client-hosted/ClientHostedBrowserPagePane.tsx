@@ -73,7 +73,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
   const loadFailureRef = useRef<BrowserGuestMetadata['loadError']>(browserTab.loadError ?? null)
   const onUpdatePageStateRef = useRef(onUpdatePageState)
   const isActiveRef = useRef(isActive)
-  const attach = useClientHostedPageAttachment(browserTab.id, onUpdatePageState)
+  const attach = useClientHostedPageAttachment(browserTab.id, onUpdatePageState, loadFailureRef)
   const { attachmentError, setAttachmentError, wakeWhenShown, recoverLostGuest } = attach
   const [findOpen, setFindOpen] = useState(false)
   const [paneRoot, setPaneRoot] = useState<HTMLDivElement | null>(null)
@@ -109,13 +109,13 @@ export function ClientHostedBrowserPagePane(props: Props) {
     browserTab: initialization.reloadPage,
     onInitializationAction: initialization.initializationAction,
     webviewRef,
-    retryGuestRecoveryRef: attach.retryGuestRecoveryRef,
-    onUpdatePageStateRef
+    onUpdatePageStateRef,
+    ...attach.reloadRecovery
   })
 
   useBrowserClientHostedPopupNotices(browserTab.id)
   useBrowserClientHostedPermissionNotices(browserTab.id)
-  useClientHostedBrowserIntroTour(isActive && !attachmentError && placement !== null)
+  useClientHostedBrowserIntroTour(runtimeEnvironmentId, isActive && !attachmentError && !!placement)
   useBrowserPageFindShortcuts({ ...shortcutOwner, setFindOpen })
   useBrowserPageWebviewShortcuts({
     ...shortcutOwner,
@@ -149,8 +149,10 @@ export function ClientHostedBrowserPagePane(props: Props) {
     props,
     initialization,
     webviewRef,
-    pageBox.contentRef,
-    viewportPresetId ? paneRoot : null
+    viewportContainerRef,
+    viewportPresetId ? paneRoot : null,
+    pageBox.content,
+    pageBox.scroller
   )
   const bindAnnotationGuest = annotate.bindGuest
 
@@ -360,7 +362,6 @@ export function ClientHostedBrowserPagePane(props: Props) {
           onOpenFind={() => setFindOpen(true)}
         />
       </div>
-      {annotate.banner}
       <div {...sidePanelRoom} className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div
           ref={viewportContainerRef}
@@ -371,9 +372,8 @@ export function ClientHostedBrowserPagePane(props: Props) {
           <ClientHostedBrowserPageBox
             scrollerRef={pageBox.scrollerRef}
             contentRef={pageBox.contentRef}
-          >
-            {annotate.overlays}
-          </ClientHostedBrowserPageBox>
+          />
+          {annotate.overlays}
           <ClientHostedBrowserPageOverlays
             browserPageId={browserTab.id}
             isActive={isActive}

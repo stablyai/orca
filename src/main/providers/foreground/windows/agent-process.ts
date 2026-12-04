@@ -144,11 +144,7 @@ function windowsCandidatesContainRecognizedAgent(
   }
   return candidates
     .filter((candidate) => windowsCandidateMatchesFallbackWrapper(candidate, fallbackProcess))
-    .some(
-      (candidate) =>
-        recognizeAgentProcessFromCommandLine(candidate.command) !== null ||
-        recognizeAgentProcessFromCommandLine(candidate.name) !== null
-    )
+    .some((candidate) => recognizeWindowsProcessCandidate(candidate) !== null)
 }
 
 export function resolveWindowsForegroundIdentity(
@@ -170,9 +166,7 @@ export function resolveWindowsForegroundIdentity(
     )
   }
   const [candidate] = wrapperCandidates
-  const recognized =
-    recognizeAgentProcessFromCommandLine(candidate.command) ??
-    recognizeAgentProcessFromCommandLine(candidate.name)
+  const recognized = recognizeWindowsProcessCandidate(candidate)
   if (recognized) {
     return resolveOuterWrapperForegroundIdentity(recognized, candidate, candidates)
   }
@@ -284,10 +278,19 @@ function windowsCandidateIsAncestor(
 function recognizeWindowsProcessCandidate(
   candidate: WindowsProcessRow
 ): RecognizedAgentProcess | null {
-  return (
-    recognizeAgentProcessFromCommandLine(candidate.command) ??
-    recognizeAgentProcessFromCommandLine(candidate.name)
-  )
+  const fromCommand = recognizeAgentProcessFromCommandLine(candidate.command)
+  if (fromCommand) {
+    return fromCommand
+  }
+  // Honor explicit headless one-shot rejections (e.g. `claude.exe --print`) instead of falling back to basename.
+  if (
+    recognizeAgentProcessFromCommandLine(candidate.command, {
+      includeHeadlessOneShot: true
+    }) !== null
+  ) {
+    return null
+  }
+  return recognizeAgentProcessFromCommandLine(candidate.name)
 }
 
 function windowsCandidateMatchesFallbackWrapper(

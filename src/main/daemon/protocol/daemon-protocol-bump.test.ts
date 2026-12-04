@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import contractJson from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
@@ -17,7 +19,8 @@ import {
 const SHIPPED: Record<number, string[]> = {
   63: ['providerRelay'],
   64: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks'],
-  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
+  65: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront'],
+  68: ['providerRelay', 'providerRelayKeep', 'providerRelayAcks', 'toolRelayFront']
 }
 
 it('a relay capability ships only with a daemon protocol bump', () => {
@@ -64,5 +67,31 @@ it("the parser accepts our own build's compatibility metadata", () => {
     LOCAL_BUILD_COMPATIBILITY_CONTRACT.readableStateSchemaVersions
   ]) {
     expect(list.length * 2).toBeLessThanOrEqual(MAX_LOCAL_BUILD_COMPATIBILITY_VERSIONS)
+  }
+})
+
+// Keep native/orca-terminal-host a thin OS PTY bridge free of Orca domain or VT emulation state.
+it('native/orca-terminal-host stays free of Orca domain logic and VT emulators', () => {
+  const srcDir = resolve(__dirname, '../../../../native/orca-terminal-host/src')
+  const cargoToml = readFileSync(
+    resolve(__dirname, '../../../../native/orca-terminal-host/Cargo.toml'),
+    'utf8'
+  )
+  expect(cargoToml).not.toContain('alacritty_terminal')
+  const forbidden = [
+    'alacritty_terminal',
+    'launchNote',
+    'worktreeId',
+    'agentSessionEnsure',
+    'claude',
+    'codex',
+    'opencode',
+    'antigravity'
+  ]
+  for (const file of readdirSync(srcDir).filter((name) => name.endsWith('.rs'))) {
+    const contents = readFileSync(resolve(srcDir, file), 'utf8')
+    for (const token of forbidden) {
+      expect(contents, `${file} must not contain domain token "${token}"`).not.toContain(token)
+    }
   }
 })

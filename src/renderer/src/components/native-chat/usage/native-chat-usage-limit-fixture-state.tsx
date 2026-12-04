@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
+import type {
+  NativeChatMessage,
+  NativeChatTextBlock
+} from '../../../../../shared/native-chat/native-chat-types'
 import type { AgentSessionUsageLimitWindow } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 import { ProviderAccountChatButton } from '@/components/status-bar/accounts/ProviderAccountChatButton'
 import {
@@ -28,6 +31,7 @@ export type UsageLimitFixtureState = {
   frame?: boolean
   /** The account a switch moved the chat to, itself out of quota for this many minutes. */
   limitedAccount?: { email: string; resetIn: number }
+  accountRecovery?: (now: number) => UsageLimitActions['accountRecovery']
 }
 
 export function usageLimitFixtureBlock(
@@ -69,18 +73,32 @@ export function usageLimitFixtureBlock(
   }
 }
 
+/** The stop's notice as the chat's last message, for the dock card to find. */
+export function usageLimitFixtureMessages(block: NativeChatTextBlock): NativeChatMessage[] {
+  return [
+    {
+      id: 'fixture-usage-limit',
+      role: 'system',
+      blocks: [block],
+      timestamp: null,
+      source: 'transcript'
+    }
+  ]
+}
+
 function autoState(
   state: UsageLimitFixtureState,
-  now: number
+  now: number,
+  cancel: () => void
 ): NativeChatUsageLimitAutoContinueState | null {
-  if (!state.auto || state.resetIn === undefined) {
+  if (!state.auto || (state.resetIn === undefined && state.autoIn === undefined)) {
     return null
   }
   return state.auto === 'scheduled'
     ? {
         kind: 'scheduled',
-        resetsAt: now + (state.autoIn ?? state.resetIn) * MINUTE + OFFSET,
-        cancel: () => {}
+        resetsAt: now + (state.autoIn ?? state.resetIn ?? 0) * MINUTE + OFFSET,
+        cancel
       }
     : { kind: state.auto }
 }
@@ -96,6 +114,9 @@ export function UsageLimitFixtureProviders({
   children: (block: NativeChatTextBlock) => ReactNode
 }): ReactNode {
   const [now] = useState(Date.now)
+  // Continue ends the stop and a cancel clears the schedule, so the built fixture can be clicked through.
+  const [stopped, setStopped] = useState(active)
+  const [auto, setAuto] = useState(state.auto)
   const view = useMemo<NativeChatOrcaStopView>(
     () => ({
       hostLabel: null,
@@ -103,17 +124,17 @@ export function UsageLimitFixtureProviders({
       continueAvailable: false,
       offeredTurnItemId: null,
       continueNow: () => {},
-      usageLimitTurnItemId: active ? 'cut-turn' : null,
-      usageLimitAutoContinue: autoState(state, now),
+      usageLimitTurnItemId: stopped ? 'cut-turn' : null,
+      usageLimitAutoContinue: autoState({ ...state, auto }, now, () => setAuto('cancelled')),
       ...(state.limitedAccount
         ? {
             usageLimitLimitedAccount: state.limitedAccount.email,
             usageLimitContinueAt: now + state.limitedAccount.resetIn * MINUTE + OFFSET
           }
         : {}),
-      continueUsageLimit: () => {}
+      continueUsageLimit: () => setStopped(false)
     }),
-    [active, state, now]
+    [stopped, state, auto, now]
   )
   const actions = useMemo<UsageLimitActions>(
     () => ({
@@ -127,10 +148,11 @@ export function UsageLimitFixtureProviders({
           />
         ),
       disabled: state.handOff === 'preparing' || state.account === 'loading',
+      accountRecovery: state.accountRecovery?.(now),
       preparing: state.handOff === 'preparing',
       ...(state.handOff === 'none' ? {} : { handOff: () => {} })
     }),
-    [state]
+    [state, now]
   )
   const block = useMemo(() => usageLimitFixtureBlock(state, now), [state, now])
   return (

@@ -47,6 +47,7 @@ import {
   scopeOnlyScan,
   scopeWalksAgentFiles
 } from './session-scope-cwd'
+import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { sidecarUnchanged } from '../parse-cache/session-sidecar-stat'
 import { prioritizeAntigravityTranscriptCandidates } from '../scanners/antigravity/antigravity-transcript-candidates'
 
@@ -159,7 +160,7 @@ async function walkInventory(
   const seenPaths = new Set<string>()
   let index = 0
   for (const discovery of args.discoveries) {
-    if (!scopeWalksAgentFiles(discovery.agent, scopePaths)) {
+    if (!discovery.orcaJournal && !scopeWalksAgentFiles(discovery.agent, scopePaths)) {
       continue
     }
     const files: FileWithMtime[] = []
@@ -227,7 +228,7 @@ export async function prepareScopeScan(
       source.layout,
       {
         rootDirs: args.discoveries
-          .filter((discovery) => discovery.agent === source.layout.agent)
+          .filter((discovery) => discovery.agent === source.layout.agent && !discovery.orcaJournal)
           .map((discovery) => discovery.rootDir),
         scopePaths,
         limit: args.limit,
@@ -283,7 +284,7 @@ async function mayBeInScope(
     resolveSessionScopeCwd(file.path, (stamp) => stampMatchesFile(stamp, file, platform))
   let known = resolve()
   const source = AI_VAULT_SCOPE_CWD_SOURCES[candidate.agent]
-  if (known === 'read' && source.kind === 'read') {
+  if (known === 'read' && source.kind === 'read' && !isOrcaJournalSessionPath(file.path)) {
     const read = await source.readCwd(candidate, signal)
     throwIfAiVaultScanCancelled(signal)
     if (read !== null) {

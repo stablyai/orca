@@ -13,7 +13,7 @@ import type { useTabStripOverflowNavigation } from './tab-strip-overflow-navigat
 import type { useTabStripDragScrollHandlers } from './tab-strip-drag-scroll'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from '../model/use-tab-bar-runtime-model'
-import type { TabBarCreateMenuController } from '../create-menu/tab-bar-create-menu-contract'
+import type { TabBarCreateMenuShell } from '../create-menu/use-tab-bar-create-menu-shell'
 import type { TabBarItemProjection } from '../model/use-tab-bar-item-projection'
 import type { TabBarItemActions } from '../model/use-tab-bar-item-actions'
 import { renderTabBarItems } from '../model/tab-bar-item-surface'
@@ -66,11 +66,12 @@ export function renderTabBarSurface(
     itemActions,
     surfaceRef,
     bot,
+    sharedBot,
     botGroup
   }: {
     props: TabBarProps
     runtime: TabBarRuntimeModel
-    createMenu: TabBarCreateMenuController
+    createMenu: TabBarCreateMenuShell
     itemProjection: TabBarItemProjection
     /** What renders: a pinned bot Home in its own slot, then the scrolling strip's tabs. */
     strip: RenderedTabStrip
@@ -81,6 +82,9 @@ export function renderTabBarSurface(
     surfaceRef: (node: HTMLDivElement | null) => void
     /** Set in a bot's home, where the menu leads with a new chat with the bot. */
     bot: Bot | null
+    /** Set for an agent shared with this account, whose home here holds only its chats: the agents
+     *  its owner offers, null until read. */
+    sharedBot: TabBarNewTabMenuContentProps['sharedBot']
     /** Set in a group's home, where the menu leads with a new thread. */
     botGroup: BotGroup | null
   },
@@ -251,9 +255,10 @@ export function renderTabBarSurface(
           props={props}
           runtime={runtime}
           createMenu={createMenu}
-          itemProjection={itemProjection}
+          activeUnifiedTabId={itemProjection.activeUnifiedTabId}
           activeClientHostedBrowserRowId={activeClientHostedBrowserRowId}
           bot={bot}
+          sharedBot={sharedBot}
           botGroup={botGroup}
         />
       </DropdownMenu>
