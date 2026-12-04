@@ -79,9 +79,9 @@ async function recoverJob(
   if (verdict !== 'exited') {
     throw new Error(`Retired macOS terminal service descendants are ${verdict}`)
   }
+  await verifyDaemonRuntimeOwner()
   const remaining = await getPsProcessIdentityAsync(job.pid)
   if (remaining?.startedAtMs === identity.startedAtMs) {
-    await verifyDaemonRuntimeOwner()
     daemonRuntimeOwner.throwIfAborted()
     try {
       process.kill(job.pid, 'SIGKILL')

@@ -82,6 +82,7 @@ export async function killStaleDaemon(
     const parsedPid = parseDaemonPidFile(readFileSync(pidPath, 'utf8'))
     recordedOwner = parsedPid
     malformedRecord = parsedPid === null
+    await verifyDaemonRuntimeOwner()
     const identity = parsedPid
       ? await inspectDaemonProcessIdentity(
           parsedPid.pid,
@@ -106,8 +107,6 @@ export async function killStaleDaemon(
     }
     if (parsedPid && identity === 'match') {
       const { pid, startedAtMs } = parsedPid
-      await verifyDaemonRuntimeOwner()
-      daemonRuntimeOwner.throwIfAborted()
       try {
         process.kill(pid, 'SIGTERM')
       } catch (error) {
@@ -129,6 +128,7 @@ export async function killStaleDaemon(
       }
       if (!exited) {
         // Recheck identity after waiting so PID reuse cannot direct SIGKILL at an unrelated process.
+        await verifyDaemonRuntimeOwner()
         const recheck = await inspectDaemonProcessIdentity(
           pid,
           socketPath,
@@ -137,6 +137,7 @@ export async function killStaleDaemon(
           parsedPid.launchSocketPath,
           parsedPid.launchTokenPath
         )
+        daemonRuntimeOwner.throwIfAborted()
         if (recheck === 'mismatch') {
           console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
           exited = true
@@ -152,8 +153,6 @@ export async function killStaleDaemon(
             liveOwnerSurvived = true
           }
         } else {
-          await verifyDaemonRuntimeOwner()
-          daemonRuntimeOwner.throwIfAborted()
           try {
             process.kill(pid, 'SIGKILL')
           } catch {

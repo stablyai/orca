@@ -1,10 +1,11 @@
-import { once } from 'node:events'
+import { getEventListeners, once } from 'node:events'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { serializeTerminalCheckpointWithinLimit } from '../history/restoration/terminal-checkpoint-serializer'
 
 const { inspectIdentity, checkHealth } = vi.hoisted(() => ({
   inspectIdentity: vi.fn(),
@@ -19,6 +20,13 @@ vi.mock(import('../health/daemon-health'), async (importOriginal) => ({
   ...(await importOriginal()),
   checkDaemonHealth: checkHealth
 }))
+vi.mock(
+  import('../history/restoration/terminal-checkpoint-serializer'),
+  async (importOriginal) => ({
+    ...(await importOriginal()),
+    serializeTerminalCheckpointWithinLimit: vi.fn()
+  })
+)
 
 let directory: string
 beforeEach(async () => {
@@ -40,6 +48,79 @@ afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   await rm(directory, { recursive: true, force: true })
+})
+
+it('keeps owner-loss subscriptions bounded when tokens cannot be read', async () => {
+  const { DaemonClient } = await import('../transport/client/daemon-client')
+  const { daemonRuntimeOwner } = await import('./daemon-runtime-ownership')
+  const client = new DaemonClient({ socketPath: join(directory, 'unused'), tokenPath: directory })
+  const baseline = getEventListeners(daemonRuntimeOwner, 'abort').length
+  for (let attempt = 0; attempt < 24; attempt++) {
+    await expect(client.ensureConnected()).rejects.toMatchObject({ code: 'EISDIR' })
+  }
+  client.disconnect()
+  expect(getEventListeners(daemonRuntimeOwner, 'abort')).toHaveLength(baseline)
+})
+
+it('leaves successor history intact when an admitted checkpoint finishes serialization', async () => {
+  const { fenceDaemonRuntimeOwner } = await import('./daemon-runtime-ownership')
+  const { TerminalHistorySessionWriter } =
+    await import('../history/storage/terminal-history-session-writer')
+  const writer = new TerminalHistorySessionWriter(directory, true)
+  const entered = Promise.withResolvers<void>()
+  const serialized = Promise.withResolvers<string>()
+  vi.mocked(serializeTerminalCheckpointWithinLimit).mockImplementationOnce(() => {
+    entered.resolve()
+    return serialized.promise
+  })
+  const checkpoint = writer.checkpoint({
+    snapshotAnsi: 'old owner',
+    scrollbackAnsi: '',
+    rehydrateSequences: '',
+    cwd: directory,
+    modes: {
+      bracketedPaste: false,
+      mouseTracking: false,
+      applicationCursor: false,
+      alternateScreen: false
+    },
+    cols: 80,
+    rows: 24,
+    scrollbackLines: 0
+  })
+  const rejected = expect(checkpoint).rejects.toThrow('no longer owns')
+  await entered.promise
+  fenceDaemonRuntimeOwner()
+  await writeFile(writer.checkpointPath, 'successor checkpoint')
+  await writeFile(writer.logPath, 'successor output')
+  serialized.resolve('predecessor checkpoint')
+  await rejected
+  expect(await readFile(writer.checkpointPath, 'utf8')).toBe('successor checkpoint')
+  expect(await readFile(writer.logPath, 'utf8')).toBe('successor output')
+})
+
+it('uses process identity observed after ownership verification for TERM', async () => {
+  const { installDaemonRuntimeOwnerVerification } = await import('./daemon-runtime-ownership')
+  const { killStaleDaemon } = await import('./daemon-stale-kill')
+  const { getDaemonPidPath } = await import('./daemon-spawner')
+  const pid = 89_761
+  let incarnation = 'match'
+  installDaemonRuntimeOwnerVerification(async () => {
+    incarnation = 'mismatch'
+  })
+  inspectIdentity.mockImplementation(async () => incarnation)
+  await writeFile(getDaemonPidPath(directory), String(pid))
+  const realKill = process.kill
+  const kill = vi.spyOn(process, 'kill').mockImplementation((target, signal) => {
+    if (target === pid) {
+      throw Object.assign(new Error('gone'), { code: 'ESRCH' })
+    }
+    return realKill(target, signal)
+  })
+  await killStaleDaemon(directory, join(directory, 'socket'), join(directory, 'token'), undefined, {
+    probeEndpoint: async () => 'missing'
+  })
+  expect(kill).not.toHaveBeenCalledWith(pid, 'SIGTERM')
 })
 
 it.each(['inspection', 'TERM grace'])(

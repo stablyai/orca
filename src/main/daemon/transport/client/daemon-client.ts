@@ -129,7 +129,6 @@ export class DaemonClient {
     }
 
     const attemptGeneration = this.connectionAttemptGeneration
-    this.unsubscribeOwnerLoss = onDaemonRuntimeOwnerLoss(() => this.disconnect())
     this.connectingPromise = this.doConnect(timeoutMs, attemptGeneration, sharedBudget)
     try {
       await this.connectingPromise
@@ -156,6 +155,7 @@ export class DaemonClient {
       sendDaemonHello({ ...hello, socket, role, timeoutMs: remainingMs() })
     const pendingListenerCleanups: (() => void)[] = []
     const cleanupPendingListeners = () => pendingListenerCleanups.splice(0).forEach((fn) => fn())
+    this.unsubscribeOwnerLoss = onDaemonRuntimeOwnerLoss(() => this.disconnect())
 
     try {
       const pendingControlSocket = await connectDaemonSocket(this.socketPath, remainingMs())
