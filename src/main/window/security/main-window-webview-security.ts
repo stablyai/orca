@@ -12,6 +12,7 @@ import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/gues
 import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { noteRemotelyDrivenBrowserPage } from '../../browser/guest-lifecycle/prompts/browser-external-app-guest-state'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   enforceLocalSshWebRtcPolicyForGuest,
@@ -252,6 +253,10 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     installBrowserJavaScriptDialogs(guest, () => browserManager.resolvePagePromptTarget(guest))
     // Route guests stay blank until exact main-owned registration and override generic popup routing.
     const routeGuest = browserRouteWebContentsRegistry.attachGuest(guest)
+    if (routeGuest) {
+      // Marked while still blank, before it registers or a paired server navigates it.
+      noteRemotelyDrivenBrowserPage(guest)
+    }
     // Proxies cannot block WebRTC UDP; enforce it per WebContents.
     enforceLocalSshWebRtcPolicyForGuest(guest)
     // Chromium copies the host's disable_non_proxied_udp into new webviews; restore default only for direct local profiles.

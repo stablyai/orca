@@ -6,12 +6,8 @@ import { BROWSER_GUEST_WINDOW_CLOSE_CHANNEL } from '../../../../../../shared/bro
 // Why not saved: like Chrome, a restored tab no longer counts as opened by its page.
 const pagesOpenedByPage = new Set<string>()
 
-export function markBrowserPageOpenedByPage(pageId: string, expectedPageId?: string): void {
+export function markBrowserPageOpenedByPage(pageId: string): void {
   pagesOpenedByPage.add(pageId)
-  // Main named the tab to carry its opener's agent or CDP mark; a tab made under another id keeps it.
-  if (expectedPageId && expectedPageId !== pageId) {
-    void window.api.browser.adoptOpenedPageDrive({ expectedPageId, browserPageId: pageId })
-  }
 }
 
 export function handleGuestWindowCloseMessage(

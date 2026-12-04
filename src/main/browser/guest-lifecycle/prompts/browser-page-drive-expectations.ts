@@ -10,23 +10,37 @@ export type BrowserGuestDrive = {
   cdpProxy: boolean
 }
 
-// Tabs opened by a driven page or an agent, by the page id they will register under.
-const MAX_EXPECTED_PAGES = 256
+// Tabs opened by a driven page or an agent, by the page id they will register under. Never evicted:
+// a page whose mark was dropped would register unmarked, so a full table refuses new driven tabs.
+export const MAX_EXPECTED_BROWSER_PAGES = 256
 const expectedDriveByPageId = new Map<string, BrowserGuestDrive>()
 
-/** Names a tab about to open so its guest starts marked when it registers; returns the page id. */
+/**
+ * Names a tab about to open so its guest starts marked when it registers; returns the page id, or
+ * null when too many driven tabs are still opening, and the caller must not open this one.
+ */
 export function expectBrowserPageDrive(
   drive: BrowserGuestDrive,
   browserPageId: string = randomUUID()
-): string {
-  if (expectedDriveByPageId.size >= MAX_EXPECTED_PAGES) {
-    const oldest = expectedDriveByPageId.keys().next().value
-    if (oldest !== undefined) {
-      expectedDriveByPageId.delete(oldest)
-    }
+): string | null {
+  const current = expectedDriveByPageId.get(browserPageId)
+  if (current) {
+    expectedDriveByPageId.set(browserPageId, {
+      agentOpened: drive.agentOpened || current.agentOpened,
+      cdpProxy: drive.cdpProxy || current.cdpProxy
+    })
+    return browserPageId
+  }
+  if (expectedDriveByPageId.size >= MAX_EXPECTED_BROWSER_PAGES) {
+    return null
   }
   expectedDriveByPageId.set(browserPageId, drive)
   return browserPageId
+}
+
+/** Only for a page that can no longer register under this id. */
+export function forgetExpectedBrowserPageDrive(browserPageId: string): void {
+  expectedDriveByPageId.delete(browserPageId)
 }
 
 /** The mark a page id was named with, removed so it applies once. */

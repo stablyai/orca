@@ -16,6 +16,14 @@ const attachmentByGuestId = new Map<number, number>()
 // policies keeps the mark; only its destruction or the desktop user's own input clears it.
 const driveByGuestId = new Map<number, BrowserGuestDrive>()
 const watchedForDestruction = new WeakSet<Electron.WebContents>()
+// Set by the desktop: Electron is not imported here, since the runtime also loads this module.
+let contentsById: (webContentsId: number) => Electron.WebContents | null = () => null
+
+export function resolveBrowserGuestDriveContentsWith(
+  lookup: (webContentsId: number) => Electron.WebContents | null
+): void {
+  contentsById = lookup
+}
 
 /** A guest's policies attached; a second attach of the same guest keeps its attachment. */
 export function beginBrowserGuestAttachment(guestWebContentsId: number): void {
@@ -43,25 +51,46 @@ function driveOwner(guestWebContentsId: number): number {
   return resolveBrowserRouteGuestPopupOpener(guestWebContentsId) ?? guestWebContentsId
 }
 
-function markDriveById(guestWebContentsId: number, drive: BrowserGuestDrive): void {
-  const owner = driveOwner(guestWebContentsId)
-  const current = driveByGuestId.get(owner)
-  driveByGuestId.set(owner, {
+/** Stores the mark on the page that owns it, cleared when that page, not a popup of it, is destroyed. */
+function markOwner(owner: Electron.WebContents, drive: BrowserGuestDrive): void {
+  // A late message on a closed page marks nothing.
+  if (owner.isDestroyed()) {
+    return
+  }
+  const id = owner.id
+  const current = driveByGuestId.get(id)
+  driveByGuestId.set(id, {
     agentOpened: drive.agentOpened || current?.agentOpened === true,
     cdpProxy: drive.cdpProxy || current?.cdpProxy === true
   })
+  if (!watchedForDestruction.has(owner)) {
+    watchedForDestruction.add(owner)
+    owner.once('destroyed', () => driveByGuestId.delete(id))
+  }
 }
 
 function markDrive(contents: Electron.WebContents, drive: BrowserGuestDrive): void {
-  // A late message on a closed page marks nothing.
   if (contents.isDestroyed()) {
     return
   }
-  markDriveById(contents.id, drive)
-  if (!watchedForDestruction.has(contents)) {
-    watchedForDestruction.add(contents)
-    const id = contents.id
-    contents.once('destroyed', () => driveByGuestId.delete(id))
+  const ownerId = driveOwner(contents.id)
+  // An opener already gone has no page left to mark.
+  const owner = ownerId === contents.id ? contents : contentsById(ownerId)
+  if (owner) {
+    markOwner(owner, drive)
+  }
+}
+
+/**
+ * A page a paired server placed here, or just navigated or automated: that server's agents drive
+ * it out of this desktop's sight, so it is marked before it can load anything.
+ */
+export function noteRemotelyDrivenBrowserPage(
+  contents: Electron.WebContents | number | undefined
+): void {
+  const page = typeof contents === 'number' ? contentsById(contents) : contents
+  if (page) {
+    markDrive(page, { agentOpened: true, cdpProxy: false })
   }
 }
 
@@ -83,10 +112,13 @@ export function browserGuestDrive(contents: Electron.WebContents): BrowserGuestD
 }
 
 /** A popup window starts with its opener's mark. */
-export function inheritBrowserGuestDrive(openerId: number, popupId: number): void {
-  const drive = driveByGuestId.get(driveOwner(openerId))
+export function inheritBrowserGuestDrive(
+  opener: Electron.WebContents,
+  popup: Electron.WebContents
+): void {
+  const drive = opener.isDestroyed() ? undefined : driveByGuestId.get(driveOwner(opener.id))
   if (drive) {
-    markDriveById(popupId, drive)
+    markDrive(popup, drive)
   }
 }
 
@@ -108,28 +140,5 @@ export function adoptBrowserPageDrive(browserPageId: string, guest: Electron.Web
   const drive = takeExpectedBrowserPageDrive(browserPageId)
   if (drive) {
     markDrive(guest, drive)
-  }
-}
-
-/**
- * A tab the renderer could not name in advance reports the page it became; marks it now if its
- * guest already registered.
- */
-export function moveExpectedBrowserPageDrive(
-  expectedPageId: string,
-  browserPageId: string,
-  registeredGuest: Electron.WebContents | null
-): void {
-  if (expectedPageId === browserPageId) {
-    return
-  }
-  const drive = takeExpectedBrowserPageDrive(expectedPageId)
-  if (!drive) {
-    return
-  }
-  if (registeredGuest) {
-    markDrive(registeredGuest, drive)
-  } else {
-    expectBrowserPageDrive(drive, browserPageId)
   }
 }

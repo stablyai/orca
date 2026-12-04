@@ -288,7 +288,7 @@ export function registerBrowserStateIpcBridge(
           url,
           activate: activate ?? true,
           browserPageId: newPageId,
-          onOpened: (pageId) => markBrowserPageOpenedByPage(pageId, newPageId)
+          onOpened: markBrowserPageOpenedByPage
         })
         return
       }
@@ -302,7 +302,7 @@ export function registerBrowserStateIpcBridge(
         browserPageId: newPageId
       })
       if (openedPageId) {
-        markBrowserPageOpenedByPage(openedPageId, newPageId)
+        markBrowserPageOpenedByPage(openedPageId)
         if (placement && activate !== false) {
           store.focusGroup(sourcePage.worktreeId, placement.targetGroupId)
         }

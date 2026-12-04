@@ -151,8 +151,8 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.on('browser:open-link-in-orca-tab', listener)
     return () => ipcRenderer.removeListener('browser:open-link-in-orca-tab', listener)
   },
-  adoptOpenedPageDrive: (args: { expectedPageId: string; browserPageId: string }): Promise<void> =>
-    ipcRenderer.invoke('browser:adoptOpenedPageDrive', args),
+  releaseExpectedPageDrive: (args: { browserPageId: string }): Promise<void> =>
+    ipcRenderer.invoke('browser:releaseExpectedPageDrive', args),
   cancelDownload: (args: { downloadId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:cancelDownload', args),
   copyServerDownload: (

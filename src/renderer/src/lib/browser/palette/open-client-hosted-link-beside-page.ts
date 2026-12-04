@@ -74,7 +74,7 @@ export function openClientHostedUrlBesideBrowserPage(args: {
   worktreeId: string
   url: string
   activate: boolean
-  /** Used when the link opens locally; a paired host names its own tab and reports it via onOpened. */
+  /** The id main named a driven tab by, used if it opens locally. */
   browserPageId?: string
   onOpened?: (pageId: string) => void
 }): void {
@@ -87,6 +87,10 @@ export function openClientHostedUrlBesideBrowserPage(args: {
   if (!environmentId) {
     openUrlInTabBesideBrowserPage(args)
     return
+  }
+  // The paired server names its tab, which this desktop marks as it attaches; main's id goes unused.
+  if (args.browserPageId) {
+    void window.api.browser.releaseExpectedPageDrive({ browserPageId: args.browserPageId })
   }
   // Why not createBrowserTab: that lands in the streamed pane, which a headless runtime cannot show.
   // Omit placementPreference so preparation uses the same auto choice as the new-tab button.

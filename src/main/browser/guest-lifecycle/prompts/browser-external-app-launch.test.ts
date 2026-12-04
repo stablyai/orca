@@ -23,7 +23,7 @@ const { openExternal, handlerName, agentInjecting, frameOwner, contentsById } = 
   handlerName: { current: 'Chat' },
   agentInjecting: { current: false },
   frameOwner: new Map<unknown, unknown>(),
-  contentsById: new Map<number, unknown>()
+  contentsById: new Map<number, Electron.WebContents>()
 }))
 
 vi.mock('electron', () => ({
@@ -134,6 +134,7 @@ function tab(
     commit: () => m.launch.noteBrowserGuestMainFrameCommitted(guest),
     destroy: () => {
       destroyed = true
+      guest.emit('destroyed')
     },
     // A registration replacement detaches and re-attaches the same live guest.
     reattach: () => {
@@ -172,6 +173,8 @@ describe('external app launches from a saved "Always allow"', () => {
       gesture: await import('../input/browser-guest-input-gesture'),
       state: await import('./browser-external-app-guest-state')
     }
+    // As the desktop's browser manager wires it.
+    m.state.resolveBrowserGuestDriveContentsWith((id) => contentsById.get(id) ?? null)
   })
 
   afterEach(() => {
@@ -545,6 +548,9 @@ describe('external app launches from a saved "Always allow"', () => {
     ]
     expect(opens[2]).toBe('agent-page')
     for (const pageId of opens) {
+      if (pageId === null) {
+        throw new Error('a tab with room in the table was refused')
+      }
       const opened = tab(`${SITE}/landing`)
       opened.allow()
       m.state.adoptBrowserPageDrive(pageId, opened.guest)
@@ -553,24 +559,76 @@ describe('external app launches from a saved "Always allow"', () => {
       expect(opened.prompts()).toHaveLength(1)
     }
 
-    // A tab the renderer had to create under another id reports it, before or after it registers.
-    const early = m.state.expectBrowserPageDrive({ agentOpened: false, cdpProxy: true })
-    m.state.moveExpectedBrowserPageDrive(early, 'host-page', null)
+    // A page a paired server places here is marked as it attaches, before it registers or loads.
     const hosted = tab(`${SITE}/hosted`)
     hosted.allow()
-    m.state.adoptBrowserPageDrive('host-page', hosted.guest)
+    m.state.noteRemotelyDrivenBrowserPage(hosted.guest)
     hosted.navigate()
-    const late = m.state.expectBrowserPageDrive({ agentOpened: false, cdpProxy: true })
-    const registered = tab(`${SITE}/registered`)
-    registered.allow()
-    m.state.moveExpectedBrowserPageDrive(late, 'registered-page', registered.guest)
-    registered.navigate()
     expect(openExternal).not.toHaveBeenCalled()
 
-    registered.click()
+    hosted.click()
     vi.advanceTimersByTime(1_100)
-    registered.navigate()
+    hosted.navigate()
     expect(openExternal).toHaveBeenCalledTimes(1)
+    // The server navigating or automating it again marks it again.
+    m.state.noteRemotelyDrivenBrowserPage(hosted.guest.id)
+    vi.advanceTimersByTime(1_100)
+    hosted.navigate()
+    expect(openExternal).toHaveBeenCalledTimes(1)
+  })
+
+  it('never drops a pending tab’s mark to make room, refusing new driven tabs instead', async () => {
+    const expectations = await import('./browser-page-drive-expectations')
+    const drive = { agentOpened: true, cdpProxy: false }
+    expect(m.state.expectBrowserPageDrive(drive, 'oldest')).toBe('oldest')
+    for (let i = 1; i < expectations.MAX_EXPECTED_BROWSER_PAGES; i++) {
+      expect(m.state.expectBrowserPageDrive(drive)).not.toBeNull()
+    }
+    expect(m.state.expectBrowserPageDrive(drive)).toBeNull()
+    expect(m.state.expectBrowserPageDrive(drive, 'one-more')).toBeNull()
+    // Naming a pending page again updates it in place.
+    expect(m.state.expectBrowserPageDrive({ agentOpened: false, cdpProxy: true }, 'oldest')).toBe(
+      'oldest'
+    )
+
+    const oldest = tab(`${SITE}/oldest`)
+    oldest.allow()
+    m.state.adoptBrowserPageDrive('oldest', oldest.guest)
+    oldest.navigate()
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(oldest.prompts()).toHaveLength(1)
+    expect(m.state.browserGuestDrive(oldest.guest)).toEqual({ agentOpened: true, cdpProxy: true })
+    // Its registration freed a slot.
+    expect(m.state.expectBrowserPageDrive(drive, 'one-more')).toBe('one-more')
+  })
+
+  it('clears a mark when the page that holds it is destroyed, not a popup of it', async () => {
+    const ownership =
+      await import('../../routing/guest-authority/browser-route-guest-popup-ownership')
+    // A popup window keeps its inherited mark only as long as it lives.
+    const opener = tab(`${SITE}/opener`)
+    const popup = tab(`${SITE}/popup`, { standaloneWindow: true })
+    m.state.noteCdpProxyPageCommand(opener.guest)
+    m.state.inheritBrowserGuestDrive(opener.guest, popup.guest)
+    expect(m.state.browserGuestDrive(popup.guest)).not.toBeNull()
+    popup.destroy()
+    expect(m.state.browserGuestDrive(popup.guest)).toBeNull()
+    expect(m.state.browserGuestDrive(opener.guest)).not.toBeNull()
+
+    // A route popup marks the page that opened it, which keeps the mark past the popup's closing.
+    const owner = tab(`${SITE}/owner`)
+    const routePopup = tab(`${SITE}/route-popup`)
+    ownership.registerBrowserRouteGuestPopup({
+      popupWebContentsId: routePopup.guest.id,
+      openerWebContentsId: owner.guest.id
+    })
+    m.state.noteCdpProxyPageCommand(routePopup.guest)
+    expect(m.state.browserGuestDrive(owner.guest)).toEqual({ agentOpened: false, cdpProxy: true })
+    routePopup.destroy()
+    ownership.releaseBrowserRouteGuestPopup(routePopup.guest.id)
+    expect(m.state.browserGuestDrive(owner.guest)).not.toBeNull()
+    owner.destroy()
+    expect(m.state.browserGuestDrive(owner.guest)).toBeNull()
   })
 
   it('opens on a fresh click when the budget is spent, and asks again once the grant is removed', () => {
