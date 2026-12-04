@@ -31,6 +31,7 @@ const NOTIFICATION_PERMISSION_IPC_CHANNELS = [
 ] as const
 
 let stopRuntimeAttentionEvents: (() => void) | undefined
+let stopSettledPromptEvents: (() => void) | undefined
 
 export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntimeService): void {
   ipcMain.removeHandler('notifications:getDesktopAwayState')
@@ -113,6 +114,14 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
     },
     { consumesTerminalSideEffects: false }
   )
+  stopSettledPromptEvents?.()
+  // An answered prompt retires the banner its viewer kept, whichever device answered it.
+  stopSettledPromptEvents = runtime?.onStructuredPromptsSettled?.((state) => {
+    // A dispatch sent before this settle reserves its banner only once the service has loaded.
+    void (deliveryServicePromise?.catch(() => undefined) ?? Promise.resolve()).then(() =>
+      retireAnnouncements(announced.takeSettledPrompts(state))
+    )
+  })
 
   ipcMain.removeHandler('notifications:acknowledgeAttention')
   ipcMain.handle(
@@ -155,7 +164,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         for (const entry of entries) {
           retired.set(entry.id, entry)
         }
-        if (read) {
+        if (read && read.intent !== 'closed') {
           runtime?.retireNotificationAttention?.({ reads: [read] }, read.executionHost)
         }
       }
@@ -218,7 +227,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
             },
             recordAnnounced: (request) => {
               if (request.notificationId && (request.paneKey || request.worktreeId)) {
-                if (announced.wasRead(request)) {
+                if (!request.viewedPrompt && announced.wasRead(request)) {
                   retireAnnouncements([
                     {
                       id: request.notificationId,
