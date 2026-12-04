@@ -21,7 +21,10 @@ export function BotFeishuCard({
       icon={<FeishuIcon className="size-4" />}
       logo={<BotAppBrandLogo app={{ id: 'feishu-local' }} />}
       name={t('bots.feishu.name', 'Feishu')}
-      description={t('bots.feishu.line', 'Private messages with your Feishu bot')}
+      description={t(
+        'bots.feishu.line',
+        'Direct messages and group @mentions with your Feishu bot'
+      )}
       status={null}
     >
       <p className="text-xs text-muted-foreground">

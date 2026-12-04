@@ -75,11 +75,11 @@ export function feishuSetupStatus(
       return groupEnabled
         ? t(
             'bots.feishu.listeningGroup',
-            'Listening to your verified DM and mentions from allowed members in the test group.'
+            'Listening for DMs from you and DM allowlist members, and for @mentions from trusted group senders. Images and files are accepted only in your DM.'
           )
         : t(
             'bots.feishu.listening',
-            'Listening for messages, images and files in your verified Feishu DM.'
+            'Listening for DMs from you and allowlisted members. Images and files are accepted only in your DM.'
           )
     case 'retrying':
       return t(

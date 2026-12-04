@@ -8,24 +8,30 @@ import {
   BOTS_FEISHU_GROUP_CAPABILITY,
   BOTS_FEISHU_SDK_CAPABILITY
 } from '../../../../../shared/bot-runtime-capabilities'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
-import { FEISHU_CLI_MISSING, FeishuGroupPolicy } from '../../../../../shared/bots/feishu-local'
+import {
+  FEISHU_CLI_MISSING,
+  FeishuDmAllowlist,
+  FeishuGroupPolicy,
+  type FeishuLocalState,
+  type FeishuRefusal
+} from '../../../../../shared/bots/feishu-local'
 import { feishuSetupStatus } from './feishu-setup-status'
-import { BotFeishuGroupFields } from './BotFeishuGroupFields'
+import { BotFeishuRulesFields } from './BotFeishuRulesFields'
+import { BotFeishuRefusedSource } from './BotFeishuRefusedSource'
+import { BotFeishuConnectFields } from './BotFeishuConnectFields'
 import { feishuCall, useFeishuState } from './feishu-local-client'
+
+function feishuIds(value: string): string[] {
+  return [...new Set(value.split(/[\s,，]+/).filter(Boolean))]
+}
+
+function feishuIdText(ids: readonly string[] | undefined): string {
+  return (ids ?? []).join('\n')
+}
 
 export function BotFeishuSetup({
   bot,
@@ -44,25 +50,46 @@ export function BotFeishuSetup({
   const [method, setMethod] = useState<'sdk' | 'cli'>(sdkAvailable ? 'sdk' : 'cli')
   const [appId, setAppId] = useState('')
   const [secret, setSecret] = useState('')
-  const sdk = sdkAvailable && method === 'sdk'
-  const groupAvailable = sdk && botHostHas(bot.hostId, BOTS_FEISHU_GROUP_CAPABILITY)
-  const [groupChat, setGroupChat] = useState('')
-  const [groupMembers, setGroupMembers] = useState('')
-  const group =
-    groupAvailable && (groupChat.trim() || groupMembers.trim())
-      ? FeishuGroupPolicy.safeParse({
-          chatId: groupChat.trim(),
-          members: [...new Set(groupMembers.split(/[\s,，]+/).filter(Boolean))]
-        })
-      : null
+  const [dmText, setDmText] = useState('')
+  const [chatText, setChatText] = useState('')
+  const [senderText, setSenderText] = useState('')
   const [cliMissing, setCliMissing] = useState(false)
   const [profiles, setProfiles] = useState<string[]>([])
   const [selected, select] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [rulesLoaded, setRulesLoaded] = useState(false)
   const target = botTarget(bot)
   const off = state?.status === 'off'
+  const sdk = off ? sdkAvailable && method === 'sdk' : state?.method === 'sdk'
+  const groupAvailable = sdk && botHostHas(bot.hostId, BOTS_FEISHU_GROUP_CAPABILITY)
+  const dm = FeishuDmAllowlist.safeParse(feishuIds(dmText))
+  const group =
+    groupAvailable && (chatText.trim() || senderText.trim())
+      ? FeishuGroupPolicy.safeParse({
+          chatIds: feishuIds(chatText),
+          senders: feishuIds(senderText)
+        })
+      : null
+  const rulesInvalid = dm.success === false || group?.success === false
+  // Why: load the saved rules once; later refreshes must not overwrite unsaved edits.
+  useEffect(() => {
+    if (rulesLoaded || !state) {
+      return
+    }
+    setDmText(feishuIdText(state.dmAllowlist))
+    setChatText(feishuIdText(state.group?.chatIds))
+    setSenderText(feishuIdText(state.group?.senders))
+    // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change
+    setRulesLoaded(true)
+  }, [rulesLoaded, state])
+  const fillRules = (next: FeishuLocalState): void => {
+    setDmText(feishuIdText(next.dmAllowlist))
+    setChatText(feishuIdText(next.group?.chatIds))
+    setSenderText(feishuIdText(next.group?.senders))
+  }
   useEffect(() => {
     if (!off || sdk) {
       return
@@ -90,25 +117,98 @@ export function BotFeishuSetup({
       alive = false
     }
   }, [bot, off, refresh, sdk])
-  const change = async (): Promise<void> => {
+  const connect = async (): Promise<void> => {
+    if (!dm.success) {
+      setError(true)
+      return
+    }
     setBusy(true)
     setError(false)
+    setSaved(false)
     try {
       await feishuCall(
         bot,
-        off ? 'connect' : 'remove',
-        off
-          ? sdk
-            ? {
-                botId: bot.id,
-                appId: appId.trim(),
-                appSecret: secret,
-                ...(group?.success ? { group: group.data } : {})
-              }
-            : { botId: bot.id, profile: selected }
-          : { botId: bot.id }
+        'connect',
+        sdk
+          ? {
+              botId: bot.id,
+              appId: appId.trim(),
+              appSecret: secret,
+              dmAllowlist: dm.data,
+              ...(group?.success ? { group: group.data } : {})
+            }
+          : { botId: bot.id, profile: selected, dmAllowlist: dm.data }
       )
       setSecret('')
+    } catch {
+      setError(true)
+    }
+    setBusy(false)
+  }
+  const disconnect = async (): Promise<void> => {
+    setBusy(true)
+    setError(false)
+    setSaved(false)
+    try {
+      await feishuCall(bot, 'remove', { botId: bot.id })
+    } catch {
+      setError(true)
+    }
+    setBusy(false)
+  }
+  const saveRules = async (): Promise<void> => {
+    if (!dm.success || group?.success === false) {
+      setError(true)
+      return
+    }
+    setBusy(true)
+    setError(false)
+    setSaved(false)
+    try {
+      const next = await feishuCall<FeishuLocalState>(bot, 'updateRules', {
+        botId: bot.id,
+        dmAllowlist: dm.data,
+        group: group?.success ? group.data : null
+      })
+      fillRules(next)
+      setSaved(true)
+    } catch {
+      setError(true)
+    }
+    setBusy(false)
+  }
+  const allowRefused = async (refused: FeishuRefusal): Promise<void> => {
+    const nextDmText =
+      refused.kind === 'dm' ? [...feishuIds(dmText), refused.id].join('\n') : dmText
+    const nextChatText =
+      refused.kind === 'group' ? [...feishuIds(chatText), refused.id].join('\n') : chatText
+    const nextSenderText =
+      refused.kind === 'group-sender'
+        ? [...feishuIds(senderText), refused.id].join('\n')
+        : senderText
+    const nextDm = FeishuDmAllowlist.safeParse(feishuIds(nextDmText))
+    const nextGroup =
+      groupAvailable && (nextChatText.trim() || nextSenderText.trim())
+        ? FeishuGroupPolicy.safeParse({
+            chatIds: feishuIds(nextChatText),
+            senders: feishuIds(nextSenderText)
+          })
+        : null
+    if (!nextDm.success || nextGroup?.success === false) {
+      setError(true)
+      return
+    }
+    setBusy(true)
+    setError(false)
+    setSaved(false)
+    try {
+      const next = await feishuCall<FeishuLocalState>(bot, 'updateRules', {
+        botId: bot.id,
+        dmAllowlist: nextDm.data,
+        group: nextGroup?.success ? nextGroup.data : null
+      })
+      fillRules(next)
+      setSaved(true)
     } catch {
       setError(true)
     }
@@ -124,31 +224,32 @@ export function BotFeishuSetup({
         }
       }}
     >
-      <DialogContent surface="security" aria-describedby={undefined}>
+      <DialogContent surface="security" aria-describedby={undefined} scrollable>
         <div className="flex items-center gap-2">
           <BotAppBrandLogo app={{ id: 'feishu-local' }} />
           <DialogTitle>{t('bots.feishu.title', 'Feishu on this host')}</DialogTitle>
         </div>
-        {off && sdkAvailable ? (
-          <RadioGroup
-            layout="inline"
-            aria-label={t('bots.feishu.method', 'Connection method')}
-            value={method}
-            disabled={busy}
-            onValueChange={(v) => {
-              setMethod(v === 'cli' ? 'cli' : 'sdk')
-              setError(false)
-              setSecret('')
-            }}
-          >
-            <RadioGroupItem value="sdk" variant="pill">
-              {t('bots.feishu.credentials', 'App credentials')}
-            </RadioGroupItem>
-            <RadioGroupItem value="cli" variant="pill">
-              {t('bots.feishu.cliMethod', 'Local CLI')}
-            </RadioGroupItem>
-          </RadioGroup>
-        ) : null}
+        <BotFeishuConnectFields
+          off={off}
+          sdkAvailable={sdkAvailable}
+          method={method}
+          onMethod={(value) => {
+            setMethod(value)
+            setError(false)
+            setSecret('')
+          }}
+          sdk={sdk}
+          appId={appId}
+          onAppId={setAppId}
+          secret={secret}
+          onSecret={setSecret}
+          profiles={profiles}
+          selected={selected}
+          onSelected={select}
+          createCommand={createCommand}
+          busy={busy}
+          onError={() => setError(true)}
+        />
         <p className="text-sm text-muted-foreground" role="status">
           {state
             ? feishuSetupStatus(t, off && !sdk && cliMissing ? 'cli-missing' : state.status, {
@@ -160,81 +261,47 @@ export function BotFeishuSetup({
               ? t('bots.feishu.hostError', 'Could not read the bot’s host.')
               : t('bots.feishu.loading', 'Checking the host…')}
         </p>
-        {off && sdk ? (
-          <div className="grid gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="feishu-app-id">{t('bots.feishu.appId', 'App ID')}</Label>
-              <Input
-                id="feishu-app-id"
-                autoComplete="off"
-                spellCheck={false}
-                value={appId}
-                onChange={(e) => setAppId(e.target.value)}
-                disabled={busy}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="feishu-secret">{t('bots.feishu.appSecret', 'App secret')}</Label>
-              <Input
-                id="feishu-secret"
-                type="password"
-                autoComplete="off"
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-                disabled={busy}
-              />
-            </div>
-            {groupAvailable ? (
-              <BotFeishuGroupFields
-                chatId={groupChat}
-                members={groupMembers}
-                onChatId={setGroupChat}
-                onMembers={setGroupMembers}
-                disabled={busy}
-                invalid={group?.success === false}
-              />
+        {state ? (
+          <BotFeishuRulesFields
+            dmAllowlist={dmText}
+            groupChatIds={chatText}
+            groupSenders={senderText}
+            onDmAllowlist={(value) => {
+              setDmText(value)
+              setSaved(false)
+            }}
+            onGroupChatIds={(value) => {
+              setChatText(value)
+              setSaved(false)
+            }}
+            onGroupSenders={(value) => {
+              setSenderText(value)
+              setSaved(false)
+            }}
+            disabled={busy}
+            dmInvalid={dm.success === false}
+            groupInvalid={group?.success === false}
+            showGroup={groupAvailable}
+          />
+        ) : null}
+        {!off && state ? (
+          <div className="flex items-center justify-end gap-2">
+            {saved && !busy ? (
+              <p className="text-xs text-muted-foreground">
+                {t('bots.feishu.rulesSaved', 'Access rules saved.')}
+              </p>
             ) : null}
+            <Button disabled={busy || rulesInvalid} onClick={() => void saveRules()}>
+              {t('bots.feishu.saveRules', 'Save rules')}
+            </Button>
           </div>
         ) : null}
-        {off && !sdk ? (
-          <>
-            <Label htmlFor="feishu-profile">{t('bots.feishu.profile', 'Feishu CLI profile')}</Label>
-            <Select value={selected} onValueChange={select} disabled={!profiles.length || busy}>
-              <SelectTrigger id="feishu-profile">
-                <SelectValue
-                  placeholder={
-                    profiles.length
-                      ? t('bots.feishu.selectProfile', 'Choose a profile')
-                      : t('bots.feishu.noProfiles', 'No Feishu profile available')
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {profiles.map((p) => (
-                  <SelectItem value={p} key={p}>
-                    {p}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'bots.feishu.create',
-                'To create a PersonalAgent, run this command on the bot’s computer. Finish the CLI’s browser setup, then refresh profiles.'
-              )}
-            </p>
-            <code className="select-all rounded-md bg-muted p-2 text-xs">{createCommand}</code>
-            <Button
-              size="sm"
-              variant="outline"
-              className="justify-self-start"
-              onClick={() =>
-                void window.api.ui.writeClipboardText(createCommand).catch(() => setError(true))
-              }
-            >
-              {t('bots.feishu.copyCommand', 'Copy setup command')}
-            </Button>
-          </>
+        {!off && state ? (
+          <BotFeishuRefusedSource
+            refused={state.lastRefused}
+            disabled={busy}
+            onAllow={(refused) => void allowRefused(refused)}
+          />
         ) : null}
         {off ? (
           <p className="text-xs text-muted-foreground">
@@ -287,7 +354,7 @@ export function BotFeishuSetup({
           <p role="alert" className="text-xs text-destructive">
             {t(
               'bots.feishu.error',
-              'Check the selected setup method and confirm this app is available for this bot.'
+              'Check the connection method and access rules, then confirm this app is available for this bot.'
             )}
           </p>
         ) : null}
@@ -302,14 +369,14 @@ export function BotFeishuSetup({
               variant={off ? 'default' : 'outline'}
               disabled={
                 busy ||
+                rulesInvalid ||
                 (off &&
                   (sdk
                     ? !/^cli_[a-fA-F0-9]{16}$/.test(appId.trim()) ||
-                      !/^[\x21-\x7e]{1,256}$/.test(secret) ||
-                      group?.success === false
+                      !/^[\x21-\x7e]{1,256}$/.test(secret)
                     : !selected))
               }
-              onClick={() => void change()}
+              onClick={() => void (off ? connect() : disconnect())}
             >
               {off
                 ? t('bots.feishu.pair', 'Pair my DM')

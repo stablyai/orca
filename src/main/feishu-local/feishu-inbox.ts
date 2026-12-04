@@ -11,6 +11,7 @@ import {
 import { groupKey, type Binding } from './feishu-binding'
 import { initializeFeishuInbox } from './feishu-inbox-schema'
 import {
+  clearFeishuRefusal,
   readFeishuBindings,
   readFeishuRefusal,
   recordFeishuRefusal,
@@ -63,6 +64,9 @@ export class FeishuInbox {
   }
   recordRefusal(account: string, refusal: FeishuRefusal): boolean {
     return recordFeishuRefusal(this.db, account, refusal)
+  }
+  clearRefusal(account: string): void {
+    clearFeishuRefusal(this.db, account)
   }
   pair(scope: string, b: Binding, m: FeishuMessage): boolean {
     this.db.exec('BEGIN IMMEDIATE')
