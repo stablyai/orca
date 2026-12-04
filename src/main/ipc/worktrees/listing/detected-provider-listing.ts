@@ -16,13 +16,11 @@ import {
   createSshWorktreeMetaIndex,
   listDisconnectedSshWorktrees
 } from './ssh-worktree-fallback'
-import { buildDetectedGitWorktreesAsync } from './hosted-detected-git-worktrees'
 import {
   buildDisconnectedDetectedWorktrees,
   buildFolderDetectedWorktrees
 } from './folder-workspace-catalog'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
-import { getIndexedFolderWorkspaceInstanceIds } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
 import { getFolderWorkspaceRootId } from '../folder-workspace-model'
 import { hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
 import {
@@ -70,7 +68,7 @@ export async function listDetectedWorktreesForCapturedRepo(
     providerAbort?.signal.aborted
       ? ({ providerAbortStatus: providerAbort.status() } as const)
       : undefined
-  const readRepoAllMeta = () => readAllWorktreeMetaForRepo(store, repo)
+  const allMeta = isFolderRepo(repo) ? undefined : readAllWorktreeMetaForRepo(store, repo)
   // Read with the metadata, so clients can tell which published metadata records this listing includes.
   const workspaceMetadata = readWorkspaceMetadataCursor(store)
 
@@ -81,22 +79,15 @@ export async function listDetectedWorktreesForCapturedRepo(
         return null
       }
       const rootId = getFolderWorkspaceRootId(repo)
+      const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
       const folderWorkspaceIds: string[] = []
       const allWorktreeMeta = store.getAllWorktreeMeta()
-      if (Object.hasOwn(allWorktreeMeta, rootId)) {
-        folderWorkspaceIds.push(rootId)
-      }
-      const indexedFolderIds = getIndexedFolderWorkspaceInstanceIds(allWorktreeMeta, rootId)
-      if (indexedFolderIds) {
-        for (let i = 0; i < indexedFolderIds.length; i += 1) {
-          folderWorkspaceIds.push(indexedFolderIds[i])
-        }
-      } else {
-        const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
-        for (const worktreeId in allWorktreeMeta) {
-          if (worktreeId.startsWith(instancePrefix) && Object.hasOwn(allWorktreeMeta, worktreeId)) {
-            folderWorkspaceIds.push(worktreeId)
-          }
+      for (const worktreeId in allWorktreeMeta) {
+        if (
+          (worktreeId === rootId || worktreeId.startsWith(instancePrefix)) &&
+          Object.hasOwn(allWorktreeMeta, worktreeId)
+        ) {
+          folderWorkspaceIds.push(worktreeId)
         }
       }
       if (hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)) {
@@ -135,7 +126,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       const worktrees = listDisconnectedSshWorktrees(
         store,
         repo,
-        createSshWorktreeMetaIndex(Object.entries(readRepoAllMeta()))
+        createSshWorktreeMetaIndex(Object.entries(allMeta ?? {}))
       )
       return {
         repoId: repo.id,
@@ -202,19 +193,6 @@ export async function listDetectedWorktreesForCapturedRepo(
     }
     loggedWorktreeListFailures.delete(`${repo.id}:${repo.path}`)
     releaseWslStoppedWorktreeRescan(repo.id)
-    const detected = await buildDetectedGitWorktreesAsync(store, repo, localRows, () =>
-      buildDetectedGitWorktrees(store, repo, localRows)
-    )
-    const abortedAfterBuild = abortedResult()
-    if (abortedAfterBuild) {
-      return abortedAfterBuild
-    }
-    if (!isCurrent()) {
-      return null
-    }
-    if (scan.authorityCurrent && !scan.authorityCurrent()) {
-      return abortedResult() ?? null
-    }
     // Rows describe scan-start generation, which clients order against applied create/remove replies.
     return {
       repoId: repo.id,
@@ -224,7 +202,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       catalogVersion: localWorktreeCatalogVersionAt(scan.generation),
       ...(workspaceMetadata ? { workspaceMetadata } : {}),
       worktrees: projectPendingWorktreeRemovals(
-        detected,
+        buildDetectedGitWorktrees(store, repo, localRows, allMeta),
         (worktree) => worktree.id,
         true,
         pendingAtScan
@@ -250,7 +228,7 @@ export async function listDetectedWorktreesForCapturedRepo(
         repoKind,
         authoritative: false,
         source: 'metadata-fallback',
-        worktrees: listUnavailableLocalWorktrees(store, repo, readRepoAllMeta()),
+        worktrees: listUnavailableLocalWorktrees(store, repo, allMeta),
         unavailableReason,
         failureKind,
         wslDistroStopped,
@@ -270,7 +248,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       authoritative: false,
       source: 'metadata-fallback',
       worktrees: isUnavailableWorktreeCatalogRoot(err)
-        ? listUnavailableLocalWorktrees(store, repo, readRepoAllMeta())
+        ? listUnavailableLocalWorktrees(store, repo, allMeta)
         : [],
       unavailableReason,
       failureKind,
