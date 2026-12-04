@@ -15247,7 +15247,7 @@
           "samePublisher": "Weitere unter {{value0}} aufgeführte Plugins"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung von {{host}}. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet."
+          "usingEnvOnHostHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung des Hosts „{{host}}“. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet."
         }
       },
       "right": {
