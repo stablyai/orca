@@ -197,7 +197,8 @@ export type BotItemIntent = { client: string; seq: number }
 
 /** Each client's newest applied call as `[client, seq]`, least recently advanced first. A list, not an object
  *  keyed by client: any 1-64 character id is a client, `__proto__` included, and an object would also list
- *  integer-like ids such as `"1"` first, here and through JSON, whatever order they were advanced in. */
+ *  integer-like ids such as `"1"` first, here and through JSON, whatever order they were advanced in. No release
+ *  wrote the object form; a bot record holding one reads as no fence (`BotSchema`). */
 export type BotItemIntentFence = readonly (readonly [client: string, seq: number])[]
 
 function appliedIntentSeq(

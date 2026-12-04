@@ -242,8 +242,9 @@ export const BotSchema = lazyZodSchema(() =>
       )
       .max(BOT_ITEM_INTENT_FENCE_MAX)
       .optional()
-      // Any other shape (an older build's object form included) drops the fence: it only refuses a stale Mark
-      // all read, so a lost one costs at most one late call landing.
+      // Only this list is read. Any other shape drops the fence on purpose, the object keyed by client that no
+      // release ever wrote included: it is never converted. A dropped fence only costs refusing one stale Mark
+      // all read, which then lands.
       .catch(undefined),
     /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
     firstRun: z.literal(true).optional(),

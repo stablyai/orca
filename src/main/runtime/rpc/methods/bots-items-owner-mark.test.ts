@@ -123,12 +123,35 @@ it('lands a mark unpruned when its snapshot is too slow, and reads no other for 
   await h.controller.update(BOT_ID, { name: 'Docs' })
   expect(h.bot().name).toBe('Docs')
 
+  // The late snapshot answers: it writes nothing, its try long settled.
+  const before = h.bot()
+  const saves = h.savedCursors.length
   held.release()
-  await vi.waitFor(async () => {
-    expect(await h.mark({ marks: {}, prune: ['gone'] })).not.toHaveProperty('pruneUnverified')
-  })
+  await vi.waitFor(() => expect(h.answeredSnapshots()).toBe(h.snapshots()))
+  expect(h.savedCursors).toHaveLength(saves)
+  expect(h.bot()).toEqual(before)
+
+  // Answered, the next call reads a fresh snapshot and prunes.
+  expect(await h.mark({ marks: {}, prune: ['gone'] })).not.toHaveProperty('pruneUnverified')
   expect(h.bot().itemActivityMarks).toEqual({ [x.uid]: { seen: x.ol } })
   expect(h.bot().itemsSeen).toBe(await h.latest())
+})
+
+it('refuses a Mark all read whose snapshot is too slow with item_changed, changing nothing', async () => {
+  const h = host({ snapshotTimeoutMs: 50 })
+  const [x] = await h.needsYou(1)
+  await h.mark({ marks: { [x.uid]: { unread: x.ol } } })
+  const before = h.bot()
+  const saves = h.savedCursors.length
+  const held = editGate()
+  h.beforeSnapshot.run = held.wait
+  await expect(h.opened({ readAll: { through: e(x.ol) } })).rejects.toMatchObject({
+    code: 'item_changed'
+  })
+  expect(h.savedCursors).toHaveLength(saves)
+  expect(h.bot()).toEqual(before)
+  expect(h.reads.pendingReconciles).toBe(0)
+  held.release()
 })
 
 it('lands a mark unpruned when its snapshot read fails', async () => {

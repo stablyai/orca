@@ -77,8 +77,9 @@ export type ReadStateHost = {
   profile: { value: string }
   /** Runs before each snapshot read reaches the store: the point a test holds a slow read at. */
   beforeSnapshot: { run: (() => Promise<void> | void) | null }
-  /** Snapshot reads sent to the store. */
+  /** Snapshot reads sent to the store, and those it has answered, a late one included. */
   snapshots: () => number
+  answeredSnapshots: () => number
   /** Every `itemsSeen` the bot was saved with, in order. */
   savedCursors: number[]
   /** Bots notices: one per saved bot. */
@@ -109,6 +110,7 @@ export function openReadStateHost(options: { snapshotTimeoutMs?: number } = {}):
   const beforeSnapshot: ReadStateHost['beforeSnapshot'] = { run: null }
   const profile = { value: '/profiles/a' }
   let snapshots = 0
+  let answeredSnapshots = 0
   const store = {
     getBots: () => records,
     // Saved as the bots file keeps it: through JSON and the record schema, as a restart reads it back.
@@ -156,7 +158,9 @@ export function openReadStateHost(options: { snapshotTimeoutMs?: number } = {}):
     snapshot: async (botId) => {
       snapshots += 1
       await beforeSnapshot.run?.()
-      return remote.needsYouSnapshot(botId)
+      const snapshot = await remote.needsYouSnapshot(botId)
+      answeredSnapshots += 1
+      return snapshot
     },
     writes,
     profile: () => profile.value,
@@ -197,6 +201,7 @@ export function openReadStateHost(options: { snapshotTimeoutMs?: number } = {}):
     profile,
     beforeSnapshot,
     snapshots: () => snapshots,
+    answeredSnapshots: () => answeredSnapshots,
     savedCursors,
     notices: () => notify.mock.calls.length,
     beforeEdit,

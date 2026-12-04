@@ -322,8 +322,9 @@ describe('the intent fence', () => {
     expect(Object.prototype).not.toHaveProperty('seq')
   })
 
-  it('drops a fence saved in any other shape, which only costs refusing one stale call', () => {
+  it('drops an unshipped object-form fence, or any other shape, on purpose and never converts it', () => {
     const parse = (value: unknown) => BotSchema.shape.itemIntentFence.parse(value)
+    // The object keyed by client never shipped: read as no fence, which only lets one stale Mark all read land.
     expect(parse({ win: 3 })).toBeUndefined()
     expect(parse(Array.from({ length: 9 }, (_, index) => [`c${index}`, 1]))).toBeUndefined()
   })

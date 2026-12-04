@@ -203,3 +203,29 @@ it('treats any uid as a plain key, never reaching a prototype (P1)', () => {
   expect(Object.prototype).not.toHaveProperty('seen')
   expect(Object.prototype).not.toHaveProperty('unread')
 })
+
+it('reads a saved bot with `__proto__` keys without touching a prototype, keeping every item mark (P1)', () => {
+  // Written as JSON text: an object literal would set a prototype instead of keeping the key.
+  const saved = `{"id":"b1","name":"Bot","hostId":"local","folder":"bot","folderWorkspaceId":"fw",
+    "agent":"codex","avatar":null,"paused":false,"members":[],"slack":null,"createdAt":1,"updatedAt":1,
+    "notifications":{"needsPermission":true,"taskComplete":true,"couldNotFinish":true},
+    "itemActivityMarks":{"__proto__":{"seen":3},"u-1":{"seen":5},"constructor":{"cleared":2}},
+    "itemIntentFence":[["__proto__",2],["1",1],["win",4]]}`
+  const bot = BotSchema.parse(JSON.parse(saved))
+  const marks = bot.itemActivityMarks ?? {}
+  // Item uids are UUIDs: a `__proto__` key names no item, and is dropped rather than read as a prototype.
+  expect(ownBotItemMark(marks, '__proto__')).toBeUndefined()
+  expect(ownBotItemMark(marks, 'u-1')).toEqual({ seen: 5 })
+  expect(ownBotItemMark(marks, 'constructor')).toEqual({ cleared: 2 })
+  expect(Object.keys(marks).sort()).toEqual(['constructor', 'u-1'])
+  expect(marks).not.toHaveProperty('seen')
+  // A client id is any string: the fence keeps every entry, in order.
+  expect(bot.itemIntentFence).toEqual([
+    ['__proto__', 2],
+    ['1', 1],
+    ['win', 4]
+  ])
+  expect(BotSchema.parse(JSON.parse(JSON.stringify(bot)))).toEqual(bot)
+  expect(Object.prototype).not.toHaveProperty('seen')
+  expect(Object.prototype).not.toHaveProperty('cleared')
+})
