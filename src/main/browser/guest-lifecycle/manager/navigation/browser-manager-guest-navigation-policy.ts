@@ -3,7 +3,7 @@ import {
   redactKagiSessionToken,
   toSecureCertificateEndpoint
 } from '../../../../../shared/browser/navigation/browser-url'
-import { isChromiumInternalErrorUrl } from './browser-main-frame-navigation'
+import { isChromiumInternalErrorUrl, isStartedByOwnPage } from './browser-main-frame-navigation'
 import { readGuestNavigationState } from '../../navigation/browser-guest-navigation-state'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../../../../../shared/browser/identity/browser-subframe-unload'
 import {
@@ -81,7 +81,11 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         noteBrowserGuestSubframeNavigation(guest, url, event.frame)
         return
       }
-      this.updatePendingNavigationForRedirect(guest.id, url)
+      this.updatePendingNavigationForRedirect(
+        guest.id,
+        url,
+        isStartedByOwnPage(guest, event.initiator)
+      )
       void this.retargetTabIdentity(guest, url)
     }
 
@@ -152,7 +156,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)
       }
       // getURL() still names the committed document; UA writers need the in-flight target.
-      this.startPendingNavigation(guest.id, url)
+      this.startPendingNavigation(guest.id, url, isStartedByOwnPage(guest, event.initiator))
       void this.presentTabIdentityAtNavigationStart(guest, url, isInPlace)
       this.certificateTrustController?.onMainFrameNavigationStarted(guest.id)
       // Replacement navigation must not replay a previous pre-registration failure.

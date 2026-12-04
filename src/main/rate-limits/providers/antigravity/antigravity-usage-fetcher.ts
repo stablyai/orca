@@ -35,12 +35,17 @@ import {
   antigravityUsageUnavailable as unavailable,
   checkHostAntigravityUsageCredentials,
   checkWslAntigravityUsageCredentials,
+  ownsAntigravityQuotaCredential,
   type AntigravityCredentialPresenceCheck,
   type WslAntigravityRunner
 } from './antigravity-usage-credential-gate'
-import { prepareHostAntigravityRunner } from './antigravity-usage-host-program'
+import {
+  prepareHostAntigravityRunner,
+  type HostAntigravityRunner
+} from './antigravity-usage-host-program'
 import {
   parseAntigravityUsageStdout,
+  projectAntigravityUsageLimits,
   readAntigravityErrorEnvelope,
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
@@ -69,6 +74,7 @@ export type AntigravityUsageDependencies = {
 }
 
 export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
+  accountSwitchingEnabled?: () => boolean
   signal?: AbortSignal
   /** A WSL target reads the agy installed and signed in inside that distro. */
   target?: LocalAccountRuntimeTarget
@@ -135,11 +141,8 @@ async function readAntigravityUsage(
     )
 
   let run: AgyRun
-  let verifyVersion:
-    | (() => Promise<
-        { supported: true; version: string } | { supported: false; version: string | null }
-      >)
-    | null = null
+  let ownsQuotaCredential = false
+  let verifyVersion: HostAntigravityRunner['verifyVersion'] | null = null
   const wslDistro = wsl?.wslDistro
   if (wsl) {
     const checkWslDistroRunning = options.isWslDistroRunning ?? isWslDistroRunningForBackgroundWork
@@ -192,6 +195,9 @@ async function readAntigravityUsage(
     if (hostBlocked) {
       return hostBlocked
     }
+    ownsQuotaCredential =
+      options.accountSwitchingEnabled?.() === true &&
+      ownsAntigravityQuotaCredential(hostRunner.env, hostRunner.homePath, hostRunner.platform)
     run = hostRunner.run
     verifyVersion = hostRunner.verifyVersion
   }
@@ -238,7 +244,8 @@ async function readAntigravityUsage(
 
   const result = await run(ANTIGRAVITY_USAGE_ARGS, ANTIGRAVITY_USAGE_TIMEOUT_MS)
 
-  const reading = parseAntigravityUsageStdout(result.stdout)
+  const includeEvidence = ownsQuotaCredential && options.accountSwitchingEnabled?.() === true
+  const reading = parseAntigravityUsageStdout(result.stdout, includeEvidence)
   // A completed browser sign-in still yields a reading; only a failed read holds future polls.
   if (
     !reading &&
@@ -305,19 +312,5 @@ async function readAntigravityUsage(
     )
   }
 
-  return {
-    provider: 'antigravity',
-    session: reading.session,
-    weekly: reading.weekly,
-    buckets: reading.buckets.map(({ id: _id, ...bucket }) => bucket),
-    updatedAt: now(),
-    error: null,
-    status: 'ok',
-    usageMetadata: {
-      source: 'cli',
-      attemptedSources: ['cli'],
-      lastSuccessfulSource: 'cli',
-      credentialSource: 'antigravity-cli'
-    }
-  }
+  return projectAntigravityUsageLimits(reading, now(), includeEvidence)
 }

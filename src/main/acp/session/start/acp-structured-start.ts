@@ -24,6 +24,7 @@ import { AcpConnectionClosedError } from '../../transport/acp-errors'
 import { withProviderSpawnAbsence } from '../../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../../provider-process/provider-process-exit-status'
 import { acpRefusedStart } from './acp-startup-outcome'
+import { noteAgyQuotaLaunch } from '../acp-antigravity-quota-witness'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
@@ -65,6 +66,7 @@ export async function startAcpStructuredSession(
             ? undefined
             : (login?.key ?? account?.current() ?? undefined)
         launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
+        noteAgyQuotaLaunch(connection, launch, launchedAccountId, deps.accountSwitchingEnabled)
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()
