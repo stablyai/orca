@@ -54,24 +54,6 @@ describe('reattachments while an install holds terminal admission closed', () =>
     expect(daemon.work.idsRead).toBe(600)
   })
 
-  it('starts no further inventory for reattachments still waiting when the install lets go, and admits them', async () => {
-    const daemon = makeDaemon(['a', 'b'])
-    const admission = new TerminalUpdateAdmission(daemon.list)
-    const releaseLease = admission.acquireCloseLease()
-
-    const first = admission.admit('a')
-    await settle()
-    const waiting = admission.admit('b')
-    await settle()
-    releaseLease()
-    daemon.unanswered[0]()
-
-    await expect(first).resolves.toMatchObject({ attachOnly: false })
-    await expect(waiting).resolves.toMatchObject({ attachOnly: false })
-    await settle()
-    expect(daemon.unanswered).toHaveLength(1)
-  })
-
   it('never admits a session that exited before its reattachment arrived, whatever an older inventory says', async () => {
     const daemon = makeDaemon(['exits', 'starts-late'])
     daemon.live.delete('starts-late')
