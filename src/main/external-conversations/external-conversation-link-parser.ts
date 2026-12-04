@@ -42,7 +42,9 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
           error: z.string().max(64).optional(),
           clientMessageId: z.string().min(1).optional(),
           firstAdmittedAs: z.string().min(1).optional(),
-          edited: z.literal(true).optional()
+          edited: z.literal(true).optional(),
+          replacePending: z.literal(true).optional(),
+          deletePending: z.literal(true).optional()
         })
       )
       .optional()

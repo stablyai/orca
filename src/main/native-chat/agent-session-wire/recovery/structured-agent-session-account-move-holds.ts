@@ -1,19 +1,31 @@
 // Chats whose sends wait for an account move, and the edges that may end the wait.
 
-import type {
-  StructuredAgentSessionAccountMoveEdge,
-  StructuredAgentSessionHostDeps,
-  StructuredAgentSessionHostSession
-} from '../host/structured-agent-session-host-types'
+import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 
 /** The part of a live session a hold reads and marks. */
+/** What can end an account-move hold besides a journal write in its own chat: Dispatch work
+ *  ending for the named keys (see `accountMoveWakes.dispatchKey`), or the selection changing. */
+export type StructuredAgentSessionAccountMoveEdge =
+  | { kind: 'dispatch'; ended: readonly string[] }
+  | { kind: 'account' }
+
+/** Fires when a held account move may have settled with no journal write of its own: a
+ *  Dispatch closing, or the account selection changing. */
+export type AccountMoveWakes = {
+  subscribe: (listener: (edge: StructuredAgentSessionAccountMoveEdge) => void) => () => void
+  /** The account selection as written now, compared by value: some writes fire no edge. */
+  selection?: () => readonly unknown[]
+  /** The key a chat's Dispatch ends are reported under; absent, only the recheck sees them. */
+  dispatchKey?: (sessionId: string) => string
+}
+
 type HeldSession = Pick<StructuredAgentSessionHostSession, 'awaitsAccountMove'> & {
   child: Pick<NonNullable<StructuredAgentSessionHostSession['child']>, 'fence'> | null
 }
-import type { StructuredAgentSessionAccountTransition } from './structured-agent-session-outgrown-child'
+import type { StructuredAgentSessionAccountTransition } from './structured-agent-session-account-move'
 
 /** A turn, prompt, held send or owed wake-up ends with a write in the chat itself, so each drain
- *  reads that work again; an owed wake-up is also read at its deadline. Child work and a Dispatch
+ *  reads that work again; an owed wake-up is read until its turn settles. Child work and a Dispatch
  *  end on an edge: a check two minutes on catches a missed one, backing off, and none follows the
  *  half-hour one, so a wait that lasts costs no wakeups; its edge still ends it. */
 const SETTLES_IN_CHAT = new Set(['turn', 'prompt', 'held-send', 'wake-up'])
@@ -65,7 +77,7 @@ export class AccountMoveHolds {
   constructor(
     private readonly deps: {
       wake: (sessionId: string) => void
-      wakes: () => StructuredAgentSessionHostDeps['accountMoveWakes']
+      wakes: () => AccountMoveWakes | undefined
       /** Which of these chats' own Dispatches are still open, read together. */
       dispatchKey: (sessionId: string) => string | undefined
       /** Whether the chat's own Dispatch is still open. */
@@ -183,12 +195,11 @@ export class AccountMoveHolds {
     }
     const checkMs = previous ? previous.checkMs * 2 : HOLD_CHECK_MS
     const until =
-      transition.wakeUpUntil ??
-      (transition.waitsFor === 'retirement'
+      transition.waitsFor === 'retirement'
         ? this.deps.now() + Math.min(checkMs, HOLD_CHECK_MAX_MS)
         : SETTLES_IN_CHAT.has(transition.waitsFor) || checkMs > HOLD_CHECK_MAX_MS
           ? undefined
-          : this.deps.now() + checkMs)
+          : this.deps.now() + checkMs
     const timer =
       until === undefined
         ? undefined

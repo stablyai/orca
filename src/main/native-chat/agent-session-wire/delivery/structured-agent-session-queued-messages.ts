@@ -207,7 +207,6 @@ export class StructuredAgentSessionQueuedMessageDrain {
       if (result.targetSelection && this.deps.isProviderSwitchReleased?.()) {
         await this.stageTargetSelection(sessionId, journal, fence, result)
       }
-      const record = this.deps.getRecord(sessionId)
       const record = this.deps.onMessageAdmitted ? this.deps.getRecord(sessionId) : null
       if (record) {
         const first = result.body.from

@@ -56,6 +56,8 @@ export type SlackMirrorPost = {
   firstAdmittedAs?: string
   /** Its text was edited in place after it posted. */
   edited?: true
+  replacePending?: true
+  deletePending?: true
 }
 
 export type SlackMirrorHeld = { event: unknown; waiting: string[] }

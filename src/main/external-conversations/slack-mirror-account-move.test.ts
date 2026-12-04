@@ -41,26 +41,47 @@ function thread(failedFirst = false) {
     getAllWorktreeMeta: () => ({ [workspace.worktreeId]: record })
   }
   const calls: { path: string; body: unknown }[] = []
+  const deleted = new Set<string>()
+  let deleteReply: Promise<void> | undefined
   const cloud: SlackMirrorCloud = {
     cloudFeatures: () => new Set(['slack.mirror']),
     call: async (path, body, schema) => {
-      calls.push({ path: path.split('/mirror')[1] || '/post', body })
+      const route = path.split('/mirror')[1] || '/post'
+      calls.push({ path: route, body })
       if (failedFirst && calls.length === 1) {
         return { ok: false, status: 409, error: 'transient', retryAfterMs: null }
+      }
+      if (
+        (route === '/delete' || route === '/post') &&
+        typeof body === 'object' &&
+        body !== null &&
+        'clientMessageId' in body &&
+        typeof body.clientMessageId === 'string'
+      ) {
+        const { clientMessageId } = body
+        if (deleted.has(clientMessageId)) {
+          return { ok: false, status: 409, error: 'deleted', retryAfterMs: null }
+        }
+        if (route === '/delete') {
+          deleted.add(clientMessageId)
+          await deleteReply
+        }
       }
       return { ok: true, value: schema.parse(path.endsWith('/mirror') ? { ts: '1.2' } : undefined) }
     }
   }
   const messages = new Map([[original, message('Update staging')]])
-  const mirror = new SlackMirror({
-    store,
-    cloud: () => cloud,
-    orcaName: () => 'Sam',
-    botSetting: () => undefined,
-    readMessage: async (_sessionId, itemId) => messages.get(itemId) ?? null,
-    emitTurnEnd: () => true,
-    signal: new AbortController().signal
-  })
+  const restart = () =>
+    new SlackMirror({
+      store,
+      cloud: () => cloud,
+      orcaName: () => 'Sam',
+      botSetting: () => undefined,
+      readMessage: async (_sessionId, id) => messages.get(agentJournalSubmissionKey(id)) ?? null,
+      emitTurnEnd: () => true,
+      signal: new AbortController().signal
+    })
+  const mirror = restart()
   const send = (clientMessageId: string, body: AgentJournalMessageItem, firstAdmittedAs?: string) =>
     mirror.admitted({
       sessionId: 's1',
@@ -72,11 +93,20 @@ function thread(failedFirst = false) {
     })
   return {
     mirror,
+    restart,
     calls,
+    deferDeleteReply: () => {
+      const reply = Promise.withResolvers<void>()
+      deleteReply = reply.promise
+      return reply.resolve
+    },
     posts: () => readLinks(store, workspace)[0]?.mirrorPosts,
     admit: () => send('first-send', messages.get(original)!),
-    redeliver: (text: string) => {
-      const body = message(text)
+    redeliver: (text: string, replace = false) => {
+      const body: AgentJournalMessageItem = {
+        ...message(text),
+        ...(replace ? { typedBy: { by: 'device', deviceId: 'phone', account: 'Sam' } } : {})
+      }
       messages.set(visible, body)
       send('visible-send', body, 'first-send')
     }
@@ -112,4 +142,42 @@ it('retries a failed earlier post under its original ID and applies the current 
     { path: '/update', body: { clientMessageId: 'first-send', text: 'Update production' } }
   ])
   expect(chat.posts()?.[visible]?.state).toBe('posted')
+})
+
+it('finishes replacing a post after Slack deletes it but the old app never receives the reply', async () => {
+  const chat = thread()
+  chat.admit()
+  await expect.poll(() => chat.posts()?.[original]?.state).toBe('posted')
+  chat.deferDeleteReply()
+  chat.redeliver('Update production', true)
+  await expect.poll(() => chat.calls.length).toBe(2)
+
+  const restarted = chat.restart()
+  expect(chat.posts()?.[visible]?.state).toBe('failed')
+  expect(await restarted.retry('s1', visible)).toBe(true)
+  expect(chat.calls).toMatchObject([
+    { path: '/post', body: { clientMessageId: 'first-send' } },
+    { path: '/delete', body: { clientMessageId: 'first-send' } },
+    { path: '/delete', body: { clientMessageId: 'first-send' } },
+    { path: '/post', body: { clientMessageId: 'visible-send', text: 'Update production' } }
+  ])
+  expect(chat.posts()?.[visible]?.state).toBe('posted')
+})
+
+it('does not repost a redelivered message while Delete from Slack is in flight', async () => {
+  const chat = thread()
+  chat.admit()
+  await expect.poll(() => chat.posts()?.[original]?.state).toBe('posted')
+  const release = chat.deferDeleteReply()
+  const deleting = chat.mirror.deleteFromSlack('s1', original)
+  await expect.poll(() => chat.calls.length).toBe(2)
+  chat.redeliver('Update production', true)
+  release()
+
+  expect(await deleting).toBe(true)
+  expect(chat.posts()).toEqual({})
+  expect(chat.calls).toMatchObject([
+    { path: '/post', body: { clientMessageId: 'first-send' } },
+    { path: '/delete', body: { clientMessageId: 'first-send' } }
+  ])
 })

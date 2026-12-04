@@ -28,14 +28,11 @@ type Prepared =
   | 'continue'
   | { start: StructuredAgentSessionStartClaim }
   | {
-      ok: true
       awaited: StructuredAgentSessionProviderChildIdentity
       clientMessageId: string
       readiness: StructuredAgentSessionStartReadiness | null
       before: Promise<void>
     }
-
-type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
 export class StructuredAgentSessionDeliveryLoop {
   private readonly running = new Map<string, DeliveryProgress>()
@@ -149,12 +146,12 @@ export class StructuredAgentSessionDeliveryLoop {
         sessionId,
         error
       })
-      const cause = { hostFault: true } as const
+      const failure = { startKey: null, cause: { hostFault: true } } as const
       await owned(async () => {
         try {
           const session = this.deps.sessions.get(sessionId)
           const selected = session && (await oldestQueuedSubmission(session))
-          await this.fail(sessionId, { startKey: null, cause }, selected?.clientMessageId ?? null)
+          await this.fail(sessionId, failure, selected?.clientMessageId ?? null)
         } finally {
           this.stop(sessionId)
         }
@@ -209,15 +206,11 @@ export class StructuredAgentSessionDeliveryLoop {
       return this.stop(sessionId)
     }
     await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
-    if (await this.deps.holdForAccountMove?.(sessionId, oldest)) {
-      return this.stop(sessionId)
-    }
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
     }
     return {
-      ok: true,
       awaited: { generation: child.generation, fence: child.fence },
       clientMessageId: oldest.clientMessageId,
       readiness: child.phase === 'starting' ? this.deps.readiness(sessionId, child) : null,
@@ -280,9 +273,9 @@ export class StructuredAgentSessionDeliveryLoop {
     if (waited) {
       // Verify awaited-child identity before rechecking launch permissions.
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
-      if (session.child !== awaitedChild) {
-        return 'continue'
-      }
+    }
+    if (session.child !== awaitedChild) {
+      return 'continue'
     }
     if (
       await waitsForCodexTurnOptions(
@@ -314,7 +307,7 @@ export class StructuredAgentSessionDeliveryLoop {
 
   private async fail(
     sessionId: string,
-    failure: StartFailure,
+    failure: NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>,
     clientMessageId: string | null
   ): Promise<'continue'> {
     const session = this.deps.sessions.get(sessionId)

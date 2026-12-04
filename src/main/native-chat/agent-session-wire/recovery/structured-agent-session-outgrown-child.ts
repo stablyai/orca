@@ -28,7 +28,7 @@ type OutgrownChildReading = Pick<
 }
 
 /** Wait for the lead’s wake-up after child completion; unlike idle sweep, immediate restart has no window. */
-function owesWakeUp(
+export function owesWakeUp(
   ended: number | undefined,
   childWork: readonly AgentChildWorkView[] | undefined
 ): boolean {
@@ -72,7 +72,7 @@ function picksNewLaunchModel(
 /** Loop-free while a start launches under the account `current` reads; a read that throws is no
  *  answer, so unreadable account evidence replaces nothing. In one home, the account key a start
  *  would record now tells accounts apart (agy swaps its one login there). */
-async function launchedUnderOtherAccount(
+export async function launchedUnderOtherAccount(
   child: OutgrownChildReading['child'],
   current: (() => Promise<AgentSessionAccountHome | null>) | undefined,
   currentKey: (() => string | null) | undefined
@@ -88,111 +88,6 @@ async function launchedUnderOtherAccount(
   }
   const key = child.accountKey === undefined ? null : (currentKey?.() ?? null)
   return key !== null && key !== child.accountKey
-}
-
-const ACCOUNT_MOVE_WAKE_UP_MS = 2 * 60_000
-
-function accountMoveWakeUp(
-  ended: number | undefined,
-  childWork: readonly AgentChildWorkView[] | undefined,
-  since?: number
-): number | undefined {
-  let newest: number | undefined
-  for (const work of childWork ?? []) {
-    const settled = work.settledAt
-    if (
-      settled !== undefined &&
-      (ended === undefined || settled > ended) &&
-      (since === undefined || (settled >= since && work.outcome !== 'cancelled'))
-    ) {
-      newest = Math.max(newest ?? settled, settled)
-    }
-  }
-  return newest
-}
-
-/** What the old child still owes before it may retire; null when it owes nothing. */
-async function owedWork(
-  work: OutgrownChildWorkReads,
-  ended: (current: JournalWorkAnswer<'child-work'> | null) => number | undefined,
-  wakeUpSince?: number
-): Promise<Pick<StructuredAgentSessionAccountTransition, 'waitsFor' | 'wakeUpUntil'> | null> {
-  const current = await work.currentWork()
-  if (current?.activeTurn === true) {
-    return { waitsFor: 'turn' }
-  }
-  if (current?.actionablePrompt === true) {
-    return { waitsFor: 'prompt' }
-  }
-  if (work.childWorkOpen()) {
-    return { waitsFor: 'child-work' }
-  }
-  if (work.providerHoldsDispatch()) {
-    return { waitsFor: 'held-send' }
-  }
-  if (work.hasOpenDispatch()) {
-    return { waitsFor: 'dispatch' }
-  }
-  const settled = accountMoveWakeUp(ended(current), work.childWork(), wakeUpSince)
-  return settled === undefined
-    ? null
-    : {
-        waitsFor: 'wake-up',
-        ...(wakeUpSince === undefined ? {} : { wakeUpUntil: settled + ACCOUNT_MOVE_WAKE_UP_MS })
-      }
-}
-
-type OutgrownChildWorkReads = StructuredAgentSessionChildWorkReads & {
-  childWork: () => readonly AgentChildWorkView[] | undefined
-}
-
-/** A chat whose next start moves it to another account or a fresh login, while its running child
- *  still owes work and so cannot retire yet. Kept in memory until an edge can change it. */
-export type StructuredAgentSessionAccountTransition = {
-  waitsFor: 'turn' | 'prompt' | 'child-work' | 'held-send' | 'dispatch' | 'wake-up' | 'retirement'
-  /** With `wake-up`: when the move stops waiting for it. */
-  wakeUpUntil?: number
-}
-
-export async function readStructuredAgentSessionAccountTransition(
-  child: OutgrownChildReading['child'],
-  deps: {
-    work: OutgrownChildWorkReads
-    launchAccountHome: () => Promise<AgentSessionAccountHome | null>
-    launchAccountKey: () => string | null
-    now: () => number
-    knownOtherAccount: boolean
-    onNoMove: () => void
-    waitForRetirement?: boolean
-  }
-): Promise<StructuredAgentSessionAccountTransition | null> {
-  if (!child || child.phase === 'starting' || child.close) {
-    return null
-  }
-  let readable = true
-  if (
-    !deps.knownOtherAccount &&
-    !(await launchedUnderOtherAccount(
-      child,
-      async () => {
-        const home = await deps.launchAccountHome().catch(() => null)
-        readable = home !== null
-        return home
-      },
-      deps.launchAccountKey
-    ))
-  ) {
-    if (readable) {
-      deps.onNoMove()
-    }
-    return null
-  }
-  const owed = await owedWork(
-    deps.work,
-    (current) => current?.newestTurnCompletedAt,
-    deps.now() - ACCOUNT_MOVE_WAKE_UP_MS
-  )
-  return owed ?? (deps.waitForRetirement ? { waitsFor: 'retirement' } : null)
 }
 
 /** The bot's tools changed since this child launched; a start reads them again. */
@@ -226,7 +121,6 @@ export async function retireOutgrownStructuredAgentSessionChild(
     /** `onlyIf` is decided at the instant the child would be marked closing. */
     stopAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
     logger: StructuredAgentSessionLogger
-    now?: () => number
     /** An account switch, with no send to hand over: only the account the child launched under
      *  outgrows it. `committed` is false once the selection it was told of is pending or replaced;
      *  `currentWorkOnce` is null when the journal moved while it read. */
@@ -302,25 +196,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
                 : null
   if (
     reason === null ||
-    structuredAgentSessionChildHasOpenWork(deps.work, await deps.work.currentWork())
-  ) {
-    return
-  }
-  const childWork = deps.work.childWork()
-  const owesNotice = owesWakeUp(facts.newestTurnCompletedAt, childWork)
-  const mayMoveWithLateNotice =
-    reason === 'account' ||
-    (reason === 'usage-limit' &&
-      owesNotice &&
-      (await launchedUnderOtherAccount(child, deps.launchAccountHome, deps.launchAccountKey)))
-  if (
-    mayMoveWithLateNotice
-      ? accountMoveWakeUp(
-          facts.newestTurnCompletedAt,
-          childWork,
-          (deps.now?.() ?? Date.now()) - ACCOUNT_MOVE_WAKE_UP_MS
-        ) !== undefined
-      : owesNotice
+    structuredAgentSessionChildHasOpenWork(deps.work, await deps.work.currentWork()) ||
+    owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork())
   ) {
     return
   }

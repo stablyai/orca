@@ -76,8 +76,12 @@ export class SlackMirrorLinks {
     )
   }
 
-  protected record(linked: LinkedConversation, itemId: string, post: SlackMirrorPost | null): void {
-    this.write(linked, {
+  protected record(
+    linked: LinkedConversation,
+    itemId: string,
+    post: SlackMirrorPost | null
+  ): boolean {
+    return this.write(linked, {
       ...linked.link,
       mirrorPosts: withSlackMirrorPost(linked.link.mirrorPosts, itemId, post)
     })

@@ -120,22 +120,21 @@ export async function admitStructuredAgentSessionSend(
   const move =
     params.body.from || (!fromPerson && !continuation)
       ? null
-      : ((await context.accountTransition?.(
+      : ((await context.accountMove?.accountTransition(
           ctx.sessionId,
           continuation ? { reader: 'sweep' } : undefined
         )) ?? null)
   // A limited worker's open Dispatch waits on its own continue: holding that would never end.
   const passes = continuation && move !== null && (automatic || move.waitsFor === 'dispatch')
   if (passes) {
-    context.accountMoveSettled?.(ctx.sessionId, 'sweep')
-    context.accountMovePasses?.(ctx.sessionId, params.envelope.clientOperationId)
+    context.accountMove?.accountMoveSettled(ctx.sessionId, 'sweep')
+    context.accountMove?.accountMovePasses(ctx.sessionId, params.envelope.clientOperationId)
   }
   const transition = passes ? null : move
   if (transition) {
     ctx.logger.warn('holding a send until the chat can move to the account it now uses', {
       scope: 'account-transition',
       sessionId: ctx.sessionId,
-      cause: transition.cause,
       waitsFor: transition.waitsFor
     })
   }

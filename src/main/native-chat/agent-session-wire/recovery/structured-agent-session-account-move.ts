@@ -1,3 +1,4 @@
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   StructuredAgentSessionHostDeps,
@@ -5,10 +6,7 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import type { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
-import {
-  readStructuredAgentSessionAccountTransition,
-  type StructuredAgentSessionAccountTransition
-} from './structured-agent-session-outgrown-child'
+import { launchedUnderOtherAccount, owesWakeUp } from './structured-agent-session-outgrown-child'
 import {
   AccountMoveHolds,
   type AccountMoveReader
@@ -19,6 +17,66 @@ import {
   personsWork
 } from './structured-agent-session-account-move-keep'
 
+export type StructuredAgentSessionAccountTransition = {
+  waitsFor: 'turn' | 'prompt' | 'child-work' | 'held-send' | 'dispatch' | 'wake-up' | 'retirement'
+}
+
+type RetainedWork = ReturnType<typeof retainedStructuredAgentSessionWork>
+
+async function readTransition(
+  child: StructuredAgentSessionHostSession['child'],
+  deps: {
+    work: RetainedWork
+    launchAccountHome: () => Promise<AgentSessionAccountHome | null>
+    launchAccountKey: () => string | null
+    knownOtherAccount: boolean
+    onNoMove: () => void
+    waitForRetirement?: boolean
+  }
+): Promise<StructuredAgentSessionAccountTransition | null> {
+  if (!child || child.phase === 'starting' || child.close) {
+    return null
+  }
+  let readable = true
+  if (
+    !deps.knownOtherAccount &&
+    !(await launchedUnderOtherAccount(
+      child,
+      async () => {
+        const home = await deps.launchAccountHome().catch(() => null)
+        readable = home !== null
+        return home
+      },
+      deps.launchAccountKey
+    ))
+  ) {
+    if (readable) {
+      deps.onNoMove()
+    }
+    return null
+  }
+  const current = await deps.work.currentWork()
+  if (current?.activeTurn) {
+    return { waitsFor: 'turn' }
+  }
+  if (current?.actionablePrompt) {
+    return { waitsFor: 'prompt' }
+  }
+  if (deps.work.childWorkOpen()) {
+    return { waitsFor: 'child-work' }
+  }
+  if (deps.work.providerHoldsDispatch()) {
+    return { waitsFor: 'held-send' }
+  }
+  if (deps.work.hasOpenDispatch()) {
+    return { waitsFor: 'dispatch' }
+  }
+  if (owesWakeUp(current?.newestTurnCompletedAt, deps.work.childWork())) {
+    return { waitsFor: 'wake-up' }
+  }
+  return deps.waitForRetirement ? { waitsFor: 'retirement' } : null
+}
+
 export type StructuredAgentSessionAccountTransitionRead = (
   sessionId: string,
   options?: { reader?: AccountMoveReader; continuingId?: string; waitForRetirement?: boolean }
@@ -27,10 +85,7 @@ export type StructuredAgentSessionAccountTransitionRead = (
 export function createStructuredAgentSessionAccountMove(input: {
   deps: StructuredAgentSessionHostDeps
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
-  retainedWork: (
-    sessionId: string,
-    continuingId?: string
-  ) => ReturnType<typeof retainedStructuredAgentSessionWork>
+  retainedWork: (sessionId: string, continuingId?: string) => RetainedWork
   readStopping: (sessionId: string) => Promise<boolean>
   wake: (sessionId: string) => void
 }) {
@@ -72,14 +127,13 @@ export function createStructuredAgentSessionAccountMove(input: {
       if (await input.readStopping(sessionId)) {
         return null
       }
-      const transition = await readStructuredAgentSessionAccountTransition(child, {
+      const transition = await readTransition(child, {
         work: input.retainedWork(sessionId, options?.continuingId),
         launchAccountHome: async () => {
           const record = deps.store.getRecord(sessionId)
           return record ? ((await deps.launchAccountHome?.(record, 'identity')) ?? null) : null
         },
         launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
-        now,
         onNoMove: () => {
           noMove = true
         },

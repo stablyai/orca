@@ -1,3 +1,4 @@
+import type { AccountMoveWakes } from '../recovery/structured-agent-session-account-move-holds'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { UsageLimitAccountSwitching } from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -68,12 +69,6 @@ import type { StructuredAgentSessionStartupLimits } from '../startup/structured-
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionSwitchResult } from '../../../../shared/agent-session/requests/agent-session-switch-execution'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
-
-/** What can end an account-move hold besides a journal write in its own chat: Dispatch work
- *  ending for the named keys (see `accountMoveWakes.dispatchKey`), or the selection changing. */
-export type StructuredAgentSessionAccountMoveEdge =
-  | { kind: 'dispatch'; ended: readonly string[] }
-  | { kind: 'account' }
 
 export type StructuredAgentSessionCaller = {
   callerKey: string
@@ -262,15 +257,7 @@ export type StructuredAgentSessionHostDeps = {
   ) => boolean
   /** Explicit switch admission also includes direct chat assignments, even at rest. */
   hasOwedSwitchWork?: (record: AgentSessionRecord) => boolean
-  /** Fires when a held account move may have settled with no journal write of its own: a
-   *  Dispatch closing, or the account selection changing. */
-  accountMoveWakes?: {
-    subscribe: (listener: (edge: StructuredAgentSessionAccountMoveEdge) => void) => () => void
-    /** The account selection as written now, compared by value: some writes fire no edge. */
-    selection?: () => readonly unknown[]
-    /** The key a chat's Dispatch ends are reported under; absent, only the recheck sees them. */
-    dispatchKey?: (sessionId: string) => string
-  }
+  accountMoveWakes?: AccountMoveWakes
   /** Read-only custody for an agent's queued mail; absent: always owed. */
   queuedAgentMessageOwed?: (sessionId: string, from: AgentMessageSource) => QueuedMessageOwed
   /** A message the session took: one that opens its turn or joins its running one; must not throw. */

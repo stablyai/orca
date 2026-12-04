@@ -43,7 +43,7 @@ export function sendAllQueuedStructuredAgentMessages(
       if (!context.sessions.get(ctx.sessionId)?.child && (await keptAgentPending(ctx.sessionId))) {
         return invalid('Wait for the agent to finish before sending the queue.')
       }
-      if (await context.accountTransition?.(ctx.sessionId)) {
+      if (await context.accountMove?.accountTransition(ctx.sessionId)) {
         return invalid(
           'These messages send on the account you switched to once the agent finishes its current work.'
         )

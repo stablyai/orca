@@ -1,6 +1,5 @@
 // Open conversations with queued sends always need delivery; opening also wakes leftover recovery.
 
-import type { AccountMoveReader } from '../recovery/structured-agent-session-account-move-holds'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -46,11 +45,7 @@ import type { StructuredAgentSessionStopEnding } from '../termination/structured
 import { settleStructuredAgentSessionLeftovers } from '../termination/structured-agent-session-leftover-settlement'
 import { createStructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
 import { createHostProviderSwitchHooks } from '../operations/structured-agent-session-provider-switch'
-import {
-  createStructuredAgentSessionAccountMove,
-  type StructuredAgentSessionAccountTransitionRead
-} from '../recovery/structured-agent-session-account-move'
-import type { AccountMoveReader } from '../recovery/structured-agent-session-account-move-holds'
+import { createStructuredAgentSessionAccountMove } from '../recovery/structured-agent-session-account-move'
 import { createHostDeliveryAfterCommit } from './structured-agent-session-delivery-after-commit'
 
 export type StructuredAgentSessionConversationDelivery = {
@@ -72,12 +67,7 @@ export type StructuredAgentSessionConversationDelivery = {
     sessionId: string,
     opened: OpenedStructuredAgentSessionConversation
   ) => Promise<void>
-  /** The account move the running child defers. */
-  accountTransition: StructuredAgentSessionAccountTransitionRead
-  accountMoveSettled: (sessionId: string, reader?: AccountMoveReader) => null
-  accountMoveHeld: (sessionId: string) => boolean
-  accountMoveEvidence: (sessionId: string) => boolean
-  accountMovePasses: (sessionId: string, clientMessageId: string) => void
+  accountMove: ReturnType<typeof createStructuredAgentSessionAccountMove>
 }
 
 export function createStructuredAgentSessionConversationDelivery(input: {
@@ -117,13 +107,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   const { deps, sessions, runtimeState } = input
   const { acquireAborts, deliveryOrder, startFlights, reconcileLeases } = runtimeState
   const { launchTools } = deps
+  const { readChildWork, childWorkOpen } = input.clientDelivery
+  const now = () => deps.now?.() ?? Date.now()
   const workHost = { store: deps.store, sessions }
-  const workSources = {
-    deps,
-    sessions,
-    readChildWork: input.clientDelivery.readChildWork,
-    childWorkOpen: input.clientDelivery.childWorkOpen
-  }
+  const workSources = { deps, sessions, readChildWork, childWorkOpen }
   const retainedWork = (sessionId: string, continuingId?: string) =>
     retainedStructuredAgentSessionWork(workSources, sessionId, continuingId)
   const owesWork = async (sessionId: string, id: string): Promise<boolean> =>
@@ -228,14 +215,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     workChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
     childWorkOpen: input.clientDelivery.childWorkOpen,
     stopping: input.clientDelivery.readStopping,
-    now: () => deps.now?.() ?? Date.now(),
+    now,
     acquireAborts,
     recordRanOptions: (sessionId, fence) =>
-      createStructuredAgentSessionRanRecorder(
-        { deps, sessions, now: () => deps.now?.() ?? Date.now() },
-        sessionId,
-        fence
-      )
+      createStructuredAgentSessionRanRecorder({ deps, sessions, now }, sessionId, fence)
   })
   const keptOpens = new StructuredAgentSessionKeptOpens({
     sessions,
@@ -303,11 +286,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       keptOpens.closed(sessionId)
       outgrown.closed(sessionId)
     },
-    accountTransition: outgrown.accountTransition,
-    accountMoveSettled: outgrown.accountMoveSettled,
-    accountMoveHeld: outgrown.accountMoveHeld,
-    accountMoveEvidence: outgrown.accountMoveEvidence,
-    accountMovePasses: outgrown.accountMovePasses,
+    accountMove: outgrown,
     afterCommit,
     afterSettleEdge: (sessionId, journal) => {
       outgrown.accountMoveEvidence(sessionId)

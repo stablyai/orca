@@ -45,10 +45,7 @@ export class StructuredAgentSessionHost {
     () => this.deps,
     this.queued,
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
-    (sessionId) => {
-      this.background.publish(sessionId)
-      this.queued.accountMoveEvidence(sessionId)
-    },
+    this.queued.onChildWorkChanged((sessionId) => this.background.publish(sessionId)),
     (sessionId) => this.background.read(sessionId),
     (sessionId) => this.runtimeState?.startFlights.projectsStarting(sessionId) ?? false,
     this.sessions,

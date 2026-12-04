@@ -1,25 +1,19 @@
 // A message's one post to its chat's Slack thread: posting it, and keeping it once the message is
 // handed over again as a later send.
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   SlackMirrorDeleteBody,
-  SlackMirrorStatus,
   SlackMirrorUpdateBody
 } from '../../shared/connectors/connector-slack-mirror-contract'
 import type { SlackMirrorPost } from '../../shared/connectors/external-conversation-link'
-import {
-  slackMirrorAvailable,
-  slackMirrorMayPost,
-  slackMirrorPosts
-} from '../../shared/connectors/slack-mirror-state'
+import { slackMirrorMayPost, slackMirrorPosts } from '../../shared/connectors/slack-mirror-state'
 import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
+import { slackMirrorStatusReader } from './slack-mirror-status'
 import { SlackMirrorLinks, type SlackMirrorLinkDeps } from './slack-mirror-links'
 import {
   mirroringCloud,
   postSlackMirrorMessage,
-  readSlackMirrorStatus,
   slackMirrorCall,
   slackMirrorContent,
   type SlackMirrorCall,
@@ -42,12 +36,15 @@ export type SlackMirrorDeps = SlackMirrorLinkDeps & {
   /** A bot's "Post my Orca messages to Slack threads I start"; undefined reads as on. */
   botSetting: (botId: string) => boolean | undefined
   /** A message of the chat, read back for Retry and for a hand-over's edits. */
-  readMessage: (sessionId: string, itemId: string) => Promise<AgentJournalMessageItem | null>
+  readMessage: (
+    sessionId: string,
+    clientMessageId: string
+  ) => Promise<AgentJournalMessageItem | null>
+  flush?: () => Promise<unknown>
   signal: AbortSignal
   random?: () => number
 }
 
-const STATUS_TTL_MS = 5 * 60_000
 const UNREADABLE: ConnectorResult<unknown> = {
   ok: false,
   status: null,
@@ -61,8 +58,6 @@ export function slackMirrorGone(answer: ConnectorResult<unknown>): boolean {
 }
 
 export class SlackMirrorPosts extends SlackMirrorLinks {
-  private readonly statusCache = new Map<string, { at: number; status: SlackMirrorStatus }>()
-
   constructor(protected override readonly deps: SlackMirrorDeps) {
     super(deps)
   }
@@ -75,31 +70,14 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
     return { cloud, botId, signal: this.deps.signal, random: this.deps.random ?? Math.random }
   }
 
-  /** What the cloud says of the chat's thread, cached a few minutes per chat. It keeps what the
-   *  thread can take on the link: blocked or clear again, and whether it is Slack Connect. */
-  async status(sessionId: string): Promise<SlackMirrorStatus | null> {
-    const linked = this.linkOfSession(sessionId)
-    const cloud = this.enabled()
-    if (!linked?.link.bot || !cloud || !slackMirrorAvailable(linked.link)) {
-      return null
-    }
-    const key = `${linked.link.bot.botId}\u0000${linked.link.externalId}`
-    const cached = this.statusCache.get(key)
-    if (cached && Date.now() - cached.at < STATUS_TTL_MS) {
-      return cached.status
-    }
-    const read = await readSlackMirrorStatus(
-      this.caller(cloud, linked.link.bot.botId),
-      linked.link.externalId
-    )
-    const current = this.linkOfSession(sessionId)
-    if (!read || !current) {
-      return read
-    }
-    this.statusCache.set(key, { at: Date.now(), status: read })
-    this.keepStatus(current, read)
-    return read
-  }
+  readonly status = slackMirrorStatusReader({
+    linked: (sessionId) => this.linkOfSession(sessionId),
+    call: (botId) => {
+      const cloud = this.enabled()
+      return cloud ? this.caller(cloud, botId) : null
+    },
+    keep: (link, status) => this.keepStatus(link, status)
+  })
 
   /** A default-on chat reads its thread before posting: a Slack Connect thread the owner never
    *  turned on stays in Orca, and an unread one fails with Retry rather than post (Q3). */
@@ -190,11 +168,13 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
       ...found.post,
       clientMessageId: cloudId,
       firstAdmittedAs,
-      ...(posted ? { state: 'posting', at: Date.now() } : {})
+      ...(posted && !found.post.deletePending ? { state: 'posting', at: Date.now() } : {})
     }
-    this.write(linked, movedSlackMirrorPost(linked.link, found.itemId, itemId, moved))
+    if (!this.write(linked, movedSlackMirrorPost(linked.link, found.itemId, itemId, moved))) {
+      return null
+    }
     // A post still going converges once it answers; a failed one waits for Retry.
-    if (posted) {
+    if (posted && !found.post.deletePending) {
       void this.converge(sessionId, itemId, true)
     }
     return found.itemId
@@ -209,16 +189,23 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
     const cloudId = record?.clientMessageId
     const cloud = this.enabled()
     const conversation = linked && cloudConversation(linked.link)
-    if (!linked?.link.bot || !record || !cloudId || !cloud || !conversation) {
+    if (record?.deletePending) {
+      return
+    }
+    const visibleSendId = clientMessageIdOf(itemId)
+    if (!linked?.link.bot || !record || !cloudId || !cloud || !conversation || !visibleSendId) {
       if (linked && record) {
         this.failed(linked, itemId, 'cloud_unreachable')
       }
       return
     }
     const call = this.caller(cloud, linked.link.bot.botId)
+    if (record.replacePending) {
+      return this.replace(sessionId, itemId, { v: 1, clientMessageId: cloudId, conversation }, call)
+    }
     const [sent, current] = await Promise.all([
-      this.deps.readMessage(sessionId, agentJournalSubmissionKey(cloudId)),
-      this.deps.readMessage(sessionId, itemId)
+      this.deps.readMessage(sessionId, cloudId),
+      this.deps.readMessage(sessionId, visibleSendId)
     ]).catch(() => [null, null] as const)
     if (!sent || !current) {
       return this.convergeSettled(sessionId, itemId, cloudId, UNREADABLE)
@@ -239,23 +226,72 @@ export class SlackMirrorPosts extends SlackMirrorLinks {
       const update: SlackMirrorUpdateBody = { v: 1, clientMessageId: cloudId, conversation, text }
       answer = await slackMirrorCall(call, 'update', update)
     } else if (change === 'replace') {
-      const remove: SlackMirrorDeleteBody = { v: 1, clientMessageId: cloudId, conversation }
-      const removed = await slackMirrorCall(call, 'delete', remove)
       const now = this.linkOfSession(sessionId)
       const key = now && slackMirrorPostKey(now.link, itemId, cloudId)
-      const own = key && clientMessageIdOf(key)
-      if (!slackMirrorGone(removed) || !now || !key || !own) {
-        return this.convergeSettled(sessionId, itemId, cloudId, removed)
+      const pending = key && now?.link.mirrorPosts?.[key]
+      if (
+        now &&
+        key &&
+        pending &&
+        !pending.deletePending &&
+        this.record(now, key, { ...pending, replacePending: true })
+      ) {
+        return this.replace(sessionId, key, { v: 1, clientMessageId: cloudId, conversation }, call)
       }
-      // Recorded before the fresh post, so a quit between them leaves Retry for the fresh one.
-      const { clientMessageId: _sentAs, edited: _edited, ...fresh } = now.link.mirrorPosts![key]!
-      this.record(now, key, { ...fresh, state: 'posting', at: Date.now() })
-      const words = key === itemId ? current : await this.deps.readMessage(sessionId, key)
-      return words
-        ? this.post(sessionId, key, own, words)
-        : this.convergeSettled(sessionId, key, own, UNREADABLE)
+      return
     }
     this.convergeSettled(sessionId, itemId, cloudId, answer, change === 'update')
+  }
+
+  private async replace(
+    sessionId: string,
+    itemId: string,
+    body: SlackMirrorDeleteBody,
+    call: SlackMirrorCall
+  ): Promise<void> {
+    const cloudId = body.clientMessageId
+    let liveId = cloudId
+    try {
+      // A lost delete reply must retry the delete, then post under the visible message's ID.
+      await this.deps.flush?.()
+      const removed = await slackMirrorCall(call, 'delete', body)
+      if (!slackMirrorGone(removed)) {
+        this.convergeSettled(sessionId, itemId, cloudId, removed)
+        return
+      }
+      const linked = this.linkOfSession(sessionId)
+      const key = linked && slackMirrorPostKey(linked.link, itemId, cloudId)
+      const post = key && linked?.link.mirrorPosts?.[key]
+      const freshId = key && clientMessageIdOf(key)
+      if (!linked || !key || !post || !freshId || post.deletePending) {
+        return
+      }
+      const words = await this.deps.readMessage(sessionId, freshId)
+      const current = this.linkOfSession(sessionId)
+      const latest = current?.link.mirrorPosts?.[key]
+      if (
+        !current ||
+        !latest?.replacePending ||
+        latest.deletePending ||
+        slackMirrorCloudId(key, latest) !== cloudId ||
+        !words
+      ) {
+        this.convergeSettled(sessionId, key, cloudId, UNREADABLE)
+        return
+      }
+      const { clientMessageId: _old, replacePending: _replacing, edited: _edited, ...fresh } = post
+      if (this.record(current, key, { ...fresh, state: 'posting', at: Date.now() })) {
+        liveId = freshId
+        await this.deps.flush?.()
+        await this.post(sessionId, key, freshId, words)
+      }
+    } catch {
+      const current = this.linkOfSession(sessionId)
+      const key = current && slackMirrorPostKey(current.link, itemId, liveId)
+      if (current && key) {
+        this.failed(current, key, 'transient')
+      }
+    }
   }
 
   private convergeSettled(

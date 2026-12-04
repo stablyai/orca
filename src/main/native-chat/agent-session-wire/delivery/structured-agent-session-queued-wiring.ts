@@ -11,10 +11,10 @@ import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations
 import { stageQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
-  deleteQueuedStructuredAgentMessage,
   resumeStructuredAgentQueue,
   sendQueuedStructuredAgentMessage
 } from './structured-agent-session-queued-mutations'
+import { deleteQueuedStructuredAgentMessage } from './structured-agent-session-queued-delete'
 import { sendAllQueuedStructuredAgentMessages } from './structured-agent-session-queue-batch'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import {
@@ -75,7 +75,7 @@ export function wireStructuredAgentSessionQueuedMessages(
     keptAgentPending,
     // An untouched hold over only the person's cards leaves nothing a selection could take.
     idle: async (sessionId, journal) => {
-      if (context().accountMoveHeld?.(sessionId) !== true) {
+      if (context().accountMove?.accountMoveHeld(sessionId) !== true) {
         return false
       }
       const waiting = await waitingCards(journal)
@@ -89,8 +89,8 @@ export function wireStructuredAgentSessionQueuedMessages(
       // Only a waiting card from the person needs the account a start would use; with none, a
       // hold has nothing left to keep.
       const transition = (await waitingCards(journal)).person
-        ? await ctx.accountTransition?.(sessionId)
-        : (ctx.accountMoveSettled?.(sessionId) ?? null)
+        ? await ctx.accountMove?.accountTransition(sessionId)
+        : (ctx.accountMove?.accountMoveSettled(sessionId) ?? null)
       return {
         ...(transition ? { awaitsAccountMove: true as const } : {}),
         authority: captureHostStructuredAgentSessionWork(
@@ -167,9 +167,9 @@ export function wireStructuredAgentSessionQueuedMessages(
   return {
     drain,
     refresh,
-    accountMoveEvidence: (sessionId: string) => {
-      // Only a held chat has a card this can release.
-      if (context().accountMoveEvidence?.(sessionId) === true) {
+    onChildWorkChanged: (publish: (sessionId: string) => void) => (sessionId: string) => {
+      publish(sessionId)
+      if (context().accountMove?.accountMoveEvidence(sessionId)) {
         drain.schedule(sessionId)
       }
     },

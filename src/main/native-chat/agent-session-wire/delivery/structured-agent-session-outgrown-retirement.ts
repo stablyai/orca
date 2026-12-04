@@ -114,7 +114,6 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
           : (kept ?? (await launchTools?.changed(sessionId)) === true)
       },
       logger: deps.logger,
-      now: deps.now,
       ...(committed && session
         ? {
             accountSwitch: {

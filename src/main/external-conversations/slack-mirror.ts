@@ -147,7 +147,7 @@ export class SlackMirror extends SlackMirrorPosts {
       await this.converge(sessionId, itemId, false)
       return true
     }
-    const body = await this.deps.readMessage(sessionId, itemId)
+    const body = await this.deps.readMessage(sessionId, clientMessageId)
     if (!body) {
       return false
     }
@@ -182,17 +182,25 @@ export class SlackMirror extends SlackMirrorPosts {
     ) {
       return false
     }
-    const body: SlackMirrorDeleteBody = { v: 1, clientMessageId, conversation }
-    const sent = await slackMirrorCall(this.caller(cloud, linked.link.bot.botId), 'delete', body)
-    if (!slackMirrorGone(sent)) {
+    if (!this.record(linked, itemId, { ...post, deletePending: true })) {
       return false
     }
+    const body: SlackMirrorDeleteBody = { v: 1, clientMessageId, conversation }
+    const sent = await slackMirrorCall(this.caller(cloud, linked.link.bot.botId), 'delete', body)
     const current = this.linkOfSession(sessionId)
     const key = current && slackMirrorPostKey(current.link, itemId, clientMessageId)
     if (current && key) {
-      this.settled(current, key, null)
+      if (slackMirrorGone(sent)) {
+        this.settled(current, key, null)
+      } else {
+        const { deletePending: _deleting, ...existing } = current.link.mirrorPosts![key]!
+        this.record(current, key, key === itemId ? existing : { ...existing, state: 'posting' })
+        if (key !== itemId) {
+          void this.converge(sessionId, key, true)
+        }
+      }
     }
-    return true
+    return slackMirrorGone(sent)
   }
 
   /** Turns posting on or off for the chat's next messages; a blocked thread stays off. */

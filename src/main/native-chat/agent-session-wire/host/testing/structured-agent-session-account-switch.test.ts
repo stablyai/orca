@@ -20,10 +20,8 @@ import { moveChatsToSelectedAccount } from '../structured-agent-session-saved-ac
 import { readAgentAccountSwitchFrame } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import type {
-  AdmittedMessage,
-  StructuredAgentSessionAccountMoveEdge
-} from '../structured-agent-session-host-types'
+import type { AdmittedMessage } from '../structured-agent-session-host-types'
+import type { StructuredAgentSessionAccountMoveEdge } from '../../recovery/structured-agent-session-account-move-holds'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
@@ -264,6 +262,34 @@ it('keeps an agent that owes its lead a wake-up when its last turn ended normall
   await chat.moveChats()
   expect(chat.child()).toBe(waiting)
   expect(chat.rig.closeSession).not.toHaveBeenCalled()
+})
+
+it('waits for a delayed background wake-up before sending on the selected account', async () => {
+  const chat = await idleClaudeChat(() => NOW + 131_000)
+  chat.childWork([{ ...settledTask(), settledAt: NOW + 1_000 }])
+  chat.select('/homes/b')
+  const sent = chat.rig.send('Next task after the background result')
+  expect(await sent.result).toMatchObject({
+    ok: true,
+    value: { queued: { messageId: sent.id } }
+  })
+  expect(chat.child()?.accountHome).toEqual(home('/homes/a'))
+
+  await chat.journal().appendItem(
+    { provider: 'orca', clientMessageId: 'delayed-wake-up' },
+    {
+      kind: 'turn',
+      turnId: 'delayed-wake-up',
+      state: 'completed',
+      outcome: 'success',
+      completedAt: NOW + 131_000
+    },
+    { fence: chat.child()!.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await eventually(async () =>
+    expect((await chat.rig.handoff(sent.id))?.handedOverAt).toBeDefined()
+  )
+  expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
 })
 
 it('keeps an agent that owes a wake-up even when a usage limit ended its last turn', async () => {

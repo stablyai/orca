@@ -3,7 +3,6 @@
 
 import { queuedCardOptionsSupersededByProviderSwitch } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
-import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionMutationEnvelope,
@@ -12,10 +11,7 @@ import type {
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
-import type {
-  AgentSessionQueuedMessageDeleteResult,
-  AgentSessionQueuedMessagesResumeResult
-} from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionQueuedMessagesResumeResult } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   QueuedMessageNotConsumableError,
   QueuedMessageNotOwedError
@@ -141,7 +137,10 @@ export function sendQueuedStructuredAgentMessage(
           : invalid('This queued message was already sent.')
       }
       // Even a steer would run on the account the chat is leaving.
-      if (row.body.from === undefined && (await context.accountTransition?.(ctx.sessionId))) {
+      if (
+        row.body.from === undefined &&
+        (await context.accountMove?.accountTransition(ctx.sessionId))
+      ) {
         return invalid(
           'This message sends on the account you switched to once the agent finishes its current work.'
         )
@@ -261,60 +260,6 @@ export function sendQueuedStructuredAgentMessage(
       return submission?.queuedMessageId === messageId
         ? { clientMessageId: submission.clientMessageId, submission }
         : null
-    }
-  }
-  return mutateQueued(context, caller, params.envelope, plan)
-}
-
-/** Discard with no text in the reply; published removal is the client’s outcome. */
-export function deleteQueuedStructuredAgentMessage(
-  context: StructuredAgentSessionMutationContext,
-  caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope; messageId: string }
-): Promise<AgentSessionMutationResult<AgentSessionQueuedMessageDeleteResult>> {
-  const { messageId } = params
-  const plan: MutationPlan<AgentSessionQueuedMessageDeleteResult> = {
-    method: 'agentSession.queuedMessageDelete',
-    fields: { messageId },
-    conversationWrite: true,
-    commandReceipt: {
-      result: () => ({ kind: 'queued-draft', messageId }),
-      binding: { at: 'last', answer: { kind: 'queued-draft', messageId } },
-      unwritten: (value) =>
-        value.deleted
-          ? null
-          : {
-              kind: 'no-op',
-              outcome: { kind: 'queue-delete', messageId, disposition: value.disposition }
-            }
-    },
-    run: async (ctx): Promise<TurnOutcome<AgentSessionQueuedMessageDeleteResult>> => {
-      const row = await Promise.resolve(ctx.journal.queuedMessages.get(messageId))
-      if (!row) {
-        return { ok: true, value: { deleted: false, messageId, disposition: 'missing' } }
-      }
-      if (row.state === 'dispatched') {
-        return { ok: true, value: { deleted: false, messageId, disposition: 'dispatched' } }
-      }
-      if (row.state === 'withdrawn') {
-        return { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
-      }
-      // Withdrawal commits wake delivery; removing a returned head can unblock later cards.
-      const withdrawn = await ctx.journal.queuedMessages.withdraw(
-        [messageId],
-        ctx.operationReceipt,
-        isSystemMailWithdrawalCaller(caller.callerKey, params.envelope.sessionId)
-      )
-      return withdrawn.length > 0
-        ? { ok: true, value: { deleted: true, messageId } }
-        : { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
-    },
-    // Receipt survives tombstone pruning.
-    replay: (_ctx, _outcome, receipt) => {
-      if (receipt?.kind === 'no-op' && receipt.outcome.kind === 'queue-delete') {
-        return { deleted: false, messageId, disposition: receipt.outcome.disposition }
-      }
-      return receipt?.kind === 'queued-draft' ? { deleted: true, messageId } : null
     }
   }
   return mutateQueued(context, caller, params.envelope, plan)
