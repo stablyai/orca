@@ -27,6 +27,8 @@ export type McpServerList = {
   servers: McpServerView[]
   agentFiles: McpAgentFiles
   agentProblems?: Record<string, McpAgentProblem>
+  /** The settings a Codex check runs under on the host now; absent from an older host. */
+  checkBasis?: string
 }
 
 export type McpServerDetails = BotToolDetails & { id: string }
@@ -187,14 +189,30 @@ export async function readMcpServerProblems(
   target: RuntimeClientTarget,
   scope: { agent?: string; ids?: readonly string[]; requestId?: string } = {}
 ): Promise<Record<string, BotToolProblem>> {
+  return (await readMcpServerCheck(target, scope)).problems
+}
+
+/** `readMcpServerProblems` with the settings the check ran under (`checkBasis`; absent for Claude
+ *  Code and from an older host). */
+export async function readMcpServerCheck(
+  target: RuntimeClientTarget,
+  scope: { agent?: string; ids?: readonly string[]; requestId?: string } = {}
+): Promise<{ problems: Record<string, BotToolProblem>; checkBasis?: string }> {
   const { agent, ids, requestId } = scope
   const params = {
     ...(agent === 'claude' || agent === 'codex' ? { agent } : {}),
     ...(ids ? { ids } : {}),
     ...(requestId ? { requestId } : {})
   }
-  return (await call<{ problems: Record<string, BotToolProblem> }>(target, 'problems', params))
-    .problems
+  const answer = await call<{ problems: Record<string, BotToolProblem>; checkBasis?: unknown }>(
+    target,
+    'problems',
+    params
+  )
+  return {
+    problems: answer.problems,
+    ...(typeof answer.checkBasis === 'string' ? { checkBasis: answer.checkBasis } : {})
+  }
 }
 
 export function cancelMcpServerProblems(target: RuntimeClientTarget, requestId?: string): void {
