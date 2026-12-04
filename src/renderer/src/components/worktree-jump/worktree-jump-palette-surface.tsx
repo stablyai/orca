@@ -140,7 +140,7 @@ export function WorktreeJumpPaletteSurface({
         onClick={(event) => controller.emojiInput.syncCursor(event.currentTarget)}
         onSelect={(event) => controller.emojiInput.syncCursor(event.currentTarget)}
         onKeyDown={(event) => controller.emojiInput.handleKeyDown(event)}
-        wrapperClassName="mx-3 mt-3"
+        wrapperClassName="ml-3 mr-[calc(12px+var(--palette-scrollbar-gutter,0px))] mt-3"
         className="h-12 min-w-0 flex-1"
         leading={
           scoped ? (
