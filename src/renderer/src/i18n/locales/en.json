@@ -4514,7 +4514,6 @@
         "agentSessionEffort": "Starts with effort {{effort}}.",
         "agentSessionOtherAgent": "The task's model and effort are for {{agent}}, so this agent starts with its own.",
         "manageHosts": "Manage hosts",
-        "manageHosts": "Manage hosts",
         "branch": "Branch",
         "branchAuto": "Auto",
         "addNote": "Add note",
