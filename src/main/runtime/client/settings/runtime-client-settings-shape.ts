@@ -157,7 +157,6 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'nativeChatResumeWorkOnRestart'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
-  | 'nativeChatAutoName'
   | 'antigravityChatNaming'
   | 'prAutoRefresh'
   | 'newTabMenuLayout'
