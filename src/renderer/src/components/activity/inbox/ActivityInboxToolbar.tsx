@@ -215,6 +215,10 @@ export function ActivityInboxToolbar({
                         }
                       >
                         <ListFilter className="size-3" />
+                        {/* A filter restored from last time names itself; the narrow sidebar keeps the icon only. */}
+                        {statusFilter === 'all' ? null : (
+                          <span className="@max-[232px]:sr-only">{statusLabels[statusFilter]}</span>
+                        )}
                         <ChevronDown className="size-3" />
                       </Button>
                     </DropdownMenuTrigger>

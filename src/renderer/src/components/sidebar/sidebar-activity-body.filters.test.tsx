@@ -9,15 +9,15 @@ import type * as AgentPaneThreadsModule from '../activity/threads/use-agent-pane
 import { SidebarActivityBody } from './sidebar-activity-body'
 
 // The real inbox, toolbar and store, fed the inbox fixture's agents so the list (and so its toolbar) shows.
+const threads = vi.hoisted(() => ({ empty: false }))
 vi.mock('../activity/threads/use-agent-pane-threads', async (importOriginal) => {
   const { THREADS } = await import('../activity/sidebar/activity-inbox-v1-data-fixture')
-  const snapshot = {
-    storeData: { acknowledgeAgents: () => {}, unacknowledgeAgents: () => {} },
-    allThreads: THREADS
-  }
+  const storeData = { acknowledgeAgents: () => {}, unacknowledgeAgents: () => {} }
+  const listed = { storeData, allThreads: THREADS }
+  const none = { storeData, allThreads: [] }
   return {
     ...(await importOriginal<typeof AgentPaneThreadsModule>()),
-    useAllAgentPaneThreads: () => snapshot
+    useAllAgentPaneThreads: () => (threads.empty ? none : listed)
   }
 })
 
@@ -36,6 +36,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  threads.empty = false
   uiSet.mockClear()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
@@ -83,7 +84,46 @@ it('keeps the Activity filters when the sidebar switches away from Activity and 
   expect(screen.queryByRole('button', { name: /^Filter/ })).toBeNull()
 
   rerender(<Body active />)
-  expect(await screen.findByRole('button', { name: 'Filter: Done' }, LOAD_TIMEOUT)).toBeTruthy()
+  const trigger = await screen.findByRole('button', { name: 'Filter: Done' }, LOAD_TIMEOUT)
+  // The restored filter names itself: icon, then the status, then the chevron.
+  const parts = Array.from(trigger.children).map((child) =>
+    child.tagName.toLowerCase() === 'svg'
+      ? child.getAttribute('class')?.match(/lucide-[\w-]+/)?.[0]
+      : child.textContent
+  )
+  expect(parts).toEqual(['lucide-list-filter', 'Done', 'lucide-chevron-down'])
   expect(screen.getByRole('button', { name: 'Unreads' }).getAttribute('aria-pressed')).toBe('true')
   expect(uiSet).toHaveBeenCalledWith({ activityInboxStatusFilter: 'done' })
+})
+
+it('names no status on the trigger while the filter is All', async () => {
+  render(<Body active />)
+  const trigger = await screen.findByRole('button', { name: 'Filter by status' }, LOAD_TIMEOUT)
+  expect(trigger.textContent).toBe('')
+})
+
+it('says caught up, not "no matching activity", when nothing is listed under a saved filter', async () => {
+  threads.empty = true
+  useAppStore.setState({ activityInboxStatusFilter: 'done' })
+  render(<Body active />)
+
+  expect(await screen.findByText('You’re all caught up', undefined, LOAD_TIMEOUT)).toBeTruthy()
+  expect(screen.queryByText('No matching activity')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+})
+
+it('clears status, search and Unreads together from the empty state', async () => {
+  useAppStore.setState({ activityInboxStatusFilter: 'failed', agentsReadFilter: 'unread' })
+  render(<Body active />)
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Search activity' }, LOAD_TIMEOUT))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search activity' }), {
+    target: { value: 'nothing matches this' }
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
+
+  expect(useAppStore.getState().activityInboxStatusFilter).toBe('all')
+  expect(useAppStore.getState().agentsReadFilter).toBe('all')
+  expect(await screen.findByRole('button', { name: 'Filter by status' })).toBeTruthy()
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Search activity' }).value).toBe('')
 })
