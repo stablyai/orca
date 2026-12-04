@@ -32,6 +32,37 @@ export type AgentSessionQueueBatch = {
 
 export type AgentSessionQueuedMessagesSendAllResult = { clientMessageId: string }
 
+type QueueBatchTranslate = (key: string, fallback: string) => string
+
+function queueBatchCopy(t: QueueBatchTranslate) {
+  return {
+    changed: t('queueBatch.changed', 'The queue changed. Check the latest messages and try again.'),
+    stopping: t('queueBatch.stopping', 'Wait for the agent to stop before sending the queue.'),
+    working: t('queueBatch.working', 'Wait for the agent to finish before sending the queue.'),
+    unavailable: t(
+      'queueBatch.unavailable',
+      'Wait for the conversation to be ready before sending the queue.'
+    ),
+    prompt: t('queueBatch.prompt', 'Answer the pending request before sending the queue.'),
+    editing: t('queueBatch.editing', 'Finish editing the queued message before sending the queue.'),
+    held: t('queueBatch.held', 'A queued message is held and must be sent on its own.'),
+    command: t('queueBatch.command', 'Queued slash commands must be sent on their own.'),
+    separate: t('queueBatch.separate', 'A queued message must be delivered separately.'),
+    settings: t('queueBatch.settings', 'Queued messages use different settings.'),
+    limits: t('queueBatch.limits', 'The queued messages exceed the limits for one message.'),
+    incomplete: t('queueBatch.incomplete', 'The full queue must be loaded to send all messages.')
+  }
+}
+
+export const QUEUE_BATCH_BLOCK_COPY = queueBatchCopy((_key, fallback) => fallback)
+export type AgentSessionQueueBatchBlock = keyof typeof QUEUE_BATCH_BLOCK_COPY
+export function queueBatchBlockText(reason: string, t: QueueBatchTranslate): string | undefined {
+  const match = Object.entries(QUEUE_BATCH_BLOCK_COPY).find(
+    ([key, copy]) => key === reason || copy === reason
+  )
+  return match && t(`queueBatch.${match[0]}`, match[1])
+}
+
 /** An ID neighbor, resolved against the host's full queue at commit time. */
 export type AgentSessionQueuedMessageMoveAnchor =
   | { beforeMessageId: string | null; afterMessageId?: never }
@@ -50,6 +81,8 @@ export type AgentSessionQueuedMessage = {
   state: 'waiting' | 'returned'
   /** Host queue revision, present on the first published card when batch send is supported. */
   batchRevision?: string
+  /** Batch blocker on the first card, excluding waiting mail the client may draw outside the queue. */
+  batchBlock?: AgentSessionQueueBatchBlock
   /** This one card is held, whatever the queue's pause: its conversion failed. */
   paused?: true
   /** send_failed needs explicit Send; unknown markers remain held. queuePause is separate and published with the list. */

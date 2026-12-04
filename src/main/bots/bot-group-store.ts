@@ -39,6 +39,11 @@ import {
   retargetBotGroupMessage,
   updateBotGroupMessage
 } from '../runtime/orchestration/db/bot-groups/bot-group-messages-db'
+import {
+  deleteBotGroupReplyIntent,
+  listBotGroupReplyIntents,
+  storedBotGroupReplyOrder
+} from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
 
@@ -48,6 +53,9 @@ type BotGroupStoreBackendKeys =
   | 'listBotGroupListing'
   | 'setBotGroupSidebarOrder'
   | 'setBotGroupLatest'
+  | 'storedBotGroupReplyOrder'
+  | 'listBotGroupReplyIntents'
+  | 'deleteBotGroupReplyIntent'
   | 'listLegacyBotGroups'
   | 'getBotGroup'
   | 'putBotGroup'
@@ -88,6 +96,9 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
       setBotGroupSidebarOrder.call(conn, groupId, sidebarOrder),
     setBotGroupLatest: (groupId, latest, order) =>
       setBotGroupLatest.call(conn, groupId, latest, order),
+    storedBotGroupReplyOrder: () => storedBotGroupReplyOrder.call(conn),
+    listBotGroupReplyIntents: (order) => listBotGroupReplyIntents.call(conn, order),
+    deleteBotGroupReplyIntent: (order) => deleteBotGroupReplyIntent.call(conn, order),
     listLegacyBotGroups: () => listLegacyBotGroups.call(conn),
     getBotGroup: (id) => getBotGroup.call(conn, id),
     putBotGroup: (group) => putBotGroup.call(conn, group),
@@ -125,7 +136,7 @@ export class BotGroupStore {
   /** False when this open couldn't index older posts' questions, so their mail must wait. */
   readonly remoteAsksIndexed: boolean
   private readonly backend: BotGroupStoreBackend
-  private lastReplyOrder = 0
+  private lastReplyOrder: number | undefined
 
   constructor(source: OrchestrationDb | Database | BotGroupStoreBackend) {
     this.backend = isBotGroupStoreBackend(source)
@@ -152,8 +163,17 @@ export class BotGroupStore {
   /** A reply's place among replies, taken when its turn ends: strictly increasing, and at least
    *  the clock, so it also stays ahead of places saved before a restart. */
   reserveReplyOrder(): number {
-    this.lastReplyOrder = Math.max(Date.now(), this.lastReplyOrder + 1)
+    const previous = this.lastReplyOrder ?? this.backend.storedBotGroupReplyOrder()
+    this.lastReplyOrder = Math.max(Date.now(), previous + 1)
     return this.lastReplyOrder
+  }
+
+  pendingReplyIntents(afterOrder: number) {
+    return this.backend.listBotGroupReplyIntents(afterOrder)
+  }
+
+  deleteReplyIntent(order: number): void {
+    this.backend.deleteBotGroupReplyIntent(order)
   }
 
   /**

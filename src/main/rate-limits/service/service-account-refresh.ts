@@ -1,5 +1,4 @@
 import { RateLimitServiceInactiveAccounts } from './service-inactive-accounts'
-import { hasUsageWindows } from './service-result-policy'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   normalizeCodexAccountSelectionTarget,
@@ -180,7 +179,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     if (
       outgoingAccountId &&
       this.state.codex &&
-      hasUsageWindows(this.state.codex) &&
+      this.hasOutgoingAccountUsage('codex', outgoingAccountId) &&
       this.isSameCodexTarget(this.codexFetchTarget, nextTarget)
     ) {
       this.inactiveCodexCache.set(outgoingAccountId, this.state.codex)
@@ -275,7 +274,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     if (
       outgoingAccountId &&
       this.state.claude &&
-      hasUsageWindows(this.state.claude) &&
+      this.hasOutgoingAccountUsage('claude', outgoingAccountId) &&
       this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
     ) {
       this.inactiveClaudeCache.set(outgoingAccountId, this.state.claude)

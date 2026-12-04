@@ -1,6 +1,6 @@
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { applyHostSleptTerminals } from '@/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals'
 import { applyHostWorktreeTerminalSleepState } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   getRepoExecutionHostId,
   toRuntimeExecutionHostId,

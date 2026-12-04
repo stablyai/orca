@@ -626,4 +626,70 @@ describe('layout-owner switch off restores 1.4.287 behaviour (STA-22534, STA-225
     expect(retryNow).not.toHaveBeenCalled()
     expect(activateCalls).toBe(callsAtDisconnect)
   })
+
+  it('two clients: sleep, wake, then restart drops held typing on every handle change with switch off', async () => {
+    const { applyHostWorkspaceRowEvent } =
+      await import('@/hooks/ipc-events/workspace-catalog/worktree-metadata-set-events')
+    const { isHostSleptTerminal } = await import('./attachment/host-slept-terminals')
+
+    // Client A connects to terminal-1 while host sleeps it.
+    resolvedPaneHandle = 'terminal-1'
+    const clientA = await createServerPaneTransport()
+    clientA.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(clientA.isConnected()).toBe(true))
+    subscriptionSendBinary.mockClear()
+
+    // Host announces sleep of terminal-1; switch-off ignores the sleep registry.
+    applyHostWorkspaceRowEvent('env-1', {
+      type: 'worktreeTerminalSleepState',
+      worktreeId: 'wt-1',
+      generation: 1,
+      phase: 'committed',
+      ptyIds: ['pty-1'],
+      terminalHandles: ['terminal-1']
+    })
+    expect(isHostSleptTerminal('env-1', 'terminal-1')).toBe(false)
+
+    // Client A wakes onto terminal-2 (same handle-change path during reconnect): held keys are dropped.
+    const wakeReconnect = recordActivations()
+    let releaseWake = (): void => {}
+    wakeReconnect.state.gate = new Promise<void>((resolve) => {
+      releaseWake = resolve
+    })
+    subscriptionCallbacks?.onClose?.()
+    await vi.waitFor(() => expect(wakeReconnect.intents).toEqual(['automatic']))
+    clientA.sendInput('echo wake-typed\r', 'driving')
+    resolvedPaneHandle = 'terminal-2'
+    wakeReconnect.state.gate = null
+    releaseWake()
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(clientA.isConnected()).toBe(true))
+    await vi.waitFor(() => expect(clientA.hasUndeliveredInput?.()).toBe(false))
+    expect(sentText()).toBe('')
+    clientA.destroy?.()
+
+    // Client B restarts the woken terminal into terminal-3 while remounted Client A holds keys typed at terminal-2.
+    resetRemoteRuntimeTransport()
+    resolvedPaneHandle = 'terminal-3'
+    const clientAAfterRestart = await createServerPaneTransport()
+    clientAAfterRestart.attach({
+      existingPtyId: toRemoteRuntimePtyId('terminal-2', 'env-1'),
+      cols: 80,
+      rows: 24,
+      callbacks: {}
+    })
+    clientAAfterRestart.sendInput('echo restart-typed\r', 'driving')
+    await completeSubscribe(1)
+    await vi.waitFor(() => expect(clientAAfterRestart.isConnected()).toBe(true))
+    await vi.waitFor(() => expect(clientAAfterRestart.hasUndeliveredInput?.()).toBe(false))
+    expect(sentText()).toBe('')
+    clientAAfterRestart.sendInput('echo live-on-3\r', 'driving')
+    await vi.waitFor(() => expect(sentText()).toBe('echo live-on-3\r'))
+  })
 })

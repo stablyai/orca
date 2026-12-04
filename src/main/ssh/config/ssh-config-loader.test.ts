@@ -301,7 +301,7 @@ describe('ssh config flag values', () => {
 })
 
 describe('ssh config IdentityFile', () => {
-  it('ignores IdentityFile none and keeps the first real identity file', () => {
+  it('records IdentityFile none unless an explicit key is configured and propagates it to targets', () => {
     const hosts = parseSshConfig(
       [
         'Host no-key',
@@ -314,15 +314,39 @@ describe('ssh config IdentityFile', () => {
         '  IdentityFile /keys/fallback',
         'Host none-then-key',
         '  IdentityFile none',
-        '  IdentityFile /keys/explicit'
+        '  IdentityFile /keys/explicit',
+        'Host key-then-none',
+        '  IdentityFile /keys/explicit',
+        '  IdentityFile none'
       ].join('\n')
     )
 
-    expect(hosts.map((entry) => ({ host: entry.host, identityFile: entry.identityFile }))).toEqual([
-      { host: 'no-key', identityFile: undefined },
-      { host: 'no-key-caps', identityFile: undefined },
-      { host: 'multi-key', identityFile: '/keys/primary' },
-      { host: 'none-then-key', identityFile: '/keys/explicit' }
+    expect(
+      hosts.map((entry) => ({
+        host: entry.host,
+        identityFile: entry.identityFile,
+        identityFileNone: entry.identityFileNone
+      }))
+    ).toEqual([
+      { host: 'no-key', identityFile: undefined, identityFileNone: true },
+      { host: 'no-key-caps', identityFile: undefined, identityFileNone: true },
+      { host: 'multi-key', identityFile: '/keys/primary', identityFileNone: undefined },
+      { host: 'none-then-key', identityFile: '/keys/explicit', identityFileNone: undefined },
+      { host: 'key-then-none', identityFile: '/keys/explicit', identityFileNone: undefined }
+    ])
+
+    expect(
+      sshConfigHostsToTargets(hosts, new Set()).map((target) => ({
+        label: target.label,
+        identityFile: target.identityFile,
+        identityFileNone: target.identityFileNone
+      }))
+    ).toEqual([
+      { label: 'no-key', identityFile: undefined, identityFileNone: true },
+      { label: 'no-key-caps', identityFile: undefined, identityFileNone: true },
+      { label: 'multi-key', identityFile: '/keys/primary', identityFileNone: undefined },
+      { label: 'none-then-key', identityFile: '/keys/explicit', identityFileNone: undefined },
+      { label: 'key-then-none', identityFile: '/keys/explicit', identityFileNone: undefined }
     ])
   })
 })

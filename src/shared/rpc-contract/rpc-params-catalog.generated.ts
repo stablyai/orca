@@ -102,6 +102,7 @@ import {
   SelectDataAccountParams
 } from './accounts/accounts-params'
 import {
+  AgentHookAnswerOpenQuestionParams,
   AgentHookAnswerParams,
   AgentHookDecideParams,
   AgentHookQuestionParams,
@@ -169,6 +170,13 @@ import {
   BotSlackIconWanted
 } from './bot-avatar-params'
 import {
+  BotOfferKey,
+  BotRemoteOfferReceipt,
+  BotRemoteOfferReservation,
+  BotRemoteOfferReserve,
+  BotRemoteOfferSubmit
+} from './bot-remote-offer-params'
+import {
   ComposioApp,
   ComposioApps,
   ComposioBot,
@@ -223,6 +231,7 @@ import {
 import {
   BotAccessDecide,
   BotAccessRedeem,
+  BotAgentChoices,
   BotCreate,
   BotCreateOfferRequest,
   BotDelete,
@@ -1260,7 +1269,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentCliUpdate.run': AgentCliUpdateRunParams,
   'agentCliUpdate.subscribe': null,
   'agentHooks.answer': AgentHookAnswerParams,
+  'agentHooks.answerOpenQuestion': AgentHookAnswerOpenQuestionParams,
   'agentHooks.decide': AgentHookDecideParams,
+  'agentHooks.openQuestion': null,
   'agentHooks.prepareCodexForWslPane': PrepareCodexForWslPaneParams,
   'agentHooks.question': AgentHookQuestionParams,
   'agentHooks.statuses': null,
@@ -1364,7 +1375,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.access.list': null,
   'bots.access.redeem': BotAccessRedeem,
   'bots.activity': BotActivityRead,
-  'bots.agentChoices': null,
+  'bots.agentChoices': BotAgentChoices,
   'bots.avatar.read': BotAvatarRead,
   'bots.avatar.slackIcon.upload': BotSlackIconUpload,
   'bots.avatar.slackIcon.wanted': BotSlackIconWanted,
@@ -1456,7 +1467,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.memory.forget': BotMemoryForget,
   'bots.memory.history': BotChat,
   'bots.memory.undo': BotMemoryUndo,
+  'bots.offer.abandon': BotRemoteOfferReservation,
   'bots.offer.answer': BotOfferAnswerParams,
+  'bots.offer.create': BotRemoteOfferSubmit,
+  'bots.offer.lookup': BotRemoteOfferReservation,
+  'bots.offer.reservation': BotOfferKey,
+  'bots.offer.reserve': BotRemoteOfferReserve,
+  'bots.offer.settle': BotRemoteOfferReceipt,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.roster': BotRoster,
   'bots.sendRunAgain': BotRunSendAgainParams,
