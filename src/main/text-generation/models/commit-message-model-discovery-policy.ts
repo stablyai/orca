@@ -1,3 +1,7 @@
+import {
+  DOUBAO_SHARED_SERVICE_RECOVERY,
+  isDoubaoSharedServiceFailure
+} from '../../../shared/agent-launch/startup/doubao-shared-service-failure'
 import { readDoubaoModelList } from '../../../shared/agent-session/options/model-catalog/doubao-model-list-probe'
 import { buildClaudeModelListArgs } from '../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 import type { CommitMessageModel } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
@@ -45,7 +49,10 @@ export function finalizeModelDiscoveryOutput(
     })
     return {
       success: false,
-      error: formatAgentCliFailureMessage(spec.label, stdout, stderr, code)
+      error:
+        spec.id === 'doubao' && isDoubaoSharedServiceFailure(`${stderr}\n${stdout}`)
+          ? DOUBAO_SHARED_SERVICE_RECOVERY
+          : formatAgentCliFailureMessage(spec.label, stdout, stderr, code)
     }
   }
   if (spec.id === 'doubao') {

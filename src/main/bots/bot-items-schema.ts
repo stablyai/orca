@@ -146,6 +146,11 @@ export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ALTER TABLE item_links_next RENAME TO item_links;
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
   `
+  },
+  // Assignee + pending handoff pointer; raises write floor so v4 builds cannot drop reassigned mail.
+  {
+    raisesWriteFloor: true,
+    sql: `ALTER TABLE items ADD COLUMN assignee_kind TEXT; ALTER TABLE items ADD COLUMN reassign_event INTEGER;`
   }
 ]
 
@@ -263,6 +268,8 @@ export type BotItemRecord = {
   uid: string
   number: number
   ownerBotId: string
+  assigneeKind: 'owner' | null
+  reassignEvent: number | null
   chatId: string
   source: BotItemSource
   madeBy: BotItemMadeBy | null
@@ -306,4 +313,16 @@ export type BotItemMail = {
   ownerBotId: string
   chatId: string
   changes: { event: BotItemEventRecord; item: BotItemRecord }[]
+}
+
+export type BotItemReassignTarget =
+  | { kind: 'bot'; botId: string; name: string | null; chatId?: string; source?: BotItemSource }
+  | { kind: 'owner' }
+
+export type BotItemReassignOptions = {
+  note?: string
+  expectedVersion?: number
+  fromBotId?: string
+  fromBotName?: string | null
+  fromBotFolder?: string
 }

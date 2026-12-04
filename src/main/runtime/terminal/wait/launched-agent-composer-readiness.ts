@@ -27,6 +27,7 @@ import {
   waitForLaunchTuiIdle,
   type AntigravityAnnouncementDismissRuntime
 } from './antigravity-announcement-dismiss'
+import { waitForCarriedWorkerReady } from './carried-worker-prompt-readiness'
 
 export type LaunchedAgentReadinessLane = 'composer-marker' | 'tui-idle'
 
@@ -57,8 +58,7 @@ export function freshLaunchPtyId(
   handle: string,
   creation: TerminalReadinessCreation | undefined
 ): string | null {
-  return creation &&
-    creation.handle === handle &&
+  return creation?.handle === handle &&
     !creation.isReattach &&
     creation.agentSessionDisposition !== 'adopted' &&
     creation.ptyId
@@ -70,19 +70,18 @@ function readinessFailure(
   runtime: LaunchedAgentReadinessRuntime,
   handle: string,
   creation: TerminalReadinessCreation | undefined,
-  error: unknown
+  error: unknown,
+  agent?: TuiAgent
 ): unknown {
   if (readTerminalStartFailure(error)) {
     return error
   }
   const ptyId = freshLaunchPtyId(handle, creation)
-  const verdict = ptyId ? runtime.getPtyLivenessVerdict?.(ptyId) : null
-  if (
-    !ptyId ||
-    !creation?.incarnationId ||
-    verdict?.status !== 'exited' ||
-    verdict.incarnationId !== creation.incarnationId
-  ) {
+  if (!ptyId || !creation?.incarnationId) {
+    return error
+  }
+  const verdict = runtime.getPtyLivenessVerdict?.(ptyId)
+  if (verdict?.status !== 'exited' || verdict.incarnationId !== creation.incarnationId) {
     return error
   }
   const failure = classifyTerminalCreationFailure(error, {
@@ -94,7 +93,7 @@ function readinessFailure(
     return failure
   }
   // The PTY's death is the real reason, whichever wait noticed it.
-  const message = launchedAgentExitMessage(output)
+  const message = launchedAgentExitMessage(output, agent)
   return Object.defineProperties(new Error(message), {
     ...Object.getOwnPropertyDescriptors(failure),
     message: { value: message, configurable: true, writable: true }
@@ -148,11 +147,8 @@ export async function waitForWorkerStartComposer(
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<RuntimeTerminalWait> {
-  const abort = signal ? { signal } : {}
   if (getLaunchedAgentReadinessLane(agent) === 'composer-marker') {
-    return signal
-      ? runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs, abort)
-      : runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs)
+    return runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs, signal && { signal })
   }
   if (!workerStartReadsComposerMarker(agent)) {
     return waitForLaunchTuiIdle(runtime, handle, agent, timeoutMs, signal)
@@ -222,10 +218,11 @@ export async function waitForWorkerAgentReady(
     reusesTerminal: boolean
     timeoutMs: number
     creation?: TerminalReadinessCreation
+    carriedPrompt?: Parameters<typeof waitForCarriedWorkerReady>[2]
     signal?: AbortSignal
   }
 ): Promise<RuntimeTerminalWait> {
-  const { agent } = args
+  const { agent, carriedPrompt } = args
   try {
     if (args.reusesTerminal) {
       // A reused slept agent resumes in place first, so its authority is read from the woken process.
@@ -236,7 +233,9 @@ export async function waitForWorkerAgentReady(
     }
     const result = await (agent && !args.reusesTerminal
       ? waitWatchingForAgentExit(runtime, handle, agent, args.creation, args.signal, (signal) =>
-          waitForWorkerStartComposer(runtime, handle, agent, args.timeoutMs, signal)
+          carriedPrompt
+            ? waitForCarriedWorkerReady(runtime, handle, carriedPrompt, args.timeoutMs, signal)
+            : waitForWorkerStartComposer(runtime, handle, agent, args.timeoutMs, signal)
         )
       : // A reused pane's agent queues or steers a task sent mid-turn, as it does mail.
         runtime.waitForTerminal(handle, {
@@ -247,9 +246,11 @@ export async function waitForWorkerAgentReady(
         }))
     return args.reusesTerminal
       ? result
-      : requireFreshReadiness(runtime, handle, args.creation, result)
+      : requireFreshReadiness(runtime, handle, args.creation, result, agent)
   } catch (error) {
-    throw args.reusesTerminal ? error : readinessFailure(runtime, handle, args.creation, error)
+    throw args.reusesTerminal
+      ? error
+      : readinessFailure(runtime, handle, args.creation, error, agent)
   }
 }
 
@@ -257,14 +258,16 @@ function requireFreshReadiness(
   runtime: LaunchedAgentReadinessRuntime,
   handle: string,
   creation: TerminalReadinessCreation | undefined,
-  result: RuntimeTerminalWait
+  result: RuntimeTerminalWait,
+  agent: TuiAgent | undefined
 ): RuntimeTerminalWait {
   if (result.status === 'exited') {
     const error = readinessFailure(
       runtime,
       handle,
       creation,
-      terminalExitError('terminal_exited', result.exitCause)
+      terminalExitError('terminal_exited', result.exitCause),
+      agent
     )
     if (readTerminalStartFailure(error)) {
       throw error
@@ -284,9 +287,7 @@ async function waitForLaunchedAgentComposerImpl(
 ): Promise<RuntimeTerminalWait> {
   const abort = signal ? { signal } : {}
   if (getLaunchedAgentReadinessLane(agent) === 'composer-marker') {
-    return signal
-      ? runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs, abort)
-      : runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs)
+    return runtime.waitForFreshWorkerComposer(handle, agent, timeoutMs, signal ? abort : undefined)
   }
   const startedAt = Date.now()
   try {
@@ -297,7 +298,7 @@ async function waitForLaunchedAgentComposerImpl(
       { requireComposerMarker: false, stopOnDialog: true, ...abort }
     )
   } catch (error) {
-    const failure = readinessFailure(runtime, handle, creation, error)
+    const failure = readinessFailure(runtime, handle, creation, error, agent)
     if (readTerminalStartFailure(failure)) {
       throw failure
     }
@@ -322,9 +323,10 @@ export async function waitForLaunchedAgentComposer(
       creation,
       await waitWatchingForAgentExit(runtime, handle, agent, creation, signal, (watchSignal) =>
         waitForLaunchedAgentComposerImpl(runtime, handle, agent, timeoutMs, watchSignal, creation)
-      )
+      ),
+      agent
     )
   } catch (error) {
-    throw readinessFailure(runtime, handle, creation, error)
+    throw readinessFailure(runtime, handle, creation, error, agent)
   }
 }

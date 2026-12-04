@@ -1,3 +1,4 @@
+import { DOUBAO_SHARED_SERVICE_RECOVERY } from '../../agent-launch/startup/doubao-shared-service-failure'
 import {
   CLAUDE_PROFILE_MISSING_MESSAGE,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE
@@ -35,6 +36,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
     '{{agent}} can only fork the latest response in "{{detail}}". Open that chat and fork its latest response once it has finished.',
   unconfirmed: "Couldn't confirm whether this was sent. It hasn't been resent.",
   providerStartFailed: '{{agent}} stopped before it finished starting.',
+  doubaoSharedServiceUnavailable: DOUBAO_SHARED_SERVICE_RECOVERY,
   savedConversationMissing: "{{agent}} couldn't find this chat's saved conversation.",
   runCommandAgain: 'Run /{{command}} again.',
   sendToTryAgain: 'Send your message to try again.',
@@ -92,6 +94,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "This chat's history is in another Claude account. Switch back to that account to continue it.",
   claudeAccountFolderMissing: CLAUDE_PROFILE_MISSING_MESSAGE,
   claudeAccountSetupFailed: CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
+  codexSystemHomeMissing:
+    'Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd "$HOME" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.',
   agentCommandNotRunnable:
     "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
   agentCommandFailed:

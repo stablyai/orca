@@ -37,6 +37,10 @@ export type StructuredAgentSessionSendInput = {
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
   sentWhileStopping?: true
   onCreated?: (clientMessageId: string) => void
+  /** Read when the message comes back to the chat's composer: the reply custody its send took the
+   *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
+   *  the chat's reply since; otherwise the words keep their quote. */
+  replyCustody?: () => number | null
   now?: number
 }
 
@@ -47,6 +51,7 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'skills'
   | 'onCreated'
   | 'prepareAttachments'
+  | 'replyCustody'
 > & {
   onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void
   /** Do the other thing than the follow-up setting: Cmd/Ctrl+Enter, or the phone's hold menu. */
@@ -75,6 +80,7 @@ export function takeStructuredAgentSessionSendSlot(
       ? { usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId }
       : {}),
     ...(input.callerKeepsText ? { callerKeepsText: true as const } : {}),
+    ...(input.replyCustody ? { replyCustody: input.replyCustody } : {}),
     ...(input.sentWhileStopping ? { sentWhileStopping: true as const } : {}),
     ...(attachments.some((attachment) => attachment.connectionId)
       ? { imageConnectionIds: attachments.map((attachment) => attachment.connectionId ?? null) }

@@ -46,6 +46,46 @@ afterEach(() => {
 })
 
 describe('protected Antigravity account snapshots', () => {
+  it('persists a complete reorder without changing the selected login or another vault', async () => {
+    const native = harness(credential('alpha', 1))
+    const path = join(dir, 'host')
+    const reopen = () =>
+      new AntigravityAccountService(
+        createEncryptedAntigravityAccountStore(path),
+        native.backend,
+        undefined,
+        undefined,
+        undefined,
+        () => true
+      )
+    const service = reopen()
+    const alpha = (await service.addCurrentAccount()).activeAccountId!
+    native.setNative(credential('bravo', 2))
+    const bravo = (await service.addCurrentAccount()).activeAccountId!
+    await service.selectAccount(alpha)
+    const otherStore = createEncryptedAntigravityAccountStore(join(dir, 'distro'))
+    await otherStore.write(await createEncryptedAntigravityAccountStore(path).read())
+    await service.reorderAccounts([bravo, alpha])
+    expect(await reopen().readSelection()).toEqual({
+      selectedAccountId: alpha,
+      accountIds: [bravo, alpha]
+    })
+    expect((await otherStore.read()).accounts.map(({ id }) => id)).toEqual([alpha, bravo])
+    expect(native.getNative()).toBe(credential('alpha', 1))
+
+    native.setNative(credential('charlie', 3))
+    const adding = service.addCurrentAccount()
+    const staleOrder = service.reorderAccounts([alpha, bravo])
+    const charlie = (await adding).activeAccountId!
+    await expect(staleOrder).rejects.toThrow('accounts changed')
+    await expect(service.reorderAccounts([alpha, alpha, charlie])).rejects.toThrow(
+      'accounts changed'
+    )
+    expect((await reopen().readSelection()).accountIds).toEqual([bravo, alpha, charlie])
+    await service.removeAccount(bravo)
+    expect((await reopen().listAccounts()).accounts.map(({ id }) => id)).toEqual([alpha, charlie])
+  })
+
   it.skipIf(process.platform === 'win32').each([
     [
       '{"auth_method":"consumer","access_token":"fixture-access","refresh_token":"typed-grant"}',

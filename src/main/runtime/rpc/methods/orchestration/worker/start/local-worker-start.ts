@@ -37,8 +37,9 @@ import {
   closeFailedSetupOnceRetryReady,
   releaseRetriedWorkerTerminal
 } from '../release/retried-worker-terminal-release'
-import { requireWorkerAuthority } from './placement/worker-placement-topology'
+import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
+import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
 import type { WorkerStartMutation } from './worker-start-mutation'
@@ -228,33 +229,30 @@ export async function startLocalWorker(args: {
     // A structured worker's setup gate and its preamble's wait share one deadline: the timeout.
     const timeoutMs = params.timeoutMs ?? 60_000
     const readinessDeadline = Date.now() + timeoutMs
-    const readiness = {
+    const { requestId, readiness, carriedDelivery } = buildWorkerReadinessState({
+      runtime,
+      setupStage,
       agent,
       reusesTerminal: Boolean(params.terminal),
-      creation: placed.terminalCreation
-    }
+      placed,
+      requestId: orchestrationMutation?.requestId ?? started.dispatch.id
+    })
     const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const placement = placed
     const handle = terminalHandle
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
-    // A hand-over from the background wait gets a fresh delivery budget; one in time keeps the shared one.
-    const bindTerminal = (): void => {
-      if (retained) {
-        return retained.assertStarting(started.dispatch.id)
-      }
-      const terminalAuthority = authority ?? requireWorkerAuthority(runtime, handle)
-      db.prepareStartingWorkerAuthority({
-        dispatchId: started.dispatch.id,
-        handle,
-        ...terminalAuthority,
-        worktreeId: placement.worktree.id,
-        effects,
-        setupState: setupReceipt.state,
-        terminalOwnership: external ? 'external' : 'created',
-        sleptProcessIncarnation: sleptIncarnation
-      })
+    const bindTerminal = createWorkerTerminalBinder({
+      runtime,
+      setupStage,
+      authority,
+      external,
+      sleptProcessIncarnation: sleptIncarnation,
+      retained
+    })
+    if (placement.startupPromptCarried) {
+      bindTerminal()
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
       bindTerminal()
@@ -274,9 +272,10 @@ export async function startLocalWorker(args: {
         terminalHandle: handle,
         coordinatorHandle: params.from,
         devMode: params.devMode,
-        requestId: orchestrationMutation?.requestId ?? started.dispatch.id,
+        requestId,
         agent: agent ?? null,
         launchedAgent: external || workerChat ? null : (agent ?? null),
+        ...carriedDelivery(),
         setupReceipt,
         launchReceipt: placement.launch,
         mode,
