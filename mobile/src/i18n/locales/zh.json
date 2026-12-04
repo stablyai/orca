@@ -455,7 +455,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "附件图片",
-      "image": "图片",
       "openImageHint": "以原尺寸打开图片"
     },
     "nativeChatToolLine": {
@@ -813,6 +812,7 @@
       "statusWontContinue": "Orca 不会自动继续"
     },
     "useImageUpload": {
+      "imageCountLimit": "每条消息最多可附加 {{max}} 张图片。请移除其他图片或拆分这张截图。",
       "attachFailed": "添加失败",
       "disconnected": "添加失败（连接已断开）",
       "imageTooLarge": "图片过大，无法添加",
@@ -1345,7 +1345,11 @@
       "once": "允许一次",
       "always": "始终允许 {{server}}",
       "deny": "拒绝",
-      "thisServer": "此服务器"
+      "thisServer": "此服务器",
+      "onThisServer": "此服务器",
+      "serverAccess": "允许 {{server}} 上的代理向这里的机器人发送消息吗？",
+      "allow": "允许",
+      "notNow": "暂不"
     }
   },
   "common": {
@@ -8040,13 +8044,6 @@
       "composioKeyNeedsPermission": "这个 Composio 密钥缺少一项权限。它需要 {{permission}}",
       "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限"
     },
-    "pairedServers": {
-      "heading": "已配对的服务器",
-      "remove": "移除",
-      "removeServer": "移除 {{server}}",
-      "unnamed": "已配对的服务器",
-      "footer": "这些服务器上的智能体无需你批准即可提问"
-    },
     "setup": {
       "for": "用于 {{name}}",
       "copyHowToAsk": "复制 {{text}}"
@@ -8091,7 +8088,6 @@
       "updatedAt": "更新于 {{date}}",
       "upToDate": "已是最新",
       "changedSince": "Bot 此后已更改",
-      "copy": "复制",
       "copyLink": "复制链接",
       "secretFoundTitle": "发现密钥",
       "secretWhere": "{{flag}}，位于 {{where}} 第 {{line}} 行",
@@ -8196,11 +8192,21 @@
       "linkNoLongerAvailable": "此分享链接已不可用",
       "signInOtherSite": "电脑发来的是其他网站的登录链接，因此没有打开",
       "original": {
-        "sharedBy": "由 {{who}} 分享",
         "viewOriginal": "查看原始版本",
-        "originalGone": "已不可用"
+        "originalGone": "已不可用",
+        "copiedFrom": "复制自 {{who}}",
+        "sharedBy": "由 {{who}} 分享"
       },
-      "sameLinkShort": "已制作的副本保持不变"
+      "sameLinkShort": "已制作的副本保持不变",
+      "invite": {
+        "invitedYou": "{{owner}} 邀请了你",
+        "view": "查看邀请",
+        "sharedWithYou": "{{owner}} 与你共享了它",
+        "ownWorkspace": "你会在 {{owner}} 的电脑上拥有自己的聊天、终端和浏览器标签页，并使用 {{owner}} 的账号。",
+        "everyoneSeesChats": "所有有权访问的人都能看到 {{name}} 的全部聊天。",
+        "pausesThere": "那台电脑关机时它会暂停。",
+        "uses": "使用"
+      }
     },
     "settingsView": {
       "sharing": "分享",
@@ -8593,7 +8599,8 @@
       "runningCount": "{{count}} 个运行中",
       "needsYouCount": "{{count}} 项需要你",
       "open": "打开",
-      "delete": "删除聊天"
+      "delete": "删除聊天",
+      "noMessages": "暂无消息"
     },
     "row": {
       "replyingIn": "正在 {{place}} 中回复",
@@ -8604,7 +8611,8 @@
       "waitingCount": "正在等待 {{count}} 个事件",
       "waitingFor": "正在等待 {{label}}",
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
-      "idle": "空闲"
+      "idle": "空闲",
+      "permissionNeeded": "需要权限"
     },
     "panel": {
       "needYou_one": "{{count}} 个需要你",

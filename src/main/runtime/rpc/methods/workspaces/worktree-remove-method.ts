@@ -9,14 +9,14 @@ import {
   type RuntimeWorktreeRemovalTarget
 } from '../../../workspaces/catalog/runtime-worktree-selection'
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
-import { defineMethod } from '../../core'
+import { defineMethod, notShared } from '../../core'
 import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-removal-marker-projection'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
 import { guardedWorkspaceRemoval } from './guarded-workspace-removal'
 
 export const WORKTREE_REMOVE_METHOD = defineMethod({
   name: 'worktree.rm',
-  permission: 'workspace',
+  ...notShared('workspace'),
   params: WorktreeRemove,
   handler: async (params, context) => {
     const { runtime } = context

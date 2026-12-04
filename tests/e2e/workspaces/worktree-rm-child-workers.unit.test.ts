@@ -236,9 +236,11 @@ it('refuses a live child, reports explicit detachment, and accepts a settled chi
         await expect(assign('term_injected')).rejects.toThrow('This workspace is being removed')
         await expect(assign('term_unrelated')).resolves.toBe('dispatched')
         await expect(
-          runtime.updateManagedWorktreeMeta(`id:${liveChild.id}`, {
-            lineage: { parentWorktree: `id:${settledParent.id}` }
-          })
+          runtime.updateManagedWorktreeMeta(
+            `id:${liveChild.id}`,
+            { lineage: { parentWorktree: `id:${settledParent.id}` } },
+            undefined
+          )
         ).rejects.toThrow('This workspace is being removed')
         return removeOnHost(...args)
       })
@@ -333,7 +335,8 @@ function dispatchTestTask(runtime: OrcaRuntimeService, db: OrchestrationDb, targ
     worktree: undefined,
     onLog: () => {},
     onCircuitBroken: () => {},
-    nestedWorkerMaxDepth: 1
+    nestedWorkerMaxDepth: 1,
+    starter: null
   })
 }
 
@@ -521,9 +524,11 @@ it('allows unrelated admissions while a child creation fences its parent removal
         `INSERT INTO worker_dispatches (dispatch_id, state, worktree_id) VALUES ('moved-live', 'ready', ?)`
       )
       .run(movedChildId)
-    await runtime.updateManagedWorktreeMeta(`id:${movedChildId}`, {
-      lineage: { parentWorktree: `id:${parentId}` }
-    })
+    await runtime.updateManagedWorktreeMeta(
+      `id:${movedChildId}`,
+      { lineage: { parentWorktree: `id:${parentId}` } },
+      undefined
+    )
     await expect(remove(parentId)).rejects.toMatchObject({
       code: 'invalid_argument',
       message: expect.stringContaining(movedChildId)
@@ -704,9 +709,11 @@ it('isolates same-ID local and SSH twins and fences reparenting before worktree_
     })
     pending.push(creating.catch(() => undefined))
     await Promise.race([publishedReady.promise, creating])
-    await runtime.updateManagedWorktreeMeta(`id:${publishedId}`, {
-      lineage: { parentWorktree: pendingFolderKey, matchFolderWorkspaces: true }
-    })
+    await runtime.updateManagedWorktreeMeta(
+      `id:${publishedId}`,
+      { lineage: { parentWorktree: pendingFolderKey, matchFolderWorkspaces: true } },
+      undefined
+    )
     await expect(remove(pendingFolderKey)).rejects.toMatchObject({
       code: 'invalid_argument',
       message: expect.stringContaining(publishedId)

@@ -1,4 +1,5 @@
 import { admitLocalWorkspaceWorker } from './local-worker-start-dispatch'
+import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -59,6 +60,8 @@ export async function startLocalWorker(args: {
   taskDeps: string[] | undefined
   coordinator: OrchestrationCallerIdentity | null
   callerSession?: OrchestrationEntryCaller
+  /** Who the call came from (`startingDispatchCreator`): whose work this worker is. */
+  callerScope?: RpcCallerScope
   existingTask?: TaskRow
   orchestrationMutation?: WorkerStartMutation
   /** Settings-driven; the executing host still gets to refuse below. */
@@ -109,10 +112,9 @@ export async function startLocalWorker(args: {
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-    )
+  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+  )
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -204,14 +206,13 @@ export async function startLocalWorker(args: {
     })
     // New worktrees resolve host support after creation, so the final mode receipt may differ from preflight.
     mode = placed.mode
-    resolvedWorktree = placed.worktree
-    const { structuredSession, setupReceipt, terminalHandle: handle } = placed
-    terminalHandle = handle
+    terminalHandle = placed.terminalHandle
+    const { structuredSession, setupReceipt, worktree } = placed
     const { workerChat, external, created, authority } = placedWorkerParty(placed, chat, terminal)
     const setupStage = {
       db,
       dispatchId: started.dispatch.id,
-      worktreeId: resolvedWorktree.id,
+      worktreeId: worktree.id,
       terminalHandle,
       setup: setupReceipt,
       effects
@@ -240,7 +241,7 @@ export async function startLocalWorker(args: {
     })
     const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
-    const placement = placed
+    const [placement, handle] = [placed, terminalHandle]
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
     const bindTerminal = createWorkerTerminalBinder({

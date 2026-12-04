@@ -34,7 +34,7 @@ export function botGroupPostSource(
     }
   }
   if (original.fromReports) {
-    return { memorySource: cleanBotMemoryLabel(`Worker report in ${roomName}`) }
+    return { memorySource: cleanBotMemoryLabel(`Late report in ${roomName}`) }
   }
   return original.fromItems
     ? { memorySource: cleanBotMemoryLabel(`Item update in ${roomName}`) }

@@ -15,10 +15,10 @@ import {
   resolveBriefPointerCliCommand,
   shouldUseWindowsDispatchBriefPointer
 } from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
+import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
 import { resolveDispatchCliTarget } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
-import { resolveDispatchCreator } from './dispatch-creator'
-import { DISPATCH_BRIEF_METHOD } from './dispatch-brief-method'
+import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
 import {
   injectRejectedError,
   taskNotStartableError
@@ -45,6 +45,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.dispatch',
     permission: 'workspace',
+    share: 'not-shared',
     params: DispatchParams,
     access: {
       kind: 'writes',
@@ -54,7 +55,13 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     },
     handler: async (
       params,
-      { orchestrationCaller, runtime, revalidateLegacyCoordinator, orchestrationMutation },
+      {
+        orchestrationCaller,
+        runtime,
+        revalidateLegacyCoordinator,
+        orchestrationMutation,
+        callerScope
+      },
       { task }
     ) => {
       const db = runtime.getOrchestrationDb()
@@ -181,7 +188,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           hostScope: dispatchAuthority?.hostScope
             ? JSON.stringify(dispatchAuthority.hostScope)
             : null,
-          creator: resolveDispatchCreator(runtime, params.from, orchestrationCaller),
+          creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
           maxDepth: runtime.getNestedWorkerMaxDepth()
         })
       })
@@ -271,6 +278,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.dispatchShow',
     permission: 'workspace',
+    share: 'not-shared',
     params: DispatchShowParams,
     access: { kind: 'reads', targets: { task: 'task' } },
     handler: (params, { runtime }) => {
@@ -309,5 +317,5 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     }
   }),
 
-  DISPATCH_BRIEF_METHOD
+  ORCHESTRATION_BRIEF_METHOD
 ]

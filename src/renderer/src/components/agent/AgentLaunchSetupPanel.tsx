@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
 import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
-import { agentLaunchSetupState } from './agent-launch-setup-state'
+import { useAgentLaunchSetupState } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
@@ -113,7 +113,7 @@ export function AgentLaunchSetupPanel({
     setModelQuery(query)
     onSearchQueryChange?.(query)
   }
-  const state = agentLaunchSetupState(entry, draft, disabled)
+  const state = useAgentLaunchSetupState(entry, draft, disabled)
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
   const installed = entry.surfaces.length > 0
@@ -180,13 +180,9 @@ export function AgentLaunchSetupPanel({
   }
   const focusSearch = () =>
     modelList.current?.querySelector<HTMLElement>('[cmdk-input]')?.focus({ preventScroll: true })
-  const isLevel = (row: (typeof state.optionRows)[number]) =>
-    row.category === 'thought_level' && row.kind.type === 'select'
   // Hidden while searching: a level set here would apply to this agent, not the results shown.
-  const optionRows =
-    installed && !searching
-      ? [...state.optionRows.filter(isLevel), ...state.optionRows.filter((row) => !isLevel(row))]
-      : []
+  // The inline footer places effort first itself.
+  const optionRows = installed && !searching ? state.optionRows : []
   const searchInput = (
     <AgentLaunchSetupSearchInput
       entry={entry}
@@ -344,7 +340,7 @@ export function AgentLaunchSetupPanel({
           )}
         </Command>
       )}
-      {optionRows.length ? (
+      {installed && !searching ? (
         <div className="flex min-h-9 min-w-0 shrink-0 items-center border-t border-border px-2.5 py-1.5">
           <div className="min-w-0 flex-1">
             <NativeChatSessionOptionRows

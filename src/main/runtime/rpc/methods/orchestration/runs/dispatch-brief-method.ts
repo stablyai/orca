@@ -1,14 +1,15 @@
-import { BriefParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
   authorizeDispatchBriefAccess,
   buildStoredDispatchBriefPreamble
 } from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
-import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { BriefParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 
-export const DISPATCH_BRIEF_METHOD = defineOrchestrationMethod({
+export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
   name: 'orchestration.brief',
   permission: 'workspace',
+  share: 'not-shared',
   params: BriefParams,
   access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
   handler: (params, ctx) => {

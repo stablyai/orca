@@ -55,6 +55,8 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
 
   protected abstract notifyMobileSessionTabsRemoved(worktreeId: string): void
 
+  abstract endUnsharedTeammateWorkspaces(opts?: { inventory?: boolean }): Promise<void>
+
   async resolveWorktreeRemovalTarget(
     worktreeSelector: string,
     requiredHostId?: ExecutionHostId,
@@ -85,6 +87,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     resumeInterruptedWorktreeRemovals((record) =>
       interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store))
     )
+    // A teammate's own workspace whose share went while Orca was off ends now, as its removal would.
+    void this.endUnsharedTeammateWorkspaces({ inventory: true }).catch((error: unknown) => {
+      console.warn("[team-share] could not end a removed teammate's workspaces", error)
+    })
   }
 
   protected joinPendingWorktreeRemoval(
