@@ -6,19 +6,18 @@ import {
   trimPartRangeEdges
 } from './html-emphasis-delimiter'
 import {
+  LINE_BREAK_TAG,
   codeMarkdown,
   encodeStarRunText,
   formatAnchorMarkdown,
   imageMarkdown,
   markKindForTag,
   singleLineText,
-  textContent
-} from './html-inline-markdown'
+  textContent,
+  type InlineLineBreaks
+} from './html-inline-elements'
 import { finalizeEmittedMarks } from './html-mark-boundaries'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-inline-render'
-
-export type InlineLineBreaks = 'newline' | 'cell' | 'item'
-export const LINE_BREAK_TAG = '<br />'
 
 const PART_PLAIN = 0
 const PART_OTHER = 1
@@ -273,7 +272,7 @@ export function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLine
         flushPending()
         const [md, resetBsAt] = formatAnchorMarkdown(
           child,
-          breaks,
+          runInlineSerialization(child.childNodes, breaks),
           parts,
           kinds,
           !ws && !(prevBlock && emitted && !prevBreak),
