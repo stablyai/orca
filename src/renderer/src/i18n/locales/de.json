@@ -11223,7 +11223,14 @@
             "54c541fc6e": "Codex-Konten",
             "4518496456": "Aktives Codex-Konto",
             "be3a748ebb": "Claude-Konten",
-            "9b6ce52c36": "MiniMax-Nutzung"
+            "9b6ce52c36": "MiniMax-Nutzung",
+            "copilot": {
+              "title": "Nutzung von GitHub Copilot",
+              "description": "Das KI-Guthaben wird aus der Anmeldung in Copilot CLI auf diesem Computer ausgelesen.",
+              "kw": {
+                "credits": "KI-Guthaben"
+              }
+            }
           }
         },
         "advanced": {
@@ -11504,7 +11511,11 @@
             "ba1f9d39a6": "Antigravity-Nutzung",
             "antigravityUsageDescription": "Nutzung des Antigravity-Abonnements in der Statusleiste anzeigen.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "copilot": {
+              "title": "Nutzung von GitHub Copilot",
+              "description": "KI-Guthaben von GitHub Copilot CLI in der Statusleiste anzeigen."
+            }
           }
         },
         "auto": {
@@ -15245,6 +15256,10 @@
           "shownPluginCount_one": "{{count}} passendes Plugin angezeigt, einschließlich dieses Plugins",
           "shownPluginCount_other": "{{count}} passende Plugins angezeigt, einschließlich dieses Plugins",
           "samePublisher": "Weitere unter {{value0}} aufgeführte Plugins"
+        },
+        "CopilotAccountsSection": {
+          "loading": "Wird geladen…",
+          "settingsLink": "Copilot-Einstellungen"
         }
       },
       "right": {

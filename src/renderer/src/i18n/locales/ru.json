@@ -11609,7 +11609,14 @@
             "54c541fc6e": "Учётные записи Codex",
             "4518496456": "Активная учётная запись Codex",
             "be3a748ebb": "Учётные записи Claude",
-            "9b6ce52c36": "Использование MiniMax"
+            "9b6ce52c36": "Использование MiniMax",
+            "copilot": {
+              "title": "Использование GitHub Copilot",
+              "description": "Кредиты ИИ считываются из учётной записи, в которую вы вошли в Copilot CLI на этом компьютере.",
+              "kw": {
+                "credits": "ИИ-кредиты"
+              }
+            }
           }
         },
         "advanced": {
@@ -11890,7 +11897,11 @@
             "ba1f9d39a6": "Использование Antigravity",
             "antigravityUsageDescription": "Показывать использование подписки Antigravity в строке состояния.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "copilot": {
+              "title": "Использование GitHub Copilot",
+              "description": "Показывать кредиты ИИ GitHub Copilot CLI в строке состояния."
+            }
           }
         },
         "auto": {
@@ -15653,6 +15664,10 @@
           "kitty_title": "Импортировать из Kitty",
           "kitty_description": "Проверьте настройки, которые будут импортированы из вашего kitty.conf и включённых в него файлов.",
           "kitty_not_found": "kitty.conf на этом компьютере не найден. Выберите файл конфигурации, чтобы импортировать его из другого места."
+        },
+        "CopilotAccountsSection": {
+          "loading": "Загрузка…",
+          "settingsLink": "Настройки Copilot"
         }
       },
       "right": {

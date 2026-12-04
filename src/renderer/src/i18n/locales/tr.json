@@ -11226,7 +11226,14 @@
             "54c541fc6e": "Codex Hesapları",
             "4518496456": "Etkin Codex Hesabı",
             "be3a748ebb": "Claude Hesapları",
-            "9b6ce52c36": "MiniMax Kullanımı"
+            "9b6ce52c36": "MiniMax Kullanımı",
+            "copilot": {
+              "title": "GitHub Copilot kullanımı",
+              "description": "Yapay zekâ kredileri bu bilgisayarda Copilot CLI’da oturum açtığınız hesaptan okunur.",
+              "kw": {
+                "credits": "Yapay zekâ kredileri"
+              }
+            }
           }
         },
         "advanced": {
@@ -11507,7 +11514,11 @@
             "ba1f9d39a6": "Antigravity kullanımı",
             "antigravityUsageDescription": "Durum çubuğunda Antigravity abonelik kullanımını gösterin.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "copilot": {
+              "title": "GitHub Copilot kullanımı",
+              "description": "GitHub Copilot CLI yapay zekâ kredilerini durum çubuğunda göster."
+            }
           }
         },
         "auto": {
@@ -15245,6 +15256,10 @@
             "optional": "içindeki yer tutuculardan biri boşsa bu bölüm gösterilmez",
             "namedUsagePools": "adlandırılmış kullanım havuzları, örn. Antigravity ve Cursor plan havuzları"
           }
+        },
+        "CopilotAccountsSection": {
+          "loading": "Yükleniyor…",
+          "settingsLink": "Copilot ayarları"
         }
       },
       "right": {

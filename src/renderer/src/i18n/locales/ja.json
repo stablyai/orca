@@ -10322,7 +10322,14 @@
             "54c541fc6e": "Codex アカウント",
             "4518496456": "アクティブな Codex アカウント",
             "be3a748ebb": "Claude アカウント",
-            "9b6ce52c36": "MiniMax 使用量"
+            "9b6ce52c36": "MiniMax 使用量",
+            "copilot": {
+              "title": "GitHub Copilot の使用量",
+              "description": "このコンピューターで Copilot CLI にサインインしているアカウントの AI クレジットです。",
+              "kw": {
+                "credits": "AI クレジット"
+              }
+            }
           }
         },
         "advanced": {
@@ -10603,7 +10610,11 @@
             "ba1f9d39a6": "Antigravity 使用量",
             "antigravityUsageDescription": "ステータスバーに Antigravity サブスクリプションの使用量を表示します。",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "copilot": {
+              "title": "GitHub Copilot の使用量",
+              "description": "GitHub Copilot CLI の AI クレジットをステータスバーに表示します。"
+            }
           }
         },
         "auto": {
@@ -14363,6 +14374,10 @@
           "shownPluginCount_one": "これを含む {{count}} 件の一致するプラグインを表示",
           "shownPluginCount_other": "これを含む {{count}} 件の一致するプラグインを表示",
           "samePublisher": "{{value0}} として掲載された他のプラグイン"
+        },
+        "CopilotAccountsSection": {
+          "loading": "読み込み中…",
+          "settingsLink": "Copilot の設定"
         }
       },
       "right": {

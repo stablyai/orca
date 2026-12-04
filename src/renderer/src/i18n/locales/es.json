@@ -10603,7 +10603,14 @@
             "54c541fc6e": "Cuentas de Codex",
             "4518496456": "Cuenta activa de Codex",
             "be3a748ebb": "Cuentas de Claude",
-            "9b6ce52c36": "Uso de MiniMax"
+            "9b6ce52c36": "Uso de MiniMax",
+            "copilot": {
+              "title": "Uso de GitHub Copilot",
+              "description": "Créditos de IA que se consultan en la sesión de Copilot CLI de este equipo.",
+              "kw": {
+                "credits": "Créditos de IA"
+              }
+            }
           }
         },
         "advanced": {
@@ -10884,7 +10891,11 @@
             "ba1f9d39a6": "Uso de Antigravity",
             "antigravityUsageDescription": "Muestra el uso de suscripción de Antigravity en la barra de estado.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "copilot": {
+              "title": "Uso de GitHub Copilot",
+              "description": "Mostrar los créditos de IA de GitHub Copilot CLI en la barra de estado."
+            }
           }
         },
         "auto": {
@@ -14689,6 +14700,10 @@
           "shownPluginCount_other": "{{count}} complementos coincidentes mostrados, incluido este",
           "samePublisher": "Más elementos incluidos como {{value0}}",
           "shownPluginCount_many": "{{count}} complementos coincidentes mostrados, incluido este"
+        },
+        "CopilotAccountsSection": {
+          "loading": "Cargando…",
+          "settingsLink": "Configuración de Copilot"
         }
       },
       "right": {

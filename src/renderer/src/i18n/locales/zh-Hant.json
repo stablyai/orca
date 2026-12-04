@@ -11062,7 +11062,14 @@
             "54c541fc6e": "Codex 帳戶",
             "4518496456": "使用中的 Codex 帳戶",
             "be3a748ebb": "Claude 帳戶",
-            "9b6ce52c36": "MiniMax 用量"
+            "9b6ce52c36": "MiniMax 用量",
+            "copilot": {
+              "title": "GitHub Copilot 用量",
+              "description": "從您在這部電腦上登入 Copilot CLI 的帳戶讀取 AI 點數。",
+              "kw": {
+                "credits": "AI 點數"
+              }
+            }
           }
         },
         "advanced": {
@@ -11343,7 +11350,11 @@
             "ba1f9d39a6": "Antigravity 用量",
             "antigravityUsageDescription": "在狀態列中顯示 Antigravity 訂閱用量。",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "copilot": {
+              "title": "GitHub Copilot 用量",
+              "description": "在狀態列顯示 GitHub Copilot CLI 的 AI 點數。"
+            }
           }
         },
         "auto": {
@@ -15081,6 +15092,10 @@
           "shownPluginCount_one": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "shownPluginCount_other": "顯示 {{count}} 個符合的外掛，包括此外掛",
           "samePublisher": "更多列為 {{value0}} 的外掛"
+        },
+        "CopilotAccountsSection": {
+          "loading": "載入中…",
+          "settingsLink": "Copilot 設定"
         }
       },
       "right": {

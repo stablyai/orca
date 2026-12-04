@@ -6143,7 +6143,11 @@
             "ba1f9d39a6": "Uso do Antigravity",
             "antigravityUsageDescription": "Mostra o uso da assinatura do Antigravity na barra de status.",
             "antigravityKeyword": "antigravity",
-            "51b0ccd6a2": "google"
+            "51b0ccd6a2": "google",
+            "copilot": {
+              "title": "Uso do GitHub Copilot",
+              "description": "Mostrar os créditos de IA do GitHub Copilot CLI na barra de status."
+            }
           }
         },
         "repository": {
@@ -7269,7 +7273,14 @@
             "54c541fc6e": "Contas do Codex",
             "4518496456": "Conta Ativa do Codex",
             "be3a748ebb": "Contas do Claude",
-            "9b6ce52c36": "Uso do MiniMax"
+            "9b6ce52c36": "Uso do MiniMax",
+            "copilot": {
+              "title": "Uso do GitHub Copilot",
+              "description": "Créditos de IA consultados na sessão do Copilot CLI neste computador.",
+              "kw": {
+                "credits": "Créditos de IA"
+              }
+            }
           }
         },
         "AppearancePane": {
@@ -11609,6 +11620,10 @@
           "cancel": "Cancelar",
           "confirm": "Remover",
           "unknownHost": "Host desconhecido"
+        },
+        "CopilotAccountsSection": {
+          "loading": "Carregando…",
+          "settingsLink": "Configurações do Copilot"
         }
       },
       "right": {
