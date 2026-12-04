@@ -1,6 +1,5 @@
 import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { sameAccountHome } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-route'
@@ -9,7 +8,10 @@ import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
 import type { UsageLimitAccountSwitching } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-types'
-import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHomePath,
+  type AgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'

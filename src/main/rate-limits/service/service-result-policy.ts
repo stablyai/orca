@@ -126,49 +126,6 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     }
   }
 
-  protected applyInactiveClaudeFetch(
-    fresh: ProviderRateLimits,
-    before: ProviderRateLimits | null,
-    current: ProviderRateLimits | null,
-    startedAt: number
-  ): ProviderRateLimits {
-    if (!current || current === before) {
-      return this.applyStalePolicy(fresh, before)
-    }
-    const liveAccount = current.usageMetadata?.readingAccount
-    const fetchedAccount = fresh.usageMetadata?.readingAccount
-    if (
-      fresh.status !== 'ok' ||
-      current.status !== 'ok' ||
-      current.usageMetadata?.source !== 'live-session' ||
-      hasKnownProvenanceChange(current, fresh) ||
-      (liveAccount && fetchedAccount && !isSameUsageSlot(liveAccount, fetchedAccount))
-    ) {
-      return current
-    }
-    // Completion does not timestamp the provider's sample. A reused reading can be older still.
-    const fetchedObservedAt = Math.min(startedAt, fresh.updatedAt)
-    if (current.updatedAt < fetchedObservedAt) {
-      return this.applyStalePolicy(fresh, before)
-    }
-    const live = withoutResetWindows(current, Date.now())
-    // Native receipts only observe session/weekly. The shared merge distinguishes those changes
-    // from inherited windows and retains fetched-only fields such as Fable and the plan.
-    return this.applyFetchAlongsideLive(
-      {
-        ...fresh,
-        fableWeekly: fresh.fableWeekly === undefined ? live.fableWeekly : fresh.fableWeekly,
-        planType: fresh.planType === undefined ? live.planType : fresh.planType,
-        usageMetadata: {
-          authProvenance: live.usageMetadata?.authProvenance,
-          ...fresh.usageMetadata
-        }
-      },
-      before,
-      live
-    )
-  }
-
   protected trackActiveFailureStreak(
     provider: ActiveRateLimitProvider,
     fresh: ProviderRateLimits

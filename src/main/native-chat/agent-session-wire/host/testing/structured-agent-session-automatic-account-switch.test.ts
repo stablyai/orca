@@ -11,6 +11,7 @@ import { installClaudeProfileRouter } from '../../../../claude-accounts/profiles
 import { claudeStateFile } from '../../../../claude-accounts/sign-in/claude-account-folder'
 import { switchAccountAfterLimit } from '../../../../providers/accounts/automatic-account-switch'
 import { applyAutomaticAccountSwitchSettingsUpdate } from '../../../../persistence/applying-settings/automatic-account-switch-settings-update'
+import { readSavedUsageLimitCut } from '../../recovery/structured-agent-session-usage-limit-chain'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -139,20 +140,26 @@ it.each(['new evidence', 'restart', 'Stop', 'experiment off', 'setting off'] as 
                 )
         }
       })
-      const { host, store } = rig
+      const { host: originalHost, store } = rig
       await eventually(() =>
-        expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+        expect(originalHost.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe(
+          'ready'
+        )
       )
-      await host.setSessionTabVisibility(SESSION, true)
-      const { journal } = await host.conversation(SESSION)
+      await originalHost.setSessionTabVisibility(SESSION, true)
+      const { journal } = await originalHost.conversation(SESSION)
       await appendUsageLimitedTurn(journal, {
         resetsAt: RESET,
         fence: store.getRecord(SESSION)!.lease.runtimeFence
       })
-      await host.flushAllStreamedEvents()
-      await eventually(async () =>
-        expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ resetsAt: RESET })
+      originalHost.usageLimitContinue.dispose()
+      await rig.restartHostProcess()
+      const { host } = rig
+      const cut = await readSavedUsageLimitCut(
+        host.collaboratorsForTests().deps.journalDatabase,
+        SESSION
       )
+      expect(cut).toMatchObject({ resetsAt: RESET })
 
       await host.usageLimitContinue.tick()
       expect(automaticAccountSwitchAfter(settings, 'codex')).toBe(Infinity)
@@ -182,7 +189,11 @@ it.each(['new evidence', 'restart', 'Stop', 'experiment off', 'setting off'] as 
         host.usageLimitContinue.dispose()
         await rig.restartHostProcess()
       } else if (outcome === 'Stop') {
-        await rig.stop()
+        await host.usageLimitContinue.cancel({
+          sessionId: SESSION,
+          turnItemId: cut!.turnItemId,
+          resetsAt: RESET
+        })
       } else if (outcome === 'experiment off' || outcome === 'setting off') {
         const update = (requested: Partial<typeof settings>) => {
           const applied = { ...requested }

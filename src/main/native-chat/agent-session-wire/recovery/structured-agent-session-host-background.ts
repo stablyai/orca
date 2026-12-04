@@ -96,7 +96,10 @@ function beginAccountSwitch(
       },
       apply: async () => {
         for (const provider of ['claude', 'codex', 'antigravity'] as const) {
-          const candidates = cuts[provider]
+          const currentAfter = auto.automaticSwitchAfter?.(provider) ?? Infinity
+          const candidates = cuts[provider].filter(
+            (candidate) => candidate.cut.turnEndedAt > currentAfter && isCurrent(candidate)
+          )
           if (!candidates.length || !active()) {
             retries.clear(provider)
             continue
@@ -152,7 +155,7 @@ function beginAccountSwitch(
             )
             if (trigger) {
               const stillCurrent = () =>
-                isCurrent(trigger) && auto.automaticSwitchAfter?.(provider) === after[provider]
+                isCurrent(trigger) && auto.automaticSwitchAfter?.(provider) === currentAfter
               await commitAtCut(trigger, async () => {
                 if (stillCurrent()) {
                   // Hold the chat lock for the cut check only, not for provider I/O.

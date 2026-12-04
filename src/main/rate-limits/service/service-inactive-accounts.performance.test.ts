@@ -11,7 +11,7 @@ it.each([100, 1_000])(
     const service = new RateLimitService()
     const now = Date.now()
     const slot = (accountId: string) => ({ accountId, runtime: 'host' as const, wslDistro: null })
-    const ids = Array.from({ length: size }, (_, index) => `backup-${index}`).reverse()
+    const ids = Array.from({ length: size }, (_, index) => `backup-${size - index - 1}`)
     const first = ids[0]
     const readStarted = Promise.withResolvers<void>()
     const finishFirst = Promise.withResolvers<void>()
