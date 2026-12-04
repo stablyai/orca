@@ -58,5 +58,7 @@ export type JournalAutomaticSubmissionResult =
       body: AgentJournalMessageItem
       /** Handed into the running turn rather than opening one. */
       steer: boolean
+      /** The agent picked for this card; the host switches to it before handing the send over. */
+      targetSelection?: StructuredAgentSessionTargetSelection
     }
   | { kind: 'failed'; messageId: string; failure: JournalSqlFailure }

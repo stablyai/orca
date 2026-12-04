@@ -7,7 +7,7 @@ import { structuredAgentSessionConversationFence } from '../host/structured-agen
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionQueuedMessageDrain } from './structured-agent-session-queued-messages'
 import { commitPendingStructuredAgentSessionProviderSwitch } from '../operations/structured-agent-session-provider-switch'
-import { commitQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
+import { stageQueuedStructuredAgentSessionTarget } from '../operations/structured-agent-session-queued-target-commit'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   deleteQueuedStructuredAgentMessage,
@@ -100,8 +100,14 @@ export function wireStructuredAgentSessionQueuedMessages(
     onMessageAdmitted: (message) => context().deps.onMessageAdmitted?.(message),
     commitPendingProviderSwitch: (sessionId) =>
       commitPendingStructuredAgentSessionProviderSwitch(context(), sessionId),
-    commitTargetSelection: (sessionId, target, messageId) =>
-      commitQueuedStructuredAgentSessionTarget(context(), sessionId, target, messageId),
+    stageTargetSelection: (sessionId, target, clientMessageId, closed) =>
+      stageQueuedStructuredAgentSessionTarget(
+        context(),
+        sessionId,
+        target,
+        clientMessageId,
+        closed
+      ),
     isProviderSwitchReleased: () =>
       context().deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased(),
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)

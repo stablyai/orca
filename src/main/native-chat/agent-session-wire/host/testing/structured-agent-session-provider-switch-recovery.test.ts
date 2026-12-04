@@ -238,6 +238,90 @@ describe('in-chat harness switching recovery & boundary guards', () => {
     ).toMatchObject({ state: 'waiting', holdReason: null })
   })
 
+  async function queuePickBehindRunningTurn(): Promise<{
+    current: QueuedMessageTestRig
+    running: string
+    messageId: string
+  }> {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome
+      }
+    })
+    rig = current
+    const running = await current.workingSend()
+    const queued = await current.send('Run this on Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    }).result
+    if (!queued.ok || !('queued' in queued.value)) {
+      throw new Error('expected the pick to queue')
+    }
+    return { current, running, messageId: queued.value.queued.messageId }
+  }
+
+  async function expectStillOnClaude(current: QueuedMessageTestRig): Promise<void> {
+    await waitForIdleLoop(current)
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
+    expect(await listHarnessSwitchDividers(current)).toEqual([])
+  }
+
+  it('leaves the chat on its agent when Stop lands between the pick and its claim', async () => {
+    const { current } = await queuePickBehindRunningTurn()
+    expect(await current.stop()).toMatchObject({ ok: true })
+    await expectStillOnClaude(current)
+  })
+
+  it('leaves the chat on its agent when the picked card is deleted before its claim', async () => {
+    const { current, running, messageId } = await queuePickBehindRunningTurn()
+    expect(await current.deleteQueued(messageId)).toMatchObject({ ok: true })
+    await current.settleAccepted(running, 'running')
+    await expectStillOnClaude(current)
+    expect(current.dispatch.mock.calls).toHaveLength(1)
+  })
+
+  it('never switches for a picked card whose claim is refused', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome,
+        assertQueuedMessageAllowed: () => {
+          throw new Error('not allowed')
+        }
+      }
+    })
+    rig = current
+    const running = await current.workingSend()
+    const queued = await current.send('Run this on Codex', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    }).result
+    if (!queued.ok || !('queued' in queued.value)) {
+      throw new Error('expected the pick to queue')
+    }
+    const { messageId } = queued.value.queued
+    await current.settleAccepted(running, 'running')
+    await eventually(async () =>
+      expect(
+        await current.host
+          .collaboratorsForTests()
+          .sessions.get(SESSION)!
+          .journal.queuedMessages.get(messageId)
+      ).toMatchObject({ holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED })
+    )
+    await expectStillOnClaude(current)
+  })
+
+  it('leaves the chat on its agent after a crash between the pick and its claim', async () => {
+    const { current } = await queuePickBehindRunningTurn()
+    await current.crashRestartHostFromDisk()
+    await expectStillOnClaude(current)
+  })
+
   it('drops a stray target while the gate is off and sends on the current agent', async () => {
     release.on = false
     const current = await createQueuedMessageTestRig({

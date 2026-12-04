@@ -136,7 +136,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         messageId: card.messageId,
         clientMessageId: operation.clientMessageId,
         body: card.body,
-        steer: steer === true
+        steer: steer === true,
+        ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
       } satisfies JournalAutomaticSubmissionResult,
       journalSqlInputCoordinates(target.epoch, result.coordinates),
       result.items.map((item) => item.itemId)

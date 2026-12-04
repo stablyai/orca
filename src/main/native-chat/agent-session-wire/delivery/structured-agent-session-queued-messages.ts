@@ -17,7 +17,6 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { QueuedTargetCommit } from '../operations/structured-agent-session-queued-target-commit'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
@@ -38,13 +37,14 @@ export type QueuedMessageDrainDeps = {
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
   /** Commits a staged harness switch before claiming queued messages so the divider precedes them. */
   commitPendingProviderSwitch?: (sessionId: string) => Promise<boolean>
-  /** Commits the selected target on the card about to be claimed, never on settlement alone. */
-  commitTargetSelection?: (
+  /** Stages the pick of the card just claimed; the delivery loop commits it before handover. */
+  stageTargetSelection?: (
     sessionId: string,
     target: StructuredAgentSessionTargetSelection,
-    messageId: string
-  ) => Promise<QueuedTargetCommit>
-  /** Unreleased, the drain never reads targets, so gate-off dispatch stays exactly as before. */
+    clientMessageId: string,
+    closed: () => boolean
+  ) => Promise<boolean>
+  /** Unreleased, claimed picks are ignored, so gate-off dispatch stays exactly as before. */
   isProviderSwitchReleased?: () => boolean
   logger: StructuredAgentSessionLogger
 }
@@ -88,6 +88,48 @@ export class StructuredAgentSessionQueuedMessageDrain {
       })
   }
 
+  /** A pick that cannot resolve takes its send back as a held card, so it never runs elsewhere. */
+  private async stageTargetSelection(
+    sessionId: string,
+    journal: StructuredAgentSessionHostSession['journal'],
+    fence: number,
+    claimed: {
+      messageId: string
+      clientMessageId: string
+      targetSelection?: StructuredAgentSessionTargetSelection
+    }
+  ): Promise<void> {
+    if (!claimed.targetSelection) {
+      return
+    }
+    try {
+      await this.deps.stageTargetSelection?.(
+        sessionId,
+        claimed.targetSelection,
+        claimed.clientMessageId,
+        () => this.disposed
+      )
+    } catch (error) {
+      await journal.write({
+        kind: 'hold-unsent',
+        fence,
+        hold: {
+          cause: 'chatClosed',
+          select: { only: { clientMessageId: claimed.clientMessageId, fence } }
+        }
+      })
+      await journal.queuedMessages.hold({
+        messageIds: [claimed.messageId],
+        reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
+      })
+      this.deps.logger.warn(`resolving queued target ${claimed.targetSelection.agent} failed`, {
+        scope: 'queued-target-selection',
+        sessionId,
+        error
+      })
+    }
+  }
+
   private async step(sessionId: string): Promise<void> {
     const session = this.deps.sessions.get(sessionId)
     if (this.disposed || !session) {
@@ -101,46 +143,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
     }
-    // Also heals a committed switch's missing divider so the next card lands after it.
-    const switchRecord = this.deps.getRecord(sessionId)
-    if (switchRecord?.pendingProviderSwitch || switchRecord?.providerHandoff?.dividerItemId) {
+    if (this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
       const switched = await this.deps.commitPendingProviderSwitch?.(sessionId)
       if (switched || this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
-        return
-      }
-    }
-    const targetCard = this.deps.isProviderSwitchReleased?.()
-      ? await journal.queuedMessages.nextInputCard()
-      : undefined
-    if (targetCard?.targetSelection) {
-      try {
-        const commit = await this.deps.commitTargetSelection?.(
-          sessionId,
-          targetCard.targetSelection,
-          targetCard.messageId
-        )
-        if (commit === 'committed') {
-          this.schedule(sessionId)
-          return
-        }
-        // Settling the current agent's work schedules the drain again.
-        if (commit === 'deferred') {
-          return
-        }
-      } catch (error) {
-        await journal.queuedMessages.hold({
-          messageIds: [targetCard.messageId],
-          reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
-        })
-        this.deps.logger.warn(
-          `resolving queued target ${targetCard.targetSelection.agent} failed`,
-          {
-            scope: 'queued-target-selection',
-            sessionId,
-            error
-          }
-        )
-        this.schedule(sessionId)
         return
       }
     }
@@ -180,6 +185,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
+      if (result.targetSelection && this.deps.isProviderSwitchReleased?.()) {
+        await this.stageTargetSelection(sessionId, journal, fence, result)
+      }
       const record = this.deps.getRecord(sessionId)
       if (record) {
         this.deps.onMessageAdmitted?.({

@@ -20,7 +20,10 @@ import {
   canRestorePreviousProviderHandleChain,
   isProviderHandoffBoundaryIntact
 } from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
-import { holdProviderSwitchQueuedTurns } from '../delivery/structured-agent-session-queued-pause'
+import {
+  holdProviderSwitchQueuedTurns,
+  pickedSendTakenBack
+} from '../delivery/structured-agent-session-queued-pause'
 import {
   appendHarnessSwitchDivider,
   buildProviderSwitchHandoff,
@@ -104,7 +107,6 @@ export async function commitProviderSwitchOnRecord(
     accountHome: AgentSessionAccountHome
     options?: Record<string, string>
     permissionMode?: string
-    keepQueuedMessageId?: string
   }
 ): Promise<AgentSessionRecord> {
   const now = context.now()
@@ -140,11 +142,7 @@ export async function commitProviderSwitchOnRecord(
         })
       : undefined
   // Hold pre-switch queued submissions/cards before committing the switch so a failed hold never leaves them runnable on the new provider.
-  const heldQueuedTurns = await holdProviderSwitchQueuedTurns(
-    session.journal,
-    record.lease.runtimeFence,
-    target.keepQueuedMessageId
-  )
+  const heldQueuedTurns = await holdProviderSwitchQueuedTurns(session.journal, record)
   // Use physicalCursor so imported transcripts match the physical epoch stored on queued cards.
   const switchedAtPosition = session.journal.physicalCursor()
   const updated = await context.deps.store.updateRecord(sessionId, {
@@ -205,10 +203,12 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
   if (!record?.pendingProviderSwitch || !session) {
     return false
   }
-  // Unreleased, a switch staged by an earlier build is dropped and the chat stays on its agent.
+  // Unreleased, a switch staged by an earlier build is dropped and the chat stays on its agent, as
+  // it does when a Stop, restart or failure took a picked send back.
   if (
     !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) ||
-    !hostSupportsTargetAgent(context.deps, record, record.pendingProviderSwitch.provider)
+    !hostSupportsTargetAgent(context.deps, record, record.pendingProviderSwitch.provider) ||
+    (await pickedSendTakenBack(session.journal, record.pendingProviderSwitch))
   ) {
     await context.deps.store.updateRecord(sessionId, {
       kind: 'clear-pending-provider-switch',
