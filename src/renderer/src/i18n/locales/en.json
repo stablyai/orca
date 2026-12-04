@@ -32518,14 +32518,22 @@
       "movedBackDescription": "Its agents and terminals kept running.",
       "reopenAction": "Reopen",
       "showAction": "Show",
-      "moveFailedTitle": "Could not move workspace to window"
+      "moveFailedTitle": "Could not move workspace to window",
+      "reparentedTitle": "{{name}} moved to {{window}} with its parent",
+      "moveFailedNoActiveWorkspace": "Select a workspace before moving it to a new window",
+      "moveFailedArchived": "Archived workspaces cannot be opened in a new window"
     }
   },
   "ownership": {
     "createdElsewhere": {
       "title": "{{name}} created in {{window}}",
       "projectDescription": "{{project}} lives in its own window.",
-      "show": "Show"
+      "show": "Show",
+      "agentNotStartedDescription": "The agent was not started. Start it in {{window}}.",
+      "openWindow": "Open {{window}}"
     }
+  },
+  "floatingTerminal": {
+    "claimFailed": "Could not move floating terminal to this window."
   }
 }

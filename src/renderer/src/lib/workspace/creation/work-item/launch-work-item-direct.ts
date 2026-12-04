@@ -4,7 +4,7 @@ import { confirmDirectWorkItemSetup, prepareDirectWorkItemSetup } from './direct
 import type { DirectWorkItemLaunchResult } from './direct-work-item-setup'
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import { isCreatedWorkspaceOwnedElsewhere } from '@/lib/workspace/ownership/window-ownership-client'
+import { checkCreatedWorkspaceOwnedElsewhere } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import {
   directWorkItemFailureReporter,
   gitLabIssueNumber,
@@ -194,7 +194,7 @@ export async function launchWorkItemDirect(
       }
     )
     const { id: worktreeId, path: worktreePath } = result.worktree
-    if (isCreatedWorkspaceOwnedElsewhere(result.ownerWindowKey)) {
+    if (checkCreatedWorkspaceOwnedElsewhere(result, true, context.executionHostId)) {
       return true
     }
 

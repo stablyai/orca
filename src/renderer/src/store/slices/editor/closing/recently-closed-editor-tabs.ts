@@ -106,6 +106,7 @@ export function createRecentlyClosedEditorTabs(
             return {
               openFiles: s.openFiles.filter((f) => kept.has(f.id)),
               editorDrafts: keptOnly(s.editorDrafts),
+              frameEditorDraftsByFileId: keptOnly(s.frameEditorDraftsByFileId),
               editorCursorLine: keptOnly(s.editorCursorLine),
               activeFileId: null,
               activeTabType: 'terminal',
@@ -130,6 +131,11 @@ export function createRecentlyClosedEditorTabs(
           const remainingFileIds = new Set(newFiles.map((f) => f.id))
           const newEditorDrafts = Object.fromEntries(
             Object.entries(s.editorDrafts).filter(([fileId]) => remainingFileIds.has(fileId))
+          )
+          const newFrameEditorDraftsByFileId = Object.fromEntries(
+            Object.entries(s.frameEditorDraftsByFileId).filter(([fileId]) =>
+              remainingFileIds.has(fileId)
+            )
           )
           const newMarkdownViewMode = Object.fromEntries(
             Object.entries(s.markdownViewMode).filter(([fileId]) => remainingFileIds.has(fileId))
@@ -201,6 +207,7 @@ export function createRecentlyClosedEditorTabs(
           return {
             openFiles: newFiles,
             editorDrafts: newEditorDrafts,
+            frameEditorDraftsByFileId: newFrameEditorDraftsByFileId,
             editorCursorLine: newEditorCursorLine,
             activeFileId: null,
             // Why: closing every editor can leave no renderable surface; clear the active worktree so the renderer shows the landing page, not a blank workspace.

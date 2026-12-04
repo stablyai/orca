@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
-  workspaceIdentityOf
+  workspaceIdentityOf,
+  type WindowOwnershipSnapshot
 } from '../../../../shared/window-ownership/window-claims'
 import {
   abortOwnershipReleaseHold,
@@ -20,7 +21,15 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { createSetActiveWorktree } from '@/store/slices/worktrees/session/set-active-worktree'
 import { createSetActiveFolderWorkspace } from '@/store/slices/worktrees/session/set-active-folder-workspace'
+import {
+  canGoBackWorktreeHistory,
+  canGoForwardWorktreeHistory
+} from '@/store/slices/ui/workspace-navigation-history'
+import { computeUnmountedSidebarRows } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
+import { useAppStore } from '@/store/index'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
 
 type TestWindow = {
   api?: {
@@ -201,5 +210,166 @@ describe('O1 renderer follow-ups: guard bypass and created-elsewhere (REVIEW-557
     expect(isCreatedWorkspaceOwnedElsewhere(MAIN_WINDOW_KEY)).toBe(true)
     // Verify identity helper remains consistent with local host.
     expect(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo-a::/ws1')).toBe('local|repo-a::/ws1')
+  })
+
+  it('LOW 11: history selectors evaluate purely against the passed ownership snapshot', () => {
+    installFakeWindow(MAIN_WINDOW_KEY)
+    // Module snapshot still says main owns everything.
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+
+    const ws1 = 'repo-a::/ws1'
+    const ws2 = 'repo-a::/ws2'
+    const ws3 = 'repo-a::/ws3'
+    const makeWt = (id: string): Worktree => ({
+      id,
+      repoId: 'repo-a',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      path: `/p/${id}`,
+      head: 'abc',
+      branch: 'refs/heads/main',
+      isBare: false,
+      isMainWorktree: false,
+      displayName: id,
+      comment: '',
+      linkedIssue: null,
+      linkedLinearIssue: null,
+      linkedPR: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal history slice fixture for pure selector unit test.
+    const fakeHistoryState = {
+      worktreeNavHistory: [ws1, ws2, ws3],
+      worktreeNavHistoryIndex: 1,
+      folderWorkspaces: [],
+      worktreesByRepo: { 'repo-a': [makeWt(ws1), makeWt(ws2), makeWt(ws3)] }
+    } as never
+
+    // With explicit snapshot moving ws1 and ws3 to another window, pure selectors immediately return false.
+    const movedSnapshot: WindowOwnershipSnapshot = {
+      claims: [
+        {
+          windowKey: 'win-2',
+          windowNumber: 2,
+          claims: [{ kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: ws1 }]
+        }
+      ],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, ws1)]: 'win-2',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, ws3)]: 'win-2'
+      }
+    }
+    expect(canGoBackWorktreeHistory(fakeHistoryState, movedSnapshot)).toBe(false)
+    expect(canGoForwardWorktreeHistory(fakeHistoryState, movedSnapshot)).toBe(false)
+  })
+
+  it('REVIEW-56155: computeUnmountedSidebarRows in a project window applies U3 project scope and ignores main repo filters', () => {
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        api: {
+          ownership: {
+            windowKey: 'win-proj-a',
+            windowKind: 'project',
+            select: vi.fn(async () => ({ ok: true }))
+          }
+        }
+      },
+      configurable: true,
+      writable: true
+    })
+
+    const repoA: Repo = {
+      id: 'repo-a',
+      path: '/repos/a',
+      displayName: 'Alpha',
+      badgeColor: '#3b82f6',
+      addedAt: 1
+    }
+    const repoB: Repo = {
+      id: 'repo-b',
+      path: '/repos/b',
+      displayName: 'Beta',
+      badgeColor: '#10b981',
+      addedAt: 2
+    }
+    const mk = (id: string, repoId: string): Worktree => ({
+      id,
+      repoId,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      path: `/wt/${id}`,
+      head: 'abc',
+      branch: `refs/heads/${id}`,
+      isBare: false,
+      isMainWorktree: false,
+      displayName: id,
+      comment: '',
+      linkedIssue: null,
+      linkedLinearIssue: null,
+      linkedPR: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 100
+    })
+    const wtA1 = mk('repo-a::wt1', 'repo-a')
+    const wtB1 = mk('repo-b::wt1', 'repo-b')
+
+    const prevState = useAppStore.getState()
+    useAppStore.setState({
+      repos: [repoA, repoB],
+      worktreesByRepo: { 'repo-a': [wtA1], 'repo-b': [wtB1] },
+      folderWorkspaces: [
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal folder workspace fixture for unmounted project scope test.
+        {
+          id: 'folder-1',
+          name: 'Scratch',
+          path: '/tmp/scratch',
+          addedAt: 1
+        } as never
+      ],
+      groupBy: 'repo',
+      sortBy: 'name',
+      // Main has repo-b filtered; project window for repo-a must ignore main's repo filter.
+      filterRepoIds: ['repo-b'],
+      collapsedGroups: new Set(['repo:repo-a'])
+    })
+
+    try {
+      // Pending scope (claim not yet in snapshot) yields no unmounted rows.
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+      expect(computeUnmountedSidebarRows()).toEqual([])
+
+      // Once project claim is present, only repo-a's rows appear (no repo-b, no folder workspaces, no repo headers).
+      setWindowOwnershipSnapshot({
+        claims: [
+          {
+            windowKey: 'win-proj-a',
+            windowNumber: 2,
+            claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-a' }]
+          }
+        ],
+        ownerByWorkspace: {
+          [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtA1.id)]: 'win-proj-a'
+        }
+      })
+      const rows = computeUnmountedSidebarRows()
+      expect(rows.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual([wtA1.id])
+      expect(rows.some((r) => r.type === 'folder-workspace')).toBe(false)
+      expect(rows.some((r) => r.type === 'header' && r.repo !== undefined)).toBe(false)
+    } finally {
+      useAppStore.setState({
+        repos: prevState.repos,
+        worktreesByRepo: prevState.worktreesByRepo,
+        folderWorkspaces: prevState.folderWorkspaces,
+        groupBy: prevState.groupBy,
+        sortBy: prevState.sortBy,
+        filterRepoIds: prevState.filterRepoIds,
+        collapsedGroups: prevState.collapsedGroups
+      })
+    }
   })
 })

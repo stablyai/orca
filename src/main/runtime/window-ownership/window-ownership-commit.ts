@@ -50,7 +50,7 @@ export function deliverHeldInputToCurrentOwners(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
   heldInputByPty: ReadonlyMap<string, string>,
-  alreadyDelivered?: ReadonlySet<string>
+  alreadyDelivered?: Set<string>
 ): void {
   for (const [ptyId, heldInput] of heldInputByPty) {
     if (!heldInput || alreadyDelivered?.has(ptyId)) {
@@ -62,6 +62,7 @@ export function deliverHeldInputToCurrentOwners(
     }
     const owner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
     ports.ptys.movePtyToWindow(ptyId, owner, heldInput)
+    alreadyDelivered?.add(ptyId)
   }
 }
 
@@ -154,6 +155,7 @@ export function commitOwnershipTransferSync(params: {
   readonly ports: WindowOwnershipPorts
   readonly mutate: CommitMutationFn
   readonly heldInputByPty: ReadonlyMap<string, string>
+  readonly deliveredHeldPtys?: Set<string>
   readonly reason: TransferReason
   readonly requiredLiveTargetWindowKey?: string
   readonly resolveTargetView?: (
@@ -167,12 +169,13 @@ export function commitOwnershipTransferSync(params: {
   readonly allowReQuiesce?: boolean
 }): CommitOwnershipTransferResult {
   const { state, ports } = params
+  const deliveredHeldPtys = params.deliveredHeldPtys ?? new Set<string>()
   if (
     params.requiredLiveTargetWindowKey &&
     params.requiredLiveTargetWindowKey !== MAIN_WINDOW_KEY &&
     !ports.windows.isLive(params.requiredLiveTargetWindowKey)
   ) {
-    deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty)
+    deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
     return { ok: false, code: 'target_failed' }
   }
 
@@ -211,7 +214,7 @@ export function commitOwnershipTransferSync(params: {
     applicableChanges.length === 0 &&
     windowsToClose.length === 0
   ) {
-    deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty)
+    deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
     return { ok: true, appliedChanges: [] }
   }
 
@@ -246,7 +249,6 @@ export function commitOwnershipTransferSync(params: {
 
   // 2 & 3. Move PTY holders (attach-before-detach) and pass heldInput.
   const movedPtys: { ptyId: string; fromWindowKey: string }[] = []
-  const deliveredHeldPtys = new Set<string>()
   for (const change of applicableChanges) {
     const ptyIds = state.ptysByWorkspace.get(change.workspace)
     if (!ptyIds) {

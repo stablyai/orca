@@ -20,6 +20,7 @@ import {
 import { unifiedTabsKeepWorktreeSelected } from '../tabs/unified-tabs-keep-worktree-selected'
 import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
 import { isSameOwnedDocument } from '../file-ids/same-owned-editor-document'
+import { omitFileKeys } from '../buffers/editor-draft-state'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { closeFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
@@ -115,19 +116,18 @@ export function createCloseFileAction(
             s.openFiles.find((f) => f.id === fileId) ??
             (ORCA_LAYOUT_OWNER_IS_MAIN ? preClose : undefined)
           const newFiles = s.openFiles.filter((f) => !fileIdsToClose.has(f.id))
-          const newEditorDrafts = { ...s.editorDrafts }
-          const newMarkdownViewMode = { ...s.markdownViewMode }
-          const newMarkdownRichModeSizeOverride = { ...s.markdownRichModeSizeOverride }
-          const newEditorViewMode = { ...s.editorViewMode }
-          const newEditorCursorLine = { ...s.editorCursorLine }
-          for (const id of fileIdsToClose) {
-            delete newEditorDrafts[id]
-            delete newMarkdownViewMode[id]
-            delete newMarkdownRichModeSizeOverride[id]
-            delete newEditorViewMode[id]
-            // Why: editorCursorLine is keyed by fileId and grows unbounded across a long session without cleanup on close.
-            delete newEditorCursorLine[id]
-          }
+          const newEditorDrafts = omitFileKeys(s.editorDrafts, fileIdsToClose)
+          const newFrameEditorDraftsByFileId = omitFileKeys(
+            s.frameEditorDraftsByFileId,
+            fileIdsToClose
+          )
+          const newMarkdownViewMode = omitFileKeys(s.markdownViewMode, fileIdsToClose)
+          const newMarkdownRichModeSizeOverride = omitFileKeys(
+            s.markdownRichModeSizeOverride,
+            fileIdsToClose
+          )
+          const newEditorViewMode = omitFileKeys(s.editorViewMode, fileIdsToClose)
+          const newEditorCursorLine = omitFileKeys(s.editorCursorLine, fileIdsToClose)
           const markdownVisibilityKeys = new Set(fileIdsToClose)
           for (const file of preCloseFiles) {
             if (file.markdownPreviewSourceFileId) {
@@ -266,6 +266,7 @@ export function createCloseFileAction(
           return {
             openFiles: newFiles,
             editorDrafts: newEditorDrafts,
+            frameEditorDraftsByFileId: newFrameEditorDraftsByFileId,
             editorCursorLine: newEditorCursorLine,
             activeFileId: newActiveId,
             // Why: if the last editor closes with no browser/terminal surface left, return to the landing state like the terminal/browser close handlers do.

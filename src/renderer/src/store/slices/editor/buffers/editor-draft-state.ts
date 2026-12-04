@@ -26,11 +26,12 @@ function markFrameBaselinesLocallyEdited(
   let next = baselines
   for (const id of viewIds) {
     const existing = next[id]
-    if (existing?.locallyEdited) {
+    // Only mark files that actually have a frame baseline; never create orphan entries for non-frame files.
+    if (!existing || existing.locallyEdited) {
       continue
     }
     next = next === baselines ? { ...next } : next
-    next[id] = { draft: existing?.draft ?? null, locallyEdited: true }
+    next[id] = { draft: existing.draft, locallyEdited: true }
   }
   return next
 }
@@ -64,6 +65,20 @@ function clearEditorDraftsOf<
       ? { frameEditorDraftsByFileId: nextBaselines }
       : {})
   }
+}
+
+export function omitFileKeys<T>(
+  record: Record<string, T>,
+  keysToOmit: ReadonlySet<string>
+): Record<string, T> {
+  let copy: Record<string, T> | null = null
+  for (const id of keysToOmit) {
+    if (id in record) {
+      copy ??= { ...record }
+      delete copy[id]
+    }
+  }
+  return copy ?? record
 }
 
 export function createEditorDraftState(set: EditorSet): EditorDraftState {

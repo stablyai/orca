@@ -1,5 +1,16 @@
 import { Menu } from 'electron'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
+  type WindowClaim,
+  type WindowWorkspaceRef
+} from '../../shared/window-ownership/window-claims'
+import type {
+  ClaimOptions,
+  ClaimResult,
+  ClaimTarget,
+  OwnershipMoveFailedNotice
+} from '../../shared/window-ownership/window-ownership-contracts'
 import { translateMain } from '../i18n/main-i18n'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
 
@@ -128,4 +139,45 @@ export function syncAppWindowMenuFocusState(params: {
       item.checked = false
     }
   }
+}
+
+/** Execute "Move Workspace to New Window" and surface refusal feedback instead of silently doing nothing. */
+export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
+  readonly ownership:
+    | {
+        activeWorkspaceOf(windowKey: string): WindowWorkspaceRef | null
+        claim(item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult>
+      }
+    | undefined
+  readonly focusedWindowKey: string | null
+  readonly focusedWindowKind: string | null
+  readonly sendMoveFailed: (notice: OwnershipMoveFailedNotice) => void
+}): Promise<boolean> {
+  const { ownership, focusedWindowKey, focusedWindowKind, sendMoveFailed } = params
+  if (!ownership || !focusedWindowKey || focusedWindowKind === 'workspace') {
+    return false
+  }
+  const activeWorkspace = ownership.activeWorkspaceOf(focusedWindowKey)
+  if (!activeWorkspace) {
+    sendMoveFailed({ workspaces: [], targetWindowKey: '', reason: 'no_active_workspace' })
+    return false
+  }
+  const result = await ownership.claim(
+    {
+      kind: 'workspace',
+      hostId: activeWorkspace.hostId,
+      workspaceKey: activeWorkspace.workspaceKey
+    },
+    'new-window',
+    { cause: 'user', select: true }
+  )
+  // commit_failed already emits ownership:moveFailed inside the commit rollback.
+  if (!result.ok && result.code !== 'commit_failed') {
+    sendMoveFailed({
+      workspaces: [workspaceIdentityOf(activeWorkspace.hostId, activeWorkspace.workspaceKey)],
+      targetWindowKey: '',
+      reason: result.code
+    })
+  }
+  return result.ok
 }

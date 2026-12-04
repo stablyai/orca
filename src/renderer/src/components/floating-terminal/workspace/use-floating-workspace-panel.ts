@@ -6,6 +6,8 @@ import {
   useRef,
   type SetStateAction
 } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import {
   TOGGLE_FLOATING_TERMINAL_EVENT,
   requestFloatingTerminalOpenMaximized
@@ -95,20 +97,42 @@ export function useFloatingWorkspacePanel() {
       claimRequestSeqRef.current = seq
 
       if (resolvedOpen && !isFloatingTerminalOwnedByThisWindow()) {
-        // W11: summon floating terminal into this window (attach, not restart) before opening the panel.
-        void claimFloatingTerminalForThisWindow().then((claimed) => {
-          if (!claimed || claimRequestSeqRef.current !== seq) {
-            return
-          }
-          tourInteractionSnapshotRef.current = createFloatingWorkspaceTourInteractionSnapshot(
-            useAppStore.getState()
+        const showClaimFailedToast = (): void => {
+          toast.error(
+            translate(
+              'floatingTerminal.claimFailed',
+              'Could not move floating terminal to this window.'
+            )
           )
-          rememberReturnFocus()
-          setOpen(true)
-          if (enabled) {
-            persistFloatingTerminalPanelOpen(true)
-          }
-        })
+        }
+        // W11: summon floating terminal into this window (attach, not restart) before opening the panel.
+        void claimFloatingTerminalForThisWindow()
+          .then((claimed) => {
+            if (claimRequestSeqRef.current !== seq) {
+              return
+            }
+            // Re-check ownership before reporting failure: a concurrent close of the old holder may have already returned it here.
+            if (!claimed && !isFloatingTerminalOwnedByThisWindow()) {
+              showClaimFailedToast()
+              return
+            }
+            tourInteractionSnapshotRef.current = createFloatingWorkspaceTourInteractionSnapshot(
+              useAppStore.getState()
+            )
+            rememberReturnFocus()
+            setOpen(true)
+            if (enabled) {
+              persistFloatingTerminalPanelOpen(true)
+            }
+          })
+          .catch(() => {
+            if (claimRequestSeqRef.current !== seq) {
+              return
+            }
+            if (!isFloatingTerminalOwnedByThisWindow()) {
+              showClaimFailedToast()
+            }
+          })
         return
       }
 

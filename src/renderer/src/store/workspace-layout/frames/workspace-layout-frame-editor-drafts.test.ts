@@ -415,4 +415,31 @@ describe('layout-frame editor draft hydration across window moves (H1-H4)', () =
       assertGlobalInvariant(owner)
     }
   })
+
+  it('REVIEW-56106: editing a non-frame file creates no baseline entry and closing/pruning removes stale baselines', () => {
+    const winA = createWindow('main')
+    // Editing a file that never arrived from a layout frame must not create an orphan baseline entry.
+    winA.store.getState().setEditorDraft('/repo/local-only.ts', 'draft')
+    expect(winA.store.getState().frameEditorDraftsByFileId['/repo/local-only.ts']).toBeUndefined()
+
+    // Once a file arrives from a frame, closing it locally or receiving a frame without it removes its baseline.
+    const session = buildMainSession([
+      {
+        filePath: FILE_A,
+        relativePath: 'server.ts',
+        dirtyDraftContent: 'abc',
+        lastKnownDiskSignature: 'sig-1'
+      }
+    ])
+    deliverOwnerTransfer(null, winA, session)
+    expect(winA.store.getState().frameEditorDraftsByFileId[FILE_A]).toBeDefined()
+
+    winA.store.getState().setEditorDraft(FILE_A, 'abcd')
+    expect(winA.store.getState().frameEditorDraftsByFileId[FILE_A]?.locallyEdited).toBe(true)
+
+    // Simulate local removal from openFiles before a frame arrives; the next frame prunes the orphan baseline.
+    winA.store.setState({ openFiles: [] })
+    deliverRecordsUpdate(winA, buildMainSession([]))
+    expect(winA.store.getState().frameEditorDraftsByFileId[FILE_A]).toBeUndefined()
+  })
 })

@@ -10,11 +10,13 @@ import {
 import { resolveProjectMembershipRoots } from '../../window-ownership/project-membership-roots'
 import {
   desiredOwners,
-  ownerByWorkspaceRecord
+  ownerByWorkspaceRecord,
+  parentWindowKeyOfClaim
 } from '../../window-ownership/window-owner-resolution'
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { Worktree } from '../../worktree/types'
 import { planSidebarRows } from '../sidebar-row-plan'
+import { getWorkspaceStatusGroupKey } from '../../workspace/status/workspace-statuses'
 import type { WorktreeGroupBy } from '../row-types'
 import { OTHER_WINDOWS_GROUP_KEY } from '../sections/group-keys'
 import { applySidebarWindowMarkers } from './sidebar-window-markers'
@@ -72,8 +74,18 @@ function buildSnapshot(
   )
   const roots = resolveProjectMembershipRoots({ rows: normalizedRows, lineageById })
   const desired = desiredOwners(claims, normalizedRows, roots)
+  const annotatedClaims: WindowClaims[] = claims.map((entry) => {
+    const primary = entry.claims[0]
+    const parentWindowKey =
+      primary && entry.parentWindowKey === undefined
+        ? parentWindowKeyOfClaim(primary, claims, roots, entry.windowKey)
+        : entry.parentWindowKey
+    return parentWindowKey && parentWindowKey !== MAIN_WINDOW_KEY
+      ? { ...entry, parentWindowKey }
+      : entry
+  })
   return {
-    claims,
+    claims: annotatedClaims,
     ownerByWorkspace: ownerByWorkspaceRecord(desired)
   }
 }
@@ -355,8 +367,9 @@ describe('applySidebarWindowMarkers', () => {
     ).toEqual(['repo-b::wt1'])
   })
 
-  it('N1: keeps a nested workspace window visible as a marker row even when its parent project is popped out', () => {
-    const worktrees = [wtA1, wtB1, wtB2]
+  it('LOW 9: folds a nested child workspace window into its popped project marker in repo mode without stray rows (and keeps pinned + flat markers)', () => {
+    const pinnedB2 = makeWorktree('repo-b::wt2', 'repo-b', { isPinned: true })
+    const worktrees = [wtA1, wtB1, pinnedB2]
     const claims: WindowClaims[] = [
       {
         windowKey: 'win-b',
@@ -370,22 +383,90 @@ describe('applySidebarWindowMarkers', () => {
       }
     ]
     const ownership = buildSnapshot(claims, worktrees)
-    const { repoMap, rows } = planRows({ groupBy: 'repo', worktrees, repos: [repoA, repoB] })
-    const marked = applySidebarWindowMarkers({
-      rows,
+
+    // Repo mode: no stray headerless repo-b::wt2 row after the project marker; pinned occurrence stays visible (W21).
+    const { repoMap, rows: repoRows } = planRows({
+      groupBy: 'repo',
+      worktrees,
+      repos: [repoA, repoB],
+      pinnedDisplayPolicy: 'duplicate-in-groups'
+    })
+    const markedRepo = applySidebarWindowMarkers({
+      rows: repoRows,
       visibleWorktrees: worktrees,
       groupBy: 'repo',
       thisWindowKey: MAIN_WINDOW_KEY,
       ownership,
       repoMap
     })
-
-    // repo-b::wt1 collapsed into win-b marker; repo-b::wt2 (owned by win-b2) remains visible as a workspace marker!
-    const items = marked.filter((r) => r.type === 'item').map((r) => r.worktree.id)
-    expect(items).toEqual(['repo-a::wt1', 'repo-b::wt2'])
-    const marker = marked.find((r) => r.type === 'project-window-marker')
+    const repoItemRows = markedRepo.filter((r) => r.type === 'item')
+    // Only pinned repo-b::wt2 (in Pinned) and repo-a::wt1 (in repo-a) remain as item rows.
+    expect(repoItemRows.map((r) => r.worktree.id)).toEqual(['repo-b::wt2', 'repo-a::wt1'])
+    const marker = markedRepo.find((r) => r.type === 'project-window-marker')
     expect(
       marker?.type === 'project-window-marker' && marker.worktreeRefs.map((x) => x.worktreeId)
-    ).toEqual(['repo-b::wt1'])
+    ).toEqual(['repo-b::wt1', 'repo-b::wt2'])
+
+    // Flat mode: child workspace window remains in place in its lane as a workspace marker row (W22).
+    const { rows: flatRows } = planRows({
+      groupBy: 'none',
+      worktrees: [wtA1, wtB1, wtB2],
+      repos: [repoA, repoB]
+    })
+    const markedFlat = applySidebarWindowMarkers({
+      rows: flatRows,
+      visibleWorktrees: [wtA1, wtB1, wtB2],
+      groupBy: 'none',
+      thisWindowKey: MAIN_WINDOW_KEY,
+      ownership,
+      repoMap
+    })
+    expect(markedFlat.filter((r) => r.type === 'item').map((r) => r.worktree.id)).toEqual([
+      'repo-a::wt1',
+      'repo-b::wt2'
+    ])
+  })
+
+  it('LOW 10: decrements collapsed flat lane counts for popped-out SSH workspaces using hostWorktreeIds', () => {
+    const sshHost: ExecutionHostId = 'ssh:build-box'
+    const sshRepo = makeRepo('repo-ssh', 'remote-app', sshHost)
+    const localWt = makeWorktree('repo-a::wt1', 'repo-a', { status: 'in-progress' })
+    const sshWt = makeWorktree('repo-ssh::wt1', 'repo-ssh', {
+      hostId: sshHost,
+      status: 'in-progress'
+    })
+    const worktrees = [localWt, sshWt]
+    const claims: WindowClaims[] = [
+      {
+        windowKey: 'win-ssh',
+        claims: [{ kind: 'project', hostId: sshHost, repoId: 'repo-ssh' }]
+      }
+    ]
+    const ownership = buildSnapshot(claims, worktrees)
+    const statusGroupKey = getWorkspaceStatusGroupKey('in-progress')
+    const collapsedGroups = new Set([statusGroupKey])
+    const { repoMap, rows } = planRows({
+      groupBy: 'workspace-status',
+      worktrees,
+      repos: [repoA, sshRepo],
+      collapsedGroups
+    })
+    const marked = applySidebarWindowMarkers({
+      rows,
+      visibleWorktrees: worktrees,
+      groupBy: 'workspace-status',
+      thisWindowKey: MAIN_WINDOW_KEY,
+      ownership,
+      repoMap,
+      repos: [repoA, sshRepo],
+      collapsedGroups
+    })
+
+    const statusHeader = marked.find((r) => r.type === 'header' && r.key === statusGroupKey)
+    expect(statusHeader?.type === 'header' ? statusHeader.count : -1).toBe(1)
+    expect(statusHeader?.type === 'header' ? statusHeader.worktreeIds : []).toEqual(['repo-a::wt1'])
+    expect(
+      statusHeader?.type === 'header' ? statusHeader.hostWorktreeIds?.has(sshHost) : true
+    ).toBe(false)
   })
 })
