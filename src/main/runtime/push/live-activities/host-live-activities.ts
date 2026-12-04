@@ -1,7 +1,7 @@
 import type { TrackedActivity } from './host-live-activity-record'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
-import { findPrincipalDevice } from '../../rpc/server/pairing/device-entry'
+import { findLiveActivityDevice, liveActivityDeviceBinding } from './live-activity-device-binding'
 import type { LiveActivityRegistration } from '../../../../shared/notifications/live-activity-contract'
 import { sessionTabPaneKey } from '../../../../shared/remote-runtime/session-graph/session-tab-pane-key'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
@@ -102,11 +102,7 @@ export class HostLiveActivities {
         existing.bootstrapReady = false
       }
       if (existing.principal.credentialRevision !== (device.credentialRevision ?? 0)) {
-        existing.principal = {
-          deviceId,
-          credentialRevision: device.credentialRevision ?? 0,
-          ...(device.token ? { deviceToken: device.token } : {})
-        }
+        existing.principal = liveActivityDeviceBinding(device)
         existing.sent = undefined
         existing.sentAt = 0
       }
@@ -119,11 +115,7 @@ export class HostLiveActivities {
     }
     const entry: TrackedActivity = {
       input,
-      principal: {
-        deviceId,
-        credentialRevision: device.credentialRevision ?? 0,
-        ...(device.token ? { deviceToken: device.token } : {})
-      },
+      principal: liveActivityDeviceBinding(device),
       expiresAt,
       sentAt: 0,
       timestamp: 0,
@@ -197,7 +189,7 @@ export class HostLiveActivities {
     if (
       !entry ||
       entry.expiresAt <= Date.now() ||
-      !findPrincipalDevice(this.registry.listDevices({ fresh: true }), entry.principal)
+      !findLiveActivityDevice(this.registry.listDevices({ fresh: true }), entry.principal)
     ) {
       return null
     }

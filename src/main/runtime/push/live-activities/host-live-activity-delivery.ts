@@ -2,7 +2,7 @@ import type { TrackedActivity } from './host-live-activity-record'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
 import type { PushGatewayClient } from '../push-gateway-client'
-import { findPrincipalDevice } from '../../rpc/server/pairing/device-entry'
+import { findLiveActivityDevice } from './live-activity-device-binding'
 import { agentOverviewContent } from './agent-overview-content'
 
 const HEARTBEAT_MS = 5 * 60_000
@@ -101,8 +101,8 @@ export async function deliverHostLiveActivity(
     return
   }
   if (
-    findPrincipalDevice(context.registry.listDevices({ fresh: true }), entry.principal)?.scope !==
-    'mobile'
+    findLiveActivityDevice(context.registry.listDevices({ fresh: true }), entry.principal)
+      ?.scope !== 'mobile'
   ) {
     context.remove()
     return

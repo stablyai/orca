@@ -1,4 +1,4 @@
-import type { AuthenticatedPrincipalBinding } from '../../rpc/server/pairing/device-entry'
+import type { LiveActivityDeviceBinding } from './live-activity-device-binding'
 import type {
   LiveActivityHostContent,
   LiveActivityRegistration
@@ -7,7 +7,7 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-r
 
 export type TrackedActivity = {
   input: LiveActivityRegistration
-  principal: AuthenticatedPrincipalBinding
+  principal: LiveActivityDeviceBinding
   expiresAt: number
   content?: LiveActivityHostContent
   frames: Map<string, RuntimeMobileSessionTabsResult>
