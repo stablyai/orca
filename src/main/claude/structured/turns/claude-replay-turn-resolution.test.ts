@@ -359,3 +359,93 @@ it('tracks retired lifecycle holds, bounds kept rearming to 64 body reads, and h
   expect(closedPoolReads).toHaveBeenCalledTimes(1)
   expect(closedPoolSession.retiredDispatchWaiters).toHaveLength(0)
 })
+
+it('settles a rearmed normal text waiter on scalar user_message_uuid result without user_message_uuids', () => {
+  const session = freshClaudeSession()
+  const chatId = 'chat-scalar-uuid'
+  const clientMessageId = 'plain-text-send'
+  const expectedUuid = claudePromptUuidForSubmission(
+    chatId,
+    agentJournalSubmissionKey(clientMessageId)
+  )
+  rearmKeptClaudeSubmission(chatId, session, { clientMessageId, submittedAt: 1_000 }, [
+    { type: 'text', text: 'plain text prompt' }
+  ])
+  expect(session.retiredDispatchWaiters[0]?.acceptsResult).toBe(false)
+
+  const settled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      terminal_reason: 'completed',
+      session_id: SESSION,
+      uuid: RESULT,
+      user_message_uuid: expectedUuid
+    },
+    (outcome) => settled.push(outcome)
+  )
+  expect(settled).toEqual([
+    {
+      clientMessageId,
+      providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: expectedUuid }
+    }
+  ])
+  expect(session.retiredDispatchWaiters).toHaveLength(0)
+
+  // Aborted streaming scalar result still rejects an unrun non-slash rearmed waiter.
+  const abortedId = 'aborted-text-send'
+  const abortedUuid = claudePromptUuidForSubmission(chatId, agentJournalSubmissionKey(abortedId))
+  rearmKeptClaudeSubmission(chatId, session, { clientMessageId: abortedId, submittedAt: 2_000 }, [
+    { type: 'text', text: 'aborted prompt' }
+  ])
+  const abortedSettled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'result',
+      subtype: 'error_during_execution',
+      is_error: true,
+      terminal_reason: 'aborted_streaming',
+      session_id: SESSION,
+      uuid: RESULT,
+      user_message_uuid: abortedUuid
+    },
+    (outcome) => abortedSettled.push(outcome)
+  )
+  expect(abortedSettled).toEqual([
+    expect.objectContaining({ clientMessageId: abortedId, state: 'rejected', unrun: true })
+  ])
+})
+
+it('retireWaiter keeps all 64 provider-held retired waiters intact when retiring an incoming unheld waiter', () => {
+  const session = freshClaudeSession()
+  const chatId = 'chat-64-held'
+  for (let i = 0; i < 64; i++) {
+    const id = `held-${i}`
+    rearmKeptClaudeSubmission(chatId, session, { clientMessageId: id, submittedAt: 1_000 + i }, [
+      { type: 'text', text: `held ${i}` }
+    ])
+    const uuid = claudePromptUuidForSubmission(chatId, agentJournalSubmissionKey(id))
+    observeClaudeCommandLifecycle(session, {
+      type: 'command_lifecycle',
+      command_uuid: uuid,
+      state: 'queued',
+      session_id: SESSION
+    })
+  }
+  expect(session.retiredDispatchWaiters).toHaveLength(64)
+  expect(claudeHeldSends(session).size).toBe(64)
+
+  waitForReplay(session, false, 'incoming-unheld-uuid', '', 'incoming-unheld', 5_000)
+  retireClaudeDispatchWaiters(session)
+
+  expect(session.retiredDispatchWaiters).toHaveLength(64)
+  expect(claudeHeldSends(session).size).toBe(64)
+  expect(session.retiredDispatchWaiters.some((w) => w.clientMessageId === 'held-0')).toBe(true)
+  expect(session.retiredDispatchWaiters.some((w) => w.clientMessageId === 'incoming-unheld')).toBe(
+    false
+  )
+})

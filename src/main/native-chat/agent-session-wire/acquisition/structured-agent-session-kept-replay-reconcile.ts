@@ -7,6 +7,8 @@ import {
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import type { DeferredStructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
+import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
+import type { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-attempt'
 
 /** Tracks one post-replay reconciliation per session so teardown/close cancels without racing DB close. */
 export class StructuredAgentSessionKeptReplayReconciles {
@@ -45,6 +47,40 @@ export class StructuredAgentSessionKeptReplayReconciles {
       controller.abort()
     }
     this.controllers.clear()
+  }
+}
+
+/** Couple post-replay reconciliation cancellation to host abort, child-end, and disposal lifecycles. */
+export function bindKeptReplayReconcileAborts(state: {
+  keptReplayReconciles: StructuredAgentSessionKeptReplayReconciles
+  acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'abort' | 'abortBound' | 'abortAll'>
+  startupAttempts: Pick<StructuredAgentSessionStartupAttempts, 'childEnded' | 'dispose'>
+}): void {
+  const { keptReplayReconciles: reconciles, acquireAborts, startupAttempts } = state
+  const abort = acquireAborts.abort.bind(acquireAborts)
+  acquireAborts.abort = (sessionId, reason) => {
+    reconciles.cancel(sessionId)
+    return abort(sessionId, reason)
+  }
+  const abortBound = acquireAborts.abortBound.bind(acquireAborts)
+  acquireAborts.abortBound = (sessionId) => {
+    reconciles.cancel(sessionId)
+    abortBound(sessionId)
+  }
+  const abortAll = acquireAborts.abortAll.bind(acquireAborts)
+  acquireAborts.abortAll = (reason) => {
+    reconciles.dispose()
+    abortAll(reason)
+  }
+  const childEnded = startupAttempts.childEnded.bind(startupAttempts)
+  startupAttempts.childEnded = (sessionId, child, ended) => {
+    reconciles.cancel(sessionId)
+    childEnded(sessionId, child, ended)
+  }
+  const dispose = startupAttempts.dispose.bind(startupAttempts)
+  startupAttempts.dispose = () => {
+    reconciles.dispose()
+    dispose()
   }
 }
 

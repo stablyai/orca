@@ -323,8 +323,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   // Until startup opens the session, the host retains responsibility for held sends.
   heldSends = (id: string): ReadonlySet<string> | undefined =>
     this.children.sessions.get(id)?.turns?.heldSends
-  awaitKeptReplaySettled = (id: string, signal?: AbortSignal) =>
-    relayWork.acpChildReplaySettled(this.children.sessions.get(id), signal)
+  awaitKeptReplaySettled = async (id: string, signal?: AbortSignal): Promise<void> => {
+    const child = this.children.sessions.get(id)
+    await (child && !child.ended ? child.connection.kept?.replaySettled(signal) : undefined)
+  }
 
   stopBackgroundTasks: NonNullable<SessionAdapter['stopBackgroundTasks']> = (input) =>
     stopAcpChildren(this.live(input.sessionId), input.fence, input.taskIds, input.acknowledge)

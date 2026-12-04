@@ -50,14 +50,10 @@ export function retireWaiter(session: ClaudeSession, waiter: ClaudeDispatchWaite
     session.retiredDispatchWaiters.push(waiter)
     while (session.retiredDispatchWaiters.length > MAX_RETIRED_DISPATCH_WAITERS) {
       session.replayContentFallbackBlocked = true
-      let evictIndex = 0
-      for (let i = 0; i < session.retiredDispatchWaiters.length - 1; i++) {
-        if (session.retiredDispatchWaiters[i]!.commandLifecycle === undefined) {
-          evictIndex = i
-          break
-        }
-      }
-      session.retiredDispatchWaiters.splice(evictIndex, 1)
+      const unheldIndex = session.retiredDispatchWaiters.findIndex(
+        (candidate) => candidate.commandLifecycle === undefined
+      )
+      session.retiredDispatchWaiters.splice(unheldIndex === -1 ? 0 : unheldIndex, 1)
     }
   }
 }

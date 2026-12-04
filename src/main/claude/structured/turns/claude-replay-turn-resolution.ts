@@ -100,10 +100,8 @@ export function resolveClaudeReplayTurn(
         return null
       }
       forgetRetiredWaiter(session, retired)
-      const explicitUserReceipt =
-        isUserReplay || (isCompletedCommand && resultUserMessageUuids.includes(userMessageUuid))
       const settledUuid = isUserReplay || retired.acceptsResult ? uuid : userMessageUuid
-      recoverLateIdentity(session, retired, settledUuid, explicitUserReceipt, onSettledLate)
+      recoverLateIdentity(session, retired, settledUuid, true, onSettledLate)
       return null
     }
     return null

@@ -7,6 +7,7 @@ import type { JournalReducerState } from './projection/journal-reducer'
 import { journalInputOrder, type JournalInputOrder } from './input-order/journal-input-order'
 import { memoryJournalMap } from './journal-memory-collections'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 
 /** One named input-evidence population; each answer is a plain record of the same kind. */
 export type JournalInputSingleRead =
@@ -14,7 +15,7 @@ export type JournalInputSingleRead =
   | { kind: 'latest-submission'; fence: number }
   | { kind: 'entered-submissions' }
   | { kind: 'sending-submissions' }
-  | { kind: 'recoverable-submissions' }
+  | { kind: 'recoverable-submissions'; limit?: number }
   | { kind: 'pending-submissions' }
   | { kind: 'accepted-submissions' }
   | { kind: 'capture-keys'; present: readonly string[] }
@@ -90,7 +91,8 @@ export type JournalInputAnswer<K extends JournalInputRead['kind']> =
     : never
 
 export type JournalInputReader = <K extends JournalInputRead['kind']>(
-  operation: Extract<JournalInputRead, { kind: K }>
+  operation: Extract<JournalInputRead, { kind: K }>,
+  options?: { signal?: AbortSignal }
 ) => Promise<JournalInputAnswer<K>>
 
 /** Detaches a value from its storage before it leaves the read; memory answers are already plain. */
@@ -142,8 +144,27 @@ function answerSingle(
       return { kind: operation.kind, submissions: list(order.enteredSubmissions()) }
     case 'sending-submissions':
       return { kind: operation.kind, submissions: list(order.sendingSubmissions()) }
-    case 'recoverable-submissions':
-      return { kind: operation.kind, submissions: list(order.recoverableSubmissions()) }
+    case 'recoverable-submissions': {
+      const all = list(order.recoverableSubmissions())
+      if (operation.limit === undefined) {
+        return { kind: operation.kind, submissions: all }
+      }
+      const limit = Math.max(0, operation.limit)
+      if (limit === 0) {
+        return { kind: operation.kind, submissions: [] }
+      }
+      const selected: AgentJournalSubmission[] = []
+      const seen = new Set<string>()
+      for (let i = all.length - 1; i >= 0 && selected.length < limit; i--) {
+        const entry = all[i]!
+        if (!isQueuedAgentJournalSubmission(entry) && !seen.has(entry.clientMessageId)) {
+          seen.add(entry.clientMessageId)
+          selected.push(entry)
+        }
+      }
+      selected.reverse()
+      return { kind: operation.kind, submissions: selected }
+    }
     case 'accepted-submissions':
       return {
         kind: operation.kind,

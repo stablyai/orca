@@ -85,7 +85,7 @@ export async function rearmKeptClaudeSubmissions(
   let submissions: AgentJournalSubmission[]
   try {
     ;({ submissions } = await waitForPromiseWithSignal(
-      reads.input({ kind: 'recoverable-submissions' }),
+      reads.input({ kind: 'recoverable-submissions', limit: waiterBudget }, { signal }),
       signal
     ))
   } catch (error) {
@@ -128,7 +128,10 @@ export async function rearmKeptClaudeSubmissions(
     }
     let body: AgentJournalMessageItem | null = null
     try {
-      body = await waitForPromiseWithSignal(reads.submissionBody(entry.clientMessageId), signal)
+      body = await waitForPromiseWithSignal(
+        reads.submissionBody(entry.clientMessageId, { signal }),
+        signal
+      )
     } catch (error) {
       if (cancelled() || isClosedJournalReadError(error)) {
         return
