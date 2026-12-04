@@ -23,6 +23,7 @@ import {
   resumeStructuredAgentSessionsFromRestart,
   StructuredAgentSessionResumeAdmission
 } from './structured-agent-session-restart-resume-runner'
+import { createRestartVerdictTracker } from './structured-agent-session-restart-verdict-deadline'
 import type { StructuredAgentSessionRestartResume } from './structured-agent-session-restart-resume-contract'
 import {
   continuationDeps,
@@ -227,9 +228,13 @@ export function createStructuredAgentSessionRestartResume(
     options
   ) => {
     const progress = createRestartResumeProgress(sessions, surfaces.publishStatus, options)
+    const continued: StructuredAgentSessionContinuationOutcome[] = []
+    const recordOutcome = (outcome: StructuredAgentSessionContinuationOutcome): void => {
+      continued.push(outcome)
+      progress.verdict(outcome)
+    }
+    const verdictTracker = createRestartVerdictTracker(recordOutcome, surfaces.answerWaitMs)
     try {
-      const continued: StructuredAgentSessionContinuationOutcome[] = []
-      const verdicts: Promise<void>[] = []
       // Hold startup slots through handover/start failure, awaiting provider answers separately.
       const action = await run(
         sessionIds,
@@ -243,8 +248,7 @@ export function createStructuredAgentSessionRestartResume(
             continuationId
           )
           if ('done' in started) {
-            continued.push(started.done)
-            progress.verdict(started.done)
+            recordOutcome(started.done)
             const { outcome, reason, refusal } = started.done
             if (outcome === 'refused') {
               // Preserve refusal details beside the filed code.
@@ -256,18 +260,13 @@ export function createStructuredAgentSessionRestartResume(
             }
             return
           }
-          verdicts.push(
-            started.verdict().then((outcome) => {
-              continued.push(outcome)
-              progress.verdict(outcome)
-            })
-          )
+          verdictTracker.track(marker.sessionId, started)
         },
         progress,
         options?.automatic === true,
         options?.recordedSince
       )
-      await Promise.all(verdicts)
+      await verdictTracker.settleWithinDeadline()
       const resumed = action?.outcomes ?? []
       if (action) {
         await failures.settle(action.operationId, resumed, {
@@ -288,6 +287,7 @@ export function createStructuredAgentSessionRestartResume(
         ))
       }
     } finally {
+      verdictTracker.abort()
       progress.clear()
     }
   }
