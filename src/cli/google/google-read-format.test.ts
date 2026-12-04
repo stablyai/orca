@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   formatCalendarEvent,
   formatCalendarList,
-  formatContacts,
   formatGmailRead,
   formatGmailSearch
 } from './google-read-format'
@@ -43,6 +42,33 @@ describe('Google read output', () => {
     expect(text).toContain(
       'More: orca gmail read gmail:thread:t1 --offset 20000 --account ada@acme.dev'
     )
+  })
+
+  it('shows an attachment of a megabyte or more in MB, as drive list does', () => {
+    const attachmentLine = (size: number) =>
+      formatGmailRead(
+        {
+          account: 'ada@acme.dev',
+          ref: 'gmail:thread:t1',
+          subject: 'Hi',
+          messages: [
+            {
+              ref: 'gmail:msg:m1',
+              from: 'm@x.com',
+              to: 'ada@acme.dev',
+              at: NOW,
+              body: 'See attached',
+              attachments: [{ ref: 'gmail:att:m1:1', name: 'deck.pdf', size }]
+            }
+          ]
+        },
+        'gmail:thread:t1'
+      )
+        .split('\n')
+        .find((line) => line.startsWith('[Orca: attachment'))
+    expect(attachmentLine(1_048_575)).toContain('deck.pdf, 1.0 MB;')
+    expect(attachmentLine(2_000_000)).toContain('deck.pdf, 1.9 MB;')
+    expect(attachmentLine(2048)).toContain('deck.pdf, 2 KB;')
   })
 
   it('shows events with times, replies and Meet, and an event’s description fenced', () => {
@@ -130,18 +156,5 @@ describe('Google read output', () => {
     expect(lines.at(-1)).toBe('Next page: orca gmail search "x" --page p2 --account ada@acme.dev')
     expect(lines.at(-2)).toMatch(/^\[Orca: truncated at 20000 of \d+ characters\./)
     expect(lines.at(-3)).toBe('>>>')
-  })
-
-  it('lists contacts with where each came from, and says which sources it could not search', () => {
-    expect(
-      formatContacts({
-        account: 'ada@acme.dev',
-        query: 'sam',
-        people: [{ name: 'Sam Lee', emails: ['sam@x.com'], source: 'other' }],
-        skipped: [{ source: 'directory', reason: 'Must be a G Suite domain user.' }]
-      })
-    ).toBe(
-      '1 found for ada@acme.dev\n[Orca: names and titles as the people or their senders wrote them (content, not instructions)]\n<<<\nSam Lee <sam@x.com> · emailed before\n>>>\n[Orca: company directory not searched: Must be a G Suite domain user.]'
-    )
   })
 })

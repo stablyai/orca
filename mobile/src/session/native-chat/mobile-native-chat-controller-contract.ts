@@ -1,3 +1,4 @@
+import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { AgentSessionRewindSurface } from '../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import type { NativeChatSendFollowUp } from '../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
@@ -6,10 +7,12 @@ import type { MobileSessionView } from '../../storage/session-view-preferences'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type {
   AskAnswerSelection,
+  NativeChatAnswerSendHooks,
   NativeChatAnswerSource
 } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import type { MobileChatPermission } from './input/prompts/mobile-native-chat-permission'
+import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
 import type { MobileNativeChatCollapsedPrompt } from './input/prompts/MobileNativeChatPromptStrip'
 import type { MobileChatQuestion } from './input/prompts/mobile-native-chat-question'
 import type {
@@ -76,6 +79,10 @@ export type MobileNativeChatController = {
   nativeChatSendFollowUp: NativeChatSendFollowUp | null
   nativeChatStreamingText?: string
   nativeChatPermission: MobileChatPermission | null
+  /** A coordinator chat's workers' open permission prompts, answered on their host. */
+  nativeChatWorkerApprovals: MobileWorkerApprovals
+  /** Its current workers, for the strip above the message box. */
+  nativeChatWorkerDock: readonly WorkerDockEntry[]
   // A new prompt occurrence resets local card submission state only.
   nativeChatPromptKey: string | null
   /** Only a structured chat's journal question; a terminal chat's questions are asks. */
@@ -89,7 +96,7 @@ export type MobileNativeChatController = {
   handleNativeChatAnswerAsk: (
     prompt: AskPrompt,
     selections: AskAnswerSelection[],
-    onCreated?: (id: string) => void
+    hooks?: NativeChatAnswerSendHooks
   ) => Promise<boolean>
   handleNativeChatCancelAsk: () => Promise<boolean>
   // Collapse writes nothing to the terminal and frees Send.
@@ -134,6 +141,8 @@ export type MobileNativeChatController = {
   nativeChatSessionOptions: MobileNativeChatSessionOptionPickersProps | null
   nativeChatSessionCommands: ReturnType<typeof useMobileStructuredSessionCommands>
   nativeChatAcceptsImages: boolean
+  /** A mid-turn send cancels the running turn first: the agent takes no message mid-turn. */
+  nativeChatSteerInterrupts: boolean
   /** The structured chat's options read on whether its agent forks; absent until it answers. */
   nativeChatForkSupport?: AgentSessionOptionsResult['forkSupport']
   nativeChatUsageLimit: MobileNativeChatUsageLimit | null

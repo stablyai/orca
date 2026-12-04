@@ -24,7 +24,7 @@ it('upgrades tasks without defaults and preserves new defaults across reopen', (
   const raw = new Database(path)
   raw.exec('ALTER TABLE tasks DROP COLUMN model')
   raw.exec('ALTER TABLE tasks DROP COLUMN effort')
-  raw.pragma('user_version = 48')
+  raw.pragma('user_version = 53')
   raw.close()
 
   const upgraded = new OrchestrationDb(path)

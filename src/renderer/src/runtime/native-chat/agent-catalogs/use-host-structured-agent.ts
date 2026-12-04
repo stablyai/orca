@@ -1,6 +1,8 @@
-import { useAppViewExternalStore, useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
+import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback } from 'react'
 import type { AgentSessionRegisteredAgent } from '../../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
+import type { AgentSessionCapabilities } from '../../../../../shared/agent-session/capabilities/agent-session-capabilities'
 import { isAgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -26,16 +28,22 @@ export function structuredAgentAcceptsImages(
   )
 }
 
+/** Whether a mid-turn send cancels the running turn: live session report first, else host's registered capability. */
+export function structuredAgentSteerInterrupts(
+  record: AgentSessionRegisteredAgent | undefined,
+  reported?: AgentSessionCapabilities['steering']
+): boolean {
+  return (reported ?? record?.capabilities.steering) === 'queue'
+}
+
 /** The agent's record as the chat's host listed it; undefined until (or unless) it has. */
 export function useHostStructuredAgent(
   target: RuntimeClientTarget,
   agent: string
 ): AgentSessionRegisteredAgent | undefined {
   const environmentId = target.kind === 'environment' ? target.environmentId : null
-  const runtimeId = useAppStateValue((state) =>
-    environmentId === null
-      ? null
-      : lastVerifiedRuntimeStatus(state.runtimeStatusByEnvironmentId.get(environmentId))?.runtimeId
+  const runtimeId = useRuntimeHostStatusViewSelector(environmentId, (entry) =>
+    environmentId === null ? null : lastVerifiedRuntimeStatus(entry)?.runtimeId
   )
   const executionHostId =
     environmentId === null ? LOCAL_EXECUTION_HOST_ID : toRuntimeExecutionHostId(environmentId)

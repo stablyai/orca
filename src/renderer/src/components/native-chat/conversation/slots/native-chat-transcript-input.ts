@@ -7,6 +7,7 @@ import type { NativeChatRowTypography } from '../../viewport/virtualization/nati
 import type { NativeChatSideChatForkOffer } from '../../messages/actions/native-chat-side-chat-fork-point'
 import type { NativeChatSubagentHead } from '../../subagents/native-chat-subagent-scope'
 
+import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
 import type { NativeChatMarkdownImageSources } from '../../../../../../shared/native-chat/transcript/images/native-chat-generated-image-answers'
 
 export type NativeChatTranscriptSlotsInput = {
@@ -31,8 +32,22 @@ export type NativeChatTranscriptSlotsInput = {
   lifecycleWorking: boolean
   /** Only where `/btw` listens: find the newest response that offers Fork. */
   forkOffer?: NativeChatSideChatForkOffer
+  /** Whether a pure usage-limit notice row still renders in the transcript (e.g. Antigravity sign-in recovery). */
+  usageLimitNoticeDraws?: (message: NativeChatMessage) => boolean
   /** Subagents no roster row in this transcript names, each drawn as a head at its first row. */
   subagentHeads?: readonly NativeChatSubagentHead[]
+  /** The chat's own workers, which tell back-to-back worker rows about one Dispatch. */
+  workers?: readonly OrchestrationSessionWorker[]
+  /** Quiet turns that just settled here: still drawn, marked to fade out, until they go. */
+  leavingTurnKeys?: ReadonlySet<string>
   /** The open reasoning block the live activity line discloses: its row takes no slot meanwhile. */
   liveReasoningId?: string | null
+  /** Agent rows here are a bot's answers, whose quiet marker never draws. */
+  botAnswers?: boolean
+  /** A bot's own chat: item bookkeeping leaves it, asks draw as Needs you cards, and background
+   *  updates fold (`nativeChatBotChatFolds`). */
+  botChat?: boolean
+  unfoldBotUpdates?: boolean
+  foldedRequestMail?: ReadonlySet<string>
+  timedRows?: readonly { key: string; at: number }[]
 }

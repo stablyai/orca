@@ -1,5 +1,18 @@
 import { BackendRequestSchema } from './backend-service-contract'
 import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
+import {
+  BackendRpcChannelBudget,
+  BackendRpcStallWatch,
+  DEFAULT_CHANNEL_BUCKET,
+  readRpcControlField,
+  type BackendPortRpcOptions
+} from './backend-port-rpc-limits'
+
+export {
+  defaultBackendRpcChannel,
+  type BackendChannelLimits,
+  type BackendPortRpcOptions
+} from './backend-port-rpc-limits'
 
 export type BackendPort = {
   postMessage(message: unknown): void
@@ -8,15 +21,31 @@ export type BackendPort = {
   close(): void
 }
 
-type Pending = { resolve(value: unknown): void; reject(error: Error): void }
-const MAX_REQUESTS = 32
+type Pending = {
+  resolve(value: unknown): void
+  reject(error: Error): void
+  bucket: string
+  settled?: true
+  release?: () => void
+}
+
+type Admitted = {
+  bucket: string
+  // Holds its cancel controller while running, then `true` until its reply is acked.
+  state: AbortController | true
+}
 
 /** Responses retain a credit until consumed, bounding a slow document's native port queue. */
 export class BackendPortRpc {
   private readonly pending = new Map<string, Pending>()
-  private readonly admitted = new Map<string, boolean>()
+  private readonly pendingBudget: BackendRpcChannelBudget
+  private readonly admitted = new Map<string, Admitted>()
+  private readonly admittedBudget: BackendRpcChannelBudget
+  private readonly stallWatch: BackendRpcStallWatch
   private readonly lifetime = new AbortController()
+  private activeStreams = 0
   private nextId = 1
+  private nextPingId = 1
   private closed = false
   private readonly detach: (() => void)[]
 
@@ -28,8 +57,19 @@ export class BackendPortRpc {
       params: unknown,
       signal: AbortSignal
     ) => Promise<unknown>,
-    private readonly onDisconnect: () => void = () => {}
+    private readonly onDisconnect: () => void = () => {},
+    /** A reply from any other backend incarnation means this port outlived its owner. */
+    private readonly peerIncarnation?: string,
+    options?: BackendPortRpcOptions
   ) {
+    this.pendingBudget = new BackendRpcChannelBudget(options?.limits)
+    this.admittedBudget = new BackendRpcChannelBudget(options?.limits)
+    this.stallWatch = new BackendRpcStallWatch(
+      options?.stallTimeoutMs,
+      options?.probeTimeoutMs,
+      () => this.port.postMessage({ ping: String(this.nextPingId++) }),
+      options?.onStall
+    )
     this.detach = [
       port.onMessage((message) => {
         void this.receive(message).catch(() => this.close())
@@ -38,25 +78,85 @@ export class BackendPortRpc {
     ]
   }
 
-  call(method: string, params?: unknown): Promise<unknown> {
+  /** Tracks an in-flight stream for responsive-time stall detection without adding idle polling. */
+  beginStream(): () => void {
+    if (this.closed) {
+      return () => {}
+    }
+    this.activeStreams += 1
+    this.stallWatch.arm(this.isInFlight)
+    let ended = false
+    return () => {
+      if (ended) {
+        return
+      }
+      ended = true
+      this.activeStreams = Math.max(0, this.activeStreams - 1)
+      this.stallWatch.sync(this.isInFlight)
+    }
+  }
+
+  /** Resets the in-flight stall deadline when peer activity is observed outside RPC replies. */
+  notePeerActivity(): void {
+    if (!this.closed && this.isInFlight()) {
+      this.stallWatch.reset(this.isInFlight)
+    }
+  }
+
+  private readonly isInFlight = (): boolean =>
+    !this.closed && (this.pending.size > 0 || this.activeStreams > 0)
+
+  call(method: string, params?: unknown, signal?: AbortSignal): Promise<unknown> {
     if (this.closed) {
       return Promise.reject(new Error('Orca disconnected. Try again after it reconnects.'))
     }
-    if (this.pending.size >= MAX_REQUESTS) {
+    if (signal?.aborted) {
+      return Promise.reject(cancelled())
+    }
+    const bucket = this.pendingBudget.tryAcquire(method)
+    if (bucket === null) {
+      const channel = this.pendingBudget.bucketFor(method).key
       return Promise.reject(
-        new Error('Too many usage requests. Try again when the current requests finish.')
+        new Error(
+          channel === DEFAULT_CHANNEL_BUCKET
+            ? 'Too many usage requests. Try again when the current requests finish.'
+            : `Too many ${channel} requests. Try again when the current requests finish.`
+        )
       )
     }
     const id = String(this.nextId++)
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
+      const call: Pending = { resolve, reject, bucket }
+      this.pending.set(id, call)
+      this.stallWatch.arm(this.isInFlight)
       try {
-        const request = { id, method, params }
-        this.port.postMessage(request)
+        this.port.postMessage({ id, method, params })
       } catch (error) {
         this.pending.delete(id)
+        this.pendingBudget.release(bucket)
+        this.stallWatch.sync(this.isInFlight)
         reject(error instanceof Error ? error : new Error(String(error)))
+        return
       }
+      if (!signal) {
+        return
+      }
+      const abort = (): void => {
+        if (this.pending.get(id) !== call || call.settled) {
+          return
+        }
+        // The credit stays held until the peer's reply arrives and is acknowledged.
+        call.settled = true
+        reject(cancelled())
+        try {
+          this.port.postMessage({ cancel: id })
+        } catch {
+          this.close()
+        }
+      }
+      // A long-lived signal must not retain every finished call.
+      call.release = () => signal.removeEventListener('abort', abort)
+      signal.addEventListener('abort', abort, { once: true })
     })
   }
 
@@ -65,16 +165,26 @@ export class BackendPortRpc {
       return
     }
     this.closed = true
+    this.stallWatch.clear()
+    this.activeStreams = 0
     this.lifetime.abort()
     for (const detach of this.detach) {
       detach()
     }
     this.port.close()
     for (const call of this.pending.values()) {
+      call.release?.()
       call.reject(new Error('Orca disconnected. Try again after it reconnects.'))
     }
     this.pending.clear()
+    this.pendingBudget.clear()
+    for (const entry of this.admitted.values()) {
+      if (entry.state !== true) {
+        entry.state.abort()
+      }
+    }
     this.admitted.clear()
+    this.admittedBudget.clear()
     this.onDisconnect()
   }
 
@@ -82,17 +192,40 @@ export class BackendPortRpc {
     if (this.closed) {
       return
     }
-    if (
-      message &&
-      typeof message === 'object' &&
-      'ack' in message &&
-      typeof message.ack === 'string'
-    ) {
-      if (this.admitted.get(message.ack) !== true) {
+    const ping = readRpcControlField(message, 'ping')
+    if (ping !== null) {
+      try {
+        this.port.postMessage({ pong: ping })
+      } catch {
         this.close()
         return
       }
-      this.admitted.delete(message.ack)
+      this.stallWatch.reset(this.isInFlight)
+      return
+    }
+    if (readRpcControlField(message, 'pong') !== null) {
+      this.stallWatch.reset(this.isInFlight)
+      return
+    }
+    const ack = readRpcControlField(message, 'ack')
+    if (ack !== null) {
+      const entry = this.admitted.get(ack)
+      if (entry?.state !== true) {
+        this.close()
+        return
+      }
+      this.admitted.delete(ack)
+      this.admittedBudget.release(entry.bucket)
+      this.stallWatch.reset(this.isInFlight)
+      return
+    }
+    const cancelId = readRpcControlField(message, 'cancel')
+    if (cancelId !== null) {
+      const entry = this.admitted.get(cancelId)
+      if (entry && entry.state !== true) {
+        entry.state.abort()
+      }
+      this.stallWatch.reset(this.isInFlight)
       return
     }
     const response = RuntimeRpcEnvelopeSchema.safeParse(message)
@@ -102,8 +235,18 @@ export class BackendPortRpc {
       if (!call) {
         return
       }
+      if (this.peerIncarnation !== undefined && reply._meta?.runtimeId !== this.peerIncarnation) {
+        this.close()
+        return
+      }
       this.pending.delete(reply.id)
+      this.pendingBudget.release(call.bucket)
+      call.release?.()
+      this.stallWatch.reset(this.isInFlight)
       this.port.postMessage({ ack: reply.id })
+      if (call.settled) {
+        return
+      }
       if (reply.ok) {
         call.resolve(reply.result)
       } else {
@@ -112,22 +255,29 @@ export class BackendPortRpc {
       return
     }
     const parsed = BackendRequestSchema.safeParse(message)
-    if (
-      !parsed.success ||
-      this.admitted.size >= MAX_REQUESTS ||
-      this.admitted.has(parsed.data.id)
-    ) {
+    if (!parsed.success || this.admitted.has(parsed.data.id)) {
       this.close()
       return
     }
+    const bucket = this.admittedBudget.tryAcquire(parsed.data.method)
+    if (bucket === null) {
+      this.close()
+      return
+    }
+    this.stallWatch.reset(this.isInFlight)
     const request = parsed.data
-    this.admitted.set(request.id, false)
+    const cancel = new AbortController()
+    this.admitted.set(request.id, { bucket, state: cancel })
     let reply
     try {
       reply = {
         id: request.id,
         ok: true,
-        result: await this.invoke(request.method, request.params, this.lifetime.signal),
+        result: await this.invoke(
+          request.method,
+          request.params,
+          AbortSignal.any([this.lifetime.signal, cancel.signal])
+        ),
         _meta: { runtimeId: this.incarnation }
       }
     } catch (error) {
@@ -143,11 +293,15 @@ export class BackendPortRpc {
     }
     if (!this.closed) {
       try {
-        this.admitted.set(request.id, true)
+        this.admitted.set(request.id, { bucket, state: true })
         this.port.postMessage(reply)
       } catch {
         this.close()
       }
     }
   }
+}
+
+function cancelled(): Error {
+  return Object.assign(new Error('The request was cancelled.'), { name: 'AbortError' })
 }

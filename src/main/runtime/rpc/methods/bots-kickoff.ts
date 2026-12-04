@@ -1,13 +1,15 @@
 import { BotChat } from '../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '../../../../shared/bot-types'
 import { botFirstKickoff } from '../../../../shared/bots/bot-import'
 import { releaseReplacedHomes } from '../../../bots/bot-home-chat-name'
 import { retryBotKickoff } from '../../../bots/bot-kickoff-retry'
+import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
 import { requireStructuredHost, runtimeBotChats } from '../../../bots/bot-chat-session'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
 /** A kickoff retry reads each send's fingerprint first, and the chat from its start only once that
- *  shows it holds nothing but Orca's kickoff, so the chat is just those turns. Naming every send
- *  keeps a refused one that left no row. */
+ *  shows Orca's kickoff (and, on Try again, the owner's sends to check none reached the agent).
+ *  Naming every send keeps a refused one that left no row. */
 function kickoffReads(runtime: RpcContext['runtime']) {
   const reads = async (id: string) => (await requireStructuredHost(runtime)).journalReads(id)
   return {
@@ -22,6 +24,24 @@ function kickoffReads(runtime: RpcContext['runtime']) {
           withoutToolOutput: true
         })
       ).snapshot
+  }
+}
+
+export async function sendOfferKickoff(runtime: RpcContext['runtime'], bot: Bot) {
+  if (!bot.firstRun) {
+    return
+  }
+  runtime.bots.assertEnabled()
+  if (bot.chatSessionId && (await kickoffReads(runtime).fingerprints(bot.chatSessionId)).length) {
+    return
+  }
+  const { outcome } = await runtimeBotChats(runtime).sendToChat(
+    bot.id,
+    botFirstKickoff(bot),
+    'bot-created'
+  )
+  if (outcome.kind === 'refused') {
+    throw new BotSessionRefusedError(bot.agent, outcome.refusal)
   }
 }
 

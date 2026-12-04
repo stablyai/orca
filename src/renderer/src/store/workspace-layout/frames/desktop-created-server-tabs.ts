@@ -1,4 +1,4 @@
-// Keep desktop-created simulator/browser tabs absent from paired-server frames in this desktop’s localStorage, keyed by server/workspace; published tabs follow server frames. Never serialize or send this record.
+// Keep desktop-created simulator/chat tabs absent from paired-server frames in this desktop’s localStorage, keyed by server/workspace; published tabs follow server frames. Never serialize or send this record.
 
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
@@ -150,15 +150,4 @@ export const DESKTOP_CREATED_SERVER_TAB_HOLDS: HeldDrawnTabs = {
   isTabHeld: isCreated,
   isGroupLayoutHeld: () => false,
   keepsInMainGroups: isCreated
-}
-
-export function _reloadDesktopCreatedServerTabsForTests(): void {
-  records = undefined
-}
-
-export function _resetDesktopCreatedServerTabsForTests(): void {
-  records = new Map()
-  try {
-    localStorage.removeItem(STORAGE_KEY)
-  } catch {}
 }

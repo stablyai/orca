@@ -6,6 +6,7 @@
     "src/preload/browser-guest.ts",
     "src/preload/browser-system-dialogs.ts",
     "src/main/daemon/daemon-entry.ts",
+    "src/main/daemon/daemon-relay-entry.ts",
     "src/main/plugins/workers/plugin-host-entry.ts",
     "src/main/computer/computer-sidecar.ts",
     "src/main/speech/stt-worker.ts",
@@ -50,6 +51,8 @@
     "src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry.ts",
     "src/main/usage/scan-worker/usage-scan-worker-entry.ts",
     "src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts",
+    "src/main/codex/history/shared-store/codex-account-copies-worker-entry.ts",
+    "src/main/codex/history/cleanup/codex-rollout-history-references-worker-entry.ts",
     "src/main/codex/trust/project-trust/codex-project-trust-worker-entry.ts",
     "src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.ts",
     "src/main/google/google-pdf-text-worker-entry.ts",
@@ -60,6 +63,7 @@
     "src/main/orcad/launcher.ts",
     "src/main/claude-accounts/profiles/wsl/claude-profile-wsl-entry.ts",
     "src/main/codex/history/shared-store/codex-account-history-wsl-entry.ts",
+    "src/main/codex/configuration/settings/codex-config-sync-wsl-entry.ts",
     "src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-process-entry.ts",
     "src/wsl-guest/wsl-browser-network-relay.ts",
     "src/renderer/src/space.tsx",
@@ -69,16 +73,14 @@
     "src/**/*.test-fixture.{ts,tsx}",
     "src/main/runtime/rpc/dispatch/rpc-params-type-parity.ts",
     "src/main/runtime/rpc/methods/client-state/ui-state-schema-parity-checks.ts",
-    "src/renderer/src/components/editor/monaco/monaco-internal-test-module-types.ts",
-    "mobile/**/*.{ts,tsx}",
-    "cloud/**/*.{ts,tsx,mjs}"
+    "src/renderer/src/components/editor/monaco/monaco-internal-test-module-types.ts"
   ],
   "project": [
     "src/**/*.{ts,tsx}",
     "config/scripts/**/*.{mjs,cjs,js,ts}",
     "config/build-plugins/**/*.ts"
   ],
-  "ignore": ["mobile/**", "out/**", "dist/**", "node_modules/**", "resources/**"],
+  "ignore": ["mobile/**", "cloud/**", "out/**", "dist/**", "node_modules/**", "resources/**"],
   "ignoreDependencies": ["electron", "@types/*"],
   "ignoreExportsUsedInFile": true,
   "includeEntryExports": false

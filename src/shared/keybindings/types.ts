@@ -111,7 +111,9 @@ export type KeybindingActionId =
   | 'fileExplorer.copyPath'
   | 'fileExplorer.copyRelativePath'
   | 'fileExplorer.delete'
+  | 'fileExplorer.toggleDotfiles'
   | 'settings.search'
+  | 'page.search'
   | 'terminal.copySelection'
   | 'terminal.selectAll'
   | 'terminal.paste'
@@ -130,6 +132,8 @@ export type KeybindingActionId =
   | 'terminal.switchInputSource'
   | 'terminal.toggleNativeChat'
   | 'botItem.back'
+  | 'botItem.previous'
+  | 'botItem.next'
   | PluginKeybindingActionId
 
 export type KeybindingOverrides = Partial<Record<KeybindingActionId, string[]>>
@@ -157,6 +161,10 @@ export type KeybindingFileSnapshot = {
   commonOverrides: KeybindingOverrides
   platformOverrides: Partial<Record<KeybindingPlatform, KeybindingOverrides>>
   diagnostics: KeybindingFileDiagnostic[]
+  /** Published with `overrides` so readers never pair this predicate with another map; absent = inactive. */
+  floatingWorkspaceShortcutsActive?: boolean
+  /** Increases with every publish from one source; readers drop a snapshot older than one they applied. */
+  generation?: number
 }
 
 export type PlatformBindings = {
@@ -175,6 +183,8 @@ export type KeybindingDefinition = {
   allowInTerminal?: boolean
   // Leaving it out means a focused text field keeps every key.
   allowInTextField?: 'non-default-chords'
+  // The chat prompt mirrors the terminal, so it yields even the default chords.
+  runsInChatPrompt?: boolean
   allowBareKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
   conflictGroup?: string

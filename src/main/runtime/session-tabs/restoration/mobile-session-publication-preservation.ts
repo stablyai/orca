@@ -9,10 +9,17 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getMobileSessionSnapshotTabIdentityKeys } from '../../session-lifecycle/projection/mobile-session-tab-merge'
+import {
+  emitAbsorbedAliasReplacements,
+  emitMobileSessionTabSnapshotsForWorktrees
+} from './mobile-session-structured-alias-merge'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
 import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
-import type { ClientHostedBrowserRowsEvent } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+import type {
+  ClientHostedBrowserRow,
+  ClientHostedBrowserRowsEvent
+} from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
 
 export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab extends OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs {
   protected abstract getListedBrowserTabsByPageId(
@@ -153,7 +160,7 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
     tab: RuntimeMobileSessionBrowserTab
   ): boolean {
     // A closed window's webviews are gone, so its rows need live pages like any other.
-    if (tab.placement?.kind === 'client' || !this.getAvailableAuthoritativeWindow()) {
+    if (tab.placement?.kind === 'client' || !this.hasAuthoritativeWindow()) {
       return false
     }
     return !this.isHeadlessOwnedMobileBrowserTab(snapshot, tab)
@@ -196,6 +203,11 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
     return this.clientHostedBrowserRows.deliverHydrationSnapshot()
   }
 
+  /** The row this server's window shows for a client-placed page; phones name its desktop from it. */
+  describeClientHostedBrowserPage(browserPageId: string): ClientHostedBrowserRow | undefined {
+    return this.clientHostedBrowserRows.row(browserPageId)
+  }
+
   protected notifyMobileSessionTabsRemoved(worktreeId: string): void {
     this.agentProjections.senders.retireScope(worktreeId)
     const removed: RuntimeMobileSessionTabsRemovedResult = {
@@ -220,6 +232,55 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
     }
     this.clientHostedPageReconciliation.forgetWorktree(worktreeId)
     this.clientSessionTabSelections.forgetWorktree(worktreeId)
+  }
+
+  protected emitAbsorbedMobileSessionAliases(
+    absorbedAliases: ReadonlyMap<string, readonly string[]>,
+    changedWorktrees: Set<string>
+  ): void {
+    emitAbsorbedAliasReplacements(absorbedAliases, changedWorktrees, {
+      getSnapshot: (id) => this.mobileSessionTabsByWorktree.get(id),
+      hasInterestedListeners: (id) => this.selectMobileSessionTabsListeners(id).length > 0,
+      hasSnapshot: (id) => this.mobileSessionTabsByWorktree.has(id),
+      cancelScheduled: (id) => this.cancelScheduledMobileSessionTabsChanged(id),
+      createDelivery: () => {
+        const deliver = this.createMobileSessionTabsDelivery()
+        return (snapshot) =>
+          deliver(
+            this.toMobileSessionTabsResult(snapshot),
+            ++this.mobileSessionTabsChangeSequence,
+            undefined,
+            undefined,
+            'reconciliation'
+          )
+      },
+      notifyRemoved: (id) => this.notifyMobileSessionTabsRemoved(id)
+    })
+  }
+
+  protected emitChangedMobileSessionTabWorktrees(
+    worktreeIds: Iterable<string>,
+    delivery?: 'reconciliation',
+    desktopChatOnly = false
+  ): void {
+    emitMobileSessionTabSnapshotsForWorktrees(
+      worktreeIds,
+      {
+        hasListeners: () => this.mobileSessionTabListeners.size > 0,
+        selectListeners: (id) => this.selectMobileSessionTabsListeners(id),
+        getSnapshot: (id) => this.mobileSessionTabsByWorktree.get(id),
+        toResult: (snapshot) =>
+          this.toMobileSessionTabsResult(
+            desktopChatOnly
+              ? { ...snapshot, tabs: snapshot.tabs.filter((tab) => tab.type === 'agent-session') }
+              : snapshot
+          ),
+        nextSequence: () => ++this.mobileSessionTabsChangeSequence,
+        createDelivery: () => this.createMobileSessionTabsDelivery()
+      },
+      delivery,
+      desktopChatOnly ? (s) => s.scope === 'agent-sessions' && s.clientKind !== 'mobile' : undefined
+    )
   }
 
   notifyMobileSessionTabsChanged(worktreeId?: string): void {

@@ -31,7 +31,10 @@ export const PROFILE_STATE_SPLIT_DOMAIN_DEPTHS: ReadonlyMap<string, number> = ne
   ['remoteLayoutSnapshots', 3],
   ['worktreeMeta', 1],
   ['worktreeMetaByIdentity', 1],
-  ['worktreeIdentityAliases', 1]
+  ['worktreeIdentityAliases', 1],
+  ['worktreeLineageById', 1],
+  ['workspaceLineageByChildKey', 1],
+  ['crossStoreLineageByChildKey', 1]
 ])
 
 export function isProfileStateSplitDomain(domain: string): boolean {
@@ -44,12 +47,16 @@ export type ProfileStateDocumentPart = {
   payload: string
 }
 
-/** Depth-first parts whose concatenation reproduces JSON.stringify(value) exactly. */
-export function splitProfileStateDomainValue(
+export type ProfileStateDocumentSplitPart = ProfileStateDocumentPart & {
+  readonly path: readonly string[]
+}
+
+/** Depth-first parts with parsed paths whose concatenation reproduces JSON.stringify(value) exactly. */
+export function splitProfileStateDomainPathParts(
   value: unknown,
   depth: number
-): ProfileStateDocumentPart[] {
-  const parts: ProfileStateDocumentPart[] = []
+): ProfileStateDocumentSplitPart[] {
+  const parts: ProfileStateDocumentSplitPart[] = []
   const visit = (current: unknown, path: string[], remaining: number): void => {
     if (remaining > 0 && isRecord(current) && typeof current.toJSON !== 'function') {
       // JSON.stringify drops undefined/function/symbol members; the parts must match it.
@@ -66,48 +73,124 @@ export function splitProfileStateDomainValue(
     }
     const payload = JSON.stringify(current)
     if (payload !== undefined) {
-      parts.push({ key: JSON.stringify(path), payload })
+      parts.push({ path, key: JSON.stringify(path), payload })
     }
   }
   visit(value, [], depth)
   return parts
 }
 
+/** Depth-first parts whose concatenation reproduces JSON.stringify(value) exactly. */
+export function splitProfileStateDomainValue(
+  value: unknown,
+  depth: number
+): ProfileStateDocumentPart[] {
+  return splitProfileStateDomainPathParts(value, depth).map(({ key, payload }) => ({
+    key,
+    payload
+  }))
+}
+
+/** A stored part with its key already parsed into the object path it sits at. */
+export type ProfileStateDocumentPathPart = { path: readonly string[]; payload: string }
+
+/**
+ * Writes, in order, the text pieces whose concatenation is the document the depth-first ordered
+ * parts reproduce. Readers assemble it; the writer hashes it without building one large string.
+ */
+export function emitProfileStateDomainPayload(
+  parts: Iterable<ProfileStateDocumentPathPart>,
+  write: (piece: string) => void
+): void {
+  let open: readonly string[] = []
+  let opened = 0
+  let count = 0
+  // A lone root part is the whole document; only later parts make it an object member list.
+  let pendingRoot: string | undefined
+  for (const { path, payload } of parts) {
+    let common = 0
+    while (common < opened && common < path.length - 1 && open[common] === path[common]) {
+      common++
+    }
+    if (count === 0) {
+      if (path.length === 0) {
+        pendingRoot = payload
+        count++
+        continue
+      }
+      write('{')
+    } else {
+      if (pendingRoot !== undefined) {
+        write(`{${pendingRoot}`)
+        pendingRoot = undefined
+      }
+      write(`${'}'.repeat(opened - common)},`)
+    }
+    for (let i = common; i < path.length - 1; i++) {
+      write(`${JSON.stringify(path[i])}:{`)
+    }
+    if (path.length > 0) {
+      write(`${JSON.stringify(path.at(-1))}:`)
+    }
+    write(payload)
+    open = path
+    opened = Math.max(path.length - 1, 0)
+    count++
+  }
+  if (count === 0) {
+    write('{}')
+  } else if (pendingRoot !== undefined) {
+    write(pendingRoot)
+  } else {
+    write('}'.repeat(opened + 1))
+  }
+}
+
+/**
+ * Streaming equivalent of `assembleProfileStateDomainPayload(parts) === expected`: verifies
+ * byte-for-byte round-trip equality without allocating a second copy of the whole document.
+ */
+export function matchesProfileStateDomainPayload(
+  parts: Iterable<ProfileStateDocumentPathPart>,
+  expected: string
+): boolean {
+  let offset = 0
+  let matched = true
+  function* boundedParts(): Generator<ProfileStateDocumentPathPart> {
+    for (const part of parts) {
+      if (!matched) {
+        return
+      }
+      yield part
+    }
+  }
+  emitProfileStateDomainPayload(boundedParts(), (piece) => {
+    if (!matched) {
+      return
+    }
+    if (offset + piece.length > expected.length || !expected.startsWith(piece, offset)) {
+      matched = false
+      return
+    }
+    offset += piece.length
+  })
+  return matched && offset === expected.length
+}
+
 /** Inverse of split: rebuild the document text from depth-first ordered parts. */
 export function assembleProfileStateDomainPayload(
   parts: readonly ProfileStateDocumentPart[]
 ): string {
+  function* pathParts(): Generator<ProfileStateDocumentPathPart> {
+    for (const { key, payload } of parts) {
+      yield { path: parsePartKey(key), payload }
+    }
+  }
   let out = ''
-  let open: string[] = []
-  let first = true
-  for (const part of parts) {
-    const path = parsePartKey(part.key)
-    let common = 0
-    while (common < open.length && common < path.length - 1 && open[common] === path[common]) {
-      common++
-    }
-    for (let i = open.length; i > common; i--) {
-      out += '}'
-    }
-    open = open.slice(0, common)
-    if (!first) {
-      out += ','
-    }
-    for (let i = common; i < path.length - 1; i++) {
-      out += `${JSON.stringify(path[i])}:{`
-      open.push(path[i]!)
-    }
-    if (path.length > 0) {
-      out += `${JSON.stringify(path.at(-1))}:`
-    }
-    out += part.payload
-    first = false
-  }
-  out += '}'.repeat(open.length)
-  if (parts.length === 0) {
-    return '{}'
-  }
-  return parts.length === 1 && parsePartKey(parts[0]!.key).length === 0 ? out : `{${out}}`
+  emitProfileStateDomainPayload(pathParts(), (piece) => {
+    out += piece
+  })
+  return out
 }
 
 function parsePartKey(key: string): string[] {

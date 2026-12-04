@@ -1,4 +1,5 @@
 import { getAppearancePaneSearchEntries } from '@/components/settings/appearance/appearance-search'
+import { getWorktreeCardStyleEntry } from '@/components/settings/appearance/appearance-worktree-card-style-search'
 import { getChatAppearanceSearchEntries } from '@/components/settings/appearance/chat/chat-appearance-search'
 import { getChatBehaviorSearchEntries } from '@/components/settings/chat/chat-behavior-search'
 import { getChatTurnActivitySearchEntries } from '@/components/settings/chat/chat-turn-activity-search'
@@ -24,7 +25,10 @@ export function buildInterfaceSettingsSections(
     hostQueuesMessages,
     typedChatPermissions,
     managedBrowserCreationEnabled,
-    mobileEmulatorCreationEnabled
+    mobileEmulatorCreationEnabled,
+    showWorkspaceCardLayout,
+    worktreeCardStyleInSettings,
+    floatingWorkspaceShortcutsActive
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -38,11 +42,16 @@ export function buildInterfaceSettingsSections(
         'Theme, zoom, app and terminal appearance, sidebars, and status bar.'
       ),
       icon: Palette,
-      searchEntries: getAppearancePaneSearchEntries({
-        showDesktopThemeImports: showDesktopOnlySettings,
-        showSystemTray: showDesktopOnlySettings && isWindows,
-        showMenuBarIcon: showDesktopOnlySettings && isMac
-      }),
+      searchEntries: [
+        ...getAppearancePaneSearchEntries({
+          showDesktopThemeImports: showDesktopOnlySettings,
+          showSystemTray: showDesktopOnlySettings && isWindows,
+          showMenuBarIcon: showDesktopOnlySettings && isMac,
+          showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
+          showWorkspaceCardLayout
+        }),
+        ...(worktreeCardStyleInSettings ? [getWorktreeCardStyleEntry()] : [])
+      ],
       group: 'interface'
     },
     {
@@ -100,7 +109,8 @@ export function buildInterfaceSettingsSections(
       icon: Keyboard,
       searchEntries: getShortcutsPaneSearchEntries({
         includeManagedBrowser: managedBrowserCreationEnabled,
-        includeMobileEmulator: mobileEmulatorCreationEnabled
+        includeMobileEmulator: mobileEmulatorCreationEnabled,
+        includeFloatingWorkspace: floatingWorkspaceShortcutsActive
       }),
       group: 'interface'
     },

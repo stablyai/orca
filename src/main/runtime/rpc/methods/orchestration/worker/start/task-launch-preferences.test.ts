@@ -1,10 +1,19 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { createOrchestrationWorkerReleaseHarness } from '../testing/worker-release.test-support'
+import {
+  createWorkerReleaseFixture,
+  type WorkerReleaseFixture
+} from '../release/worker-release.test-fixture'
 
 describe('task launch preferences', () => {
-  const h = createOrchestrationWorkerReleaseHarness()
-  afterEach(() => h.cleanup())
+  let h: WorkerReleaseFixture
+  beforeEach(() => {
+    h = createWorkerReleaseFixture()
+  })
+  afterEach(() => {
+    h.db.close()
+    vi.restoreAllMocks()
+  })
 
   async function createTask(
     preferences: Record<string, unknown> = {
@@ -32,7 +41,6 @@ describe('task launch preferences', () => {
   ])(
     'launches with task defaults and explicit overrides: $overrides',
     async ({ overrides, expected }) => {
-      h.setup()
       const task = await createTask()
       await expect(
         h.call('orchestration.workerStart', {
@@ -53,7 +61,6 @@ describe('task launch preferences', () => {
   )
 
   it('keeps task defaults for a retry after an overridden attempt fails', async () => {
-    h.setup()
     const task = await createTask()
     const first = z.object({ dispatchId: z.string() }).parse(
       await h.call('orchestration.workerStart', {
@@ -63,7 +70,12 @@ describe('task launch preferences', () => {
         model: 'gpt-6-luna'
       })
     )
-    h.settle(task, first.dispatchId, 'failed')
+    h.db.settleWorkerReport({
+      taskId: task,
+      dispatchId: first.dispatchId,
+      outcome: 'failed',
+      result: 'Try again'
+    })
     await expect(
       h.call('orchestration.workerStart', {
         task,
@@ -81,7 +93,6 @@ describe('task launch preferences', () => {
   })
 
   it('validates inherited model and effort before launching', async () => {
-    h.setup()
     const task = await createTask({ model: 'gpt-6.1-sol', effort: 'invalid-effort' })
     await expect(
       h.call('orchestration.workerStart', {
@@ -95,7 +106,6 @@ describe('task launch preferences', () => {
   })
 
   it('keeps a reused terminal configuration while still refusing explicit model overrides', async () => {
-    h.setup()
     const task = await createTask()
     await expect(
       h.call('orchestration.workerStart', {
@@ -119,7 +129,6 @@ describe('task launch preferences', () => {
   it.each([{ effort: 'high' }, { model: '' }, { model: ' padded ' }])(
     'rejects malformed task preferences before creating a task: %j',
     async (preferences) => {
-      h.setup()
       await expect(createTask(preferences)).rejects.toThrow()
       expect(h.db.listTasks({ runId: h.activeRunId })).toEqual([])
     }

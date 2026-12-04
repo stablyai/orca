@@ -28,6 +28,7 @@ import {
 } from '../../restoring-sessions/session-owner-removal'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
+import { forgetHeldLayouts, forgetHeldWorktrees } from './held-layouts'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import {
   pruneMissingLocalWorktreeSessionsForRepo as pruneMissingLocalWorktreeSessions,
@@ -37,6 +38,11 @@ import {
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../tracking-repos/local-worktree-metadata-scan-expectation'
 
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
+import {
+  membershipRewritesFor,
+  withStoreRewrites,
+  type WrittenWorkspaceScope
+} from './workspace-session-write-listeners'
 import {
   preserveMissingWorkspaceSessionTerminalBindings,
   sshTargetIdForWorkspaceSessionHost
@@ -50,7 +56,7 @@ import {
 
 type SessionHostPartitionOperationsRuntime = Pick<
   StoreRuntimeState,
-  'state' | 'terminalScrollbackSnapshotStorage'
+  'state' | 'terminalScrollbackSnapshotStorage' | 'heldLayouts'
 >
 
 const sessionHostPartitionOperationsContext = Symbol('SessionHostPartitionOperations')
@@ -90,6 +96,11 @@ export class SessionHostPartitionOperations {
     )
   }
 
+  /** Whether a partition is saved for this host (local always is), without listing them all. */
+  hasWorkspaceSessionHost(hostId?: string | null): boolean {
+    return hasPersistedWorkspaceSession(this, resolveHostId(hostId))
+  }
+
   getWorkspaceSessionHostIds(): ExecutionHostId[] {
     const hostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
     for (const key of Object.keys(
@@ -111,7 +122,8 @@ export class SessionHostPartitionOperations {
     }
     const { [hostId]: _removed, ...remaining } = partitions
     runtime.state.workspaceSessionsByHostId = remaining
-    invalidateLocalWorktreeMetadataPruneInputs()
+    forgetHeldLayouts(runtime, (heldHostId) => heldHostId === hostId)
+    invalidateLocalWorktreeMetadataPruneInputs('session-host-removed')
     scheduleSave(
       this[sessionHostPartitionOperationsContext].scheduling,
       ['workspaceSessionsByHostId'],
@@ -168,8 +180,9 @@ export class SessionHostPartitionOperations {
       missingWorktreeIds
     )
     if (removed.length > 0) {
+      forgetHeldWorktrees(context.runtime, LOCAL_EXECUTION_HOST_ID, removed)
       // Releasing session ownership unblocks metadata pruning for the same worktrees.
-      invalidateLocalWorktreeMetadataPruneInputs()
+      invalidateLocalWorktreeMetadataPruneInputs('missing-worktree-sessions-pruned')
       scheduleSave(context.scheduling, [WORKSPACE_SESSION_DOMAINS[0]], LOCAL_EXECUTION_HOST_ID)
     }
     return removed
@@ -205,36 +218,34 @@ export function removeWorkspaceSessionOwnerInPartition(
   if (resolved === LOCAL_EXECUTION_HOST_ID && isWslMoveWorkspaceSessionFrozen(worktreeId)) {
     return
   }
+  const { runtime, scheduling } = owner[sessionHostPartitionOperationsContext]
+  const domains = [
+    resolved === LOCAL_EXECUTION_HOST_ID ? 'workspaceSession' : 'workspaceSessionsByHostId'
+  ]
+  const forgot = forgetHeldWorktrees(runtime, resolved, [worktreeId])
   const current = owner.getWorkspaceSession(resolved)
   const advanceTerminalTopologyRevision = options.advanceTerminalTopologyRevision ?? true
   const session = removeWorkspaceSessionOwner(current, worktreeId, {
     advanceTerminalTopologyRevision
   })
   if (advanceTerminalTopologyRevision) {
-    noteRuntimeTopologyChange(
-      owner[sessionHostPartitionOperationsContext].runtime,
-      resolved,
-      worktreeId
-    )
+    noteRuntimeTopologyChange(runtime, resolved, worktreeId)
   }
   if (!session) {
-    return
+    // A lone chooser has no saved record: the save still tells the layout its workspace went.
+    return forgot ? scheduleSave(scheduling, domains, resolved) : undefined
   }
   // Releasing session ownership may unblock metadata pruning; no other signal covers this write.
-  invalidateLocalWorktreeMetadataPruneInputs()
+  invalidateLocalWorktreeMetadataPruneInputs('session-owner-removed')
   if (resolved === LOCAL_EXECUTION_HOST_ID) {
-    owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSession = session
+    runtime.state.workspaceSession = session
   } else {
-    owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSessionsByHostId = {
-      ...owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSessionsByHostId,
+    runtime.state.workspaceSessionsByHostId = {
+      ...runtime.state.workspaceSessionsByHostId,
       [resolved]: session
     }
   }
-  scheduleSave(
-    owner[sessionHostPartitionOperationsContext].scheduling,
-    resolved === LOCAL_EXECUTION_HOST_ID ? ['workspaceSession'] : ['workspaceSessionsByHostId'],
-    resolved
-  )
+  scheduleSave(scheduling, domains, resolved)
 }
 
 export function partitionOwnsWorktreeTabs(
@@ -261,52 +272,53 @@ export function partitionHasOtherRepoWorktreeTabs(
 export function setHostWorkspaceSession(
   owner: SessionHostPartitionOperations,
   hostId: ExecutionHostId,
-  session: WorkspaceSessionState
+  session: WorkspaceSessionState,
+  written?: WrittenWorkspaceScope
 ): void {
-  const persisted =
-    owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSessionsByHostId?.[hostId]
+  const { runtime, bindingRecovery, scheduling } = owner[sessionHostPartitionOperationsContext]
+  const persisted = runtime.state.workspaceSessionsByHostId?.[hostId]
   const prior = persisted ? withRequiredWorkspaceSessionMaps(persisted) : undefined
+  const rewrites = membershipRewritesFor(written)
   // Empty host slices omit maps that retirement/rebase checks iterate.
   session = withRequiredWorkspaceSessionMaps(session)
   // Enforce at this shared boundary: quit staging bypasses per-caller normalization.
-  session = dropClosedTerminalTabs(preserveRuntimeAuthoredWorkspaceSessionFields(session, prior))
-  const { runtime } = owner[sessionHostPartitionOperationsContext]
+  session = dropClosedTerminalTabs(
+    preserveRuntimeAuthoredWorkspaceSessionFields(session, prior),
+    undefined,
+    rewrites?.worktreeIds
+  )
   // Each host owns its topology fence; stale renderer snapshots rebase against that host only.
   session = keepRuntimePartitionRevisions(
     hostId,
     sanitizeWorkspaceSessionTerminalRetirements(
       session,
-      runtimePartitionFencePrior(runtime, hostId, session, prior)
+      runtimePartitionFencePrior(runtime, hostId, session, prior),
+      rewrites
     ),
     prior
   )
-  session = preserveMissingWorkspaceSessionTerminalBindings(
-    session,
-    prior,
-    owner[sessionHostPartitionOperationsContext].bindingRecovery,
-    {
-      targetIdForWorktree: sshTargetIdForWorkspaceSessionHost(hostId),
-      executionHostId: hostId
-    }
-  )
+  session = preserveMissingWorkspaceSessionTerminalBindings(session, prior, bindingRecovery, {
+    targetIdForWorktree: sshTargetIdForWorkspaceSessionHost(hostId),
+    executionHostId: hostId
+  })
+  const scrollbackKept = pruneLocalTerminalScrollbackBuffers(session, runtime.state.repos)
   // Strip redundant globals on every write so stale snapshots cannot reinject local-owned data.
   const pruned = withoutRedundantGlobalFields(
-    pruneWorkspaceSessionBrowserHistory(
-      pruneLocalTerminalScrollbackBuffers(
-        session,
-        owner[sessionHostPartitionOperationsContext].runtime.state.repos
-      )
-    ),
-    owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSession
+    pruneWorkspaceSessionBrowserHistory(scrollbackKept),
+    runtime.state.workspaceSession
   )
-  owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSessionsByHostId = {
-    ...owner[sessionHostPartitionOperationsContext].runtime.state.workspaceSessionsByHostId,
-    [hostId]: withRequiredWorkspaceSessionMaps(orderTerminalRowsByTabGroups(pruned))
+  runtime.state.workspaceSessionsByHostId = {
+    ...runtime.state.workspaceSessionsByHostId,
+    [hostId]: withRequiredWorkspaceSessionMaps(
+      orderTerminalRowsByTabGroups(pruned, rewrites?.worktreeIds)
+    )
   }
   scheduleSave(
-    owner[sessionHostPartitionOperationsContext].scheduling,
+    scheduling,
     ['workspaceSessionsByHostId'],
-    hostId
+    hostId,
+    // A prune can strip scrollback from workspaces the caller never named.
+    scrollbackKept === session ? withStoreRewrites(written, rewrites) : undefined
   )
 }
 

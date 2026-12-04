@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
+  slackTeamState,
   type ConnectorBotSlackState,
   type ConnectorBotSlackStateResponse
 } from '../../../shared/connector-bot-slack-contract'
@@ -15,25 +16,11 @@ export type BotSlackView =
   | { status: 'ready'; slack: ConnectorBotSlackStateResponse }
   | { status: 'failed'; error: string }
 
-/** The bot's Slack in one workspace; with no team, its first. An older cloud lists no teams. */
-export function slackTeamState(
-  slack: ConnectorBotSlackStateResponse,
-  teamId: string | undefined
-): ConnectorBotSlackState {
-  if (teamId === undefined) {
-    return slack
-  }
-  const listed = slack.teams?.find((team) => 'teamId' in team && team.teamId === teamId)
-  return (
-    listed ??
-    ('teamId' in slack && slack.teamId === teamId ? slack : { state: 'not_created' as const })
-  )
-}
+export { slackTeamState }
 
-// An install begun and not done yet. An update needed is followed only once the owner starts it.
-// An app waiting for its install, or an installed one whose identity change waits on approval.
 const awaitsInstall = (slack: ConnectorBotSlackState): boolean =>
-  slack.state === 'created' || (slack.state === 'installed' && slack.postAsPending !== undefined)
+  (slack.state === 'created' && slack.oauthFailure !== 'other_user') ||
+  (slack.state === 'installed' && slack.postAsPending !== undefined)
 
 const LOADING: BotSlackView = { status: 'loading' }
 // How often a shown bot whose app waits for its install asks whether Slack finished it, and for how
@@ -85,6 +72,16 @@ function readOnShow(bot: BotRef): Promise<BotSlackView> {
 
 // The account each bot's shown answer was read as.
 const readAs = new Map<string, string | null>()
+
+/** Reuse a ready snapshot for display only if it was read as the current account. */
+export function readCachedBotSlack(bot: BotRef): BotSlackView {
+  const key = botRefKey(bot)
+  return readAs.get(key) === hostConnectorAccount(bot.hostId) ? readBotSlack(bot) : LOADING
+}
+
+export function readBotSlackOnDemand(bot: BotRef): Promise<BotSlackView> {
+  return readOnShow(bot)
+}
 
 async function askBotSlack(
   bot: BotRef,
@@ -194,6 +191,25 @@ function readOnFocus(bot: BotRef): void {
   }
 }
 
+/** The bot's Slack state, read fresh when shown and on returns to Orca, never followed: for names. */
+export function useBotSlackSnapshot(bot: BotRef | null): BotSlackView {
+  return useShownBotSlack(useStableBotRefOrNull(bot))
+}
+
+function useShownBotSlack(ref: BotRef | null): BotSlackView {
+  const view = useSyncExternalStore(subscribe, () => (ref ? readBotSlack(ref) : LOADING))
+  useEffect(() => {
+    if (!ref) {
+      return
+    }
+    void readOnShow(ref)
+    const onFocus = (): void => readOnFocus(ref)
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [ref])
+  return view
+}
+
 // The bot's ref, kept while its host and id stay the same, so effects follow the bot, not each re-read.
 function useStableBotRefOrNull(bot: BotRef | null): BotRef | null {
   const hostId = bot?.hostId
@@ -208,23 +224,14 @@ function useStableBotRefOrNull(bot: BotRef | null): BotRef | null {
  */
 export function useBotSlack(
   bot: BotRef | null,
-  awaitInstall = false,
+  awaitInstall: boolean | ((view: BotSlackView) => boolean) = false,
   returnUrl: string | null = null
 ): BotSlackView {
   const ref = useStableBotRefOrNull(bot)
-  const view = useSyncExternalStore(subscribe, () => (ref ? readBotSlack(ref) : LOADING))
+  const view = useShownBotSlack(ref)
   const following =
-    awaitInstall ||
+    (typeof awaitInstall === 'function' ? awaitInstall(view) : awaitInstall) ||
     (view.status === 'ready' && [view.slack, ...(view.slack.teams ?? [])].some(awaitsInstall))
-  useEffect(() => {
-    if (!ref) {
-      return
-    }
-    void readOnShow(ref)
-    const onFocus = (): void => readOnFocus(ref)
-    window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
-  }, [ref])
   useEffect(
     () => (ref && following ? follow(ref, returnUrl) : undefined),
     [ref, following, returnUrl]

@@ -11,6 +11,10 @@ import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/ter
 import { parseTerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import { commitPtyWithOpenCodePromptIntent } from '../../../opencode/startup-prompts/opencode-startup-prompt-owner'
 import { resumeSpawnRefusal, savedResumeResult } from '../host-env/saved-resume-admission'
+import {
+  getPtyEffectiveShell,
+  recordPtyEffectiveShell
+} from '../../../runtime/terminal/output/terminal-model-query-authority'
 
 export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawnOutcome> {
   return commitPtyWithOpenCodePromptIntent(ctx, () => {
@@ -24,6 +28,14 @@ export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawn
         : null
     const response = ipcSpawnResponse(ctx)
     const freshSpawn = ctx.result.isReattach !== true && ctx.stablePaneOwner === null
+    if (!args.connectionId) {
+      const shellToRecord = ctx.result.wslDistro
+        ? 'wsl.exe'
+        : freshSpawn
+          ? ctx.effectiveShellOverride
+          : undefined
+      recordPtyEffectiveShell(ctx.result.id, shellToRecord)
+    }
     return commitPtySpawn({
       state: ctx,
       nativeWindowsConptySpawn: ctx.nativeWindowsConptySpawn,
@@ -100,8 +112,21 @@ function ipcSpawnResponse(ctx: PtyIpcSpawnState) {
   const args = ctx.args
   const { startupCwdSource: _startupCwdSource, ...providerResult } = ctx.result
   const startupCwdFallback = startupCwdFallbackOutcome(ctx.startupCwdFallback, ctx.result)
+  const cachedShell = getPtyEffectiveShell(ctx.result.id)
+  const effectiveShellOverride = !args.connectionId
+    ? ctx.result.wslDistro
+      ? 'wsl.exe'
+      : ctx.result.isReattach
+        ? ctx.result.wslDistro === null
+          ? cachedShell && !/(?:^|[/\\])wsl(?:\.exe)?$/i.test(cachedShell)
+            ? cachedShell
+            : undefined
+          : cachedShell
+        : ctx.effectiveShellOverride
+    : undefined
   return {
     ...provenSpawnResponse(providerResult, ctx.provedSnapshotSeq),
+    ...(effectiveShellOverride ? { effectiveShellOverride } : {}),
     ...(!ctx.result.isReattach && !resumeSpawnRefusal(ctx.resumeAdmission)
       ? {
           launchAgent: args.launchAgent,

@@ -4,7 +4,7 @@ import {
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { WorkerDispatchState } from '../orchestration-records'
 import { dispatchCompletionEpoch } from '../dispatch-context/dispatch-completion-epoch'
-import type { OrchestrationDb } from '../orchestration-db'
+import type { OrchestrationDbConnection } from '../orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
 
@@ -33,32 +33,35 @@ type WorkerTerminalRow = {
   release_state: WorkerTerminalReleaseState
 }
 
-/** Workspaces a worker start created, keyed by worktree id. Reused workspaces are never listed. */
+export const WORKER_DISPATCH_WORKTREE_EXPR = `COALESCE(worktree_id, CASE WHEN json_valid(start_options)
+  THEN json_extract(start_options, '$.resolvedWorktreeId') END)`
+
+export const WORKER_DISPATCH_WORKTREE_INDEX_SQL = `
+  CREATE INDEX IF NOT EXISTS idx_worker_dispatches_worktree
+    ON worker_dispatches((${WORKER_DISPATCH_WORKTREE_EXPR}))
+    WHERE (${WORKER_DISPATCH_WORKTREE_EXPR}) IS NOT NULL`
+
+/** Workspaces a worker start created, keyed by worktree id. Pass `worktreeIds` to seek only those targets. */
 export function listWorkerCreatedWorktrees(
-  db: OrchestrationDb
+  db: OrchestrationDbConnection,
+  worktreeIds?: readonly string[]
 ): Map<string, WorkerCreatedWorktree> {
+  const scopedWorktreeIds = worktreeIds ? [...new Set(worktreeIds)] : null
+  if (scopedWorktreeIds && scopedWorktreeIds.length === 0) {
+    return new Map()
+  }
   // Local workers live in worker_dispatches; on a federated worker's host they live in remote_dispatch_attachments.
   // A worker still starting in an existing workspace has only its resolved target, not worktree_id yet.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
-  const rows = db.db
-    .prepare(
-      `SELECT * FROM (
-         SELECT dispatch_id, state, effects, agent_terminal_handle AS terminal_handle,
-                COALESCE(worktree_id, CASE WHEN json_valid(start_options)
-                  THEN json_extract(start_options, '$.resolvedWorktreeId') END) AS worktree_id
-           FROM worker_dispatches
-       ) WHERE worktree_id IS NOT NULL
-       UNION ALL
-       SELECT dispatch_id, state, effects, terminal_handle, worktree_id
-         FROM remote_dispatch_attachments WHERE worktree_id IS NOT NULL`
-    )
-    .all() as WorkerWorktreeUseRow[]
-  const terminals = readWorkerTerminals(db)
+  const rows = readWorkerWorktreeUseRows(db, scopedWorktreeIds)
+  if (rows.length === 0) {
+    return new Map()
+  }
+  const terminals = readWorkerTerminals(db, scopedWorktreeIds, rows)
   const uses = new Map<string, { startedAt: number | null; held: boolean }>()
   for (const row of rows) {
     const use = uses.get(row.worktree_id) ?? { startedAt: null, held: false }
     const startedAt = terminals.startedAtByOrigin.get(row.dispatch_id)
-    if (startedAt !== undefined && createdWorktree(row.effects, row.worktree_id)) {
+    if (startedAt !== undefined && workerEffectsCreatedWorktree(row.effects, row.worktree_id)) {
       use.startedAt = Math.max(use.startedAt ?? 0, startedAt)
     }
     // A terminal row speaks for its owner; a dispatch whose terminal moved on, or never existed, holds nothing once settled.
@@ -83,21 +86,110 @@ export function listWorkerCreatedWorktrees(
   return created
 }
 
-function readWorkerTerminals(db: OrchestrationDb): {
+function readWorkerWorktreeUseRows(
+  db: OrchestrationDbConnection,
+  scopedWorktreeIds: readonly string[] | null
+): WorkerWorktreeUseRow[] {
+  if (scopedWorktreeIds === null) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
+    return db.db
+      .prepare(
+        `SELECT dispatch_id, state, effects, agent_terminal_handle AS terminal_handle,
+                ${WORKER_DISPATCH_WORKTREE_EXPR} AS worktree_id
+           FROM worker_dispatches
+          WHERE (${WORKER_DISPATCH_WORKTREE_EXPR}) IS NOT NULL
+         UNION ALL
+         SELECT dispatch_id, state, effects, terminal_handle, worktree_id
+           FROM remote_dispatch_attachments WHERE worktree_id IS NOT NULL`
+      )
+      .all() as WorkerWorktreeUseRow[]
+  }
+  const worktreeJson = JSON.stringify(scopedWorktreeIds)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
+  return db.db
+    .prepare(
+      `SELECT w.dispatch_id, w.state, w.effects, w.agent_terminal_handle AS terminal_handle,
+              (${WORKER_DISPATCH_WORKTREE_EXPR}) AS worktree_id
+         FROM json_each(?) AS target
+         CROSS JOIN worker_dispatches AS w
+           ON (${WORKER_DISPATCH_WORKTREE_EXPR}) = target.value
+       UNION ALL
+       SELECT r.dispatch_id, r.state, r.effects, r.terminal_handle, r.worktree_id
+         FROM json_each(?) AS target
+         CROSS JOIN remote_dispatch_attachments AS r
+           ON r.worktree_id = target.value`
+    )
+    .all(worktreeJson, worktreeJson) as WorkerWorktreeUseRow[]
+}
+
+function readWorkerTerminalRows(
+  db: OrchestrationDbConnection,
+  scopedWorktreeIds: readonly string[] | null,
+  useRows: readonly WorkerWorktreeUseRow[]
+): WorkerTerminalRow[] {
+  if (scopedWorktreeIds === null) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
+    return db.db
+      .prepare(
+        `SELECT origin_dispatch_id, owner_dispatch_id, prior_owner_dispatch_ids, created_at,
+                host_scope, worktree_id, release_state
+           FROM worker_terminal_resources`
+      )
+      .all() as WorkerTerminalRow[]
+  }
+  const dispatchIds = [...new Set(useRows.map((row) => row.dispatch_id))]
+  const terminalHandles = [
+    ...new Set(useRows.map((row) => row.terminal_handle).filter((h): h is string => Boolean(h)))
+  ]
+  const worktreeJson = JSON.stringify(scopedWorktreeIds)
+  const dispatchJson = JSON.stringify(dispatchIds)
+  const handleBranch =
+    terminalHandles.length > 0
+      ? `
+       UNION
+       SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids, t.created_at,
+              t.host_scope, t.worktree_id, t.release_state
+         FROM json_each(?) AS target
+         CROSS JOIN worker_terminal_resources AS t
+           ON t.terminal_handle = target.value`
+      : ''
+  const sql = `SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids, t.created_at,
+                      t.host_scope, t.worktree_id, t.release_state
+                 FROM json_each(?) AS target
+                 CROSS JOIN worker_terminal_resources AS t
+                   ON t.worktree_id = target.value
+               UNION
+               SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids, t.created_at,
+                      t.host_scope, t.worktree_id, t.release_state
+                 FROM json_each(?) AS target
+                 CROSS JOIN worker_terminal_resources AS t
+                   ON t.origin_dispatch_id = target.value
+               UNION
+               SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids, t.created_at,
+                      t.host_scope, t.worktree_id, t.release_state
+                 FROM json_each(?) AS target
+                 CROSS JOIN worker_terminal_resources AS t
+                   ON t.owner_dispatch_id = target.value${handleBranch}`
+  const params =
+    terminalHandles.length > 0
+      ? [worktreeJson, dispatchJson, dispatchJson, JSON.stringify(terminalHandles)]
+      : [worktreeJson, dispatchJson, dispatchJson]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
+  return db.db.prepare(sql).all(...params) as WorkerTerminalRow[]
+}
+
+function readWorkerTerminals(
+  db: OrchestrationDbConnection,
+  scopedWorktreeIds: readonly string[] | null,
+  useRows: readonly WorkerWorktreeUseRow[]
+): {
   startedAtByOrigin: Map<string, number>
   owners: Set<string>
   handedOff: Set<string>
   releasedWorktreeIds: Set<string>
   heldWorktreeIds: Set<string>
 } {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
-  const rows = db.db
-    .prepare(
-      `SELECT origin_dispatch_id, owner_dispatch_id, prior_owner_dispatch_ids, created_at,
-              host_scope, worktree_id, release_state
-         FROM worker_terminal_resources`
-    )
-    .all() as WorkerTerminalRow[]
+  const rows = readWorkerTerminalRows(db, scopedWorktreeIds, useRows)
   const terminals = {
     startedAtByOrigin: new Map<string, number>(),
     owners: new Set<string>(),
@@ -110,7 +202,10 @@ function readWorkerTerminals(db: OrchestrationDb): {
     // An SSH worker's workspace can share its id with one on this machine; only this machine's workers count.
     const hostScope = readWorkerTerminalHostScope(row.host_scope).kind
     if (startedAt !== null && (hostScope === 'absent' || hostScope === 'local')) {
-      terminals.startedAtByOrigin.set(row.origin_dispatch_id, startedAt)
+      terminals.startedAtByOrigin.set(
+        row.origin_dispatch_id,
+        Math.max(terminals.startedAtByOrigin.get(row.origin_dispatch_id) ?? 0, startedAt)
+      )
     }
     terminals.owners.add(row.owner_dispatch_id)
     for (const dispatchId of parseWorkerTerminalPriorOwnerIds(row.prior_owner_dispatch_ids) ?? []) {
@@ -126,7 +221,8 @@ function readWorkerTerminals(db: OrchestrationDb): {
   return terminals
 }
 
-function createdWorktree(effectsJson: string, worktreeId: string): boolean {
+/** Whether a worker start's recorded effects created this workspace. */
+export function workerEffectsCreatedWorktree(effectsJson: string, worktreeId: string): boolean {
   try {
     const effects: unknown = JSON.parse(effectsJson)
     return (

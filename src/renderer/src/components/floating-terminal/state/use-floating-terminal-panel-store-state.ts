@@ -1,11 +1,13 @@
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { selectFloatingTerminalPanelInputs } from './floating-terminal-panel-inputs'
 
 export function useFloatingTerminalPanelStoreState() {
-  const { tabs, browserTabs, groups, unifiedTabs, floatingFiles, expandedPaneByTabId } =
-    useAppStore(selectFloatingTerminalPanelInputs)
+  const { tabs, browserTabs, groups, unifiedTabs, expandedPaneByTabId } = useAppStore(
+    selectFloatingTerminalPanelInputs
+  )
   const createTab = useAppStore((state) => state.createTab)
   const createBrowserTab = useAppStore((state) => state.createBrowserTab)
   const closeTab = useAppStore((state) => state.closeTab)
@@ -27,10 +29,11 @@ export function useFloatingTerminalPanelStoreState() {
   const generatedTabTitlesEnabled = useAppStore(
     (state) => state.settings?.tabAutoGenerateTitle === true
   )
-  const managedBrowserCreationEnabled = useAppStore(
-    (state) =>
-      getClientCreationActionPolicy(state, FLOATING_TERMINAL_WORKTREE_ID)['managed-browser']
-        .state === 'enabled'
+  const managedBrowserCreationEnabled = useAppStoreWithHostStatuses(
+    (state, statuses) =>
+      getClientCreationActionPolicy(state, FLOATING_TERMINAL_WORKTREE_ID, statuses)[
+        'managed-browser'
+      ].state === 'enabled'
   )
 
   return {
@@ -38,7 +41,6 @@ export function useFloatingTerminalPanelStoreState() {
     browserTabs,
     groups,
     unifiedTabs,
-    floatingFiles,
     expandedPaneByTabId,
     createTab,
     createBrowserTab,

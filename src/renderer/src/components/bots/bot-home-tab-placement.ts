@@ -1,9 +1,22 @@
-// A bot's Home tab is always the first tab of its page's top-left group, in every window.
+// Local Home pins reconcile after restore; a paired server that keeps the Home rule owns its pages, older ones keep the existing placement.
 import { useEffect } from 'react'
 import type { StoreApi } from 'zustand'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store'
 import { readBots, readBotsEnabled, subscribeToBotChanges } from '@/lib/bot-catalog'
+import { botHomeRuleApplies } from '@/lib/bot-host-capability'
+import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import type { Bot } from '../../../../shared/bot-types'
+import {
+  isBotHomeTab,
+  isBotSideChatTab,
+  isHostedBotChatTab,
+  selectLocalBotHomeTabs,
+  type HostlessChatsAreLocal
+} from '../../../../shared/bots/bot-home-tab'
+import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { collectTabGroupLayoutGroupIds } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 
@@ -20,11 +33,15 @@ export type BotHomeTabMove =
 export function botHomeTabMove(
   state: TabPlacementState,
   worktreeId: string,
-  homeSessionId: string
+  bot: Pick<Bot, 'chatSessionId' | 'hostId' | 'folderWorkspaceId'>,
+  hostlessAreLocal?: HostlessChatsAreLocal
 ): BotHomeTabMove | null {
-  const home = state.unifiedTabsByWorktree[worktreeId]?.find(
-    (tab) => tab.contentType === 'agent-session' && tab.entityId === homeSessionId
-  )
+  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  const home =
+    bot.hostId === LOCAL_EXECUTION_HOST_ID
+      ? selectLocalBotHomeTabs(tabs, bot, hostlessAreLocal)?.home
+      : // Only a tab stamped with this bot's host is its Home: never one saved without a host or another host's.
+        tabs.find((tab) => isHostedBotChatTab(tab, bot) && isBotHomeTab(tab, bot))
   const groups = state.groupsByWorktree[worktreeId] ?? []
   if (!home) {
     return null
@@ -50,19 +67,59 @@ export function botHomeTabMove(
       }
 }
 
-function placeBotHomeTabs(store: StoreApi<AppState>): void {
-  if (!readBotsEnabled()) {
-    return
-  }
+function placeBotHomeTabsOnce(store: StoreApi<AppState>): void {
   for (const bot of readBots()) {
+    const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
     if (!bot.chatSessionId) {
       continue
     }
-    const move = botHomeTabMove(
-      store.getState(),
-      folderWorkspaceKey(bot.folderWorkspaceId),
-      bot.chatSessionId
-    )
+    // Its host publishes Home's place and pin; moving it here too would fight that host's snapshots.
+    if (
+      bot.hostId !== LOCAL_EXECUTION_HOST_ID &&
+      botHomeRuleApplies(bot, runtimeStatusSubscriptionsFor(store).readStatuses())
+    ) {
+      continue
+    }
+    // A focused duplicate hands focus to Home only after Home's final move, which keeps the destination's selection.
+    let focusHomeId: string | null = null
+    // Tab moves leave the workspace records alone, so one answer serves the whole pass.
+    const hostlessAreLocal = hostlessChatsAreLocal(store.getState(), worktreeId)
+    if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
+      const state = store.getState()
+      if (!state.workspaceSessionReady) {
+        continue
+      }
+      const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+      const selection = selectLocalBotHomeTabs(tabs, bot, hostlessAreLocal)
+      if (!selection) {
+        continue
+      }
+      const { home, duplicates } = selection
+      for (const duplicate of duplicates) {
+        const focusedDuplicate =
+          state.activeGroupIdByWorktree[worktreeId] === duplicate.groupId &&
+          state.groupsByWorktree[worktreeId]?.some(
+            (group) => group.id === duplicate.groupId && group.activeTabId === duplicate.id
+          )
+        if (focusedDuplicate) {
+          focusHomeId = home.id
+        }
+        store.getState().closeUnifiedTab(duplicate.id, {
+          preserveAgentSession: true,
+          preserveWorktreeSelection: true,
+          recordInteraction: false
+        })
+      }
+      for (const tab of tabs) {
+        if (tab.isPinned && isBotSideChatTab(tab, bot, hostlessAreLocal)) {
+          store.getState().unpinTab(tab.id, { recordInteraction: false })
+        }
+      }
+      if (!home.isPinned) {
+        store.getState().pinTab(home.id, { recordInteraction: false })
+      }
+    }
+    const move = botHomeTabMove(store.getState(), worktreeId, bot, hostlessAreLocal)
     if (move?.kind === 'group') {
       store
         .getState()
@@ -70,17 +127,41 @@ function placeBotHomeTabs(store: StoreApi<AppState>): void {
     } else if (move) {
       store.getState().reorderUnifiedTabs(move.groupId, move.tabOrder, { recordInteraction: false })
     }
+    if (focusHomeId) {
+      store.getState().activateTab(focusHomeId, { worktreeId, recordFocus: false })
+    }
+  }
+}
+
+function createBotHomeTabPlacer(store: StoreApi<AppState>): () => void {
+  let running = false
+  return () => {
+    if (running || !readBotsEnabled()) {
+      return
+    }
+    running = true
+    try {
+      placeBotHomeTabsOnce(store)
+    } finally {
+      running = false
+    }
   }
 }
 
 /** Puts Home back after any change to tabs, groups or splits, whatever made it: drags, closes, restores, opens. */
 export function installBotHomeTabPlacement(store: StoreApi<AppState> = useAppStore): () => void {
-  const place = (): void => placeBotHomeTabs(store)
+  const place = createBotHomeTabPlacer(store)
   const stopStore = store.subscribe((state, previous) => {
     if (
       state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||
       state.groupsByWorktree !== previous.groupsByWorktree ||
-      state.layoutByWorktree !== previous.layoutByWorktree
+      state.layoutByWorktree !== previous.layoutByWorktree ||
+      state.workspaceSessionReady !== previous.workspaceSessionReady ||
+      // Hostless chats are claimed from these records, which can arrive after the tabs.
+      selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
+      state.projectGroups !== previous.projectGroups ||
+      state.restoredRuntimeHostIdByWorkspaceSessionKey !==
+        previous.restoredRuntimeHostIdByWorkspaceSessionKey
     ) {
       place()
     }

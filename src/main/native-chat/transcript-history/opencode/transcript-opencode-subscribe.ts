@@ -1,4 +1,4 @@
-import { pruneOpenCodeFingerprintCache } from './transcript-opencode-fingerprint-window'
+import { createOpenCodePublishedRows } from './transcript-opencode-published-rows'
 
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
@@ -40,10 +40,10 @@ export function subscribeOpenCodeNativeChatTranscript(
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   let dbPath: string | null = null
   let lastSignal: string | null = null
-  let lastEmittedRowId = 0
   let lastCounts = { messages: 0, parts: 0 }
   let windowLimit = initialLimit
-  const fingerprints = new Map<number, string>()
+  const published = createOpenCodePublishedRows(agent)
+  const { fingerprints } = published
   let gateErrorEmitted = false
   let settled = false
   let settleTimer: ReturnType<typeof setTimeout> | null = null
@@ -165,10 +165,8 @@ export function subscribeOpenCodeNativeChatTranscript(
         scheduleTick()
         return
       }
-      let changed = page.items.some(
-        (item) =>
-          item.rowid <= lastEmittedRowId && fingerprints.get(item.rowid) !== item.fingerprint
-      )
+      const rewritten = published.rewritten(page.items)
+      let changed = rewritten.length > 0
       const shrinking =
         signal.messageCount < lastCounts.messages || signal.partCount < lastCounts.parts
       const present = new Set(page.items.map((item) => item.rowid))
@@ -201,7 +199,14 @@ export function subscribeOpenCodeNativeChatTranscript(
       }
       // Balanced delete/append can hide a removed row before the new tail.
       const removed = [...fingerprints.keys()].some((rowid) => !present.has(rowid))
-      if (changed || shrinking || removed) {
+      // Republishing the whole window for one streaming row costs every consumer O(window) per poll.
+      const updatesInPlace =
+        args.onUpdate !== undefined &&
+        rewritten.length > 0 &&
+        !shrinking &&
+        !removed &&
+        published.keepShape(rewritten)
+      if (!updatesInPlace && (changed || shrinking || removed)) {
         if (await replaceWithBridgedWindow(dbPath, page, shrinking)) {
           lastSignal = fingerprint
           lastCounts = { messages: signal.messageCount, parts: signal.partCount }
@@ -209,7 +214,12 @@ export function subscribeOpenCodeNativeChatTranscript(
         scheduleTick()
         return
       }
-      const appended = page.items.filter((item) => item.rowid > lastEmittedRowId)
+      if (updatesInPlace) {
+        rememberItems(rewritten)
+        const updatedMessages = rewritten.map((item) => item.message)
+        emitSafely(() => args.onUpdate?.(updatedMessages), 'update')
+      }
+      const appended = page.items.filter((item) => item.rowid > published.newestRowId)
       if (appended.length > 0 && appended.length === page.items.length && page.hasMore) {
         if (await replaceWithBridgedWindow(dbPath, page)) {
           lastSignal = fingerprint
@@ -240,18 +250,11 @@ export function subscribeOpenCodeNativeChatTranscript(
   }
 
   function rememberItems(items: OpenCodeTranscriptItem[]): void {
-    for (const item of items) {
-      fingerprints.set(item.rowid, item.fingerprint)
-      if (item.rowid > lastEmittedRowId) {
-        lastEmittedRowId = item.rowid
-      }
-    }
-    pruneOpenCodeFingerprintCache(fingerprints, OPENCODE_TRANSCRIPT_MAX_WINDOW, agent)
+    published.remember(items)
     windowLimit = Math.max(windowLimit, fingerprints.size)
   }
 
-  // Widen bounded worker reads until they overlap the emitted frontier, bridging poll-gap bursts.
-  // If even the cap cannot overlap, retain the old signal/frontier and retry without losing rows.
+  // At the cap, publish a pageable tail so an out-of-window frontier cannot stall polling.
   async function replaceWithBridgedWindow(
     db: string,
     page: Awaited<ReturnType<typeof readPage>>,
@@ -274,27 +277,27 @@ export function subscribeOpenCodeNativeChatTranscript(
         // Non-renderable-only changes leave nothing to bridge.
         const hasMore = replacement.hasMore
         const before = replacement.beforeMessageRowId ?? 0
-        fingerprints.clear()
-        lastEmittedRowId = 0
+        published.clear()
         emitSafely(() => args.onReplace?.([], hasMore, before), 'replace')
         return true
       }
       const overlaps =
         agent === 'zcode'
           ? replacement.items.some((item) => fingerprints.has(item.rowid))
-          : oldest <= lastEmittedRowId
-      if (shrinking || overlaps || !replacement.hasMore) {
-        fingerprints.clear()
-        lastEmittedRowId = 0
+          : oldest <= published.newestRowId
+      if (
+        shrinking ||
+        overlaps ||
+        !replacement.hasMore ||
+        limit >= OPENCODE_TRANSCRIPT_MAX_WINDOW
+      ) {
+        published.clear()
         rememberItems(replacement.items)
         const messages = replacement.items.map((item) => item.message)
         const hasMore = replacement.hasMore
         const before = replacement.beforeMessageRowId ?? 0
         emitSafely(() => args.onReplace?.(messages, hasMore, before), 'replace')
         return true
-      }
-      if (limit >= OPENCODE_TRANSCRIPT_MAX_WINDOW) {
-        return false
       }
       limit = Math.min(limit * 2, OPENCODE_TRANSCRIPT_MAX_WINDOW)
       page = null
