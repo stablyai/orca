@@ -97,12 +97,10 @@ export function deliverPluginEvent(
       projected.data,
       options.grantedCapabilities(plugin.pluginKey)
     )
-    void deliverPluginEventToWorker(plugin, options.event, payload, options).catch(
-      (error) => {
-        logWarning(
-          `event ${options.event} dropped: ${error instanceof Error ? error.message : String(error)}`
-        )
-      }
-    )
+    void deliverPluginEventToWorker(plugin, options.event, payload, options).catch((error) => {
+      logWarning(
+        `event ${options.event} dropped: ${error instanceof Error ? error.message : String(error)}`
+      )
+    })
   }
 }

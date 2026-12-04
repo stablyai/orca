@@ -206,11 +206,12 @@ export function projectPluginActiveAgent(
 export function projectPluginWorkspaceContext(
   context: Context | null,
   terminals: readonly PluginWorkspaceTerminal[],
-  activeAgent?: PluginActiveAgent | null
+  focus?: { tab: PluginFocusedTab; rows: readonly PluginAgentStatusRow[] }
 ): PluginWorkspaceContext {
   if (!context) {
     return null
   }
+  const activeAgent = focus && projectPluginActiveAgent(focus.tab, terminals, focus.rows)
   const workspaceId = pluginListedWorkspaceId({
     id: context.worktreeId,
     identityKey: context.identityKey

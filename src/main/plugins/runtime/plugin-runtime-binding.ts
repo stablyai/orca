@@ -22,7 +22,6 @@ import { readAgentSessionRecordStore } from '../../runtime/orchestration/address
 import { pluginFocusedTab } from './plugin-focused-tab'
 import {
   pluginWorkspaceTerminal,
-  projectPluginActiveAgent,
   projectPluginWorkspaceContext,
   terminalForPane,
   type PluginAgentStatusRow,
@@ -223,11 +222,9 @@ export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate)
     ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
     : []
   const focusedTab = context ? delegate.readFocusedTab?.(context.worktreeId) : undefined
-  const activeAgent = context
-    ? projectPluginActiveAgent(focusedTab, terminals, delegate.listAgentStatuses?.() ?? [])
-    : undefined
+  const focus = focusedTab && { tab: focusedTab, rows: delegate.listAgentStatuses?.() ?? [] }
   return {
-    change: { context: projectPluginWorkspaceContext(context, terminals, activeAgent) },
+    change: { context: projectPluginWorkspaceContext(context, terminals, focus) },
     worktreeId: context?.worktreeId ?? null,
     ...(focusedTab ? { focusedTab } : {})
   }

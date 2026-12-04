@@ -10,7 +10,6 @@ import {
   projectPluginWorkspaceAgents,
   pluginFrameWorkspaceContext,
   pluginGrantedWorkspaceContext,
-  projectPluginActiveAgent,
   projectPluginWorkspaceContext,
   type PluginAgentStatusRow,
   type PluginFocusedTab,
@@ -173,15 +172,10 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       const terminals = context
         ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
         : []
-      const activeAgent = context
-        ? projectPluginActiveAgent(
-            services.readFocusedTab?.(context.worktreeId),
-            terminals,
-            services.listAgentStatuses()
-          )
-        : undefined
+      const tab = context ? services.readFocusedTab?.(context.worktreeId) : undefined
+      const focus = tab && { tab, rows: services.listAgentStatuses() }
       const projected = pluginGrantedWorkspaceContext(
-        projectPluginWorkspaceContext(context, terminals, activeAgent),
+        projectPluginWorkspaceContext(context, terminals, focus),
         grantedCapabilities
       )
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
