@@ -1,66 +1,20 @@
+import { pickSwitchBackups } from './switch-backup-order'
 import { RateLimitServicePolling } from './service-polling'
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
   INACTIVE_FETCH_DEBOUNCE_MS,
-  STALE_THRESHOLD_MS,
   type InactiveCodexAccountInfo,
   type InactiveCodexHome
 } from './service-types'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 
 type SwitchBackupRead = { ids: readonly string[]; isCurrent: () => boolean }
-const SWITCH_BACKUP_READ_LIMIT = 2
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
   private readonly switchBackupAttempts = {
     claude: new Map<string, number>(),
     codex: new Map<string, number>()
-  }
-
-  private switchBackups<T extends { id: string }>(
-    provider: 'claude' | 'codex',
-    accounts: readonly T[],
-    request: SwitchBackupRead
-  ): T[] {
-    const cache = provider === 'claude' ? this.inactiveClaudeCache : this.inactiveCodexCache
-    const attempts = this.switchBackupAttempts[provider]
-    const byId = new Map(accounts.map((account) => [account.id, account]))
-    for (const id of attempts.keys()) {
-      if (!byId.has(id)) {
-        attempts.delete(id)
-      }
-    }
-    const now = Date.now()
-    const selected: T[] = []
-    for (const id of request.ids) {
-      const account = byId.get(id)
-      const reading = cache.get(id)
-      const hasCurrentWindows =
-        reading?.status === 'ok' &&
-        reading.updatedAt >= now - STALE_THRESHOLD_MS &&
-        [reading.session, reading.weekly, reading.monthly].some(Boolean) &&
-        ![reading.session, reading.weekly, reading.monthly, reading.fableWeekly].some(
-          (window) => window?.resetsAt != null && window.resetsAt <= now
-        )
-      if (!account || hasCurrentWindows || this.isRetryAfterActive(reading ?? null)) {
-        continue
-      }
-      const last = attempts.get(id) ?? 0
-      const before = selected.findIndex((other) => (attempts.get(other.id) ?? 0) > last)
-      if (before !== -1) {
-        selected.splice(before, 0, account)
-        selected.length = Math.min(selected.length, SWITCH_BACKUP_READ_LIMIT)
-      } else if (selected.length < SWITCH_BACKUP_READ_LIMIT) {
-        selected.push(account)
-      }
-    }
-    for (const { id } of selected) {
-      attempts.set(id, now)
-    }
-    return selected
   }
 
   async fetchInactiveClaudeAccountsOnOpen(
@@ -83,10 +37,11 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       (account) => !this.isRetryAfterActive(this.inactiveClaudeCache.get(account.id) ?? null)
     )
     const accounts = request
-      ? this.switchBackups(
-          'claude',
+      ? pickSwitchBackups(
           roster.filter((a) => a.managedAuthRuntime !== 'wsl'),
-          request
+          request.ids,
+          this.inactiveClaudeCache,
+          this.switchBackupAttempts.claude
         )
       : roster
     if (accounts.length === 0) {
@@ -167,49 +122,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
   }
 
-  private applyInactiveClaudeFetch(
-    fresh: ProviderRateLimits,
-    before: ProviderRateLimits | null,
-    current: ProviderRateLimits | null,
-    startedAt: number
-  ): ProviderRateLimits {
-    if (!current || current === before) {
-      return this.applyStalePolicy(fresh, before)
-    }
-    const liveAccount = current.usageMetadata?.readingAccount
-    const fetchedAccount = fresh.usageMetadata?.readingAccount
-    if (
-      fresh.status !== 'ok' ||
-      current.status !== 'ok' ||
-      current.usageMetadata?.source !== 'live-session' ||
-      hasKnownProvenanceChange(current, fresh) ||
-      (liveAccount && fetchedAccount && !isSameUsageSlot(liveAccount, fetchedAccount))
-    ) {
-      return current
-    }
-    // Completion does not timestamp the provider's sample. A reused reading can be older still.
-    const fetchedObservedAt = Math.min(startedAt, fresh.updatedAt)
-    if (current.updatedAt < fetchedObservedAt) {
-      return this.applyStalePolicy(fresh, before)
-    }
-    const live = withoutResetWindows(current, Date.now())
-    // Native receipts only observe session/weekly. The shared merge distinguishes those changes
-    // from inherited windows and retains fetched-only fields such as Fable and the plan.
-    return this.applyFetchAlongsideLive(
-      {
-        ...fresh,
-        fableWeekly: fresh.fableWeekly === undefined ? live.fableWeekly : fresh.fableWeekly,
-        planType: fresh.planType === undefined ? live.planType : fresh.planType,
-        usageMetadata: {
-          authProvenance: live.usageMetadata?.authProvenance,
-          ...fresh.usageMetadata
-        }
-      },
-      before,
-      live
-    )
-  }
-
   async fetchInactiveCodexAccountsOnOpen(request?: SwitchBackupRead): Promise<void> {
     if (!this.isProviderUsageEnabled('codex')) {
       return
@@ -223,10 +135,11 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
     const roster = this.inactiveCodexAccountsResolver?.() ?? []
     const accounts = request
-      ? this.switchBackups(
-          'codex',
+      ? pickSwitchBackups(
           roster.filter((a) => a.readingAccount?.runtime === 'host'),
-          request
+          request.ids,
+          this.inactiveCodexCache,
+          this.switchBackupAttempts.codex
         )
       : roster
     if (accounts.length === 0) {

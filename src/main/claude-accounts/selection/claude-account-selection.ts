@@ -11,8 +11,6 @@ import {
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
-import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import {
@@ -28,6 +26,7 @@ import {
 } from './runtime-selection'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import {
+  accountHoldsNoLogin,
   claudeSelectionApplier,
   type ClaudeSelectionOutcome
 } from './claude-account-selection-sync'
@@ -319,16 +318,4 @@ export class ClaudeAccountSelection {
       })
     }
   }
-}
-
-/** The read usage already makes for this account; an unreadable store is no answer. */
-async function accountHoldsNoLogin(home: string): Promise<boolean> {
-  if ((await resolveLoginShellEnvironment()).CLAUDE_SECURESTORAGE_CONFIG_DIR !== undefined) {
-    return false
-  }
-  const login = await readClaudeOAuthCredentials({
-    credentialsFileConfigDir: home,
-    keychainConfigDir: home
-  })
-  return !login.token && !login.hasRefreshableCredentials && !login.unavailable
 }

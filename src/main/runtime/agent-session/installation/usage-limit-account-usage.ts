@@ -1,3 +1,14 @@
+import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { sameAccountHome } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-route'
+import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
+import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimeAccountController } from '../environment/runtime-account-controller'
+import type { UsageLimitAccountSwitching } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-types'
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -153,6 +164,103 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           refresh: (notWithinMs) =>
             service.requestUsageReading(provider, notWithinMs === undefined ? {} : { notWithinMs })
         }
+      }
+    }
+  }
+}
+
+export function switchUsageEvidence(deps: {
+  settings: RuntimeStore['getSettings']
+  store: Pick<RuntimeStore, 'onSettingsChanged'>
+  accounts: Pick<RuntimeAccountController, 'usageRateLimits' | 'hostAccountSelection'>
+  accountUsage: ReturnType<typeof usageLimitAccountSources>['accountUsage']
+  isAntigravityHost: () => boolean
+  resolveLaunchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
+}): Pick<UsageLimitAccountSwitching, 'refreshSwitchUsage' | 'subscribeSwitchEvidence'> {
+  return {
+    subscribeSwitchEvidence: (changed) => {
+      const stopUsage = deps.accounts.usageRateLimits()?.onSwitchUsageChanged(changed)
+      const stopSettings = deps.store.onSettingsChanged?.((updates) => {
+        if (
+          'experimentalAccountSwitching' in updates ||
+          'automaticAccountSwitching' in updates ||
+          'providerAccountOrder' in updates
+        ) {
+          changed('claude')
+          changed('codex')
+          changed('antigravity')
+        }
+        if (
+          'claudeManagedAccounts' in updates ||
+          'activeClaudeManagedAccountIdsByRuntime' in updates ||
+          'claudeOAuthUsageEnabled' in updates
+        ) {
+          changed('claude')
+        }
+        if (
+          'codexManagedAccounts' in updates ||
+          'activeCodexManagedAccountIdsByRuntime' in updates
+        ) {
+          changed('codex')
+        }
+        if ('antigravityChatAuth' in updates) {
+          changed('antigravity')
+        }
+      })
+      return () => {
+        stopUsage?.()
+        stopSettings?.()
+      }
+    },
+    refreshSwitchUsage: async (provider, trigger, isCurrent) => {
+      const value = deps.settings()
+      const rateLimits = deps.accounts.usageRateLimits()
+      if (!rateLimits || !isCurrent()) {
+        return
+      }
+      if (provider === 'antigravity') {
+        const accountId = trigger.record.launchedAccount?.accountId
+        if (
+          accountId &&
+          deps.isAntigravityHost() &&
+          savedChatAuthIsPersonal(value.antigravityChatAuth) &&
+          (await AGY_HOST_SELECTION.atLaunch()) === accountId
+        ) {
+          await rateLimits.refreshSwitchUsage(
+            provider,
+            [],
+            () => isCurrent() && AGY_HOST_SELECTION.current() === accountId
+          )
+        }
+        return
+      }
+      const selection = deps.accounts.hostAccountSelection(provider)
+      if (!selection?.accountMutationIdle()) {
+        return
+      }
+      const id = (
+        provider === 'claude' ? normalizeClaudeRuntimeSelection : normalizeCodexRuntimeSelection
+      )(value).host
+      const roster =
+        provider === 'claude' ? value.claudeManagedAccounts : value.codexManagedAccounts
+      const ids = normalizeProviderAccountOrder<{ id: string }>(
+        (roster ?? []).filter(({ id: accountId }) => accountId !== id),
+        value.providerAccountOrder?.[provider]
+      ).map((account) => account.id)
+      if (!ids.length) {
+        return
+      }
+      const home = await deps.resolveLaunchHome(trigger.record)
+      const scope =
+        home && sameAccountHome(home, trigger.home)
+          ? await deps.accountUsage(provider, home)
+          : undefined
+      if (scope?.account || scope?.bootstrap) {
+        await rateLimits.refreshSwitchUsage(
+          provider,
+          ids,
+          () => isCurrent() && deps.settings() === value && selection.accountMutationIdle()
+        )
       }
     }
   }

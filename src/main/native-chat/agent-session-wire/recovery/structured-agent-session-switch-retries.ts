@@ -5,6 +5,7 @@ const MAX_RETRY_MS = 5 * 60_000
 
 /** Journal cuts and cancellations are durable. This only paces work on an unchanged provider. */
 export class AutomaticSwitchRetries {
+  private wakeTimer?: ReturnType<typeof setTimeout>
   private readonly attempts = new Map<
     AutomaticAccountSwitchProvider,
     { through: number; resetAt: number; delay: number; retryAt: number; dirty: boolean }
@@ -23,7 +24,19 @@ export class AutomaticSwitchRetries {
     if (provider) {
       this.attempts.delete(provider)
     } else {
+      clearTimeout(this.wakeTimer)
+      this.wakeTimer = undefined
       this.attempts.clear()
+    }
+  }
+
+  wake(tick: () => Promise<void>): void {
+    if (!this.wakeTimer) {
+      this.wakeTimer = setTimeout(() => {
+        this.wakeTimer = undefined
+        void tick()
+      }, 250)
+      this.wakeTimer.unref?.()
     }
   }
 

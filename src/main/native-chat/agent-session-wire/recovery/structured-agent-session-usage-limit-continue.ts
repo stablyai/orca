@@ -34,7 +34,6 @@ export class StructuredAgentSessionUsageLimitContinue {
   private stopSettings: (() => void) | undefined
   private stopAccounts?: () => void
   private stopSwitchEvidence?: () => void
-  private switchWake?: ReturnType<typeof setTimeout>
   private readonly seenSwitchCuts = new Map<string, string>()
   private running = false
   private tickAgain = false
@@ -73,7 +72,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.stopSwitchEvidence = this.deps.host.usageLimitAutoContinue?.subscribeSwitchEvidence?.(
       (provider) => {
         if (this.deps.switchRetries?.evidenceChanged(provider)) {
-          this.wakeSwitch()
+          this.deps.switchRetries.wake(this.tick)
         }
       }
     )
@@ -95,17 +94,6 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
 
-  private wakeSwitch(): void {
-    if (this.switchWake || this.disposed) {
-      return
-    }
-    this.switchWake = setTimeout(() => {
-      this.switchWake = undefined
-      void this.tick()
-    }, 0)
-    this.switchWake.unref?.()
-  }
-
   /** Only a loaded chat with a cut has a schedule whose state can change; an unknown reset gains
    *  or loses one as the chat's account moves. */
   private async publishScheduled(): Promise<void> {
@@ -123,7 +111,6 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.stopSettings?.()
     this.stopAccounts?.()
     this.stopSwitchEvidence?.()
-    clearTimeout(this.switchWake)
     this.seenSwitchCuts.clear()
     this.deps.switchRetries?.clear()
     this.limitedProviders.clear()
@@ -185,7 +172,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.seenSwitchCuts.get(id) !== read.turnItemId
     ) {
       this.seenSwitchCuts.set(id, read.turnItemId)
-      this.wakeSwitch()
+      this.deps.switchRetries?.wake(this.tick)
     }
     const cut = read && this.holds.withSwitchReset(id, read)
     // A cut Orca can never continue shows only the manual actions, whatever the setting.

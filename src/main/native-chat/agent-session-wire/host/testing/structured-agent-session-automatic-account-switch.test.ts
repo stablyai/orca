@@ -16,6 +16,7 @@ import {
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 
 const RESET = NOW + 60_000
@@ -139,13 +140,19 @@ it.each(['new evidence', 'restart', 'Stop', 'experiment off', 'setting off'] as 
         }
       })
       const { host, store } = rig
-      await store.setSessionTabVisibility(SESSION, true)
+      await eventually(() =>
+        expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+      )
+      await host.setSessionTabVisibility(SESSION, true)
       const { journal } = await host.conversation(SESSION)
       await appendUsageLimitedTurn(journal, {
         resetsAt: RESET,
         fence: store.getRecord(SESSION)!.lease.runtimeFence
       })
       await host.flushAllStreamedEvents()
+      await eventually(async () =>
+        expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ resetsAt: RESET })
+      )
 
       await host.usageLimitContinue.tick()
       expect(automaticAccountSwitchAfter(settings, 'codex')).toBe(Infinity)
