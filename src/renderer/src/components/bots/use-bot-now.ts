@@ -6,6 +6,7 @@ import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import {
   botNeedsYouCount,
   botNow,
+  botWaitingChats,
   type BotNeed,
   type BotNow
 } from '../../../../shared/bots/bot-now'
@@ -29,15 +30,7 @@ export function useBotNow(bot: Bot | null): BotNowView {
       : null
   )
   const { chats } = useBotChatTree(bot)
-  const waitingSideChats = useMemo(
-    () =>
-      chats.flatMap((chat) =>
-        chat.origin === 'side' && chat.live === 'needs-you' && !chat.closed
-          ? [{ sessionId: chat.chatId, title: chat.title }]
-          : []
-      ),
-    [chats]
-  )
+  const waitingChats = useMemo(() => botWaitingChats(chats), [chats])
   const entries = useBotConnectorEntries(bot)
   const connectors = useMemo(() => entries.filter((entry) => entry.needsOwner), [entries])
   const requests = useAccessRequests()
@@ -49,8 +42,8 @@ export function useBotNow(bot: Bot | null): BotNowView {
   )
   const pairedAsks = usePairedServerAsks(bot)
   return useMemo(
-    () => botNow({ activity, chatState, connectors, accessRequests, waitingSideChats, pairedAsks }),
-    [activity, chatState, connectors, accessRequests, waitingSideChats, pairedAsks]
+    () => botNow({ activity, chatState, connectors, accessRequests, waitingChats, pairedAsks }),
+    [activity, chatState, connectors, accessRequests, waitingChats, pairedAsks]
   )
 }
 

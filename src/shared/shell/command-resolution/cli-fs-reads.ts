@@ -20,7 +20,13 @@ export type CliFsRead =
 export type CliFsReadResult = boolean | string | string[] | null
 export type CliFsReads<T> = Generator<CliFsRead, T, CliFsReadResult>
 
-/** Skips the WindowsApps alias fallback on purpose to avoid sync I/O, so sync resolvers keep walking PATH and may pick a later binary than async ones. */
+export type AsyncCliFsReadOptions = {
+  signal?: AbortSignal
+  /** Preserve synchronous resolver precedence when moving an existing caller off-thread. */
+  skipWindowsAppExecutionAliases?: boolean
+}
+
+/** Sync resolvers skip the WindowsApps alias fallback because it would add synchronous I/O. */
 export function isRunnableCommand(platform: NodeJS.Platform, candidate: string): boolean {
   try {
     if (!statSync(candidate).isFile()) {
@@ -39,18 +45,28 @@ export function isRunnableCommand(platform: NodeJS.Platform, candidate: string):
 
 export async function isRunnableCommandAsync(
   platform: NodeJS.Platform,
-  candidate: string
+  candidate: string,
+  { signal, skipWindowsAppExecutionAliases }: AsyncCliFsReadOptions = {}
 ): Promise<boolean> {
+  signal?.throwIfAborted()
   try {
     if (!(await stat(candidate)).isFile()) {
       return false
     }
     if (platform !== 'win32') {
+      signal?.throwIfAborted()
       await access(candidate, constants.X_OK)
     }
     return true
   } catch (error) {
-    return platform === 'win32' ? isRunnableWindowsAppExecutionAlias(candidate, error) : false
+    if (signal?.aborted) {
+      throw signal.reason ?? error
+    }
+    return (
+      platform === 'win32' &&
+      !skipWindowsAppExecutionAliases &&
+      isRunnableWindowsAppExecutionAlias(candidate, error)
+    )
   }
 }
 
@@ -77,13 +93,23 @@ async function isNativeExecutableAsync(path: string): Promise<boolean> {
   return hasNativeExecutableMagic(await readFileHead(path, NATIVE_EXECUTABLE_HEAD_BYTES))
 }
 
-async function readAsync(read: CliFsRead): Promise<CliFsReadResult> {
+async function readAsync(
+  read: CliFsRead,
+  options: AsyncCliFsReadOptions
+): Promise<CliFsReadResult> {
+  const { signal } = options
+  signal?.throwIfAborted()
   try {
     switch (read.kind) {
       case 'runnable':
-        return await isRunnableCommandAsync(read.platform, read.path)
-      case 'file':
-        return (await stat(read.path)).isFile() ? await readFile(read.path, 'utf8') : null
+        return await isRunnableCommandAsync(read.platform, read.path, options)
+      case 'file': {
+        if (!(await stat(read.path)).isFile()) {
+          return null
+        }
+        signal?.throwIfAborted()
+        return await readFile(read.path, { encoding: 'utf8', ...(signal ? { signal } : {}) })
+      }
       case 'dirs':
         return (await readdir(read.path, { withFileTypes: true }))
           .filter((entry) => entry.isDirectory())
@@ -91,7 +117,10 @@ async function readAsync(read: CliFsRead): Promise<CliFsReadResult> {
       case 'native':
         return await isNativeExecutableAsync(read.path)
     }
-  } catch {
+  } catch (error) {
+    if (signal?.aborted) {
+      throw signal.reason ?? error
+    }
     return null
   }
 }
@@ -104,10 +133,18 @@ export function runCliFsReadsSync<T>(reads: CliFsReads<T>): T {
   return step.value
 }
 
-export async function runCliFsReadsAsync<T>(reads: CliFsReads<T>): Promise<T> {
+export async function runCliFsReadsAsync<T>(
+  reads: CliFsReads<T>,
+  options: AsyncCliFsReadOptions = {}
+): Promise<T> {
+  const { signal } = options
+  signal?.throwIfAborted()
   let step = reads.next()
   while (!step.done) {
-    step = reads.next(await readAsync(step.value))
+    signal?.throwIfAborted()
+    const result = await readAsync(step.value, options)
+    signal?.throwIfAborted()
+    step = reads.next(result)
   }
   return step.value
 }

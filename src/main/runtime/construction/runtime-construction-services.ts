@@ -49,6 +49,7 @@ import type * as PtyControllerContract from '../terminal/lifecycle/runtime-pty-c
 import type { RuntimeClientEventBus } from '../client/events/runtime-client-event-bus'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { PtyPane, PtyPaneSource } from '../terminal/surface/pty-pane-query'
+import type { MobileSessionTabsTouchOptions } from '../session-tabs/restoration/mobile-session-membership'
 
 export abstract class RuntimeConstructionServices extends RuntimeAgentStatusReadContract {
   abstract getOrchestrationDb(): OrchestrationDb
@@ -92,6 +93,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
     ...args: Calls.WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateArgs
   ): Calls.WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateResult
+  protected abstract collectRecentExpiredSshLeaseTabIdsByWorktree(): Calls.CollectRecentExpiredSshLeaseTabIdsByWorktreeResult
   abstract resolveTerminalWorkspaceLaunchScope(
     ...args: Calls.ResolveTerminalWorkspaceLaunchScopeArgs
   ): Calls.ResolveTerminalWorkspaceLaunchScopeResult
@@ -100,7 +102,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract flushScheduledMobileSessionTabsChanged(worktreeId: string): void
   abstract touchMobileSessionTabsForWorktree(
     worktreeId: string,
-    options?: { immediate?: boolean; statusPaneKeys?: readonly string[]; stampOnly?: true }
+    options?: MobileSessionTabsTouchOptions
   ): void
   protected abstract readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   protected abstract repointPendingMessagesForHandle(handle: string): void
@@ -114,6 +116,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     agent: TuiAgent
   ): TuiIdleHookTurn | null
   protected abstract readLiveTerminalScreenLines(ptyId: string | null | undefined): string[] | null
+  protected abstract readLiveTerminalLogicalScreenLines(ptyId?: string | null): string[] | null
   protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
   protected abstract readCaughtUpComposerTypedText(ptyId: string): string | null
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
@@ -260,16 +263,16 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract getTerminalProcessIncarnation(handle: string, context?: IdentityRead): string | null
   protected abstract controllerKnowsPtyIsLive(ptyId: string): boolean
   protected abstract isLeafPtyProvenAbsent(ptyId: string): Promise<boolean>
-  protected abstract checkDeliverySettledAndArmRecheck(ptyId: string): boolean
+  protected abstract checkDeliverySettledAndArmRecheck(
+    ptyId: string,
+    reservedByMailbox?: ReadonlyMap<string, ReadonlySet<string> | undefined>
+  ): boolean
   protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
   abstract getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
   protected abstract resolveOrchestrationPointerSubmitTarget(
     ptyId: string
   ): OrchestrationMailboxPointerSubmitTarget | null
-  abstract deliverPendingMessagesForHandle(
-    handle: string,
-    reservedTypes?: ReadonlySet<string>
-  ): void
+  abstract deliverPendingMessagesForHandle(handle: string, reserved?: ReadonlySet<string>): void
   protected abstract orchestrationPointerPty(): OrchestrationPointerPty
   protected abstract resolveStructuredMailboxTarget(
     mailboxHandle: string
@@ -284,7 +287,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   ): WorkspaceSessionState | null
   protected abstract getTrackedDisplayTitleForPty(ptyId: string): string | null
   protected abstract getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
-  abstract notifyMessageArrived(handle: string, messageType?: string): void
+  abstract notifyMessageArrived(handle: string, type?: string, escalationId?: string): void
   protected abstract resolveGitWorktreeSelector(
     selector: string,
     requiredHostId?: ExecutionHostId,
