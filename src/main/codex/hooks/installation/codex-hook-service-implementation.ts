@@ -104,6 +104,14 @@ export class CodexHookService {
         try {
           const tomlPath = pathWin32.join(runtimeHomePath, 'config.toml')
           await runExclusivelyForCodexTrustConfig(tomlPath, async () => {
+            // Re-check generation and distro state after waiting in the lock queue (E9).
+            if (
+              this.wslReconciliationGeneration.get(key) !== generation ||
+              (await isWslHookDistroBlocked(distro)) ||
+              this.wslReconciliationGeneration.get(key) !== generation
+            ) {
+              return
+            }
             removeStaleWslRuntimeManagedHookTrustEntries(tomlPath, [])
           })
         } catch (error) {

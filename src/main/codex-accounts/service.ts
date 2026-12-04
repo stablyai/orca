@@ -134,7 +134,7 @@ export class CodexAccountService {
       managedHomes: this.managedHomes,
       login: (managedHomePath) => this.runCodexLogin(managedHomePath)
     })
-    // Host homes finish within this tick; a WSL home's check runs in the distro, off the main thread.
+    // Host homes serialize through the shared config lock; WSL homes sync in the distro off-main.
     void this.configMirror.safeSyncToManagedHomes()
   }
 
