@@ -41,7 +41,6 @@ import { botAgentChoices } from '../../../../shared/bots/bot-agent-choices'
 import { proposalCreateParams, type BotProposal } from '../../../../shared/bots/bot-proposal'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { useBotHostHas } from '@/lib/bot-host-status'
-import { notifyBotSquadAssignmentSkipped } from '@/lib/bot-squad-assignment-notice'
 import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../shared/bots/bot-avatar-color'
 import { botTemplate, type BotTemplateSkill } from '../../../../shared/bots/bot-templates'
 import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
@@ -252,10 +251,6 @@ export function NewBotDialog({
     setCreating((createInFlight.current = false))
     if (!bot) {
       return
-    }
-    // Switching hosts can't carry a squad across computers; the bot is made at top level there.
-    if (!offer.here && made?.squadId) {
-      notifyBotSquadAssignmentSkipped('ui_unavailable')
     }
     // Closes once the bot exists, as a new workspace's composer does; its page opens next and shows
     // its agent starting.
