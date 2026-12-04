@@ -15,12 +15,14 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   prefixRpcMethodGroup(['plugins.'], async () => {
     const [
       { PLUGIN_METHODS },
+      { PLUGIN_SETTINGS_METHODS },
       { PLUGIN_VIEW_METHODS },
       { PLUGIN_DEV_EMIT_METHODS },
       { PLUGIN_DEV_REQUEST_METHODS },
       { PLUGIN_INSTALL_METHODS }
     ] = await Promise.all([
       import('./plugins/plugins'),
+      import('./plugins/plugin-settings'),
       import('./plugins/plugin-view'),
       import('./plugins/plugin-dev-emit'),
       import('./plugins/plugin-dev-request'),
@@ -28,6 +30,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     ])
     return [
       ...PLUGIN_METHODS,
+      ...PLUGIN_SETTINGS_METHODS,
       ...PLUGIN_VIEW_METHODS,
       ...PLUGIN_DEV_EMIT_METHODS,
       ...PLUGIN_DEV_REQUEST_METHODS,
