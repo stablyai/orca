@@ -65,7 +65,7 @@ export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void
         clear: () => {
           session.deps.invalidateRetainedInlineScrollback(session.pane.leafId)
           session.clearHiddenOutputRestoreState()
-          session.streamPosition.invalidate({ grounded: true })
+          session.streamPosition.invalidate()
           discardTerminalOutput(session.pane.terminal)
           clearTerminalScrollbackAndFollowOutput(session.pane.terminal)
         },
