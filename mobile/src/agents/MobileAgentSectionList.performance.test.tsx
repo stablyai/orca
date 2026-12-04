@@ -1,4 +1,4 @@
-// Perf contract for the Agents tab's load order (mobile Agents tab PR 1): the tab used to mount every row it
+// Perf contract for the Agents tab's load order (#57198): the tab used to mount every row it
 // held, 3,070 at owner scale, and re-render each one on the 30 s clock. Reverting the tab to mapping every
 // row fails the 55 and 80 counts; handing rows `now` again fails the tick count.
 import { createElement, type ReactElement, type ReactNode } from 'react'
