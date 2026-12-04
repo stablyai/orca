@@ -141,7 +141,7 @@ function SessionOptionPopover(props: {
     : liveModelLabel
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say, ' ')
   const optionsLabel = pendingSwitch
-    ? pendingSwitch.effort
+    ? pendingSwitch.effort && pendingSwitch.effort !== 'default'
       ? nativeChatSessionChoiceShortLabel(
           { value: pendingSwitch.effort, label: pendingSwitch.effort },
           say,
