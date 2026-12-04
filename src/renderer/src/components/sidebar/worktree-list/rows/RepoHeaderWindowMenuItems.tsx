@@ -23,6 +23,7 @@ import {
 } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import {
+  MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
   claimWindowItem,
   currentWindowKey,
   fetchWindowMoveDestinations,
@@ -47,7 +48,9 @@ export async function fetchProjectHeaderWindowEntries(
     candidates.map(async (hostRepo) => {
       const hostId = getRepoExecutionHostId(hostRepo)
       const claim: ProjectWindowClaim = { kind: 'project', hostId, repoId: hostRepo.id }
-      const resolved = await fetchWindowMoveDestinations(claim)
+      const resolved = await fetchWindowMoveDestinations(claim, {
+        timeoutMs: MENU_WINDOW_DESTINATIONS_TIMEOUT_MS
+      })
       return resolved ? { hostId, repoId: hostRepo.id, claim, resolved } : null
     })
   )

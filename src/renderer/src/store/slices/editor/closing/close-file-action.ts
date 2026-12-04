@@ -115,19 +115,19 @@ export function createCloseFileAction(
             s.openFiles.find((f) => f.id === fileId) ??
             (ORCA_LAYOUT_OWNER_IS_MAIN ? preClose : undefined)
           const newFiles = s.openFiles.filter((f) => !fileIdsToClose.has(f.id))
-          const newEditorDrafts = { ...s.editorDrafts }
-          const newMarkdownViewMode = { ...s.markdownViewMode }
-          const newMarkdownRichModeSizeOverride = { ...s.markdownRichModeSizeOverride }
-          const newEditorViewMode = { ...s.editorViewMode }
-          const newEditorCursorLine = { ...s.editorCursorLine }
-          for (const id of fileIdsToClose) {
-            delete newEditorDrafts[id]
-            delete newMarkdownViewMode[id]
-            delete newMarkdownRichModeSizeOverride[id]
-            delete newEditorViewMode[id]
-            // Why: editorCursorLine is keyed by fileId and grows unbounded across a long session without cleanup on close.
-            delete newEditorCursorLine[id]
+          const omitClosed = <T>(record: Record<string, T>): Record<string, T> => {
+            const copy = { ...record }
+            for (const id of fileIdsToClose) {
+              delete copy[id]
+            }
+            return copy
           }
+          const newEditorDrafts = omitClosed(s.editorDrafts)
+          const newFrameEditorDraftsByFileId = omitClosed(s.frameEditorDraftsByFileId)
+          const newMarkdownViewMode = omitClosed(s.markdownViewMode)
+          const newMarkdownRichModeSizeOverride = omitClosed(s.markdownRichModeSizeOverride)
+          const newEditorViewMode = omitClosed(s.editorViewMode)
+          const newEditorCursorLine = omitClosed(s.editorCursorLine)
           const markdownVisibilityKeys = new Set(fileIdsToClose)
           for (const file of preCloseFiles) {
             if (file.markdownPreviewSourceFileId) {
@@ -266,6 +266,7 @@ export function createCloseFileAction(
           return {
             openFiles: newFiles,
             editorDrafts: newEditorDrafts,
+            frameEditorDraftsByFileId: newFrameEditorDraftsByFileId,
             editorCursorLine: newEditorCursorLine,
             activeFileId: newActiveId,
             // Why: if the last editor closes with no browser/terminal surface left, return to the landing state like the terminal/browser close handlers do.

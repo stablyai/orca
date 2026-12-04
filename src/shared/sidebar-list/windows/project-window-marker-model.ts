@@ -48,6 +48,7 @@ export function buildForeignProjectMarkerContext(args: {
   readonly repoMap: ReadonlyMap<string, Repo>
   readonly repos?: readonly Repo[]
   readonly hostLabelById?: ReadonlyMap<string, string>
+  readonly includeChildWorkspaceWindows?: boolean
 }): ForeignProjectMarkerContext | null {
   const foreignProjectWindows: PoppedProjectWindowEntry[] = []
   const foreignProjectWindowKeys = new Set<string>()
@@ -63,6 +64,25 @@ export function buildForeignProjectMarkerContext(args: {
   if (foreignProjectWindows.length === 0) {
     return null
   }
+
+  // LOW 9: in repo mode a child workspace window nested under a popped project folds into that project's marker
+  // rather than lingering as a headerless stray row after the collapsed project marker.
+  const parentProjectWindowByChildWindowKey = new Map<string, string>()
+  if (args.includeChildWorkspaceWindows) {
+    for (const entry of args.lookup.snapshot.claims) {
+      if (
+        entry.parentWindowKey &&
+        entry.windowKey !== entry.parentWindowKey &&
+        foreignProjectWindowKeys.has(entry.parentWindowKey)
+      ) {
+        parentProjectWindowByChildWindowKey.set(entry.windowKey, entry.parentWindowKey)
+      }
+    }
+  }
+  const resolveForeignProjectWindowKey = (ownerKey: string): string | undefined =>
+    foreignProjectWindowKeys.has(ownerKey)
+      ? ownerKey
+      : parentProjectWindowByChildWindowKey.get(ownerKey)
 
   const repoByHostAndId = new Map<ProjectIdentity, Repo>()
   const hostCountByRepoId = new Map<string, number>()
@@ -87,14 +107,15 @@ export function buildForeignProjectMarkerContext(args: {
       args.lookup,
       workspaceIdentityOf(hostId, worktree.id)
     )
-    if (!foreignProjectWindowKeys.has(ownerKey)) {
+    const projectWindowKey = resolveForeignProjectWindowKey(ownerKey)
+    if (!projectWindowKey) {
       continue
     }
-    const list = worktreeRefsByProjectWindow.get(ownerKey)
+    const list = worktreeRefsByProjectWindow.get(projectWindowKey)
     if (list) {
       list.push({ worktreeId: worktree.id, hostId })
     } else {
-      worktreeRefsByProjectWindow.set(ownerKey, [{ worktreeId: worktree.id, hostId }])
+      worktreeRefsByProjectWindow.set(projectWindowKey, [{ worktreeId: worktree.id, hostId }])
     }
   }
 
@@ -131,7 +152,7 @@ export function buildForeignProjectMarkerContext(args: {
       args.lookup,
       workspaceIdentityOf(hostId, row.worktree.id)
     )
-    return foreignProjectWindowKeys.has(ownerKey)
+    return resolveForeignProjectWindowKey(ownerKey) !== undefined
   }
 
   return {
@@ -198,4 +219,67 @@ export function pruneEmptyProjectGroupHeaders(rows: HostSectionRow[]): HostSecti
     }
   }
   return dropped ? rows.filter((_, index) => keep[index]) : rows
+}
+
+/** Recompute a collapsed flat lane header's count and host-scoped IDs after dropping foreign-project rows (LOW 10). */
+export function filterCollapsedFlatLaneHeader(
+  header: GroupHeaderRow,
+  lookup: WindowOwnershipLookup,
+  foreignProjectWindowKeys: ReadonlySet<string>
+): GroupHeaderRow | null {
+  if (header.hostWorktreeIds && header.hostWorktreeIds.size > 0) {
+    const nextHostWorktreeIds = new Map<ExecutionHostId, readonly string[]>()
+    const nextHostWorktreeCounts = new Map<ExecutionHostId, number>()
+    const remainingIds: string[] = []
+    let removedCount = 0
+    for (const [hostId, ids] of header.hostWorktreeIds) {
+      const keptForHost: string[] = []
+      for (const worktreeId of ids) {
+        const ownerKey = ownerWindowKeyOfWorkspaceIdentity(
+          lookup,
+          workspaceIdentityOf(hostId, worktreeId)
+        )
+        if (foreignProjectWindowKeys.has(ownerKey)) {
+          removedCount += 1
+        } else {
+          keptForHost.push(worktreeId)
+          remainingIds.push(worktreeId)
+        }
+      }
+      if (keptForHost.length > 0) {
+        nextHostWorktreeIds.set(hostId, keptForHost)
+        nextHostWorktreeCounts.set(hostId, keptForHost.length)
+      }
+    }
+    const nextCount = Math.max(0, header.count - removedCount)
+    if (nextCount <= 0) {
+      return null
+    }
+    return {
+      ...header,
+      count: nextCount,
+      ...(header.worktreeIds ? { worktreeIds: remainingIds } : {}),
+      hostWorktreeIds: nextHostWorktreeIds,
+      ...(header.hostWorktreeCounts ? { hostWorktreeCounts: nextHostWorktreeCounts } : {})
+    }
+  }
+  const remainingIds = header.worktreeIds?.filter((worktreeId) => {
+    const hostId = header.hostId ?? LOCAL_EXECUTION_HOST_ID
+    const ownerKey = ownerWindowKeyOfWorkspaceIdentity(
+      lookup,
+      workspaceIdentityOf(hostId, worktreeId)
+    )
+    return !foreignProjectWindowKeys.has(ownerKey)
+  })
+  const removedCount =
+    header.worktreeIds && remainingIds ? header.worktreeIds.length - remainingIds.length : 0
+  const nextCount = Math.max(0, header.count - removedCount)
+  if (nextCount <= 0) {
+    return null
+  }
+  return {
+    ...header,
+    count: nextCount,
+    ...(remainingIds ? { worktreeIds: remainingIds } : {})
+  }
 }

@@ -128,12 +128,13 @@ export async function executeWindowClaim(params: {
       initialChanges: quiescePlan.diff.changes,
       locked,
       quiesceTimeoutMs,
-      commit: ({ heldInputByPty, quiescedWorkspacesBySource, allowReQuiesce }) =>
+      commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource, allowReQuiesce }) =>
         commitOwnershipTransferSync({
           state,
           ports,
           mutate: (current) => assignWindowClaim(current, targetWindowKey, claim),
           heldInputByPty,
+          deliveredHeldPtys,
           reason: 'claim',
           requiredLiveTargetWindowKey: targetWindowKey,
           resolveTargetView:
@@ -190,12 +191,13 @@ export async function executeClaimMutationReconcile(params: {
       locked,
       quiesceTimeoutMs,
       skipQuiesceForWindows: params.skipQuiesceForWindows,
-      commit: ({ heldInputByPty, quiescedWorkspacesBySource, allowReQuiesce }) =>
+      commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource, allowReQuiesce }) =>
         commitOwnershipTransferSync({
           state,
           ports,
           mutate,
           heldInputByPty,
+          deliveredHeldPtys,
           reason: params.reason,
           skipCloseWindows: params.skipCloseWindows,
           closedItem: params.closedItem,

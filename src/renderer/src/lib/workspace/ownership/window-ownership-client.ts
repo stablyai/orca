@@ -14,13 +14,6 @@ import {
 } from '../../../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
-import type {
-  ClaimResult,
-  ClaimTarget,
-  WindowMoveDestinationsResult
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
@@ -28,7 +21,13 @@ import {
   parseWorktreeHostIdentity
 } from '../../../../../shared/worktree/host-qualified-identity'
 
-const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
+export {
+  MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
+  claimWindowItem,
+  fetchWindowMoveDestinations,
+  focusWindowByKey,
+  releaseWindowItem
+} from './window-ownership-rpc'
 
 const EMPTY_SNAPSHOT: WindowOwnershipSnapshot = {
   claims: [],
@@ -182,54 +181,6 @@ export function ownerWindowKeyOfProject(
   return MAIN_WINDOW_KEY
 }
 
-export async function fetchWindowMoveDestinations(
-  item: WindowClaim
-): Promise<WindowMoveDestinationsResult | null> {
-  if (typeof window === 'undefined' || !window.api?.runtime?.call) {
-    return null
-  }
-  return await callRuntimeRpc<WindowMoveDestinationsResult>(LOCAL_TARGET, 'window.destinations', {
-    item
-  })
-}
-
-export async function claimWindowItem(
-  item: WindowClaim,
-  target: ClaimTarget,
-  options?: { readonly select?: boolean }
-): Promise<ClaimResult> {
-  if (typeof window === 'undefined' || !window.api?.runtime?.call) {
-    return { ok: false, code: 'target_failed' }
-  }
-  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.claim', {
-    item,
-    target,
-    cause: 'user',
-    select: options?.select ?? true
-  })
-}
-
-export async function releaseWindowItem(windowKey: string, item?: WindowClaim): Promise<boolean> {
-  if (typeof window === 'undefined' || !window.api?.runtime?.call) {
-    return false
-  }
-  const result = await callRuntimeRpc<{ ok: boolean }>(LOCAL_TARGET, 'window.release', {
-    windowKey,
-    ...(item ? { item } : {})
-  })
-  return result.ok === true
-}
-
-export async function focusWindowByKey(windowKey: string): Promise<boolean> {
-  if (typeof window === 'undefined' || !window.api?.runtime?.call) {
-    return false
-  }
-  const result = await callRuntimeRpc<{ focused: boolean }>(LOCAL_TARGET, 'window.focus', {
-    windowKey
-  })
-  return result.focused === true
-}
-
 export function workspaceRefForRenderer(
   workspaceKey: string,
   executionHostId?: ExecutionHostId | null
@@ -272,15 +223,16 @@ export function ownerWindowKeyOfWorkspace(
 
 export function isWorkspaceOwnedByThisWindow(
   workspaceKey: string,
-  executionHostId?: ExecutionHostId | null
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
 ): boolean {
   const thisKey = currentWindowKey()
-  const owners = currentSnapshot.ownerByWorkspace
+  const owners = snapshot.ownerByWorkspace
   // Fast path with one window: empty non-main map means main owns everything.
   if (thisKey === MAIN_WINDOW_KEY && Object.keys(owners).length === 0) {
     return true
   }
-  return ownerWindowKeyOfWorkspace(workspaceKey, executionHostId) === thisKey
+  return ownerWindowKeyOfWorkspace(workspaceKey, executionHostId, snapshot) === thisKey
 }
 
 /** Route selection to the workspace's owning window when this window does not own it; returns true if routed elsewhere. */

@@ -26,11 +26,12 @@ function markFrameBaselinesLocallyEdited(
   let next = baselines
   for (const id of viewIds) {
     const existing = next[id]
-    if (existing?.locallyEdited) {
+    // Only mark files that actually have a frame baseline; never create orphan entries for non-frame files.
+    if (!existing || existing.locallyEdited) {
       continue
     }
     next = next === baselines ? { ...next } : next
-    next[id] = { draft: existing?.draft ?? null, locallyEdited: true }
+    next[id] = { draft: existing.draft, locallyEdited: true }
   }
   return next
 }

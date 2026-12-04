@@ -174,12 +174,16 @@ export function mergeCloseIntentListForEnvironment<T extends CloseIntentLike>(pa
       merged.push(intent)
       seenKeys.add(key)
     } else {
-      provenance?.forget(field, envId, key)
+      provenance?.forget(field, envId, key, senderWindowKey, intent.closedAt)
     }
   }
   for (const intent of incomingList ?? []) {
     const key = closeIntentIdentityKey(field, intent)
-    if (seenKeys.has(key) || !ownsIntent(intent.worktreeId)) {
+    if (
+      seenKeys.has(key) ||
+      !ownsIntent(intent.worktreeId) ||
+      provenance?.isStaleClearedIntent(field, envId, key, senderWindowKey, intent.closedAt)
+    ) {
       continue
     }
     merged.push(intent)

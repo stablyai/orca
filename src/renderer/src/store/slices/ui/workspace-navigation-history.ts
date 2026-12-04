@@ -13,6 +13,7 @@ import {
   isAutomationsHistoryEntry,
   type AutomationsPageLocation
 } from './automations-page-location'
+import type { WindowOwnershipSnapshot as OwnershipSnap } from '../../../../../shared/window-ownership/window-claims'
 import { isLiveWorkspaceHistoryEntry } from './workspace-navigation-live-entry'
 
 // Why: bound per-session history growth; 50 keeps goBack/goForward's linear scans cheap yet is never hit in normal use.
@@ -148,8 +149,12 @@ function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
 
 type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
 
-export function isLiveEntry(entry: WorktreeNavHistoryEntry, state: WorkspaceCatalog): boolean {
-  return isViewEntry(entry) || isLiveWorkspaceHistoryEntry(entry, state)
+export function isLiveEntry(
+  entry: WorktreeNavHistoryEntry,
+  state: WorkspaceCatalog,
+  snap?: OwnershipSnap
+): boolean {
+  return isViewEntry(entry) || isLiveWorkspaceHistoryEntry(entry, state, snap)
 }
 
 export function appendHistoryEntry(
@@ -195,28 +200,37 @@ export function findLastVisitedLiveWorkspaceId(
   return null
 }
 
-export function findPrevLiveWorktreeHistoryIndex(state: AppState): number | null {
+export function findPrevLiveWorktreeHistoryIndex(
+  state: AppState,
+  snap?: OwnershipSnap
+): number | null {
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state)) {
+    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
       return i
     }
   }
   return null
 }
 
-export function findPrevLiveNonTaskStackHistoryIndex(state: AppState): number | null {
+export function findPrevLiveNonTaskStackHistoryIndex(
+  state: AppState,
+  snap?: OwnershipSnap
+): number | null {
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
     const entry = state.worktreeNavHistory[i]
-    if (!isTaskStackEntry(entry) && isLiveEntry(entry, state)) {
+    if (!isTaskStackEntry(entry) && isLiveEntry(entry, state, snap)) {
       return i
     }
   }
   return null
 }
 
-export function findNextLiveWorktreeHistoryIndex(state: AppState): number | null {
+export function findNextLiveWorktreeHistoryIndex(
+  state: AppState,
+  snap?: OwnershipSnap
+): number | null {
   for (let i = state.worktreeNavHistoryIndex + 1; i < state.worktreeNavHistory.length; i++) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state)) {
+    if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
       return i
     }
   }
@@ -243,12 +257,12 @@ export function rewindHistoryIndexPastView(
   return state.worktreeNavHistoryIndex
 }
 
-export function canGoBackWorktreeHistory(state: AppState): boolean {
-  return findPrevLiveWorktreeHistoryIndex(state) !== null
+export function canGoBackWorktreeHistory(state: AppState, snap?: OwnershipSnap): boolean {
+  return findPrevLiveWorktreeHistoryIndex(state, snap) !== null
 }
 
-export function canGoForwardWorktreeHistory(state: AppState): boolean {
-  return findNextLiveWorktreeHistoryIndex(state) !== null
+export function canGoForwardWorktreeHistory(state: AppState, snap?: OwnershipSnap): boolean {
+  return findNextLiveWorktreeHistoryIndex(state, snap) !== null
 }
 
 export const createWorktreeNavHistorySlice: StateCreator<

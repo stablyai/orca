@@ -9,6 +9,7 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
+import { OrcaRuntimeService } from '../orca-runtime'
 import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 
@@ -290,5 +291,95 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     }
     await closingPromise
     expect(h.service.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+  })
+
+  it('runtime-level: a late initial scan landing after the 300 ms bound reconciles a committed project claim', async () => {
+    const repo = {
+      id: REPO_A,
+      path: '/repos/repo-a',
+      displayName: 'repo-a',
+      badgeColor: '#3b82f6',
+      addedAt: 1
+    }
+    const store = {
+      getRepos: () => [repo],
+      getRepo: (id: string) => (id === REPO_A ? repo : undefined),
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getAllWorktreeLineage: () => ({}),
+      getSettings: () => ({}),
+      onStateWritten: () => () => {}
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake Store for runtime-level ownership scan test.
+    const runtime = new OrcaRuntimeService(store as never)
+
+    const live = new Set<string>([MAIN_WINDOW_KEY])
+    runtime.windowOwnership.setPorts({
+      windows: {
+        isLive: (key) => live.has(key),
+        isReady: (key) => live.has(key),
+        openWindow: (req) => {
+          live.add(req.windowKey)
+          return true
+        },
+        waitUntilReady: async (key) => live.has(key),
+        destroyWindow: (key) => void live.delete(key),
+        closeWindow: (key) => void live.delete(key),
+        focusWindow: () => true,
+        requestRelease: async (_windowKey, request) => ({
+          transferId: request.transferId,
+          heldInput: {}
+        }),
+        notifyReleaseAborted: () => {},
+        broadcastChanged: () => {},
+        sendMoved: () => {},
+        sendMoveFailed: () => {},
+        getBounds: () => null,
+        listRegisteredWindowKeys: () => [...live]
+      },
+      ptys: {
+        movePtyToWindow: (_ptyId, target) => target === MAIN_WINDOW_KEY || live.has(target),
+        bindPtyToWindow: () => {},
+        clearPtyHolder: () => {}
+      },
+      persistence: { setWindowPayload: () => {}, clearWindowPayload: () => {} }
+    })
+
+    // Hold the first scan open longer than the 300 ms wait bound on the fallback resolvedWorktrees path.
+    let resolveScan!: (value: { worktrees: Worktree[] }) => void
+    const deferredScan = new Promise<{ worktrees: Worktree[] }>((resolve) => {
+      resolveScan = resolve
+    })
+    const scannedRows = [row(WS_1), row(WS_2)]
+    let cachedWorktrees: { worktrees: Worktree[] } | undefined
+    vi.spyOn(runtime, 'listResolvedWorktrees').mockImplementation(async () => {
+      const result = await deferredScan
+      cachedWorktrees = result
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubbing ResolvedWorktreesResult with worktrees array for ownership scan test.
+      return result as never
+    })
+    // Point resolvedWorktrees.peek() at our controlled cache so waitForInitialRows and refreshFallbackRows observe the slow scan.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reading protected cache helper on runtime instance in test.
+    const resolvedCache = (runtime as unknown as { resolvedWorktrees: { peek: () => unknown } })
+      .resolvedWorktrees
+    vi.spyOn(resolvedCache, 'peek').mockImplementation(() => cachedWorktrees)
+
+    const claimRes = await runtime.windowOwnership.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(claimRes.ok).toBe(true)
+    const projWin = claimRes.ok ? claimRes.windowKey : ''
+    // Before the slow scan resolves, the claim committed with no rows yet.
+    expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(runtime.windowOwnership.ownerOf(ID_2)).toBe(MAIN_WINDOW_KEY)
+
+    // Now the late initial scan resolves; the runtime fallback watch reconciles ownership automatically.
+    resolveScan({ worktrees: scannedRows })
+    await vi.waitFor(() => {
+      expect(runtime.windowOwnership.ownerOf(ID_1)).toBe(projWin)
+      expect(runtime.windowOwnership.ownerOf(ID_2)).toBe(projWin)
+    })
   })
 })

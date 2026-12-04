@@ -34,6 +34,8 @@ import {
   fenceWindowSessionPatch,
   fenceWindowSessionStateSave
 } from './window-view-save-fence'
+import { mergeCloseIntentListForEnvironment } from './window-view-close-intent-frontmatter-fence'
+import { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import { createWindowSessionFencer } from './window-view-session-fencer'
 import { workspaceIdentityFor } from './workspace-identity-resolution'
 
@@ -672,5 +674,111 @@ describe('O1 follow-ups: ownership reader and identity normalization (REVIEW-557
     )
     expect(viewers.isViewing(WS_1, null, HOST)).toBe(true)
     expect(viewers.isViewing(WS_2, null, HOST)).toBe(false)
+  })
+
+  it('K1. a cleared close intent does not come back from a later owner holding a stale copy', () => {
+    const provenance = new CloseIntentProvenanceTracker()
+    const intent = { worktreeId: WS_1, hostTabIds: ['tab-9'], closedAt: 1 }
+    const merge = (
+      sender: string,
+      owner: string,
+      storedList: (typeof intent)[],
+      incomingList: (typeof intent)[]
+    ) =>
+      mergeCloseIntentListForEnvironment({
+        field: 'pairedTerminalTabCloseIntentsByEnvironment',
+        envId: ENV_ID,
+        storedList,
+        incomingList,
+        senderWindowKey: sender,
+        ownsIntent: () => sender === owner,
+        provenance
+      })
+
+    let stored = merge('win-a', 'win-a', [], [intent])
+    stored = merge('win-b', 'win-a', stored, [intent])
+    stored = merge('win-a', 'win-a', stored, [])
+    expect(stored).toEqual([])
+
+    // Workspace moves to win-b, which still holds a stale copy of the cleared intent.
+    stored = merge('win-b', 'win-b', stored, [intent])
+    expect(stored).toEqual([])
+
+    // A genuinely newer close event for the same tab is still accepted.
+    const newerIntent = { ...intent, closedAt: 2 }
+    stored = merge('win-b', 'win-b', stored, [newerIntent])
+    expect(stored).toEqual([newerIntent])
+  })
+
+  it('K2. a late exception thrown after PTY moves in commit does not deliver held input twice', async () => {
+    const live = new Set<string>([MAIN_WINDOW_KEY])
+    const written: { ptyId: string; text: string }[] = []
+    const rows = [row(WS_1)]
+    const ports: WindowOwnershipPorts = {
+      windows: {
+        isLive: (key) => live.has(key),
+        isReady: (key) => live.has(key),
+        openWindow: (req) => {
+          live.add(req.windowKey)
+          return true
+        },
+        waitUntilReady: async (key) => live.has(key),
+        destroyWindow: (key) => void live.delete(key),
+        closeWindow: (key) => void live.delete(key),
+        focusWindow: () => true,
+        requestRelease: async (_windowKey, request) => ({
+          transferId: request.transferId,
+          heldInput: { 'pty-1': 'typed-once' }
+        }),
+        notifyReleaseAborted: () => {},
+        broadcastChanged: () => {},
+        sendMoved: () => {},
+        sendMoveFailed: () => {},
+        getBounds: () => null,
+        listRegisteredWindowKeys: () => [...live]
+      },
+      ptys: {
+        movePtyToWindow: (ptyId, target, heldInput) => {
+          if (target !== MAIN_WINDOW_KEY && !live.has(target)) {
+            return false
+          }
+          if (heldInput) {
+            written.push({ ptyId, text: heldInput })
+          }
+          return true
+        },
+        bindPtyToWindow: () => {},
+        clearPtyHolder: () => {}
+      },
+      layout: {
+        publishOwnerChange: () => {
+          throw new Error('simulated late publish failure')
+        }
+      },
+      persistence: { setWindowPayload: () => {}, clearWindowPayload: () => {} },
+      catalog: {
+        getMembershipInput: () => ({ rows }),
+        getRestoreCatalogSnapshot: () => ({
+          registeredProjects: new Set([projectIdentityOf(HOST, REPO_A)]),
+          existingFolderWorkspaces: new Set()
+        }),
+        hasProject: () => true,
+        findWorkspaceRow: (hostId, key) => {
+          const found = rows.find((r) => (r.hostId ?? HOST) === hostId && r.id === key)
+          return found ? { exists: true, isArchived: false } : { exists: false, isArchived: false }
+        },
+        getMainActiveWorkspace: () => null,
+        getMainActiveRepoId: () => null
+      }
+    }
+    const service = new WindowOwnershipService(ports)
+    service.bindPty('pty-1', ID_1)
+
+    await expect(
+      service.claim({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 }, 'new-window', {
+        cause: 'user'
+      })
+    ).rejects.toThrow('simulated late publish failure')
+    expect(written).toEqual([{ ptyId: 'pty-1', text: 'typed-once' }])
   })
 })

@@ -12,7 +12,10 @@ import {
 import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import { fetchWindowMoveDestinations } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  MENU_WINDOW_DESTINATIONS_TIMEOUT_MS,
+  fetchWindowMoveDestinations
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import {
@@ -107,8 +110,10 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
       return
     }
 
-    // Fetch O1 destinations before opening so the menu renders at its final height with no shift.
-    void fetchWindowMoveDestinations(workspaceClaim)
+    // Fetch O1 destinations before opening so the menu renders at its final height with no shift; time out so a busy main never blocks the menu.
+    void fetchWindowMoveDestinations(workspaceClaim, {
+      timeoutMs: MENU_WINDOW_DESTINATIONS_TIMEOUT_MS
+    })
       .then((result) => {
         if (openRequestIdRef.current !== requestId) {
           return

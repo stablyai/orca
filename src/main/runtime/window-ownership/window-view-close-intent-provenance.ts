@@ -26,6 +26,13 @@ type ProvenanceRecord = {
   readonly observedByWindows: Set<string>
 }
 
+type ClearedIntentRecord = {
+  readonly clearedByWindowKey: string
+  readonly closedAt: number | null
+}
+
+const MAX_CLEARED_INTENTS = 512
+
 export function isCloseIntentField(field: string): field is CloseIntentField {
   return (
     field === 'clientHostedBrowserCloseIntentsByEnvironment' ||
@@ -78,9 +85,11 @@ function isCloseIntentLikeArray(value: unknown): value is readonly CloseIntentLi
  */
 export class CloseIntentProvenanceTracker {
   private readonly records = new Map<string, ProvenanceRecord>()
+  private readonly cleared = new Map<string, ClearedIntentRecord>()
 
   noteRecorded(field: CloseIntentField, envId: string, intentKey: string, windowKey: string): void {
     const key = provenanceKey(field, envId, intentKey)
+    this.cleared.delete(key)
     const existing = this.records.get(key)
     if (existing) {
       existing.observedByWindows.add(windowKey)
@@ -157,8 +166,51 @@ export class CloseIntentProvenanceTracker {
     return ownsWorkspace && record.observedByWindows.has(windowKey)
   }
 
-  forget(field: CloseIntentField, envId: string, intentKey: string): void {
-    this.records.delete(provenanceKey(field, envId, intentKey))
+  forget(
+    field: CloseIntentField,
+    envId: string,
+    intentKey: string,
+    clearingWindowKey?: string,
+    closedAt?: unknown
+  ): void {
+    const key = provenanceKey(field, envId, intentKey)
+    this.records.delete(key)
+    if (!clearingWindowKey) {
+      return
+    }
+    this.cleared.delete(key)
+    this.cleared.set(key, {
+      clearedByWindowKey: clearingWindowKey,
+      closedAt: typeof closedAt === 'number' ? closedAt : null
+    })
+    if (this.cleared.size > MAX_CLEARED_INTENTS) {
+      const oldest = this.cleared.keys().next().value
+      if (oldest !== undefined) {
+        this.cleared.delete(oldest)
+      }
+    }
+  }
+
+  /** Reject stale re-adds of a cleared close intent from a window that did not clear it (K1). */
+  isStaleClearedIntent(
+    field: CloseIntentField,
+    envId: string,
+    intentKey: string,
+    senderWindowKey: string,
+    closedAt?: unknown
+  ): boolean {
+    const key = provenanceKey(field, envId, intentKey)
+    const entry = this.cleared.get(key)
+    if (!entry) {
+      return false
+    }
+    if (senderWindowKey === entry.clearedByWindowKey) {
+      return false
+    }
+    if (typeof closedAt === 'number' && entry.closedAt !== null && closedAt > entry.closedAt) {
+      return false
+    }
+    return true
   }
 
   /** Keep provenance up to date even on main's single-window bypass so a boot-time move keeps intents (H3). */
@@ -236,20 +288,21 @@ export class CloseIntentProvenanceTracker {
     storedList: readonly CloseIntentLike[] | undefined,
     incomingList: readonly CloseIntentLike[] | undefined
   ): void {
-    const storedKeys = new Set(
-      (storedList ?? []).map((intent) => closeIntentIdentityKey(field, intent))
-    )
+    const storedByKey = new Map<string, CloseIntentLike>()
+    for (const intent of storedList ?? []) {
+      storedByKey.set(closeIntentIdentityKey(field, intent), intent)
+    }
     const incomingKeys = new Set(
       (incomingList ?? []).map((intent) => closeIntentIdentityKey(field, intent))
     )
     for (const key of incomingKeys) {
-      if (!storedKeys.has(key)) {
+      if (!storedByKey.has(key)) {
         this.noteRecorded(field, envId, key, MAIN_WINDOW_KEY)
       }
     }
-    for (const key of storedKeys) {
+    for (const [key, intent] of storedByKey) {
       if (!incomingKeys.has(key)) {
-        this.forget(field, envId, key)
+        this.forget(field, envId, key, MAIN_WINDOW_KEY, intent.closedAt)
       }
     }
   }

@@ -144,6 +144,16 @@ export function buildLayoutFrameEditorDraftPatch(params: {
     }
   }
 
+  if (baselines !== undefined) {
+    const survivingIds = new Set(openFiles.map((file) => file.id))
+    for (const fileId of Object.keys(baselines)) {
+      if (!survivingIds.has(fileId)) {
+        baselines = baselines === state.frameEditorDraftsByFileId ? { ...baselines } : baselines
+        delete baselines[fileId]
+      }
+    }
+  }
+
   for (const file of addedFiles) {
     const nextBaseline = frameDraftBaselineOf(file, built.editorDrafts)
     setDraftEntry(file.id, nextBaseline?.dirtyDraftContent)

@@ -243,6 +243,7 @@ export class WindowLayoutSubscriptionPool {
   }
 
   noteDraftWrite(workspaces: ReadonlySet<string> | undefined): void {
+    // Self-echo suppression relies on invalidate running synchronously inside runWithDraftWriteWindow.
     if (this.subscriptions.size > 0) {
       this.draftWrites.noteWrite(workspaces, currentDraftWriteWindowKey())
     }

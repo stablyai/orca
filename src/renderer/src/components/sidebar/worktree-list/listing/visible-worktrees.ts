@@ -34,8 +34,17 @@ import {
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { MAIN_WINDOW_KEY } from '../../../../../../shared/window-ownership/window-claims'
+import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import {
+  filterRowsForProjectWindow,
+  scopeWorktreesForProjectWindow,
+  type ProjectWindowScope
+} from '../../../../../../shared/sidebar-list/project-window-scope'
 import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  currentWindowKey,
+  currentWindowProjectScope
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
   selectSidebarFilterState,
@@ -71,7 +80,10 @@ export function getPublishedVisibleWorktreeShortcutTargets():
 }
 
 /** The unmounted list's visible rows in sidebar sort order, ranked per host copy like the mounted list. */
-function computeUnmountedVisibleWorktrees(): Worktree[] {
+function computeUnmountedVisibleWorktrees(projectWindowScope?: ProjectWindowScope): Worktree[] {
+  if (projectWindowScope?.kind === 'pending') {
+    return []
+  }
   const state = useAppStore.getState()
   const allWorktrees = getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter(
     (w) => !w.isArchived
@@ -102,36 +114,61 @@ function computeUnmountedVisibleWorktrees(): Worktree[] {
 
   const visibleHostIds = getVisibleWorkspaceHostIdSet(state)
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
+  const baseOptions = buildVisibleWorktreeOptionsFromState(state, readRuntimeStatuses(), repoMap)
   const visible = computeVisibleWorktrees(selectWorktreesByRepo(state), sortedKeys, {
-    ...buildVisibleWorktreeOptionsFromState(state, readRuntimeStatuses(), repoMap),
+    ...baseOptions,
+    ...(projectWindowScope ? { filterRepoIds: [] } : {}),
     sortedByHostIdentity: true
   }).filter(
     (worktree) =>
       !worktree.isArchived &&
-      worktreeMatchesVisibleHost(worktree, visibleHostIds, repoMap, defaultHostId)
+      (projectWindowScope !== undefined ||
+        worktreeMatchesVisibleHost(worktree, visibleHostIds, repoMap, defaultHostId))
   )
   // The mounted lists hide a VM's checkout until its create finishes; digits must not reach it.
-  return withoutHiddenVmWorktrees(visible, readHiddenVmCheckouts())
+  const withoutHidden = withoutHiddenVmWorktrees(visible, readHiddenVmCheckouts())
+  if (!projectWindowScope) {
+    return withoutHidden
+  }
+  return scopeWorktreesForProjectWindow({
+    scope: projectWindowScope,
+    allWorktrees: withoutHidden,
+    repoOf: createHostScopedRepoOf(state.repos, repoMap),
+    defaultHostId
+  }).scopedWorktrees
 }
 
 export function getVisibleWorktreeIds(): string[] {
   if (_publishedVisibleIds) {
     return _publishedVisibleIds
   }
+  const projectScope = currentWindowProjectScope()
   // Grouping, pinning and main-worktree hoisting must also govern shortcut numbering.
   return computeRenderedSidebarWorktreeOrder(
     useAppStore.getState(),
     readRuntimeStatuses(),
-    computeUnmountedVisibleWorktrees()
+    computeUnmountedVisibleWorktrees(projectScope)
   )
 }
 
 export function computeUnmountedSidebarRows(): HostSectionRow[] {
   const state = useAppStore.getState()
-  const visibleWorktrees = computeUnmountedVisibleWorktrees()
-  const rawRows = computeRenderedSidebarRows(state, readRuntimeStatuses(), visibleWorktrees)
+  const projectScope = currentWindowProjectScope()
+  if (projectScope?.kind === 'pending') {
+    return []
+  }
+  const visibleWorktrees = computeUnmountedVisibleWorktrees(projectScope)
+  const rawRows = computeRenderedSidebarRows(
+    state,
+    readRuntimeStatuses(),
+    visibleWorktrees,
+    projectScope
+  )
+  if (projectScope) {
+    return filterRowsForProjectWindow(rawRows, projectScope)
+  }
   const windowKind = window.api?.ownership?.windowKind
-  // Workspace/tab windows have no sidebar, so W26 shortcuts act on main's order; project windows keep their own marker perspective.
+  // Workspace/tab windows have no sidebar, so W26 shortcuts act on main's order; main applies its own markers.
   const thisWindowKey =
     windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
   return applySidebarWindowMarkers({

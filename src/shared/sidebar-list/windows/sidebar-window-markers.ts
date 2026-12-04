@@ -1,18 +1,12 @@
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import type { Repo } from '../../repository/repo-types'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
-  workspaceIdentityOf,
   type WindowOwnershipSnapshot
 } from '../../window-ownership/window-claims'
 import {
   buildWindowOwnershipLookup,
-  ownerWindowKeyOfWorkspaceIdentity,
   type PoppedProjectWindowEntry,
   type WindowOwnershipLookup
 } from '../../window-ownership/window-ownership-lookup'
@@ -22,6 +16,7 @@ import type { GroupHeaderRow, ProjectWindowMarkerRow, WorktreeGroupBy } from '..
 import { OTHER_WINDOWS_GROUP_KEY, PINNED_GROUP_KEY } from '../sections/group-keys'
 import {
   buildForeignProjectMarkerContext,
+  filterCollapsedFlatLaneHeader,
   pruneEmptyProjectGroupHeaders,
   type ForeignProjectMarkerContext
 } from './project-window-marker-model'
@@ -62,7 +57,8 @@ export function applySidebarWindowMarkers(args: SidebarWindowMarkerArgs): HostSe
     visibleWorktrees: args.visibleWorktrees,
     repoMap: args.repoMap,
     repos: args.repos,
-    hostLabelById: args.hostLabelById
+    hostLabelById: args.hostLabelById,
+    includeChildWorkspaceWindows: args.groupBy === 'repo'
   })
   if (!context) {
     return args.rows
@@ -216,23 +212,9 @@ function applyFlatModeMarkers(
     pendingLaneRows = []
 
     if (args.collapsedGroups?.has(header.collapseKey ?? header.key) === true) {
-      const remainingIds = header.worktreeIds?.filter((worktreeId) => {
-        const hostId = header.hostId ?? LOCAL_EXECUTION_HOST_ID
-        const ownerKey = ownerWindowKeyOfWorkspaceIdentity(
-          lookup,
-          workspaceIdentityOf(hostId, worktreeId)
-        )
-        return !ctx.foreignProjectWindowKeys.has(ownerKey)
-      })
-      const removedCount =
-        header.worktreeIds && remainingIds ? header.worktreeIds.length - remainingIds.length : 0
-      const nextCount = Math.max(0, header.count - removedCount)
-      if (nextCount > 0) {
-        result.push({
-          ...header,
-          count: nextCount,
-          ...(remainingIds ? { worktreeIds: remainingIds } : {})
-        })
+      const nextHeader = filterCollapsedFlatLaneHeader(header, lookup, ctx.foreignProjectWindowKeys)
+      if (nextHeader) {
+        result.push(nextHeader)
       }
       return
     }

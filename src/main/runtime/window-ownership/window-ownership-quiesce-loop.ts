@@ -77,6 +77,7 @@ export async function quiesceAndCommitLoop(params: {
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly commit: (args: {
     readonly heldInputByPty: ReadonlyMap<string, string>
+    readonly deliveredHeldPtys: Set<string>
     readonly quiescedWorkspacesBySource: ReadonlyMap<string, ReadonlySet<WorkspaceIdentity>>
     readonly allowReQuiesce: boolean
   }) => CommitOwnershipTransferResult
@@ -85,6 +86,7 @@ export async function quiesceAndCommitLoop(params: {
 > {
   const { state, ports, locked, quiesceTimeoutMs, skipQuiesceForWindows, commit } = params
   const heldInputByPty = new Map<string, string>()
+  const deliveredHeldPtys = new Set<string>()
   const quiescedWorkspacesBySource = new Map<string, Set<WorkspaceIdentity>>()
   const quiescedTransfers: QuiescedTransferRecord[] = []
   let changesToQuiesce = params.initialChanges
@@ -117,6 +119,7 @@ export async function quiesceAndCommitLoop(params: {
       }
       const attempt = commit({
         heldInputByPty,
+        deliveredHeldPtys,
         quiescedWorkspacesBySource,
         allowReQuiesce: round < MAX_REQUIESCE_ROUNDS
       })
@@ -139,12 +142,12 @@ export async function quiesceAndCommitLoop(params: {
       return { ok: true }
     }
     settled = true
-    deliverHeldInputToCurrentOwners(state, ports, heldInputByPty)
+    deliverHeldInputToCurrentOwners(state, ports, heldInputByPty, deliveredHeldPtys)
     abortQuiescedTransfers(ports, quiescedTransfers)
     return { ok: false, code: 'commit_failed' }
   } finally {
     if (!settled) {
-      deliverHeldInputToCurrentOwners(state, ports, heldInputByPty)
+      deliverHeldInputToCurrentOwners(state, ports, heldInputByPty, deliveredHeldPtys)
       abortQuiescedTransfers(ports, quiescedTransfers)
     }
   }

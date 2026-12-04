@@ -6,6 +6,8 @@ import {
   useRef,
   type SetStateAction
 } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import {
   TOGGLE_FLOATING_TERMINAL_EVENT,
   requestFloatingTerminalOpenMaximized
@@ -96,19 +98,40 @@ export function useFloatingWorkspacePanel() {
 
       if (resolvedOpen && !isFloatingTerminalOwnedByThisWindow()) {
         // W11: summon floating terminal into this window (attach, not restart) before opening the panel.
-        void claimFloatingTerminalForThisWindow().then((claimed) => {
-          if (!claimed || claimRequestSeqRef.current !== seq) {
-            return
-          }
-          tourInteractionSnapshotRef.current = createFloatingWorkspaceTourInteractionSnapshot(
-            useAppStore.getState()
-          )
-          rememberReturnFocus()
-          setOpen(true)
-          if (enabled) {
-            persistFloatingTerminalPanelOpen(true)
-          }
-        })
+        void claimFloatingTerminalForThisWindow()
+          .then((claimed) => {
+            if (claimRequestSeqRef.current !== seq) {
+              return
+            }
+            if (!claimed) {
+              toast.error(
+                translate(
+                  'floatingTerminal.claimFailed',
+                  'Could not move floating terminal to this window.'
+                )
+              )
+              return
+            }
+            tourInteractionSnapshotRef.current = createFloatingWorkspaceTourInteractionSnapshot(
+              useAppStore.getState()
+            )
+            rememberReturnFocus()
+            setOpen(true)
+            if (enabled) {
+              persistFloatingTerminalPanelOpen(true)
+            }
+          })
+          .catch(() => {
+            if (claimRequestSeqRef.current !== seq) {
+              return
+            }
+            toast.error(
+              translate(
+                'floatingTerminal.claimFailed',
+                'Could not move floating terminal to this window.'
+              )
+            )
+          })
         return
       }
 

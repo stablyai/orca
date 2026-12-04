@@ -8,6 +8,7 @@ import {
 } from '../../menu/register-app-menu'
 import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
 import {
+  executeMoveWorkspaceToNewWindowFromMenu,
   syncAppWindowMenuFocusState,
   type AppWindowMenuItemState,
   type AppWindowMenuState
@@ -158,24 +159,21 @@ function buildWindowMenuState(): AppWindowMenuState {
     canMoveWorkspaceToNewWindow,
     onMoveWorkspaceToNewWindow: () => {
       // Resolve focused window and active workspace at click time so sidebar switches never act on a stale target.
-      const currentOwnership = state.core.runtime?.windowOwnership
       const currentFocused = focusedFullWindow()
-      if (!currentOwnership || !currentFocused || currentFocused.kind === 'workspace') {
-        return
-      }
-      const activeWorkspace = currentOwnership.activeWorkspaceOf(currentFocused.windowKey)
-      if (!activeWorkspace) {
-        return
-      }
-      void currentOwnership.claim(
-        {
-          kind: 'workspace',
-          hostId: activeWorkspace.hostId,
-          workspaceKey: activeWorkspace.workspaceKey
-        },
-        'new-window',
-        { cause: 'user', select: true }
-      )
+      void executeMoveWorkspaceToNewWindowFromMenu({
+        ownership: state.core.runtime?.windowOwnership,
+        focusedWindowKey: currentFocused?.windowKey ?? null,
+        focusedWindowKind: currentFocused?.kind ?? null,
+        sendMoveFailed: (notice) => {
+          if (
+            currentFocused &&
+            !currentFocused.window.isDestroyed() &&
+            !currentFocused.window.webContents.isDestroyed()
+          ) {
+            currentFocused.window.webContents.send('ownership:moveFailed', notice)
+          }
+        }
+      })
     },
     canMoveBackToMainWindow,
     onMoveBackToMainWindow: () => {
