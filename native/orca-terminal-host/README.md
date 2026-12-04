@@ -47,7 +47,8 @@ The framing lives in `src/wire.rs` and `src/main/pty/rust-pty-host/rust-pty-wire
 
 - Desktop and Node-based servers use `node-pty` by default. Set `ORCA_USE_RUST_PTY_HOST=1` to opt in.
 - Standalone Bun `orcad` always uses this bridge because it ships without `node-pty`; a missing or failed binary is a hard error there.
-- Binary discovery checks `ORCA_TERMINAL_HOST_BIN` (absolute paths only), packaged resource paths, and the dev build under `native/orca-terminal-host/.build/<platform>-<arch>/`.
+- Binary discovery checks `ORCA_TERMINAL_HOST_BIN` (absolute paths only), packaged resource paths, then dev builds.
+- On Linux, dev builds are probed in `.build/<platform>-<arch>-glibc`, `-musl`, then plain `<platform>-<arch>` order. The build command above writes the plain variant, so remove stale variants or set `ORCA_TERMINAL_HOST_BIN` to run a fresh binary.
 - If the host cannot start, the daemon falls back to `node-pty` (except under standalone Bun).
 
 ## Build & Test
