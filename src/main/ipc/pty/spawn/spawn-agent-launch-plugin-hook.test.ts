@@ -45,6 +45,7 @@ it.each([
   const args = {
     launchAgent: 'codex' as const,
     command: 'codex',
+    env: { WSLENV: 'EXISTING/u' },
     launchSource: source,
     ...(source === 'orchestration' ? { workerDispatch } : {})
   }
@@ -59,5 +60,8 @@ it.each([
     env: {}
   }
   expect(observed).toEqual([original, { ...original, env: { EXTRA: 'yes' } }])
-  expect(result).toEqual({ ...args, env: { EXTRA: 'yes' } })
+  expect(result).toEqual({
+    ...args,
+    env: { EXTRA: 'yes', WSLENV: process.platform === 'win32' ? 'EXISTING/u:EXTRA' : 'EXISTING/u' }
+  })
 })
