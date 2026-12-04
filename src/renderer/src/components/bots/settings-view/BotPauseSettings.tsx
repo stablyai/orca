@@ -23,20 +23,32 @@ const quotaAvailability = createBotHostRead(
   ['bot', 'settings']
 )
 
-function BotQuotaPauseRow({
+export function BotPauseSettings({
   bot,
   update,
-  inputRef
+  focusQuota
 }: {
   bot: Bot
-  inputRef: React.Ref<HTMLInputElement>
   update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
-}): React.JSX.Element {
+  focusQuota?: boolean
+}) {
   const t = useTranslate()
-  const read = useBotHostRead(quotaAvailability, bot)
-  const { refreshFailed } = useBotHostReadState(quotaAvailability, bot)
+  const input = useRef<HTMLInputElement>(null)
+  const supportsQuota = useBotHostHas(bot.hostId, BOTS_QUOTA_PAUSE_RUNTIME_CAPABILITY)
+  const hostBot = supportsQuota ? bot : null
+  const read = useBotHostRead(quotaAvailability, hostBot)
+  const { refreshFailed } = useBotHostReadState(quotaAvailability, hostBot)
   const offline = useContext(SettingsControlsOffContext)
   const readable = read && !refreshFailed && !offline
+  const focus = () => requestAnimationFrame(() => input.current?.focus())
+  const togglePaused = useToggleBotPaused(bot, focus)
+  useEffect(() => {
+    if (!focusQuota || !supportsQuota) {
+      return
+    }
+    const frame = focus()
+    return () => cancelAnimationFrame(frame)
+  }, [focusQuota, supportsQuota])
   const enabled = bot.quotaPauseEnabled !== false
   const percent = bot.quotaPausePercent ?? DEFAULT_BOT_QUOTA_PAUSE_PERCENT
   const [draft, setDraft] = useState<string | null>(null)
@@ -53,104 +65,6 @@ function BotQuotaPauseRow({
     setDraft(null)
   }
   return (
-    <SettingsInsetRow
-      icon={<BatteryLow />}
-      title={title}
-      detail={
-        invalid ? (
-          <span id={errorId}>
-            {t('bots.settingsView.quotaPause.invalid', 'Enter a whole number from 1 to 100.')}
-          </span>
-        ) : !readable ? (
-          t(
-            'bots.settingsView.quotaPause.unavailable',
-            'The host couldn’t verify this bot’s quota. Auto-pause is inactive.'
-          )
-        ) : (
-          t(
-            'bots.settingsView.quotaPause.detail',
-            'Uses the remaining quota Orca can read for this agent.'
-          )
-        )
-      }
-      wrapDetail
-      wrapEnd
-      end={
-        <>
-          <span className="inline-flex items-center gap-1 pr-1.5">
-            <Input
-              ref={inputRef}
-              aria-label={t(
-                'bots.settingsView.quotaPause.percent',
-                'Remaining quota threshold (%)'
-              )}
-              aria-invalid={invalid}
-              aria-describedby={invalid ? errorId : undefined}
-              type="number"
-              density="compact"
-              className="w-16"
-              min={1}
-              max={100}
-              step={1}
-              value={draft ?? percent}
-              onChange={(event) => setDraft(event.currentTarget.value)}
-              onBlur={save}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !invalid) {
-                  event.currentTarget.blur()
-                }
-              }}
-            />
-            <span aria-hidden className="text-xs text-muted-foreground">
-              %
-            </span>
-          </span>
-          {enabled && !readable ? (
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => void update({ quotaPauseEnabled: false })}
-            >
-              {t('bots.settingsView.quotaPause.turnOff', 'Turn off')}
-            </Button>
-          ) : (
-            <BotSettingsSwitch
-              checked={enabled}
-              aria-label={title}
-              onCheckedChange={(checked) => {
-                setDraft(null)
-                void update({ quotaPauseEnabled: checked })
-              }}
-            />
-          )}
-        </>
-      }
-    />
-  )
-}
-
-export function BotPauseSettings({
-  bot,
-  update,
-  focusQuota
-}: {
-  bot: Bot
-  update: (updates: BotUpdateParams['updates']) => Promise<Bot | null>
-  focusQuota?: boolean
-}) {
-  const t = useTranslate()
-  const input = useRef<HTMLInputElement>(null)
-  const supportsQuota = useBotHostHas(bot.hostId, BOTS_QUOTA_PAUSE_RUNTIME_CAPABILITY)
-  const focus = () => requestAnimationFrame(() => input.current?.focus())
-  const togglePaused = useToggleBotPaused(bot, update, focus)
-  useEffect(() => {
-    if (!focusQuota || !supportsQuota) {
-      return
-    }
-    const frame = focus()
-    return () => cancelAnimationFrame(frame)
-  }, [focusQuota, supportsQuota])
-  return (
     <>
       <SettingsInsetRow
         icon={<Activity />}
@@ -163,7 +77,76 @@ export function BotPauseSettings({
           />
         }
       />
-      {supportsQuota ? <BotQuotaPauseRow bot={bot} update={update} inputRef={input} /> : null}
+      {supportsQuota && (
+        <SettingsInsetRow
+          icon={<BatteryLow />}
+          title={title}
+          detail={
+            invalid ? (
+              <span id={errorId}>
+                {t('bots.settingsView.quotaPause.invalid', 'Enter a whole number from 1 to 100.')}
+              </span>
+            ) : !readable ? (
+              t(
+                'bots.settingsView.quotaPause.unavailable',
+                'The host couldn’t verify this bot’s quota. Auto-pause is inactive.'
+              )
+            ) : undefined
+          }
+          wrapDetail
+          wrapEnd
+          end={
+            <>
+              <span className="inline-flex items-center gap-1 pr-1.5">
+                <Input
+                  ref={input}
+                  aria-label={t(
+                    'bots.settingsView.quotaPause.percent',
+                    'Remaining quota threshold (%)'
+                  )}
+                  aria-invalid={invalid}
+                  aria-describedby={invalid ? errorId : undefined}
+                  type="number"
+                  density="compact"
+                  className="w-16"
+                  min={1}
+                  max={100}
+                  step={1}
+                  value={draft ?? percent}
+                  onChange={(event) => setDraft(event.currentTarget.value)}
+                  onBlur={save}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !invalid) {
+                      event.currentTarget.blur()
+                    }
+                  }}
+                />
+                <span aria-hidden className="text-xs text-muted-foreground">
+                  %
+                </span>
+              </span>
+              {enabled && !readable ? (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => void update({ quotaPauseEnabled: false })}
+                >
+                  {t('bots.quotaResume.disable', 'Turn off auto-pause')}
+                </Button>
+              ) : (
+                <BotSettingsSwitch
+                  checked={enabled}
+                  aria-label={title}
+                  onCheckedChange={(checked) => {
+                    setDraft(null)
+                    void update({ quotaPauseEnabled: checked })
+                  }}
+                />
+              )}
+            </>
+          }
+        />
+      )}
     </>
   )
 }

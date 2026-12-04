@@ -6218,7 +6218,7 @@
     },
     "quotaPause": {
       "unavailable": "Der Host konnte das Kontingent dieses Bots nicht bestätigen. Automatisches Pausieren ist inaktiv.",
-      "turnOff": "Deaktivieren",
+      "turnOff": "Automatische Pausen ausschalten",
       "title": "Bei niedrigem Kontingent pausieren",
       "invalid": "Eine ganze Zahl von 1 bis 100 eingeben.",
       "percent": "Grenzwert für verbleibendes Kontingent (%)"

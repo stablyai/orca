@@ -24,7 +24,7 @@ import { quotaReadingMatches } from '../rate-limits/rate-limit-reading-identity'
 import { kimiQuotaReadingMatches } from '../rate-limits/providers/kimi/kimi-fetcher'
 import { readGrokQuotaIdentity } from '../rate-limits/providers/grok/grok-auth'
 import { cursorAccountFingerprint } from '../rate-limits/providers/cursor/cursor-fetcher'
-import { readCursorCliAuthSession } from '../rate-limits/providers/cursor/cursor-auth'
+import { readCursorAuthSession } from '../rate-limits/providers/cursor/cursor-auth'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { usageLimitAccountSources } from '../runtime/agent-session/installation/usage-limit-account-usage'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../runtime/agent-session/launch/structured-agent-launch-support'
@@ -115,7 +115,7 @@ export async function botQuotaAccountMatches(
     ) {
       return false
     }
-    const auth = await readCursorCliAuthSession()
+    const auth = await readCursorAuthSession({ cliOnly: true })
     return (
       auth.status === 'ok' &&
       reading.usageMetadata?.credentialSource !== 'desktop' &&

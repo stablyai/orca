@@ -175,7 +175,7 @@ export function BotPanelHeader({
     setBotSettingsPlace('panel', { botId: bot.id, page: null, focusQuota })
     setRightSidebarTab('bot-activity')
   }
-  const togglePaused = useToggleBotPaused(bot, undefined, () => openSettings(true))
+  const togglePaused = useToggleBotPaused(bot, () => openSettings(true))
   const [sharing, setSharing] = useState(false)
   // Running work is already said on the line under the name, so the picture's corner stays empty.
   const working = now.needsYou === 0 && (now.working > 0 || quiet.running !== null)

@@ -28419,7 +28419,7 @@
       "title": "Retomar {{name}}?",
       "description": "A cota restante estava abaixo de {{percent}}% quando o bot foi pausado. Se ainda estiver abaixo do limite atual, o bot poderá pausar novamente.",
       "adjust": "Ajustar o limite…",
-      "disable": "Desativar as pausas automáticas por cota para este bot",
+      "disable": "Desativar pausa automática",
       "banner": "Pausado quando a cota restante caiu abaixo de {{percent}}%."
     },
     "deepLink": {
@@ -30582,9 +30582,7 @@
     "settingsView": {
       "quotaPause": {
         "unavailable": "O host não conseguiu verificar a cota deste bot. A pausa automática está inativa.",
-        "turnOff": "Desativar",
         "title": "Pausar quando a cota estiver baixa",
-        "detail": "Usa a cota restante que o Orca consegue ler para este agente.",
         "invalid": "Insira um número inteiro de 1 a 100.",
         "percent": "Limite de cota restante (%)"
       },

@@ -12,6 +12,7 @@ import {
   getCursorDesktopStateDbPath,
   type CursorAuthSource
 } from './cursor-auth-paths'
+import type { CursorDesktopProfile } from '../../../foreign-sqlite-readers/cursor-profile-result'
 import { readCursorDesktopProfile } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import {
   isCursorSessionTokenExpired,
@@ -240,8 +241,18 @@ function sessionFrom(
   return token ? { ...identity, token, source } : null
 }
 
+function desktopIdentity(profile: CursorDesktopProfile): CursorIdentity {
+  return {
+    email: profile.email,
+    displayName: null,
+    membershipType: profile.membershipType,
+    subscriptionStatus: profile.subscriptionStatus
+  }
+}
+
 export type CursorAuthReadOptions = {
   cliAuthPath?: string
+  cliOnly?: boolean
   cliConfigPath?: string
   desktopStateDbPath?: string
   /** Bypass a settled non-ok Linux keyring cache entry (e.g. on an explicit user refresh after unlocking). */
@@ -249,11 +260,13 @@ export type CursorAuthReadOptions = {
 }
 
 /** Prefer live CLI sessions (OS secret store, then legacy auth.json), then IDE sessions; never refresh or write credentials. */
-export async function readCursorCliAuthSession(
+export async function readCursorAuthSession(
   options: CursorAuthReadOptions = {}
 ): Promise<CursorAuthReadResult> {
   const cliAuthPath = options.cliAuthPath ?? getCursorCliAuthPath()
   const cliConfigPath = options.cliConfigPath ?? getCursorCliConfigPath()
+  const desktopDbPath = options.desktopStateDbPath ?? getCursorDesktopStateDbPath()
+  const errors: string[] = []
   // A live lower-priority session outranks an expired CLI token.
   let expired: CursorAuthSession | null = null
   const takeLive = (session: CursorAuthSession | null): CursorAuthSession | null => {
@@ -277,6 +290,9 @@ export async function readCursorCliAuthSession(
           options.retryLinuxKeyringError === true
         )
       : await readKeychainToken()
+  if (keychainRead.status === 'error') {
+    errors.push(keychainRead.error)
+  }
   if (keychainRead.status === 'ok') {
     const session = takeLive(
       sessionFrom(keychainRead.token, 'keychain', await readCursorCliIdentity(cliConfigPath))
@@ -290,10 +306,31 @@ export async function readCursorCliAuthSession(
     process.platform === 'win32'
       ? await readWindowsDpapiToken(cliAuthPath, await readCliFile())
       : await readCliFile()
+  if (cliRead.status === 'error') {
+    errors.push(cliRead.error)
+  }
   if (cliRead.status === 'ok') {
     const session = takeLive(
       sessionFrom(cliRead.token, 'cli', await readCursorCliIdentity(cliConfigPath))
     )
+    if (session) {
+      return { status: 'ok', session }
+    }
+  }
+
+  // Busy IDE databases are transient; reporting their lock would leave unrelated IDE users with a permanent alert.
+  const desktopRead = options.cliOnly ? null : await readCursorDesktopProfile(desktopDbPath)
+  if (desktopRead?.status === 'ok' && desktopRead.profile.accessToken) {
+    const stored = desktopRead.profile.accessToken
+    // A failed key read may hide a live IDE sign-in, so it outranks expired-login guidance.
+    const ideToken = await decodeCursorIdeToken(stored, desktopDbPath)
+    if (ideToken.status === 'error') {
+      return { status: 'error', error: ideToken.error }
+    }
+    const session =
+      ideToken.status === 'ok'
+        ? takeLive(sessionFrom(ideToken.token, 'desktop', desktopIdentity(desktopRead.profile)))
+        : null
     if (session) {
       return { status: 'ok', session }
     }
@@ -304,42 +341,6 @@ export async function readCursorCliAuthSession(
     return { status: 'ok', session: expired }
   }
 
-  if (keychainRead.status === 'error') {
-    return keychainRead
-  }
-  return cliRead.status === 'error' ? cliRead : { status: 'missing' }
-}
-
-export async function readCursorAuthSession(
-  options: CursorAuthReadOptions = {}
-): Promise<CursorAuthReadResult> {
-  const cli = await readCursorCliAuthSession(options)
-  if (cli.status === 'ok' && !isCursorSessionTokenExpired(cli.session.token)) {
-    return cli
-  }
-  const desktopDbPath = options.desktopStateDbPath ?? getCursorDesktopStateDbPath()
-  // Busy IDE databases are transient; reporting their lock would leave unrelated IDE users with a permanent alert.
-  const desktopRead = await readCursorDesktopProfile(desktopDbPath)
-  if (desktopRead.status === 'ok' && desktopRead.profile.accessToken) {
-    const stored = desktopRead.profile.accessToken
-    // A failed key read may hide a live IDE sign-in, so it outranks expired-login guidance.
-    const ideToken = await decodeCursorIdeToken(stored, desktopDbPath)
-    if (ideToken.status === 'error') {
-      return { status: 'error', error: ideToken.error }
-    }
-    const session =
-      ideToken.status === 'ok'
-        ? sessionFrom(ideToken.token, 'desktop', {
-            email: desktopRead.profile.email,
-            displayName: null,
-            membershipType: desktopRead.profile.membershipType,
-            subscriptionStatus: desktopRead.profile.subscriptionStatus
-          })
-        : null
-    if (session && (cli.status !== 'ok' || !isCursorSessionTokenExpired(session.token))) {
-      return { status: 'ok', session }
-    }
-  }
-
-  return cli
+  const firstError = errors[0]
+  return firstError === undefined ? { status: 'missing' } : { status: 'error', error: firstError }
 }

@@ -28607,7 +28607,7 @@
       "title": "Resume {{name}}?",
       "description": "Remaining quota fell below {{percent}}% when this bot paused. It may pause again if quota is still below its current threshold.",
       "adjust": "Adjust threshold…",
-      "disable": "Turn off automatic quota pauses for this bot",
+      "disable": "Turn off auto-pause",
       "banner": "Paused when remaining quota fell below {{percent}}%."
     },
     "row": {
@@ -31360,9 +31360,7 @@
     "settingsView": {
       "quotaPause": {
         "unavailable": "The host couldn’t verify this bot’s quota. Auto-pause is inactive.",
-        "turnOff": "Turn off",
         "title": "Pause on low quota",
-        "detail": "Uses the remaining quota Orca can read for this agent.",
         "invalid": "Enter a whole number from 1 to 100.",
         "percent": "Remaining quota threshold (%)"
       },

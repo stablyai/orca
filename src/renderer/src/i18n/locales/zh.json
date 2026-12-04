@@ -27714,7 +27714,7 @@
       "title": "恢复 {{name}}？",
       "description": "上次暂停时，剩余额度低于 {{percent}}%。如果额度仍低于当前阈值，恢复后可能会再次暂停。",
       "adjust": "调整阈值…",
-      "disable": "关闭此机器人的额度不足自动暂停",
+      "disable": "关闭自动暂停",
       "banner": "上次因剩余额度低于 {{percent}}% 而暂停。"
     },
     "deepLink": {
@@ -29790,9 +29790,7 @@
     "settingsView": {
       "quotaPause": {
         "unavailable": "执行主机暂时无法确认这个机器人的剩余额度，自动暂停尚未生效。",
-        "turnOff": "关闭",
         "title": "额度不足时暂停",
-        "detail": "仅在 Orca 能读取剩余额度时生效。",
         "invalid": "请输入 1 到 100 之间的整数。",
         "percent": "剩余额度阈值（%）"
       },

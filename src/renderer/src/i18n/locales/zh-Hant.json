@@ -27491,7 +27491,7 @@
       "title": "恢復 {{name}}？",
       "description": "上次暫停時，剩餘額度低於 {{percent}}%。如果額度仍低於目前門檻，恢復後可能會再次暫停。",
       "adjust": "調整門檻⋯",
-      "disable": "關閉此機器人的額度不足自動暫停",
+      "disable": "關閉自動暫停",
       "banner": "上次因剩餘額度低於 {{percent}}% 而暫停。"
     },
     "whoCanAsk": {
@@ -29919,9 +29919,7 @@
     "settingsView": {
       "quotaPause": {
         "unavailable": "執行主機暫時無法確認這個機器人的剩餘額度，自動暫停尚未生效。",
-        "turnOff": "關閉",
         "title": "額度不足時暫停",
-        "detail": "依據 Orca 能讀取的此代理程式剩餘額度判斷。",
         "invalid": "請輸入 1 到 100 之間的整數。",
         "percent": "剩餘額度門檻（%）"
       },

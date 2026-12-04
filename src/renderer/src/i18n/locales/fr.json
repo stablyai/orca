@@ -28452,7 +28452,7 @@
       "title": "Reprendre {{name}} ?",
       "description": "Le quota restant était inférieur à {{percent}} % lors de la suspension. Si le quota est toujours sous le seuil actuel, le bot risque de se suspendre à nouveau.",
       "adjust": "Ajuster le seuil…",
-      "disable": "Désactiver les suspensions automatiques liées au quota pour ce bot",
+      "disable": "Désactiver la pause automatique",
       "banner": "Suspendu lorsque le quota restant est passé sous {{percent}} %."
     },
     "deepLink": {
@@ -30356,9 +30356,7 @@
     "settingsView": {
       "quotaPause": {
         "unavailable": "L’hôte n’a pas pu vérifier le quota de ce bot. La pause automatique est inactive.",
-        "turnOff": "Désactiver",
         "title": "Suspendre si le quota est faible",
-        "detail": "Utilise le quota restant qu’Orca peut lire pour cet agent.",
         "invalid": "Saisissez un nombre entier de 1 à 100.",
         "percent": "Seuil de quota restant (%)"
       },

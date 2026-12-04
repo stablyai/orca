@@ -6378,7 +6378,7 @@
     },
     "quotaPause": {
       "unavailable": "O host não conseguiu verificar a cota deste bot. A pausa automática está inativa.",
-      "turnOff": "Desativar",
+      "turnOff": "Desativar pausa automática",
       "title": "Pausar quando a cota estiver baixa",
       "invalid": "Insira um número inteiro de 1 a 100.",
       "percent": "Limite de cota restante (%)"

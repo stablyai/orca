@@ -206,7 +206,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
     publishActivityMarkChanges(this.store, (event) => this.emitClientEvent(event))
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
-    installRuntimeBots(this, this.accounts, () => this.usageAccountSources())
+    installRuntimeBots(this, this.accounts)
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
   }

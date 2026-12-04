@@ -27822,7 +27822,7 @@
       "title": "{{name}} devam etsin mi?",
       "description": "Bot duraklatıldığında kalan kota %{{percent}} altındaydı. Kota hâlâ geçerli eşiğin altındaysa bot tekrar duraklatılabilir.",
       "adjust": "Eşiği ayarla…",
-      "disable": "Bu bot için kotaya bağlı otomatik duraklatmayı kapat",
+      "disable": "Otomatik duraklatmayı kapat",
       "banner": "Kalan kota %{{percent}} altına düştüğünde duraklatıldı."
     },
     "activity": {
@@ -29485,9 +29485,7 @@
     "settingsView": {
       "quotaPause": {
         "unavailable": "Ana makine bu botun kotasını doğrulayamadı. Otomatik duraklatma şu anda etkin değil.",
-        "turnOff": "Kapat",
         "title": "Kota azaldığında duraklat",
-        "detail": "Orca’nın bu ajan için okuyabildiği kalan kotayı kullanır.",
         "invalid": "1 ile 100 arasında bir tam sayı girin.",
         "percent": "Kalan kota eşiği (%)"
       },

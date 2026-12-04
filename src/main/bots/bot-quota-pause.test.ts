@@ -3,10 +3,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createEmptyRateLimitState } from '../../shared/agent-usage/rate-limits/rate-limit-state-factory'
-import type {
-  ProviderRateLimits,
-  RateLimitState
-} from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BotUpdate } from '../../shared/rpc-contract/bots-lifecycle-params'
@@ -39,12 +36,38 @@ function usage(provider: ProviderRateLimits['provider'], usedPercent: number): P
   }
 }
 
-it('pauses the matching bot on a fresh reading below 1% and keeps it paused after a reset', async () => {
+function quotaHost() {
   testState.dir = mkdtempSync(join(tmpdir(), 'bot-quota-'))
-  vi.useFakeTimers({ now: Date.UTC(2026, 0, 1), toFake: ['Date'] })
   const store = createStore()
-  store.updateSettings({ agentDefaultArgs: { codex: '--profile work -c model_provider=openai' } })
   const runtime = new OrcaRuntimeService(store)
+  const rates = new RateLimitService()
+  const state = createEmptyRateLimitState()
+  const account = { home: testState.dir, provenance: 'host' }
+  vi.spyOn(rates, 'usageReading').mockImplementation((provider) => state[provider])
+  vi.spyOn(rates, 'usageReadingAccount').mockImplementation((provider) =>
+    provider === 'codex' ? account : null
+  )
+  vi.spyOn(runtime, 'getUsageRateLimits').mockReturnValue(rates)
+  vi.spyOn(runtime, 'resolveStructuredAgentAccountHome').mockResolvedValue({
+    variable: 'CODEX_HOME',
+    path: testState.dir
+  })
+  vi.spyOn(runtime, 'usageAccountSources').mockReturnValue(
+    usageLimitAccountSources({
+      rateLimits: () => rates,
+      settings: () => store.getSettings(),
+      shellEnvironment: async () => ({}),
+      shellEnvironmentRevision: () => 0,
+      claudeLaunchEnv: () => ({})
+    })
+  )
+  return { store, runtime, rates, state, account }
+}
+
+it('pauses the matching bot on a fresh reading below 1% and keeps it paused after a reset', async () => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 0, 1), toFake: ['Date'] })
+  const { store, runtime, rates, state } = quotaHost()
+  store.updateSettings({ agentDefaultArgs: { codex: '--profile work -c model_provider=openai' } })
   const codex = await runtime.bots.create({ name: 'Build', agent: 'codex' })
   const claude = await runtime.bots.create({ name: 'Review', agent: 'claude' })
   const other = await runtime.bots.create({ name: 'Design', agent: 'pi' })
@@ -52,51 +75,26 @@ it('pauses the matching bot on a fresh reading below 1% and keeps it paused afte
   const disabled = await runtime.bots.create({ name: 'Document', agent: 'codex' })
   await runtime.bots.update(custom.id, { quotaPausePercent: 10 })
   await runtime.bots.update(disabled.id, { quotaPausePercent: 50, quotaPauseEnabled: false })
-  let state = createEmptyRateLimitState({ codex: usage('codex', 90), claude: usage('claude', 100) })
-  let publish: ((state: RateLimitState) => void) | undefined
-  vi.spyOn(runtime, 'resolveStructuredAgentAccountHome').mockResolvedValue({
-    variable: 'CODEX_HOME',
-    path: testState.dir
-  })
-  const stop = watchBotQuota(
-    runtime,
-    {
-      usageReading: (meter) => state[meter],
-      antigravityUsageAccountMatches: async () => false,
-      addUsageViewer: () => () => {},
-      onStateChange: (listener) => {
-        let revision = 0
-        publish = (rateLimits) => listener({ rateLimits, usageRevision: ++revision })
-        return () => {
-          publish = undefined
-        }
-      }
-    },
-    {
-      accountWitness: (provider) => provider,
-      accountUsage: async (provider) =>
-        provider === 'codex'
-          ? {
-              scope: 'selected',
-              account: { key: 'selected', read: () => state.codex, refresh: () => false }
-            }
-          : undefined
-    }
-  )
+  state.codex = usage('codex', 90)
+  state.claude = usage('claude', 100)
+  const changes = vi.spyOn(rates, 'onStateChange').mockReturnValue(() => {})
+  vi.spyOn(rates, 'addUsageViewer').mockReturnValue(() => {})
+  const stop = watchBotQuota(runtime, rates)
+  const publish = (usedPercent: number, usageRevision: number) => {
+    state.codex = usage('codex', usedPercent)
+    changes.mock.calls[0][0]({ rateLimits: state, usageRevision })
+  }
   try {
-    // Editing a bot rechecks the existing reading. Exactly 10% remaining didn't pause it.
     await runtime.bots.update(custom.id, { quotaPausePercent: 11 })
     await vi.waitFor(() =>
       expect(runtime.bots.list().find((bot) => bot.id === custom.id)?.paused).toBe(true)
     )
     expect(runtime.bots.list().find((bot) => bot.id === codex.id)?.paused).toBe(false)
-    state = { ...state, codex: usage('codex', 100) }
-    publish?.(state)
+    publish(100, 1)
     await vi.waitFor(() =>
       expect(runtime.bots.list().find((bot) => bot.id === codex.id)?.paused).toBe(true)
     )
-    state = { ...state, codex: usage('codex', 0) }
-    publish?.(state)
+    publish(0, 2)
     expect(runtime.bots.list().map((bot) => [bot.id, bot.paused])).toEqual([
       [codex.id, true],
       [claude.id, false],
@@ -184,41 +182,22 @@ it('ignores 1% remaining, failed or expired readings, and a different model grou
 })
 
 it('only reports a reading for the bot’s current billing setup, independent of its saved switch', async () => {
-  testState.dir = mkdtempSync(join(tmpdir(), 'bot-quota-'))
-  const store = createStore()
-  const runtime = new OrcaRuntimeService(store)
+  const { runtime, state, account } = quotaHost()
   const bot = await runtime.bots.create({ name: 'Build', agent: 'codex' })
   const reading = usage('codex', 0)
-  let current: ProviderRateLimits | null = reading
-  let account = { home: testState.dir, provenance: 'host' }
-  const rates = new RateLimitService()
-  vi.spyOn(rates, 'usageReading').mockImplementation(() => current)
-  vi.spyOn(rates, 'usageReadingAccount').mockImplementation(() => account)
-  vi.spyOn(runtime, 'getUsageRateLimits').mockReturnValue(rates)
-  const sources = usageLimitAccountSources({
-    rateLimits: () => rates,
-    settings: () => store.getSettings(),
-    shellEnvironment: async () => ({}),
-    shellEnvironmentRevision: () => 0,
-    claudeLaunchEnv: () => ({})
-  })
-  vi.spyOn(runtime, 'resolveStructuredAgentAccountHome').mockResolvedValue({
-    variable: 'CODEX_HOME',
-    path: testState.dir
-  })
-  vi.spyOn(runtime, 'usageAccountSources').mockReturnValue(sources)
+  state.codex = reading
   const read = (target = bot) => botQuotaReadable(runtime, target)
   await expect(read()).resolves.toBe(true)
   await expect(read({ ...bot, quotaPauseEnabled: false })).resolves.toBe(true)
   await expect(read({ ...bot, agent: 'pi' })).resolves.toBe(false)
-  account = { ...account, home: join(testState.dir, 'other-account') }
+  account.home = join(testState.dir, 'other-account')
   await expect(read()).resolves.toBe(false)
-  account = { ...account, home: testState.dir }
-  current = null
+  account.home = testState.dir
+  state.codex = null
   await expect(read()).resolves.toBe(false)
-  current = { ...reading, updatedAt: 0 }
+  state.codex = { ...reading, updatedAt: 0 }
   await expect(read()).resolves.toBe(false)
-  current = reading
+  state.codex = reading
   writeFileSync(join(testState.dir, 'config.toml'), 'model_provider = "custom"')
   await expect(read()).resolves.toBe(false)
   rmSync(join(testState.dir, 'config.toml'))

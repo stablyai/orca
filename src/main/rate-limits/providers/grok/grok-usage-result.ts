@@ -13,20 +13,18 @@ export function billingUsageResult(
   const tier = subscriptionTier?.trim()
   const authLabel = session.email?.trim() || session.userId || 'Grok account'
   const provenance = tier ? `${authLabel} (${tier})` : authLabel
-  return identifyQuotaReading(
-    {
-      provider: 'grok',
-      session: null,
-      weekly: windows.weekly ?? null,
-      ...(windows.monthly ? { monthly: windows.monthly } : {}),
-      updatedAt: Date.now(),
-      error: null,
-      status: 'ok',
-      usageMetadata: {
-        source: 'oauth',
-        authProvenance: provenance
-      }
-    },
-    grokQuotaIdentity(session)
-  )
+  const reading: ProviderRateLimits = {
+    provider: 'grok',
+    session: null,
+    weekly: windows.weekly ?? null,
+    ...(windows.monthly ? { monthly: windows.monthly } : {}),
+    updatedAt: Date.now(),
+    error: null,
+    status: 'ok',
+    usageMetadata: {
+      source: 'oauth',
+      authProvenance: provenance
+    }
+  }
+  return identifyQuotaReading(reading, grokQuotaIdentity(session))
 }

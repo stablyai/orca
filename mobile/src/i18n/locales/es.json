@@ -6378,7 +6378,7 @@
     },
     "quotaPause": {
       "unavailable": "El host no pudo verificar la cuota de este bot. La pausa automática está inactiva.",
-      "turnOff": "Desactivar",
+      "turnOff": "Desactivar pausa automática",
       "title": "Pausar si queda poca cuota",
       "invalid": "Introduce un número entero del 1 al 100.",
       "percent": "Umbral de cuota restante (%)"

@@ -6378,7 +6378,7 @@
     },
     "quotaPause": {
       "unavailable": "L’hôte n’a pas pu vérifier le quota de ce bot. La pause automatique est inactive.",
-      "turnOff": "Désactiver",
+      "turnOff": "Désactiver la pause automatique",
       "title": "Suspendre si le quota est faible",
       "invalid": "Saisissez un nombre entier de 1 à 100.",
       "percent": "Seuil de quota restant (%)"

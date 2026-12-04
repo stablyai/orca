@@ -27865,7 +27865,7 @@
       "title": "{{name}} fortsetzen?",
       "description": "Beim Pausieren lag das verbleibende Kontingent unter {{percent}} %. Liegt es weiterhin unter dem aktuellen Grenzwert, kann der Bot erneut pausieren.",
       "adjust": "Grenzwert anpassen…",
-      "disable": "Automatische Kontingentpausen für diesen Bot ausschalten",
+      "disable": "Automatische Pausen ausschalten",
       "banner": "Pausiert, als das verbleibende Kontingent unter {{percent}} % fiel."
     },
     "activity": {
@@ -30317,9 +30317,7 @@
     "settingsView": {
       "quotaPause": {
         "unavailable": "Der Host konnte das Kontingent dieses Bots nicht bestätigen. Automatisches Pausieren ist inaktiv.",
-        "turnOff": "Deaktivieren",
         "title": "Bei niedrigem Kontingent pausieren",
-        "detail": "Verwendet das verbleibende Kontingent, das Orca für diesen Agenten auslesen kann.",
         "invalid": "Eine ganze Zahl von 1 bis 100 eingeben.",
         "percent": "Grenzwert für verbleibendes Kontingent (%)"
       },

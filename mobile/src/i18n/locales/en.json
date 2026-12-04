@@ -5729,7 +5729,7 @@
     },
     "quotaPause": {
       "unavailable": "The host couldn’t verify this bot’s quota. Auto-pause is inactive.",
-      "turnOff": "Turn off",
+      "turnOff": "Turn off auto-pause",
       "title": "Pause on low quota",
       "invalid": "Enter a whole number from 1 to 100.",
       "percent": "Remaining quota threshold (%)"

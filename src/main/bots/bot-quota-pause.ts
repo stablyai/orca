@@ -1,7 +1,7 @@
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { dropUnreadBotRequests } from '../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
-import type { usageLimitAccountSources } from '../runtime/agent-session/installation/usage-limit-account-usage'
+import { createCoalescingKeyedRunner } from '../../shared/concurrency/coalescing-keyed-runner'
 import { botQuotaAccountMatches } from './bot-quota-account'
 import { botQuotaHasWindow, botQuotaMeter, botQuotaIsLow } from './bot-quota-reading'
 import type { Bot } from '../../shared/bot-types'
@@ -35,17 +35,10 @@ export async function botQuotaReadable(runtime: OrcaRuntimeService, bot: Bot): P
   )
 }
 
-export function watchBotQuota(
-  runtime: OrcaRuntimeService,
-  rates: Pick<
-    RateLimitService,
-    'usageReading' | 'onStateChange' | 'addUsageViewer' | 'antigravityUsageAccountMatches'
-  >,
-  sources: ReturnType<typeof usageLimitAccountSources>
-): () => void {
+export function watchBotQuota(runtime: OrcaRuntimeService, rates: RateLimitService): () => void {
+  const sources = runtime.usageAccountSources()
   let watching: (() => void) | undefined
-  let pending = false
-  let running = false
+  const schedule = createCoalescingKeyedRunner<void>()
 
   async function apply(): Promise<void> {
     const accounts = new Map<
@@ -111,21 +104,7 @@ export function watchBotQuota(
     }
   }
 
-  async function changed(): Promise<void> {
-    pending = true
-    if (running) {
-      return
-    }
-    running = true
-    try {
-      while (pending && watching) {
-        pending = false
-        await apply()
-      }
-    } finally {
-      running = false
-    }
-  }
+  const changed = () => schedule('bots', 'quota', apply)
 
   function sync(): void {
     const needed =

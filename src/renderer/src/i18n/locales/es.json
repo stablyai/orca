@@ -28462,7 +28462,7 @@
       "title": "¿Reanudar {{name}}?",
       "description": "Cuando se pausó el bot, quedaba menos del {{percent}} % de la cuota. Si sigue por debajo del umbral actual, puede volver a pausarse.",
       "adjust": "Ajustar el umbral…",
-      "disable": "Desactivar las pausas automáticas por cuota para este bot",
+      "disable": "Desactivar pausa automática",
       "banner": "Se pausó cuando la cuota restante cayó por debajo del {{percent}} %."
     },
     "deepLink": {
@@ -30944,9 +30944,7 @@
     "settingsView": {
       "quotaPause": {
         "unavailable": "El host no pudo verificar la cuota de este bot. La pausa automática está inactiva.",
-        "turnOff": "Desactivar",
         "title": "Pausar si queda poca cuota",
-        "detail": "Usa la cuota restante que Orca puede leer para este agente.",
         "invalid": "Introduce un número entero del 1 al 100.",
         "percent": "Umbral de cuota restante (%)"
       },

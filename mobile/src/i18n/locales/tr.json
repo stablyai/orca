@@ -6139,7 +6139,7 @@
     },
     "quotaPause": {
       "unavailable": "Ana makine bu botun kotasını doğrulayamadı. Otomatik duraklatma şu anda etkin değil.",
-      "turnOff": "Kapat",
+      "turnOff": "Otomatik duraklatmayı kapat",
       "title": "Kota azaldığında duraklat",
       "invalid": "1 ile 100 arasında bir tam sayı girin.",
       "percent": "Kalan kota eşiği (%)"

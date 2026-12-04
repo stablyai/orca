@@ -117,7 +117,7 @@ export function MobileBotPauseSettings({
               <Text style={styles.unit}>%</Text>
               {enabled && (!readable || !client) ? (
                 <MobileBotTextButton
-                  label={t('bots.quotaPause.turnOff', 'Turn off')}
+                  label={t('bots.quotaPause.turnOff', 'Turn off auto-pause')}
                   disabled={locked}
                   onPress={() => void save({ quotaPauseEnabled: false })}
                 />
