@@ -37,22 +37,63 @@ export type HostSettingsReply = Partial<GlobalSettings> & {
 type HostSettings = { settings: HostSettingsReply }
 
 const HOST_SETTINGS_TIMEOUT_MS = 15_000
+type SharedHostSettingsRead = {
+  result: Promise<HostSettings>
+  admission: AbortController
+  readers: number
+  sent: boolean
+}
 // Rows of one pane mount together; they share one settings.get per host.
-const inFlightReads = new Map<string, Promise<HostSettings>>()
+const inFlightReads = new Map<string, SharedHostSettingsRead>()
 
-function readHostSettings(environmentId: string): Promise<HostSettings> {
-  const pending = inFlightReads.get(environmentId)
-  if (pending) {
-    return pending
+/** Joins the host's pending settings.get or starts one. `release` (call once) stops a read that
+ *  no row waits for any more from reaching the host, unless it was already sent. */
+function readHostSettings(environmentId: string): {
+  result: Promise<HostSettings>
+  release: () => void
+} {
+  let read = inFlightReads.get(environmentId)
+  if (!read) {
+    const started: SharedHostSettingsRead = {
+      result: Promise.resolve({ settings: {} }),
+      admission: new AbortController(),
+      readers: 0,
+      sent: false
+    }
+    started.result = callRuntimeRpc<HostSettings>(
+      { kind: 'environment', environmentId },
+      'settings.get',
+      undefined,
+      {
+        timeoutMs: HOST_SETTINGS_TIMEOUT_MS,
+        admissionSignal: started.admission.signal,
+        beforeSend: () => {
+          started.sent = true
+        }
+      }
+    ).finally(() => {
+      if (inFlightReads.get(environmentId) === started) {
+        inFlightReads.delete(environmentId)
+      }
+    })
+    inFlightReads.set(environmentId, started)
+    read = started
   }
-  const read = callRuntimeRpc<HostSettings>(
-    { kind: 'environment', environmentId },
-    'settings.get',
-    undefined,
-    { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
-  ).finally(() => inFlightReads.delete(environmentId))
-  inFlightReads.set(environmentId, read)
-  return read
+  const joined = read
+  joined.readers += 1
+  return {
+    result: joined.result,
+    release: () => {
+      joined.readers -= 1
+      if (joined.readers > 0 || joined.sent) {
+        return
+      }
+      joined.admission.abort()
+      if (inFlightReads.get(environmentId) === joined) {
+        inFlightReads.delete(environmentId)
+      }
+    }
+  }
 }
 
 /** Reads one value from a server's settings and writes updates back. `read` must be stable and
@@ -77,15 +118,14 @@ export function useServerSettingValue<T>(args: {
   const hostConnected = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId ? isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry)) : false
   )
+  // Regained contact re-reads; lost contact has nothing new to read.
+  const [contact, setContact] = useState({ connected: hostConnected, regained: 0 })
+  if (contact.connected !== hostConnected) {
+    setContact({ connected: hostConnected, regained: contact.regained + (hostConnected ? 1 : 0) })
+  }
+  const regainedContact = contact.regained
   // A slower reply to an earlier write, or one from the previous host, must not undo a later state.
   const generation = useRef(0)
-  const mounted = useRef(false)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
   const settle = useCallback(
     (owner: string, settings: HostSettingsReply): void => {
       const value = read(settings)
@@ -116,28 +156,31 @@ export function useServerSettingValue<T>(args: {
   }, [environmentId])
 
   useEffect(() => {
+    // Bumped for this computer too: a failed write for the host just left must not re-read it.
+    const loaded = ++generation.current
     if (!environmentId) {
       return
     }
     let current = true
-    const loaded = ++generation.current
-    void readHostSettings(environmentId).then(
+    const read = readHostSettings(environmentId)
+    void read.result.then(
       (result) => {
         if (current && loaded === generation.current) {
           settle(environmentId, result.settings)
         }
       },
       (error: unknown) => {
-        console.error('Failed to load host settings:', error)
         if (current && loaded === generation.current) {
+          console.error('Failed to load host settings:', error)
           failRead(environmentId)
         }
       }
     )
     return () => {
       current = false
+      read.release()
     }
-  }, [environmentId, settle, failRead, attempt, hostConnected])
+  }, [environmentId, settle, failRead, attempt, regainedContact])
 
   const selected = remote?.environmentId === environmentId ? remote : null
   return {
@@ -174,23 +217,11 @@ export function useServerSettingValue<T>(args: {
           id: `host-setting:${environmentId}`,
           description: errorMessage(error)
         })
-        // Nothing shows the value once Settings closed, so nothing re-reads it.
-        if (!mounted.current) {
-          return
+        // Put back what the host really has, unless a later edit or another host took over.
+        // The effect does the read, so closing Settings or switching host starts none.
+        if (written === generation.current) {
+          setAttempt((count) => count + 1)
         }
-        // Put back what the host really has, unless a later edit took over.
-        void readHostSettings(environmentId).then(
-          (result) => {
-            if (written === generation.current) {
-              settle(environmentId, result.settings)
-            }
-          },
-          () => {
-            if (written === generation.current) {
-              failRead(environmentId)
-            }
-          }
-        )
       }
     }
   }

@@ -1,0 +1,170 @@
+// @vitest-environment happy-dom
+
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { useAppStore } from '@/store'
+import { clearRuntimeEnvironmentConnectionGenerations } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import { useServerSettingValue, type HostSettingsReply } from './use-host-setting'
+
+type HostCall = { environmentId: string; method: string }
+
+const { compatible, hostCall } = vi.hoisted(() => ({
+  compatible: vi.fn(),
+  hostCall: vi.fn<(call: HostCall) => Promise<unknown>>()
+}))
+
+vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
+  ensureRuntimeEnvironmentCompatible: (...args: unknown[]) => compatible(...args)
+}))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-environment-call', () => ({
+  callRuntimeEnvironmentWithRevision: (call: HostCall) => hostCall(call)
+}))
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+
+function hostStatus(
+  environmentId: string,
+  sequence: number,
+  transport: 'ready' | 'disconnected'
+): RuntimeEnvironmentStatus {
+  const status = {
+    runtimeId: `rt-${environmentId}`,
+    rendererGraphEpoch: 1,
+    graphStatus: 'ready' as const,
+    authoritativeWindowId: null,
+    liveTabCount: 0,
+    liveLeafCount: 0
+  }
+  return {
+    status,
+    checkedAt: sequence,
+    snapshot: {
+      environmentId,
+      pairingRevision: 1,
+      sequence,
+      checkedAt: sequence,
+      status,
+      verification: 'verified',
+      transport
+    }
+  }
+}
+
+const read = (settings: HostSettingsReply): boolean | undefined => settings.agentSkillSharingEnabled
+
+function renderSetting(environmentId: string | null) {
+  return renderHook(
+    (props: { environmentId: string | null }) =>
+      useServerSettingValue({
+        environmentId: props.environmentId,
+        read,
+        updateFailedMessage: 'failed'
+      }),
+    { initialProps: { environmentId } }
+  )
+}
+
+function sent(environmentId: string, method: string): number {
+  return hostCall.mock.calls.filter(
+    ([call]) => call.environmentId === environmentId && call.method === method
+  ).length
+}
+
+async function flush(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+}
+
+describe('useServerSettingValue host reads', () => {
+  beforeEach(() => {
+    compatible.mockReset().mockResolvedValue(null)
+    hostCall
+      .mockReset()
+      .mockImplementation(async ({ method }: HostCall) =>
+        method === 'settings.update'
+          ? { ok: false, error: { code: 'failed', message: 'refused' } }
+          : { ok: true, result: { settings: { agentSkillSharingEnabled: true } } }
+      )
+    clearRuntimeEnvironmentConnectionGenerations()
+    useAppStore.getState().retainRuntimeEnvironmentStatuses([])
+    useAppStore.getState().setRuntimeEnvironmentStatus('host-a', hostStatus('host-a', 1, 'ready'))
+    useAppStore.getState().setRuntimeEnvironmentStatus('host-b', hostStatus('host-b', 1, 'ready'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+  })
+
+  it('sends no read for a pane that closed while the host was still being checked', async () => {
+    let admit: (status: null) => void = () => {}
+    compatible.mockReturnValue(new Promise<null>((resolve) => (admit = resolve)))
+    const first = renderSetting('host-a')
+    const second = renderSetting('host-a')
+    first.unmount()
+    second.unmount()
+    admit(null)
+    await flush()
+    expect(sent('host-a', 'settings.get')).toBe(0)
+  })
+
+  it('still sends the shared read while one row of the pane waits for it', async () => {
+    let admit: (status: null) => void = () => {}
+    compatible.mockReturnValue(new Promise<null>((resolve) => (admit = resolve)))
+    const first = renderSetting('host-a')
+    const second = renderSetting('host-a')
+    first.unmount()
+    admit(null)
+    await flush()
+    expect(sent('host-a', 'settings.get')).toBe(1)
+    expect(second.result.current.setting).toEqual({ state: 'ready', value: true })
+  })
+
+  it('re-reads after a failed write only while the pane still shows that host', async () => {
+    const shown = renderSetting('host-a')
+    await flush()
+    expect(sent('host-a', 'settings.get')).toBe(1)
+
+    await act(() => shown.result.current.update({ agentSkillSharingEnabled: false }, false))
+    await flush()
+    expect(sent('host-a', 'settings.get')).toBe(2)
+    expect(shown.result.current.setting).toEqual({ state: 'ready', value: true })
+
+    let refuse: (reply: unknown) => void = () => {}
+    hostCall.mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve)))
+    let write: Promise<void> = Promise.resolve()
+    act(() => {
+      write = shown.result.current.update({ agentSkillSharingEnabled: false }, false)
+    })
+    await flush()
+    shown.rerender({ environmentId: 'host-b' })
+    await flush()
+    refuse({ ok: false, error: { code: 'failed', message: 'refused' } })
+    await act(() => write)
+    await flush()
+    expect(sent('host-a', 'settings.get')).toBe(2)
+    expect(sent('host-b', 'settings.get')).toBe(1)
+  })
+
+  it('reads again when contact returns, not when it is lost', async () => {
+    renderSetting('host-a')
+    await flush()
+    expect(sent('host-a', 'settings.get')).toBe(1)
+
+    act(() => {
+      useAppStore
+        .getState()
+        .setRuntimeEnvironmentStatus('host-a', hostStatus('host-a', 2, 'disconnected'))
+    })
+    await flush()
+    expect(sent('host-a', 'settings.get')).toBe(1)
+
+    act(() => {
+      useAppStore.getState().setRuntimeEnvironmentStatus('host-a', hostStatus('host-a', 3, 'ready'))
+    })
+    await flush()
+    expect(sent('host-a', 'settings.get')).toBe(2)
+  })
+})
