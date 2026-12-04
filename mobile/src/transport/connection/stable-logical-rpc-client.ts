@@ -156,14 +156,16 @@ export function createStableLogicalRpcClient(
     getReconnectAttempt: () => connectionPath.reconnectAttempt(activeSession.getReconnectAttempt()),
     getLastConnectedAt: () => activeSession.getLastConnectedAt(),
     getLastInboundAt: () => activeSession.getLastInboundAt?.() ?? null,
-    onInbound(listener) {
-      inboundListeners.add(listener)
-      return () => inboundListeners.delete(listener)
-    },
-    onStateChange: (listener) => {
-      stateListeners.add(listener)
-      return () => stateListeners.delete(listener)
-    },
+    getTranscriptHashB64: () => activeSession.getTranscriptHashB64?.() ?? null,
+    isDeviceKeyAuthenticated: () => activeSession.isDeviceKeyAuthenticated?.() ?? false,
+    onInbound: (listener) => (
+      inboundListeners.add(listener),
+      () => inboundListeners.delete(listener)
+    ),
+    onStateChange: (listener) => (
+      stateListeners.add(listener),
+      () => stateListeners.delete(listener)
+    ),
     notifyForeground: (reason) => !suspended && activeSession.notifyForeground(reason),
     probeLivenessNow: () => !suspended && activeSession.probeLivenessNow?.(),
     close() {
@@ -328,8 +330,6 @@ export function createStableLogicalRpcClient(
     if (next === 'connected') {
       connectionPath.clearAfterConnected()
     }
-    for (const listener of stateListeners) {
-      listener(next)
-    }
+    stateListeners.forEach((listener) => listener(next))
   }
 }
