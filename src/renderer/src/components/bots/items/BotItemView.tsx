@@ -3,7 +3,7 @@
 // BotItemPane holds it under the back row and sends typing from anywhere in it to the comment box.
 // The comment box always stays at the bottom: a reply to the agent's question is a comment, typed there
 // or picked from the question's quick replies.
-import { startTransition, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -53,7 +53,7 @@ import {
   useFollowReassignedItem
 } from './BotItemAssigneeMenu'
 import { BotItemChatLink } from './BotItemChatLink'
-import { BotItemLinksInBackgroundContext } from './bot-item-links-background'
+import { useBotItemLinkContext } from './bot-item-links-background'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
@@ -241,6 +241,8 @@ export function BotItemBody({
   )
   const fileContext = useBotGroupFileContexts(NO_FOLDERS, bot, sourceTabId).get(bot.id)
   const runtimeContext = fileContext?.runtimeContext
+  // Every link surface here (text, chips, image previews) reads this one context, so the flag reaches all of them.
+  const fileLinkContext = useBotItemLinkContext(fileContext?.fileLinkContext ?? null)
   const attachTo = useMemo(
     () =>
       runtimeContext?.worktreeId
@@ -253,11 +255,11 @@ export function BotItemBody({
   )
   const imageOwner = useMemo(
     (): NativeChatMarkdownImageOwner => ({
-      fileLinkContext: fileContext?.fileLinkContext ?? null,
+      fileLinkContext,
       runtimeContext: runtimeContext ?? null,
       isVisible: true
     }),
-    [fileContext?.fileLinkContext, runtimeContext]
+    [fileLinkContext, runtimeContext]
   )
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
@@ -296,11 +298,9 @@ export function BotItemBody({
     follow.scrollMessageToTop
   )
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
-  const linksInBackground = useContext(BotItemLinksInBackgroundContext)
-  const links = useNativeChatLinkActions(fileContext?.fileLinkContext ?? null, pane, {
+  const links = useNativeChatLinkActions(fileLinkContext, pane, {
     sessionId: null,
-    isVisible: true,
-    background: linksInBackground
+    isVisible: true
   })
   return (
     <div
@@ -318,10 +318,7 @@ export function BotItemBody({
           {/* A size container: the comment box caps its height to a share of this pane's (`cqh`). */}
           <NativeChatPaneFileDropSurface className="flex min-h-0 flex-1 flex-col [container-type:size]">
             {/* Links in the text and the header chips find their repo from the bot's folder on its own host. */}
-            <NativeChatLinkPeekProvider
-              fileLinkContext={fileContext?.fileLinkContext ?? null}
-              hostId={bot.hostId}
-            >
+            <NativeChatLinkPeekProvider fileLinkContext={fileLinkContext} hostId={bot.hostId}>
               <NativeChatFileLinkExistenceContext value={fileContext?.existence ?? null}>
                 <NativeChatLinkClickContext value={links.onLinkClick}>
                   <div className="relative flex min-h-0 flex-1 flex-col">

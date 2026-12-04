@@ -30,12 +30,7 @@ export type NativeChatLinkActions = {
 export function useNativeChatLinkActions(
   context: NativeChatFileLinkContext | null,
   rootRef: RefObject<HTMLElement | null>,
-  scope: {
-    sessionId: string | null
-    isVisible: boolean
-    /** Web links open their Orca browser tab in the background, for a surface floating over the app. */
-    background?: boolean
-  }
+  scope: { sessionId: string | null; isVisible: boolean }
 ): NativeChatLinkActions {
   const [linkActionRequest, setLinkActionRequest] = useState<LinkActionRequest | null>(null)
   const openFile = useNativeChatExplicitFileOpener(context)
@@ -53,12 +48,7 @@ export function useNativeChatLinkActions(
     setLinkActionRequest((current) => closeLinkActionRequest(current, dismissed))
   }, [])
 
-  const onLinkClick = useNativeChatLinkClick(
-    context,
-    setLinkActionRequest,
-    rootRef,
-    scope.background === true
-  )
+  const onLinkClick = useNativeChatLinkClick(context, setLinkActionRequest, rootRef)
   return {
     onLinkClick,
     openFile,
@@ -73,8 +63,7 @@ export function useNativeChatLinkActions(
 export function useNativeChatLinkClick(
   context: NativeChatFileLinkContext | null,
   request: (request: LinkActionRequest) => void,
-  rootRef: RefObject<HTMLElement | null>,
-  background = false
+  rootRef: RefObject<HTMLElement | null>
 ): CommentMarkdownLinkClickHandler | undefined {
   const openFileLink = useNativeChatFileLinkClick(context, request, rootRef)
   const onLinkClick = useCallback<CommentMarkdownLinkClickHandler>(
@@ -98,7 +87,7 @@ export function useNativeChatLinkClick(
         worktreeId: context.worktreeId,
         sourceTabId: context.sourceTabId,
         ...resolveNativeChatHttpLinkRouting(state, context.worktreeId, route.url),
-        ...(background ? { background: true } : {}),
+        ...(context.openWebLinksInBackground ? { background: true } : {}),
         actionsEnabled: plainClickBehavior === 'actions',
         plainClickBehavior,
         restoreFocus: () =>
@@ -106,7 +95,7 @@ export function useNativeChatLinkClick(
         request
       })
     },
-    [context, openFileLink, request, rootRef, background]
+    [context, openFileLink, request, rootRef]
   )
 
   return context ? onLinkClick : undefined

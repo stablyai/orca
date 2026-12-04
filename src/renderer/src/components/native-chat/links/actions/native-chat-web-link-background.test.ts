@@ -1,3 +1,7 @@
+// @vitest-environment happy-dom
+
+import { renderHook } from '@testing-library/react'
+import type { MouseEvent } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { WorkspaceHttpLinkBrowserOpener } from '@/lib/browser/navigation/http-link-destinations'
@@ -7,24 +11,61 @@ import {
   type HttpLinkSourceOwner,
   type HttpLinkStoreState
 } from '@/lib/browser/navigation/http-link-routing'
-import { handleNativeChatWebLink, type NativeChatWebLinkDeps } from './native-chat-web-link-actions'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
+
+// Owner resolution is not under test here.
+const store = vi.hoisted(() => ({
+  owner: { kind: 'local' } as { kind: string; connectionId?: string }
+}))
+vi.mock('./native-chat-http-link-source-owner', () => ({
+  resolveNativeChatHttpLinkSourceOwner: () => store.owner
+}))
+vi.mock('@/lib/browser/workspace/workspace-browser-route-eligibility', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  canOpenRemoteLinkInWorkspaceBrowser: () => true
+}))
+
+const { nativeChatLinkActions } = await import('./native-chat-link-target-actions')
+const { useNativeChatLinkClick } = await import('./use-native-chat-link-actions')
 
 const URL = 'https://github.com/acme/app/pull/7'
+const BOT_CONTEXT: NativeChatFileLinkContext = {
+  worktreeId: 'folder:bot',
+  worktreePath: '/bots/chief',
+  runtimeEnvironmentId: null
+}
+const POPOVER_CONTEXT: NativeChatFileLinkContext = {
+  ...BOT_CONTEXT,
+  openWebLinksInBackground: true
+}
 const opener = vi.fn<WorkspaceHttpLinkBrowserOpener>(async () => null)
+const openUrl = vi.fn(async (_url: string) => {})
 const setActiveView = vi.fn()
-const setActiveWorktree = vi.fn()
+const BACKGROUND = { focusOnCreate: false, selectWorktree: false }
 
 beforeEach(() => {
   opener.mockClear()
+  openUrl.mockClear()
   setActiveView.mockClear()
-  setActiveWorktree.mockClear()
+  store.owner = { kind: 'local' }
+  Object.assign(window, { api: { ...window.api, shell: { ...window.api?.shell, openUrl } } })
+  // Link settings as a user who opens links in Orca, with the link chooser on, has them.
+  const settings = {
+    ...useAppStore.getState().settings,
+    openLinksInApp: true,
+    openLinksInAppInBackground: false,
+    terminalLinkClickBehavior: 'actions'
+  } as AppState['settings']
+  useAppStore.setState({ settings })
   registerHttpLinkStoreAccessor((): HttpLinkStoreState => ({
-    settings: { openLinksInApp: true, openLinksInAppInBackground: false },
+    settings,
     activeWorktreeId: 'current-wt',
     // Off the workspace tabs, so a foreground remote open would switch the view.
     activeView: 'activity',
     setActiveView,
-    setActiveWorktree,
+    setActiveWorktree: () => {},
     groupsByWorktree: {},
     layoutByWorktree: {},
     activeGroupIdByWorktree: {},
@@ -34,68 +75,78 @@ beforeEach(() => {
   registerWorkspaceHttpLinkBrowserOpener(opener)
 })
 
-const plainClick = {
-  button: 0,
-  altKey: false,
-  ctrlKey: false,
-  metaKey: false,
-  shiftKey: false,
-  clientX: 10,
-  clientY: 20,
-  detail: 1,
-  preventDefault: () => {}
-}
-
-function deps(
-  overrides: Partial<NativeChatWebLinkDeps> & { sourceOwner?: HttpLinkSourceOwner } = {}
-): NativeChatWebLinkDeps {
-  return {
-    worktreeId: 'bot-wt',
-    sourceOwner: { kind: 'local' },
-    destinations: { primary: 'orca', alternate: 'system' },
-    actionsEnabled: false,
-    restoreFocus: () => {},
-    request: () => {},
-    ...overrides
+function linkActions(context: NativeChatFileLinkContext) {
+  const actions = nativeChatLinkActions(URL, context)
+  if (!actions) {
+    throw new Error('expected web link actions')
   }
+  return actions
 }
 
-describe('chat web links opened in the background', () => {
-  it('opens the Orca browser tab without selecting its workspace or taking focus', () => {
-    handleNativeChatWebLink(plainClick, URL, deps({ background: true }))
+describe('web links from a link context that opens them in the background', () => {
+  it('image Link actions and middle-click open the Orca tab in the background', () => {
+    void linkActions(POPOVER_CONTEXT).primary.run()
 
     expect(opener).toHaveBeenCalledTimes(1)
     expect(opener.mock.calls[0]?.[0]).toMatchObject({
-      workspaceId: 'bot-wt',
+      workspaceId: 'folder:bot',
       url: URL,
-      focusOnCreate: false,
-      selectWorktree: false
+      ...BACKGROUND
     })
   })
 
-  it('keeps the background placement for the destination picked from the link actions', () => {
-    const requests: LinkActionRequest[] = []
-    handleNativeChatWebLink(
-      plainClick,
-      URL,
-      deps({ background: true, actionsEnabled: true, request: (next) => requests.push(next) })
-    )
-    expect(opener).not.toHaveBeenCalled()
-    expect(requests).toHaveLength(1)
+  it('keeps each chooser row on its own destination', () => {
+    const actions = linkActions(POPOVER_CONTEXT)
+    expect(actions.primary.external).toBe(false)
+    expect(actions.alternate?.external).toBe(true)
 
+    void actions.alternate?.run()
+
+    expect(openUrl).toHaveBeenCalledWith(URL)
+    expect(opener).not.toHaveBeenCalled()
+  })
+
+  it('a link click in the item text goes through the chooser and stays in the background', () => {
+    const requests: LinkActionRequest[] = []
+    const { result } = renderHook(() =>
+      useNativeChatLinkClick(POPOVER_CONTEXT, (next) => requests.push(next), { current: null })
+    )
+    const anchor = document.createElement('a')
+    const click = {
+      button: 0,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      clientX: 10,
+      clientY: 20,
+      detail: 1,
+      currentTarget: anchor,
+      preventDefault: () => {}
+    } as unknown as MouseEvent<HTMLElement>
+
+    result.current?.(click, URL)
+    expect(requests).toHaveLength(1)
     void requests[0]?.primary.run()
 
-    expect(opener.mock.calls[0]?.[0]).toMatchObject({ focusOnCreate: false, selectWorktree: false })
+    expect(opener.mock.calls[0]?.[0]).toMatchObject(BACKGROUND)
   })
 
   it('a remote-owned link does not bring the workspace tabs on screen', () => {
-    handleNativeChatWebLink(
-      plainClick,
-      URL,
-      deps({ background: true, sourceOwner: { kind: 'ssh', connectionId: 'ssh-1' } })
-    )
+    store.owner = { kind: 'ssh', connectionId: 'ssh-1' } satisfies HttpLinkSourceOwner
 
-    expect(opener.mock.calls[0]?.[0]).toMatchObject({ focusOnCreate: false, selectWorktree: false })
+    void linkActions(POPOVER_CONTEXT).primary.run()
+
+    expect(opener.mock.calls[0]?.[0]).toMatchObject(BACKGROUND)
     expect(setActiveView).not.toHaveBeenCalled()
+  })
+
+  it('a link context without the flag still opens the tab in front', () => {
+    void linkActions(BOT_CONTEXT).primary.run()
+
+    const request = opener.mock.calls[0]?.[0]
+    expect(request).toMatchObject({ workspaceId: 'folder:bot', url: URL })
+    expect(request).not.toHaveProperty('focusOnCreate')
+    expect(request).not.toHaveProperty('selectWorktree')
   })
 })
