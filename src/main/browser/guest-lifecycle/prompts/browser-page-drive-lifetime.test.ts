@@ -15,6 +15,7 @@ import {
   resolveBrowserGuestDriveContentsWith
 } from './browser-external-app-guest-state'
 import { requestBrowserExternalAppLaunchForGuest } from './browser-external-app-launch'
+import { createBrowserClientPageGuestBinding } from '../../client-pages/lifecycle/browser-client-page-guest-binding'
 import {
   clearBrowserPageDrives,
   expectBrowserPageDrive,
@@ -136,6 +137,30 @@ function openingSlotsInUse(): number {
 
 const AGENT = { agentOpened: true, cdpProxy: false }
 
+/** A guest a paired server's page is shown in, attached as the desktop attaches every webview. */
+function clientPageGuest(): Contents {
+  const guest = contents(nextId++, 'webview', session)
+  manager.attachGuestPolicies(guest)
+  return guest
+}
+
+function clientPageRegistration(guest: Contents) {
+  return {
+    partition: 'persist:client-page',
+    browserPageId: PAGE,
+    pageHostGeneration: 1,
+    rendererWebContentsId: renderer.id,
+    webContentsId: guest.id
+  }
+}
+
+/** An agent command leads the page; its lead outlives the command until the user's input. */
+async function agentLeads(): Promise<void> {
+  const lease = runWithActiveRpcCaller(LOCAL_CLI_RPC_CALLER, () => manager.beginAgentCommand(PAGE))
+  await lease.run(async () => {})
+  vi.advanceTimersByTime(60_000)
+}
+
 describe('a driven page keeps its mark across the guests that show it', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] })
@@ -185,16 +210,43 @@ describe('a driven page keeps its mark across the guests that show it', () => {
     expect(launches()).toBe(2)
   })
 
-  it('asks on a runtime-opened tab whose new webview registers before the old one goes', () => {
-    expect(expectBrowserPageDrive(AGENT, PAGE)).toBe(PAGE)
-    const first = mountGuest()
-    // The page's next guest takes it over while the old one is still registered.
-    const second = mountGuest()
-    first.destroy()
-    loadAsks(second)
+  it('asks on an agent-led page after a staged guest swap commits', async () => {
+    const binding = createBrowserClientPageGuestBinding(manager)
+    const old = clientPageGuest()
+    binding.bind({ registration: clientPageRegistration(old), browserProfileId: 'default' })
+    await agentLeads()
+    // A profile switch stages the page's next guest while the old one stays live.
+    const staged = clientPageGuest()
+    binding.bindReplacement!({
+      registration: clientPageRegistration(staged),
+      browserProfileId: 'work'
+    })
+    old.destroy()
+    loadAsks(staged)
     expect(launches()).toBe(0)
-    desktopClick(second)
-    loadAsks(second)
+    desktopClick(staged)
+    loadAsks(staged)
+    expect(launches()).toBe(1)
+  })
+
+  it('asks on an agent-led page after a staged guest swap rolls back', async () => {
+    const binding = createBrowserClientPageGuestBinding(manager)
+    const old = clientPageGuest()
+    binding.bind({ registration: clientPageRegistration(old), browserProfileId: 'default' })
+    await agentLeads()
+    const staged = clientPageGuest()
+    binding.bindReplacement!({
+      registration: clientPageRegistration(staged),
+      browserProfileId: 'work'
+    })
+    // The switch failed: the old guest is bound again, as the profile switch does, and the staged
+    // one goes.
+    binding.bind({ registration: clientPageRegistration(old), browserProfileId: 'default' })
+    staged.destroy()
+    loadAsks(old)
+    expect(launches()).toBe(0)
+    desktopClick(old)
+    loadAsks(old)
     expect(launches()).toBe(1)
   })
 
