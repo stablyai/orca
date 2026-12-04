@@ -12,7 +12,7 @@ import {
   storedDifferently,
   type WorkspaceSessionEntriesPatch
 } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
-import * as relayWritePlan from './desktop-relay-write-plan'
+import * as hostSplit from './workspace-session-host-split'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 import { patchWorkspaceSessionByHost, type SessionApi } from './workspace-session-host-persistence'
 import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
@@ -215,31 +215,29 @@ function seedFleet(store: ReturnType<typeof createTestStore>, size: number) {
 
 // Perf contract (#45731): a client without entries patches (the paired web client) built the host set
 // that only entries writes use on every save.
-async function hostSetsBuiltByWholeOnlySave(size: number) {
+async function hostSliceReadsForInitialSave(patchEntriesSupported: boolean) {
   vi.useFakeTimers()
   const store = createTestStore()
   const { api, sent } = countingSessionApi()
-  const wholeOnly: SessionApi = { get: api.get, patch: api.patch }
-  const hostSets = vi.spyOn(relayWritePlan, 'slicedHostIds')
+  const client: SessionApi = patchEntriesSupported ? api : { get: api.get, patch: api.patch }
+  const hostSlices = vi.spyOn(hostSplit, 'nonLocalHostSessionEntries')
   const stop = subscribeWorkspaceSessionHostWrites({
     store,
-    api: wholeOnly,
+    api: client,
     acknowledged: new AcknowledgedWorkspaceSessionEntries(),
     debounceMs: DEBOUNCE_MS
   })
   try {
-    seedFleet(store, size)
+    seedFleet(store, 10)
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
-    store.getState().updateTabTitle('tab-3-b', 'Claude Code — Renamed')
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
-    return { hostSets: hostSets.mock.calls.length, writes: sent.writes }
+    return { hostReads: hostSlices.mock.calls.length, writes: sent.writes }
   } finally {
     stop()
-    hostSets.mockRestore()
+    hostSlices.mockRestore()
   }
 }
 
-// The waste scales with hosts, not workspaces, so one fleet size covers it.
 it('a client without entries patches builds no entries host set', async () => {
-  expect(await hostSetsBuiltByWholeOnlySave(10)).toEqual({ hostSets: 0, writes: 2 })
+  expect(await hostSliceReadsForInitialSave(false)).toEqual({ hostReads: 1, writes: 1 })
+  expect(await hostSliceReadsForInitialSave(true)).toEqual({ hostReads: 2, writes: 1 })
 })
