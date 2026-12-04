@@ -150,47 +150,50 @@ export function backfillJournalWaitingCards(
   if (!hasJournalWaitingTable(db)) {
     return { kind, more: false }
   }
-  const head = db
-    .prepare('SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL')
-    .get(sessionId)
-  if (!head) {
-    return { kind, more: false }
-  }
-  const epoch = String(head.epoch)
-  const coverage = journalWaitingCardsCoverage(db, sessionId, epoch)
-  if (coverage.kind === 'full') {
-    return { kind, more: false }
-  }
-  const after = coverage.kind === 'prefix' ? [coverage.position, coverage.messageId] : []
-  const rows = db
-    .prepare(`SELECT position,message_id,state,
-        CASE WHEN state='waiting' THEN ${HELD_SQL('card')} ELSE 0 END AS held,
-        CASE WHEN state='waiting' THEN ${MAIL_SQL('card')} ELSE 0 END AS mail
-      FROM journal_queue_cards AS card INDEXED BY journal_queue_order
-      WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
-        ${coverage.kind === 'prefix' ? 'AND (position,message_id)>(?,?)' : ''}
-      ORDER BY position,message_id LIMIT ?`)
-    .all(sessionId, epoch, ...after, PAGE)
-  const insert = db.prepare(
-    `INSERT OR IGNORE INTO journal_waiting_cards(session_id,epoch,held,mail,position,message_id) VALUES(?,?,?,?,?,?)`
-  )
-  for (const row of rows) {
-    if (row.state === 'waiting') {
-      insert.run(sessionId, epoch, row.held, row.mail, row.position, row.message_id)
+  const runPage = (): { kind: 'waiting-cards-page'; more: boolean } => {
+    const head = db
+      .prepare('SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL')
+      .get(sessionId)
+    if (!head) {
+      return { kind, more: false }
     }
+    const epoch = String(head.epoch)
+    const coverage = journalWaitingCardsCoverage(db, sessionId, epoch)
+    if (coverage.kind === 'full') {
+      return { kind, more: false }
+    }
+    const after = coverage.kind === 'prefix' ? [coverage.position, coverage.messageId] : []
+    const rows = db
+      .prepare(`SELECT position,message_id,state,
+          CASE WHEN state='waiting' THEN ${HELD_SQL('card')} ELSE 0 END AS held,
+          CASE WHEN state='waiting' THEN ${MAIL_SQL('card')} ELSE 0 END AS mail
+        FROM journal_queue_cards AS card INDEXED BY journal_queue_order
+        WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
+          ${coverage.kind === 'prefix' ? 'AND (position,message_id)>(?,?)' : ''}
+        ORDER BY position,message_id LIMIT ?`)
+      .all(sessionId, epoch, ...after, PAGE)
+    const insert = db.prepare(
+      `INSERT OR IGNORE INTO journal_waiting_cards(session_id,epoch,held,mail,position,message_id) VALUES(?,?,?,?,?,?)`
+    )
+    for (const row of rows) {
+      if (row.state === 'waiting') {
+        insert.run(sessionId, epoch, row.held, row.mail, row.position, row.message_id)
+      }
+    }
+    const last = rows.at(-1)
+    const more = rows.length === PAGE
+    const throughPos = last ? Number(last.position) : (after[0] ?? null)
+    const throughId = last ? String(last.message_id) : (after[1] ?? null)
+    db.prepare(`INSERT INTO journal_waiting_cards_backfill(session_id,done,epoch,position,message_id) VALUES(?,?,?,?,?)
+      ON CONFLICT(session_id) DO UPDATE SET done=excluded.done,
+        epoch=excluded.epoch,position=excluded.position,message_id=excluded.message_id`).run(
+      sessionId,
+      Number(!more),
+      epoch,
+      throughPos,
+      throughId
+    )
+    return { kind, more }
   }
-  const last = rows.at(-1)
-  const more = rows.length === PAGE
-  const throughPos = last ? Number(last.position) : (after[0] ?? null)
-  const throughId = last ? String(last.message_id) : (after[1] ?? null)
-  db.prepare(`INSERT INTO journal_waiting_cards_backfill(session_id,done,epoch,position,message_id) VALUES(?,?,?,?,?)
-    ON CONFLICT(session_id) DO UPDATE SET done=excluded.done,
-      epoch=excluded.epoch,position=excluded.position,message_id=excluded.message_id`).run(
-    sessionId,
-    Number(!more),
-    epoch,
-    throughPos,
-    throughId
-  )
-  return { kind, more }
+  return db.isTransaction ? runPage() : runJournalTransaction(db, runPage)
 }

@@ -57,23 +57,15 @@ type JournalDomainQueueSelection = {
   throughCursor?: { position: number; messageId: string }
 }
 
-export type JournalDomainQueuePick =
-  | {
-      kind: 'selected'
-      card: QueuedMessageRow | null
-      owed?: QueuedMessageOwed
-      editHeld?: boolean
-    }
+type JournalDomainQueueResult<C> =
+  | { kind: 'selected'; card: C | null; owed?: QueuedMessageOwed; editHeld?: boolean }
   | { kind: 'needs-custody'; source: AgentMessageSource }
 
-export type JournalDomainQueueSummaryPick =
-  | {
-      kind: 'selected'
-      card: { position: number; messageId: string } | null
-      owed?: QueuedMessageOwed
-      editHeld?: boolean
-    }
-  | { kind: 'needs-custody'; source: AgentMessageSource }
+export type JournalDomainQueuePick = JournalDomainQueueResult<QueuedMessageRow>
+export type JournalDomainQueueSummaryPick = JournalDomainQueueResult<{
+  position: number
+  messageId: string
+}>
 
 /** Current ordered cards and exact edit holds are selected on one snapshot, a bounded page at a time. */
 export function nextJournalDomainQueueCard(
@@ -85,9 +77,15 @@ export function nextJournalDomainQueueCard(
 export function nextJournalDomainQueueCard(
   db: Database.Database,
   target: JournalDomainSubmissionTarget,
-  selection: JournalDomainQueueSelection,
+  selection: JournalDomainQueueSelection & { waitingOnly?: false },
   pauseHead?: SqliteRow
 ): JournalDomainQueuePick
+export function nextJournalDomainQueueCard(
+  db: Database.Database,
+  target: JournalDomainSubmissionTarget,
+  selection: JournalDomainQueueSelection,
+  pauseHead?: SqliteRow
+): JournalDomainQueuePick | JournalDomainQueueSummaryPick
 export function nextJournalDomainQueueCard(
   db: Database.Database,
   target: JournalDomainSubmissionTarget,
@@ -98,7 +96,7 @@ export function nextJournalDomainQueueCard(
   const useWaitingTable =
     Boolean(selection.waitingOnly) &&
     (selection.throughCursor !== undefined ||
-      journalWaitingCardsCoverage(db, target.sessionId, target.epoch).kind !== 'none')
+      journalWaitingCardsCoverage(db, target.sessionId, target.epoch).kind === 'full')
   let after: { position: number; messageId: string } | undefined = selection.afterCursor
   let page = 0
   let pastUnavailableMail = false
@@ -260,23 +258,21 @@ export function nextJournalDomainQueueCard(
           continue
         }
       }
-      if (fullCard !== null) {
-        return {
-          kind: 'selected',
-          card: {
-            ...fullCard,
-            fingerprint: agentSessionSendBodyFingerprint(target.sessionId, fullCard.body)
-          },
-          owed,
-          ...(sawEditHeld ? { editHeld: true } : {})
-        }
-      }
-      return {
-        kind: 'selected',
-        card: { position: card.position, messageId: card.messageId },
-        owed,
-        ...(sawEditHeld ? { editHeld: true } : {})
-      }
+      const meta = { owed, ...(sawEditHeld ? { editHeld: true } : {}) }
+      return fullCard
+        ? {
+            kind: 'selected',
+            card: {
+              ...fullCard,
+              fingerprint: agentSessionSendBodyFingerprint(target.sessionId, fullCard.body)
+            },
+            ...meta
+          }
+        : {
+            kind: 'selected',
+            card: { position: card.position, messageId: card.messageId },
+            ...meta
+          }
     }
     if (rows.length < batchLimit) {
       return { kind: 'selected', card: null }
