@@ -1,4 +1,9 @@
-import { paneIsPlaced, paneCanReceiveHookCompletion } from './agent-hook-completion-pane-lifetime'
+import {
+  paneHasLiveHookOwner,
+  paneCanReceiveHookCompletion,
+  resolveRuntimeBackedWorktreeOwner
+} from './agent-hook-completion-pane-lifetime'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
 import { createAgentCompletionCoordinator } from '@/components/terminal-pane/agent-completion/agent-completion-coordinator'
 import type {
@@ -51,19 +56,24 @@ function pruneClosedPaneCoordinators(): void {
     tabsByWorktree: state.tabsByWorktree,
     ptyIdsByTabId: state.ptyIdsByTabId,
     terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-    suppressedPtyExitIds: state.suppressedPtyExitIds
+    suppressedPtyExitIds: state.suppressedPtyExitIds,
+    worktrees: selectWorktreesByRepo(state),
+    recentlyClosedAgentStatusTabIds: state.recentlyClosedAgentStatusTabIds
   }
   if (
     lastPrunedLivenessSnapshot?.tabsByWorktree === livenessSnapshot.tabsByWorktree &&
     lastPrunedLivenessSnapshot.ptyIdsByTabId === livenessSnapshot.ptyIdsByTabId &&
     lastPrunedLivenessSnapshot.terminalLayoutsByTabId === livenessSnapshot.terminalLayoutsByTabId &&
-    lastPrunedLivenessSnapshot.suppressedPtyExitIds === livenessSnapshot.suppressedPtyExitIds
+    lastPrunedLivenessSnapshot.suppressedPtyExitIds === livenessSnapshot.suppressedPtyExitIds &&
+    lastPrunedLivenessSnapshot.worktrees === livenessSnapshot.worktrees &&
+    lastPrunedLivenessSnapshot.recentlyClosedAgentStatusTabIds ===
+      livenessSnapshot.recentlyClosedAgentStatusTabIds
   ) {
     return
   }
   lastPrunedLivenessSnapshot = livenessSnapshot
   for (const [paneKey, entry] of coordinatorsByPaneKey) {
-    if (!paneIsPlaced(paneKey)) {
+    if (!paneHasLiveHookOwner(paneKey)) {
       finishDrops.recordPrunedPendingFinish(entry.worktreeId, paneKey, entry.coordinator)
       disposeCoordinatorForPaneKey(paneKey)
     }
@@ -127,8 +137,15 @@ function hookLaneDispatchEnabled(paneKey: string): boolean {
   return isAgentTaskCompleteTrackingEnabled() && !paneKeysRequiringFreshWorking.has(paneKey)
 }
 
+function completionConnectionId(paneKey: string): string | null | undefined {
+  return useAppStore.getState().agentStatusByPaneKey.get(paneKey)?.connectionId
+}
+
 function hookLaneOwnsTurnEnd(paneKey: string, snapshot: AgentCompletionStatusSnapshot): boolean {
-  return hookTurnEndEvidence(completionPtyId(paneKey), snapshot) === 'identified'
+  return (
+    hookTurnEndEvidence(completionPtyId(paneKey), snapshot, completionConnectionId(paneKey)) ===
+    'identified'
+  )
 }
 
 function createCoordinator(paneKey: string, worktreeId: string): AgentCompletionCoordinator {
@@ -158,31 +175,39 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
           coordinatorsByPaneKey.has(paneKey) &&
           snapshot !== undefined &&
           hookLaneOwnsTurnEnd(paneKey, snapshot),
-        submit: (onDispatchResult) =>
-          dispatchTerminalNotification(worktreeId, {
+        submit: (onDispatchResult) => {
+          const workspaceOwner =
+            resolveRuntimeBackedWorktreeOwner(useAppStore.getState(), paneKey, worktreeId) ??
+            undefined
+          return dispatchTerminalNotification(worktreeId, {
             source: 'agent-task-complete',
             terminalTitle: title,
             paneKey,
+            ...(workspaceOwner ? { workspaceOwner } : {}),
             ...(snapshot ? { agentStatusSnapshot: snapshot } : {}),
             onDispatchResult
           })
+        }
       })
     },
     dispatchAttention: (title, meta) => {
       if (!hookLaneDispatchEnabled(paneKey)) {
         return
       }
+      const workspaceOwner =
+        resolveRuntimeBackedWorktreeOwner(useAppStore.getState(), paneKey, worktreeId) ?? undefined
       // Native settings call this task complete, but snapshot state must label the alert needs input.
       dispatchTerminalNotification(worktreeId, {
         source: 'agent-task-complete',
         terminalTitle: title,
         paneKey,
+        ...(workspaceOwner ? { workspaceOwner } : {}),
         agentStatusSnapshot: meta.agentStatus
       })
     },
     readCurrentAgentStatus: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
     subscribeCurrentAgentStatus: (onChange) => subscribePaneAgentStatus(paneKey, onChange),
-    isLive: () => paneIsPlaced(paneKey)
+    isLive: () => paneHasLiveHookOwner(paneKey)
   })
 }
 
@@ -235,7 +260,10 @@ export function observeAgentHookCompletionForNotification({
   // Why: on a legacy pane the host's end facts must not change main's done identity or replay guard.
   const { turnEndedAt: _turnEndedAt, turnEndDisposition: _disposition, ...legacyPayload } = payload
   const observed =
-    hookTurnEndEvidence(completionPtyId(paneKey), payload) === 'legacy' ? legacyPayload : payload
+    hookTurnEndEvidence(completionPtyId(paneKey), payload, completionConnectionId(paneKey)) ===
+    'legacy'
+      ? legacyPayload
+      : payload
   if (seedOnly === true) {
     entry.coordinator.seedHookStatus(observed)
   } else {
@@ -250,10 +278,10 @@ export function hookLaneCanAnnouncePaneTurnEnd(paneKey: string): boolean {
 }
 
 export function hasPendingHookLaneCompletion(paneKey: string, ptyId: string | null): boolean {
+  const statusEntry = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
   return (
     coordinatorsByPaneKey.get(paneKey)?.coordinator.hasPendingHookDoneCompletion() === true &&
-    hookTurnEndEvidence(ptyId, useAppStore.getState().agentStatusByPaneKey.get(paneKey)) ===
-      'identified'
+    hookTurnEndEvidence(ptyId, statusEntry, statusEntry?.connectionId) === 'identified'
   )
 }
 
