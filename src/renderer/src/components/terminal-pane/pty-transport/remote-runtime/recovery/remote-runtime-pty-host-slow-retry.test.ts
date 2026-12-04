@@ -11,6 +11,7 @@ type Pane = { state: RemoteRuntimePtySlowProbeRecoveryState; probes: number[] }
 
 const panes: Pane[] = []
 let probeable = true
+let paneFilter: (pane: Pane) => boolean = () => true
 let onProbe: (pane: Pane, epoch: number) => void = () => {}
 
 function recoveringPane(hostId = 'env-1'): Pane {
@@ -18,7 +19,7 @@ function recoveringPane(hostId = 'env-1'): Pane {
     probes: [],
     state: new RemoteRuntimePtySlowProbeRecoveryState(undefined, {
       hostId,
-      canProbe: () => probeable,
+      canProbe: () => probeable && paneFilter(pane),
       replay: (epoch) => {
         pane.probes.push(epoch)
         onProbe(pane, epoch)
@@ -45,6 +46,7 @@ describe('remote terminal slow retry after the recovery cutoff', () => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(0)
     probeable = true
+    paneFilter = () => true
     onProbe = () => {}
   })
   afterEach(() => {
@@ -159,6 +161,25 @@ describe('remote terminal slow retry after the recovery cutoff', () => {
     await vi.advanceTimersByTimeAsync(20 * 60_000)
     expect(probeCount(host)).toBeGreaterThanOrEqual(4)
     expect(retryAllRemoteRuntimePtyRecoveriesNow()).toBe(0)
+  })
+
+  it('gives each pane of an answering host one quick attempt, then stays quiet', async () => {
+    const host = await latchedPanes(25)
+    const answered = new Set<Pane>()
+    probeable = true
+    onProbe = (pane, epoch) => {
+      // The host answers but the pane cannot attach, as with a broken handle.
+      answered.add(pane)
+      pane.state.hostAnswered()
+      pane.state.schedule(epoch, () => {})
+    }
+    const canProbe = (pane: Pane): boolean => !answered.has(pane)
+    paneFilter = canProbe
+    await vi.advanceTimersByTimeAsync(60_000 + 30 * REMOTE_RUNTIME_SLOW_RETRY_DRAIN_MS)
+    expect(host.map((pane) => pane.probes.length)).toEqual(host.map(() => 1))
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000)
+    expect(probeCount(host)).toBe(25)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('stops every pane of a host once the host refuses one probe', async () => {

@@ -172,6 +172,14 @@ describe('remote pane keeps a slow retry after the recovery cutoff', () => {
     expect(runtimeCall.mock.calls.some(([request]) => request.method === 'terminal.create')).toBe(
       false
     )
+
+    // The next outage is retried the same way; nothing from this one carries over.
+    const hostReturnsAgain = loseHost(latestSubscribePayload().streamId)
+    await vi.advanceTimersByTimeAsync(CUTOFF_MS)
+    expect(transport.getRecoveryState?.()).toMatchObject({ phase: 'disconnected', autoRetry: true })
+    hostReturnsAgain()
+    await vi.advanceTimersByTimeAsync(6 * 60_000)
+    expect(transport.getRecoveryState?.().phase).toBe('connected')
   })
 
   it('attaches once to the handle a restarted host republished, never creating a second terminal', async () => {

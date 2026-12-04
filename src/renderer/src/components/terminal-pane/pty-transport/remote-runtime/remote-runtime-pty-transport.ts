@@ -337,7 +337,6 @@ export function createRemoteRuntimePtyTransport(
   let postDeadlineProbedSurface: string | null = null
   // Why: slow probes exist to find an unreachable host again; one that answers is left to control-ready and Reconnect.
   let slowRetryHostAnswers = false
-  let slowProbeHostAnswered = false
   let settleHostSessionAttachRetry: ((retry: boolean) => void) | null = null
   let sameHandleEndReuseHandle: string | null = null
   let sameHandleEndReuseCount = 0
@@ -462,7 +461,6 @@ export function createRemoteRuntimePtyTransport(
       if (leftLatchForRetry && recovery.isProbingAfterDeadline) {
         // Why discard only: a background attempt must not release expired input, nor extend or restart its grace.
         discardExpiredDisconnectedInput()
-        slowProbeHostAnswered = false
       } else if (leftLatchForRetry) {
         slowRetryHostAnswers = false
         if (discardExpiredDisconnectedInput()) {
@@ -473,12 +471,6 @@ export function createRemoteRuntimePtyTransport(
         }
       }
       if (recovery.currentPhase === 'disconnected') {
-        if (slowProbeHostAnswered) {
-          // Why the host: it answered yet did not attach, so it is reachable; probing its other panes would only keep it awake.
-          slowProbeHostAnswered = false
-          slowRetryHostAnswers = true
-          recovery.endHostSlowRetry()
-        }
         disconnectedInputGrace.start()
         // Why: only the wall-clock deadline is evidence the window was spent; a UI latch from a fatal
         // resubscribe must not license reattaching a fenced same handle (#12683).
@@ -1457,12 +1449,10 @@ export function createRemoteRuntimePtyTransport(
     })
     try {
       const result = unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
-      if (probing && recovery.isProbingAfterDeadline) {
-        slowProbeHostAnswered = true
-      } else if (probing && recovery.currentPhase === 'disconnected') {
-        // Why: an answer that lands after its probe was abandoned still proves the host reachable.
+      if (probing) {
+        // Why: an answer proves the host reachable, so this pane is not probed again and its siblings follow at once, not for hours.
         slowRetryHostAnswers = true
-        recovery.endHostSlowRetry()
+        recovery.hostAnswered()
       }
       return result
     } catch (error) {

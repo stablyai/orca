@@ -28,8 +28,9 @@ type HostSlowRetry = {
   outage: Set<HostSlowRetryMember>
   latched: Set<HostSlowRetryMember>
   lastProbed: HostSlowRetryMember | null
-  /** An attach proved the host, so the rest follow one at a time until one fails. */
+  /** The host proved reachable, so the rest follow one at a time until one gets no answer. */
   draining: boolean
+  lastProbeAnswered: boolean
   timer: ReturnType<typeof setTimeout> | null
   dueAt: number | null
   attempt: number
@@ -115,6 +116,19 @@ function giveUp(host: HostSlowRetry): void {
   }
 }
 
+/** Called for any successful answer to a probe; a late one still counts. */
+export function noteRemoteRuntimePtyHostAnswered(hostId: string): void {
+  const host = hosts.get(hostId)
+  if (host && !host.gaveUp) {
+    host.lastProbeAnswered = true
+    if (!host.draining) {
+      restart(host)
+      host.draining = true
+    }
+    arm(host)
+  }
+}
+
 /** A refusal is the host's answer for every pane, so the whole host stops until an outside trigger. */
 export function endRemoteRuntimePtyHostSlowRetry(hostId: string): void {
   const host = hosts.get(hostId)
@@ -137,6 +151,7 @@ function tick(host: HostSlowRetry): void {
     host.latched.add(member)
     host.attempt += 1
     host.lastProbed = member
+    host.lastProbeAnswered = false
     member.probeAfterDeadline()
     break
   }
@@ -168,6 +183,7 @@ export function syncRemoteRuntimePtyHostSlowRetry(
       latched: new Set(),
       lastProbed: null,
       draining: false,
+      lastProbeAnswered: false,
       timer: null,
       dueAt: null,
       attempt: 0,
@@ -181,8 +197,8 @@ export function syncRemoteRuntimePtyHostSlowRetry(
   }
   if (host.lastProbed === member && status !== 'probing') {
     host.lastProbed = null
-    if (host.draining && status !== 'recovered') {
-      // Why: only an attach continues a drain; a pane that failed, closed or left returns the rest to the slow cadence.
+    if (host.draining && status !== 'recovered' && !host.lastProbeAnswered) {
+      // Why: only an answer continues a drain; a pane that got none returns the rest to the slow cadence.
       host.draining = false
       host.attempt = 0
       stopTimer(host)

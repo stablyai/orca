@@ -2,6 +2,7 @@ import { REMOTE_RUNTIME_SLOW_PROBE_BUDGET_MS } from './remote-runtime-pty-recove
 import {
   endRemoteRuntimePtyHostSlowRetry,
   hostSlowRetryStands,
+  noteRemoteRuntimePtyHostAnswered,
   restartRemoteRuntimePtyHostSlowRetry,
   syncRemoteRuntimePtyHostSlowRetry,
   type HostSlowRetryStatus,
@@ -91,6 +92,11 @@ export class RemoteRuntimePtySlowProbeRecoveryState extends RemoteRuntimePtyReco
     if (this.isProbingAfterDeadline) {
       this.markDisconnected()
     }
+  }
+
+  /** The host answered a probe, attached or not, so its other latched panes are tried without the slow wait. */
+  hostAnswered(): void {
+    noteRemoteRuntimePtyHostAnswered(this.slowRetry.hostId)
   }
 
   /** The host refused this client, so none of its panes is probed again until an outside trigger. */
