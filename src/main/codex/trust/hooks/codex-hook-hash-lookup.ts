@@ -226,6 +226,23 @@ export function readKnownCodexHookAnswer(
   )
 }
 
+/** Latest definitive in-memory answer for this process, ignoring stale disk-only memo entries. */
+export async function readFreshCodexHookAnswerAsync(
+  codexPath?: string
+): Promise<CodexHookAnswer | null> {
+  codexPath ??= await resolveCodexCommandForHookLookup()
+  const fingerprint = await fingerprintCodex(codexPath)
+  if (fingerprint === null) {
+    return null
+  }
+  const current = readCurrentAnswer(
+    codexPath,
+    getManagedCommand(getManagedScriptPath()),
+    fingerprint
+  )
+  return current && current.kind !== 'pending' ? current : null
+}
+
 /** Read status from memory or disk without spawning Codex. */
 export async function readKnownCodexHookAnswerAsync(
   codexPath?: string

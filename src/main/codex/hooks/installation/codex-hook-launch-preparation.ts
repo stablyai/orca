@@ -14,6 +14,7 @@ import {
   CODEX_ANSWER_AWAITED,
   readEveryKnownCodexHookHashesAsync,
   CODEX_HOOK_LAUNCH_WAIT_MS,
+  readFreshCodexHookAnswerAsync,
   readKnownCodexHookAnswer,
   readKnownCodexHookAnswerAsync,
   resolveCodexHookAnswerForLaunch
@@ -116,9 +117,9 @@ export class CodexHookLaunchPreparation {
                 getManagedCommand(getManagedScriptPath())
               )
         if (answer.kind !== 'hashes') {
-          // A definitive refusal, authoritative hashes, or Off may land during the async stopgap read.
-          const latest = await readKnownCodexHookAnswerAsync()
-          answer = latest && latest.kind !== 'pending' ? latest : answer
+          // Only a fresh in-memory answer from this process (not a stale disk-only memo) supersedes stopgap.
+          const latest = await readFreshCodexHookAnswerAsync()
+          answer = latest ?? answer
           enabled = isHooksEnabled()
           if (!enabled || answer.kind === 'refused') {
             return refresh()

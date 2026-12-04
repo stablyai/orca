@@ -343,6 +343,37 @@ describe('async Codex hook trust memo and stopgap reads', () => {
     })
   })
 
+  it('installs stopgap hooks instead of honoring a stale disk-only memo refusal while a fresh probe is pending', async () => {
+    const runtimeHome = join(root, 'stale-memo-runtime')
+    const binDir = join(root, 'stale-memo-bin')
+    await mkdir(runtimeHome, { recursive: true })
+    await mkdir(binDir, { recursive: true })
+    const windows = process.platform === 'win32'
+    const shim = join(binDir, windows ? 'codex.cmd' : 'codex')
+    // The shim itself stays identical while the underlying binary upgraded; probe is still pending.
+    await writeFile(
+      shim,
+      windows
+        ? '@echo codex-cli upgraded-shim\r\n'
+        : "#!/bin/sh\nprintf 'codex-cli upgraded-shim\\n'\n",
+      { mode: 0o700 }
+    )
+    vi.stubEnv('PATH', [binDir, process.env.PATH].join(delimiter))
+
+    const command = buildCodexHookCommand(getManagedScriptPath())
+    await memoizeCodexHookAnswerAsync(shim, fingerprintCodexSync(shim)!, command, {
+      kind: 'refused',
+      codexVersion: 'codex-cli old-refused-behind-shim',
+      failure: 'old version refused'
+    })
+    // Hold PATH hydration so zero-wait lookup returns pending and no fresh probe result is in memory yet.
+    startCodexHookHashLookup(new Promise<void>(() => {}), new Promise<void>(() => {}))
+
+    const prep = new CodexHookLaunchPreparation()
+    const status = await prep.install(runtimeHome, false, () => true)
+    expect(status.managedHooksPresent).toBe(true)
+  })
+
   it('does not let an older Off refresh with configPreparation strip hooks installed by a newer On launch', async () => {
     const runtimeHome = join(root, 'refresh-runtime-home')
     const binDir = join(root, 'refresh-bin')
