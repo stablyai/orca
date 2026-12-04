@@ -9,11 +9,7 @@ import {
   escapeLiteralHtml
 } from './markdown-escaping'
 import { routeMarkdownHref } from '../../markdown/links/markdown-href-routing'
-import {
-  classifyDelimiterFlanking,
-  isSpaceAfter,
-  isSpaceBefore
-} from './markdown-emphasis-boundaries'
+import { classifyFlanking, isSpaceAt } from './markdown-emphasis-boundaries'
 import {
   scanBareUrlEnd,
   scanImageEnd,
@@ -74,8 +70,8 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
   let codeSpans: MarkdownCodeSpanScanner | undefined
   let failedCodeSpans: Set<number> | null = null
   let stream: InlineDelimiterStream | null = null
-  const bracketCursor: SearchCursor = { pos: -2 }
-  const parenCursor: SearchCursor = { pos: -2 }
+  const bracketCursor: SearchCursor = [-2, text.length]
+  const parenCursor: SearchCursor = [-2, text.length]
   let output = ''
   let lineId = 0
   let underscoreId = 0
@@ -87,8 +83,8 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     if (!chunk) {
       return
     }
-    if (stream?.hasBuffered) {
-      const flushed = stream.pushPart(chunk)
+    if (stream?.buf()) {
+      const flushed = stream.part(chunk)
       if (flushed) {
         output += flushed
       }
@@ -101,7 +97,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       return
     }
     const plain = text.slice(lastIndex, index)
-    if (stream?.hasLiveOpeners && plain.includes('\n')) {
+    if (stream?.open() && plain.includes('\n')) {
       lineId++
     }
     appendChunk(escapeHtml(plain))
@@ -137,7 +133,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         }
         flushPlainUpTo(start)
         const rawCode = text.slice(end, spanEnd - token.length)
-        if (stream?.hasLiveOpeners && rawCode.includes('\n')) {
+        if (stream?.open() && rawCode.includes('\n')) {
           lineId++
         }
         appendChunk(formatCodeSpan(rawCode))
@@ -151,13 +147,13 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
           continue
         }
         flushPlainUpTo(start)
-        const nextPos = img.closeParen + 1
-        if (stream?.hasLiveOpeners && text.slice(start, nextPos).includes('\n')) {
+        const nextPos = img[1] + 1
+        if (stream?.open() && text.slice(start, nextPos).includes('\n')) {
           lineId++
         }
-        if (img.safe) {
-          const [src, title] = linkTarget(text.slice(img.labelEnd + 2, img.closeParen))
-          const alt = escapeAttr(text.slice(start + 2, img.labelEnd))
+        if (img[2]) {
+          const [src, title] = linkTarget(text.slice(img[0] + 2, img[1]))
+          const alt = escapeAttr(text.slice(start + 2, img[0]))
           appendChunk(`<img ${imageSourceAttribute(src)}${title} alt="${alt}" />`)
         } else {
           appendChunk(escapeHtml(text.slice(start, nextPos)))
@@ -166,7 +162,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         pattern.lastIndex = nextPos
         lastIndex = nextPos
       } else if (code0 === 91 /* [ */) {
-        const { link, crossedSpans } = scanLinkEnd(
+        const [link, crossedSpans] = scanLinkEnd(
           text,
           start,
           getCodeSpans,
@@ -184,14 +180,13 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
           continue
         }
         flushPlainUpTo(start)
-        const nextPos = link.closeParen + 1
-        if (stream?.hasLiveOpeners && text.slice(start, nextPos).includes('\n')) {
+        const nextPos = link[1] + 1
+        if (stream?.open() && text.slice(start, nextPos).includes('\n')) {
           lineId++
         }
-        if (link.safe) {
-          const rawTarget = text.slice(link.labelEnd + 2, link.closeParen)
-          const [href, title] = linkTarget(rawTarget)
-          const label = text.slice(start + 1, link.labelEnd)
+        if (link[2]) {
+          const [href, title] = linkTarget(text.slice(link[0] + 2, link[1]))
+          const label = text.slice(start + 1, link[0])
           appendChunk(
             `<a href="${escapeAttr(href)}"${title}>${renderInline(label, allowLineBreaks, true)}</a>`
           )
@@ -206,9 +201,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         const urlEnd = scanBareUrlEnd(
           text,
           end,
-          stream?.hasLiveOpeners
-            ? (ch, s, e) => stream!.canCloseBareUrl(ch, s, e, lineId, underscoreId)
-            : null
+          stream?.open() ? (ch, s, e) => stream!.url(ch, s, e, lineId, underscoreId) : null
         )
         const rawUrl = text.slice(start, urlEnd)
         if (!insideLink && urlEnd > end) {
@@ -223,21 +216,14 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         pattern.lastIndex = urlEnd
         lastIndex = urlEnd
       } else {
-        const ch = token[0] as '*' | '_' | '~'
+        const ch: '*' | '_' | '~' = code0 === 42 ? '*' : code0 === 95 ? '_' : '~'
         if (ch === '~' && token.length !== 2 && token.length !== 4) {
           match = pattern.exec(text)
           continue
         }
         const effectiveBreakBefore = start === lastIndex && lastWasBreak
-        const { canOpen, canClose } = classifyDelimiterFlanking(
-          text,
-          start,
-          end,
-          ch,
-          allowLineBreaks,
-          effectiveBreakBefore
-        )
-        if (!canOpen && !canClose) {
+        const flank = classifyFlanking(text, start, end, ch, allowLineBreaks, effectiveBreakBefore)
+        if (flank === 0) {
           if (ch === '_') {
             underscoreId++
           }
@@ -246,18 +232,12 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         }
         flushPlainUpTo(start)
         // Fast path for flat `*x*`/`**x**`/`_x_`/`__x__` when no stream is active (avoids per-label stream setup on 133k links).
-        if (
-          !stream?.hasBuffered &&
-          (ch === '*' || ch === '_') &&
-          canOpen &&
-          !canClose &&
-          token.length <= 2
-        ) {
+        if (!stream?.buf() && (ch === '*' || ch === '_') && flank === 1 && token.length <= 2) {
           const nextMatch = pattern.exec(text)
           if (nextMatch !== null && nextMatch[0] === token) {
             const inner = text.slice(end, nextMatch.index)
             if (token.length === 2 || !inner.includes('\n')) {
-              const closeFlank = classifyDelimiterFlanking(
+              const closeFlank = classifyFlanking(
                 text,
                 nextMatch.index,
                 pattern.lastIndex,
@@ -267,9 +247,9 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
               )
               const safeUnder =
                 ch === '*' ||
-                (isSpaceBefore(text, start, effectiveBreakBefore) &&
-                  isSpaceAfter(text, pattern.lastIndex, false))
-              if (closeFlank.canClose && !closeFlank.canOpen && safeUnder) {
+                (isSpaceAt(text, start, true, effectiveBreakBefore) &&
+                  isSpaceAt(text, pattern.lastIndex, false, false))
+              if (closeFlank === 2 && safeUnder) {
                 const tag = token.length === 2 ? 'strong' : 'em'
                 output += `<${tag}>${escapeHtml(inner)}</${tag}>`
                 lastWasBreak = false
@@ -282,12 +262,12 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
           pattern.lastIndex = end
         }
         stream ??= acquireDelimiterStream(text, allowLineBreaks)
-        const flushed = stream.pushDelimiter(
+        const flushed = stream.delim(
           ch,
           start,
           end,
-          canOpen,
-          canClose,
+          (flank & 1) !== 0,
+          (flank & 2) !== 0,
           lineId,
           underscoreId
         )
@@ -302,7 +282,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     }
 
     flushPlainUpTo(text.length)
-    if (stream?.hasBuffered) {
+    if (stream?.buf()) {
       output += stream.flush()
     }
     return output

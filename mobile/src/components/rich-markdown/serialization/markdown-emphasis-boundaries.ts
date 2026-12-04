@@ -21,106 +21,83 @@ const FLAG_CLOSE_STRONG = 16
 const FLAG_CLOSE_EM = 32
 
 // ASCII and Unicode whitespace checked by char code: regexes cost far more per call on iOS JavaScriptCore.
-const isAsciiSpace = (code: number) => code === 32 || (code >= 9 && code <= 13)
-const isUnicodeSpaceCode = (code: number) =>
-  code === 0xa0 ||
-  code === 0x1680 ||
-  (code >= 0x2000 && code <= 0x200a) ||
-  code === 0x2028 ||
-  code === 0x2029 ||
-  code === 0x202f ||
-  code === 0x205f ||
-  code === 0x3000 ||
-  code === 0xfeff
+export const isSpaceCode = (c: number): boolean =>
+  c < 0x80
+    ? c === 32 || (c >= 9 && c <= 13)
+    : c === 0xa0 ||
+      c === 0x1680 ||
+      (c >= 0x2000 && c <= 0x200a) ||
+      c === 0x2028 ||
+      c === 0x2029 ||
+      c === 0x202f ||
+      c === 0x205f ||
+      c === 0x3000 ||
+      c === 0xfeff
 
-export const isSpaceCode = (code: number): boolean =>
-  code < 0x80 ? isAsciiSpace(code) : isUnicodeSpaceCode(code)
+const isAsciiWord = (c: number) => (c >= 48 && c <= 57) || ((c | 32) >= 97 && (c | 32) <= 122)
+const isAsciiPunct = (c: number) =>
+  (c >= 33 && c <= 47) || (c >= 58 && c <= 64) || (c >= 91 && c <= 96) || (c >= 123 && c <= 126)
 
-const isAsciiWordCode = (code: number) =>
-  (code >= 48 && code <= 57) || ((code | 32) >= 97 && (code | 32) <= 122)
-const isAsciiPunctCode = (code: number) =>
-  (code >= 33 && code <= 47) ||
-  (code >= 58 && code <= 64) ||
-  (code >= 91 && code <= 96) ||
-  (code >= 123 && code <= 126)
-
-function prevCharSlice(text: string, index: number, lowCode: number): string {
-  if (lowCode >= 0xdc00 && lowCode <= 0xdfff && index >= 2) {
-    const high = text.charCodeAt(index - 2)
-    if (high >= 0xd800 && high <= 0xdbff) {
-      return text.slice(index - 2, index)
+function charSlice(text: string, i: number, before: boolean, code: number): string {
+  if (!before) {
+    return text.slice(i, i + 2)
+  }
+  if (code >= 0xdc00 && code <= 0xdfff && i >= 2) {
+    const h = text.charCodeAt(i - 2)
+    if (h >= 0xd800 && h <= 0xdbff) {
+      return text.slice(i - 2, i)
     }
   }
-  return text.slice(index - 1, index)
+  return text.slice(i - 1, i)
 }
 
-export function isSpaceBefore(text: string, index: number, forceSpace: boolean): boolean {
-  return forceSpace || index <= 0 || isSpaceCode(text.charCodeAt(index - 1))
+export const isSpaceAt = (text: string, i: number, before: boolean, force: boolean): boolean =>
+  force || (before ? i <= 0 : i >= text.length) || isSpaceCode(text.charCodeAt(before ? i - 1 : i))
+
+export function isWordAt(text: string, i: number, before: boolean): boolean {
+  const c = text.charCodeAt(before ? i - 1 : i)
+  return c < 0x80 ? isAsciiWord(c) : WORD_CHAR.test(charSlice(text, i, before, c))
 }
 
-export function isSpaceAfter(text: string, index: number, forceSpace: boolean): boolean {
-  return forceSpace || index >= text.length || isSpaceCode(text.charCodeAt(index))
-}
-
-export function isWordCharBefore(text: string, index: number): boolean {
-  const code = text.charCodeAt(index - 1)
-  return code < 0x80 ? isAsciiWordCode(code) : WORD_CHAR.test(prevCharSlice(text, index, code))
-}
-
-export function isWordCharAfter(text: string, index: number): boolean {
-  const code = text.charCodeAt(index)
-  return code < 0x80 ? isAsciiWordCode(code) : WORD_CHAR.test(text.slice(index, index + 2))
-}
-
-export function isPunctBefore(text: string, index: number, forceSpace: boolean): boolean {
-  if (forceSpace || index <= 0) {
+export function isPunctAt(text: string, i: number, before: boolean, force: boolean): boolean {
+  if (force || (before ? i <= 0 : i >= text.length)) {
     return false
   }
-  const code = text.charCodeAt(index - 1)
-  return code < 0x80 ? isAsciiPunctCode(code) : UNICODE_PUNCT.test(prevCharSlice(text, index, code))
-}
-
-export function isPunctAfter(text: string, index: number, forceSpace: boolean): boolean {
-  if (forceSpace || index >= text.length) {
-    return false
-  }
-  const code = text.charCodeAt(index)
-  return code < 0x80 ? isAsciiPunctCode(code) : UNICODE_PUNCT.test(text.slice(index, index + 2))
+  const c = text.charCodeAt(before ? i - 1 : i)
+  return c < 0x80 ? isAsciiPunct(c) : UNICODE_PUNCT.test(charSlice(text, i, before, c))
 }
 
 // CommonMark punctuation-aware flanking for `*` and `_`, and whitespace flanking for `~~`.
-export function classifyDelimiterFlanking(
+// Returns bitmask: 1 = canOpen, 2 = canClose.
+export function classifyFlanking(
   text: string,
   start: number,
   end: number,
   char: '*' | '_' | '~',
   allowLineBreaks: boolean,
   lastWasBreak: boolean
-): { canOpen: boolean; canClose: boolean } {
-  // Fast exit for intraword underscores (`snake_case`, `é_é`) before touching space/punct regexes.
+): number {
   const isUnder = char === '_'
-  const wordBefore = isUnder && isWordCharBefore(text, start)
-  const wordAfter = isUnder && isWordCharAfter(text, end)
+  const wordBefore = isUnder && isWordAt(text, start, true)
+  const wordAfter = isUnder && isWordAt(text, end, false)
   if (wordBefore && wordAfter) {
-    return { canOpen: false, canClose: false }
+    return 0
   }
   let afterIsBreak = false
   if (allowLineBreaks && text[end] === '<') {
     BR_AT.lastIndex = end
     afterIsBreak = BR_AT.test(text)
   }
-  const beforeSpace = isSpaceBefore(text, start, lastWasBreak)
-  const afterSpace = isSpaceAfter(text, end, afterIsBreak)
+  const beforeSpace = isSpaceAt(text, start, true, lastWasBreak)
+  const afterSpace = isSpaceAt(text, end, false, afterIsBreak)
   if (char === '~') {
-    return { canOpen: !afterSpace, canClose: !beforeSpace }
+    return (afterSpace ? 0 : 1) | (beforeSpace ? 0 : 2)
   }
-  const beforePunct = !wordBefore && isPunctBefore(text, start, lastWasBreak)
-  const afterPunct = !wordAfter && isPunctAfter(text, end, afterIsBreak)
-  const leftFlanking = !afterSpace && (!afterPunct || beforeSpace || beforePunct)
-  const rightFlanking = !beforeSpace && (!beforePunct || afterSpace || afterPunct)
-  return isUnder
-    ? { canOpen: leftFlanking && !wordBefore, canClose: rightFlanking && !wordAfter }
-    : { canOpen: leftFlanking, canClose: rightFlanking }
+  const beforePunct = !wordBefore && isPunctAt(text, start, true, lastWasBreak)
+  const afterPunct = !wordAfter && isPunctAt(text, end, false, afterIsBreak)
+  const left = !afterSpace && (!afterPunct || beforeSpace || beforePunct)
+  const right = !beforeSpace && (!beforePunct || afterSpace || afterPunct)
+  return (left && (!isUnder || !wordBefore) ? 1 : 0) | (right && (!isUnder || !wordAfter) ? 2 : 0)
 }
 
 export function canMatchDelimiter(
@@ -143,10 +120,12 @@ export function canMatchDelimiter(
     return 0
   }
   if (ch === 2) {
-    if ((oFlags & FLAG_OPEN_STRONG) !== 0 || (closerFlags & FLAG_CLOSE_STRONG) !== 0) {
-      return 0
-    }
-    return oCount >= 2 && closerCount >= 2 ? 2 : 0
+    return (oFlags & FLAG_OPEN_STRONG) === 0 &&
+      (closerFlags & FLAG_CLOSE_STRONG) === 0 &&
+      oCount >= 2 &&
+      closerCount >= 2
+      ? 2
+      : 0
   }
   const use: 1 | 2 = oCount >= 2 && closerCount >= 2 ? 2 : 1
   if (
@@ -169,6 +148,7 @@ export function canMatchDelimiter(
   return ch === 1 && d[ob + D_UNDER] !== closerUnder ? 0 : use
 }
 
+// Returns -2 if matched, -1 if not a closer, or bottomSlot >= 0 on miss.
 export function canBareUrlCloseDelimiter(
   text: string,
   allowLineBreaks: boolean,
@@ -181,32 +161,26 @@ export function canBareUrlCloseDelimiter(
   end: number,
   lineId: number,
   underscoreId: number
-): { matched: boolean; bottomSlot: number } {
+): number {
   const runLen = end - start
   if (ch === 2 && runLen !== 2 && runLen !== 4) {
-    return { matched: false, bottomSlot: -1 }
+    return -1
   }
-  const { canOpen, canClose } = classifyDelimiterFlanking(
-    text,
-    start,
-    end,
-    char,
-    allowLineBreaks,
-    false
-  )
-  if (!canClose) {
-    return { matched: false, bottomSlot: -1 }
+  const flank = classifyFlanking(text, start, end, char, allowLineBreaks, false)
+  if ((flank & 2) === 0) {
+    return -1
   }
+  const canOpen = (flank & 1) !== 0
   const mode = ch === 2 ? 0 : runLen === 1 ? 1 : 0
-  const bottomSlot = ch === 2 ? 36 : ch * 18 + mode * 6 + (runLen % 3) * 2 + (canOpen ? 1 : 0)
+  const bottomSlot = ch === 2 ? 48 : ch * 24 + mode * 6 + (runLen % 3) * 2 + (canOpen ? 1 : 0)
   const bottom = openersBottom ? openersBottom[bottomSlot]! : -1
   let idx = tail
   while (idx > bottom) {
     const ob = idx * DELIM_STRIDE
-    if (ch === 1 && d[ob + D_UNDER]! < underscoreId) {
-      break
-    }
-    if (runLen === 1 && d[ob + D_LINE]! < lineId) {
+    if (
+      (ch === 1 && d[ob + D_UNDER]! < underscoreId) ||
+      (runLen === 1 && d[ob + D_LINE]! < lineId)
+    ) {
       break
     }
     if (
@@ -221,18 +195,19 @@ export function canBareUrlCloseDelimiter(
         underscoreId
       ) !== 0
     ) {
-      return { matched: true, bottomSlot: -1 }
+      return -2
     }
     idx = d[ob + D_PREV]!
   }
-  return { matched: false, bottomSlot }
+  return bottomSlot
 }
 
+// Returns [foundIdx, use, bottomSlot].
 export function findMatchingOpener(
   d: number[],
   closerIdx: number,
   openersBottom: number[] | null
-): { found: number; use: 0 | 1 | 2; bottomSlot: number } {
+): [number, 0 | 1 | 2, number] {
   const cb = closerIdx * DELIM_STRIDE
   const ch = d[cb + D_CHAR]!
   const curCount = d[cb + D_COUNT]!
@@ -243,16 +218,16 @@ export function findMatchingOpener(
   const closerCanOpen = (cFlags & FLAG_CAN_OPEN) !== 0
   const closeStrong = (cFlags & FLAG_CLOSE_STRONG) !== 0
   const closeEm = (cFlags & FLAG_CLOSE_EM) !== 0
-  const mode = ch === 2 ? 0 : curCount === 1 || closeStrong ? 1 : closeEm ? 2 : 0
-  const bottomSlot = ch === 2 ? 36 : ch * 18 + mode * 6 + (orig % 3) * 2 + (closerCanOpen ? 1 : 0)
+  const mode = ch === 2 ? 0 : curCount === 1 ? 1 : closeStrong ? 3 : closeEm ? 2 : 0
+  const bottomSlot = ch === 2 ? 48 : ch * 24 + mode * 6 + (orig % 3) * 2 + (closerCanOpen ? 1 : 0)
   const bottom = openersBottom ? openersBottom[bottomSlot]! : -1
   let openerIdx = d[cb + D_PREV]!
   while (openerIdx > bottom) {
     const use = canMatchDelimiter(d, openerIdx, ch, curCount, orig, cFlags, closerLine, closerUnder)
     if (use !== 0) {
-      return { found: openerIdx, use, bottomSlot }
+      return [openerIdx, use, bottomSlot]
     }
     openerIdx = d[openerIdx * DELIM_STRIDE + D_PREV]!
   }
-  return { found: -1, use: 0, bottomSlot }
+  return [-1, 0, bottomSlot]
 }

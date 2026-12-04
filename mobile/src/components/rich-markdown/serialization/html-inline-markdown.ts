@@ -2,13 +2,13 @@ import { codeFenceFor } from './markdown-code-fence'
 import {
   encodeConflictingStars,
   endsWithLineBreak,
+  findNonEmpty,
   isBareUrlAnchor,
   PART_BREAK,
   PART_CLOSE_DELIM,
   PART_OPEN_DELIM,
   PART_OTHER,
   PART_PLAIN,
-  prevNonEmptyIdx,
   textHasUnescapedUnderscore
 } from './html-emphasis-delimiter'
 import { finalizeEmittedMarks } from './html-mark-boundaries'
@@ -101,27 +101,26 @@ export function trailingLineBreaks(markdown: string): { start: number; count: nu
   }
 }
 
-function flushText(state: InlineRunState): void {
-  if (!state.text) {
+function flushText(s: InlineRunState): void {
+  if (!s.text) {
     return
   }
-  const raw = state.text.replace(/\u00a0/g, ' ')
-  state.text = ''
-  if (state.breaks === 'item' && /^[ \t\r\n]*$/.test(raw)) {
-    state.whitespace += singleLineText(raw)
+  const raw = s.text.replace(/\u00a0/g, ' ')
+  s.text = ''
+  if (s.b === 'item' && /^[ \t\r\n]*$/.test(raw)) {
+    s.ws += singleLineText(raw)
     return
   }
-  let value = state.breaks === 'newline' ? raw : singleLineText(raw)
-  if (state.insidePreservedUnder > 0 && value.includes('_') && textHasUnescapedUnderscore(value)) {
-    state.hasUnescapedUnder = true
+  let value = s.b === 'newline' ? raw : singleLineText(raw)
+  if (s.ud > 0 && value.includes('_') && textHasUnescapedUnderscore(value)) {
+    s.hu = true
   }
-  if (state.insideStarDepth > 0 && value.includes('*')) {
-    const prevPart = state.parts.at(-1) ?? ''
-    const prevKind = state.partKinds.at(-1) ?? PART_OTHER
-    const expectedCloseLen: 0 | 1 | 2 =
-      state.currentMarkKind === 'strong' ? 2 : state.currentMarkKind === 'em' ? 1 : 0
+  if (s.sd > 0 && value.includes('*')) {
+    const prevPart = s.p.at(-1) ?? ''
+    const prevKind = s.k.at(-1) ?? PART_OTHER
+    const expectedCloseLen: 0 | 1 | 2 = s.mk === 'strong' ? 2 : s.mk === 'em' ? 1 : 0
     const skipSameCloseLen: 0 | 1 | 2 =
-      !state.whitespace &&
+      !s.ws &&
       prevKind === PART_CLOSE_DELIM &&
       expectedCloseLen !== 0 &&
       prevPart.length === expectedCloseLen &&
@@ -129,37 +128,37 @@ function flushText(state: InlineRunState): void {
         ? expectedCloseLen
         : 0
     const skipUnderLead =
-      !state.whitespace && prevKind === PART_OPEN_DELIM && (prevPart === '_' || prevPart === '__')
+      !s.ws && prevKind === PART_OPEN_DELIM && (prevPart === '_' || prevPart === '__')
     value = encodeConflictingStars(value, skipSameCloseLen, skipUnderLead)
   }
-  emitRunChunk(state, value, false, false, PART_PLAIN)
+  emitRunChunk(s, value, false, false, PART_PLAIN)
 }
 
-function flushCode(state: InlineRunState): void {
-  if (!state.code) {
+function flushCode(s: InlineRunState): void {
+  if (!s.code) {
     return
   }
-  const md = codeMarkdown(state.code)
-  state.code = ''
-  emitRunChunk(state, md, false, false, PART_OTHER)
+  const md = codeMarkdown(s.code)
+  s.code = ''
+  emitRunChunk(s, md, false, false, PART_OTHER)
 }
 
-function flushPending(state: InlineRunState): void {
-  flushText(state)
-  flushCode(state)
+function flushPending(s: InlineRunState): void {
+  flushText(s)
+  flushCode(s)
 }
 
-function visitNodes(state: InlineRunState, nodes: Iterable<Node>): void {
+function visitNodes(s: InlineRunState, nodes: Iterable<Node>): void {
   for (const child of nodes) {
     if (isInlineCode(child)) {
-      flushText(state)
-      state.code += inlineCodeText(child)
+      flushText(s)
+      s.code += inlineCodeText(child)
       continue
     }
     if (child.nodeType === Node.TEXT_NODE) {
       if (child.textContent) {
-        flushCode(state)
-        state.text += child.textContent
+        flushCode(s)
+        s.text += child.textContent
       }
       continue
     }
@@ -171,21 +170,15 @@ function visitNodes(state: InlineRunState, nodes: Iterable<Node>): void {
       continue
     }
     if (tag === 'br') {
-      flushPending(state)
-      emitRunChunk(
-        state,
-        state.breaks === 'newline' ? '\n' : LINE_BREAK_TAG,
-        false,
-        state.breaks === 'item',
-        PART_BREAK
-      )
+      flushPending(s)
+      emitRunChunk(s, s.b === 'newline' ? '\n' : LINE_BREAK_TAG, false, s.b === 'item', PART_BREAK)
       continue
     }
     if (tag === 'img') {
-      flushPending(state)
+      flushPending(s)
       const path = child.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? child.getAttribute('src')
       emitRunChunk(
-        state,
+        s,
         `![${child.getAttribute('alt') ?? ''}](${path ?? ''}${titleMarkdown(child)})`,
         false,
         false,
@@ -194,43 +187,44 @@ function visitNodes(state: InlineRunState, nodes: Iterable<Node>): void {
       continue
     }
     if (tag === 'a') {
-      flushPending(state)
+      flushPending(s)
       const href = child.getAttribute('href') ?? ''
-      const label = inlineChildren(child, state.breaks)
+      const label = inlineChildren(child, s.b)
       const bare = isBareUrlAnchor(child, label)
-      if (
-        !bare &&
-        !state.whitespace &&
-        !(state.previousBlock && state.emitted && !state.previousEndsWithBreak)
-      ) {
-        const prevIdx = prevNonEmptyIdx(state.parts, state.parts.length)
-        if (prevIdx !== -1 && state.partKinds[prevIdx] === PART_PLAIN) {
-          const prevPart = state.parts[prevIdx]!
-          if (hasOddTrailingBackslashCached(state)) {
-            state.parts[prevIdx] = `${prevPart.slice(0, -1)}&#92;`
-            state.bsCheckedIdx = Math.min(state.bsCheckedIdx, prevIdx)
+      if (!bare && !s.ws && !(s.pb && s.em && !s.pk)) {
+        const prevIdx = findNonEmpty(s.p, s.p.length, -1)
+        if (prevIdx !== -1 && s.k[prevIdx] === PART_PLAIN) {
+          const prevPart = s.p[prevIdx]!
+          if (hasOddTrailingBackslashCached(s)) {
+            s.p[prevIdx] = `${prevPart.slice(0, -1)}&#92;`
+            s.bi = Math.min(s.bi, prevIdx)
           } else if (prevPart.endsWith('!')) {
-            state.parts[prevIdx] = `${prevPart.slice(0, -1)}&#33;`
+            s.p[prevIdx] = `${prevPart.slice(0, -1)}&#33;`
           }
         }
       }
-      const md = bare ? label : `[${label}](${href}${titleMarkdown(child)})`
-      emitRunChunk(state, md, false, false, PART_OTHER)
+      emitRunChunk(
+        s,
+        bare ? label : `[${label}](${href}${titleMarkdown(child)})`,
+        false,
+        false,
+        PART_OTHER
+      )
       continue
     }
-    if (state.breaks === 'item' && (tag === 'p' || tag === 'div')) {
-      const md = inlineChildren(child, state.breaks).trim()
+    if (s.b === 'item' && (tag === 'p' || tag === 'div')) {
+      const md = inlineChildren(child, s.b).trim()
       if (!md) {
         continue
       }
-      flushPending(state)
-      emitRunChunk(state, md, true, endsWithLineBreak(child), PART_OTHER)
+      flushPending(s)
+      emitRunChunk(s, md, true, endsWithLineBreak(child), PART_OTHER)
       continue
     }
     const kind = markKindFor(child)
     if (kind) {
       emitInlineMark(
-        state,
+        s,
         kind,
         child.getAttribute(UNDERSCORE_DELIMITER_ATTRIBUTE),
         child,
@@ -240,42 +234,41 @@ function visitNodes(state: InlineRunState, nodes: Iterable<Node>): void {
       )
       continue
     }
-    // Transparent wrapper (`<span>`, `<font>`, etc.): flatten straight into the same stream.
-    visitNodes(state, child.childNodes)
+    visitNodes(s, child.childNodes)
   }
 }
 
 function runInlineSerialization(nodes: Iterable<Node>, breaks: InlineLineBreaks): string {
-  const state: InlineRunState = {
-    breaks,
-    parts: [],
-    partKinds: [],
-    marks: null,
-    hasPreservedUnder: false,
+  const s: InlineRunState = {
+    b: breaks,
+    p: [],
+    k: [],
+    m: null,
+    pu: false,
     code: '',
     text: '',
-    whitespace: '',
-    emitted: false,
-    previousBlock: false,
-    previousEndsWithBreak: false,
-    hasUnescapedUnder: false,
-    insidePreservedUnder: 0,
-    insideStarDepth: 0,
-    currentMarkKind: null,
-    firstContentIdx: -1,
-    lastContentIdx: -1,
-    bsCheckedIdx: 0,
-    bsCheckedOdd: false
+    ws: '',
+    em: false,
+    pb: false,
+    pk: false,
+    hu: false,
+    ud: 0,
+    sd: 0,
+    mk: null,
+    fi: -1,
+    li: -1,
+    bi: 0,
+    bo: false
   }
-  visitNodes(state, nodes)
-  flushPending(state)
-  if (state.whitespace && !state.previousBlock) {
-    pushRunChunk(state, state.whitespace, PART_PLAIN)
+  visitNodes(s, nodes)
+  flushPending(s)
+  if (s.ws && !s.pb) {
+    pushRunChunk(s, s.ws, PART_PLAIN)
   }
-  if (state.marks) {
-    finalizeEmittedMarks(state.parts, state.partKinds, state.marks, state.hasPreservedUnder)
+  if (s.m) {
+    finalizeEmittedMarks(s.p, s.k, s.m, s.pu)
   }
-  return state.parts.join('')
+  return s.p.join('')
 }
 
 export function inlineMarkdown(

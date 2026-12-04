@@ -1,9 +1,4 @@
-import {
-  DELIM_STRIDE,
-  isSpaceAfter,
-  isSpaceBefore,
-  PAIR_STRIDE
-} from './markdown-emphasis-boundaries'
+import { DELIM_STRIDE, isSpaceAt, PAIR_STRIDE } from './markdown-emphasis-boundaries'
 import type { SearchCursor } from './markdown-inline-scanners'
 
 /** Preserves `_`/`__` on save when underscore emphasis holds `*`, sits beside `*`, or sits inside `*`. */
@@ -91,10 +86,10 @@ export function materializeDelimiterParts(
     if (!hasStar) {
       return false
     }
-    if (starCursor.pos === -2 || (starCursor.pos !== -1 && starCursor.pos < start)) {
-      starCursor.pos = text.indexOf('*', start)
+    if (starCursor[0] === -2 || (starCursor[0] !== -1 && starCursor[0] < start)) {
+      starCursor[0] = text.indexOf('*', start)
     }
-    return starCursor.pos !== -1 && starCursor.pos < end
+    return starCursor[0] !== -1 && starCursor[0] < end
   }
 
   const emitOpenTag = (idx: number, pairIdx: number): string => {
@@ -113,8 +108,8 @@ export function materializeDelimiterParts(
       const cb = closeIdx * DELIM_STRIDE
       const openLeftover = d[ob + D_COUNT]! > 0
       const closeLeftover = d[cb + D_COUNT]! > 0
-      const openNonSpaceBefore = !isSpaceBefore(text, d[ob + D_START]!, false)
-      const closeNonSpaceAfter = !isSpaceAfter(text, d[cb + D_END]!, false)
+      const openNonSpaceBefore = !isSpaceAt(text, d[ob + D_START]!, true, false)
+      const closeNonSpaceAfter = !isSpaceAt(text, d[cb + D_END]!, false, false)
       const leftoverRisk =
         (openLeftover && closeLeftover) ||
         (openLeftover &&
@@ -213,7 +208,6 @@ export function compactDelimiterSuffix(
   hasLiveStar: boolean,
   canCompactAllUnder: boolean,
   getHasStar: () => boolean,
-  starCursor: SearchCursor,
   openersBottom: number[] | null,
   partsThreshold: number
 ): number {
@@ -253,6 +247,17 @@ export function compactDelimiterSuffix(
     }
     fromPair--
   }
+  // Never start compaction inside a retained pair whose close sits past the adjusted `fromDelim`.
+  while (fromPair < pairCount) {
+    const pb = fromPair * PAIR_STRIDE
+    if (p[pb + P_OPEN]! >= fromDelim) {
+      break
+    }
+    if (p[pb + P_CLOSE]! >= fromDelim) {
+      fromDelim = p[pb + P_CLOSE]! + 1
+    }
+    fromPair++
+  }
   if (delimCount - fromDelim < 256) {
     // Only collapse trailing plain parts strictly after the last retained delimiter so no `D_PART` is invalidated.
     const safePartStart = Math.max(
@@ -269,7 +274,8 @@ export function compactDelimiterSuffix(
   }
   const fromPart = d[fromDelim * DELIM_STRIDE + D_PART]!
   const hasStar = pairCount > fromPair && getHasStar()
-  materializeDelimiterParts(text, parts, d, p, hasStar, starCursor, fromDelim, fromPair)
+  // Use a fresh cursor per suffix compaction so forward-only scans never poison the final flush cursor.
+  materializeDelimiterParts(text, parts, d, p, hasStar, [-2, 0], fromDelim, fromPair)
   const chunk = parts.slice(fromPart).join('')
   parts.length = fromPart
   parts.push(chunk)

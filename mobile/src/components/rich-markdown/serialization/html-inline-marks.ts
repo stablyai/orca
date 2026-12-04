@@ -1,11 +1,13 @@
 import {
-  countTrailingBackslashes,
+  countEdgeChar,
+  M_BLOCKED,
+  M_PRESERVED,
+  M_STRONG,
   PART_BREAK,
   PART_CLOSE_DELIM,
   PART_OPEN_DELIM,
   PART_PLAIN,
-  trimPartRangeEdges,
-  type EmittedMark
+  trimPartRangeEdges
 } from './html-emphasis-delimiter'
 
 export type InlineLineBreaks = 'newline' | 'cell' | 'item'
@@ -13,51 +15,52 @@ export type MarkKind = 'strong' | 'em' | 'strike'
 
 export const LINE_BREAK_TAG = '<br />'
 
+// Compact internal state keys keep esbuild output small inside the mobile web eager bundle.
 export type InlineRunState = {
-  readonly breaks: InlineLineBreaks
-  readonly parts: string[]
-  readonly partKinds: number[]
-  marks: EmittedMark[] | null
-  hasPreservedUnder: boolean
+  readonly b: InlineLineBreaks
+  readonly p: string[]
+  readonly k: number[]
+  m: number[] | null
+  pu: boolean
   code: string
   text: string
-  whitespace: string
-  emitted: boolean
-  previousBlock: boolean
-  previousEndsWithBreak: boolean
-  hasUnescapedUnder: boolean
-  insidePreservedUnder: number
-  insideStarDepth: number
-  currentMarkKind: MarkKind | null
-  firstContentIdx: number
-  lastContentIdx: number
-  bsCheckedIdx: number
-  bsCheckedOdd: boolean
+  ws: string
+  em: boolean
+  pb: boolean
+  pk: boolean
+  hu: boolean
+  ud: number
+  sd: number
+  mk: MarkKind | null
+  fi: number
+  li: number
+  bi: number
+  bo: boolean
 }
 
 // Amortized O(1) trailing backslash parity check so thousands of empty marks never rescan prior backslashes.
-export function hasOddTrailingBackslashCached(state: InlineRunState): boolean {
-  const len = state.parts.length
-  if (len === state.bsCheckedIdx) {
-    return state.bsCheckedOdd
+export function hasOddTrailingBackslashCached(s: InlineRunState): boolean {
+  const len = s.p.length
+  if (len === s.bi) {
+    return s.bo
   }
   let run = 0
   let reachedBase = true
-  for (let i = len - 1; i >= state.bsCheckedIdx; i--) {
-    const p = state.parts[i]!
+  for (let i = len - 1; i >= s.bi; i--) {
+    const p = s.p[i]!
     if (!p) {
       continue
     }
-    const r = countTrailingBackslashes(p)
+    const r = countEdgeChar(p, 92 /* \ */, true)
     run += r
     if (r < p.length) {
       reachedBase = false
       break
     }
   }
-  const odd = (run + (reachedBase && state.bsCheckedOdd ? 1 : 0)) % 2 === 1
-  state.bsCheckedIdx = len
-  state.bsCheckedOdd = odd
+  const odd = (run + (reachedBase && s.bo ? 1 : 0)) % 2 === 1
+  s.bi = len
+  s.bo = odd
   return odd
 }
 
@@ -66,208 +69,195 @@ export function markKindFor(node: Node): MarkKind | null {
     return null
   }
   const tag = node.tagName.toLowerCase()
-  if (tag === 'strong' || tag === 'b') {
-    return 'strong'
-  }
-  if (tag === 'em' || tag === 'i') {
-    return 'em'
-  }
-  return tag === 's' || tag === 'del' || tag === 'strike' ? 'strike' : null
+  return tag === 'strong' || tag === 'b'
+    ? 'strong'
+    : tag === 'em' || tag === 'i'
+      ? 'em'
+      : tag === 's' || tag === 'del' || tag === 'strike'
+        ? 'strike'
+        : null
 }
 
-export function pushRunChunk(state: InlineRunState, chunk: string, kind: number): void {
+export function pushRunChunk(s: InlineRunState, chunk: string, kind: number): void {
   if (!chunk) {
     return
   }
-  const idx = state.parts.length
-  state.parts.push(chunk)
-  state.partKinds.push(kind)
+  const idx = s.p.length
+  s.p.push(chunk)
+  s.k.push(kind)
   if (kind !== PART_OPEN_DELIM && kind !== PART_CLOSE_DELIM) {
-    if (state.firstContentIdx === -1) {
-      state.firstContentIdx = idx
+    if (s.fi === -1) {
+      s.fi = idx
     }
-    state.lastContentIdx = idx
+    s.li = idx
   }
 }
 
 export function emitRunChunk(
-  state: InlineRunState,
+  s: InlineRunState,
   markdown: string,
   block: boolean,
   endsWithBreak: boolean,
   kind: number
 ): void {
-  if (block || state.previousBlock) {
-    if (state.emitted && !state.previousEndsWithBreak) {
-      pushRunChunk(state, LINE_BREAK_TAG, PART_BREAK)
+  if (block || s.pb) {
+    if (s.em && !s.pk) {
+      pushRunChunk(s, LINE_BREAK_TAG, PART_BREAK)
     }
-  } else if (state.whitespace) {
-    pushRunChunk(state, state.whitespace, PART_PLAIN)
+  } else if (s.ws) {
+    pushRunChunk(s, s.ws, PART_PLAIN)
   }
-  state.whitespace = ''
-  pushRunChunk(state, markdown, kind)
-  state.emitted = true
-  state.previousBlock = block
-  state.previousEndsWithBreak = endsWithBreak
+  s.ws = ''
+  pushRunChunk(s, markdown, kind)
+  s.em = true
+  s.pb = block
+  s.pk = endsWithBreak
 }
 
-// Emits a single mark in-place into `state.parts` so nested/empty marks stay strictly O(N).
+// Emits a single mark in-place into `s.p` so nested/empty marks stay strictly O(N).
 export function emitInlineMark(
-  state: InlineRunState,
+  s: InlineRunState,
   kind: MarkKind,
   underAttr: string | null,
   element: Element,
-  flushPending: (state: InlineRunState) => void,
-  visitChildren: (state: InlineRunState, nodes: Iterable<Node>) => void,
+  flushPending: (s: InlineRunState) => void,
+  visitChildren: (s: InlineRunState, nodes: Iterable<Node>) => void,
   endsWithBreak: (node: Node) => boolean
 ): void {
-  flushPending(state)
-  const prevBlock = state.previousBlock
-  const prevEmitted = state.emitted
-  const prevEndsWithBreak = state.previousEndsWithBreak
-  const outerWs = state.whitespace
-  const savedUnder = state.hasUnescapedUnder
-  const savedMarkKind = state.currentMarkKind
-  const savedFirstIdx = state.firstContentIdx
-  const savedLastIdx = state.lastContentIdx
+  flushPending(s)
+  const prevBlock = s.pb
+  const prevEmitted = s.em
+  const prevBreak = s.pk
+  const outerWs = s.ws
+  const savedUnder = s.hu
+  const savedMarkKind = s.mk
+  const savedFirst = s.fi
+  const savedLast = s.li
+  const savedBsIdx = s.bi
+  const savedBsOdd = s.bo
   const strong = kind === 'strong'
   const expectedUnder = kind === 'strike' ? null : strong ? '__' : '_'
   const preservedUnder = expectedUnder !== null && underAttr === expectedUnder
   const oddBsBefore =
     !outerWs &&
-    !(prevBlock && prevEmitted && !prevEndsWithBreak) &&
+    !(prevBlock && prevEmitted && !prevBreak) &&
     kind !== 'strike' &&
-    hasOddTrailingBackslashCached(state)
+    hasOddTrailingBackslashCached(s)
 
-  const preIdx = state.parts.length
-  state.parts.push('', preservedUnder ? expectedUnder : '')
-  state.partKinds.push(PART_PLAIN, PART_OPEN_DELIM)
+  const preIdx = s.p.length
+  s.p.push('', preservedUnder ? expectedUnder : '')
+  s.k.push(PART_PLAIN, PART_OPEN_DELIM)
   const openIdx = preIdx + 1
-  const bodyStart = openIdx + 1
 
-  state.whitespace = ''
-  state.previousBlock = false
-  state.hasUnescapedUnder = false
-  state.firstContentIdx = -1
-  state.lastContentIdx = -1
-  state.currentMarkKind = kind
+  s.ws = ''
+  s.pb = false
+  s.hu = false
+  s.fi = s.li = -1
+  s.mk = kind
   if (preservedUnder) {
-    state.insidePreservedUnder++
+    s.ud++
   } else if (kind !== 'strike') {
-    state.insideStarDepth++
+    s.sd++
   }
 
-  visitChildren(state, element.childNodes)
-  flushPending(state)
-  if (state.whitespace) {
-    pushRunChunk(state, state.whitespace, PART_PLAIN)
-    state.whitespace = ''
+  visitChildren(s, element.childNodes)
+  flushPending(s)
+  if (s.ws) {
+    pushRunChunk(s, s.ws, PART_PLAIN)
+    s.ws = ''
   }
 
   if (preservedUnder) {
-    state.insidePreservedUnder--
+    s.ud--
   } else if (kind !== 'strike') {
-    state.insideStarDepth--
+    s.sd--
   }
-  const innerUnder = state.hasUnescapedUnder
-  const innerFirstIdx = state.firstContentIdx
-  const innerLastIdx = state.lastContentIdx
-  state.hasUnescapedUnder = savedUnder || innerUnder
-  state.currentMarkKind = savedMarkKind
+  const innerUnder = s.hu
+  const innerFirst = s.fi
+  const innerLast = s.li
+  s.hu = savedUnder || innerUnder
+  s.mk = savedMarkKind
 
-  const bodyEnd = state.parts.length
-  const { lead, trail, firstBodyIdx, lastBodyIdx } = trimPartRangeEdges(
-    state.parts,
-    bodyStart,
-    bodyEnd,
-    state.breaks === 'newline' ? null : LINE_BREAK_TAG
+  const [lead, trail, firstBodyIdx, lastBodyIdx] = trimPartRangeEdges(
+    s.p,
+    openIdx + 1,
+    s.p.length,
+    s.b === 'newline' ? null : LINE_BREAK_TAG
   )
   if (firstBodyIdx === -1) {
     if (!lead) {
-      // Truly empty mark: pop placeholder slots and leave surrounding block/whitespace state untouched.
-      state.parts.length = preIdx
-      state.partKinds.length = preIdx
-      state.whitespace = outerWs
-      state.previousBlock = prevBlock
-      state.firstContentIdx = savedFirstIdx
-      state.lastContentIdx = savedLastIdx
+      s.p.length = s.k.length = preIdx
+      s.ws = outerWs
+      s.pb = prevBlock
+      s.fi = savedFirst
+      s.li = savedLast
+      s.bi = savedBsIdx
+      s.bo = savedBsOdd
       return
     }
-    const prefix = prevBlock && prevEmitted && !prevEndsWithBreak ? LINE_BREAK_TAG : outerWs
-    state.parts[preIdx] = prefix + lead
-    state.parts[openIdx] = ''
-    state.bsCheckedIdx = Math.min(state.bsCheckedIdx, preIdx)
-    state.firstContentIdx = savedFirstIdx !== -1 ? savedFirstIdx : preIdx
-    state.lastContentIdx = preIdx
-    state.emitted = true
-    state.previousBlock = false
-    state.previousEndsWithBreak = state.breaks === 'item' && endsWithBreak(element)
+    const prefix = prevBlock && prevEmitted && !prevBreak ? LINE_BREAK_TAG : outerWs
+    s.p[preIdx] = prefix + lead
+    s.p.length = s.k.length = preIdx + 1
+    s.bi = Math.min(savedBsIdx, preIdx)
+    s.bo = savedBsOdd
+    s.fi = savedFirst !== -1 ? savedFirst : preIdx
+    s.li = preIdx
+    s.em = true
+    s.pb = false
+    s.pk = s.b === 'item' && endsWithBreak(element)
     return
   }
 
   const delim = kind === 'strike' ? '~~' : preservedUnder ? expectedUnder : strong ? '**' : '*'
-  const blockSep = prevBlock && prevEmitted && !prevEndsWithBreak ? LINE_BREAK_TAG : ''
+  const blockSep = prevBlock && prevEmitted && !prevBreak ? LINE_BREAK_TAG : ''
   const needsBsEscape = !blockSep && !outerWs && !lead && oddBsBefore
   if (blockSep && !lead) {
-    state.parts[preIdx] = blockSep
-    state.partKinds[preIdx] = PART_BREAK
+    s.p[preIdx] = blockSep
+    s.k[preIdx] = PART_BREAK
   } else {
-    state.parts[preIdx] = needsBsEscape ? '\\' : `${blockSep || outerWs}${lead}`
-    state.partKinds[preIdx] = needsBsEscape ? PART_OPEN_DELIM : PART_PLAIN
+    s.p[preIdx] = needsBsEscape ? '\\' : `${blockSep || outerWs}${lead}`
+    s.k[preIdx] = needsBsEscape ? PART_OPEN_DELIM : PART_PLAIN
   }
-  state.parts[openIdx] = delim
-  state.bsCheckedIdx = Math.min(state.bsCheckedIdx, preIdx)
+  s.p[openIdx] = delim
+  s.bi = Math.min(s.bi, preIdx)
 
   if (kind !== 'strike') {
     let run = 0
     for (let k = lastBodyIdx; k >= firstBodyIdx; k--) {
-      const p = state.parts[k]!
+      const p = s.p[k]!
       if (!p) {
         continue
       }
-      const r = countTrailingBackslashes(p)
+      const r = countEdgeChar(p, 92 /* \ */, true)
       run += r
       if (r < p.length) {
         break
       }
     }
     if (run % 2 === 1) {
-      const lastPart = state.parts[lastBodyIdx]!
-      state.parts[lastBodyIdx] = `${lastPart.slice(0, -1)}&#92;`
+      s.p[lastBodyIdx] = `${s.p[lastBodyIdx]!.slice(0, -1)}&#92;`
     }
   }
 
-  const closeIdx = state.parts.length
-  pushRunChunk(state, delim, PART_CLOSE_DELIM)
+  const closeIdx = s.p.length
+  pushRunChunk(s, delim, PART_CLOSE_DELIM)
   if (trail) {
-    pushRunChunk(state, trail, PART_PLAIN)
+    pushRunChunk(s, trail, PART_PLAIN)
   }
 
-  // Advance first/last content indices if edge trimming cleared the original edge part.
-  let firstIdx = innerFirstIdx
-  if (firstIdx !== -1 && !state.parts[firstIdx]) {
-    firstIdx = firstBodyIdx
-  }
-  let lastIdx = innerLastIdx
-  if (lastIdx !== -1 && !state.parts[lastIdx]) {
-    lastIdx = lastBodyIdx
-  }
-  state.firstContentIdx = savedFirstIdx !== -1 ? savedFirstIdx : firstIdx
-  state.lastContentIdx = trail ? state.parts.length - 1 : lastIdx
+  const firstIdx = innerFirst !== -1 && s.p[innerFirst] ? innerFirst : firstBodyIdx
+  const lastIdx = innerLast !== -1 && s.p[innerLast] ? innerLast : lastBodyIdx
+  s.fi = savedFirst !== -1 ? savedFirst : firstIdx
+  s.li = trail ? s.p.length - 1 : lastIdx
   if (preservedUnder) {
-    state.hasPreservedUnder = true
+    s.pu = true
   }
-  state.marks ??= []
-  state.marks.push({
-    openIdx,
-    closeIdx,
-    kind,
-    preservedUnder,
-    blocked: preservedUnder && innerUnder,
-    firstContentIdx: firstIdx,
-    lastContentIdx: lastIdx
-  })
-  state.emitted = true
-  state.previousBlock = false
-  state.previousEndsWithBreak = state.breaks === 'item' && endsWithBreak(element)
+  const flags =
+    (strong ? M_STRONG : 0) |
+    (preservedUnder ? M_PRESERVED : 0) |
+    (preservedUnder && innerUnder ? M_BLOCKED : 0)
+  ;(s.m ??= []).push(openIdx, closeIdx, flags, firstIdx, lastIdx)
+  s.em = true
+  s.pb = false
+  s.pk = s.b === 'item' && endsWithBreak(element)
 }

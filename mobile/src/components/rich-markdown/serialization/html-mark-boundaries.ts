@@ -1,91 +1,46 @@
+import { isPunctAt, isWordAt } from './markdown-emphasis-boundaries'
 import {
-  isPunctAfter,
-  isPunctBefore,
-  isWordCharAfter,
-  isWordCharBefore
-} from './markdown-emphasis-boundaries'
-import {
-  advanceEdgeLeft,
-  advanceEdgeRight,
-  countCharEnd,
-  countCharStart,
-  encodeConflictingStars,
-  encodeLeadingChar,
-  encodeTrailingChar,
+  countEdgeChar,
+  encodeEdgeChar,
+  findNonEmpty,
   hasOddBackslashBefore,
-  nextNonEmptyIdx,
+  M_CLOSE,
+  M_FIRST,
+  M_LAST,
+  M_OPEN,
+  MARK_STRIDE,
   PART_BREAK,
   PART_CLOSE_DELIM,
   PART_OPEN_DELIM,
   PART_OTHER,
   PART_PLAIN,
-  prevNonEmptyIdx,
-  type EdgeState,
-  type EmittedMark
+  resolvePreservedUnderMarks
 } from './html-emphasis-delimiter'
 
 // Single O(N) finalizer over emitted parts: resolves preserved `_` marks, coalesces touching identical
-// marks (preserving code/URL token boundaries), protects literal delimiters, and encodes word/punct boundaries.
+// marks (preserving code/URL/link boundaries), protects literal delimiters, and encodes word/punct boundaries.
 export function finalizeEmittedMarks(
   parts: string[],
   partKinds: number[],
-  marks: EmittedMark[],
+  marks: number[],
   hasPreservedUnder: boolean
 ): void {
   const n = parts.length
+  const markCount = marks.length
   const markAt = new Int32Array(n).fill(-1)
-  for (let mi = 0; mi < marks.length; mi++) {
-    const m = marks[mi]!
-    markAt[m.openIdx] = mi
-    markAt[m.closeIdx] = mi
+  for (let b = 0; b < markCount; b += MARK_STRIDE) {
+    markAt[marks[b + M_OPEN]!] = b
+    markAt[marks[b + M_CLOSE]!] = b
   }
 
   if (hasPreservedUnder) {
-    let prevEdge: EdgeState = 0
-    for (let i = 0; i < n; i++) {
-      const mi = markAt[i]!
-      const m = mi !== -1 && partKinds[i] === PART_OPEN_DELIM ? marks[mi] : undefined
-      if (m?.preservedUnder) {
-        if (prevEdge === 1 || prevEdge === 3) {
-          m.blocked = true
-        }
-        if (m.blocked) {
-          parts[i] = m.kind === 'strong' ? '**' : '*'
-          parts[m.closeIdx] = parts[i]!
-        }
-      }
-      prevEdge = advanceEdgeLeft(prevEdge, parts[i]!, partKinds[i]!)
-    }
-    let nextEdge: EdgeState = 0
-    for (let i = n - 1; i >= 0; i--) {
-      const mi = markAt[i]!
-      const m = mi !== -1 && partKinds[i] === PART_CLOSE_DELIM ? marks[mi] : undefined
-      if (m?.preservedUnder && !m.blocked && (nextEdge === 1 || nextEdge === 3)) {
-        m.blocked = true
-        parts[m.openIdx] = m.kind === 'strong' ? '**' : '*'
-        parts[i] = parts[m.openIdx]!
-      }
-      nextEdge = advanceEdgeRight(nextEdge, parts[i]!, partKinds[i]!)
-    }
-    let blockedDepth = 0
-    for (let i = 0; i < n; i++) {
-      const mi = markAt[i]!
-      const kind = partKinds[i]!
-      if (mi !== -1 && (kind === PART_OPEN_DELIM || kind === PART_CLOSE_DELIM)) {
-        const m = marks[mi]!
-        if (m.preservedUnder && m.blocked) {
-          blockedDepth += kind === PART_OPEN_DELIM ? 1 : -1
-        }
-      } else if (blockedDepth > 0 && kind === PART_PLAIN && parts[i]!.includes('*')) {
-        parts[i] = encodeConflictingStars(parts[i]!)
-      }
-    }
+    resolvePreservedUnderMarks(parts, partKinds, marks, markAt)
   }
 
   // Coalesce touching identical `*`/`**`/`~~` delimiters across transparent wrappers & fallbacks in O(N),
   // unless removing the boundary would merge backtick code spans or extend a bare URL into prose.
   const activeIndices: number[] = []
-  for (let i = 0; i < parts.length; i++) {
+  for (let i = 0; i < n; i++) {
     const p = parts[i]!
     if (!p) {
       continue
@@ -99,7 +54,7 @@ export function finalizeEmittedMarks(
         parts[prevIdx] === p
       ) {
         const beforeClose = activeIndices.length >= 2 ? activeIndices.at(-2)! : -1
-        const afterOpen = nextNonEmptyIdx(parts, i)
+        const afterOpen = findNonEmpty(parts, i, 1)
         const leftText = beforeClose !== -1 ? parts[beforeClose]! : ''
         const rightText = afterOpen !== -1 ? parts[afterOpen]! : ''
         const tokenCollision =
@@ -109,10 +64,8 @@ export function finalizeEmittedMarks(
             /^https?:\/\//i.test(leftText) &&
             rightText.length > 0 &&
             !/^\s/.test(rightText))
-        const leftMi = markAt[prevIdx]!
-        const rightMi = markAt[i]!
-        const leftMark = leftMi !== -1 ? marks[leftMi] : undefined
-        const rightMark = rightMi !== -1 ? marks[rightMi] : undefined
+        const leftB = markAt[prevIdx]!
+        const rightB = markAt[i]!
         if (!tokenCollision) {
           if (
             beforeClose !== -1 &&
@@ -124,23 +77,29 @@ export function finalizeEmittedMarks(
           }
           parts[prevIdx] = ''
           parts[i] = ''
-          if (leftMark && rightMark) {
-            leftMark.closeIdx = rightMark.closeIdx
-            leftMark.lastContentIdx = rightMark.lastContentIdx
-            markAt[rightMark.closeIdx] = leftMi
-            rightMark.openIdx = -1
+          if (leftB !== -1 && rightB !== -1) {
+            const rc = marks[rightB + M_CLOSE]!
+            marks[leftB + M_CLOSE] = rc
+            marks[leftB + M_LAST] = marks[rightB + M_LAST]!
+            markAt[rc] = leftB
+            marks[rightB + M_OPEN] = -1
           }
           activeIndices.pop()
           continue
         }
         // Keep colliding code/bare-URL boundaries separated by switching the right mark to `_`/`__` when safe.
-        if (rightMark && p !== '~~' && !rightText.includes('_')) {
-          const under = p === '**' ? '__' : '_'
-          const afterRight = nextNonEmptyIdx(parts, rightMark.closeIdx)
-          const wordAfterRight = afterRight !== -1 && isWordCharAfter(parts[afterRight]!, 0)
-          if (!wordAfterRight) {
+        if (rightB !== -1 && p !== '~~') {
+          const rc = marks[rightB + M_CLOSE]!
+          const afterRight = findNonEmpty(parts, rc, 1)
+          if (afterRight === -1 || !isWordAt(parts[afterRight]!, 0, false)) {
+            for (let j = i + 1; j < rc; j++) {
+              if (partKinds[j] === PART_PLAIN && parts[j]!.includes('_')) {
+                parts[j] = parts[j]!.replace(/_/g, '&#95;')
+              }
+            }
+            const under = p === '**' ? '__' : '_'
             parts[i] = under
-            parts[rightMark.closeIdx] = under
+            parts[rc] = under
           }
         }
       }
@@ -149,30 +108,35 @@ export function finalizeEmittedMarks(
   }
 
   // Protect literal `*`/`_`/`~` touching active delimiters where joining them would change the parse.
-  for (const m of marks) {
-    const openDelim = m.openIdx !== -1 ? parts[m.openIdx]! : ''
-    const closeDelim = m.openIdx !== -1 ? parts[m.closeIdx]! : ''
+  for (let b = 0; b < markCount; b += MARK_STRIDE) {
+    const openIdx = marks[b + M_OPEN]!
+    if (openIdx === -1) {
+      continue
+    }
+    const closeIdx = marks[b + M_CLOSE]!
+    const openDelim = parts[openIdx]!
+    const closeDelim = parts[closeIdx]!
     if (!openDelim || !closeDelim) {
       continue
     }
-    const prevIdx = prevNonEmptyIdx(parts, m.openIdx)
-    const nextIdx = nextNonEmptyIdx(parts, m.closeIdx)
+    const prevIdx = findNonEmpty(parts, openIdx, -1)
+    const nextIdx = findNonEmpty(parts, closeIdx, 1)
     const prev = prevIdx !== -1 ? parts[prevIdx]! : ''
     const next = nextIdx !== -1 ? parts[nextIdx]! : ''
     const dChar = openDelim[0]!
+    const dCode = dChar.charCodeAt(0)
     const prevRun =
       prevIdx !== -1 && partKinds[prevIdx] === PART_PLAIN && prev.endsWith(dChar)
-        ? countCharEnd(prev, dChar)
+        ? countEdgeChar(prev, dCode, true)
         : 0
     const nextRun =
       nextIdx !== -1 && partKinds[nextIdx] === PART_PLAIN && next.startsWith(dChar)
-        ? countCharStart(next, dChar)
+        ? countEdgeChar(next, dCode, false)
         : 0
     if (prevRun === 0 && nextRun === 0) {
       continue
     }
     const entity = dChar === '*' ? '&#42;' : dChar === '_' ? '&#95;' : '&#126;'
-
     const bothShort = prevRun === 1 && nextRun === 1
     if (dChar === '~' || dChar === '_') {
       if (dChar === '~' ? prevRun > 0 : bothShort) {
@@ -184,47 +148,46 @@ export function finalizeEmittedMarks(
       continue
     }
 
-    // Star mark: protect literal `*` when it merges into a Rule 9/10 conflict or adds an outer mark.
-    const firstStr = m.firstContentIdx !== -1 ? parts[m.firstContentIdx]! : ''
-    const lastStr = m.lastContentIdx !== -1 ? parts[m.lastContentIdx]! : ''
+    const firstIdx = marks[b + M_FIRST]!
+    const lastIdx = marks[b + M_LAST]!
+    const firstStr = firstIdx !== -1 ? parts[firstIdx]! : ''
+    const lastStr = lastIdx !== -1 ? parts[lastIdx]! : ''
     const openerIntraword =
       prevIdx !== -1 &&
       partKinds[prevIdx] !== PART_BREAK &&
-      (isWordCharBefore(prev, prev.length) ||
-        (isPunctBefore(prev, prev.length, false) &&
+      (isWordAt(prev, prev.length, true) ||
+        (isPunctAt(prev, prev.length, true, false) &&
           firstStr.length > 0 &&
-          isPunctAfter(firstStr, 0, false)))
+          isPunctAt(firstStr, 0, false, false)))
     if (nextRun > 0) {
-      const afterStar = nextRun
       const wordOrPunctAfter =
-        afterStar < next.length &&
-        (isWordCharAfter(next, afterStar) ||
-          (isPunctAfter(next, afterStar, false) && openerIntraword))
+        nextRun < next.length &&
+        (isWordAt(next, nextRun, false) ||
+          (isPunctAt(next, nextRun, false, false) && openerIntraword))
       if (
         bothShort ||
         wordOrPunctAfter ||
         (openerIntraword && (closeDelim.length + nextRun) % 3 !== 0)
       ) {
-        parts[nextIdx] = entity.repeat(nextRun) + next.slice(afterStar)
+        parts[nextIdx] = entity.repeat(nextRun) + next.slice(nextRun)
       }
     }
     if (prevRun > 0) {
       const beforeStar = prev.length - prevRun
       const escaped = hasOddBackslashBefore(prev, beforeStar)
-      const wordBeforeStar = beforeStar > 0 && isWordCharBefore(prev, beforeStar)
-      const punctBeforeStar = beforeStar > 0 && isPunctBefore(prev, beforeStar, false)
+      const wordBeforeStar = beforeStar > 0 && isWordAt(prev, beforeStar, true)
       const openerMergedBoth =
-        punctBeforeStar && firstStr.length > 0 && isPunctAfter(firstStr, 0, false)
+        beforeStar > 0 &&
+        isPunctAt(prev, beforeStar, true, false) &&
+        firstStr.length > 0 &&
+        isPunctAt(firstStr, 0, false, false)
       const curNext = nextIdx !== -1 ? parts[nextIdx]! : ''
       const closerIntraword =
         nextIdx !== -1 &&
         partKinds[nextIdx] !== PART_BREAK &&
-        ((lastStr.length > 0 &&
-          isWordCharBefore(lastStr, lastStr.length) &&
-          isWordCharAfter(curNext, 0)) ||
-          (isPunctAfter(curNext, 0, false) &&
-            lastStr.length > 0 &&
-            isPunctBefore(lastStr, lastStr.length, false)))
+        lastStr.length > 0 &&
+        ((isWordAt(lastStr, lastStr.length, true) && isWordAt(curNext, 0, false)) ||
+          (isPunctAt(curNext, 0, false, false) && isPunctAt(lastStr, lastStr.length, true, false)))
       const mergedLen = openDelim.length + prevRun
       const rule9Conflict =
         (openerMergedBoth || closerIntraword) &&
@@ -234,16 +197,22 @@ export function finalizeEmittedMarks(
         prevRun === 1 &&
         beforeStar === 0 &&
         prevIdx > 0 &&
-        partKinds[prevNonEmptyIdx(parts, prevIdx)] === PART_CLOSE_DELIM
+        partKinds[findNonEmpty(parts, prevIdx, -1)] === PART_CLOSE_DELIM
       if (!escaped && (bothShort || wordBeforeStar || betweenMarks || rule9Conflict)) {
         parts[prevIdx] = prev.slice(0, beforeStar) + entity.repeat(prevRun)
       }
     }
   }
 
-  if (
-    !marks.some((m) => m.openIdx !== -1 && (parts[m.openIdx] === '*' || parts[m.openIdx] === '**'))
-  ) {
+  let hasStarMark = false
+  for (let b = 0; b < markCount; b += MARK_STRIDE) {
+    const oi = marks[b + M_OPEN]!
+    if (oi !== -1 && (parts[oi] === '*' || parts[oi] === '**')) {
+      hasStarMark = true
+      break
+    }
+  }
+  if (!hasStarMark) {
     return
   }
 
@@ -272,33 +241,37 @@ export function finalizeEmittedMarks(
   }
   for (let pass = 0; pass < 2; pass++) {
     let changed = false
-    for (const m of marks) {
-      const openDelim = m.openIdx !== -1 ? parts[m.openIdx]! : ''
-      const closeDelim = m.openIdx !== -1 ? parts[m.closeIdx]! : ''
+    for (let b = 0; b < markCount; b += MARK_STRIDE) {
+      const oi = marks[b + M_OPEN]!
+      if (oi === -1) {
+        continue
+      }
+      const openDelim = parts[oi]!
       if (openDelim !== '*' && openDelim !== '**') {
         continue
       }
-      const firstIdx = rightIdx[m.openIdx]!
-      const lastIdx = leftIdx[m.closeIdx]!
-      const first = firstIdx !== -1 && firstIdx < m.closeIdx ? parts[firstIdx]! : ''
-      const last = lastIdx !== -1 && lastIdx > m.openIdx ? parts[lastIdx]! : ''
-      if (first && isPunctAfter(first, 0, false)) {
-        const li = leftIdx[m.openIdx]!
+      const ci = marks[b + M_CLOSE]!
+      const fi = rightIdx[oi]!
+      const liInner = leftIdx[ci]!
+      const first = fi !== -1 && fi < ci ? parts[fi]! : ''
+      const last = liInner !== -1 && liInner > oi ? parts[liInner]! : ''
+      if (first && isPunctAt(first, 0, false, false)) {
+        const li = leftIdx[oi]!
         if (
           li !== -1 &&
           partKinds[li] === PART_PLAIN &&
-          isWordCharBefore(parts[li]!, parts[li]!.length)
+          isWordAt(parts[li]!, parts[li]!.length, true)
         ) {
-          parts[li] = encodeTrailingChar(parts[li]!)
+          parts[li] = encodeEdgeChar(parts[li]!, true)
           changed = true
         }
       }
-      if (closeDelim && last && isPunctBefore(last, last.length, false)) {
-        const ri = rightIdx[m.closeIdx]!
+      if (parts[ci] && last && isPunctAt(last, last.length, true, false)) {
+        const ri = rightIdx[ci]!
         if (ri !== -1) {
           const rp = parts[ri]!
-          if (partKinds[ri] === PART_PLAIN && isWordCharAfter(rp, 0)) {
-            parts[ri] = encodeLeadingChar(rp)
+          if (partKinds[ri] === PART_PLAIN && isWordAt(rp, 0, false)) {
+            parts[ri] = encodeEdgeChar(rp, false)
             changed = true
           } else if (partKinds[ri] === PART_OTHER && /^https?:\/\//i.test(rp)) {
             parts[ri] = `[${rp}](${rp})`

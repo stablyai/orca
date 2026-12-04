@@ -4,42 +4,28 @@ import { isSpaceCode } from './markdown-emphasis-boundaries'
 
 const BARE_URL_BODY = /[^\s<>]*/y
 
-/** Monotonic search cursor so failed image/link scans never rescan the same suffix. */
-export type SearchCursor = {
-  pos: number
-  noMatchFrom?: number
-}
+/** Monotonic search cursor tuple `[pos, noMatchFrom]` so failed image/link scans never rescan the same suffix. */
+export type SearchCursor = [number, number]
 
 function nextCharPos(text: string, ch: string, from: number, cursor: SearchCursor): number {
-  if (cursor.noMatchFrom !== undefined && from >= cursor.noMatchFrom) {
+  if (from >= cursor[1]) {
     return -1
   }
-  if (cursor.pos < from) {
+  if (cursor[0] < from) {
     const found = text.indexOf(ch, from)
     if (found === -1) {
-      cursor.noMatchFrom =
-        cursor.noMatchFrom === undefined ? from : Math.min(cursor.noMatchFrom, from)
+      if (from < cursor[1]) {
+        cursor[1] = from
+      }
       return -1
     }
-    cursor.pos = found
+    cursor[0] = found
   }
-  return cursor.pos
+  return cursor[0]
 }
 
-function mergeNoMatch(target: SearchCursor, source: SearchCursor): void {
-  if (source.noMatchFrom !== undefined) {
-    target.noMatchFrom =
-      target.noMatchFrom === undefined
-        ? source.noMatchFrom
-        : Math.min(target.noMatchFrom, source.noMatchFrom)
-  }
-}
-
-export type ScannedBracket = {
-  labelEnd: number
-  closeParen: number
-  safe: boolean
-}
+// Tuple [labelEnd, closeParen, safe].
+export type ScannedBracket = [number, number, boolean]
 
 // O(n)-total image scanner matching `!\[[^\]]*\]\([^)]+\)` using monotonic `]` and `)` cursors.
 export function scanImageEnd(
@@ -56,11 +42,7 @@ export function scanImageEnd(
   if (closeParen === -1 || closeParen === altEnd + 2) {
     return null
   }
-  return {
-    labelEnd: altEnd,
-    closeParen,
-    safe: isSafeUrlSlice(text, altEnd + 2, closeParen)
-  }
+  return [altEnd, closeParen, isSafeUrlSlice(text, altEnd + 2, closeParen)]
 }
 
 // Fast short-span backtick matcher (<= 64 chars) so short links like `[\`a\`](u)` avoid indexing a 1.5 MiB paragraph.
@@ -98,14 +80,16 @@ export function scanLinkEnd(
   getCodeSpans: () => MarkdownCodeSpanScanner,
   parenCursor: SearchCursor,
   failedCodeSpans: Set<number> | null
-): { link: ScannedBracket | null; crossedSpans: number[] | null } {
+): [ScannedBracket | null, number[] | null] {
   let i = start + 1
   const len = text.length
-  const localParen: SearchCursor = {
-    pos: parenCursor.pos,
-    noMatchFrom: parenCursor.noMatchFrom
+  const localParen: SearchCursor = [parenCursor[0], parenCursor[1]]
+  let crossed: number[] | null = null
+  const mergeNoMatch = () => {
+    if (localParen[1] < parenCursor[1]) {
+      parenCursor[1] = localParen[1]
+    }
   }
-  let crossedSpans: number[] | null = null
   while (i < len) {
     const code = text.charCodeAt(i)
     if (code === 92 /* \ */) {
@@ -115,12 +99,12 @@ export function scanLinkEnd(
     }
     if (code === 96 /* ` */) {
       if (failedCodeSpans?.has(i)) {
-        return { link: null, crossedSpans }
+        return [null, crossed]
       }
       const spanEnd = findShortCodeSpanEnd(text, i) ?? getCodeSpans().findSpanEnd(i)
       if (spanEnd !== null) {
-        crossedSpans ??= []
-        crossedSpans.push(i)
+        crossed ??= []
+        crossed.push(i)
         i = spanEnd
         continue
       }
@@ -133,48 +117,45 @@ export function scanLinkEnd(
       let altEnd = i + 2
       while (altEnd < len) {
         const c = text.charCodeAt(altEnd)
+        if (c === 92 /* \ */ && text.charCodeAt(altEnd + 1) === 91 /* [ */) {
+          altEnd += 2
+          continue
+        }
         if (c === 93 /* ] */ || c === 91 /* [ */) {
           break
         }
         altEnd++
       }
       if (altEnd >= len || text.charCodeAt(altEnd) !== 93 || text.charCodeAt(altEnd + 1) !== 40) {
-        return { link: null, crossedSpans }
+        return [null, crossed]
       }
       const imgClose = nextCharPos(text, ')', altEnd + 2, localParen)
       if (imgClose === -1 || imgClose === altEnd + 2) {
-        mergeNoMatch(parenCursor, localParen)
-        return { link: null, crossedSpans }
+        mergeNoMatch()
+        return [null, crossed]
       }
       i = imgClose + 1
       continue
     }
     if (code === 91 /* [ */) {
-      return { link: null, crossedSpans }
+      return [null, crossed]
     }
     if (code === 93 /* ] */) {
       if (i === start + 1 || text.charCodeAt(i + 1) !== 40 /* ( */) {
-        return { link: null, crossedSpans }
+        return [null, crossed]
       }
       const closeParen = nextCharPos(text, ')', i + 2, localParen)
       if (closeParen === -1 || closeParen === i + 2) {
-        mergeNoMatch(parenCursor, localParen)
-        return { link: null, crossedSpans }
+        mergeNoMatch()
+        return [null, crossed]
       }
-      parenCursor.pos = localParen.pos
-      mergeNoMatch(parenCursor, localParen)
-      return {
-        link: {
-          labelEnd: i,
-          closeParen,
-          safe: isSafeUrlSlice(text, i + 2, closeParen)
-        },
-        crossedSpans: null
-      }
+      parenCursor[0] = localParen[0]
+      mergeNoMatch()
+      return [[i, closeParen, isSafeUrlSlice(text, i + 2, closeParen)], null]
     }
     i++
   }
-  return { link: null, crossedSpans }
+  return [null, crossed]
 }
 
 // Fast native sticky regex when no emphasis is open; O(URL length) delimiter-aware loop when open.

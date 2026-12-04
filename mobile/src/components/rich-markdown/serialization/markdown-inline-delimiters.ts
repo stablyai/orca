@@ -13,7 +13,6 @@ import type { SearchCursor } from './markdown-inline-scanners'
 
 export { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
 
-// Local numeric constants avoid CJS namespace getter overhead inside the hot delimiter loop.
 const D_CHAR = 0
 const D_COUNT = 5
 const D_FLAGS = 6
@@ -38,214 +37,102 @@ const FLUSH_PARTS_THRESHOLD = 2048
 const MAX_POOLED_STREAMS = 2
 const MAX_RETAINED_SLOTS = 4096
 
-// Compact online CommonMark Appendix A delimiter resolver over two flat numeric arrays (`d` and `p`).
-export class InlineDelimiterStream {
-  readonly parts: string[] = []
-  private readonly d: number[] = []
-  private readonly p: number[] = []
-  private text = ''
-  private allowLineBreaks = false
-  private tail = -1
-  private activeOpeners = 0
-  private readonly liveCharOpen = [0, 0, 0]
-  private hasUnderLeftover = false
-  private oversized = false
-  private openersBottom: number[] | null = null
-  private hasAnyStar: boolean | null = null
-  private compactedPartsEnd = 0
-  private nextCompactParts = FLUSH_PARTS_THRESHOLD
-  private nextCompactDelims = FLUSH_DELIM_THRESHOLD * DELIM_STRIDE
-  private readonly starCursor: SearchCursor = { pos: -2 }
+export type InlineDelimiterStream = {
+  init(text: string, allowLineBreaks: boolean): InlineDelimiterStream
+  open(): boolean
+  buf(): boolean
+  part(chunk: string): string
+  url(ch: '*' | '_' | '~', s: number, e: number, l: number, u: number): boolean
+  delim(
+    ch: '*' | '_' | '~',
+    s: number,
+    e: number,
+    o: boolean,
+    c: boolean,
+    l: number,
+    u: number
+  ): string
+  flush(assumeFutureUnderClose?: boolean): string
+  release(): void
+}
 
-  private resetBatch(): void {
-    if (this.d.length > MAX_RETAINED_SLOTS || this.parts.length > MAX_RETAINED_SLOTS) {
-      this.oversized = true
+const streamPool: InlineDelimiterStream[] = []
+
+// Closure-based online CommonMark Appendix A delimiter resolver over two flat numeric arrays (`d` and `p`).
+function createDelimiterStream(): InlineDelimiterStream {
+  const parts: string[] = []
+  const d: number[] = []
+  const p: number[] = []
+  const liveCharOpen = [0, 0, 0]
+  const starCursor: SearchCursor = [-2, 0]
+  let text = ''
+  let allowLineBreaks = false
+  let tail = -1
+  let activeOpeners = 0
+  let hasUnderLeftover = false
+  let oversized = false
+  let openersBottom: number[] | null = null
+  let hasAnyStar: boolean | null = null
+  let compactedPartsEnd = 0
+  let nextCompactParts = FLUSH_PARTS_THRESHOLD
+  let nextCompactDelims = FLUSH_DELIM_THRESHOLD * DELIM_STRIDE
+
+  const resetBatch = () => {
+    if (d.length > MAX_RETAINED_SLOTS || parts.length > MAX_RETAINED_SLOTS) {
+      oversized = true
     }
-    this.parts.length = this.d.length = this.p.length = 0
-    this.tail = -1
-    this.activeOpeners = this.compactedPartsEnd = 0
-    this.nextCompactParts = FLUSH_PARTS_THRESHOLD
-    this.nextCompactDelims = FLUSH_DELIM_THRESHOLD * DELIM_STRIDE
-    this.liveCharOpen.fill(0)
-    this.hasUnderLeftover = false
-    this.openersBottom = null
+    parts.length = d.length = p.length = 0
+    tail = -1
+    activeOpeners = compactedPartsEnd = 0
+    nextCompactParts = FLUSH_PARTS_THRESHOLD
+    nextCompactDelims = FLUSH_DELIM_THRESHOLD * DELIM_STRIDE
+    liveCharOpen.fill(0)
+    hasUnderLeftover = false
+    openersBottom = null
   }
 
-  init(text: string, allowLineBreaks: boolean): this {
-    this.text = text
-    this.allowLineBreaks = allowLineBreaks
-    this.oversized = false
-    this.hasAnyStar = null
-    this.starCursor.pos = -2
-    this.resetBatch()
-    return this
+  const recordBottom = (slot: number, value: number) => {
+    openersBottom ??= Array.from({ length: 49 }, () => -1)
+    openersBottom[slot] = value
   }
 
-  get hasLiveOpeners(): boolean {
-    return this.activeOpeners > 0
-  }
-
-  get hasBuffered(): boolean {
-    return this.parts.length > 0
-  }
-
-  pushPart(chunk: string): string {
-    this.parts.push(chunk)
-    return this.parts.length >= this.nextCompactParts ? this.flushOrCompact() : ''
-  }
-
-  private flushOrCompact(): string {
-    if (this.activeOpeners === 0) {
-      return this.flush(this.hasUnderLeftover)
-    }
-    if (this.activeOpeners < MAX_EMPHASIS_DEPTH && this.tail >= 0) {
-      this.compactedPartsEnd = compactDelimiterSuffix(
-        this.text,
-        this.parts,
-        this.d,
-        this.p,
-        this.tail,
-        this.compactedPartsEnd,
-        this.liveCharOpen[0]! > 0,
-        this.liveCharOpen[0] === 0 && this.liveCharOpen[1] === 0 && !this.hasUnderLeftover,
-        () => (this.hasAnyStar ??= this.text.includes('*')),
-        this.starCursor,
-        this.openersBottom,
-        FLUSH_PARTS_THRESHOLD
-      )
-    }
-    this.nextCompactParts = this.parts.length + FLUSH_PARTS_THRESHOLD
-    this.nextCompactDelims = this.d.length + FLUSH_DELIM_THRESHOLD * DELIM_STRIDE
-    return ''
-  }
-
-  private unlink(idx: number): void {
+  const unlink = (idx: number) => {
     const base = idx * DELIM_STRIDE
-    const flags = this.d[base + D_FLAGS]!
+    const flags = d[base + D_FLAGS]!
     if ((flags & FLAG_LINKED) === 0) {
       return
     }
-    this.d[base + D_FLAGS] = flags & ~FLAG_LINKED
-    // Every FLAG_CAN_OPEN node incremented activeOpeners when pushed; FLAG_LINKED guarantees one decrement.
+    d[base + D_FLAGS] = flags & ~FLAG_LINKED
     if ((flags & FLAG_CAN_OPEN) !== 0) {
-      this.activeOpeners--
-      this.liveCharOpen[this.d[base + D_CHAR]!]!--
+      activeOpeners--
+      liveCharOpen[d[base + D_CHAR]!]!--
     }
     // Only open-side `_` leftovers care about future unmatched `_` closers on mid-stream flush.
-    if (
-      this.d[base + D_CHAR] === 1 &&
-      this.d[base + D_COUNT]! > 0 &&
-      this.d[base + D_OPEN1] !== -1
-    ) {
-      this.hasUnderLeftover = true
+    if (d[base + D_CHAR] === 1 && d[base + D_COUNT]! > 0 && d[base + D_OPEN1] !== -1) {
+      hasUnderLeftover = true
     }
-    const prev = this.d[base + D_PREV]!
-    const next = this.d[base + D_NEXT]!
+    const prev = d[base + D_PREV]!
+    const next = d[base + D_NEXT]!
     if (prev !== -1) {
-      this.d[prev * DELIM_STRIDE + D_NEXT] = next
+      d[prev * DELIM_STRIDE + D_NEXT] = next
     }
     if (next !== -1) {
-      this.d[next * DELIM_STRIDE + D_PREV] = prev
+      d[next * DELIM_STRIDE + D_PREV] = prev
     } else {
-      this.tail = prev
+      tail = prev
     }
   }
 
-  private recordBottom(slot: number, value: number): void {
-    this.openersBottom ??= Array.from({ length: 37 }, () => -1)
-    this.openersBottom[slot] = value
-  }
-
-  // Reuses the live delimiter stack's exact matching rules for bare-URL boundary stops.
-  canCloseBareUrl(
-    char: '*' | '_' | '~',
-    start: number,
-    end: number,
-    lineId: number,
-    underscoreId: number
-  ): boolean {
-    const ch = CHAR_CODE[char]
-    if (this.liveCharOpen[ch] === 0) {
-      return false
-    }
-    const { matched, bottomSlot } = canBareUrlCloseDelimiter(
-      this.text,
-      this.allowLineBreaks,
-      this.d,
-      this.tail,
-      this.openersBottom,
-      ch,
-      char,
-      start,
-      end,
-      lineId,
-      underscoreId
-    )
-    if (!matched && bottomSlot !== -1) {
-      this.recordBottom(bottomSlot, this.tail)
-    }
-    return matched
-  }
-
-  pushDelimiter(
-    char: '*' | '_' | '~',
-    textStart: number,
-    textEnd: number,
-    canOpen: boolean,
-    canClose: boolean,
-    lineId: number,
-    underscoreId: number
-  ): string {
-    const ch = CHAR_CODE[char]
-    const len = textEnd - textStart
-    const idx = this.d.length / DELIM_STRIDE
-    const partIndex = this.parts.push('') - 1
-    const prev = this.tail
-    if (prev !== -1) {
-      this.d[prev * DELIM_STRIDE + D_NEXT] = idx
-    }
-    this.tail = idx
-    const flags = (canOpen ? FLAG_CAN_OPEN : 0) | (canClose ? FLAG_CAN_CLOSE : 0) | FLAG_LINKED
-    this.d.push(
-      ch,
-      partIndex,
-      textStart,
-      textEnd,
-      len,
-      len,
-      flags,
-      lineId,
-      underscoreId,
-      prev,
-      -1,
-      -1,
-      -1,
-      -1,
-      -1
-    )
-    if (canOpen) {
-      this.activeOpeners++
-      this.liveCharOpen[ch]!++
-    }
-    if (canClose) {
-      this.resolveCloser(idx)
-    }
-    return this.d.length >= this.nextCompactDelims || this.parts.length >= this.nextCompactParts
-      ? this.flushOrCompact()
-      : ''
-  }
-
-  private isExhausted(base: number, ch: number): boolean {
-    const f = this.d[base + D_FLAGS]!
+  const isExhausted = (base: number, ch: number) => {
+    const f = d[base + D_FLAGS]!
     return (
-      this.d[base + D_COUNT] === 0 ||
+      d[base + D_COUNT] === 0 ||
       ((f & FLAG_OPEN_STRONG) !== 0 && (ch === 2 || (f & FLAG_OPEN_EM) !== 0))
     )
   }
 
-  private resolveCloser(closerIdx: number): void {
+  const resolveCloser = (closerIdx: number) => {
     const cb = closerIdx * DELIM_STRIDE
-    const d = this.d
     const ch = d[cb + D_CHAR]!
     const closerCanOpen = (d[cb + D_FLAGS]! & FLAG_CAN_OPEN) !== 0
 
@@ -255,75 +142,174 @@ export class InlineDelimiterStream {
       if (ch === 2 ? closeStrong : closeStrong && (cFlags & FLAG_CLOSE_EM) !== 0) {
         break
       }
-      const { found, use, bottomSlot } = findMatchingOpener(d, closerIdx, this.openersBottom)
+      const [found, use, bottomSlot] = findMatchingOpener(d, closerIdx, openersBottom)
       if (found === -1) {
-        this.recordBottom(bottomSlot, closerIdx - 1)
+        recordBottom(bottomSlot, closerIdx - 1)
         break
       }
-
       const ob = found * DELIM_STRIDE
       d[ob + D_COUNT]! -= use
       d[cb + D_COUNT]! -= use
       d[ob + D_FLAGS]! |= use === 2 ? FLAG_OPEN_STRONG : FLAG_OPEN_EM
       d[cb + D_FLAGS]! |= use === 2 ? FLAG_CLOSE_STRONG : FLAG_CLOSE_EM
-      const pairIdx = this.p.length / PAIR_STRIDE
-      this.p.push(ch, found, closerIdx, use, 0)
+      const pairIdx = p.length / PAIR_STRIDE
+      p.push(ch, found, closerIdx, use, 0)
       d[ob + (d[ob + D_OPEN1] === -1 ? D_OPEN1 : D_OPEN2)] = pairIdx
       d[cb + (d[cb + D_CLOSE1] === -1 ? D_CLOSE1 : D_CLOSE2)] = pairIdx
 
       for (let between = d[ob + D_NEXT]!; between !== -1 && between !== closerIdx;) {
         const nextBetween = d[between * DELIM_STRIDE + D_NEXT]!
-        this.unlink(between)
+        unlink(between)
         between = nextBetween
       }
-
-      if (this.isExhausted(ob, ch)) {
-        this.unlink(found)
+      if (isExhausted(ob, ch)) {
+        unlink(found)
       }
     }
-
-    if (!closerCanOpen || this.isExhausted(cb, ch)) {
-      this.unlink(closerIdx)
+    if (!closerCanOpen || isExhausted(cb, ch)) {
+      unlink(closerIdx)
     }
   }
 
-  flush(assumeFutureUnderClose = false): string {
-    if (this.parts.length === 0) {
+  const flush = (assumeFutureUnderClose = false): string => {
+    if (parts.length === 0) {
       return ''
     }
-    if (this.d.length > 0) {
-      const hasStar = this.p.length > 0 && (this.hasAnyStar ??= this.text.includes('*'))
+    if (d.length > 0) {
+      const hasStar = p.length > 0 && (hasAnyStar ??= text.includes('*'))
       materializeDelimiterParts(
-        this.text,
-        this.parts,
-        this.d,
-        this.p,
+        text,
+        parts,
+        d,
+        p,
         hasStar,
-        this.starCursor,
+        starCursor,
         0,
         0,
         assumeFutureUnderClose
       )
     }
-    const result = this.parts.join('')
-    this.resetBatch()
+    const result = parts.join('')
+    resetBatch()
     return result
   }
 
-  release(): void {
-    this.text = ''
-    this.resetBatch()
-    if (!this.oversized && streamPool.length < MAX_POOLED_STREAMS) {
-      streamPool.push(this)
+  const flushOrCompact = (): string => {
+    if (activeOpeners === 0) {
+      return flush(hasUnderLeftover)
+    }
+    if (activeOpeners < MAX_EMPHASIS_DEPTH && tail >= 0) {
+      compactedPartsEnd = compactDelimiterSuffix(
+        text,
+        parts,
+        d,
+        p,
+        tail,
+        compactedPartsEnd,
+        liveCharOpen[0]! > 0,
+        liveCharOpen[0] === 0 && liveCharOpen[1] === 0 && !hasUnderLeftover,
+        () => (hasAnyStar ??= text.includes('*')),
+        openersBottom,
+        FLUSH_PARTS_THRESHOLD
+      )
+    }
+    nextCompactParts = parts.length + FLUSH_PARTS_THRESHOLD
+    nextCompactDelims = d.length + FLUSH_DELIM_THRESHOLD * DELIM_STRIDE
+    return ''
+  }
+
+  const stream: InlineDelimiterStream = {
+    init(nextText, nextAllowLineBreaks) {
+      text = nextText
+      allowLineBreaks = nextAllowLineBreaks
+      oversized = false
+      hasAnyStar = null
+      starCursor[0] = -2
+      resetBatch()
+      return stream
+    },
+    open: () => activeOpeners > 0,
+    buf: () => parts.length > 0,
+    part(chunk) {
+      parts.push(chunk)
+      return parts.length >= nextCompactParts ? flushOrCompact() : ''
+    },
+    url(char, start, end, lineId, underscoreId) {
+      const ch = CHAR_CODE[char]
+      if (liveCharOpen[ch] === 0) {
+        return false
+      }
+      const res = canBareUrlCloseDelimiter(
+        text,
+        allowLineBreaks,
+        d,
+        tail,
+        openersBottom,
+        ch,
+        char,
+        start,
+        end,
+        lineId,
+        underscoreId
+      )
+      if (res >= 0) {
+        recordBottom(res, tail)
+      }
+      return res === -2
+    },
+    delim(char, textStart, textEnd, canOpen, canClose, lineId, underscoreId) {
+      const ch = CHAR_CODE[char]
+      const len = textEnd - textStart
+      const idx = d.length / DELIM_STRIDE
+      const prev = tail
+      if (prev !== -1) {
+        d[prev * DELIM_STRIDE + D_NEXT] = idx
+      }
+      tail = idx
+      const flags = (canOpen ? FLAG_CAN_OPEN : 0) | (canClose ? FLAG_CAN_CLOSE : 0) | FLAG_LINKED
+      d.push(
+        ch,
+        parts.push('') - 1,
+        textStart,
+        textEnd,
+        len,
+        len,
+        flags,
+        lineId,
+        underscoreId,
+        prev,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      )
+      if (canOpen) {
+        activeOpeners++
+        liveCharOpen[ch]!++
+      }
+      if (canClose) {
+        resolveCloser(idx)
+      }
+      return d.length >= nextCompactDelims || parts.length >= nextCompactParts
+        ? flushOrCompact()
+        : ''
+    },
+    flush,
+    release() {
+      text = ''
+      resetBatch()
+      if (!oversized && streamPool.length < MAX_POOLED_STREAMS) {
+        streamPool.push(stream)
+      }
     }
   }
+  return stream
 }
-
-const streamPool: InlineDelimiterStream[] = []
 
 export function acquireDelimiterStream(
   text: string,
   allowLineBreaks: boolean
 ): InlineDelimiterStream {
-  return (streamPool.pop() ?? new InlineDelimiterStream()).init(text, allowLineBreaks)
+  return (streamPool.pop() ?? createDelimiterStream()).init(text, allowLineBreaks)
 }
