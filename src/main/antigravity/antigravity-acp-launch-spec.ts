@@ -195,10 +195,10 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     },
     // An agy still on a previous account may have written its login back over the selected one
     // (#50100); API-key and Agent Platform overrides verify their credentials without touching it.
-    prepare: (env, config, _assertCurrent, purpose) =>
+    prepare: (env, config, _assertCurrent, purpose, envToDelete) =>
       savedChatAuthOverridesAgyHost(config)
         ? prepareAntigravityOverrideAuth(env, config, purpose)
-        : restoreSelectedAntigravityAccount(env)
+        : restoreSelectedAntigravityAccount(env, envToDelete)
   },
   minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
   installDirectories: ({ env, homePath }) => [

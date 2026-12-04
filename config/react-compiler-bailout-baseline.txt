@@ -42,7 +42,6 @@
 1 src/renderer/src/components/bots/google/setup-cards/GoogleSetupChoiceCards.tsx
 1 src/renderer/src/components/bots/google/use-google-client-file.ts
 1 src/renderer/src/components/bots/linear/BotLinearSetupFlow.tsx
-1 src/renderer/src/components/bots/slack/use-bot-slack-setup.ts
 1 src/renderer/src/components/bots/use-bot-group-transcript.ts
 1 src/renderer/src/components/bots/use-bot-workspace-order.ts
 1 src/renderer/src/components/bots/webhooks/WebhookRotateDialog.tsx
