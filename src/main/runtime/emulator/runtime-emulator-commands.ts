@@ -1,5 +1,4 @@
 import { emulatorDevicePreference } from '../../emulator/emulator-opening-preference'
-import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surface'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
@@ -14,26 +13,13 @@ import { assertWorktreeInputNotShadowedByDeviceHub } from '../../emulator/emulat
 import type { EmulatorActiveSession, EmulatorSessionInfo } from '../../emulator/emulator-types'
 import type { SimulatorDevice } from '../../emulator/simctl-simulator-devices'
 import type { EmulatorDevice } from '../../emulator/backends/emulator-backend'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import {
+  isNonOwnerManagedEmulatorShutdown,
+  sendEmulatorRendererFallback,
+  type RuntimeEmulatorCommandHost
+} from './runtime-emulator-command-host'
 
-type EmulatorHostSettings = Pick<
-  GlobalSettings,
-  | 'mobileEmulatorEnabled'
-  | 'mobileEmulatorDefaultDeviceUdid'
-  | 'androidSdkPath'
-  | 'mobileEmulatorOpeningMode'
-  | 'mobileEmulatorRecentDevices'
->
-
-export type RuntimeEmulatorCommandHost = {
-  getEmulatorBridge(): EmulatorBridge | null
-  ensureEmulatorBridge?(): Promise<EmulatorBridge | null>
-  resolveEmulatorWorkspaceId(selector: string): Promise<string>
-  resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
-  getAuthoritativeWindowId(): number
-  getSettings(): EmulatorHostSettings
-  updateEmulatorSettings?(updates: Pick<GlobalSettings, 'mobileEmulatorRecentDevices'>): void
-}
+export type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host'
 
 type EmulatorTargetParams = { device?: string; emulator?: string; worktree?: string }
 
@@ -284,16 +270,22 @@ export class RuntimeEmulatorCommands {
     return { ok: true, deviceUdid: killedUdid }
   }
 
-  async emulatorShutdown(params: {
-    device?: string
-    emulator?: string
-    worktree?: string
-    managedOnly?: boolean
-    activeDevice?: string
-  }): Promise<{ ok: true; deviceUdid?: string }> {
+  async emulatorShutdown(
+    params: {
+      device?: string
+      emulator?: string
+      worktree?: string
+      managedOnly?: boolean
+      activeDevice?: string
+    },
+    options?: { callerWindowKey?: string }
+  ): Promise<{ ok: true; deviceUdid?: string }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveCleanupWorktreeId(params.worktree)
     if (params.managedOnly && worktreeId && !params.device && !params.emulator) {
+      if (isNonOwnerManagedEmulatorShutdown(this.host, worktreeId, options?.callerWindowKey)) {
+        return { ok: true }
+      }
       const active = bridge.getActiveForWorktree(worktreeId)
       if (params.activeDevice && active && active.deviceUdid !== params.activeDevice) {
         return { ok: true }
@@ -305,24 +297,16 @@ export class RuntimeEmulatorCommands {
     return { ok: true, deviceUdid: shutdownUdid }
   }
 
-  // Shutdown may already have destroyed the window; send best-effort.
-  private sendToRenderer(channel: string, payload: unknown): void {
-    try {
-      getRuntimeDesktopSurface().sendToWindow(
-        this.host.getAuthoritativeWindowId(),
-        channel,
-        payload
-      )
-    } catch {}
-  }
-
-  // Match browser pane focus: never navigate to a different workspace.
   private notifyRendererEmulatorPaneFocus(worktreeId: string): void {
-    this.sendToRenderer('emulator:pane-focus', { worktreeId })
+    if (!this.host.notifyEmulatorPaneFocus?.(worktreeId)) {
+      sendEmulatorRendererFallback(this.host, 'emulator:pane-focus', { worktreeId })
+    }
   }
 
   private notifyRendererEmulatorAutoAttach(worktreeId: string, info: EmulatorSessionInfo): void {
-    this.sendToRenderer('ui:emulatorAutoAttach', { worktreeId, info })
+    if (!this.host.notifyEmulatorAutoAttach?.(worktreeId, info)) {
+      sendEmulatorRendererFallback(this.host, 'ui:emulatorAutoAttach', { worktreeId, info })
+    }
   }
 
   async emulatorExecRaw(params: {

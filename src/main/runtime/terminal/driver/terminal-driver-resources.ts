@@ -48,6 +48,7 @@ import type { ServeBrowserPageState } from '../../browser/headless/serve-browser
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { EmulatorBridge } from '../../../emulator/emulator-bridge'
+import { createRuntimeEmulatorCommandHost } from '../../emulator/runtime-emulator-command-host'
 
 export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitOverrideListeners {
   abstract ensureEmulatorBridge(): Promise<EmulatorBridge | null>
@@ -91,6 +92,9 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   abstract retireRuntimeOwnedBrowserSessionTab(worktreeId: string, browserPageId: string): boolean
   protected abstract resolveEmulatorWorkspaceId(selector: string): Promise<string>
   protected abstract resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
+  ownerWindowKeyForWorkspaceKey(_workspaceKey: string): string | null {
+    return null
+  }
   abstract requireStore(): RuntimeStore
   abstract getRuntimeId(): string
   abstract hasRawTerminalViewSubscriber(ptyId: string): boolean
@@ -232,22 +236,17 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
         this.notifier?.browserRemoteViewersChanged?.(browserPageId, hasRemoteViewers)
     },
     getBrowserCommands: () => this.browserCommands,
-    emulatorHost: {
+    emulatorHost: createRuntimeEmulatorCommandHost({
       getEmulatorBridge: () => this.emulatorBridge,
       ensureEmulatorBridge: () => this.ensureEmulatorBridge(),
       resolveEmulatorWorkspaceId: (selector) => this.resolveEmulatorWorkspaceId(selector),
       resolveEmulatorCleanupWorkspaceId: (selector) =>
         this.resolveEmulatorCleanupWorkspaceId(selector),
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
-      getSettings: () => this.requireStore().getSettings(),
-      updateEmulatorSettings: (updates) => {
-        const store = this.requireStore()
-        if (!store.updateSettings) {
-          throw new Error('This host cannot save emulator preferences.')
-        }
-        store.updateSettings(updates, { notifyListeners: true })
-      }
-    }
+      ownerWindowKeyForWorkspace: (worktreeId) => this.ownerWindowKeyForWorkspaceKey(worktreeId),
+      getNotifier: () => this.notifier,
+      getStore: () => this.requireStore()
+    })
   })
 
   // Tests and diagnostics replace screencast startup; other edge methods stay pre-bound.

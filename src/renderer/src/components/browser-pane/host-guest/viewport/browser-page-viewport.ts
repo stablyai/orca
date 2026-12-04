@@ -79,6 +79,21 @@ export function getBrowserOverlaySlotViewport(workspaceTabId: string): HTMLDivEl
   return slotViewportRoots.get(workspaceTabId) ?? null
 }
 
+/** Return every page id whose viewport shell is currently mounted inside this overlay slot. */
+export function listBrowserPageViewportIdsInSlot(workspaceTabId: string): string[] {
+  const root = slotViewportRoots.get(workspaceTabId)
+  if (!root) {
+    return []
+  }
+  const pageIds: string[] = []
+  for (const [pageId, viewport] of browserPageViewports) {
+    if (viewport.shell.parentElement === root) {
+      pageIds.push(pageId)
+    }
+  }
+  return pageIds
+}
+
 export function subscribeBrowserOverlaySlotViewport(
   workspaceTabId: string,
   listener: () => void

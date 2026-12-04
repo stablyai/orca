@@ -269,6 +269,10 @@ export function ensureProcessRuntimeNotifier(
         browserPageId,
         hasRemoteViewers
       }),
+    emulatorAutoAttach: (worktreeId, info) =>
+      targets.sendToWorktreeOwner(worktreeId, 'ui:emulatorAutoAttach', { worktreeId, info }),
+    emulatorPaneFocus: (worktreeId) =>
+      targets.sendToWorktreeOwner(worktreeId, 'emulator:pane-focus', { worktreeId }),
     applyAgentPaneActivity: (change) => {
       const mainWin = targets.resolveLiveWindow(MAIN_WINDOW_KEY)
       return mainWin

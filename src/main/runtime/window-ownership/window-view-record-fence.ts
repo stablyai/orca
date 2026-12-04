@@ -25,6 +25,7 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
+import { createBrowserWorkspaceOwnershipPredicate } from './browser-workspace-ownership-predicate'
 
 export type WorkspaceOwnerLookup = (workspace: WorkspaceIdentity) => string
 
@@ -181,6 +182,11 @@ export function mergeOwnedWorkspaceMaps(
   ownsTab: (tabId: string) => boolean,
   requireOwn: boolean
 ): void {
+  const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(
+    stored,
+    ownsWorkspace,
+    incoming
+  )
   const pairs: readonly [
     keyof WorkspaceSessionPatch,
     Readonly<Record<string, unknown>> | undefined,
@@ -227,7 +233,7 @@ export function mergeOwnedWorkspaceMaps(
       'browserPagesByWorkspace',
       stored.browserPagesByWorkspace,
       incoming.browserPagesByWorkspace,
-      ownsWorkspace
+      ownsBrowserWorkspace
     ],
     [
       'localOnlyScrollbackByTabId',

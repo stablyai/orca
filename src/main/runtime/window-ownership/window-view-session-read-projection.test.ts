@@ -4,7 +4,12 @@ import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
+import type { PersistedBrowserPage } from '../../../shared/workspace-session/workspace-session-state-types'
 import { projectWindowSessionForRead } from './window-view-session-read-projection'
+import {
+  fenceWindowSessionEntriesPatch,
+  fenceWindowSessionStateSave
+} from './window-view-save-fence'
 
 describe('projectWindowSessionForRead', () => {
   it('projects session:get reads to only the requesting window’s owned workspaces and tabs', () => {
@@ -81,5 +86,157 @@ describe('projectWindowSessionForRead', () => {
     expect(Object.keys(forProject.terminalLayoutsByTabId)).toEqual(['tab-proj'])
     expect(Object.keys(forProject.openFilesByWorktree ?? {})).toEqual([wsProject])
     expect(forProject.activeWorktreeId).toBeNull()
+  })
+
+  it('projects and fences browserPagesByWorkspace by owning worktree instead of treating browserWorkspaceId as a worktreeId', () => {
+    const wsMain = 'repo-b::/main'
+    const wsPopout = 'repo-a::/popout'
+    const owners = new Map([
+      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsMain), MAIN_WINDOW_KEY],
+      [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wsPopout), 'win-popout']
+    ])
+    const ownerOf = (ws: ReturnType<typeof workspaceIdentityOf>): string =>
+      owners.get(ws) ?? MAIN_WINDOW_KEY
+
+    const page = (
+      id: string,
+      workspaceId: string,
+      worktreeId: string,
+      url: string
+    ): PersistedBrowserPage => ({
+      id,
+      workspaceId,
+      worktreeId,
+      url,
+      title: url,
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 1
+    })
+
+    const stored = {
+      activeRepoId: 'repo-b',
+      activeWorktreeId: wsMain,
+      activeTabId: null,
+      tabsByWorktree: {},
+      terminalLayoutsByTabId: {},
+      browserTabsByWorktree: {
+        [wsMain]: [
+          {
+            id: 'browser-ws-main',
+            worktreeId: wsMain,
+            url: 'http://127.0.0.1:3000/main',
+            title: 'Main',
+            loading: false,
+            faviconUrl: null,
+            canGoBack: false,
+            canGoForward: false,
+            loadError: null,
+            createdAt: 1
+          }
+        ],
+        [wsPopout]: [
+          {
+            id: 'browser-ws-popout',
+            worktreeId: wsPopout,
+            url: 'http://127.0.0.1:3000/popout-1',
+            title: 'Popout 1',
+            loading: false,
+            faviconUrl: null,
+            canGoBack: false,
+            canGoForward: false,
+            loadError: null,
+            createdAt: 2
+          }
+        ]
+      },
+      browserPagesByWorkspace: {
+        'browser-ws-main': [
+          page('page-main', 'browser-ws-main', wsMain, 'http://127.0.0.1:3000/main')
+        ],
+        'browser-ws-popout': [
+          page('page-popout', 'browser-ws-popout', wsPopout, 'http://127.0.0.1:3000/popout-1')
+        ]
+      }
+    }
+
+    const forMain = projectWindowSessionForRead(stored, null, MAIN_WINDOW_KEY, ownerOf, true)
+    expect(Object.keys(forMain.browserPagesByWorkspace ?? {})).toEqual(['browser-ws-main'])
+
+    const forPopout = projectWindowSessionForRead(stored, null, 'win-popout', ownerOf, true)
+    expect(Object.keys(forPopout.browserPagesByWorkspace ?? {})).toEqual(['browser-ws-popout'])
+
+    // Secondary window updates its own browser page URL and creates a new browser workspace,
+    // while attempting to overwrite main's browser workspace: only owned entries pass the fence.
+    const navigatedPopoutPage = page(
+      'page-popout',
+      'browser-ws-popout',
+      wsPopout,
+      'http://127.0.0.1:3000/popout-2'
+    )
+    const createdPopoutPage = page(
+      'page-new',
+      'browser-ws-new',
+      wsPopout,
+      'http://127.0.0.1:3000/new'
+    )
+    const spoofedMainPage = page(
+      'page-main',
+      'browser-ws-main',
+      wsPopout,
+      'http://127.0.0.1:3000/hijack'
+    )
+
+    const { entriesPatch } = fenceWindowSessionEntriesPatch(
+      stored,
+      {
+        fields: {},
+        entries: {
+          browserPagesByWorkspace: {
+            set: {
+              'browser-ws-popout': [navigatedPopoutPage],
+              'browser-ws-new': [createdPopoutPage],
+              'browser-ws-main': [spoofedMainPage]
+            },
+            remove: ['browser-ws-main']
+          }
+        }
+      },
+      null,
+      'win-popout',
+      ownerOf,
+      true
+    )
+    expect(entriesPatch.entries.browserPagesByWorkspace).toEqual({
+      set: {
+        'browser-ws-popout': [navigatedPopoutPage],
+        'browser-ws-new': [createdPopoutPage]
+      },
+      remove: []
+    })
+
+    const { state: fencedSave } = fenceWindowSessionStateSave(
+      stored,
+      {
+        ...stored,
+        browserPagesByWorkspace: {
+          'browser-ws-main': [spoofedMainPage],
+          'browser-ws-popout': [navigatedPopoutPage]
+        }
+      },
+      null,
+      'win-popout',
+      ownerOf,
+      true
+    )
+    expect(fencedSave.browserPagesByWorkspace?.['browser-ws-main']?.[0]?.url).toBe(
+      'http://127.0.0.1:3000/main'
+    )
+    expect(fencedSave.browserPagesByWorkspace?.['browser-ws-popout']?.[0]?.url).toBe(
+      'http://127.0.0.1:3000/popout-2'
+    )
   })
 })

@@ -24,6 +24,9 @@ type WindowRenderSnapshot = {
   readonly mountedTabIds: readonly string[]
   readonly mountedPtyIds: readonly string[]
   readonly openFileIds: readonly string[]
+  readonly browserTabIds: readonly string[]
+  readonly mountedWebviewTabIds: readonly string[]
+  readonly emulatorTabIds: readonly string[]
 }
 
 export async function findPageByWindowKey(
@@ -132,35 +135,55 @@ async function readWindowRenderSnapshot(page: Page): Promise<WindowRenderSnapsho
       if (!store) {
         return null
       }
-      const drawnWorkspaces = Object.entries(store.tabsByWorktree)
-        .filter(([, tabs]) => Array.isArray(tabs) && tabs.length > 0)
-        .map(([wsId]) => wsId)
-      const managers = window.__paneManagers ? [...window.__paneManagers.entries()] : []
-      const mountedTabIds = managers.map(([tabId]) => tabId)
-      const mountedPtyIds = new Set<string>()
-      for (const [, manager] of managers) {
-        for (const pane of manager.getPanes()) {
-          const ptyId = pane.container?.dataset?.ptyId
-          if (ptyId) {
-            mountedPtyIds.add(ptyId)
+      const drawnWorkspaceSet = new Set<string>()
+      const addDrawn = (map: Record<string, readonly unknown[] | undefined> | undefined): void => {
+        for (const [wsId, items] of Object.entries(map ?? {})) {
+          if (Array.isArray(items) && items.length > 0) {
+            drawnWorkspaceSet.add(wsId)
           }
         }
       }
-      for (const node of document.querySelectorAll<HTMLElement>('[data-pty-id]')) {
-        const ptyId = node.dataset.ptyId
-        if (ptyId) {
-          mountedPtyIds.add(ptyId)
-        }
-      }
-      const openFileIds = store.openFiles.map((file) => file.id)
+      addDrawn(store.tabsByWorktree)
+      addDrawn(store.browserTabsByWorktree)
+      addDrawn(store.unifiedTabsByWorktree)
+      const browserTabIds = Object.values(store.browserTabsByWorktree ?? {})
+        .flatMap((tabs) => tabs ?? [])
+        .map((tab) => tab.id)
+      const emulatorTabIds = Object.values(store.unifiedTabsByWorktree ?? {})
+        .flatMap((tabs) => tabs ?? [])
+        .filter((tab) => tab.contentType === 'simulator')
+        .map((tab) => tab.id)
+      const mountedWebviewTabIds = [
+        ...document.querySelectorAll<HTMLElement>('[data-browser-overlay-tab-id]')
+      ]
+        .filter((slot) =>
+          Boolean(slot.dataset.browserOverlayTabId && slot.querySelector('webview'))
+        )
+        .map((slot) => slot.dataset.browserOverlayTabId!)
+      const managers = window.__paneManagers ? [...window.__paneManagers.entries()] : []
+      const mountedTabIds = managers.map(([tabId]) => tabId)
+      const mountedPtyIds = new Set<string>([
+        ...managers.flatMap(([, manager]) =>
+          manager
+            .getPanes()
+            .map((pane) => pane.container?.dataset?.ptyId)
+            .filter((id): id is string => Boolean(id))
+        ),
+        ...[...document.querySelectorAll<HTMLElement>('[data-pty-id]')]
+          .map((node) => node.dataset.ptyId)
+          .filter((id): id is string => Boolean(id))
+      ])
       return {
         windowKey,
         windowKind,
         activeWorktreeId: store.activeWorktreeId ?? null,
-        drawnWorkspaces,
+        drawnWorkspaces: [...drawnWorkspaceSet],
         mountedTabIds,
         mountedPtyIds: [...mountedPtyIds],
-        openFileIds
+        openFileIds: store.openFiles.map((file) => file.id),
+        browserTabIds,
+        mountedWebviewTabIds,
+        emulatorTabIds
       }
     })
     .catch(() => null)
@@ -176,6 +199,9 @@ function findOwnershipViolations(
   const seenTabs = new Map<string, string>()
   const seenPtys = new Map<string, string>()
   const seenFiles = new Map<string, string>()
+  const seenBrowserTabs = new Map<string, string>()
+  const seenWebviews = new Map<string, string>()
+  const seenEmulatorTabs = new Map<string, string>()
 
   const checkUnique = (
     map: Map<string, string>,
@@ -222,6 +248,15 @@ function findOwnershipViolations(
     }
     for (const fileId of snap.openFileIds) {
       checkUnique(seenFiles, fileId, snap.windowKey, 'open editor file')
+    }
+    for (const browserTabId of snap.browserTabIds) {
+      checkUnique(seenBrowserTabs, browserTabId, snap.windowKey, 'browser tab')
+    }
+    for (const webviewTabId of snap.mountedWebviewTabIds) {
+      checkUnique(seenWebviews, webviewTabId, snap.windowKey, 'mounted browser webview')
+    }
+    for (const emulatorTabId of snap.emulatorTabIds) {
+      checkUnique(seenEmulatorTabs, emulatorTabId, snap.windowKey, 'emulator tab')
     }
   }
   return violations

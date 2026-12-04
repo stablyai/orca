@@ -23,6 +23,15 @@ import {
   findPageByWindowKey,
   quitAppPreservingWindowList
 } from './helpers/multi-window-golden-assertions'
+import {
+  activateBrowserTabInWorkspace,
+  evalInBrowserGuest,
+  readShellPidInTerminal,
+  startMoveFixtureServer,
+  waitForBrowserGuestReady,
+  waitForStoreBrowserUrl,
+  waitForWebContentsDestroyed
+} from './helpers/multi-window-pane-move-probes'
 
 async function ensureTerminalAndTypeMarker(
   page: Page,
@@ -423,5 +432,295 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
     await session.dispose(currentApp)
     cleanupTestRepository(repoAPath)
     cleanupTestRepository(repoBPath)
+  }
+})
+
+test('@golden multi-window pane move: browser (D6 session), emulator pane, and terminal PID/scrollback across pop-out and move back', async (// oxlint-disable-next-line no-empty-pattern -- manages its own session, repo, and fixture server
+{}, testInfo) => {
+  // Multi-window pane move spans launching a workspace pop-out, live browser navigations, emulator overlay transfer, and move-back verification.
+  test.setTimeout(240_000)
+
+  const repoPath = createSeededTestRepo({ publishPath: false })
+  const server = await startMoveFixtureServer()
+  const session = createRestartSession(testInfo)
+  let currentApp: ElectronApplication | undefined
+
+  try {
+    const launched = await session.launch()
+    currentApp = launched.app
+    const mainPage = launched.page
+    await waitForSessionReady(mainPage)
+    await dismissSetupScriptPrompts(mainPage)
+
+    const repo = await attachGitRepo(mainPage, repoPath, 2)
+    const wt1 = repo.primaryWorktreeId
+    const wt2 = repo.worktreeIds.find((id) => id !== wt1)!
+    expect(wt2).toBeTruthy()
+
+    // 1. Live terminal in wt1: record PTY id, shell PID, and initial scrollback.
+    const terminal = await ensureTerminalAndTypeMarker(mainPage, wt1, 'mw-move-sb1', '-ok')
+    const initialShellPid = await readShellPidInTerminal(mainPage, terminal.ptyId, 'MW_PID_MAIN')
+
+    // 2. Live emulator pane in wt1 (enabled in settings so its overlay mounts and transfers).
+    const simulatorTabId = await mainPage.evaluate((wt) => {
+      const store = window.__store!
+      store.setState((state) => ({
+        settings: {
+          ...state.settings!,
+          mobileEmulatorEnabled: true
+        }
+      }))
+      const refreshed = store.getState()
+      refreshed.setActiveView('terminal')
+      refreshed.setActiveWorktree(wt)
+      const tab = refreshed.createUnifiedTab(wt, 'simulator', {
+        label: 'Mobile Emulator',
+        recordInteraction: false
+      })
+      refreshed.activateTab(tab.id)
+      return tab.id
+    }, wt1)
+    const mainEmulatorPane = mainPage.locator('[data-emulator-pane]:visible').first()
+    await expect(mainEmulatorPane).toBeVisible({ timeout: 20_000 })
+    const mainEmulatorBox = await mainEmulatorPane.boundingBox()
+    expect(mainEmulatorBox?.width ?? 0).toBeGreaterThan(100)
+    expect(mainEmulatorBox?.height ?? 0).toBeGreaterThan(100)
+
+    // 3. Live browser pane in wt1: load step 1, navigate to step 2, set cookie + localStorage + ephemeral JS marker.
+    const url1 = server.url(1)
+    const url2 = server.url(2)
+    const url3 = server.url(3)
+    const { browserTabId, browserPageId } = await mainPage.evaluate(
+      ({ wt, url }) => {
+        const store = window.__store!.getState()
+        const tab = store.createBrowserTab(wt, url)
+        const pageId = tab.activePageId ?? store.browserPagesByWorkspace[tab.id]?.[0]?.id ?? tab.id
+        return { browserTabId: tab.id, browserPageId: pageId }
+      },
+      { wt: wt1, url: url1 }
+    )
+    await activateBrowserTabInWorkspace(mainPage, wt1, browserTabId)
+    await waitForBrowserGuestReady(mainPage, browserTabId, browserPageId, url1)
+
+    await evalInBrowserGuest(
+      mainPage,
+      browserTabId,
+      `location.href = ${JSON.stringify(url2)}; true`
+    )
+    const mainGuestWcId1 = await waitForBrowserGuestReady(
+      mainPage,
+      browserTabId,
+      browserPageId,
+      url2
+    )
+    await waitForStoreBrowserUrl(mainPage, browserTabId, url2)
+
+    await evalInBrowserGuest(
+      mainPage,
+      browserTabId,
+      `document.cookie = 'mw_cookie=alive_across_move; path=/; max-age=3600';
+       localStorage.setItem('mw_ls', 'alive_across_move');
+       window.__mwEphemeral = 'main-only';
+       true`
+    )
+    expect(
+      await evalInBrowserGuest<{ cookie: string; ls: string | null; ephemeral: unknown }>(
+        mainPage,
+        browserTabId,
+        `({ cookie: document.cookie, ls: localStorage.getItem('mw_ls'), ephemeral: window.__mwEphemeral })`
+      )
+    ).toEqual({
+      cookie: 'mw_cookie=alive_across_move',
+      ls: 'alive_across_move',
+      ephemeral: 'main-only'
+    })
+
+    await assertNothingShownTwice(
+      currentApp,
+      1,
+      'before popping out wt1 with browser/emulator/terminal'
+    )
+
+    // 4. Pop out wt1 into a new workspace window.
+    const popoutWindowKey = await claimNewWindow(mainPage, {
+      kind: 'workspace',
+      hostId: 'local',
+      workspaceKey: wt1
+    })
+    const popoutPage = await findPageByWindowKey(currentApp, popoutWindowKey)
+    await popoutPage.waitForLoadState('domcontentloaded')
+    await waitForSessionReady(popoutPage)
+    await expect(popoutPage.getByTestId('workspace-window-move-back')).toBeVisible({
+      timeout: 20_000
+    })
+
+    // Main's old browser guest must be disposed and nothing duplicated across windows.
+    await expect(mainPage.locator('webview')).toHaveCount(0, { timeout: 20_000 })
+    await expect(mainPage.locator('[data-emulator-pane]')).toHaveCount(0, { timeout: 20_000 })
+    await waitForWebContentsDestroyed(currentApp, mainGuestWcId1)
+    await assertNothingShownTwice(currentApp, 2, 'after popping out wt1')
+
+    // 5. Verify browser pane in pop-out (D6): same URL, cookies & localStorage kept, fresh guest (reloaded).
+    await activateBrowserTabInWorkspace(popoutPage, wt1, browserTabId)
+    const popoutGuestWcId = await waitForBrowserGuestReady(
+      popoutPage,
+      browserTabId,
+      browserPageId,
+      url2
+    )
+    expect(popoutGuestWcId).not.toBe(mainGuestWcId1)
+    const popoutBrowserState = await evalInBrowserGuest<{
+      cookie: string
+      ls: string | null
+      ephemeral: unknown
+    }>(
+      popoutPage,
+      browserTabId,
+      `({ cookie: document.cookie, ls: localStorage.getItem('mw_ls'), ephemeral: window.__mwEphemeral ?? null })`
+    )
+    expect(popoutBrowserState.cookie).toContain('mw_cookie=alive_across_move')
+    expect(popoutBrowserState.ls).toBe('alive_across_move')
+    // D6: moving across BrowserWindows creates a fresh <webview> guest, so ephemeral JS globals reset.
+    expect(popoutBrowserState.ephemeral).toBeNull()
+
+    // Navigate inside pop-out to step 3 and write new cookie + localStorage before moving back.
+    await evalInBrowserGuest(
+      popoutPage,
+      browserTabId,
+      `location.href = ${JSON.stringify(url3)}; true`
+    )
+    await waitForBrowserGuestReady(popoutPage, browserTabId, browserPageId, url3)
+    await waitForStoreBrowserUrl(popoutPage, browserTabId, url3)
+    await evalInBrowserGuest(
+      popoutPage,
+      browserTabId,
+      `document.cookie = 'mw_cookie_popout=from_popout; path=/; max-age=3600';
+       localStorage.setItem('mw_ls_popout', 'from_popout');
+       true`
+    )
+    expect(
+      await evalInBrowserGuest<{ cookie: string; lsPopout: string | null }>(
+        popoutPage,
+        browserTabId,
+        `({ cookie: document.cookie, lsPopout: localStorage.getItem('mw_ls_popout') })`
+      )
+    ).toEqual({
+      cookie: expect.stringContaining('mw_cookie_popout=from_popout'),
+      lsPopout: 'from_popout'
+    })
+
+    // 6. Verify emulator pane in pop-out (survives > 1.5 s past main's unmount grace window).
+    await popoutPage.evaluate(
+      ({ wt, tabId }) => {
+        const store = window.__store!.getState()
+        store.setActiveView('terminal')
+        store.setActiveWorktree(wt)
+        store.activateTab(tabId)
+      },
+      { wt: wt1, tabId: simulatorTabId }
+    )
+    const popoutEmulatorPane = popoutPage.locator('[data-emulator-pane]:visible').first()
+    await expect(popoutEmulatorPane).toBeVisible({ timeout: 20_000 })
+    const popoutEmulatorBox = await popoutEmulatorPane.boundingBox()
+    expect(popoutEmulatorBox?.width ?? 0).toBeGreaterThan(100)
+    expect(popoutEmulatorBox?.height ?? 0).toBeGreaterThan(100)
+
+    // 7. Verify terminal in pop-out keeps the exact same PTY, live shell PID, and scrollback.
+    await popoutPage.evaluate(
+      ({ wt, tabId }) => {
+        const store = window.__store!.getState()
+        store.setActiveView('terminal')
+        store.setActiveWorktree(wt)
+        store.setActiveTab(tabId)
+      },
+      { wt: wt1, tabId: terminal.tabId }
+    )
+    await waitForActiveTerminalManager(popoutPage, 30_000)
+    const popoutPtyId = await waitForActivePanePtyId(popoutPage, 30_000)
+    expect(popoutPtyId).toBe(terminal.ptyId)
+    await waitForTerminalOutput(popoutPage, 'mw-move-sb1-ok', 20_000)
+    const popoutShellPid = await readShellPidInTerminal(popoutPage, popoutPtyId, 'MW_PID_POPOUT')
+    expect(popoutShellPid).toBe(initialShellPid)
+    await execInTerminal(popoutPage, popoutPtyId, splitMarkerEchoCommand('mw-move-sb2', '-ok'))
+    await waitForTerminalOutput(popoutPage, 'mw-move-sb2-ok', 20_000)
+
+    await assertNothingShownTwice(currentApp, 2, 'before moving wt1 back to main')
+
+    // 8. Move wt1 back to main via the workspace window's "Move back" button.
+    await popoutPage.getByTestId('workspace-window-move-back').click()
+    await waitForWebContentsDestroyed(currentApp, popoutGuestWcId)
+    const ownershipBackInMain = await assertNothingShownTwice(
+      currentApp,
+      1,
+      'after moving wt1 back to main'
+    )
+    expect(
+      ownershipBackInMain.ownerByWorkspace[workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wt1)] ??
+        'main'
+    ).toBe('main')
+
+    // 9. Verify browser pane back in main: retains step 3 URL navigated in pop-out, plus both cookies & localStorage.
+    await activateBrowserTabInWorkspace(mainPage, wt1, browserTabId)
+    const mainGuestWcId2 = await waitForBrowserGuestReady(
+      mainPage,
+      browserTabId,
+      browserPageId,
+      url3
+    )
+    expect(mainGuestWcId2).not.toBe(popoutGuestWcId)
+    expect(mainGuestWcId2).not.toBe(mainGuestWcId1)
+    const returnedBrowserState = await evalInBrowserGuest<{
+      cookie: string
+      lsMain: string | null
+      lsPopout: string | null
+    }>(
+      mainPage,
+      browserTabId,
+      `({ cookie: document.cookie, lsMain: localStorage.getItem('mw_ls'), lsPopout: localStorage.getItem('mw_ls_popout') })`
+    )
+    expect(returnedBrowserState.cookie).toContain('mw_cookie=alive_across_move')
+    expect(returnedBrowserState.cookie).toContain('mw_cookie_popout=from_popout')
+    expect(returnedBrowserState.lsMain).toBe('alive_across_move')
+    expect(returnedBrowserState.lsPopout).toBe('from_popout')
+
+    // 10. Verify emulator pane back in main.
+    await mainPage.evaluate(
+      ({ wt, tabId }) => {
+        const store = window.__store!.getState()
+        store.setActiveView('terminal')
+        store.setActiveWorktree(wt)
+        store.activateTab(tabId)
+      },
+      { wt: wt1, tabId: simulatorTabId }
+    )
+    const returnedEmulatorPane = mainPage.locator('[data-emulator-pane]:visible').first()
+    await expect(returnedEmulatorPane).toBeVisible({ timeout: 20_000 })
+    const returnedEmulatorBox = await returnedEmulatorPane.boundingBox()
+    expect(returnedEmulatorBox?.width ?? 0).toBeGreaterThan(100)
+    expect(returnedEmulatorBox?.height ?? 0).toBeGreaterThan(100)
+
+    // 11. Verify terminal back in main: same PTY, same shell PID, both scrollback markers intact.
+    await mainPage.evaluate(
+      ({ wt, tabId }) => {
+        const store = window.__store!.getState()
+        store.setActiveView('terminal')
+        store.setActiveWorktree(wt)
+        store.setActiveTab(tabId)
+      },
+      { wt: wt1, tabId: terminal.tabId }
+    )
+    await waitForActiveTerminalManager(mainPage, 30_000)
+    const returnedPtyId = await waitForActivePanePtyId(mainPage, 30_000)
+    expect(returnedPtyId).toBe(terminal.ptyId)
+    await waitForTerminalOutput(mainPage, 'mw-move-sb1-ok', 20_000)
+    await waitForTerminalOutput(mainPage, 'mw-move-sb2-ok', 20_000)
+    const returnedShellPid = await readShellPidInTerminal(mainPage, returnedPtyId, 'MW_PID_RETURN')
+    expect(returnedShellPid).toBe(initialShellPid)
+
+    await assertNothingShownTwice(currentApp, 1, 'after verifying all panes back in main')
+  } finally {
+    await session.dispose(currentApp)
+    await server.close()
+    cleanupTestRepository(repoPath)
   }
 })
