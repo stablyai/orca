@@ -3,7 +3,6 @@ import { agentJournalSubmissionKey } from '../../../../shared/agent-session/jour
 import { claudePromptUuidForSubmission } from '../lifecycle/claude-structured-session-id'
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import {
-  forgetOverflowDispatchWaiter,
   forgetRetiredWaiter,
   forgetWaiter,
   retireWaiter,
@@ -77,10 +76,10 @@ export function rejectClaudeDispatchWaiters(
     named.has(waiter.sentUuid)
   )
   // Release and report each waiter together to preserve host ownership.
-  const report = (clientMessageId: string | null): void => {
-    if (clientMessageId) {
+  const report = (waiter: ClaudeDispatchWaiter): void => {
+    if (waiter.clientMessageId) {
       onSettledLate?.({
-        clientMessageId,
+        clientMessageId: waiter.clientMessageId,
         state: 'rejected',
         unrun: true,
         ...claudeDispatchRejection(fact)
@@ -90,14 +89,11 @@ export function rejectClaudeDispatchWaiters(
   for (const waiter of activeWaiters) {
     forgetWaiter(session, waiter)
     waiter.resolve(null)
-    report(waiter.clientMessageId)
+    report(waiter)
   }
   for (const waiter of retiredWaiters) {
     forgetRetiredWaiter(session, waiter)
-    report(waiter.clientMessageId)
-  }
-  for (const uuid of named) {
-    report(forgetOverflowDispatchWaiter(session, uuid)?.clientMessageId ?? null)
+    report(waiter)
   }
 }
 

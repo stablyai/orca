@@ -109,7 +109,7 @@ export class AcpKeptSession {
   }
 
   /** Acks the replay once the chat's reader took it, within a bound (see `settleRelayedReplay`). */
-  replaySettled(signal?: AbortSignal): Promise<boolean> {
+  replaySettled(signal?: AbortSignal): Promise<void> {
     return settleRelayedReplay(this.child, signal)
   }
 

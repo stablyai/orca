@@ -18,63 +18,6 @@ export function* journalDomainEnteredInputs(scope: JournalSqlScope) {
   }
 }
 
-/** Bounded newest-first entered unsettled inputs: unrecovered first, then recovered unknowns. */
-export function journalDomainPrioritizedEnteredInputs(
-  scope: JournalSqlScope,
-  limit: number
-): AgentJournalSubmission[] {
-  if (limit <= 0) {
-    return []
-  }
-  const selected: AgentJournalSubmission[] = []
-  const collect = (sql: string, ...params: readonly number[]): void => {
-    const rows = scope.db.prepare(sql).all(...scope.prefix, ...params)
-    for (const row of rows) {
-      scope.examined(row)
-      const input = scope.decode<AgentJournalSubmission>(row.payload_json)
-      if (input && !isQueuedAgentJournalSubmission(input)) {
-        selected.push(input)
-      }
-    }
-  }
-  // Pre-open handed sends sit at the low-ordinal head ahead of post-open queued=1 rows; bound with LIMIT then reverse to newest-first.
-  const unrecovered: AgentJournalSubmission[] = []
-  const unrecoveredRows = scope.db
-    .prepare(
-      `SELECT payload_json FROM (
-        SELECT payload_json, queued
-        FROM journal_submission_attempts INDEXED BY journal_submission_recovery
-        WHERE session_id=? AND epoch=? AND current=1
-          AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
-        ORDER BY ordinal ASC,message_id ASC LIMIT ?
-      ) WHERE queued=0`
-    )
-    .all(...scope.prefix, limit)
-  for (const row of unrecoveredRows) {
-    scope.examined(row)
-    const input = scope.decode<AgentJournalSubmission>(row.payload_json)
-    if (input && !isQueuedAgentJournalSubmission(input)) {
-      unrecovered.push(input)
-    }
-  }
-  selected.push(...unrecovered.toReversed())
-  const remaining = limit - selected.length
-  if (remaining > 0) {
-    collect(
-      `SELECT payload_json FROM (
-        SELECT payload_json, dispatch_state, recovered, queued
-        FROM journal_submission_attempts INDEXED BY journal_submission_unsettled
-        WHERE session_id=? AND epoch=? AND current=1
-          AND dispatch_state IN ('pending','unknown')
-        ORDER BY ordinal DESC,message_id DESC LIMIT ?
-      ) WHERE dispatch_state='unknown' AND recovered=1 AND queued=0 LIMIT ?`,
-      limit,
-      remaining
-    )
-  }
-  return selected
-}
-
 export function* journalDomainSendingInputs(scope: JournalSqlScope) {
   yield* journalDomainUnsettledInputs(scope, true)
 }

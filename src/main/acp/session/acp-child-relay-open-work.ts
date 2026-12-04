@@ -83,9 +83,8 @@ export async function acpChildKeptLaunchOutgrown(
 export async function acpChildReplaySettled(
   session: AcpStructuredChild | undefined,
   signal?: AbortSignal
-): Promise<boolean> {
-  if (!session || session.ended) {
-    return false
+): Promise<void> {
+  if (session && !session.ended) {
+    await session.connection.kept?.replaySettled(signal)
   }
-  return session.connection.kept ? await session.connection.kept.replaySettled(signal) : true
 }

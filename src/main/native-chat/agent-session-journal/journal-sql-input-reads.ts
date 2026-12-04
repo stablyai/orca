@@ -18,7 +18,6 @@ import {
   journalDomainFirstQueuedInput,
   journalDomainLinkedInputs,
   journalDomainNewestTurn,
-  journalDomainPrioritizedEnteredInputs,
   journalDomainSendingInputs,
   journalDomainUnsettledInputs
 } from './journal-domain-input-populations'
@@ -61,13 +60,7 @@ function readInput(
     case 'first-queued':
       return { kind: operation.kind, submission: journalDomainFirstQueuedInput(scope) }
     case 'entered-submissions':
-      return {
-        kind: operation.kind,
-        submissions:
-          operation.prioritizedLimit !== undefined
-            ? journalDomainPrioritizedEnteredInputs(scope, operation.prioritizedLimit)
-            : [...journalDomainEnteredInputs(scope)]
-      }
+      return { kind: operation.kind, submissions: [...journalDomainEnteredInputs(scope)] }
     case 'sending-submissions':
       return { kind: operation.kind, submissions: [...journalDomainSendingInputs(scope)] }
     case 'pending-submissions':

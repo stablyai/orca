@@ -196,7 +196,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     signal
   ) => {
     const s = this.sessions.get(id)
-    return s && !s.ended ? ((await s.connection.relay?.replaySettled?.(signal)) ?? true) : false
+    if (s && !s.ended) {
+      await s.connection.relay?.replaySettled?.(signal)
+    }
   }
 
   holdsLiveProviderProcess = codexHoldsLiveProviderProcess(this.sessions, this.acquisitions)

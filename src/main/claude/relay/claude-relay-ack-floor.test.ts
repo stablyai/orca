@@ -143,47 +143,4 @@ describe('Claude relay ack floor', () => {
     expect(floor.floor(5)).toBe(4)
     expect(floor.floor(6)).toBe(null)
   })
-
-  it('holds the ack floor at active command_lifecycle within a turn, lifts at root result, and clears on control_response cancel', () => {
-    const floor = claudeRelayAckFloor()
-    // Queued command during a running turn holds the floor until settled or lifted by root result.
-    floor.observe(10, frame({ type: 'command_lifecycle', command_uuid: 'cmd-1', state: 'queued' }))
-    expect(floor.floor(15)).toBe(10)
-    // A saved root result must lift commands so replay never restarts before a saved turn's result.
-    floor.observe(20, frame({ type: 'result', session_id: 's', user_message_uuid: 'other-cmd' }))
-    expect(floor.floor(20)).toBe(null)
-
-    // Started command after a root result holds the floor until echo or idle.
-    floor.observe(30, frame({ type: 'command_lifecycle', command_uuid: 'cmd-1', state: 'started' }))
-    expect(floor.floor(30)).toBe(30)
-    floor.observe(40, frame({ type: 'user', uuid: 'cmd-1', session_id: 's' }))
-    expect(floor.floor(35)).toBe(30)
-    expect(floor.floor(40)).toBe(null)
-
-    // control_response interrupt cancellation releases queued commands without pinning keepFrom.
-    floor.observe(45, frame({ type: 'command_lifecycle', command_uuid: 'cmd-c', state: 'queued' }))
-    expect(floor.floor(45)).toBe(45)
-    floor.observe(
-      46,
-      frame({
-        type: 'control_response',
-        response: { subtype: 'success', response: { cancelled: ['cmd-c'], still_queued: [] } }
-      })
-    )
-    expect(floor.floor(46)).toBe(null)
-
-    // Started command ended unanswered by idle releases at idle; spool release drops evicted holds.
-    floor.observe(50, frame({ type: 'command_lifecycle', command_uuid: 'cmd-2', state: 'started' }))
-    floor.observe(
-      55,
-      frame({ type: 'system', subtype: 'session_state_changed', state: 'idle', session_id: 's' })
-    )
-    expect(floor.floor(54)).toBe(50)
-    expect(floor.floor(55)).toBe(null)
-
-    floor.observe(60, frame({ type: 'command_lifecycle', command_uuid: 'cmd-3', state: 'queued' }))
-    expect(floor.floor(60)).toBe(60)
-    floor.released?.(60)
-    expect(floor.floor(60)).toBe(null)
-  })
 })

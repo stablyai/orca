@@ -149,7 +149,7 @@ export type AgentSessionJournalReads = {
    *  as (its admission family). */
   submissionBody(
     clientMessageId: string,
-    options?: { family?: true; signal?: AbortSignal }
+    options?: { family?: true }
   ): Promise<AgentJournalMessageItem | null>
   receiptFor(clientMessageId: string): Promise<AgentJournalAcceptanceReceipt | null>
   pendingSubmissions(): Promise<AgentJournalSubmission[]>

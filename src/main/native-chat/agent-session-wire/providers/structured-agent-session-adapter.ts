@@ -297,8 +297,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   }): (() => boolean) | undefined
   /** Undefined without a live child; then the host conservatively treats unanswered sends as held. */
   heldSends?(sessionId: string): ReadonlySet<string> | undefined
-  /** Wait (bounded) for a reattached kept agent's spooled replay to settle; false if unconsumed. */
-  awaitKeptReplaySettled?(sessionId: string, signal?: AbortSignal): Promise<boolean>
+  /** Wait (bounded) for a reattached kept agent's spooled replay to settle into the journal. */
+  awaitKeptReplaySettled?(sessionId: string, signal?: AbortSignal): Promise<void>
   /** Prove this acquisition’s root alive for lease renewal; absent/false falls back to PID probing. */
   holdsLiveProviderProcess?(sessionId: string, acquisitionGeneration: string): boolean
   /** This acquisition reattached a kept agent that had already ended; it only replays its output. */

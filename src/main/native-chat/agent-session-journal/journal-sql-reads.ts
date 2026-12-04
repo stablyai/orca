@@ -40,10 +40,9 @@ export function journalSqlReads(
   }
   const metadata = (signal?: AbortSignal) => read({ kind: 'metadata' }, { signal })
   const input: JournalInputReader = async <K extends JournalInputRead['kind']>(
-    operation: Extract<JournalInputRead, { kind: K }>,
-    options?: { signal?: AbortSignal }
+    operation: Extract<JournalInputRead, { kind: K }>
   ) => {
-    const { result } = await read({ kind: 'input-read', operation }, options)
+    const { result } = await read({ kind: 'input-read', operation })
     if (result.kind !== operation.kind) {
       throw new Error(`journal input reader answered ${result.kind} for ${operation.kind}`)
     }
@@ -180,14 +179,11 @@ export function journalSqlReads(
       (await read({ kind: 'submission', clientMessageId })).submission,
     submissionBody: async (clientMessageId, options) =>
       (
-        await read(
-          {
-            kind: 'submission-body',
-            clientMessageId,
-            ...(options?.family ? { family: true } : {})
-          },
-          options?.signal ? { signal: options.signal } : undefined
-        )
+        await read({
+          kind: 'submission-body',
+          clientMessageId,
+          ...(options?.family ? { family: true } : {})
+        })
       ).body,
     receiptFor: async (clientMessageId) =>
       (await read({ kind: 'acceptance', clientMessageId })).receipt,

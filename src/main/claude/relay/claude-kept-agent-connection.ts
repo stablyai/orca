@@ -31,7 +31,7 @@ export type ClaudeKeptAgentRelay = {
   /** Lets the kept output through once the chat can route it. */
   releaseOutput: () => void
   /** Acks the replay once the chat's reader took it, within a bound (see `settleRelayedReplay`). */
-  replaySettled?: (signal?: AbortSignal) => Promise<boolean>
+  replaySettled?: (signal?: AbortSignal) => Promise<void>
   /** Background tasks open when the last app let go, and those that ended since: this app never
    *  saw them start, so each is restated and the replayed end settles one that ended. */
   taskIds: readonly string[]

@@ -76,12 +76,9 @@ export function reconcileKeptReplaySubmissions(
           return
         }
       }
-      const settle = context.deps.adapter.awaitKeptReplaySettled?.(sessionId, signal)
-      if (settle) {
-        const settled = await waitForPromiseWithSignal(settle, signal)
-        if (signal.aborted || !settled) {
-          return
-        }
+      const settled = context.deps.adapter.awaitKeptReplaySettled?.(sessionId, signal)
+      if (settled) {
+        await waitForPromiseWithSignal(settled, signal)
       }
       const barrier = await waitForPromiseWithSignal(eventSink.drained(), signal)
       if (signal.aborted || !barrier.ok) {

@@ -1,8 +1,4 @@
 import type { ProviderRelayAckFloor } from '../../provider-relay/relayed-provider-output'
-import {
-  createClaudeRelayCommandFloor,
-  parseClaudeRelayAckFloorFrame
-} from './claude-relay-command-floor'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -25,10 +21,21 @@ function contentIds(frame: Record<string, unknown>, type: string, key: string): 
  * so a later attach must replay from the `message_start`: acks stop just before the oldest message
  * whose final hasn't landed or whose tool calls haven't returned.
  */
+const TYPE_PREFIX = '{"type":"'
+/** What a line of each type must contain to matter; null parses it, a type not listed is skipped. */
+const NEEDLES: Readonly<Record<string, string | null>> = {
+  stream_event: '"message_st',
+  assistant: '"tool_use"',
+  user: '"tool_result"',
+  system: '"task_',
+  result: null
+}
+/** A line that doesn't start with its type (no CLI writes one) is checked the slow way. */
+const UNORDERED_NEEDLES = ['"message_st', '"assistant"', '"result"', '"tool_result"', '"task_']
+
 export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
   floor: (through?: number) => number | null
 } {
-  const commands = createClaudeRelayCommandFloor()
   /** Each stream scope's open message, by the seq of its `message_start`. */
   const open = new Map<string, number>()
   /** Each scope's stopped messages in order, each held until the reader is past its stop: the
@@ -123,7 +130,6 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
   /** A lift past a still-streaming message's start: the next ack reports the cut. */
   let cut = false
   const keepAfter = (seq: number): void => {
-    commands.keepAfter(seq)
     for (const from of open.values()) {
       cut ||= from <= seq
     }
@@ -138,7 +144,6 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
   }
   return {
     released: (seq) => {
-      commands.released(seq)
       // The daemon dropped them through `seq`: they can't replay whole, so they hold nothing.
       for (const [scope, from] of open) {
         if (from <= seq) {
@@ -172,11 +177,27 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
       return took
     },
     observe: (seq, line) => {
-      const frame = parseClaudeRelayAckFloorFrame(line, commands.hasOpen())
-      if (!frame) {
+      // One prefix read and at most one scan per line: the CLI writes `type` first. Only stream
+      // starts and stops, tool calls, tool results, task ends and results matter.
+      const type = line.startsWith(TYPE_PREFIX)
+        ? line.slice(TYPE_PREFIX.length, line.indexOf('"', TYPE_PREFIX.length))
+        : null
+      const needle = type === null ? null : NEEDLES[type]
+      if (needle === undefined || (needle !== null && !line.includes(needle))) {
         return
       }
-      commands.observe(seq, frame)
+      if (type === null && !UNORDERED_NEEDLES.some((key) => line.includes(key))) {
+        return
+      }
+      let frame: unknown
+      try {
+        frame = JSON.parse(line)
+      } catch {
+        return
+      }
+      if (!isRecord(frame)) {
+        return
+      }
       if (frame.type === 'result') {
         // A turn's end closes its own streams, even one the CLI never finished; a background
         // subagent's work goes on past it.
@@ -250,10 +271,8 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
     },
     // `through`: how far the reader took; without it a stopped message holds nothing.
     floor: (through?: number) => {
-      const bound = through ?? Number.POSITIVE_INFINITY
-      endsThrough(bound)
-      const commandFloor = commands.floor(bound)
-      const held: number[] = commandFloor === null ? [] : [commandFloor]
+      endsThrough(through ?? Number.POSITIVE_INFINITY)
+      const held: number[] = []
       for (const [scope, stopped] of closed) {
         // Stops come in order, so the reader passed a prefix; the oldest left holds the scope.
         const passed =

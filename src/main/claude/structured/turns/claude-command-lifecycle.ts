@@ -12,7 +12,6 @@ import {
   rejectClaudeDispatchWaiters,
   releaseClaudeDispatchWaitersInDoubt
 } from '../dispatch/claude-structured-dispatch'
-import { overflowDispatchWaiters } from '../dispatch/claude-structured-dispatch-waiters'
 import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import { claudeText } from '../journal/claude-structured-item-translation'
 import { isRootClaudeFrame } from './claude-turn-opening'
@@ -42,34 +41,6 @@ export function observeClaudeCommandLifecycle(
   )
   const state = message.state
   if (!waiter) {
-    const overflow = commandUuid ? overflowDispatchWaiters(session)?.get(commandUuid) : undefined
-    if (!overflow || !commandUuid) {
-      return
-    }
-    if (state === 'started' || (state === 'queued' && overflow.commandLifecycle !== 'started')) {
-      overflow.commandLifecycle = state
-    } else if (isTerminalState(state) && overflow.commandLifecycle === 'started') {
-      delete overflow.commandLifecycle
-      onSettledLate?.({
-        clientMessageId: overflow.clientMessageId,
-        state: 'unknown',
-        reason: DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED
-      })
-    } else if (isTerminalState(state)) {
-      rejectClaudeDispatchWaiters(
-        session,
-        [commandUuid],
-        agentSessionFailureFact(UNSTARTED_VERDICT[state]),
-        onSettledLate
-      )
-    } else if (state === 'completed' && overflow.commandLifecycle === 'queued') {
-      delete overflow.commandLifecycle
-      onSettledLate?.({
-        clientMessageId: overflow.clientMessageId,
-        state: 'unknown',
-        reason: DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED
-      })
-    }
     return
   }
   if (state === 'started' || (state === 'queued' && waiter.commandLifecycle !== 'started')) {
@@ -157,7 +128,7 @@ export function claudeFrameSendFacts(
 
 /** Include settlements and provider-confirmed lifecycle holds until the host hears them. */
 export function claudeHeldSends(session: ClaudeSession): ReadonlySet<string> {
-  const held = new Set<string>([
+  return new Set([
     ...session.dispatchWaiters.flatMap((waiter) => waiter.clientMessageId ?? []),
     ...session.retiredDispatchWaiters.flatMap((waiter) =>
       waiter.commandLifecycle !== undefined && waiter.clientMessageId
@@ -166,31 +137,14 @@ export function claudeHeldSends(session: ClaudeSession): ReadonlySet<string> {
     ),
     ...(session.unreportedSettlements ?? [])
   ])
-  for (const entry of overflowDispatchWaiters(session)?.values() ?? []) {
-    if (entry.commandLifecycle !== undefined) {
-      held.add(entry.clientMessageId)
-    }
-  }
-  return held
 }
 
 /** Pending lifecycle-tracked sends must keep the idle sweep from resting the child. */
 export function claudeHoldsDispatch(session: ClaudeSession | undefined): boolean {
-  if (!session) {
-    return false
-  }
-  if (
-    session.dispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) ||
-    session.retiredDispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined)
-  ) {
-    return true
-  }
-  for (const entry of overflowDispatchWaiters(session)?.values() ?? []) {
-    if (entry.commandLifecycle !== undefined) {
-      return true
-    }
-  }
-  return false
+  return (
+    session?.dispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) === true ||
+    session?.retiredDispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) === true
+  )
 }
 
 /** Idle can precede queued work starting; release only started, unanswered sends as uncertain. */
@@ -208,16 +162,6 @@ export function releaseClaudeDispatchesUnansweredAtIdle(
           reason: DISPATCH_DOUBT_PROVIDER_IDLE
         })
       }
-    }
-  }
-  for (const entry of overflowDispatchWaiters(session)?.values() ?? []) {
-    if (entry.commandLifecycle === 'started') {
-      delete entry.commandLifecycle
-      onSettledLate?.({
-        clientMessageId: entry.clientMessageId,
-        state: 'unknown',
-        reason: DISPATCH_DOUBT_PROVIDER_IDLE
-      })
     }
   }
   const started = session.dispatchWaiters.filter((waiter) => waiter.commandLifecycle === 'started')
