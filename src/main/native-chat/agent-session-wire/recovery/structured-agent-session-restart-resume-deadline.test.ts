@@ -23,6 +23,11 @@ import { createStructuredAgentSessionLogger } from '../host/structured-agent-ses
 import { claudeAndCodexDeclared } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import {
+  AGENT_SESSION_RESTART_CONTINUATION_NOTE,
+  AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { settledVerdict } from './structured-agent-session-continuation-verdict'
+import {
   continuationDeps,
   RESTART_CONTINUATION_UNANSWERED,
   startStructuredAgentSessionContinuation,
@@ -342,7 +347,7 @@ describe('restart resume bounded post-handover deadline invariants', () => {
         { sessionId: 'chat-ended', behavior: 'attempt-ended-unanswered' },
         { sessionId: 'chat-stuck', behavior: 'hang' }
       ],
-      answerWaitMs: 60,
+      answerWaitMs: 300,
       fastDispatchedTimeout: true
     })
 
@@ -427,10 +432,12 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     }
 
     const handedOverJournal = await openChat('chat-handed-over')
-    const hostHeldJournal = await openChat('chat-host-held')
+    const hostHeldVerdictJournal = await openChat('chat-host-held-verdict')
+    const hostHeldDeadlineJournal = await openChat('chat-host-held-deadline')
     const sessions = new Map([
       ['chat-handed-over', { journal: handedOverJournal }],
-      ['chat-host-held', { journal: hostHeldJournal }]
+      ['chat-host-held-verdict', { journal: hostHeldVerdictJournal }],
+      ['chat-host-held-deadline', { journal: hostHeldDeadlineJournal }]
     ])
 
     const clientMessageIds = new Map<string, string>()
@@ -486,17 +493,27 @@ describe('restart resume bounded post-handover deadline invariants', () => {
       await handedStarted.settleUnanswered()
     }
 
-    const heldStarted = await startStructuredAgentSessionContinuation(
+    const heldVerdictStarted = await startStructuredAgentSessionContinuation(
       continuationDeps(host, async () => true),
-      'chat-host-held',
+      'chat-host-held-verdict',
       {},
-      'cont-host-held'
+      'cont-host-held-verdict'
     )
-    expect('verdict' in heldStarted).toBe(true)
-    if ('verdict' in heldStarted) {
-      // Both verdict() (pending outcome) and deadline settleUnanswered() must leave host-held sends untouched.
-      await heldStarted.verdict()
-      await heldStarted.settleUnanswered()
+    expect('verdict' in heldVerdictStarted).toBe(true)
+    if ('verdict' in heldVerdictStarted) {
+      await heldVerdictStarted.verdict()
+    }
+
+    const heldDeadlineStarted = await startStructuredAgentSessionContinuation(
+      continuationDeps(host, async () => true),
+      'chat-host-held-deadline',
+      {},
+      'cont-host-held-deadline'
+    )
+    expect('verdict' in heldDeadlineStarted).toBe(true)
+    if ('verdict' in heldDeadlineStarted) {
+      // Exercise deadline settleUnanswered() directly on an unclaimed host-held continuation.
+      await heldDeadlineStarted.settleUnanswered()
     }
 
     const handedSubmission = await handedOverJournal.reads.submission(
@@ -506,11 +523,14 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     expect(handedSubmission?.dispatchState).toBe('unknown')
     expect(handedSubmission?.reason).toBe(RESTART_CONTINUATION_UNANSWERED)
 
-    const heldSubmission = await hostHeldJournal.reads.submission(
-      clientMessageIds.get('chat-host-held')!
-    )
-    expect(heldSubmission?.handedOverAt).toBeUndefined()
-    expect(heldSubmission?.dispatchState).toBe('pending')
+    for (const [sessionId, journal] of [
+      ['chat-host-held-verdict', hostHeldVerdictJournal],
+      ['chat-host-held-deadline', hostHeldDeadlineJournal]
+    ] as const) {
+      const heldSubmission = await journal.reads.submission(clientMessageIds.get(sessionId)!)
+      expect(heldSubmission?.handedOverAt).toBeUndefined()
+      expect(heldSubmission?.dispatchState).toBe('pending')
+    }
   })
 
   it('lifts the restart queue hold on continued, refused, and deadline-unanswered outcomes', async () => {
@@ -520,7 +540,7 @@ describe('restart resume bounded post-handover deadline invariants', () => {
         { sessionId: 'queue-refused', behavior: 'reject', queuedPause: true },
         { sessionId: 'queue-deadline', behavior: 'hang', queuedPause: true }
       ],
-      answerWaitMs: 40
+      answerWaitMs: 300
     })
 
     for (const sessionId of ['queue-continued', 'queue-refused', 'queue-deadline']) {
@@ -569,6 +589,7 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     }
     stuckHarness.settlement.publish('chat-stuck-a', probeJournal)
     stuckHarness.settlement.publish('chat-stuck-b', probeJournal)
+    await new Promise((resolve) => setImmediate(resolve))
     expect(probeReads).not.toHaveBeenCalled()
     // Every SendSettlement waiter timer created for the stuck chats was cleared on abort.
     const stuckWaiterTimerIndices = stuckSetTimeoutSpy.mock.calls.flatMap(([, delay], index) =>
@@ -599,6 +620,7 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     expect(result.continued).toEqual([{ sessionId: 'chat-fast-only', outcome: 'continued' }])
     expect(fastHarness.activeSettlementWaits()).toBe(0)
     fastHarness.settlement.publish('chat-fast-only', probeJournal)
+    await new Promise((resolve) => setImmediate(resolve))
     expect(probeReads).not.toHaveBeenCalled()
     const deadlineIndex = fastSetTimeoutSpy.mock.calls.findIndex(([, delay]) => delay === 60_000)
     expect(deadlineIndex).toBeGreaterThanOrEqual(0)
@@ -606,5 +628,232 @@ describe('restart resume bounded post-handover deadline invariants', () => {
     expect(fastClearTimeoutSpy.mock.calls.some(([arg]) => arg === deadlineHandle)).toBe(true)
     expect(fastCompleteSpy).toHaveBeenCalledTimes(1)
     expect(fastFailSpy).not.toHaveBeenCalled()
+  })
+
+  it('avoids unhandled rejections on an already-aborted signal and preserves terminal outcomes at the deadline boundary', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-restart-race-'))
+    roots.push(root)
+    let clock = BASE_TIME
+    const now = () => {
+      clock += 10
+      return clock
+    }
+    const journalDatabase = await openTestAgentSessionDatabase(root)
+    const openChat = async (sessionId: string) => {
+      const journal = await SqlAgentSessionJournal.open({
+        database: journalDatabase,
+        identity: {
+          sessionId,
+          workspaceId: WORKSPACE_ID,
+          hostId: 'local',
+          agent: 'claude',
+          providerHandle: claudeProviderHandle(`prov-${sessionId}`, null)
+        },
+        now
+      })
+      openJournals.push(journal)
+      return journal
+    }
+
+    const abortedJournal = await openChat('chat-pre-aborted')
+    const boundaryJournal = await openChat('chat-boundary-accept')
+    const lateSqlJournal = await openChat('chat-late-sql-accept')
+    const sessions = new Map([
+      ['chat-pre-aborted', { journal: abortedJournal }],
+      ['chat-boundary-accept', { journal: boundaryJournal }],
+      ['chat-late-sql-accept', { journal: lateSqlJournal }]
+    ])
+
+    const settlement = new StructuredAgentSessionSendSettlement((sessionId) => {
+      const journal = sessions.get(sessionId)!.journal
+      return {
+        submission: (id) => journal.reads.submission(id),
+        cursor: () => journal.reads.cursor(),
+        activeTurnId: () => null
+      }
+    })
+    openSettlements.push(settlement)
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      // 1. Pre-aborted signal into settledVerdict and started.verdict(signal) must never leak an unhandled rejection.
+      const preAborted = new AbortController()
+      preAborted.abort()
+      const awaitSettlementSpy = vi.fn(
+        async (sessionId: string, clientMessageId: string, signal?: AbortSignal) => {
+          const res = await settlement.wait(sessionId, clientMessageId, { signal })
+          return res?.value && 'submission' in res.value ? res.value.submission : undefined
+        }
+      )
+      const shortCircuited = await settledVerdict(
+        {
+          awaitSettlement: awaitSettlementSpy,
+          awaitDispatched: async () => undefined
+        },
+        'chat-pre-aborted',
+        'msg-pre-aborted',
+        { dispatchState: 'pending' },
+        preAborted.signal
+      )
+      expect(shortCircuited).toEqual({ sessionId: 'chat-pre-aborted', outcome: 'pending' })
+      expect(awaitSettlementSpy).not.toHaveBeenCalled()
+
+      const clientMessageIds = new Map<string, string>()
+      const boundaryController = new AbortController()
+      let resolveBoundaryWait:
+        | ((result: {
+            value: {
+              clientMessageId: string
+              submission: NonNullable<
+                Awaited<ReturnType<SqlAgentSessionJournal['reads']['submission']>>
+              >
+            }
+          }) => void)
+        | undefined
+      const host: Omit<StructuredAgentSessionContinuationHost, 'stillResumable'> = {
+        sessions,
+        conversationFence: () => 1,
+        send: async ({ envelope, body }) => {
+          const journal = sessions.get(envelope.sessionId)!.journal
+          clientMessageIds.set(envelope.sessionId, envelope.clientOperationId)
+          await journal.appendSubmission({
+            clientMessageId: envelope.clientOperationId,
+            payloadFingerprint: envelope.payloadFingerprint,
+            body,
+            fence: 1,
+            handoverRecorded: true,
+            origin: 'host'
+          })
+          await journal.resolveDispatch({
+            clientMessageId: envelope.clientOperationId,
+            state: 'pending',
+            turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+            fence: 1
+          })
+          const submission = await journal.reads.submission(envelope.clientOperationId)
+          return {
+            ok: true,
+            replayed: false,
+            fence: 1,
+            cursor: journal.cursor(),
+            value: { clientMessageId: envelope.clientOperationId, submission: submission! }
+          }
+        },
+        awaitSendHandedOver: async (sessionId, clientMessageId) => {
+          const submission = await sessions
+            .get(sessionId)!
+            .journal.reads.submission(clientMessageId)
+          return submission ? { value: { clientMessageId, submission } } : undefined
+        },
+        awaitSendSettlement: (sessionId, clientMessageId, signal) => {
+          if (sessionId === 'chat-boundary-accept') {
+            return new Promise((resolve) => {
+              resolveBoundaryWait = resolve
+            })
+          }
+          return settlement.wait(sessionId, clientMessageId, { signal })
+        },
+        awaitSendDispatched: async () => undefined,
+        logger: createStructuredAgentSessionLogger(),
+        now
+      }
+
+      const preAbortedStarted = await startStructuredAgentSessionContinuation(
+        continuationDeps(host, async () => true),
+        'chat-pre-aborted',
+        {},
+        'cont-pre-aborted'
+      )
+      expect('verdict' in preAbortedStarted).toBe(true)
+      if ('verdict' in preAbortedStarted) {
+        expect(await preAbortedStarted.verdict(preAborted.signal)).toBeUndefined()
+      }
+
+      // 2. Terminal outcome resolved on the same tick as abort is preserved (not discarded as undefined/unknown).
+      const boundaryStarted = await startStructuredAgentSessionContinuation(
+        continuationDeps(host, async () => true),
+        'chat-boundary-accept',
+        {},
+        'cont-boundary-accept'
+      )
+      expect('verdict' in boundaryStarted).toBe(true)
+      if ('verdict' in boundaryStarted) {
+        const boundaryId = clientMessageIds.get('chat-boundary-accept')!
+        const pendingBoundary = boundaryStarted.verdict(boundaryController.signal)
+        await boundaryJournal.resolveDispatch({
+          clientMessageId: boundaryId,
+          state: 'accepted',
+          providerIdentity: {
+            provider: 'claude',
+            sessionId: 'prov-chat-boundary-accept',
+            uuid: 'boundary-ok'
+          },
+          fence: 1
+        })
+        const acceptedSubmission = (await boundaryJournal.reads.submission(boundaryId))!
+        resolveBoundaryWait!({
+          value: { clientMessageId: boundaryId, submission: acceptedSubmission }
+        })
+        // Advance past awaitWithSignal resolution so abort lands right before verdict() inspects signal.aborted.
+        await Promise.resolve()
+        await Promise.resolve()
+        boundaryController.abort()
+        const boundaryOutcome = await pendingBoundary
+        expect(boundaryController.signal.aborted).toBe(true)
+        expect(boundaryOutcome).toEqual({
+          sessionId: 'chat-boundary-accept',
+          outcome: 'continued'
+        })
+      }
+
+      // 3. Provider accept committed to SQLite right after abort is preserved by settleUnanswered() (no false warning note).
+      const lateSqlStarted = await startStructuredAgentSessionContinuation(
+        continuationDeps(host, async () => true),
+        'chat-late-sql-accept',
+        {},
+        'cont-late-sql-accept'
+      )
+      expect('verdict' in lateSqlStarted).toBe(true)
+      if ('verdict' in lateSqlStarted) {
+        const lateController = new AbortController()
+        const waiting = lateSqlStarted.verdict(lateController.signal)
+        lateController.abort()
+        expect(await waiting).toBeUndefined()
+
+        const lateId = clientMessageIds.get('chat-late-sql-accept')!
+        await lateSqlJournal.resolveDispatch({
+          clientMessageId: lateId,
+          state: 'accepted',
+          providerIdentity: {
+            provider: 'claude',
+            sessionId: 'prov-chat-late-sql-accept',
+            uuid: 'late-sql-ok'
+          },
+          fence: 1
+        })
+        const lateOutcome = await lateSqlStarted.settleUnanswered()
+        expect(lateOutcome).toEqual({
+          sessionId: 'chat-late-sql-accept',
+          outcome: 'continued'
+        })
+        const history = await lateSqlJournal.history({ direction: 'tail', limit: 20 })
+        const statusTexts = history.result.ok
+          ? history.result.page.items.flatMap((item) =>
+              item.body.kind === 'status' ? [item.body.text] : []
+            )
+          : []
+        expect(statusTexts).toContain(AGENT_SESSION_RESTART_CONTINUATION_NOTE)
+        expect(statusTexts).not.toContain(AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE)
+      }
+
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 })

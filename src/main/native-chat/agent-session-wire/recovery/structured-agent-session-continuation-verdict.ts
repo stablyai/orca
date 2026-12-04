@@ -76,6 +76,7 @@ function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<
     return promise.catch(() => undefined)
   }
   if (signal.aborted) {
+    void promise.catch(() => undefined)
     return Promise.resolve(undefined)
   }
   return new Promise<T | undefined>((resolve) => {
@@ -104,6 +105,9 @@ export async function settledVerdict(
   fallback: ContinuationSubmission | undefined,
   signal?: AbortSignal
 ): Promise<StructuredAgentSessionContinuationOutcome> {
+  if (signal?.aborted) {
+    return verdictOf(sessionId, fallback)
+  }
   const settled = await awaitWithSignal(
     deps.awaitSettlement(sessionId, clientMessageId, signal),
     signal
@@ -144,14 +148,15 @@ export async function settleUnansweredSafely(
   deps: Pick<StructuredAgentSessionContinuationDeps, 'settleUnanswered' | 'logger'>,
   sessionId: string,
   clientMessageId: string
-): Promise<void> {
+): Promise<ContinuationSubmission | undefined> {
   try {
-    await deps.settleUnanswered(sessionId, clientMessageId)
+    return await deps.settleUnanswered(sessionId, clientMessageId)
   } catch {
     deps.logger.warn('settling an unanswered restart continuation failed', {
       scope: 'restart-continuation-settle',
       sessionId
     })
+    return undefined
   }
 }
 
@@ -189,7 +194,7 @@ export async function noteContinuationOutcome(
 }
 
 /** Persist failure in chat beyond transient toast/dialog state. */
-export async function noteContinuationNotContinued(
+async function noteContinuationNotContinued(
   deps: Pick<StructuredAgentSessionContinuationDeps, 'note' | 'logger'>,
   sessionId: string,
   outcome: 'refused' | 'not-connected' | 'unconfirmed'

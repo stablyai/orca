@@ -7,13 +7,13 @@ import {
   type AgentSessionWireRefusal
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
-  noteContinuationNotContinued,
   noteContinuationOutcome,
   refusedBy,
   RESTART_CONTINUATION_UNANSWERED,
   restartNoteWriter,
   settledVerdict,
   settleUnansweredSafely,
+  verdictOf,
   type ContinuationSubmission
 } from './structured-agent-session-continuation-verdict'
 import {
@@ -103,11 +103,14 @@ export function continuationDeps(
       const session = host.sessions.get(sessionId)
       const fence = host.conversationFence(sessionId)
       if (!session || fence === null) {
-        return
+        return undefined
       }
       const submission = await session.journal.reads.submission(clientMessageId)
+      if (submission?.dispatchState === 'accepted' || submission?.dispatchState === 'rejected') {
+        return submission
+      }
       if (submission?.dispatchState !== 'pending' || submission.handedOverAt === undefined) {
-        return
+        return undefined
       }
       await session.journal.resolveDispatch({
         clientMessageId,
@@ -115,6 +118,7 @@ export function continuationDeps(
         reason: RESTART_CONTINUATION_UNANSWERED,
         fence
       })
+      return undefined
     },
     logger: host.logger,
     note: restartNoteWriter(host),
@@ -166,8 +170,11 @@ export type StructuredAgentSessionContinuationDeps = {
     clientMessageId: string,
     signal?: AbortSignal
   ) => Promise<ContinuationSubmission | undefined>
-  /** Move a still-pending handed-over continuation to unknown without touching host-held sends. */
-  settleUnanswered: (sessionId: string, clientMessageId: string) => Promise<void>
+  /** Move a still-pending handed-over continuation to unknown; return an already-terminal submission if observed. */
+  settleUnanswered: (
+    sessionId: string,
+    clientMessageId: string
+  ) => Promise<ContinuationSubmission | undefined>
   /** Attribute host continuation/failure; older clients render tone as plain text. */
   note: (sessionId: string, text: string, tone?: 'error' | 'warning') => Promise<void>
   /** Release cards held only by the restart once the person's continuation is accepted. */
@@ -207,7 +214,7 @@ export async function startStructuredAgentSessionContinuation(
   } catch (error) {
     // Supersession is not failure and needs no chat note.
     if (!(error instanceof RestartContinuationSupersededError) && !deps.answerAtAcceptance) {
-      await noteContinuationNotContinued(deps, sessionId, 'refused')
+      await noteContinuationOutcome(deps, sessionId, { sessionId, outcome: 'refused' })
     }
     throw error
   }
@@ -222,16 +229,23 @@ export async function startStructuredAgentSessionContinuation(
   const finish = async (
     outcome: StructuredAgentSessionContinuationOutcome
   ): Promise<StructuredAgentSessionContinuationOutcome> => {
+    let resolved = outcome
     if (outcome.outcome === 'unknown' || outcome.outcome === 'pending') {
-      await settleUnansweredSafely(deps, sessionId, clientMessageId)
+      const terminal = await settleUnansweredSafely(deps, sessionId, clientMessageId)
+      if (terminal) {
+        resolved = verdictOf(sessionId, terminal)
+      }
     }
-    await noteContinuationOutcome(deps, sessionId, outcome)
-    return outcome
+    await noteContinuationOutcome(deps, sessionId, resolved)
+    return resolved
   }
   return {
     verdict: async (signal) => {
       const outcome = await verdict(signal)
-      if (signal?.aborted || claimed) {
+      if (
+        claimed ||
+        (signal?.aborted && outcome.outcome !== 'continued' && outcome.outcome !== 'refused')
+      ) {
         return undefined
       }
       claimed = true
