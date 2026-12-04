@@ -194,8 +194,7 @@ export const fsApi = {
     connectionId?: string
     access?: LocalFileAccess
     wakeWslDistro?: boolean
-    includeFileIdentity?: boolean
-  }): Promise<{ size: number; isDirectory: boolean; mtime: number; fileIdentity?: string }> =>
+  }): Promise<{ size: number; isDirectory: boolean; mtime: number }> =>
     ipcRenderer.invoke('fs:stat', args),
   findSymlinkBelowRoot: (args: {
     rootPath: string

@@ -16,6 +16,7 @@ import type { OpenFile } from '../types/open-file'
 import type { OpenFileOptions } from '../types/editor-files-slice'
 import type { EditorOpenLinkIntent, EditorOpenResult } from '../types/editor-open-link-intent'
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
+import { resolveEditorOpenTargetGroupId } from '../tabs/editor-open-target-group'
 import { editorFileAliasCandidates, findEditorFileAlias } from './local-editor-file-alias'
 
 export function createOpenFileAction(
@@ -137,6 +138,11 @@ export function createOpenFileAction(
       }
       const start = get()
       const preview = resolveEditorPreviewIntent(start, options?.preview)
+      const targetGroupId = resolveEditorOpenTargetGroupId(
+        start,
+        workspaceId,
+        options?.targetGroupId
+      )
       const group = start.activeGroupIdByWorktree[workspaceId]
       const activeTab = start.getActiveTab(workspaceId)?.id
       const activeFile = start.activeFileIdByWorktree[workspaceId]
@@ -171,7 +177,11 @@ export function createOpenFileAction(
         }
         const placement: OpenFileOptions = {
           ...options,
-          targetGroupId: options?.targetGroupId ?? group ?? undefined,
+          targetGroupId: get().groupsByWorktree[workspaceId]?.some(
+            (group) => group.id === targetGroupId
+          )
+            ? targetGroupId
+            : undefined,
           ...(background ? { selection: 'none', focusEditor: false, preview: false } : {})
         }
         const opened = open(file, placement, null, undefined, alias)

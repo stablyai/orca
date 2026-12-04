@@ -135,6 +135,7 @@ export function useFileExplorerTreePaneState({
   )
   const toggleDir = useAppStore((s) => s.toggleDir)
   const openFile = useAppStore((s) => s.openFile)
+  const makePreviewFilePermanent = useAppStore((s) => s.makePreviewFilePermanent)
   const showGitDecorations = !activeRepo || !isFolderRepo(activeRepo)
   const entries = useAppStore((s) =>
     activeWorktreeId && showGitDecorations
@@ -266,6 +267,7 @@ export function useFileExplorerTreePaneState({
     activeWorktreeId,
     runtimeEnvironmentId: ownerRuntimeEnvironmentId,
     openFile,
+    makePreviewFilePermanent,
     toggleDir: hasNameFilter ? handleToggleNameFilterDir : toggleDir,
     loadDir,
     statPath,

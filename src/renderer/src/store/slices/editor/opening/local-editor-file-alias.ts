@@ -1,6 +1,7 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { AppState } from '../../../types'
@@ -76,18 +77,11 @@ export function editorFileAliasCandidates(
   file: FileToOpen,
   options: OpenFileOptions | undefined
 ): OpenFile[] | undefined {
-  const runtimeEnvironmentId = file.operationProvenance
-    ? file.operationProvenance.generation.route.runtimeEnvironmentId
-    : file.runtimeEnvironmentId !== undefined
-      ? file.runtimeEnvironmentId
-      : options?.suppressActiveRuntimeFallback
-        ? null
-        : state.settings?.activeRuntimeEnvironmentId
   if (
     file.mode !== 'edit' ||
     !usesLocalMacFileIdentity() ||
     (options?.executionHostId && options.executionHostId !== LOCAL_EXECUTION_HOST_ID) ||
-    runtimeOwnerKey(runtimeEnvironmentId) !== null
+    runtimeOwnerKey(file.operationProvenance?.generation.route.runtimeEnvironmentId) !== null
   ) {
     return
   }
@@ -98,7 +92,9 @@ export function editorFileAliasCandidates(
   if (
     !bucket ||
     bucket.some((open) => open.filePath === file.filePath) ||
-    !isLocalEditorFile(state, file)
+    !isLocalEditorFile(state, file) ||
+    getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)?.kind !==
+      'local'
   ) {
     return
   }

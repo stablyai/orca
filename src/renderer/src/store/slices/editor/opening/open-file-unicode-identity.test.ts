@@ -166,6 +166,24 @@ describe('opening Unicode-equivalent local Mac filenames', () => {
     expect(store.getState().openFiles.map((file) => file.id)).toEqual([id, newer])
   })
 
+  it('reuses the editor view beside an active terminal group', async () => {
+    const { decomposed, composed } = await writeAliasPair(composedName)
+    const id = await open(decomposed)
+    const editor = store.getState().getActiveTab(worktreeId)!
+    const terminal = store.getState().createUnifiedTabInSplit(worktreeId, 'terminal', {
+      sourceGroupId: editor.groupId,
+      splitDirection: 'right'
+    })
+    expect(store.getState().getActiveTab(worktreeId)?.id).toBe(terminal?.id)
+
+    expect(await open(composed, { preview: true })).toBe(id)
+    expect(store.getState().getActiveTab(worktreeId)?.id).toBe(editor.id)
+    expect(store.getState().unifiedTabsByWorktree[worktreeId].map((tab) => tab.id)).toEqual([
+      editor.id,
+      terminal?.id
+    ])
+  })
+
   it('leaves a terminal selected when the editor preview lookup settles', async () => {
     const { decomposed, composed } = await writeAliasPair(composedName)
     const id = await open(decomposed)
