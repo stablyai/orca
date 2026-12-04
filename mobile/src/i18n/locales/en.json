@@ -8772,12 +8772,15 @@
       "noComputerBody": "Agents show up here once a computer connects.",
       "loading": "Loading agents…",
       "showMore": "Show {{shown}} more",
-      "showMoreGroups": "Show {{shown}} more {{groups}}",
       "remaining": "{{left}} remaining",
-      "groupWorkspaces": "workspaces",
-      "groupProjects": "projects",
-      "groupAgents": "agents",
-      "groupComputers": "computers"
+      "showMoreWorkspaces_one": "Show {{count}} more workspace",
+      "showMoreWorkspaces_other": "Show {{count}} more workspaces",
+      "showMoreProjects_one": "Show {{count}} more project",
+      "showMoreProjects_other": "Show {{count}} more projects",
+      "showMoreAgents_one": "Show {{count}} more agent",
+      "showMoreAgents_other": "Show {{count}} more agents",
+      "showMoreComputers_one": "Show {{count}} more computer",
+      "showMoreComputers_other": "Show {{count}} more computers"
     },
     "actions": {
       "offlineHint": "Its desktop is offline.",

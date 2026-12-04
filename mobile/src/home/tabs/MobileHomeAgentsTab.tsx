@@ -131,7 +131,9 @@ export function MobileHomeAgentsTab(props: {
   const latchKey = [view.groupBy, view.unreadOnly, view.showWorkers, hostFilter, refreshes].join(
     '\u0000'
   )
-  const pagingKeys = { latchKey, resetKey: `${latchKey}\u0000${filterQuery}` }
+  // Normalized as the model matches it, so a trailing space or a capital keeps the pages.
+  const resetKey = `${latchKey}\u0000${filterQuery.trim().toLowerCase()}`
+  const pagingKeys = { latchKey, resetKey }
   const [kept, setPaging] = useState(() =>
     settleAgentListPaging(null, pagingKeys, list.sections, grouped)
   )

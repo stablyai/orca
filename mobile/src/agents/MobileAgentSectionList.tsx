@@ -11,7 +11,7 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
-import { useSharedNow } from '../hooks/use-now'
+import { useSharedNowSnapshot } from '../hooks/use-now'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
@@ -30,6 +30,8 @@ import {
   type AgentListWindowSection
 } from './agent-list-window'
 import { MobileAgentListRow, WORKER_INDENT, type AgentListRowHandlers } from './MobileAgentListRows'
+
+const sameNow = (now: number) => now
 
 export type AgentSectionListActions = Readonly<{
   /** Flips a coordinator's workers. */
@@ -141,20 +143,35 @@ export function MobileAgentSectionList(props: {
     [actions, homeListStyles, styles]
   )
 
+  const groupsShown = Math.min(GROUPS_PER_PAGE, listWindow.groupsRemaining)
+  const count = { count: groupsShown }
+  const one = groupsShown === 1
   const groupsMore =
     listWindow.groupsRemaining > 0 ? (
       <View style={[styles.cell, styles.cellFirst, styles.cellLast, styles.groupsMore]}>
         <MorePager
-          shown={Math.min(GROUPS_PER_PAGE, listWindow.groupsRemaining)}
+          shown={groupsShown}
           remaining={listWindow.groupsRemaining}
           inset={HOME_ROW_TEXT_INSET}
-          noun={
+          label={
             {
-              status: '',
-              workspace: t('agents.list.groupWorkspaces', 'workspaces'),
-              project: t('agents.list.groupProjects', 'projects'),
-              agent: t('agents.list.groupAgents', 'agents'),
-              desktop: t('agents.list.groupComputers', 'computers')
+              status: undefined,
+              workspace: one
+                ? t('agents.list.showMoreWorkspaces_one', 'Show {{count}} more workspace', count)
+                : t(
+                    'agents.list.showMoreWorkspaces_other',
+                    'Show {{count}} more workspaces',
+                    count
+                  ),
+              project: one
+                ? t('agents.list.showMoreProjects_one', 'Show {{count}} more project', count)
+                : t('agents.list.showMoreProjects_other', 'Show {{count}} more projects', count),
+              agent: one
+                ? t('agents.list.showMoreAgents_one', 'Show {{count}} more agent', count)
+                : t('agents.list.showMoreAgents_other', 'Show {{count}} more agents', count),
+              desktop: one
+                ? t('agents.list.showMoreComputers_one', 'Show {{count}} more computer', count)
+                : t('agents.list.showMoreComputers_other', 'Show {{count}} more computers', count)
             }[props.groupBy]
           }
           onPress={actions.onShowMoreGroups}
@@ -216,18 +233,15 @@ function MorePager(props: {
   shown: number
   remaining: number
   inset: number
-  noun?: string
+  /** The groups' own words; rows read "Show N more". */
+  label?: string
   onPress: () => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const homeListStyles = useThemedStyles(homeListStylesSheet)
-  const label = props.noun
-    ? t('agents.list.showMoreGroups', 'Show {{shown}} more {{groups}}', {
-        shown: props.shown,
-        groups: props.noun
-      })
-    : t('agents.list.showMore', 'Show {{shown}} more', { shown: props.shown })
+  const label =
+    props.label ?? t('agents.list.showMore', 'Show {{shown}} more', { shown: props.shown })
   const left =
     props.remaining > props.shown
       ? t('agents.list.remaining', '{{left}} remaining', { left: props.remaining })
@@ -258,9 +272,10 @@ function AgentSectionHeading(props: {
   onClear?: () => void
 }) {
   const t = useMobileTranslation()
-  const now = useSharedNow(30_000)
   const { entry } = props
   const { section } = entry
+  // Only a last-seen computer's header names an age, so only it ticks with the clock.
+  const now = useSharedNowSnapshot(30_000, sameNow, section.lastSeen?.at !== undefined)
   const desktop = useHostDisplay(props.host).title
   const titles: Partial<Record<AgentListWindowSection['section']['kind'], string>> = {
     'needs-you': t('agents.sections.needsYou', 'Needs you'),
