@@ -4,7 +4,12 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import Database from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../orchestration-db'
-import { readOrchestrationCacheExternalVersion } from './orchestration-cache-revisions'
+import { EXPECTED_CACHE_REVISION_TRIGGERS } from './orchestration-cache-revision-schema'
+import {
+  installOrchestrationCacheRevisions,
+  readAgentSenderExternalVersions,
+  readOrchestrationCacheExternalVersion
+} from './orchestration-cache-revisions'
 
 let dir: string | undefined
 
@@ -76,7 +81,7 @@ it('ignores unrelated external commits and same-connection writes, invalidates o
     // 3b. External attempt_observation_facts insert invalidates both projection_facts and linked_worker_states.
     external
       .prepare(
-        `INSERT INTO attempt_observation_facts (id, dispatch_id, task_id, sequence, authority_id, authority_clock, facet, payload_json, home_received_at)
+        `INSERT INTO attempt_observation_facts (id, dispatch_id, task_id, sequence, authority_id, authority_clock, facet, payload, home_received_at)
          VALUES ('obs-1', 'ctx_obs', ?, 1, 'home', 'home', 'outcome', '{}', 1000)`
       )
       .run(taskId)
@@ -86,11 +91,11 @@ it('ignores unrelated external commits and same-connection writes, invalidates o
     expect(vLinkObs).not.toBe(vLink1)
 
     // 3c. External current_delivery heartbeat message to dispatch:* invalidates projection_facts,
-    //     while a legacy non-current_delivery heartbeat does not.
+    //     while a legacy_direct heartbeat does not.
     external
       .prepare(
         `INSERT INTO messages (id, run_id, delivery_contract, from_handle, to_handle, type, subject, body, read, created_at)
-         VALUES ('msg-hb-skip', ?, 'legacy', 'term_coord', 'dispatch:ctx_obs', 'heartbeat', 'hb', '', 0, '2026-12-04T00:00:00.000Z')`
+         VALUES ('msg-hb-skip', ?, 'legacy_direct', 'term_coord', 'dispatch:ctx_obs', 'heartbeat', 'hb', '', 0, '2026-12-04T00:00:00.000Z')`
       )
       .run(runId)
     expect(readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')).toBe(vProjObs)
@@ -103,6 +108,22 @@ it('ignores unrelated external commits and same-connection writes, invalidates o
       .run(runId)
     const vProjMsg = readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')
     expect(vProjMsg).not.toBe(vProjObs)
+
+    // 3d. Combined agent-sender reader returns both scopes consistently in one query
+    //     and isolates principals vs history updates.
+    const senderBoth0 = readAgentSenderExternalVersions(mainDb.db)
+    expect(senderBoth0.history).toBe(vHist0)
+    expect(senderBoth0.principals).toBe(vPrin0)
+    external
+      .prepare(
+        `INSERT INTO remote_dispatch_attachments (
+           dispatch_id, task_id, home_peer_fingerprint, runtime_epoch, pane_key, process_incarnation, state
+         ) VALUES ('ctx_att', ?, 'peer-1', 'ep-1', 'pane-1', 'inc-1', 'starting')`
+      )
+      .run(taskId)
+    const senderBoth1 = readAgentSenderExternalVersions(mainDb.db)
+    expect(senderBoth1.history).not.toBe(senderBoth0.history)
+    expect(senderBoth1.principals).toBe(senderBoth0.principals)
 
     // 4. Failure proof — revision row behind after crash/downgrade: forces a version change
     //    even inside a SAVEPOINT/transaction, settles on the second read (no infinite rebuild loop),
@@ -140,11 +161,49 @@ it('ignores unrelated external commits and same-connection writes, invalidates o
     const vRestored = readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')
     expect(vRestored.startsWith('rev:')).toBe(true)
 
+    // Altered trigger body is caught by exact (name, sql) verification.
     external.exec('DROP TRIGGER orch_cache_rev_dispatch_contexts_update')
-    external.exec(`CREATE TRIGGER orch_cache_rev_spoof AFTER INSERT ON runs BEGIN SELECT 1; END`)
-    const vSpoofedTrigger = readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')
-    expect(vSpoofedTrigger.startsWith('fallback:')).toBe(true)
-    external.exec('DROP TRIGGER orch_cache_rev_spoof')
+    external.exec(
+      `CREATE TRIGGER orch_cache_rev_dispatch_contexts_update AFTER UPDATE ON dispatch_contexts BEGIN SELECT 1; END`
+    )
+    const vAlteredTrigger = readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts')
+    expect(vAlteredTrigger.startsWith('fallback:')).toBe(true)
+
+    // Schema-verification rollback: repairing the trigger inside a rolled-back transaction must NOT
+    // memoize verifiedSchemaVersion even when a later unrelated DDL lands on that same schema_version.
+    const expectedDcUpdateSql = EXPECTED_CACHE_REVISION_TRIGGERS.get(
+      'orch_cache_rev_dispatch_contexts_update'
+    )!
+    mainDb.db.exec('BEGIN IMMEDIATE')
+    mainDb.db.exec('DROP TRIGGER orch_cache_rev_dispatch_contexts_update')
+    mainDb.db.exec(expectedDcUpdateSql)
+    expect(
+      readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts').startsWith('rev:')
+    ).toBe(true)
+    mainDb.db.exec('ROLLBACK')
+    external.exec('CREATE TABLE temp_schema_version_probe (id INTEGER)')
+    external.exec('DROP TABLE temp_schema_version_probe')
+    expect(
+      readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts').startsWith('fallback:')
+    ).toBe(true)
+
+    // Installer upgrade repairs the altered trigger transactionally so healthy rev: keys resume.
+    installOrchestrationCacheRevisions(mainDb.db)
+    expect(
+      readOrchestrationCacheExternalVersion(mainDb.db, 'projection_facts').startsWith('rev:')
+    ).toBe(true)
+
+    // Installer rollback: if trigger installation fails mid-transaction, prior trigger drops roll back atomically.
+    mainDb.db.exec('DROP TRIGGER orch_cache_rev_dispatch_contexts_update')
+    mainDb.db.exec('DROP TABLE decision_gates')
+    expect(() => installOrchestrationCacheRevisions(mainDb.db)).toThrow()
+    expect(mainDb.db.isTransaction).toBe(false)
+    const runsTriggerAfterRollback = mainDb.db
+      .prepare(
+        `SELECT 1 FROM main.sqlite_master WHERE type = 'trigger' AND name = 'orch_cache_rev_runs_insert'`
+      )
+      .get()
+    expect(runsTriggerAfterRollback).toBeDefined()
   } finally {
     external.close()
     mainDb.close()
