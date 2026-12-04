@@ -17,6 +17,7 @@ import {
   findRunOlderRuntimeWillUnbind,
   olderRuntimeUnboundRunNext
 } from '../recovery/older-runtime-run-binding'
+import { ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 
 const RUN_LIST_DEFAULT_LIMIT = 10
 
@@ -27,10 +28,19 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
     const result = await callOrchestrationMutation<{
       run: { id: string; objective: string; consumer_generation: number }
       next?: string
-    }>(client, flags, 'orchestration.runCreate', {
-      objective: getRequiredStringFlag(flags, 'objective'),
-      from
-    })
+    }>(
+      client,
+      flags,
+      'orchestration.runCreate',
+      {
+        objective: getRequiredStringFlag(flags, 'objective'),
+        ...(flags.has('shared') ? { shared: true } : {}),
+        from
+      },
+      flags.has('shared')
+        ? { orchestrationCapability: ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY }
+        : undefined
+    )
     if (unboundRunId && unboundRunId !== result.result.run.id) {
       result.result.next = olderRuntimeUnboundRunNext(unboundRunId)
     }
@@ -154,6 +164,11 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   }
 }
 
-function runFields(run: { id: string; objective: string; legacy?: number }) {
-  return { runId: run.id, objective: run.objective, legacy: run.legacy ? true : undefined }
+function runFields(run: { id: string; objective: string; legacy?: number; shared?: number }) {
+  return {
+    runId: run.id,
+    objective: run.objective,
+    legacy: run.legacy ? true : undefined,
+    shared: run.shared ? true : undefined
+  }
 }

@@ -6,6 +6,8 @@ import type { OrchestrationDb } from '../orchestration-db'
 import type { OrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { findCallerWorkerDispatches, workerRunBindingRefusal } from './worker-run-binding'
 import { repointUnreadRunMail } from './run-coordinator-handover'
+import { joinSharedRun } from './shared-run-coordinators'
+import { headlessCoordinatorKey } from '../../addressing/headless-coordinator-key'
 import {
   mailboxAddressOf,
   runBoundToCoordinator,
@@ -68,167 +70,200 @@ export function bindRun(
     if (workerRefusal) {
       throw workerRefusal
     }
-    const adoption = this.getLegacyAdoption()
-    const adoptedRun = adoption?.adopted_run_id === params.runId
-    const legacyAuthority = params.legacyCoordinatorAuthority
-    const legacyPrincipalId = legacyAuthority?.principalId
-    const legacyPrincipal = legacyPrincipalId
-      ? this.getLegacyCompatibilityPrincipal(legacyPrincipalId)
-      : undefined
-    const provenLegacyBinding = Boolean(
-      adoptedRun &&
-      legacyAuthority &&
-      legacyAuthority.principalId !== null &&
-      legacyAuthority.runId === params.runId &&
-      legacyAuthority.consumerGeneration === run.consumer_generation &&
-      legacyPrincipal?.run_id === params.runId &&
-      legacyPrincipal.role === 'coordinator' &&
-      legacyPrincipal.status === 'committed' &&
-      legacyPrincipal.terminal_handle === legacyAuthority.terminalHandle &&
-      isEquivalentPaneKey(legacyPrincipal.pane_key, legacyAuthority.paneKey) &&
-      params.coordinatorHandle === legacyAuthority.terminalHandle &&
-      params.coordinatorPaneKey !== null &&
-      isEquivalentPaneKey(params.coordinatorPaneKey, legacyAuthority.paneKey)
-    )
-    if (legacyAuthority && !provenLegacyBinding) {
-      throw new OrchestrationError(
-        'legacy_read_only',
-        'This retained legacy coordinator no longer has lifecycle authority. No effects were applied.',
-        { effectsApplied: false }
-      )
-    }
-    const activeLegacyAssignment =
-      adoptedRun &&
-      Boolean(
-        this.db
-          .prepare(
-            `SELECT 1 FROM dispatch_contexts
-             WHERE run_id = ? AND contract_version = ?
-               AND status IN ('pending', 'dispatched')
-             LIMIT 1`
-          )
-          .get(params.runId, LEGACY_CONTRACT_VERSION)
-      )
-    const coordinatorPrincipal = adoptedRun
-      ? this.getLegacyCoordinatorPrincipal(params.runId)
-      : undefined
-    const retainedCoordinatorHandle =
-      coordinatorPrincipal?.terminal_handle ??
-      run.coordinator_handle ??
-      this.getUniqueLegacyCoordinatorHandle(params.runId)
-    const takeoverAlreadyApplied = Boolean(
-      params.takeoverLegacy &&
-      sameBinding &&
-      run.coordinator_handle === params.coordinatorHandle &&
-      coordinatorPrincipal?.status !== 'committed'
-    )
-    const replacesLegacyCoordinator = Boolean(
-      adoptedRun &&
-      !provenLegacyBinding &&
-      retainedCoordinatorHandle &&
-      (params.takeoverLegacy ||
-        retainedCoordinatorHandle !== params.coordinatorHandle ||
-        !sameBinding)
-    )
-    if (params.takeoverLegacy && !adoptedRun) {
-      throw new OrchestrationError(
-        'invalid_argument',
-        'Legacy takeover is only available for the automatically adopted Run.'
-      )
-    }
-    // Only live legacy work requires takeover attestation; settled work has no competing authority.
-    if (activeLegacyAssignment && !sameBinding && !provenLegacyBinding && !params.takeoverLegacy) {
-      if (findCallerWorkerDispatches(this, coordinator).length > 0) {
+    if (run.shared) {
+      if (params.takeoverLegacy) {
         throw new OrchestrationError(
-          'consumer_fenced',
-          `Run ${params.runId} still has active legacy work and this caller cannot bind it. Nothing changed.`,
+          'invalid_argument',
+          'A shared Run cannot take over legacy work.'
+        )
+      }
+      for (const address of this.unbindOtherRunsForCoordinator(coordinator, params.runId)) {
+        changed.add(address)
+      }
+      coordinatorBound = joinSharedRun(this, params.runId, coordinator)
+      if (coordinatorBound) {
+        changed.add(runMailbox)
+      }
+    } else {
+      const adoption = this.getLegacyAdoption()
+      const adoptedRun = adoption?.adopted_run_id === params.runId
+      const legacyAuthority = params.legacyCoordinatorAuthority
+      const legacyPrincipalId = legacyAuthority?.principalId
+      const legacyPrincipal = legacyPrincipalId
+        ? this.getLegacyCompatibilityPrincipal(legacyPrincipalId)
+        : undefined
+      const provenLegacyBinding = Boolean(
+        adoptedRun &&
+        legacyAuthority &&
+        legacyAuthority.principalId !== null &&
+        legacyAuthority.runId === params.runId &&
+        legacyAuthority.consumerGeneration === run.consumer_generation &&
+        legacyPrincipal?.run_id === params.runId &&
+        legacyPrincipal.role === 'coordinator' &&
+        legacyPrincipal.status === 'committed' &&
+        legacyPrincipal.terminal_handle === legacyAuthority.terminalHandle &&
+        isEquivalentPaneKey(legacyPrincipal.pane_key, legacyAuthority.paneKey) &&
+        params.coordinatorHandle === legacyAuthority.terminalHandle &&
+        params.coordinatorPaneKey !== null &&
+        isEquivalentPaneKey(params.coordinatorPaneKey, legacyAuthority.paneKey)
+      )
+      if (legacyAuthority && !provenLegacyBinding) {
+        throw new OrchestrationError(
+          'legacy_read_only',
+          'This retained legacy coordinator no longer has lifecycle authority. No effects were applied.',
           { effectsApplied: false }
         )
       }
-      throw new OrchestrationError(
-        'consumer_fenced',
-        'This adopted Run still has live legacy work. Its attested coordinator may rebind it, or a current coordinator may explicitly use run-use --takeover-legacy.',
-        {
-          effectsApplied: false,
-          recoveryCommand: `orca orchestration run-use --id ${params.runId} --takeover-legacy`
-        }
+      const activeLegacyAssignment =
+        adoptedRun &&
+        Boolean(
+          this.db
+            .prepare(
+              `SELECT 1 FROM dispatch_contexts
+             WHERE run_id = ? AND contract_version = ?
+               AND status IN ('pending', 'dispatched')
+             LIMIT 1`
+            )
+            .get(params.runId, LEGACY_CONTRACT_VERSION)
+        )
+      const coordinatorPrincipal = adoptedRun
+        ? this.getLegacyCoordinatorPrincipal(params.runId)
+        : undefined
+      const retainedCoordinatorHandle =
+        coordinatorPrincipal?.terminal_handle ??
+        run.coordinator_handle ??
+        this.getUniqueLegacyCoordinatorHandle(params.runId)
+      const takeoverAlreadyApplied = Boolean(
+        params.takeoverLegacy &&
+        sameBinding &&
+        run.coordinator_handle === params.coordinatorHandle &&
+        coordinatorPrincipal?.status !== 'committed'
       )
-    }
-    for (const address of this.unbindOtherRunsForCoordinator(coordinator, params.runId)) {
-      changed.add(address)
-    }
-    for (const address of new Set([
-      mailboxAddressOf(runCoordinatorKey(run)),
-      mailboxAddressOf(coordinator)
-    ])) {
-      if (address === null) {
-        continue
+      const replacesLegacyCoordinator = Boolean(
+        adoptedRun &&
+        !provenLegacyBinding &&
+        retainedCoordinatorHandle &&
+        (params.takeoverLegacy ||
+          retainedCoordinatorHandle !== params.coordinatorHandle ||
+          !sameBinding)
+      )
+      if (params.takeoverLegacy && !adoptedRun) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          'Legacy takeover is only available for the automatically adopted Run.'
+        )
       }
-      const remembered = this.rememberRunCoordinatorHandle(params.runId, address)
-      if (this.routeAllUnreadDirectMessagesToRunMailbox(params.runId, address) > 0 || remembered) {
-        changed.add(runMailbox).add(address)
+      // Only live legacy work requires takeover attestation; settled work has no competing authority.
+      if (
+        activeLegacyAssignment &&
+        !sameBinding &&
+        !provenLegacyBinding &&
+        !params.takeoverLegacy
+      ) {
+        if (findCallerWorkerDispatches(this, coordinator).length > 0) {
+          throw new OrchestrationError(
+            'consumer_fenced',
+            `Run ${params.runId} still has active legacy work and this caller cannot bind it. Nothing changed.`,
+            { effectsApplied: false }
+          )
+        }
+        throw new OrchestrationError(
+          'consumer_fenced',
+          'This adopted Run still has live legacy work. Its attested coordinator may rebind it, or a current coordinator may explicitly use run-use --takeover-legacy.',
+          {
+            effectsApplied: false,
+            recoveryCommand: `orca orchestration run-use --id ${params.runId} --takeover-legacy`
+          }
+        )
       }
-    }
-    if (
-      (params.takeoverLegacy && !takeoverAlreadyApplied) ||
-      !sameBinding ||
-      run.coordinator_handle !== params.coordinatorHandle
-    ) {
-      if (adoptedRun && (params.takeoverLegacy || !activeLegacyAssignment)) {
+      for (const address of this.unbindOtherRunsForCoordinator(coordinator, params.runId)) {
+        changed.add(address)
+      }
+      for (const address of new Set([
+        mailboxAddressOf(runCoordinatorKey(run)),
+        mailboxAddressOf(coordinator)
+      ])) {
+        if (address === null) {
+          continue
+        }
+        const remembered = this.rememberRunCoordinatorHandle(params.runId, address)
         if (
-          coordinatorPrincipal?.status === 'committed' &&
-          (params.takeoverLegacy ||
-            coordinatorPrincipal.terminal_handle !== params.coordinatorHandle ||
-            params.coordinatorPaneKey === null ||
-            !isEquivalentPaneKey(coordinatorPrincipal.pane_key, params.coordinatorPaneKey))
+          this.routeAllUnreadDirectMessagesToRunMailbox(params.runId, address) > 0 ||
+          remembered
         ) {
-          this.setLegacyCompatibilityPrincipalStatus(coordinatorPrincipal.id, 'revoked')
+          changed.add(runMailbox).add(address)
         }
       }
-      this.db
-        .prepare(
-          `UPDATE runs
+      if (
+        (params.takeoverLegacy && !takeoverAlreadyApplied) ||
+        !sameBinding ||
+        run.coordinator_handle !== params.coordinatorHandle
+      ) {
+        if (adoptedRun && (params.takeoverLegacy || !activeLegacyAssignment)) {
+          if (
+            coordinatorPrincipal?.status === 'committed' &&
+            (params.takeoverLegacy ||
+              coordinatorPrincipal.terminal_handle !== params.coordinatorHandle ||
+              params.coordinatorPaneKey === null ||
+              !isEquivalentPaneKey(coordinatorPrincipal.pane_key, params.coordinatorPaneKey))
+          ) {
+            this.setLegacyCompatibilityPrincipalStatus(coordinatorPrincipal.id, 'revoked')
+          }
+        }
+        this.db
+          .prepare(
+            `UPDATE runs
            SET coordinator_handle = ?, coordinator_pane_key = ?, coordinator_orca_session_id = ?,
                coordinator_orca_session_id_generation = consumer_generation + 1,
                consumer_generation = consumer_generation + 1,
                updated_at = datetime('now')
            WHERE id = ?`
-        )
-        .run(
-          coordinator.terminalHandle,
-          coordinator.paneKey,
-          coordinator.orcaSessionId,
-          params.runId
-        )
-      changed.add(runMailbox)
-      coordinatorBound =
-        coordinator.terminalHandle !== null ||
-        coordinator.paneKey !== null ||
-        coordinator.orcaSessionId !== null
-      this.fenceUnacknowledgedMailboxDeliveries(`run:${params.runId}`)
-      const previous = runCoordinatorKey(run)
-      if (
-        previous.orcaSessionId !== coordinator.orcaSessionId ||
-        previous.terminalHandle !== coordinator.terminalHandle
-      ) {
-        // A pointer the old coordinator was handed points the new one at nothing.
-        repointUnreadRunMail(this, params.runId)
-      }
-      if (params.takeoverLegacy || replacesLegacyCoordinator) {
-        this.promoteLegacyCoordinatorMailForTakeover(params.runId, retainedCoordinatorHandle)
-        movedLegacyMail = true
-      }
-    } else if (runCoordinatorKey(run).orcaSessionId !== coordinator.orcaSessionId) {
-      // Same consumer: backfill the session id omitted by an older writer.
-      changed.add(runMailbox)
-      coordinatorBound = coordinator.orcaSessionId !== null
-      this.db
-        .prepare(
-          `UPDATE runs SET coordinator_orca_session_id = ?,
+          )
+          .run(
+            coordinator.terminalHandle,
+            coordinator.paneKey,
+            coordinator.orcaSessionId,
+            params.runId
+          )
+        changed.add(runMailbox)
+        coordinatorBound =
+          coordinator.terminalHandle !== null ||
+          coordinator.paneKey !== null ||
+          coordinator.orcaSessionId !== null
+        this.fenceUnacknowledgedMailboxDeliveries(`run:${params.runId}`)
+        const previous = runCoordinatorKey(run)
+        if (
+          previous.orcaSessionId !== coordinator.orcaSessionId ||
+          previous.terminalHandle !== coordinator.terminalHandle
+        ) {
+          // A pointer the old coordinator was handed points the new one at nothing.
+          repointUnreadRunMail(this, params.runId)
+        }
+        if (params.takeoverLegacy || replacesLegacyCoordinator) {
+          this.promoteLegacyCoordinatorMailForTakeover(params.runId, retainedCoordinatorHandle)
+          movedLegacyMail = true
+        }
+      } else if (runCoordinatorKey(run).orcaSessionId !== coordinator.orcaSessionId) {
+        // Same consumer: backfill the session id omitted by an older writer.
+        changed.add(runMailbox)
+        coordinatorBound = coordinator.orcaSessionId !== null
+        this.db
+          .prepare(
+            `UPDATE runs SET coordinator_orca_session_id = ?,
              coordinator_orca_session_id_generation = consumer_generation
            WHERE id = ?`
+          )
+          .run(coordinator.orcaSessionId, params.runId)
+      }
+    }
+    if (run.shared || headlessCoordinatorKey(coordinator.terminalHandle ?? '')) {
+      // Headless coordinators have no live pane to keep an otherwise settled Run out of retention.
+      this.db
+        .prepare(
+          `UPDATE runs SET updated_at = datetime('now')
+           WHERE id = ? AND julianday(updated_at) <= julianday('now', '-1 hour')`
         )
-        .run(coordinator.orcaSessionId, params.runId)
+        .run(params.runId)
     }
     this.db.exec('COMMIT')
   } catch (error) {

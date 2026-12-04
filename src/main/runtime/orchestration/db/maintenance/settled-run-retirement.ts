@@ -76,6 +76,7 @@ const RUN_PARTIES_EXCEPT_SENDER_PANES = `SELECT 'handle' AS kind, 'run:' || ?1 A
   UNION SELECT 'handle', to_handle FROM messages
     WHERE run_id = ?1 AND read = 0 AND delivery_contract = 'current_delivery'
   UNION SELECT 'pane', coordinator_pane_key FROM runs WHERE id = ?1
+  UNION SELECT 'pane', pane_key FROM shared_run_coordinators WHERE run_id = ?1
   UNION SELECT 'pane', creator_pane_key FROM dispatch_contexts WHERE run_id = ?1
   UNION SELECT 'pane', created_by_pane_key FROM tasks WHERE run_id = ?1
   UNION SELECT 'handle', terminal_handle FROM worker_terminal_resources

@@ -5,6 +5,8 @@ import {
   type OrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../orchestration-db'
+import { joinSharedRun, leaveSharedRun } from './shared-run-coordinators'
+import { currentRunCoordinatorOrcaSessionId } from './run-coordinator-orca-session'
 
 /** Unread Run mail an earlier coordinator was pointed at is pointed at again, for whoever reads the
  *  Run now. Cards still in a chat move by their own custody. */
@@ -40,6 +42,29 @@ export function handOverCoordinatorChatRuns(
     for (const run of runs) {
       const mailbox = `run:${run.id}`
       db.routeAllUnreadDirectMessagesToRunMailbox(run.id, formatOrcaSessionAddress(from))
+      if (run.shared) {
+        leaveSharedRun(db, run.id, {
+          terminalHandle: null,
+          paneKey: null,
+          orcaSessionId: from
+        })
+        joinSharedRun(db, run.id, {
+          terminalHandle: null,
+          paneKey: null,
+          orcaSessionId: to
+        })
+        if (currentRunCoordinatorOrcaSessionId(run) === from) {
+          db.db
+            .prepare(
+              `UPDATE runs SET coordinator_orca_session_id = ?, updated_at = datetime('now')
+               WHERE id = ?`
+            )
+            .run(to, run.id)
+          repointUnreadRunMail(db, run.id)
+        }
+        changed.add(mailbox)
+        continue
+      }
       db.db
         .prepare(
           `UPDATE runs
