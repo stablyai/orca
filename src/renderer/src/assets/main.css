@@ -645,6 +645,8 @@
     var(--tab-active) var(--pill-active-unfocused-mix),
     var(--strip-bg-unfocused-group)
   );
+  /* Recessed below the chat surface by light mode's canvas-to-content contrast (#101010). */
+  --app-canvas: var(--tab-bar, color-mix(in srgb, var(--sidebar) 46%, var(--background)));
   --strip-border: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 
