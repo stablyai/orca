@@ -1,7 +1,7 @@
 // Perf contract for the Agents tab's load order (mobile Agents tab PR 1): the tab used to mount every row it
 // held, 3,070 at owner scale, and re-render each one on the 30 s clock. Reverting the tab to mapping every
 // row fails the 55 and 80 counts; handing rows `now` again fails the tick count.
-import { createElement, Fragment, type ReactElement, type ReactNode } from 'react'
+import { createElement, type ReactElement, type ReactNode } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as RowText from './agent-list-row-text'
@@ -11,11 +11,14 @@ import { largeAgentListInput, LARGE_LIST_NOW } from './test-support/large-agent-
 import type { MobileHomeData } from '../home/use-mobile-home-data'
 import { MobileHomeAgentsTab } from '../home/tabs/MobileHomeAgentsTab'
 
-vi.mock('react-native', () => {
+vi.mock('react-native', async () => {
+  // Hoisted above the file's imports, so the factory loads React itself.
+  const { createElement, Fragment } = await import('react')
   type Section = { key: string; data: readonly unknown[] }
   // Renders every item it is handed, so the count measures what the tab hands over, not windowing.
   const SectionList = (props: {
     sections: readonly Section[]
+    keyExtractor: (item: unknown, index: number) => string
     renderItem: (info: { item: unknown; index: number; section: Section }) => ReactNode
     renderSectionHeader: (info: { section: Section }) => ReactNode
     renderSectionFooter: (info: { section: Section }) => ReactNode
@@ -34,7 +37,11 @@ vi.mock('react-native', () => {
           { key: section.key },
           props.renderSectionHeader({ section }),
           section.data.map((item, index) =>
-            createElement(Fragment, { key: index }, props.renderItem({ item, index, section }))
+            createElement(
+              Fragment,
+              { key: props.keyExtractor(item, index) },
+              props.renderItem({ item, index, section })
+            )
           ),
           props.renderSectionFooter({ section })
         )
