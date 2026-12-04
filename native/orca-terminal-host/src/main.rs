@@ -155,8 +155,7 @@ fn main() {
         libc::signal(libc::SIGPIPE, libc::SIG_IGN);
     }
 
-    let sessions: Arc<Mutex<HashMap<u32, Arc<PtySession>>>> =
-        Arc::new(Mutex::new(HashMap::new()));
+    let sessions: Arc<Mutex<HashMap<u32, Arc<PtySession>>>> = Arc::new(Mutex::new(HashMap::new()));
     let spawn_pool: Arc<(Mutex<SpawnPoolState>, Condvar)> =
         Arc::new((Mutex::new(SpawnPoolState::default()), Condvar::new()));
     let out: Arc<Mutex<BufWriter<Stdout>>> = Arc::new(Mutex::new(BufWriter::new(io::stdout())));
@@ -225,12 +224,14 @@ fn main() {
                     }))
                     .unwrap_or_else(|_| Err("PTY spawn panicked unexpectedly".to_string()));
 
+                    // Declare `pending_io` before `session` so any panic unwind drops `reader_file`
+                    // before `WinConPtyMaster` (`ClosePseudoConsole`).
                     enum SpawnCommit {
-                        Cancelled(Option<(Arc<PtySession>, pty_session::PendingSessionIo)>),
+                        Cancelled(Option<(pty_session::PendingSessionIo, Arc<PtySession>)>),
                         Published {
+                            pending_io: pty_session::PendingSessionIo,
                             session: Arc<PtySession>,
                             info: pty_session::SpawnResponse,
-                            pending_io: pty_session::PendingSessionIo,
                         },
                         Failed {
                             err: String,
@@ -242,34 +243,38 @@ fn main() {
                     let outcome = {
                         let mut map = sessions_ref.lock().unwrap_or_else(|e| e.into_inner());
                         let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
-                        let is_cancelled = pool.closed
-                            || pool.in_flight.get(&pty_id).is_none_or(|f| f.cancelled);
+                        let is_cancelled =
+                            pool.closed || pool.in_flight.get(&pty_id).is_none_or(|f| f.cancelled);
                         if is_cancelled {
                             // Keep `in_flight[pty_id]` alive until dispose cleanup finishes so repeated
                             // Dispose calls also wait for cleanup before receiving OK.
-                            SpawnCommit::Cancelled(spawn_res.ok().map(|(s, _, io)| (s, io)))
+                            SpawnCommit::Cancelled(spawn_res.ok().map(|(s, _, io)| (io, s)))
                         } else {
-                            let flight = pool.in_flight.remove(&pty_id).unwrap_or_default();
                             match spawn_res {
                                 Ok((session, info, pending_io)) => {
+                                    // Keep `in_flight[pty_id]` alive until start_io() runs so any concurrent
+                                    // Dispose waits until pty-read is draining before ClosePseudoConsole.
                                     map.insert(pty_id, Arc::clone(&session));
                                     SpawnCommit::Published {
+                                        pending_io,
                                         session,
                                         info,
-                                        pending_io,
                                     }
                                 }
-                                Err(err) => SpawnCommit::Failed {
-                                    err,
-                                    dispose_ids: flight.dispose_reply_ids,
-                                },
+                                Err(err) => {
+                                    let flight = pool.in_flight.remove(&pty_id).unwrap_or_default();
+                                    SpawnCommit::Failed {
+                                        err,
+                                        dispose_ids: flight.dispose_reply_ids,
+                                    }
+                                }
                             }
                         }
                     };
 
                     match outcome {
                         SpawnCommit::Cancelled(maybe_spawned) => {
-                            if let Some((session, pending_io)) = maybe_spawned {
+                            if let Some((pending_io, session)) = maybe_spawned {
                                 session.dispose_cancelled_spawn(pending_io);
                             }
                             let dispose_ids = {
@@ -285,14 +290,41 @@ fn main() {
                             }
                         }
                         SpawnCommit::Published {
+                            pending_io,
                             session,
                             info,
-                            pending_io,
                         } => {
                             let payload = serde_json::to_value(info)
                                 .map_err(|err| format!("serialize spawn response: {err}"));
                             send_reply(&out_ref, id, payload);
                             session.start_io(pending_io);
+                            let needs_late_dispose = {
+                                let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+                                let cancelled =
+                                    pool.in_flight.get(&pty_id).is_some_and(|f| f.cancelled);
+                                if !cancelled {
+                                    pool.in_flight.remove(&pty_id);
+                                }
+                                cancelled
+                            };
+                            if needs_late_dispose {
+                                // Keep `in_flight[pty_id]` and `sessions[pty_id]` intact while
+                                // disposing so concurrent Dispose/Shutdown calls wait and cover it.
+                                session.dispose();
+                                let dispose_ids = {
+                                    let mut map =
+                                        sessions_ref.lock().unwrap_or_else(|e| e.into_inner());
+                                    let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
+                                    map.remove(&pty_id);
+                                    pool.in_flight
+                                        .remove(&pty_id)
+                                        .map(|f| f.dispose_reply_ids)
+                                        .unwrap_or_default()
+                                };
+                                for dispose_id in dispose_ids {
+                                    send_reply(&out_ref, dispose_id, Ok(serde_json::json!({})));
+                                }
+                            }
                         }
                         SpawnCommit::Failed { err, dispose_ids } => {
                             send_reply(&out_ref, id, Err(err));
@@ -417,7 +449,9 @@ fn main() {
                             map.get(&pty_id).cloned()
                         };
                         let res = match session {
-                            Some(session) => session.resize(cols, rows).map(|()| serde_json::json!({})),
+                            Some(session) => {
+                                session.resize(cols, rows).map(|()| serde_json::json!({}))
+                            }
                             None => Ok(serde_json::json!({})),
                         };
                         send_reply(&out, id, res);
@@ -481,7 +515,11 @@ fn main() {
                             map.get(&pty_id).cloned()
                         };
                         let terminated = session.is_some_and(|s| s.terminate_job());
-                        send_reply(&out, id, Ok(serde_json::json!({ "terminated": terminated })));
+                        send_reply(
+                            &out,
+                            id,
+                            Ok(serde_json::json!({ "terminated": terminated })),
+                        );
                     }
                     CommandOp::ListJobPids { pty_id } => {
                         let session = {
@@ -525,7 +563,8 @@ fn main() {
                                     if let Some(pos) =
                                         pool.queue.iter().position(|q| q.req.pty_id == pty_id)
                                     {
-                                        removed_spawn_id = pool.queue.remove(pos).and_then(|q| q.id);
+                                        removed_spawn_id =
+                                            pool.queue.remove(pos).and_then(|q| q.id);
                                     }
                                     let mut dispose_ids = pool
                                         .in_flight
