@@ -234,7 +234,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   shed(): void {
     this.shedding = true
     this.queue.drop()
-    this.fail(new Error('codex chat fell too far behind its shared app-server'), true)
+    this.fail(new Error('codex chat fell too far behind its shared app-server'), 'reader-failure')
   }
 
   private dispatch(frame: CodexSharedServerFrame): void {
@@ -243,7 +243,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       this.host.refuse(frame)
       return
     }
-    dispatchCodexLeaseFrame(this.handlers, frame, (error) => this.fail(error, true))
+    dispatchCodexLeaseFrame(this.handlers, frame, (error) => this.fail(error, 'reader-failure'))
   }
 
   /** The server is up and this chat may use it; a rejection from onSpawned ends the lease. */
@@ -286,7 +286,10 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.noteWaiting()
     return this.host
       .release(this)
-      .catch((): CodexLeaseRelease => ({ writerStopped: true, workloadGone: false }))
+      .catch((): CodexLeaseRelease => {
+        this.readsFailed = true
+        return { writerStopped: false, workloadGone: false }
+      })
       .then(({ writerStopped, workloadGone }) => {
         this.releasing = false
         this.noteWaiting()
@@ -310,25 +313,26 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     }
   }
 
-  /** Ends this chat's lease alone: the server died, or this chat can no longer keep up. */
-  fail(error: Error, releaseOnServer: boolean): void {
-    if (this.state === 'ended') {
+  /** Ends this chat's lease after its writer is proven stopped. */
+  fail(error: Error, cause: 'server-exit' | 'reader-failure' | 'turn-start-timeout'): void {
+    if (this.state === 'ended' || (cause === 'turn-start-timeout' && this.handedOff)) {
       return
     }
     if (this.state === 'closing') {
       // A dead server proves its turns ended; anything else leaves the close's own proof pending.
-      if (!releaseOnServer) {
+      if (cause === 'server-exit') {
         this.finish(error, true, () => this.host.workloadVerdict())
       }
       return
     }
     this.state = 'closing'
     this.announceClose(error)
-    this.paused = true
-    if (!releaseOnServer) {
+    if (cause === 'server-exit') {
       this.finish(error, false, () => this.host.workloadVerdict())
       return
     }
+    // After an unanswered write its late output can still settle the user's send.
+    this.paused ||= cause === 'reader-failure'
     // The chat hears its exit only after its turns are stopped, so a recovery can't race them; a
     // close meanwhile waits on this same cleanup. No timer: it retries when something that could
     // prove it changes (a turn ends, another chat leaves, the server exits).
@@ -337,7 +341,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
         if (!ended && this.closing === closing) {
           this.closing = null
           void this.host.releaseMayProve(this).then(() => {
-            if (this.state === 'closing' && !this.closing) {
+            if (this.state === 'closing' && !this.closing && !this.handedOff) {
               this.closing = attempt()
             }
           })

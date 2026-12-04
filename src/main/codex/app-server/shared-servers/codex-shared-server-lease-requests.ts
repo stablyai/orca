@@ -48,6 +48,7 @@ export type CodexLeaseRequestOwner = {
   /** Re-checks the server's backlog now that this chat waits on a reply. */
   noteWaiting: () => void
   abandon: (threadId: string) => void
+  fail: (error: Error, cause: 'turn-start-timeout') => void
 }
 
 function withLeaseTag(
@@ -200,6 +201,9 @@ export async function sendCodexLeaseRequest(
           owner.unclaim(resumed)
         }
         reject(error instanceof Error ? error : new Error(String(error)))
+        if (turnThreadId && error instanceof CodexAppServerTimeoutError) {
+          owner.fail(error, 'turn-start-timeout')
+        }
       }
     )
   })

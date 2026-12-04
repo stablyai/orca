@@ -353,7 +353,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       : Promise.resolve()
     // Every chat on it sees its own unexpected exit and reopens its thread on its next send.
     for (const lease of this.leases) {
-      lease.fail(error, false)
+      lease.fail(error, 'server-exit')
     }
     this.leases.clear()
     this.router.clear()
