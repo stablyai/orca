@@ -15,7 +15,9 @@ export type HiddenCharacterRemoval = {
   kinds: HiddenCharacterKind[]
 }
 
-const SUBDIVISION_FLAG = /\u{1F3F4}[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]{2,7}\u{E007F}/uy
+// The only subdivision flags emoji fonts draw (England, Scotland, Wales); any other tag run hides text.
+const SUBDIVISION_FLAG =
+  /\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}/u
 // oxlint-disable-next-line no-control-regex -- control characters are what this removes
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/u
 const TAG = /[\u{E0000}-\u{E007F}]/u
@@ -82,43 +84,63 @@ function hiddenKind(
   return OTHER.test(character) ? 'other' : null
 }
 
-/** Removes characters that hide text from the person reading it; `removed` is null when nothing went. */
-export function stripHiddenPromptCharacters(raw: string): {
-  text: string
-  removed: HiddenCharacterRemoval | null
-} {
+const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff
+const isLowSurrogate = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff
+
+function characterBefore(text: string, index: number): string | undefined {
+  if (index === 0) {
+    return undefined
+  }
+  const pair =
+    isLowSurrogate(text.charCodeAt(index - 1)) && isHighSurrogate(text.charCodeAt(index - 2))
+  return text.slice(pair ? index - 2 : index - 1, index)
+}
+
+function characterAt(text: string, index: number): string | undefined {
+  return index < text.length ? String.fromCodePoint(text.codePointAt(index)!) : undefined
+}
+
+/** The characters either side of `text.slice(start, end)`, for text going in there. */
+export function textAround(
+  text: string,
+  start: number,
+  end: number
+): { before?: string; after?: string } {
+  return { before: characterBefore(text, start), after: characterAt(text, end) }
+}
+
+const HIDDEN_OR_FLAG = new RegExp(`(${SUBDIVISION_FLAG.source})|${INVISIBLE.source}`, 'gu')
+
+/** Removes characters that hide text from the person reading it; `removed` is null when nothing went.
+ *  `around` is the text on either side when `raw` goes in between, so a joiner at an edge keeps its context. */
+export function stripHiddenPromptCharacters(
+  raw: string,
+  around: { before?: string; after?: string } = {}
+): { text: string; removed: HiddenCharacterRemoval | null } {
   const normalized = raw.replace(LINE_BREAKS, '\n')
   if (!INVISIBLE.test(normalized)) {
     return { text: normalized, removed: null }
   }
-  const characters = Array.from(normalized)
-  const kept: string[] = []
   const kinds = new Set<HiddenCharacterKind>()
   let count = 0
-  for (let index = 0; index < characters.length; index++) {
-    const character = characters[index]!
-    if (character === '\u{1F3F4}') {
-      SUBDIVISION_FLAG.lastIndex = 0
-      const flag = SUBDIVISION_FLAG.exec(characters.slice(index, index + 9).join(''))
-      if (flag) {
-        kept.push(flag[0])
-        index += Array.from(flag[0]).length - 1
-        continue
-      }
+  // Matches only candidates, so a long paste costs one scan plus work per hidden character.
+  const text = normalized.replace(HIDDEN_OR_FLAG, (match, flag: string | undefined, at: number) => {
+    const kind = flag
+      ? null
+      : hiddenKind(
+          at === 0 ? around.before : characterBefore(normalized, at),
+          match,
+          characterAt(normalized, at + match.length) ?? around.after
+        )
+    if (!kind) {
+      return match
     }
-    const kind = hiddenKind(characters[index - 1], character, characters[index + 1])
-    if (kind) {
-      count++
-      kinds.add(kind)
-    } else {
-      kept.push(character)
-    }
-  }
-  return { text: kept.join(''), removed: count === 0 ? null : { count, kinds: [...kinds] } }
+    count++
+    kinds.add(kind)
+    return ''
+  })
+  return { text, removed: count === 0 ? null : { count, kinds: [...kinds] } }
 }
-
-const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff
-const isLowSurrogate = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff
 
 /** `after` with hidden characters stripped from what an edit of `before` put in. One typed character
  *  stays as typed: keyboards type a lone ZWNJ between letters. */
@@ -149,7 +171,10 @@ export function stripHiddenCharactersFromEdit(
   if (Array.from(inserted).length <= 1) {
     return { text: after, removed: null }
   }
-  const { text, removed } = stripHiddenPromptCharacters(inserted)
+  const { text, removed } = stripHiddenPromptCharacters(
+    inserted,
+    textAround(after, start, after.length - end)
+  )
   return { text: `${after.slice(0, start)}${text}${after.slice(after.length - end)}`, removed }
 }
 

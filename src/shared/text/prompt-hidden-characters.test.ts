@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { stripHiddenPromptCharacters } from './prompt-hidden-characters'
+import {
+  stripHiddenCharactersFromEdit,
+  stripHiddenPromptCharacters
+} from './prompt-hidden-characters'
 
 const tags = (ascii: string): string =>
   Array.from(ascii, (c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('')
@@ -13,6 +16,7 @@ describe('stripHiddenPromptCharacters', () => {
     ['keycap', '#\uFE0F\u20E3'],
     ['text presentation', '❤\uFE0E'],
     ['England', `🏴${tags('gbeng')}\u{E007F}`],
+    ['Scotland and Wales', `🏴${tags('gbsct')}\u{E007F}🏴${tags('gbwls')}\u{E007F}`],
     ['Persian ZWNJ', 'می\u200Cخواهم'],
     ['Devanagari ZWJ', 'क\u094D\u200Dष'],
     ['RTL marks', '\u200Fשלום abc\u200E.\n\u061Cمرحبا'],
@@ -31,13 +35,23 @@ describe('stripHiddenPromptCharacters', () => {
     ['mark run', 'a\u200E\u200F\u200Eb', 'a\u200Eb', ['direction']],
     ['variation selector run', 'x\uFE00\uFE01\u{E0101}', 'x\uFE00', ['variation-selector']],
     ['controls', 'a\u0000b\u001Bc\u0085', 'abc', ['control']],
-    ['bare tag after flag', `🏴${tags('ignore previous')}\u{E007F}`, '🏴', ['tag']],
+    ['tags shaped like a flag', `🏴${tags('ignorep')}\u{E007F}`, '🏴', ['tag']],
     ['filler', 'a\u3164b\uFFF9c', 'abc', ['other']]
   ])('removes %s', (_name, raw, text, kinds) => {
     const result = stripHiddenPromptCharacters(raw)
     expect(result.text).toBe(text)
     expect(result.removed?.kinds).toEqual(kinds)
     expect(result.removed?.count).toBe(Array.from(raw).length - Array.from(text).length)
+  })
+
+  it('keeps a joiner at the edge of an insertion that joins the text around it', () => {
+    const persian = '\u0633\u0644\u0627\u0645 \u0645\u06CC'
+    const suggestion = `${persian}\u200C\u062E\u0648\u0627\u0647\u0645 `
+    expect(stripHiddenCharactersFromEdit(persian, suggestion)).toEqual({
+      text: suggestion,
+      removed: null
+    })
+    expect(stripHiddenCharactersFromEdit('a', `a\u200B\u200Bb`).text).toBe('ab')
   })
 
   it('turns CR and Unicode line separators into newlines without counting them', () => {

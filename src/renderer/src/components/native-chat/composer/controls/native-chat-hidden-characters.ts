@@ -20,8 +20,12 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** Text added to a draft from outside, without hidden characters; that draft's composer says what went. */
-export function stripNativeChatAddedText(scopeKey: string | undefined, raw: string): string {
-  const { text, removed } = stripHiddenPromptCharacters(raw)
+export function stripNativeChatAddedText(
+  scopeKey: string | undefined,
+  raw: string,
+  around?: { before?: string; after?: string }
+): string {
+  const { text, removed } = stripHiddenPromptCharacters(raw, around)
   if (removed && scopeKey) {
     removals.set(scopeKey, mergeHiddenCharacterRemovals(removals.get(scopeKey) ?? null, removed)!)
     notify()

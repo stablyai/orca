@@ -29,6 +29,7 @@ import {
   settleNativeChatPastedText
 } from './native-chat-composer-pasted-text-references'
 import { stripNativeChatAddedText } from '../composer/controls/native-chat-hidden-characters'
+import { textAround } from '../../../../../shared/text/prompt-hidden-characters'
 
 function pastedTextTooLargeNotice(): string {
   return translate(
@@ -69,8 +70,14 @@ export function useNativeChatPastedTextFile(args: {
   } = args
   return useCallback(
     (pasted: string): boolean => {
-      const text = stripNativeChatAddedText(scopeKey, pasted)
       const input = scopeEditor?.()
+      const text = stripNativeChatAddedText(
+        scopeKey,
+        pasted,
+        input
+          ? textAround(input.value, input.selectionStart ?? 0, input.selectionEnd ?? 0)
+          : undefined
+      )
       if (!scopeEditor || !input?.stagePastedText || input.disabled) {
         return insertTypedText(text)
       }
