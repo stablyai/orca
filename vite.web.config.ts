@@ -13,6 +13,7 @@ import {
 } from './config/build-plugins/rollup-warning-filter'
 import { reactPluginOptions } from './config/build-plugins/react-compiler'
 import {
+  createDarkBuildMarkerPlugin,
   darkBuildDefinesWithFold,
   layoutOwnerSwitchFoldPlugins
 } from './config/build-plugins/layout-owner-switch-fold'
@@ -25,6 +26,7 @@ export default defineConfig({
   base: './',
   plugins: [
     ...layoutOwnerSwitchFoldPlugins(),
+    createDarkBuildMarkerPlugin(),
     react(reactPluginOptions()),
     tailwindcss(),
     createKatexWoff2OnlyPlugin(),

@@ -162,7 +162,9 @@ function catalogReattributedAwayFrom(
 }
 
 export function buildHostSessionRouting(state: HostPersistenceState): HostSessionRouting {
-  return memoizedHostSessionRouting(state, buildHostSessionRoutingFresh)
+  return ORCA_LAYOUT_OWNER_IS_MAIN
+    ? memoizedHostSessionRouting(state, buildHostSessionRoutingFresh)
+    : buildHostSessionRoutingFresh(state)
 }
 
 /** Route all nonlocal hosts to their own partitions, matching main; local-only SSH writes created split ownership/read-as-absence (#12721/#12723). Contested IDs retain one primary plus parked co-claimants. */

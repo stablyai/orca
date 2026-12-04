@@ -19,7 +19,7 @@ type SessionDeltaLog = {
 }
 
 /** Per-session lineage handle: holds only bounded string-key entries and never retains earlier sessions. */
-const sessionPatchRevisions = new WeakMap<
+const sessionPatchRevisions = /* @__PURE__ */ new WeakMap<
   WorkspaceSessionState,
   { log: SessionDeltaLog; revision: number }
 >()
@@ -27,7 +27,7 @@ const sessionPatchRevisions = new WeakMap<
 let lastSession: WorkspaceSessionState | null = null
 let lastSessionKeys: string[] | null = null
 let lastSessionRefs: SessionRefsIndex | null = null
-let lastMembership = new Map<string, number>()
+let lastMembership = /* @__PURE__ */ new Map<string, number>()
 
 /** Latest session recorded by noteSlicedSessionPatch, cleared when consumed by cachedSessionRefs. */
 let latestDeltaSession: WorkspaceSessionState | null = null
@@ -174,6 +174,11 @@ export function cachedSessionRefs(
 ): CachedSessionRefs | null {
   if (Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).length > 0) {
     return null
+  }
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    const order = workspaceKeys(session)
+    const fresh = buildFreshSessionRefs(session, order, refsOf)
+    return fresh ? { refs: fresh, keys: () => order } : null
   }
   if (session === lastSession && lastSessionRefs) {
     return { refs: lastSessionRefs, keys: lazyKeys(session) }

@@ -3,6 +3,7 @@
 
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { ReverseIndexedMap } from '../../collections/reverse-indexed-map'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { loadWorkspaceLayoutWithoutReport, workspaceKeys } from './workspace-layout-load'
 import {
   loadedShareRefs,
@@ -44,7 +45,7 @@ function workspaceRefs(session: WorkspaceSessionState, key: string): Set<string>
 /** A workspace's refs, kept while the records they came from are the same objects (writes replace what they change). */
 type RefsMemo = { inputs: readonly unknown[]; refs: Set<string> | null }
 /** Keyed on a workspace's own records, so a deleted workspace's entry goes with them. */
-const refsMemo = new WeakMap<object, RefsMemo>()
+const refsMemo = /* @__PURE__ */ new WeakMap<object, RefsMemo>()
 
 function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set<string> | null {
   const rows = session.tabsByWorktree?.[key]
@@ -74,10 +75,21 @@ function memoizedWorkspaceRefs(session: WorkspaceSessionState, key: string): Set
   return refs
 }
 
+function freshSingleSessionRefs(session: WorkspaceSessionState): CachedSessionRefs | null {
+  if (hasLegacyTombstones(session)) {
+    return null
+  }
+  const order = workspaceKeys(session)
+  const refs = buildFreshSessionRefs(session, order, workspaceRefs)
+  return refs ? { refs, keys: () => order } : null
+}
+
 export function cachedSessionRefsForSession(
   session: WorkspaceSessionState
 ): CachedSessionRefs | null {
-  return cachedSessionRefs(session, memoizedWorkspaceRefs)
+  return ORCA_LAYOUT_OWNER_IS_MAIN
+    ? cachedSessionRefs(session, memoizedWorkspaceRefs)
+    : freshSingleSessionRefs(session)
 }
 
 /** Fresh full-partition refs index for cache-oracle verification against cachedSessionRefsForSession. */
@@ -100,7 +112,9 @@ function combinedRefs(sessions: readonly WorkspaceSessionState[]): SessionRefsIn
       return null
     }
     for (const key of workspaceKeys(session)) {
-      const held = memoizedWorkspaceRefs(session, key)
+      const held = ORCA_LAYOUT_OWNER_IS_MAIN
+        ? memoizedWorkspaceRefs(session, key)
+        : workspaceRefs(session, key)
       if (!held) {
         return null
       }
@@ -132,7 +146,11 @@ export function tieWorkspaces(
   seedRefs: readonly string[]
 ): TiedWorkspaces | null {
   const single =
-    sessions.length === 1 ? cachedSessionRefs(sessions[0]!, memoizedWorkspaceRefs) : null
+    sessions.length === 1
+      ? ORCA_LAYOUT_OWNER_IS_MAIN
+        ? cachedSessionRefs(sessions[0]!, memoizedWorkspaceRefs)
+        : freshSingleSessionRefs(sessions[0]!)
+      : null
   const refs = sessions.length === 1 ? (single?.refs ?? null) : combinedRefs(sessions)
   if (!refs) {
     return null

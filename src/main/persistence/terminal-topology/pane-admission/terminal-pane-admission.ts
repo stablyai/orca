@@ -288,7 +288,7 @@ function applyToSession(
     droppedLeafReason: 'live-edit'
   })
   // An unchanged model writes, publishes and reloads nothing; its effects (a live start) still run.
-  const changed = applied.ok && applied.model !== loaded.layout
+  const changed = applied.ok && (!ORCA_LAYOUT_OWNER_IS_MAIN || applied.model !== loaded.layout)
   return applied.ok
     ? {
         value: { ok: true, result: applied.result },
