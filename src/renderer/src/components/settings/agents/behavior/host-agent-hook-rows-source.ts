@@ -144,17 +144,12 @@ export function useHostAgentHookRows(
     }
   }, [ready, refresh])
   // Re-reads the host's answers and availability, even when its switch is off.
-  const reloadRequest = useRef(0)
   const reload = useCallback(() => {
     if (!ready || hidden) {
       return
     }
-    const request = ++reloadRequest.current
     void callHostHooks<{ settings: HostSettingsReply }>(host, 'settings.get').then(
       (result) => {
-        if (request !== reloadRequest.current) {
-          return
-        }
         const latest = readHostHookSettings(result.settings)
         setLiveAvailability({ base: ready, enabled: latest.enabled, disabled: latest.disabled })
         setAnswered({ base: ready, consent: latest.consent })
