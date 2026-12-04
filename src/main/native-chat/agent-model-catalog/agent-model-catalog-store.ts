@@ -2,15 +2,18 @@ import { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
 import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
 import {
-  AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS,
   evictAgentModelCatalogEntries,
-  hydratePersistedAgentModelCatalogEntries,
   recordAgentModelCatalogConfiguredDefault,
+  recordAgentModelCatalogProbeFailure,
   createAgentModelCatalogSuccessWriter,
   retireAgentModelCatalogObservations,
   agentModelCatalogLaunchAgents,
   agentModelCatalogEntryIsStale
 } from './agent-model-catalog-entry-lifetime'
+import {
+  AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS,
+  hydratePersistedAgentModelCatalogEntries
+} from './agent-model-catalog-hydration'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 export type { AgentModelCatalogProbe } from './agent-model-catalog-discovery'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
@@ -106,12 +109,11 @@ export class AgentModelCatalogStore {
   /** In-process listings take precedence over hydrated entries. */
   async attachPersistence(persistence: AgentModelCatalogPersistence): Promise<void> {
     this.persistence = persistence
-    const evicted = hydratePersistedAgentModelCatalogEntries(
-      this.lifetimeState(),
-      await persistence.load(),
-      this.persistenceTtlMs
-    )
-    if (evicted && this.persistence === persistence) {
+    const loaded = await persistence.load()
+    if (
+      this.persistence === persistence &&
+      hydratePersistedAgentModelCatalogEntries(this.lifetimeState(), loaded)
+    ) {
       persistence.save(() => [...this.entries.values()])
     }
   }
@@ -152,7 +154,7 @@ export class AgentModelCatalogStore {
   failure = (fingerprint: string): AgentModelCatalogFailure | null => this.failures.get(fingerprint)
 
   probeFailed: AgentModelCatalogFailures['probeFailed'] = (...failure) =>
-    this.failures.probeFailed(...failure)
+    recordAgentModelCatalogProbeFailure(this.lifetimeState(), ...failure)
 
   retirementRevision(agent: string): number {
     const revision = this.retirementRevisions.get(agent) ?? 0
@@ -274,13 +276,13 @@ export class AgentModelCatalogStore {
       targetAttempted: (model) => this.efforts.attempted(fingerprint, agent, model),
       budget,
       refreshes: this.refreshes,
-      failures: this.failures,
       listingWaiters: this.listingWaiters,
-      failed: () => {
+      failed: (error) => {
         if (this.entries.has(fingerprint)) {
           this.dueEntries.add(fingerprint)
         }
         this.partialAttempts.delete(fingerprint)
+        this.probeFailed(fingerprint, agent, error)
       },
       writeSuccess: (...args) => this.writeSuccess(...args)
     })

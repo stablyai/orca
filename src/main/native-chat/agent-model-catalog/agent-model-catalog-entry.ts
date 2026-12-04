@@ -155,10 +155,8 @@ export function agentModelCatalogEntryWithSuccess(
   success: AgentModelCatalogSuccess,
   source: AgentModelCatalogSource,
   at: number,
-  inputStamp?: string,
   accountKnown = true
 ): AgentModelCatalogEntry | null {
-  const stamp = source === 'discovery' ? (inputStamp ?? previous?.inputStamp) : previous?.inputStamp
   const unavailable =
     source === 'discovery'
       ? success.unavailable
@@ -180,7 +178,6 @@ export function agentModelCatalogEntryWithSuccess(
   }
   return {
     ...entry,
-    ...(stamp !== undefined ? { inputStamp: stamp } : {}),
     ...(unavailable ? { unavailable } : {})
   }
 }

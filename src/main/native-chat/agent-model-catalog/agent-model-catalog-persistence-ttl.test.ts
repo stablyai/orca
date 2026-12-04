@@ -12,6 +12,7 @@ import {
 } from './agent-model-catalog-fingerprint'
 import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-persistence'
 import { createAgentModelCatalogService } from './agent-model-catalog-service'
+import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
 import {
   AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS,
   AgentModelCatalogStore,
@@ -40,6 +41,55 @@ function createTempStateDir(): Promise<string> {
     return dir
   })
 }
+
+it('rechecks a catalog after a probe dies before settlement or reports an unavailable account', async () => {
+  const dir = await createTempStateDir()
+  const fingerprint = 'codex-account'
+  const success = { origin: 'probe', models: models(['model-a']), complete: true } as const
+  const restart = async () => {
+    const store = new AgentModelCatalogStore()
+    await store.attachPersistence(createAgentModelCatalogFilePersistence(dir))
+    store.observeInputs(fingerprint, 'same-inputs')
+    return store
+  }
+
+  const first = await restart()
+  const lifetime = new AbortController()
+  const published = Promise.withResolvers<void>()
+  const result = Promise.withResolvers<typeof success>()
+  const pending = first.refresh(
+    fingerprint,
+    'codex',
+    async (_targets, _owner, publish) => {
+      publish?.(success, false)
+      published.resolve()
+      return result.promise
+    },
+    { lifetime: lifetime.signal }
+  )
+  await published.promise
+  await first.flushPersistence()
+  lifetime.abort()
+  result.resolve(success)
+  await pending
+
+  const second = await restart()
+  expect(second.probeDue(fingerprint)).toBe(true)
+  await second.refresh(fingerprint, 'codex', async (_targets, _owner, publish) => {
+    publish?.(success, true)
+    return success
+  })
+  await second.flushPersistence()
+
+  const third = await restart()
+  expect(third.probeDue(fingerprint)).toBe(false)
+  third.relistScope(fingerprint)
+  await third.refresh(fingerprint, 'codex', async () => {
+    throw new AgentModelCatalogUnavailableError({ reason: 'notSignedIn' })
+  })
+  await third.flushPersistence()
+  expect((await restart()).probeDue(fingerprint)).toBe(true)
+})
 
 function createHarness(options: {
   agent: 'claude' | 'codex' | 'antigravity'

@@ -4,7 +4,7 @@ import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-list
 import { retireAgentModelCatalogListing, type InFlightListing } from './agent-model-catalog-lister'
 
 export class AgentModelCatalogInputs {
-  private readonly inputStamps = new Map<string, string>()
+  private readonly inputStamps = new Map<string, string | null>()
 
   constructor(
     private readonly state: {
@@ -20,12 +20,12 @@ export class AgentModelCatalogInputs {
     }
   ) {}
 
-  stampFor(fingerprint: string): string | undefined {
+  stampFor(fingerprint: string): string | null | undefined {
     return this.inputStamps.get(fingerprint)
   }
 
   /** Hydrate a persisted stamp without triggering scope expiration on startup. */
-  hydrateStamp(fingerprint: string, stamp: string): void {
+  hydrateStamp(fingerprint: string, stamp: string | null): void {
     this.inputStamps.delete(fingerprint)
     this.inputStamps.set(fingerprint, stamp)
     if (this.inputStamps.size > this.state.cap) {
@@ -33,10 +33,11 @@ export class AgentModelCatalogInputs {
     }
   }
 
-  observeInputs(fingerprint: string, stamp: string): void {
+  observeInputs(fingerprint: string, stamp: string | undefined): void {
     const previous = this.inputStamps.get(fingerprint)
-    this.hydrateStamp(fingerprint, stamp)
-    if (previous !== stamp && (previous !== undefined || this.state.entries.has(fingerprint))) {
+    const observed = stamp ?? null
+    this.hydrateStamp(fingerprint, observed)
+    if (previous !== observed && (previous !== undefined || this.state.entries.has(fingerprint))) {
       this.expireScope(fingerprint)
     }
   }

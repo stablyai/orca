@@ -1,4 +1,8 @@
 import {
+  isPersistedAgentModelCatalogEntryFresh,
+  withAgentModelCatalogInputStamp
+} from './agent-model-catalog-hydration'
+import {
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
 } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -16,81 +20,12 @@ import {
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
 
-export const AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS = 6 * 60 * 60_000
-
 export function agentModelCatalogEntryIsStale(
   entry: AgentModelCatalogEntry,
   due: boolean,
   now: number
 ): boolean {
   return due || !entry.discovered || now >= (entry.seen?.relistAfter ?? Infinity)
-}
-
-export function isPersistedAgentModelCatalogEntryFresh(
-  entry: AgentModelCatalogEntry,
-  now: number,
-  ttlMs: number = AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS
-): boolean {
-  const { discovered } = entry
-  if (!discovered || discovered.models.length === 0 || entry.unavailable) {
-    return false
-  }
-  if (
-    independentAgentModelCatalog(entry.agent)
-      ? discovered.complete !== true
-      : discovered.complete === false
-  ) {
-    return false
-  }
-  const at = Math.min(entry.fetchedAt, discovered.at)
-  return Number.isFinite(at) && now - at < ttlMs
-}
-
-/** Merge hydrated rows behind any in-process listings so over-cap eviction trims older rows first. */
-export function hydratePersistedAgentModelCatalogEntries(
-  state: {
-    entries: Map<string, AgentModelCatalogEntry>
-    dueEntries: Set<string>
-    inputStampFor: (fingerprint: string) => string | undefined
-    hydrateStamp: (fingerprint: string, stamp: string) => void
-    evict: () => boolean
-    now: () => number
-  },
-  loaded: readonly AgentModelCatalogEntry[],
-  persistenceTtlMs: number
-): boolean {
-  if (loaded.length === 0) {
-    return false
-  }
-  const hydratedStamps: [string, string][] = []
-  const clock = state.now()
-  const inProcess = new Map(state.entries)
-  state.entries.clear()
-  for (const entry of loaded) {
-    if (!inProcess.has(entry.fingerprint)) {
-      state.entries.set(entry.fingerprint, entry)
-      const observedStamp = state.inputStampFor(entry.fingerprint)
-      if (
-        !isPersistedAgentModelCatalogEntryFresh(entry, clock, persistenceTtlMs) ||
-        (observedStamp !== undefined && observedStamp !== entry.inputStamp)
-      ) {
-        state.dueEntries.add(entry.fingerprint)
-      }
-      if (entry.inputStamp !== undefined && observedStamp === undefined) {
-        hydratedStamps.push([entry.fingerprint, entry.inputStamp])
-      }
-    }
-  }
-  for (const [fingerprint, entry] of inProcess) {
-    state.entries.set(fingerprint, entry)
-  }
-  const evicted = state.evict()
-  for (const [fingerprint, stamp] of hydratedStamps) {
-    if (state.entries.has(fingerprint) && state.inputStampFor(fingerprint) === undefined) {
-      state.hydrateStamp(fingerprint, stamp)
-    }
-  }
-  return evicted
 }
 
 export function recordAgentModelCatalogPartialAttempt(
@@ -173,8 +108,7 @@ export function agentModelCatalogLaunchAgents(
 export function createAgentModelCatalogEntryFactory(
   entries: ReadonlyMap<string, AgentModelCatalogEntry>,
   retiredObservations: ReadonlySet<string>,
-  now: () => number,
-  inputStampFor?: (fingerprint: string) => string | undefined
+  now: () => number
 ) {
   return (
     fingerprint: string,
@@ -194,7 +128,6 @@ export function createAgentModelCatalogEntryFactory(
         success,
         source,
         at,
-        source === 'discovery' ? inputStampFor?.(fingerprint) : undefined,
         accountKnown
       ),
       // The retry is 5 minutes of the clock, whatever order the listings were stamped in.
@@ -212,7 +145,7 @@ function writeAgentModelCatalogSuccess(
     efforts: ReturnType<typeof createAgentModelEffortDiscovery>
     now: () => number
     persistenceTtlMs: number
-    inputStampFor: (fingerprint: string) => string | undefined
+    inputStampFor: (fingerprint: string) => string | null | undefined
     persistence: AgentModelCatalogPersistence | null
     evict: () => void
   },
@@ -227,20 +160,32 @@ function writeAgentModelCatalogSuccess(
   const entryFromSuccess = createAgentModelCatalogEntryFactory(
     state.entries,
     state.retiredObservations,
-    state.now,
-    state.inputStampFor
+    state.now
   )
-  const entry =
-    (unchanged ? state.entries.get(fingerprint) : undefined) ??
+  const previous = state.entries.get(fingerprint)
+  const observed =
+    (unchanged ? previous : undefined) ??
     entryFromSuccess(fingerprint, agent, success, source, accountKnown)
-  if (!entry) {
+  if (!observed) {
     if (settled && source === 'discovery' && independentAgentModelCatalog(agent)) {
       state.failures.probeFailed(fingerprint, agent, new Error('agent listed no models'))
     }
     return null
   }
+  // Progress can supply display rows before the probe owns a durable account verdict.
+  const certifiesInputs =
+    settled &&
+    accountKnown &&
+    !success.unavailable &&
+    (independentAgentModelCatalog(agent) ? success.complete === true : success.complete !== false)
+  const inputStamp =
+    source !== 'discovery'
+      ? previous?.inputStamp
+      : certifiesInputs
+        ? (state.inputStampFor(fingerprint) ?? undefined)
+        : undefined
+  const entry = withAgentModelCatalogInputStamp(observed, inputStamp)
   state.retiredObservations.delete(fingerprint)
-  const previous = state.entries.get(fingerprint)
   state.entries.delete(fingerprint)
   state.entries.set(fingerprint, entry)
   // Live listings cannot clear discovery failures or account-unavailability verdicts.
@@ -302,6 +247,25 @@ export function recordAgentModelCatalogConfiguredDefault(
     state.persistence?.save(() => [...state.entries.values()], [entry])
   }
   state.notify(fingerprint)
+}
+
+export function recordAgentModelCatalogProbeFailure(
+  state: {
+    entries: Map<string, AgentModelCatalogEntry>
+    failures: AgentModelCatalogFailures
+    persistence: AgentModelCatalogPersistence | null
+  },
+  fingerprint: string,
+  agent: string,
+  error: unknown
+): void {
+  state.failures.probeFailed(fingerprint, agent, error)
+  const entry = state.entries.get(fingerprint)
+  if (entry?.inputStamp && state.failures.get(fingerprint)?.unavailable) {
+    const unverified = withAgentModelCatalogInputStamp(entry, undefined)
+    state.entries.set(fingerprint, unverified)
+    state.persistence?.save(() => [...state.entries.values()], [unverified])
+  }
 }
 
 export function createAgentModelCatalogSuccessWriter(
