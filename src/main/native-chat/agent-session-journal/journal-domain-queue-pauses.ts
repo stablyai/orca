@@ -16,24 +16,25 @@ import { readJournalSqlTurnUsageLimit } from './journal-sql-status-cuts'
 
 type Target = { sessionId: string; epoch: string }
 
-/** Clear membership is selected only for the caller's bounded current-card page. */
-export function readJournalDomainQueuePauseContext(
+/** Shared single-row head read for pause derivation and manual-stop checks without turn-row scans. */
+export function readJournalDomainQueuePauseHead(
   db: Database.Database,
   target: Target,
-  reopenFloor: AgentJournalCursor | null,
-  messageIds: readonly string[],
-  snapshot?: { head: SqliteRow; clearMembers: ReadonlySet<string> }
-): QueuePauseContext {
-  const prefix = [target.sessionId, target.epoch] as const
+  snapshotHead?: SqliteRow
+): {
+  marks: JournalQueuePauseMarks
+  latestAcceptedTurnSequence: number
+  latestPersonAcceptedSequence: number
+} {
   const head =
-    snapshot?.head ??
+    snapshotHead ??
     db
       .prepare(`SELECT queue_latest_stop_json, queue_manual_stop_json,
     queue_resumed_sequence, queue_reopened_sequence, queue_clear_sequence,
     queue_clear_operation_id, queue_clear_lifted, ${JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS}
     FROM journal_chat_state head
     WHERE session_id=? AND epoch=?`)
-      .get(...prefix)
+      .get(target.sessionId, target.epoch)
   if (!head) {
     throw new Error('journal queue pause targets a retired chat epoch')
   }
@@ -56,6 +57,30 @@ export function readJournalDomainQueuePauseContext(
           }
         })
   }
+  return {
+    marks,
+    latestAcceptedTurnSequence: Number(head.latest_accepted ?? 0),
+    latestPersonAcceptedSequence: Number(head.latest_person_accepted ?? 0)
+  }
+}
+
+/** Clear membership is selected only for the caller's bounded current-card page. */
+export function readJournalDomainQueuePauseContext(
+  db: Database.Database,
+  target: Target,
+  reopenFloor: AgentJournalCursor | null,
+  messageIds: readonly string[],
+  snapshot?: {
+    head?: SqliteRow
+    clearMembers?: ReadonlySet<string>
+    failure?: { failedAt: number; turnItemId: string | null }
+    resolveUsageLimit?: (turnItemId: string) => boolean | undefined
+    onFailedTurnItemId?: (turnItemId: string | null) => void
+  }
+): QueuePauseContext {
+  const prefix = [target.sessionId, target.epoch] as const
+  const { marks, latestAcceptedTurnSequence, latestPersonAcceptedSequence } =
+    readJournalDomainQueuePauseHead(db, target, snapshot?.head)
   const clearMembers =
     snapshot?.clearMembers ??
     new Set(
@@ -67,10 +92,24 @@ export function readJournalDomainQueuePauseContext(
         .map((row) => String(row.message_id))
     )
   const accepted = {
-    latestAcceptedTurnSequence: Number(head.latest_accepted ?? 0),
-    latestPersonAcceptedSequence: Number(head.latest_person_accepted ?? 0)
+    latestAcceptedTurnSequence,
+    latestPersonAcceptedSequence
   }
-  const { failedAt, turnItemId } = readJournalDomainQueueFailure(db, target)
+  const { failedAt, turnItemId } = snapshot?.failure ?? readJournalDomainQueueFailure(db, target)
+  const unresolvedFailedTurnId =
+    failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
+      ? turnItemId
+      : null
+  snapshot?.onFailedTurnItemId?.(unresolvedFailedTurnId)
+  const failedAtUsageLimit =
+    unresolvedFailedTurnId !== null
+      ? snapshot?.resolveUsageLimit
+        ? snapshot.resolveUsageLimit(unresolvedFailedTurnId)
+        : readJournalSqlTurnUsageLimit(
+            new JournalSqlStatusContext(new JournalSqlScope(db, target.sessionId, target.epoch)),
+            unresolvedFailedTurnId
+          ) !== null
+      : undefined
   return createQueuePauseContext(
     {
       epoch: target.epoch,
@@ -78,17 +117,7 @@ export function readJournalDomainQueuePauseContext(
       ...accepted,
       latestPersonAcceptedTurnSequence: accepted.latestPersonAcceptedSequence,
       failedAt,
-      ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
-        ? {
-            failedAtUsageLimit:
-              readJournalSqlTurnUsageLimit(
-                new JournalSqlStatusContext(
-                  new JournalSqlScope(db, target.sessionId, target.epoch)
-                ),
-                turnItemId
-              ) !== null
-          }
-        : {}),
+      ...(failedAtUsageLimit !== undefined ? { failedAtUsageLimit } : {}),
       reopenFloor
     },
     clearMembers

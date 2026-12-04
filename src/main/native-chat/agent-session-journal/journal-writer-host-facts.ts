@@ -37,6 +37,8 @@ export type JournalWriterHostFacts = {
   rewound?: JournalRewoundFacts
   /** The host's unsaved settlement of the latest Stop, named by that Stop's sequence. */
   stopSettle?: JournalStopSettleFact
+  /** Serialized store confirmed zero waiting cards in this epoch, so send admission skips queue scans. */
+  noWaitingCards?: true
 }
 
 export type JournalStopSettleFact = { sequence: number; settle: JournalStopSettle }

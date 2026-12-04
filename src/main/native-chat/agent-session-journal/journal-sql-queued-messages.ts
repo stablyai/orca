@@ -41,7 +41,8 @@ import { SqlQueuedMessageEditLeases } from './journal-sql-edit-leases'
 import type { JournalReturnedCard } from './journal-domain-queue-reads'
 export type JournalSqlQueuePort = {
   read: <K extends JournalSqlQueueRead['kind']>(
-    operation: Extract<JournalSqlQueueRead, { kind: K }>
+    operation: Extract<JournalSqlQueueRead, { kind: K }>,
+    options?: { signal?: AbortSignal }
   ) => Promise<JournalSqlQueueReadResult>
   write: (operation: JournalSqlQueueWrite, receipt?: JournalOperationReceipt) => Promise<unknown>
   edit: (operation: JournalDomainEditLeaseOperation) => Promise<JournalDomainEditLeaseOutcome>
@@ -143,6 +144,10 @@ export class SqlJournalQueuedMessages {
   }
 
   waitingCount = (): number | undefined => this.waitingCardCount
+  emptyWaitingFact = (kind: string) =>
+    kind === 'send-admission' && this.waitingCardCount === 0
+      ? { noWaitingCards: true as const }
+      : {}
   adoptWaitingCount = (count: number): void => {
     this.waitingCardCount = count
   }
@@ -216,8 +221,8 @@ export class SqlJournalQueuedMessages {
     return (await this.read({ kind: 'pauses' }, 'pauses')).pauses
   }
 
-  async userStopInForce(): Promise<JournalLatestStop | null> {
-    return (await this.read({ kind: 'user-stop-in-force' }, 'user-stop-in-force')).stop
+  async userStopInForce(options?: { signal?: AbortSignal }): Promise<JournalLatestStop | null> {
+    return (await this.read({ kind: 'user-stop-in-force' }, 'user-stop-in-force', options)).stop
   }
 
   insert(
@@ -277,14 +282,15 @@ export class SqlJournalQueuedMessages {
 
   private async read<K extends Exclude<JournalSqlQueueRead['kind'], 'next-input-card'>>(
     operation: Omit<Extract<JournalSqlQueueRead, { kind: K }>, 'facts'>,
-    kind: K
+    kind: K,
+    options?: { signal?: AbortSignal }
   ): Promise<Extract<JournalSqlQueueReadResult, { kind: K }>> {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the operation is the named read K with its facts attached.
     const request = { ...operation, facts: this.facts() } as Extract<
       JournalSqlQueueRead,
       { kind: K }
     >
-    const result = await this.port.read(request)
+    const result = await this.port.read(request, options)
     if (result.kind !== kind) {
       throw new Error(`journal queue reader answered ${result.kind} for ${kind}`)
     }

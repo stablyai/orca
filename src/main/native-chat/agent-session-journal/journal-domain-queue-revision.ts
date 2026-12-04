@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { journalWaitingCardsReady } from './database/journal-waiting-cards-index'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -31,8 +32,15 @@ export function readJournalDomainWaitingCardCount(
   sessionId: string,
   epoch: string
 ): number {
+  if (journalWaitingCardsReady(db, sessionId, epoch)) {
+    const row = db
+      .prepare('SELECT COUNT(*) AS count FROM journal_waiting_cards WHERE session_id=? AND epoch=?')
+      .get(sessionId, epoch)
+    return Number(row?.count ?? 0)
+  }
   const row = db
-    .prepare(`SELECT COUNT(*) AS count FROM journal_queue_cards INDEXED BY journal_queue_order
+    .prepare(`SELECT COUNT(*) AS count
+      FROM journal_queue_cards INDEXED BY journal_queue_order
       WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='waiting'`)
     .get(sessionId, epoch)
   return Number(row?.count ?? 0)

@@ -87,7 +87,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     this.stopMarks = new SqlJournalStopMarks(this.reads, (run) => this.readInOrder(run))
     this.queuedMessages = new SqlJournalQueuedMessages(
       {
-        read: (operation) => this.reads.queue(operation),
+        read: (operation, options) => this.reads.queue(operation, options),
         write: async (operation: JournalSqlQueueWrite, receipt) =>
           (await this.write(operation, receipt && (() => ({ receipt })))).value,
         edit: (operation) =>
@@ -175,6 +175,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         openedThrough: this.openedThrough,
         goals: this.goalAttachments.snapshot(),
         ...this.queuedMessages.facts(),
+        ...this.queuedMessages.emptyWaitingFact(operation.kind),
         ...settled(this.stopMarks.fact()),
         ...preparation.facts
       }
@@ -331,6 +332,5 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   }
 }
 
-function settled(stopSettle: JournalWriterHostFacts['stopSettle']) {
-  return stopSettle ? { stopSettle } : {}
-}
+const settled = (stopSettle: JournalWriterHostFacts['stopSettle']) =>
+  stopSettle ? { stopSettle } : {}
