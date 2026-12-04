@@ -16,6 +16,7 @@ type WorktreeBaseWatcherEvent = {
 export type WorktreeBaseCollectedChanges = {
   structureRepoIds: string[]
   gitStatusRepoIds: string[]
+  gitConfigRepoIds?: string[]
   headIdentityRepoIds: string[]
   headMoveRepoIds: string[]
   headIdentityScope: WorktreeHeadIdentityScope
@@ -31,6 +32,7 @@ export function hasCollectedWorktreeBaseChanges(changes: WorktreeBaseCollectedCh
 type ChangeBuckets = {
   structureRepoIds: Set<string>
   gitStatusRepoIds: Set<string>
+  gitConfigRepoIds: Set<string>
   headIdentityRepoIds: Set<string>
   headMoveRepoIds: Set<string>
   headIdentityScope: WorktreeHeadIdentityScope
@@ -41,6 +43,7 @@ function emptyBuckets(): ChangeBuckets {
   return {
     structureRepoIds: new Set<string>(),
     gitStatusRepoIds: new Set<string>(),
+    gitConfigRepoIds: new Set<string>(),
     headIdentityRepoIds: new Set<string>(),
     headMoveRepoIds: new Set<string>(),
     headIdentityScope: EMPTY_HEAD_IDENTITY_SCOPE,
@@ -60,6 +63,9 @@ function addMatchingChange(
   for (const repoId of change.gitStatusRepoIds) {
     buckets.gitStatusRepoIds.add(repoId)
   }
+  for (const repoId of change.gitConfigRepoIds ?? []) {
+    buckets.gitConfigRepoIds.add(repoId)
+  }
   for (const repoId of change.headIdentityRepoIds) {
     buckets.headIdentityRepoIds.add(repoId)
   }
@@ -77,6 +83,9 @@ function toCollectedChanges(buckets: ChangeBuckets): WorktreeBaseCollectedChange
   return {
     structureRepoIds: [...buckets.structureRepoIds],
     gitStatusRepoIds: [...buckets.gitStatusRepoIds],
+    ...(buckets.gitConfigRepoIds.size > 0
+      ? { gitConfigRepoIds: [...buckets.gitConfigRepoIds] }
+      : {}),
     headIdentityRepoIds: [...buckets.headIdentityRepoIds],
     headMoveRepoIds: [...buckets.headMoveRepoIds],
     headIdentityScope: buckets.headIdentityScope,

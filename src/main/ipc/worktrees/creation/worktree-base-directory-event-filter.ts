@@ -21,6 +21,8 @@ type WorktreeBaseWatcherEvent = {
 export type WorktreeBaseChangeClass = {
   structureRepoIds: string[]
   gitStatusRepoIds: string[]
+  // `.git/config` writes can add or change remotes; PR refresh listens to invalidate cached absence.
+  gitConfigRepoIds?: string[]
   // Head moves refresh status plus head identity; index churn must stay status-only.
   headIdentityRepoIds: string[]
   // Linked HEAD leaf writes: listed heads moved without structure; identity reads replace the local re-list.
@@ -36,6 +38,7 @@ export type WorktreeBaseWatchKind = 'base' | 'git-common' | 'git-root-recovery'
 export type WorktreeBaseRepoWatchConfig = {
   repoId: string
   repoName: string
+  repoPath?: string
   nestWorkspaces: boolean
   // WSL-mirrored gitdir paths need not match listed rows, so identity patches cannot replace a re-list.
   headMovesNeedListing?: boolean
@@ -221,8 +224,11 @@ function classifyGitCommonEvent(
       return gitStatusChange(repoIds, PRIMARY_HEAD_IDENTITY_SCOPE)
     }
     if (parts[0] === 'config') {
-      // External push -u changes shared upstream config without moving a head or listing.
-      return gitStatusChange(repoIds, FULL_HEAD_IDENTITY_SCOPE)
+      // External push -u or remote add changes shared config without moving a head or listing.
+      return {
+        ...gitStatusChange(repoIds, FULL_HEAD_IDENTITY_SCOPE),
+        gitConfigRepoIds: repoIds
+      }
     }
     return NO_CHANGE
   }

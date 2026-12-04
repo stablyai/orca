@@ -152,6 +152,15 @@ export function _resetOwnerRepoCache(): void {
   ownerRepoInFlight.clear()
 }
 
+export function invalidateOwnerRepoCacheForRepo(repoPath: string): void {
+  const segment = `\0${repoPath}\0`
+  for (const key of ownerRepoCache.keys()) {
+    if (key.startsWith('local:') && key.includes(segment)) {
+      ownerRepoCache.delete(key)
+    }
+  }
+}
+
 /** @internal - exposed for tests only */
 export function _getOwnerRepoCacheSize(): number {
   return ownerRepoCache.size

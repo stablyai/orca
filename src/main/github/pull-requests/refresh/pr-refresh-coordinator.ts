@@ -1,4 +1,5 @@
 import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
+import { invalidateAndRequeueVisiblePRCandidatesForGitConfigChange } from './pr-refresh-git-config-invalidation'
 import { runImmediatePRRefresh } from './pr-refresh-immediate-read'
 import type {
   GitHubPRRefreshAlias,
@@ -227,6 +228,15 @@ export function retimePRRefreshesForCadence(): void {
 export function pruneWorktreePRRefreshAliases(worktreeId: string): void {
   queue.pruneWorktreeAliases(worktreeId)
   visibility.removeWorktree(worktreeId)
+}
+
+export function refreshVisiblePRCandidatesForGitConfigChange(repoPaths: Iterable<string>): void {
+  invalidateAndRequeueVisiblePRCandidatesForGitConfigChange(repoPaths, {
+    queue,
+    retry,
+    visibility,
+    schedule: () => drainer.schedule()
+  })
 }
 
 export function enqueuePRRefresh(

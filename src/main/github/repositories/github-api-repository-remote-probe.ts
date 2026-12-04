@@ -30,6 +30,15 @@ export function _resetOriginGitHubApiRepositoryCache(): void {
   originRepoInFlight.clear()
 }
 
+export function invalidateOriginGitHubApiRepositoryForRepo(repoPath: string): void {
+  const segment = `\0${repoPath}\0`
+  for (const key of originRepoCache.keys()) {
+    if (key.startsWith('local:') && key.includes(segment)) {
+      originRepoCache.delete(key)
+    }
+  }
+}
+
 function pruneOriginRepoCache(now: number): void {
   for (const [key, entry] of originRepoCache) {
     if (entry.expiresAt <= now) {

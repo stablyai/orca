@@ -17,6 +17,7 @@ import {
   cachedWorktreePathsForScope
 } from './worktree-head-identity-cached-paths'
 import { invalidateGitStatusReads } from '../../../git/source-control/git-read-cache-invalidation'
+import { refreshVisiblePRCandidatesForGitConfigChange } from '../../../github/pull-requests/refresh/pr-refresh-coordinator'
 import { notifyWorktreeGitStatusMetadataChanged, notifyWorktreesChanged } from '../worktree-remote'
 import {
   notifyGitStatusChangedForRemoteClients,
@@ -50,9 +51,11 @@ export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
 const WATCH_DEBOUNCE_MS = 250
 // Latest arrival per repo of a watch's pending notices, in invalidation order.
 const pendingArrivalSeqs = new WeakMap<WorktreeBaseNotificationWatch, Map<string, number>>()
+const pendingGitConfigRepos = new WeakMap<WorktreeBaseNotificationWatch, Set<string>>()
 
 export function clearPendingWorktreeBaseNotifications(watch: WorktreeBaseNotificationWatch): void {
   pendingArrivalSeqs.delete(watch)
+  pendingGitConfigRepos.delete(watch)
   watch.pendingStructureRepoIds.clear()
   watch.pendingGitStatusRepoIds.clear()
   watch.pendingHeadIdentityRepoIds.clear()
@@ -157,6 +160,13 @@ export function scheduleWorktreeBaseNotification(
   for (const repoId of changes.gitStatusRepoIds ?? []) {
     watch.pendingGitStatusRepoIds.add(repoId)
   }
+  if (changes.gitConfigRepoIds && changes.gitConfigRepoIds.length > 0) {
+    const configRepos = pendingGitConfigRepos.get(watch) ?? new Set<string>()
+    pendingGitConfigRepos.set(watch, configRepos)
+    for (const repoId of changes.gitConfigRepoIds) {
+      configRepos.add(repoId)
+    }
+  }
   for (const repoId of changes.headIdentityRepoIds ?? []) {
     watch.pendingHeadIdentityRepoIds.add(repoId)
   }
@@ -214,7 +224,13 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
       gitStatusWorktreePaths
     )
     const arrivals = pendingArrivalSeqs.get(watch)
+    const gitConfigRepoPaths = [...(pendingGitConfigRepos.get(watch) ?? [])]
+      .map((repoId) => watch.repos.get(repoId)?.repoPath)
+      .filter((repoPath): repoPath is string => typeof repoPath === 'string' && repoPath.length > 0)
     clearPendingWorktreeBaseNotifications(watch)
+    if (gitConfigRepoPaths.length > 0) {
+      refreshVisiblePRCandidatesForGitConfigChange(gitConfigRepoPaths)
+    }
     if (held.length > 0) {
       requeueHeldStructure(watch, held, arrivals, headIdentityScope)
     }
