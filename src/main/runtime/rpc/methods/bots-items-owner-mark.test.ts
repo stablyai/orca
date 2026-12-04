@@ -130,7 +130,7 @@ afterEach(() => {
 })
 
 it("drops a gone item's marks and a passed unread, keeping what still decides a row", async () => {
-  items.set('asking', fact('asking', 5))
+  items.set('asking', fact('asking', 5, { lastActivityAt: NOW - 6 * 86_400_000 }))
   items.set('moved', fact('moved', 9))
   items.set('answered', fact('answered', 7, { status: 'working' }))
   // Marked read again at the same event after a clear: as it was before, and still current.

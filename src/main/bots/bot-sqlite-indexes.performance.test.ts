@@ -116,24 +116,28 @@ describe('bot SQLite partial/covering index query plans', () => {
     )
     store.usageLimitWait(waiting.uid, 'Resets soon')
 
-    expect(store.needsYou()).toHaveLength(1)
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    const now = Date.now()
+    expect(store.needsYou([BOT.botId], now).counts).toEqual({ [BOT.botId]: 1 })
+    const [visibleSql, wakeSql] = prepare.mock.calls.map(([sql]) => sql)
+    prepare.mockRestore()
     expect(store.workingDispatchItemUids()).toEqual([working.uid])
     expect(store.usageLimitWaitUids()).toEqual([waiting.uid])
 
     const db = new SyncDatabase(path)
     disposables.push({ dispose: () => db.close() })
 
-    const needsYouPlan = explainPlan(
-      db,
-      `SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items
-         WHERE status = 'needs_you'`
-    )
+    const needsYouPlan = explainPlan(db, visibleSql, BOT.botId, now)
     expect(
       needsYouPlan.some((line) =>
         line.includes('USING COVERING INDEX idx_items_needs_you_covering')
       )
     ).toBe(true)
     expect(needsYouPlan.some((line) => /^SCAN items$/.test(line))).toBe(false)
+    const wakePlan = explainPlan(db, wakeSql, BOT.botId, now)
+    expect(
+      wakePlan.some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_snoozed'))
+    ).toBe(true)
 
     const workingPlan = explainPlan(
       db,

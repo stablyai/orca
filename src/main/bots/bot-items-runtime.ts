@@ -1,7 +1,6 @@
 // Bot items as this host serves them: per-profile store, wire views and linked workers; startup sends any owed mail.
 import type { Bot } from '../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
-import { botItemsNeedingOwnerByBot, botNeedsYouCutoffs } from '../../shared/bots/bot-item-groups'
 import {
   botItemsChangeScope,
   type BotChangeScope,
@@ -288,12 +287,12 @@ export class BotItemsHost {
     }
   }
 
-  /** Each bot's unstale Needs you items, counted at `now`; null when unreadable, never a false zero. */
+  /** Each bot's visible Needs you items at `now`; null when unreadable. */
   async needsYouCounts(now: number): Promise<BotNeedsYouCounts | null> {
-    const bots = this.deps.bots()
-    const read = (s: BotItemsRemote | null) => (s ? s.needsYou(botNeedsYouCutoffs(bots, now)) : [])
-    const rows = bots.length ? await this.existingStore().then(read).catch(warn) : []
-    return rows && { ...botItemsNeedingOwnerByBot(rows, bots, now), at: now }
+    const botIds = this.deps.bots().map((bot) => bot.id)
+    const empty = { counts: {}, othersLast: {}, at: now }
+    const read = (store: BotItemsRemote | null) => store?.needsYou(botIds, now) ?? empty
+    return botIds.length ? this.existingStore().then(read).catch(warn) : empty
   }
 
   /** Items as the wire shows them, links joined in one batch; `summary` leaves out the long texts a

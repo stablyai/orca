@@ -17,6 +17,7 @@ import {
   text
 } from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotNeedsYouCounts } from '../../shared/bots/bot-change-scope'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import {
@@ -169,30 +170,38 @@ export class BotItemsReads extends BotItemsTables {
     return { items, counts }
   }
 
-  /** Needs you items' bot, last activity, snooze and newest non-owner event; cutoffs skip stale rows via covering indexes. */
-  needsYou(cutoffs?: readonly { botId: string; minActivityAt: number | null }[]) {
-    const cols =
-      'SELECT owner_bot_id, last_activity_at, snoozed_until, others_last_event_id FROM items'
-    const raw = !cutoffs
-      ? this.db.prepare(`${cols} WHERE status = 'needs_you'`).all()
-      : cutoffs.flatMap(({ botId, minActivityAt }) =>
-          minActivityAt === null
-            ? this.db.prepare(`${cols} WHERE status = 'needs_you' AND owner_bot_id = ?`).all(botId)
-            : this.db
-                .prepare(
-                  `${cols} WHERE status = 'needs_you' AND owner_bot_id = ? AND last_activity_at > ?
-                   UNION ALL
-                   ${cols} WHERE status = 'needs_you' AND owner_bot_id = ? AND snoozed_until IS NOT NULL
-                     AND snoozed_until > ? AND last_activity_at <= ?`
-                )
-                .all(botId, minActivityAt, botId, minActivityAt, minActivityAt)
-        )
-    return raw.map((row) => ({
-      botId: String(row.owner_bot_id),
-      lastActivityAt: Number(row.last_activity_at),
-      snoozedUntil: optionalInteger(row, 'snoozed_until'),
-      othersLastEventId: Number(row.others_last_event_id)
-    }))
+  /** Visible Needs you counts and newest non-owner events, plus when the next snooze ends. */
+  needsYou(botIds: readonly string[], now: number): BotNeedsYouCounts {
+    const visible = this.db.prepare(
+      `SELECT COUNT(*) AS count, MAX(others_last_event_id) AS others_last FROM items
+       WHERE status = 'needs_you' AND owner_bot_id = ?
+         AND (snoozed_until IS NULL OR snoozed_until <= ?)`
+    )
+    const wake = this.db.prepare(
+      `SELECT MIN(snoozed_until) AS at FROM items
+       WHERE status = 'needs_you' AND owner_bot_id = ? AND snoozed_until > ?`
+    )
+    const counts: Record<string, number> = {}
+    const othersLast: Record<string, number> = {}
+    let nextWake = Infinity
+    for (const botId of botIds) {
+      const row = visible.get(botId, now)
+      const count = Number(row?.count ?? 0)
+      if (count > 0) {
+        counts[botId] = count
+        othersLast[botId] = Number(row?.others_last ?? 0)
+      }
+      const wakeAt = wake.get(botId, now)?.at
+      if (wakeAt != null) {
+        nextWake = Math.min(nextWake, Number(wakeAt))
+      }
+    }
+    return {
+      counts,
+      othersLast,
+      at: now,
+      ...(nextWake < Infinity ? { staleInMs: nextWake - now } : {})
+    }
   }
 
   /** What decides each of these items' Activity marks (status, snooze, last activity, newest event by anyone but

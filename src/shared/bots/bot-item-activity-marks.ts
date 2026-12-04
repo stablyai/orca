@@ -99,13 +99,13 @@ export function normalizeBotItemActivityMarks(value: unknown): Record<string, Bo
 export type BotItemMarkFacts = {
   /** Its newest event by anyone but the owner. */
   othersLast: number
-  /** Shown in Needs you: not snoozed and not stale. */
+  /** Shown in Needs you: the item is awake. */
   listed: boolean
 }
 
 /**
  * The mark with what no longer decides anything dropped, from the item as it is now: every mark once the item
- * left Needs you; a manual unread once a newer event passed it, or while the item has no row (snoozed or stale);
+ * left Needs you; a manual unread once a newer event passed it, or while the item is snoozed;
  * and a read-only mark the bot's `cursor` covers (null: an older host keeps none). The same mark when nothing
  * drops; null when nothing is left. Only the item's current state decides, never a device's earlier view.
  */

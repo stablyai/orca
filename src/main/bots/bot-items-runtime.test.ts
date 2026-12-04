@@ -5,6 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { BotItemsHostDeps } from './bot-items-runtime'
 import { BotItemsHost } from './bot-items-runtime'
 import { botItemsStoreFile } from './bot-items-input'
+import { BotItemsStore } from './bot-items-store'
+import type { BotItemsRemote } from './bot-items-ops'
 
 const state = vi.hoisted(() => ({ directory: '/profile' }))
 const directories: string[] = []
@@ -34,6 +36,59 @@ function hostWith(deps: Partial<BotItemsHostDeps>): BotItemsHost {
 
 afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true })))
+})
+
+it('counts old unanswered items on the host and refreshes at the next snooze expiry', async () => {
+  const store = BotItemsStore.open(':memory:')
+  const day = 86_400_000
+  const now = 20 * day
+  const wakeAt = now + day
+  const actor = { kind: 'bot', botId: 'bot', chatId: 'home' } as const
+  const addQuestion = (title: string) => {
+    const { uid } = store.add(
+      {
+        ownerBotId: actor.botId,
+        chatId: actor.chatId,
+        source: { kind: 'home', title: null },
+        title,
+        status: 'working',
+        links: []
+      },
+      actor,
+      now - 7 * day
+    )
+    const { eventId } = store.set(
+      uid,
+      { status: 'needs_you', comment: title },
+      actor,
+      now - 6 * day
+    )
+    return { uid, othersLastEventId: eventId! }
+  }
+  try {
+    const old = addQuestion('Which release?')
+    const snoozed = addQuestion('Which headline?')
+    store.ownerSnooze({ items: [snoozed], until: wakeAt }, { kind: 'owner' }, now - day)
+
+    const host = hostWith({ bots: () => [{ id: actor.botId, itemsStale: 5 }] as never })
+    const needsYou: BotItemsRemote['needsYou'] = async (...args) => store.needsYou(...args)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host only asks this worker adapter for Needs you counts.
+    vi.spyOn(host, 'existingStore').mockResolvedValue({ needsYou } as BotItemsRemote)
+
+    expect(await host.needsYouCounts(now)).toEqual({
+      counts: { bot: 1 },
+      othersLast: { bot: old.othersLastEventId },
+      staleInMs: day,
+      at: now
+    })
+    expect(await host.needsYouCounts(wakeAt)).toEqual({
+      counts: { bot: 2 },
+      othersLast: { bot: snoozed.othersLastEventId },
+      at: wakeAt
+    })
+  } finally {
+    store.dispose()
+  }
 })
 
 it('keeps item-mail attachment retention unknown only while an existing store cannot read', async () => {
