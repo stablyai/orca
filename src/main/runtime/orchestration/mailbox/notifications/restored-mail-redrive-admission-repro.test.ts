@@ -298,5 +298,23 @@ describe('structured mail after restart', () => {
 
     expect(rig.admittedOperations).toHaveLength(1)
   })
+
+  it('delivers restored mail once after a quiet reconnect at 150 seconds', async () => {
+    const state: HostState = { startFlight: true, childPhase: 'starting', lease: null }
+    rig = makeRig(state)
+    const message = putMail(rig.db, 'worker_done')
+    rig.redrive.start([MAILBOX])
+
+    await vi.advanceTimersByTimeAsync(150_000)
+    expect(rig.admittedOperations).toEqual([])
+    state.childPhase = 'ready'
+
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(rig.db.getMessageById(message.id)?.delivered_at).toBeTruthy()
+
+    await vi.advanceTimersByTimeAsync(438_000)
+    expect(rig.admittedOperations).toHaveLength(1)
+    expect(rig.redrive.pending).toBe(0)
+  })
 })
 
