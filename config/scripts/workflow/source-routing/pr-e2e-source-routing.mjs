@@ -20,6 +20,16 @@ export const PR_E2E_SOURCE_ROUTES = [
       /(?:^(?:config\/scripts\/runtime-verification\/participation\/(?:verify-wsl-e2e-participation|verify-playwright-participation)\.mjs$|src\/main\/(?:wsl[/-]|ipc\/wsl\/|pty\/.*wsl|(?:daemon\/)?providers\/wsl)|src\/shared\/(?:wsl-|shell\/wsl\/|remote-runtime\/(?:wsl-hosts\/|host-(?:catalog|store)\/.*wsl)|shell\/launch\/(?:windows-terminal-shell|shell-argument-quoting))|src\/preload\/api\/wsl\/|src\/renderer\/src\/(?:runtime\/hosts\/wsl\/|components\/terminal-pane\/.*wsl|.*(?:terminal-paste|pty-paste))|\.github\/(?:actions\/setup-wsl-test-runtime\/|workflows\/windows-wsl-e2e\.yml))|^(?:tests\/e2e\/golden-journeys\/golden-stub-agent\.ts|tests\/e2e\/golden-journeys\/golden-tab-bar-agent-launch\.spec\.ts|tests\/e2e\/remote\/wsl-hosts\/wsl-golden-stub-agent\.ts)$)/.test(
         file
       )
+  },
+  {
+    id: 'multi-window.golden',
+    specs: ['tests/e2e/golden-journeys/golden-multi-window.spec.ts'],
+    // Covers multi-window ownership, window-list restore, session read projection, per-window PTY delivery, and window chrome.
+    matches: (file) =>
+      isProductSource(file) &&
+      /^(?:src\/(?:main|shared)\/(?:window|runtime\/window-ownership|window-ownership)\/|src\/main\/ipc\/(?:session\.ts|pty\/delivery\/pty-window-holder)|src\/renderer\/src\/(?:lib\/workspace\/ownership|runtime\/window-ownership|components\/window-ownership|app-shell\/chrome\/WorkspaceWindowHeader|components\/sidebar\/chrome\/ProjectWindowHeader)|tests\/e2e\/golden-journeys\/(?:golden-multi-window\.spec\.ts|helpers\/multi-window-golden-assertions\.ts))/.test(
+        file
+      )
   }
 ]
 

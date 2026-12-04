@@ -4,6 +4,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { hasFullTrustWindow, windowOfSender } from '../window/app-window-registry'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
+import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
 import { runWithDraftWriteWindow } from '../runtime/terminal/surface/window-layout-editor-drafts'
 import { parseTerminalSurfaceCloseTarget } from '../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { isFrozenOrcadSourceSessionPartition } from '../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
@@ -63,13 +64,23 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   const fencer = createWindowSessionFencer(runtime.windowOwnership)
 
   // Optional hostId preserves local-partition behavior for older renderers.
-  ipcMain.handle('session:get', (event, hostId?: string | null) => {
+  ipcMain.handle('session:get', async (event, hostId?: string | null) => {
+    await runtime.windowOwnership.ready
     const session = store.getWorkspaceSession(hostId)
     const senderWindowKey = resolveFullWindowKey(event)
-    if (senderWindowKey) {
-      fencer.noteHydrated(senderWindowKey, session)
+    if (!senderWindowKey) {
+      return session
     }
-    return session
+    const projected = projectWindowSessionForRead(
+      session,
+      hostId,
+      senderWindowKey,
+      (ws) => runtime.windowOwnership.ownerOf(ws),
+      runtime.windowOwnership.hasSecondaryClaims(),
+      runtime.windowOwnership.getWindowView(senderWindowKey)
+    )
+    fencer.noteHydrated(senderWindowKey, projected)
+    return projected
   })
 
   // Repo catalogs omit folder-only SSH hosts; enumerate session partitions directly (#12723).

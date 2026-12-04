@@ -1,0 +1,160 @@
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import {
+  MAIN_WINDOW_KEY,
+  type WindowOwnershipView
+} from '../../../shared/window-ownership/window-claims'
+import {
+  getActiveSidebarWorkspaceId,
+  workspaceKeyOfRow
+} from '../../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import {
+  collectOwnedTabAndLeafIds,
+  filterRecordByKeys,
+  isOwnedBySender,
+  type WorkspaceOwnerLookup
+} from './window-view-record-fence'
+
+/**
+ * Project a stored WorkspaceSessionState to only the workspaces owned by `senderWindowKey`
+ * so main and restored secondary windows never hydrate each other's layouts or open files.
+ */
+export function projectWindowSessionForRead(
+  stored: WorkspaceSessionState,
+  hostId: string | null | undefined,
+  senderWindowKey: string,
+  ownerOf: WorkspaceOwnerLookup,
+  hasSecondaryClaims: boolean,
+  windowView?: WindowOwnershipView
+): WorkspaceSessionState {
+  if (!hasSecondaryClaims && senderWindowKey === MAIN_WINDOW_KEY) {
+    return stored
+  }
+  const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
+  const ownsWorkspace = (ws: string): boolean =>
+    isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
+  const { ownedTabIds } = collectOwnedTabAndLeafIds(stored, ownerOf, senderWindowKey, partition)
+  const ownsTab = (tabId: string): boolean => ownedTabIds.has(tabId)
+
+  let activeWorktreeId = stored.activeWorktreeId
+  let activeWorkspaceKey = stored.activeWorkspaceKey
+  let activeWorkspaceExecutionHostId = stored.activeWorkspaceExecutionHostId
+  let activeRepoId = stored.activeRepoId
+  let activeTabId = stored.activeTabId
+
+  if (senderWindowKey !== MAIN_WINDOW_KEY) {
+    const viewWs = windowView?.activeWorkspace
+    if (viewWs && isOwnedBySender(ownerOf, senderWindowKey, viewWs.hostId, viewWs.workspaceKey)) {
+      activeWorktreeId = viewWs.workspaceKey
+      activeWorkspaceKey = workspaceKeyOfRow(viewWs.workspaceKey)
+      activeWorkspaceExecutionHostId = viewWs.hostId
+      activeRepoId = windowView?.activeRepoId ?? null
+      activeTabId = stored.activeTabIdByWorktree?.[viewWs.workspaceKey] ?? null
+    } else {
+      activeWorktreeId = null
+      activeWorkspaceKey = null
+      activeWorkspaceExecutionHostId = null
+      activeRepoId = windowView?.activeRepoId ?? null
+      activeTabId = null
+    }
+  } else {
+    const activeId = getActiveSidebarWorkspaceId(
+      stored.activeWorkspaceKey ?? null,
+      stored.activeWorktreeId ?? null
+    )
+    const activeHost = normalizeExecutionHostId(stored.activeWorkspaceExecutionHostId) ?? partition
+    if (activeId && !isOwnedBySender(ownerOf, senderWindowKey, activeHost, activeId)) {
+      activeWorktreeId = null
+      activeWorkspaceKey = null
+      activeWorkspaceExecutionHostId = null
+      activeTabId = null
+    } else if (activeTabId && !ownsTab(activeTabId)) {
+      activeTabId = null
+    }
+  }
+
+  return {
+    ...stored,
+    activeRepoId,
+    activeWorkspaceKey,
+    activeWorkspaceExecutionHostId,
+    activeWorktreeId,
+    activeTabId,
+    tabsByWorktree: filterRecordByKeys(stored.tabsByWorktree, ownsWorkspace) ?? {},
+    terminalLayoutsByTabId: filterRecordByKeys(stored.terminalLayoutsByTabId, ownsTab) ?? {},
+    ...(stored.localOnlyScrollbackByTabId !== undefined
+      ? {
+          localOnlyScrollbackByTabId: filterRecordByKeys(stored.localOnlyScrollbackByTabId, ownsTab)
+        }
+      : {}),
+    ...(stored.activeWorktreeIdsOnShutdown !== undefined
+      ? { activeWorktreeIdsOnShutdown: stored.activeWorktreeIdsOnShutdown.filter(ownsWorkspace) }
+      : {}),
+    ...(stored.openFilesByWorktree !== undefined
+      ? { openFilesByWorktree: filterRecordByKeys(stored.openFilesByWorktree, ownsWorkspace) }
+      : {}),
+    ...(stored.activeFileIdByWorktree !== undefined
+      ? { activeFileIdByWorktree: filterRecordByKeys(stored.activeFileIdByWorktree, ownsWorkspace) }
+      : {}),
+    ...(stored.browserTabsByWorktree !== undefined
+      ? { browserTabsByWorktree: filterRecordByKeys(stored.browserTabsByWorktree, ownsWorkspace) }
+      : {}),
+    ...(stored.browserPagesByWorkspace !== undefined
+      ? {
+          browserPagesByWorkspace: filterRecordByKeys(stored.browserPagesByWorkspace, ownsWorkspace)
+        }
+      : {}),
+    ...(stored.activeBrowserTabIdByWorktree !== undefined
+      ? {
+          activeBrowserTabIdByWorktree: filterRecordByKeys(
+            stored.activeBrowserTabIdByWorktree,
+            ownsWorkspace
+          )
+        }
+      : {}),
+    ...(stored.clientHostedBrowserPagesByWorktree !== undefined
+      ? {
+          clientHostedBrowserPagesByWorktree: filterRecordByKeys(
+            stored.clientHostedBrowserPagesByWorktree,
+            ownsWorkspace
+          )
+        }
+      : {}),
+    ...(stored.activeTabTypeByWorktree !== undefined
+      ? {
+          activeTabTypeByWorktree: filterRecordByKeys(stored.activeTabTypeByWorktree, ownsWorkspace)
+        }
+      : {}),
+    ...(stored.activeTabIdByWorktree !== undefined
+      ? { activeTabIdByWorktree: filterRecordByKeys(stored.activeTabIdByWorktree, ownsWorkspace) }
+      : {}),
+    ...(stored.unifiedTabs !== undefined
+      ? { unifiedTabs: filterRecordByKeys(stored.unifiedTabs, ownsWorkspace) }
+      : {}),
+    ...(stored.tabGroups !== undefined
+      ? { tabGroups: filterRecordByKeys(stored.tabGroups, ownsWorkspace) }
+      : {}),
+    ...(stored.tabGroupLayouts !== undefined
+      ? { tabGroupLayouts: filterRecordByKeys(stored.tabGroupLayouts, ownsWorkspace) }
+      : {}),
+    ...(stored.activeGroupIdByWorktree !== undefined
+      ? {
+          activeGroupIdByWorktree: filterRecordByKeys(stored.activeGroupIdByWorktree, ownsWorkspace)
+        }
+      : {}),
+    ...(stored.remoteSessionIdsByTabId !== undefined
+      ? { remoteSessionIdsByTabId: filterRecordByKeys(stored.remoteSessionIdsByTabId, ownsTab) }
+      : {}),
+    ...(stored.defaultTerminalTabsAppliedByWorktreeId !== undefined
+      ? {
+          defaultTerminalTabsAppliedByWorktreeId: filterRecordByKeys(
+            stored.defaultTerminalTabsAppliedByWorktreeId,
+            ownsWorkspace
+          )
+        }
+      : {})
+  }
+}
