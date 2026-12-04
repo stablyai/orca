@@ -14689,6 +14689,9 @@
           "shownPluginCount_other": "{{count}} complementos coincidentes mostrados, incluido este",
           "samePublisher": "Más elementos incluidos como {{value0}}",
           "shownPluginCount_many": "{{count}} complementos coincidentes mostrados, incluido este"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnv": "Se usa la variable de entorno DEEPSEEK_API_KEY"
         }
       },
       "right": {

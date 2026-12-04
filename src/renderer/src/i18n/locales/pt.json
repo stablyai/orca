@@ -11609,6 +11609,9 @@
           "cancel": "Cancelar",
           "confirm": "Remover",
           "unknownHost": "Host desconhecido"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnv": "Usando a variável de ambiente DEEPSEEK_API_KEY"
         }
       },
       "right": {
