@@ -14,6 +14,7 @@ import {
 import {
   appendApprovedFallbackTag,
   createLatestStablePreflightError,
+  createNotReadyPreflightError,
   getPublishingWindowCandidateTags,
   resolveLatePrereleaseFallback
 } from './updater-late-prerelease-fallback'
@@ -198,10 +199,9 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       console.info(
         `[updater] release feed deferred: ${logCtx}; newest release assets are not ready`
       )
-      throw new ReleaseFeedPreflightError(
-        'release-not-ready',
+      throw createNotReadyPreflightError(
         isPerfCheck ? 'perf' : includePrerelease ? 'prerelease' : 'default',
-        'Latest release artifacts are not ready',
+        releaseTagsResult.invalidManifest,
         !includePublishingWindowFallback && !this.activeCheckContext?.localJoined
       )
     }

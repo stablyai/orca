@@ -204,7 +204,8 @@ export async function probeRemoteServerTagReadiness(
   target: RemoteServerReadinessTarget,
   signal?: AbortSignal
 ): Promise<PlatformManifestStatus> {
-  const assetNames = isLinuxHeadlessServerTarget(target)
+  const isHeadless = isLinuxHeadlessServerTarget(target)
+  const assetNames = isHeadless
     ? [ORCA_SERVER_SHA256SUMS_ASSET]
     : target.hostPlatform === 'win32' && !target.hostArch
       ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
@@ -217,11 +218,19 @@ export async function probeRemoteServerTagReadiness(
   const results = await Promise.all(
     assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, true, signal))
   )
-  const readiness: ReleaseReadiness = results.includes('ready')
-    ? 'ready'
-    : results.includes('unavailable')
-      ? 'unavailable'
-      : 'not-ready'
+  // Without hostArch, Linux hosts may be x64 or arm64; require all platform legs so a half-published release is not pinned onto the wrong arch.
+  const requireAll = !isHeadless && target.hostPlatform === 'linux' && !target.hostArch
+  const readiness: ReleaseReadiness = requireAll
+    ? results.includes('not-ready')
+      ? 'not-ready'
+      : results.includes('unavailable')
+        ? 'unavailable'
+        : 'ready'
+    : results.includes('ready')
+      ? 'ready'
+      : results.includes('unavailable')
+        ? 'unavailable'
+        : 'not-ready'
   return { readiness, daemonProtocolVersion: null }
 }
 

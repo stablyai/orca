@@ -101,6 +101,21 @@ export async function resolveLatePrereleaseFallback(
   return created
 }
 
+export function createNotReadyPreflightError(
+  channel: 'default' | 'prerelease' | 'perf',
+  invalidManifest: boolean | undefined,
+  remoteCheck: boolean
+): ReleaseFeedPreflightError {
+  return new ReleaseFeedPreflightError(
+    invalidManifest ? 'manifest-unavailable' : 'release-not-ready',
+    channel,
+    invalidManifest
+      ? 'Unable to find latest version on GitHub'
+      : 'Latest release artifacts are not ready',
+    remoteCheck
+  )
+}
+
 export function createLatestStablePreflightError(
   latestNotReady: boolean | undefined,
   isRemoteUnjoined: boolean

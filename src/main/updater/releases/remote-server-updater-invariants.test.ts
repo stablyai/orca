@@ -15,8 +15,10 @@ import { getUpdateManifestNamesForPlatform } from '../../../shared/updater/relea
 import { UpdaterSetup } from '../lifecycle/updater-setup'
 import { isBenignCheckFailure, isMissingUpdateManifestFailure } from './updater-fallback'
 import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
-import { fetchOlderReleaseTags } from './updater-release-delay'
-import { getPlatformManifestStatus } from './updater-release-readiness'
+import {
+  getPlatformManifestStatus,
+  probeRemoteServerTagReadiness
+} from './updater-release-readiness'
 
 const RELEASES = 'https://github.com/stablyai/orca/releases'
 
@@ -62,7 +64,7 @@ describe('remote server updater invariants', () => {
     expect(isBenignCheckFailure(linuxParseErr)).toBe(false)
   })
 
-  it('resolves Linux and Windows manifests by arch while preserving omitted remote arch in REST history', async () => {
+  it('resolves Linux and Windows manifests by arch and guards legacy Linux unknown-arch and invalid YAML', async () => {
     expect(getUpdateManifestNamesForPlatform('win32')).toEqual(['latest.yml'])
     expect(getUpdateManifestNamesForPlatform('win32', 'x64')).toEqual(['latest.yml'])
     expect(getUpdateManifestNamesForPlatform('win32', 'arm64')).toEqual(['latest-arm64.yml'])
@@ -72,40 +74,39 @@ describe('remote server updater invariants', () => {
     ])
     expect(getUpdateManifestNamesForPlatform('linux', 'x64')).toEqual(['latest-linux.yml'])
 
-    const arm64OnlyRelease = [
-      {
-        tag_name: 'v2.1.0',
-        draft: false,
-        published_at: '2026-11-01T00:00:00Z',
-        assets: [{ name: 'latest-linux-arm64.yml' }, { name: 'latest-arm64.yml' }]
-      }
-    ]
-    netFetchMock.mockImplementation(
-      async () => new Response(JSON.stringify(arm64OnlyRelease), { status: 200 })
-    )
-    const now = Date.UTC(2026, 11, 20)
-    // Omitted remote linux arch stays arch-agnostic; omitted remote win32 arch preserves base win32 parity.
-    const remoteLinuxOmitted = await fetchOlderReleaseTags(() => false, now, {
-      platform: 'linux'
+    // Legacy Linux Electron host omitting hostArch requires both Linux legs so an arm64-only tag is not pinned onto x64.
+    netRequestMock.mockImplementation(({ url }: { url: string }) => {
+      const req = Object.assign(new EventEmitter(), {
+        abort: () => {},
+        end: () => {
+          queueMicrotask(() => {
+            if (url.endsWith('/latest-linux-arm64.yml')) {
+              req.emit('redirect', 302, 'GET', 'https://objects.githubusercontent.com/asset')
+            } else {
+              req.emit('response', { statusCode: 404 })
+            }
+          })
+        }
+      })
+      return req
     })
-    const remoteWinOmitted = await fetchOlderReleaseTags(() => false, now, { platform: 'win32' })
-    const remoteWinArm64 = await fetchOlderReleaseTags(() => false, now, {
-      platform: 'win32',
-      arch: 'arm64'
-    })
-    const remoteLinuxX64 = await fetchOlderReleaseTags(() => false, now, {
-      platform: 'linux',
-      arch: 'x64'
-    })
-    expect(remoteLinuxOmitted?.map((t) => t.tag)).toEqual(['v2.1.0'])
-    expect(remoteWinOmitted?.map((t) => t.tag)).toEqual(
-      process.platform === 'win32' && process.arch === 'arm64' ? ['v2.1.0'] : []
-    )
-    expect(remoteWinArm64?.map((t) => t.tag)).toEqual(['v2.1.0'])
-    // Linux REST delay history stays arch-agnostic so a temporary single-arch manifest miss cannot poison the 6h age cache.
-    expect(remoteLinuxX64?.map((t) => t.tag)).toEqual(['v2.1.0'])
+    await expect(
+      probeRemoteServerTagReadiness('v2.2.0', {
+        hostPlatform: 'linux',
+        installMode: 'supervised-headless-serve',
+        desktopWindowStatus: 'openable'
+      })
+    ).resolves.toEqual({ readiness: 'not-ready', daemonProtocolVersion: null })
+    await expect(
+      probeRemoteServerTagReadiness('v2.2.0', {
+        hostPlatform: 'linux',
+        hostArch: 'arm64',
+        installMode: 'supervised-headless-serve',
+        desktopWindowStatus: 'openable'
+      })
+    ).resolves.toEqual({ readiness: 'ready', daemonProtocolVersion: null })
 
-    // Malformed HTTP 200 YAML marks invalidManifest=true so Atom fallback can skip it while /releases/latest reports unreachable.
+    // Malformed HTTP 200 YAML marks invalidManifest=true so Atom fallback can skip it while pinned and /releases/latest report unavailable.
     netFetchMock.mockResolvedValueOnce(new Response('version: [unterminated', { status: 200 }))
     await expect(getPlatformManifestStatus('v2.1.0')).resolves.toEqual({
       readiness: 'not-ready',
@@ -113,27 +114,23 @@ describe('remote server updater invariants', () => {
       invalidManifest: true
     })
 
-    let seenArch: string | undefined
-    await resolveHostPinnedRemoteTarget({
-      rawTag: 'v2.1.0',
-      currentVersion: '2.0.0',
-      variant: 'default',
-      team: { orgIds: ['o'], updateDelayDays: 7 },
-      includePrereleaseActive: false,
-      memberChannel: null,
-      getUpdateDelayDays: () => 0,
-      isStillActive: () => true,
-      fetchAgeTags: async (_cur, _max, opts) => {
-        seenArch = opts?.arch
-        return {
-          tags: ['v2.1.0'],
-          state: 'ready',
-          releaseDelay: { heldRelease: null, isTagOldEnough: () => true }
-        }
-      },
-      probeManifest: async () => ({ readiness: 'ready', daemonProtocolVersion: null })
-    })
-    expect(seenArch).toBe(process.arch)
+    await expect(
+      resolveHostPinnedRemoteTarget({
+        rawTag: 'v2.1.0-rc.1',
+        currentVersion: '2.0.0',
+        variant: 'prerelease',
+        team: undefined,
+        includePrereleaseActive: true,
+        memberChannel: null,
+        getUpdateDelayDays: () => 0,
+        isStillActive: () => true,
+        probeManifest: async () => ({
+          readiness: 'not-ready',
+          daemonProtocolVersion: null,
+          invalidManifest: true
+        })
+      })
+    ).resolves.toEqual({ kind: 'unavailable' })
   })
 
   it('keeps pinned RC allowPrerelease intact and verifies localJoined preflight, late-join, and handoff paths', async () => {

@@ -238,7 +238,6 @@ export async function resolveRemoteServerReleaseTarget(
       : {}),
     probeManifestStatus,
     ...(target.hostPlatform ? { platform: target.hostPlatform } : {}),
-    ...(target.hostArch ? { arch: target.hostArch } : {}),
     ...(isLinuxHeadlessServerTarget(target) ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET } : {}),
     skipDaemonProtocolHold: true,
     signal: deps.signal

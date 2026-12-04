@@ -178,7 +178,7 @@ async function fetchReleaseBuildsPage(
   platform: NodeJS.Platform,
   page: ReleasePage,
   budget?: AbortSignal,
-  arch?: string,
+  arch: string | undefined = platform === process.platform ? process.arch : undefined,
   requiredAsset?: string
 ): Promise<{ builds: ReleaseBuild[]; isLastPage: boolean }> {
   const repo = getReleaseRepoForChannel(channel)
@@ -241,16 +241,9 @@ export async function listReleaseBuilds(
 export async function listMainRepoReleaseBuildsUntil(
   hasEnough: (builds: ReleaseBuild[]) => boolean,
   platform: NodeJS.Platform = process.platform,
-  arch?: string | null,
+  arch: string | undefined = platform === process.platform ? process.arch : undefined,
   options?: { signal?: AbortSignal; requiredAsset?: string }
 ): Promise<ReleaseBuild[]> {
-  // Explicit null means remote host arch is unknown; never substitute the local relayer's process.arch.
-  const resolvedArch =
-    arch === undefined
-      ? platform === process.platform
-        ? process.arch
-        : undefined
-      : (arch ?? undefined)
   const builds: ReleaseBuild[] = []
   const budget = options?.signal
     ? AbortSignal.any([AbortSignal.timeout(DELAY_LOOKUP_BUDGET_MS), options.signal])
@@ -264,7 +257,7 @@ export async function listMainRepoReleaseBuildsUntil(
       platform,
       { perPage: DELAY_LOOKUP_PAGE_SIZE, page },
       budget,
-      resolvedArch,
+      arch,
       options?.requiredAsset
     )
     builds.push(...result.builds)

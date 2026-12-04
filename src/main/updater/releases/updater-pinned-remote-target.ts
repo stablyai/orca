@@ -115,7 +115,6 @@ export async function isPinnedInstallAllowedByDelay(
     now,
     probeManifestStatus: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
     ...(options.hostPlatform ? { platform: options.hostPlatform } : {}),
-    ...(options.hostArch ? { arch: options.hostArch } : {}),
     ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
     signal: options.signal
@@ -139,7 +138,6 @@ export async function isPinnedInstallAllowedByDelay(
     now,
     {
       platform: options.hostPlatform,
-      arch: options.hostArch,
       requiredAsset,
       signal: options.signal
     }
@@ -198,7 +196,6 @@ export async function resolveHostPinnedRemoteTarget(options: {
         includePrerelease: selection.includePrerelease,
         ...(selection.minimumVersion ? { minimumVersion: selection.minimumVersion } : {}),
         minReleaseAgeMs: updateDelayDaysToMs(selection.delayDays),
-        arch: process.arch,
         probeManifestStatus: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
         skipDaemonProtocolHold: true
       })
@@ -225,14 +222,14 @@ export async function resolveHostPinnedRemoteTarget(options: {
   if (!options.isStillActive()) {
     return { kind: 'not-available', delayedUpdate }
   }
+  if (manifest.readiness === 'unavailable' || manifest.invalidManifest) {
+    return { kind: 'unavailable' }
+  }
   if (manifest.readiness === 'not-ready') {
     return {
       kind: 'not-ready',
       channel: isPerf ? 'perf' : isPrerelease ? 'prerelease' : 'default'
     }
-  }
-  if (manifest.readiness === 'unavailable') {
-    return { kind: 'unavailable' }
   }
   if (
     isHeldForDaemonProtocol(

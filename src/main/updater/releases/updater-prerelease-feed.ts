@@ -47,8 +47,6 @@ export type FetchNewerReleaseTagOptions = {
   probeManifestStatus?: (tag: string, signal?: AbortSignal) => Promise<PlatformManifestStatus>
   /** Target platform for REST history fallback when checking a paired server on another OS. */
   platform?: NodeJS.Platform
-  /** Target architecture for REST history fallback when checking a paired server. */
-  arch?: string
   /** Required asset name for REST history fallback (e.g. headless server checksums). */
   requiredAsset?: string
   /** Skip local daemon protocol hold when resolving a tag for a remote host. */
@@ -71,6 +69,7 @@ type FetchNewerReleaseTagsBaseResult =
       state: 'not-ready'
       lastGoodTag?: string
       publishingWindowCandidateTags?: string[]
+      invalidManifest?: true
     }
   | { tags: string[]; state: 'unavailable'; unavailableReason: 'feed' | 'manifest' }
 
@@ -247,7 +246,13 @@ async function resolveNewerReleaseTags(
       const held =
         !skipDaemonProtocolHold &&
         isHeldForDaemonProtocol(currentVersion, runningProtocol, version, manifest)
-      return { tag, version, readiness: manifest.readiness, held }
+      return {
+        tag,
+        version,
+        readiness: manifest.readiness,
+        held,
+        invalidManifest: manifest.invalidManifest
+      }
     })
   )
   // Held releases are skipped outright so they never become the offer, fallback, or last-good feed.
@@ -277,11 +282,20 @@ async function resolveNewerReleaseTags(
     const lastGoodTag = includeFallback
       ? manifestResults.find(({ readiness }) => readiness === 'ready')?.tag
       : undefined
+    const invalidManifest =
+      manifestResults[0]?.invalidManifest === true &&
+      !manifestResults.some(
+        ({ version, readiness, invalidManifest: invalid }) =>
+          compareVersions(version, currentVersion) > 0 && readiness === 'not-ready' && !invalid
+      )
     return lastGoodTag
       ? { tags: [], state: 'not-ready', lastGoodTag }
-      : publishingWindowCandidateTags.length > 0
-        ? { tags: [], state: 'not-ready', publishingWindowCandidateTags }
-        : { tags: [], state: 'not-ready' }
+      : {
+          tags: [],
+          state: 'not-ready',
+          ...(publishingWindowCandidateTags.length > 0 ? { publishingWindowCandidateTags } : {}),
+          ...(invalidManifest ? { invalidManifest: true } : {})
+        }
   }
 
   if (primaryIndex > 0) {

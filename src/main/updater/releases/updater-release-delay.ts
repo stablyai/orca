@@ -109,22 +109,13 @@ export function getDelayedUpdateWakeDelayMs(
 export async function fetchOlderReleaseTags(
   settlesDelay: (tags: DatedReleaseTag[]) => boolean,
   now: number,
-  options: {
-    platform?: NodeJS.Platform
-    arch?: string
-    requiredAsset?: string
-    signal?: AbortSignal
-  } = {}
+  options: { platform?: NodeJS.Platform; requiredAsset?: string; signal?: AbortSignal } = {}
 ): Promise<DatedReleaseTag[] | null> {
   if (options.signal?.aborted) {
     return null
   }
   const targetPlatform = options.platform ?? process.platform
-  // Only Windows narrows REST delay history by arch; Linux stays arch-agnostic so a transient single-arch miss never poisons the 6h cache.
-  const targetArch =
-    targetPlatform === 'win32'
-      ? (options.arch ?? (process.platform === 'win32' ? process.arch : undefined))
-      : undefined
+  const targetArch = targetPlatform === process.platform ? process.arch : undefined
   const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
   for (;;) {
     const cached = olderReleasesCache.get(cacheKey)
@@ -148,7 +139,7 @@ export async function fetchOlderReleaseTags(
         const builds = await listMainRepoReleaseBuildsUntil(
           (listed) => settlesDelay(listed.map(toDatedReleaseTag)),
           targetPlatform,
-          targetArch ?? null,
+          targetArch,
           { requiredAsset: options.requiredAsset }
         )
         const tags = builds.map(toDatedReleaseTag)
