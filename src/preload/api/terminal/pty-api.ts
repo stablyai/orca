@@ -169,8 +169,13 @@ export type PtyApi = PtyPaneAttachApi & {
   rendererDispatcherReady: () => void
   setActiveRendererPty: (id: string, active: boolean) => void
   setRendererPtyVisible: (id: string, visible: boolean) => void
-  /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot. */
-  setHiddenRendererPty: (id: string, hidden: boolean, retainGraphics?: boolean) => void
+  /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot or mounted tail. */
+  setHiddenRendererPty: (
+    id: string,
+    hidden: boolean,
+    retainGraphics?: boolean,
+    retainTail?: boolean
+  ) => void
   /** Ref-counted raw-byte consumers suppress the hidden-delivery gate. */
   setPtyDeliveryInterest: (id: string, interested: boolean) => void
   /** Main uses the composed appearance for hidden-PTY OSC/DSR color replies. */
