@@ -9013,7 +9013,7 @@
         "tag": "Unicode tags",
         "zeroWidth": "zero-width characters",
         "direction": "text direction controls",
-        "variationSelector": "stacked variation selectors",
+        "variationSelector": "stray variation selectors",
         "control": "control characters",
         "other": "other invisible characters"
       },

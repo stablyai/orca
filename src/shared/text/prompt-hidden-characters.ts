@@ -250,7 +250,7 @@ function kindLabel(kind: HiddenCharacterKind, t: Translate): string {
     case 'direction':
       return t('nativeChat.hiddenCharacters.kind.direction', 'text direction controls')
     case 'variation-selector':
-      return t('nativeChat.hiddenCharacters.kind.variationSelector', 'stacked variation selectors')
+      return t('nativeChat.hiddenCharacters.kind.variationSelector', 'stray variation selectors')
     case 'control':
       return t('nativeChat.hiddenCharacters.kind.control', 'control characters')
     case 'other':
