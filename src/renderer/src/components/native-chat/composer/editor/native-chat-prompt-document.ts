@@ -17,7 +17,10 @@ import { ReactNodeViewRenderer, Node, type Editor, type JSONContent } from '@tip
 import { closeHistory } from '@tiptap/pm/history'
 import { Slice } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
-import type { MarkdownTextChange } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import {
+  applyMarkdownTextEdit,
+  type MarkdownTextChange
+} from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -241,28 +244,89 @@ export function promptTextPosition(
   return end
 }
 
-/** Replaces text ranges (offsets in the prompt text) and sets the selection in one undoable step. */
+/** promptTextPosition for ascending offsets, in one walk of the document. */
+function promptTextPositions(
+  doc: ProseMirrorNode,
+  offsets: readonly number[],
+  side: 'before' | 'after'
+): number[] {
+  const positions: number[] = []
+  let next = 0
+  let base = 0
+  let end = 1
+  const take = (position: (remaining: number) => number, below: number): void => {
+    while (next < offsets.length && offsets[next] < below) {
+      positions.push(position(offsets[next++] - base))
+    }
+  }
+  for (let index = 0, blockStart = 0; index < doc.childCount; index++) {
+    const block = doc.child(index)
+    if (index > 0) {
+      take(() => end, base + 1)
+      base++
+    }
+    let start = blockStart + 1
+    for (let child = 0; child < block.childCount; child++) {
+      const node = block.child(child)
+      const length = (node.text ?? promptLeafText(node)).length
+      take(() => start, base + 1)
+      take(
+        (remaining) =>
+          node.isText ? start + remaining : side === 'before' ? start : start + node.nodeSize,
+        base + length
+      )
+      base += length
+      start += node.nodeSize
+    }
+    end = start
+    blockStart += block.nodeSize
+  }
+  take(() => end, Infinity)
+  return positions
+}
+
+/** Replaces text ranges (offsets in the prompt text) and sets the selection as one undo step.
+ *  False, changing nothing, when a range edge falls inside a pill's text. */
 export function applyPromptTextChanges(
   editor: Editor,
   changes: readonly MarkdownTextChange[],
   selection: { start: number; end: number }
-): void {
-  const { tr } = editor.state
-  // Last first, so the earlier offsets still read the unchanged text.
-  for (const change of changes.toSorted((a, b) => b.from - a.from)) {
-    const content = editor.schema.nodeFromJSON(promptTextContent(change.text))
-    tr.replaceRange(
-      promptTextPosition(tr.doc, change.from, 'before'),
-      promptTextPosition(tr.doc, change.to, 'after'),
-      new Slice(content.content, 1, 1)
-    )
+): boolean {
+  const { doc } = editor.state
+  const sorted = changes.toSorted((a, b) => a.from - b.from)
+  const edges = sorted.flatMap((change) => [change.from, change.to])
+  const before = promptTextPositions(doc, edges, 'before')
+  const after = promptTextPositions(doc, edges, 'after')
+  if (before.some((position, index) => position !== after[index])) {
+    return false
   }
-  tr.setSelection(
-    TextSelection.create(
-      tr.doc,
-      promptTextPosition(tr.doc, selection.start),
-      promptTextPosition(tr.doc, selection.end)
-    )
-  )
-  editor.view.dispatch(tr.scrollIntoView())
+  const tr = closeHistory(editor.state.tr)
+  const replace = (from: number, to: number, text: string): void => {
+    const content = editor.schema.nodeFromJSON(promptTextContent(text))
+    tr.replaceRange(from, to, new Slice(content.content, 1, 1))
+  }
+  const from = before[0]
+  const to = before.at(-1)!
+  let pills = false
+  doc.nodesBetween(from, to, (node) => {
+    pills ||= node.isInline && !node.isText
+  })
+  if (!pills) {
+    // Plain text throughout: one step, so a Tab over many lines stays one cheap replace.
+    const offset = sorted[0].from
+    const shifted = sorted.map((change) => ({
+      ...change,
+      from: change.from - offset,
+      to: change.to - offset
+    }))
+    replace(from, to, applyMarkdownTextEdit(promptText(doc, from, to), shifted))
+  } else {
+    // Last first, so the earlier positions still hold.
+    for (let index = sorted.length - 1; index >= 0; index--) {
+      replace(before[index * 2], before[index * 2 + 1], sorted[index].text)
+    }
+  }
+  const [start, end] = promptTextPositions(tr.doc, [selection.start, selection.end], 'before')
+  editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, start, end)).scrollIntoView())
+  return true
 }

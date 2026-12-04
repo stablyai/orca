@@ -106,14 +106,12 @@ export function useMobileNativeChatComposerMenu(input: {
     // Phones have no paste event, so every field edit is read for what it put in.
     const shown = input.stripFieldEdit?.(field.display.text, typed) ?? typed
     const edit = field.edit(shown)
-    // Return continues a list or keeps a code line's indent, as Shift+Enter does on desktop. The
-    // caret may already have moved past the new line when the change arrives.
-    const at = [cursor, cursor - 1].find(
-      (offset) => offset >= 0 && edit.draft === `${value.slice(0, offset)}\n${value.slice(offset)}`
-    )
-    const markdown = at === undefined ? null : markdownLineBreakEdit(value, at, at)
-    if (markdown) {
-      setDraft(applyMarkdownTextEdit(value, markdown))
+    // Return continues a list or keeps a code line's indent, as Shift+Enter does on desktop.
+    const at = returnOffset(value, edit.draft, cursor)
+    const markdown = at === null ? null : markdownLineBreakEdit(value, at, at)
+    const next = markdown ? applyMarkdownTextEdit(value, markdown.changes) : edit.draft
+    if (markdown && next !== edit.draft) {
+      setDraft(next)
       placeCaret(markdown.selection.end)
       return
     }
@@ -319,4 +317,20 @@ export function useMobileNativeChatComposerMenu(input: {
     onSelectionChange: field.onSelectionChange,
     resetCursor: field.resetCursor
   }
+}
+
+/** Where Return put a newline into `before`, from the caret before or after it moved; null for any
+ *  other edit, or when both readings fit and the line it split is unclear. */
+function returnOffset(before: string, after: string, caret: number): number | null {
+  if (after.length !== before.length + 1) {
+    return null
+  }
+  const fits = [caret, caret - 1].filter(
+    (offset) =>
+      offset >= 0 &&
+      after[offset] === '\n' &&
+      after.startsWith(before.slice(0, offset)) &&
+      after.endsWith(before.slice(offset))
+  )
+  return fits.length === 1 ? fits[0] : null
 }

@@ -1,11 +1,21 @@
 import { codeLineBreak, indentCode, markdownCodeBlockAt } from './native-chat-markdown-code-block'
 import { indentListItem, listLineBreak } from './native-chat-markdown-list-items'
-import type { MarkdownTextEdit } from './native-chat-markdown-lines'
+import type { MarkdownTextChange, MarkdownTextEdit } from './native-chat-markdown-lines'
 
 export type { MarkdownTextChange, MarkdownTextEdit } from './native-chat-markdown-lines'
 
-/** Enter in a code block, or Shift+Enter (Return on a phone) anywhere: what goes in instead of a
- *  bare line break. Null when a bare line break is right. */
+/** Enter inside a fenced code block: a new line instead of a send. Null outside one. */
+export function markdownCodeLineBreakEdit(
+  text: string,
+  start: number,
+  end: number
+): MarkdownTextEdit | null {
+  const block = markdownCodeBlockAt(text, start)
+  return block && codeLineBreak(text, start, end, block)
+}
+
+/** Shift+Enter (Return on a phone): a code line's indent or a list's next marker. Null when a bare
+ *  line break is right. */
 export function markdownLineBreakEdit(
   text: string,
   start: number,
@@ -30,10 +40,15 @@ export function markdownIndentEdit(
   return start === end ? indentListItem(text, start, outdent) : null
 }
 
-export function applyMarkdownTextEdit(text: string, edit: MarkdownTextEdit): string {
-  let result = text
-  for (const change of edit.changes.toSorted((a, b) => b.from - a.from)) {
-    result = result.slice(0, change.from) + change.text + result.slice(change.to)
+export function applyMarkdownTextEdit(
+  text: string,
+  changes: readonly MarkdownTextChange[]
+): string {
+  let result = ''
+  let copied = 0
+  for (const change of changes.toSorted((a, b) => a.from - b.from)) {
+    result += text.slice(copied, change.from) + change.text
+    copied = change.to
   }
-  return result
+  return result + text.slice(copied)
 }

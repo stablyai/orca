@@ -9,6 +9,7 @@ import {
   type SetStateAction
 } from 'react'
 import {
+  markdownCodeLineBreakEdit,
   markdownIndentEdit,
   markdownLineBreakEdit
 } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
@@ -233,19 +234,21 @@ function applyMarkdownKey(
   event: KeyboardEvent<HTMLElement>,
   input: NativeChatComposerInput | null
 ): boolean {
-  if (!input?.applyTextEdit || event.altKey || event.metaKey || event.ctrlKey) {
+  const lineBreak = event.key === 'Enter'
+  if (
+    (!lineBreak && event.key !== 'Tab') ||
+    !input?.applyTextEdit ||
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey
+  ) {
     return false
   }
   const { value, selectionStart: start, selectionEnd: end } = input
-  const edit =
-    event.key === 'Enter'
+  const edit = !lineBreak
+    ? markdownIndentEdit(value, start, end, event.shiftKey)
+    : event.shiftKey
       ? markdownLineBreakEdit(value, start, end)
-      : event.key === 'Tab'
-        ? markdownIndentEdit(value, start, end, event.shiftKey)
-        : null
-  if (!edit || (event.key === 'Enter' && !event.shiftKey && !edit.codeBlock)) {
-    return false
-  }
-  input.applyTextEdit(edit.changes, edit.selection)
-  return true
+      : markdownCodeLineBreakEdit(value, start, end)
+  return edit !== null && input.applyTextEdit(edit.changes, edit.selection)
 }

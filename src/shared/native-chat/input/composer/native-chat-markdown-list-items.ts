@@ -1,6 +1,5 @@
 import {
   at,
-  INDENT,
   columns,
   leadingSpace,
   lineAt,
@@ -8,6 +7,7 @@ import {
   type MarkdownTextChange,
   type MarkdownTextEdit
 } from './native-chat-markdown-lines'
+import { openingFence } from './native-chat-markdown-code-block'
 
 type ListItem = {
   indent: string
@@ -65,6 +65,9 @@ function* itemsAbove(text: string, line: Line): Generator<ListItem> {
 }
 
 function parentItem(text: string, line: Line, width: number): ListItem | null {
+  if (width === 0) {
+    return null
+  }
   for (const above of itemsAbove(text, line)) {
     if (columns(above.indent) < width) {
       return above
@@ -86,7 +89,8 @@ function renumberFollowing(
     const below = lineAt(text, start)
     start = below.end + 1
     const indent = columns(leadingSpace(below.text))
-    if (below.text.trim() === '' || indent < width) {
+    // A fence ends the scan: numbers inside code are text, not items.
+    if (below.text.trim() === '' || indent < width || openingFence(below.text)) {
       break
     }
     if (indent > width) {
@@ -128,8 +132,7 @@ export function listLineBreak(text: string, start: number, end: number): Markdow
     : []
   return {
     changes: [{ from: start, to: start, text: inserted }, ...renumbered],
-    selection: at(start + inserted.length),
-    codeBlock: false
+    selection: at(start + inserted.length)
   }
 }
 
@@ -148,12 +151,44 @@ function endList(text: string, line: Line, item: ListItem): MarkdownTextEdit {
     : []
   return {
     changes: [{ from: line.start, to: line.end, text: replacement }, ...renumbered],
-    selection: at(line.start + replacement.length),
-    codeBlock: false
+    selection: at(line.start + replacement.length)
   }
 }
 
-function indentItem(text: string, line: Line, item: ListItem, caret: number): MarkdownTextEdit {
+/** Shifts the lines nested under an item by `delta` columns, so they move with it. */
+function shiftChildren(
+  text: string,
+  line: Line,
+  width: number,
+  delta: number
+): MarkdownTextChange[] {
+  const changes: MarkdownTextChange[] = []
+  for (let start = line.end + 1; start <= text.length;) {
+    const below = lineAt(text, start)
+    start = below.end + 1
+    const space = leadingSpace(below.text)
+    if (below.text.trim() === '' || columns(space) <= width) {
+      break
+    }
+    let removed = 0
+    while (removed < space.length && columns(space.slice(0, removed)) < -delta) {
+      removed++
+    }
+    changes.push({
+      from: below.start,
+      to: below.start + removed,
+      text: ' '.repeat(Math.max(delta, 0))
+    })
+  }
+  return changes
+}
+
+function indentItem(
+  text: string,
+  line: Line,
+  item: ListItem,
+  caret: number
+): MarkdownTextEdit | null {
   const width = columns(item.indent)
   let child: ListItem | undefined
   for (const above of itemsAbove(text, line)) {
@@ -170,16 +205,15 @@ function indentItem(text: string, line: Line, item: ListItem, caret: number): Ma
     const continues = child?.ordered && child.ordered.delimiter === item.ordered?.delimiter
     const number = item.ordered ? String(continues ? child!.ordered!.number + 1 : 1) : ''
     const replaced = item.indent.length + (item.ordered?.digits ?? 0)
-    const renumbered = item.ordered
-      ? renumberFollowing(text, line, width, item.ordered.delimiter, item.ordered.number)
-      : []
-    return lineMarkerEdit(line, replaced, indent + number, caret, renumbered)
+    return lineMarkerEdit(line, replaced, indent + number, caret, [
+      ...shiftChildren(text, line, width, columns(indent) - width),
+      ...(item.ordered
+        ? renumberFollowing(text, line, width, item.ordered.delimiter, item.ordered.number)
+        : [])
+    ])
   }
-  return {
-    changes: [{ from: line.start, to: line.start, text: INDENT }],
-    selection: at(caret + INDENT.length),
-    codeBlock: false
-  }
+  // The first item has nothing to nest under.
+  return null
 }
 
 function outdentItem(
@@ -191,21 +225,24 @@ function outdentItem(
   if (item.indent === '') {
     return null
   }
-  const parent = parentItem(text, line, columns(item.indent))
+  const width = columns(item.indent)
+  const parent = parentItem(text, line, width)
   const indent = parent?.indent ?? item.indent.replace(/^(?:\t| {1,2})/, '')
   const continues = parent?.ordered && parent.ordered.delimiter === item.ordered?.delimiter
   const number = continues ? String(parent!.ordered!.number + 1) : ''
   const replaced = item.indent.length + (continues ? item.ordered!.digits : 0)
-  const renumbered = continues
-    ? renumberFollowing(
-        text,
-        line,
-        columns(parent!.indent),
-        parent!.ordered!.delimiter,
-        parent!.ordered!.number + 2
-      )
-    : []
-  return lineMarkerEdit(line, replaced, indent + number, caret, renumbered)
+  return lineMarkerEdit(line, replaced, indent + number, caret, [
+    ...shiftChildren(text, line, width, columns(indent) - width),
+    ...(continues
+      ? renumberFollowing(
+          text,
+          line,
+          columns(parent!.indent),
+          parent!.ordered!.delimiter,
+          parent!.ordered!.number + 2
+        )
+      : [])
+  ])
 }
 
 function lineMarkerEdit(
@@ -213,16 +250,15 @@ function lineMarkerEdit(
   replaced: number,
   replacement: string,
   caret: number,
-  renumbered: MarkdownTextChange[]
+  following: MarkdownTextChange[]
 ): MarkdownTextEdit {
   const head = { from: line.start, to: line.start + replaced, text: replacement }
   const after =
     caret < head.to
       ? line.start + replacement.length
       : caret - head.to + head.from + replacement.length
-  return { changes: [head, ...renumbered], selection: at(after), codeBlock: false }
+  return { changes: [head, ...following], selection: at(after) }
 }
-
 /** Tab nests the item holding the caret under the one above; Shift+Tab moves it out a level. */
 export function indentListItem(
   text: string,

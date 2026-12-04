@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyMarkdownTextEdit,
+  markdownCodeLineBreakEdit,
   markdownIndentEdit,
   markdownLineBreakEdit,
   type MarkdownTextEdit
@@ -19,34 +20,37 @@ function run(
   if (!result) {
     return null
   }
-  const next = applyMarkdownTextEdit(text, result)
+  const next = applyMarkdownTextEdit(text, result.changes)
   const { start: from, end: to } = result.selection
   return from === to
     ? `${next.slice(0, from)}|${next.slice(from)}`
     : `${next.slice(0, from)}«${next.slice(from, to)}»${next.slice(to)}`
 }
 
+const enter = (marked: string) => run(marked, markdownCodeLineBreakEdit)
 const lineBreak = (marked: string) => run(marked, markdownLineBreakEdit)
 const tab = (marked: string) => run(marked, (t, s, e) => markdownIndentEdit(t, s, e, false))
 const shiftTab = (marked: string) => run(marked, (t, s, e) => markdownIndentEdit(t, s, e, true))
 
 describe('markdown line edits', () => {
   it('keeps Enter inside a fenced code block, with the line indent', () => {
-    expect(lineBreak('```ts|')).toBe('```ts\n|')
-    expect(lineBreak('```\nif (x) {|')).toBe('```\nif (x) {\n|')
-    expect(lineBreak('```\n  return 1|\n```')).toBe('```\n  return 1\n  |\n```')
-    expect(lineBreak('~~~~\na\n```|')).toBe('~~~~\na\n```\n|')
-    // The closing fence ends the block; Enter there still adds the line the prose goes on.
-    expect(lineBreak('```\na\n```|')).toBe('```\na\n```\n|')
-    expect(lineBreak('```\na\n```\nsend me|')).toBeNull()
-    expect(lineBreak('run ```ls``` now|')).toBeNull()
-    expect(lineBreak('  - item\n  ```\n  code|')).toBe('  - item\n  ```\n  code\n  |')
+    expect(enter('```ts|')).toBe('```ts\n|')
+    expect(enter('\n```ts|')).toBe('\n```ts\n|')
+    expect(enter('```\nif (x) {|')).toBe('```\nif (x) {\n|')
+    expect(enter('```\n  return 1|\n```')).toBe('```\n  return 1\n  |\n```')
+    expect(enter('~~~~\na\n```|')).toBe('~~~~\na\n```\n|')
+    expect(enter('  - item\n  ```\n  code|')).toBe('  - item\n  ```\n  code\n  |')
+    // A closing fence has ended the block, so Enter sends from it.
+    expect(enter('```\na\n```|')).toBeNull()
+    expect(enter('```\na\n```\nsend me|')).toBeNull()
+    expect(enter('run ```ls``` now|')).toBeNull()
+    expect(enter('- item|')).toBeNull()
   })
 
   it('leaves an unclosed block on two blank lines, closing its fence', () => {
-    expect(lineBreak('```py\nx = 1\n\n|')).toBe('```py\nx = 1\n```\n|')
-    expect(lineBreak('  ````\nx\n\n  |')).toBe('  ````\nx\n  ````\n|')
-    expect(lineBreak('```\nx\n\n|\n```')).toBe('```\nx\n\n\n|\n```')
+    expect(enter('```py\nx = 1\n\n|')).toBe('```py\nx = 1\n```\n|')
+    expect(enter('  ````\nx\n\n  |')).toBe('  ````\nx\n  ````\n|')
+    expect(enter('```\nx\n\n|\n```')).toBe('```\nx\n\n\n|\n```')
   })
 
   it('continues lists and ends them on an empty item', () => {
@@ -57,6 +61,8 @@ describe('markdown line edits', () => {
     expect(lineBreak('09) a|')).toBe('09) a\n10) |')
     expect(lineBreak('- one\n- |')).toBe('- one\n|')
     expect(lineBreak('1. a\n   - b\n   - |\n2. c')).toBe('1. a\n   - b\n2. |\n3. c')
+    // Numbers inside a code sample under the list are text.
+    expect(lineBreak('1. a|\n  ~~~\n2. text\n  ~~~')).toBe('1. a\n2. |\n  ~~~\n2. text\n  ~~~')
     expect(lineBreak('-|')).toBeNull()
     expect(lineBreak('|- one')).toBeNull()
     expect(lineBreak('plain|')).toBeNull()
@@ -64,6 +70,9 @@ describe('markdown line edits', () => {
 
   it('nests and unnests list items with Tab and Shift+Tab', () => {
     expect(tab('- a\n- b|')).toBe('- a\n  - b|')
+    expect(tab('- a\n- b|\n  - c\n- d')).toBe('- a\n  - b|\n    - c\n- d')
+    expect(shiftTab('- a\n  - b|\n    - c')).toBe('- a\n- b|\n  - c')
+    expect(tab('- first|')).toBeNull()
     expect(tab('1. a\n2. b|\n3. c')).toBe('1. a\n   1. b|\n2. c')
     expect(tab('- a\n  - b\n- c|')).toBe('- a\n  - b\n  - c|')
     expect(shiftTab('1. a\n   1. b|\n2. c')).toBe('1. a\n2. b|\n3. c')
@@ -75,6 +84,8 @@ describe('markdown line edits', () => {
     expect(tab('```\na|\n```')).toBe('```\na  |\n```')
     expect(tab('```\n«a\nb»\n```')).toBe('```\n  «a\n  b»\n```')
     expect(shiftTab('```\n  «a\n\tb»\n```')).toBe('```\n«a\nb»\n```')
+    expect(tab('```\n«a\nb\n»```')).toBe('```\n  «a\n  b\n»```')
+    expect(shiftTab('```\nflat|\n```')).toBeNull()
     expect(tab('«```\na»')).toBeNull()
   })
 })

@@ -8,8 +8,6 @@ export type MarkdownTextEdit = {
   changes: MarkdownTextChange[]
   /** In the edited text. */
   selection: { start: number; end: number }
-  /** The caret is in a fenced code block, where Enter adds a line instead of sending. */
-  codeBlock: boolean
 }
 
 /** One indent step for list items and code lines. */
@@ -18,7 +16,8 @@ export const INDENT = '  '
 export type Line = { start: number; end: number; text: string }
 
 export function lineAt(text: string, offset: number): Line {
-  const start = text.lastIndexOf('\n', offset - 1) + 1
+  // lastIndexOf clamps -1 to 0, which would find a newline at the very start.
+  const start = offset === 0 ? 0 : text.lastIndexOf('\n', offset - 1) + 1
   const newline = text.indexOf('\n', offset)
   const end = newline === -1 ? text.length : newline
   return { start, end, text: text.slice(start, end) }
