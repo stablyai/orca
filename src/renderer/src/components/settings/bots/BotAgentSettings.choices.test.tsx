@@ -95,20 +95,21 @@ function hostHas(rows: NewTabAgentMenuRow[], detectedIds: TuiAgent[], disabled: 
 }
 
 describe('BotAgentSettings agent picker', () => {
-  it('offers only the agents enabled and installed here, and the bot’s own agent', () => {
-    // Claude and Codex run here; Grok, the bot's agent, is turned off in Agent settings, so the
-    // menu has no row for it; Kimi and Cursor are only chats that would install them first.
+  it('offers only the agents enabled and installed here, then the bot’s own agent', () => {
+    // Codex and Grok run here; Claude, the bot's agent, is turned off in Agent settings, so the menu
+    // has no row for it; Kimi and Cursor are only chats that would install them first. Claude can't
+    // run here, so it follows the agents that can.
     hostHas(
       [
-        { kind: 'chat', agent: 'claude' },
         { kind: 'cli', agent: 'codex', chat: true },
+        { kind: 'chat', agent: 'grok' },
         { kind: 'chat', agent: 'kimi', setup: true },
         { kind: 'chat', agent: 'cursor', setup: true }
       ],
-      ['claude', 'codex'],
-      ['grok']
+      ['codex', 'grok'],
+      ['claude']
     )
-    expect(render('grok').agents).toEqual(['claude', 'codex', 'grok'])
+    expect(render('claude').agents).toEqual(['codex', 'grok', 'claude'])
   })
 
   it('keeps the bot’s own agent in the picker, and says why, when nothing else runs here', () => {
