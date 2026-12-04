@@ -7,9 +7,12 @@ import { WEBHOOK_HOOK_ID_PATTERN } from '../../connector-webhook-contract'
 export const NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER = '::orca-visual{'
 // ::orca-webhook{hook="wh_…"}: the webhook card. Only the hook id is in the line; the card reads the rest from the host.
 export const NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER = '::orca-webhook{'
+// ::orca-ui{file="plan-7c1e.json"}: a native card too big to stream, read from the chat's scratch folder.
+export const NATIVE_CHAT_CARD_DIRECTIVE_MARKER = '::orca-ui{'
 const DIRECTIVE_MARKERS = [
   NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER,
-  NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER
+  NATIVE_CHAT_WEBHOOK_DIRECTIVE_MARKER,
+  NATIVE_CHAT_CARD_DIRECTIVE_MARKER
 ]
 
 /** Longest line the grammar considers. Bounds parsing and the streaming-tail check. */
@@ -30,8 +33,11 @@ export type NativeChatVisualDirective = {
 
 export type NativeChatWebhookDirective = { hookId: string }
 
+export type NativeChatCardDirective = { file: string }
+
 // Why: any script's letters/marks/digits; separators (incl. full-width), controls and format chars stay out.
 const FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*\.html$/u
+const CARD_FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*\.json$/u
 // Why: Windows maps these base names to devices whatever the extension.
 const WINDOWS_DEVICE_BASE_NAME =
   /^(?:con|prn|aux|nul|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3]|conin\$|conout\$)$/i
@@ -40,10 +46,19 @@ const LINE_SPACE = /^[ \t]*/
 
 /** One scratch-folder .html basename; reject directories, traversal, drive/UNC/device/stream forms. */
 export function isNativeChatVisualFileName(name: string): boolean {
+  return isScratchFileName(name, FILE_NAME_PATTERN)
+}
+
+/** One scratch-folder .json card basename, under the same rules as a visual's. */
+export function isNativeChatCardFileName(name: string): boolean {
+  return isScratchFileName(name, CARD_FILE_NAME_PATTERN)
+}
+
+function isScratchFileName(name: string, pattern: RegExp): boolean {
   if (
     name.length === 0 ||
     name.length > NATIVE_CHAT_VISUAL_FILE_MAX_LENGTH ||
-    !FILE_NAME_PATTERN.test(name) ||
+    !pattern.test(name) ||
     name.includes('..')
   ) {
     return false
@@ -141,10 +156,17 @@ export function parseNativeChatWebhookDirectiveLine(
   return hookId !== undefined && WEBHOOK_HOOK_ID_PATTERN.test(hookId) ? { hookId } : null
 }
 
+/** The card file a whole line names, or null when the line is anything else. */
+export function parseNativeChatCardDirectiveLine(rawLine: string): NativeChatCardDirective | null {
+  const file = directiveAttributes(rawLine, NATIVE_CHAT_CARD_DIRECTIVE_MARKER)?.get('file')
+  return file !== undefined && isNativeChatCardFileName(file) ? { file } : null
+}
+
 function isDirectiveLine(line: string): boolean {
   return (
     parseNativeChatVisualDirectiveLine(line) !== null ||
-    parseNativeChatWebhookDirectiveLine(line) !== null
+    parseNativeChatWebhookDirectiveLine(line) !== null ||
+    parseNativeChatCardDirectiveLine(line) !== null
   )
 }
 
@@ -211,12 +233,16 @@ export function withLegacyNativeChatIdeasAsList(text: string): string {
     .join('\n')
 }
 
-/** Remove visual and webhook directives for plain-text previews/copy/notifications. Preserve fenced code and surrounding indentation/spacing. */
+// Native card blocks and the action a card click sends: dropped whole from plain text.
+const CARD_FENCE_INFO = /^ {0,3}(?:`{3,}|~{3,})[ \t]*orca-ui(?:-action)?[ \t]*$/
+
+/** Remove visual, webhook and card directives and card fences for plain-text previews/copy/notifications. Preserve other fenced code and surrounding indentation/spacing. */
 export function withoutNativeChatVisualDirectiveLines(text: string): string {
-  if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
+  if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker)) && !text.includes('orca-ui')) {
     return text
   }
   let fence: string | null = null
+  let cardFence = false
   let skipBlank = false
   const kept: string[] = []
   for (const line of text.split('\n')) {
@@ -228,8 +254,15 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
       continue
     }
     skipBlank = false
+    const inCard = cardFence || (fence === null && CARD_FENCE_INFO.test(bare))
     const step = fenceStep(fence, bare)
     fence = step.fence
+    cardFence = inCard && fence !== null
+    if (inCard) {
+      // The whole card fence goes, with the blank line after it, like a directive line.
+      skipBlank = fence === null
+      continue
+    }
     if (step.code) {
       kept.push(line)
       continue
