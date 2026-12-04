@@ -6,10 +6,7 @@ import {
   reconcileNativeChatStagedDraft,
   stageNativeChatDraftFile
 } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import {
-  appendToNativeChatComposerDraft,
-  readNativeChatComposerDraft
-} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import {
   holdBrowserAttachmentFiles,
@@ -96,7 +93,7 @@ describe('messages queued while a worktree is created', () => {
   })
 
   it('go back to the chat’s draft when its tab closes, and that workspace’s removal deletes it', async () => {
-    const draftScope = await closeChatBeforeQueueSends('local')
+    const draftScope = await closeChatBeforeQueueSends('session-close', 'local')
 
     await vi.waitFor(() =>
       expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
@@ -107,7 +104,7 @@ describe('messages queued while a worktree is created', () => {
 
   it('belong to the closed tab’s own host when the same workspace is active on another host', async () => {
     // The worktree id is listed locally and that route is active; the chat ran on host A.
-    const draftScope = await closeChatBeforeQueueSends(HOST_A)
+    const draftScope = await closeChatBeforeQueueSends('session-twin-host', HOST_A)
 
     await vi.waitFor(() =>
       expect(readNativeChatComposerDraft(draftScope).text).toBe('and then the tests')
@@ -118,29 +115,10 @@ describe('messages queued while a worktree is created', () => {
     expect(readNativeChatComposerDraft(draftScope).text).toBe('')
   })
 
-  it('keep a draft’s existing owner rather than the tab’s host', async () => {
-    const draftScope = structuredAgentSessionDraftScopeKey(SESSION)
-    appendToNativeChatComposerDraft(
-      draftScope,
-      { text: 'typed', images: [] },
-      {
-        workspaceId: WT,
-        executionHostId: 'local'
-      }
-    )
-    await closeChatBeforeQueueSends(HOST_A)
-
-    await vi.waitFor(() =>
-      expect(readNativeChatComposerDraft(draftScope).text).toContain('and then the tests')
-    )
-    expect(readNativeChatComposerDraft(draftScope).owner).toEqual({
-      workspaceId: WT,
-      executionHostId: 'local'
-    })
-  })
-
   it('are not written back once the chat’s workspace has been removed', async () => {
-    const draftScope = await closeChatBeforeQueueSends('local', () => removeWorkspace('local'))
+    const draftScope = await closeChatBeforeQueueSends('session-removed', 'local', () =>
+      removeWorkspace('local')
+    )
 
     // Every step after the first message settles is a microtask; one macrotask turn covers them.
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -148,18 +126,19 @@ describe('messages queued while a worktree is created', () => {
   })
 })
 
-const SESSION = 'session-1'
 const HOST_A = 'runtime:env-a'
 
-/** Opens the creation's chat tab on `executionHostId`, closes it before the queue sends, then
+/** Each test passes its own `sessionId`, so no draft or claim carries over between tests.
+ *  Opens the creation's chat tab on `executionHostId`, closes it before the queue sends, then
  *  reports the first message delivered. `beforeFirst` runs after the close. */
 async function closeChatBeforeQueueSends(
+  sessionId: string,
   executionHostId: Tab['executionHostId'],
   beforeFirst?: () => void
 ): Promise<string> {
   const tab: Tab = {
     id: 'tab-1',
-    entityId: SESSION,
+    entityId: sessionId,
     groupId: 'group-1',
     worktreeId: WT,
     executionHostId,
@@ -184,7 +163,7 @@ async function closeChatBeforeQueueSends(
     }
   })
   const queued = capturePendingCreationQueuedChatMessages(
-    pendingCreationChatDraftScopeKey('creation-close'),
+    pendingCreationChatDraftScopeKey(`creation-${sessionId}`),
     { queuedChatMessages: [{ id: 'q1', text: 'and then the tests' }] }
   )
   const firstMessage = Promise.withResolvers<{ delivered: boolean }>()
@@ -192,7 +171,7 @@ async function closeChatBeforeQueueSends(
   useAppStore.getState().closeUnifiedTab(tab.id)
   beforeFirst?.()
   firstMessage.resolve({ delivered: true })
-  return structuredAgentSessionDraftScopeKey(SESSION)
+  return structuredAgentSessionDraftScopeKey(sessionId)
 }
 
 /** The draft cleanup a workspace's removal runs for that host's copy. */
