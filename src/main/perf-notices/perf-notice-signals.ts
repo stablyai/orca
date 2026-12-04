@@ -51,19 +51,35 @@ type PerfNoticeSignalStore = Omit<ProjectRuntimeResolutionStore, 'getSettings'> 
 
 /** Roots whose call outlived its deadline and is still running, by comparison key. Scans skip them
  *  and what lies inside them, so a dead mount holds one libuv thread while other disks keep their readings. */
-const stalledRoots = new Map<string, { root: string; acceptReading: boolean }>()
+const stalledRoots = new Map<
+  string,
+  {
+    includesPath: (normalizedPath: string) => boolean
+    acceptReading: boolean
+  }
+>()
 /** Almost-full readings that arrived after their deadline, kept until that root is read again. */
 const lateFullDisks = new Map<string, { disk: PerfNoticeDisk; readAt: number }>()
 
 type DiskTopology = { key: string; roots: Map<string, string> }
+type DiskReading = { key: string; disk: PerfNoticeDisk }
+type DiskRoot = { key: string; path: string }
+type ScanProgress = {
+  pending: DiskRoot[]
+  deferred: Map<string, DiskRoot[]>
+  next: number
+  reordered: boolean
+  first: DiskReading | null
+}
 let topology: DiskTopology | null = null
 
 let disk: {
   topology: DiskTopology
   readAt: number
   settled: boolean
+  progress: ScanProgress | null
   /** Shared by every caller, so a hung read gains no handlers per check. */
-  bounded: Promise<PerfNoticeDisk | null>
+  bounded: Promise<DiskReading | null>
 } | null = null
 
 /** The folders whose disks hold local workspaces: where each project creates new ones (resolved as
@@ -125,70 +141,95 @@ async function statDisk(path: string): Promise<PerfNoticeDisk | null> {
   }
 }
 
-/** The first two folders of a comparison key, a rough guess at which mount holds it. */
-function mountGuess(key: string): string {
-  return key.split('/').filter(Boolean).slice(0, 2).join('/')
-}
-
-/** Roots outside every stalled root, those near a stalled root (same first two folders) last. */
-function readableRoots(roots: Map<string, string>): { root: string; key: string }[] {
-  const stalled = [...stalledRoots.values()].map(({ root }) => root)
-  // Why: looking up a path inside a hung folder hangs on that folder too.
-  const insideStalled = stalled.map(createNormalizedPathInsideOrEqualMatcher)
-  const nearStalled = new Set(
-    stalled.map((root) => mountGuess(normalizeRuntimePathForComparison(root)))
-  )
-  const far: { root: string; key: string }[] = []
-  const near: { root: string; key: string }[] = []
-  for (const [key, root] of roots) {
-    if (insideStalled.some((inside) => inside(key))) {
-      continue
-    }
-    if (nearStalled.has(mountGuess(key))) {
-      near.push({ root, key })
-    } else {
-      far.push({ root, key })
+function commonDirectoryEnd(left: string, right: string): number {
+  let end = 0
+  for (let index = 0; index < left.length && left[index] === right[index]; index++) {
+    if (left[index] === '/') {
+      end = index + 1
     }
   }
-  return [...far, ...near]
+  return end
+}
+
+function moveStalledNeighborsLast(progress: ScanProgress, stalledKey: string): void {
+  const bySharedDirectory = new Map<number, DiskRoot[]>()
+  for (let index = progress.next; index < progress.pending.length; index++) {
+    const root = progress.pending[index]
+    const end = commonDirectoryEnd(root.key, stalledKey)
+    const group = bySharedDirectory.get(end) ?? []
+    group.push(root)
+    bySharedDirectory.set(end, group)
+  }
+  progress.pending = [...bySharedDirectory.keys()]
+    .sort((a, b) => a - b)
+    .flatMap((end) => bySharedDirectory.get(end)!)
+  progress.next = 0
+  progress.reordered = true
+}
+
+function stalledAncestor(key: string): string | undefined {
+  for (const [stalledKey, probe] of stalledRoots) {
+    if (probe.includesPath(key)) {
+      return stalledKey
+    }
+  }
+  return undefined
 }
 
 const STALLED = Symbol('stalled')
 
-/** One root at a time, far roots first; a root past its deadline keeps running alone while the
- *  scan moves on, so every scan ends. */
 async function readFullestDisk(
-  requested: DiskTopology
-): Promise<{ reading: PerfNoticeDisk | null; complete: boolean }> {
-  const { roots } = requested
-  let current: {
-    startedAt: number
-    finish: (outcome: PerfNoticeDisk | null | typeof STALLED) => void
-  } | null = null
-  // Why: one timer per scan, not one per root; it frees the scan from a read past its deadline.
-  const watchdog = setInterval(() => {
-    if (current && Date.now() - current.startedAt >= ROOT_READ_DEADLINE_MS) {
-      current.finish(STALLED)
-    }
-  }, 1_000)
-  const visited = new Set<string>()
-  let first: PerfNoticeDisk | null = null
-  try {
-    let queue = readableRoots(roots)
-    for (let next = 0; next < queue.length; next++) {
-      const { root, key } = queue[next]
-      if (topology !== requested || stalledRoots.size >= MAX_STALLED_READS) {
-        return { reading: first, complete: false }
+  requested: DiskTopology,
+  progress: ScanProgress
+): Promise<{ reading: DiskReading | null; complete: boolean }> {
+  if (stalledRoots.size >= MAX_STALLED_READS) {
+    return { reading: progress.first, complete: false }
+  }
+  for (const [stalledKey, roots] of progress.deferred) {
+    if (!stalledRoots.has(stalledKey)) {
+      for (const root of roots) {
+        progress.pending.push(root)
       }
-      visited.add(key)
-      const read = statDisk(root)
-      const outcome = await new Promise<PerfNoticeDisk | null | typeof STALLED>((finish) => {
-        current = { startedAt: Date.now(), finish }
-        void read.then(finish)
+      progress.deferred.delete(stalledKey)
+    }
+  }
+  const firstStalled = stalledRoots.keys().next().value
+  if (firstStalled && !progress.reordered) {
+    moveStalledNeighborsLast(progress, firstStalled)
+  }
+  let finish: ((outcome: PerfNoticeDisk | null | typeof STALLED) => void) | undefined
+  let expired = false
+  const rootDeadline = setTimeout(() => finish?.(STALLED), ROOT_READ_DEADLINE_MS)
+  const scanDeadline = setTimeout(() => {
+    expired = true
+    finish?.(STALLED)
+  }, DISK_READ_DEADLINE_MS)
+  try {
+    while (progress.next < progress.pending.length) {
+      if (expired || topology !== requested || stalledRoots.size >= MAX_STALLED_READS) {
+        return { reading: progress.first, complete: false }
+      }
+      const root = progress.pending[progress.next++]
+      const { path, key } = root
+      const stalledKey = stalledRoots.size ? stalledAncestor(key) : undefined
+      if (stalledKey) {
+        const deferred = progress.deferred.get(stalledKey) ?? []
+        deferred.push(root)
+        progress.deferred.set(stalledKey, deferred)
+        continue
+      }
+      const read = statDisk(path)
+      const outcome = await new Promise<PerfNoticeDisk | null | typeof STALLED>((resolve) => {
+        finish = resolve
+        rootDeadline.refresh()
+        void read.then(resolve)
       })
-      current = null
+      finish = undefined
       if (outcome === STALLED) {
-        const probe = { root, acceptReading: topology === requested }
+        const probe = {
+          includesPath: createNormalizedPathInsideOrEqualMatcher(path),
+          acceptReading: topology === requested
+        }
         stalledRoots.set(key, probe)
         void read.then((late) => {
           stalledRoots.delete(key)
@@ -198,33 +239,28 @@ async function readFullestDisk(
             lateFullDisks.delete(key)
           }
         })
-        // Why: what lies inside the stalled root would hang too, and its neighbours go last.
-        queue = readableRoots(roots).filter((entry) => !visited.has(entry.key))
-        next = -1
+        // Reorder the unread suffix once, even if every root later stalls.
+        if (!progress.reordered) {
+          moveStalledNeighborsLast(progress, key)
+        }
         continue
       }
       lateFullDisks.delete(key)
-      if (isDiskAlmostFull(outcome)) {
-        return { reading: outcome, complete: true }
+      if (outcome) {
+        const reading = { key, disk: outcome }
+        if (isDiskAlmostFull(outcome)) {
+          return { reading, complete: true }
+        }
+        progress.first ??= reading
       }
-      first ??= outcome
     }
   } finally {
-    clearInterval(watchdog)
+    clearTimeout(rootDeadline)
+    clearTimeout(scanDeadline)
   }
-  return { reading: first, complete: true }
-}
-
-/** A hung mount answers "no reading" so the notice loop moves on. */
-function withDeadline(
-  read: Promise<PerfNoticeDisk | null>,
-  deadlineMs: number
-): Promise<PerfNoticeDisk | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), deadlineMs)
-  })
-  return Promise.race([read, deadline]).finally(() => clearTimeout(timer))
+  progress.pending = []
+  progress.next = 0
+  return { reading: progress.first, complete: progress.deferred.size === 0 }
 }
 
 /** Cached for 10 minutes per set of roots; one scan at a time, and callers share it until its
@@ -251,25 +287,33 @@ export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<Per
   const requested = topology
   const now = Date.now()
   let current = disk
-  const stale =
-    !current || current.topology !== requested || now - current.readAt >= DISK_READ_INTERVAL_MS
-  if (!current || (stale && current.settled)) {
-    const scan = readFullestDisk(requested)
+  const stale = current?.topology !== requested
+  const due = current?.progress
+    ? stalledRoots.size < MAX_STALLED_READS &&
+      (current.progress.next < current.progress.pending.length ||
+        [...current.progress.deferred.keys()].some((stalledKey) => !stalledRoots.has(stalledKey)))
+    : !current || now - current.readAt >= DISK_READ_INTERVAL_MS
+  if (!current || (current.settled && (stale || due))) {
+    const progress = (!stale && current?.progress) || {
+      pending: Array.from(roots, ([key, path]) => ({ key, path })),
+      deferred: new Map(),
+      next: 0,
+      reordered: false,
+      first: null
+    }
+    const scan = readFullestDisk(requested, progress)
     const read = {
       topology: requested,
       readAt: now,
       settled: false,
-      bounded: withDeadline(
-        scan.then(({ reading }) => reading),
-        DISK_READ_DEADLINE_MS
-      )
+      progress,
+      bounded: scan.then(({ reading }) => reading)
     }
     void scan.then(({ reading, complete }) => {
-      read.settled = true
-      // Why: a partial scan must be retried when a stalled slot frees up.
+      // Keep the cursor when the scan reaches its deadline or both stalled slots are occupied.
       disk =
-        topology === requested && complete
-          ? { ...read, readAt: Date.now(), bounded: Promise.resolve(reading) }
+        topology === requested
+          ? { ...read, settled: true, readAt: Date.now(), progress: complete ? null : progress }
           : null
     })
     current = disk = read
@@ -282,15 +326,23 @@ export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<Per
     if (topology !== requested) {
       return { disk: null }
     }
-    return { disk: isDiskAlmostFull(value) ? value : (lateFullDisk() ?? value) }
+    const full = value && isDiskAlmostFull(value.disk) ? value : lateFullDisk(requested.roots)
+    if (!full) {
+      return { disk: value?.disk ?? null }
+    }
+    // A workspace can disappear during the await without another renderer requesting a scan.
+    const activeRoots = localWorktreeRoots(store)
+    return {
+      disk: activeRoots.has(full.key) ? full.disk : (lateFullDisk(activeRoots)?.disk ?? null)
+    }
   })
 }
 
-function lateFullDisk(): PerfNoticeDisk | null {
+function lateFullDisk(roots: Map<string, string>): DiskReading | null {
   const now = Date.now()
   for (const [key, late] of lateFullDisks) {
-    if (now - late.readAt < DISK_READ_INTERVAL_MS) {
-      return late.disk
+    if (roots.has(key) && now - late.readAt < DISK_READ_INTERVAL_MS) {
+      return { key, disk: late.disk }
     }
     lateFullDisks.delete(key)
   }

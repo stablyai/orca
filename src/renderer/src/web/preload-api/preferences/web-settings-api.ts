@@ -26,6 +26,7 @@ import {
   resolveEnvironment,
   webRuntimeState
 } from '../../runtime/client/web-runtime-session'
+import { noopUnsubscribe } from '../web-storage'
 
 export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> & {
   settings: Partial<WebSettingsApi>

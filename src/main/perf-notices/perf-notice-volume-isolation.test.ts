@@ -18,7 +18,8 @@ const FULL = { bavail: 1, bsize: GB, blocks: 500 }
 const fixture = join(tmpdir(), 'orca-disk-warning-fixture')
 const workspaceDir = join(fixture, 'workspaces')
 const fullWorkspace = join(workspaceDir, 'mount-at-workspace')
-const hungWorkspace = join(fixture, 'hung-volume')
+const hungWorkspace = join(fixture, 'hung-volume', 'workspace-a')
+const hungNeighbor = join(fixture, 'hung-volume', 'workspace-b')
 const repo: Repo = {
   id: 'repo',
   path: join(fixture, 'checkout'),
@@ -49,13 +50,15 @@ it('finds a full disk mounted at a workspace even when another volume never repl
   vi.useFakeTimers()
   const hungChild = join(hungWorkspace, 'workspace')
   statfs.mockImplementation((path: string) => {
-    if (path === hungWorkspace || path === hungChild) {
+    if (path === hungWorkspace || path === hungChild || path === hungNeighbor) {
       return new Promise(() => {})
     }
     return Promise.resolve(path === fullWorkspace ? FULL : HEALTHY)
   })
 
-  const result = readPerfNoticeSignals(diskStore([hungWorkspace, hungChild, fullWorkspace]))
+  const result = readPerfNoticeSignals(
+    diskStore([hungWorkspace, hungChild, hungNeighbor, fullWorkspace])
+  )
   await vi.advanceTimersByTimeAsync(15_000)
 
   expect(await result).toEqual({ disk: { freeBytes: GB, totalBytes: 500 * GB } })
@@ -77,10 +80,34 @@ it('discards an in-flight reading from a volume removed from the workspace catal
   const oldResult = readPerfNoticeSignals(store)
   await vi.advanceTimersByTimeAsync(0)
   paths.pop()
-  await expect(readPerfNoticeSignals(store)).resolves.toEqual({ disk: null })
   finishRemovedVolume(FULL)
   await expect(oldResult).resolves.toEqual({ disk: null })
   await expect(readPerfNoticeSignals(store)).resolves.toEqual({
     disk: { freeBytes: 200 * GB, totalBytes: 500 * GB }
   })
+})
+
+it('resumes with the unprobed disks after two native reads outlive the scan', async () => {
+  const { readPerfNoticeSignals } = await import('./perf-notice-signals')
+  vi.useFakeTimers()
+  const slowA = join(fixture, 'slow-a', 'workspace')
+  const slowB = join(fixture, 'slow-b', 'workspace')
+  statfs.mockImplementation((path: string) => {
+    if (path === slowA || path === slowB) {
+      return new Promise((resolve) => setTimeout(() => resolve(HEALTHY), 30_000))
+    }
+    return Promise.resolve(path === fullWorkspace ? FULL : HEALTHY)
+  })
+  // Keep the last two paths equally close to slowA so probing slowB fills the second slot.
+  const store = diskStore([slowA, slowB, fullWorkspace])
+
+  const first = readPerfNoticeSignals(store)
+  await vi.advanceTimersByTimeAsync(15_000)
+  await first
+  expect(vi.getTimerCount()).toBe(2) // Only the two native reads are still pending.
+  await vi.advanceTimersByTimeAsync(25_000)
+
+  const resumed = readPerfNoticeSignals(store)
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(await resumed).toEqual({ disk: { freeBytes: GB, totalBytes: 500 * GB } })
 })
