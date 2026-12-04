@@ -34,7 +34,8 @@ import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inlin
 import { radii, spacing, typography, type MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { nativeChatHostStatusCopy, nativeChatNoticeCopy } from './native-chat-notice-copy'
+import { nativeChatNoticeCopy } from './native-chat-notice-copy'
+import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
@@ -190,6 +191,8 @@ export function MobileNativeChatNoticeRow({
     }
     case 'divider':
       return <MobileNativeChatDivider label={copy[look.label]} />
+    case 'harness-switched':
+      return <MobileNativeChatDivider label={notice.text} />
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
       return (
@@ -225,12 +228,13 @@ export function MobileNativeChatNoticeRow({
       )
     case 'host-status':
       return (
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.faint, scaledType(TEXT_SIZE, fontScale)]}
-        >
-          {nativeChatHostStatusCopy(t)[look.presentation]}
-        </Text>
+        <MobileNativeChatHostStatusRow
+          presentation={look.presentation}
+          tone={notice.tone}
+          fontScale={fontScale}
+          names={names}
+          onLongPress={onLongPress}
+        />
       )
     case 'account-switch':
       return (
@@ -273,7 +277,7 @@ export function MobileNativeChatNoticeRow({
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
           {notice.presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION
             ? t('chat.notice.stoppedManually', 'Stopped manually')
-            : notice.text}
+            : lineText}
         </Text>
       )
     case 'line': {

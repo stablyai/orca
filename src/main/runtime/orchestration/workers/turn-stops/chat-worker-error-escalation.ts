@@ -14,10 +14,12 @@ import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker } from './worker-presence-report'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
-import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
+import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
 
@@ -58,7 +60,7 @@ function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | un
 }
 
 /** This Dispatch's latest mail to its coordinator is its usage-limit escalation, and the worker
- *  was sent nothing since: no new work met the limit. */
+ *  was sent nothing since: no new work met the limit. A stall reminder is no new cutoff. */
 function lastReportWasUsageLimit(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
@@ -66,7 +68,7 @@ function lastReportWasUsageLimit(
 ): boolean {
   const row = db.db
     .prepare(
-      `SELECT sequence,
+      `SELECT id, sequence,
          CASE WHEN json_valid(payload) THEN json_extract(payload, '$.failureKind') END AS kind,
          CASE WHEN json_valid(payload) THEN json_extract(payload, '$.dispatchId') END AS dispatch
          FROM messages WHERE to_handle = ? AND from_handle = ? ORDER BY sequence DESC LIMIT 1`
@@ -75,20 +77,59 @@ function lastReportWasUsageLimit(
   if (row?.kind !== 'usageLimitReached' || row.dispatch !== dispatch.id) {
     return false
   }
+  const cutoff = escalationSequence(db, dispatch.id, row)
+  if (cutoff === undefined) {
+    return false
+  }
   const sentSince = db.db
     .prepare(
       'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
     )
     // A background task's wake is no new work.
-    .get(`dispatch:${dispatch.id}`, row.sequence, BACKGROUND_WAKE_SENDER)
+    .get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
   return sentSince === undefined
+}
+
+/** Whether the chat's last agent run may still be running; `exited` only when proven ended. */
+export type ChatWorkerRunLiveness = (
+  sessionId: string
+) => Promise<'live' | 'unverifiable' | 'exited'>
+
+/** Lets a restart that failed on a proven-ended agent settle its Dispatch instead of reporting a rest.
+ *  `settledRun` is read as the failure arrives: a lease adjudicated later does not explain this refusal. */
+export type ChatWorkerRestartFailure = {
+  runtimeId: string
+  /** The lease's run fence once adjudicated with no handoff under way; null otherwise. */
+  settledRun: (sessionId: string) => number | null
+  runLiveness: ChatWorkerRunLiveness
+  /** Read again with no await before settling: an agent started meanwhile keeps its Dispatch. */
+  idleNow: (sessionId: string) => boolean
+}
+
+/** A stall reminder is no new cutoff: mail since the escalation it followed up is still new work. */
+function escalationSequence(
+  db: OrchestrationDb,
+  dispatchId: string,
+  latest: { id?: unknown; sequence?: unknown }
+): number | undefined {
+  const row = typeof latest.id === 'string' ? db.getMessageById(latest.id) : null
+  if (parsePayload(row?.payload ?? null)?.stalledSince === undefined) {
+    return typeof latest.sequence === 'number' ? latest.sequence : undefined
+  }
+  const generation = readWorkerPresence(db, dispatchId)?.reportedGeneration
+  return generation == null
+    ? undefined
+    : db.getMessageById(presenceReportId(dispatchId, generation))?.sequence
 }
 
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
 export async function escalateChatWorkerError(
   request: StructuredAgentSessionRequestFailure,
-  deps: WorkerTurnStopReportDeps
+  deps: WorkerTurnStopReportDeps,
+  restart?: ChatWorkerRestartFailure
 ): Promise<void> {
+  // Before any await: a refusal while the lease was unreconciled or conflicted proves nothing.
+  const failedRun = restart?.settledRun(request.sessionId) ?? null
   try {
     const db = deps.getDb()
     const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
@@ -119,6 +160,21 @@ export async function escalateChatWorkerError(
       kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimit(request.sessionId, request.id)
         : null
+    // A worker an earlier Orca started that can't come back after the restart: nothing runs it, and each
+    // mail would only fail the same restart again, so the Dispatch fails once and its Task can start
+    // again. Unknown liveness is no proof, and a worker of this Orca, or a chat assigned a Task directly
+    // (it has no worker row to say who started it), reports a rest as before.
+    const startedEarlier = (dispatchId: string): boolean => {
+      const worker = db.getWorkerDispatch(dispatchId)
+      return worker !== undefined && worker.runtime_epoch !== restart?.runtimeId
+    }
+    const ended =
+      restart &&
+      kind === 'restartFailed' &&
+      failedRun !== null &&
+      targets.every(({ dispatch }) => startedEarlier(dispatch.id))
+        ? (await restart.runLiveness(request.sessionId).catch(() => 'unverifiable')) === 'exited'
+        : false
     for (const { dispatch, from } of targets) {
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       const current = db.getDispatchContextById(dispatch.id)
@@ -127,6 +183,34 @@ export async function escalateChatWorkerError(
         current.assignee_handle !== dispatch.assignee_handle ||
         movedOnSince(db, dispatch.id, seen.get(dispatch.id))
       ) {
+        continue
+      }
+      if (
+        ended &&
+        restart &&
+        startedEarlier(dispatch.id) &&
+        // A newer run since the failure is not the one proven exited.
+        restart.settledRun(request.sessionId) === failedRun &&
+        restart.idleNow(request.sessionId)
+      ) {
+        observeWorkerEnd(
+          db,
+          restart.runtimeId,
+          dispatch,
+          {
+            fence: `restart-failed:${request.sessionId}`,
+            from,
+            error: text,
+            options: { workerProcessExited: true, terminationReason: 'exited' },
+            processExited: true,
+            gone: {
+              reason: 'exited',
+              cause: `its agent couldn't restart: ${text}`,
+              lastOutput: undefined
+            }
+          },
+          deps
+        )
         continue
       }
       observeWorker(
@@ -172,6 +256,9 @@ export async function escalateChatWorkerError(
         },
         deps
       )
+      if (limit?.continues) {
+        deps.usageLimitStall?.arm(dispatch.id)
+      }
     }
   } catch (error) {
     console.warn('[orchestration] chat worker error escalation failed', request.sessionId, error)
