@@ -1,12 +1,12 @@
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscription-fanout'
+import {
+  LEGACY_RELAY_RECHECK_MS,
+  nextLegacyRelayRecheckDelayMs
+} from './daemon-legacy-idle-retirement'
 import type { DaemonRouterRetirement } from './daemon-router-retirement'
 import type { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
-
-// Relay-only legacy daemons emit no PTY exit when their last chat relay ends; recheck, backing off.
-const RELAY_ONLY_RECHECK_MS = 60_000
-const RELAY_ONLY_RECHECK_MAX_MS = 30 * 60_000
 
 /**
  * Retires individual legacy terminal-host daemons once they own neither PTYs nor chat relays.
@@ -122,8 +122,8 @@ export class DaemonDrainedLegacyRetirement {
     if (this.disposed || !this.legacy.includes(adapter) || this.relayRecheckTimers.has(adapter)) {
       return
     }
-    const delayMs = this.relayRecheckDelays.get(adapter) ?? RELAY_ONLY_RECHECK_MS
-    this.relayRecheckDelays.set(adapter, Math.min(delayMs * 2, RELAY_ONLY_RECHECK_MAX_MS))
+    const delayMs = this.relayRecheckDelays.get(adapter) ?? LEGACY_RELAY_RECHECK_MS
+    this.relayRecheckDelays.set(adapter, nextLegacyRelayRecheckDelayMs(delayMs))
     const timer = setTimeout(() => {
       this.relayRecheckTimers.delete(adapter)
       void this.retireAdapter(adapter)
