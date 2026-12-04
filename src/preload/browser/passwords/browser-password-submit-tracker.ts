@@ -87,7 +87,10 @@ export function createBrowserPasswordSubmitTracker(
     }
     const values = JSON.stringify([capture.username, capture.password, capture.newPassword])
     const now = Date.now()
+    // Why not for an agent submit: Orca's own click fires no trusted event to double it, and a
+    // user submit of the same values just before must not swallow the attempt the agent waits on.
     if (
+      source !== 'agent' &&
       lastGesture?.signature === form.signature &&
       lastGesture.values === values &&
       now - lastGesture.at < SAME_GESTURE_MS

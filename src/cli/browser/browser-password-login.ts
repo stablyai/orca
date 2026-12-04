@@ -5,7 +5,7 @@ import type {
 } from '../../shared/browser/passwords/browser-password-agent-login'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getOptionalStringFlagAllowingEmpty, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
@@ -33,7 +33,21 @@ async function pageTarget(context: HandlerContext): Promise<{ page: string; work
 }
 
 function formatEntry(entry: BrowserPasswordAgentLoginEntry): string {
-  return `${entry.id}  ${entry.username || '(no username)'}  ${entry.origin}`
+  const lastUse =
+    entry.lastUsedAt === null
+      ? 'never used'
+      : `last used ${new Date(entry.lastUsedAt).toISOString()}`
+  return `${entry.id}  ${entry.username || '(no username)'}  ${entry.origin}  ${lastUse}`
+}
+
+/** --entry or --username: absent, or a real value. */
+function loginChoiceFlag(context: HandlerContext, name: 'entry' | 'username'): string | undefined {
+  const value = getOptionalStringFlagAllowingEmpty(context.flags, name)
+  // Why: dropping an empty one would let Orca pick a login the agent never named.
+  if (value !== undefined && value.trim() === '') {
+    throw new RuntimeClientError('invalid_argument', `--${name} needs a value.`)
+  }
+  return value
 }
 
 function formatLogins(result: BrowserPasswordAgentLoginsResult): string {
@@ -69,8 +83,8 @@ export const BROWSER_PASSWORD_LOGIN_HANDLERS: Record<string, CommandHandler> = {
   },
   'browser login': async (context) => {
     assertDesktopRuntime(context)
-    const entry = getOptionalStringFlag(context.flags, 'entry')
-    const username = getOptionalStringFlag(context.flags, 'username')
+    const entry = loginChoiceFlag(context, 'entry')
+    const username = loginChoiceFlag(context, 'username')
     if (entry !== undefined && username !== undefined) {
       throw new RuntimeClientError('invalid_argument', 'Pass --entry or --username, not both.')
     }
