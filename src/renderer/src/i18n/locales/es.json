@@ -14752,8 +14752,7 @@
             "741ff8a0d2": "Hacer push y crear {{value0}}"
           },
           "FileExplorer": {
-            "79b1537dd3": "Selecciona un espacio de trabajo para explorar archivos",
-            "2f4483d6c4": "No hay archivos que coincidan con este filtro"
+            "79b1537dd3": "Selecciona un espacio de trabajo para explorar archivos"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "Nueva carpeta",
@@ -14796,7 +14795,6 @@
             "31b4c3195d": "Más acciones del explorador",
             "d95e30fe28": "Actualizar explorador",
             "6026b16950": "Contraer todo",
-            "c1f3f3ec70": "Buscar en el contenido de los archivos",
             "openInApp": "Abrir en {{app}}"
           },
           "FileExplorerTreeStatus": {
@@ -14909,19 +14907,6 @@
             "localPortInUse": "El puerto {{port}} ya está en uso. Elige otro puerto local.",
             "localPortRequiresPrivileges": "El puerto {{port}} requiere privilegios elevados. Usa un puerto local ≥ 1024."
           },
-          "Search": {
-            "1abfb25a66": "Escriba para buscar en archivos",
-            "d56d140747": "Presione Enter para buscar",
-            "98c8435e36": "Seleccione un espacio de trabajo para buscar",
-            "dcc294f28d": "(resultados truncados)",
-            "resultsInFiles": "{{results}} en {{files}}",
-            "resultCount_one": "{{count}} resultado",
-            "resultCount_other": "{{count}} resultados",
-            "resultCount_many": "{{count}} resultados",
-            "fileCount_one": "{{count}} archivo",
-            "fileCount_other": "{{count}} archivos",
-            "fileCount_many": "{{count}} archivos"
-          },
           "SearchFilters": {
             "01e4671ccf": "archivos a excluir (por ejemplo, *.min.js, dist/**)",
             "0a6412a895": "Archivos para excluir",
@@ -14929,10 +14914,10 @@
             "a69ee1bd0e": "Archivos para incluir"
           },
           "SearchHeader": {
+            "693cbeadd0": "Buscar",
             "6234a5ef85": "Usar expresión regular",
             "4567e6e0b6": "Coincidir palabra completa",
-            "464ae3974f": "Distinguir mayúsculas y minúsculas",
-            "693cbeadd0": "Buscar"
+            "464ae3974f": "Distinguir mayúsculas y minúsculas"
           },
           "SearchQueryRow": {
             "queryLabel": "Buscar archivos",
@@ -16112,16 +16097,6 @@
             "description": "\"{{value0}}\" se eliminará. Una vez eliminada, tampoco podrá reanudarse desde la línea de comandos propia de {{value1}}.",
             "remoteDescription": "\"{{value0}}\" se eliminará de {{value2}}. Una vez eliminada, tampoco se podrá reanudar desde la línea de comandos de {{value1}}.",
             "confirm": "Eliminar"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "Buscar archivos",
-            "4d5a6b2a49": "Borrar filtro de archivos",
-            "7a9fb1e6aa": "Contenido"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "Nombres",
-            "b3c8f1a902": "Filtrar archivos por nombre",
-            "f8a2c4d1e0": "Modo de búsqueda del explorador"
           },
           "GitHistoryCommitFiles": {
             "b2c3d4e5f6": "No hay cambios de archivos en este commit"
@@ -25023,20 +24998,49 @@
       "label": "Raíz del explorador",
       "full": "Raíz del repositorio",
       "back": "Volver a {{path}}",
-      "searchScope": "Ámbito: archivos del espacio de trabajo",
       "retry": "Reintentar",
       "sparseStatus": "Checkout disperso",
       "scopeDetails": "Acerca del alcance del checkout disperso",
       "scopeExplanation": "El selector de carpetas cambia lo que ves, no los archivos del checkout. La raíz del repositorio incluye los archivos presentes en la raíz y en las carpetas superiores.",
-      "searchExplanation": "Nombres filtra la carpeta que estás viendo. Contenido busca en todo el espacio de trabajo. No se buscan los archivos omitidos por el checkout disperso.",
-      "findInFolder": "Buscar en {{path}}",
       "folderLoadError": "No se pudo cargar esta carpeta:",
-      "emptyFolder": "No hay archivos en esta carpeta"
+      "emptyFolder": "No hay archivos en esta carpeta",
+      "combinedSearchExplanation": "La búsqueda incluye los archivos en el disco."
     },
     "trashFailed": {
       "titleRecycleBin": "No se pudo mover '{{name}}' a la Papelera de reciclaje. ¿Eliminarlo permanentemente?",
       "titleTrash": "No se pudo mover '{{name}}' a la Papelera. ¿Eliminarlo permanentemente?",
       "description": "Esto no se puede deshacer."
+    },
+    "combinedSearch": {
+      "files": "Archivos",
+      "filesIn": "Archivos en {{path}}",
+      "text": "Texto",
+      "textInWorkspace": "Texto en el espacio de trabajo",
+      "showAll": "Mostrar los {{count}}",
+      "noResults": "Sin resultados",
+      "refine": "Demasiadas coincidencias",
+      "searching": "Buscando…",
+      "noFiles": "No hay archivos",
+      "noMatches": "Sin coincidencias",
+      "textMatchCountTruncated": "{{count}}+ coincidencias de texto",
+      "textMatchCount_one": "{{count}} coincidencia de texto",
+      "textMatchCount_many": "{{count}} coincidencias de texto",
+      "textMatchCount_other": "{{count}} coincidencias de texto",
+      "searchTextFor": "Buscar texto «{{query}}»",
+      "searchFailed": "Error en la búsqueda",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} coincidencia, contraído",
+      "fileOptionCollapsed_many": "{{name}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} coincidencia, contraído",
+      "fileOptionCollapsedWithFolder_many": "{{name}}, {{folder}}, {{count}} coincidencias, contraído",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} coincidencias, contraído",
+      "fileOptionExpanded_one": "{{name}}, {{count}} coincidencia, expandido",
+      "fileOptionExpanded_many": "{{name}}, {{count}} coincidencias, expandido",
+      "fileOptionExpanded_other": "{{name}}, {{count}} coincidencias, expandido",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} coincidencia, expandido",
+      "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} coincidencias, expandido",
+      "matchOption": "Línea {{line}}: {{preview}}"
     }
   },
   "sparsePreset": {
@@ -26305,7 +26309,11 @@
       "includeSummary": "Incluir: {{patterns}}",
       "excludeSummary": "Excluir: {{patterns}}"
     },
-    "noResults": "No hay resultados. Prueba otra búsqueda o ajusta los filtros."
+    "includePatternTooLong": "El patrón de inclusión es demasiado largo",
+    "excludePatternTooLong": "El patrón de exclusión es demasiado largo",
+    "textTooLong": "El texto de búsqueda es demasiado largo",
+    "unavailable": "No disponible aquí",
+    "textTimedOut": "La búsqueda agotó el tiempo"
   },
   "resourceManager": {
     "pty": {
