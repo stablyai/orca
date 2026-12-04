@@ -10,6 +10,7 @@ import {
 } from './updater-state'
 import { UpdaterCheckFailure } from './updater-check-failure'
 import { getDelayedUpdateWakeDelayMs } from '../releases/updater-release-delay'
+import type { NudgeConfig } from '../nudges/nudge-campaign'
 
 export abstract class UpdaterScheduling extends UpdaterCheckFailure {
   protected getAutomaticRetryInterval(): number {
@@ -171,7 +172,7 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     }
   }
 
-  protected abstract deferBackgroundCheckUntilRefreshSettles(nudgeId: string | null): void
+  protected abstract deferBackgroundCheckUntilRefreshSettles(nudge: NudgeConfig | null): void
 
   protected checkForUpdatesInBackground(): void {
     // This span measures launch, not check outcome; dashboards must filter updater.outcome=launched.

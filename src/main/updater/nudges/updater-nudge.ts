@@ -1,5 +1,5 @@
 import { app, powerMonitor } from 'electron'
-import { fetchNudge, shouldApplyNudge } from './nudge-campaign'
+import { fetchNudge, shouldApplyNudge, type NudgeConfig } from './nudge-campaign'
 import {
   AUTO_UPDATE_CHECK_INTERVAL_MS,
   NUDGE_ACTIVATION_COOLDOWN_MS,
@@ -42,23 +42,41 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
           dismissedUpdateNudgeId
         })
       ) {
-        this.applyUpdateNudge(nudge.id)
+        this.applyUpdateNudge(nudge)
       }
     } finally {
       this.nudgeCheckInFlight = false
     }
   }
 
-  /** Commits a nudge campaign only once its check can start; a refresh replays it on settle. */
-  protected applyUpdateNudge(nudgeId: string): void {
+  /**
+   * Commits a nudge campaign only once its check has started; a refresh replays it on settle.
+   * A campaign whose check cannot start stays uncommitted, so the next nudge poll retries it.
+   */
+  protected applyUpdateNudge(nudge: NudgeConfig): void {
     if (this.pendingOfferRefresh) {
-      this.deferBackgroundCheckUntilRefreshSettles(nudgeId)
+      this.deferBackgroundCheckUntilRefreshSettles(nudge)
       return
     }
+    // A replay re-judges the campaign: checks may be off now, or it was handled meanwhile.
+    if (
+      !this.areBackgroundUpdateChecksEnabled() ||
+      !shouldApplyNudge({
+        nudge,
+        appVersion: app.getVersion(),
+        pendingUpdateNudgeId: this._getPendingUpdateNudgeId?.() ?? null,
+        dismissedUpdateNudgeId: this._getDismissedUpdateNudgeId?.() ?? null
+      })
+    ) {
+      return
+    }
+    if (!this.runBackgroundUpdateCheck(nudge.id)) {
+      return
+    }
+    // The check's outcome arrives asynchronously, after these are committed.
     this.awaitingNudgeCheckOutcome = true
-    this._setPendingUpdateNudgeId?.(nudgeId)
+    this._setPendingUpdateNudgeId?.(nudge.id)
     this.sendToMainWindow('updater:clearDismissal')
-    this.runBackgroundUpdateCheck(nudgeId)
   }
 
   protected scheduleUpdateNudgeCheck(): void {

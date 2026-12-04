@@ -8,6 +8,7 @@ import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 import { getRetainedLinuxPackageManualInstallStatus } from '../linux-package/linux-package-downloaded-status'
 import * as linuxPackageRecovery from '../linux-package/linux-package-update-recovery'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type { NudgeConfig } from '../nudges/nudge-campaign'
 import {
   AUTO_UPDATE_CHECK_INTERVAL_MS,
   AUTO_UPDATE_RETRY_INTERVAL_MS,
@@ -115,7 +116,9 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
       priorFeedUrl: this.releaseFeedUrl,
       priorApproval: this.teamUpdateApproval,
       downloadQueued: false,
-      queuedMenuCheck: null
+      queuedMenuCheck: null,
+      automaticDownloadRequested: false,
+      nativeCheck: null
     }
     this.pendingOfferRefresh = refresh
     let outcome: PendingOfferRefreshOutcome = 'failed'
@@ -123,15 +126,51 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
       // Only the probed tag is pinned, so no fallback feed can resolve at or below the offer.
       this.exactReleaseTargetCheck = false
       this.pinTeamApprovedReleaseFeed(getReleaseDownloadUrl(tag), snapshot.team, [tag])
-      outcome = await this.settlePendingOfferRefresh(refresh, await this.checkNativeFeed())
+      outcome = await this.settlePendingOfferRefresh(refresh, await this.checkNativeFeed(refresh))
     } catch (error) {
       console.warn('[updater] pending offer refresh failed', error)
       outcome = this.rollBackPendingOfferRefresh(refresh)
     } finally {
-      this.pendingOfferRefresh = null
-      this.runActionsQueuedDuringRefresh(refresh, outcome)
+      this.releaseWhenNativeCheckSettles(refresh, outcome)
     }
     return outcome
+  }
+
+  /**
+   * The caller's wait is bounded, but electron-updater cannot cancel a check: until a timed-out
+   * check settles, any new check would attach to it and its late result can still replace the
+   * cached download target. So the refresh keeps ownership (other work stays queued, deferred or
+   * busy) until then, and re-pins the offer's feed before queued work runs.
+   */
+  private releaseWhenNativeCheckSettles(
+    refresh: PendingOfferRefresh,
+    outcome: PendingOfferRefreshOutcome
+  ): void {
+    const nativeCheck = refresh.nativeCheck
+    if (!nativeCheck) {
+      this.releasePendingOfferRefresh(refresh, outcome)
+      return
+    }
+    console.warn('[updater] pending offer refresh timed out; holding updater until native settles')
+    void nativeCheck.then(() => {
+      try {
+        this.restorePendingOfferFeed(refresh)
+      } catch (error) {
+        // Queued checks pin their own feed; a stale pin cannot reach a download without one.
+        console.warn('[updater] pending offer feed restore failed', error)
+      }
+      this.releasePendingOfferRefresh(refresh, outcome)
+    })
+  }
+
+  private releasePendingOfferRefresh(
+    refresh: PendingOfferRefresh,
+    outcome: PendingOfferRefreshOutcome
+  ): void {
+    if (this.pendingOfferRefresh === refresh) {
+      this.pendingOfferRefresh = null
+    }
+    this.runActionsQueuedDuringRefresh(refresh, outcome)
   }
 
   private async settlePendingOfferRefresh(
@@ -174,12 +213,29 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
     }
   }
 
-  private async checkNativeFeed(): Promise<NativeCheckResult> {
+  /** Bounds the wait, while `refresh.nativeCheck` tracks the native check until it settles. */
+  private async checkNativeFeed(refresh: PendingOfferRefresh): Promise<NativeCheckResult> {
     let timer: ReturnType<typeof setTimeout> | undefined
     const timeout = new Promise<NativeCheckResult>((resolve) => {
       timer = setTimeout(() => resolve({ kind: 'timeout' }), PENDING_OFFER_REFRESH_TIMEOUT_MS)
     })
-    const check = (async (): Promise<NativeCheckResult> => {
+    const check = this.runNativeCheck()
+    // Registered before the race, so a check that answers in time clears its fence first.
+    const settled: Promise<void> = check.then(() => {
+      if (refresh.nativeCheck === settled) {
+        refresh.nativeCheck = null
+      }
+    })
+    refresh.nativeCheck = settled
+    try {
+      return await Promise.race([check, timeout])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private runNativeCheck(): Promise<NativeCheckResult> {
+    return (async (): Promise<NativeCheckResult> => {
       try {
         const result = await this.getAutoUpdater().checkForUpdates()
         return result?.isUpdateAvailable
@@ -191,11 +247,6 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
         return { kind: 'error' }
       }
     })()
-    try {
-      return await Promise.race([check, timeout])
-    } finally {
-      clearTimeout(timer)
-    }
   }
 
   private isStrictlyNewerOffer(info: NativeUpdateInfo, offeredVersion: string): boolean {
@@ -219,7 +270,7 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
     if (!this.isPendingOfferStillShown(refresh.offeredVersion)) {
       return 'kept'
     }
-    const result = refresh.priorFeedUrl ? await this.checkNativeFeed() : null
+    const result = refresh.priorFeedUrl ? await this.checkNativeFeed(refresh) : null
     if (
       result?.kind === 'info' &&
       result.info.version === refresh.offeredVersion &&
@@ -264,10 +315,8 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
     )
   }
 
-  protected deferBackgroundCheckUntilRefreshSettles(nudgeId: string | null): void {
-    this.deferredBackgroundCheck = {
-      nudgeId: nudgeId ?? this.deferredBackgroundCheck?.nudgeId ?? null
-    }
+  protected deferBackgroundCheckUntilRefreshSettles(nudge: NudgeConfig | null): void {
+    this.deferredBackgroundCheck = { nudge: nudge ?? this.deferredBackgroundCheck?.nudge ?? null }
   }
 
   private runActionsQueuedDuringRefresh(
@@ -276,9 +325,15 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
   ): void {
     const deferred = this.deferredBackgroundCheck
     this.deferredBackgroundCheck = null
+    // Priority: the user's Update, then automatic mode's download (eligibility and mode re-checked
+    // against the surviving offer), then Check for Updates, then a deferred routine check or nudge.
+    // Each later action stands down on its own guards once an earlier one has started.
     if (refresh.downloadQueued) {
       this.downloadUpdate()
-    } else if (refresh.queuedMenuCheck) {
+    } else if (refresh.automaticDownloadRequested) {
+      this.downloadAvailableUpdateAutomatically()
+    }
+    if (refresh.queuedMenuCheck) {
       const { options } = refresh.queuedMenuCheck
       // Match launchPendingUserInitiatedCheckAfterInFlight: start after electron-updater's promise clears.
       setTimeout(() => this.checkForUpdatesFromMenu(options), 0)
@@ -287,10 +342,10 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
       return
     }
     setTimeout(() => {
-      if (deferred.nudgeId) {
-        this.applyUpdateNudge(deferred.nudgeId)
-      } else if (outcome !== 'replaced') {
-        // A replacement already completed a release check; anything else still owes the due one.
+      if (deferred.nudge) {
+        this.applyUpdateNudge(deferred.nudge)
+      } else if (outcome !== 'replaced' && !refresh.queuedMenuCheck) {
+        // A replacement or the user's queued check already covers the due routine check.
         this.runBackgroundUpdateCheck()
       }
     }, 0)
@@ -301,5 +356,6 @@ export abstract class UpdaterPendingOfferRefresh extends UpdaterScheduling {
     options: { eligible: boolean; backgroundCheck: boolean }
   ): void
   protected abstract downloadUpdate(automatic?: boolean): void
-  protected abstract applyUpdateNudge(nudgeId: string): void
+  protected abstract downloadAvailableUpdateAutomatically(): void
+  protected abstract applyUpdateNudge(nudge: NudgeConfig): void
 }

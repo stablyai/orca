@@ -11,6 +11,7 @@ import type { ReleaseChannel } from '../../../shared/updater/release-channel'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import type { PrimaryEventSuppression, UpdateCheckVariant } from './updater-types'
 import type { TeamUpdateApproval, TeamUpdatePolicy } from '../releases/updater-release-policy'
+import type { NudgeConfig } from '../nudges/nudge-campaign'
 
 export const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
@@ -62,6 +63,11 @@ export type PendingOfferRefresh = PendingOfferSnapshot & {
   // User actions that arrived mid-refresh run once it settles, against whichever offer survived.
   downloadQueued: boolean
   queuedMenuCheck: { options?: UpdateCheckOptions } | null
+  // Automatic mode was switched on mid-refresh; re-judged against the surviving offer on release.
+  automaticDownloadRequested: boolean
+  // Settles with the refresh's native check. A timed-out check still owns electron-updater's
+  // shared in-flight check and cache, so the refresh keeps ownership until this settles.
+  nativeCheck: Promise<void> | null
 }
 
 export function isPendingTeamRestart(status: UpdateStatus): boolean {
@@ -121,7 +127,7 @@ export abstract class UpdaterState {
   // The committed offer is a paired client's exact release tag; it must not be superseded.
   protected exactReleaseTargetActive = false
   // A routine check or nudge that came due during a refresh; it runs once the refresh settles.
-  protected deferredBackgroundCheck: { nudgeId: string | null } | null = null
+  protected deferredBackgroundCheck: { nudge: NudgeConfig | null } | null = null
   protected pendingQuitAndInstallTimer: ReturnType<typeof setTimeout> | null = null
   protected macInstallerStagingVersion: string | null = null
   protected macDeferredStagingTimer: ReturnType<typeof setTimeout> | null = null

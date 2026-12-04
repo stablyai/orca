@@ -61,6 +61,7 @@ class TestHostUpdater extends UpdaterRemoteStatus {
   }
   protected downloadUpdate(): void {}
   protected publishUpdateOffer(): void {}
+  protected downloadAvailableUpdateAutomatically(): void {}
   protected quitAndInstall(): void {
     this.restarted = true
   }
