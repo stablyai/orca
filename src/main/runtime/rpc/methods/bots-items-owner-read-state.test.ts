@@ -22,6 +22,28 @@ function host(options: { home?: boolean } = {}): ReadStateHost {
 }
 
 const e = (id: number) => `e${id}`
+
+/** Waits until `call` reaches the held edit; a call that settles first (refused, or done without the edit) fails
+ *  here with its own error instead of leaving the test waiting on the gate. */
+async function untilHeld(gate: ReturnType<typeof editGate>, call: Promise<unknown>): Promise<void> {
+  let held = false
+  const reached = gate.entered.then(() => {
+    held = true
+  })
+  const settled = call.then(
+    () => {
+      if (!held) {
+        throw new Error('The call finished before reaching its edit')
+      }
+    },
+    (error: unknown) => {
+      if (!held) {
+        throw error
+      }
+    }
+  )
+  await Promise.race([reached, settled])
+}
 const OWNER = { kind: 'owner' } as const
 
 /** Whether the bot as saved shows this item unread. */
@@ -114,6 +136,9 @@ describe('the cursor is a watermark under the oldest unread item', () => {
 
   it('caps an explicit cursor at an item that woke, and never lowers it (H4)', async () => {
     const h = host()
+    // Closed before the others, so the cursor can stop above e1 and below `woke`.
+    const [done] = await h.needsYou(1)
+    await h.remote.close(done.uid, 'done', undefined, ACTOR)
     const [woke, b, c] = await h.needsYou(3)
     await h.remote.ownerSnooze(
       {
@@ -130,7 +155,9 @@ describe('the cursor is a watermark under the oldest unread item', () => {
       marks: { [b.uid]: { seen: b.ol }, [c.uid]: { seen: c.ol } }
     })
     expect((await h.opened({ seenEventId: e(c.ol) })).seenEventId).toBe(e(woke.ol - 1))
+    expect(woke.ol - 1).toBeGreaterThan(1)
     expect((await h.opened({ seenEventId: e(1) })).seenEventId).toBe(e(woke.ol - 1))
+    expect(h.bot().itemsSeen).toBe(woke.ol - 1)
     expect(unread(h, woke)).toBe(true)
   })
 
@@ -225,9 +252,11 @@ describe('Mark all read', () => {
     async (through) => {
       const h = host()
       await h.needsYou(1)
+      const reads = h.snapshots()
       await expect(h.opened({ readAll: { through } })).rejects.toMatchObject({
         code: 'invalid_argument'
       })
+      expect(h.snapshots()).toBe(reads)
       expect(h.savedCursors).toEqual([])
     }
   )
@@ -273,6 +302,26 @@ describe('Mark all read', () => {
     })
     expect([unread(h, x), unread(h, y)]).toEqual([false, false])
     expect(h.bot().itemsSeen).toBe(await h.latest())
+  })
+
+  it("refuses a mark no newer than its own client's applied call, so a late Read never replaces a later Unread (H16)", async () => {
+    const h = host()
+    const [x, y] = await h.needsYou(2)
+    await h.mark({ marks: { [x.uid]: { unread: x.ol } }, intent: { client: 'win-1', seq: 5 } })
+    const saves = h.savedCursors.length
+    for (const seq of [4, 5]) {
+      await expect(
+        h.mark({ marks: { [x.uid]: { seen: x.ol } }, intent: { client: 'win-1', seq } })
+      ).rejects.toMatchObject({ code: 'item_changed' })
+    }
+    expect(h.savedCursors).toHaveLength(saves)
+    expect(unread(h, x)).toBe(true)
+
+    // Another client's call, and this client's next one, apply.
+    await h.mark({ marks: { [y.uid]: { seen: y.ol } }, intent: { client: 'phone', seq: 1 } })
+    expect(unread(h, y)).toBe(false)
+    await h.mark({ marks: { [x.uid]: { seen: x.ol } }, intent: { client: 'win-1', seq: 6 } })
+    expect(unread(h, x)).toBe(false)
   })
 
   it('keeps the fence for the 8 clients advanced last, whatever their ids, across saves (H16)', async () => {
@@ -391,7 +440,7 @@ describe('a snapshot judged at apply time', () => {
     const gate = editGate()
     h.beforeEdit.run = gate.wait
     const visit = h.opened({})
-    await gate.entered
+    await untilHeld(gate, visit)
     vi.setSystemTime(start + 2000)
     gate.release()
     expect((await visit).seenEventId).toBe(e(woken.ol - 1))
@@ -413,7 +462,7 @@ describe('a snapshot judged at apply time', () => {
     h.beforeEdit.run = gate.wait
     // The click showed only `shown`; the snoozed item's event is older.
     const readAll = h.opened({ readAll: { through: e(shown.ol) } })
-    await gate.entered
+    await untilHeld(gate, readAll)
     vi.setSystemTime(start + 2000)
     gate.release()
     expect(await readAll).toEqual({
@@ -436,7 +485,7 @@ describe('a snapshot judged at apply time', () => {
     const gate = editGate()
     h.beforeEdit.run = gate.wait
     const visit = h.opened({})
-    await gate.entered
+    await untilHeld(gate, visit)
     h.beforeEdit.run = null
     await h.remote.ownerSnooze(
       { items: [{ uid: woken.uid, othersLastEventId: woken.ol }], until: null },
@@ -459,7 +508,7 @@ describe('a snapshot judged at apply time', () => {
     const gate = editGate()
     h.beforeHomeWrite.run = gate.wait
     const visit = h.opened({})
-    await gate.entered
+    await untilHeld(gate, visit)
     h.beforeHomeWrite.run = null
     await h.remote.ownerSnooze(
       { items: [{ uid: woken.uid, othersLastEventId: woken.ol }], until: null },

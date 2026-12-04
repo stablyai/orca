@@ -208,7 +208,7 @@ function appliedIntentSeq(
   return fence?.find((entry) => entry[0] === client)?.[1]
 }
 
-/** Whether a Mark all read from this client is older than a call of its own the bot already applied. */
+/** Whether a read-state call from this client is no newer than a call of its own the bot already applied. */
 export function isBotItemIntentStale(
   fence: BotItemIntentFence | undefined,
   intent: BotItemIntent

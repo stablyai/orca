@@ -23,7 +23,7 @@ describe('BotItemWriteRevisions', () => {
     ])
     revisions.sent('ownerComment', ['theirs', 'text', OWNER])
     revisions.sent('ownerStatus', [{ uids: ['mine'], to: 'done' }, OWNER])
-    revisions.sent('reassign', ['mine', { kind: 'owner' }, OWNER])
+    revisions.sent('reassign', ['theirs', { kind: 'owner' }, OWNER])
     revisions.sent('reassign', ['theirs', { kind: 'bot', botId: 'bot-b', name: 'B' }, OWNER])
     revisions.sent('markMailSent', [[1, 2]])
     expect(revisions.readStateUnchanged(read, BOT, ROWS)).toBe(true)
@@ -34,7 +34,9 @@ describe('BotItemWriteRevisions', () => {
       ['ownerSnooze', [{ items: [{ uid: 'mine', othersLastEventId: 1 }], until: null }]],
       ['ownerComment', ['mine', 'text', OWNER]],
       ['ownerStatus', [{ uids: ['theirs'], to: 'needs_you' }, OWNER]],
-      ['reassign', ['theirs', { kind: 'bot', botId: BOT, name: 'A' }, OWNER]]
+      ['reassign', ['theirs', { kind: 'bot', botId: BOT, name: 'A' }, OWNER]],
+      // Assigned to the owner, it stays the bot's, its activity refreshed.
+      ['reassign', ['mine', { kind: 'owner' }, OWNER]]
     ] as const) {
       const revisions = new BotItemWriteRevisions()
       const read = revisions.readStateRevision()

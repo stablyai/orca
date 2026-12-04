@@ -37,11 +37,12 @@ function host(): ReadStateHost {
   return opened
 }
 
-/** An item of `botId` in Needs you, and its newest event by anyone but the owner. */
+/** An item of `botId` in Needs you since `at`, and its newest event by anyone but the owner. */
 async function item(
   h: ReadStateHost,
   botId: string,
-  uid: string
+  uid: string,
+  at?: number
 ): Promise<{ uid: string; ol: number }> {
   const actor = botId === BOT_ID ? ACTOR : BUSY_ACTOR
   const input: BotItemAddInput = {
@@ -53,8 +54,8 @@ async function item(
     status: 'working',
     links: []
   }
-  await h.remote.add(input, actor)
-  const { eventId } = await h.remote.set(uid, { status: 'needs_you' }, actor)
+  await h.remote.add(input, actor, at)
+  const { eventId } = await h.remote.set(uid, { status: 'needs_you' }, actor, at)
   return { uid, ol: eventId! }
 }
 
@@ -133,6 +134,12 @@ const OWN_WRITES: OwnWrite[] = [
     name: "the owner's reassign in from another bot",
     setup: (h) => item(h, BUSY_BOT, WATCHED),
     write: (h, uid) => h.remote.reassign(uid, { kind: 'bot', botId: BOT_ID, name: 'Eng' }, OWNER)
+  },
+  {
+    // Assigned to the owner, it stays the bot's Needs you item, its activity refreshed by the owner's event.
+    name: "the owner's reassign of a stale item to the owner",
+    setup: (h) => item(h, BOT_ID, WATCHED, NOW - 6 * DAY_MS),
+    write: (h, uid) => h.remote.reassign(uid, { kind: 'owner' }, OWNER)
   }
 ]
 
@@ -141,6 +148,7 @@ it.each(OWN_WRITES)(
   async ({ setup, write }) => {
     const h = host()
     const counted = await setup(h)
+    const reads = h.snapshots()
     let once = true
     h.beforeEdit.run = async () => {
       if (once) {
@@ -149,5 +157,8 @@ it.each(OWN_WRITES)(
       }
     }
     expect((await h.opened({})).seenEventId).toBe(e(counted.ol - 1))
+    // The first snapshot collided, and the second one landed.
+    expect(h.snapshots() - reads).toBe(2)
+    expect(h.savedCursors.every((cursor) => cursor < counted.ol)).toBe(true)
   }
 )

@@ -13,7 +13,8 @@ import { ProducerRevision } from '../runtime/sidebar-inputs/producer-revision'
  * - `ownerSnooze`, `ownerComment`: the items they name, which count again (unsnoozed, or no longer stale) only if
  *   they were already the bot's Needs you rows;
  * - `ownerStatus`: any bot when it moves items to Needs you, as their bot is not known until the worker runs it;
- * - `reassign`: by the owner, the bot it moves the item to.
+ * - `reassign`: by the owner, the item it names (its activity refreshed, so no longer stale) and the bot it moves
+ *   the item to, if any.
  * `all` reaches any snapshot: a write whose items are not known until the worker runs it.
  */
 type ReadStateReach = 'none' | 'ownerSnooze' | 'ownerComment' | 'ownerStatus' | 'reassign' | 'all'
@@ -130,12 +131,17 @@ function reached(op: BotItemsOp, args: readonly unknown[]): Reached {
       if (field(third, 'kind') !== 'owner') {
         return field(third, 'kind') === 'bot' ? 'none' : 'all'
       }
+      // The owner's event refreshes the item's activity wherever it goes: a stale Needs you item assigned to the
+      // owner stays its bot's and counts again, and one moved to a bot counts there.
       const kind = field(second, 'kind')
       const botId = field(second, 'botId')
-      if (kind === 'owner') {
-        return 'none'
+      if (typeof first !== 'string') {
+        return 'all'
       }
-      return kind === 'bot' && typeof botId === 'string' ? { items: [], bots: [botId] } : 'all'
+      if (kind === 'owner') {
+        return { items: [first], bots: [] }
+      }
+      return kind === 'bot' && typeof botId === 'string' ? { items: [first], bots: [botId] } : 'all'
     }
     case 'all':
       return 'all'

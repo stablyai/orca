@@ -264,9 +264,9 @@ export const BotItemsOwnerReassign = lazyZodSchema(() =>
   })
 )
 
-/** A client's read-state call, numbered in the order its user made them: the host refuses a Mark all read
- *  older than a call of the same client it already applied. Only to a host whose `bots.list` says
- *  `itemsWatermark`. */
+/** A client's read-state call, numbered in the order its user made them: the host refuses (`item_changed`,
+ *  nothing applied) a call numbered at or below one of the same client it already applied. Only to a host whose
+ *  `bots.list` says `itemsWatermark`. */
 const readIntent = () =>
   z
     .object({

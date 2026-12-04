@@ -43,8 +43,9 @@ export type BotItemReadEditHost = {
   ) => Promise<Bot>
 }
 
-/** The bot's update for one call, or null when it changes nothing; refuses a Mark all read its own client
- *  already followed with a newer call, so a late one never clears a later Unread. */
+/** The bot's update for one call, or null when it changes nothing; refuses a call its own client already
+ *  followed with a newer one (or sent again once applied), so a late Mark all read or mark never undoes a later
+ *  decision, such as a Read replacing an Unread. Refused, nothing applies, and the client can send it again. */
 export function botItemReadUpdates(
   bot: Bot,
   snapshot: BotItemsNeedsYouSnapshot | null,
@@ -52,10 +53,12 @@ export function botItemReadUpdates(
   request: BotItemReadEditRequest
 ): BotHostUpdates | null {
   const { intent, ...edit } = request
-  if (intent && edit.readAll && isBotItemIntentStale(bot.itemIntentFence, intent)) {
+  if (intent && isBotItemIntentStale(bot.itemIntentFence, intent)) {
     throw new BotItemError(
       'item_changed',
-      'A newer change to these items came first. Try Mark all read again.'
+      edit.readAll
+        ? 'A newer change to these items came first. Try Mark all read again.'
+        : 'A newer change to these items came first.'
     )
   }
   const change = applyBotItemReadEdit(bot, snapshot, now, edit)
