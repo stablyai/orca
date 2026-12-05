@@ -87,13 +87,15 @@ function carries(run: number, marker: string): boolean {
   return marker === '**' ? run === 2 || run === 3 : run === marker.length
 }
 
-/** Removes the markers only where the parser reads them as the style; at a bare caret, anywhere. */
+/** Removes the markers only where the parser reads them as the style, or the empty pair the last
+ *  click made at a bare caret (`placeholder`); any other empty pair is text. */
 function toggleWrap(
   text: string,
   start: number,
   end: number,
   command: WrapCommand,
-  nodes: readonly Nodes[]
+  nodes: readonly Nodes[],
+  placeholder = false
 ): MarkdownFormatEdit {
   const marker = WRAP_MARKERS[command]
   const size = marker.length
@@ -104,8 +106,9 @@ function toggleWrap(
   if (
     carries(before, marker) &&
     carries(after, marker) &&
-    (start === end ||
-      parsed(nodes, command, [start - before, start - size], [end + size, end + after]))
+    (start === end
+      ? placeholder
+      : parsed(nodes, command, [start - before, start - size], [end + size, end + after]))
   ) {
     return edit(start - size, end + size, selected, start - size, end - size)
   }
@@ -128,11 +131,12 @@ function inlineCode(
   text: string,
   start: number,
   end: number,
-  nodes: readonly Nodes[]
+  nodes: readonly Nodes[],
+  placeholder = false
 ): MarkdownFormatEdit {
   const selected = text.slice(start, end)
   if (!selected.includes('`')) {
-    return toggleWrap(text, start, end, 'inlineCode', nodes)
+    return toggleWrap(text, start, end, 'inlineCode', nodes, placeholder)
   }
   const span = /^(`+)( ?)((?:(?!\1)[\s\S])*?)\2\1$/.exec(selected)
   if (span && parsed(nodes, 'inlineCode', [start, start], [end, end])) {
@@ -153,11 +157,12 @@ function wrapOne(
   text: string,
   [start, end]: Range,
   command: WrapCommand,
-  nodes: readonly Nodes[]
+  nodes: readonly Nodes[],
+  placeholder = false
 ): MarkdownFormatEdit {
   return command === 'inlineCode'
-    ? inlineCode(text, start, end, nodes)
-    : toggleWrap(text, start, end, command, nodes)
+    ? inlineCode(text, start, end, nodes, placeholder)
+    : toggleWrap(text, start, end, command, nodes, placeholder)
 }
 
 /** Lines emphasis must not touch: the literal ones and a setext underline. */
@@ -272,12 +277,14 @@ function takingHold(
   })
 }
 
-/** Adds the inline style to the selection, or removes it when the selection already has it. */
+/** Adds the inline style to the selection, or removes it when the selection already has it.
+ *  `placeholder` marks the bare caret as inside the empty pair the previous click added. */
 export function wrapEdit(
   text: string,
   start: number,
   end: number,
-  command: WrapCommand
+  command: WrapCommand,
+  placeholder = false
 ): MarkdownFormatEdit {
   const nodes = markdownNodes(text)
   const unchanged = edit(start, start, '', start, end)
@@ -292,7 +299,7 @@ export function wrapEdit(
             position!.end.offset! > start
         ))
     const [at] = insideLine(text, start, start)
-    return inCode ? unchanged : wrapOne(text, [at, at], command, nodes)
+    return inCode ? unchanged : wrapOne(text, [at, at], command, nodes, placeholder)
   }
   const unwrapped = command === 'inlineCode' ? null : unwrapStyled(text, start, end, command, nodes)
   if (unwrapped) {

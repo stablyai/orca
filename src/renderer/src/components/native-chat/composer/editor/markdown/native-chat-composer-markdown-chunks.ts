@@ -115,17 +115,44 @@ export function itemContent(text: string, from: number, items: () => Set<number>
   return 0
 }
 
-/** A Markdown chunk's text as the parser reads it, out of the list item that holds it, so its
- *  indent is not read as code; `place` turns an offset in that text into one in the whole text. */
+/** A list item whose text starts at `content`, to stand above a chunk it holds; null when no
+ *  single marker reaches that far. */
+function itemAbove(content: number): string | null {
+  if (content >= 2 && content <= 5) {
+    return `-${' '.repeat(content - 1)}x\n\n`
+  }
+  // `0001.` is item 1: up to nine digits, then one space.
+  return content <= 11 ? `${'1'.padStart(content - 2, '0')}. x\n\n` : null
+}
+
+/** What the parser reads for a Markdown chunk: its text, under a stand-in for the list item that
+ *  holds it, so its indent is not read as code and a line that leaves the item leaves it. `lead`
+ *  and `leadLines` measure the stand-in; `place` turns an offset after it into one in the text. */
 export function chunkSource(
   text: string,
   chunk: MarkdownChunk
-): { source: string; place: (offset: number) => number } {
+): { source: string; lead: number; leadLines: number; place: (offset: number) => number } {
   const source = text.slice(chunk.from, chunk.to)
   const content = chunk.context ?? 0
-  if (content === 0) {
-    return { source, place: (offset) => chunk.from + offset }
+  const above = content === 0 ? '' : itemAbove(content)
+  if (above !== null) {
+    const lead = above.length
+    return {
+      source: above + source,
+      lead,
+      leadLines: above.split('\n').length - 1,
+      place: (offset) => chunk.from + offset - lead
+    }
   }
+  return { ...dedented(source, chunk.from, content), lead: 0, leadLines: 0 }
+}
+
+/** The chunk without the item's indent, for an item too deep for a stand-in. */
+function dedented(
+  source: string,
+  from: number,
+  content: number
+): { source: string; place: (offset: number) => number } {
   const lines = source.split('\n')
   const cut = lines.map((line) => {
     const space = leadingSpace(line)
@@ -138,7 +165,7 @@ export function chunkSource(
   // Where each line starts in the whole text, and in the text without the item's indent.
   const starts: number[] = []
   const inner: number[] = []
-  for (let index = 0, outer = chunk.from, at = 0; index < lines.length; index++) {
+  for (let index = 0, outer = from, at = 0; index < lines.length; index++) {
     starts.push(outer)
     inner.push(at)
     outer += lines[index].length + 1

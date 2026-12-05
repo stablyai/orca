@@ -105,11 +105,13 @@ describe('composer Markdown styling state', () => {
     )
     const created = EditorState.create({ doc, plugins: editor.state.plugins })
     const state = created.apply(created.tr.insertText('x', 1).delete(1, 2))
+    const tableRows = (from: EditorState): string[] =>
+      drawn(from).filter((deco) => deco.includes('nc-md-table'))
+    expect(tableRows(state).length).toBeGreaterThanOrEqual(3)
     // Without `10. `, the rows are indented code.
     const edited = state.apply(state.tr.delete(1, 5))
-    const full = EditorState.create({ doc: edited.doc, plugins: edited.plugins })
-    const redrawn = full.apply(full.tr.insertText('x', 1).delete(1, 2))
-    expect(drawn(edited)).toEqual(drawn(redrawn))
+    expect(edited.doc.child(0).textContent).toBe('item')
+    expect(tableRows(edited)).toEqual([])
     editor.destroy()
   })
 

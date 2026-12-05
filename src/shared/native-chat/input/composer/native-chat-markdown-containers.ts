@@ -4,10 +4,10 @@ import {
   type Line,
   lineAt,
   type ListItem,
-  listItemLineStarts,
   type MarkdownTextChange,
   parseListItem
 } from './native-chat-markdown-lines'
+import { listItemLineStarts } from './native-chat-markdown-tree'
 
 /** An edit as the composer's line keys make one: sorted changes, then the selection after them. */
 export type ContainerEdit = {
@@ -149,7 +149,11 @@ export function listItemAround(text: string, caret: number): Container | null {
   const cut = lines.map((held, index) =>
     index === 0 ? columnLength(held, content) : containerPrefix(held, content)
   )
-  return { first, lines, cut, prefix: ' '.repeat(content) }
+  // A tab that reaches past the item's text keeps columns no inner text could hold.
+  const overshoots = lines.some(
+    (held, index) => index > 0 && columns(held.slice(0, cut[index])) > content
+  )
+  return overshoots ? null : { first, lines, cut, prefix: ' '.repeat(content) }
 }
 
 /** The length of the start of `line` that reaches `column`. */

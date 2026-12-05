@@ -63,6 +63,19 @@ describe('composer Markdown syntax', () => {
     expect(styled('go to https://z.dev now').marks).toEqual(['link:https://z.dev'])
   })
 
+  it('hides an empty label link and a link over dedented list lines by their markers', () => {
+    const parts = (text: string) =>
+      readMarkdownSyntax(text).syntax.marks.map((mark) => [
+        text.slice(mark.from, mark.from + mark.open),
+        text.slice(mark.from + mark.open, mark.to - mark.close),
+        text.slice(mark.to - mark.close, mark.to)
+      ])
+    expect(parts('[](https://example.com)')).toEqual([['[', '', '](https://example.com)']])
+    expect(parts('- item\n\n  [a](\n    https://x.dev\n  )')).toEqual([
+      ['[', 'a', '](\n    https://x.dev\n  )']
+    ])
+  })
+
   it('links a reference only to a definition the parser reads as one', () => {
     // Inside HTML, the definition is HTML text.
     expect(styled('[r]\n\n<!--\n[r]: https://example.com\n-->').marks).toEqual([])
@@ -91,6 +104,20 @@ describe('composer Markdown syntax', () => {
     expect(styled('- <!--\n\n  | a |\n  | --- |\n  | x |\n  -->').lines).toEqual([])
     // `2.` under a paragraph opens no item, so the rows below are indented code.
     expect(styled('intro\n2. release\n\n    | a |\n    | --- |\n    | x |').lines).toEqual([])
+  })
+
+  it('reads a list item chunk as the parser reads the item: its exit, tabs and indented code', () => {
+    expect(styled('10. item\n\n    <div>\n    literal\nout **bold**').marks).toEqual([
+      'strong:**bold**'
+    ])
+    expect(styled('1. item\n\n\t   **x**').marks).toEqual([])
+    expect(styled('    - literal\n\n      | a |\n      | --- |').lines).toEqual([])
+    expect(styled('| a |\n| --- |\n2. item\n\n    | b |\n    | --- |').lines).toEqual([
+      '0:table-header',
+      '1:table-separator',
+      '4:table-header',
+      '5:table-separator'
+    ])
   })
 
   it('keeps a fence inside an HTML comment as HTML', () => {

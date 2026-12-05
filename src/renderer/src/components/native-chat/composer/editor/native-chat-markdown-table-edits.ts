@@ -102,14 +102,18 @@ function planColumnInsert(
   caretCell: number,
   side: 'left' | 'right'
 ): RowPlan {
-  const rows = table.rows.map(({ prefix, body }, index) => {
-    const cells = splitTableCells(body)
-    const at = Math.min(side === 'left' ? caretCell : caretCell + 1, cells.length)
-    const fill = index === SEPARATOR ? '---' : ''
-    return { prefix, body: renderTableRow([...cells.slice(0, at), fill, ...cells.slice(at)]) }
-  })
   const columns = splitTableCells(table.rows[0].body).length
   const added = Math.min(side === 'left' ? caretCell : caretCell + 1, columns)
+  const rows = table.rows.map(({ prefix, body }, index) => {
+    const fill = index === SEPARATOR ? '---' : ''
+    // A short row gets its omitted cells first, so the new one lands in the header's column.
+    const cells = splitTableCells(body)
+    const padded = [...cells, ...Array<string>(Math.max(0, added - cells.length)).fill(fill)]
+    return {
+      prefix,
+      body: renderTableRow([...padded.slice(0, added), fill, ...padded.slice(added)])
+    }
+  })
   return { rows, caretLine: textLine(caretLine), caretCell: added }
 }
 

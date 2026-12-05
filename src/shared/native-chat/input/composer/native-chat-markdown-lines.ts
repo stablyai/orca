@@ -168,17 +168,6 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
   }
 }
 
-/** The starts of the lines that open a list item, as the parser reads them. */
-export function listItemLineStarts(text: string): Set<number> {
-  const starts = new Set<number>()
-  for (const { line, item } of fencedLines(text)) {
-    if (item) {
-      starts.add(line.start)
-    }
-  }
-  return starts
-}
-
 /** The starts of every line inside a fenced code block or closing one. */
 export function fencedLineStarts(text: string): Set<number> {
   const starts = new Set<number>()

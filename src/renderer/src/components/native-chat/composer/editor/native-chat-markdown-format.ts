@@ -253,7 +253,8 @@ export function markdownFormatEdit(
   selectionStart: number,
   selectionEnd: number,
   command: MarkdownFormatCommand,
-  pills: readonly TextRange[] = []
+  pills: readonly TextRange[] = [],
+  placeholder = false
 ): MarkdownFormatEdit {
   const start = Math.min(selectionStart, selectionEnd)
   const end = Math.max(selectionStart, selectionEnd)
@@ -262,7 +263,7 @@ export function markdownFormatEdit(
     case 'italic':
     case 'strike':
     case 'inlineCode':
-      return wrapEdit(text, start, end, command)
+      return wrapEdit(text, start, end, command, placeholder)
     case 'heading1':
       return headingEdit(text, start, end, 1)
     case 'heading2':

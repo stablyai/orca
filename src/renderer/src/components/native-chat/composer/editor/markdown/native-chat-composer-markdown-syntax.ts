@@ -3,7 +3,7 @@ import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
-import { listItemLineStarts } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+import { listItemLineStarts } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-tree'
 import {
   chunkSource,
   codeBlock,
@@ -136,22 +136,34 @@ export function readMarkdownSyntax(
     if (read === null) {
       continue
     }
-    const { source, place } = read
+    const { source, place, lead, leadLines } = read
     const block = definitions && source.includes('[') ? parsed(source, definitions) : parsed(source)
     const at = <T extends Range>(range: T): T => ({
       ...range,
       from: place(range.from),
       to: place(range.to)
     })
-    syntax.marks.push(...block.marks.map(at))
-    syntax.bullets.push(...block.bullets.map(at))
-    syntax.tasks.push(...block.tasks.map(at))
+    // The stand-in item above the chunk is not drawn.
+    const own = (range: Range): boolean => range.from >= lead
+    // Markers are mapped by their ends: a run over dedented lines is longer in the prompt text.
+    syntax.marks.push(
+      ...block.marks.filter(own).map((mark) => {
+        const from = place(mark.from)
+        const to = place(mark.to)
+        const open = place(mark.from + mark.open) - from
+        return { ...mark, from, to, open, close: to - place(mark.to - mark.close) }
+      })
+    )
+    syntax.bullets.push(...block.bullets.filter(own).map(at))
+    syntax.tasks.push(...block.tasks.filter(own).map(at))
     syntax.lines.push(
-      ...block.lines.map((line) => ({
-        ...line,
-        line: line.line + chunk.line,
-        marker: line.marker && at(line.marker)
-      }))
+      ...block.lines
+        .filter((line) => line.line >= leadLines)
+        .map((line) => ({
+          ...line,
+          line: line.line - leadLines + chunk.line,
+          marker: line.marker && at(line.marker)
+        }))
     )
   }
   return { syntax, blocks, chunks, definitions }
@@ -198,8 +210,10 @@ function parseBlock(source: string, limit: number): ParsedBlock {
       }
     } else if (node.type === 'link' || node.type === 'linkReference') {
       // `[label](address)` and `<address>` hide what surrounds the label; a bare address is all label.
-      const first = node.children.at(0)?.position?.start.offset ?? from
-      const last = node.children.at(-1)?.position?.end.offset ?? to
+      // An empty `[]` label still hides its brackets and address.
+      const empty = source[from] === '[' ? from + 1 : from
+      const first = node.children.at(0)?.position?.start.offset ?? empty
+      const last = node.children.at(-1)?.position?.end.offset ?? empty
       block.marks.push({ mark: 'link', from, to, open: first - from, close: to - last })
     }
     if (node.type === 'thematicBreak') {

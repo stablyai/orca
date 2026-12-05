@@ -78,6 +78,25 @@ describe('Shift+Enter on a markdown table', () => {
     expect(lineBreak('| a |\n| --- |\n<custom>\n|  |^')).toBeNull()
   })
 
+  it('continues a list after HTML that the list item held, or inline HTML in a paragraph', () => {
+    expect(lineBreak('- item\n\n  <div>\n  literal\n- next^')).toBe(
+      '- item\n\n  <div>\n  literal\n- next\n- ^'
+    )
+    expect(lineBreak('a | b\n| --- |\n<custom>\n- item^')).toBe(
+      'a | b\n| --- |\n<custom>\n- item\n- ^'
+    )
+  })
+
+  it('reads list items and code as the parser does around a table', () => {
+    // Indented four columns, the list is code, and so are the rows in it.
+    expect(lineBreak('    - literal\n\n      | a |\n      | --- |^')).toBeNull()
+    // A tab past the item's text makes the rows code too.
+    expect(lineBreak('1. item\n\n\t   | a |^')).toBeNull()
+    expect(lineBreak('| a |\n| --- |\n2. item\n\n    | b |\n    | --- |^')).toBe(
+      '| a |\n| --- |\n2. item\n\n    | b |\n    | --- |\n    | ^ |'
+    )
+  })
+
   it('takes the column count from the header, not from a ragged row', () => {
     expect(lineBreak('| a | b | c |\n|---|---|---|\n| 1 |^')).toBe(
       '| a | b | c |\n|---|---|---|\n| 1 |\n| ^ |  |  |'
@@ -104,6 +123,10 @@ describe('Shift+Enter on a markdown table', () => {
     expect(lineBreak('```\n| a |\n```\ntext | x^')).toBeNull()
     // Inside a code span that runs over lines, a pipe is code.
     expect(lineBreak('`start\n| a |^\nend`')).toBeNull()
+    // A table interrupts that paragraph, so backticks on either side of its header pair with nothing.
+    expect(lineBreak('`intro\n| a |\n| --- |\n| x` |^')).toBe(
+      '`intro\n| a |\n| --- |\n| x` |\n| ^ |'
+    )
   })
 
   it('keeps a table inside a code block as code', () => {

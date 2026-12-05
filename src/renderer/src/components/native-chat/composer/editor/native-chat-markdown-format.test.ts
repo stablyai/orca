@@ -249,6 +249,37 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit(table, edit)).toBe('| a | b |  |\n| --- | --- | --- |\n| 1 | 2 |  |')
   })
 
+  it('reads a task by the parser: a bare `[x]` is text, and a task keeps one checkbox', () => {
+    const all = (text: string, command: MarkdownFormatCommand) =>
+      applyEdit(text, markdownFormatEdit(text, 0, text.length, command))
+    expect(all('- [x] ', 'bulletList')).toBe('[x] ')
+    expect(all('1. [x] task', 'taskList')).toBe('task')
+    expect(all('- a\n1. [x] b', 'taskList')).toBe('- [ ] a\n- [x] b')
+    expect(all('- [x] done', 'numberedList')).toBe('1. done')
+  })
+
+  it('takes a list item text into the quote that replaces its marker', () => {
+    const text = '10. item\n\n    continuation'
+    expect(applyEdit(text, markdownFormatEdit(text, 0, text.length, 'quote'))).toBe(
+      '> item\n> \n> continuation'
+    )
+  })
+
+  it('removes an empty pair at a bare caret only when the last click added it', () => {
+    const literal = 'a****b'
+    expect(applyEdit(literal, markdownFormatEdit(literal, 3, 3, 'bold'))).toBe('a********b')
+    expect(applyEdit(literal, markdownFormatEdit(literal, 3, 3, 'bold', [], true))).toBe('ab')
+    expect(applyEdit('a~~~~b', markdownFormatEdit('a~~~~b', 3, 3, 'strike'))).toBe('a~~~~~~~~b')
+  })
+
+  it('pads a short row before inserting a column at the header cell', () => {
+    const table = '| a | b | c |\n| --- | --- | --- |\n| x |'
+    const edit = markdownFormatEdit(table, 10, 10, 'tableInsertColumnRight')
+    expect(applyEdit(table, edit)).toBe(
+      '| a | b | c |  |\n| --- | --- | --- | --- |\n| x |  |  |  |'
+    )
+  })
+
   it('inserts a column before the caret cell', () => {
     const table = '| a | b |\n| --- | --- |\n| 1 | 2 |'
     const edit = markdownFormatEdit(table, 2, 2, 'tableInsertColumnLeft')

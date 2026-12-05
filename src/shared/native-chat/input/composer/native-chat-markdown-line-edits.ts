@@ -1,4 +1,4 @@
-import { inHtmlBlock } from './native-chat-markdown-html'
+import { inHtmlBlock } from './native-chat-markdown-tree'
 import { indentListItem, listLineBreak } from './native-chat-markdown-list-items'
 import {
   fencedLines,
@@ -132,16 +132,6 @@ function listedQuoteBreak(text: string, caret: number): MarkdownTextEdit | null 
   return outerEdit(item, { changes, selection: { start: end, end } })
 }
 
-/** Whether the caret's line is HTML text, in an HTML block at any quote or list depth. */
-function inHtmlAt(text: string, caret: number): boolean {
-  if (inHtmlBlock(text, lineAt(text, caret).start)) {
-    return true
-  }
-  const container = containerAround(text, caret)
-  const inside = container && innerText(text, caret, container)
-  return inside ? inHtmlAt(inside.text, inside.caret) : false
-}
-
 /** Shift+Enter on a quoted line keeps the quote; on an empty quoted line it ends it. */
 function quoteLineBreak(text: string, caret: number): MarkdownTextChange[] | null {
   const line = lineAt(text, caret)
@@ -177,7 +167,7 @@ export function markdownKeyEdit(
     changes = indentListItem(text, start, shift)
   } else if (start === end && shift) {
     // Inside an HTML block, list and quote markers are HTML text.
-    if (inHtmlAt(text, start)) {
+    if (inHtmlBlock(text, lineAt(text, start).start)) {
       return null
     }
     // A table places the caret in its new row, not after the inserted text.
