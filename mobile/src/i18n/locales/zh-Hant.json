@@ -5629,7 +5629,9 @@
       "title": "此工作樹的分支"
     },
     "activity": {
-      "permission": "需要權限"
+      "permission": "需要權限",
+      "failed": "失敗",
+      "unconfirmed": "無法確認"
     }
   },
   "worktree": {

@@ -5654,7 +5654,9 @@
       "title": "이 워크트리의 브랜치"
     },
     "activity": {
-      "permission": "권한 필요"
+      "permission": "권한 필요",
+      "failed": "실패",
+      "unconfirmed": "확인하지 못함"
     }
   },
   "worktree": {

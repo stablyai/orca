@@ -5628,7 +5628,9 @@
       "title": "このワークツリーのブランチ"
     },
     "activity": {
-      "permission": "許可が必要"
+      "permission": "許可が必要",
+      "failed": "失敗",
+      "unconfirmed": "確認できませんでした"
     }
   },
   "worktree": {

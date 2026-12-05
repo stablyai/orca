@@ -5617,7 +5617,9 @@
       "title": "此工作树使用的分支"
     },
     "activity": {
-      "permission": "需要授权"
+      "permission": "需要授权",
+      "failed": "失败",
+      "unconfirmed": "无法确认"
     }
   },
   "worktree": {

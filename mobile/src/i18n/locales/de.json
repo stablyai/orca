@@ -5644,7 +5644,9 @@
       "title": "Branch für diesen Worktree"
     },
     "activity": {
-      "permission": "Genehmigung erforderlich"
+      "permission": "Genehmigung erforderlich",
+      "failed": "Fehlgeschlagen",
+      "unconfirmed": "Bestätigung nicht möglich"
     }
   },
   "worktree": {
