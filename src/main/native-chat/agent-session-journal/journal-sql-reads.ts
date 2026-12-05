@@ -8,6 +8,7 @@ import type {
 } from './journal-input-reads'
 import type { JournalSqlReads } from './journal-sql-reads-types'
 import { withJournalSqlFindReads } from './journal-find-reads'
+import { collectJournalHistoryItems } from './journal-history-items'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
 
@@ -167,12 +168,11 @@ export function journalSqlReads(
     canonicalItemId: async (itemId) => (await read({ kind: 'canonical-item-id', itemId })).itemId,
     canonicalItemIds: async (itemIds) =>
       (await read({ kind: 'canonical-item-ids', itemIds })).items,
-    historyItems: async (itemIds, { signal, includeOpeners } = {}) => {
-      const options = includeOpeners === undefined ? undefined : { includeOpeners }
-      return (
-        await read({ kind: 'history-items', itemIds, ...(options ? { options } : {}) }, { signal })
-      ).items
-    },
+    historyItems: (itemIds, options = {}) =>
+      collectJournalHistoryItems(itemIds, options, async (request, signal) => {
+        const { items, bytes } = await read({ kind: 'history-items', ...request }, { signal })
+        return { items, bytes }
+      }),
     claudeHistoryPrompts: async (sessionId, uuids, signal) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids }, { signal })).prompts,
     submission: async (clientMessageId) =>
