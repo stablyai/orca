@@ -14,6 +14,7 @@ import type {
 } from '../../../shared/agent-status/contracts/agent-status-observation'
 import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
 import { mainAgentState } from '../../../shared/agent-status/lifecycle/main-agent-status'
+import { resolveTurnStartedAt } from '../../../shared/agent-status/lifecycle/agent-turn-start'
 import { previousCodexTurnContext } from '../../../shared/agent-hook-listener/providers/codex/codex-session-start'
 import { admitLegacyAgentStatus } from '../../../shared/agent-hook-listener/listener-state'
 import type { EnrichedAgentHookEventPayload } from './server-types'
@@ -22,37 +23,6 @@ import { AgentHookServerStatusDisposition } from './server-status-disposition'
 
 // Evicting remembered evidence makes later replay fall back to its arrival time.
 const MAX_REMEMBERED_EVIDENCE_OBSERVATIONS = 1024
-
-/** Only live main-agent turn boundaries establish a start; replay and child events preserve it. */
-function resolveTurnStartedAt(
-  previous: EnrichedAgentHookEventPayload | undefined,
-  payload: AgentHookEventPayload,
-  at: number
-): number | undefined {
-  if (
-    payload.source !== undefined &&
-    payload.toolAgentId === undefined &&
-    payload.isReplay !== true &&
-    payload.providerSessionOnly !== true &&
-    (payload.opensTurn === true || isNewTurnEvent(payload.source, payload.hookEventName)) &&
-    !(
-      payload.source === 'codex' &&
-      payload.hookEventName === 'SessionStart' &&
-      !payload.hasExplicitPrompt
-    )
-  ) {
-    return payload.payload.sessionBoundary === true ? undefined : at
-  }
-  // An undated return to work cannot inherit the completed turn's start.
-  if (
-    previous &&
-    mainAgentState(previous.payload) === 'done' &&
-    mainAgentState(payload.payload) !== 'done'
-  ) {
-    return undefined
-  }
-  return previous?.turnStartedAt
-}
 
 export abstract class AgentHookServerStatusApplication extends AgentHookServerStatusDisposition {
   protected refreshTerminalStatusEvidence(
@@ -166,7 +136,24 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
       previousTurn && previousTurn.payload.state === payload.payload.state && !commandCodeNewTurn
         ? previousTurn.stateStartedAt
         : (observedAt ?? now)
-    const turnStartedAt = resolveTurnStartedAt(previousTurn, payload, observedAt ?? now)
+    const turnStartedAt = resolveTurnStartedAt(
+      previousTurn && {
+        turnStartedAt: previousTurn.turnStartedAt,
+        state: mainAgentState(previousTurn.payload)
+      },
+      {
+        source: payload.source,
+        hookEventName: payload.hookEventName,
+        toolAgentId: payload.toolAgentId,
+        isReplay: payload.isReplay,
+        providerSessionOnly: payload.providerSessionOnly,
+        opensTurn: payload.opensTurn,
+        hasExplicitPrompt: payload.hasExplicitPrompt,
+        sessionBoundary: payload.payload.sessionBoundary === true
+      },
+      mainAgentState(payload.payload),
+      observedAt ?? now
+    )
     // Relay rows carry their execution host's turn-end evidence.
     const { hostTurn, ...turnEnd } = reduceHostTurnEnd(
       previousTurn,
