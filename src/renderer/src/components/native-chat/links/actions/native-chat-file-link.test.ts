@@ -25,4 +25,33 @@ describe('resolveNativeChatFileLink', () => {
       ])
     }
   )
+
+  it.each([
+    ['C:reports/a.txt', 'C:\\workspace', 'C:/workspace/reports/a.txt'],
+    ['c:..\\notes.md', 'C:\\workspace\\app', 'C:/workspace/notes.md'],
+    ['D:reports/a.txt', 'C:\\workspace', undefined],
+    ['C:reports/a.txt', '/home/u/workspace', undefined]
+  ])(
+    'opens a drive-relative tool path %s from %s on that drive only',
+    (path, worktreePath, expected) => {
+      const clicked = resolveNativeChatFileLink(createNativeChatFileHref(path, 'literal'), {
+        worktreeId: 'w',
+        worktreePath,
+        runtimeEnvironmentId: null
+      })
+      expect(clicked?.absolutePath).toBe(expected)
+    }
+  )
+
+  it('still opens a fully qualified drive path from another drive', () => {
+    const clicked = resolveNativeChatFileLink(
+      createNativeChatFileHref('D:/reports/a.txt', 'literal'),
+      {
+        worktreeId: 'w',
+        worktreePath: 'C:\\workspace',
+        runtimeEnvironmentId: null
+      }
+    )
+    expect(clicked?.absolutePath).toBe('D:/reports/a.txt')
+  })
 })
