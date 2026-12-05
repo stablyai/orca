@@ -53,6 +53,10 @@ import {
 import { wslHostConnectOptions } from '../../wsl/host-lifecycle/wsl-host-connect-request'
 import { wireWslNodeRuntimePrefetch } from '../../wsl/execution/wsl-node-runtime-prefetch'
 import { wslHostRuntimeAccess } from './wsl-host-runtime-access'
+import {
+  registerWslHostLaunchHandlers,
+  startWslHostServiceThenLaunchConnect
+} from './wsl-host-launch-wiring'
 
 type WslHostHandlerArgs = {
   hostInitialization?: Promise<void>
@@ -175,9 +179,7 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
       })
     }
   })
-  void created.start().catch((error: unknown) => {
-    console.warn('[wsl-hosts] Could not adopt WSL distro holders:', error)
-  })
+  startWslHostServiceThenLaunchConnect(created)
   return created
 }
 
@@ -273,6 +275,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
   handle('wslHosts:getCapability', capability)
   void ready.then(() => pushWslHostCapabilityOnNewWorkChange(capability)).catch(() => {})
   handle('wslHosts:getStatuses', () => wsl.getStatuses())
+  registerWslHostLaunchHandlers(handle, args.getUserDataPath)
   const visibleWork = new WslHostVisibleWorkByWindow()
   handle('wslHosts:setVisibleWork', (event, request: { environmentIds: string[] }) => {
     const sender = event.sender

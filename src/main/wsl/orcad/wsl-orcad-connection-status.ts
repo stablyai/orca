@@ -90,6 +90,8 @@ export type WslOrcadConnectIntent = {
   pastLiveTerminals?: WslHostPastLiveTerminals
   /** E9: only reconnect a distro confirmed running; a runtime call must never boot one. */
   noBoot?: boolean
+  /** #49559: the launch connect never installs a server the distro lacks. */
+  requireInstalled?: boolean
   /** How a no-boot connect confirms the distro runs (set by the connector). */
   requireRunning?: (distro: string) => Promise<boolean>
   /** Ends the connect's deploy and its wsl.exe calls (a migration trial's cap). */
