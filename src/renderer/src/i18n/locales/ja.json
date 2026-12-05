@@ -17296,6 +17296,8 @@
           "copyPng": "PNG としてコピー",
           "copiedPng": "PNG としてコピーしました",
           "copyPngFailed": "画像をコピーできませんでした",
+          "download": "ダウンロード",
+          "downloadFailed": "画像をダウンロードできませんでした",
           "previous": "前の画像",
           "next": "次の画像"
         },

@@ -18216,6 +18216,8 @@
           "copyPng": "Als PNG kopieren",
           "copiedPng": "Als PNG kopiert",
           "copyPngFailed": "Bild konnte nicht kopiert werden",
+          "download": "Herunterladen",
+          "downloadFailed": "Bild konnte nicht heruntergeladen werden",
           "previous": "Vorheriges Bild",
           "next": "Nächstes Bild"
         },

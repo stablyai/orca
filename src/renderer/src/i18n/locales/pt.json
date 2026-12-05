@@ -15597,6 +15597,8 @@
           "copyPng": "Copiar como PNG",
           "copiedPng": "Copiado como PNG",
           "copyPngFailed": "Não foi possível copiar a imagem",
+          "download": "Baixar",
+          "downloadFailed": "Não foi possível baixar a imagem",
           "previous": "Imagem anterior",
           "next": "Próxima imagem"
         },
