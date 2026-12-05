@@ -1,5 +1,6 @@
 import { mergeAttributes, type PasteRuleFinder, type PasteRuleMatch } from '@tiptap/core'
 import Link from '@tiptap/extension-link'
+import { formatInlineReferenceLink } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 import {
   findProseUrlEnd,
   splitAtProseUrlTerminators
@@ -30,6 +31,12 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
 }
 
 export const RichMarkdownLink = Link.extend({
+  renderMarkdown(node, helpers) {
+    return formatInlineReferenceLink(helpers.renderChildren(node), {
+      href: node.attrs?.href ?? '',
+      title: node.attrs?.title ?? null
+    })
+  },
   addOptions() {
     const parent = this.parent!()
     return {

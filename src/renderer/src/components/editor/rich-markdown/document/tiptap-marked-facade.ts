@@ -19,6 +19,7 @@ import {
 } from 'marked'
 import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
+import { hasBalancedDestination } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
 const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
@@ -61,6 +62,24 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
 }
 
 class RichMarkdownTokenizer extends Tokenizer {
+  def(source: string): Tokens.Def | undefined {
+    const token = super.def(source)
+    if (!token) {
+      return undefined
+    }
+    // Match Preview's parenthesis rule. Marked 17 strips escapes from href, but def group 2 keeps the raw URL.
+    const rawUrl = /[()]/.test(token.href) ? this.rules.block.def.exec(token.raw)?.[2] : undefined
+    if (
+      rawUrl &&
+      !(rawUrl.startsWith('<') && rawUrl.endsWith('>')) &&
+      !hasBalancedDestination(rawUrl)
+    ) {
+      return undefined
+    }
+    token.tag = token.tag.trim()
+    return token
+  }
+
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
@@ -119,6 +138,10 @@ export function createTiptapMarkedFacade(): typeof marked {
         ...options,
         tokenizer: options?.tokenizer ?? registry.defaults.tokenizer ?? new RichMarkdownTokenizer(),
         extensions: registry.defaults.extensions
+      })
+      // Marked folds case and internal whitespace. Trim edge whitespace on lookup like Preview.
+      this.tokens.links = new Proxy(this.tokens.links, {
+        get: (links, label) => (typeof label === 'string' ? links[label.trim()] : undefined)
       })
     }
   }

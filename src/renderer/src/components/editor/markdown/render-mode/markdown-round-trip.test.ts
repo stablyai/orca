@@ -80,6 +80,78 @@ function markdownAfterTypingBesideImage(content: string, typed: string): string 
 }
 
 describe('rich markdown round trip', () => {
+  it('uses the first definition of each normalized reference label', () => {
+    const source = [
+      '[guide] and [setup][Setup Guide]',
+      '',
+      '[Only][]',
+      '',
+      '[guide]:./first.md',
+      '[GUIDE]:./second.md',
+      '[ setup  guide ]:./setup.md "First title"',
+      '[SETUP GUIDE]:./other.md "Second title"',
+      '[only]:./only.md',
+      ''
+    ].join('\n')
+
+    expect(roundTripMarkdown(source)).toBe(
+      ['[guide](./first.md) and [setup](./setup.md "First title")', '', '[Only](./only.md)'].join(
+        '\n'
+      )
+    )
+  })
+
+  it('preserves a malformed definition line and uses the next valid destination', () => {
+    const source = '[guide]\n\n[guide]:./broken(\n\n[GUIDE]:./first.md\n'
+
+    expect(roundTripMarkdown(source)).toBe('[guide](./first.md)\n\n[guide](./first.md):./broken(')
+  })
+
+  it('preserves raw HTML after an escaped label and retains real angle destinations', () => {
+    const source = ['\\[x](<span>)', '[x](<./a b.md>)', '[code `]`](<span>)'].join('\n\n')
+    const saved = roundTripMarkdown(source)
+    expect(saved).toBe(['\\[x\\](<span>)', '[x](<./a b.md>)', '[code `]`](span)'].join('\n\n'))
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
+  it('preserves paragraph HTML that shares a reference destination', () => {
+    const source = 'prose\n[not-a-definition]: <span>\n\n[real]: <span>'
+    const saved = roundTripMarkdown(source)
+    expect(saved).toBe('prose\n\\[not-a-definition\\]: <span>')
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
+  it('round-trips an angle destination with HTML in the link label', () => {
+    const source = '[<span>x</span>](<a b>)'
+    const saved = roundTripMarkdown(source)
+    expect(saved).toBe(source)
+    expect(roundTripMarkdown(saved)).toBe(source)
+  })
+
+  it.each([
+    [
+      'prose\n[guide]:./wrong.md\n\n[guide]:./first.md',
+      './first.md)\n\nprose\n[guide](./first.md):./wrong.md'
+    ],
+    [
+      '<!-- note\n[guide]:./wrong.md\n-->\n\n[guide]:./first.md',
+      './first.md)\n\n<!-- note\n[guide]:./wrong.md\n-->'
+    ],
+    ['[guide]:./first.md\n  "A title"', './first.md "A title")']
+  ])('resolves definitions with their block context in %s', (source, expected) => {
+    expect(roundTripMarkdown(`[guide]\n\n${source}\n`)).toBe(`[guide](${expected}`)
+  })
+
+  it.each(['./with space.md', 'with space.md'])(
+    'round-trips a spaced destination %s with a nested definition',
+    (destination) => {
+      const source = `[a]\n\n> [b]: ./q.md\n>\n> Quoted text\n\n[a]: <${destination}>`
+      const saved = roundTripMarkdown(source)
+      expect(saved).toBe(`[a](<${destination}>)\n\n> Quoted text`)
+      expect(roundTripMarkdown(saved)).toBe(saved)
+    }
+  )
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(

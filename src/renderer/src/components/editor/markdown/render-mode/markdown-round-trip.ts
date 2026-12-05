@@ -1,6 +1,5 @@
 import { Editor, getSchema } from '@tiptap/core'
 import { MarkdownManager } from '@tiptap/markdown'
-import { hasMarkdownReferenceDefinitionLines } from '../source-scanning/markdown-reference-link-normalization'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-markdown-extensions'
 import {
@@ -34,12 +33,12 @@ function createRoundTripMarkdownManager(
 
 /** Rich mode drops definitions: the encoder strips its own, and the production parser consumes the rest. */
 export function hasRichMarkdownReferenceDefinition(content: string): boolean {
-  if (hasMarkdownReferenceDefinitionLines(content)) {
-    return true
-  }
   try {
     const codec = createRichMarkdownEditorCodec()
     const { instance } = createRoundTripMarkdownManager(codec)
+    if (Object.keys(instance.lexer(content).links).length > 0) {
+      return true
+    }
     // Lex the encoded source like MarkdownManager.parse: HTML placeholders and extension blocks can expose definitions.
     const encoded = encodeRawMarkdownHtmlForRichEditor(content, codec, {
       htmlSuperscriptLinks: true

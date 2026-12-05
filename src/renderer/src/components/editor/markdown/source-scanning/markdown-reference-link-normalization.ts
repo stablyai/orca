@@ -1,113 +1,9 @@
+import type { Links, marked } from 'marked'
 import {
   createMarkdownFenceRangeCursor,
-  createMarkdownFenceTracker,
+  findMarkdownLineEnd,
   getMarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
-
-type ReferenceLinkDefinition = {
-  label: string
-  title: string | null
-  url: string
-}
-
-const REFERENCE_DEFINITION_PATTERN =
-  /^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
-
-function normalizeReferenceLabel(label: string): string {
-  let normalized = ''
-  let pendingWhitespace = false
-  for (let index = 0; index < label.length; index += 1) {
-    const code = label.charCodeAt(index)
-    if (isMarkdownReferenceLabelWhitespace(code)) {
-      pendingWhitespace = normalized.length > 0
-      continue
-    }
-    if (pendingWhitespace) {
-      normalized += ' '
-      pendingWhitespace = false
-    }
-    normalized += label.charAt(index)
-  }
-  return normalized.toLowerCase()
-}
-
-// Large labels only need collapsed reference whitespace; avoid scanning them again with a full-string regex.
-function isMarkdownReferenceLabelWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
-}
-
-function unwrapReferenceUrl(rawUrl: string): string {
-  return rawUrl.startsWith('<') && rawUrl.endsWith('>') ? rawUrl.slice(1, -1) : rawUrl
-}
-
-function parseReferenceDefinition(line: string): ReferenceLinkDefinition | null {
-  const match = line.match(REFERENCE_DEFINITION_PATTERN)
-  if (!match) {
-    return null
-  }
-
-  return {
-    label: normalizeReferenceLabel(match[1]),
-    url: unwrapReferenceUrl(match[2]),
-    title: match[3] ?? match[4] ?? match[5] ?? null
-  }
-}
-
-function splitReferenceDefinitions(content: string): {
-  definitions: Map<string, ReferenceLinkDefinition>
-  markdown: string
-} {
-  const definitions = new Map<string, ReferenceLinkDefinition>()
-  const fence = createMarkdownFenceTracker()
-  let markdown = ''
-
-  forEachReferenceDefinitionLine(content, (line, newline) => {
-    const isFenceLine = fence.consume(line)
-    const definition = isFenceLine || fence.insideFence ? null : parseReferenceDefinition(line)
-    if (definition) {
-      definitions.set(definition.label, definition)
-      return
-    }
-
-    markdown += line + newline
-  })
-
-  return { definitions, markdown }
-}
-
-function forEachReferenceDefinitionLine(
-  content: string,
-  visit: (line: string, newline: string) => void
-): void {
-  let lineStart = 0
-  for (let index = 0; index <= content.length; index += 1) {
-    const codeUnit = index < content.length ? content.charCodeAt(index) : 10
-    if (index < content.length && codeUnit !== 10 && codeUnit !== 13) {
-      continue
-    }
-    const hasLineEnding = index < content.length
-    const hasCrLf = codeUnit === 13 && content.charCodeAt(index + 1) === 10
-    const newline = hasLineEnding ? (hasCrLf ? '\r\n' : content[index]) : ''
-    visit(content.slice(lineStart, index), newline)
-    if (hasCrLf) {
-      index += 1
-    }
-    lineStart = index + 1
-  }
-}
-
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
   for (let cursor = index - 1; cursor >= 0 && content[cursor] === '\\'; cursor -= 1) {
@@ -125,19 +21,25 @@ function findClosingBracket(content: string, start: number): number {
   return -1
 }
 
-function formatInlineReferenceLink(text: string, definition: ReferenceLinkDefinition): string {
-  const escapedUrl = definition.url.replace(/[()\\]/g, '\\$&')
+export function formatInlineReferenceLink(text: string, definition: Links[string]): string {
+  // Escape Markdown punctuation and the closing delimiter while preserving Windows separators.
+  const escapedUrl = definition.href.replace(/\\(?=[!-/:-@[-`{-~]|$)/g, '\\\\')
+  const destination =
+    /[\s<>]/.test(escapedUrl) || !hasBalancedDestination(escapedUrl)
+      ? `<${escapedUrl.replace(/[<>]/g, '\\$&')}>`
+      : escapedUrl
   if (!definition.title) {
-    return `[${text}](${escapedUrl})`
+    return `[${text}](${destination})`
   }
   const escapedTitle = definition.title.replace(/["\\]/g, '\\$&')
-  return `[${text}](${escapedUrl} "${escapedTitle}")`
+  return `[${text}](${destination} "${escapedTitle}")`
 }
 
-function replaceReferenceLinks(
-  markdown: string,
-  definitions: Map<string, ReferenceLinkDefinition>
-): string {
+function normalizeReferenceLabel(label: string): string {
+  return label.replace(/\s+/g, ' ').toLowerCase()
+}
+
+function replaceReferenceLinks(markdown: string, definitions: Links): string {
   let result = ''
   let index = 0
   const isInsideFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(markdown))
@@ -158,9 +60,11 @@ function replaceReferenceLinks(
 
     const text = markdown.slice(index + 1, closingTextIndex)
     const afterText = markdown[closingTextIndex + 1]
-    if (afterText === '(') {
-      result += markdown[index]
-      index += 1
+    const definitionLine = afterText === ':'
+    if (definitionLine || afterText === '(') {
+      const end = definitionLine ? findMarkdownLineEnd(markdown, closingTextIndex) : index + 1
+      result += markdown.slice(index, end)
+      index = end
       continue
     }
 
@@ -169,7 +73,7 @@ function replaceReferenceLinks(
       if (closingLabelIndex !== -1) {
         const rawLabel = markdown.slice(closingTextIndex + 2, closingLabelIndex)
         const label = normalizeReferenceLabel(rawLabel || text)
-        const definition = definitions.get(label)
+        const definition = definitions[label]
         if (definition) {
           result += formatInlineReferenceLink(text, definition)
           index = closingLabelIndex + 1
@@ -177,7 +81,7 @@ function replaceReferenceLinks(
         }
       }
     } else {
-      const definition = definitions.get(normalizeReferenceLabel(text))
+      const definition = definitions[normalizeReferenceLabel(text)]
       if (definition) {
         result += formatInlineReferenceLink(text, definition)
         index = closingTextIndex + 1
@@ -192,16 +96,27 @@ function replaceReferenceLinks(
   return result
 }
 
-export function hasMarkdownReferenceDefinitionLines(content: string): boolean {
-  return splitReferenceDefinitions(content).definitions.size > 0
+export function hasBalancedDestination(url: string): boolean {
+  let depth = 0
+  for (let index = 0; index < url.length; index += 1) {
+    if (url[index] === '\\') {
+      index += 1
+    } else if (url[index] === '(') {
+      depth += 1
+    } else if (url[index] === ')' && --depth < 0) {
+      return false
+    }
+  }
+  return depth === 0
 }
 
-export function normalizeMarkdownReferenceLinks(content: string): string {
-  const { definitions, markdown } = splitReferenceDefinitions(content)
-  if (definitions.size === 0) {
+export function normalizeMarkdownReferenceLinks(content: string, parser: typeof marked): string {
+  if (!content.includes(']:')) {
     return content
   }
-
-  // Inline shortcut references before Tiptap drops definitions, preserving links such as Linear issue mentions.
-  return replaceReferenceLinks(markdown, definitions)
+  const lexer = new parser.Lexer()
+  // Definitions are collected during block tokenization. Only lex() drains the inline queue.
+  lexer.blockTokens(content.replace(/\r\n?/g, '\n'), lexer.tokens)
+  const { links } = lexer.tokens
+  return Object.keys(links).length ? replaceReferenceLinks(content, links) : content
 }

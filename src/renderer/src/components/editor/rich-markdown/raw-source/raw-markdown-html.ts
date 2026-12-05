@@ -1,3 +1,7 @@
+import type { CompileContext } from 'mdast-util-from-markdown'
+import remarkGfm from 'remark-gfm'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
 import { createDetailsMatcher, isEditableDetailsHtmlBlock } from '../details/details-markdown-html'
 import {
   formatMarkdownDocLinkBody,
@@ -9,6 +13,14 @@ import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-s
 import { matchHtmlSuperscriptLinkSource } from '../citations/rich-markdown-html-superscript-link-source'
 
 const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
+const gfm = unified().use(remarkGfm).freeze().data()
+const angleDestinationExtensions = (gfm.fromMarkdownExtensions ?? []).flat().map((extension) =>
+  // Keep GFM syntax, but positions do not need the autolink extension's AST rewrite.
+  extension.enter?.literalAutolinkHttp ? { ...extension, transforms: [] } : extension
+)
+const angleDestinationParser = unified()
+  .use(remarkParse)
+  .data('micromarkExtensions', gfm.micromarkExtensions ?? [])
 
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
@@ -42,15 +54,42 @@ function matchBlockHtml(content: string, start: number): string | null {
   return isLineOnlyHtml(line) ? line : null
 }
 
+function collectAngleDestinationStarts(content: string): Set<number> {
+  const starts = new Set<number>()
+  // Micromark drops the initial BOM before assigning source offsets.
+  const bomOffset = Number(content.startsWith('\uFEFF'))
+  function record(this: CompileContext, token: { start: { offset: number } }) {
+    // HTML transport inside the label prevents Marked from recognizing this link.
+    const node = this.stack.at(-1)
+    if (node?.type === 'link' && node.children.some((child) => child.type === 'html')) {
+      return
+    }
+    starts.add(token.start.offset + bomOffset)
+  }
+  angleDestinationParser()
+    .data('fromMarkdownExtensions', [
+      ...angleDestinationExtensions,
+      { enter: { resourceDestinationLiteral: record, definitionDestinationLiteral: record } }
+    ])
+    .parse(content)
+  return starts
+}
+
 export function encodeRawMarkdownHtmlForRichEditor(
   content: string,
   codec: RichMarkdownEditorCodec,
   { htmlSuperscriptLinks = false }: { htmlSuperscriptLinks?: boolean } = {}
 ): string {
-  const normalizedContent = normalizeMarkdownReferenceLinks(content)
+  const normalizedContent = normalizeMarkdownReferenceLinks(content, codec.marked)
   const matchDetails = createDetailsMatcher(normalizedContent)
   const lastCommentClose = normalizedContent.lastIndexOf('-->')
   const { transport } = codec
+  let hasUnescapedBracket = false
+  let angleDestinationStarts: Set<number> | undefined
+  // Parse only when an HTML candidate could follow a Markdown label.
+  const isAngleDestination = (start: number): boolean =>
+    hasUnescapedBracket &&
+    (angleDestinationStarts ??= collectAngleDestinationStarts(normalizedContent)).has(start)
   let index = 0
   let nextDocLinkClose = 0
   let activeFence: '`' | '~' | null = null
@@ -62,6 +101,7 @@ export function encodeRawMarkdownHtmlForRichEditor(
   let fenceMatch: RegExpExecArray | null = null
 
   while (index < normalizedContent.length) {
+    hasUnescapedBracket ||= normalizedContent[index] === '[' && !isEscaped(normalizedContent, index)
     const isLineStart = index === 0 || normalizedContent[index - 1] === '\n'
     if (isLineStart) {
       // Reuse the lookahead across blank lines, preserving cross-line fence semantics.
@@ -139,7 +179,10 @@ export function encodeRawMarkdownHtmlForRichEditor(
       }
 
       const blockHtml = matchBlockHtml(normalizedContent, index)
-      if (blockHtml) {
+      if (
+        blockHtml &&
+        !isAngleDestination(index + blockHtml.length - blockHtml.trimStart().length)
+      ) {
         result += transport.create('block-html', blockHtml)
         index += blockHtml.length
         continue
@@ -172,7 +215,8 @@ export function encodeRawMarkdownHtmlForRichEditor(
         normalizedContent.startsWith('<!--', index) && index + 4 > lastCommentClose
           ? null
           : (normalizedContent.slice(index).match(INLINE_HTML_PATTERN)?.[0] ?? null)
-      if (inlineHtml) {
+      // A destination such as <with space.md> can look like a tag to the HTML matcher.
+      if (inlineHtml && !isAngleDestination(index)) {
         result += transport.create('inline-html', inlineHtml)
         index += inlineHtml.length
         continue
