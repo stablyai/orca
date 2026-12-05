@@ -2,12 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../../network/http-client'
 
 export function makeResponse(body: unknown, status = 200): Response {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    json: async () => body,
-    text: async () => (typeof body === 'string' ? body : JSON.stringify(body))
-  } as Response
+  return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })
 }
 
 export const authJsonGoogle = {

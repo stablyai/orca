@@ -30,12 +30,18 @@ describe('Gemini CLI approval mode permission boundary', () => {
 
   it('suppresses approval mode injection when user args already pass --approval-mode', () => {
     expect(
-      agentPermissionArgsForLaunch('gemini', 'auto', '--model gemini-2.5-pro --approval-mode default')
+      agentPermissionArgsForLaunch(
+        'gemini',
+        'auto',
+        '--model gemini-2.5-pro --approval-mode default'
+      )
     ).toBeNull()
   })
 
   it('lifts --approval-mode yolo to full-access permission mode', () => {
-    expect(liftAgentPermissionArgs('gemini', '--model gemini-2.5-pro --approval-mode yolo')).toEqual({
+    expect(
+      liftAgentPermissionArgs('gemini', '--model gemini-2.5-pro --approval-mode yolo')
+    ).toEqual({
       choice: 'full-access',
       args: '--model gemini-2.5-pro'
     })

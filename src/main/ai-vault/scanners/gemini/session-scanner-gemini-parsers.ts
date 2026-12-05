@@ -119,6 +119,14 @@ function consumeGeminiJsonlRecordLine(accumulator: SessionAccumulator, line: str
   consumeGeminiMessage(accumulator, record)
 }
 
+export function geminiResumableStateFactory(candidate: {
+  file: FileWithMtime
+}): ((messages?: TranscriptMessageSink) => ResumableSessionParseState) | null {
+  return candidate.file.path.endsWith('.jsonl')
+    ? (messages) => createGeminiJsonlSessionResumeState(candidate.file, messages)
+    : null
+}
+
 // Only JSONL is resumable; legacy Gemini documents are rewritten and require a whole-file read.
 export function createGeminiJsonlSessionResumeState(
   file: FileWithMtime,

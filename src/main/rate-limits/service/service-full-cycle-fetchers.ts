@@ -194,30 +194,30 @@ export function startFullCycleProviderFetches(
           return fetchCursorRateLimits({ signal: cursorSignal, authReadResult })
         })
   )
-const zcodeResultPromise = settleSiblingProviderFetch(
-  args.zcodeSkipped
-    ? Promise.resolve(providerDisabledUsageSnapshot('zcode'))
-    : args.zcodePlanConfigResult.error
-      ? Promise.resolve(makeZcodePlanCredentialError(args.zcodePlanConfigResult.error))
-      : import('../providers/zcode/zcode-usage-fetcher').then(({ fetchZcodeRateLimits }) =>
-          zcodeSignal.aborted
-            ? providerDisabledUsageSnapshot('zcode')
-            : fetchZcodeRateLimits({
-                signal: zcodeSignal,
-                planCredential: args.zcodePlanCredential
-              })
-        )
-)
+  const zcodeResultPromise = settleSiblingProviderFetch(
+    args.zcodeSkipped
+      ? Promise.resolve(providerDisabledUsageSnapshot('zcode'))
+      : args.zcodePlanConfigResult.error
+        ? Promise.resolve(makeZcodePlanCredentialError(args.zcodePlanConfigResult.error))
+        : import('../providers/zcode/zcode-usage-fetcher').then(({ fetchZcodeRateLimits }) =>
+            zcodeSignal.aborted
+              ? providerDisabledUsageSnapshot('zcode')
+              : fetchZcodeRateLimits({
+                  signal: zcodeSignal,
+                  planCredential: args.zcodePlanCredential
+                })
+          )
+  )
 
-const geminiResultPromise = settleSiblingProviderFetch(
-  args.geminiDisabled || !args.geminiCliOAuthEnabled
-    ? Promise.resolve(providerDisabledUsageSnapshot('gemini'))
-    : import('../providers/gemini/gemini-usage-fetcher').then(({ fetchGeminiRateLimits }) =>
-        geminiSignal.aborted
-          ? providerDisabledUsageSnapshot('gemini')
-          : fetchGeminiRateLimits(args.geminiCliOAuthEnabled)
-      )
-)
+  const geminiResultPromise = settleSiblingProviderFetch(
+    args.geminiDisabled || !args.geminiCliOAuthEnabled
+      ? Promise.resolve(providerDisabledUsageSnapshot('gemini'))
+      : import('../providers/gemini/gemini-usage-fetcher').then(({ fetchGeminiRateLimits }) =>
+          geminiSignal.aborted
+            ? providerDisabledUsageSnapshot('gemini')
+            : fetchGeminiRateLimits(args.geminiCliOAuthEnabled)
+        )
+  )
 
   const grokResultPromise = settleSiblingProviderFetch(
     args.grokDisabled

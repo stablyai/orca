@@ -32,9 +32,11 @@ describe('Gemini ACP launch spec', () => {
   })
 
   it('omits model flag when model is auto or omitted', () => {
-    expect(
-      GEMINI_LAUNCH_SPEC.args({ fullAccess: false, pluginDirs: [], model: 'auto' })
-    ).toEqual(['--acp', '--approval-mode', 'default'])
+    expect(GEMINI_LAUNCH_SPEC.args({ fullAccess: false, pluginDirs: [], model: 'auto' })).toEqual([
+      '--acp',
+      '--approval-mode',
+      'default'
+    ])
   })
 
   it('scrubs NODE_OPTIONS from environment to protect JSON-RPC stream', () => {

@@ -8,12 +8,21 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { useAppStore } from '@/store/index'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
-export function renderGeminiAccountsSection(
-  model: AccountsPaneSectionModel,
-  t: Translate = translate
-): React.JSX.Element {
-  const { localAccountRuntimeSentenceLabel, recordFeatureInteraction, settings, updateSettings } =
-    model
+export type GeminiAccountsSectionProps = {
+  localAccountRuntimeSentenceLabel: string
+  recordFeatureInteraction: AccountsPaneSectionModel['recordFeatureInteraction']
+  settings: AccountsPaneSectionModel['settings']
+  updateSettings: AccountsPaneSectionModel['updateSettings']
+  t?: Translate
+}
+
+export function GeminiAccountsSection({
+  localAccountRuntimeSentenceLabel,
+  recordFeatureInteraction,
+  settings,
+  updateSettings,
+  t = translate
+}: GeminiAccountsSectionProps): React.JSX.Element {
   const geminiRateLimits = useAppStore((s) => s.rateLimits.gemini)
   const email = geminiRateLimits?.usageMetadata?.authProvenance
 
@@ -82,7 +91,7 @@ export function renderGeminiAccountsSection(
         </SearchableSetting>
         {email ? (
           <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            <span className="h-2 w-2 rounded-full bg-workspace-status-review" />
             <span className="text-muted-foreground">
               {t('auto.components.settings.AccountsPane.signedInAs', 'Signed in as:')}
             </span>
@@ -98,5 +107,20 @@ export function renderGeminiAccountsSection(
         )}
       </SettingsGroup>
     </div>
+  )
+}
+
+export function renderGeminiAccountsSection(
+  model: AccountsPaneSectionModel,
+  t: Translate = translate
+): React.JSX.Element {
+  return (
+    <GeminiAccountsSection
+      localAccountRuntimeSentenceLabel={model.localAccountRuntimeSentenceLabel}
+      recordFeatureInteraction={model.recordFeatureInteraction}
+      settings={model.settings}
+      updateSettings={model.updateSettings}
+      t={t}
+    />
   )
 }

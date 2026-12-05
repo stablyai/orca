@@ -28,6 +28,29 @@ type AuthJson = {
   'opencode-go'?: { type: 'api'; key: string }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function parseGoogleAuthEntry(value: unknown): GoogleAuthEntry | undefined {
+  if (!isRecord(value) || value.type !== 'oauth') {
+    return undefined
+  }
+  if (
+    typeof value.access === 'string' &&
+    typeof value.expires === 'number' &&
+    typeof value.refresh === 'string'
+  ) {
+    return {
+      type: 'oauth',
+      access: value.access,
+      expires: value.expires,
+      refresh: value.refresh
+    }
+  }
+  return undefined
+}
+
 export async function readAuthJson(): Promise<AuthJson | null> {
   const candidates = [
     process.env.APPDATA ? path.join(process.env.APPDATA, 'opencode', 'auth.json') : null,
@@ -41,7 +64,12 @@ export async function readAuthJson(): Promise<AuthJson | null> {
   for (const candidate of candidates) {
     try {
       const raw = await readFile(candidate, 'utf-8')
-      return JSON.parse(raw) as AuthJson
+      const parsed: unknown = JSON.parse(raw)
+      if (!isRecord(parsed)) {
+        return null
+      }
+      const google = parseGoogleAuthEntry(parsed.google)
+      return google ? { google } : {}
     } catch (err) {
       if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
         continue
@@ -56,18 +84,18 @@ export async function readAuthJson(): Promise<AuthJson | null> {
 export async function readGeminiCredentials(): Promise<GeminiCredentials | null> {
   try {
     const raw = await readFile(OAUTH_CREDS_PATH, 'utf-8')
-    const parsed = JSON.parse(raw) as unknown
+    const parsed: unknown = JSON.parse(raw)
     if (
-      parsed &&
-      typeof parsed === 'object' &&
-      'access_token' in parsed &&
+      isRecord(parsed) &&
       typeof parsed.access_token === 'string' &&
-      'refresh_token' in parsed &&
       typeof parsed.refresh_token === 'string' &&
-      'expiry_date' in parsed &&
       typeof parsed.expiry_date === 'number'
     ) {
-      return parsed as GeminiCredentials
+      return {
+        access_token: parsed.access_token,
+        refresh_token: parsed.refresh_token,
+        expiry_date: parsed.expiry_date
+      }
     }
     return null
   } catch (err) {
@@ -113,10 +141,9 @@ export async function refreshAccessToken(
     return { accessToken: null, newRefreshToken: null }
   }
 
-  const data = (await res.json()) as {
-    access_token?: string
-    refresh_token?: string
-    expires_in?: number
+  const data: unknown = await res.json()
+  if (!isRecord(data)) {
+    return { accessToken: null, newRefreshToken: null }
   }
   return {
     accessToken: typeof data.access_token === 'string' ? data.access_token : null,
@@ -141,8 +168,10 @@ export async function loadProjectId(accessToken: string): Promise<string> {
       return ''
     }
 
-    const data = (await res.json()) as { cloudaicompanionProject?: string }
-    return typeof data.cloudaicompanionProject === 'string' ? data.cloudaicompanionProject : ''
+    const data: unknown = await res.json()
+    return isRecord(data) && typeof data.cloudaicompanionProject === 'string'
+      ? data.cloudaicompanionProject
+      : ''
   } catch {
     return ''
   }
@@ -155,8 +184,8 @@ export async function readGeminiAccountEmail(): Promise<string | null> {
   ]
   try {
     const raw = await readFile(candidates[0]!, 'utf-8')
-    const parsed = JSON.parse(raw) as { active?: string }
-    if (typeof parsed.active === 'string' && parsed.active) {
+    const parsed: unknown = JSON.parse(raw)
+    if (isRecord(parsed) && typeof parsed.active === 'string' && parsed.active) {
       return parsed.active
     }
   } catch {
@@ -164,14 +193,12 @@ export async function readGeminiAccountEmail(): Promise<string | null> {
   }
   try {
     const raw = await readFile(candidates[1]!, 'utf-8')
-    const parsed = JSON.parse(raw) as { id_token?: string }
-    if (typeof parsed.id_token === 'string') {
+    const parsed: unknown = JSON.parse(raw)
+    if (isRecord(parsed) && typeof parsed.id_token === 'string') {
       const parts = parsed.id_token.split('.')
       if (parts[1]) {
-        const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8')) as {
-          email?: string
-        }
-        if (typeof payload.email === 'string' && payload.email) {
+        const payload: unknown = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf-8'))
+        if (isRecord(payload) && typeof payload.email === 'string' && payload.email) {
           return payload.email
         }
       }

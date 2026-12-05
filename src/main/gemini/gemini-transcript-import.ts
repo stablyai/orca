@@ -15,11 +15,7 @@ export const GEMINI_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = directo
       ? join(accountHomePath, 'tmp')
       : join(accountHomePath, '.gemini', 'tmp'),
   accountHomeCandidates: ({ selectedAccountHomePath }) => [
-    ...new Set([
-      selectedAccountHomePath,
-      join(homedir(), '.gemini'),
-      homedir()
-    ])
+    ...new Set([selectedAccountHomePath, join(homedir(), '.gemini'), homedir()])
   ],
   findTranscript: ({ providerSessionId, store }) =>
     findGeminiSessionTranscript(store, providerSessionId)

@@ -7,6 +7,7 @@ import {
   ACCOUNTS_COPILOT_SECTION_ID,
   getAccountsCopilotSearchEntries
 } from './accounts-copilot-search'
+import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
@@ -265,25 +266,6 @@ export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
         'auto.components.settings.accounts.search.zcodePlan.kw.rateLimit',
         'rate limit'
       )
-    ]
-  }
-])
-
-export const getAccountsGeminiSearchEntries = createLocalizedCatalog(() => [
-  {
-    targetSectionId: ACCOUNTS_SECTION_IDS.gemini,
-    title: translate('auto.components.settings.AccountsPane.0c64dc2a64', 'Gemini CLI'),
-    description: translate(
-      'auto.components.settings.AccountsPane.d676c41fc6',
-      'Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google. This uses credentials issued to the Gemini CLI app, not Orca. May break if Google updates the CLI. Use at your own risk.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.accounts.search.gemini', 'gemini'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.cli', 'cli'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.oauth', 'oauth'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.credentials', 'credentials'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.e949b08ffb', 'rate limit'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
     ]
   }
 ])

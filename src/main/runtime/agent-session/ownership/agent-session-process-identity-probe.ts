@@ -12,7 +12,6 @@ import { psLocaleEnvironment } from '../../../../shared/process-observation/tabl
 import { runPsInProcess } from '../../../../shared/process-observation/darwin/libproc-process-table'
 import {
   isWindowsProcessStartTimeAvailable,
-  readWindowsProcessCreationTime,
   readWindowsProcessIdentityTableFresh
 } from '../../../windows/windows-process-table'
 
@@ -123,11 +122,11 @@ async function readWindowsProcessStartTimeMs(pid: number): Promise<number | null
       return row.creationTimeMs
     }
     if (row || defaultIsPidPresent(pid)) {
-      return readWindowsProcessCreationTime(pid) ?? Date.now()
+      return Date.now()
     }
     return null
   } catch {
-    return defaultIsPidPresent(pid) ? (readWindowsProcessCreationTime(pid) ?? Date.now()) : null
+    return defaultIsPidPresent(pid) ? Date.now() : null
   }
 }
 
@@ -143,22 +142,16 @@ async function readWindowsProcessStartTimesMs(
     const startTimesByPid = new Map(
       table.map((row) => [
         row.pid,
-        typeof row.creationTimeMs === 'number'
-          ? row.creationTimeMs
-          : (readWindowsProcessCreationTime(row.pid) ?? Date.now())
+        typeof row.creationTimeMs === 'number' ? row.creationTimeMs : Date.now()
       ])
     )
     for (const pid of pids) {
-      observed.set(
-        pid,
-        startTimesByPid.get(pid) ??
-          (defaultIsPidPresent(pid) ? (readWindowsProcessCreationTime(pid) ?? Date.now()) : null)
-      )
+      observed.set(pid, startTimesByPid.get(pid) ?? (defaultIsPidPresent(pid) ? Date.now() : null))
     }
   } catch {
     for (const pid of pids) {
       if (defaultIsPidPresent(pid)) {
-        observed.set(pid, readWindowsProcessCreationTime(pid) ?? Date.now())
+        observed.set(pid, Date.now())
       }
     }
   }

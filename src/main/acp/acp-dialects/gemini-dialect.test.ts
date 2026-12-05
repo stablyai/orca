@@ -7,19 +7,25 @@ describe('Gemini ACP dialect', () => {
     expect(
       GEMINI_ACP_DIALECT.authenticationRequired?.(new AcpAgentError(401, 'Unauthorized'))
     ).toBe(true)
-    expect(
-      GEMINI_ACP_DIALECT.authenticationRequired?.(new AcpAgentError(403, 'Forbidden'))
-    ).toBe(false)
+    expect(GEMINI_ACP_DIALECT.authenticationRequired?.(new AcpAgentError(403, 'Forbidden'))).toBe(
+      false
+    )
   })
 
   it('maps HTTP 429 prompt failures to rate_limit stopReason', () => {
     expect(
-      GEMINI_ACP_DIALECT.promptFailure?.(new AcpAgentError(429, 'Quota exceeded'), Date.now())
+      GEMINI_ACP_DIALECT.promptFailure?.(
+        new AcpAgentError(429, 'Quota exceeded'),
+        1_700_000_000_000
+      )
     ).toEqual({
       stopReason: 'rate_limit'
     })
     expect(
-      GEMINI_ACP_DIALECT.promptFailure?.(new AcpAgentError(500, 'Internal error'), Date.now())
+      GEMINI_ACP_DIALECT.promptFailure?.(
+        new AcpAgentError(500, 'Internal error'),
+        1_700_000_000_000
+      )
     ).toBeUndefined()
   })
 

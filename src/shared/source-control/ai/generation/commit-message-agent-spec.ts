@@ -7,6 +7,7 @@ import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../agent-launch/catalog/tui-agent-selection'
 import { labelFromModelId } from '../../../agent-session/options/model-catalog/model-id-label'
 import { buildPrimaryCommitMessageAgentSpecs } from './commit-message-agent-specs-primary'
+import { GEMINI_COMMIT_MESSAGE_AGENT_SPEC } from './commit-message-agent-specs-gemini'
 import { buildSecondaryCommitMessageAgentSpecs } from './commit-message-agent-specs-secondary'
 import type { AiTextActionId } from '../recipes/source-control-ai-actions'
 import {
@@ -149,6 +150,7 @@ export const COMMIT_MESSAGE_AGENT_SPECS: Partial<Record<TuiAgent, CommitMessageA
     parsePiModels,
     withOpenAiThinking
   }),
+  gemini: GEMINI_COMMIT_MESSAGE_AGENT_SPEC,
   ...buildSecondaryCommitMessageAgentSpecs({
     BASIC_THINKING_LEVELS,
     OPENAI_THINKING_LEVELS,

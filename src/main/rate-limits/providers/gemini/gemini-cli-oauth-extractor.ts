@@ -1,11 +1,8 @@
-import { execFile } from 'node:child_process'
+import { runProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { access, readdir, readFile, realpath } from 'node:fs/promises'
-import { promisify } from 'node:util'
 import { homedir } from 'node:os'
 import path from 'node:path'
-
-const execFileAsync = promisify(execFile)
 
 async function fileExists(filePath: string): Promise<boolean> {
   try {
@@ -24,12 +21,8 @@ async function resolveGeminiBinary(): Promise<string | null> {
       ? [windowsSystem32Binary('where.exe'), ['gemini']]
       : ['which', ['gemini']]
   try {
-    // Shell execution defeats Windows console hiding; use execFile (#14543, #10488).
-    const { stdout } = await execFileAsync(lookup, args, {
-      encoding: 'utf-8',
-      windowsHide: true
-    })
-    const fromPath = stdout.trim().split(/\r?\n/)[0]
+    const { code, stdout } = await runProcess({ program: lookup, args })
+    const fromPath = code === 0 ? stdout.trim().split(/\r?\n/)[0] : undefined
     if (fromPath && (await fileExists(fromPath))) {
       return fromPath
     }
@@ -179,8 +172,13 @@ async function findGeminiPackageRoot(realGeminiPath: string): Promise<string | n
     if (await fileExists(pkgJson)) {
       try {
         const raw = await readFile(pkgJson, 'utf-8')
-        const pkg = JSON.parse(raw) as { name?: string }
-        if (pkg.name === '@google/gemini-cli') {
+        const pkg: unknown = JSON.parse(raw)
+        if (
+          typeof pkg === 'object' &&
+          pkg !== null &&
+          'name' in pkg &&
+          pkg.name === '@google/gemini-cli'
+        ) {
           return current
         }
       } catch {

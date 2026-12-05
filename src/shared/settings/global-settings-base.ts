@@ -101,4 +101,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   FloatingWorkspaceRolloutSettings & {
     experimentalAccountSwitching?: boolean
     providerAccountOrder?: ProviderAccountOrder
+    /** Extract OAuth credentials from the local Gemini CLI for rate-limit fetching. Off by default (explicit opt-in). */
+    geminiCliOAuthEnabled?: boolean
   }

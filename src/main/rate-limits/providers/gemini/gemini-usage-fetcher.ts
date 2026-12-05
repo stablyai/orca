@@ -29,10 +29,13 @@ function isQuotaBucket(o: unknown): o is QuotaBucket {
   return (
     typeof o === 'object' &&
     o !== null &&
-    typeof (o as QuotaBucket).remainingFraction === 'number' &&
-    Number.isFinite((o as QuotaBucket).remainingFraction) &&
-    typeof (o as QuotaBucket).resetTime === 'string' &&
-    typeof (o as QuotaBucket).modelId === 'string'
+    'remainingFraction' in o &&
+    typeof o.remainingFraction === 'number' &&
+    Number.isFinite(o.remainingFraction) &&
+    'resetTime' in o &&
+    typeof o.resetTime === 'string' &&
+    'modelId' in o &&
+    typeof o.modelId === 'string'
   )
 }
 
@@ -85,7 +88,7 @@ async function fetchQuota(
         ...(email ? { usageMetadata: { authProvenance: email } } : {})
       }
     }
-    const data = (await res.json()) as unknown
+    const data: unknown = await res.json()
     const buckets = deduplicateBuckets(
       parseQuotaResponse(data).map((b) => ({ ...buildRateLimitBucket(b), modelId: b.modelId }))
     )
@@ -227,7 +230,7 @@ export async function fetchGeminiRateLimits(
                   updatedAt: Date.now(),
                   error: 'Gemini CLI credentials not found',
                   status: 'unavailable'
-                } as ProviderRateLimits)
+                } satisfies ProviderRateLimits)
               : await fetchViaOauthCreds(creds, geminiCliOAuthEnabled)
           })()
     return result

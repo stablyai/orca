@@ -330,7 +330,9 @@ export function readWindowsProcessCreationTime(pid: number): number | null {
   }
   try {
     const value = moduleLoader()?.getProcessCreationTime?.(pid)
-    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : Date.now()
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+      ? value
+      : Date.now()
   } catch {
     return Date.now()
   }

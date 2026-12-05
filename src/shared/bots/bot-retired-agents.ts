@@ -5,13 +5,11 @@ export const BOT_RETIRED_AGENTS = [] as const
 export type BotRetiredAgent = (typeof BOT_RETIRED_AGENTS)[number]
 
 /** The agent each retired one's bots now run on. */
-export const BOT_AGENT_SUCCESSORS: Record<BotRetiredAgent, BotAgent> = {} as Record<
-  BotRetiredAgent,
-  BotAgent
->
+export const BOT_AGENT_SUCCESSORS: Record<BotRetiredAgent, BotAgent> = {}
 
 export function isBotRetiredAgent(agent: unknown): agent is BotRetiredAgent {
-  return (BOT_RETIRED_AGENTS as readonly unknown[]).some((entry) => entry === agent)
+  const retired: readonly unknown[] = BOT_RETIRED_AGENTS
+  return retired.includes(agent)
 }
 
 /** A saved bot record on a retired agent, moved to its successor; its launch belonged to the old agent. */
