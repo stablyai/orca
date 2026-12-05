@@ -167,8 +167,9 @@ it('releases the hourly cleanup schedule when a Codex fork check never replies',
     const report = await runner.report()
     expect(report.running).toBe(false)
     expect(report.runs[0].error).toBe(startup.error)
-    expect(report.nextRunAt).toBe(startup.finishedAt + 60 * 60_000)
-    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    // The run took 15 minutes, so the next one waits five times that.
+    expect(report.nextRunAt).toBe(startup.finishedAt + 75 * 60_000)
+    await vi.advanceTimersByTimeAsync(75 * 60_000)
     expect(await hourly.promise).toMatchObject({ chatHistory: { deleted: 0, failed: 0 } })
     expect(existsSync(filePath)).toBe(true)
   } finally {

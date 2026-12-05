@@ -24,6 +24,10 @@ import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
 import {
+  installWorktreeStatWorker,
+  resetWorktreeStatFallback
+} from '../ipc/worktrees/stat-worker/worktree-stat-client'
+import {
   setWorktreeCatalogWorkerSpawner,
   shutdownWorktreeCatalogWorkerTransport
 } from '../workspaces/catalog/worker/worktree-catalog-host-transport'
@@ -94,14 +98,23 @@ export function installElectronHeavyWorkerHost(): void {
   const host = new UtilityWorkerHost(
     HEAVY_WORKER_HOST_NAME,
     hostEntry,
-    ({ filename, name, workerData }) => spawnWorkerThread(filename, { name, workerData }),
+    ({ filename, name, workerData }) => {
+      // Unavailable/backing-off stat reads fall back to main's shared FS semaphore, never an in-process thread.
+      if (name === 'orca-worktree-stat') {
+        throw new Error('Worktree stat worker requires the utility host')
+      }
+      return spawnWorkerThread(filename, { name, workerData })
+    },
     undefined,
     {
       crashes: CRASH_LIMIT,
       windowMs: CRASH_WINDOW_MS,
       message: `Paused after crashing ${CRASH_LIMIT} times in 5 minutes. Try again to resume.`,
       onPause: () => broadcast(BACKGROUND_WORKER_PAUSED_CHANNEL),
-      onResume: () => broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
+      onResume: () => {
+        resetWorktreeStatFallback()
+        broadcast(BACKGROUND_WORKER_RESUMED_CHANNEL)
+      }
     }
   )
   ipcMain.removeHandler(BACKGROUND_WORKER_RETRY_CHANNEL)
@@ -116,6 +129,13 @@ export function installElectronHeavyWorkerHost(): void {
         : host.spawn({ filename, name, workerData, ...largeSendLog() }),
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
+  })
+  installWorktreeStatWorker(() => {
+    const filename = resolveWorkerThreadEntryPath(
+      currentWorkerEntryLayout(__dirname),
+      'worktree-stat-worker-entry.js'
+    )
+    return host.spawn({ filename, name: 'orca-worktree-stat', ...largeSendLog() })
   })
 }
 
@@ -132,23 +152,18 @@ export function installElectronWorktreeCatalogHost(): void {
       message: `Worktree catalog host paused after crashing ${CRASH_LIMIT} times in 5 minutes.`,
       onPause: () => {
         setWorktreeCatalogWorkerSpawner(null)
-        console.warn(
-          `[${WORKTREE_CATALOG_HOST_NAME}] paused after repeated crashes; using in-process listing`
-        )
+        console.warn(`[${WORKTREE_CATALOG_HOST_NAME}] paused; using in-process listing`)
       },
       onResume: () => undefined
     },
     WORKTREE_CATALOG_REPLY_CREDIT_BYTES
   )
   app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)
+  const filename = resolveWorkerThreadEntryPath(
+    currentWorkerEntryLayout(__dirname),
+    'worktree-catalog-worker-entry.js'
+  )
   setWorktreeCatalogWorkerSpawner(() =>
-    host.spawn({
-      filename: resolveWorkerThreadEntryPath(
-        currentWorkerEntryLayout(__dirname),
-        'worktree-catalog-worker-entry.js'
-      ),
-      name: 'orca-worktree-catalog',
-      ...largeSendLog()
-    })
+    host.spawn({ filename, name: 'orca-worktree-catalog', ...largeSendLog() })
   )
 }

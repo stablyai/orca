@@ -60,7 +60,6 @@ const LIVE_AGENT_STATES = new Set(['working', 'blocked', 'waiting'])
 export type WorkspaceCleanupWorkspace = {
   ref: WorkspaceCleanupWorkspaceRef
   repo: Repo
-  repoOwnerCount?: number
   policy: ResolvedWorkspaceCleanupPolicy
   input: WorkspaceCleanupEvaluationInput
   paneAgentStates: WorkspaceCleanupPaneAgentStates
@@ -230,10 +229,6 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
     const scanned = new Set(gitTargets)
     const reviewAt = args.reviewNow ? args.reviewNow() : now
-    const repoOwnerCounts = new Map<string, number>()
-    for (const repo of store.getRepos()) {
-      repoOwnerCounts.set(repo.id, (repoOwnerCounts.get(repo.id) ?? 0) + 1)
-    }
     return summaries.map((summary) => {
       const repo = repos.get(summary.repoId)!
       const candidate = candidates.get(summary.worktreeId)
@@ -274,7 +269,6 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
           path: summary.path
         },
         repo,
-        repoOwnerCount: repoOwnerCounts.get(repo.id),
         policy: policies.get(summary.repoId)!,
         input,
         paneAgentStates,

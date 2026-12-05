@@ -44,7 +44,7 @@ export async function selectAntigravityAccount(
   const result = await applyAntigravityAccountSelection(runtime, service, params, undefined, () => {
     const store = runtime.requireStore?.()
     const settings = store?.getSettings()
-    if (store && settings?.experimentalAccountSwitching === true) {
+    if (store && settings) {
       store.updateSettings?.(cancelAutomaticAccountSwitchCuts(settings, ['antigravity']))
     }
   })

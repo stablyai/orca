@@ -111,7 +111,6 @@ export async function switchAntigravityAfterLimit(
       continue
     }
     const current = () =>
-      settings.experimentalAccountSwitching === true &&
       deps.settings() === settings &&
       deps.rateLimits.antigravityAutomaticReading() === reading &&
       antigravityChatSignIn.get().revision === signIn &&
