@@ -21,6 +21,7 @@ import {
 } from './WorktreeCardDetailSection'
 import { WorktreeCardAutomationDetailSection } from './WorktreeCardAutomationDetailSection'
 import { WorktreeCardOriginDetailSections } from './WorktreeCardBotDetailSection'
+import { WorktreeCardFolderDetails } from './WorktreeCardFolderDetails'
 import { WorktreeCardHoverIdentityHeader } from './WorktreeCardHoverIdentityHeader'
 import type { WorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { CommentMarkdownAsync } from '../../../comment-markdown/comment-markdown-lazy'
@@ -48,6 +49,7 @@ export type WorktreeCardHoverContentProps = Omit<
 
 export function WorktreeCardHoverContent({
   workspace,
+  workspaceRepo,
   referenceDetails,
   onManageLinks,
   issue,
@@ -126,6 +128,14 @@ export function WorktreeCardHoverContent({
               onWorkspaceTitleEditingChange={onWorkspaceTitleEditingChange}
             />
           )}
+
+          {workspace?.path ? (
+            <WorktreeCardFolderDetails
+              workspace={workspace}
+              repo={workspaceRepo}
+              open={detailsHoverControl.hoverOpen}
+            />
+          ) : null}
 
           {autoNameFailure ? (
             <React.Suspense fallback={null}>
