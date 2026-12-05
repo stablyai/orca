@@ -9,8 +9,6 @@ import {
 
 export type CombinedDiffTreeView = ReturnType<typeof resolveCombinedDiffTreeView>
 
-const NO_VIEWED_SECTION_KEYS: ReadonlySet<string> = new Set()
-
 export function useCombinedDiffTreeViews({
   uncommittedTreeGroups,
   branchTreeRoots,
@@ -29,8 +27,8 @@ export function useCombinedDiffTreeViews({
   uncommittedViewsByArea: ReadonlyMap<GitStagingArea, CombinedDiffTreeView>
   branchView: CombinedDiffTreeView
 } {
-  // Include Viewed ignores viewed state, so section loads and viewed toggles must not re-flatten the tree.
-  const effectiveViewedSectionKeys = includeViewed ? NO_VIEWED_SECTION_KEYS : viewedSectionKeys
+  // Depend on viewed keys only while they hide files, so section loads cannot re-flatten the default tree.
+  const hiddenSectionKeys = includeViewed ? null : viewedSectionKeys
   const uncommittedViewsByArea = React.useMemo(() => {
     const views = new Map<GitStagingArea, CombinedDiffTreeView>()
     for (const group of uncommittedTreeGroups) {
@@ -39,30 +37,22 @@ export function useCombinedDiffTreeViews({
         resolveCombinedDiffTreeView({
           roots: group.roots,
           collapsedDirectoryKeys,
-          includeViewed,
           mode,
-          viewedSectionKeys: effectiveViewedSectionKeys
+          hiddenSectionKeys
         })
       )
     }
     return views
-  }, [
-    collapsedDirectoryKeys,
-    effectiveViewedSectionKeys,
-    includeViewed,
-    mode,
-    uncommittedTreeGroups
-  ])
+  }, [collapsedDirectoryKeys, hiddenSectionKeys, mode, uncommittedTreeGroups])
   const branchView = React.useMemo(
     () =>
       resolveCombinedDiffTreeView({
         roots: branchTreeRoots,
         collapsedDirectoryKeys,
-        includeViewed,
         mode,
-        viewedSectionKeys: effectiveViewedSectionKeys
+        hiddenSectionKeys
       }),
-    [branchTreeRoots, collapsedDirectoryKeys, effectiveViewedSectionKeys, includeViewed, mode]
+    [branchTreeRoots, collapsedDirectoryKeys, hiddenSectionKeys, mode]
   )
   return { uncommittedViewsByArea, branchView }
 }
