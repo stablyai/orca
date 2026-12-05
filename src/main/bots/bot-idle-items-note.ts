@@ -75,8 +75,8 @@ function workingIdleText(numbers: readonly number[]): string {
 }
 
 /** The idle items as they stand now. The section may be a few seconds old, so a Waiting item this
- *  chat would be told of stays only while it still waits, unchanged since the read (not closed, and
- *  no wait linked since). When that check fails or runs past `timeoutMs` (at most
+ *  chat would be told of stays only while it still waits with no newer event since the read (not
+ *  closed, and no wait linked since; a PR watch armed since is not an item event). When that check fails or runs past `timeoutMs` (at most
  *  `IDLE_WAITING_CHECK_MS`), only those Waiting items are left out this turn. */
 export async function botIdleItemsNow(
   idle: readonly BotItemInChat[],
@@ -138,16 +138,19 @@ export async function botTurnIdleItems(
   const lookNumbers = new Set(turn.looking ? work.idleLookItems?.map(({ number }) => number) : [])
   const routed = new Map<string, string | null>()
   const route = turn.sessionForChat
+  let unrouted = false
   const sessionForChat =
     route &&
     ((chatId: string): string | null => {
       if (!routed.has(chatId)) {
-        // A chat whose records can't be read is no one's this turn: only the idle note is lost.
+        // A chat whose records can't be read is no one's, and the note is skipped this turn, so
+        // what it said stays said.
         let session: string | null
         try {
           session = route(chatId)
         } catch {
           session = null
+          unrouted = true
         }
         routed.set(chatId, session)
       }
@@ -165,9 +168,13 @@ export async function botTurnIdleItems(
   )
   const kept = new Set(items.map(({ number }) => number))
   const left = new Set(idle.flatMap(({ number }) => (kept.has(number) ? [] : [number])))
+  // Every idle item routed, so no note is given while one chat's records can't be read.
+  for (const { chatId } of items) {
+    sessionForChat?.(chatId)
+  }
   return {
     items,
-    sessionForChat,
+    sessionForChat: unrouted ? undefined : sessionForChat,
     known: work.idleKnown && new Set([...work.idleKnown].filter((number) => !left.has(number))),
     lookItems: (work.idleLookItems ?? []).filter(
       ({ number }) => lookNumbers.has(number) && kept.has(number)

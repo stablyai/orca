@@ -7,7 +7,12 @@ import {
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
 import { botActiveWorkSection } from './bot-active-work'
-import { botIdleItemsNote, botIdleItemsNow, IDLE_WAITING_CHECK_MS } from './bot-idle-items-note'
+import {
+  botIdleItemsNote,
+  botIdleItemsNow,
+  botTurnIdleItems,
+  IDLE_WAITING_CHECK_MS
+} from './bot-idle-items-note'
 import { botNeedsYouInChatNote } from './bot-unanswered-question-note'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 import { BOT_ORCA_CLI } from './bot-preamble'
@@ -282,6 +287,28 @@ describe('a Waiting item nothing linked will wake', () => {
     await vi.advanceTimersByTimeAsync(IDLE_WAITING_CHECK_MS)
     expect((await late).map(({ number }) => number)).toEqual([4])
     vi.useRealTimers()
+  })
+
+  it('gives no note while one chat cannot be routed, so what was said stays said', async () => {
+    const idle = [
+      { number: 7, key: 'e1', chatId: 'chat' },
+      { number: 9, key: 'e1', chatId: 'broken' }
+    ]
+    const turn = (sessionForChat: (chatId: string) => string | null) =>
+      botTurnIdleItems(
+        { idle },
+        { sessionId: 'chat', said: undefined, looking: false, sessionForChat, timeoutMs: 500 },
+        async () => new Map()
+      )
+    expect((await turn((id) => id)).sessionForChat).toBeDefined()
+    const broken = await turn((id) => {
+      if (id === 'broken') {
+        throw new Error('records unreadable')
+      }
+      return id
+    })
+    expect(broken.sessionForChat).toBeUndefined()
+    expect(broken.items).toEqual(idle)
   })
 
   it('gets the Waiting note, apart from In progress ones', () => {
