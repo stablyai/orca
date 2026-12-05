@@ -174,7 +174,16 @@ describe('HermesHookService', () => {
     expect(parse(files[0])).toMatchObject({
       model: 'x',
       plugins: { enabled: [HERMES_PLUGIN_NAME] },
-      terminal: { client_env_passthrough: expect.arrayContaining(['ORCA_AGENT_PANE']) }
+      terminal: {
+        client_env_passthrough: expect.arrayContaining([
+          'ORCA_AGENT_PANE',
+          'ORCA_TERMINAL_HANDLE',
+          'ORCA_STRUCTURED_SESSION',
+          'ORCA_CLI_COMMAND',
+          'ORCA_CLI_BIN_DIR',
+          'ORCA_USER_DATA_PATH'
+        ])
+      }
     })
     // Past the hooks check, the bot stops only on this Hermes being too old.
     await expect(bot()).rejects.toMatchObject({ installation: { minimumVersion: '0.23.1' } })

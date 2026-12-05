@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { ORCA_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
 import {
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ORCA_SCRUB_SAFE_PANE_ENV
@@ -29,6 +30,11 @@ export const HERMES_EVENTS = [
 export const HERMES_CLIENT_ENV_PASSTHROUGH: readonly string[] = [
   ORCA_SCRUB_SAFE_PANE_ENV,
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
+  'ORCA_TERMINAL_HANDLE',
+  ORCA_STRUCTURED_SESSION_ENV,
+  'ORCA_CLI_COMMAND',
+  'ORCA_CLI_BIN_DIR',
+  'ORCA_USER_DATA_PATH',
   'ORCA_TAB_ID',
   'ORCA_WORKTREE_ID',
   'ORCA_AGENT_HOOK_ENDPOINT',
@@ -280,6 +286,15 @@ def _published_env(session_id: str) -> Optional[dict[str, Any]]:
 
 def _session_env(session_id: str) -> dict[str, Any]:
     published = _published_env(session_id)
+    if not isinstance(published, dict):
+        pane = _pane_env()
+        if isinstance(pane, dict) and pane.get("ORCA_TERMINAL_HANDLE") and not pane.get("${ORCA_STRUCTURED_SESSION_ENV}"):
+            # A terminal pane owns its handle and CLI; never inherit a chat's published token or stale launcher.
+            cli = pane.get("ORCA_CLI_COMMAND")
+            return {
+                "${ORCA_AGENT_SESSION_TOOL_TOKEN_ENV}": None,
+                "ORCA_CLI_COMMAND": cli if isinstance(cli, str) and cli else None,
+            }
     if published is None and _bound_session_value is not None:
         # A delegated subagent, and the rest of a turn Hermes compressed, run under a new session id;
         # the chat id bound to this turn still names the chat (never the gateway's os.environ copy).
