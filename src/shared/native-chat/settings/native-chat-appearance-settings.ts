@@ -20,6 +20,7 @@ export type NativeChatAppearanceSettings = {
 export type AgentDefaultSurface = 'chat' | 'terminal'
 
 export type NativeChatGlobalSettings = {
+  nativeChatOpenQuestionsAutomatically?: boolean
   /** Unlisted agents follow this default; absent means terminal. */
   agentDefaultSurface?: AgentDefaultSurface
   /** A paired client saved agentDefaultSurface here, so a headless host's Terminal is a choice, not its untouched default. */

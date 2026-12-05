@@ -68,6 +68,7 @@ export function ChatBehaviorSetting({
     entries.linkPreviews,
     entries.composerSpellcheck,
     entries.composerDetails,
+    entries.openQuestionsAutomatically,
     entries.promptSuggestions,
     entries.shellEnvironment
   ]
@@ -81,6 +82,7 @@ export function ChatBehaviorSetting({
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
+  const openQuestionsAutomatically = settings.nativeChatOpenQuestionsAutomatically === true
   const promptSuggestions = nativeChatShowsPromptSuggestions(settings)
   return (
     <SettingsGroup id="chat-behavior" title={getChatBehaviorTitle(t)}>
@@ -247,6 +249,21 @@ export function ChatBehaviorSetting({
           label={entries.composerDetails.title}
           checked={composerDetailsShown}
           onChange={() => updateSettings({ nativeChatComposerDetails: !composerDetailsShown })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.openQuestionsAutomatically}
+        id={entries.openQuestionsAutomatically.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.openQuestionsAutomatically.title}
+          description={entries.openQuestionsAutomatically.description}
+          checked={openQuestionsAutomatically}
+          onChange={() =>
+            updateSettings({ nativeChatOpenQuestionsAutomatically: !openQuestionsAutomatically })
+          }
         />
       </SearchableSetting>
       <SearchableSetting

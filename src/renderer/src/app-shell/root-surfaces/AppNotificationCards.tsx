@@ -6,6 +6,13 @@ import { NotificationCardStack } from '../../components/notifications/Notificati
 import { StarNagCard } from '../../components/star-nag/StarNagCard'
 import { WorkspaceCleanupRunCard } from '../../components/workspace-cleanup/removal/run/WorkspaceCleanupRunCard'
 import { OverlayBoundary } from './app-root-surface-boundaries'
+import { useAppStore } from '@/store'
+
+const NativeChatQuestionPopupHost = lazy(() =>
+  import('../../components/native-chat/prompts/background/NativeChatQuestionPopupHost').then(
+    (module) => ({ default: module.NativeChatQuestionPopupHost })
+  )
+)
 
 const AgentCliUpdateCard = lazy(() =>
   import('../../components/agent-cli-update/AgentCliUpdateCard').then((module) => ({
@@ -44,8 +51,18 @@ export function AppNotificationCards({
   chatUiHereCornerCardOpen: boolean
   onChatUiHereCornerCardClose: () => void
 }): JSX.Element {
+  const opensQuestions = useAppStore(
+    (state) => state.settings?.nativeChatOpenQuestionsAutomatically === true
+  )
   return (
     <NotificationCardStack>
+      {opensQuestions ? (
+        <Suspense fallback={null}>
+          <OverlayBoundary boundaryId="overlay.native-chat-question-popup" resetKey={activeView}>
+            <NativeChatQuestionPopupHost />
+          </OverlayBoundary>
+        </Suspense>
+      ) : null}
       {chatUiHereCornerCardOpen ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.chat-ui-here-corner-card" resetKey={activeView}>

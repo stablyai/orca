@@ -3,6 +3,7 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { WorktreeRuntimeOwnerState } from './worktree-runtime-owner-state'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 function addRuntimeExecutionHost(ids: Set<string>, hostId: string | null | undefined): void {
   const parsed = parseExecutionHostId(hostId)
@@ -41,6 +42,9 @@ export function getRuntimeSessionMirrorEnvironmentIds(state: WorktreeRuntimeOwne
     for (const worktree of result.worktrees) {
       addWorktreeOwner(ids, worktree)
     }
+  }
+  for (const workspace of selectFolderWorkspaces(state) ?? []) {
+    addRuntimeExecutionHost(ids, workspace.executionHostId)
   }
   for (const group of state.projectGroups ?? []) {
     addRuntimeExecutionHost(ids, group.executionHostId)

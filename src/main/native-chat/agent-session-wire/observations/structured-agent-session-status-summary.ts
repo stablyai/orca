@@ -10,7 +10,7 @@ import {
   AGENT_MODEL_MAX_LENGTH
 } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
 
-import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
+import type { StructuredAgentSessionJournalProjection } from './structured-agent-session-status-journal-projection'
 import type {
   StructuredAgentSessionProviderChild,
   StructuredChatNamingFailure
@@ -30,9 +30,8 @@ import { pendingProviderSwitchSummary } from '../../../../shared/agent-session/l
 export function structuredAgentSessionStatusSummary({
   sessionId,
   session,
-  lastActivityAt,
+  projection: { lastActivityAt, state, epoch: journalEpoch },
   record,
-  state,
   stopping,
   starting,
   usageLimitContinue,
@@ -50,9 +49,8 @@ export function structuredAgentSessionStatusSummary({
     child?: StructuredAgentSessionProviderChild | null
     restartResume?: AgentSessionStatusSummary['restartResume']
   }
-  lastActivityAt: number
+  projection: Pick<StructuredAgentSessionJournalProjection, 'lastActivityAt' | 'state' | 'epoch'>
   record: AgentSessionConversationView | null
-  state: StructuredAgentSessionStatusState
   starting?: boolean
   usageLimitContinue?: AgentSessionStatusSummary['usageLimitContinue']
   runningPermissionMode?: string
@@ -91,6 +89,8 @@ export function structuredAgentSessionStatusSummary({
       : {}),
     ...(session.restartResume ? { restartResume: { phase: session.restartResume.phase } } : {}),
     ...projected,
+    pendingBlockingQuestions: projected.pendingBlockingQuestions ?? [],
+    ...(projected.pendingBlockingQuestions?.length ? { blockingQuestionEpoch: journalEpoch } : {}),
     ...(structuredAgentSessionAwaitsAnswer(openAsyncQuestion, skippedThrough)
       ? { awaitsAnswer: true as const, awaitsQuestion: openAsyncQuestion }
       : {}),
@@ -222,6 +222,9 @@ export function releasedStructuredStatusSummary(
     restartResume: _restartResume,
     reportedModel: _reportedModel,
     fallbackModel: _fallbackModel,
+    // Why: only the live journal proves a question answered; an empty list here would read as retirement.
+    pendingBlockingQuestions: _pendingBlockingQuestions,
+    blockingQuestionEpoch: _blockingQuestionEpoch,
     ...retained
   } = previous
   return { ...retained, runtimePermission: null }

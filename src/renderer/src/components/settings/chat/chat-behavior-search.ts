@@ -194,6 +194,23 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  openQuestionsAutomatically: {
+    targetSectionId: 'chat-open-questions-automatically',
+    title: translate(
+      'components.settings.nativeChat.openQuestionsAutomaticallyTitle',
+      'Show questions from other chats'
+    ),
+    description: translate(
+      'components.settings.nativeChat.openQuestionsAutomaticallyCopy',
+      'Answer questions that block an agent in a corner popup while you work in another chat or workspace.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.openQuestionsSearch',
+        'question popup'
+      )
+    ]
+  },
   promptSuggestions: {
     targetSectionId: 'chat-prompt-suggestions',
     title: translate('components.settings.nativeChat.promptSuggestionsTitle', 'Suggested prompts'),

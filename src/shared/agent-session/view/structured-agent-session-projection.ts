@@ -21,7 +21,7 @@ import {
   type AgentJournalSubmission
 } from '../journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
-import type { AgentSessionAwaitedQuestion, AgentSessionStatusSummary } from '../agent-session-wire'
+import type { AgentSessionAwaitedQuestion } from '../agent-session-wire'
 import { structuredAgentSessionAwaitedPrompt } from './structured-agent-session-awaited-prompt'
 import { agentJournalLinkageFields } from '../journal/agent-session-journal-producer'
 import { itemBlocks } from './structured-agent-session-item-blocks'
@@ -167,9 +167,8 @@ export function projectStructuredAgentSessionStatus(
 }
 
 /** Name sidebar activity fields like agent-status entries for direct row consumption. */
-export type StructuredAgentSessionStatusProjection = Pick<
-  AgentSessionStatusSummary,
-  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions'
+export type StructuredAgentSessionStatusProjection = ReturnType<
+  typeof structuredAgentSessionAwaitedPrompt
 > & {
   status: StructuredAgentSessionProjectedStatus | null
   latestPrompt: string

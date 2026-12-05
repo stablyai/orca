@@ -40,6 +40,7 @@ export type NativeChatQuestionCardProps = {
   onCancel?: () => void
   /** A caller that can dismiss but needs every answer returns to an unanswered step. */
   requiresEveryAnswer?: boolean
+  allowPartialAnswers?: boolean
   /** Fold the card to a strip and give the input back, writing nothing; Escape does too. */
   onCollapse?: () => void
   /** Take focus when the card takes the input region; number keys pick while it holds. */

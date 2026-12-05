@@ -22615,6 +22615,16 @@
         "collapse": "Collapse",
         "expand": "Expand"
       },
+      "questionPopup": {
+        "close": "Close question popup",
+        "count": "1 of {{total}}",
+        "loading": "Loading question…",
+        "goToChat": "Go to chat",
+        "later": "Later",
+        "workspace": "Workspace",
+        "untitledChat": "Agent chat",
+        "remoteHost": "Remote host"
+      },
       "question": {
         "otherPlaceholder": "Type your answer",
         "cancel": "Cancel",
@@ -24507,6 +24517,9 @@
         "turnDiffsCopy": "Shows the files each turn changed, with line counts, below the reply.",
         "turnDiffsSearchChangedFiles": "changed files",
         "turnDiffsSearchEdits": "edits",
+        "openQuestionsAutomaticallyTitle": "Show questions from other chats",
+        "openQuestionsAutomaticallyCopy": "Answer questions that block an agent in a corner popup while you work in another chat or workspace.",
+        "openQuestionsSearch": "question popup",
         "promptSuggestionsTitle": "Suggested prompts",
         "promptSuggestionsCopy": "After Claude or Codex replies, its guess at your next message shows in the empty message box. Press Tab to use it. Each guess is an extra request that counts toward that agent's usage.",
         "promptSuggestionsSearchNext": "next prompt",
