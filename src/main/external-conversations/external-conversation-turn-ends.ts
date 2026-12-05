@@ -4,7 +4,7 @@ import { answersThroughOutbox } from '../../shared/agent-session/journal/journal
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { ChatNews } from './external-conversation-chat'
 import type { ConversationEvent } from './external-conversation-events'
-import { connectorFailure } from './external-conversation-failure'
+import { connectorFailure, pausedBeforeAgent } from './external-conversation-failure'
 import type { SlackMirrorTurn } from './slack-mirror'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import type {
@@ -139,6 +139,19 @@ export async function endRepliedTurn(
 ): Promise<RepliedTurnEnd> {
   // A reset meanwhile: the end reaches no one, either way.
   if (!end.current()) {
+    return 'told'
+  }
+  // A send paused before it reached the agent ran no turn, and its rows closed not_found in its
+  // rejection's transaction: it ends nothing the thread was told of, such as a turn it was steered
+  // into, and never puts its failure on a turn end.
+  if (
+    end.news.outcome === 'failure' &&
+    turn.failure &&
+    pausedBeforeAgent({ rejection: turn.failure }) &&
+    answersThroughOutbox(link.source) &&
+    stampsName(turn, link)
+  ) {
+    end.leave.settle()
     return 'told'
   }
   if (!fill || !turn.stamps?.length) {

@@ -10,9 +10,7 @@ export const CONNECTOR_FAILURE_CATEGORIES = [
   'not_set_up',
   'folder_missing',
   'agent_error',
-  'unconfirmed',
-  /** The model or effort a chat ran on is not offered after its agent's sign-in changed. */
-  'model_unavailable'
+  'unconfirmed'
 ] as const
 export type ConnectorFailureCategory = (typeof CONNECTOR_FAILURE_CATEGORIES)[number]
 

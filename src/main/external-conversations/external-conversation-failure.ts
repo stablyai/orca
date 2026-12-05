@@ -30,8 +30,7 @@ const CATEGORY_OF: Partial<Record<AgentSessionFailureKind, ConnectorFailureCateg
   agentCommandNotRunnable: 'not_set_up',
   claudeAccountFolderMissing: 'not_set_up',
   claudeAccountSetupFailed: 'not_set_up',
-  launchFolderMissing: 'folder_missing',
-  selectionUnavailableAfterSignInChange: 'model_unavailable'
+  launchFolderMissing: 'folder_missing'
 }
 
 type StopReadingChat = {
@@ -49,20 +48,30 @@ export async function savedStop(chat: StopReadingChat, sessionId: string): Promi
 }
 
 /** A rejected send's recovered end, failed with why; none while its card waits in the queue
- *  again, whose own run answers its rows (except a paused send's card, which answers none). A person's Stop already told its rows when it took the
+ *  again, whose own run answers its rows. A person's Stop already told its rows when it took the
  *  send back (journal-connector-stop-withdrawal). */
 export function rejectedSendVerdict(
   send: AgentJournalSubmission,
   rejectionOf: (send: AgentJournalSubmission) => { failure?: ConnectorFailure }
-): { outcome: 'failed'; failure?: ConnectorFailure } | null {
-  // A paused send's kept card carries no reply key (journal-domain-kept-rejected-send), so its rows
-  // settle failed now, with why, instead of waiting for a run that will never answer them.
-  const paused = send.rejection?.kind === 'selectionUnavailableAfterSignInChange'
+): { outcome: 'failed'; failure?: ConnectorFailure } | { outcome: 'not_found' } | null {
+  if (pausedBeforeAgent(send)) {
+    return { outcome: 'not_found' }
+  }
   const queued =
-    !paused &&
-    (send.keptAsQueuedMessageId !== undefined ||
-      (send.queuedMessageId !== undefined && queuedHandOffOutcome(send) === 'waiting'))
+    send.keptAsQueuedMessageId !== undefined ||
+    (send.queuedMessageId !== undefined && queuedHandOffOutcome(send) === 'waiting')
   return queued ? null : { outcome: 'failed', ...rejectionOf(send) }
+}
+
+/**
+ * A send paused before it reached the agent (its model is gone after a sign-in change): no run of it
+ * or its card answers the requests it carried, so they close not_found, as a request the chat no
+ * longer has, with no failure. That ends no turn on the thread and offers no Resume or Send again on
+ * any server (P1-R6); its rejection's transaction closes them first
+ * (closePausedJournalConnectorReplies), and this is recovery's backstop.
+ */
+export function pausedBeforeAgent(send: Pick<AgentJournalSubmission, 'rejection'>): boolean {
+  return send.rejection?.kind === 'selectionUnavailableAfterSignInChange'
 }
 
 export function connectorFailure(

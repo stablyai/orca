@@ -9,7 +9,8 @@ import { createStructuredAgentSessionOperationId } from '../../shared/agent-sess
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { refusalOf } from './external-conversation-chain'
 import { storedConnectorAsker } from '../../shared/connector-message-asker'
-import { rejectedSendRefusal } from './external-conversation-failure'
+import { pausedBeforeAgent, rejectedSendRefusal } from './external-conversation-failure'
+import { answersThroughOutbox } from '../../shared/agent-session/journal/journal-connector-reply'
 import {
   carriedFields,
   NOTHING_CARRIED,
@@ -80,6 +81,18 @@ export async function deliverToChat(
       }
       const dispatched = outcome.kind === 'sent' ? outcome.submission?.dispatchState : 'accepted'
       if (dispatched === 'rejected') {
+        // Paused before it reached the agent: its outbox rows committed with the admission and
+        // already closed not_found, so the thread hears that one outcome and no refusal (P1-R5).
+        if (
+          outcome.kind === 'sent' &&
+          outcome.submission &&
+          pausedBeforeAgent(outcome.submission) &&
+          delivery.reply &&
+          delivery.deliveryId &&
+          answersThroughOutbox(link.source)
+        ) {
+          return { outcome: 'accepted' }
+        }
         // Why the agent couldn't take it (signed out, not installed…), or that a person's Stop did.
         return await rejectedSendRefusal(
           chat,

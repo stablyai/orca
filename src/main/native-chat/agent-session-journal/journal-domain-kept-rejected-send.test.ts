@@ -134,13 +134,17 @@ it('keeps a paused connector send as exactly one returned card with no reply key
   expect(kept?.returnedRejection?.kind).toBe('selectionUnavailableAfterSignInChange')
   expect(kept?.body.connectorDelivery).toBeUndefined()
   expect(kept?.body.connectorConversation).toEqual(fromSlack('d1').connectorConversation)
-  // The other half: its delivery settles failed now, with its own category, not owed to the card.
+  // The other half: its request closes not_found now, with no failure, not owed to the card.
+  expect(readJournalConnectorReplies(db).map((row) => [row.deliveryId, row.fill])).toEqual([
+    ['d1', expect.objectContaining({ outcome: 'not_found', answerDeliveryId: 'd1' })]
+  ])
+  expect(readJournalConnectorReplies(db)[0]?.fill?.failure).toBeUndefined()
   const stored = readJournalDomainSubmissionAttempt(db, target, 'd1')!.submission
   expect(
     rejectedSendVerdict(stored, (send) => ({
       failure: connectorFailure(readAgentSessionFailureFact(send.rejection), 'antigravity')
     }))
-  ).toMatchObject({ outcome: 'failed', failure: { category: 'model_unavailable' } })
+  ).toEqual({ outcome: 'not_found' })
   // Settling again keeps the one card.
   rejectLive('d1', paused)
   expect(db.prepare('SELECT COUNT(*) AS n FROM journal_queue_cards').get()?.n).toBe(1)

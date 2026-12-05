@@ -20,6 +20,7 @@ import { journalDomainStoppedHistoryInputs } from './journal-domain-stopped-inpu
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
+import { closePausedJournalConnectorReplies } from './connector-replies/journal-connector-replies'
 
 /** Claim stopped text with its carrier's pending handover, before any provider write. */
 export function applyJournalDomainDispatchCommand(
@@ -120,7 +121,11 @@ function applyPausedDispatch(
         )
       : null
   if (!kept) {
-    return applyJournalDomainDispatch(db, target, operation, savedAt)
+    const result = applyJournalDomainDispatch(db, target, operation, savedAt)
+    if (settling) {
+      closePausedReplies(db, target, input.clientMessageId, result.cards, savedAt)
+    }
+    return result
   }
   const result = applyJournalDomainDispatch(
     db,
@@ -128,10 +133,29 @@ function applyPausedDispatch(
     { ...operation, input: { ...input, keptAsQueuedMessageId: input.clientMessageId } },
     savedAt
   )
+  closePausedReplies(db, target, input.clientMessageId, result.cards, savedAt)
   return {
     ...result,
     cards: [kept.card, ...result.cards],
     inputChanged: true,
     keptCardSequence: kept.sequence
   }
+}
+
+/** The requests the paused send carried, its consumed cards' and the cut it continued close
+ *  not_found now: no run of the send or its card will answer them (P1-R6). */
+function closePausedReplies(
+  db: Database.Database,
+  target: JournalDomainSubmissionTarget,
+  messageId: string,
+  cards: readonly { messageId: string }[],
+  savedAt: number
+): void {
+  closePausedJournalConnectorReplies(
+    db,
+    target,
+    [messageId, ...cards.map((card) => card.messageId).filter((id) => id !== messageId)],
+    readJournalDomainSubmissionBody(db, target, messageId)?.connectorClaim?.cutTurnId,
+    savedAt
+  )
 }

@@ -279,6 +279,42 @@ export function withdrawJournalConnectorReplies(
   }
 }
 
+/**
+ * A send paused before it reached the agent (its model is gone after a sign-in change) will never
+ * answer the requests it carried: its own rows and the rows it claimed close not_found with no
+ * failure, as does every row still owed by the cut it continued. In the rejection's transaction, so
+ * no fill or restart can close them otherwise. A row held for an empty turn's retry is left to
+ * recovery, where the held turn's own words answer it.
+ */
+export function closePausedJournalConnectorReplies(
+  db: Database.Database,
+  target: Target,
+  messageIds: readonly string[],
+  cutTurnId: string | undefined,
+  now: number
+): number {
+  const close = `SET outcome='not_found',answer_delivery_id=delivery_id,failure_json=NULL,filled_at=?`
+  const own = db.prepare(`UPDATE journal_connector_replies ${close}
+    WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL AND ${EXPECT_OPEN}`)
+  const claimed = db.prepare(`UPDATE journal_connector_replies ${close}
+    WHERE session_id=? AND claim_message_id=? AND outcome IS NULL AND empty_retried IS NULL`)
+  let closed = 0
+  for (const messageId of messageIds) {
+    closed += Number(own.run(now, target.sessionId, target.epoch, messageId).changes)
+    closed += Number(claimed.run(now, target.sessionId, messageId).changes)
+  }
+  if (cutTurnId !== undefined) {
+    closed += Number(
+      db
+        .prepare(`UPDATE journal_connector_replies ${close}
+          WHERE session_id=? AND cut_turn_id=? AND claim_message_id IS NULL AND outcome IS NULL
+          AND empty_retried IS NULL`)
+        .run(now, target.sessionId, cutTurnId).changes
+    )
+  }
+  return closed
+}
+
 /** A deleted chat no longer has its requests: unfilled rows say so; sent rows have nothing left. */
 export function forgetJournalConnectorReplies(
   db: Database.Database,
