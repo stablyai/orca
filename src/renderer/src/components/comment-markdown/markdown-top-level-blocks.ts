@@ -7,6 +7,8 @@ import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { chatMathCodeFences } from '../../../../shared/markdown/chat-markdown-math-nodes'
 import { unified } from 'unified'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { LINEAR_PARSE_MIN_CHARS } from '../../../../shared/markdown/markdown-linear-parse'
+import { splitMarkdownStreamBlocks } from '../../../../shared/markdown/markdown-stream-block-split'
 
 export type MarkdownBlock = {
   /** Source offset, retained for settled blocks on append. */
@@ -104,6 +106,22 @@ export function splitMarkdownTopLevelBlocks(
   const baseLine = reparsed?.line ?? 1
   // Kept blocks and their trees slice this tail, so a copy pins only it, not this whole version.
   const tail = base > 0 ? ownRetainedString(source.slice(base)) : source
+  if (tail.length > LINEAR_PARSE_MIN_CHARS) {
+    const linearBlocks = splitMarkdownStreamBlocks(tail)
+    if (linearBlocks === null) {
+      return wholeDocument(source)
+    }
+    const blocks = linearBlocks.map((entry, index): MarkdownBlock => {
+      const block: MarkdownBlock = {
+        start: base + entry.start,
+        line: baseLine + entry.line - 1,
+        text: entry.text
+      }
+      const prior = grewFromPrevious ? previous.blocks[settled.length + index] : undefined
+      return prior && prior.start === block.start && prior.text === block.text ? prior : block
+    })
+    return { source, blocks: [...settled, ...blocks], whole: false }
+  }
   const tree = parse ? parse(tail) : (math ? mathBlockParser : blockParser).parse(tail)
   if (math) {
     chatMathCodeFences(tree, tail)

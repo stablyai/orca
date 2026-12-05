@@ -1,7 +1,20 @@
 import React from 'react'
-import Markdown from 'react-markdown'
+import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
+import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
+import Markdown, { defaultUrlTransform } from 'react-markdown'
 import { unified, type Processor } from 'unified'
 import remarkParse from 'remark-parse'
+import {
+  LINEAR_PARSE_MIN_CHARS,
+  applyMarkdownUrlTransform,
+  createLinearMarkdownSanitizer,
+  markdownLinearHast
+} from '../../../../shared/markdown/markdown-linear-parse'
+import { splitMarkdownLinearBlocks } from '../../../../shared/markdown/markdown-stream-block-split'
+import {
+  NATIVE_CHAT_UNKERNED_CSS,
+  nativeChatTextHasUnkernedRun
+} from '../native-chat/composer/editor/native-chat-unkerned-runs'
 import type { CommentMarkdownExtension } from './CommentMarkdown'
 import { useChatMathRendering } from './chat-markdown-math-rendering'
 import { rehypeWordFade } from './comment-markdown-word-fade'
@@ -76,12 +89,14 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
   authoredCodeFenceSource,
   ...props
 }: MemoizedMarkdownProps) {
-  const renderMath = useChatMathRendering(math)
+  const drawn = props.children ?? ''
+  const isLinear = drawn.length > LINEAR_PARSE_MIN_CHARS
+  const renderMath = useChatMathRendering(math && !isLinear)
   const plugins = React.useMemo<RehypePlugins>(
     () => [
       ...(props.rehypePlugins ?? []),
-      ...(math ? [renderMath] : []),
-      ...(fadeFrom === undefined
+      ...(math && !isLinear ? [renderMath] : []),
+      ...(fadeFrom === undefined || isLinear
         ? []
         : [
             [
@@ -96,10 +111,36 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
             ] satisfies RehypePlugins[number]
           ])
     ],
-    [props.rehypePlugins, math, renderMath, fadeFrom, fadeHoldFrom, fadeHoldTo, fadeBase]
+    [props.rehypePlugins, math, isLinear, renderMath, fadeFrom, fadeHoldFrom, fadeHoldTo, fadeBase]
   )
+  const linearSanitizer = React.useMemo(
+    () => (isLinear ? createLinearMarkdownSanitizer(props.rehypePlugins) : null),
+    [isLinear, props.rehypePlugins]
+  )
+  const linearMarkdown = React.useMemo(() => {
+    if (!isLinear || !linearSanitizer) {
+      return null
+    }
+    const tree = linearSanitizer(markdownLinearHast(drawn))
+    const transformUrl = props.urlTransform ?? defaultUrlTransform
+    applyMarkdownUrlTransform(tree, (url, key, node) => transformUrl(url, key, node))
+    const rendered = toJsxRuntime(tree, {
+      Fragment,
+      components: props.components,
+      ignoreInvalidStyle: true,
+      jsx,
+      jsxs,
+      passKeys: true,
+      passNode: true
+    })
+    return nativeChatTextHasUnkernedRun(drawn) ? (
+      <div style={NATIVE_CHAT_UNKERNED_CSS}>{rendered}</div>
+    ) : (
+      rendered
+    )
+  }, [isLinear, linearSanitizer, drawn, props.urlTransform, props.components])
   const parsedPlugins = React.useMemo<RemarkPlugins>(() => {
-    if (!block?.tree) {
+    if (!block?.tree || isLinear) {
       return props.remarkPlugins ?? []
     }
     const tree = block.tree
@@ -113,8 +154,7 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
       this.parser = (value, file) => (value === source ? structuredClone(tree) : parse(value, file))
     }
     return [...(props.remarkPlugins ?? []), reuseParsedBlock]
-  }, [block, props.remarkPlugins])
-  const drawn = props.children ?? ''
+  }, [block, isLinear, props.remarkPlugins])
   const checkClosingFence = React.useMemo(
     () =>
       authoredCodeFenceSource === undefined
@@ -122,7 +162,11 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
         : createClosingFenceCheck(authoredCodeFenceSource, drawn),
     [authoredCodeFenceSource, drawn]
   )
-  const markdown = <Markdown {...props} remarkPlugins={parsedPlugins} rehypePlugins={plugins} />
+  const markdown = isLinear ? (
+    linearMarkdown
+  ) : (
+    <Markdown {...props} remarkPlugins={parsedPlugins} rehypePlugins={plugins} />
+  )
   return checkClosingFence === null ? (
     markdown
   ) : (
@@ -150,6 +194,13 @@ export function useMarkdownBlocks(
   } | null>(null)
   // Cuts made while some HTML rendered as text do not hold once it is raw.
   const kept = state?.rendersAsText === rendersAsText ? state : null
+  const staticBlocks = React.useMemo(
+    () =>
+      !growing && kept === null && content.length > LINEAR_PARSE_MIN_CHARS
+        ? splitMarkdownLinearBlocks(content)
+        : null,
+    [content, growing, kept]
+  )
   if (kept && kept.parser !== parser) {
     const split = {
       ...kept.split,
@@ -160,7 +211,7 @@ export function useMarkdownBlocks(
   }
   const previous = kept?.split ?? null
   if (!growing && kept === null) {
-    return [{ start: 0, line: 1, text: content }]
+    return staticBlocks ?? [{ start: 0, line: 1, text: content }]
   }
   if (previous?.source === content) {
     return previous.blocks
