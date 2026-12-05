@@ -29,6 +29,7 @@ function inputsFor(agent: TuiAgent, override = OVERRIDE): AgentStartupPlanInputs
     settings: { agentCmdOverrides: { [agent]: override } },
     platform: 'win32',
     isRemote: false,
+    shell: 'powershell',
     suppressStartupUpdatePrompt: true
   })
 }

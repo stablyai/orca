@@ -21,7 +21,6 @@ import { watchStructuredSetup, type StructuredSetupWait } from './structured-set
 import { registerWorkerStartWait } from './worker-start-waits'
 import { noteWorkerStartProcessObservation } from './worker-start-process-facts'
 import {
-  CARRIED_LAUNCH_POLL_MS,
   carriedLaunchWait,
   noteCarriedExitWhenDone,
   watchCarriedLaunch
@@ -162,6 +161,7 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         runtime,
         ptyId,
         handle: terminalHandle,
+        timeoutMs: Math.max(0, clock.readyBy() - Date.now()),
         signal,
         deadlineSignal: clock.expired,
         onLive: async () => {

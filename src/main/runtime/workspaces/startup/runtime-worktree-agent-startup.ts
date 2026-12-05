@@ -51,6 +51,8 @@ type StartupEnvironment = {
   extraAgentArgs?: string
   /** Orca, not a user, types into this agent once it starts. */
   suppressStartupUpdatePrompt?: boolean
+  /** A named custom agent's own command; it replaces the agent's Settings command for this launch. */
+  launchCommand?: string
   /** Caller-supplied telemetry attribution, validated leniently at the host boundary. */
   launchSource?: string
 }
@@ -116,6 +118,7 @@ export async function buildWorktreeStartupForDraft(
     platform,
     shell,
     isRemote: repoIsRemote(repo),
+    ...(environment.launchCommand ? { launchCommand: environment.launchCommand } : {}),
     ...(agent === (environment.originalAgent ?? environment.requestedAgent)
       ? {
           ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
@@ -207,6 +210,7 @@ export async function buildWorktreeStartupForAgent(
     platform,
     shell,
     isRemote: repoIsRemote(repo),
+    ...(environment.launchCommand ? { launchCommand: environment.launchCommand } : {}),
     ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
     ...(environment.extraAgentArgs ? { extraAgentArgs: environment.extraAgentArgs } : {}),
     ...(environment.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
@@ -281,6 +285,7 @@ export async function resolveWorktreeCreateAgentStartup(
       sessionOptions?: Readonly<Record<string, SessionOptionValue>>
       extraAgentArgs?: string
       suppressStartupUpdatePrompt?: boolean
+      launchCommand?: string
       launchSource?: string
       onPromptCarry?: (carried: boolean) => void
       forceLine?: true
@@ -307,6 +312,7 @@ export async function resolveWorktreeCreateAgentStartup(
     ...(args.startupSessionOptions ? { sessionOptions: args.startupSessionOptions } : {}),
     ...(args.startupExtraAgentArgs ? { extraAgentArgs: args.startupExtraAgentArgs } : {}),
     ...(args.startupSuppressUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
+    ...(args.startupLaunchCommand ? { launchCommand: args.startupLaunchCommand } : {}),
     ...(args.startupLaunchSource ? { launchSource: args.startupLaunchSource } : {}),
     ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.startupPromptCarry === 'force-line' ? { forceLine: true as const } : {})

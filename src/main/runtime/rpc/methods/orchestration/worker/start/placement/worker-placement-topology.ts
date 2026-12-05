@@ -85,6 +85,9 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
+  /** A named custom agent's own command; it launches this worker instead of the base agent's
+   *  Settings command, for this launch only. */
+  launchCommand?: string
   launchPreferences?: AgentLaunchPreferences
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
@@ -93,7 +96,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
    *  Absent (or on non-Windows hosts) the worker ends honestly finished_unverified with no report. */
   reportDispatchId?: string
   /** Env-carrier agents (doubao) carry the task on the launch command, not typed after readiness. */
-  startupPrompt?: string
+  startupEnv?: Record<string, string>
   onStartupPromptCarry?: (carried: boolean) => void
   effects: WorkerEffect[]
   /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
@@ -116,6 +119,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     suppressStartupUpdatePrompt: true,
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
+    ...(args.launchCommand ? { launchCommand: args.launchCommand } : {}),
     // Doubao workers report completion through the production orchestration mail lane; the
     // adapter consumes these (see doubao-worker-adapter.mjs) only after a real CLI exit 0.
     ...(args.agent === 'doubao' && args.reportDispatchId && process.platform === 'win32'
@@ -129,6 +133,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
         }
       : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
+    ...(args.startupEnv ? { startupEnv: args.startupEnv } : {}),
     title: `worker-${args.taskId}`,
     // Worker creation is background work and must not pull the sidebar away.
     surfaceOwner: false

@@ -47,9 +47,14 @@ export type TerminalCreateOptions = {
   startupFollowup?: { agent: TuiAgent; prompt: string; onFailed?: () => void }
   /** Override Settings arguments for this agent (null means none); plan input is not a caller-supplied command and does not take launch ownership. */
   agentArgs?: string | null
+  /** A named custom agent's own command; it replaces the agent's Settings command for this launch
+   *  only. An input to that plan, like `agentArgs`, so not part of `callerSuppliedLaunch`. */
+  launchCommand?: string
   extraAgentArgs?: string
   /** Main-internal: Orca, not a user, types into this `startupAgent` once it starts. */
   suppressStartupUpdatePrompt?: boolean
+  /** Main-internal startup identity carried into a host-built adapter launch. */
+  startupEnv?: Record<string, string>
   /** Host-only runtime fact used to quote this launch; spawn must take its shell from that same fact, never client input. */
   launchRuntime?: AgentLaunchRuntime
   /** Account routing env merged over `startupAgent`'s plan env; an input to that plan, like

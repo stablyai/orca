@@ -2,6 +2,7 @@ import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
+import { resolveWorkerCustomAgent } from './worker-custom-agent-preflight'
 import { formatDroppedRetryLaunchWarning } from './worker-launch-preferences'
 import {
   prepareLocalWorkerStart,
@@ -40,20 +41,24 @@ export async function resolveLocalWorkerStartLaunch(args: {
   const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
     resolveWorkerConfiguredAgentParams(runtime, args.params, resolveTarget)
   )
+  // A named custom agent (Settings → Custom TUI agents) names the base agent and brings its own
+  // command; the command is the saved one, never one the caller supplied.
+  const customAgent = resolveWorkerCustomAgent(runtime, launchParams)
+  const selectedParams = customAgent ? { ...launchParams, agent: customAgent.agent } : launchParams
   let openCodeModelLaunchSupported = false
   let probeDropWarning: string | undefined
-  if (!createsWorktree && launchParams.agent === 'opencode' && launchParams.model) {
+  if (!createsWorktree && selectedParams.agent === 'opencode' && selectedParams.model) {
     try {
       openCodeModelLaunchSupported = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-        probeWorkerOpenCodeModelLaunchSupport(runtime, launchParams, { worktree: existingWorktree })
+        probeWorkerOpenCodeModelLaunchSupport(runtime, selectedParams, { worktree: existingWorktree })
       )
     } catch (error) {
       if (
-        launchParams.inheritedLaunchPreferences &&
+        selectedParams.inheritedLaunchPreferences &&
         error instanceof OrchestrationError &&
         error.code === 'capability_unsupported'
       ) {
-        probeDropWarning = formatDroppedRetryLaunchWarning(launchParams, error.message)
+        probeDropWarning = formatDroppedRetryLaunchWarning(selectedParams, error.message)
       } else {
         throw error
       }
@@ -61,14 +66,18 @@ export async function resolveLocalWorkerStartLaunch(args: {
   }
   const prepared = prepareLocalWorkerStart({
     params: probeDropWarning
-      ? { ...launchParams, model: undefined, effort: undefined, inheritedLaunchPreferences: false }
-      : launchParams,
+      ? { ...selectedParams, model: undefined, effort: undefined, inheritedLaunchPreferences: false }
+      : selectedParams,
     createsWorktree,
     runtime,
     openCodeModelLaunchSupported
   })
   const warning = probeDropWarning ?? prepared.launch.warning
-  return { ...prepared, ...(warning ? { warning } : {}) }
+  return {
+    ...prepared,
+    ...(warning ? { warning } : {}),
+    ...(customAgent ? { customAgent } : {})
+  }
 }
 
 export async function prepareFederationWorkerLaunchOnHost(

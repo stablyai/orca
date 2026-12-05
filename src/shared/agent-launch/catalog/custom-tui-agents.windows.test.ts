@@ -46,7 +46,7 @@ describe('custom agent launch plan on Windows (win32, plan-string level)', () =>
     }
     // Resume CONFIG carries the same wrapper (config persistence only —
     // a real resume relaunch is NOT exercised by this test).
-    expect(plan?.launchConfig.agentCommand.startsWith(WINDOWS_WRAPPER)).toBe(true)
+    expect(plan?.launchConfig.agentCommand?.startsWith(WINDOWS_WRAPPER)).toBe(true)
   })
 
   it('escapes a multi-line prompt into one PowerShell literal at the string level (no raw newline in the line)', () => {

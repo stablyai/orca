@@ -51,6 +51,8 @@ export type WorkerFollowUpPlacement = {
   effort?: string
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
   earlierWork?: string
+  /** Internal startup identity for providers resumed through their ordinary task-carry adapter. */
+  startupEnv?: Record<string, string>
   reopen?: WorkerFollowUp['reopen']
   retainedChat?: WorkerFollowUp['retainedChat']
 }
@@ -124,6 +126,24 @@ export async function chooseWorkerFollowUpPlacement(
   }
   // Read after any close above, which saves the conversation the pane last reported.
   const session = readWorkerResumeSession(resource && db.getWorkerTerminalResource(resource.id))
+  if (
+    session?.agent === 'doubao' &&
+    session.providerSession.key === 'session_id' &&
+    session.providerSession.id.length > 0 &&
+    session.captureHostId === 'local'
+  ) {
+    const userTab = await userTabHoldingSession(runtime, session)
+    return userTab
+      ? { delivery: 'follow_up', worktreeId, terminal: userTab }
+      : {
+          delivery: 'reopened',
+          worktreeId,
+          agent: 'doubao',
+          startupEnv: {
+            ORCA_DOUBAO_RESUME_SESSION_ID: session.providerSession.id
+          }
+        }
+  }
   if (session && isResumableTuiAgent(session.agent)) {
     const userTab = await userTabHoldingSession(runtime, session)
     return userTab

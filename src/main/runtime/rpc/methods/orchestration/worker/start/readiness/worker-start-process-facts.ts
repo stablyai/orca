@@ -44,27 +44,30 @@ export function noteWorkerStartProcessObservation(args: {
     } catch {
       ptyId = null
     }
-    const factId =
-      observation.kind === 'ready'
-        ? `worker-start-liveness:${dispatchId}`
-        : `worker-start-exit:${dispatchId}`
-    const facet = observation.kind === 'ready' ? 'liveness' : 'process_turn'
-    const payload =
-      observation.kind === 'ready'
-        ? { status: 'live', ptyIds: ptyId ? [ptyId] : [] }
-        : { process: 'stopped', turn: 'finished' }
-    db.recordAttemptObservation({
-      id: factId,
+    const base = {
       dispatchId,
       sequence: nextSequence(db, dispatchId),
       authorityId: `runtime:${runtimeId}`,
-      authorityClock: 'home',
-      facet,
-      payload,
+      authorityClock: 'home' as const,
       sourceObservedAt: null,
       executionReceivedAt: null,
       homeReceivedAt: Date.now()
-    })
+    }
+    if (observation.kind === 'ready') {
+      db.recordAttemptObservation({
+        ...base,
+        id: `worker-start-liveness:${dispatchId}`,
+        facet: 'liveness',
+        payload: { status: 'live', ptyIds: ptyId ? [ptyId] : [] }
+      })
+    } else {
+      db.recordAttemptObservation({
+        ...base,
+        id: `worker-start-exit:${dispatchId}`,
+        facet: 'process_turn',
+        payload: { process: 'stopped', turn: 'finished' }
+      })
+    }
   } catch (error) {
     console.warn(
       '[orchestration] could not record a worker start process fact',

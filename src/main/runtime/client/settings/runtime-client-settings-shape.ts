@@ -61,6 +61,7 @@ export type RuntimeClientSettings = Pick<
   | 'diffShowWhitespace'
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
+  | 'customTuiAgents'
 > & {
   /** Present on hosts that accept paired edits to their artifact publishing setting. */
   artifactSharingBlockedByTeam?: boolean

@@ -120,7 +120,7 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
 /** Waits, within the caller's budget, for the placed worker to take its brief. Null: it can now. Else
  *  its agent is not ready in a way waiting on can fix; a real failure throws. */
 async function awaitPlacedWorkerReadiness(
-  args: PlacedWorkerReadiness,
+  args: PlacedWorkerReadiness & { launchedAt: number },
   setupWatch: StructuredWorkerSetupWatch | null
 ): Promise<ReturnType<typeof readinessStillPending>> {
   const { runtime, structuredSession, setupStage } = args

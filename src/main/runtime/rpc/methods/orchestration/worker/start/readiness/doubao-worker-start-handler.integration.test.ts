@@ -34,17 +34,14 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import '../../../../../../orchestration/db/contract-constants'
 import '../../../../../../orchestration/db/messages/mailbox-routing-page'
 import '../../../../../../orchestration/db/dispatch-row-writer'
 import '../../../../../../orchestration/db/attempt-outcome-projection'
 import '../../../../../../orchestration/db/attempt-observation-store'
-import {
-  projectAttemptOutcome,
-  type AttemptOutcomeProjection
-} from '../../../../../../orchestration/db/attempt-outcome-projection'
+import { projectAttemptOutcome } from '../../../../../../orchestration/db/attempt-outcome-projection'
+import type { AttemptOutcomeProjection } from '../../../../../../orchestration/db/attempt-observation-types'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { handOverWhenReady } from './placed-worker-readiness'
 import { cancelWorkerStartWait } from './worker-start-waits'
@@ -168,7 +165,7 @@ function startChainFixture(args: { session: string; mode: 'hang' | 'fail'; promp
 /** The start's production failure callback shape, as local-worker-start's failStart ends the
  *  start on its own dispatch row. */
 function failStart(db: OrchestrationDb, dispatchId: string) {
-  return async (error: unknown, failedStage: string): Promise<unknown> => {
+  return async (error: unknown, failedStage = 'agent_readiness'): Promise<unknown> => {
     return db.failWorkerStart(
       dispatchId,
       failedStage,
@@ -184,7 +181,7 @@ function startChainArgs(args: {
   bindTerminal: () => void
   onHandedOver: (outcome: unknown) => void
   fail: (error: unknown, failedStage?: string) => Promise<unknown>
-}) {
+}): Parameters<typeof handOverWhenReady>[0] {
   const { chain } = args
   return {
     runtime: chain.fixture.runtime,
@@ -206,7 +203,6 @@ function startChainArgs(args: {
         handle: chain.fixture.handle,
         ptyId: chain.fixture.ptyId,
         incarnationId: chain.fixture.incarnationId,
-        isReattach: false,
         agentSessionDisposition: 'created' as const
       }
     },

@@ -27,15 +27,14 @@ import '../../../../../../orchestration/db/messages/mailbox-routing-page'
 import '../../../../../../orchestration/db/dispatch-row-writer'
 import '../../../../../../orchestration/db/attempt-outcome-projection'
 import '../../../../../../orchestration/db/attempt-observation-store'
-import {
-  projectAttemptOutcome,
-  type AttemptOutcomeProjection
-} from '../../../../../../orchestration/db/attempt-outcome-projection'
+import { projectAttemptOutcome } from '../../../../../../orchestration/db/attempt-outcome-projection'
+import type { AttemptOutcomeProjection } from '../../../../../../orchestration/db/attempt-observation-types'
 import {
   awaitWorkerAgentInBackground,
   type AwaitingWorkerStart
 } from './worker-start-background-readiness'
 import { withRetryWorkerLaunchDefaults } from '../worker-retry-launch-defaults'
+import type { WorkerStartInput } from '../worker-start-input'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 
 vi.mock('../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report', () => ({
@@ -386,9 +385,12 @@ describe('doubao worker dispatch state chain (production persistence + settlemen
 
   it('rehydrates the doubao agent from a prior start_options via the production retry defaults', () => {
     const { db, taskId, dispatchId } = doubaoStartingDispatch()
-    const params = withRetryWorkerLaunchDefaults({}, db, taskId, {
-      retryOf: dispatchId
-    })
+    const params = withRetryWorkerLaunchDefaults<Pick<WorkerStartInput, 'retryOf' | 'agent'>>(
+      {},
+      db,
+      taskId,
+      { retryOf: dispatchId }
+    )
     expect(params.agent).toBe('doubao')
     // A caller-named agent wins over the inherited one.
     const overridden = withRetryWorkerLaunchDefaults({}, db, taskId, {

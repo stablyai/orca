@@ -13,20 +13,21 @@
 //   ORCA_DOUBAO_PREFILL              also present in the environment (diagnostic receipt only)
 // Harness-only inputs (provided by the integration test, not part of the Orca plan):
 //   DOUBAO_FIXTURE_DIR               isolated record directory for receipts/results
-//   DOUBAO_FIXTURE_SESSION           session identity for the resume fixture
+//   DOUBAO_FIXTURE_SESSION           session identity for resume/continue fixture validation
+//   DOUBAO_FIXTURE_CONTINUE_LATEST   enables the test-only `-c -p -` argv expectation
 //   DOUBAO_TEST_RUN_TOKEN            run identity stamped into child-pids.json so the lifecycle
 //                                    harness can detect a stale receipt from a reused recordDir
-// User-configured command override arguments (ride ORCA_DOUBAO_CLI, adapter appends `-p -`):
+// User-configured command override arguments (ride ORCA_DOUBAO_CLI, adapter appends protocol args):
 //   --mode ok|fail|hang              behavior selector
-//   --session-file <path>            session record path for the resume fixture
+// Resume protocol: the adapter supplies `--resume <session-id> -p -`; no fixture-only state flag.
 //
 // Explicit readiness:  prints DOUBAO_WORKER_READY before consuming the task.
-// Resume:              prints DOUBAO_WORKER_RESUMED <session> run=<n> when the session record already exists.
+// Session identity:    emits the real-shaped JSON event {"type":"session","session_id":"..."} on stderr.
 // Normal completion:   writes result.json {status:"completed",...} and exits 0.
 // Visible failure:     writes result.json {status:"failed",exit:3}, prints DOUBAO_WORKER_FAILED on stderr, exits 3.
 // Hang:                prints READY then stays alive until killed; never writes result.json.
 import * as fsSync from 'node:fs'
-import { writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 function writeOut(text) {
@@ -38,12 +39,15 @@ function writeErr(text) {
 }
 
 const argv = process.argv.slice(2)
-function argValue(name) {
-  const index = argv.indexOf(name)
-  return index >= 0 && index + 1 < argv.length ? argv[index + 1] : undefined
-}
 const mode = argv.includes('--mode') ? argv[argv.indexOf('--mode') + 1] : 'ok'
-const sessionFile = argValue('--session-file')
+const sessionId = process.env.DOUBAO_FIXTURE_SESSION ?? 'fixture-session-default'
+const continueLatest = process.env.DOUBAO_FIXTURE_CONTINUE_LATEST === '1'
+const continueLatestArgs = continueLatest ? ['-c'] : []
+const resumeIndex = argv.indexOf('--resume')
+const resumeSessionId = resumeIndex >= 0 ? argv[resumeIndex + 1] : undefined
+const protocolArgs = resumeSessionId === undefined
+  ? [...continueLatestArgs, '-p', '-']
+  : ['--resume', resumeSessionId, '-p', '-']
 const recordDir = process.env.DOUBAO_FIXTURE_DIR
 if (!recordDir) {
   writeErr('DOUBAO_WORKER_ERROR missing DOUBAO_FIXTURE_DIR\n')
@@ -102,9 +106,11 @@ await (async () => {
 
 // Real-protocol argv shape: the one-shot CLI contract is trailing `-p -` (adapter-appended).
 // Any other shape is a visible failure the test layer reads from result.json — never a pass.
-const protocolArgv = argv.length >= 2 && argv[argv.length - 2] === '-p' && argv[argv.length - 1] === '-'
-if (!protocolArgv) {
-  writeErr('DOUBAO_WORKER_FAILED unexpected argv (expected trailing "-p -")\n')
+const expectedArgv = [...(argv[0] === '--mode' ? ['--mode', mode] : []), ...protocolArgs]
+const validProtocolArgv = JSON.stringify(argv) === JSON.stringify(expectedArgv) &&
+  (resumeSessionId === undefined || resumeSessionId === sessionId)
+if (!validProtocolArgv) {
+  writeErr('DOUBAO_WORKER_FAILED unexpected argv (expected initial or resume protocol args)\n')
   writeFileSync(
     join(recordDir, 'result.json'),
     JSON.stringify({ status: 'failed', exit: 3, reason: 'unexpected_argv', argv })
@@ -112,31 +118,16 @@ if (!protocolArgv) {
   process.exit(3)
 }
 
+// The fake stands in for the documented provider event, not an Orca/session-file protocol.
+writeErr(`${JSON.stringify({ type: 'session', session_id: sessionId })}\n`)
 writeOut('DOUBAO_WORKER_READY\n')
 
 if (mode === 'hang') {
   // Stay alive until the harness kills this worker; never write result.json, never consume stdin.
-  writeFileSync(join(recordDir, 'started-hang.json'), JSON.stringify({ sessionId: process.env.DOUBAO_FIXTURE_SESSION ?? 'default', mode }))
+  writeFileSync(join(recordDir, 'started-hang.json'), JSON.stringify({ sessionId, mode }))
   setInterval(() => {}, 30_000)
 } else {
-  const sessionId = process.env.DOUBAO_FIXTURE_SESSION ?? 'default'
-  let run = 1
-  let resumed = false
-  if (sessionFile && existsSync(sessionFile)) {
-    try {
-      const prior = JSON.parse(readFileSync(sessionFile, 'utf8'))
-      run = (prior.run ?? 1) + 1
-      resumed = prior.sessionId === sessionId
-    } catch {
-      run = 1
-    }
-  }
-  if (sessionFile) {
-    writeFileSync(sessionFile, JSON.stringify({ sessionId, run, mode }))
-  }
-  if (resumed) {
-    writeOut(`DOUBAO_WORKER_RESUMED ${sessionId} run=${run}\n`)
-  }
+  const run = resumeSessionId === undefined ? 1 : 2
 
   // Read the COMPLETE prompt from stdin as raw bytes (real `-p -` contract): byte-exact receipt.
   // Chunks arrive as Buffers by default — setEncoding('buffer') is not a valid encoding name.
@@ -169,7 +160,9 @@ if (mode === 'hang') {
       taskEnvPresent: Object.prototype.hasOwnProperty.call(process.env, 'ORCA_DOUBAO_PREFILL'),
       charLength: task ? task.toString('utf8').length : 0,
       mode,
-      run
+      run,
+      sessionId,
+      resumeSessionId: resumeSessionId ?? null
     })
   )
 
@@ -184,6 +177,8 @@ if (mode === 'hang') {
       status: 'completed',
       exit: 0,
       run,
+      sessionId,
+      resumeSessionId: resumeSessionId ?? null,
       stdinBytes,
       receivedCharLength: task ? task.toString('utf8').length : 0
     })

@@ -103,7 +103,8 @@ function newCaseDir(label: string): string {
   // Absolute: the fake-CLI path rides inside the user-configured command override, and node
   // resolves it against the spawned shell's cwd — a relative path would double up.
   const root = resolve(
-    'tmp-evidence',
+    __dirname,
+    '../../../../tmp-evidence',
     `doubao-worker-integration ${new Date().toISOString().replace(/[:.]/g, '-')}`
   )
   mkdirSync(root, { recursive: true })
@@ -127,17 +128,11 @@ function newRecordDir(caseDir: string, label?: string): string {
   return recordDir
 }
 
-function doubaoPlan(args: { prompt: string; override: string; sessionFile?: string; adapterModulePath?: string | null }) {
-  const parts = [args.override]
-  if (args.sessionFile) {
-    // Multi-word argument values must be quoted, exactly like the fixture path: an unquoted
-    // space splits into separate tokens at the shell (and the selector's tokenizer).
-    parts.push('--session-file', `"${args.sessionFile}"`)
-  }
+function doubaoPlan(args: { prompt: string; override: string; adapterModulePath?: string | null }) {
   return buildAgentStartupPlan({
     agent: 'doubao',
     prompt: args.prompt,
-    cmdOverrides: { doubao: parts.join(' ') },
+    cmdOverrides: { doubao: args.override },
     platform: 'win32',
     // Same injection the Node-side callers do; defaults to the real resolver so these tests
     // exercise it end to end (override validation included).
@@ -155,7 +150,7 @@ function launchTypedWorker(args: {
 }): ReturnType<typeof launchWorkerProcess> {
   return launchWorkerProcess({
     command: ['powershell.exe', '-NoProfile', '-NoLogo', '-NonInteractive', '-Command', '-'],
-    env: args.env,
+    env: { ...args.env, ORCA_ORCHESTRATION_REPORT: '0' },
     cwd: args.caseDir,
     recordDir: args.recordDir,
     ...(args.runToken !== undefined ? { runToken: args.runToken } : {})
@@ -499,18 +494,50 @@ describe('doubao env-carrier worker dispatch (real PS 5.1 + production adapter +
     }
   }, 60_000)
 
-  realTest('resume via fixture session identity: second launch reports RESUMED run=2', async () => {
+  realTest('continues latest with documented argv and preserves exact stdin bytes', async () => {
+    const caseDir = newCaseDir('continue-latest')
+    const fixture = installFixture(caseDir, 'fake-doubao-cli.mjs')
+    // The user-configured command may include Doubao's documented -c flag. The production adapter
+    // appends the pipe-prompt protocol, while this test-only env selects fixture validation only.
+    const plan = doubaoPlan({ prompt: VERBATIM_TASK, override: `node "${fixture}" -c` })
+    const recordDir = newRecordDir(caseDir)
+    const runToken = 'run-continue-latest'
+    const worker = launchTypedWorker({
+      caseDir,
+      recordDir,
+      env: {
+        ...plan!.env,
+        DOUBAO_FIXTURE_CONTINUE_LATEST: '1',
+        DOUBAO_FIXTURE_DIR: recordDir,
+        DOUBAO_FIXTURE_SESSION: 'sess-latest',
+        DOUBAO_TEST_RUN_TOKEN: runToken
+      },
+      runToken
+    })
+    try {
+      typeStartupAndExit(worker, plan!.launchCommand)
+      await awaitReady(worker)
+      const exit = await awaitExit(worker)
+      expect(exitCodeOf(exit)).toBe(0)
+      expect(readFileSync(join(recordDir, 'received-task.txt'))).toEqual(Buffer.from(VERBATIM_TASK))
+      const meta = JSON.parse(readFileSync(join(recordDir, 'received-meta.json'), 'utf8'))
+      expect(meta.argv).toEqual(['-c', '-p', '-'])
+      expect(meta.stdinBytes).toBe(Buffer.byteLength(VERBATIM_TASK, 'utf8'))
+      expect(meta.taskStdinPresent).toBe(true)
+      expect(JSON.parse(readFileSync(join(recordDir, 'result.json'), 'utf8'))).toMatchObject({
+        status: 'completed',
+        sessionId: 'sess-latest'
+      })
+    } finally {
+      await worker.dispose()
+    }
+  }, 60_000)
+
+  realTest('resumes with documented argv and preserves exact stdin bytes in both launches', async () => {
     const caseDir = newCaseDir('resume')
     const fixture = installFixture(caseDir, 'fake-doubao-cli.mjs')
-    const sessionFile = join(caseDir, 'session record.json')
-    const plan = doubaoPlan({
-      prompt: VERBATIM_TASK,
-      override: `node "${fixture}"`,
-      sessionFile
-    })
-    // Each launch gets an EXCLUSIVE record dir and run token: a resumed run never re-reads the
-    // previous run's receipt, and a stale receipt cannot be mistaken for this run's.
-    const runOnce = async (label: string): Promise<{ exit: Awaited<ReturnType<typeof awaitExit>>; stdout: string }> => {
+    const plan = doubaoPlan({ prompt: VERBATIM_TASK, override: `node "${fixture}"` })
+    const runOnce = async (label: string, sessionId?: string) => {
       const recordDir = newRecordDir(caseDir, label)
       const runToken = `run-resume-${label}`
       const worker = launchTypedWorker({
@@ -518,6 +545,13 @@ describe('doubao env-carrier worker dispatch (real PS 5.1 + production adapter +
         recordDir,
         env: {
           ...plan!.env,
+          TEMP: recordDir,
+          TMP: recordDir,
+          TMPDIR: recordDir,
+          ORCA_TERMINAL_HANDLE: `term_resume_${label}`,
+          ORCA_PANE_KEY: `tab_resume:leaf_${label}`,
+          ORCA_ORCHESTRATION_DISPATCH_ID: `ctx_resume_${label}`,
+          ...(sessionId ? { ORCA_DOUBAO_RESUME_SESSION_ID: sessionId } : {}),
           DOUBAO_FIXTURE_DIR: recordDir,
           DOUBAO_FIXTURE_SESSION: 'sess-7',
           DOUBAO_TEST_RUN_TOKEN: runToken
@@ -527,23 +561,28 @@ describe('doubao env-carrier worker dispatch (real PS 5.1 + production adapter +
       try {
         typeStartupAndExit(worker, plan!.launchCommand)
         await awaitReady(worker)
-          const exit = await awaitExit(worker)
-        return { exit, stdout: worker.stdoutText() }
+        const exit = await awaitExit(worker)
+        expect(exitCodeOf(exit)).toBe(0)
+        expect(readFileSync(join(recordDir, 'received-task.txt'))).toEqual(Buffer.from(VERBATIM_TASK))
+        const meta = JSON.parse(readFileSync(join(recordDir, 'received-meta.json'), 'utf8'))
+        const sessionDir = join(recordDir, 'orca-doubao-adapter-session')
+        const index = JSON.parse(readFileSync(join(
+          sessionDir,
+          `${Buffer.from(`term_resume_${label}`).toString('base64url')}.json`
+        ), 'utf8')) as { nonce: string }
+        const receipt = JSON.parse(readFileSync(join(sessionDir, `${index.nonce}.json`), 'utf8'))
+        expect(receipt.nonce).toBe(index.nonce)
+        return { meta, receipt }
       } finally {
         await worker.dispose()
       }
     }
     const first = await runOnce('1')
-    expect(exitCodeOf(first.exit)).toBe(0)
-    expect(first.stdout).not.toContain('DOUBAO_WORKER_RESUMED')
-    expect(first.stdout).toContain('DOUBAO_WORKER_READY')
-    const second = await runOnce('2')
-    expect(exitCodeOf(second.exit)).toBe(0)
-    // Fixture-supported resume identity only — never claimed as real Doubao resume.
-    expect(second.stdout).toContain('DOUBAO_WORKER_RESUMED sess-7 run=2')
-    expect(second.stdout).toContain('DOUBAO_WORKER_READY')
-    // Session mutation stayed confined to this case's explicit mutable state file.
-    expect(sessionFile.startsWith(caseDir)).toBe(true)
+    expect(first.meta.argv).toEqual(['-p', '-'])
+    expect(first.receipt.sessionId).toBe('sess-7')
+    const second = await runOnce('2', first.receipt.sessionId)
+    expect(second.meta.argv).toEqual(['--resume', 'sess-7', '-p', '-'])
+    expect(second.receipt.sessionId).toBe('sess-7')
   }, 90_000)
 
   realTest('adapter fails closed without a prompt or a CLI command and never spawns', async () => {

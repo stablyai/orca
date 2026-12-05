@@ -10,8 +10,9 @@
 // Orca's env-carrier launch plan sets, in the spawn environment only:
 //   ORCA_DOUBAO_PREFILL  the task prompt, verbatim (leading/trailing whitespace and CRLF preserved)
 //   ORCA_DOUBAO_CLI      the user's configured Doubao command (shell string, own semantics)
-// The adapter launches `<cli> -p -`, pipes the prompt to stdin unchanged, passes stdout/stderr
-// through, and exits with the CLI's exit code. No prompt bytes ever touch the shell command line.
+// The adapter launches `<cli> -p -` (or its documented resume/continue form), pipes the prompt
+// to stdin unchanged, and tees stdout/stderr unchanged while capturing session JSON from stderr.
+// No prompt bytes ever touch the shell command line.
 // Fail-closed: missing inputs or a failed spawn exit nonzero with an explicit message; nothing is
 // invented (no session ids, no permission flags, no fake status).
 //
@@ -34,13 +35,16 @@
 
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
 const PROMPT_ENV_VAR = 'ORCA_DOUBAO_PREFILL'
 const CLI_ENV_VAR = 'ORCA_DOUBAO_CLI'
+const RESUME_SESSION_ENV_VAR = 'ORCA_DOUBAO_RESUME_SESSION_ID'
+const SESSION_RECEIPT_DIR = 'orca-doubao-adapter-session'
+const SESSION_EVENT_MAX_BYTES = 16 * 1024
 
 // Structured completion (production contract): when the launch plan sets the orchestration
 // report identity (see worker-placement-topology.ts / runtime-agent-terminal-startup.ts), a CLI
@@ -83,6 +87,41 @@ if (cliCommand === undefined || cliCommand === '') {
   process.stderr.write(`orca-doubao-adapter: ${CLI_ENV_VAR} is missing or empty; refusing to launch.\n`)
   process.exit(2)
 }
+const resumeSessionId = process.env[RESUME_SESSION_ENV_VAR]
+if (resumeSessionId && /[\r\n]/.test(resumeSessionId)) {
+  process.stderr.write('orca-doubao-adapter: resume session id contains a line break; refusing to launch.\n')
+  process.exit(2)
+}
+function quoteShellArgument(value) {
+  if (process.platform !== 'win32') {
+    return "'" + value.replaceAll("'", "'\\''") + "'"
+  }
+  // Quote for cmd.exe and the child argv parser; JSON.stringify is not shell-safe here.
+  let quoted = '"'
+  let backslashes = 0
+  for (const char of value) {
+    if (char === '\\') {
+      backslashes += 1
+      continue
+    }
+    if (char === '"') {
+      quoted += `${'\\'.repeat(backslashes * 2)}""`
+      backslashes = 0
+      continue
+    }
+    if (char === '%') {
+      quoted += `${'\\'.repeat(backslashes * 2)}"^%"`
+      backslashes = 0
+      continue
+    }
+    quoted += `${'\\'.repeat(backslashes)}${char}`
+    backslashes = 0
+  }
+  return `${quoted}${'\\'.repeat(backslashes * 2)}"`
+}
+const cliPromptArgs = resumeSessionId
+  ? `--resume ${quoteShellArgument(resumeSessionId)} -p -`
+  : '-p -'
 
 // Harness-only (see receipt comment): bounded creation-time capture for the adapter and its
 // shell via CIM. Windows-only path, test hook only; nulls on any failure (fail-closed: the
@@ -127,16 +166,11 @@ if (process.env.DOUBAO_FIXTURE_DIR) {
 }
 
 // shell:true preserves the user's configured command string exactly as a shell would parse it.
-// The command is passed as ONE string (args appended into it) — node 24 deprecates args+shell:true
-// (DEP0190), and the appended one-shot tokens (-p -) contain no shell metacharacters, so plain
-// concatenation is byte-equivalent and warning-free.
-//
-// stdout is piped (not inherited) only to tee a bounded tail for the structured completion report;
-// every byte is still forwarded to this process's stdout unchanged, so the pane transcript is
-// byte-identical to the inherited-stdio behavior.
-const child = spawn(`${cliCommand} -p -`, {
+// The task itself is never interpolated into this string. The session id is shell-quoted as one
+// argument; the launch plan only supplies ids captured from the CLI's session event.
+const child = spawn(`${cliCommand} ${cliPromptArgs}`, {
   shell: true,
-  stdio: ['pipe', 'pipe', 'inherit'],
+  stdio: ['pipe', 'pipe', 'pipe'],
   windowsHide: true,
   env: { ...process.env, DOUBAO_CLI_NO_UPDATE_CHECK: '1' }
 })
@@ -144,6 +178,96 @@ const child = spawn(`${cliCommand} -p -`, {
 // Bounded stdout tail for the completion report (empty unless reportConfig exists). The tee is
 // attached synchronously with the other child listeners (event-ordering contract above); a child
 // that dies instantly therefore still cannot escape the subscription window.
+const stderrLineChunks = []
+let stderrLineBytes = 0
+let stderrLineOverflow = false
+let capturedSessionId = null
+const SESSION_LINE_MAX_BYTES = SESSION_EVENT_MAX_BYTES
+const sessionTerminalHandle = process.env.ORCA_TERMINAL_HANDLE ?? null
+const sessionPaneKey = process.env.ORCA_PANE_KEY ?? null
+const sessionStartedAt = Date.now()
+const flushStderrLine = () => {
+  if (stderrLineOverflow) {
+    stderrLineChunks.length = 0
+    stderrLineBytes = 0
+    stderrLineOverflow = false
+    return
+  }
+  if (stderrLineChunks.length === 0) return
+  const line = Buffer.concat(stderrLineChunks).toString('utf8').replace(/\r$/, '')
+  stderrLineChunks.length = 0
+  stderrLineBytes = 0
+  let event
+  try {
+    event = JSON.parse(line)
+  } catch {
+    return
+  }
+  if (
+    capturedSessionId === null &&
+    event?.type === 'session' &&
+    typeof event.session_id === 'string' &&
+    event.session_id.length > 0 &&
+    Buffer.byteLength(event.session_id, 'utf8') <= SESSION_EVENT_MAX_BYTES
+  ) {
+    capturedSessionId = event.session_id
+    writeSessionReceipt()
+  }
+}
+const captureStderrChunk = (chunk) => {
+  // Tee original Buffer bytes, not a decoded/re-encoded string. Parsing is a side channel only.
+  process.stderr.write(chunk)
+  for (let offset = 0; offset < chunk.length; offset += 1) {
+    const byte = chunk[offset]
+    if (byte === 0x0a) {
+      flushStderrLine()
+      continue
+    }
+    if (!stderrLineOverflow) {
+      stderrLineBytes += 1
+      if (stderrLineBytes <= SESSION_LINE_MAX_BYTES) {
+        stderrLineChunks.push(chunk.subarray(offset, offset + 1))
+      } else {
+        stderrLineOverflow = true
+        stderrLineChunks.length = 0
+      }
+    }
+  }
+}
+let sessionReceiptWritten = false
+let sessionIndexPublished = false
+const writeSessionReceipt = () => {
+  if (!capturedSessionId || !sessionTerminalHandle || !sessionPaneKey || sessionIndexPublished) return
+  try {
+    const dir = join(tmpdir(), SESSION_RECEIPT_DIR)
+    mkdirSync(dir, { recursive: true })
+    // The per-launch nonce is private adapter state, never passed to the child. Create the
+    // immutable receipt exclusively; a predictable handle file is only a discovery index.
+    if (!sessionReceiptWritten) {
+      writeFileSync(
+        join(dir, `${EXIT_NONCE}.json`),
+        JSON.stringify({
+          nonce: EXIT_NONCE,
+          terminalHandle: sessionTerminalHandle,
+          paneKey: sessionPaneKey,
+          dispatchId: process.env.ORCA_ORCHESTRATION_DISPATCH_ID ?? null,
+          sessionId: capturedSessionId,
+          startedAt: sessionStartedAt,
+          capturedAt: Date.now()
+        }),
+        { flag: 'wx' }
+      )
+      sessionReceiptWritten = true
+    }
+    const destination = join(dir, `${Buffer.from(sessionTerminalHandle).toString('base64url')}.json`)
+    const temporary = `${destination}.${randomBytes(8).toString('hex')}.tmp`
+    writeFileSync(temporary, JSON.stringify({ nonce: EXIT_NONCE }), { flag: 'wx' })
+    renameSync(temporary, destination)
+    sessionIndexPublished = true
+  } catch (error) {
+    process.stderr.write(`orca-doubao-adapter: could not write session receipt: ${String(error)}\n`)
+  }
+}
 const replyTail = []
 let replyTailBytes = 0
 const REPLY_TAIL_MAX_BYTES = 16 * 1024
@@ -163,7 +287,12 @@ if (reportConfig !== null) {
   })
 }
 
-// Everything from here to the end of the exit-handler attachment is synchronous by contract
+// Parse and tee stderr before attaching any later asynchronous work; line parsing handles chunks
+// split at arbitrary byte boundaries, while the tee preserves the stream unchanged.
+child.stderr.on('data', captureStderrChunk)
+child.stderr.on('end', flushStderrLine)
+
+// Everything from here to the end of the close-handler attachment is synchronous by contract
 // (see the header): no await may appear between spawn() and these listener registrations.
 
 // Completion markers (product behavior, always — never fixture-gated): the adapter reports its
@@ -206,7 +335,7 @@ const writeExitMarker = (detail) => {
   process.stderr.write(`orca-doubao-adapter[${EXIT_NONCE}]: cli ${detail}\n`)
 }
 
-// Best-effort fingerprint upgrade state; the exit handler waits for it (bounded) so the
+// Best-effort fingerprint upgrade state; the close handler waits for it (bounded) so the
 // harness receipt keeps its instance identity, but no event can be lost meanwhile — the
 // handlers below are attached synchronously, this promise is only awaited FROM the handler.
 let pendingFingerprintWrite = Promise.resolve()
@@ -218,12 +347,15 @@ child.on('error', (error) => {
 })
 
 // The prompt must reach stdin byte-exact; once the child dies early the write may fail with EPIPE,
-// which only means the task failed — the exit event still lands and carries the real status.
+// which only means the task failed — the close event still lands and carries the real status.
 child.stdin.on('error', () => {})
 child.stdin.end(prompt, 'utf8')
 
-child.on('exit', (code, signal) => {
+// 'exit' may arrive while stdout/stderr still contain buffered bytes. Wait for 'close'
+// so the report tail and final unterminated session line are captured before finalization.
+child.on('close', (code, signal) => {
   const finish = (exitCode) => {
+    writeSessionReceipt()
     if (signal) {
       process.stderr.write(`orca-doubao-adapter: doubao CLI terminated by signal ${signal}.\n`)
       writeExitMarker(`terminated by signal ${signal}`)
@@ -258,7 +390,7 @@ child.on('exit', (code, signal) => {
 // fingerprints: creation time (epoch ms) of adapter + shell, captured HERE at launch — the test
 // harness uses them as instance identity references so it can never kill a same-name pid that
 // was reused by another process after the original exited. A missing/null fingerprint means NO
-// kill authority for that pid (fail-closed on the harness side). Started AFTER the exit handler
+// kill authority for that pid (fail-closed on the harness side). Started AFTER the close handler
 // above is attached; its awaits happen on later loop turns and cannot delay event subscription.
 // Structured completion sender (production contract above). Deliberately distinct stderr prefix
 // (`orca-doubao-adapter-report[`): the exit-watcher contract matches `orca-doubao-adapter[nonce]:

@@ -774,9 +774,23 @@ export function launchWorkerProcess(args: {
   runToken?: string
 }): WorkerProcess {
   const query = args.query ?? createRealProcessQuery()
+  // Offline fixtures inherit only OS launch essentials, never installed reporter settings,
+  // credentials or NODE_OPTIONS hooks. Receipts stay in the explicit case temp root (shared
+  // with the daemon reader in RPC fixtures), or otherwise in the case record directory.
+  const launchEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    /^(path|systemroot|windir|comspec|pathext)$/i.test(key)
+  ))
+  const caseTempDir = args.env.TEMP ?? args.recordDir
   const child = spawn(args.command[0], args.command.slice(1), {
     cwd: args.cwd,
-    env: { ...process.env, ...args.env },
+    env: {
+      ...launchEnv,
+      ...args.env,
+      ORCA_ORCHESTRATION_REPORT: '0',
+      TEMP: caseTempDir,
+      TMP: caseTempDir,
+      TMPDIR: caseTempDir
+    },
     stdio: ['pipe', 'pipe', 'pipe']
   })
   const stdoutChunks: string[] = []

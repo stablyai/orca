@@ -1,15 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../../../../core'
 import { ORCHESTRATION_METHODS } from '../../../orchestration'
-import {
-  projectAttemptOutcome,
-  type AttemptOutcomeProjection
-} from '../../../../../../orchestration/db/attempt-outcome-projection'
+import { projectAttemptOutcome } from '../../../../../../orchestration/db/attempt-outcome-projection'
+import type { AttemptOutcomeProjection } from '../../../../../../orchestration/db/attempt-observation-types'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { resolveDoubaoWorkerAdapterModule } from '../../../../../../../agent-launch/doubao-worker-adapter-module'
 import {
@@ -22,6 +19,8 @@ import {
   type DoubaoWorkerTerminalFixture
 } from './doubao-worker-start-runtime-fixture'
 import { coordinatorPaneKey, isStartReceipt } from '../../release/worker-release.test-fixture'
+import { captureWorkerResumeSession } from '../../follow-up/worker-resume-session-capture'
+import { orchestrationTimestampToMs } from '../../output/worker-output'
 
 vi.mock('../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report', () => ({
   reportBlockedWorkerStart: vi.fn(async () => {}),
@@ -37,6 +36,7 @@ afterEach(
     for (const cleanup of cleanups.splice(0)) {
       await cleanup()
     }
+    vi.unstubAllEnvs()
   },
   60_000
 )
@@ -66,7 +66,12 @@ function createDoubaoRpcEntryFixture(args: {
   /** Form A: persisted Settings the real plan resolver must consume (no hardcoded cmdOverrides). */
   persistedSettings?: Parameters<typeof resolveAgentStartupPlanInputs>[0]['settings']
 }) {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-doubao-rpc-entry-'))
+  const evidence = resolve(__dirname, '../../../../../../../../../tmp-evidence', 'doubao-worker-rpc')
+  mkdirSync(evidence, { recursive: true })
+  const directory = mkdtempSync(join(evidence, 'case-'))
+  vi.stubEnv('TMPDIR', directory)
+  vi.stubEnv('TEMP', directory)
+  vi.stubEnv('TMP', directory)
   const recordDir = join(directory, 'fixture-record')
   mkdirSync(recordDir, { recursive: true })
   const adapterModulePath = resolveDoubaoWorkerAdapterModule()
@@ -130,7 +135,7 @@ function createDoubaoRpcEntryFixture(args: {
   vi.spyOn(runtime, 'getPtyLivenessVerdict').mockImplementation((ptyId: string) =>
     pane
       ? pane.fixture.runtime.getPtyLivenessVerdict(ptyId)
-      : { kind: 'unverifiable', reason: 'no pane in the rpc-entry fixture yet' }
+      : { status: 'unverifiable', reason: 'no pane in the rpc-entry fixture yet' }
   )
   vi.spyOn(runtime, 'readTerminal').mockImplementation(async (handle) => {
     if (!pane || handle !== pane.handle) {
@@ -200,15 +205,30 @@ function createDoubaoRpcEntryFixture(args: {
     capturedCli = plan?.env?.ORCA_DOUBAO_CLI
     // The host reports the prompt as carried by the launch; no typed preamble is needed.
     options?.onStartupPromptCarry?.(true)
+    const fixtureHandle = `term_doubao_rpc_${process.pid}_${Math.floor(performance.now())}`
+    const fixturePaneKey = 'tab_doubao:rpc-entry'
     const fixture = launchDoubaoWorkerTerminalFixture({
       adapterPath: adapterModulePath as string,
-      env: { ...plan?.env, DOUBAO_FIXTURE_DIR: recordDir, DOUBAO_FIXTURE_SESSION: args.session },
+      env: {
+        ...plan?.env,
+        ...options?.startupEnv,
+        ORCA_TERMINAL_HANDLE: fixtureHandle,
+        ORCA_PANE_KEY: fixturePaneKey,
+        // Do not enable completion here: it would invoke the installed CLI. Only the fictional
+        // launch binding is forwarded; report transport has its own offline fixture.
+        ORCA_ORCHESTRATION_DISPATCH_ID: options?.orchestrationReportEnv?.ORCA_ORCHESTRATION_DISPATCH_ID ?? '',
+        TEMP: directory,
+        DOUBAO_FIXTURE_DIR: recordDir,
+        DOUBAO_FIXTURE_SESSION: args.session
+      },
       cwd: directory,
-      recordDir
+      recordDir,
+      handle: fixtureHandle
     })
+    expect(fixture.handle).toBe(fixtureHandle)
     pane = {
       handle: fixture.handle,
-      paneKey: 'tab_doubao:rpc-entry',
+      paneKey: fixturePaneKey,
       incarnation: fixture.incarnationId,
       ptyId: fixture.ptyId,
       fixture
@@ -271,11 +291,171 @@ function createDoubaoRpcEntryFixture(args: {
     recordDir,
     directory,
     capturedPrefill: () => capturedPrefill,
-    capturedCli: () => capturedCli
+    capturedCli: () => capturedCli,
+    followUp: async (dispatchId: string, spec: string) => {
+      expectedTask = spec
+      return call('orchestration.send', {
+        from: 'term_coord', to: `dispatch:${dispatchId}`, subject: 'Fictional next task', body: spec
+      })
+    }
   }
 }
 
 describe('doubao worker start through the real orchestration.workerStart RPC entry', () => {
+  it('inherits a session captured during release even when the resumed process emits no session event', async () => {
+    const settings = { agentCmdOverrides: { doubao: 'fixture command replaced before launch' } }
+    const resumed = createDoubaoRpcEntryFixture({
+      session: 'fixture-late-session', mode: 'fail', persistedSettings: settings
+    })
+    const silentCli = join(resumed.directory, 'silent-cli.mjs')
+    writeFileSync(silentCli, "process.stdin.resume(); process.stdin.on('end', () => process.exit(3))\n")
+    settings.agentCmdOverrides.doubao = `node "${silentCli}"`
+    const run = resumed.db.createRun({
+      objective: 'Fictional late capture', coordinatorHandle: 'term_coord', coordinatorPaneKey
+    })
+    const { dispatch } = resumed.db.createStartingWorkerDispatch({
+      creator: { kind: 'system' }, maxDepth: 10, taskRunId: run.id,
+      taskSpec: 'Earlier fictional work', startOptions: { agent: 'doubao' }
+    })
+    resumed.db.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id, handle: 'term_late_fixture', paneKey: 'tab_late:fixture',
+      processIncarnation: 'fixture-late-incarnation', worktreeId: 'repo::worktree',
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+      effects: [], setupState: 'not_applicable', terminalOwnership: 'created'
+    })
+    resumed.db.failWorkerStart(dispatch.id, 'dispatch_input', 'Fictional prior exit')
+    resumed.db.requestWorkerTerminalRelease(dispatch.id)
+    const source = resumed.db.getWorkerTerminalResourceByOwner(dispatch.id)!
+    expect(source.resume_session).toBeNull()
+    vi.mocked(resumed.runtime.showManagedTerminalWorkspace).mockImplementationOnce(async () => {
+      const receiptDir = join(resumed.directory, 'orca-doubao-adapter-session')
+      mkdirSync(receiptDir, { recursive: true })
+      const startedAt = Math.max(Date.now(), orchestrationTimestampToMs(dispatch.created_at))
+      writeFileSync(join(receiptDir, '0123456789abcdef.json'),
+        JSON.stringify({ nonce: '0123456789abcdef', terminalHandle: source.terminal_handle, paneKey: source.pane_key,
+          dispatchId: dispatch.id, sessionId: 'fixture-late-session', startedAt, capturedAt: startedAt }))
+      writeFileSync(join(receiptDir, `${Buffer.from(source.terminal_handle).toString('base64url')}.json`),
+        JSON.stringify({ nonce: '0123456789abcdef' }))
+      captureWorkerResumeSession(resumed.runtime, resumed.db, source,
+        orchestrationTimestampToMs(dispatch.created_at))
+      resumed.db.settleWorkerTerminalRelease(source.id, dispatch.id)
+      return { id: 'repo::worktree' } as never
+    })
+    const receipt = await resumed.followUp(dispatch.id, '  fictional next task\r\n🚀  ')
+    expect(receipt).toMatchObject({ delivery: 'reopened', followUpOf: dispatch.id, state: 'ready' })
+    expect((await resumed.requirePane().fixture.worker.exited).code).toBe(3)
+    const successor = resumed.db.db.prepare('SELECT id FROM dispatch_contexts WHERE follow_up_of_dispatch_id = ?')
+      .get(dispatch.id) as { id: string }
+    expect(JSON.parse(resumed.db.getWorkerTerminalResourceByOwner(successor.id)!.resume_session!))
+      .toMatchObject({ agent: 'doubao', providerSession: { key: 'session_id', id: 'fixture-late-session' } })
+  }, 120_000)
+
+  it('captures the adapter session receipt before worker-stop closes the pane', async () => {
+    const fx = createDoubaoRpcEntryFixture({ session: 'fixture-stop-session', mode: 'hang' })
+    const started = await fx.startWorker({ spec: 'fictional stop-session capture', timeoutMs: 90_000 })
+    const resource = fx.db.getWorkerTerminalResourceByOwner(started.dispatchId)!
+
+    // Startup may or may not have captured the session already. Wait for the real receipt,
+    // then clear persisted state so only stop-time capture can satisfy the assertion.
+    const receiptPath = join(
+      fx.directory,
+      'orca-doubao-adapter-session',
+      `${Buffer.from(fx.requirePane().handle).toString('base64url')}.json`
+    )
+    const deadline = Date.now() + 20_000
+    while (!existsSync(receiptPath) && Date.now() < deadline) {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 25))
+    }
+    expect(existsSync(receiptPath)).toBe(true)
+    fx.db.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL WHERE id = ?')
+      .run(resource.id)
+    expect(fx.db.getWorkerTerminalResource(resource.id)!.resume_session).toBeNull()
+    vi.mocked(fx.runtime.closeTerminal).mockImplementationOnce(async (handle) => {
+      expect(JSON.parse(fx.db.getWorkerTerminalResource(resource.id)!.resume_session!))
+        .toMatchObject({ agent: 'doubao', providerSession: { key: 'session_id', id: 'fixture-stop-session' } })
+      return { handle, tabId: 'tab-doubao', ptyKilled: true } as never
+    })
+
+    const stopped = await fx.call('orchestration.workerStop', { dispatch: started.dispatchId })
+    expect(stopped).toMatchObject({ dispatchId: started.dispatchId, state: 'stopped' })
+    expect(JSON.parse(fx.db.getWorkerTerminalResource(resource.id)!.resume_session!))
+      .toMatchObject({ agent: 'doubao', providerSession: { key: 'session_id', id: 'fixture-stop-session' } })
+  }, 120_000)
+
+  it('retains the adapter session when worker-release proves a missing pane has exited', async () => {
+    const fx = createDoubaoRpcEntryFixture({ session: 'fixture-release-session', mode: 'fail' })
+    const started = await fx.startWorker({ spec: 'fictional exited-session capture', timeoutMs: 90_000 })
+    const pane = fx.requirePane()
+    expect(await pane.fixture.worker.exited).toMatchObject({ code: 3 })
+    const resource = fx.db.getWorkerTerminalResourceByOwner(started.dispatchId)!
+    const receiptPath = join(
+      fx.directory,
+      'orca-doubao-adapter-session',
+      `${Buffer.from(pane.handle).toString('base64url')}.json`
+    )
+    expect(existsSync(receiptPath)).toBe(true)
+    expect(fx.db.settleWorkerReport({
+      dispatchId: started.dispatchId,
+      taskId: started.taskId,
+      outcome: 'failed',
+      result: 'Fictional worker failure'
+    }).action).toBe('settled')
+    // Model a receipt that arrived after startup polling stopped, while the pane was closing.
+    fx.db.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL WHERE id = ?')
+      .run(resource.id)
+    vi.mocked(fx.runtime.showTerminal).mockRejectedValue(new Error('terminal_handle_stale'))
+    vi.spyOn(fx.runtime, 'resolveTerminalHandleByProcessIncarnation').mockReturnValue(null)
+    vi.spyOn(fx.runtime, 'inspectTerminalProcessIncarnationLiveness').mockImplementation(
+      async (incarnation) => incarnation === pane.incarnation ? 'exited' : 'unverifiable'
+    )
+
+    const released = await fx.call('orchestration.workerRelease', { dispatch: started.dispatchId })
+    expect(released).toMatchObject({ dispatchId: started.dispatchId, state: 'released', processAction: 'none' })
+    expect(JSON.parse(fx.db.getWorkerTerminalResource(resource.id)!.resume_session!)).toMatchObject({
+      agent: 'doubao', providerSession: { key: 'session_id', id: 'fixture-release-session' }
+    })
+  }, 120_000)
+
+  it('reopens a closed Doubao conversation through normal task-carry startup without earlier work', async () => {
+    const fx = createDoubaoRpcEntryFixture({ session: 'fixture-saved-conversation', mode: 'fail' })
+    const run = fx.db.createRun({
+      objective: 'Fictional resume', coordinatorHandle: 'term_coord', coordinatorPaneKey
+    })
+    const { dispatch } = fx.db.createStartingWorkerDispatch({
+      creator: { kind: 'system' }, maxDepth: 10,
+      taskRunId: run.id, taskSpec: 'Earlier fictional work must not enter the next prompt',
+      startOptions: { agent: 'doubao' }
+    })
+    fx.db.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id, handle: 'term_closed_fixture', paneKey: 'tab_closed:fixture',
+      processIncarnation: 'fixture-closed-incarnation', worktreeId: 'repo::worktree',
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+      effects: [], setupState: 'not_applicable', terminalOwnership: 'created'
+    })
+    const resource = fx.db.getWorkerTerminalResourceByOwner(dispatch.id)!
+    const saved = JSON.stringify({
+      agent: 'doubao', providerSession: { key: 'session_id', id: 'fixture-saved-conversation' },
+      connectionId: null
+    })
+    fx.db.db.prepare('UPDATE worker_terminal_resources SET resume_session = ? WHERE id = ?')
+      .run(saved, resource.id)
+    fx.db.failWorkerStart(dispatch.id, 'dispatch_input', 'Fictional prior exit')
+    fx.db.requestWorkerTerminalRelease(dispatch.id)
+    fx.db.settleWorkerTerminalRelease(resource.id, dispatch.id)
+    const nextTask = '  下一项任务 "quoted" `literal` $notExpanded\r\nkeep whitespace 🚀  '
+    const receipt = await fx.followUp(dispatch.id, nextTask)
+    expect(receipt).toMatchObject({ delivery: 'reopened', followUpOf: dispatch.id, state: 'ready' })
+    const exit = await fx.requirePane().fixture.worker.exited
+    expect(exit.code).toBe(3)
+    expect(JSON.parse(readFileSync(join(fx.recordDir, 'received-meta.json'), 'utf8')).argv)
+      .toEqual(['--mode', 'fail', '--resume', 'fixture-saved-conversation', '-p', '-'])
+    expect(readFileSync(join(fx.recordDir, 'received-task.txt'))).toEqual(Buffer.from(nextTask))
+    expect(fx.typedBriefs).toEqual([])
+    const successor = fx.db.db.prepare('SELECT id FROM dispatch_contexts WHERE follow_up_of_dispatch_id = ?')
+      .get(dispatch.id) as { id: string }
+    expect(fx.db.getWorkerTerminalResourceByOwner(successor.id)?.resume_session).toBe(saved)
+  }, 120_000)
+
   it(
     'carries the task on the launch, hands over a ready start, binds authority and records the liveness fact',
     async () => {
@@ -290,7 +470,6 @@ describe('doubao worker start through the real orchestration.workerStart RPC ent
       expect(
         fx.db.isDispatchProcessCurrent({
           dispatchId: started.dispatchId,
-          handle: pane.handle,
           paneKey: pane.paneKey,
           processIncarnation: pane.incarnation
         })
@@ -316,6 +495,19 @@ describe('doubao worker start through the real orchestration.workerStart RPC ent
       await vi.waitFor(
         () => expect(pane.fixture.worker.stdoutText()).toContain('DOUBAO_WORKER_READY'),
         { timeout: 30_000, interval: 250 }
+      )
+      // The real CLI's stderr session event must become durable worker lineage via the production
+      // workerStart path, not a fixture-specific session file or a hook/status mock.
+      await vi.waitFor(
+        () => {
+          const resource = fx.db.getWorkerTerminalResourceByOwner(started.dispatchId)
+          expect(resource?.resume_session).toBeTruthy()
+          expect(JSON.parse(resource!.resume_session!)).toMatchObject({
+            agent: 'doubao',
+            providerSession: { key: 'session_id', id: 'rpc-entry-ready' }
+          })
+        },
+        { timeout: 10_000, interval: 100 }
       )
       // The worker's process is still live after the hand-over, and nothing was typed after it:
       // the task already rode the launch, so no typed brief exists.
@@ -458,7 +650,6 @@ describe('doubao worker start through the real orchestration.workerStart RPC ent
       expect(
         fx.db.isDispatchProcessCurrent({
           dispatchId: started.dispatchId,
-          handle: pane.handle,
           paneKey: pane.paneKey,
           processIncarnation: pane.incarnation
         })

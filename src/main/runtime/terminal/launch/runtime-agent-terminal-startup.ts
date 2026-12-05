@@ -186,6 +186,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
         isRemote,
         ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
         ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
+        ...(opts.launchCommand ? { launchCommand: opts.launchCommand } : {}),
         shell: agentLaunchQuotingShell(runtime),
         sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
         ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
@@ -243,10 +244,16 @@ async function buildRuntimeAgentTerminalStartupOptions(
   // Account routing rides over the plan's own env and the worker-start report identity, as a
   // local launch's auth patch does.
   const env = opts.accountEnv
-    ? { ...startupPlan.env, ...(opts.orchestrationReportEnv ?? {}), ...opts.accountEnv }
+    ? {
+        ...startupPlan.env,
+        ...(opts.orchestrationReportEnv ?? {}),
+        ...(opts.startupEnv ?? {}),
+        ...opts.accountEnv
+      }
     : {
         ...startupPlan.env,
-        ...(opts.orchestrationReportEnv ?? {})
+        ...(opts.orchestrationReportEnv ?? {}),
+        ...(opts.startupEnv ?? {})
       }
   return {
     ...opts,

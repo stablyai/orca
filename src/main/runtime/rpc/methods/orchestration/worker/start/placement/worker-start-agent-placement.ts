@@ -69,6 +69,9 @@ type WorkerAgentPlacementArgs = {
   mode: WorkerStartModeReceipt
   parentPermission: CoordinatorChatPermission | undefined
   agent: TuiAgent | undefined
+  /** A named custom agent's own command, resolved from the saved entry; it replaces the base
+   *  agent's Settings command for this launch only. */
+  launchCommand?: string
   launch: {
     preferences: AgentLaunchPreferences | undefined
     receipt: OrchestrationWorkerLaunchReceipt
@@ -216,6 +219,7 @@ async function launchWorkerAgent(
             withAgentTerminal: startupAgent !== undefined,
             promisedAgentChat,
             onWorkspaceCreated,
+            ...(args.launchCommand ? { launchCommand: args.launchCommand } : {}),
             ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
             ...(startupPrompt ? { startupPrompt } : {}),
             ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),

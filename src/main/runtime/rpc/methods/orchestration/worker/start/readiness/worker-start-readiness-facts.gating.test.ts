@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
-import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
@@ -153,7 +152,7 @@ async function gatingHarness(waitShape: RuntimeTerminalWait) {
         runId,
         taskId,
         launch: createWorkerLaunchReceipt({ agent: 'doubao' }),
-        mode: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: 'gating fixture' }
+        mode: { mode: 'terminal' as const, preferred: 'terminal' as const, reason: 'requested' as const, detail: 'gating fixture' }
       },
       handOver,
       bindTerminal,
@@ -235,10 +234,8 @@ describe('worker-start readiness fact gating', () => {  it('records no liveness 
     const releasedPromise = new Promise((resolveReleased) => {
       released = resolveReleased
     })
-    let capturedSignal: AbortSignal | undefined
     waitForTerminal.mockImplementation(
       (_handle: string, options: { signal?: AbortSignal }) => {
-        capturedSignal = options.signal
         // A real transport refuses a wait whose signal is already aborted instead of hanging.
         if (options.signal?.aborted) {
           released?.()
@@ -248,7 +245,7 @@ describe('worker-start readiness fact gating', () => {  it('records no liveness 
           release = resolveWait
           options.signal?.addEventListener('abort', () => {
             rejectWait(new Error('aborted'))
-            released()
+            released?.()
           }, { once: true })
         })
       }

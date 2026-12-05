@@ -27,6 +27,10 @@ import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as SESSION_CODES } from '../..
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import { checkedWorkerOrigin } from '../../bots-items-worker-origin'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
+import {
+  assertWorkerCustomAgentSelectable,
+  readCustomTuiAgents
+} from './start/launch/worker-custom-agent-preflight'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
@@ -161,6 +165,27 @@ export async function prepareWorkerStart(
       'invalid_argument',
       '--timeout-ms is too large for worker-start transport grace; the derived timeout must fit within the timer limit.'
     )
+  }
+  if (params.on && params.customAgent) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      "--custom-agent cannot combine with --on: the named custom agent lives in this server's Settings, and a remote worker runs the remote host's own settings. No effects were applied.",
+      { effectsApplied: false }
+    )
+  }
+  if (params.customAgent) {
+    // The named custom agent is refused before anything is created, so an unknown or unusable
+    // selector never binds a Run or creates a Task. The agent-conflict check (against the agent
+    // the start resolves) runs later, once aliases are resolved.
+    const clientSettings = runtime.getClientSettings()
+    assertWorkerCustomAgentSelectable({
+      customTuiAgents: readCustomTuiAgents(clientSettings),
+      selector: params.customAgent,
+      ...(clientSettings.disabledTuiAgents
+        ? { disabledTuiAgents: clientSettings.disabledTuiAgents }
+        : {}),
+      ...(params.terminal ? { terminal: params.terminal } : {})
+    })
   }
   if (params.on && params.terminal?.startsWith(ORCA_SESSION_ADDRESS_PREFIX)) {
     // Refused here, before any remote call: an Orca session ID names a chat only on its own host.

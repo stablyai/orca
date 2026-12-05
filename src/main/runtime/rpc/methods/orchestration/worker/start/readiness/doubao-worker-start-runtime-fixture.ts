@@ -21,7 +21,6 @@
 //     division production makes for panes without shell integration
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { TerminalExitCause } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { launchWorkerProcess, type WorkerProcess, type ExitInfo } from '../../../../../../../../shared/agent-launch/startup/doubao-worker-test-harness'
 
@@ -78,7 +77,7 @@ export function launchDoubaoWorkerTerminalFixture(args: {
     }
   }, POLL_MS)
   const recentOutput = (): string => chunks.join('').slice(-OUTPUT_BUFFER_CHARS)
-  const exitedCause = (): TerminalExitCause | null => {
+  const exitedCause = (): { kind: 'exited'; exitCode: number } | null => {
     if (!exit || 'spawnError' in exit) {
       return null
     }
@@ -146,7 +145,7 @@ export function launchDoubaoWorkerTerminalFixture(args: {
                 satisfied: true,
                 status: 'exited' as const,
                 exitCode: 'spawnError' in info ? null : info.code,
-                exitCause: exitedCause()
+                exitCause: exitedCause() ?? undefined
               })
             },
             (error: unknown) => {

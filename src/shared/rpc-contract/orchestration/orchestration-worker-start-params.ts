@@ -35,6 +35,10 @@ export const WorkerStartParams = lazyZodSchema(() =>
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
       agent: OptionalString,
+      /** A named custom agent (Settings → Custom TUI agents) by id or name. Its own command
+       *  launches this worker instead of the base agent's Settings command, the way the launch
+       *  menu does it. The command itself comes from the saved entry, never from the caller. */
+      customAgent: OptionalString,
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,

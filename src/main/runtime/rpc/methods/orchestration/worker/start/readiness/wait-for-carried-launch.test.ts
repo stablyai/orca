@@ -329,6 +329,7 @@ describe('carried exit watcher (noteCarriedExitWhenDone)', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- fake db shapes only the fact-writing surface
       db: db as never,
       dispatchId: 'ctx_watch_1',
+      launchedAt: Date.now(),
       ptyId: () => 'pty-1',
       handle: 'term_1'
     })
@@ -356,6 +357,7 @@ describe('carried exit watcher (noteCarriedExitWhenDone)', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- fake db shapes only the fact-writing surface
       db: db as never,
       dispatchId: 'ctx_watch_2',
+      launchedAt: Date.now(),
       ptyId: () => 'pty-1',
       handle: 'term_1'
     })
@@ -381,6 +383,7 @@ describe('carried exit watcher (noteCarriedExitWhenDone)', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- fake db shapes only the fact-writing surface
       db: db as never,
       dispatchId: 'ctx_watch_3',
+      launchedAt: Date.now(),
       ptyId: () => 'pty-1',
       handle: 'term_1'
     })
@@ -412,6 +415,7 @@ describe('carried exit watcher (noteCarriedExitWhenDone)', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- fake db shapes only the fact-writing surface
       db: db as never,
       dispatchId: 'ctx_watch_4',
+      launchedAt: Date.now(),
       ptyId: () => 'pty-1',
       handle: 'term_1'
     })
@@ -436,6 +440,7 @@ describe('carried exit watcher (noteCarriedExitWhenDone)', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- fake db shapes only the fact-writing surface
       db: db as never,
       dispatchId: 'ctx_watch_5',
+      launchedAt: Date.now(),
       ptyId: () => 'pty-1',
       handle: 'term_1'
     })

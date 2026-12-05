@@ -23,6 +23,9 @@ type WorkerSurfaceFactoryArgs = {
   taskId: string
   parentPermission?: CoordinatorChatPermission
   launch: { preferences?: AgentLaunchPreferences }
+  /** A named custom agent's own command; it launches this worker instead of the base agent's. */
+  launchCommand?: string
+  params: { startupEnv?: Record<string, string> }
   effects: WorkerEffect[]
 }
 
@@ -71,7 +74,9 @@ export function workerSurfaceFactory(
         runtime: args.runtime,
         worktreeId,
         agent,
+        ...(args.launchCommand ? { launchCommand: args.launchCommand } : {}),
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(args.params.startupEnv ? { startupEnv: args.params.startupEnv } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         taskId: args.taskId,
