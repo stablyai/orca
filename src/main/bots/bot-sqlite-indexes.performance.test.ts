@@ -209,6 +209,7 @@ describe('bot SQLite partial/covering index query plans', () => {
     })
   })
 
+  // #57100: item changes must leave other owners' counts cached.
   it.each([20, 200])('recounts only the changed owner among %i bots', (botCount) => {
     const store = BotItemsStore.open(':memory:')
     disposables.push(store)

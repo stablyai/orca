@@ -11,6 +11,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+// #57100: an aged unread item must not keep paired refreshes running after Activity closes.
 it('keeps an unread-mark reader idle after Activity closes and still reads on item notices', async () => {
   vi.useFakeTimers()
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
