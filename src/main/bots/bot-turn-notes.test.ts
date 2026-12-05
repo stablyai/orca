@@ -264,7 +264,7 @@ it('names a Waiting item only while it still waits when the note is said', async
   expect(unrouted).not.toContain('nothing is running for it')
   expect(unrouted).toContain('Item 8 "Works" is In progress')
   expect(unrouted).toContain('Item 7 "Waits" has been Waiting')
-  // A chat whose records can't be read loses only the idle note.
+  // A chat whose records can't be read: its items are no one's this turn, and the turn goes on.
   const unreadable = await note(async () => new Map([['uid-7', 'e1']]), 'throws')
   expect(unreadable).not.toContain('nothing is running for it')
   expect(unreadable).toContain('Item 8 "Works" is In progress')

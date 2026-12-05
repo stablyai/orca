@@ -304,26 +304,30 @@ describe('a Waiting item nothing linked will wake', () => {
     expect(say([seven, nine], () => 'chat')).toBeNull()
   })
 
-  it('gives no note while one chat cannot be routed, so what was said stays said', async () => {
+  it("treats a chat whose routing throws as no one's this turn", async () => {
     const idle = [
       { number: 7, key: 'e1', chatId: 'chat' },
       { number: 9, key: 'e1', chatId: 'broken' }
     ]
-    const turn = (sessionForChat: (chatId: string) => string | null) =>
-      botTurnIdleItems(
-        { idle },
-        { sessionId: 'chat', said: undefined, looking: false, sessionForChat, timeoutMs: 500 },
-        async () => new Map()
-      )
-    expect((await turn((id) => id)).sessionForChat).toBeDefined()
-    const broken = await turn((id) => {
-      if (id === 'broken') {
-        throw new Error('records unreadable')
-      }
-      return id
-    })
-    expect(broken.sessionForChat).toBeUndefined()
-    expect(broken.items).toEqual(idle)
+    const turn = await botTurnIdleItems(
+      { idle },
+      {
+        sessionId: 'chat',
+        said: undefined,
+        looking: false,
+        sessionForChat: (id) => {
+          if (id === 'broken') {
+            throw new Error('records unreadable')
+          }
+          return id
+        },
+        timeoutMs: 500
+      },
+      async () => new Map()
+    )
+    expect(turn.items).toEqual(idle)
+    expect(turn.sessionForChat?.('broken')).toBeNull()
+    expect(turn.sessionForChat?.('chat')).toBe('chat')
   })
 
   it('gets the Waiting note, apart from In progress ones', () => {

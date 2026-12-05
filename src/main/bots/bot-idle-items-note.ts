@@ -145,19 +145,17 @@ export async function botTurnIdleItems(
   const lookNumbers = new Set(turn.looking ? work.idleLookItems?.map(({ number }) => number) : [])
   const routed = new Map<string, string | null>()
   const route = turn.sessionForChat
-  let unrouted = false
   const sessionForChat =
     route &&
     ((chatId: string): string | null => {
       if (!routed.has(chatId)) {
-        // A chat whose records can't be read is no one's, and the note is skipped this turn, so
-        // what it said stays said.
+        // A chat whose records can't be read is no one's this turn, like one the router can't
+        // place (null); the note keeps what it said of such an item.
         let session: string | null
         try {
           session = route(chatId)
         } catch {
           session = null
-          unrouted = true
         }
         routed.set(chatId, session)
       }
@@ -175,13 +173,9 @@ export async function botTurnIdleItems(
   )
   const kept = new Set(items.map(({ number }) => number))
   const left = new Set(idle.flatMap(({ number }) => (kept.has(number) ? [] : [number])))
-  // Every idle item routed, so no note is given while one chat's records can't be read.
-  for (const { chatId } of items) {
-    sessionForChat?.(chatId)
-  }
   return {
     items,
-    sessionForChat: unrouted ? undefined : sessionForChat,
+    sessionForChat,
     known: work.idleKnown && new Set([...work.idleKnown].filter((number) => !left.has(number))),
     lookItems: (work.idleLookItems ?? []).filter(
       ({ number }) => lookNumbers.has(number) && kept.has(number)
