@@ -193,6 +193,7 @@ export function queueWorkspaceDelete<T>(
   requested: Partial<Record<RemovalFlag, boolean>> &
     Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
+      validateBeforeQueue?: boolean
     },
   resolve: () => Promise<RuntimeWorktreeRemovalTarget>,
   run: (
@@ -209,7 +210,16 @@ export function queueWorkspaceDelete<T>(
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true
   }
   let target: RuntimeWorktreeRemovalTarget | undefined
-  const resolveTarget = async () => (target ??= await resolve())
+  let pendingResolve: Promise<RuntimeWorktreeRemovalTarget> | undefined
+  const resolveTarget = (): Promise<RuntimeWorktreeRemovalTarget> => {
+    if (!pendingResolve) {
+      pendingResolve = resolve().then((resolved) => {
+        target = resolved
+        return resolved
+      })
+    }
+    return pendingResolve
+  }
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.
     key: `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
@@ -231,17 +241,21 @@ export function queueWorkspaceDelete<T>(
   if (!queue) {
     return command.run()
   }
-  // A pinned id already has the same queue key as its canonical spelling. Reserve it before Git reads.
-  const key = hostId ? explicitKey([], selector, hostId) : null
-  return key
-    ? queue.submit(key, command)
-    : queue.submitResolving(async () => {
-        const resolved = await resolveTarget()
-        return workspaceLifecycleKey(
-          worktreeRemovalTargetHost(resolved, hostId) ?? LOCAL_EXECUTION_HOST_ID,
-          resolved.id
-        )
-      }, command)
+  // A pinned id already has the same queue key as its canonical spelling. Reserve it before Git reads,
+  // unless per-caller validation must run before coalescing or cancelling queued work.
+  const key = !requested.validateBeforeQueue && hostId ? explicitKey([], selector, hostId) : null
+  if (key) {
+    // Capture checkout identity on arrival so an external replacement during a queue wait is refused.
+    resolveTarget().catch(() => {})
+    return queue.submit(key, command)
+  }
+  return queue.submitResolving(async () => {
+    const resolved = await resolveTarget()
+    return workspaceLifecycleKey(
+      worktreeRemovalTargetHost(resolved, hostId) ?? LOCAL_EXECUTION_HOST_ID,
+      resolved.id
+    )
+  }, command)
 }
 
 /** Archive deletes the checkout, so it queues as a delete; its own key refuses to join a plain delete. */

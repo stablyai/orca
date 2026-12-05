@@ -57,7 +57,7 @@ export const WORKTREE_REMOVE_METHOD = defineMethod({
         runtime,
         selector,
         selectedHost,
-        params,
+        { ...params, validateBeforeQueue: !resolved && Boolean(params.removalCaller) },
         resolve,
         (target, removal) => {
           const targetSelector = `id:${target.id}`

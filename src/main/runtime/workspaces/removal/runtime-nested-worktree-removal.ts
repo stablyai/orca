@@ -16,8 +16,10 @@ import {
   type RemoveManagedWorktreeOptions,
   type RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
+import type { AcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import {
   assertRuntimeWorktreeRemovalTargetUnchanged,
+  captureCheckoutGuardForRemovalTarget,
   worktreeRemovalTargetFromKnownCheckout
 } from './runtime-worktree-removal-target'
 import { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
@@ -98,7 +100,11 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   hostId: ExecutionHostId | undefined
   approved: readonly NestedWorktreeRemovalApproval[]
   force: boolean
-  removeChild: (worktreeId: string, child: GitWorktreeInfo) => Promise<RemoveWorktreeResult>
+  removeChild: (
+    worktreeId: string,
+    child: GitWorktreeInfo,
+    checkoutGuard?: AcceptedCheckoutGuard
+  ) => Promise<RemoveWorktreeResult>
   removeTarget: () => Promise<RemoveWorktreeResult & { warning?: string }>
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   if (!args.force) {
@@ -118,13 +124,28 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   ])
   assertNestedWorktreeRemovalApproval(plan, args.approved)
   await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.target)
+  // Bind each approved nested child to its current checkout marker before deleting any sibling.
+  const childGuards = new Map<string, AcceptedCheckoutGuard | undefined>()
+  for (const child of plan.slice(0, -1)) {
+    const childId = `${args.target.repoId}::${child.path}`
+    childGuards.set(
+      child.path,
+      await captureCheckoutGuardForRemovalTarget(
+        args.store,
+        { id: childId, repoId: args.target.repoId, path: child.path, owner: args.target.owner },
+        args.hostId
+      )
+    )
+  }
   const children = await removeNestedWorktreePlanChildren(
     args.target.repoId,
     plan,
     async (id, child) => {
       await assertRuntimeCheckoutUnchanged(args.store, args.target, args.hostId, child)
       await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.target)
-      return args.removeChild(id, child)
+      const childGuard = childGuards.get(child.path)
+      await childGuard?.verify()
+      return args.removeChild(id, child, childGuard)
     }
   )
   if (children.replacementCheckoutAtPath) {
@@ -180,15 +201,18 @@ export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemove
       approved,
       force: options.force === true,
       // The parent's nested-worktree guard re-lists, so each child must be gone before the next step.
-      removeChild: (worktreeId, child) =>
+      removeChild: (worktreeId, child, checkoutGuard) =>
         this.removeManagedWorktree(`id:${worktreeId}`, {
           ...removalOptions,
-          resolvedTarget: worktreeRemovalTargetFromKnownCheckout(
-            store,
-            { id: worktreeId, repoId: target.repoId, path: child.path },
-            target.owner,
-            hostId ?? LOCAL_EXECUTION_HOST_ID
-          ),
+          resolvedTarget: {
+            ...worktreeRemovalTargetFromKnownCheckout(
+              store,
+              { id: worktreeId, repoId: target.repoId, path: child.path },
+              target.owner,
+              hostId ?? LOCAL_EXECUTION_HOST_ID
+            ),
+            ...(checkoutGuard ? { checkoutGuard } : {})
+          },
           waitForBackgroundRemoval: true
         }),
       removeTarget: () =>

@@ -11,6 +11,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import { RpcDispatcher } from '../../rpc/dispatcher'
 import { WORKTREE_METHODS } from '../../rpc/methods/workspaces/worktree'
 import { WORKTREE_ARCHIVE_METHODS } from '../../rpc/methods/workspaces/worktree-archive-methods'
+import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 
@@ -69,9 +70,13 @@ it('refuses a replacement at the same path, branch and Git admin directory', asy
   }
 })
 
-it.each(['worktree.rm', 'worktree.archive'] as const)(
+it.each([
+  ['worktree.rm (path)', 'worktree.rm', false],
+  ['worktree.rm (pinned id)', 'worktree.rm', true],
+  ['worktree.archive', 'worktree.archive', false]
+] as const)(
   'refuses an out-of-band replacement while unguarded %s waits in the lifecycle queue',
-  async (method) => {
+  async (_label, method, pinnedId) => {
     const { scratch, path, canonicalPath, repo, git } = await initReplacementFixture()
     try {
       const store = partialRuntimeStore({
@@ -112,7 +117,12 @@ it.each(['worktree.rm', 'worktree.archive'] as const)(
           method,
           params:
             method === 'worktree.rm'
-              ? { worktree: `path:${canonicalPath}`, force: true, waitForBackgroundRemoval: true }
+              ? {
+                  worktree: pinnedId ? `id:${worktreeId}` : `path:${canonicalPath}`,
+                  ...(pinnedId ? { hostId: 'local' } : {}),
+                  force: true,
+                  waitForBackgroundRemoval: true
+                }
               : { worktree: `path:${canonicalPath}` }
         })
         await resolved.promise
@@ -138,6 +148,60 @@ it.each(['worktree.rm', 'worktree.archive'] as const)(
     }
   }
 )
+
+it('refuses a nested child replaced with the same branch and HEAD after approval', async () => {
+  const { scratch, repoPath, path, canonicalPath, repo, git } = await initReplacementFixture()
+  try {
+    const childPath = join(path, 'nested')
+    await git(['worktree', 'add', '-qb', 'nested-feature', childPath])
+    const listed = await listWorktreesStrict(repoPath)
+    const parentInfo = listed.find((item) => item.path === canonicalPath)!
+    const childInfo = listed.find((item) => item.path.endsWith('nested'))!
+    const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => [repo] }))
+    const childMarker = join(childInfo.path, '.git')
+    const originalChild = await open(childMarker)
+    const lockEntered = Promise.withResolvers<void>()
+    const releaseLock = Promise.withResolvers<void>()
+    const holdAcceptance = runSerializedWorktreeRemovalAcceptance(repo.path, async () => {
+      lockEntered.resolve()
+      await releaseLock.promise
+    })
+    try {
+      await lockEntered.promise
+      const originalRemove = runtime.removeManagedWorktree.bind(runtime)
+      const childReachedRemove = Promise.withResolvers<void>()
+      vi.spyOn(runtime, 'removeManagedWorktree').mockImplementationOnce(async (...args) => {
+        childReachedRemove.resolve()
+        return originalRemove(...args)
+      })
+      const childRemoved = runtime.removeManagedWorktreeWithNested(
+        `id:${repo.id}::${canonicalPath}`,
+        [
+          { path: parentInfo.path, head: parentInfo.head, branch: parentInfo.branch },
+          { path: childInfo.path, head: childInfo.head, branch: childInfo.branch }
+        ],
+        { force: true, hostId: 'local' }
+      )
+      // Wait for approval + child guard capture to reach serialized acceptance before swapping the child.
+      await childReachedRemove.promise
+      await git(['worktree', 'remove', '--force', childInfo.path])
+      await git(['worktree', 'add', '-q', childInfo.path, 'nested-feature'])
+      await writeFile(join(childInfo.path, 'keep-child.txt'), 'replacement-child')
+      releaseLock.resolve()
+      await holdAcceptance
+      await expect(childRemoved).rejects.toThrow('A different checkout is now at')
+      expect(await readFile(join(childInfo.path, 'keep-child.txt'), 'utf8')).toBe(
+        'replacement-child'
+      )
+    } finally {
+      releaseLock.resolve()
+      await holdAcceptance
+      await originalChild.close()
+    }
+  } finally {
+    await removeTree(scratch)
+  }
+})
 
 it('refuses deletion when the project registration changes after target resolution', async () => {
   const { scratch, path, canonicalPath, repo } = await initReplacementFixture()

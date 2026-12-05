@@ -15,7 +15,10 @@ import { isRuntimePathAbsolute } from '../../../../shared/file-access/cross-plat
 import { differentCheckoutAtPathError } from '../../../../shared/worktree/removal/removal'
 import { worktreeLineageRevision } from '../../../ipc/worktrees/metadata/worktree-lineage-revision'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { captureAcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import {
+  captureAcceptedCheckoutGuard,
+  type AcceptedCheckoutGuard
+} from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { getWorktreeScanMutationRevision } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
@@ -196,15 +199,16 @@ async function resolveCatalogWorktree(
   return worktree
 }
 
-export async function resolveRuntimeWorktreeRemovalTarget(
-  args: RemovalSelection
-): Promise<RuntimeWorktreeRemovalTarget> {
-  const target = await resolveSelectedWorktree(args)
-  if (!args.store) {
-    return target
+export async function captureCheckoutGuardForRemovalTarget(
+  store: RuntimeStore | null,
+  target: RuntimeWorktreeRemovalTarget,
+  requiredHostId?: ExecutionHostId
+): Promise<AcceptedCheckoutGuard | undefined> {
+  if (!store) {
+    return undefined
   }
   const repo = target.owner?.kind === 'resolved' ? target.owner.repo : undefined
-  const hostId = worktreeRemovalTargetHost(target, args.requiredHostId)
+  const hostId = worktreeRemovalTargetHost(target, requiredHostId)
   if (
     !repo ||
     hostId !== LOCAL_EXECUTION_HOST_ID ||
@@ -213,10 +217,21 @@ export async function resolveRuntimeWorktreeRemovalTarget(
     target.registered?.git.isMainWorktree ||
     areWorktreePathsEqual(repo.path, target.path)
   ) {
-    return target
+    return undefined
   }
-  const options = getLocalProjectWorktreeGitOptions(args.store, repo)
-  return { ...target, checkoutGuard: await captureAcceptedCheckoutGuard(target.path, options) }
+  return captureAcceptedCheckoutGuard(target.path, getLocalProjectWorktreeGitOptions(store, repo))
+}
+
+export async function resolveRuntimeWorktreeRemovalTarget(
+  args: RemovalSelection
+): Promise<RuntimeWorktreeRemovalTarget> {
+  const target = await resolveSelectedWorktree(args)
+  const checkoutGuard = await captureCheckoutGuardForRemovalTarget(
+    args.store,
+    target,
+    args.requiredHostId
+  )
+  return checkoutGuard ? { ...target, checkoutGuard } : target
 }
 
 function removalTargetMeta(store: RuntimeStore, id: string, hostId?: ExecutionHostId) {
