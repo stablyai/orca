@@ -292,7 +292,12 @@ if (isWindowsTarget) {
   for (const conptyFile of ['conpty.dll', 'OpenConsole.exe']) {
     const dest = join(conptyDestDir, conptyFile)
     copyFileSync(join(conptySourceDir, conptyFile), dest)
-    verifyNativeBinaryFormat(dest, 'win32', targetArch)
+    verifyNativeBinaryFormat(
+      dest,
+      'win32',
+      targetArch,
+      conptyFile.endsWith('.dll') ? { peType: 'dll' } : {}
+    )
   }
 }
 

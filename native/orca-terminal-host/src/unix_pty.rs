@@ -274,7 +274,7 @@ pub fn create_nonblocking_cloexec_pipe() -> io::Result<(OwnedFd, OwnedFd)> {
             return Err(io::Error::last_os_error());
         }
         // SAFETY: both pipe descriptors are freshly created and exclusively owned.
-        return Ok(unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) });
+        Ok(unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) })
     }
     #[cfg(not(target_os = "linux"))]
     {

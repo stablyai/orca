@@ -1167,7 +1167,7 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("create temp dir");
         let bat = dir.join("echo-arg.cmd");
         let sentinel = dir.join("pwned.txt");
-        std::fs::write(&bat, "@echo off\r\necho ARG=%~1\r\n").expect("write batch file");
+        std::fs::write(&bat, "@echo off\r\necho ARG=%1\r\n").expect("write batch file");
 
         let comspec = resolve_comspec(None);
         let arg = format!("hello&echo pwned>{}", sentinel.display());
@@ -1185,14 +1185,15 @@ mod tests {
             .raw_arg(raw_args)
             .output()
             .expect("run cmd.exe");
+        let sentinel_created = sentinel.exists();
         let _ = std::fs::remove_dir_all(&dir);
         assert!(
-            !sentinel.exists(),
+            !sentinel_created,
             "cmd.exe metacharacter injection executed sentinel creation"
         );
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(
-            stdout.contains(&format!("ARG={arg}")),
+            stdout.contains(&format!("ARG=\"{arg}\"")),
             "expected literal arg in stdout, got: {stdout:?}"
         );
     }

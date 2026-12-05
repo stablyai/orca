@@ -799,7 +799,7 @@ jobs:
           EXPECTED_HASH="$expected_hash" node -e '
             const fs = require("node:fs");
             const lines = fs.readFileSync("/tmp/orcad-alpine-ready.log", "utf8").trim().split(/\r?\n/);
-            const ready = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((o) => o && o.event === "orca_server_ready");
+            const ready = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((o) => o && o.type === "orca_server_ready");
             if (!ready) throw new Error("missing orca_server_ready JSON");
             if (ready.health?.terminalDaemon?.state !== "live") throw new Error("expected terminalDaemon.state=live, got " + JSON.stringify(ready.health?.terminalDaemon));
             if (ready.health?.buildHash !== process.env.EXPECTED_HASH) throw new Error("buildHash mismatch: " + ready.health?.buildHash + " vs " + process.env.EXPECTED_HASH);
