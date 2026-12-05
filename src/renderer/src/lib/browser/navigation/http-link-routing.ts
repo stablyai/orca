@@ -2,7 +2,8 @@ import {
   isRemoteLoopbackHttpLink,
   openOwnedSystemHttpLink,
   localhostLabelRouteForHttpLink,
-  openLabeledLocalhostLink
+  openLabeledLocalhostLink,
+  resolveLocalhostLabelUrl
 } from './http-link-localhost-route'
 import type {
   LocalhostLinkRepo,
@@ -27,7 +28,7 @@ import {
 } from './http-link-browser-placement'
 import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
 import { resolveModifierRouting } from './http-link-modifier-routing'
-import { openSystemHttpLink } from './system-http-link-open'
+import { showBrowserOpenFailure } from '../workspace/workspace-browser-open-failure-toast'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -125,7 +126,21 @@ export function canHttpLinkOpenInSourceGroup(
   return state ? canOpenLinkInSourceGroup(state, workspaceId, sourceTabId) : false
 }
 
-export { openSystemHttpLink, openSystemHttpLinkReportingOutcome } from './system-http-link-open'
+/** The one renderer route to the system browser for an address already resolved for it. */
+export async function openSystemHttpLink(url: string): Promise<void> {
+  await openSystemHttpLinkReportingOutcome(url)
+}
+
+/** Reports a failed launch and returns false for callers that need the outcome. */
+export async function openSystemHttpLinkReportingOutcome(url: string): Promise<boolean> {
+  try {
+    await window.api.shell.openUrl(url)
+    return true
+  } catch {
+    showBrowserOpenFailure(null)
+    return false
+  }
+}
 
 export type HttpLinkDestination = 'orca-browser' | 'system-browser' | 'none'
 
@@ -306,18 +321,7 @@ export async function resolveLocalhostHttpLinkDisplayUrl(
   sourceOwner?: HttpLinkSourceOwner
 ): Promise<string | null> {
   const state = storeAccessor?.()
-  if (!state) {
-    return null
-  }
   // Resolve hover and click through the same route so remote loopback cannot borrow a local workspace label.
-  const localhostRoute = localhostLabelRouteForHttpLink(url, state, sourceOwner)
-  if (!localhostRoute) {
-    return null
-  }
-  try {
-    const result = await window.api.localhostWorktreeLabels.register(localhostRoute)
-    return result.url
-  } catch {
-    return null
-  }
+  const route = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
+  return resolveLocalhostLabelUrl(route)
 }
