@@ -1,4 +1,5 @@
 import {
+  nativeChatRoomNameFinished,
   nativeChatRoomNameMatches,
   rankNativeChatRoomMembers,
   type NativeChatMentionHit
@@ -61,13 +62,8 @@ export function nativeChatMentionKeepsQuery<Chat extends { id: string; title: st
   if (nativeChatRoomNameMatches(bots, query)) {
     return true
   }
-  const typed = query.trim().toLowerCase()
-  const finished = (name: string) => name.toLowerCase() === typed
-  if (
-    /\s$/.test(query) &&
-    (bots.some((bot) => !bot.unavailable && finished(bot.name)) ||
-      chats.some(({ chat }) => finished(chat.title)))
-  ) {
+  const titles = chats.map(({ chat }) => ({ name: chat.title }))
+  if (nativeChatRoomNameFinished(bots, query) || nativeChatRoomNameFinished(titles, query)) {
     return false
   }
   return nativeChatChatNameMatches(chats, query).length > 0

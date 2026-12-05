@@ -96,6 +96,15 @@ describe('nativeChatMentionKeepsQuery', () => {
     expect(keeps('Map tiles ')).toBe(false)
     expect(keeps('support tri', triage)).toBe(true)
   })
+
+  it('folds a finished name as bot names do (final and medial sigma)', () => {
+    const greek = [named('os', 'ΟΣ', 'g1', 'ΟΣΚΑΡ triage')]
+    const keepsGreek = (query: string) =>
+      nativeChatMentionKeepsQuery([{ name: 'ΟΣ' }], greek, query)
+    expect(keepsGreek('οσ ')).toBe(false)
+    expect(keepsGreek('ος ')).toBe(false)
+    expect(keepsGreek('ο ')).toBe(true)
+  })
 })
 
 describe('nativeChatTypesMention', () => {
