@@ -24,7 +24,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   workingDispatchItemUids: 'neutral',
   list: 'neutral',
   needsYou: 'neutral',
-  markFacts: 'neutral',
+  needsYouSnapshot: 'neutral',
   viewRows: 'neutral',
   showRows: 'neutral',
   closes: 'neutral',
@@ -117,7 +117,7 @@ export function trackDispatchLinks(
 
   const remote = open(async (op, run, args) => {
     const behavior = OP_LINK_BEHAVIOR[op]
-    // Per item too, for Activity mark prunes: a write to one bot's items leaves a read of another's standing.
+    // As read-state snapshots need it too: another bot's item writes leave a bot's snapshot standing.
     writes?.sent(op, args)
     if (behavior !== 'neutral') {
       // Earlier writes precede a cleanup read in the worker queue. Later writes invalidate its reply.

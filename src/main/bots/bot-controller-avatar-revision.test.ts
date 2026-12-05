@@ -34,12 +34,15 @@ vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 describe('BotController', () => {
   let store: Store
   let bots: BotController
+  /** Each notice the controller sent clients: whether the catalog changed. */
+  let notifications: boolean[]
   const botsRoot = () => botsRootFolder()
 
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-bots-profile-'))
     osHome.dir = mkdtempSync(join(tmpdir(), 'orca-bots-home-'))
     store = createStore()
+    notifications = []
     const projectGroups = new RuntimeProjectGroupController({
       getStore: () => store,
       resolveRepo: vi.fn(),
@@ -52,7 +55,9 @@ describe('BotController', () => {
     })
     bots = new BotController({
       getStore: () => store,
-      notifyBotsWritten: vi.fn(),
+      notifyBotsWritten: (catalogChanged) => {
+        notifications.push(catalogChanged)
+      },
       createFolderWorkspace: async (input) =>
         (await projectGroups.createFolderWorkspace(input)).folderWorkspace,
       deleteFolderWorkspace: vi.fn(async () => undefined),
@@ -247,6 +252,31 @@ describe('BotController', () => {
       const manual = await bots.setAvatarImage(bot.id, squarePng(512, 1))
       expect((await bots.update(bot.id, { ...look, lookAtRevision: 2 })).avatar).toBe(manual.avatar)
       expect(await bots.readAvatarImage(bot.id)).toEqual(Buffer.from(squarePng(512, 1)))
+    })
+
+    it('saves a host-only update that adopts a newer picture from the home as a change clients see', async () => {
+      const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
+      const saved = await bots.setAvatarImage(bot.id, squarePng(512))
+      // The profile's debounced save of the new picture never happened.
+      store.saveBot(bot)
+      vi.useFakeTimers({ toFake: ['Date'], now: bot.updatedAt + 60_000 })
+      try {
+        notifications.length = 0
+        const adopted = await bots.update(bot.id, { itemIntentFence: [['win-1', 1]] })
+        expect(notifications).toEqual([false])
+        expect(adopted).toMatchObject({
+          avatar: saved.avatar,
+          avatarRevision: 1,
+          updatedAt: bot.updatedAt + 60_000
+        })
+        // Nothing left to adopt: the next host-only update leaves the bot as clients see it.
+        vi.setSystemTime(bot.updatedAt + 120_000)
+        const fenced = await bots.update(bot.id, { itemIntentFence: [['win-1', 2]] })
+        expect(fenced.updatedAt).toBe(adopted.updatedAt)
+        expect(notifications).toEqual([false])
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it("keeps the revision in the home's bot.json, so a profile that lost its last save still refuses, renamed or not", async () => {

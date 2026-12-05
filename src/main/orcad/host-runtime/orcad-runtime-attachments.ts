@@ -142,4 +142,6 @@ export function registerOrcadRuntimeShutdownSteps(
   // Stop recovery retries before final profile flush.
   registerCleanup(() => runtime.stopRestoredMailRedrive())
   registerCleanup(() => runtime.stopLegacyWorkerTerminalRecovery())
+  // No background reconcile of a bot's read cursor starts after RPC stops.
+  registerCleanup(() => runtime.botItems.reads.stop())
 }

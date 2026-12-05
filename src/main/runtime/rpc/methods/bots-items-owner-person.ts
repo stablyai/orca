@@ -91,15 +91,3 @@ export function itemMarksOf(context: RpcContext, bot: Bot): Record<string, BotIt
   const share = actingTeammateOf(context)
   return (share ? bot.itemActivityMarksBy?.[share.accountId] : bot.itemActivityMarks) ?? {}
 }
-
-/** The bot change that saves `marks` as the caller's own, leaving everyone else's as they are. */
-export function withItemMarks(
-  context: RpcContext,
-  bot: Bot,
-  marks: Record<string, BotItemActivityMark>
-): Partial<Bot> {
-  const share = actingTeammateOf(context)
-  return share
-    ? { itemActivityMarksBy: { ...bot.itemActivityMarksBy, [share.accountId]: marks } }
-    : { itemActivityMarks: marks }
-}
