@@ -2,6 +2,12 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { RuntimeRpcResponse } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
+import {
+  BACKEND_CAPABILITIES,
+  BackendServiceNameSchema
+} from './backend-service-registry'
+
+export { BACKEND_CAPABILITIES }
 
 export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
@@ -72,7 +78,7 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
     .object({
       protocol: z.literal(1),
       requiredCapabilities: z.array(z.string().max(128)).max(32),
-      services: z.tuple([z.literal('usage')]),
+      services: z.array(BackendServiceNameSchema).min(1),
       build: z.string().max(256),
       paths: z.object({
         userData: z.string().min(1)
@@ -92,13 +98,35 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
 )
 export type BackendBootstrap = z.infer<typeof BackendBootstrapSchema>
 export type BackendDesktopOwner = NonNullable<BackendBootstrap['desktopOwner']>
-export const BACKEND_CAPABILITIES = [
-  'usage',
-  'usage.catalog',
-  'usage.claudeProfileDirs',
-  'usage.openCodeAccountDataDirs',
-  'usage.telemetry'
-] as const
+
+export const BackendEventFrameSchema = lazyZodSchema(() =>
+  z
+    .object({
+      event: z.string().min(1).max(128),
+      channel: z.string().min(1).max(128),
+      seq: z.number().int().nonnegative(),
+      data: z.unknown()
+    })
+    .strip()
+)
+export type BackendEventFrame = z.infer<typeof BackendEventFrameSchema>
+
+export const BackendServiceSubscribeParamsSchema = lazyZodSchema(() =>
+  z
+    .object({
+      event: z.string().min(1).max(128),
+      params: z.unknown().optional()
+    })
+    .strip()
+)
+
+export const BackendServiceUnsubscribeParamsSchema = lazyZodSchema(() =>
+  z
+    .object({
+      event: z.string().min(1).max(128)
+    })
+    .strip()
+)
 
 export const BackendRequestSchema = lazyZodSchema(() =>
   z

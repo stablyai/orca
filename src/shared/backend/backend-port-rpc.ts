@@ -1,4 +1,4 @@
-import { BackendRequestSchema } from './backend-service-contract'
+import { BackendEventFrameSchema, BackendRequestSchema } from './backend-service-contract'
 import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import {
   BackendRpcChannelBudget,
@@ -35,6 +35,14 @@ type Admitted = {
   state: AbortController | true
 }
 
+export type BackendEventListener = (data: unknown, seq: number) => void
+
+const eventKey = (channel: string, event: string): string => `${channel}\u0000${event}`
+const disconnected = (): Error =>
+  Object.assign(new Error('Orca disconnected. Try again after it reconnects.'), {
+    code: 'backend_unavailable'
+  })
+
 /** Responses retain a credit until consumed, bounding a slow document's native port queue. */
 export class BackendPortRpc {
   private readonly pending = new Map<string, Pending>()
@@ -43,6 +51,12 @@ export class BackendPortRpc {
   private readonly admittedBudget: BackendRpcChannelBudget
   private readonly stallWatch: BackendRpcStallWatch
   private readonly lifetime = new AbortController()
+  private readonly eventListeners = new Map<string, Set<BackendEventListener>>()
+  private readonly subscribing = new Map<string, Promise<void>>()
+  private readonly lastEventSeq = new Map<string, number>()
+  private readonly pendingEvents = new Map<string, { channel: string; event: string; data: unknown }>()
+  private readonly emitEventSeq = new Map<string, number>()
+  private eventFlushScheduled = false
   private activeStreams = 0
   private nextId = 1
   private nextPingId = 1
@@ -108,7 +122,7 @@ export class BackendPortRpc {
 
   call(method: string, params?: unknown, signal?: AbortSignal): Promise<unknown> {
     if (this.closed) {
-      return Promise.reject(new Error('Orca disconnected. Try again after it reconnects.'))
+      return Promise.reject(disconnected())
     }
     if (signal?.aborted) {
       return Promise.reject(cancelled())
@@ -160,6 +174,95 @@ export class BackendPortRpc {
     })
   }
 
+  /** Subscribes via explicit `<channel>.subscribe` / `<channel>.unsubscribe` RPCs. */
+  async subscribe(
+    channel: string,
+    event: string,
+    listener: BackendEventListener,
+    params?: unknown
+  ): Promise<() => void> {
+    if (this.closed) {
+      throw disconnected()
+    }
+    const key = eventKey(channel, event)
+    const listeners = this.eventListeners.get(key) ?? new Set<BackendEventListener>()
+    const isFirst = listeners.size === 0
+    this.eventListeners.set(key, listeners)
+    listeners.add(listener)
+    let pending = this.subscribing.get(key)
+    if (isFirst && !pending) {
+      const payload = params === undefined ? { event } : { event, params }
+      pending = this.call(`${channel}.subscribe`, payload).then(() => undefined)
+      this.subscribing.set(key, pending)
+      void pending.finally(() => {
+        if (this.subscribing.get(key) === pending) {
+          this.subscribing.delete(key)
+        }
+      }).catch(() => {})
+    }
+    if (pending) {
+      try {
+        await pending
+      } catch (error) {
+        listeners.delete(listener)
+        if (listeners.size === 0) {
+          this.eventListeners.delete(key)
+        }
+        throw error
+      }
+    }
+    let active = true
+    return () => {
+      if (active) {
+        active = false
+        this.unsubscribe(channel, event, listener)
+      }
+    }
+  }
+
+  unsubscribe(channel: string, event: string, listener: BackendEventListener): void {
+    const key = eventKey(channel, event)
+    const listeners = this.eventListeners.get(key)
+    if (!listeners?.delete(listener) || listeners.size > 0) {
+      return
+    }
+    this.eventListeners.delete(key)
+    this.lastEventSeq.delete(key)
+    if (!this.closed) {
+      void this.call(`${channel}.unsubscribe`, { event }).catch(() => {})
+    }
+  }
+
+  /** Coalesces rapid state emissions to the latest payload per microtask; frames are unacked. */
+  emitEvent(channel: string, event: string, data: unknown): void {
+    if (this.closed) {
+      return
+    }
+    this.pendingEvents.set(eventKey(channel, event), { channel, event, data })
+    if (this.eventFlushScheduled) {
+      return
+    }
+    this.eventFlushScheduled = true
+    queueMicrotask(() => {
+      this.eventFlushScheduled = false
+      if (this.closed) {
+        this.pendingEvents.clear()
+        return
+      }
+      for (const [key, entry] of this.pendingEvents.entries()) {
+        this.pendingEvents.delete(key)
+        const seq = (this.emitEventSeq.get(key) ?? 0) + 1
+        this.emitEventSeq.set(key, seq)
+        try {
+          this.port.postMessage({ event: entry.event, channel: entry.channel, seq, data: entry.data })
+        } catch {
+          this.close()
+          return
+        }
+      }
+    })
+  }
+
   close(): void {
     if (this.closed) {
       return
@@ -167,6 +270,11 @@ export class BackendPortRpc {
     this.closed = true
     this.stallWatch.clear()
     this.activeStreams = 0
+    this.eventListeners.clear()
+    this.subscribing.clear()
+    this.lastEventSeq.clear()
+    this.pendingEvents.clear()
+    this.emitEventSeq.clear()
     this.lifetime.abort()
     for (const detach of this.detach) {
       detach()
@@ -174,7 +282,7 @@ export class BackendPortRpc {
     this.port.close()
     for (const call of this.pending.values()) {
       call.release?.()
-      call.reject(new Error('Orca disconnected. Try again after it reconnects.'))
+      call.reject(disconnected())
     }
     this.pending.clear()
     this.pendingBudget.clear()
@@ -226,6 +334,27 @@ export class BackendPortRpc {
         entry.state.abort()
       }
       this.stallWatch.reset(this.isInFlight)
+      return
+    }
+    if (message && typeof message === 'object' && 'event' in message && 'channel' in message) {
+      const parsedEvent = BackendEventFrameSchema.safeParse(message)
+      if (!parsedEvent.success) {
+        this.close()
+        return
+      }
+      this.stallWatch.reset(this.isInFlight)
+      const { channel, event, seq, data } = parsedEvent.data
+      const key = eventKey(channel, event)
+      const listeners = this.eventListeners.get(key)
+      if (!listeners?.size || seq <= (this.lastEventSeq.get(key) ?? -1)) {
+        return
+      }
+      this.lastEventSeq.set(key, seq)
+      for (const listener of Array.from(listeners)) {
+        try {
+          listener(data, seq)
+        } catch {}
+      }
       return
     }
     const response = RuntimeRpcEnvelopeSchema.safeParse(message)
