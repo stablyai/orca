@@ -17,6 +17,8 @@ describe('readKnownRuntimeHostIds', () => {
   let userDataPath: string
   beforeEach(() => {
     userDataPath = mkdtempSync(join(tmpdir(), 'orca-known-hosts-'))
+    // Each case starts from a process that keeps no shares, whichever case runs first.
+    setSharedHosts(NO_SHARED_HOSTS)
   })
   afterEach(async () => {
     setSharedHosts(NO_SHARED_HOSTS)
