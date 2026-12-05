@@ -208,6 +208,7 @@ export async function settledCodexToolProblems(
     return new Map()
   }
   const deadline = Date.now() + 30_000
+  const definite = new Map<string, BotToolProblem | null>()
   let problems: Map<string, BotToolProblem>
   do {
     signal?.throwIfAborted()
@@ -219,6 +220,7 @@ export async function settledCodexToolProblems(
     for (const name of names) {
       const problem = problems.get(name)
       if (!problem || problem.kind !== 'unconfirmed') {
+        definite.set(name, problem ?? null)
         seen?.set(name, problem ?? null)
       }
     }
@@ -227,5 +229,15 @@ export async function settledCodexToolProblems(
     }
     await delay(100, undefined, { signal })
   } while (Date.now() < deadline)
+  // A name the last ask left unconfirmed keeps its latest definite answer.
+  for (const [name, problem] of definite) {
+    if (problems.get(name)?.kind === 'unconfirmed') {
+      if (problem) {
+        problems.set(name, problem)
+      } else {
+        problems.delete(name)
+      }
+    }
+  }
   return problems
 }
