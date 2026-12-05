@@ -10,7 +10,10 @@ import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/ws
 import { useAppStore } from '@/store/index'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { AGENT_SESSION_SEND_USAGE_LIMIT_CONTINUATION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
-import { completeNativeChatStructuredUserAction } from '@/components/native-chat/composer/submit/native-chat-structured-user-action'
+import {
+  completeNativeChatStructuredUserAction,
+  reopenStructuredChatWorkspace
+} from '@/components/native-chat/composer/submit/native-chat-structured-user-action'
 import {
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
@@ -175,7 +178,8 @@ export function useNativeChatInterruptedContinuation(input: {
         completeNativeChatStructuredUserAction(
           agent,
           transport,
-          admission === true ? transport.onSubmitted : undefined
+          admission === true ? transport.onSubmitted : undefined,
+          true
         )
         if (hadFocus) {
           focusComposer()
@@ -199,6 +203,9 @@ export function useNativeChatInterruptedContinuation(input: {
     ).then((accepted) => {
       if (!accepted) {
         setAttempt((current) => failNativeChatInterruptedContinue(current, turnItemId))
+      } else {
+        // The resumed turn is work again, as a sent message is.
+        reopenStructuredChatWorkspace(latestTransport.current)
       }
     })
   }, [offered, target, sessionId, reportComposerError, setAttempt])
