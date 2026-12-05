@@ -12,6 +12,9 @@ export type PushOrcaData = {
   notificationEpoch: string
   source: string
   agentState: string | null
+  category?: PushNotification['category']
+  prompt?: PushNotification['prompt']
+  replyTarget?: PushNotification['replyTarget']
 }
 
 export type PushDelivery = {
@@ -54,6 +57,13 @@ export function buildPushDelivery(input: {
     collapseId: collapseIdFor(notification, hostFingerprint),
     orca: {
       ...(notification.kind ? { kind: notification.kind } : {}),
+      ...(notification.kind === 'dismiss'
+        ? {}
+        : {
+            ...(notification.category ? { category: notification.category } : {}),
+            ...(notification.prompt ? { prompt: notification.prompt } : {}),
+            ...(notification.replyTarget ? { replyTarget: notification.replyTarget } : {})
+          }),
       hostFingerprint,
       ...(notification.paneKey === undefined ? {} : { paneKey: notification.paneKey }),
       ...(notification.worktreeId === undefined ? {} : { worktreeId: notification.worktreeId }),
