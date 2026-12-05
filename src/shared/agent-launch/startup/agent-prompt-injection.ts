@@ -7,6 +7,7 @@ import {
 } from '../../terminal/input/terminal-input'
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
+import { coversPastedChars, HELD_PROMPT_COUNT_SLACK_CHARS } from './held-paste-chars'
 
 export const AGENT_PROMPT_BRACKETED_PASTE_START = '\x1b[200~'
 export const AGENT_PROMPT_BRACKETED_PASTE_END = '\x1b[201~'
@@ -61,6 +62,11 @@ export function getMaxTerminalPasteBytesForIngestMs(
 // Codex 0.162.1 on a low-spec Win11 host took 5.1 s for 1,849 chars and 21.1 s for 9,249 (~2.3 ms/char).
 const WINDOWS_INPUT_RECORD_PASTE_MS_PER_CHAR = 3
 
+/** How long a Windows host takes to read `text` as console key records, as an input-record TUI's paste reaches it. */
+export function getWindowsKeyRecordPasteBurstMs(text: string): number {
+  return text.length * WINDOWS_INPUT_RECORD_PASTE_MS_PER_CHAR
+}
+
 /** How long an input-record TUI on a Windows host takes to read `text` as key events. */
 export function getWindowsInputRecordPasteBurstMs(
   platform: NodeJS.Platform,
@@ -70,7 +76,7 @@ export function getWindowsInputRecordPasteBurstMs(
   return platform === 'win32' &&
     isTuiAgent(agent) &&
     TUI_AGENT_CONFIG[agent].windowsInputRecordPasteNewline
-    ? text.length * WINDOWS_INPUT_RECORD_PASTE_MS_PER_CHAR
+    ? getWindowsKeyRecordPasteBurstMs(text)
     : 0
 }
 
@@ -96,10 +102,6 @@ export function getAgentPromptHeldSubmitBudgetMs(
 
 // Codex dedupes a repeated placeholder label as `[Pasted Content N chars] #2`, and wraps it at its spaces.
 export const PASTED_CONTENT_PLACEHOLDER = /\[Pasted\s+Content\s+(\d+)\s+chars\](?:\s+#\d+)?/g
-// Why: a held 10,312-char prompt with 142 LFs read as 10,597 on Windows Codex 0.162.1, i.e. 2 more
-// per LF plus 1 per Enter the burst absorbed; the slack absorbs small counting drift.
-const HELD_PROMPT_EXTRA_CHARS_PER_LINE_FEED = 2
-const HELD_PROMPT_COUNT_SLACK_CHARS = 8
 const HELD_PROMPT_TEXT_MIN_CHARS = 32
 // OpenCode collapses a paste of 3+ lines or more than 150 chars to its trimmed text's line count,
 // unless its `prompt.paste` config is 'full'.
@@ -109,6 +111,8 @@ const COPILOT_PASTED_LINES_PLACEHOLDER = /^\[Paste #1 - (\d+) lines?\]$/
 // Antigravity collapses >=20-line pastes into `[Pasted text #1 +N lines]` and long single-line pastes into `[Pasted text #1 N chars]`.
 const ANTIGRAVITY_PASTED_LINES_PLACEHOLDER = /^\[Pasted text #\d+ \+(\d+) lines?\]$/
 const ANTIGRAVITY_PASTED_CHARS_PLACEHOLDER = /^\[Pasted text #\d+ (\d+) chars?\]$/
+// Vibe collapses a paste into `[Pasted N characters]` and ignores an Enter that beats it (#56913).
+const VIBE_PASTED_CHARS_PLACEHOLDER = /^\[Pasted (\d+) characters?\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
 // dsh-tui 0.20 folds a paste of 6+ lines or 600+ chars into `▸ N lines・M chars・<first line>・hover
@@ -192,13 +196,6 @@ function isHeldPastedContentDraft(
   absorbedEnters: number
 ): boolean {
   // Why trim: a wrap or a cut at a space leaves unclear which side holds the space.
-  const covers = (gap: string, chars: number): boolean =>
-    chars >= [...gap.trim()].length &&
-    chars <=
-      [...gap].length +
-        (gap.split('\n').length - 1) * HELD_PROMPT_EXTRA_CHARS_PER_LINE_FEED +
-        absorbedEnters +
-        HELD_PROMPT_COUNT_SLACK_CHARS
   let solid = ''
   const solidIndex: number[] = []
   if (parts.some((part, index) => index % 2 === 0 && /\S/.test(part))) {
@@ -234,7 +231,9 @@ function isHeldPastedContentDraft(
         if (at > 0 && text.length < HELD_PROMPT_TEXT_MIN_CHARS) {
           return false
         }
-      } else if (!covers(expected.slice(gapStart, solidIndex[at]), pastedChars)) {
+      } else if (
+        !coversPastedChars(expected.slice(gapStart, solidIndex[at]), pastedChars, absorbedEnters)
+      ) {
         return false
       }
       gapStart = solidIndex[at + text.length - 1] + 1
@@ -244,10 +243,10 @@ function isHeldPastedContentDraft(
     // Why a sum: a burst read with a pause flushes as several placeholders.
     pastedChars += Number(parts[index + 1] ?? 0)
   }
-  return covers(expected.slice(gapStart), pastedChars)
+  return coversPastedChars(expected.slice(gapStart), pastedChars, absorbedEnters)
 }
 
-/** Whether a composer draft is `prompt` still held, as Codex's or OpenCode's paste placeholders,
+/** Whether a composer draft is `prompt` still held, as Codex's, OpenCode's or Vibe's paste placeholders,
  *  dsh's `▸ N lines・M chars` fold chip or as text; `absorbedEnters` is how many Enters may have joined the paste as newlines. */
 export function isHeldAgentPromptDraft(
   draft: string | undefined,
@@ -288,6 +287,10 @@ export function isHeldAgentPromptDraft(
       Number(dshFold[1]) === pasted.split('\n').length &&
       Math.abs(Number(dshFold[2]) - pasted.length) <= HELD_PROMPT_COUNT_SLACK_CHARS
     )
+  }
+  const vibeChars = VIBE_PASTED_CHARS_PLACEHOLDER.exec(draft.trim())?.[1]
+  if (vibeChars !== undefined) {
+    return coversPastedChars(expected, Number(vibeChars), absorbedEnters)
   }
   const parts = draft.split(PASTED_CONTENT_PLACEHOLDER)
   if (parts.length > 1) {
