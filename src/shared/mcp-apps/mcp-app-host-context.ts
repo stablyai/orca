@@ -1,0 +1,120 @@
+/** What a host tells a view about where it is drawn (`hostContext`), and Orca's theme in the standard variable names. */
+
+import type { McpAppDisplayMode } from './mcp-app-protocol'
+import type { McpAppToolDefinition } from './mcp-app-view-record'
+
+export type McpAppContainerDimensions = {
+  height?: number
+  maxHeight?: number
+  width?: number
+  maxWidth?: number
+}
+
+export type McpAppHostContext = {
+  toolInfo?: { tool: McpAppToolDefinition & { inputSchema: unknown } }
+  theme?: 'light' | 'dark'
+  styles?: { variables: Record<string, string> }
+  displayMode?: McpAppDisplayMode
+  availableDisplayModes?: McpAppDisplayMode[]
+  containerDimensions?: McpAppContainerDimensions
+  locale?: string
+  timeZone?: string
+  userAgent?: string
+  platform?: 'web' | 'desktop' | 'mobile'
+  deviceCapabilities?: { touch?: boolean; hover?: boolean }
+  safeAreaInsets?: { top: number; right: number; bottom: number; left: number }
+}
+
+/** Orca's theme as a view frame needs it: the tokens the inline visual already publishes. */
+export type McpAppHostTheme = {
+  colorScheme: 'light' | 'dark'
+  tokens: Readonly<Record<string, string>>
+}
+
+// Values land in a view's stylesheet, so structural characters never pass.
+function clean(value: string | undefined): string | undefined {
+  const text = value?.replaceAll(/[{}<>;\\]/g, '').trim()
+  return text ? text : undefined
+}
+
+/**
+ * The specification's standard style variables, from Orca's tokens. Sizes and weights are Orca's
+ * chat type scale; a token the theme lacks leaves its variables out, and the view's own default applies.
+ */
+export function mcpAppStyleVariables(theme: McpAppHostTheme): Record<string, string> {
+  const token = (name: string): string | undefined => clean(theme.tokens[name])
+  const background = token('--background')
+  const foreground = token('--foreground')
+  const muted = token('--muted')
+  const mutedForeground = token('--muted-foreground')
+  const border = token('--border')
+  const destructive = token('--destructive')
+  const radius = token('--radius')
+  const entries: [string, string | undefined][] = [
+    ['--color-background-primary', background],
+    ['--color-background-secondary', token('--card') ?? muted],
+    ['--color-background-tertiary', muted],
+    ['--color-background-inverse', foreground],
+    ['--color-background-ghost', 'transparent'],
+    ['--color-background-info', token('--accent')],
+    ['--color-background-danger', destructive],
+    ['--color-background-disabled', muted],
+    ['--color-text-primary', foreground],
+    ['--color-text-secondary', mutedForeground],
+    ['--color-text-tertiary', mutedForeground],
+    ['--color-text-inverse', background],
+    ['--color-text-info', token('--primary')],
+    ['--color-text-danger', destructive],
+    ['--color-text-disabled', mutedForeground],
+    ['--color-text-ghost', mutedForeground],
+    ['--color-border-primary', border],
+    ['--color-border-secondary', token('--input') ?? border],
+    ['--color-border-tertiary', border],
+    ['--color-border-danger', destructive],
+    ['--color-ring-primary', token('--ring')],
+    ['--font-sans', token('--font-sans')],
+    ['--font-mono', token('--font-mono')],
+    ['--font-weight-normal', '400'],
+    ['--font-weight-medium', '500'],
+    ['--font-weight-semibold', '600'],
+    ['--font-weight-bold', '700'],
+    ['--font-text-xs-size', '11px'],
+    ['--font-text-sm-size', '12px'],
+    ['--font-text-md-size', '14px'],
+    ['--font-text-lg-size', '16px'],
+    ['--font-text-xs-line-height', '1.4'],
+    ['--font-text-sm-line-height', '1.4'],
+    ['--font-text-md-line-height', '1.5'],
+    ['--font-text-lg-line-height', '1.5'],
+    ['--font-heading-xs-size', '12px'],
+    ['--font-heading-sm-size', '14px'],
+    ['--font-heading-md-size', '16px'],
+    ['--font-heading-lg-size', '18px'],
+    ['--font-heading-xl-size', '20px'],
+    ['--border-radius-xs', radius ? `calc(${radius} - 6px)` : undefined],
+    ['--border-radius-sm', radius ? `calc(${radius} - 4px)` : undefined],
+    ['--border-radius-md', radius ? `calc(${radius} - 2px)` : undefined],
+    ['--border-radius-lg', radius],
+    ['--border-radius-xl', radius ? `calc(${radius} + 4px)` : undefined],
+    ['--border-radius-full', '9999px'],
+    ['--border-width-regular', '1px']
+  ]
+  return Object.fromEntries(
+    entries.filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
+}
+
+/** The fields of `next` that differ from `previous`, as `host-context-changed` carries them; null when none do. */
+export function changedMcpAppHostContext(
+  previous: McpAppHostContext,
+  next: McpAppHostContext
+): Partial<McpAppHostContext> | null {
+  const changed: Record<string, unknown> = {}
+  const before: Record<string, unknown> = previous
+  for (const [key, value] of Object.entries(next)) {
+    if (JSON.stringify(before[key]) !== JSON.stringify(value)) {
+      changed[key] = value
+    }
+  }
+  return Object.keys(changed).length > 0 ? changed : null
+}
