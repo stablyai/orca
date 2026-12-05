@@ -25,6 +25,7 @@ import {
 } from '../../claude/structured/journal/claude-internal-message-content'
 import { NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { claudeLocalCommandReplyText } from '../../claude/transcripts/claude-local-command-reply'
+import { claudeCompactionRow } from '../../claude/structured/journal/claude-journal-compactions'
 
 const MAX_EDIT_PATCH_HUNKS = 40
 const MAX_EDIT_PATCH_HUNK_LINES = 400
@@ -109,6 +110,15 @@ function decodeClaudeTranscriptRecord(
       timestamp,
       source: 'transcript',
       ...parent
+    }
+  }
+  if (role === 'system' && record.subtype === 'compact_boundary') {
+    return {
+      id: recordMessageId,
+      role: 'system',
+      blocks: [structuredAgentSessionStatusBlock(claudeCompactionRow(record))],
+      timestamp,
+      source: 'transcript'
     }
   }
   if (role !== 'user' && role !== 'assistant') {
