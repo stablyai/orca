@@ -182,7 +182,8 @@ export class StructuredAgentSessionHost {
 
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */
-  releaseIdleSession = (id: string, anyway?: boolean) => this.lifetime.idleSweep.release(id, anyway)
+  releaseIdleSession = (id: string, anyway?: boolean, onlyAccountKey?: string) =>
+    this.lifetime.idleSweep.release(id, anyway, onlyAccountKey)
 
   /** Stop hidden children too, using one bounded host snapshot. */
   sleepWorkspace = createStructuredAgentSessionWorkspaceSleeper(() => this.collaborators())

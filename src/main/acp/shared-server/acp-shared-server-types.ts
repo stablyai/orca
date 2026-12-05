@@ -25,6 +25,7 @@ export type AcpSharedServerHost = {
   readonly pid: number | undefined
   readonly spawned: Promise<void>
   readonly closed: boolean
+  readonly loginInvalidated: boolean
   readonly exited: boolean
   readonly hasActiveLeases: boolean
   readonly spawnAbsence: ProviderSpawnAbsence | null
@@ -66,7 +67,7 @@ export type AcpSharedServerHost = {
   releaseClosingSession(sessionId: string, lease: AcpSharedServerLease): void
   retireIfSolo(lease: AcpSharedServerLease): void
   retireForOrphan(): void
-  drain(): void
+  drain(loginInvalidated?: boolean): void
   retireForUnprovenClose(): Promise<boolean>
   waitForStop(): Promise<boolean>
   onLeaseDetached(lease: AcpSharedServerLease): void
@@ -125,6 +126,7 @@ export type AcpSharedServerOpenInput = {
   options: AcpAgentConnectionOptions
   version?: string
   accountKey?: string
+  refreshAccountKey?: () => Promise<string | undefined>
   authSignature?: string
   loginRevision?: number | (() => number | undefined)
   sharedToolProvider?: string
