@@ -23271,8 +23271,6 @@
         "statusCanContinueAt": "You can continue at {{time}}.",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} is out of quota until {{time}}",
-        "allAccountsSpent": "All {{agent}} accounts are out",
-        "allAccountsSpentUntil": "All {{agent}} accounts are out · first back {{time}}",
         "statusAccountOutOfQuota": "{{account}} is out of quota until {{time}}.",
         "unnamedAccountOutOfQuota": "That account is out of quota until {{time}}",
         "statusUnnamedAccountOutOfQuota": "That account is out of quota until {{time}}.",

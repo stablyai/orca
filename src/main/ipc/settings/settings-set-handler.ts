@@ -40,6 +40,9 @@ export async function handleSettingsSet(
   delete sanitizedArgs.activeRuntimeEnvironmentId
   // Only the main-process directory picker may grant trusted floating-workspace paths.
   delete sanitizedArgs.floatingTerminalTrustedCwds
+  // Cooldowns and handled cut identities are written only by the host's automatic account switch.
+  delete sanitizedArgs.accountCooldowns
+  delete sanitizedArgs.automaticAccountSwitchHandledCuts
   if ('automaticUpdateMode' in sanitizedArgs) {
     Object.assign(
       sanitizedArgs,
