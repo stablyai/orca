@@ -11,9 +11,9 @@ import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesy
 import { setDefaultProxySessionResolver } from '../network/electron-default-proxy-session'
 import {
   installElectronHeavyWorkerHost,
-  installElectronJournalReaderHost
+  installElectronJournalReaderHost,
+  installElectronWorktreeCatalogHost
 } from './electron-utility-worker-hosts'
-import { installElectronWindowsGitWorkerHost } from './electron-windows-git-worker-host'
 
 export function installElectronNativeServices(): void {
   // Bind PTY IPC/power at process scope: headless serve has no window yet and must not register no-op handlers.
@@ -33,5 +33,5 @@ export function installElectronNativeServices(): void {
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
   installElectronJournalReaderHost()
   installElectronHeavyWorkerHost()
-  installElectronWindowsGitWorkerHost()
+  installElectronWorktreeCatalogHost()
 }

@@ -1,5 +1,5 @@
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import { acpWindowUsage } from './acp-context-usage'
+import { acpWindowUsage, type AcpContextTimeline } from './acp-context-usage'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
 import type { AcpSubagents } from './acp-subagents'
@@ -36,6 +36,7 @@ export function acpSessionUpdate(
   at: number,
   context: {
     tools: AcpToolTimeline
+    usage?: AcpContextTimeline
     dialect: AcpDialect
     backgroundTasks: AcpBackgroundTaskTimeline
     subagents: AcpSubagents
@@ -148,7 +149,9 @@ export function acpSessionUpdate(
         }
       ]
     case 'usage_update':
-      return [{ type: 'context.usage', usage: acpWindowUsage(update, at), ...join }]
+      return context.usage
+        ? context.usage.update(acpWindowUsage(update, at), join.join)
+        : [{ type: 'context.usage', usage: acpWindowUsage(update, at), ...join }]
     case 'available_commands_update':
     case 'current_mode_update':
     case 'config_option_update':

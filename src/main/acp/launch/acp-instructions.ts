@@ -5,6 +5,7 @@ import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'nod
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
+import { nativeChatVisualsScratchNote } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
@@ -26,6 +27,8 @@ export type AcpInstructionsLaunch = {
   env?: Record<string, string>
   /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
+  /** Resume-only `_meta` for shared servers (e.g. per-chat visuals scratch path). */
+  resumeSessionMeta?: Record<string, unknown>
   /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
   takesSessionMeta?: (initialized: InitializeResponse) => boolean
   /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
@@ -58,6 +61,8 @@ export type AcpInstructionsDelivery = {
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
   launch: AcpInstructionsLaunchInput
+  /** Optional resume-only session `_meta` delivering a shared server's per-chat visuals scratch path. */
+  resumeVisualsMeta?: (scratchFolder: string) => Record<string, unknown>
 }
 
 type AcpInstructionsLaunchInput = (input: {
@@ -106,15 +111,20 @@ export function antigravityTakesSystemPrompt(initialized: InitializeResponse): b
 
 // agy keeps them with the session, so a reopened conversation keeps the preamble it began with,
 // in a new process too (checked live on 1.5.20).
-export const deliverAntigravityInstructions = keptWithSession(async ({ text, cwd }) => {
-  // agy also reads the folder's GEMINI.md, where Gemini CLI chats (bots now on Antigravity) left
-  // Orca's old copy of these instructions.
-  await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
-  return {
-    sessionMeta: { antigravity: { systemPrompt: { append: text } } },
-    takesSessionMeta: antigravityTakesSystemPrompt
-  }
-})
+export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
+  ...keptWithSession(async ({ text, cwd }) => {
+    // agy also reads the folder's GEMINI.md, where Gemini CLI chats (bots now on Antigravity) left
+    // Orca's old copy of these instructions.
+    await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
+    return {
+      sessionMeta: { antigravity: { systemPrompt: { append: text } } },
+      takesSessionMeta: antigravityTakesSystemPrompt
+    }
+  }),
+  resumeVisualsMeta: (folder) => ({
+    antigravity: { systemPrompt: { append: nativeChatVisualsScratchNote(folder) } }
+  })
+}
 
 /** OpenCode 1.x and its forks: appended to the user's own inline instructions in `variable`, never
  *  replacing them. */

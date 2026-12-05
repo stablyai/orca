@@ -22,7 +22,9 @@ import type { BrowserLinkSelectionSubscriber } from './browser-link-reveal'
 import {
   isHttpLinkBackgroundOpen,
   openLocalHttpLinkTab,
-  prepareRemoteHttpLinkTab
+  prepareRemoteHttpLinkTab,
+  resolveHttpLinkBrowserPlacement,
+  showWorkspaceTabs
 } from './http-link-browser-placement'
 import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
 import { resolveModifierRouting } from './http-link-modifier-routing'
@@ -38,14 +40,10 @@ function settleHttpLinkBrowserOpen(
   background: boolean,
   onComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
 ): void {
-  if (onComplete) {
-    void opening
-      .then((pageId) => onComplete({ pageId: pageId ?? null, background }))
-      .catch(showBrowserOpenFailure)
-      .finally(reveal.dispose)
-    return
-  }
-  void opening.catch(showBrowserOpenFailure).finally(reveal.dispose)
+  void opening
+    .then((pageId) => onComplete?.({ pageId: pageId ?? null, background }))
+    .catch(showBrowserOpenFailure)
+    .finally(reveal.dispose)
 }
 
 export type HttpLinkSourceOwner =
@@ -190,6 +188,7 @@ function executeHttpLink(
     ? effectiveSourceOwner.kind === 'local'
     : !remoteRuntimeActive
   const openLinksInApp = state?.settings?.openLinksInApp === true
+  const background = opts.background === true || (state ? isHttpLinkBackgroundOpen(state) : false)
   // A client fallback tab browses from this desktop, so it cannot reach the owner's loopback either.
   const prefersOrca =
     openLinksInApp ||
@@ -215,7 +214,13 @@ function executeHttpLink(
       (!effectiveSourceOwner && remoteRuntimeActive))
   ) {
     if (workspaceHttpLinkBrowserOpener && state) {
-      const fields = prepareRemoteHttpLinkTab(state, worktreeId)
+      const foreground = opts.linkContext?.foreground === true
+      const fields = foreground
+        ? resolveHttpLinkBrowserPlacement(state, worktreeId)
+        : prepareRemoteHttpLinkTab(state, worktreeId, background)
+      if (foreground) {
+        showWorkspaceTabs(state, worktreeId)
+      }
       const reveal = captureBrowserLinkReveal(
         () => storeAccessor?.() ?? state,
         storeSubscriber,
@@ -239,7 +244,7 @@ function executeHttpLink(
       settleHttpLinkBrowserOpen(
         opening,
         reveal,
-        opts.onBrowserOpenComplete ? isHttpLinkBackgroundOpen(state) : false,
+        !foreground && background,
         opts.onBrowserOpenComplete
       )
       return 'orca-browser'
@@ -261,19 +266,17 @@ function executeHttpLink(
           url: chosenUrl,
           intent: { kind: 'url' },
           linkContext: { linkIntent: null, ...opts.linkContext, canReveal: reveal.canReveal },
-          ...(isHttpLinkBackgroundOpen(state)
-            ? { focusOnCreate: false, selectWorktree: false }
-            : {})
+          ...(background ? { focusOnCreate: false, selectWorktree: false } : {})
         })
         settleHttpLinkBrowserOpen(
           opening,
           reveal,
-          opts.onBrowserOpenComplete ? isHttpLinkBackgroundOpen(state) : false,
+          opts.onBrowserOpenComplete ? background : false,
           opts.onBrowserOpenComplete
         )
         return
       }
-      const activate = !isHttpLinkBackgroundOpen(state) && reveal.canReveal()
+      const activate = !background && reveal.canReveal()
       reveal.dispose()
       if (activate && !isFloatingWorkspaceId(worktreeId)) {
         reselectWorkspaceKeepingHost(state, worktreeId)
@@ -290,16 +293,15 @@ function executeHttpLink(
   }
 
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
-  if (!localhostRoute) {
+  if (localhostRoute) {
+    void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
+      if (opts.linkContext?.isCurrentRequest?.() !== false) {
+        void openSystemHttpLink(labeledUrl)
+      }
+    })
+  } else {
     openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
-    return 'system-browser'
   }
-  void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
-    if (opts.linkContext?.isCurrentRequest?.() === false) {
-      return
-    }
-    void openSystemHttpLink(labeledUrl)
-  })
   return 'system-browser'
 }
 

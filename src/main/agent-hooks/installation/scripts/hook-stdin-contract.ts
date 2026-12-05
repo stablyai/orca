@@ -3,6 +3,10 @@ export type PosixHookEmptyPayloadPolicy = 'exit' | 'empty-object'
 // Use the default PATH to drain stdin on stripped-PATH/NixOS hosts and avoid repo-local cat.
 export const POSIX_HOOK_STDIN_READER = '{ command -p cat 2>/dev/null || cat; }'
 export const POSIX_HOOK_STDIN_DRAIN_COMMAND = `${POSIX_HOOK_STDIN_READER} >/dev/null 2>&1 || :`
+/** Tail-position drain: replaces the shell with /bin/cat instead of forking a child process. */
+export const POSIX_HOOK_STDIN_EXEC_DRAIN_COMMAND = `if { [ -p /dev/stdin ] || [ -S /dev/stdin ]; } && [ -f /bin/cat ] && [ -x /bin/cat ]; then exec /bin/cat >/dev/null 2>&1; fi; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`
+/** Neutral JSON answer before tail-exec draining; ignores SIGPIPE so a closed stdout cannot abort the drain. */
+export const POSIX_HOOK_NEUTRAL_JSON_EXEC_DRAIN_COMMAND = `trap '' PIPE; printf '{}\\n' 2>/dev/null || :; ${POSIX_HOOK_STDIN_EXEC_DRAIN_COMMAND}`
 /** For writers that may hold stdin open: drain in the background so the hook still returns at once. */
 export const POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND = `{ exec 3<&0; { ${POSIX_HOOK_STDIN_READER} <&3 || :; } >/dev/null 2>&1 & }`
 
@@ -147,6 +151,11 @@ export function buildPosixHookSpoolLines(source: string, eventNameVar?: string):
 // Windows searches the worktree before PATH; never give hook payloads to a repo-local executable.
 export const WINDOWS_HOOK_STDIN_READER = '"%SystemRoot%\\System32\\more.com"'
 export const WINDOWS_HOOK_STDIN_DRAIN_COMMAND = `${WINDOWS_HOOK_STDIN_READER} >nul 2>nul`
+
+// Expand the endpoint path on CALL's second pass so percent signs in the path stay literal.
+// Clear any inherited curl config path so a fallback without endpoint.cmd never uses a stale token file.
+export const WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND =
+  'set "ORCA_AGENT_HOOK_CURL_CONFIG="\r\nif defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%%ORCA_AGENT_HOOK_ENDPOINT%%" 2>nul'
 
 const WINDOWS_HOOK_ENVIRONMENT_VARS = [
   'ORCA_AGENT_HOOK_PORT',

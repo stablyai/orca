@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path'
-import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
+import { defineMethod, defineStreamingMethod, type RpcContext, notShared } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
@@ -14,7 +14,6 @@ import {
 } from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { AntigravityChatAuthConfigSchema } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
-import type { AntigravityAccountSelectResult } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   readAgySignInInBackground,
   restartIdleAgyChats,
@@ -42,6 +41,7 @@ import {
   syncAntigravityUsageAfterAccountMutation
 } from './agy-login-change'
 import { selectAntigravityAccount } from './antigravity-account-select'
+import { antigravityAccountReorderMethod } from './antigravity-account-reorder'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-session/launch/structured-agent-launch-support'
 import {
@@ -179,47 +179,47 @@ async function applyApiKeyChange(
 export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.antigravityList',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: AntigravityAccountTargetParams,
     handler: accountsAnswer((service) => service.listAccounts())
   }),
   defineMethod({
     // Settings' Show account: reading agy's login may raise a keychain dialog, which List avoids.
     name: 'accounts.antigravityReadCurrent',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AntigravityAccountTargetParams,
     handler: accountsAnswer((service) => service.readCurrentAccount(), true)
   }),
   defineMethod({
     name: 'accounts.antigravityAddCurrent',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AntigravityAccountTargetParams,
     handler: accountsAnswer((service) => service.addCurrentAccount(), true)
   }),
   defineMethod({
     name: 'accounts.antigravitySelect',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AntigravityAccountSelectParams,
-    handler: (params, ctx): Promise<AntigravityAccountSelectResult> =>
-      selectAntigravityAccount(params, ctx.runtime)
+    handler: (params, ctx) => selectAntigravityAccount(params, ctx.runtime)
   }),
   defineMethod({
     // The window that switched shows no pane for these: the host moves them by its rule.
     name: 'accounts.antigravityMoveUnheldTerminals',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AntigravityUnheldTerminalsParams,
     handler: (move, ctx) => ctx.runtime.moveUnheldAntigravityTerminals(move)
   }),
   defineMethod({
     name: 'accounts.antigravityRemove',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AntigravityAccountMutationParams,
     handler: ({ target, accountId }, ctx) =>
       accountsAnswer((service) => service.removeAccount(accountId), true)(target, ctx)
   }),
+  antigravityAccountReorderMethod,
   defineMethod({
     name: 'accounts.antigravityChatSignInStart',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AntigravityChatSignInStartParams,
     handler: async ({ intent }, ctx) => {
       const owner = signInOwner(ctx)
@@ -255,7 +255,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   }),
   defineStreamingMethod({
     name: 'accounts.antigravityChatSignInSubscribe',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: null,
     handler: async (_, ctx, emit) => {
       // A caller with no identity owns no flow, so it sees every flow as another client's.
@@ -275,39 +275,39 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   ...ANTIGRAVITY_LOGIN_METHODS,
   defineMethod({
     name: 'accounts.antigravityChatSignInCancel',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AntigravityChatSignInFlowParams,
     handler: async ({ flowId }, ctx) => cancelAntigravityChatSignIn(signInOwner(ctx), flowId)
   }),
   defineMethod({
     name: 'accounts.antigravityChatSignInComplete',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AntigravityChatSignInCompleteParams,
     handler: async ({ flowId, callbackUrl }, ctx) =>
       completeAntigravityChatSignIn(signInOwner(ctx), flowId, callbackUrl)
   }),
   defineMethod({
     name: 'accounts.antigravityChatAuthGet',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: null,
     handler: (_, ctx) => readAntigravityChatAuthConfig(ctx.runtime.requireStore())
   }),
   defineMethod({
     name: 'accounts.antigravityChatAuthApply',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AntigravityChatAuthConfigSchema,
     handler: (config, ctx) =>
       applyAntigravityChatAuthConfig(ctx.runtime.requireStore(), config, stopLiveChats)
   }),
   defineMethod({
     name: 'accounts.antigravityChatApiKeyStatus',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: null,
     handler: (_, ctx) => apiKeyStatus(ctx.runtime)
   }),
   defineMethod({
     name: 'accounts.antigravityChatAuthDetect',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: null,
     handler: (_, ctx) => {
       readAgySignInInBackground(ctx.runtime)
@@ -316,14 +316,14 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   }),
   defineMethod({
     name: 'accounts.antigravityChatApiKeySave',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AntigravityChatApiKeySaveParams,
     handler: ({ apiKey }, ctx) =>
       applyApiKeyChange(ctx.runtime, () => storeAntigravityChatApiKey(apiKey))
   }),
   defineMethod({
     name: 'accounts.antigravityChatApiKeyClear',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: null,
     handler: (_, ctx) => applyApiKeyChange(ctx.runtime, clearAntigravityChatApiKey)
   })

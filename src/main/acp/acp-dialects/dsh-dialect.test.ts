@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { DSH_ACP_DIALECT, resolveDshUnlistedChatModel } from './dsh-dialect'
+import {
+  DSH_ACP_DIALECT,
+  dshListedModelSelection,
+  resolveDshUnlistedChatModel
+} from './dsh-dialect'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { AcpAgentError } from '../transport/acp-errors'
+import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
+import { applyAcpSessionOption } from '../options/acp-session-option-write'
+import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 
 const GROUPED_MODEL_OPTION = {
   id: 'model',
@@ -93,6 +103,110 @@ describe('DSH_ACP_DIALECT', () => {
     })
     // Ambiguous bare model name across two providers must not guess.
     expect(resolveDshUnlistedChatModel('deepseek-v4-flash', listed)).toBeNull()
+    const listedRows = listed.map((id) => ({ id, label: id, isDefault: false, efforts: [] }))
+    expect(
+      dshListedModelSelection(
+        { model: 'deepseek-official/deepseek-v4-flash', effort: 'high' },
+        listedRows
+      )
+    ).toEqual({ model: '["deepseek-official","deepseek-v4-flash"]', effort: 'high' })
+    expect(dshListedModelSelection({ model: 'deepseek-v4-pro' }, listedRows)).toEqual({
+      model: '["deepseek-official","deepseek-v4-pro"]'
+    })
+    expect(dshListedModelSelection({ model: 'deepseek-v4-flash' }, listedRows)).toBeNull()
+    expect(
+      dshListedModelSelection({ model: '["deepseek-official","deepseek-v4-flash"]' }, listedRows)
+    ).toBeNull()
+  })
+
+  it('applies model before reasoning_effort, rejects unsupported effort for the chosen model, and restores on resume', async () => {
+    const spec = acpLaunchSpecFor('dsh')!
+    const flash = '["deepseek-official","deepseek-v4-flash"]'
+    const pro = '["deepseek-official","deepseek-v4-pro"]'
+    const effortFor = (model: string, current: string): SessionConfigOption => ({
+      id: 'reasoning_effort',
+      name: 'Reasoning effort',
+      category: 'thought_level',
+      type: 'select',
+      currentValue: current,
+      options:
+        model === pro
+          ? [
+              { value: '', name: 'Provider default' },
+              { value: 'low', name: 'Low' },
+              { value: 'max', name: 'Max' }
+            ]
+          : [
+              { value: 'low', name: 'Low' },
+              { value: 'high', name: 'High' }
+            ]
+    })
+    const makeConfig = (model: string, effort: string): SessionConfigOption[] => [
+      { ...GROUPED_MODEL_OPTION, currentValue: model },
+      effortFor(model, effort)
+    ]
+
+    let serverModel = flash
+    let serverEffort = 'low'
+    const writes: [string, string][] = []
+    const options = new AcpStructuredOptions(DSH_ACP_DIALECT)
+    options.adoptSession({ configOptions: makeConfig(serverModel, serverEffort) }, 'new')
+    const connection = {
+      setConfigOption: async (configId: string, value: string) => {
+        writes.push([configId, value])
+        if (configId === 'model') {
+          serverModel = value
+          serverEffort = value === pro ? '' : 'low'
+        } else if (configId === 'reasoning_effort') {
+          serverEffort = value
+        }
+        return { configOptions: makeConfig(serverModel, serverEffort) }
+      },
+      setModel: async () => ({})
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option write/apply reads only spec, options, and connection.
+    const session = { spec, options, connection } as unknown as AcpStructuredSession
+    const setOption = (key: string, value: string) =>
+      applyAcpSessionOption(session, { key, value }, { agent: 'dsh', timeoutMs: 5_000 })
+
+    // Switching to pro updates reasoning_effort choices to ['', 'low', 'max'], so max succeeds in order.
+    await expect(
+      applyAcpMessageOptions(
+        session,
+        { model: 'deepseek-official/deepseek-v4-pro', effort: 'max' },
+        setOption,
+        () => true
+      )
+    ).resolves.toBe(true)
+    expect(writes).toEqual([
+      ['model', pro],
+      ['reasoning_effort', 'max']
+    ])
+
+    // Effort not offered by pro is refused before sending the turn.
+    await expect(
+      applyAcpMessageOptions(
+        session,
+        { model: 'deepseek-official/deepseek-v4-pro', effort: 'high' },
+        setOption,
+        () => true
+      )
+    ).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+
+    // Resuming into a session that fell back to flash/low re-applies pro and default ('').
+    writes.length = 0
+    serverModel = flash
+    serverEffort = 'low'
+    options.adoptSession({ configOptions: makeConfig(serverModel, serverEffort) }, 'loaded')
+    await expect(
+      applyAcpMessageOptions(
+        session,
+        { model: 'deepseek-official/deepseek-v4-pro', effort: 'default' },
+        setOption,
+        () => true
+      )
+    ).resolves.toBe(true)
+    expect(writes).toEqual([['model', pro]])
   })
 
   it('classifies real DSH ACP errors for auth, cwd mismatch, active session, and unknown session', () => {

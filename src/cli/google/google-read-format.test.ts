@@ -44,6 +44,42 @@ describe('Google read output', () => {
     )
   })
 
+  it('does not split an emoji at the 1,000-code-unit subject cut', () => {
+    const a999 = 'a'.repeat(999)
+    const text = formatGmailRead(
+      { account: 'ada@acme.dev', ref: 'gmail:thread:t1', subject: `${a999}😀tail`, messages: [] },
+      'gmail:thread:t1'
+    )
+    expect(text).toContain(`<<<\n${a999}\n>>>`)
+  })
+
+  it('shows an attachment of a megabyte or more in MB, as drive list does', () => {
+    const attachmentLine = (size: number) =>
+      formatGmailRead(
+        {
+          account: 'ada@acme.dev',
+          ref: 'gmail:thread:t1',
+          subject: 'Hi',
+          messages: [
+            {
+              ref: 'gmail:msg:m1',
+              from: 'm@x.com',
+              to: 'ada@acme.dev',
+              at: NOW,
+              body: 'See attached',
+              attachments: [{ ref: 'gmail:att:m1:1', name: 'deck.pdf', size }]
+            }
+          ]
+        },
+        'gmail:thread:t1'
+      )
+        .split('\n')
+        .find((line) => line.startsWith('[Orca: attachment'))
+    expect(attachmentLine(1_048_575)).toContain('deck.pdf, 1.0 MB;')
+    expect(attachmentLine(2_000_000)).toContain('deck.pdf, 1.9 MB;')
+    expect(attachmentLine(2048)).toContain('deck.pdf, 2 KB;')
+  })
+
   it('shows events with times, replies and Meet, and an event’s description fenced', () => {
     const event = {
       ref: 'calendar:primary:event:e1',
