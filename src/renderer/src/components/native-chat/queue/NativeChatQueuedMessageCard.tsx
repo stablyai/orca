@@ -97,6 +97,7 @@ export function NativeChatQueuedMessageCard({
   agentWorking,
   steerInterrupts = false,
   steerHeld = false,
+  sendHidden = false,
   pending = null,
   onSteer,
   onDelete,
@@ -119,6 +120,8 @@ export function NativeChatQueuedMessageCard({
   steerInterrupts?: boolean
   /** The chat reads Stopping: the card waits for the stop (`NativeChatQueuedMessageList`). */
   steerHeld?: boolean
+  /** A usage limit still in force: the row offers no Send, which would fail at once. */
+  sendHidden?: boolean
   /** Disable the card during its own action or Clear all; spin only the pressed action. */
   pending?: QueuedMessagesPendingAction | null
   onSteer: () => void
@@ -337,7 +340,7 @@ export function NativeChatQueuedMessageCard({
           ) : null}
           {/* Every row keeps its own Steer at rest, since each sends that one message. A command never
               steers: its Send shows only while the agent is idle. */}
-          {card.hold !== 'sending' && !card.waitsForAgent ? (
+          {card.hold !== 'sending' && !card.waitsForAgent && !sendHidden ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

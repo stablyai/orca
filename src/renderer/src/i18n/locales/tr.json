@@ -22276,7 +22276,6 @@
         "imageCount_one": "{{count}} görsel",
         "imageCount_other": "{{count}} görsel",
         "queued": "Sıraya alındı",
-        "clearAll": "Tümünü temizle",
         "couldNotSend": "Gönderilemedi",
         "retry": "Yeniden dene",
         "showLessRows": "Daha az göster",

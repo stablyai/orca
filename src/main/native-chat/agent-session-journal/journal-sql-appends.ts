@@ -265,8 +265,23 @@ export abstract class SqlJournalAppends {
     return this.reads.turnWasRemoved(turnId)
   }
 
-  appendQueueResume(fence: number, receipt?: JournalOperationReceipt): Promise<AgentJournalCursor> {
-    return this.answerOf(this.write({ kind: 'queue-resume', fence }, receipted(receipt)))
+  /** `stillAuthorized` runs in the writer lane once this command's turn comes, after any wait behind
+   *  other writes; false withdraws it with nothing written (JournalWriteWithdrawnError). */
+  appendQueueResume(
+    fence: number,
+    receipt?: JournalOperationReceipt,
+    stillAuthorized?: () => boolean
+  ): Promise<AgentJournalCursor> {
+    const prepare =
+      receipt || stillAuthorized
+        ? () => {
+            if (stillAuthorized?.() === false) {
+              throw new JournalWriteWithdrawnError()
+            }
+            return receipt ? { receipt } : {}
+          }
+        : undefined
+    return this.answerOf(this.write({ kind: 'queue-resume', fence }, prepare))
   }
 
   appendQueueReopen(fence: number, since?: number): Promise<AgentJournalCursor> {
@@ -284,4 +299,11 @@ function receipted(
   receipt: JournalOperationReceipt | undefined
 ): JournalSqlStorePrepare | undefined {
   return receipt && (() => ({ receipt }))
+}
+
+/** A command whose authority lapsed while it waited in the writer lane; nothing was written. */
+export class JournalWriteWithdrawnError extends Error {
+  constructor() {
+    super('the journal command lost its authority before it was written')
+  }
 }

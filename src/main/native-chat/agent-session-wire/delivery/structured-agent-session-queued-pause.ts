@@ -10,6 +10,7 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import { JournalWriteWithdrawnError } from '../../agent-session-journal/journal-sql-appends'
 import type { DerivedQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
@@ -40,15 +41,25 @@ export async function markStructuredQueueReopen(
   }
 }
 
+/** `stillValid` runs after the last read, and again in the writer lane when the tombstone's turn
+ *  comes, after any wait behind other writes; lapsed there, nothing is written. */
 export async function resumeStructuredQueue(
   journal: Pick<AgentSessionJournal, 'queuedMessages' | 'appendQueueResume'>,
   fence: number,
-  receipt?: JournalOperationReceipt
+  receipt?: JournalOperationReceipt,
+  stillValid: () => boolean = () => true
 ): Promise<boolean> {
-  if ((await structuredQueuePauses(journal)).length === 0) {
+  if ((await structuredQueuePauses(journal)).length === 0 || !stillValid()) {
     return false
   }
-  await journal.appendQueueResume(fence, receipt)
+  try {
+    await journal.appendQueueResume(fence, receipt, stillValid)
+  } catch (error) {
+    if (error instanceof JournalWriteWithdrawnError) {
+      return false
+    }
+    throw error
+  }
   return true
 }
 

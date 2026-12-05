@@ -8,6 +8,7 @@ import type { AgentSessionStatusSummary } from '../../../../shared/agent-session
 import { UsageLimitProviderTracker } from './structured-agent-session-usage-limit-providers'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import { usageLimitResumeAuthority } from './structured-agent-session-usage-limit-in-force'
 import {
   sendUsageLimitContinue,
   type UsageLimitContinueSendCut as Cut,
@@ -176,6 +177,9 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.readState,
       this.eligible
     )
+
+  /** What a person's Resume must respect of this chat's limit. */
+  resumeAuthority = () => usageLimitResumeAuthority(this.holds, this.deps.host, this.deps.now)
 
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */
   disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {

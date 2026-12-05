@@ -23001,7 +23001,6 @@
         "imageCount_many": "{{count}} изображений",
         "imageCount_other": "{{count}} изображения",
         "queued": "В очереди",
-        "clearAll": "Очистить всё",
         "editReturned": "Ваш текст перенесён в поле ввода.",
         "commandsUnsupported": "Команды нельзя сохранить в сообщении из очереди.",
         "imageCount": "Изображений: {{count}}",

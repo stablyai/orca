@@ -96,7 +96,10 @@ export function NativeChatUsageLimitCard({
   const scheduled: ScheduledAutoContinue | null = auto?.kind === 'scheduled' ? auto : null
   // When Continue applies: the provider's reset, or earlier once the chat moved accounts.
   const manualAt = validResetAt(view.usageLimitContinueAt ?? limit?.resetsAt) ?? undefined
-  const passed = useUsageLimitContinueClock(manualAt)
+  // The pane's shared transition when the chat provides it, so card and controls flip together.
+  const sharedReady = view.usageLimitContinueReady
+  const ownPassed = useUsageLimitContinueClock(sharedReady === undefined ? manualAt : undefined)
+  const passed = sharedReady ?? ownPassed
   // Continue can apply before the provider's reset (an account switch); only the reset itself
   // says the agent has usage again. Also wake on local day/zone changes for schedule-only cards.
   const resetAt = validResetAt(limit?.resetsAt) ?? undefined

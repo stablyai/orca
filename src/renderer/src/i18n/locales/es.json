@@ -21471,7 +21471,6 @@
         "imageCount_other": "{{count}} imágenes",
         "imageCount_many": "{{count}} imágenes",
         "queued": "En cola",
-        "clearAll": "Borrar todo",
         "editReturned": "Tu edición está en el cuadro de chat.",
         "commandsUnsupported": "Los comandos no se pueden guardar en un mensaje en cola.",
         "moveChanged": "La cola cambió antes de este movimiento. Intenta arrastrar el mensaje de nuevo.",

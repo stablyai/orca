@@ -55,6 +55,8 @@ type Inputs = {
   >
   now: () => number
   rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
+  /** Read per call: the usage-limit sweep starts after the first context is made. */
+  usageLimit?: StructuredAgentSessionMutationContext['usageLimit']
 }
 
 /** What mutation operations read, plus the host-only status removal the delegates expose. */
@@ -106,6 +108,7 @@ export function createStructuredAgentSessionHostMutationContext(
     wakeDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
+    usageLimit: input.usageLimit,
     acquireAborts: input.runtimeState.acquireAborts,
     now: input.now,
     ...((input.rewindCheckpoints ?? input.deps.rewindCheckpoints)

@@ -21489,7 +21489,6 @@
         "imageCount_one": "이미지 {{count}}개",
         "imageCount_other": "이미지 {{count}}개",
         "queued": "대기 중",
-        "clearAll": "모두 지우기",
         "editReturned": "수정한 내용이 채팅 입력란에 있습니다.",
         "commandsUnsupported": "대기열의 메시지에는 명령을 저장할 수 없습니다.",
         "moveChanged": "이동하기 전에 대기열이 변경되었습니다. 메시지를 다시 드래그해 보세요.",

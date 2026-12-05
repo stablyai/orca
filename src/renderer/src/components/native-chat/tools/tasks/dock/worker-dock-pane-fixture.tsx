@@ -25,7 +25,7 @@ const queued = [
   'Check the release notes.',
   'Then open the PR against main and ask for a review from the dock owners.'
 ]
-const queue = (count: number): StructuredAgentSessionQueuedMessagesController => ({
+export const queue = (count: number): StructuredAgentSessionQueuedMessagesController => ({
   cards: queued.slice(0, count).map((text, position) => ({
     messageId: `fixture-queued-${position}`,
     position,
@@ -233,6 +233,8 @@ export function workerDockFixturePane(
     transcriptEnd?: React.ReactNode
     /** Another prompt in the question card's place (an approval, a folded question). */
     promptCard?: React.ReactNode
+    /** The queue's own controller in place of `queued` plain cards (a paused or limited queue). */
+    queueController?: StructuredAgentSessionQueuedMessagesController
   } = {}
 ) {
   const prompt = sections === 'question' || sections === 'both'
@@ -263,7 +265,10 @@ export function workerDockFixturePane(
         {prompt ? null : more.goal}
         {prompt ? (more.promptCard ?? <FixtureQuestionCard />) : null}
         {sections === 'queue' || sections === 'both' ? (
-          <NativeChatQueuedMessageList controller={queue(more.queued ?? 1)} chatWorktreeId={null} />
+          <NativeChatQueuedMessageList
+            controller={more.queueController ?? queue(more.queued ?? 1)}
+            chatWorktreeId={null}
+          />
         ) : null}
         {prompt && more.promptReplacesComposer ? null : more.composer ? (
           more.composer

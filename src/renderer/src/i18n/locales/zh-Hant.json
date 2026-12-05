@@ -21967,7 +21967,6 @@
         "imageCount_one": "{{count}} 張圖片",
         "imageCount_other": "{{count}} 張圖片",
         "queued": "已排隊",
-        "clearAll": "全部清除",
         "editReturned": "你編輯的內容已放入聊天輸入框。",
         "commandsUnsupported": "排隊的訊息中無法儲存命令。",
         "imageCount": "{{count}} 張圖片",
@@ -21977,7 +21976,13 @@
         "showLessRows": "收合",
         "moreRows": "還有 {{value0}} 則",
         "tooLongToSave": "內容太長，無法儲存。請縮短內容。",
-        "tooLongToSaveQuoted": "內容太長，無法儲存。請縮短內容或移除引用。"
+        "tooLongToSaveQuoted": "內容太長，無法儲存。請縮短內容或移除引用。",
+        "clear": "清除",
+        "autoResumes": "將自動繼續",
+        "waitsForLimit": "等待額度恢復",
+        "pausedStopped": "已停止",
+        "pausedFailed": "失敗",
+        "clearPartlyFailed": "未能清除全部訊息。"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",

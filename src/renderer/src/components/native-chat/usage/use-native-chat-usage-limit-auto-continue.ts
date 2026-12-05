@@ -37,6 +37,8 @@ export function useNativeChatUsageLimitAutoContinue(
   continueAt: number | undefined
   /** The account the chat moved to, out of quota itself until `continueAt`. */
   limitedAccount: string | undefined
+  /** Until when the host holds this cut: later than `continueAt` while the same account reads spent. */
+  holdUntil: number | undefined
 } {
   const capability = useStructuredAgentSessionHostCapabilityState(
     target,
@@ -155,6 +157,8 @@ export function useNativeChatUsageLimitAutoContinue(
           : limitedAccount !== undefined
             ? continueAt
             : Math.min(resetsAt, continueAt),
+      // The host's own time for this cut, a later same-account reading included: sends wait for it.
+      holdUntil: continueAt,
       limitedAccount
     }),
     [auto, unavailable, resetsAt, continueAt, limitedAccount]

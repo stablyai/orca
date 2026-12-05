@@ -29,7 +29,7 @@ import { structuredQueueHold } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
-import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
+import { resumeStructuredQueueOutsideUsageLimit } from './structured-agent-session-queue-resume-guard'
 import {
   mutateStructuredAgentSession,
   type StructuredAgentSessionMutationContext
@@ -310,10 +310,13 @@ export function resumeStructuredAgentQueue(
       binding: { at: 'last', kinds: ['tombstone'], answer: 'journal-row' },
       unwritten: () => ({ kind: 'no-op', outcome: { kind: 'queue-resume', resumed: false } })
     },
+    // Held by a usage limit, nothing is written: this operation stays refused, and a new Resume asks again.
     run: async (ctx) => ({
       ok: true,
       value: {
-        resumed: await resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt)
+        resumed: await resumeStructuredQueueOutsideUsageLimit(ctx, params.envelope.sessionId, () =>
+          context.usageLimit?.()
+        )
       }
     }),
     // Replay must not lift a newer pause.

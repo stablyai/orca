@@ -22271,7 +22271,6 @@
         "imageCount_one": "{{count}} Bild",
         "imageCount_other": "{{count}} Bilder",
         "queued": "In der Warteschlange",
-        "clearAll": "Warteschlange leeren",
         "editReturned": "Die bearbeitete Nachricht ist im Chat-Eingabefeld.",
         "commandsUnsupported": "Befehle können nicht in einer Nachricht in der Warteschlange gespeichert werden.",
         "imageCount": "{{count}} Bilder",

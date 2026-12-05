@@ -22099,7 +22099,6 @@
         "imageCount_other": "{{count}} images",
         "imageCount_many": "{{count}} images",
         "queued": "En file d'attente",
-        "clearAll": "Tout effacer",
         "editReturned": "Votre modification se trouve dans le champ de discussion.",
         "commandsUnsupported": "Les commandes ne peuvent pas être enregistrées dans un message en file d’attente.",
         "moveChanged": "La file d'attente a changé avant ce déplacement. Essayez de faire glisser le message à nouveau.",

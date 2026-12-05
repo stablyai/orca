@@ -234,6 +234,21 @@ export function queuedMessageCardNeedsAttention(
   return card.state === 'returned' || card.pausedReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED
 }
 
+/** What Clear deletes: every card the tray holds, folded rows included. Pass the tray's cards
+ *  (`composerQueuedCards`), never the host's whole queue: agent mail the transcript draws stays.
+ *  Clear waits while an inline editor is open (it may host transcript mail; its close re-decides)
+ *  and while any card is sending or acted on, so it never clears fewer cards than shown. */
+export function queuedMessagesClearTargets(
+  trayCards: readonly Pick<QueuedMessageCard, 'messageId' | 'hold'>[],
+  state: { editing: boolean; inFlight: { has: (messageId: string) => boolean } }
+): { messageIds: string[]; capable: boolean } {
+  const messageIds = trayCards.map((card) => card.messageId)
+  const busy = trayCards.some(
+    (card) => card.hold === 'sending' || state.inFlight.has(card.messageId)
+  )
+  return { messageIds, capable: !state.editing && !busy && messageIds.length > 0 }
+}
+
 /** Offer Resume only while the queue pause holds a card it could actually send, or another agent's
  *  waiting mail the transcript draws instead of a card. */
 export function queuedMessagesQueuePause(
