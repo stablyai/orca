@@ -7,7 +7,7 @@ export function initializeFeishuInbox(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS pending_feishu_messages ON inbox(account) WHERE body IS NOT NULL AND review=0;
     CREATE TABLE IF NOT EXISTS reply_files(account TEXT NOT NULL,mid TEXT NOT NULL,name TEXT NOT NULL,bytes BLOB,sha256 TEXT,file_key TEXT,posted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,mid),FOREIGN KEY(account,mid) REFERENCES inbox(account,mid) ON DELETE CASCADE);
     CREATE INDEX IF NOT EXISTS review_feishu_messages ON inbox(account) WHERE review=1;
-    CREATE TABLE IF NOT EXISTS refusals(account TEXT PRIMARY KEY REFERENCES bindings(account) ON DELETE CASCADE,kind TEXT NOT NULL,id TEXT NOT NULL,at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS refusals(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,kind TEXT NOT NULL,id TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(account,kind,id));
     CREATE TABLE IF NOT EXISTS sender_rates(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,sender TEXT NOT NULL,window_start INTEGER NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(account,sender));
     CREATE TABLE IF NOT EXISTS busy_notices(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,sender TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(account,sender));
     CREATE TABLE IF NOT EXISTS group_topics(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,group_key TEXT NOT NULL,created_at INTEGER NOT NULL,PRIMARY KEY(account,group_key));`)
@@ -84,4 +84,24 @@ export function initializeFeishuInbox(db: Database.Database): void {
     'CREATE INDEX IF NOT EXISTS pending_feishu_topics ON inbox(account,group_key) WHERE group_key IS NOT NULL AND reply_done=0'
   )
   db.exec('CREATE INDEX IF NOT EXISTS aged_feishu_messages ON inbox(created_at)')
+  const refusalKeys = db
+    .prepare('PRAGMA table_info(refusals)')
+    .all()
+    .filter((column) => Number(column.pk) > 0)
+    .map((column) => column.name)
+  if (refusalKeys.length === 1 && refusalKeys[0] === 'account') {
+    try {
+      db.exec(`BEGIN IMMEDIATE;
+        CREATE TABLE refusals_by_source(account TEXT NOT NULL REFERENCES bindings(account) ON DELETE CASCADE,kind TEXT NOT NULL,id TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(account,kind,id));
+        INSERT INTO refusals_by_source(account,kind,id,at) SELECT account,kind,id,at FROM refusals;
+        DROP TABLE refusals;
+        ALTER TABLE refusals_by_source RENAME TO refusals;
+        COMMIT;`)
+    } catch (error) {
+      if (db.isTransaction) {
+        db.exec('ROLLBACK')
+      }
+      throw error
+    }
+  }
 }
