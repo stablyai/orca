@@ -1,6 +1,10 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import {
+  isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../../shared/execution-host/execution-host'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -20,8 +24,8 @@ export function WorktreeCardCachedChanges({
   const entries = useAppStore((state) => {
     const id = worktree.id
     return !repo ||
-      repo.connectionId ||
-      worktree.hostId ||
+      !isRepoOnCatalogHost(repo) ||
+      (worktree.hostId !== undefined && worktree.hostId !== LOCAL_EXECUTION_HOST_ID) ||
       worktree.runtimeOwnerEnvironmentId ||
       state.gitStatusReadErrorByWorktree[id] !== undefined ||
       state.gitStatusHugeByWorktree[id]
