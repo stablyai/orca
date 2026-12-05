@@ -45,3 +45,6 @@ export const diffViewStateCache = new Map<string, editor.IDiffEditorViewState>()
 
 // Full Monaco view state carries folds and horizontal scroll that scrollTop/selection caches miss.
 export const editorViewStateCache = new Map<string, editor.ICodeEditorViewState>()
+
+// Keep Markdown outline folds across remounts, bounded like other editor view state.
+export const markdownTocCollapsedIdsCache = new Map<string, ReadonlySet<string>>()
