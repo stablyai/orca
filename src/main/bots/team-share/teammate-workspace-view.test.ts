@@ -442,6 +442,16 @@ describe('a workspace teammate’s calls', () => {
     }
   })
 
+  it('refuses the owner’s Look around reads and edits', async () => {
+    for (const method of [
+      'bots.lookAround.get',
+      'bots.lookAround.failing',
+      'bots.lookAround.set'
+    ]) {
+      expect(await admits(method, { botId: SHARED.id }), method).toBe(false)
+    }
+  })
+
   it('runs a call as the owner’s would, whatever it names: only lists are kept to the agent', async () => {
     for (const [method, params] of [
       ['agentSession.history', { sessionId: OWNERS_OTHER_CHAT, direction: 'tail' }],

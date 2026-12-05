@@ -782,6 +782,8 @@
     "bots.kickoff.retry",
     "bots.links.list",
     "bots.links.unlink",
+    "bots.lookAround.failing",
+    "bots.lookAround.get",
     "bots.lookAround.lookNow",
     "bots.lookAround.set",
     "bots.memory.edit",

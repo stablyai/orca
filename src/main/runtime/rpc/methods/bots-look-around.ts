@@ -213,6 +213,7 @@ export const BOT_LOOK_AROUND_METHODS = [
   defineMethod({
     name: 'bots.lookAround.get',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotLookAroundGet,
     handler: (params: BotLookAroundGetParams, context) => {
       context.runtime.bots.assertEnabled()
@@ -235,6 +236,7 @@ export const BOT_LOOK_AROUND_METHODS = [
   defineMethod({
     name: 'bots.lookAround.failing',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // Failed looks in a row per bot whose owner should step in, for its sidebar badge.
     handler: (_params, { runtime }) => {
