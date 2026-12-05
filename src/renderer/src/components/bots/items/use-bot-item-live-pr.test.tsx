@@ -6,15 +6,21 @@ import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previe
 import type * as Preview from '@/components/native-chat/links/previews/native-chat-github-link-preview'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { botItemLinkRows } from '../../../../../shared/bots/bot-item-link-rows'
+import {
+  botItemLinkRows,
+  type BotItemGitHubRow
+} from '../../../../../shared/bots/bot-item-link-rows'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 
-const host = vi.hoisted(() => ({
-  asked: [] as number[],
-  answer: 'merged' as 'merged' | 'open' | 'fail',
-  gate: null as Promise<void> | null
-}))
+const host = vi.hoisted(() => {
+  const fake: {
+    asked: number[]
+    answer: 'merged' | 'open' | 'fail'
+    gate: Promise<void> | null
+  } = { asked: [], answer: 'merged', gate: null }
+  return fake
+})
 
 // Only the host round trip is faked: lookup routing, the shared cache and both hooks are the app's.
 vi.mock(
@@ -135,7 +141,7 @@ it('lets a merged read beat a known open host state, on the chip and after a rem
   expect(asked(42)).toBe(1)
 
   // A state that can't become merged is never asked about.
-  const closed = { ...row, state: 'closed' as const }
+  const closed: BotItemGitHubRow = { ...row, state: 'closed' }
   expect(renderHook(() => useBotItemLivePr(closed, true), { wrapper: routed }).result.current).toBe(
     closed
   )
