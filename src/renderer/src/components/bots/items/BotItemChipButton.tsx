@@ -6,6 +6,7 @@ import { cn } from '@/lib/class-names'
 export function BotItemChipButton({
   icon,
   label,
+  labelEnd,
   suffix,
   tip,
   tooltip = true,
@@ -14,6 +15,8 @@ export function BotItemChipButton({
 }: Omit<ComponentProps<'button'>, 'children'> & {
   icon: ReactNode
   label: string
+  /** The name's end, which a long name never cuts. */
+  labelEnd?: string
   suffix?: string | null
   tip?: string
   /** False when a hover card on the chip already shows what the tooltip would; screen readers still
@@ -33,7 +36,10 @@ export function BotItemChipButton({
       )}
     >
       <span className="flex size-3.5 shrink-0 items-center justify-center">{icon}</span>
-      <span className="min-w-0 truncate">{label}</span>
+      <span className="flex min-w-0">
+        <span className="min-w-0 truncate">{label}</span>
+        {labelEnd ? <span className="shrink-0 tabular-nums">{labelEnd}</span> : null}
+      </span>
       {suffix ? (
         <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">{suffix}</span>
       ) : null}
@@ -56,7 +62,7 @@ export function BotItemChipButton({
     <Tooltip>
       <TooltipTrigger asChild>{chip}</TooltipTrigger>
       <TooltipContent side="bottom" align="start" className="max-w-80">
-        {tip ? `${label} · ${tip}` : label}
+        {tip ? `${label}${labelEnd ?? ''} · ${tip}` : `${label}${labelEnd ?? ''}`}
       </TooltipContent>
     </Tooltip>
   )
