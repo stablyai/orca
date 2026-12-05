@@ -31,6 +31,8 @@ function makeHarness(
   resetFor: (index: number) => number = () => RESET,
   options: {
     onSend?: () => void
+    /** Runs after admission, just before the send's beforeRun commit check. */
+    onBeforeRun?: () => void
     readError?: () => unknown
     memoryLevel?: () => 'none' | 'moderate' | 'critical'
   } = {}
@@ -77,8 +79,14 @@ function makeHarness(
       sends.includes(id) ? null : cutFor(id, resetFor(Number(id.slice(1)))),
     readSavedCut: async () => null,
     serialize: async <T>(_id: string, run: () => Promise<T>): Promise<T> => run(),
-    send: async (params: { envelope?: { sessionId?: string } }) => {
+    send: async (params: {
+      envelope?: { sessionId?: string }
+      beforeRun?: () => void | Promise<void>
+    }) => {
       const id = params.envelope?.sessionId ?? ''
+      // As the real mutation: the commit check runs after the session-lane wait, before acceptance.
+      options.onBeforeRun?.()
+      await params.beforeRun?.()
       sends.push(id)
       running.add(id)
       fence += 1
@@ -251,6 +259,33 @@ describe('usage-limit continue resume cap', () => {
       'usage-limit deferred',
       expect.objectContaining({ reason: 'memory-pressure' })
     )
+  })
+
+  it('defers an admitted resume when memory turns critical before it commits, spending no attempt', async () => {
+    let critical = false
+    let spike = true
+    const { limit, sends, advanceClock } = makeHarness(1, undefined, {
+      onBeforeRun: () => {
+        if (spike) {
+          critical = true
+        }
+      },
+      memoryLevel: () => (critical ? 'critical' : 'none')
+    })
+
+    // Each pass admits under no pressure; memory turns critical while the send waits for the lane.
+    // More passes than the attempt cap: a defer that spent an attempt would exhaust the chat.
+    for (let i = 0; i < 6; i++) {
+      critical = false
+      await limit.tick()
+      expect(sends).toEqual([])
+      advanceClock(60_000)
+    }
+
+    spike = false
+    critical = false
+    await limit.tick()
+    expect(sends).toEqual(['s0'])
   })
 
   it('keeps a slot when the open-work read rejects and releases it after the hold expires', async () => {

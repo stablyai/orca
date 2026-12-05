@@ -80,6 +80,10 @@ export async function sendUsageLimitContinue(args: {
       })),
       expectedContinuationLaunch: { runtimeFence, launchFence },
       beforeRun: async () => {
+        // Memory can turn critical while the send waited for the session lane, past admission's check.
+        if (deps.memoryLevel?.() === 'critical') {
+          throw new RestartContinuationSupersededError()
+        }
         const read = await cold.read(id)
         const current = read && holds.withSwitchReset(id, read)
         if (
