@@ -2,6 +2,8 @@ import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import type { RefObject } from 'react'
 import { Check, Pencil } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { NativeChatQuestionAttachButton } from './NativeChatQuestionAttachments'
+import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 
@@ -22,7 +24,9 @@ export function NativeChatQuestionAnswerField({
   inputRef,
   onChange,
   onPointerChoose,
-  onEnter
+  onEnter,
+  attach,
+  onAttachStart
 }: {
   multiline: boolean
   value: string
@@ -36,6 +40,9 @@ export function NativeChatQuestionAnswerField({
   onChange: (value: string) => void
   onPointerChoose: () => void
   onEnter: () => void
+  attach?: NativeChatQuestionAttachments
+  /** A pick's delayed advance must not send before the chosen files arrive. */
+  onAttachStart?: () => void
 }): React.JSX.Element {
   return (
     <div
@@ -65,6 +72,7 @@ export function NativeChatQuestionAnswerField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onClick={onPointerChoose}
+          onPaste={attach?.paste}
           placeholder={placeholder}
           className="scrollbar-sleek max-h-[12lh] min-h-16 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent [field-sizing:content] text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-default disabled:opacity-50"
         />
@@ -92,6 +100,7 @@ export function NativeChatQuestionAnswerField({
           }}
           // Select typed text on click; tabbing toward Submit must not replace a picked option.
           onClick={onPointerChoose}
+          onPaste={attach?.paste}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()
@@ -108,6 +117,15 @@ export function NativeChatQuestionAnswerField({
           )}
         />
       )}
+      {attach ? (
+        <NativeChatQuestionAttachButton
+          disabled={disabled}
+          onAttach={() => {
+            onAttachStart?.()
+            attach.pick()
+          }}
+        />
+      ) : null}
     </div>
   )
 }

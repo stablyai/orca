@@ -165,6 +165,11 @@ export async function applyStructuredRewindRecovery(
   if (rewind.phase !== 'provider-succeeded') {
     return
   }
+  // Never restore disk during deferred recovery: intervening user edits may exist since the interrupted rewind.
+  if (rewind.restoreFiles === true && rewind.filesRestored === undefined) {
+    rewind = { ...rewind, filesRestored: false }
+    await persistRewindRecord(store, sessionId, fence, rewind)
+  }
   const completed = rewind
   const completion =
     receipt?.(completed, fence) ?? store.conversationReceipts.rewind(sessionId, fence, completed)
