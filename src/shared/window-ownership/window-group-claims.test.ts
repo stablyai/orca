@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
-import { layoutGroupsVisibility } from '../workspace-layout/client-views/workspace-layout-client-visibility'
+import {
+  layoutGroupsVisibility,
+  seesWholeWorkspace,
+  visibleLayoutGroups
+} from '../workspace-layout/client-views/workspace-layout-client-visibility'
+import { collectTabGroupLayoutGroupIds } from '../workspace-layout/tab-groups/tab-group-moves'
 import { projectLayoutGroups } from '../workspace-layout/client-views/workspace-layout-group-projection'
 import { movesAcrossGroupOwners } from '../workspace-layout/client-views/workspace-layout-cross-owner-moves'
 import {
@@ -27,6 +32,7 @@ import {
 import { pruneRestoredWindowClaims } from './window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
+  cloneWindowClaim,
   decodeWindowOwnershipPayload,
   encodeWindowOwnershipPayload,
   isTabWindowClaims,
@@ -38,6 +44,7 @@ import {
 } from './window-claims'
 import {
   desiredGroupOwners,
+  diffGroupOwners,
   joinAnchorGroupClaim,
   ownerOfGroup,
   pruneGroupClaimsForLayouts,
@@ -175,7 +182,8 @@ class World {
     const layout = this.projections().find((entry) => entry.windowKey === windowKey)?.layout
     return layout ? layout.groups.flatMap((group) => group.tabIds) : []
   }
-  /** J1 no tab lost, J2 no tab duplicated (by tab, group, editor file, browser tab), J6 tab windows. */
+  /** J1 no tab lost, J2 no tab duplicated (by tab, group, editor file, browser tab), J6 tab windows hold
+   * live groups of one workspace (an empty one only until its first tab). */
   assertInvariants() {
     const shown = this.projections().flatMap(({ layout }) => (layout ? [layout] : []))
     const all = <T>(pick: (layout: (typeof shown)[number]) => T[]) => shown.flatMap(pick)
@@ -195,10 +203,14 @@ class World {
       }
       expect(isTabWindowClaims(entry.claims)).toBe(true)
       for (const claim of entry.claims.filter(isGroupClaim)) {
-        expect(
-          this.workspace.groups.find((group) => group.id === claim.groupId)?.tabOrder.length
-        ).toBeGreaterThan(0)
+        expect(this.workspace.groups.some((group) => group.id === claim.groupId)).toBe(true)
       }
+    }
+    // Each window's tree is exactly its groups.
+    for (const layout of shown) {
+      expect([...collectTabGroupLayoutGroupIds(layout.groupLayout)].sort()).toEqual(
+        layout.groupLayout ? layout.groups.map((group) => group.id).sort() : []
+      )
     }
   }
   order(): string[][] {
@@ -485,7 +497,7 @@ describe('group claims: no tab lost or duplicated across windows', () => {
     world.assertInvariants()
   })
 
-  it('11. restores a tab window after workspace windows, and prunes claims on gone or empty groups', () => {
+  it('11. restores a tab window after workspace windows, and prunes claims on gone groups', () => {
     const { world, b } = threeTabs()
     const popped = world.popOut('tab-1', [b])
     const payload = (claims: WindowClaim[]) =>
@@ -531,15 +543,22 @@ describe('group claims: no tab lost or duplicated across windows', () => {
     ).toBeNull()
   })
 
-  it('12. pops out every tab on the same file together', () => {
+  it('12. pops out every tab on the same file together, folding one of the same kind', () => {
     const context = testContext()
     const file = { filePath: '/w/a.ts', relativePath: 'a.ts', language: 'typescript' }
     const { model, results } = build(context, [
       { type: 'createTerminalTab', workspace: WS },
       { type: 'openEditorTab', workspace: WS, fileId: file.filePath, contentType: 'editor', file },
-      { type: 'createTerminalTab', workspace: WS }
+      { type: 'createTerminalTab', workspace: WS },
+      {
+        type: 'openBrowserTab',
+        workspace: WS,
+        tabId: 'tab-browser',
+        browserTabId: 'browser-1',
+        pageId: 'page-1'
+      }
     ])
-    const [t1, editor, t2] = results.map((result) => result.tabId!)
+    const [t1, editor, t2, browser] = results.map((result) => result.tabId!)
     const world = new World(model, context)
     const second = world.run(MAIN_WINDOW_KEY, {
       type: 'splitGroup',
@@ -548,29 +567,40 @@ describe('group claims: no tab lost or duplicated across windows', () => {
       besideGroupId: world.workspace.groups[0]!.id,
       direction: 'right'
     }).groupId!
-    const diff = world.run(MAIN_WINDOW_KEY, {
-      type: 'openEditorTab',
-      workspace: WS,
-      groupId: second,
-      fileId: file.filePath,
-      contentType: 'diff',
-      file
-    }).tabId!
+    const open = (contentType: 'editor' | 'diff') =>
+      world.run(MAIN_WINDOW_KEY, {
+        type: 'openEditorTab',
+        workspace: WS,
+        groupId: second,
+        fileId: file.filePath,
+        contentType,
+        file
+      }).tabId!
+    const diff = open('diff')
+    const editorCopy = open('editor')
     const tabs = tabsPoppedOutWith(world.workspace, editor!)
-    expect(tabs).toEqual([editor, diff])
+    expect(tabs).toEqual([editor, diff, editorCopy])
 
     world.popOut('tab-1', tabs)
     expect(world.tabsOf('tab-1')).toEqual([editor, diff])
-    expect(world.tabsOf(MAIN_WINDOW_KEY)).toEqual([t1, t2])
+    expect(world.tabsOf(MAIN_WINDOW_KEY)).toEqual([t1, browser, t2])
+    expect(world.workspace.tabs.some((tab) => tab.id === editorCopy)).toBe(false)
+    const projected = world.projections()
+    expect(projected.map(({ layout }) => layout?.browserTabs.map((tab) => tab.id))).toEqual([
+      ['browser-1'],
+      []
+    ])
     world.assertInvariants()
   })
 
-  it('S6: a tab move between groups of different windows is a cross-owner move', () => {
+  it('S6: every tab-moving command between groups of different windows is a cross-owner move', () => {
     const { world, a, b } = threeTabs()
     const popped = world.popOut('tab-1', [b])
     const origin = world.workspace.groups.find((group) => group.id !== popped)!.id
     const levels = world.levels()
-    const owner = (_workspace: string, groupId: string) => ownerOfGroup(levels, WS_ID, groupId)
+    const owner = (workspace: string, groupId: string) =>
+      workspace === WS ? ownerOfGroup(levels, WS_ID, groupId) : 'ws-other'
+    const crosses = (command: LayoutCommand) => movesAcrossGroupOwners(world.model, command, owner)
     const move = (tabId: string, toGroupId: string): LayoutCommand => ({
       type: 'moveTab',
       workspace: WS,
@@ -578,8 +608,196 @@ describe('group claims: no tab lost or duplicated across windows', () => {
       toGroupId,
       index: 0
     })
-    expect(movesAcrossGroupOwners(world.model, move(a, popped), owner)).toBe(true)
-    expect(movesAcrossGroupOwners(world.model, move(b, origin), owner)).toBe(true)
-    expect(movesAcrossGroupOwners(world.model, move(a, origin), owner)).toBe(false)
+    expect(crosses(move(a, popped))).toBe(true)
+    expect(crosses(move(b, origin))).toBe(true)
+    expect(crosses(move(a, origin))).toBe(false)
+    const moves = (toGroupId: string): LayoutCommand => ({
+      type: 'moveTabs',
+      workspace: WS,
+      toGroupId,
+      moves: [{ tabId: a, index: 0 }]
+    })
+    expect([crosses(moves(popped)), crosses(moves(origin))]).toEqual([true, false])
+    const leafA = world.workspace.tabs.find((tab) => tab.id === a)
+    const paneToNewTab = (groupId: string): LayoutCommand => ({
+      type: 'movePaneToNewTab',
+      workspace: WS,
+      tabId: a,
+      leafId:
+        leafA?.kind === 'terminal' && leafA.panes.root?.type === 'leaf'
+          ? leafA.panes.root.leafId
+          : 'leaf',
+      groupId
+    })
+    expect([crosses(paneToNewTab(popped)), crosses(paneToNewTab(origin))]).toEqual([true, false])
+    const split = (besideGroupId: string): LayoutCommand => ({
+      type: 'splitGroup',
+      workspace: WS,
+      tabId: a,
+      besideGroupId,
+      direction: 'right'
+    })
+    expect([crosses(split(popped)), crosses(split(origin))]).toEqual([true, false])
+    expect(
+      crosses({
+        type: 'moveTabToWorkspace',
+        workspace: WS,
+        toWorkspace: 'repo-1::/w/b',
+        tabs: [{ tabId: a, newTabId: 'moved', newEntityId: '/w/b/a.ts' }],
+        groupId: 'g-b'
+      })
+    ).toBe(true)
+  })
+
+  it('refuses a split or empty group beside a group in another window, so no tab crosses unseen', () => {
+    const { world, a, b } = threeTabs()
+    const popped = world.popOut('tab-1', [b])
+    expect(() =>
+      world.run(MAIN_WINDOW_KEY, {
+        type: 'splitGroup',
+        workspace: WS,
+        tabId: a,
+        besideGroupId: popped,
+        direction: 'right'
+      })
+    ).toThrow('group_not_found')
+    expect(() =>
+      world.run(MAIN_WINDOW_KEY, {
+        type: 'createEmptyGroup',
+        workspace: WS,
+        groupId: 'chooser',
+        split: { besideGroupId: popped, direction: 'down' }
+      })
+    ).toThrow('group_not_found')
+    expect(world.tabsOf('tab-1')).toEqual([b])
+    world.assertInvariants()
+  })
+
+  it('keeps an empty group made in a tab window there, hidden from the owner even with no tab in it', () => {
+    const { world, a, b, c, origin } = threeTabs()
+    const popped = world.popOut('tab-1', [b])
+    world.run('tab-1', {
+      type: 'createEmptyGroup',
+      workspace: WS,
+      groupId: 'chooser',
+      split: { besideGroupId: popped, direction: 'down' }
+    })
+    world.mutate(
+      joinAnchorGroupClaim(
+        world.windows,
+        { hostId: HOST, workspaceKey: WS, groupId: popped },
+        'chooser'
+      )
+    )
+    world.prune()
+    expect(world.share('tab-1')).toEqual({ kind: 'groups', groupIds: new Set([popped, 'chooser']) })
+    expect(world.share(MAIN_WINDOW_KEY)).toEqual({ kind: 'groups', groupIds: new Set([origin]) })
+    const mainSees = layoutGroupsVisibility(world.workspace, new Set([origin]))
+    expect(visibleLayoutGroups(world.workspace, mainSees).map((group) => group.id)).toEqual([
+      origin
+    ])
+    expect(() =>
+      world.run(MAIN_WINDOW_KEY, { type: 'createTerminalTab', workspace: WS, groupId: 'chooser' })
+    ).toThrow('group_not_found')
+    world.assertInvariants()
+
+    // Every tab visible is not the whole workspace while a group is hidden.
+    const allTabs = layoutGroupsVisibility(world.workspace, new Set([origin, popped]))
+    expect(world.workspace.tabs.every(allTabs.tab)).toBe(true)
+    expect(seesWholeWorkspace(world.workspace, allTabs)).toBe(false)
+    expect([a, c]).toEqual(world.tabsOf(MAIN_WINDOW_KEY))
+  })
+
+  it('refuses a move from a window that sees no group of the workspace', () => {
+    const { world, a, b, c } = threeTabs()
+    world.popOut('tab-1', [a, b, c])
+    expect(() =>
+      world.run(MAIN_WINDOW_KEY, {
+        type: 'moveTab',
+        workspace: WS,
+        tabId: a,
+        toGroupId: 'drawn-root',
+        index: 0
+      })
+    ).toThrow('group_not_found')
+    expect(world.tabsOf('tab-1')).toEqual([a, b, c])
+  })
+})
+
+describe('group claim codec', () => {
+  const split = {
+    activeGroupId: 'g1',
+    activeTabId: 't1',
+    activeTabType: 'editor',
+    activeFileId: '/w/a.ts',
+    activeBrowserTabId: null
+  } as const
+
+  it('round-trips returnTo and view.split, and rejects malformed ones', () => {
+    const payload = {
+      v: 1,
+      claims: [
+        groupClaim('g1', { groupId: 'g0', beforeTabId: 't2' }),
+        groupClaim('g2', { groupId: 'g0', beforeTabId: null })
+      ],
+      view: { ...VIEW, split }
+    } as const
+    const encoded: unknown = JSON.parse(JSON.stringify(encodeWindowOwnershipPayload(payload)))
+    expect(decodeWindowOwnershipPayload(encoded)).toEqual(payload)
+    expect(cloneWindowClaim(payload.claims[0])).toEqual(payload.claims[0])
+
+    const raw = (claim: unknown, view: unknown = VIEW) => ({ v: 1, claims: [claim], view })
+    for (const bad of [
+      raw({ ...groupClaim('g1'), returnTo: { groupId: '', beforeTabId: null } }),
+      raw({ ...groupClaim('g1'), returnTo: { groupId: 'g0', beforeTabId: '' } }),
+      raw({ ...groupClaim('g1'), returnTo: { groupId: 'g0' } }),
+      raw(groupClaim('g1'), { ...VIEW, split: { ...split, activeTabType: 'git-graph' } }),
+      raw(groupClaim('g1'), { ...VIEW, split: { ...split, activeTabId: undefined } }),
+      raw(groupClaim('g1'), { ...VIEW, split: { ...split, activeFileId: '' } })
+    ]) {
+      expect(decodeWindowOwnershipPayload(bad)).toBeNull()
+    }
+  })
+})
+
+describe('diffGroupOwners', () => {
+  const levels = (
+    workspaceOwner: string | null,
+    groups: Record<string, string>
+  ): OwnershipLevels => ({
+    workspaces: new Map(workspaceOwner ? [[WS_ID, workspaceOwner]] : []),
+    groups: new Map(Object.keys(groups).length ? [[WS_ID, new Map(Object.entries(groups))]] : [])
+  })
+
+  it('moves a dropped claim to the workspace owner at that moment, in one batch per window pair', () => {
+    const diff = diffGroupOwners(
+      levels('ws-3', { g1: 'tab-4', g2: 'tab-4' }),
+      levels(null, { g2: 'tab-5' })
+    )
+    expect(diff.changes).toEqual([
+      { workspace: WS_ID, groupId: 'g1', fromWindowKey: 'tab-4', toWindowKey: MAIN_WINDOW_KEY },
+      { workspace: WS_ID, groupId: 'g2', fromWindowKey: 'tab-4', toWindowKey: 'tab-5' }
+    ])
+    expect(diff.batches).toEqual([
+      {
+        fromWindowKey: 'tab-4',
+        toWindowKey: MAIN_WINDOW_KEY,
+        groups: [{ workspace: WS_ID, groupId: 'g1' }]
+      },
+      {
+        fromWindowKey: 'tab-4',
+        toWindowKey: 'tab-5',
+        groups: [{ workspace: WS_ID, groupId: 'g2' }]
+      }
+    ])
+  })
+
+  it('yields nothing for a claim that stays while its workspace moves, and claims a new group', () => {
+    expect(
+      diffGroupOwners(levels('ws-3', { g1: 'tab-4' }), levels(null, { g1: 'tab-4' })).changes
+    ).toEqual([])
+    expect(diffGroupOwners(levels('ws-3', {}), levels('ws-3', { g1: 'tab-4' })).changes).toEqual([
+      { workspace: WS_ID, groupId: 'g1', fromWindowKey: 'ws-3', toWindowKey: 'tab-4' }
+    ])
   })
 })

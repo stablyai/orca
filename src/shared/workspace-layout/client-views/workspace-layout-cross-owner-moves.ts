@@ -1,4 +1,3 @@
-import { leafIdsOf } from '../commands/workspace-layout-command-steps'
 import type { LayoutCommand } from '../workspace-layout-command-types'
 import type { WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
 
@@ -9,14 +8,8 @@ function groupOfTab(workspace: WorkspaceLayout | undefined, tabId: string): stri
   return workspace?.groups.find((group) => group.tabOrder.includes(tabId))?.id
 }
 
-function groupOfLeaf(workspace: WorkspaceLayout | undefined, leafId: string): string | undefined {
-  const tab = workspace?.tabs.find(
-    (entry) => entry.kind === 'terminal' && leafIdsOf(entry).includes(leafId)
-  )
-  return tab && groupOfTab(workspace, tab.id)
-}
-
-/** S6: whether a command moves a tab or pane between groups drawn by different windows. Such a move runs
+/** S6: whether a command moves a tab between groups drawn by different windows (a split moves its tab
+ * into a new group beside the anchor, which S7 gives the anchor's window). Such a move runs
  * inside an ownership transfer, so terminal holders move with it; an unknown source or target is left to
  * the command's own refusal. */
 export function movesAcrossGroupOwners(
@@ -45,12 +38,8 @@ export function movesAcrossGroupOwners(
     const source = groupOfTab(workspace, command.tabId)
     return differ(source, command.workspace, command.groupId ?? source)
   }
-  if (command.type === 'movePane') {
-    return differ(
-      groupOfTab(workspace, command.tabId),
-      command.workspace,
-      groupOfLeaf(workspace, command.targetLeafId)
-    )
+  if (command.type === 'splitGroup') {
+    return differ(groupOfTab(workspace, command.tabId), command.workspace, command.besideGroupId)
   }
   if (command.type === 'moveTabToWorkspace') {
     return command.tabs.some((tab) =>
