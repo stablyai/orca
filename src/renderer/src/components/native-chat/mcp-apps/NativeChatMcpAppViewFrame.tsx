@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
-import { openHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   createMcpAppHostBridge,
@@ -66,7 +66,9 @@ export function NativeChatMcpAppViewFrame(
   const theme = useNativeChatVisualTheme(props.themeScope)
   // Why: a frame takes the pointer stream from Orca's document, so a tab dragged over it could not drop here.
   const dragPassthrough = useWebviewDragPassthroughActive()
-  const admitted = useMemo(() => admitMcpAppViewCsp(view.csp), [view.csp])
+  // Why by content: each read of the view brings a new object, and a new policy rebuilds the frame.
+  const declaredCsp = JSON.stringify(view.csp ?? null)
+  const admitted = useMemo(() => admitMcpAppViewCsp(JSON.parse(declaredCsp)), [declaredCsp])
   const latest = useRef({ props, theme, admitted })
   useLayoutEffect(() => {
     latest.current = { props, theme, admitted }
@@ -120,7 +122,8 @@ export function NativeChatMcpAppViewFrame(
         return false
       }
       lastLinkAt = now
-      openHttpLink(url, { forceSystemBrowser: true })
+      // A public page in the person's own browser, whichever host runs the chat.
+      openOwnedHttpLink(url, { sourceOwner: { kind: 'local' }, forceSystemBrowser: true })
       return true
     }
     const hostContext = (): McpAppHostContext => {

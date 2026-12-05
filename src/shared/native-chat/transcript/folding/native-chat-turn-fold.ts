@@ -29,6 +29,7 @@ import {
   type NativeChatRole
 } from '../../native-chat-types'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
+import { isNativeChatMcpAppViewCall } from '../../tools/native-chat-mcp-app-view-call'
 
 /** Each surface supplies its own row-content results so folding sees exactly the prose it renders. */
 export type NativeChatTurnFoldRow = {
@@ -128,6 +129,7 @@ function deriveTurnFoldRow(
         !isFailedHookBlock(block)
     ),
     explainsTurn:
+      message.blocks.some(isNativeChatMcpAppViewCall) ||
       message.blocks.some(
         (block) =>
           block.type === 'text' &&

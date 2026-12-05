@@ -11,6 +11,7 @@ import { observeTranscriptVisibility } from '../media/images/native-chat-image-v
 import type { NativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { useNativeChatPaneVisible } from '../pane/ownership/native-chat-pane-lifetime'
 import { NativeChatForwardedGestureContext } from '../viewport/scroll/native-chat-reader-scroll-input'
+import { NativeChatTranscriptScrollContext } from '../viewport/scroll/native-chat-transcript-scroll-context'
 import { holdNativeChatMcpAppViewRow } from './native-chat-mcp-app-lifted-views'
 import {
   dropNativeChatMcpAppModelContext,
@@ -33,6 +34,8 @@ import { useNativeChatMcpAppViewHandlers } from './use-native-chat-mcp-app-view-
 
 /** The bar a lifted view wears above its frame, which the frame's own height leaves out. */
 const LIFTED_BAR_HEIGHT = 33
+const ROW_HOLD_AFTER_RETURN_MS = 1_000
+const BORDER_WIDTH = 1
 const INLINE_CONTAINER = {}
 const KEPT_HEIGHTS = 64
 // A card drawn again (its row left the window and came back) opens at the height it had.
@@ -80,12 +83,24 @@ export function NativeChatMcpAppViewCard({
   const { state, retry } = useNativeChatMcpAppView(identity, near && isVisible, ended)
   const liftedBox = useNativeChatMcpAppLiftedBox(boxRef, mode)
   const lifted = mode !== 'inline'
+  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
+  const showIn = useCallback(
+    (next: McpAppDisplayMode) => {
+      if (next === 'inline') {
+        // A view that returns to its card brings the reader to it: the card may be far away by now.
+        transcriptScroll?.readerLeavesEnd()
+        boxRef.current?.scrollIntoView({ block: 'nearest' })
+      }
+      setMode(next)
+    },
+    [transcriptScroll]
+  )
   const handlers = useNativeChatMcpAppViewHandlers({
     owner,
     callId,
     app,
     onCallOutcome: setCallFailure,
-    onDisplayMode: setMode
+    onDisplayMode: showIn
   })
 
   useEffect(() => {
@@ -106,7 +121,9 @@ export function NativeChatMcpAppViewCard({
     if (!lifted || !element) {
       return
     }
-    return holdNativeChatMcpAppViewRow(viewKey, element)
+    const release = holdNativeChatMcpAppViewRow(viewKey, element)
+    // Let go a moment after the view is back in its card: the transcript is still moving to it.
+    return () => void setTimeout(release, ROW_HOLD_AFTER_RETURN_MS)
   }, [lifted, viewKey])
 
   useEffect(() => {
@@ -116,12 +133,12 @@ export function NativeChatMcpAppViewCard({
     // Reaches here only while focus is outside the view's frame, which keeps its own keys.
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
-        setMode('inline')
+        showIn('inline')
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [mode])
+  }, [mode, showIn])
 
   const onInlineHeight = useCallback(
     (next: number) => {
@@ -179,7 +196,7 @@ export function NativeChatMcpAppViewCard({
                 variant="ghost"
                 size="icon-xs"
                 aria-label={enlargeLabel}
-                onClick={() => setMode('fullscreen')}
+                onClick={() => showIn('fullscreen')}
               >
                 <Maximize2 />
               </Button>
@@ -207,8 +224,12 @@ export function NativeChatMcpAppViewCard({
           style={{ height }}
         />
       ) : (
-        // The slot keeps the card's height in the transcript while its view is lifted out of it.
-        <div className="relative w-full" style={{ height }}>
+        // The slot keeps the card's height in the transcript while its view is lifted out of it;
+        // a border is drawn around the view's own height, never out of it.
+        <div
+          className="relative w-full"
+          style={{ height: view.prefersBorder === false ? height : height + 2 * BORDER_WIDTH }}
+        >
           {lifted ? (
             <p className="absolute inset-0 flex items-center justify-center rounded-md bg-muted/30 text-xs text-chat-foreground-faint">
               {mode === 'fullscreen'
@@ -240,7 +261,7 @@ export function NativeChatMcpAppViewCard({
                   size="icon-xs"
                   aria-label={inlineLabel}
                   title={inlineLabel}
-                  onClick={() => setMode('inline')}
+                  onClick={() => showIn('inline')}
                 >
                   <Minimize2 />
                 </Button>

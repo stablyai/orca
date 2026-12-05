@@ -210,7 +210,15 @@ export function journalClaudeMessage(
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })
-    ctx.mcpAppViews?.toolStarted(tool, toolBody)
+    ctx.mcpAppViews?.toolStarted(
+      tool,
+      toolBody,
+      () =>
+        void ctx.sink.appendItem(toolIdentity, toolBody, {
+          ...stamp(toolIdentity, toolBody),
+          lifecycle: true
+        })
+    )
     ctx.sink.appendItem(toolIdentity, toolBody, {
       ...stamp(toolIdentity, toolBody),
       lifecycle: true

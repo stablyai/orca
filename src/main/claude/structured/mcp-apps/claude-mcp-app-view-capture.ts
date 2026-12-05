@@ -21,9 +21,14 @@ import {
   type ClaudeMcpAppToolCatalog
 } from './claude-mcp-app-tool-catalog'
 
+const ENDED_CALLS_KEPT = 256
+
 export type ClaudeMcpAppViewCapture = {
-  /** A `tool_use` arrived: marks `body` when the tool is known to have a view. */
-  toolStarted: (tool: ClaudeToolUse, body: AgentJournalItemBody) => void
+  /**
+   * A `tool_use` arrived: marks `body` when the tool is known to have a view. `republish` appends
+   * `body` again, for a marker learned while the tool still runs.
+   */
+  toolStarted: (tool: ClaudeToolUse, body: AgentJournalItemBody, republish: () => void) => void
   /** Its result arrived. `republish` appends `body` again, for a marker learned after the fact. */
   toolEnded: (input: {
     tool: ClaudeToolUse
@@ -75,27 +80,46 @@ export function createClaudeMcpAppViewCapture(
     }
   }
 
+  // Calls whose result arrived: a marker learned after that belongs to the result, not the start.
+  const ended = new Set<string>()
+
   return {
-    toolStarted: (tool, body) => {
+    toolStarted: (tool, body, republish) => {
       const catalog = isClaudeMcpToolName(tool.name) ? catalogOf() : null
       if (!catalog) {
         return
       }
+      const start = (found: ClaudeMcpAppTool | null | undefined): boolean => {
+        const call = callOf(tool, found, body)
+        if (call) {
+          recordMcpAppViewCall(call)
+        }
+        return call !== null
+      }
       const found = catalog.find(tool.name)
-      if (found === undefined) {
-        // The server connected since the last read: learn its tools while this one runs.
-        void catalog.refresh().catch(() => undefined)
+      if (found !== undefined) {
+        start(found)
         return
       }
-      const call = callOf(tool, found, body)
-      if (call) {
-        recordMcpAppViewCall(call)
-      }
+      // The server connected since the last read: learn its tools while this one runs, so its
+      // view can be drawn before the result.
+      void catalog
+        .refresh()
+        .then(() => {
+          if (!ended.has(tool.id) && start(catalog.find(tool.name))) {
+            republish()
+          }
+        })
+        .catch(() => undefined)
     },
     toolEnded: ({ tool, failed, output, raw, body, republish }) => {
       const catalog = isClaudeMcpToolName(tool.name) ? catalogOf() : null
       if (!catalog) {
         return
+      }
+      ended.add(tool.id)
+      if (ended.size > ENDED_CALLS_KEPT) {
+        ended.delete(ended.values().next().value ?? tool.id)
       }
       const record = (found: ClaudeMcpAppTool | null | undefined): boolean => {
         const call = callOf(tool, found, body)

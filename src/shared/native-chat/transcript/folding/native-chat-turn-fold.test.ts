@@ -47,7 +47,28 @@ const subagentGroup: NativeChatBlock = {
   agents: [{ id: 'sub-1', label: 'Worker', state: 'completed' }]
 }
 
+const viewCall: NativeChatBlock = {
+  type: 'tool-call',
+  name: 'mcp__fixture__show_counter',
+  input: {},
+  callId: 'call-1',
+  mcpApp: { server: 'fixture', tool: 'show_counter', resourceUri: 'ui://fixture/counter.html' }
+}
+
 describe('nativeChatTurnFold', () => {
+  it("keeps a call's row drawn when its MCP App view is the outcome, and folds the other work", () => {
+    expect(
+      foldedRows([
+        ['user', [text('Show the counter.')]],
+        ['assistant', [call]],
+        ['tool', [result]],
+        ['assistant', [viewCall]],
+        ['tool', [result]],
+        ['assistant', [text('The counter is on screen.')]]
+      ])
+    ).toEqual([1, 2, 4])
+  })
+
   it('keeps a words reply right before an advisor card and folds narration that work followed', () => {
     expect(
       foldedRows([
