@@ -8,7 +8,10 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import type { SearchableBrowserPage } from '@/lib/browser/palette/browser-palette-search'
 import type { SearchableSimulatorTab } from '@/lib/simulator/search/simulator-palette-search-types'
 import type { SearchableWorkspaceTab } from '@/lib/workspace/search/tabs/workspace-tab-search-types'
-import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  currentWindowKey,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { buildOtherWindowPaletteEntries } from './other-window-palette-entries'
 
 const EMPTY_OVERVIEW: readonly OtherWindowTabOverview[] = []
@@ -20,7 +23,7 @@ type OverviewState = {
 
 const INITIAL_STATE: OverviewState = { snapshotKey: '', entries: EMPTY_OVERVIEW }
 
-/** Fetch cross-window tab overview for split workspaces while Cmd+J is open; zero IPC when unsplit. */
+/** Fetch cross-window tab overview for split workspaces and other bot windows while Cmd+J is open; zero IPC otherwise. */
 export function useOtherWindowTabsOverview(active: boolean): {
   readonly entries: readonly OtherWindowTabOverview[]
   readonly ready: boolean
@@ -28,11 +31,23 @@ export function useOtherWindowTabsOverview(active: boolean): {
   const snapshot = useWindowOwnershipSnapshot()
   const split = snapshot.splitByWorkspace
   const hasSplitWorkspaces = split !== undefined && Object.keys(split).length > 0
+  const thisWindowKey = currentWindowKey()
+  const otherBotWindowKeys = snapshot.claims
+    .filter(
+      (entry) =>
+        entry.windowKey !== thisWindowKey && entry.claims.some((claim) => claim.kind === 'bot')
+    )
+    .map((entry) => entry.windowKey)
   const listOtherWindowTabs =
     typeof window !== 'undefined' ? window.api?.ownership?.listOtherWindowTabs : undefined
-  const shouldFetch = active && hasSplitWorkspaces && typeof listOtherWindowTabs === 'function'
-  // Keyed on splitByWorkspace identity + open state so a stale response from a prior open never sticks.
-  const requestKey = shouldFetch ? JSON.stringify(split) : ''
+  const shouldFetch =
+    active &&
+    (hasSplitWorkspaces || otherBotWindowKeys.length > 0) &&
+    typeof listOtherWindowTabs === 'function'
+  // Keyed on split + bot-window ownership so a stale response from a prior open never sticks.
+  const requestKey = shouldFetch
+    ? JSON.stringify({ split: split ?? null, bots: otherBotWindowKeys })
+    : ''
   const [state, setState] = useState<OverviewState>(INITIAL_STATE)
 
   useEffect(() => {

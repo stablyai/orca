@@ -25,6 +25,10 @@ export type BotSidebarRowProps = {
   name: string
   /** A mark right after the name, such as a shared agent's people icon. */
   nameMark?: React.ReactNode
+  /** A window ownership pill rendered right after the name on popped-out bot marker rows. */
+  windowBadge?: React.ReactNode
+  /** Set when this row is a marker for a bot owned by another window. */
+  windowMarkerKey?: string | null
   /** Its home's key: the status and unread mark are the home's. */
   workspaceId: string
   hostId: ExecutionHostId
@@ -54,6 +58,8 @@ export type BotSidebarRowProps = {
   trailing?: React.ReactNode
   /** What the hover card shows, rendered only while it is open. */
   hoverDetails: (keyboardFocus: boolean) => React.ReactNode
+  /** Optional top-of-menu items (e.g. window actions) rendered before Rename. */
+  menuHeader?: React.ReactNode
   /** Rename and Mark Read/Unread lead the menu; these follow. */
   menuItems: React.ReactNode
   menuFooter: React.ReactNode
@@ -92,6 +98,8 @@ export function BotSidebarRow({
   avatar,
   name,
   nameMark = null,
+  windowBadge = null,
+  windowMarkerKey = null,
   workspaceId,
   hostId,
   status,
@@ -110,6 +118,7 @@ export function BotSidebarRow({
   line,
   trailing = null,
   hoverDetails,
+  menuHeader = null,
   menuItems,
   menuFooter
 }: BotSidebarRowProps): React.JSX.Element {
@@ -130,6 +139,7 @@ export function BotSidebarRow({
         <div
           data-worktree-card-surface="true"
           data-worktree-card-active={isActive ? 'primary' : undefined}
+          data-bot-window-marker={windowMarkerKey ?? undefined}
           aria-expanded={expanded}
           data-project-group-header-drag-handle={dragHandle ? '' : undefined}
           className={cn(
@@ -204,6 +214,7 @@ export function BotSidebarRow({
                       }}
                     />
                     {nameMark}
+                    {windowBadge}
                     <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
                     {age ? (
                       <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
@@ -236,6 +247,8 @@ export function BotSidebarRow({
         isUnread={isUnread}
         actionsDisabled={actionsDisabled}
         onRename={() => setRenameRequested(true)}
+        menuHeader={menuHeader}
+        menuClassName={windowMarkerKey ? 'w-56' : 'w-52'}
         menuItems={menuItems}
         menuFooter={menuFooter}
       />

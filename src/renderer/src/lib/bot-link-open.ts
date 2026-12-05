@@ -29,6 +29,7 @@ import {
 } from './bot-catalog-snapshot'
 import { openBotHome, openBotHomeTab, refreshBots } from './bot-catalog'
 import { botHostTarget, botTarget } from './bot-hosts'
+import { routeBotOpen } from './workspace/ownership/route-bot-open'
 import {
   activateAiVaultStructuredSession,
   structuredSessionOpenFeedback
@@ -91,22 +92,24 @@ function sayUnreachable(hostIds: readonly ExecutionHostId[]): void {
   )
 }
 
+const fetchBotHomeFolders = (bot: Bot): Promise<void> =>
+  useAppStore
+    .getState()
+    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
+
 /** The chat a server bot's home linked to the thread, read fresh from the server's folders. */
 async function serverThreadSession(
   bot: Bot,
   conversation: LinkConversation
 ): Promise<string | null> {
-  const store = useAppStore.getState()
-  await store.fetchFolderWorkspaces({
-    runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot))
-  })
-  const home = selectFolderWorkspaces(useAppStore.getState()).find((workspace) =>
-    isHome(workspace, [bot])
+  await fetchBotHomeFolders(bot)
+  const home = selectFolderWorkspaces(useAppStore.getState()).find((w) => isHome(w, [bot]))
+  return (
+    home?.externalConversations?.find(
+      (entry) =>
+        entry.source === conversation.source && entry.externalId === conversation.externalId
+    )?.sessionId ?? null
   )
-  const link = home?.externalConversations?.find(
-    (entry) => entry.source === conversation.source && entry.externalId === conversation.externalId
-  )
-  return link?.sessionId ?? null
 }
 
 /**
@@ -173,6 +176,9 @@ async function resolveBotLinkHome(
         sayThreadMissing()
         return
       }
+      if (routeBotOpen(bot, { kind: 'chat', sessionId })) {
+        return
+      }
       const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
       bindPendingBotThreadChat(signal, {
         executionHostId: hostId,
@@ -184,14 +190,13 @@ async function resolveBotLinkHome(
         return
       }
       const current = (): boolean => {
-        const { activeWorktreeId, activeWorkspaceExecutionHostId, activeView } =
-          useAppStore.getState()
+        const s = useAppStore.getState()
         return (
           !signal.aborted &&
           currentPairing() &&
-          activeWorktreeId === workspaceId &&
-          activeWorkspaceExecutionHostId === hostId &&
-          activeView === 'terminal'
+          s.activeWorktreeId === workspaceId &&
+          s.activeWorkspaceExecutionHostId === hostId &&
+          s.activeView === 'terminal'
         )
       }
       await activateAiVaultStructuredSession(
@@ -274,19 +279,17 @@ async function openLinkedItem(botId: string, number: number, signal: AbortSignal
     return
   }
   if (resolution.kind !== 'open') {
-    sayNotOpened(resolution)
-    return
+    return sayNotOpened(resolution)
   }
   const { bot } = resolution.match
-  // Its home must be in the catalog before its page can open (as openBotHomeTab loads it).
-  await useAppStore
-    .getState()
-    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
-  const outcome = await openBotItemNumber({ bot, group: false }, number, openBotHome, {
-    always: bot,
-    signal
-  })
-  sayBotItemNotOpened(outcome, bot.hostId)
+  if (routeBotOpen(bot, { kind: 'itemNumber', number })) {
+    return
+  }
+  await fetchBotHomeFolders(bot)
+  sayBotItemNotOpened(
+    await openBotItemNumber({ bot, group: false }, number, openBotHome, { always: bot, signal }),
+    bot.hostId
+  )
 }
 
 /** Why an item link opened nothing, when it didn't. */
@@ -306,14 +309,12 @@ export async function openAccessRequestLink(token: string): Promise<void> {
     }).catch((): BotAccessRedeemOutcome => ({ kind: 'failed' }))
   )
   if (outcome.kind === 'redeemed') {
-    reviewAccessRequest({ ...outcome.request, hostId: outcome.hostId })
-    return
+    return reviewAccessRequest({ ...outcome.request, hostId: outcome.hostId })
   }
   if (outcome.kind === 'not-here') {
     const notHere = resolveAccessRequestNotHere(botLinkHostAnswers())
     if (notHere.kind === 'unreachable') {
-      sayUnreachable(notHere.hostIds)
-      return
+      return sayUnreachable(notHere.hostIds)
     }
   }
   toast.error(

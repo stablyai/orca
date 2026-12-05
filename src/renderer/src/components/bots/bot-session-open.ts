@@ -2,7 +2,9 @@ import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activ
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
 import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { isFromOwnerRouting, routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
 import {
@@ -40,7 +42,8 @@ function admitHome(bot: BotHome): ReturnType<typeof activateAndRevealFolderWorks
   return activateAndRevealFolderWorkspaceWithOutcome(bot.folderWorkspaceId, {
     executionHostId: bot.hostId,
     // Bots are not rows of the workspace list, so there is nothing there to reveal.
-    revealInSidebar: false
+    revealInSidebar: false,
+    ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
   })
 }
 
@@ -95,6 +98,24 @@ export async function openBotChatTab(
   intent: ChatOpenIntent = clickBotOpen()
 ): Promise<boolean> {
   const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
+  if (!isBotGroupMemberSession(sessionId)) {
+    const botId =
+      'id' in bot && typeof bot.id === 'string'
+        ? bot.id
+        : readHostBots(bot.hostId).find(
+            (entry) => entry.folderWorkspaceId === bot.folderWorkspaceId
+          )?.id
+    if (
+      botId &&
+      routeBotOpen(
+        { id: botId, hostId: bot.hostId, folderWorkspaceId: bot.folderWorkspaceId },
+        { kind: 'chat', sessionId }
+      )
+    ) {
+      intent.stop()
+      return true
+    }
+  }
   if (isBotGroupMemberSession(sessionId)) {
     const moved = intent.moved()
     intent.stop()

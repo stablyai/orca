@@ -133,3 +133,76 @@ it('a value read before nothing listened is not current after listening resumes'
   expect(read.peek(bot)).toEqual({ value: 'three' })
   again.unmount()
 })
+
+it('skips host RPCs for unowned bots and catches up when ownership returns', async () => {
+  const ownedIds = new Set<string>(['other'])
+  const read = createBotHostPerBotRead<string, { values: Record<string, string> }>({
+    method: 'test.values',
+    kinds: ['chats'],
+    scoped: { maxIds: 10 },
+    pick: (reply) => reply.values,
+    same: (a, b) => a === b,
+    shouldReadBot: (_hostId, botId) => ownedIds.has(botId),
+    shouldReadHost: () => ownedIds.size > 0
+  })
+
+  // Main owns `other` while `bot` is popped out (its marker row passes null).
+  const otherRow = renderHook(() => read.useValue(other))
+  const initialBot: { current: typeof bot | null } = { current: null }
+  const botRow = renderHook(
+    ({ current }: { current: typeof bot | null }) => read.useValue(current),
+    { initialProps: initialBot }
+  )
+  await answer({ other: 'local-only' })
+  expect(host.pending).toHaveLength(0)
+
+  // A bots:changed event naming only the popped-out bot triggers zero host RPCs.
+  act(() => emitBotsChangedWindowEvent('local', { kinds: ['chats'], botIds: [bot.id] }))
+  expect(host.pending).toHaveLength(0)
+
+  // When `bot` returns to main, its row passes `bot` again and catches up the skipped change.
+  ownedIds.add(bot.id)
+  botRow.rerender({ current: bot })
+  expect(host.pending).toHaveLength(1)
+  await answer({ bot: 'back-home' })
+  expect(botRow.result.current).toBe('back-home')
+  botRow.unmount()
+  otherRow.unmount()
+})
+
+it('does not subscribe when bot is null and skips whole-host reads when shouldReadHost is false', async () => {
+  let hostOwned = false
+  const read = createBotHostPerBotRead<string, { values: Record<string, string> }>({
+    method: 'test.values',
+    kinds: ['chats'],
+    pick: (reply) => reply.values,
+    same: (a, b) => a === b,
+    shouldReadHost: () => hostOwned
+  })
+
+  // Mounting only a null marker row must not subscribe or start any host read.
+  const nullRow = renderHook(() => read.useValue(null))
+  expect(host.pending).toHaveLength(0)
+  act(() => emitBotsChangedWindowEvent('local'))
+  expect(host.pending).toHaveLength(0)
+  nullRow.unmount()
+
+  // Mounting a subscribed row while shouldReadHost is false skips the 'all' host RPC.
+  const activeRow = renderHook(() => read.useValue(bot))
+  await act(async () => {})
+  expect(host.pending).toHaveLength(0)
+  await act(async () => {
+    emitBotsChangedWindowEvent('local')
+  })
+  expect(host.pending).toHaveLength(0)
+
+  // Once the host has an owned bot again, the next change reads from the host.
+  hostOwned = true
+  await act(async () => {
+    emitBotsChangedWindowEvent('local')
+  })
+  expect(host.pending).toHaveLength(1)
+  await answer({ bot: 'loaded' })
+  expect(activeRow.result.current).toBe('loaded')
+  activeRow.unmount()
+})

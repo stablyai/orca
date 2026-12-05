@@ -5,6 +5,9 @@ import {
   type BotSidebarEntry
 } from '../../../../shared/bots/bot-sidebar-entries'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { WindowOwnershipLookup } from '../../../../shared/window-ownership/window-ownership-lookup'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 /** A row's key across hosts: ids are random per host, so the same id on two hosts is two rows. */
@@ -28,4 +31,23 @@ export function getHostKeyedBotSidebarEntries(
     ...entry,
     id: botSidebarEntryKey(entry.kind === 'bot' ? entry.bot : entry.group)
   }))
+}
+
+/** Keys of bot entries currently owned by another window. */
+export function poppedOutBotEntryKeys(
+  entries: readonly BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[],
+  ownershipIndex: WindowOwnershipLookup
+): Set<string> {
+  return new Set(
+    entries.flatMap((entry) =>
+      entry.kind === 'bot' &&
+      getWorkspaceMarkerWindowKey(
+        folderWorkspaceKey(entry.home.id),
+        entry.bot.hostId,
+        ownershipIndex
+      ) !== null
+        ? [entry.id]
+        : []
+    )
+  )
 }

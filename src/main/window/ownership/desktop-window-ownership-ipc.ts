@@ -17,6 +17,7 @@ import {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
+import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
@@ -250,6 +251,8 @@ export function installDesktopWindowOwnershipIpc(deps: {
     }
   )
 
+  registerBotOpenRoutingIpc(bindHandler, assertFullTrust)
+
   bindHandler(
     OWNERSHIP_LAUNCH_AGENT_CHANNEL,
     async (event, rawRequest: unknown): Promise<OwnershipAgentLaunchResult> => {
@@ -297,6 +300,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     requestWindowRelease,
     dispose: () => {
       launchRouter.dispose()
+      resetBotOpenRoutingState()
       for (const pending of pendingReleases.values()) {
         pending.resolve(null)
       }

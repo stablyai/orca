@@ -6,6 +6,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
+  isBotWindowClaims,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { OtherWindowTabOverview } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -129,17 +130,34 @@ export function buildWorkspaceTabOverview(
   return out
 }
 
-/** Tabs of split workspaces that live in windows other than `askingWindowKey`. */
+const EMPTY_GROUP_MAP: ReadonlyMap<string, string> = new Map()
+
+/** Tabs of split workspaces and other windows' bot claims that live outside `askingWindowKey`. */
 export function listOtherWindowTabsOf(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
   askingWindowKey: string
 ): OtherWindowTabOverview[] {
-  if (state.appliedGroups.size === 0) {
+  const botWindowKeys = new Set<string>()
+  for (const [windowKey, claims] of state.claimsByWindow) {
+    if (windowKey !== askingWindowKey && isBotWindowClaims(claims)) {
+      botWindowKeys.add(windowKey)
+    }
+  }
+  if (state.appliedGroups.size === 0 && botWindowKeys.size === 0) {
     return []
   }
+  const workspaces = new Set<WorkspaceIdentity>(state.appliedGroups.keys())
+  if (botWindowKeys.size > 0) {
+    for (const [ws, owner] of state.applied) {
+      if (botWindowKeys.has(owner)) {
+        workspaces.add(ws)
+      }
+    }
+  }
   const results: OtherWindowTabOverview[] = []
-  for (const [ws, claimedGroups] of state.appliedGroups) {
+  for (const ws of workspaces) {
+    const claimedGroups = state.appliedGroups.get(ws) ?? EMPTY_GROUP_MAP
     const wsOwner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
     const entries = ports.layout.readWorkspaceTabOverview?.(ws)
     if (entries) {

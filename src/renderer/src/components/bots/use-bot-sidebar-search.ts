@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { openBotGroup } from '@/lib/bot-group-catalog'
+import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import {
   BOTS_GROUP_KEY,
@@ -118,6 +119,15 @@ export function useBotSidebarSearch({
     (entry: BotSearchEntry): void => {
       const session = endSession()
       if (entry.kind === 'bot') {
+        if (
+          routeWorkspaceSelectionToOwner(
+            folderWorkspaceKey(entry.bot.folderWorkspaceId),
+            entry.bot.hostId
+          )
+        ) {
+          complete(entry.id)
+          return
+        }
         if (openBotFromSidebar(entry.bot, onOpenBot)) {
           complete(entry.id)
         }

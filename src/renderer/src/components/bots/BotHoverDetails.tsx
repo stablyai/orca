@@ -2,6 +2,7 @@ import { Circle, House, Laptop, Loader2, Pause, Server, Unplug } from 'lucide-re
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useBotHomeStatus } from './use-bot-home-status'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
@@ -32,16 +33,23 @@ import { BotHoverShareLine, useBotShareLine } from './sharing/BotShareMark'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 /** Shared row facts. The collapsed preview reads them only while the card is open. */
-export function useBotRowDetails(bot: Bot, home: FolderWorkspace) {
+export function useBotRowDetails(
+  bot: Bot,
+  home: FolderWorkspace,
+  options?: { readonly skipHostReads?: boolean }
+) {
+  const skipHostReads = options?.skipHostReads === true
   const workspaceId = folderWorkspaceKey(home.id)
-  const activity = foldBotStatus(useBotHomeStatus(bot, workspaceId), bot.paused)
+  const activity = foldBotStatus(useBotHomeStatus(bot, workspaceId, { skipHostReads }), bot.paused)
   // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
   const status = useBotPairedServerAsk(bot) && !bot.paused ? 'permission' : activity
   const hostLabel = useBotHostLabel(bot.hostId)
   const down = useBotHostDown(bot.hostId)
   const offline = down !== null
-  const description = useBotSoulDescription({ bot, folderPath: home.folderPath })
-  const { line, limit, now } = useBotRowLine(bot, home)
+  const description = useBotSoulDescription(
+    skipHostReads ? null : { bot, folderPath: home.folderPath }
+  )
+  const { line, limit, now } = useBotRowLine(bot, home, undefined, { skipHostReads })
   return { workspaceId, status, hostLabel, down, offline, description, line, limit, now }
 }
 
@@ -49,17 +57,20 @@ export function BotHoverDetails({
   bot,
   details,
   showHostOnFocus,
-  onOpenHome
+  onOpenHome,
+  windowKey = null
 }: {
   bot: Bot
   details: ReturnType<typeof useBotRowDetails>
   showHostOnFocus: boolean
   onOpenHome: () => void
+  /** Set for a popped-out bot marker row: renders feed-only state without starting host reads. */
+  windowKey?: string | null
 }): React.JSX.Element {
   const { workspaceId, status, hostLabel, down, description, line, now } = details
   const t = useTranslate()
   const shareLine = useBotShareLine(bot)
-  const others = useBotOthersWorkScope(bot)
+  const others = useBotOthersWorkScope(windowKey ? null : bot)
   const current = useWorktreeAgentRows(workspaceId).find(
     (row) => row.state === 'working' && !others.hasPane(row.paneKey)
   )
@@ -67,7 +78,9 @@ export function BotHoverDetails({
     ? formatAgentToolPreview(current.entry, current.state) || getAgentRowPrimaryText(current.entry)
     : ''
   const liveStatus = status === 'permission' ? status : action ? 'working' : status
-  const homeLabel = t('bots.hover.openHome', 'Open {{name}}’s Home', { name: bot.name })
+  const homeLabel = windowKey
+    ? t('sidebar.windowMenu.showWindow', 'Show Window')
+    : t('bots.hover.openHome', 'Open {{name}}’s Home', { name: bot.name })
   const state = down
     ? botHostDownText(t, down)
     : bot.paused
@@ -106,6 +119,7 @@ export function BotHoverDetails({
                 {description ? `${bot.name}\n${description}` : bot.name}
               </TooltipContent>
             </Tooltip>
+            {windowKey ? <WindowMarkerBadge windowKey={windowKey} /> : null}
           </div>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -157,7 +171,9 @@ export function BotHoverDetails({
       {line?.kind === 'needYouElsewhere' ? null : (
         <BotHoverLatestLine line={line} now={now} belowShareLine={shareLine !== null} />
       )}
-      {down || bot.paused ? null : <BotHoverNeedsYou bot={bot} onReview={onOpenHome} />}
+      {down || bot.paused || windowKey ? null : (
+        <BotHoverNeedsYou bot={bot} onReview={onOpenHome} />
+      )}
     </div>
   )
 }

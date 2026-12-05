@@ -3,6 +3,11 @@ import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/a
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import {
+  getWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -67,7 +72,16 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   onSelect: (entry: BotSearchEntry) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const ownershipIndex = useWindowOwnershipIndex()
   const { entry, nameRanges, purpose } = match
+  const markerWindowKey =
+    entry.kind === 'bot'
+      ? getWorkspaceMarkerWindowKey(
+          folderWorkspaceKey(entry.home.id),
+          entry.bot.hostId,
+          ownershipIndex
+        )
+      : null
   const name = entry.kind === 'bot' ? entry.bot.name : entry.group.name
   const paused = entry.kind === 'bot' && entry.bot.paused
   const snippet = purpose ? botPurposeSnippet(purpose.text, purpose.ranges) : null
@@ -125,13 +139,16 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         {/* Paused reads in words and a muted color, not opacity, so its marks keep full contrast. */}
-        <span
-          className={cn(
-            'truncate text-[13px] leading-5',
-            paused ? 'text-muted-foreground' : 'text-foreground'
-          )}
-        >
-          <Marked text={name} ranges={nameRanges} />
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span
+            className={cn(
+              'min-w-0 truncate text-[13px] leading-5',
+              paused ? 'text-muted-foreground' : 'text-foreground'
+            )}
+          >
+            <Marked text={name} ranges={nameRanges} />
+          </span>
+          {markerWindowKey ? <WindowMarkerBadge windowKey={markerWindowKey} /> : null}
         </span>
         {paused || detail ? (
           <span className="truncate text-xs leading-4 text-muted-foreground">

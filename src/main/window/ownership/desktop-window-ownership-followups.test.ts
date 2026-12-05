@@ -101,6 +101,7 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   installPluginDesktopFrameServices,
@@ -481,6 +482,94 @@ describe('O1 desktop follow-ups: R1/R5 IPC, R6 selection, N1/N2, F6, F10', () =>
         })
       ])
       expect(main.webContents.sent).toEqual([])
+    } finally {
+      ipc.dispose()
+    }
+  })
+
+  it('B4. ownership:botOpen queues before boot, forwards once ready, and routes popped-out chats to their tab window', async () => {
+    const main = makeWindow('main')
+    const botWin = makeWindow('bot', 'win-bot-2')
+    const tabWin = makeWindow('tab', 'win-tab-3')
+    const homeKey = folderWorkspaceKey('fw-bot')
+    const homeId = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, homeKey)
+    const poppedChatId = 'chat-popped'
+    const poppedTabId = structuredAgentSessionTabId(poppedChatId)
+
+    setWindowOwnershipReader({
+      ownerOf: (ws) => (ws === homeId ? 'win-bot-2' : MAIN_WINDOW_KEY),
+      claimsSnapshot: () => ({ claims: [], ownerByWorkspace: { [homeId]: 'win-bot-2' } }),
+      hasNonMainOwners: () => true,
+      groups: {
+        ownerOfTab: (ws, tabId) =>
+          ws === homeId && tabId === poppedTabId ? 'win-tab-3' : 'win-bot-2',
+        ownerOfPty: () => undefined,
+        ownerOfBrowserPage: () => 'win-bot-2'
+      }
+    })
+    const fakeRuntime = asRuntime({
+      windowOwnership: {
+        claimsSnapshot: () => ({ claims: [], ownerByWorkspace: { [homeId]: 'win-bot-2' } }),
+        ownerOf: (ws: WorkspaceIdentity) => (ws === homeId ? 'win-bot-2' : MAIN_WINDOW_KEY),
+        isWindowClosing: () => false,
+        waitForOwnershipSettled: () => Promise.resolve(),
+        groups: { listOtherWindowTabs: () => [] }
+      }
+    })
+    const ipc = installDesktopWindowOwnershipIpc({ runtime: fakeRuntime })
+    try {
+      const openBotHandler = electron.ipcHandlers.get('ownership:botOpen')!
+      const consumeHandler = electron.ipcHandlers.get('ownership:consumePendingBotOpen')!
+
+      // Malformed payload is rejected without touching any window.
+      expect(await openBotHandler(invokeEvent(main), { bad: true })).toEqual({ ok: false })
+      expect(botWin.webContents.sent).toEqual([])
+
+      // Before botWin consumes pending opens, requests buffer in its pending slot and consume once.
+      const itemReq = {
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        homeWorkspaceKey: homeKey,
+        botId: 'bot-1',
+        target: { kind: 'item', uid: 'item-7' }
+      }
+      expect(await openBotHandler(invokeEvent(main), itemReq)).toEqual({ ok: true })
+      expect(botWin.webContents.sent).toEqual([])
+      expect(consumeHandler(invokeEvent(botWin))).toEqual(itemReq)
+      expect(consumeHandler(invokeEvent(botWin))).toBeNull()
+
+      // Once botWin is ready, subsequent requests push directly over ownership:botOpen.
+      const settingsReq = {
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        homeWorkspaceKey: homeKey,
+        botId: 'bot-1',
+        target: { kind: 'settings' }
+      }
+      expect(await openBotHandler(invokeEvent(main), settingsReq)).toEqual({ ok: true })
+      expect(botWin.webContents.sent).toContainEqual(['ownership:botOpen', settingsReq])
+
+      // A chat popped out into its own tab window routes to the tab window via ui:activateWorktree.
+      const chatReq = {
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        homeWorkspaceKey: homeKey,
+        botId: 'bot-1',
+        target: { kind: 'chat', sessionId: poppedChatId }
+      }
+      expect(await openBotHandler(invokeEvent(main), chatReq)).toEqual({ ok: true })
+      expect(tabWin.webContents.sent).toContainEqual([
+        'ui:activateWorktree',
+        expect.objectContaining({ worktreeId: homeKey, tabId: poppedTabId })
+      ])
+
+      // A popped-out chat carrying a draft/itemId also delivers ownership:botOpen to the tab window.
+      expect(consumeHandler(invokeEvent(tabWin))).toBeNull()
+      const draftChatReq = {
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        homeWorkspaceKey: homeKey,
+        botId: 'bot-1',
+        target: { kind: 'chat', sessionId: poppedChatId, draft: 'Help configure events' }
+      }
+      expect(await openBotHandler(invokeEvent(main), draftChatReq)).toEqual({ ok: true })
+      expect(tabWin.webContents.sent).toContainEqual(['ownership:botOpen', draftChatReq])
     } finally {
       ipc.dispose()
     }

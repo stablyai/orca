@@ -11,6 +11,7 @@ import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
@@ -20,7 +21,11 @@ import {
   getActiveSidebarWorkspaceId
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
-import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
+import {
+  botSidebarEntryKey,
+  getHostKeyedBotSidebarEntries,
+  poppedOutBotEntryKeys
+} from './bot-sidebar-entry-keys'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotGroupRow } from './BotGroupRow'
@@ -94,14 +99,19 @@ export function SidebarBotsSection({
     [bots, groups, folderWorkspaces]
   )
   // Compute home & worker statuses once and share across sorting and folded preview.
+  const ownershipIndex = useWindowOwnershipIndex()
+  const poppedOutEntryKeys = useMemo(
+    () => poppedOutBotEntryKeys(savedEntries, ownershipIndex),
+    [savedEntries, ownershipIndex]
+  )
   const savedHomes = useMemo(() => savedEntries.map((entry) => entry.home), [savedEntries])
   const savedHomeBots = useMemo(
     () =>
       savedEntries.map((entry) => ({
         home: entry.home,
-        bot: entry.kind === 'bot' ? entry.bot : null
+        bot: entry.kind === 'bot' && !poppedOutEntryKeys.has(entry.id) ? entry.bot : null
       })),
-    [savedEntries]
+    [savedEntries, poppedOutEntryKeys]
   )
   const savedHomeWorkers = useBotHomeWorkers(savedHomeBots)
   const homeWorkersByHostIdentity = useMemo(
@@ -119,7 +129,7 @@ export function SidebarBotsSection({
     [savedEntries]
   )
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
-  // Hide sleeping bots keeps the open bot, as the projects' Hide sleeping keeps the open workspace.
+  // Hide sleeping bots keeps the open bot and any popped-out bot (it is open in another window, §4.1).
   const asleepIds = useMemo(
     () =>
       new Set(
@@ -127,6 +137,7 @@ export function SidebarBotsSection({
           .filter(
             (fact) =>
               botPreviewSignal(fact) === null &&
+              !poppedOutEntryKeys.has(botSidebarEntryKey(fact.bot)) &&
               activeWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
               !homeWorkersByHostIdentity
                 .get(getFolderWorkspaceHostIdentity(fact.home))
@@ -134,7 +145,7 @@ export function SidebarBotsSection({
           )
           .map((fact) => botSidebarEntryKey(fact.bot))
       ),
-    [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
+    [savedFacts, poppedOutEntryKeys, activeWorkspaceId, homeWorkersByHostIdentity]
   )
   const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
   const listRef = useRef<HTMLDivElement>(null)

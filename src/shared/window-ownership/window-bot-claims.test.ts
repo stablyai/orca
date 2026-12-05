@@ -9,6 +9,7 @@ import {
 } from '../worktree/lineage/cross-store-lineage-resolution'
 import type { Worktree } from '../worktree/types'
 import { parseBotOpenRequest, parseBotOpenTarget } from './bot-open-request'
+import { parseOpenInMainWindowRequest } from './main-window-view-request'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveLineageMembershipFromParents,
@@ -704,14 +705,20 @@ describe('window-bot-claims pure model (B1)', () => {
     expect(ownerOfGroup(levelsBack, idHome, 'g-side')).toBe('win-tab-4')
   })
 
-  it('parses BotOpenRequest strictly for every §4.3 target and rejects malformed payloads', () => {
+  it('parses BotOpenRequest strictly for every §4.3 target and optional payload, plus OpenInMainWindowRequest automation fields', () => {
     const homeKey = folderWorkspaceKey('bot-home-1')
     const validTargets = [
       { kind: 'chat', sessionId: 'sess-1' },
+      { kind: 'chat', sessionId: 'sess-1', draft: 'Set up webhook events' },
+      { kind: 'chat', sessionId: 'sess-1', itemId: 'item-99' },
+      { kind: 'chat', sessionId: 'sess-1', draft: 'Check item', itemId: 'item-99' },
       { kind: 'newChat' },
       { kind: 'item', uid: 'item-42' },
+      { kind: 'itemNumber', number: 12 },
       { kind: 'settings' },
+      { kind: 'settings', place: 'memory-history' },
       { kind: 'connectors' },
+      { kind: 'connectors', entryKey: 'slack' },
       { kind: 'people' }
     ] as const
     for (const target of validTargets) {
@@ -721,7 +728,15 @@ describe('window-bot-claims pure model (B1)', () => {
     }
     for (const bad of [
       { kind: 'chat', sessionId: '' },
+      { kind: 'chat', sessionId: 'sess-1', draft: '' },
+      { kind: 'chat', sessionId: 'sess-1', itemId: '' },
       { kind: 'item', uid: '' },
+      { kind: 'itemNumber', number: 0 },
+      { kind: 'itemNumber', number: -1 },
+      { kind: 'itemNumber', number: 1.5 },
+      { kind: 'itemNumber', number: '12' },
+      { kind: 'settings', place: 'not-a-place' },
+      { kind: 'connectors', entryKey: '' },
       { kind: 'unknown' }
     ]) {
       expect(parseBotOpenTarget(bad)).toBeNull()
@@ -743,5 +758,28 @@ describe('window-bot-claims pure model (B1)', () => {
     ]) {
       expect(parseBotOpenRequest(badReq)).toBeNull()
     }
+
+    const runNavReq = {
+      view: 'automations',
+      automationRunNavigation: { automationId: 'auto-1', runId: 'run-7', hostId: HOST }
+    }
+    expect(parseOpenInMainWindowRequest(runNavReq)).toEqual(runNavReq)
+    const botFilterReq = {
+      view: 'automations',
+      automationBotFilter: { workspaceId: homeKey, name: 'Layout owner', hostId: HOST }
+    }
+    expect(parseOpenInMainWindowRequest(botFilterReq)).toEqual(botFilterReq)
+    expect(
+      parseOpenInMainWindowRequest({
+        view: 'automations',
+        automationRunNavigation: { automationId: '', runId: null, hostId: HOST }
+      })
+    ).toBeNull()
+    expect(
+      parseOpenInMainWindowRequest({
+        view: 'automations',
+        automationBotFilter: { workspaceId: homeKey, name: 'Bot', hostId: 'bad-host' }
+      })
+    ).toBeNull()
   })
 })

@@ -30,7 +30,7 @@ export function useBotWorkerWorkspaces(
 /** The bot home's worker workspaces whose status its viewer sees: their own work alone
  *  (`useBotStatusWorkers`); the sidebar still lists them all (`useBotWorkerWorkspaces`). */
 export function useBotStatusWorkerWorkspaces(
-  bot: BotRef,
+  bot: BotRef | null,
   home: FolderWorkspace
 ): readonly Worktree[] {
   return useBotStatusWorkers(bot, useBotWorkerWorkspaces(home).childWorktrees)
