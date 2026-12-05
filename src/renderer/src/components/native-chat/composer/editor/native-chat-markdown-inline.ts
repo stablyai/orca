@@ -125,13 +125,22 @@ function linesOf(nodes: readonly Nodes[]): Set<number> {
   return lines
 }
 
+/** Moves a range's edges out of any code span: a marker there would become part of the code. */
+function outsideSpans(spans: readonly Nodes[], from: number, to: number): [number, number] {
+  const around = (at: number) =>
+    spans.find(({ position }) => position!.start.offset! < at && position!.end.offset! > at)
+      ?.position
+  return [around(from)?.end.offset ?? from, around(to)?.start.offset ?? to]
+}
+
 /** Emphasis cannot cross a block, so each selected line is styled on its own. */
 function wrapLines(
   text: string,
   start: number,
   end: number,
   command: WrapCommand,
-  code: ReadonlySet<number>
+  spans: readonly Nodes[],
+  blockLines: ReadonlySet<number>
 ): MarkdownFormatEdit {
   let at = start
   const first = text.slice(0, start).split('\n').length - 1
@@ -139,15 +148,22 @@ function wrapLines(
     .slice(start, end)
     .split('\n')
     .map((line, index) => {
-      const atLineStart = at === 0 || text[at - 1] === '\n'
+      const open = at
       at += line.length + 1
+      const [from, to] = outsideSpans(spans, open, open + line.length)
       // Lines of code stay as they are.
-      if (code.has(first + index)) {
+      if (blockLines.has(first + index) || from >= to) {
         return { lead: line, body: '', tail: '' }
       }
-      const lead = (atLineStart ? LINE_LEAD : /^\s*/).exec(line)![0]
-      const body = line.slice(lead.length).trimEnd()
-      return { lead, body, tail: line.slice(lead.length + body.length) }
+      const part = line.slice(from - open, to - open)
+      const atLineStart = from === 0 || text[from - 1] === '\n'
+      const lead = (atLineStart ? LINE_LEAD : /^\s*/).exec(part)![0]
+      const body = part.slice(lead.length).trimEnd()
+      return {
+        lead: line.slice(0, from - open) + lead,
+        body,
+        tail: line.slice(from - open + lead.length + body.length)
+      }
     })
   const toggled = (body: string): string => wrapOne(body, 0, body.length, command).insert
   const wrapped = (body: string): boolean => toggled(body).length < body.length
@@ -169,26 +185,19 @@ export function wrapEdit(
   command: WrapCommand
 ): MarkdownFormatEdit {
   const nodes = markdownNodes(text)
-  const blocks = nodes.filter(({ type }) => type === 'code')
-  const selected = text.slice(start, end)
-  if (selected.includes('\n')) {
-    // A code span running over lines is as literal as a block.
-    const spans = nodes.filter(
-      ({ type, position }) => type === 'inlineCode' && position!.start.line < position!.end.line
-    )
-    return wrapLines(text, start, end, command, linesOf([...blocks, ...spans]))
+  const blockLines = linesOf(nodes.filter(({ type }) => type === 'code'))
+  const spans = nodes.filter(({ type }) => type === 'inlineCode')
+  if (text.slice(start, end).includes('\n')) {
+    return wrapLines(text, start, end, command, spans, blockLines)
   }
-  // Code takes no emphasis, and what looks like a marker there must not be removed.
-  const inSpan =
-    command !== 'inlineCode' &&
-    nodes.some(
-      ({ type, position }) =>
-        type === 'inlineCode' && position!.start.offset! < start && position!.end.offset! > end
-    )
-  if (inSpan || linesOf(blocks).has(text.slice(0, start).split('\n').length - 1)) {
+  // The code button has to reach into a span to remove it; the other styles must not.
+  const [from, to] = command === 'inlineCode' ? [start, end] : outsideSpans(spans, start, end)
+  const part = text.slice(from, to)
+  const onlyCode = from > to || ((from !== start || to !== end) && !part.trim())
+  if (onlyCode || blockLines.has(text.slice(0, start).split('\n').length - 1)) {
     return edit(start, start, '', start, end)
   }
   // A marker beside a space opens or closes nothing, so the outer spaces stay outside.
-  const from = start + selected.length - selected.trimStart().length
-  return wrapOne(text, from, from + selected.trim().length, command)
+  const at = from + part.length - part.trimStart().length
+  return wrapOne(text, at, at + part.trim().length, command)
 }

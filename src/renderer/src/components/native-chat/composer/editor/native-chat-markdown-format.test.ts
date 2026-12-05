@@ -159,6 +159,13 @@ describe('markdown formatting round trips', () => {
     )
   })
 
+  it('styles the prose beside a code span and leaves the code as it is', () => {
+    const bold = (text: string, from: number, to: number) =>
+      applyEdit(text, markdownFormatEdit(text, from, to, 'bold'))
+    expect(bold('`alpha` and `beta`', 1, 17)).toBe('`alpha` **and** `beta`')
+    expect(bold('`alpha\nbeta` after\nlast', 13, 23)).toBe('`alpha\nbeta` **after**\n**last**')
+  })
+
   it('carries a list on from the numbered item above at the same level', () => {
     const below = (text: string) =>
       applyEdit(text, markdownFormatEdit(text, text.length, text.length, 'numberedList'))
