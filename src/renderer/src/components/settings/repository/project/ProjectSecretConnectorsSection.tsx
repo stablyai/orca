@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Shield } from 'lucide-react'
 import type {
   Project,
   ProjectAwsSecretsManagerConnector,
@@ -13,6 +14,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { ProjectAwsProviderDialog } from './ProjectAwsProviderDialog'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 import { ProjectOnePasswordProviderDialog } from './ProjectOnePasswordProviderDialog'
+import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
 
 export type SecretProviderDialogKind = 'aws' | 'onepassword' | null
 
@@ -126,11 +128,22 @@ export function ProjectSecretConnectorsSection({
       ]}
       forceVisible={forceVisible}
     >
-      <SettingsGroup title={sectionTitle} description={sectionDescription}>
+      <SettingsGroup
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Shield className="size-4 text-muted-foreground" />
+            {sectionTitle}
+          </span>
+        }
+        description={sectionDescription}
+      >
         <ProjectKeyValueRow
           label={
-            <span className="block truncate text-sm font-medium text-foreground">
-              {t('settings.project.connectors.awsTitle', 'AWS Secrets Manager')}
+            <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium text-foreground">
+              <AwsBrandIcon className="size-4 text-status-warning-text" />
+              <span className="truncate">
+                {t('settings.project.connectors.awsTitle', 'AWS Secrets Manager')}
+              </span>
             </span>
           }
           value={
@@ -180,8 +193,11 @@ export function ProjectSecretConnectorsSection({
 
         <ProjectKeyValueRow
           label={
-            <span className="block truncate text-sm font-medium text-foreground">
-              {t('settings.project.connectors.opTitle', '1Password')}
+            <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium text-foreground">
+              <OnePasswordBrandIcon className="size-4 text-primary" />
+              <span className="truncate">
+                {t('settings.project.connectors.opTitle', '1Password')}
+              </span>
             </span>
           }
           value={

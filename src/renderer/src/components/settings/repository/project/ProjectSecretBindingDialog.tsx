@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff, Lock } from 'lucide-react'
 import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/project/project-types'
 import type { ProjectSecretProviderKind } from '../../../../../../shared/project/secrets/project-secret-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,6 +16,7 @@ import { DialogCancel, DialogDisclosure, DialogError } from '../../../ui/dialog-
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { ToggleGroup, ToggleGroupItem } from '../../../ui/toggle-group'
+import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
 
 export type SecretBindingSaveInput = Parameters<typeof window.api.projects.setSecretBinding>[0]
 
@@ -166,12 +167,15 @@ export function ProjectSecretBindingDialog({
               onValueChange={handleKindChange}
             >
               <ToggleGroupItem value="host-vault">
+                <Lock className="size-3" />
                 {t('settings.project.secrets.sourceValue', 'Value')}
               </ToggleGroupItem>
               <ToggleGroupItem value="aws-secrets-manager">
+                <AwsBrandIcon className="size-3.5 text-status-warning-text" />
                 {t('settings.project.secrets.providerAws', 'AWS Secrets Manager')}
               </ToggleGroupItem>
               <ToggleGroupItem value="onepassword">
+                <OnePasswordBrandIcon className="size-3.5 text-primary" />
                 {t('settings.project.secrets.providerOnePassword', '1Password')}
               </ToggleGroupItem>
             </ToggleGroup>

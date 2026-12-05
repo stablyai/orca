@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Check, Plus, Upload, X } from 'lucide-react'
+import { Check, Plus, Upload, Variable, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -171,7 +171,12 @@ export function ProjectEnvVarsSection({
       forceVisible={forceVisible}
     >
       <SettingsGroup
-        title={sectionTitle}
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Variable className="size-4 text-muted-foreground" />
+            {sectionTitle}
+          </span>
+        }
         description={sectionDescription}
         action={
           <>

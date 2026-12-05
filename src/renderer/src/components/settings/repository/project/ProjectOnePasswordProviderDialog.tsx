@@ -17,6 +17,7 @@ import { DialogCancel, DialogError, DialogWarning } from '../../../ui/dialog-par
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/tabs'
+import { OnePasswordBrandIcon } from './SecretProviderIcons'
 
 const OP_CLI_DOCS_URL = 'https://developer.1password.com/docs/cli/get-started/'
 
@@ -58,10 +59,10 @@ export function ProjectOnePasswordProviderDialog({
         ...(account.trim() ? { account: account.trim() } : {}),
         ...(connectHost.trim() ? { connectHost: connectHost.trim() } : {})
       })
-    } catch (error) {
-      setErrorText(error instanceof Error ? error.message : String(error))
-    } finally {
       setSaving(false)
+    } catch (error) {
+      setSaving(false)
+      setErrorText(error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -70,10 +71,10 @@ export function ProjectOnePasswordProviderDialog({
     setErrorText(null)
     try {
       await onDisconnect()
-    } catch (error) {
-      setErrorText(error instanceof Error ? error.message : String(error))
-    } finally {
       setSaving(false)
+    } catch (error) {
+      setSaving(false)
+      setErrorText(error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -82,9 +83,12 @@ export function ProjectOnePasswordProviderDialog({
       <DialogContent size="form" scrollable busy={saving}>
         <DialogHeader>
           <DialogTitle>
-            {initialConfig?.enabled
-              ? t('settings.project.connectors.opTitle', '1Password')
-              : t('settings.project.connectors.connectOpTitle', 'Connect 1Password')}
+            <span className="inline-flex items-center gap-2">
+              <OnePasswordBrandIcon className="size-4 text-primary" />
+              {initialConfig?.enabled
+                ? t('settings.project.connectors.opTitle', '1Password')
+                : t('settings.project.connectors.connectOpTitle', 'Connect 1Password')}
+            </span>
           </DialogTitle>
           <DialogDescription>
             {t(

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Plus, RefreshCw, X } from 'lucide-react'
+import { Check, KeyRound, Plus, RefreshCw, X } from 'lucide-react'
 import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -119,7 +119,12 @@ export function ProjectSecretsSection({
       forceVisible={forceVisible}
     >
       <SettingsGroup
-        title={sectionTitle}
+        title={
+          <span className="inline-flex items-center gap-2">
+            <KeyRound className="size-4 text-muted-foreground" />
+            {sectionTitle}
+          </span>
+        }
         description={
           hasChecked ? (
             <>

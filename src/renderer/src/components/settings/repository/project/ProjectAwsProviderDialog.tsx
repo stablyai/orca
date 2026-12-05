@@ -21,6 +21,7 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/tabs'
 import { ProjectAwsCloudSetupSteps } from './ProjectAwsCloudSetupSteps'
+import { AwsBrandIcon } from './SecretProviderIcons'
 
 type ProjectAwsProviderDialogProps = {
   open: boolean
@@ -105,10 +106,10 @@ export function ProjectAwsProviderDialog({
         ...(trimmedProfile ? { localProfile: trimmedProfile } : {}),
         ...(trimmedArn ? { roleArn: trimmedArn } : {})
       })
-    } catch (error) {
-      setErrorText(error instanceof Error ? error.message : String(error))
-    } finally {
       setSaving(false)
+    } catch (error) {
+      setSaving(false)
+      setErrorText(error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -117,10 +118,10 @@ export function ProjectAwsProviderDialog({
     setErrorText(null)
     try {
       await onDisconnect()
-    } catch (error) {
-      setErrorText(error instanceof Error ? error.message : String(error))
-    } finally {
       setSaving(false)
+    } catch (error) {
+      setSaving(false)
+      setErrorText(error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -129,9 +130,12 @@ export function ProjectAwsProviderDialog({
       <DialogContent size="list" scrollable busy={saving}>
         <DialogHeader>
           <DialogTitle>
-            {initialConfig?.enabled
-              ? t('settings.project.connectors.awsTitle', 'AWS Secrets Manager')
-              : t('settings.project.connectors.connectAwsTitle', 'Connect AWS Secrets Manager')}
+            <span className="inline-flex items-center gap-2">
+              <AwsBrandIcon className="size-4 text-status-warning-text" />
+              {initialConfig?.enabled
+                ? t('settings.project.connectors.awsTitle', 'AWS Secrets Manager')
+                : t('settings.project.connectors.connectAwsTitle', 'Connect AWS Secrets Manager')}
+            </span>
           </DialogTitle>
           <DialogDescription>
             {t(

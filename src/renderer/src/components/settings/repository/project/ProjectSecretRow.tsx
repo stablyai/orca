@@ -1,4 +1,4 @@
-import { CheckCircle2, MoreHorizontal, ShieldAlert } from 'lucide-react'
+import { CheckCircle2, Lock, MoreHorizontal, ShieldAlert, Terminal } from 'lucide-react'
 import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
@@ -13,6 +13,7 @@ import {
 } from '../../../ui/dropdown-menu'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
+import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
 
 type ProjectSecretRowProps = {
   name: string
@@ -54,26 +55,60 @@ export function ProjectSecretRow({
     }
     if (summary.kind === 'host-vault') {
       return (
-        <span className="block truncate text-xs text-muted-foreground">
-          {isRemoteHost
-            ? t('settings.project.secrets.savedOnHost', 'Saved on {{host}}', {
-                host: activeHostLabel
-              })
-            : t('settings.project.secrets.savedOnThisDevice', 'Saved on this device')}
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          <Lock className="size-3.5 shrink-0 opacity-70" />
+          <span className="truncate">
+            {isRemoteHost
+              ? t('settings.project.secrets.savedOnHost', 'Saved on {{host}}', {
+                  host: activeHostLabel
+                })
+              : t('settings.project.secrets.savedOnThisDevice', 'Saved on this device')}
+          </span>
         </span>
       )
     }
-    const prefix = summary.kind === 'aws-secrets-manager' ? 'AWS' : '1Password'
+    if (summary.kind === 'host-env') {
+      const refText = summary.referenceDisplay || ''
+      return (
+        <span
+          className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+          title={refText || undefined}
+        >
+          <Terminal className="size-3.5 shrink-0 opacity-70" />
+          <span className="truncate">
+            {t('settings.project.secrets.hostEnvPrefix', 'Host env')}
+            {refText ? (
+              <>
+                {' · '}
+                <span className="font-mono">{refText}</span>
+              </>
+            ) : null}
+          </span>
+        </span>
+      )
+    }
+    const isAws = summary.kind === 'aws-secrets-manager'
+    const prefix = isAws ? 'AWS' : '1Password'
     const refText = summary.referenceDisplay || ''
     return (
-      <span className="block truncate text-xs text-muted-foreground" title={refText || undefined}>
-        {prefix}
-        {refText ? (
-          <>
-            {' · '}
-            <span className="font-mono">{refText}</span>
-          </>
-        ) : null}
+      <span
+        className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+        title={refText || undefined}
+      >
+        {isAws ? (
+          <AwsBrandIcon className="size-3.5 text-status-warning-text" />
+        ) : (
+          <OnePasswordBrandIcon className="size-3.5 text-primary" />
+        )}
+        <span className="truncate">
+          {prefix}
+          {refText ? (
+            <>
+              {' · '}
+              <span className="font-mono">{refText}</span>
+            </>
+          ) : null}
+        </span>
       </span>
     )
   })()
