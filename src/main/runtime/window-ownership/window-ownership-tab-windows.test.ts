@@ -12,6 +12,7 @@ import {
   testContext,
   WS
 } from '../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import { layoutGroupsVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
 import type { WorkspaceLayoutModel } from '../../../shared/workspace-layout/workspace-layout-model'
 import '../../../shared/workspace-layout/persistence/workspace-layout-save'
@@ -40,6 +41,8 @@ function harness(
   options: {
     readySucceeds?: boolean
     heldInput?: Record<string, string>
+    /** A holder move fails (its window is gone), so the ownership commit fails inside the write. */
+    ptyMoveFails?: boolean
     /** Commands after the three terminal tabs a, b and c. */
     more?: (model: WorkspaceLayoutModel) => Parameters<typeof build>[1]
   } = {}
@@ -65,6 +68,7 @@ function harness(
   const observations: Observation[] = []
   const destroyed: string[] = []
   const closed: string[] = []
+  const focused: string[] = []
   let service!: WindowOwnershipService
   const observe = (at: string) =>
     observations.push({
@@ -92,7 +96,10 @@ function harness(
         closed.push(key)
         live.delete(key)
       },
-      focusWindow: () => true,
+      focusWindow: (key) => {
+        focused.push(key)
+        return true
+      },
       requestRelease: async (windowKey, request) => {
         releases.push({ windowKey, ...(request.tabIds ? { tabIds: request.tabIds } : {}) })
         observe('quiesce')
@@ -107,6 +114,9 @@ function harness(
     },
     ptys: {
       movePtyToWindow: (ptyId, to, text) => {
+        if (options.ptyMoveFails) {
+          return false
+        }
         holders.set(ptyId, to)
         held.push({ ptyId, to, ...(text ? { text } : {}) })
         observe(`move:${ptyId}`)
@@ -191,8 +201,18 @@ function harness(
       expect(holder).toBe(service.groups.ownerOfPty(ptyId))
     }
   }
+  /** A plain layout write from outside the service (another window, a phone). */
+  const write = (command: Parameters<typeof applyLayoutCommand>[1]) => {
+    const applied = applyLayoutCommand(model, command, context)
+    if (!applied.ok) {
+      throw new Error(applied.code)
+    }
+    model = applied.model
+    return applied.result
+  }
   return {
     service,
+    write,
     extraTabIds: extra?.results.map((result) => result.tabId) ?? [],
     a,
     b,
@@ -204,6 +224,7 @@ function harness(
     observations,
     destroyed,
     closed,
+    focused,
     layout,
     removeWorkspace: () => {
       const { [WS]: _gone, ...rest } = model.workspaces
@@ -427,5 +448,154 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     } finally {
       setWindowOwnershipReader(null)
     }
+  })
+
+  it('a claim change with no layout write publishes it; a split pop-out rides its write', async () => {
+    const h = harness({
+      more: (model) => [
+        {
+          type: 'splitGroup',
+          workspace: WS,
+          tabId: model.workspaces[WS]!.tabs[2]!.id,
+          besideGroupId: model.workspaces[WS]!.groups[0]!.id,
+          direction: 'right'
+        }
+      ]
+    })
+    const count = (at: string) => h.observations.filter((o) => o.at === at).length
+
+    // c has a group of its own: the pop-out is a claim and nothing else.
+    await h.popOut(h.c)
+    expect([count('publish'), count('frame')]).toEqual([1, 0])
+
+    h.observations.length = 0
+    await h.popOut(h.b)
+    expect([count('publish'), count('frame')]).toEqual([0, 1])
+    expect(h.service.hasNonMainOwners()).toBe(true)
+    h.assertInvariants()
+  })
+
+  it('a holder move that fails inside the write vetoes it: no split, no claim', async () => {
+    const h = harness({ ptyMoveFails: true })
+    h.service.bindPty('pty-b', WS_ID, h.b)
+    const before = structuredClone(h.layout())
+
+    await expect(h.popOut(h.b)).rejects.toThrow()
+
+    expect(h.layout()).toEqual(before)
+    expect(h.service.claimsSnapshot().claims).toEqual([])
+  })
+
+  it('held input for a pane in a tab window goes to that window when its workspace moves', async () => {
+    const h = harness({ heldInput: { 'pty-b': 'ls\r' } })
+    h.service.bindPty('pty-b', WS_ID, h.b)
+    const tabWindow = await h.popOut(h.b)
+    h.held.length = 0
+
+    const moved = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(moved.ok).toBe(true)
+
+    expect(h.held.filter((entry) => entry.ptyId === 'pty-b').map((entry) => entry.to)).toEqual([
+      tabWindow
+    ])
+    h.assertInvariants()
+  })
+
+  it('a whole group moved into a tab window keeps its place, and closing the window leaves it there (§6.3)', async () => {
+    const h = harness({
+      more: (model) => [
+        {
+          type: 'splitGroup',
+          workspace: WS,
+          tabId: model.workspaces[WS]!.tabs[2]!.id,
+          besideGroupId: model.workspaces[WS]!.groups[0]!.id,
+          direction: 'right'
+        }
+      ]
+    })
+    const tabWindow = await h.popOut(h.a)
+    const tree = structuredClone(h.layout().groupLayout)
+    const groupC = h.groupOf(h.c)
+
+    const moved = await h.service.groups.moveTabs(
+      { hostId: HOST, workspaceKey: WS, tabIds: [h.c], target: { windowKey: tabWindow } },
+      { cause: 'user' }
+    )
+    expect(moved).toEqual({ ok: true, windowKey: tabWindow })
+    expect(h.layout().groupLayout).toEqual(tree)
+    expect(h.service.groups.ownerOfGroup(WS_ID, groupC)).toBe(tabWindow)
+    h.assertInvariants()
+
+    await h.service.release(tabWindow)
+    expect(h.groupOf(h.c)).toBe(groupC)
+    expect(h.layout().groupLayout).toEqual(tree)
+    expect(h.service.claimsSnapshot().claims).toEqual([])
+    h.assertInvariants()
+  })
+
+  it('opening a file another window shows focuses its tab there instead of opening it twice (S10)', async () => {
+    const file = { filePath: '/w/a.ts', relativePath: 'a.ts', language: 'typescript' }
+    const h = harness({
+      more: () => [
+        { type: 'openEditorTab', workspace: WS, fileId: '/w/a.ts', contentType: 'editor', file }
+      ]
+    })
+    const [editor] = h.extraTabIds
+    const tabWindow = await h.popOut(editor!)
+    const tabs = h.layout().tabs.length
+    const share = h.service.shareOf(MAIN_WINDOW_KEY, WS_ID)
+    const mainSees = layoutGroupsVisibility(
+      h.layout(),
+      share.kind === 'groups' ? share.groupIds : new Set()
+    )
+
+    const reply = await h.service.groups.routeLayoutCommand(
+      {
+        type: 'openEditorTab',
+        workspace: WS,
+        tabId: 'opened-again',
+        fileId: '/w/a.ts',
+        contentType: 'editor',
+        file
+      },
+      mainSees
+    )
+
+    expect(reply).toEqual({ ok: true, result: { tabId: editor } })
+    expect(h.layout().tabs).toHaveLength(tabs)
+    expect(h.focused.at(-1)).toBe(tabWindow)
+  })
+
+  it('a move back the origin strip refuses leaves the tabs where they are and drops the claim', async () => {
+    const file = { filePath: '/w/a.ts', relativePath: 'a.ts', language: 'typescript' }
+    const h = harness({
+      more: () => [
+        { type: 'openEditorTab', workspace: WS, fileId: '/w/a.ts', contentType: 'editor', file }
+      ]
+    })
+    const [editor] = h.extraTabIds
+    const tabWindow = await h.popOut(editor!)
+    const popped = h.groupOf(editor!)
+    // The origin strip opens the same file again, so the popped tab cannot return into it.
+    const origin = h.groupOf(h.a)
+    const again = h.write({
+      type: 'openEditorTab',
+      workspace: WS,
+      fileId: '/w/a.ts',
+      contentType: 'editor',
+      file,
+      groupId: origin
+    })
+    expect(again.tabId).not.toBe(editor)
+
+    await h.service.release(tabWindow)
+
+    expect(h.groupOf(editor!)).toBe(popped)
+    expect(h.service.claimsSnapshot().claims).toEqual([])
+    expect(h.closed).toEqual([tabWindow])
   })
 })
