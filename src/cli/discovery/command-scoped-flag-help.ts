@@ -44,6 +44,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'request-id': '--request-id <id>      The request ID `orca agent send` printed',
     timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
   },
+  'agent launch': {
+    'operation-id':
+      '--operation-id <id>    Caller-chosen launch ID (<13-digit ms>-<32 hex>); rerunning returns the original outcome',
+    'retry-launch':
+      '--retry-launch <id>    Replay an earlier launch by its operation ID without starting another agent'
+  },
   'extension reload': {
     'extension-id':
       '--extension-id <id>   Installed unpacked extension ID; also accepted positionally',

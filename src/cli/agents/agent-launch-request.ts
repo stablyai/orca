@@ -46,7 +46,8 @@ export type CliAgentLaunch = {
   agent: TuiAgent
   prompt?: AgentLaunchPrompt
   sessionOptions?: Record<string, string>
-  operationId?: string
+  retryOperationId?: string
+  callerOperationId?: string
   surface?: AgentLaunchSurface
 }
 
@@ -89,16 +90,35 @@ export function readCliAgentLaunch(
   }
   const prompt = flags.get('prompt')
   rejectValuelessFlag(prompt, 'prompt')
-  const operationId = flags.has('retry-launch')
+  if (flags.has('operation-id') && flags.has('retry-launch')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--operation-id and --retry-launch cannot be used together.'
+    )
+  }
+  const retryOperationId = flags.has('retry-launch')
     ? getRequiredStringFlagAllowingEmpty(flags, 'retry-launch')
     : undefined
-  if (operationId !== undefined && parseAgentSessionOperationTimestamp(operationId) === null) {
+  if (
+    retryOperationId !== undefined &&
+    parseAgentSessionOperationTimestamp(retryOperationId) === null
+  ) {
     throw new RuntimeClientError('invalid_argument', 'Malformed --retry-launch operation ID')
+  }
+  const callerOperationId = flags.has('operation-id')
+    ? getRequiredStringFlagAllowingEmpty(flags, 'operation-id')
+    : undefined
+  if (
+    callerOperationId !== undefined &&
+    parseAgentSessionOperationTimestamp(callerOperationId) === null
+  ) {
+    throw new RuntimeClientError('invalid_argument', 'Malformed --operation-id operation ID')
   }
   return {
     agent,
     ...(surface ? { surface } : {}),
-    ...(operationId ? { operationId } : {}),
+    ...(retryOperationId ? { retryOperationId } : {}),
+    ...(callerOperationId ? { callerOperationId } : {}),
     ...(typeof prompt === 'string' && prompt.trim()
       ? { prompt: { text: prompt, delivery: 'submit' as const } }
       : {}),
@@ -130,10 +150,16 @@ export async function callAgentLaunch(
   rawArgs?: readonly string[]
 ): Promise<RuntimeRpcSuccess<AgentLaunchResult & { operationId?: string }>> {
   const replaySupported = capabilities.includes(AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY)
-  if (launch.operationId && !replaySupported) {
+  if (launch.retryOperationId && !replaySupported) {
     throw new RuntimeClientError(
       'agent_session_operation_unknown',
       'This host cannot replay the earlier launch. Return to the original execution host; do not retry without --retry-launch.'
+    )
+  }
+  if (launch.callerOperationId && !replaySupported) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot honor a caller-chosen --operation-id. Update Orca on the execution host.'
     )
   }
   if (launch.prompt && !capabilities.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY)) {
@@ -172,17 +198,20 @@ export async function callAgentLaunch(
     )
   }
   const operationId = replaySupported
-    ? (launch.operationId ?? createStructuredAgentSessionOperationId(randomUUID))
+    ? (launch.retryOperationId ??
+      launch.callerOperationId ??
+      createStructuredAgentSessionOperationId(randomUUID))
     : undefined
+  const { retryOperationId, callerOperationId: _callerOperationId, ...launchFields } = launch
   const params = {
     ...request,
-    ...launch,
+    ...launchFields,
     ...(operationId ? { operationId } : {}),
     launchSource: 'cli'
   }
   const result = await withCliAgentLaunchRecovery(
     client.call<AgentLaunchResult>(operationId ? 'agent.launchReplay' : 'agent.launch', params),
-    { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
+    { operationId, replayed: retryOperationId !== undefined, rawArgs, params }
   )
   return { ...result, result: { ...result.result, ...(operationId ? { operationId } : {}) } }
 }
