@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { zstdCompressSync } from 'node:zlib'
+import { createZstdCompress, zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BigIntStats } from 'node:fs'
 import { measureCodexHistoryDiskUsage } from './codex-history-disk-usage-worker-entry'
@@ -193,12 +193,27 @@ describe('codex history disk usage cwd tally invariants', () => {
     // 14. Nested protected root inside an owned home (must NEVER count).
     const nestedProtected = join(homeA, 'sessions', '2025', '11', '02')
     writeRollout(join(nestedProtected, rolloutName('02', 14)), sessionMetaLine(goneCwd), true)
-    // 15. Small compressed .zst that unpacks past 64 MiB (sweep keeps it; must NEVER count).
+    // 15. Multi-frame .zst: tiny header frame + second frame >64 MiB (sweep keeps it; must NEVER count).
     writeRollout(
       join(homeA, 'sessions', '2025', '11', '01', rolloutName('01', 15, '.jsonl.zst')),
-      zstdCompressSync(
-        Buffer.concat([sessionMetaLine(goneCwd), Buffer.alloc(65 * 1024 * 1024, 32)])
-      ),
+      Buffer.concat([
+        zstdCompressSync(sessionMetaLine(goneCwd)),
+        zstdCompressSync(Buffer.alloc(65 * 1024 * 1024, 32))
+      ]),
+      true
+    )
+    // 16. Streaming .zst without Frame_Content_Size (small; MUST count).
+    const streamedZstBuf = await new Promise<Buffer>((resolve, reject) => {
+      const enc = createZstdCompress()
+      const chunks: Buffer[] = []
+      enc.on('data', (c: Buffer) => chunks.push(c))
+      enc.on('error', reject)
+      enc.on('end', () => resolve(Buffer.concat(chunks)))
+      enc.end(sessionMetaLine(goneCwd))
+    })
+    const streamedZstBytes = writeRollout(
+      join(homeA, 'sessions', '2025', '11', '01', rolloutName('01', 16, '.jsonl.zst')),
+      streamedZstBuf,
       true
     )
 
@@ -218,6 +233,7 @@ describe('codex history disk usage cwd tally invariants', () => {
     expect(byCwd.get(goneCwd)).toBe(
       plainBytes +
         zstBytes +
+        streamedZstBytes +
         ownedLinkBytes +
         archivedLinkBytes +
         twinSessionBytes +
@@ -305,6 +321,46 @@ describe('codex history disk usage cwd tally invariants', () => {
     )
     expect(cappedWide.usage.complete).toBe(false)
     expect(cappedWide.usage.rollouts).toBeLessThan(12)
+
+    // Committed + staged key overlap must count the union size (never double-count shared keys).
+    const overlapHome = join(root, 'overlap-home')
+    mkdirSync(join(overlapHome, 'thread-writer-locks'), { recursive: true })
+    const bA1 = writeRollout(
+      join(overlapHome, 'sessions', '2025', '11', '01', rolloutName('01', 201)),
+      sessionMetaLine('/tmp/overlap-a'),
+      true
+    )
+    const bB1 = writeRollout(
+      join(overlapHome, 'sessions', '2025', '11', '01', rolloutName('01', 202)),
+      sessionMetaLine('/tmp/overlap-b'),
+      true
+    )
+    const bA2 = writeRollout(
+      join(overlapHome, 'sessions', '2025', '11', '02', rolloutName('02', 203)),
+      sessionMetaLine('/tmp/overlap-a'),
+      true
+    )
+    const bC1 = writeRollout(
+      join(overlapHome, 'sessions', '2025', '11', '02', rolloutName('02', 204)),
+      sessionMetaLine('/tmp/overlap-c'),
+      true
+    )
+    const overlapRes = await measureCodexHistoryDiskUsage(
+      [overlapHome],
+      { maxEntries: 100_000, timeMs: 30_000 },
+      process.platform,
+      {
+        sweepHomes: [overlapHome],
+        protectedRoots: [],
+        graceCutoffMs: GRACE_CUTOFF_MS,
+        caps: { maxDistinctCwds: 3 }
+      }
+    )
+    expect(overlapRes.usage.complete).toBe(true)
+    const overlapMap = new Map(overlapRes.bytesByCwd)
+    expect(overlapMap.get('/tmp/overlap-a')).toBe(bA1 + bA2)
+    expect(overlapMap.get('/tmp/overlap-b')).toBe(bB1)
+    expect(overlapMap.get('/tmp/overlap-c')).toBe(bC1)
 
     const budgeted = await measureCodexHistoryDiskUsage(
       [homeA],
