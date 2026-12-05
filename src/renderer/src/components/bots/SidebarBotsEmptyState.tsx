@@ -11,12 +11,15 @@ import { BOT_MASCOT_URLS } from './bot-mascots'
 // Three faces hint at a team of bots, the intro's fleet story in miniature.
 const FACES = [BOT_MASCOT_URLS.A1, BOT_MASCOT_URLS.E1, BOT_MASCOT_URLS.M1]
 
-/** The Bots section before the first bot: a raised card to make one, or skip/right-click to hide the section. */
+/**
+ * The Bots section before the first bot: a raised card to make one. Skip (or right-click › Hide) turns
+ * bots off, the same switch as Settings › Bots › Enable bots, so turning that on brings the section back.
+ */
 export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): JSX.Element {
   const t = useTranslate()
   const updateSettings = useAppStore((s) => s.updateSettings)
-  const hideCard = (): void => {
-    void updateSettings({ botsOnboardingCardHidden: true })
+  const skipBots = (): void => {
+    void updateSettings({ botsEnabled: false })
   }
 
   return (
@@ -45,13 +48,13 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
               <Plus />
               {t('bots.section.newBot', 'New bot')}
             </Button>
-            <Button type="button" size="xs" variant="ghost-muted" onClick={hideCard}>
+            <Button type="button" size="xs" variant="ghost-muted" onClick={skipBots}>
               {t('bots.section.emptySkip', 'Skip')}
             </Button>
           </div>
         </div>
       </ContextMenuTrigger>
-      <HideSidebarMenu onHide={hideCard} />
+      <HideSidebarMenu onHide={skipBots} />
     </ContextMenu>
   )
 }
