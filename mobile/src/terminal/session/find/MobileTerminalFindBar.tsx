@@ -3,9 +3,9 @@ import { AccessibilityInfo, Platform, Pressable, Text, View } from 'react-native
 import { ChevronDown, ChevronUp, X } from 'lucide-react-native'
 import { MobileSearchField } from '../../../components/controls/MobileSearchField'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { colors, feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { TerminalFindResults } from '../../webview/terminal-webview-contract'
 import type { MobileTerminalFind } from './use-mobile-terminal-find'
 
@@ -38,6 +38,8 @@ function FindBarButton({
   disabled?: boolean
   onPress: () => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   return (
     <Pressable
       accessibilityRole="button"
@@ -58,7 +60,7 @@ function FindBarButton({
 }
 
 export function MobileTerminalFindBar({ find }: { find: MobileTerminalFind }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const results = find.results
   const count = results ? terminalFindCount(find.query, results) : null
@@ -108,7 +110,7 @@ export function MobileTerminalFindBar({ find }: { find: MobileTerminalFind }) {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   bar: {
     position: 'absolute',
     top: spacing.sm,
