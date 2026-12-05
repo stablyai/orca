@@ -14,10 +14,10 @@ import { SkillRefusalNotice } from '../freshness/SkillRefusalNotice'
 import { bundledSkillRefusalNotices } from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'
 
 export function BundledSkillInstallStatus(props: {
-  install: Pick<BundledSkillInstall, 'state' | 'retry'>
+  install: { state: BundledSkillInstall['state']; retry: () => void | Promise<unknown> }
   buttonSize?: 'xs' | 'sm'
   className?: string
-  attention?: { retry: () => void; message?: string }
+  attention?: { retry: () => void | Promise<unknown>; message?: string }
   unsupported?: BundledSkillUnsupportedReason
   retryDisabled?: boolean
 }): React.JSX.Element | null {
@@ -76,7 +76,9 @@ export function BundledSkillInstallStatus(props: {
           type="button"
           variant="ghost"
           size={props.buttonSize ?? 'sm'}
-          onClick={retry}
+          onClick={() => {
+            void retry?.()
+          }}
           disabled={props.retryDisabled}
         >
           <RefreshCw className="size-3.5" />

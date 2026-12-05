@@ -85,7 +85,7 @@ function BundledAgentSkillSetupPanel({
     [freshnessSkillName, onRecheck]
   )
   const skillInstall = useBundledSkillInstall({ onFinished: recheckAfterInstall, target })
-  const { state, ready, install, reset: resetInstallState } = skillInstall
+  const { state, ready, install, retry: retryLastInstall, reset: resetInstallState } = skillInstall
   const mountedRef = useMountedRef()
   const [preparingInstall, setPreparingInstall] = useState(false)
   const preparingInstallRef = useRef(false)
@@ -141,24 +141,24 @@ function BundledAgentSkillSetupPanel({
   )
 
   const installBlocked = installDisabled || installing || removing || !ready
-  const startInstall = (): void => {
+  const runGuardedInstall = (run: () => Promise<unknown>): void => {
     if (installBlocked || preparingInstallRef.current) {
       return
     }
     preparingInstallRef.current = true
     setPreparingInstall(true)
     skillRemove.dismissResult()
-    void runPreparedInstall(
-      onBeforeInstall,
-      () => install(activeSkillNames, action.kind === 'replace' ? action.paths : undefined),
-      () => {
-        preparingInstallRef.current = false
-        if (mountedRef.current) {
-          setPreparingInstall(false)
-        }
+    void runPreparedInstall(onBeforeInstall, run, () => {
+      preparingInstallRef.current = false
+      if (mountedRef.current) {
+        setPreparingInstall(false)
       }
-    )
+    })
   }
+  const startInstall = (): void =>
+    runGuardedInstall(() =>
+      install(activeSkillNames, action.kind === 'replace' ? action.paths : undefined)
+    )
 
   const actionRow = (
     <div
@@ -245,7 +245,7 @@ function BundledAgentSkillSetupPanel({
   const statusBlocks = (
     <>
       <BundledSkillInstallStatus
-        install={{ state, retry: startInstall }}
+        install={{ state, retry: () => runGuardedInstall(retryLastInstall) }}
         retryDisabled={installBlocked}
         unsupported={unsupported}
         attention={

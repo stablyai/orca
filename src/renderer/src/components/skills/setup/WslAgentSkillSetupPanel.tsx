@@ -26,6 +26,14 @@ import { isOrcaCliAvailableOnPath } from '@/lib/skills/installation/agent-skill-
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
+function omitRuntimeKey(current: Record<string, number>, key: string): Record<string, number> {
+  if (!(key in current)) {
+    return current
+  }
+  const { [key]: _removed, ...rest } = current
+  return rest
+}
+
 export function WslAgentSkillSetupPanel({
   title,
   description,
@@ -74,9 +82,11 @@ export function WslAgentSkillSetupPanel({
   const [terminalSnapshot, setTerminalSnapshot] = useState<SkillTerminalSnapshot | null>(null)
   const [terminalAttempt, setTerminalAttempt] = useState(0)
   const [terminalOpening, setTerminalOpening] = useState(false)
+  const runtimeKey = runtime ? `${runtime.runtime}:${runtime.wslDistro ?? ''}` : 'default'
   const [setupAttemptRunning, setSetupAttemptRunning] = useState(false)
-  const [setupCommandFailedCode, setSetupCommandFailedCode] = useState<number | null>(null)
-  const setupAttemptRunningRef = useRef(false)
+  const [failedByRuntime, setFailedByRuntime] = useState<Record<string, number>>({})
+  const setupCommandFailedCode = failedByRuntime[runtimeKey] ?? null
+  const setupAttemptRuntimeKeyRef = useRef<string | null>(null)
   const mountedRef = useMountedRef()
   const { visible: preInstallNoticeVisible, refresh: refreshPreInstallNotice } =
     useWslSkillPrerequisiteNotice({
@@ -94,10 +104,10 @@ export function WslAgentSkillSetupPanel({
   )
   const handleRemoved = useCallback(() => {
     if (mountedRef.current) {
-      setSetupCommandFailedCode(null)
+      setFailedByRuntime((current) => omitRuntimeKey(current, runtimeKey))
     }
     recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName)
-  }, [freshnessSkillName, mountedRef, onRecheck])
+  }, [freshnessSkillName, mountedRef, onRecheck, runtimeKey])
   const skillRemove = useBundledSkillRemove({
     title,
     skillNames: skillNames ?? [],
@@ -114,6 +124,7 @@ export function WslAgentSkillSetupPanel({
     if (terminalOpening || setupAttemptRunning || removing) {
       return
     }
+    const attemptRuntimeKey = runtimeKey
     skillRemove.dismissResult()
     const nextSnapshot = createTerminalSnapshot(activeCommand, shellOverride, runtime)
     setTerminalOpening(true)
@@ -135,7 +146,7 @@ export function WslAgentSkillSetupPanel({
             setTerminalSnapshot(nextSnapshot)
             setTerminalAttempt((attempt) => attempt + 1)
             setTerminalOpen(true)
-            setupAttemptRunningRef.current = true
+            setupAttemptRuntimeKeyRef.current = attemptRuntimeKey
             setSetupAttemptRunning(true)
           }
         }
@@ -147,13 +158,18 @@ export function WslAgentSkillSetupPanel({
   const handleSetupCommandFinished = useCallback(
     (bestEffortExitCode: number | null): void => {
       // Nested shells can emit duplicate completion markers in one PTY chunk.
-      if (!setupAttemptRunningRef.current) {
+      const attemptKey = setupAttemptRuntimeKeyRef.current
+      if (attemptKey === null) {
         return
       }
-      setupAttemptRunningRef.current = false
+      setupAttemptRuntimeKeyRef.current = null
       setSetupAttemptRunning(false)
       if (bestEffortExitCode !== null) {
-        setSetupCommandFailedCode(bestEffortExitCode === 0 ? null : bestEffortExitCode)
+        setFailedByRuntime((current) =>
+          bestEffortExitCode === 0
+            ? omitRuntimeKey(current, attemptKey)
+            : { ...current, [attemptKey]: bestEffortExitCode }
+        )
       }
       recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName)
     },
@@ -161,9 +177,9 @@ export function WslAgentSkillSetupPanel({
   )
 
   const handleTerminalExit = useCallback((): void => {
-    const shouldRecheck = setupAttemptRunningRef.current
+    const shouldRecheck = setupAttemptRuntimeKeyRef.current !== null
     if (mountedRef.current) {
-      setupAttemptRunningRef.current = false
+      setupAttemptRuntimeKeyRef.current = null
       setTerminalOpen(false)
       setSetupAttemptRunning(false)
     }
@@ -268,9 +284,7 @@ export function WslAgentSkillSetupPanel({
           disabled={
             installDisabled || terminalOpen || terminalOpening || setupAttemptRunning || loading
           }
-          onClick={() => {
-            void skillRemove.remove()
-          }}
+          onClick={() => void skillRemove.remove()}
         />
       ) : null}
       {terminalOpening ? (
