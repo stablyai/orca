@@ -25,6 +25,7 @@ All UI work — layout, color, typography, spacing, component selection, UX beha
 - Use the `$electron` skill and Playwright CDP for rendered Orca UI checks. Do not use computer-use for Orca UI validation.
 - Rendered UI E2E checks need an explicit, reproducible viewport and state.
 - Screenshot presentational components without Electron: `pnpm fixtures:shot <id>` ([fixtures](docs/agents-md-refs/component-fixtures.md)).
+- PR/issue screenshots and GIFs: use only a dev build with a seeded test profile, fixtures, or mockups. Never show real chats, repo/project/workspace names, paths, accounts, emails, tokens, or customer data; crop or blur anything real.
 
 # Code Style
 
