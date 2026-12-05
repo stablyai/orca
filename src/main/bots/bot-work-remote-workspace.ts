@@ -5,7 +5,11 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { FederatedDispatchRow } from '../runtime/orchestration/db/orchestration-records'
 import { resolvePinnedFederatedServer } from '../runtime/orchestration/legacy-remote-home/pinned-federated-server'
 import type { BotWorkWorker, BotWorkWorkspace } from './bot-work-types'
-import { readWorkspaceOnOwningServer, type OwnerServerRuntime } from './bot-work-owner-server-read'
+import {
+  ownerServerLinkOf,
+  readWorkspaceOnOwningServer,
+  type OwnerServerRuntime
+} from './bot-work-owner-server-read'
 
 export type BotWorkRemoteRuntime = Pick<
   OrcaRuntimeService,
@@ -88,14 +92,20 @@ function readServerOwnedWorkspace(
   if (!readMachineName || !getRuntimeId || !notifyMessageArrived) {
     return Promise.resolve(null)
   }
-  const cacheKey = `${worker.host}\0owned\0${worker.worktreeId}`
+  // Each worker's own Run link: two links can name the same workspace, and a closed one reads nothing.
+  const link = ownerServerLinkOf(runtime, worker)
+  if (!link) {
+    return Promise.resolve(null)
+  }
+  const cacheKey = `${worker.host}\0owned\0${link.conversation_id}\0${worker.worktreeId}`
   const existing = cache?.get(cacheKey)
   if (existing) {
     return existing
   }
   const read = readWorkspaceOnOwningServer(
     { ...runtime, readMachineName, getRuntimeId, notifyMessageArrived },
-    worker
+    worker,
+    link
   )
   cache?.set(cacheKey, read)
   return read
