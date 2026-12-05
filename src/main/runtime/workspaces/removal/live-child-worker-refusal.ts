@@ -229,7 +229,7 @@ export function assertNoLiveChildWorkerForRuntime(
       !ptyFiledIn(hit.pty.worktreeId, row.worktree_id, 'every') ||
       (row.process_incarnation &&
         hit.pty.incarnationId &&
-        row.process_incarnation !== hit.pty.incarnationId)
+        row.process_incarnation !== `${hit.pty.ptyId}:${hit.pty.incarnationId}`)
     ) {
       continue
     }

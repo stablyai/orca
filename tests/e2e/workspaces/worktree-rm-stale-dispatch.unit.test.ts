@@ -131,14 +131,21 @@ function linkChild(
 
 function insertWorker(
   db: OrchestrationDb,
-  args: { dispatchId: string; taskId: string; state: string; worktreeId: string; handle: string }
+  args: {
+    dispatchId: string
+    taskId: string
+    state: string
+    worktreeId: string
+    handle: string
+    processIncarnation?: string
+  }
 ): void {
   db.db
     .prepare(
-      `INSERT INTO dispatch_contexts (id, task_id, status, assignee_handle)
-       VALUES (?, ?, 'dispatched', ?)`
+      `INSERT INTO dispatch_contexts (id, task_id, status, assignee_handle, process_incarnation)
+       VALUES (?, ?, 'dispatched', ?, ?)`
     )
-    .run(args.dispatchId, args.taskId, args.handle)
+    .run(args.dispatchId, args.taskId, args.handle, args.processIncarnation ?? null)
   db.db
     .prepare(
       `INSERT INTO worker_dispatches (dispatch_id, state, worktree_id, agent_terminal_handle)
@@ -253,14 +260,20 @@ it('refuses parent removal across id/path/branch/name selectors and --force whil
       { id: parent.id, instanceId: 'live-parent' },
       { id: child.id, instanceId: 'live-child' }
     )
-    runtime.registerPty('pty-live-child', child.id)
+    runtime.registerPty('pty-live-child', child.id, null, {
+      tabId: 'pty:pty-live-child',
+      leafId: 'pty:pty-live-child',
+      incarnationId: 'inc-live-1'
+    })
     const handle = (await runtime.listTerminals(`id:${child.id}`, 10)).terminals[0]!.handle
+    expect(runtime.getTerminalProcessIncarnation(handle)).toBe('pty-live-child:inc-live-1')
     insertWorker(db, {
       dispatchId: 'live-ctx',
       taskId: 'task-live-1',
       state: 'ready',
       worktreeId: child.id,
-      handle
+      handle,
+      processIncarnation: runtime.getTerminalProcessIncarnation(handle) ?? undefined
     })
 
     const expected =
