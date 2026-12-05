@@ -41,22 +41,24 @@ export type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-s
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
 
 /** Point procedures decode only the named entity and its captured incarnations. */
-export function readJournalSqlPoint(
+export async function readJournalSqlPoint(
   db: Database.Database,
   request: JournalSqlPointRead
-): JournalSqlPointReadResult {
-  return readJournalSqlProjection(db, request.sessionId, (scope) => read(scope, request.operation))
+): Promise<JournalSqlPointReadResult> {
+  if (request.operation.kind === 'find-texts') {
+    return readJournalFindTexts(db, request.sessionId, request.operation)
+  }
+  const { operation } = request
+  return readJournalSqlProjection(db, request.sessionId, (scope) => read(scope, operation))
 }
 
 function read(
   scope: JournalSqlScope,
-  operation: JournalSqlPointRead['operation']
+  operation: Exclude<JournalSqlPointRead['operation'], { kind: 'find-texts' }>
 ): JournalSqlPointReadResult {
   switch (operation.kind) {
     case 'find-rows':
       return readJournalFindRows(scope, operation)
-    case 'find-texts':
-      return readJournalFindTexts(scope, operation)
     case 'mail-observation':
       return {
         kind: operation.kind,

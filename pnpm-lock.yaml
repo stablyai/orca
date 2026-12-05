@@ -202,6 +202,7 @@ packageExtensionsChecksum: sha256-FKeYYSZA8RIAWc11n9wDSjfyegMSuyfzqppFEhIcDUs=
 pnpmfileChecksum: sha256-6l6qdgUHKyTLYIQLx/UGfGRnEiFXxIaSlGMgK4mttEw=
 
 patchedDependencies:
+  '@pierre/words@0.3.0': 9219637f2864f717d58d440b920780f6004bd926427d709fd7241e1bdf650c3c
   '@radix-ui/react-collapsible@1.1.20': 0a7d7ed8025eb36c149a62238cb71a4eff052e8f159b60414d5946776e134f62
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
   '@tiptap/extension-list@3.31.3': afc553bf4f7cb888dfcdc30d52b7fed589176fd1987736fd72fd1f4f7173f299
@@ -326,6 +327,9 @@ importers:
       '@oxlint/plugins':
         specifier: 1.94.0
         version: 1.94.0
+      '@pierre/words':
+        specifier: 0.3.0
+        version: 0.3.0(patch_hash=9219637f2864f717d58d440b920780f6004bd926427d709fd7241e1bdf650c3c)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
       '@playwright/test':
         specifier: ^1.64.1
         version: 1.64.1(electron@45.4.1(supports-color@7.2.0))
@@ -524,6 +528,9 @@ importers:
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
+      hast-util-from-html:
+        specifier: 2.0.3
+        version: 2.0.3
       hast-util-from-html-isomorphic:
         specifier: 2.0.0
         version: 2.0.0
@@ -2495,6 +2502,29 @@ packages:
   '@peculiar/webcrypto@1.7.1':
     resolution: {integrity: sha512-ODOov0sGMJMf3jPonOkgGqPknTsu+DdQ7kD++gz8aI+aFMOMHFbWAA2taqXXVTdP+OTOQR/znGvSpmkeI0WTYQ==}
     engines: {node: '>=14.18.0'}
+
+  '@pierre/words@0.3.0':
+    resolution: {integrity: sha512-k38qoYj0eUCr+vGQlXlSer78q5EeG7rSge9b2ADBFvLQ0L+OJH5zAdgdgm1jqkFq2Q6zXUuBkZWB5nQgPy2iUQ==}
+    peerDependencies:
+      '@pierre/highlights': '>=0.5.1'
+      '@types/pierre__highlights': '*'
+      '@types/react': '*'
+      '@types/react-dom': '*'
+      react: ^18.3.1 || ^19.0.0
+      react-dom: ^18.3.1 || ^19.0.0
+    peerDependenciesMeta:
+      '@pierre/highlights':
+        optional: true
+      '@types/pierre__highlights':
+        optional: true
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
 
   '@playwright/test@1.64.1':
     resolution: {integrity: sha512-IaYGml/nSOiZWROfPtuIL7neuu9qDOZ3TNvNljUIrhDMxiGTgPjzj/g9p9RxpS2tSepPDRY+UwAaEeiKtUvIAg==}
@@ -9216,6 +9246,13 @@ snapshots:
       '@peculiar/utils': 2.0.3
       tslib: 2.8.1
       webcrypto-core: 1.9.2
+
+  '@pierre/words@0.3.0(patch_hash=9219637f2864f717d58d440b920780f6004bd926427d709fd7241e1bdf650c3c)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
+    optionalDependencies:
+      '@types/react': 19.2.18
+      '@types/react-dom': 19.2.7(@types/react@19.2.18)
+      react: 19.2.9
+      react-dom: 19.2.9(@types/react@19.2.18)(react@19.2.9)
 
   '@playwright/test@1.64.1(electron@45.4.1(supports-color@7.2.0))':
     dependencies:

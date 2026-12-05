@@ -33,11 +33,11 @@ export function findJournal() {
       .prepare('UPDATE journal_chat_state SET last_sequence=? WHERE session_id=?')
       .run(sequence, target.sessionId)
   }
-  const point = (operation: Parameters<typeof readJournalSqlPoint>[1]['operation']) => {
+  const point = async (operation: Parameters<typeof readJournalSqlPoint>[1]['operation']) => {
     const { reply } = measureJournalReaderReply({
       type: 'point' as const,
       id: 1,
-      result: readJournalSqlPoint(fixture.db, { sessionId: target.sessionId, operation })
+      result: await readJournalSqlPoint(fixture.db, { sessionId: target.sessionId, operation })
     })
     if (reply.type === 'failed') {
       throw new Error(reply.error.message)
@@ -49,7 +49,7 @@ export function findJournal() {
       if (after !== undefined) {
         headerPages++
       }
-      const result = point(
+      const result = await point(
         after === undefined ? { kind: 'find-rows' } : { kind: 'find-rows', after }
       )
       if (result.kind !== 'find-rows') {
@@ -58,7 +58,7 @@ export function findJournal() {
       return result
     },
     findTexts: async (itemIds, foldedQuery) => {
-      const result = point({ kind: 'find-texts', itemIds, foldedQuery })
+      const result = await point({ kind: 'find-texts', itemIds, foldedQuery })
       if (result.kind !== 'find-texts') {
         throw new Error(result.kind)
       }

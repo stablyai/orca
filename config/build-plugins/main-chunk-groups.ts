@@ -113,6 +113,7 @@ const CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}cli`, priority: 45 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-startup`, priority: 40 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers`, priority: 35 },
+  { name: `${UNPACKED_CHUNK_PREFIX}workers-lazy`, priority: 34 },
   { name: 'packed-worker-light', priority: 32 },
   { name: 'packed-workers-pdf', priority: 30 },
   { name: 'packed-workers-startup', priority: 28 },
@@ -244,8 +245,14 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const lightweightWorkerIds = reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES)
       const daemonIds = reachableFor(['daemon-entry'])
       const cliIds = reachableFor(CLI_ENTRY_SET)
-      const unpackedWorkerIds = reachableFor(
-        UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter((name) => name !== 'daemon-entry')
+      const unpackedWorkerNames = UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter(
+        (name) => name !== 'daemon-entry'
+      )
+      const unpackedWorkerIds = reachableFor(unpackedWorkerNames)
+      const unpackedWorkerStaticIds = collectReachableModules(
+        idsFor(unpackedWorkerNames),
+        getModuleInfo,
+        false
       )
       const packedGuardedIds = reachableFor(PACKED_GUARDED_ENTRY_NAMES)
 
@@ -284,7 +291,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
             id,
             isMainStatic
               ? `${UNPACKED_CHUNK_PREFIX}workers-startup`
-              : `${UNPACKED_CHUNK_PREFIX}workers`
+              : unpackedWorkerStaticIds.has(id)
+                ? `${UNPACKED_CHUNK_PREFIX}workers`
+                : `${UNPACKED_CHUNK_PREFIX}workers-lazy`
           )
         } else if (lightweightWorkerIds.has(id)) {
           chunkNameByModuleId.set(id, 'packed-worker-light')

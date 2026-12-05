@@ -1,3 +1,4 @@
+import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { buildLocaleLowercaseIndex } from '../../../shared/locale-lowercase-index'
 import { projectStructuredItemToNativeChat } from '../../../shared/agent-session/view/structured-agent-session-projection'
@@ -7,6 +8,7 @@ import {
 } from '../../../shared/native-chat/find/native-chat-find-text'
 import { scanNativeChatFindMatches } from '../../../shared/native-chat/find/native-chat-find-match-count'
 import { hasJournalTextTailTable, hydrateJournalTextTail } from './journal-text-tail'
+import { readJournalSqlProjection } from './journal-sql-read-transaction'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { JOURNAL_READER_REPLY_BYTE_LIMIT } from './journal-sql-reader-reply-limit'
 import {
@@ -75,28 +77,96 @@ export function readJournalFindRows(
   }
 }
 
-/** Each row's drawn prose text, parsed here on the reader rather than on main. */
-export function readJournalFindTexts(
+type FindTextCandidate =
+  | { missing: true }
+  | {
+      missing: false
+      itemId: string
+      revision: number
+      bytes: number
+      entryBytes: number
+      large: boolean
+      oversized: boolean
+      source: string | null
+    }
+
+function readJournalFindTextCandidates(
   scope: JournalSqlScope,
-  { itemIds, foldedQuery }: JournalFindTextsRead
-): JournalFindTextsResult {
+  itemIds: readonly string[]
+): { epoch: string; candidates: FindTextCandidate[] } {
   const { prefix, epoch } = scope
   const size = findTextSizeStatement(scope)
   const payload = findTextPayloadStatement(scope)
-  const texts: JournalFindTextsResult['texts'] = []
-  let consumed = 0
+  const candidates: FindTextCandidate[] = []
+  let foundCount = 0
   let sourceBytes = 0
-  let replyBytes = 2 * epoch.length + 256
+  let minReplyBytes = 2 * epoch.length + 256
   for (const itemId of itemIds.slice(0, JOURNAL_FIND_TEXTS_PAGE)) {
     const header = size.get(...prefix, itemId)
     if (!header) {
-      consumed++
+      candidates.push({ missing: true })
       continue
     }
     const bytes = Number(header.bytes)
     const entryBytes = 2 * itemId.length + 128
     // Isolate a large row so projections that still fit the text cache can be reused across queries.
     const large = bytes > FIND_PAGE_SOURCE_BYTES
+    const replyLimit = foundCount === 0 ? FIND_SINGLE_REPLY_BYTES : FIND_PAGE_REPLY_BYTES
+    if (foundCount > 0 && (large || minReplyBytes + entryBytes + 2 * bytes > replyLimit)) {
+      break
+    }
+    if (minReplyBytes + entryBytes > replyLimit) {
+      if (candidates.length === 0) {
+        throw new Error('Journal Find row identity exceeds the page budget')
+      }
+      break
+    }
+    if (sourceBytes > 0 && sourceBytes + bytes > FIND_PAGE_SOURCE_BYTES) {
+      break
+    }
+    const revision = Number(header.revision)
+    const oversized = bytes > FIND_SINGLE_SOURCE_BYTES
+    const source = oversized
+      ? null
+      : extractFindSource(scope, payload.get(...prefix, itemId)?.payload_json)
+    candidates.push({
+      missing: false,
+      itemId,
+      revision,
+      bytes,
+      entryBytes,
+      large,
+      oversized,
+      source
+    })
+    foundCount++
+    sourceBytes += bytes
+    minReplyBytes += entryBytes
+    if (large || minReplyBytes > FIND_PAGE_REPLY_BYTES) {
+      break
+    }
+  }
+  return { epoch, candidates }
+}
+
+/** Each row's drawn prose text, parsed here on the reader rather than on main. */
+export async function readJournalFindTexts(
+  db: Database.Database,
+  sessionId: string,
+  { itemIds, foldedQuery }: JournalFindTextsRead
+): Promise<JournalFindTextsResult> {
+  const { epoch, candidates } = readJournalSqlProjection(db, sessionId, (scope) =>
+    readJournalFindTextCandidates(scope, itemIds)
+  )
+  const texts: JournalFindTextsResult['texts'] = []
+  let consumed = 0
+  let replyBytes = 2 * epoch.length + 256
+  for (const candidate of candidates) {
+    if (candidate.missing) {
+      consumed++
+      continue
+    }
+    const { itemId, revision, bytes, entryBytes, large, oversized, source } = candidate
     const replyLimit = texts.length === 0 ? FIND_SINGLE_REPLY_BYTES : FIND_PAGE_REPLY_BYTES
     if (texts.length > 0 && (large || replyBytes + entryBytes + 2 * bytes > replyLimit)) {
       break
@@ -107,15 +177,11 @@ export function readJournalFindTexts(
       }
       break
     }
-    if (sourceBytes > 0 && sourceBytes + bytes > FIND_PAGE_SOURCE_BYTES) {
-      break
-    }
-    const revision = Number(header.revision)
-    const text =
-      bytes <= FIND_SINGLE_SOURCE_BYTES
-        ? foldFindText(scope, payload.get(...prefix, itemId)?.payload_json)
-        : null
-    sourceBytes += bytes
+    const text = oversized
+      ? null
+      : source
+        ? buildLocaleLowercaseIndex(await nativeChatFindText(source), false).text
+        : ''
     replyBytes += entryBytes
     if (text !== null && replyBytes + 2 * text.length <= replyLimit) {
       texts.push({ itemId, revision, text })
@@ -149,10 +215,9 @@ function findTextPayloadStatement({ db }: JournalSqlScope) {
   )
 }
 
-function foldFindText({ db, prefix }: JournalSqlScope, payload: unknown): string {
+function extractFindSource({ db, prefix }: JournalSqlScope, payload: unknown): string | null {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the admitted payload holds the stored render item.
   const item = JSON.parse(String(payload)) as AgentJournalRenderItem
   const message = projectStructuredItemToNativeChat(hydrateJournalTextTail(db, prefix, item))
-  const source = message && nativeChatFindSource(message)
-  return source ? buildLocaleLowercaseIndex(nativeChatFindText(source), false).text : ''
+  return message ? nativeChatFindSource(message) : null
 }
