@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -115,15 +115,10 @@ it('never re-keys an upgraded folder main checkout or its folder workspace ids',
 
 it('never throws, so a failed re-key cannot stop launch', async () => {
   const store = await upgradedStore()
-  const broken = new Proxy(store, {
-    get: (target, key, receiver) =>
-      key === 'getRepos'
-        ? () => {
-            throw new Error('corrupt repos')
-          }
-        : Reflect.get(target, key, receiver)
+  vi.spyOn(store, 'getRepos').mockImplementation(() => {
+    throw new Error('corrupt repos')
   })
-  await expect(rekeyWindowsSeparatorWorktreesAtStartup(broken, async () => [])).resolves.toEqual(
+  await expect(rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])).resolves.toEqual(
     new Map()
   )
 })
