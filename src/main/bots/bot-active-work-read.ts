@@ -1,9 +1,14 @@
 // Reads a bot's live work for any of its turns: open items and the work record, cached for a few
 // seconds per bot, since the work record checks each worker it lists.
-import { BOT_ITEM_WAITING_IDLE_MS, type BotItem } from '../../shared/bots/bot-items'
+import {
+  BOT_ITEM_WAITING_IDLE_MS,
+  type BotItem,
+  isBotItemSnoozed
+} from '../../shared/bots/bot-items'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from './bot-active-work'
+import { botItemNothingRuns } from './bot-item-waiting-wake'
 import type { BotItemRecord } from './bot-items-schema'
 import { type BotItemAccess, botItemListScope } from './bot-item-access'
 
@@ -32,6 +37,51 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
 }
 
 type Cached = { at: number; section: Promise<BotActiveWorkSection>; pending: boolean }
+
+/** The idle-only read's bound: pages of the oldest Waiting items, and idle ones found. */
+const IDLE_PAGES = 3
+const IDLE_FOUND = 48
+
+/** Waiting items untouched for a day with nothing to wake them, oldest first, past `newest` (the
+ *  rows' read): a page at a time, with light views, until enough are found or none are a day old. */
+async function readIdleWaiting<R extends Listed>(
+  reads: BotActiveWorkReads<R>,
+  newest: readonly R[],
+  now: number
+): Promise<{ items: Shown[]; read: R[] }> {
+  const skip = new Set(newest.map(({ number }) => number))
+  const cutoff = now - BOT_ITEM_WAITING_IDLE_MS
+  const items: Shown[] = []
+  const read: R[] = []
+  let cursor: { at: number; number: number } | undefined
+  for (let pages = 0; pages < IDLE_PAGES && items.length < IDLE_FOUND; pages += 1) {
+    const page = await reads.items('waiting', PAGE, cursor, true)
+    const dayOld = page.items.filter(
+      ({ number, lastActivityAt }) => !skip.has(number) && lastActivityAt <= cutoff
+    )
+    const [views, watched] = await Promise.all([
+      (reads.wakeViews ?? reads.views)(dayOld),
+      reads.prWatched?.(dayOld) ?? []
+    ])
+    const watchedSet = new Set(watched)
+    read.push(...dayOld)
+    // An item that moved on between the list and its view is left to the next turn.
+    items.push(
+      ...views.filter(
+        (item) =>
+          item.status === 'waiting' &&
+          !isBotItemSnoozed(item, now) &&
+          botItemNothingRuns(item, now, watchedSet)
+      )
+    )
+    const last = page.items.at(-1)
+    if (!last || page.items.length < PAGE || last.lastActivityAt > cutoff) {
+      break
+    }
+    cursor = { at: last.lastActivityAt, number: last.number }
+  }
+  return { items: items.slice(0, IDLE_FOUND), read }
+}
 
 /** A reader of the section, which rejects on a failure so the turn keeps what it last had.
  *  Concurrent or slow reads for the same bot coalesce onto the single in-flight read so a
@@ -62,23 +112,18 @@ export function createBotActiveWorkReader() {
         })
         needsYou.push(...page.items)
       }
-      const [working, waiting, waitingOldest, workers] = await Promise.all([
+      const [working, waiting, workers] = await Promise.all([
         reads.items('working', WORKING_READ),
         reads.items('waiting', WORKING_READ),
-        // The oldest Waiting items, which the newest-first read leaves out once a bot has more than
-        // it reads: one page, only for the idle note, never as rows.
-        reads.items('waiting', PAGE, undefined, true),
         reads.workers()
       ])
-      const newest = new Set(waiting.items.map(({ number }) => number))
-      const dayOld = waitingOldest.items.filter(
-        ({ number, lastActivityAt }) =>
-          !newest.has(number) && lastActivityAt <= startedAt - BOT_ITEM_WAITING_IDLE_MS
-      )
-      const [items, dayOldViews, prWatched] = await Promise.all([
+      const [items, rowsWatched, idle] = await Promise.all([
         reads.views([...needsYou, ...working.items, ...waiting.items]),
-        (reads.wakeViews ?? reads.views)(dayOld),
-        reads.prWatched?.([...waiting.items, ...dayOld]) ?? []
+        reads.prWatched?.(waiting.items) ?? [],
+        // Past the newest read, the oldest Waiting items, only for the idle note.
+        waiting.items.length < (waiting.counts.waiting ?? 0)
+          ? readIdleWaiting(reads, waiting.items, startedAt)
+          : { items: [], read: [] }
       ])
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
@@ -87,11 +132,10 @@ export function createBotActiveWorkReader() {
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         now: startedAt,
-        prWatched: new Set(prWatched),
-        // An item that moved on between the reads is left to the next turn's rows.
-        idleOnly: dayOldViews.filter(({ status }) => status === 'waiting'),
+        prWatched: new Set(rowsWatched),
+        idleOnly: idle.items,
         lookItemNumbers: new Set(
-          [...working.items, ...waiting.items, ...dayOld].map(({ number }) => number)
+          [...working.items, ...waiting.items, ...idle.read].map(({ number }) => number)
         )
       })
     })()

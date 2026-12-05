@@ -50,10 +50,17 @@ function readWaiting(
   return createBotActiveWorkReader()(
     'bot',
     {
-      items: async (status, limit, _cursor, oldestFirst) => {
+      items: async (status, limit, cursor, oldestFirst) => {
         const listed = status === 'waiting' ? waiting : []
+        const sign = oldestFirst ? 1 : -1
+        const order = (a: Pick<BotItem, 'lastActivityAt' | 'number'>, b: typeof a) =>
+          sign * (a.lastActivityAt - b.lastActivityAt || a.number - b.number)
         const page = listed
-          .toSorted((a, b) => (oldestFirst ? 1 : -1) * (a.lastActivityAt - b.lastActivityAt))
+          .filter(
+            (item) =>
+              !cursor || order(item, { lastActivityAt: cursor.at, number: cursor.number }) > 0
+          )
+          .toSorted(order)
           .slice(0, limit)
         return { items: page, counts: status === 'waiting' ? { waiting: listed.length } : {} }
       },
@@ -68,15 +75,29 @@ function readWaiting(
   )
 }
 
-it('notes at most a row budget of them a turn, oldest first', async () => {
+it('reads the oldest past the rows a page at a time, within its bound', async () => {
   const now = 100 * DAY
-  const waiting = Array.from({ length: 30 }, (_, i) =>
+  // 412 Waiting items a day old or more: the newest 12 are rows; past them, the oldest 3 pages
+  // are read, and of those the first 48 idle ones are kept.
+  const waiting = Array.from({ length: 412 }, (_, i) =>
     makeTestBotItem(i + 1, { status: 'waiting', lastActivityAt: now - (2 + i) * DAY })
   )
-  const section = await readWaiting(waiting, now)
+  const light: number[] = []
+  const section = await readWaiting(waiting, now, (item) => item, light)
+  expect(light).toEqual(Array.from({ length: 100 }, (_, i) => 412 - i))
   expect(section.idle?.map(({ number }) => number)).toEqual([
-    // The newest 12 are rows; of the 18 read only for the note, the oldest 12.
     ...Array.from({ length: 12 }, (_, i) => i + 1),
-    ...Array.from({ length: 12 }, (_, i) => 30 - i)
+    ...Array.from({ length: 48 }, (_, i) => 412 - i)
+  ])
+  // With waits on the oldest 200, it reads on to the third page.
+  const waited = waiting.map((item) =>
+    item.number > 212
+      ? { ...item, links: [{ kind: 'automation' as const, ref: 'a', name: 'CI', active: true }] }
+      : item
+  )
+  const reread = await readWaiting(waited, now)
+  expect(reread.idle?.map(({ number }) => number)).toEqual([
+    ...Array.from({ length: 12 }, (_, i) => i + 1),
+    ...Array.from({ length: 48 }, (_, i) => 212 - i)
   ])
 })

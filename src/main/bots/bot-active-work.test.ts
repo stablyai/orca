@@ -208,6 +208,23 @@ describe('a Waiting item nothing linked will wake', () => {
     ])
   })
 
+  it('names a row budget of them a note, and the rest once those are said', () => {
+    const memo = new Map<string, Map<number, string>>()
+    const idle = Array.from({ length: 15 }, (_, i) => ({
+      number: i + 1,
+      key: 'e1',
+      chatId: 'chat',
+      waiting: true as const
+    }))
+    const first = botIdleItemsNote(memo, 'chat', idle, (id) => id)
+    expect(first?.text).toContain('Items 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 have been')
+    first?.given()
+    const next = botIdleItemsNote(memo, 'chat', idle, (id) => id)
+    expect(next?.text).toContain('Items 13, 14, 15 have been')
+    next?.given()
+    expect(botIdleItemsNote(memo, 'chat', idle, (id) => id)).toBeNull()
+  })
+
   it('is not idle while a PR watch will wake the bot for it; In progress still is', () => {
     const items = [
       makeTestBotItem(1, { status: 'waiting', lastActivityAt: now - DAY }),

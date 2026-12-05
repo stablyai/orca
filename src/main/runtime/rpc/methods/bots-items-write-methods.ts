@@ -118,12 +118,13 @@ const SET = defineMethod({
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const advice =
       status === 'needs_you' && result.eventId !== null ? botItemAskAdvice({ comment, ask }) : null
-    // Waiting is still set; the bot only hears that nothing linked will wake it for the item.
+    // Waiting is still set; the bot only hears that nothing linked will wake it for the item. The
+    // write is done, so a failed PR-watch read only drops the warning.
     const warning =
       status === 'waiting' &&
       result.eventId !== null &&
       !botItemHasWake(result.item) &&
-      (await store.prWatchedItemUids([item.uid])).length === 0
+      (await store.prWatchedItemUids([item.uid]).catch(() => [item.uid])).length === 0
         ? botItemWaitingNoWakeWarning(result.item.number)
         : null
     return { ...result, ...(advice ? { advice } : {}), ...(warning ? { warning } : {}) }
