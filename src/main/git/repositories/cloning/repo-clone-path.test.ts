@@ -7,6 +7,7 @@ import {
   claimCloneTarget,
   cleanupClaimedCloneTarget,
   deriveCloneOwnerFromUrl,
+  deriveCloneRepoNameFromUrl,
   ensureCloneDestination
 } from './repo-clone-path'
 
@@ -72,5 +73,14 @@ it('reports an inaccessible clone target in strict cleanup', async () => {
 
   await expect(cleanupClaimedCloneTarget(target, claimed, true)).rejects.toMatchObject({
     code: 'EACCES'
+  })
+})
+
+describe('Windows clone source path parsing', () => {
+  it('strips .git followed by trailing backslashes on drive and UNC clone paths', () => {
+    expect(deriveCloneRepoNameFromUrl('C:\\Users\\team\\my-app.git\\')).toBe('my-app')
+    expect(deriveCloneRepoNameFromUrl('\\\\server\\share\\team\\my-app.git\\')).toBe('my-app')
+    expect(deriveCloneRepoNameFromUrl('C:\\Users\\team\\my-app\\.git\\')).toBe('my-app')
+    expect(deriveCloneOwnerFromUrl('C:\\Users\\team\\my-app\\.git\\')).toBe('team')
   })
 })

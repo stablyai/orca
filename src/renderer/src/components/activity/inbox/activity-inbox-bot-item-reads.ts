@@ -10,7 +10,11 @@ import { botHostTakes } from '@/components/bots/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
-import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
+import {
+  botItemEventId,
+  isBotItemSnoozed,
+  type BotItem
+} from '../../../../../shared/bots/bot-items'
 import {
   botItemMarkKeysByBot,
   type BotItemActivityMark
@@ -84,6 +88,29 @@ export function botItemsInNeedsYou(
     }
   }
   return { items, open, deadline: nextWake < Infinity ? nextWake : null }
+}
+
+/**
+ * Whether a fresh read of the bot's items, from a host live now, shows the item out of Needs you: not listed,
+ * another status, or snoozed. A kept, behind or failed read, or an offline host's last one (it may have changed
+ * since), shows nothing, so a kept row keeps its question.
+ */
+export function botItemLeftNeedsYou(
+  list: {
+    read: { items: readonly BotItem[] } | null
+    landed: boolean
+    pending: boolean
+    refreshFailed: boolean
+  },
+  uid: string,
+  now: number,
+  hostLive: boolean
+): boolean {
+  if (!hostLive || !list.read || !list.landed || list.pending || list.refreshFailed) {
+    return false
+  }
+  const item = list.read.items.find((candidate) => candidate.uid === uid)
+  return !item || item.status !== 'needs_you' || isBotItemSnoozed(item, now)
 }
 
 export const itemEntryKey = (bot: Bot, item: BotItem): string =>
