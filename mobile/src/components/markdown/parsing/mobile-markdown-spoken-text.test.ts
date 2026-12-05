@@ -19,4 +19,18 @@ describe('mobileMarkdownSpokenText', () => {
       'Plan\nRun the tests with pnpm test, see the docs. Area grows.\nfirst step\nsecond step'
     )
   })
+
+  it('keeps words apart at hard breaks and reads a section heading before its body', () => {
+    const markdown = [
+      'First line  ',
+      'Second line',
+      '',
+      '<details><summary>Logs</summary>',
+      '',
+      'Body text',
+      '',
+      '</details>'
+    ].join('\n')
+    expect(mobileMarkdownSpokenText(markdown)).toBe('First line Second line\nLogs\nBody text')
+  })
 })

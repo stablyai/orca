@@ -25,7 +25,11 @@ export function MobileNativeChatReadAloudButton({
   const t = useMobileTranslation()
   const engine = useReadAloudEngine()
   const speaking = useReadAloudSpeaking(messageId)
-  const spokenText = useMemo(() => mobileMarkdownSpokenText(markdown), [markdown])
+  // Parsed only where the phone can speak, so chats without a voice never pay for it.
+  const spokenText = useMemo(
+    () => (engine.available ? mobileMarkdownSpokenText(markdown) : ''),
+    [engine.available, markdown]
+  )
   // A reply that is only code has nothing to speak; Stop stays while it plays.
   if (!engine.available || (!speaking && !spokenText)) {
     return null

@@ -26,12 +26,23 @@ function spokenText(node: Nodes): string {
   if (node.type === 'image') {
     return node.alt ?? ''
   }
+  // A hard line break separates words like a space would.
+  if (node.type === 'break') {
+    return ' '
+  }
   return 'children' in node ? node.children.map(spokenText).join('') : ''
 }
 
 function spokenBlocks(node: Nodes, into: string[]): void {
   if (UNSPOKEN.has(node.type)) {
     return
+  }
+  if (node.type === 'details') {
+    // The heading a reader sees comes first, then the section body.
+    const summary = node.summary.map(spokenText).join('').replace(/\s+/g, ' ').trim()
+    if (summary) {
+      into.push(summary)
+    }
   }
   if (BLOCK_PARENTS.has(node.type) && 'children' in node) {
     for (const child of node.children) {
