@@ -18,7 +18,7 @@ import type { WorkspaceCleanupEvidenceKeys } from './workspace-cleanup-git-evide
 const SNAPSHOT_FILE_NAME = 'orca-workspace-cleanup-git-evidence.json'
 // Bump when the evidence fields or what they mean change, so an upgraded app reads every row fresh.
 const SNAPSHOT_VERSION = 1
-export const MAX_GIT_EVIDENCE_ENTRIES = 20_000
+const MAX_GIT_EVIDENCE_ENTRIES = 20_000
 // Far above MAX_GIT_EVIDENCE_ENTRIES compact rows; a bigger file is not ours to parse on the main thread.
 const MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024
 
