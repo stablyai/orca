@@ -26,12 +26,19 @@ import {
 import {
   type FetchedFolderWorkspaceCatalog,
   clearRestoredFolderWorkspaceSessionOwners,
+  createFolderWorkspaceHostResolver,
   fetchFolderWorkspaceCatalogForTarget,
   getFolderWorkspaceCatalogReplacementIdentities,
   mergeFetchedFolderWorkspaceCatalog
 } from './folder-workspace-catalog'
 import { reuseEqualRecordMap } from '../../lib/catalog-reconciliation/catalog-record-reconciliation'
 import { getFolderWorkspaceUpdateCoordinator } from './folder-workspace-mutations'
+import { keepFencedFolderNotes } from '../slices/diff-comments/folder-note-fence'
+import {
+  afterFolderCatalogObserved,
+  observeFolderCatalogInput
+} from '../slices/diff-comments/folder-note-reconcile'
+import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 
 export function createFolderWorkspaceCatalogActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -46,6 +53,7 @@ export function createFolderWorkspaceCatalogActions(
       return false
     }
     let applied = false
+    let observedNoteCopies: ReturnType<typeof observeFolderCatalogInput>['observed'] = []
     set((current) => {
       if (!isHostCatalogFenceCurrent(get, fence)) {
         return current
@@ -64,6 +72,24 @@ export function createFolderWorkspaceCatalogActions(
         current.folderWorkspaces,
         current.projectGroups
       )
+      const rowHostId = createFolderWorkspaceHostResolver(current.projectGroups)
+      // Why: a protected note copy counts every accepted fetch of its row, even an equal-valued one,
+      // and its unsaved and confirmed notes are applied in this same commit.
+      const observation = observeFolderCatalogInput({
+        catalogHostId: catalog.hostId,
+        fetchGeneration: fence.generation,
+        merged: folderWorkspaces,
+        rowHostId
+      })
+      observedNoteCopies = observation.observed
+      // Why: a fetch sampled before a protected note commit must not roll those notes back.
+      const fencedFolderWorkspaces = keepFencedFolderNotes({
+        catalogHostId: catalog.hostId,
+        fetchGeneration: fence.generation,
+        merged: observation.merged,
+        current: selectFolderWorkspaces(current),
+        rowHostId
+      })
       const folderWorkspaceCatalogByHost = withHostCatalogIdentity(
         current.folderWorkspaceCatalogByHost,
         catalog.hostId,
@@ -73,10 +99,13 @@ export function createFolderWorkspaceCatalogActions(
         folderWorkspaceCatalogByHost === current.folderWorkspaceCatalogByHost
           ? null
           : { folderWorkspaceCatalogByHost }
-      const workspacePatch = arrayElementsUnchanged(folderWorkspaces, current.folderWorkspaces)
+      const workspacePatch = arrayElementsUnchanged(
+        fencedFolderWorkspaces,
+        current.folderWorkspaces
+      )
         ? null
         : {
-            folderWorkspaces,
+            folderWorkspaces: fencedFolderWorkspaces,
             folderWorkspacePathStatuses: {},
             ...retireWorkspaceActivityStamps(
               current,
@@ -87,6 +116,7 @@ export function createFolderWorkspaceCatalogActions(
           }
       return catalogPatch || workspacePatch ? { ...catalogPatch, ...workspacePatch } : current
     })
+    afterFolderCatalogObserved(observedNoteCopies, get, set)
     return applied
   }
 
