@@ -227,3 +227,54 @@ it('never duplicates tabs when the merge runs again', () => {
   expect(once?.tabsByWorktree[backslashId]?.map((t) => t.id)).toEqual(['tab-0', 'tab-1'])
   expect(once && foldWorktreeSessionDestination(once, backslashId, forwardId)).toBeNull()
 })
+
+// The kept layout must reach every merged tab, or the old tabs exist but never render.
+it('puts every merged unified tab in a group the kept layout shows', () => {
+  const unified = (id: string, worktreeId: string, groupId: string) => ({
+    id,
+    entityId: id,
+    groupId,
+    worktreeId,
+    contentType: 'terminal' as const,
+    label: id,
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  })
+  const group = (id: string, worktreeId: string, tabOrder: string[]) => ({
+    id,
+    worktreeId,
+    activeTabId: tabOrder[0] ?? null,
+    tabOrder
+  })
+  const session = {
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: {},
+    unifiedTabs: {
+      [forwardId]: [unified('td', forwardId, 'gd')],
+      [backslashId]: [unified('t0', backslashId, 'gs'), unified('t1', backslashId, 'gs')]
+    },
+    tabGroups: {
+      [forwardId]: [group('gd', forwardId, ['td'])],
+      [backslashId]: [group('gs', backslashId, ['t0', 't1'])]
+    },
+    tabGroupLayouts: {
+      [forwardId]: { type: 'leaf' as const, groupId: 'gd' },
+      [backslashId]: { type: 'leaf' as const, groupId: 'gs' }
+    },
+    activeGroupIdByWorktree: { [forwardId]: 'gd', [backslashId]: 'gs' },
+    activeTabIdByWorktree: { [forwardId]: 'td', [backslashId]: 't0' }
+  }
+  const merged = foldWorktreeSessionDestination(session, backslashId, forwardId)!
+  const layout = merged.tabGroupLayouts?.[backslashId]
+  expect(layout).toEqual({ type: 'leaf', groupId: 'gd' })
+  const groups = merged.tabGroups?.[backslashId] ?? []
+  const tabs = merged.unifiedTabs?.[backslashId] ?? []
+  expect(tabs.map((t) => t.id)).toEqual(['td', 't0', 't1'])
+  for (const tab of tabs) {
+    const owner = groups.find((g) => g.id === tab.groupId)
+    expect(owner?.id).toBe('gd')
+    expect(owner?.tabOrder).toContain(tab.id)
+  }
+})

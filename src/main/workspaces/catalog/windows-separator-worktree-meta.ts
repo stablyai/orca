@@ -150,6 +150,7 @@ function adoptListedSpellings(
   store: AdoptStore,
   repo: Repo,
   gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  /** Startup only, before any renderer holds sessions: a live renderer's next write would drop merged tabs. */
   moved?: Map<string, string>
 ): boolean {
   if (!store.adoptWorktreeIdentity) {
@@ -197,11 +198,11 @@ function adoptListedSpellings(
     if (store.setWorktreeMeta && Object.keys(fill).length > 0) {
       store.setWorktreeMeta(staleTarget, fill)
     }
-    // `C:\\` and `C:/` are one checkout (same identity key), so sessions merge instead of refusing.
+    // `C:\\` and `C:/` are one checkout, so at startup (`moved` given) sessions merge, not refuse.
     if (
       store.adoptWorktreeIdentity(staleTarget, listedId, {
         replaceDestinationMeta: true,
-        mergeDestination: true
+        mergeDestination: moved !== undefined
       })
     ) {
       adopted = true

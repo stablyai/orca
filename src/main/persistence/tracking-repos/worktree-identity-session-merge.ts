@@ -1,5 +1,6 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { TabGroupLayoutNode } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 
 // Worktree-keyed lists whose rows carry their own id; merged rows keep the destination's first.
@@ -84,7 +85,63 @@ export function foldWorktreeSessionDestination(
     next[field] = { ...rest, [oldWorktreeId]: value }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a shallow copy of a session with only worktree-keyed record fields re-keyed.
-  return next as unknown as WorkspaceSessionState
+  return withReachableTabGroups(next as unknown as WorkspaceSessionState, oldWorktreeId)
+}
+
+function layoutGroupIds(
+  node: TabGroupLayoutNode | undefined,
+  into = new Set<string>()
+): Set<string> {
+  if (node?.type === 'leaf') {
+    into.add(node.groupId)
+  } else if (node) {
+    layoutGroupIds(node.first, into)
+    layoutGroupIds(node.second, into)
+  }
+  return into
+}
+
+/** One side's layout was kept, so the other side's groups are in no leaf and would never render:
+ *  fold their tabs into the kept layout's active (or first) group, as one group of the window. */
+function withReachableTabGroups(
+  session: WorkspaceSessionState,
+  worktreeId: string
+): WorkspaceSessionState {
+  const groups = session.tabGroups?.[worktreeId]
+  const inLayout = layoutGroupIds(session.tabGroupLayouts?.[worktreeId])
+  const orphans = (groups ?? []).filter((group) => !inLayout.has(group.id))
+  const activeGroupId = session.activeGroupIdByWorktree?.[worktreeId]
+  const target =
+    groups?.find((group) => group.id === activeGroupId && inLayout.has(group.id)) ??
+    groups?.find((group) => inLayout.has(group.id))
+  if (!groups || !target || orphans.length === 0) {
+    return session
+  }
+  const orphanIds = new Set(orphans.map((group) => group.id))
+  const tabOrder = [...target.tabOrder]
+  for (const tabId of orphans.flatMap((group) => group.tabOrder)) {
+    if (!tabOrder.includes(tabId)) {
+      tabOrder.push(tabId)
+    }
+  }
+  const nextGroups = groups
+    .filter((group) => !orphanIds.has(group.id))
+    .map((group) => (group.id === target.id ? { ...group, tabOrder } : group))
+  const tabs = session.unifiedTabs?.[worktreeId]
+  return {
+    ...session,
+    tabGroups: { ...session.tabGroups, [worktreeId]: nextGroups },
+    ...(tabs
+      ? {
+          unifiedTabs: {
+            ...session.unifiedTabs,
+            [worktreeId]: tabs.map((tab) =>
+              orphanIds.has(tab.groupId) ? { ...tab, groupId: target.id } : tab
+            )
+          }
+        }
+      : {})
+  }
 }
 
 /**
