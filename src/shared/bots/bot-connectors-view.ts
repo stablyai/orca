@@ -12,8 +12,11 @@ import {
   type GoogleDefaultRead
 } from '../google/google-bot-accounts'
 
+// Read through the owner's own sign-in; Orca Cloud has no Azure DevOps events to wake a bot on.
+type LocalOnlyConnectorSource = 'azure-boards'
+
 export type BotConnectorService = {
-  source: ConnectorOfferSource
+  source: ConnectorOfferSource | LocalOnlyConnectorSource
   tool: string
   /** Who what the tool does shows as: the bot's owner, or the bot itself. */
   actsAs: 'owner' | 'bot'
@@ -47,6 +50,9 @@ export function ghSignedOutGap(server: string | null): string {
     : 'gh is signed out on this computer. Ask your owner to run `gh auth login` here.'
 }
 export const GH_MISSING = 'Install the GitHub CLI (gh) on this computer, then run `gh auth login`.'
+export const AZURE_BOARDS_SIGNED_OUT =
+  'Run `az login` on this computer, or set an Azure DevOps token for Orca.'
+
 export const GH_UNREAD =
   "Orca couldn't read gh's sign-in on this computer; `gh auth status` shows it."
 export const LINEAR_NO_KEY =
@@ -66,6 +72,8 @@ export type LocalSignIns = {
   google?: readonly GoogleAccountView[]
   googleApp?: boolean
   googleDefault?: GoogleDefaultRead
+  /** Absent from hosts older than `orca azure-boards`. */
+  azureBoards?: boolean
 }
 
 const OFFER_GOOGLE = '`orca bot connectors --offer google`'
@@ -214,12 +222,25 @@ export function botConnectorServices(
             local.googleDefault ?? { email: null }
           )
         ]
-      : [])
+      : []),
+    ...(local.azureBoards === undefined
+      ? []
+      : [
+          {
+            source: 'azure-boards' as const,
+            tool: 'orca azure-boards',
+            actsAs: 'owner' as const,
+            signedIn: local.azureBoards,
+            ...(local.azureBoards ? {} : { gap: AZURE_BOARDS_SIGNED_OUT }),
+            wakes: false
+          }
+        ])
   ]
 }
 
 function serviceLines(service: BotConnectorService, botName: string): string[] {
-  const name = CONNECTOR_OFFER_NAMES[service.source]
+  const name =
+    service.source === 'azure-boards' ? 'Azure Boards' : CONNECTOR_OFFER_NAMES[service.source]
   const as = service.actsAs === 'owner' ? 'as your owner' : `as ${botName}`
   const state = service.connectionUnknown
     ? `Couldn’t check connection. ${service.gap ?? ''}`.trim()
@@ -232,7 +253,7 @@ function serviceLines(service: BotConnectorService, botName: string): string[] {
         ? (service.gap ?? '')
         : `${service.actsAs === 'bot' ? 'Not connected.' : 'Not signed in.'} ${service.gap ?? ''}`.trim()
   const wakes =
-    service.source === 'slack' || service.source === 'google'
+    service.source === 'slack' || service.source === 'google' || service.source === 'azure-boards'
       ? null
       : service.wakes
         ? `  Connected: Orca wakes ${botName} on @mentions and watched events here.`

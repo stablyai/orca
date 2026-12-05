@@ -61,6 +61,13 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
     async () => (await import('./integrations/jira/jira')).JIRA_METHODS,
     { streamingNames: ['jira.attachmentImage', 'jira.getIssueStream', 'jira.issueCommentsStream'] }
   ),
+  prefixRpcMethodGroup(['azureBoards.', 'azureDevOps.'], async () => {
+    const [{ AZURE_BOARDS_METHODS }, { AZURE_DEVOPS_PR_REVIEW_METHODS }] = await Promise.all([
+      import('./integrations/azure-boards/azure-boards'),
+      import('./integrations/azure-boards/azure-devops-pr-review')
+    ])
+    return [...AZURE_BOARDS_METHODS, ...AZURE_DEVOPS_PR_REVIEW_METHODS]
+  }),
   prefixRpcMethodGroup(
     ['computer.'],
     async () => (await import('./computer/computer')).COMPUTER_METHODS
