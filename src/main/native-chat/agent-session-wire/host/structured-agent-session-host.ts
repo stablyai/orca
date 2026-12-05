@@ -25,6 +25,7 @@ import * as conversation from '../delivery/structured-agent-session-host-deliver
 import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
 import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/structured-agent-session-workspace-sleep'
+import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 export class StructuredAgentSessionHost {
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
@@ -35,7 +36,8 @@ export class StructuredAgentSessionHost {
     workChanged: (id) => this.runtimeState.refreshActivity(id),
     logger: () => this.deps.logger,
     now: () => this.now(),
-    observeRows: () => this.deps.observeCommittedRows
+    observeRows: () =>
+      this.rewindCheckpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
   })
   private readonly queued = wireQueuedMessages(this.sessions, () => this.mutationContext())
   // Journal publication renews idle activity.
@@ -60,6 +62,7 @@ export class StructuredAgentSessionHost {
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
   private readonly eventRecovery: EventRecovery
   private readonly background: Background
+  private readonly rewindCheckpoints = createCheckpoints(() => this.collaborators())
   readonly restartResume: StructuredAgentSessionRestartResume
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>
@@ -67,6 +70,7 @@ export class StructuredAgentSessionHost {
   constructor(readonly deps: HostTypes.StructuredAgentSessionHostDeps) {
     // Collaborators share a logger wrapper that cannot fail the operation it reports.
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
+    deps.rewindCheckpoints = this.rewindCheckpoints
     this.clientDelivery.watchAtRestCommands(deps.adapter)
     this.background = new Background(
       deps,
@@ -94,7 +98,8 @@ export class StructuredAgentSessionHost {
       startProviderChild: (id, startedFor) => claimAgent(this.attachContext(), id, startedFor),
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
-      clientDelivery: this.clientDelivery
+      clientDelivery: this.clientDelivery,
+      captureTurnBaseline: this.rewindCheckpoints.captureTurnBaseline
     })
     this.startup = createStartupRecovery(deps, this.runtimeState.reconcileLeases, this.runtimeState)
     this.eventRecovery = new EventRecovery({
@@ -182,7 +187,8 @@ export class StructuredAgentSessionHost {
 
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */
-  releaseIdleSession = (id: string, anyway?: boolean) => this.lifetime.idleSweep.release(id, anyway)
+  releaseIdleSession = (id: string, anyway?: boolean, onlyAccountKey?: string) =>
+    this.lifetime.idleSweep.release(id, anyway, onlyAccountKey)
 
   /** Stop hidden children too, using one bounded host snapshot. */
   sleepWorkspace = createStructuredAgentSessionWorkspaceSleeper(() => this.collaborators())
@@ -244,17 +250,10 @@ export class StructuredAgentSessionHost {
 
   private mutationContext = () =>
     mutationWiring.createStructuredAgentSessionHostMutationContext({
-      deps: this.deps,
-      sessions: this.sessions,
-      lifetime: this.lifetime,
-      clientDelivery: this.clientDelivery,
-      conversationDelivery: this.conversationDelivery,
+      ...this.collaborators(),
       queued: this.queued,
-      runtimeState: this.runtimeState,
       attachContext: () => this.attachContext(),
-      trackProviderOperation: (operation) => this.tasks.trackAttach(operation),
-      serialize: (sessionId, task) => this.serialize(sessionId, task),
-      now: () => this.now()
+      trackProviderOperation: (operation) => this.tasks.trackAttach(operation)
     })
 
   send = this.conversationCommands.send
@@ -281,6 +280,8 @@ export class StructuredAgentSessionHost {
   readOptions = this.mutations.readOptions
 
   rewind = this.mutations.rewind
+  checkRewindCheckpoint = this.rewindCheckpoints.checkRewindCheckpoint
+  deleteSessionCheckpoints = this.rewindCheckpoints.deleteSessionCheckpoints
 
   conversationCommand = this.conversationCommands.run
   readCommands = this.reads.readCommands
@@ -351,7 +352,8 @@ export class StructuredAgentSessionHost {
     runtimeState: this.runtimeState,
     clientDelivery: this.clientDelivery,
     subscribers: this.clientDelivery.subscribers,
-    serialize: this.serialize
+    serialize: this.serialize,
+    now: () => this.now()
   })
   collaboratorsForTests = this.collaborators
 }
