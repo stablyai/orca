@@ -30121,6 +30121,7 @@
           "reply": "Ya me encargo."
         },
         "connectAnother": "Conectar otro espacio de trabajo de Slack",
+        "continue": "Continuar la configuración",
         "connect": "Conectar Slack",
         "openInSlack": "Escríbele en Slack",
         "cancel": "Cancelar"

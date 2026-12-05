@@ -29265,6 +29265,7 @@
           "reply": "対応します。"
         },
         "connectAnother": "別の Slack ワークスペースに接続",
+        "continue": "セットアップを続ける",
         "connect": "Slack に接続",
         "openInSlack": "Slack でメッセージを送る",
         "cancel": "キャンセル"
