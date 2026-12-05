@@ -29,10 +29,12 @@ type CloseWith = (
 ) => Promise<boolean>
 
 type OnboardingFlowActionsArgs = {
+  canNavigate: () => boolean
   busyLabel: string | null
   setBusyLabel: Dispatch<SetStateAction<string | null>>
   setError: Dispatch<SetStateAction<string | null>>
   currentStep: (typeof STEPS)[number]
+  trackCurrentStepCompleted: (advancedVia: 'button' | 'keyboard') => void
   consumeStepDurationMs: () => number
   trackTaskSourcesSnapshot: (
     exitAction: TaskSourcesExitAction,
@@ -57,11 +59,13 @@ type OnboardingFlowActionsArgs = {
 }
 
 export function useOnboardingFlowActions({
+  canNavigate,
   busyLabel,
   setBusyLabel,
   setError,
   currentStep,
   consumeStepDurationMs,
+  trackCurrentStepCompleted,
   trackTaskSourcesSnapshot,
   settings,
   persistCurrentStep,
@@ -81,43 +85,6 @@ export function useOnboardingFlowActions({
 }: OnboardingFlowActionsArgs) {
   // Latch synchronously: busyLabel commits too late to stop shortcut autorepeat from skipping a step.
   const nextInFlightRef = useRef(false)
-  const trackCurrentStepCompleted = useCallback(
-    (advancedVia: 'button' | 'keyboard'): void => {
-      // Step 1 spans the Chat/Terminal page and the agent page; only the agent page completes it.
-      if (currentStep.id === 'agent_surface') {
-        return
-      }
-      const durationMs = consumeStepDurationMs()
-      track('onboarding_step_completed', {
-        step: currentStep.stepNumber,
-        value_kind: currentStep.valueKind,
-        duration_ms: durationMs,
-        advanced_via: advancedVia
-      })
-      if (currentStep.id === 'integrations') {
-        trackTaskSourcesSnapshot('continue', durationMs, advancedVia)
-      }
-      if (currentStep.id === 'windows_terminal') {
-        track(
-          'onboarding_windows_terminal_snapshot',
-          buildWindowsTerminalSnapshotPayload({
-            settings,
-            exitAction: 'continue',
-            durationMs,
-            advancedVia
-          })
-        )
-      }
-    },
-    [
-      consumeStepDurationMs,
-      currentStep.id,
-      currentStep.stepNumber,
-      currentStep.valueKind,
-      settings,
-      trackTaskSourcesSnapshot
-    ]
-  )
   const complete = useCallback(
     async (
       workspaceExecutionHostId: Parameters<typeof launchOnboardingCompletionAgent>[2],
@@ -137,7 +104,7 @@ export function useOnboardingFlowActions({
 
   const next = useCallback(
     async (advancedVia: 'button' | 'keyboard' = 'button') => {
-      if (nextInFlightRef.current || busyLabel) {
+      if (!canNavigate() || nextInFlightRef.current || busyLabel) {
         return
       }
       nextInFlightRef.current = true
@@ -147,7 +114,7 @@ export function useOnboardingFlowActions({
         : undefined
       try {
         const result = await persistCurrentStep()
-        if (result.ok) {
+        if (result.ok && canNavigate()) {
           trackCurrentStepCompleted(advancedVia)
           if (currentStep.id === 'notifications') {
             setBusyLabel(
@@ -183,7 +150,9 @@ export function useOnboardingFlowActions({
               )
             }
           }
-          setStepIndex(nextIndex)
+          if (canNavigate()) {
+            setStepIndex(nextIndex)
+          }
         }
       } finally {
         setBusyLabel(null)
@@ -192,6 +161,7 @@ export function useOnboardingFlowActions({
     },
     [
       busyLabel,
+      canNavigate,
       complete,
       currentStep.id,
       currentStep.stepNumber,
@@ -208,7 +178,12 @@ export function useOnboardingFlowActions({
   )
 
   const setUpLater = useCallback(async () => {
-    if (nextInFlightRef.current || busyLabel || currentStep.id === 'notifications') {
+    if (
+      !canNavigate() ||
+      nextInFlightRef.current ||
+      busyLabel ||
+      currentStep.id === 'notifications'
+    ) {
       return
     }
     nextInFlightRef.current = true
@@ -235,7 +210,11 @@ export function useOnboardingFlowActions({
         updateSettings,
         setError
       })
-      if (!preferencesSaved || !(await complete(workspaceExecutionHostId, 'workspace', agent))) {
+      if (
+        !preferencesSaved ||
+        !canNavigate() ||
+        !(await complete(workspaceExecutionHostId, 'workspace', agent))
+      ) {
         return
       }
       track('onboarding_step_skipped', {
@@ -264,6 +243,7 @@ export function useOnboardingFlowActions({
     }
   }, [
     busyLabel,
+    canNavigate,
     complete,
     consumeStepDurationMs,
     currentStep.id,
@@ -283,7 +263,7 @@ export function useOnboardingFlowActions({
 
   const dismissOnboarding = useCallback(
     async (advancedVia: 'button' | 'keyboard' = 'button'): Promise<boolean> => {
-      if (busyLabel) {
+      if (!canNavigate() || busyLabel) {
         return false
       }
       setError(null)
@@ -292,18 +272,22 @@ export function useOnboardingFlowActions({
         advancedVia
       })
     },
-    [busyLabel, closeWith, consumeStepDurationMs, currentStep.stepNumber, setError]
+    [busyLabel, canNavigate, closeWith, consumeStepDurationMs, currentStep.stepNumber, setError]
   )
 
   const back = useCallback(() => {
-    setStepIndex((index) => resolveStepIndex(index - 1, skipOptions, 'backward'))
-  }, [setStepIndex, skipOptions])
+    if (canNavigate()) {
+      setStepIndex((index) => resolveStepIndex(index - 1, skipOptions, 'backward'))
+    }
+  }, [canNavigate, setStepIndex, skipOptions])
 
   const jumpToStep = useCallback(
     (idx: number) => {
-      setStepIndex(resolveStepIndex(idx, skipOptions, idx < stepIndex ? 'backward' : 'forward'))
+      if (canNavigate()) {
+        setStepIndex(resolveStepIndex(idx, skipOptions, idx < stepIndex ? 'backward' : 'forward'))
+      }
     },
-    [setStepIndex, skipOptions, stepIndex]
+    [canNavigate, setStepIndex, skipOptions, stepIndex]
   )
 
   return { next, setUpLater, dismissOnboarding, back, jumpToStep }

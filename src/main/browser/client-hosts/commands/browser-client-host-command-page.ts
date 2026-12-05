@@ -119,7 +119,8 @@ function commandsMatch(record: CommandRecord, incoming: BrowserClientHostCommand
     return (
       first.command.browserProfileId === second.command.browserProfileId &&
       first.command.executionHostKey === second.command.executionHostKey &&
-      first.command.initialUrl === second.command.initialUrl
+      first.command.initialUrl === second.command.initialUrl &&
+      Boolean(first.command.deferred) === Boolean(second.command.deferred)
     )
   }
   if (first.command.type === 'restorePage' && second.command.type === 'restorePage') {

@@ -1,4 +1,5 @@
 import type { OrcaHookTrustPrompt } from '../components/hook-trust/OrcaHookTrustDrawer'
+import type { CreatedWorkspaceWarning } from '../host-new-worktree-session-route'
 import type {
   GitHubWorkItem,
   GitLabWorkItem,
@@ -122,7 +123,7 @@ export type HostedStartPoint = { baseBranch: string; pushTarget?: GitPushTarget 
 export type OrcaYamlTrustPrompt = WorkspaceCreateArgs &
   OrcaHookTrustPrompt & {
     /** The workspace exists; only its skipped setup is under review. Opening it ends the review. */
-    created?: { worktreeId: string; open: (notice?: string) => void }
+    created?: { worktreeId: string; open: (notice?: CreatedWorkspaceWarning) => void }
     /** An approval is saving or running; the drawer stays busy and ignores other choices. */
     approving?: true
   }
@@ -151,6 +152,10 @@ export type ProjectRepoNotInOrcaPrompt = {
   owner: string
   repo: string
   url: string | null
+  /** The item whose Create Workspace stopped here; it runs again once its repository is added. */
+  row?: GitHubProjectRow
+  /** The Project's GitHub host, so a clone of an Enterprise repo goes to that host. */
+  githubHost?: string
 }
 
 export type TaskListEntry =

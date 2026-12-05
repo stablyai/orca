@@ -12,12 +12,14 @@ import { useMobileNativeChatMarkdownLinks } from './use-mobile-native-chat-markd
 export function useMobileNativeChatFiles({
   controller,
   worktreePath,
+  worktreeHostId,
   imageSource,
   connState,
   onOpenFile
 }: {
   controller: MobileNativeChatController
   worktreePath: string | null
+  worktreeHostId?: string | null
   imageSource: MobileNativeChatImageSource | undefined
   connState: ConnectionState
   onOpenFile: (pathText: string, cwd?: string) => void
@@ -49,6 +51,7 @@ export function useMobileNativeChatFiles({
     connState,
     worktreeId: imageSource?.worktreeId ?? '',
     worktreePath,
+    worktreeHostId,
     pathBase,
     isWorking: controller.nativeChatTurnActive
   })

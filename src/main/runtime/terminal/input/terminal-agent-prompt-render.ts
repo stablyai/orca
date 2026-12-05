@@ -6,7 +6,11 @@ import type {
 import type { RuntimeTerminalPromptSubmit } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isCompleteAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { readTerminalComposerTypedText } from '../../../../shared/terminal/input/terminal-composer-draft'
+import {
+  readTerminalComposerTypedText,
+  type TerminalCursorContext
+} from '../../../../shared/terminal/input/terminal-composer-draft'
+import { hasCachedUnexpectedLaunchComposerText } from '../wait/launch-unexpected-composer-text'
 const CLAUDE_AGENT_PROMPT_RENDER_TIMEOUT_MS = 8000
 
 const CLAUDE_AGENT_PROMPT_RENDER_QUIET_MS = 1500
@@ -190,12 +194,33 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     }
   }
 
-  /** The user's text in a composer the screen model has fully caught up on; null when unknown. */
-  protected readCaughtUpComposerTypedText(ptyId: string): string | null {
+  /** The rows around the cursor of a screen model that has caught up on every PTY chunk; null when unknown. */
+  protected readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null {
     const state = this.readWholeScreenModel(ptyId)
     return state && state.outputSequence === this.getPtyOutputSequence(ptyId)
-      ? readTerminalComposerTypedText(state.emulator.getCursorLineContext())
+      ? state.emulator.getCursorLineContext(rows)
       : null
+  }
+
+  /** The user's text in a composer the screen model has fully caught up on; null when unknown. */
+  protected readCaughtUpComposerTypedText(ptyId: string): string | null {
+    return readTerminalComposerTypedText(this.readCaughtUpCursor(ptyId))
+  }
+
+  protected hasUnexpectedLaunchComposerText(
+    ptyId: string,
+    readScreen?: () => readonly string[] | null
+  ): boolean {
+    const state = this.readWholeScreenModel(ptyId)
+    return hasCachedUnexpectedLaunchComposerText({
+      state,
+      appliedSize: state?.emulator.getAppliedSize() ?? null,
+      ptyOutputSequence: this.getPtyOutputSequence(ptyId),
+      awaitingUserInput: this.isPtyAwaitingUserInput(ptyId),
+      agent: this.getPaneAgentForTuiIdle(ptyId),
+      readScreenLines: () => readScreen?.() ?? this.readRuledScreen(ptyId)?.lines ?? null,
+      readTypedText: () => this.readCaughtUpComposerTypedText(ptyId)
+    })
   }
 
   waitForTerminal(

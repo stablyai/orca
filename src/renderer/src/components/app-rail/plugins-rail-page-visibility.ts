@@ -13,7 +13,7 @@ export function shouldShowPluginsRailPage(
   return settings?.showPluginsButton === true && !webClient
 }
 
-/** With the app rail on, Plugins lives on the rail (or Settings), so the status bar drops its shortcut. */
+/** With the app rail on, Plugins lives on the rail (or Settings), so the status bar menu drops its entry. */
 export function shouldShowPluginsStatusSegment(
   settings: PluginsEntrySettings | undefined
 ): boolean {

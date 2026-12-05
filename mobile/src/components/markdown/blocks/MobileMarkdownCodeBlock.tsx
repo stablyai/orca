@@ -10,22 +10,39 @@ import {
 import { pressedStyle } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { MobileSyntaxSegments } from '../../code-presentation/MobileSyntaxSegments'
-import { MobileSourceCopyButton } from '../../code-presentation/MobileSourceCopyButton'
+import {
+  MobileSourceCopyButton,
+  paddedIconButton
+} from '../../code-presentation/MobileSourceCopyButton'
 import { scaledMarkdownText, stylesSheet } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
+function countCodeLines(code: string): number {
+  let count = 1
+  for (let index = code.indexOf('\n'); index !== -1; index = code.indexOf('\n', index + 1)) {
+    count += 1
+  }
+  return count
+}
+
 export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   code,
   language,
+  codeText,
   textScale,
-  sourceLine
+  sourceLine,
+  streaming = false
 }: {
   code: string
   language: string | undefined
+  /** The ramp's code size and leading. */
+  codeText: { fontSize: number; lineHeight: number }
   textScale: number
   /** The fence's line in the message; with the chat row it names this block's wrap choice. */
   sourceLine?: number
+  /** Defer full lowlight highlighting while an open code fence is actively streaming tokens. */
+  streaming?: boolean
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -37,14 +54,15 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
     false
   )
   const segments = useMemo(
-    () => (language ? highlightMobileCode(code, language.toLowerCase()).segments : null),
-    [code, language]
+    () =>
+      !streaming && language ? highlightMobileCode(code, language.toLowerCase()).segments : null,
+    [code, language, streaming]
   )
   const lineNumbers = useMemo(
-    () => Array.from({ length: code.split('\n').length }, (_, index) => index + 1).join('\n'),
+    () => Array.from({ length: countCodeLines(code) }, (_, index) => index + 1).join('\n'),
     [code]
   )
-  const metrics = [styles.codeText, scaledMarkdownText(styles.codeText, textScale)]
+  const metrics = [styles.codeText, codeText, scaledMarkdownText(codeText, textScale)]
   const lines = (
     <MarkdownText
       selectable
@@ -65,24 +83,22 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
         <View style={styles.codeActions}>
           {code ? (
             <Pressable
-              style={({ pressed }) => [
-                styles.codeWrapButton,
-                wrapped && styles.codeWrapButtonOn,
-                pressed && pressedStyle
-              ]}
-              hitSlop={10}
+              style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
               accessibilityRole="button"
               accessibilityLabel={wrapLabel}
               accessibilityState={{ selected: wrapped }}
               aria-pressed={wrapped}
               onPress={() => setWrapped(!wrapped)}
             >
-              <TextWrap size={14} color={wrapped ? colors.textPrimary : colors.textMuted} />
+              <View style={[styles.codeWrapButton, wrapped && styles.codeWrapButtonOn]}>
+                <TextWrap size={16} color={wrapped ? colors.textPrimary : colors.textMuted} />
+              </View>
             </Pressable>
           ) : null}
           {code ? (
             <MobileSourceCopyButton
               text={code}
+              padded
               accessibilityLabel={t('components.markdownBlocks.copyCode', 'Copy code')}
             />
           ) : null}

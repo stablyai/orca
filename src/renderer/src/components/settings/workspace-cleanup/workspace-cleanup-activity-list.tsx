@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react'
-import { ChevronDown, ChevronRight, TriangleAlert } from 'lucide-react'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { ChevronRight, TriangleAlert } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
@@ -65,7 +66,6 @@ function ActivityRun({
   onToggle: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const removed = run.rows.filter((row) => row.outcome === 'removed' || row.outcome === 'archived')
   const kept = run.rows.filter((row) => row.outcome === 'kept')
   const failed = run.rows.filter((row) => row.outcome === 'failed')
@@ -73,21 +73,26 @@ function ActivityRun({
   const chats = run.chatHistory?.deleted ?? 0
   const summary = [
     removedCount > 0
-      ? t('components.settings.workspaceCleanup.activity.removedCount', '{{count}} removed', {
-          count: removedCount
-        })
+      ? {
+          id: 'removed',
+          text: t(
+            'components.settings.workspaceCleanup.activity.removedCount',
+            '{{count}} removed',
+            { count: removedCount }
+          )
+        }
       : null,
     chats > 0
-      ? t(
-          'components.settings.workspaceCleanup.activity.chatsDeletedCount',
-          '{{count}} chats deleted',
-          {
-            count: chats,
-            defaultValue_one: '1 chat deleted'
-          }
-        )
+      ? {
+          id: 'chats',
+          text: t(
+            'components.settings.workspaceCleanup.activity.chatsDeletedCount',
+            '{{count}} chats deleted',
+            { count: chats, defaultValue_one: '1 chat deleted' }
+          )
+        }
       : null
-  ].filter((part): part is string => part !== null)
+  ].filter((part) => part !== null)
   const separator = t('components.settings.workspaceCleanup.listSeparator', ', ')
   const when = uiDateTimeFormat({
     month: 'short',
@@ -95,8 +100,6 @@ function ActivityRun({
     hour: 'numeric',
     minute: '2-digit'
   }).format(run.startedAt)
-  const Chevron = open ? ChevronDown : ChevronRight
-
   return (
     <div data-settings-row="" className="@container py-3">
       <button
@@ -105,10 +108,6 @@ function ActivityRun({
         onClick={onToggle}
         className="flex w-full items-start gap-x-2 text-left"
       >
-        <span className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">
-          <Chevron className="size-3.5" />
-        </span>
-        {/* The chevron keeps its own column, so wrapped lines start under the date, not under it. */}
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="whitespace-nowrap text-sm font-medium tabular-nums">{when}</span>
           {/* A localized trigger can outgrow the narrowest run, so it wraps under the date. */}
@@ -124,32 +123,22 @@ function ActivityRun({
               </span>
             ) : (
               <>
-                {/* Each count stays whole, so a narrow header breaks only between counts.
-                  Why: narrow conjunctions keep English "a, b" and give CJK its own comma. */}
-                {new Intl.ListFormat(intlLocale, { type: 'conjunction', style: 'narrow' })
-                  .formatToParts(
-                    summary.length === 0
-                      ? [
-                          t(
-                            'components.settings.workspaceCleanup.activity.nothingRemoved',
-                            'Nothing to clean'
-                          )
-                        ]
-                      : summary
-                  )
-                  .map((part, index) =>
-                    part.type === 'element' ? (
-                      // A count stays whole; "Nothing to clean" is a phrase and may wrap in a narrow pane.
-                      <span
-                        key={index}
-                        className={summary.length > 0 ? 'whitespace-nowrap' : undefined}
-                      >
-                        {part.value}
-                      </span>
-                    ) : (
-                      <Fragment key={index}>{part.value}</Fragment>
-                    )
-                  )}
+                {/* Keep counts whole and let the empty-state phrase wrap. */}
+                {summary.length === 0 ? (
+                  <span>
+                    {t(
+                      'components.settings.workspaceCleanup.activity.nothingRemoved',
+                      'Nothing to clean'
+                    )}
+                  </span>
+                ) : (
+                  summary.map((part, index) => (
+                    <Fragment key={part.id}>
+                      {index > 0 ? separator : null}
+                      <span className="whitespace-nowrap">{part.text}</span>
+                    </Fragment>
+                  ))
+                )}
                 {separator}
                 <span className="whitespace-nowrap">
                   {t('components.settings.workspaceCleanup.activity.keptCount', '{{count}} kept', {
@@ -174,9 +163,18 @@ function ActivityRun({
             )}
           </span>
         </span>
+        <span className="flex h-5 shrink-0 items-center text-muted-foreground">
+          <ChevronRight
+            aria-hidden="true"
+            className={cn(
+              'size-3.5 transition-transform motion-reduce:transition-none',
+              open && 'rotate-90'
+            )}
+          />
+        </span>
       </button>
-      {open ? (
-        <div className="mt-1 pl-6">
+      <Collapse open={open}>
+        <div className="mt-1">
           {run.error ? <ErrorLine message={run.error} /> : null}
           {removed.length > 0 ? (
             <>
@@ -214,7 +212,7 @@ function ActivityRun({
             </>
           ) : null}
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }

@@ -126,7 +126,7 @@ export async function getLocalBaseRefUpdateSuggestionForWorktreeCreate(
     : undefined
 }
 
-function localBaseBranchGit(
+export function localBaseBranchGit(
   options: GitWorktreeExecOptions,
   admission: Pick<GitExecOptions, 'admissionExempt'> = {},
   abandonSignal?: AbortSignal
@@ -240,7 +240,7 @@ function localBaseBranchGit(
           ? { reserved: false, ownerPath: owner.path }
           : shared
     },
-    updateRefUnlessInUse: async (repoPath, fullRef, args) => {
+    updateRefUnlessInUse: async (repoPath, fullRef, args, stdin) => {
       const commonDir = await commonDirOf(repoPath)
       // The inspection just ran; resolve before admission, as the recheck below must not run Git in the slot.
       const bareCommonDir = await bareDirOf(repoPath, commonDir)
@@ -248,6 +248,7 @@ function localBaseBranchGit(
       try {
         await gitExecFileAsync(args, {
           ...execOptions(repoPath),
+          ...(stdin === undefined ? {} : { stdin }),
           // Recheck from files once admitted: running Git here could wait on its own slot.
           beforeStart: async () => {
             // Fail closed and give back the slot if the files stall; a late answer never starts the write.

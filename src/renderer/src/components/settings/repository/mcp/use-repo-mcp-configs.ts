@@ -75,6 +75,7 @@ export function useRepoMcpConfigs(repo: Repo) {
   const [loading, setLoading] = useState(true)
   const [createConfirm, setCreateConfirm] = useState(false)
   const createConfirmResetTimerRef = useRef<number | null>(null)
+  const loadGenerationRef = useRef(0)
   const mountedRef = useMountedRef()
   const [inspectionUnavailableMessage, setInspectionUnavailableMessage] = useState<string | null>(
     null
@@ -142,6 +143,14 @@ export function useRepoMcpConfigs(repo: Repo) {
     if (!mountedRef.current) {
       return
     }
+    const generation = ++loadGenerationRef.current
+    const isCurrent = (): boolean => mountedRef.current && loadGenerationRef.current === generation
+    const failUnavailable = (message: string): void => {
+      if (isCurrent()) {
+        setConfigs(missingInspections)
+        setInspectionUnavailableMessage(message)
+      }
+    }
     setLoading(true)
     setInspectionUnavailableMessage(null)
 
@@ -149,49 +158,44 @@ export function useRepoMcpConfigs(repo: Repo) {
     await (async (): Promise<void> => {
       try {
         if (connectionId && sshConnectionStatus !== 'connected') {
-          if (mountedRef.current) {
-            setConfigs(missingInspections)
-            setInspectionUnavailableMessage('Connect this SSH repo to inspect or add MCP configs.')
-          }
-          return
-        }
-
-        const isDesktopPath = !connectionId && !runtimeEnvironmentId
-        if (isDesktopPath && !canInspectLocalMcpConfigRoot(targetRootPath, isWindows)) {
-          if (mountedRef.current) {
-            setConfigs(missingInspections)
-            setInspectionUnavailableMessage('This workspace path is not available from this host.')
-          }
-          return
-        }
-
-        if (isDesktopPath && !(await window.api.shell.pathExists(targetRootPath))) {
-          if (mountedRef.current) {
-            setConfigs(missingInspections)
-            setInspectionUnavailableMessage('This workspace path is not available on disk.')
-          }
-          return
-        }
-
-        const next = await loadMcpConfigInspections(targetRootPath, fileContext)
-        if (mountedRef.current) {
-          setConfigs(next)
-        }
-      } catch (error) {
-        if (mountedRef.current) {
-          setConfigs(missingInspections)
-          setInspectionUnavailableMessage(
-            // Module translate, not the hook's t: t's identity tracks the language, so listing it
-            // as a dependency would rerun this inspection on every language or catalog change.
-            extractIpcErrorMessage(
-              error,
-              translate('settings.mcp.inspectConfigsFailed', 'Unable to inspect MCP configs.')
+          return failUnavailable(
+            translate(
+              'settings.mcp.connectSshToInspect',
+              'Connect this SSH repo to inspect or add MCP configs.'
             )
           )
         }
+        const isDesktopPath = !connectionId && !runtimeEnvironmentId
+        if (isDesktopPath && !canInspectLocalMcpConfigRoot(targetRootPath, isWindows)) {
+          return failUnavailable(
+            translate(
+              'settings.mcp.workspacePathUnavailable',
+              'This workspace path is not available from this host.'
+            )
+          )
+        }
+        if (isDesktopPath && !(await window.api.shell.pathExists(targetRootPath))) {
+          return failUnavailable(
+            translate(
+              'settings.mcp.workspacePathMissing',
+              'This workspace path is not available on disk.'
+            )
+          )
+        }
+        const next = await loadMcpConfigInspections(targetRootPath, fileContext)
+        if (isCurrent()) {
+          setConfigs(next)
+        }
+      } catch (error) {
+        failUnavailable(
+          extractIpcErrorMessage(
+            error,
+            translate('settings.mcp.inspectConfigsFailed', 'Unable to inspect MCP configs.')
+          )
+        )
       }
     })().finally(() => {
-      if (mountedRef.current) {
+      if (isCurrent()) {
         setLoading(false)
       }
     })
@@ -218,13 +222,13 @@ export function useRepoMcpConfigs(repo: Repo) {
     return clearCreateConfirmResetTimer
   }, [clearCreateConfirmResetTimer, loadConfigs])
 
-  const handleOpen = (config: LoadedMcpConfigInspection): void => {
+  const openConfigFile = (filePath: string, relativePath: string): void => {
     setActiveWorktree(targetWorktreeId, targetHostId)
     const targetGroupId = ensureWorktreeRootGroup(targetWorktreeId)
     openFile(
       {
-        filePath: config.absolutePath,
-        relativePath: config.candidate.relativePath,
+        filePath,
+        relativePath,
         worktreeId: targetWorktreeId,
         language: 'json',
         runtimeEnvironmentId,
@@ -233,6 +237,10 @@ export function useRepoMcpConfigs(repo: Repo) {
       { targetGroupId, suppressActiveRuntimeFallback: runtimeEnvironmentId === null }
     )
     setActiveView('terminal')
+  }
+
+  const handleOpen = (config: LoadedMcpConfigInspection): void => {
+    openConfigFile(config.absolutePath, config.candidate.relativePath)
   }
 
   const handleCreateStarter = async (): Promise<void> => {
@@ -272,20 +280,7 @@ export function useRepoMcpConfigs(repo: Repo) {
         setCreateConfirm(false)
       }
       await loadConfigs()
-      setActiveWorktree(targetWorktreeId, targetHostId)
-      const targetGroupId = ensureWorktreeRootGroup(targetWorktreeId)
-      openFile(
-        {
-          filePath: target,
-          relativePath: '.mcp.json',
-          worktreeId: targetWorktreeId,
-          language: 'json',
-          runtimeEnvironmentId,
-          mode: 'edit'
-        },
-        { targetGroupId, suppressActiveRuntimeFallback: runtimeEnvironmentId === null }
-      )
-      setActiveView('terminal')
+      openConfigFile(target, '.mcp.json')
       toast.success(
         t('auto.components.settings.McpConfigSection.1f3665e35a', 'MCP config created'),
         {

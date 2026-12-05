@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   readAntigravityMacOSCredential,
+  readAntigravityMacOSCredentialPresence,
   readAntigravityMacOSCredentialRevision,
   writeAntigravityMacOSCredential,
   type AntigravityKeychainRevision
@@ -21,6 +22,7 @@ import {
   isAntigravityContainerOrWslHost,
   isAntigravityFileStorageHost
 } from './native-file-credentials'
+import { markPublishedError } from './native-file-credential-stage'
 export {
   createAntigravityFileCredentialBackend,
   isAntigravityFileStorageHost
@@ -37,19 +39,23 @@ const CONFLICT =
 
 function hostKeyring(): {
   read: () => Promise<AntigravityNativeCredential | null>
-  write: (contents: string) => Promise<void>
+  write: (contents: string, beforeWrite?: () => void) => Promise<void>
   /** Only where reading the secret can raise a dialog: the Linux keyring refuses when locked. */
   revision?: () => Promise<AntigravityKeychainRevision | null>
 } {
   if (process.platform === 'darwin') {
     return {
       read: () => readAntigravityMacOSCredential(),
-      write: writeAntigravityMacOSCredential,
+      write: (contents, beforeWrite) =>
+        writeAntigravityMacOSCredential(contents, undefined, beforeWrite),
       revision: readAntigravityMacOSCredentialRevision
     }
   }
   if (process.platform === 'linux') {
-    return { read: readAntigravityLinuxCredential, write: writeAntigravityLinuxCredential }
+    return {
+      read: readAntigravityLinuxCredential,
+      write: (contents, beforeWrite) => writeAntigravityLinuxCredential(contents, beforeWrite)
+    }
   }
   throw new Error('Native Antigravity account switching is not supported on this host.')
 }
@@ -86,6 +92,9 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   }
   const { revision } = keyring
   return {
+    automaticSelection: async () =>
+      process.platform !== 'darwin' ||
+      (await readAntigravityMacOSCredentialPresence()) !== 'locked',
     read,
     ...(revision
       ? {
@@ -97,7 +106,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
           }
         }
       : {}),
-    async write(contents, expected) {
+    async write(contents, expected, beforeWrite) {
       if ((await read())?.contents !== (expected ?? undefined)) {
         throw new Error(CONFLICT)
       }
@@ -109,12 +118,16 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
         if (native.contents !== expected) {
           throw new Error(CONFLICT)
         }
-        await keyring.write(contents)
+        await keyring.write(contents, beforeWrite)
       } else {
-        await file.write(contents, expected)
+        await file.write(contents, expected, beforeWrite)
       }
-      if ((await read())?.contents !== contents) {
-        throw new Error(CONFLICT)
+      try {
+        if ((await read())?.contents !== contents) {
+          throw new Error(CONFLICT)
+        }
+      } catch (error) {
+        throw markPublishedError(error)
       }
     }
   }

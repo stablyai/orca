@@ -9,10 +9,7 @@ import {
 
 // Commands and variable names stay untranslated.
 const SIGN_IN_COMMANDS = { github: 'gh auth login', gitlab: 'glab auth login' } as const
-const SIGN_IN_VARIABLES = {
-  'azure-devops': 'ORCA_AZURE_DEVOPS_TOKEN',
-  gitea: 'ORCA_GITEA_TOKEN'
-} as const
+const SIGN_IN_VARIABLES = { 'azure-devops': 'ORCA_AZURE_DEVOPS_TOKEN' } as const
 
 export function authRequiredDetail(
   provider: SupportedHostedReviewCopyProvider,
@@ -30,6 +27,13 @@ export function authRequiredDetail(
       'sourceControl.createReviewFailure.authRequiredCommand',
       '{{providerName}} is not authenticated. Next step: run {{command}} in this environment.',
       { providerName: copy.providerName, command: SIGN_IN_COMMANDS[provider] }
+    )
+  }
+  if (provider === 'gitea') {
+    // Token alone no longer authenticates: the token is only sent to the configured server origin.
+    return t(
+      'sourceControl.createReviewFailure.authRequiredGitea',
+      'Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations (or ORCA_GITEA_API_BASE_URL) in this environment.'
     )
   }
   return t(
@@ -56,6 +60,12 @@ export function hostedReviewSignInHint(
       'sourceControl.createReviewFailure.signInHintCommand',
       'Run {{command}} in this environment',
       { command: SIGN_IN_COMMANDS[supported] }
+    )
+  }
+  if (supported === 'gitea') {
+    return t(
+      'sourceControl.createReviewFailure.signInHintGitea',
+      'Set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations'
     )
   }
   return t(

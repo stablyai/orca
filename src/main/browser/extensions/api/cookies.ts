@@ -175,7 +175,7 @@ export function registerCookiesNamespace(): void {
         checkStore(details.storeId)
         requireHostPermission(caller, details.url)
         await caller.session.cookies.remove(details.url, details.name)
-        return { url: details.url, name: details.name, storeId: STORE_ID }
+        return { url: new URL(details.url).href, name: details.name, storeId: STORE_ID }
       }),
       getAllCookieStores: defineBrowserExtensionMethod(z.tuple([]), (caller) => [
         {

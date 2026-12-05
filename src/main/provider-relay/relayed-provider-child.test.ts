@@ -144,4 +144,28 @@ describe('relayed provider child', () => {
     await child.start(2)
     expect(child.initializeLine).toBe('{"id":1,"result":{}}')
   })
+
+  it.each(['unbound', 'disconnected'] as const)(
+    'rejects attach when invalidated by %s before the reply lands',
+    async (cause) => {
+      const relay = fakeProviderRelayChannel({
+        attach: async () => {
+          if (cause === 'unbound') {
+            relay.sink().unbound()
+          } else {
+            relay.sink().disconnected(true)
+          }
+          return EMPTY_RELAY_ATTACH
+        }
+      })
+      const child = new RelayedProviderChild({
+        channel: relay.channel,
+        relayId: 'r',
+        pid: 42,
+        policy
+      })
+      await expect(child.start(0)).rejects.toThrow('Relay attachment ended')
+      expect(child.outcomeLost).toBe(true)
+    }
+  )
 })

@@ -12,12 +12,20 @@ import {
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 
+export type GitSyncForkOptions = GitRuntimeOptions & {
+  resolveForkParent?: (
+    originPath: string,
+    signal: AbortSignal
+  ) => Promise<GitForkSyncExpectedUpstream | null>
+}
+
 export async function gitSyncForkDefaultBranch(
   worktreePath: string,
   expectedUpstream: GitForkSyncExpectedUpstream,
-  options: GitRuntimeOptions = {}
+  options: GitSyncForkOptions = {}
 ): Promise<GitForkSyncResult> {
   const signal = abortSignalWithTimeout(options.signal, 60_000)
+  const { resolveForkParent } = options
   try {
     return await syncForkDefaultBranch(
       (args) =>
@@ -26,7 +34,12 @@ export async function gitSyncForkDefaultBranch(
           timeout: 60_000,
           signal
         }),
-      { expectedUpstream }
+      {
+        expectedUpstream,
+        ...(resolveForkParent
+          ? { resolveForkParent: (originPath) => resolveForkParent(originPath, signal) }
+          : {})
+      }
     )
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))

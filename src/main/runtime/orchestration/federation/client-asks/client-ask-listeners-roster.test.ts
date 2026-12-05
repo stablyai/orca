@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '../../../../bots/bot.test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { allowServer } from '../../db/federation/paired-server-asks-store'
+import { setPairedServerAccess } from '../../db/federation/paired-server-asks-store'
 import { pairedServerPullParams } from '../paired-server-asks/paired-server-asks-loop'
 import type { PairedServerAsks } from '../paired-server-asks/paired-server-asks-pull'
 import { PAIRED_CLIENT_BOTS_MAX } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -45,9 +45,7 @@ describe("the computers a server's bot list names", () => {
 
   function askable(bots: ReturnType<typeof makeTestBot>[], enabled = true) {
     db = new OrchestrationDb(':memory:')
-    for (const bot of bots) {
-      allowServer(db, { serverKey: 'server_key', botId: bot.id, environmentId: 'env_s' })
-    }
+    setPairedServerAccess(db, { serverKey: 'server_key', environmentId: 'env_s', state: 'allowed' })
     const asks: PairedServerAsks = {
       environmentId: 'env_s',
       serverName: 'Build Box',
@@ -136,7 +134,7 @@ describe("the computers a server's bot list names", () => {
     expect(connectedClientRosters(owner, live).map((client) => client.onClient)).toEqual([
       'install_a'
     ])
-    expect(requireListeningClient(owner, 'install_a', '', live).deviceId).toBe('device_a')
+    expect(requireListeningClient(owner, 'install_a', '', null, live).deviceId).toBe('device_a')
 
     // While both are live, the address names two computers: A isn't listed, and a send is refused.
     clientAskPullStarted(
@@ -148,7 +146,7 @@ describe("the computers a server's bot list names", () => {
     expect(connectedClientRosters(owner, live).map((client) => client.onClient)).toEqual([
       'install_b'
     ])
-    expect(() => requireListeningClient(owner, 'install_a', '', live)).toThrow(
+    expect(() => requireListeningClient(owner, 'install_a', '', null, live)).toThrow(
       'Two paired computers'
     )
   })
@@ -253,7 +251,7 @@ describe('a suspend or resume on this computer', () => {
     expect(connectedClientRosters(owner, 2_000, 2).map((client) => client.onClient)).toEqual([
       'install_a'
     ])
-    expect(requireListeningClient(owner, 'install_a', '', 2_000, 2).deviceId).toBe('device_a')
+    expect(requireListeningClient(owner, 'install_a', '', null, 2_000, 2).deviceId).toBe('device_a')
   })
 
   const one = (owner: ReturnType<typeof serverOwner>, at: number, generation: number) =>
@@ -279,9 +277,9 @@ describe('a suspend or resume on this computer', () => {
       clientAskPullEnded(owner, older, 'caller_gone', 1_500, newGeneration)
 
       expect(connectedClientRosters(owner, 2_000, newGeneration)).toHaveLength(1)
-      expect(requireListeningClient(owner, 'install_a', '', 2_000, newGeneration).deviceId).toBe(
-        'device_a'
-      )
+      expect(
+        requireListeningClient(owner, 'install_a', '', null, 2_000, newGeneration).deviceId
+      ).toBe('device_a')
     }
   })
 
@@ -299,7 +297,7 @@ describe('a suspend or resume on this computer', () => {
     const owner = serverOwner()
     one(owner, 1_000, 0)
     expect(connectedClientRosters(owner, 2_000, 2)).toEqual([])
-    expect(requireListeningClient(owner, 'install_a', '', 2_000, 2).deviceId).toBe('device_a')
+    expect(requireListeningClient(owner, 'install_a', '', null, 2_000, 2).deviceId).toBe('device_a')
   })
 
   it('counts a suspend alone, before any resume', () => {
