@@ -2836,6 +2836,8 @@
       "composer": {
         "botCount_one": "{{count}} bot",
         "botCount_other": "{{count}} bots",
+        "chatCount_one": "{{count}} chat",
+        "chatCount_other": "{{count}} chats",
         "fileCount_one": "{{count}} file",
         "fileCount_other": "{{count}} files",
         "placeholder": "Ask anything, @ to mention files, / for commands"

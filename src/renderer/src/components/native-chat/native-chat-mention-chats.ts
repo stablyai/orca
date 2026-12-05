@@ -1,6 +1,7 @@
 // One level under a bot in the `@` list: its chats this chat can mail now, and how a picked one reads.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { botMentionsAt } from '../../../../shared/bots/bot-mention-context'
+import type { NativeChatNamedChat } from './composer/pickers/native-chat-mention-chat-search'
 
 /** One of a bot's chats, as its row in the bot's Activity panel shows it. */
 export type NativeChatMentionChat = {
@@ -45,6 +46,10 @@ export type NativeChatBotChatPicker = {
     chats: NativeChatMentionChatsView
   } | null
   retry: () => void
+  /** While on, the chats of every bot that offers them are read, for `named`. */
+  search?: (on: boolean) => void
+  /** Each read bot's chats that a pick names by id (no Home Chats), to find one by its name. */
+  named?: readonly NativeChatNamedChat<NativeChatMentionChat>[]
   /** What picking `chat` (null: the bot alone) puts in the draft. */
   token: (botId: string, chat: NativeChatMentionChat | null) => string
   /** Whether Send may carry a picked chat; a host that can't take chat picks never may. */

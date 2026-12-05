@@ -7,6 +7,7 @@ import { rankNativeChatRoomMembers } from '../../../../../../shared/native-chat/
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatMentionMenu } from './NativeChatAutocompleteMenus'
+import { nativeChatChatNameMatches } from './native-chat-mention-chat-search'
 
 // A seeded roster ranked by the real matcher. File results stand in for a connected workspace.
 const BOTS: [name: string, detail: string, emoji: string, paused?: true][] = [
@@ -41,15 +42,33 @@ const FILES = [
   'README.md'
 ]
 
-function rankedRoom(query: string, members: Member[], withFiles: boolean) {
+// Bots' chats, found by their name alone; a bot's id is its name here.
+const CHATS: [bot: string, title: string, time: string][] = [
+  ['Garden', 'Routine checks (Sonnet)', '2m'],
+  ['Release Scribe', 'Weekly routine', '1h'],
+  ['Compass', 'Route triage', '3d'],
+  ['Garden', 'Release checklist', '5m']
+]
+const NAMED_CHATS = CHATS.map(([bot, title, time], index) => ({
+  botId: bot,
+  botName: bot,
+  chat: { id: `chat-${index}`, title, search: title, icon: null, line: '', time, plain: false }
+}))
+
+function rankedRoom(query: string, members: Member[], withFiles: boolean, chats = false) {
   const { matches, recentCount } = rankNativeChatRoomMembers(members, query, RECENT)
+  const chatMatches = chats ? nativeChatChatNameMatches(NAMED_CHATS, query) : []
   const needle = query.toLowerCase()
   const files =
     !withFiles || /\s/.test(query)
       ? []
       : FILES.filter((path) => path.toLowerCase().includes(needle)).slice(0, needle ? 3 : 2)
   return {
-    rows: [...matches.filter((match) => !match.unavailable).map((match) => match.value), ...files],
+    rows: [
+      ...matches.filter((match) => !match.unavailable).map((match) => match.value),
+      ...chatMatches.map((match) => match.value),
+      ...files
+    ],
     room: {
       replies: null,
       mentions: members,
@@ -57,7 +76,8 @@ function rankedRoom(query: string, members: Member[], withFiles: boolean) {
       unavailable: matches.filter((match) => match.unavailable).map((match) => match.value),
       matches,
       recentCount,
-      query
+      query,
+      chatMatches
     }
   }
 }
@@ -66,16 +86,18 @@ function MentionPicker({
   query,
   members = MEMBERS,
   withFiles = true,
-  textSize
+  textSize,
+  chats
 }: {
   query: string
   members?: Member[]
   withFiles?: boolean
   textSize?: number
+  chats?: boolean
 }): React.JSX.Element {
   const { rows, room } = useMemo(
-    () => rankedRoom(query, members, withFiles),
-    [query, members, withFiles]
+    () => rankedRoom(query, members, withFiles, chats),
+    [query, members, withFiles, chats]
   )
   return (
     <div
@@ -216,4 +238,15 @@ const GREEK_MEMBERS: Member[] = [
 export const greekName = defineFixture({
   width: 560,
   render: () => <MentionPicker query="νικος" members={GREEK_MEMBERS} />
+})
+const WITH_IDS: Member[] = MEMBERS.map((member) => ({ ...member, id: member.name }))
+// A chat's name alone finds it, under the bots: `@rou` lists the chats with a word that starts "rou".
+export const chatName = defineFixture({
+  width: 560,
+  render: () => <MentionPicker query="rou" members={WITH_IDS} chats />
+})
+// A query that finds bots and chats lists the bots first.
+export const botsThenChats = defineFixture({
+  width: 560,
+  render: () => <MentionPicker query="re" members={WITH_IDS} chats />
 })
