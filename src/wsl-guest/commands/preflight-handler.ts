@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import path, { win32 } from 'node:path'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import { buildRelayCommandEnv } from './relay-command-env'
-import { isPwshAvailableAsync } from '../../main/pty/shell-startup/pwsh'
+import { isWindowsPwshInstalledAsync } from '../../main/providers/shell-launch/windows/powershell-launch-async'
 import { isWslAvailableAsync } from '../../main/wsl/discovery/wsl-availability'
 import { listWslDistrosAsync } from '../../main/wsl/discovery/distro-catalog'
 import { isGitBashAvailable } from '../../main/pty/shell-startup/git-bash'
@@ -119,7 +119,7 @@ export class PreflightHandler {
   }> {
     const [wslAvailable, pwshAvailable, gitBashAvailable] = await Promise.all([
       isWslAvailableAsync().catch(() => false),
-      isPwshAvailableAsync().catch(() => false),
+      isWindowsPwshInstalledAsync().catch(() => false),
       Promise.resolve(isGitBashAvailable()).catch(() => false)
     ])
     const wslDistros = wslAvailable ? await listWslDistrosAsync().catch(() => []) : []

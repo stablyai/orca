@@ -43,13 +43,15 @@ jobs:
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
       ref: ${{ github.sha }}
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   build-mac:
     needs: qualification-template
     if: ${{ !cancelled() && (!inputs.qualification_only || needs.qualification-template.result == 'success') && github.repository == 'stablyai/orca' }}
     # Keep Blacksmith mac notarization outside SignPath’s GitHub-hosted Windows provenance.
     runs-on: blacksmith-6vcpu-macos-15
-    timeout-minutes: 60
+    # Two 45m pack/notarize attempts fit; stay under the parent's 110m dispatch deadline in run-release-mac-build-workflow.mjs.
+    timeout-minutes: 95
     # actions: read fetches the release-cut run's artifacts.
     permissions:
       actions: read
@@ -81,7 +83,7 @@ jobs:
           git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs
 
       - name: Setup pnpm
-        uses: pnpm/setup@v2
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
         with:
           install: false
 
@@ -129,7 +131,7 @@ jobs:
 
       # Retry transient Electron CDN 504s; install both x64/arm64 optional natives for dual macOS packages.
       - name: Install dependencies
-        uses: nick-fields/retry@v4
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
         with:
           timeout_minutes: 10
           max_attempts: 3
@@ -189,10 +191,15 @@ jobs:
           path: |
             native/computer-use-macos/.build/release
             native/keyboard-layout-macos/.build/release
+            native/menu-bar-macos/.build/release
             native/notification-status-macos/.build/release
             native/process-footprint-macos/.build/release
             native/socket-owner-macos/.build/release
-          key: macos-native-helpers-v2-${{ hashFiles('native/*-macos/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+          key: macos-native-helpers-v3-${{ hashFiles('native/*-macos/**', 'config/scripts/native-build/macos/**', 'config/scripts/native-build/posix/build-provider-exec.mjs', 'resources/build/entitlements.computer-use.mac.plist', 'resources/build/icon.icns') }}
+
+      # The arm64 runner's Rust has only its own target; packaging both arches needs the x64 Rust terminal host (#54923).
+      - name: Add the x64 Rust target
+        run: rustup target add x86_64-apple-darwin
 
       - name: Build app
         run: |
@@ -271,10 +278,17 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Gate runtime file-watcher process isolation
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          HARNESS: config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
         run: |
+          set -euo pipefail
           # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
-          node config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
-          ELECTRON_RUN_AS_NODE=1 pnpm exec electron config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
+          # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
+          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- "$HARNESS"
+          node "$HARNESS"
+          ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
 
       - name: Abort if the parent release-cut run was cancelled
         if: ${{ !inputs.qualification_only }}
@@ -291,7 +305,7 @@ jobs:
           fi
 
       - name: Publish release artifacts (macOS)
-        uses: nick-fields/retry@v4
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4
         with:
           timeout_minutes: 45
           max_attempts: 3

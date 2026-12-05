@@ -4,7 +4,10 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { ManagedRuntimeInstallation } from './managed-runtime-installation'
+import { noteRuntimeReleaseUser } from './managed-runtime-release-users'
 import {
   ManagedRuntimeStartError,
   resolveInstalledRuntimeRelease,
@@ -41,12 +44,22 @@ let root: string
 beforeEach(async () => {
   data = await mkdtemp(join(tmpdir(), 'orca-runtime-autoupdate-'))
   root = join(data, 'agent-runtimes', 'server')
+  await seedRestartedBaseline()
 })
 
 afterEach(async () => {
   vi.useRealTimers()
   await rm(data, { recursive: true, force: true })
 })
+
+// Recording began in an earlier boot, so no older Orca's processes remain.
+async function seedRestartedBaseline() {
+  await mkdir(join(data, 'agent-runtimes'), { recursive: true })
+  await writeFile(
+    join(data, 'agent-runtimes', '.release-users-baseline.json'),
+    JSON.stringify({ boot: { id: 'earlier-boot', startedAt: 0, uptimeMs: 0 }, releases: [] })
+  )
+}
 
 /** An Orca-published release, as an earlier build's Install left it. */
 async function seedRelease({ pin, bytes }: { pin: ManagedRuntimePin; bytes: Buffer }) {
@@ -152,10 +165,14 @@ it('keeps the release running chats use until Orca next starts', async () => {
   await settled(subject)
   // A chat started before the update still runs 1.5.0 from its folder.
   expect(await readFile(join(root, '1.5.0', 'server'))).toEqual(OLD.bytes)
-  // The next start reclaims it, since launches now resolve to 1.5.2.
+  // Once that chat has exited, the next start reclaims it, since launches now resolve to 1.5.2.
+  const chat = spawn(process.execPath, ['-e', ''])
+  await once(chat, 'exit')
+  await noteRuntimeReleaseUser([join(root, '1.5.0', 'server')], chat.pid)
+  expect(await readdir(join(root, '1.5.0', '.orca-users'))).toEqual([String(chat.pid)])
   installation(serve())
-  await vi.waitFor(() => expect(existsSync(join(root, '1.5.0'))).toBe(false))
-  expect(await readdir(root)).toEqual(['1.5.2'])
+  // Reclaim also scans running processes before it deletes.
+  await vi.waitFor(async () => expect(await readdir(root)).toEqual(['1.5.2']), { timeout: 20_000 })
 })
 
 it('leaves sign-in files beside the releases untouched', async () => {
@@ -684,6 +701,7 @@ describe('a check that changes what clients should show', () => {
   it('tells subscribers when it skips after status said an update was pending', async () => {
     for (const skip of ['external', 'switched off'] as const) {
       await rm(data, { recursive: true, force: true })
+      await seedRestartedBaseline()
       await seedRelease(OLD)
       let external = false
       let enabled = true

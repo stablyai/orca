@@ -1,5 +1,6 @@
 // Tidy-up: once a night, a bot tidies its own memory from its new chats. Its run has no tools and
 // replies with a draft (see bot-memory-tidy-up-draft.ts), which Orca checks and writes itself.
+import { createHash } from 'node:crypto'
 import { botFailure, botFailureEnglishTable } from '../../shared/bots/bot-failure-copy'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
@@ -27,6 +28,9 @@ import {
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */
 export const TIDY_UP_RUN_LIMIT_MS = 10 * 60 * 1000
+/** Each bot's nightly start lands at its own fixed point this far into the night's hours, so bots
+ *  don't all start in the same second. */
+export const TIDY_UP_START_SPREAD_MS = 60 * 60 * 1000
 /** The index a tidy-up aims for; past it, it may move out more than a fifth. */
 export const TIDY_UP_TARGET_FACTS = 60
 /** New facts a tidy-up may add beyond the ones it merged away. */
@@ -119,11 +123,14 @@ export function tidyUpDue(
   now: number,
   every: TidyUpEvery = 'night',
   /** When Tidy-up was last turned on (the setting's `since`, else when the bot was made). */
-  onSince = 0
+  onSince = 0,
+  /** Past the night's start, when this bot's run begins (`tidyUpStartOffset`). */
+  offsetMs = 0
 ): boolean {
   const from = tidyUpSlot(now)
   const tonight = now < startOfLocalHourAfter(from, TIDY_UP_HOURS.until)
   if (
+    (tonight && now < from + offsetMs) ||
     slotTaken(state.runs, from, now) ||
     (state.checkedAt ?? 0) >= from ||
     (!tonight && onSince > from)
@@ -133,9 +140,14 @@ export function tidyUpDue(
   return every === 'night' || (state.through ?? 0) < from - 6 * DAY_MS
 }
 
+/** The bot's fixed start within the night, from its id: the same every night and on every host. */
+export function tidyUpStartOffset(botId: string): number {
+  return createHash('sha256').update(botId).digest().readUInt32BE(0) % TIDY_UP_START_SPREAD_MS
+}
+
 /** The bot's scheduled tidy-up is due: on, and owed a night it was on for. */
 export function tidyUpOwed(
-  bot: Pick<Bot, 'tidyUp' | 'createdAt'>,
+  bot: Pick<Bot, 'id' | 'tidyUp' | 'createdAt'>,
   state: BotTidyUpState,
   now: number
 ): boolean {
@@ -145,7 +157,7 @@ export function tidyUpOwed(
     return false
   }
   const onSince = Math.max(setting.since ?? bot.createdAt, state.offeredAt ?? 0)
-  return setting.on && tidyUpDue(state, now, setting.every, onSince)
+  return setting.on && tidyUpDue(state, now, setting.every, onSince, tidyUpStartOffset(bot.id))
 }
 
 /** Until every agent could tidy, only Look around's agents could; a bot on another agent that never

@@ -57,8 +57,8 @@ type SharedRepoConfig = {
 // System config created after a read has no known path to stamp; bound how long that can go unseen.
 const STAMPED_GIT_CONFIG_MAX_AGE_MS = 5 * 60_000
 const SHARED_REPO_READ_WAIT_MS = 2_000
-const cachedConfigs = new BoundedMap<string, CachedConfig>({ maxEntries: 256 })
-const cachedRepoConfigs = new BoundedMap<string, SharedRepoConfig>({ maxEntries: 128 })
+const cachedConfigs = new BoundedMap<string, CachedConfig>({ maxEntries: 4096 })
+const cachedRepoConfigs = new BoundedMap<string, SharedRepoConfig>({ maxEntries: 1024 })
 const discoveredSystemConfigFiles = new BoundedMap<string, string>({ maxEntries: 16 })
 const configReads = new InFlightPromiseDedupe<StampedGitConfig | null>()
 const sharedRepoReads = new Map<string, Promise<unknown>>()

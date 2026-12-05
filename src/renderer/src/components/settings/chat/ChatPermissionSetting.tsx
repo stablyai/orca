@@ -68,7 +68,10 @@ export function ChatPermissionSetting({
       />
       {modern ? (
         // Why: one row per agent; past five they scroll under the header row.
-        <SettingsGroupScrollRows rowCount={agents.length}>
+        <SettingsGroupScrollRows
+          rowCount={agents.length}
+          label={t('settings.chat.permissionsAgentList', 'Permissions for new chats, by agent')}
+        >
           {agents.map((agent) => {
             const mode = newChatPermissionModeForSettings(agent, permissionSettings)
             const label =

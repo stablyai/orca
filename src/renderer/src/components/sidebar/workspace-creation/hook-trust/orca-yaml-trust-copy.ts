@@ -101,12 +101,24 @@ export function getTitle(
   }
 }
 
-// Templates embed <code>orca.yaml</code> and a <repo/> slot filled by the component.
+// Templates embed <code>orca.yaml</code> and <repo/> and <folder/> slots filled by the component.
 export function getDescription(
   kind: ScriptKind,
   previouslyApproved: boolean,
-  t: Translate = translate
+  t: Translate = translate,
+  sharedFolder = false
 ): string {
+  if (kind === 'archive' && sharedFolder) {
+    return previouslyApproved
+      ? t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.archiveSharedFolderChangedBody',
+          '<code>orca.yaml</code> changed since you last approved. Every workspace in this project shares the folder <folder/>, and the archive script runs there when this workspace is removed.'
+        )
+      : t(
+          'auto.components.sidebar.OrcaYamlTrustDialog.archiveSharedFolderRunBody',
+          "Every workspace in this project shares the folder <folder/>. This project's <code>orca.yaml</code> archive script runs there when this workspace is removed. Only run if you trust <repo/>."
+        )
+  }
   if (previouslyApproved) {
     switch (kind) {
       case 'setup':

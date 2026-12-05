@@ -1,4 +1,5 @@
-import type { ClaudeDispatchWaiter, ClaudeSession } from '../claude-structured-session-state'
+import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
+import type { ClaudeSession } from '../claude-structured-session-state'
 
 const MAX_RETIRED_DISPATCH_WAITERS = 64
 

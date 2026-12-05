@@ -56,6 +56,22 @@ export function MobileNativeChatBackgroundTaskRun({
           {row.sentence}
         </Text>
       )}
+      {row.commandOutputLastLine ? (
+        // Captured stdout: its last line, where the result or error is; desktop holds the rest.
+        <Text
+          selectable={INLINE_TEXT_SELECTION}
+          style={[
+            styles.detail,
+            styles.output,
+            meta,
+            indent,
+            row.dotState === 'failed' && styles.failed
+          ]}
+          numberOfLines={1}
+        >
+          {row.commandOutputLastLine}
+        </Text>
+      ) : null}
       {row.output === null ? null : (
         <Text
           selectable={INLINE_TEXT_SELECTION}

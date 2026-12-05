@@ -20,7 +20,10 @@ import {
   waitForReplacementRuntime,
   type RemoteServerRuntimeIdentity
 } from './remote-server-restart-wait'
-import { pollRemoteServerUpdater } from './remote-server-updater-polling'
+import {
+  pollRemoteServerUpdater,
+  RemoteServerUpdaterStatusError
+} from './remote-server-updater-polling'
 
 /** What the stages need: an id-and-version status read is enough to see the replacement process. */
 export type RemoteServerUpdateStageTransport = Omit<
@@ -67,6 +70,7 @@ export async function downloadRemoteServerUpdate(
   }
   try {
     let from = options.from
+    let pinnedVersion: string | null = null
     const resumable =
       from?.status.state === 'available' ||
       from?.status.state === 'downloading' ||
@@ -79,20 +83,42 @@ export async function downloadRemoteServerUpdate(
         includePerfPrerelease:
           entry.targetVersion !== null && isPerfPrereleaseAppVersion(entry.targetVersion)
       }
-      await transport.check(entry.environmentId, options.checkOptions ?? inferredCheckOptions)
-      from = await pollRemoteServerUpdater(
+      const first = await transport.check(
         entry.environmentId,
-        transport,
-        timing,
-        (snapshot) =>
-          snapshot.status.state === 'available' || snapshot.status.state === 'not-available',
-        () => undefined
+        options.checkOptions ?? inferredCheckOptions
       )
+      if (first.status.state === 'error') {
+        throw new RemoteServerUpdaterStatusError(first.status)
+      }
+      pinnedVersion =
+        first.pinnedVersion?.trim() ||
+        (first.status.state === 'available' ? first.status.version : null)
+      from =
+        first.status.state === 'available' ||
+        first.status.state === 'downloading' ||
+        first.status.state === 'downloaded' ||
+        first.status.state === 'not-available'
+          ? first
+          : await pollRemoteServerUpdater(
+              entry.environmentId,
+              transport,
+              timing,
+              (snapshot) =>
+                snapshot.status.state === 'available' ||
+                snapshot.status.state === 'downloading' ||
+                snapshot.status.state === 'downloaded' ||
+                snapshot.status.state === 'not-available',
+              () => undefined
+            )
       if (from.status.state === 'not-available') {
         const status = await transport.getRuntimeStatus(entry.environmentId, 10_000)
         const currentVersion = status.appVersion?.trim() ?? ''
         if (!hasReachedAppVersion(currentVersion, entry.targetVersion)) {
-          throw new Error('remote_update_requested_version_unavailable')
+          throw new Error(
+            from.status.delayedUpdate
+              ? 'remote_update_policy_blocked'
+              : 'remote_update_requested_version_unavailable'
+          )
         }
         next = {
           ...next,
@@ -103,8 +129,15 @@ export async function downloadRemoteServerUpdate(
         onProgress(next)
         return next
       }
-      if (from.status.state !== 'available') {
+      if (
+        from.status.state !== 'available' &&
+        from.status.state !== 'downloading' &&
+        from.status.state !== 'downloaded'
+      ) {
         throw new Error('remote_update_status_unavailable')
+      }
+      if (pinnedVersion && from.status.version !== pinnedVersion) {
+        throw new Error('remote_update_version_mismatch')
       }
     }
     const offered = from.status
@@ -114,10 +147,14 @@ export async function downloadRemoteServerUpdate(
     if (offered.state !== 'available' && offered.state !== 'downloading') {
       throw new Error('remote_update_status_unavailable')
     }
+    const expectedVersion = pinnedVersion ?? offered.version
+    if (offered.version !== expectedVersion) {
+      throw new Error('remote_update_version_mismatch')
+    }
     next = {
       ...next,
       phase: 'downloading',
-      targetVersion: offered.version,
+      targetVersion: expectedVersion,
       progress: offered.state === 'downloading' ? offered.percent : 0
     }
     onProgress(next)
@@ -140,10 +177,13 @@ export async function downloadRemoteServerUpdate(
     if (downloaded.status.state !== 'downloaded') {
       throw new Error('remote_update_download_incomplete')
     }
+    if (downloaded.status.version !== expectedVersion) {
+      throw new Error('remote_update_version_mismatch')
+    }
     return {
       ...next,
       phase: 'downloaded',
-      targetVersion: downloaded.status.version,
+      targetVersion: expectedVersion,
       progress: null
     }
   } catch (error) {
@@ -166,7 +206,13 @@ export async function installRemoteServerUpdate(
   const timing = options.timing ?? DEFAULT_REMOTE_SERVER_UPDATE_TIMING
   let next: RemoteServerUpdateEntry = { ...entry, error: null }
   try {
-    const install = options.install ?? (await transport.install(entry.environmentId))
+    const expectedVersion = entry.targetVersion?.trim() || undefined
+    const install =
+      options.install ??
+      (await transport.install(
+        entry.environmentId,
+        expectedVersion ? { expectedVersion } : undefined
+      ))
     next = {
       ...next,
       phase: 'restarting',

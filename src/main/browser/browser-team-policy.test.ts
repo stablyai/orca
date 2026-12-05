@@ -5,7 +5,11 @@ import {
   initializeActiveTeamProfile,
   observeActiveTeamSession
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { assertTeamAllowsBrowserRpc, assertTeamAllowsBrowserUse } from './browser-team-policy'
+import {
+  assertTeamAllowsBrowserRpc,
+  assertTeamAllowsBrowserUse,
+  setAgentBrowserUseEnabledResolver
+} from './browser-team-policy'
 
 const ROOT = '/orca-browser-policy-test'
 
@@ -36,6 +40,7 @@ function setTeamBrowserUseFlag(allowed: boolean | undefined): void {
 }
 
 afterEach(() => {
+  setAgentBrowserUseEnabledResolver(null)
   const profile = createDefaultLocalOrcaProfile(1)
   initializeActiveTeamProfile(ROOT, profile)(undefined)
   observeActiveTeamSession(ROOT, profile.id, undefined)
@@ -106,6 +111,35 @@ describe('browser-team-policy', () => {
     setTeamBrowserUseFlag(undefined)
     expect(() =>
       assertTeamAllowsBrowserRpc('browser.snapshot', { kind: 'local-cli' })
+    ).not.toThrow()
+  })
+
+  it('blocks agent browser access when Settings > Browser > Agent Browser Use is turned off while keeping human browsing allowed', () => {
+    setTeamBrowserUseFlag(true)
+    setAgentBrowserUseEnabledResolver(() => false)
+
+    expect(() => assertTeamAllowsBrowserUse()).toThrow(
+      'Agent Browser Use is turned off in Settings > Browser.'
+    )
+    expect(() => assertTeamAllowsBrowserRpc('browser.tabCreate', { kind: 'local-cli' })).toThrow(
+      'Agent Browser Use is turned off in Settings > Browser.'
+    )
+    expect(() =>
+      assertTeamAllowsBrowserRpc('browser.snapshot', {
+        kind: 'paired-device',
+        deviceId: 'dev_1',
+        agent: true
+      })
+    ).toThrow('Agent Browser Use is turned off in Settings > Browser.')
+    expect(() => assertTeamAllowsBrowserRpc('browser.goto', { kind: 'desktop' })).not.toThrow()
+    expect(() =>
+      assertTeamAllowsBrowserRpc('browser.goto', { kind: 'paired-device', deviceId: 'dev_1' })
+    ).not.toThrow()
+
+    setAgentBrowserUseEnabledResolver(() => true)
+    expect(() => assertTeamAllowsBrowserUse()).not.toThrow()
+    expect(() =>
+      assertTeamAllowsBrowserRpc('browser.tabCreate', { kind: 'local-cli' })
     ).not.toThrow()
   })
 })

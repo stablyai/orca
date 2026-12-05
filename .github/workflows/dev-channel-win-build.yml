@@ -1,6 +1,6 @@
 name: Dev Channel Windows Build
 
-# Share one independently dispatchable Windows dev build across hourly/daily/adhoc. Adhoc may stage beside Mac and publish after its success. Dev installers are unsigned because SignPath approval waits exceed this cadence. Installed stable/RC publisherName rejects them, requiring one manual entry install; dev builds omit publisherName so later in-app channel changes work. Manual rebuild: dispatch main with channel/tag/ref/version for an existing release.
+# Share one independently dispatchable Windows dev build across hourly/adhoc. Adhoc may stage beside Mac and publish after its success. Dev installers are unsigned because SignPath approval waits exceed this cadence. Installed stable/RC publisherName rejects them, requiring one manual entry install; dev builds omit publisherName so later in-app channel changes work. Manual rebuild: dispatch main with channel/tag/ref/version for an existing release.
 
 on:
   # Duplicate inputs because workflow_call lacks choice UI; validate its free-string channels with the allowlist.
@@ -44,7 +44,6 @@ on:
         type: choice
         options:
           - hourly
-          - daily
           - adhoc
       tag:
         description: Existing release tag in the channel repo (e.g. v1.4.178-adhoc.20260819010203)
@@ -97,9 +96,9 @@ jobs:
           set -euo pipefail
           # workflow_call inputs are free text; validate the channel set here.
           case "$CHANNEL" in
-            hourly|daily|adhoc) ;;
+            hourly|adhoc) ;;
             *)
-              echo "::error::Unknown dev channel '$CHANNEL'; expected hourly, daily, or adhoc."
+              echo "::error::Unknown dev channel '$CHANNEL'; expected hourly or adhoc."
               exit 1
               ;;
           esac

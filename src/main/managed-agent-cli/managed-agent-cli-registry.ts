@@ -1,6 +1,6 @@
 // Orca's own copies of agent CLIs, for hosts without the user's own; the user's install always wins.
 
-import { delimiter, dirname } from 'node:path'
+import { basename, delimiter, dirname } from 'node:path'
 import type { ManagedAgentCli } from '../node-runtime/managed-runtime-release'
 import {
   CLAUDE_MANAGED_RUNTIME,
@@ -126,6 +126,12 @@ export function managedAgentCommandFor(agent: string): string | null {
 export function installedManagedAgentCommand(agent: ManagedAgentCliId): string | null {
   const folder = installedFolders.get(agent)
   return folder ? MANAGED_AGENT_CLIS[agent].executable(folder) : null
+}
+
+/** The version of Orca's installed copy of `agent`; each release folder is named for it. */
+export function installedManagedAgentVersion(agent: ManagedAgentCliId): string | null {
+  const folder = installedFolders.get(agent)
+  return folder ? basename(folder) : null
 }
 
 /** Orca's installed copy of `agent` on this host, used only when the user has none of their own. */

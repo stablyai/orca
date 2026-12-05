@@ -1,4 +1,5 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-runtime-release-users'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import {
@@ -199,6 +200,14 @@ export async function executePtySpawn(
       ctx.result.isReattach = true
       ctx.resumeAdmission = null
       Object.assign(ctx.result, ctx.deps.runtime?.getTerminalLaunchResult?.(ctx.result.id))
+    }
+    // Hosts that record their own shells say so; a daemon kept from an older build doesn't.
+    if (!ctx.result.isReattach && !ctx.result.releaseUsersRecorded) {
+      noteTerminalRuntimeReleaseUser(
+        ctx.spawnOptions.env,
+        [ctx.spawnOptions.shellOverride, ...(ctx.spawnOptions.terminalShellArgs ?? [])],
+        ctx.result.pid
+      )
     }
     ctx.rejectedRegistrationCandidate ??= ctx.result
     if (ctx.pendingRegistrationPtyId !== ctx.result.id) {

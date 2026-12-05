@@ -97,6 +97,7 @@ function projectBotSessions(
   standIn: (summary: AgentSessionStatusSummary) => string | null
 ): readonly StructuredTab[] {
   const tabs: StructuredTab[] = []
+  const executionHostId = ownBotHost().hostId
   for (const summary of sessions.values()) {
     const worktreeId = standIn(summary)
     if (worktreeId === null) {
@@ -109,6 +110,7 @@ function projectBotSessions(
       entityId: sessionId,
       groupId: id,
       worktreeId,
+      executionHostId,
       contentType: 'agent-session',
       agentSessionAgent: agent,
       label: '',

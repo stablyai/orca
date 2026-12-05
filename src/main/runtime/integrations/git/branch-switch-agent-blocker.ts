@@ -65,15 +65,15 @@ function isRecent(row: AgentSwitchRow, now: number): boolean {
 function blockerMessage(row: AgentSwitchRow, onlyProcessIsLive: boolean): string {
   const agent = formatAgentTypeLabel(row.agentType)
   if (onlyProcessIsLive) {
-    return `${agent} last reported work in this workspace and is still running. Stop or exit it, then switch branches.`
+    return `Exit ${agent} before switching branches.`
   }
   if (row.workingMode === 'monitoring') {
-    return `${agent} is running a background task in this workspace. Stop it or wait for it to finish, then switch branches.`
+    return `Stop or wait for ${agent}'s background task before switching branches.`
   }
   if (row.state !== 'working') {
-    return `${agent} is waiting for your approval in this workspace. Answer or stop it, then switch branches.`
+    return `Answer or dismiss ${agent} before switching branches.`
   }
-  return `${agent} is working in this workspace. Wait for it to finish or stop it, then switch branches.`
+  return `Wait for ${agent} to finish before switching branches.`
 }
 
 /**

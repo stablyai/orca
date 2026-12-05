@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
+import { botItemQuestionView } from '../../../../../shared/bots/bot-item-ask'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { BotItemBody } from './BotItemView'
@@ -269,6 +270,51 @@ export const waitingQuestion = defineFixture({
       <BotItemBody bot={{ ...fixtureCos, name: 'Launch helper' }} item={asking} view={askingView} />
     </div>
   )
+})
+
+const MULTI_ASK = {
+  context: 'Drafts for the launch post are ready.',
+  questions: [
+    {
+      ...ASK.questions[0]!,
+      prompt: 'Which drafts go out with the video tomorrow at 9 AM?',
+      multi: true
+    }
+  ]
+}
+const multiAskData = { text: MULTI_ASK.context, ask: MULTI_ASK }
+const multiAsking = makeTestBotItem(284, {
+  title: 'Launch post: pick the drafts',
+  owner: asking.owner,
+  status: 'needs_you',
+  question: botItemQuestionView('e51', multiAskData)
+})
+const multiAskingView = {
+  ...askingView,
+  item: multiAsking,
+  events: askingView.events.map((event) =>
+    event.kind === 'commented' ? { ...event, data: multiAskData } : event
+  )
+}
+
+// A pick-several question: clicks toggle checkboxes until Send posts them together.
+export const waitingMultiQuestion = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="flex h-[680px] flex-col bg-sidebar">
+      <BotItemBody
+        bot={{ ...fixtureCos, name: 'Launch helper' }}
+        item={multiAsking}
+        view={multiAskingView}
+      />
+    </div>
+  ),
+  interact: async (frame) => {
+    const rows = [...frame.querySelectorAll<HTMLElement>('button[aria-pressed]')]
+    rows[0]?.click()
+    rows[2]?.click()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
 })
 
 const answered = makeTestBotItem(283, {

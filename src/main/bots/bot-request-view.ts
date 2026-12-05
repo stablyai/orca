@@ -12,11 +12,15 @@ import {
   pairedSenderName,
   savedPairedSender
 } from '../../shared/orchestration/mailbox/paired-sender-name'
+import { selfNamedSenderName } from '../../shared/orchestration/mailbox/sender-address-name'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
+import { BOT_REQUEST_UNREAD_NOTE } from './bot-request-pending-view'
 
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = {
   group?: BotGroupPeerScope
+  /** The uid of the item `send --item` named: an ask about it stops waiting once it is closed or gone. */
+  item?: string
   fromBotId: string | null
   fromBotName: string | null
   /** Sent by an agent on a computer paired with this one, either side of the pairing ('' when
@@ -90,19 +94,21 @@ export function botRequestAskerLabel(asker: BotRequestAsker): string {
 const askersOf = (record: BotRequestRecord): string =>
   askedByOf(record).map(botRequestAskerLabel).join(', ')
 
-/** Who sent it, as the receiving bot reads it. */
+/** Who sent it, as the receiving bot reads it; `from` is the mail's sender address, which names a
+ *  sender that is no bot or agent (a script's `--from qa-gate`, here or on a paired computer). */
 export function botRequestSenderName(
   record: Pick<
     BotRequestRecord,
     'fromBotName' | 'fromWorker' | 'fromPairedComputer' | 'fromPairedServer' | 'fromComputer'
-  >
+  >,
+  from: string
 ): string {
   const paired = savedPairedSender(record)
   if (paired) {
-    return pairedSenderName(paired)
+    return pairedSenderName(paired, from)
   }
   if (!record.fromBotName) {
-    return "your owner's agent"
+    return selfNamedSenderName(from) ?? "your owner's agent"
   }
   return record.fromWorker ? `${record.fromBotName}'s worker` : record.fromBotName
 }
@@ -181,22 +187,24 @@ export function botRequestChatTitle(
     | 'fromPairedServer'
     | 'fromComputer'
   >,
+  from: string,
   botId: string,
   subject: string
 ): string {
   if (record.fromBotId === botId) {
     return clipAtWord(subject, TITLE_MAX)
   }
-  const sender = `${clipAtWord(senderOf(record), TITLE_SENDER_MAX)}: `
+  const sender = `${clipAtWord(senderOf(record, from), TITLE_SENDER_MAX)}: `
   return `${sender}${clipAtWord(subject, TITLE_MAX - sender.length)}`
 }
 
 /** What the receiving bot reads beside the message. */
 export function botRequestView(
   record: BotRequestRecord,
-  messageId: string
+  messageId: string,
+  from: string
 ): Record<string, string> {
-  const sender = senderOf(record)
+  const sender = senderOf(record, from)
   const askers = askersOf(record)
   if (record.purpose === 'status') {
     return {
@@ -207,7 +215,7 @@ export function botRequestView(
       next: `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
     }
   }
-  const reply = (body: string) => `orca orchestration reply --id ${messageId} --body "${body}"`
+  const reply = (body: string) => `orca orchestration reply --id ${messageId} --body '${body}'`
   const kind =
     record.purpose === 'handoff'
       ? 'handoff: the job is yours now'
@@ -219,7 +227,7 @@ export function botRequestView(
       for: askers,
       ...originLine(record),
       kind,
-      answer: `orca slack post ${ref} "<your answer>", then ${reply('Posted in the thread.')}`,
+      answer: `orca slack post ${ref} '<your answer>', then ${reply('Posted in the thread.')}`,
       answerAppears: `the Slack thread where ${askers} asked, as you`,
       ifThePostIsRefused: `${reply('<your answer>')}; ${sender} passes it on`
     }
@@ -251,16 +259,18 @@ export function botRequestSentNext(record: BotRequestRecord): string {
       : `${bot} has it now; the room shows its answer on ${bot}'s turn when it comes. Tell the asker in one line that ${bot} has it.`
   }
   if (record.purpose === 'question') {
-    return answerStaysOnCard(record)
-      ? `${bot} answers you by mail, which wakes you; your owner sees the answer on its card, so finish the job with it without repeating it.`
-      : `${bot} answers you by mail, which wakes you; then finish the job with its answer.`
+    return `${
+      answerStaysOnCard(record)
+        ? `${bot} answers you by mail, which wakes you; your owner sees the answer on its card, so finish the job with it without repeating it.`
+        : `${bot} answers you by mail, which wakes you; then finish the job with its answer.`
+    } ${BOT_REQUEST_UNREAD_NOTE}`
   }
   if (botRequestAnswerRef(record)) {
-    return `${bot} has it now and answers in this thread itself. Tell the asker in one line that ${bot} has it.`
+    return `${bot} has it in its mail and answers in this thread itself. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
   }
   return answerStaysOnCard(record)
-    ? `${bot} has it now; your owner sees its answer here on its own card when it comes. Tell them in one line that ${bot} has it.`
-    : `${bot} has it now; its answer comes back to you by mail, and you pass it on. Tell the asker in one line that ${bot} has it.`
+    ? `${bot} has it in its mail; your owner sees its answer here on its own card when it comes. Tell them in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
+    : `${bot} has it in its mail; its answer comes back to you by mail, and you pass it on. Tell the asker in one line that ${bot} has it. ${BOT_REQUEST_UNREAD_NOTE}`
 }
 
 // The owner's own chat shows the answer on the request's card; the bot adds only what is new.
@@ -351,10 +361,11 @@ export function botRequestUnansweredText(
 export function botRequestPayload(
   record: BotRequestRecord,
   messageId: string,
+  from: string,
   images: readonly string[] = []
 ): string {
   return JSON.stringify({
-    botRequest: botRequestView(record, messageId),
+    botRequest: botRequestView(record, messageId, from),
     ...(images.length > 0 ? { images } : {})
   })
 }

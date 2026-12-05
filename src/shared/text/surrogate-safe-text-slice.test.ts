@@ -1,5 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import { clipAtWord } from './surrogate-safe-text-slice'
+import {
+  clipAtWord,
+  sliceAtCodeUnitLimit,
+  sliceFromCodeUnitStart,
+  sliceTailAtCodeUnitLimit
+} from './surrogate-safe-text-slice'
+
+const LONE_SURROGATE = /[\uD800-\uDFFF]/u
+
+describe('surrogate-safe slices', () => {
+  it('never leaves a lone surrogate at any head, start, or tail cut boundary', () => {
+    const sample = '/Users/me/Code Projects/ 🟢 Julian HQ/🚩'
+    for (let bound = -1; bound <= sample.length + 2; bound++) {
+      const head = sliceAtCodeUnitLimit(sample, bound)
+      const tail = sliceTailAtCodeUnitLimit(sample, bound)
+      const from = sliceFromCodeUnitStart(sample, bound)
+      expect(LONE_SURROGATE.test(head)).toBe(false)
+      expect(LONE_SURROGATE.test(tail)).toBe(false)
+      expect(LONE_SURROGATE.test(from)).toBe(false)
+      if (bound >= 0) {
+        expect(head.length).toBeLessThanOrEqual(bound)
+        expect(tail.length).toBeLessThanOrEqual(bound)
+      }
+    }
+    expect(sliceAtCodeUnitLimit('a🟢b', 2)).toBe('a')
+    expect(sliceAtCodeUnitLimit('a🟢b', 3)).toBe('a🟢')
+    expect(sliceFromCodeUnitStart('a🟢b', 2)).toBe('b')
+    expect(sliceFromCodeUnitStart('a🟢b', 1)).toBe('🟢b')
+    expect(sliceTailAtCodeUnitLimit('a🟢b', 2)).toBe('b')
+    expect(sliceTailAtCodeUnitLimit('a🟢b', 3)).toBe('🟢b')
+  })
+})
 
 describe('clipAtWord', () => {
   it('keeps text that fits, on one line', () => {

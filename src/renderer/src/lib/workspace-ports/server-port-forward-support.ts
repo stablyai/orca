@@ -1,13 +1,13 @@
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
-import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
+import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   getOrcadSshDeployment,
   type OrcadDeploymentLink
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
-type ServerPortForwardState = Omit<WorktreeOperationRouteState, 'runtimeEnvironments'> & {
+type ServerPortForwardState = Omit<WorktreeRuntimeOwnerState, 'runtimeEnvironments'> & {
   runtimeEnvironments?: readonly { id: string; orcadDeployment?: OrcadDeploymentLink }[]
   /** This desktop's own SSH targets; a paired server's targets live on that server. */
   sshTargetLabels?: ReadonlyMap<string, string>
@@ -64,7 +64,8 @@ export function workspaceRunsOnServer(
     return false
   }
   // The owner keeps a nested SSH target as its place; `local` is the server's own machine.
-  const owner = resolveOwner(state, { workspaceId: worktreeId })
+  // Match resolveNativeChatHttpLinkSourceOwner so restored folder sessions on a paired server resolve here too.
+  const owner = resolveOwnerOrLocal(state, { workspaceId: worktreeId })
   return (
     owner.kind === 'resolved' &&
     owner.owner.endpoint.kind === 'environment' &&

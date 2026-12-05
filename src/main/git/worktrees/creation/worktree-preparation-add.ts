@@ -6,6 +6,7 @@ import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/win
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import {
   getErrorCode,
   gitExecOptions,
@@ -184,6 +185,11 @@ export async function addLockedWorktreePreparation(
               )
             }
             throw error
+          } finally {
+            // An add without --lock was listed as a visible checkout until locked.
+            if (added) {
+              bumpWorktreeScanGeneration(repoPath)
+            }
           }
         },
         isUnsupportedWorktreeAddLockReasonError

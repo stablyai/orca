@@ -8,7 +8,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "native": "node scripts/native-client.mjs",
-    "postinstall": "node scripts/build-terminal-webview-engine.mjs && node scripts/build-mermaid-page-engine.mjs && node scripts/build-katex-page-style.mjs && node scripts/build-terminal-document-script.mjs && node scripts/build-compressed-locale-catalogs.mjs",
+    "postinstall": "node scripts/build-terminal-webview-engine.mjs && node scripts/build-katex-page-style.mjs && node scripts/build-terminal-document-script.mjs && node scripts/build-compressed-locale-catalogs.mjs",
     "test": "vitest run",
     "typecheck": "node ../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=mobile/tsconfig.json",
     "typecheck:tests": "node ../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=mobile/tsconfig.test.json",
@@ -34,6 +34,7 @@
     "@xterm/xterm": "6.1.0-beta.336",
     "buffer": "^6.0.3",
     "diff": "8.0.4",
+    "dompurify": "3.4.17",
     "expo": "~58.0.22",
     "expo-build-properties": "^58.0.12",
     "expo-camera": "^58.0.14",
@@ -66,7 +67,7 @@
     "markdown-it": "^14.3.3",
     "markdown-it-cjk-friendly": "^2.0.3",
     "markdown-it-footnote": "^4.0.0",
-    "mermaid": "11.17.2",
+    "pele": "1.13.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
@@ -106,7 +107,7 @@
     "typescript-api": "npm:typescript@6.0.3",
     "vite": "^8.3.6",
     "vitest": "5.1.0",
-    "ws": "^8.22.2"
+    "ws": "^8.23.1"
   },
   "packageManager": "pnpm@12.18.0+sha512.9d7882d5dc82147ecfc4e062aa34834e0ad0296710a1837a1115ae012127d36b7109e321ac1598a1dd0a65597681b1e99917e12ed0d749eae91187943363beb3"
 }

@@ -148,7 +148,7 @@ export function useEditorExternalWatch(): void {
       ]
     )
     const unsubscribe = window.api.fs.onFsChanged((payload) => {
-      if (payload.resync && !payload.connectionId) {
+      if (payload.resync && !payload.watchStillDown && !payload.connectionId) {
         // Why every local resync: main sends one after a deferred install lands, whoever holds that root.
         void refreshDeferredWatchRoot(
           heldWatchRoots,

@@ -37,5 +37,7 @@ export function wrapWindowsPowerShellEncodedCommand(
   command: string,
   options: WindowsPowerShellHookOptions = {}
 ): string {
-  return `${getWindowsPowerShellExecutablePath()} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodeWindowsPowerShellHookCommand(command, options)}`
+  const exe = getWindowsPowerShellExecutablePath()
+  const launcher = /\s/.test(exe) ? `"${exe}"` : exe
+  return `${launcher} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodeWindowsPowerShellHookCommand(command, options)}`
 }
