@@ -23,10 +23,10 @@ export function matchAiVaultSessionCwdCandidates<T extends CwdCandidate>(
   session: Pick<AiVaultSession, 'cwdAliases' | 'filePath'>,
   cwd: string,
   candidates: readonly T[],
-  compare: (left: T, right: T) => number
+  compare: (left: T, right: T) => number,
+  remainderByCandidate = new Map<T, number>()
 ): T[] {
   const normalizedCwds = [cwd, ...(session.cwdAliases ?? [])].map(normalizeRuntimePathForComparison)
-  const remainderByCandidate = new Map<T, number>()
   for (const candidate of candidates) {
     for (const normalizedCwd of normalizedCwds) {
       if (!candidate.ownsNormalizedCwd(normalizedCwd, session.filePath)) {

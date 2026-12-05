@@ -21,7 +21,9 @@ import {
   isAiVaultSessionResumableContent
 } from '../contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { sessionPreviewSearchText } from './ai-vault-session-display'
+import type { AiVaultSessionWorktreeInfo } from './ai-vault-session-worktree'
 
 // Truly empty only: preview-inferred turns and queued/subagent recovery content keep lost conversations visible.
 export function isAiVaultSessionEmpty(session: AiVaultSession): boolean {
@@ -116,13 +118,19 @@ export function filterAiVaultSessions(
     .map(({ session }) => session)
 }
 
+export const UNASSIGNED_WORKSPACE_GROUP_KEY = 'workspace:unassigned'
+
+export type AiVaultSessionGroupOptions = Pick<
+  AiVaultSessionFilterState,
+  'sessionProjectById' | 'projectLabelByKey'
+> & {
+  sessionWorktreeById?: ReadonlyMap<string, AiVaultSessionWorktreeInfo>
+}
+
 export function groupAiVaultSessions(
   sessions: readonly AiVaultSession[],
   group: AiVaultGroup,
-  options: {
-    sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
-    projectLabelByKey?: ReadonlyMap<string, string>
-  } = {}
+  options: AiVaultSessionGroupOptions = {}
 ): AiVaultSessionGroup[] {
   const groups = new Map<string, AiVaultSessionGroup>()
 
@@ -260,11 +268,18 @@ function sessionSortTime(session: AiVaultSession, sort: AiVaultSort): number {
 function getGroupIdentity(
   session: AiVaultSession,
   group: AiVaultGroup,
-  options: {
-    sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
-    projectLabelByKey?: ReadonlyMap<string, string>
-  }
+  options: AiVaultSessionGroupOptions
 ): Pick<AiVaultSessionGroup, 'key' | 'label'> {
+  if (group === 'workspace') {
+    const owner = options.sessionWorktreeById?.get(session.id)
+    if (!owner?.worktreeId || owner.uncertainOwner || owner.status === 'archived') {
+      return { key: UNASSIGNED_WORKSPACE_GROUP_KEY, label: 'Unassigned' }
+    }
+    return {
+      key: `workspace:${composeWorktreeHostIdentity(session.executionHostId, owner.worktreeId)}`,
+      label: owner.label
+    }
+  }
   if (group === 'agent') {
     return { key: session.agent, label: agentLabel(session.agent) }
   }

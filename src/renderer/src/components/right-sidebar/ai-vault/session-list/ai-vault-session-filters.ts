@@ -8,7 +8,8 @@ import {
   filterAiVaultSessions,
   groupAiVaultSessions,
   isAiVaultSessionEmpty,
-  type AiVaultSessionFilterState
+  type AiVaultSessionFilterState,
+  type AiVaultSessionGroupOptions
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 // Keep renderer imports stable while mobile reuses the shared core; Metro cannot import renderer code.
 
@@ -43,12 +44,14 @@ export function useAiVaultPanelSessions(
     activeWorktreePaths,
     activeProjectKey,
     sessionProjectById,
+    sessionWorktreeById,
     projectLabelByKey,
     hideEmptySessions,
     alwaysHideEmptySessions = false,
     searchHits,
     roomRows = KEEP_ROWS
   }: AiVaultSessionFilterState & {
+    sessionWorktreeById?: AiVaultSessionGroupOptions['sessionWorktreeById']
     /** Hide empty rows whatever the sidebar's setting. A hit with a text match stays: the index may
      * not have counted its turns yet, while an operator-only query lists sessions with no evidence. */
     alwaysHideEmptySessions?: boolean
@@ -105,8 +108,12 @@ export function useAiVaultPanelSessions(
           ? []
           : // The results bar above the list carries the count, so this group only holds rows.
             [{ key: 'search-results', label: null, sessions: [...filteredSessions] }]
-        : groupAiVaultSessions(filteredSessions, group, { sessionProjectById, projectLabelByKey }),
-    [mode, filteredSessions, group, projectLabelByKey, sessionProjectById]
+        : groupAiVaultSessions(filteredSessions, group, {
+            sessionProjectById,
+            projectLabelByKey,
+            sessionWorktreeById
+          }),
+    [mode, filteredSessions, group, projectLabelByKey, sessionProjectById, sessionWorktreeById]
   )
   return { filteredSessions, groups }
 }
