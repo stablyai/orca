@@ -9,7 +9,6 @@ import {
 } from './git-checkpoint-live-attributes'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 import type { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
-import { preflightWslCleanPaths } from './git-checkpoint-restore-preflight'
 
 /** Preflight WSL clean paths and seed live LFS/attribute protections before tracked restore mutates `.gitattributes`. */
 export async function preflightCleanAndSeedLiveLfs(input: {
@@ -34,17 +33,19 @@ export async function preflightCleanAndSeedLiveLfs(input: {
       trackedAttrPaths.push(relPath)
     }
   }
-  let preRestoreAttrPaths: string[] = []
-  if (input.wslDistro && (input.hasBackup || input.lfsFilters.length > 0)) {
-    preRestoreAttrPaths = await preflightWslCleanPaths(
-      input.target,
-      input.longPaths,
-      input.env,
-      input.wslDistro,
-      input.lfsFilters,
-      input.protectedLfsPaths
+  if (trackedAttrPaths.length > 0) {
+    await input.liveAttrsTracker.syncPathsFromTop(trackedAttrPaths)
+  }
+  const syncLiveAttributes = (pathsFromCwd: readonly string[]) =>
+    input.liveAttrsTracker.syncPathsFromTop(
+      pathsFromCwd.map((entry) => `${input.cwdPrefix}${entry}`)
     )
-  } else if (input.lfsFilters.length > 0 && trackedAttrPaths.length > 0) {
+  const liveAttrsEnv = input.liveAttrsTracker.getEnv()
+  const shouldPreflightWsl = Boolean(
+    input.wslDistro && (input.hasBackup || input.lfsFilters.length > 0)
+  )
+  let preRestoreAttrPaths: string[] = []
+  if (shouldPreflightWsl || (input.lfsFilters.length > 0 && trackedAttrPaths.length > 0)) {
     const discovered = await discoverCleanTargetsPreservingLfs({
       target: input.target,
       longPaths: input.longPaths,
@@ -52,15 +53,14 @@ export async function preflightCleanAndSeedLiveLfs(input: {
       wslDistro: input.wslDistro,
       lfsFilters: input.lfsFilters,
       protectedLfsPaths: input.protectedLfsPaths,
-      validateHostPaths: false
+      liveAttrsEnv,
+      syncLiveAttributes,
+      validateHostPaths: shouldPreflightWsl
     })
     preRestoreAttrPaths = discovered.attrPaths
   }
-  if (trackedAttrPaths.length > 0 || preRestoreAttrPaths.length > 0) {
-    await input.liveAttrsTracker.syncPathsFromTop([
-      ...trackedAttrPaths,
-      ...preRestoreAttrPaths.map((entry) => `${input.cwdPrefix}${entry}`)
-    ])
+  if (preRestoreAttrPaths.length > 0) {
+    await syncLiveAttributes(preRestoreAttrPaths)
   }
 }
 
