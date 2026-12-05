@@ -22,6 +22,7 @@ import type { FeishuStore } from './feishu-store-ops'
 import type { Binding } from './feishu-binding'
 import { verifiedOriginal } from './feishu-message'
 import type { FeishuTransport } from './feishu-transport'
+import { cleanFeishuText } from './feishu-text'
 
 export type ResourceKind = 'image' | 'file'
 const imageKey = lazyZodSchema(() => z.string().regex(/^img_[a-zA-Z0-9_-]{1,192}$/))
@@ -76,7 +77,7 @@ function postInput(
       .join('')
   )
   const text = [body.title ?? '', ...lines].filter((line) => line.trim()).join('\n')
-  return { prompt: text || emptyPrompt, keys: [...keys] }
+  return { prompt: cleanFeishuText(text || emptyPrompt), keys: [...keys] }
 }
 
 async function fetchInput(

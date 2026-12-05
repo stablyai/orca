@@ -1,12 +1,13 @@
 /* eslint-disable no-control-regex -- control bytes are what this module removes from replies. */
 import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { stripFeishuBidiControls } from './feishu-text'
 
 // Feishu renders control bytes as garbage; keep the line and tab breaks that structure replies.
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g
 
 /** Removes ANSI escape sequences and control characters, keeping newlines and tabs. */
 export function stripAnsi(text: string): string {
-  return stripAnsiEscapeSequences(text).replace(CONTROL_CHARACTERS, '')
+  return stripFeishuBidiControls(stripAnsiEscapeSequences(text).replace(CONTROL_CHARACTERS, ''))
 }
 
 type Fence = {

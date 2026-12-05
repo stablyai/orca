@@ -7,6 +7,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 import { FeishuReplyTargetGone, FeishuPermissionError } from './feishu-transport'
 import { feishuDiagnostic, feishuProblem, FeishuHostError } from './feishu-cli-status'
+import { cleanFeishuText } from './feishu-text'
 
 const EVENT = 'im.message.receive_v1'
 const appId = lazyZodSchema(() => z.string().regex(/^cli_[a-zA-Z0-9]+$/))
@@ -37,7 +38,10 @@ const message = lazyZodSchema(() =>
 export type FeishuMessage = z.infer<typeof message>
 export function readFeishuMessage(line: string): FeishuMessage | null {
   try {
-    return message.safeParse(JSON.parse(line)).data ?? null
+    const parsed = message.safeParse(JSON.parse(line)).data
+    return parsed?.message_type === 'text'
+      ? { ...parsed, content: cleanFeishuText(parsed.content) }
+      : (parsed ?? null)
   } catch {
     return null
   }
