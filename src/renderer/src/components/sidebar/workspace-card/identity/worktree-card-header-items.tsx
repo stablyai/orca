@@ -4,6 +4,7 @@ import { FolderMinus, House, Server, ServerOff, Star, Trash2 } from 'lucide-reac
 import { ProjectPeekPopover } from '@/components/repo/project-peek/ProjectPeekPopover'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
+import { detachedHeadLabels } from '@/components/source-control/detached-head-labels'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
@@ -296,6 +297,8 @@ export function WorktreeCardDetachedHeadBadge({
 }: IdentityBadgeProps & {
   display: Extract<WorktreeGitIdentityDisplay, { kind: 'detached' }>
 }): React.JSX.Element {
+  const t = useTranslate()
+  const tooltip = detachedHeadLabels(display, t).tooltip
   if (!card.newCardStyle) {
     return <DetachedHeadBadge display={display} label="sidebar" side="right" className="h-[16px]" />
   }
@@ -305,7 +308,7 @@ export function WorktreeCardDetachedHeadBadge({
       <TooltipTrigger asChild>
         {renderIdentityIcon(
           { card, hasHoverDetails },
-          display.tooltip,
+          tooltip,
           <DetachedHeadIcon className="size-3.5" />
         )}
       </TooltipTrigger>
@@ -314,7 +317,7 @@ export function WorktreeCardDetachedHeadBadge({
         sideOffset={8}
         className={cn(hasHoverDetails && card.detailsHoverControl.hoverOpen && 'hidden')}
       >
-        {display.tooltip}
+        {tooltip}
       </TooltipContent>
     </Tooltip>
   )

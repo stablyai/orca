@@ -25001,6 +25001,11 @@
       "switchedIn": "在 {{workspace}} 中",
       "thisComputer": "此电脑",
       "updateHost": "请在 {{host}} 上更新 Orca，以便从这里切换分支"
+    },
+    "detachedHead": {
+      "sidebarLabel": "分离 HEAD @ {{head}}",
+      "label": "分离 HEAD · {{head}}",
+      "tooltip": "分离 HEAD 位于 {{head}}。你正在查看的是提交，而不是分支"
     }
   },
   "rendererRecovery": {

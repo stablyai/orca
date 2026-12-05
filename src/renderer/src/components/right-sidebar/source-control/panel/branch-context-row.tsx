@@ -2,10 +2,11 @@ import React from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitBranchLineTotal } from '../../../../../../shared/git/status/git-status-types'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { HeadIdentity } from './head-identity'
 import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import { detachedHeadLabels } from '../../../source-control/detached-head-labels'
 import { SourceControlHeaderIconButton } from './header-icon-button'
 import { SourceControlBranchLineTotalChip } from './branch-line-total-chip'
 import {
@@ -37,13 +38,14 @@ function ContextStat({ stat }: { stat: SourceControlBranchContextStat }): React.
 }
 
 function resolveHeadFlowLabel(
-  display: WorktreeGitIdentityDisplay | null | undefined
+  display: WorktreeGitIdentityDisplay | null | undefined,
+  t: Translate
 ): string | null {
   if (display?.kind === 'branch') {
     return display.branchName
   }
   if (display?.kind === 'detached') {
-    return display.sourceControlLabel
+    return detachedHeadLabels(display, t).sourceControlLabel
   }
   return null
 }
@@ -76,7 +78,7 @@ export function SourceControlBranchContextRow({
   const t = useTranslate()
   const displayedBaseRef = resolveSourceControlDisplayedBaseRef(summary, compareBaseRef)
   const baseLabel = displayedBaseRef ? formatSourceControlRefLabel(displayedBaseRef) : null
-  const headLabel = resolveHeadFlowLabel(headDisplay)
+  const headLabel = resolveHeadFlowLabel(headDisplay, t)
   const flowLabel =
     headLabel != null && baseLabel != null
       ? t('auto.components.right.sidebar.SourceControl.b8c2e1a904', '{{value0}} → {{value1}}', {
