@@ -34,6 +34,7 @@ type NativeChatIdleStopSettingProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   /** The host whose idle sweep stops its chats' agents. */
   hostScope: SettingsHostScope
+  settingKey?: 'nativeChatIdleStopMinutes' | 'nativeChatBackgroundIdleStopMinutes'
   title: string
   description: string
 }
@@ -42,6 +43,7 @@ export function NativeChatIdleStopSetting({
   settings,
   updateSettings,
   hostScope,
+  settingKey = 'nativeChatIdleStopMinutes',
   title,
   description
 }: NativeChatIdleStopSettingProps): React.JSX.Element {
@@ -51,7 +53,7 @@ export function NativeChatIdleStopSetting({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const { setting, update } = useHostSetting({
     owner: hostScope.target,
-    settingKey: 'nativeChatIdleStopMinutes',
+    settingKey,
     localSettings: settings,
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
