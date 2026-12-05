@@ -34,6 +34,7 @@ export function withAcpRelayExitProof(
 ): AcpSharedServerProcess {
   let observed: ProviderProcessExit | null = null
   let closeResult: ProviderProcessCloseResult | null = null
+  let removePromise: Promise<void> | null = null
   const listeners = new Set<(exit: ProviderProcessExit) => void>()
   child.once(RELAYED_CHILD_HANDED_OFF, () => {
     releaseClaim()
@@ -52,7 +53,7 @@ export function withAcpRelayExitProof(
       }
       releaseClaim()
       noteOwnerExited()
-      void folder.removeIfProvenExited(true)
+      removePromise = folder.removeIfProvenExited(true).catch(() => undefined)
       listeners.forEach((listener) => listener(observed!))
       listeners.clear()
     }
@@ -91,20 +92,16 @@ export function withAcpRelayExitProof(
     },
     onExit: (listener) => (observed ? listener(observed) : void listeners.add(listener)),
     async close() {
-      if (child.handedOff) {
-        closeResult = { root: 'exited', tree: 'exited' }
-        return closeResult
-      }
-      const proven = observed !== null || (await proveExit(true).catch(() => false))
-      if (child.handedOff) {
-        closeResult = { root: 'exited', tree: 'exited' }
-        return closeResult
-      }
-      if (!proven && !observed) {
+      const proven =
+        child.handedOff || observed !== null || (await proveExit(true).catch(() => false))
+      const done = proven || observed !== null || child.handedOff
+      if (done && !child.handedOff) {
+        await removePromise
+      } else if (!done) {
         releaseClaim()
         folder.holdUntilSwept(() => void acceptExit())
       }
-      closeResult = proven ? { root: 'exited', tree: 'exited' } : { root: 'live', tree: null }
+      closeResult = done ? { root: 'exited', tree: 'exited' } : { root: 'live', tree: null }
       return closeResult
     }
   }

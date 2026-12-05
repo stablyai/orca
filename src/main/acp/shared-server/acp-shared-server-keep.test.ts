@@ -11,6 +11,8 @@ import {
   type RelayedProviderChild
 } from '../../provider-relay/relayed-provider-child'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import { installProviderRelayRoute } from '../../provider-relay/provider-relay-route'
 import { AcpSharedServerAckFloor } from './acp-shared-server-ack-floor'
 import {
   AcpSharedServerKeep,
@@ -40,6 +42,7 @@ const readNumberProp = (params: unknown, key: 'n' | 'seq'): number => {
 
 afterEach(async () => {
   vi.useRealTimers()
+  installProviderRelayRoute(null)
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
@@ -386,5 +389,80 @@ describe('AcpSharedServerKeep', () => {
     expect(await wrapped.close()).toEqual({ root: 'exited', tree: 'exited' })
     expect((await stat(folder.path)).isDirectory()).toBe(true)
     await folder.removeIfProvenExited(true)
+  })
+
+  it('withAcpRelayExitProof.close awaits kept-temp folder removal before resolving', async () => {
+    const dataDirectory = await makeTempDir()
+    const baseFolder = await allocateAcpKeptTempFolder({
+      dataDirectory,
+      agent: 'antigravity',
+      poolKey: 'pool-close-await',
+      attemptId: 'att-close-await',
+      daemon: { instance: 'd-1', pid: 100, startedAtMs: 1000 }
+    })
+    await baseFolder.updateOwner({
+      relayId: 'r-close-await',
+      observedAtMs: 1001,
+      agentProcess: { pid: 201, startedAtMs: 1001 }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal DaemonClient test double
+    const fakeClient = {
+      getDaemonIdentity: () => ({ launchNonce: 'd-1', pid: 100, startedAtMs: 1000 }),
+      request: async () => ({ closed: true })
+    } as unknown as DaemonClient
+    installProviderRelayRoute({
+      current: async () => fakeClient,
+      all: async () => [fakeClient],
+      appVersion: '1.0.0',
+      idleStopMs: () => null
+    })
+    const removalStarted = Promise.withResolvers<void>()
+    const gate = Promise.withResolvers<void>()
+    let removed = false
+    const folder = {
+      ...baseFolder,
+      removeIfProvenExited: async (proven: boolean) => {
+        removalStarted.resolve()
+        await gate.promise
+        await baseFolder.removeIfProvenExited(proven)
+        removed = true
+      }
+    }
+    const childEmitter = Object.assign(new EventEmitter(), { handedOff: false })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial RelayedProviderChild test double
+    const child = childEmitter as unknown as RelayedProviderChild
+    const rawManaged = {
+      pid: 201,
+      rootVerdict: 'live',
+      exitStatus: null,
+      lastCloseResult: null,
+      onExit: () => {},
+      close: async () => ({ root: 'exited', tree: 'exited' })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial ManagedProviderProcess test double
+    const managed = rawManaged as unknown as ManagedProviderProcess
+
+    const wrapped = withAcpRelayExitProof(
+      managed,
+      child,
+      folder,
+      () => {},
+      () => {}
+    )
+
+    let closeSettled = false
+    const closing = wrapped.close().then((res) => {
+      closeSettled = true
+      return res
+    })
+    await removalStarted.promise
+    await Promise.resolve()
+    expect(closeSettled).toBe(false)
+    expect(removed).toBe(false)
+
+    gate.resolve()
+    expect(await closing).toEqual({ root: 'exited', tree: 'exited' })
+    expect(removed).toBe(true)
+    await expect(stat(baseFolder.path)).rejects.toThrow()
   })
 })
