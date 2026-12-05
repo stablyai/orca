@@ -4398,7 +4398,6 @@
       },
       "LinearIssueWorkspace": {
         "ad5dec37b7": "Preview, edit, and start work from the selected issue.",
-        "c23e79e5c0": "Actions",
         "b0eac92d85": "Retry",
         "543970c87a": "Activity",
         "df4c86ed12": "Close",
@@ -4408,7 +4407,6 @@
         "30c1242f3a": "Copy identifier",
         "9a9a884236": "Copy URL",
         "97c19a84f1": "Copy Linear URL",
-        "f63ef94ea8": "Issues",
         "f6c6381593": "Copy prompt",
         "5d670ec8dc": "Copy suggested branch name",
         "937ba6ad9a": "Loading projects",
@@ -4437,8 +4435,8 @@
         "workspaceSection": "Workspace",
         "noWorkspaceYet": "None yet",
         "issueDescriptionLabel": "Issue description",
-        "namedUserUpdatedIssue": "{{name}} updated the issue · {{time}}",
-        "someoneUpdatedIssue": "Someone updated the issue · {{time}}"
+        "prevIssue": "Previous issue",
+        "nextIssue": "Next issue"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Start workspace",
@@ -4475,7 +4473,11 @@
         "moreWorkspaceActions": "More issue workspace actions",
         "startNewWorkspace": "Start new workspace",
         "setEstimate": "Set estimate",
-        "estimateValue": "Estimate {{estimate}}"
+        "estimateValue": "Estimate {{estimate}}",
+        "dueDatePlaceholder": "Set due date",
+        "dueDateLabel": "Due date",
+        "clearDueDate": "Clear due date",
+        "editLabels": "Edit labels"
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Open existing workspace",
@@ -4840,7 +4842,6 @@
         "1361275ec3": "New Linear project",
         "7f3f7b4c18": "Description (optional, markdown)",
         "d3d0998b7d": "New GitHub issue",
-        "6244a02f46": "Open in Linear",
         "606a85c774": "Open",
         "592a55611b": "Try selecting more teams or refreshing; team filters apply to the current fetched issue set.",
         "618107fab3": "No fetched issues match the selected teams",
@@ -4854,7 +4855,6 @@
         "5d2d835467": "Ordering",
         "5659da12fc": "Grouping",
         "9c57663908": "View",
-        "af377b13b1": "{{value0}} view",
         "d47248df4d": "Linear view mode",
         "f397d513e3": "Back",
         "8675cd6188": "Linear",
@@ -5105,7 +5105,33 @@
           "linearViewNotFound": "Saved Linear view was not found.",
           "linearViewRestoreFailed": "Failed to restore saved Linear view."
         },
-        "shownCount_one": "{{count}} shown"
+        "shownCount_one": "{{count}} shown",
+        "linearMyIssues": "My issues",
+        "linearFilterPriority": "Priority",
+        "linearAddIssueToSection": "Add issue to {{value0}}",
+        "linearQuickAddTooltip": "Add issue (hold Shift for full form)",
+        "linearSearchAssignee": "Assign to...",
+        "linearAssigneeUpdateFailed": "Failed to update assignee",
+        "linearChangeAssignee": "Assignee: {{value0}}",
+        "linearPriorityUpdateFailed": "Failed to update priority",
+        "linearChangePriority": "Change priority from {{value0}}",
+        "linearSearchStatus": "Change status...",
+        "linearQuickAddFailed": "Failed to create Linear issue",
+        "linearQuickAddPlaceholder": "Issue title...",
+        "linearQuickAddHint": "Enter to create · Esc to cancel",
+        "linearAddIssueShort": "Add issue",
+        "linearDisplayButton": "Display",
+        "linearColumnsLabel": "Columns",
+        "linearShowEmptyColumns": "Show empty columns",
+        "linearPresetAll": "All issues",
+        "linearPresetActive": "Active",
+        "linearPresetBacklog": "Backlog",
+        "linearEmptyStagePresetTitle": "No issues in this view",
+        "linearEmptyStagePresetBody": "None of the loaded issues match this stage filter.",
+        "linearShowAllIssues": "Show all issues",
+        "linearDueDateOverdue": "Overdue: {{value0}}",
+        "linearDueDateSoon": "Due soon: {{value0}}",
+        "linearDueDateNormal": "Due {{value0}}"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -20954,7 +20980,6 @@
         "teamRequired": "Select a team to load status, assignees, and labels for this workspace.",
         "allWorkspacesTitle": "Select one workspace",
         "allWorkspacesBody": "Status, assignee, and label filters use ids from a single Linear workspace. Choose one workspace to filter by those attributes.",
-        "clearAll": "Clear all filters",
         "partialCoverage": "partial",
         "partialCoverageTitle": "Some teams may be left out of this filter. Open Filters for details."
       },
@@ -26169,7 +26194,9 @@
     "unassigned": "Unassigned",
     "copy": "Copy",
     "delete": "Delete",
-    "close": "Close"
+    "close": "Close",
+    "clear": "Clear",
+    "create": "Create"
   },
   "terminal": {
     "recentImages": {

@@ -20,6 +20,8 @@ export function TaskPageLinearContent({
     linearConnected,
     taskSource,
     selectedLinearIssue,
+    orderedLinearIssues,
+    openLinearDetailPage,
     linearDetailSourceContext,
     openRelatedLinearIssue,
     closeTaskDetailPage,
@@ -31,6 +33,24 @@ export function TaskPageLinearContent({
     setLinearConnectOpen,
     handleUseLinearItem
   } = model
+  const selectedIndex = selectedLinearIssue
+    ? orderedLinearIssues.findIndex((item) => item.id === selectedLinearIssue.id)
+    : -1
+  const issuePosition =
+    selectedIndex >= 0
+      ? {
+          index: selectedIndex,
+          total: orderedLinearIssues.length,
+          onPrev:
+            selectedIndex > 0
+              ? () => openLinearDetailPage(orderedLinearIssues[selectedIndex - 1])
+              : undefined,
+          onNext:
+            selectedIndex < orderedLinearIssues.length - 1
+              ? () => openLinearDetailPage(orderedLinearIssues[selectedIndex + 1])
+              : undefined
+        }
+      : null
   return taskSource === 'linear' && selectedLinearIssue ? (
     <LinearIssueWorkspace
       issue={selectedLinearIssue}
@@ -38,6 +58,7 @@ export function TaskPageLinearContent({
       backLabel={
         activeLinearIssueContextLabel ?? t('taskProviders.linear.listLabel', 'Linear list')
       }
+      issuePosition={issuePosition}
       onUse={handleUseLinearItem}
       onOpenIssue={openRelatedLinearIssue}
       onClose={closeTaskDetailPage}

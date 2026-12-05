@@ -73,7 +73,12 @@ export function useTaskPageLinearListPresentation(model: TaskPageLinearListProje
             type: 'section' as const,
             key: section.key,
             label: section.label,
-            count: section.issues.length
+            count: section.issues.length,
+            state: section.state,
+            stateId: section.stateId,
+            priority: section.priority,
+            teamId: section.teamId,
+            assigneeId: section.assigneeId
           },
           ...issueRows
         ]
@@ -107,6 +112,11 @@ export type LinearIssueListRow =
       key: string
       label: string
       count: number
+      state?: LinearIssue['state']
+      stateId?: string
+      priority?: number
+      teamId?: string
+      assigneeId?: string
     }
   | {
       type: 'issue'

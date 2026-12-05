@@ -3284,7 +3284,6 @@
       },
       "LinearIssueWorkspace": {
         "ad5dec37b7": "選択した Issue をプレビュー・編集し、そこから作業を開始します。",
-        "c23e79e5c0": "操作",
         "b0eac92d85": "再試行",
         "543970c87a": "アクティビティ",
         "df4c86ed12": "閉じる",
@@ -3294,7 +3293,6 @@
         "30c1242f3a": "識別子のコピー",
         "9a9a884236": "URLをコピー",
         "97c19a84f1": "Linear URL をコピー",
-        "f63ef94ea8": "Issue",
         "f6c6381593": "プロンプトをコピー",
         "5d670ec8dc": "提案されたブランチ名をコピーします",
         "937ba6ad9a": "プロジェクトを読み込んでいます",
@@ -3322,9 +3320,7 @@
         "startNewWorkspace": "新規ワークスペースを開始",
         "workspaceSection": "ワークスペース",
         "noWorkspaceYet": "まだありません",
-        "issueDescriptionLabel": "Issue の説明",
-        "namedUserUpdatedIssue": "{{name}} が Issue を更新 · {{time}}",
-        "someoneUpdatedIssue": "誰かが Issue を更新 · {{time}}"
+        "issueDescriptionLabel": "Issue の説明"
       },
       "LinearItemDrawer": {
         "04008e6c46": "ワークスペースを開始",
@@ -3676,7 +3672,6 @@
         "1361275ec3": "新規 Linear プロジェクト",
         "7f3f7b4c18": "説明 (オプション、markdown)",
         "d3d0998b7d": "GitHub の新規 Issue",
-        "6244a02f46": "Linear で開く",
         "606a85c774": "オープン",
         "592a55611b": "さらにチームを選択するか更新してみてください。チームフィルターは、現在取得されている Issue セットに適用されます。",
         "618107fab3": "選択したチームと一致する取得済み Issue はありません",
@@ -3690,7 +3685,6 @@
         "5d2d835467": "並べ替え",
         "5659da12fc": "グループ化",
         "9c57663908": "表示",
-        "af377b13b1": "{{value0}} ビュー",
         "d47248df4d": "Linear ビューモード",
         "f397d513e3": "戻る",
         "8675cd6188": "Linear",
@@ -19402,7 +19396,6 @@
         "teamRequired": "このワークスペースのステータス、担当者、ラベルを読み込むにはチームを選択してください。",
         "allWorkspacesTitle": "ワークスペースを選択",
         "allWorkspacesBody": "ステータス、担当者、ラベルのフィルターは単一の Linear ワークスペースのIDを使用します。フィルタリングするワークスペースを選択してください。",
-        "clearAll": "すべてのフィルターをクリア",
         "partialCoverage": "部分的",
         "partialCoverageTitle": "一部のチームはこのフィルターから除外される可能性があります。詳細については、「フィルター」を開いてください。"
       },

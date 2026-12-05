@@ -3746,7 +3746,6 @@
       },
       "LinearIssueWorkspace": {
         "ad5dec37b7": "Prévisualisez, modifiez et démarrez le travail depuis le ticket sélectionné.",
-        "c23e79e5c0": "Actions",
         "b0eac92d85": "Réessayer",
         "543970c87a": "Activité",
         "df4c86ed12": "Fermer",
@@ -3756,7 +3755,6 @@
         "30c1242f3a": "Copier l'identifiant",
         "9a9a884236": "Copier l'URL",
         "97c19a84f1": "Copier l'URL Linear",
-        "f63ef94ea8": "Tickets",
         "f6c6381593": "Copier le prompt",
         "5d670ec8dc": "Copier le nom de branche suggéré",
         "937ba6ad9a": "Chargement des projets",
@@ -3784,9 +3782,7 @@
         "startNewWorkspace": "Démarrer un nouvel espace de travail",
         "workspaceSection": "Espace de travail",
         "noWorkspaceYet": "Aucun pour l'instant",
-        "issueDescriptionLabel": "Description de l’issue",
-        "namedUserUpdatedIssue": "{{name}} a mis à jour l’issue · {{time}}",
-        "someoneUpdatedIssue": "Quelqu’un a mis à jour l’issue · {{time}}"
+        "issueDescriptionLabel": "Description de l’issue"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Démarrer l'espace de travail",
@@ -4140,7 +4136,6 @@
         "1361275ec3": "Nouveau projet Linear",
         "7f3f7b4c18": "Description (facultatif, markdown)",
         "d3d0998b7d": "Nouveau ticket GitHub",
-        "6244a02f46": "Ouvrir dans Linear",
         "606a85c774": "Ouvert",
         "592a55611b": "Essayez de sélectionner plus d'équipes ou d'actualiser ; les filtres d'équipe s'appliquent aux tickets déjà récupérés.",
         "618107fab3": "Aucun ticket récupéré ne correspond aux équipes sélectionnées",
@@ -4154,7 +4149,6 @@
         "5d2d835467": "Tri",
         "5659da12fc": "Regroupement",
         "9c57663908": "Affichage",
-        "af377b13b1": "Vue {{value0}}",
         "d47248df4d": "Mode d'affichage Linear",
         "f397d513e3": "Retour",
         "8675cd6188": "Linear",
@@ -20272,7 +20266,6 @@
         "teamRequired": "Sélectionnez une équipe pour charger les statuts, responsables et étiquettes de cet espace de travail.",
         "allWorkspacesTitle": "Sélectionnez un espace de travail",
         "allWorkspacesBody": "Les filtres de statut, responsable et étiquette utilisent des identifiants issus d'un seul espace de travail Linear. Choisissez-en un pour filtrer selon ces attributs.",
-        "clearAll": "Effacer tous les filtres",
         "partialCoverage": "partiel",
         "partialCoverageTitle": "Certaines équipes peuvent être exclues de ce filtre. Ouvrez les filtres pour plus de détails."
       },

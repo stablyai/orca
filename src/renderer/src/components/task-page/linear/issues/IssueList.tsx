@@ -1,17 +1,25 @@
+import { useState } from 'react'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { TaskPageLinearIssueToolbar } from './IssueToolbar'
 import { useTranslate } from '@/i18n/use-translate'
 import { TaskPageLinearIssueBoard } from './IssueBoard'
 import { LinearCollectionNotice } from '@/components/task-page/linear/projects/linear-project-view-surfaces'
 import { PaginationBar } from '../../PaginationBar'
+import { matchesLinearStagePreset, type LinearStagePreset } from './task-page-linear-issue-grouping'
 export function TaskPageLinearIssueList({
   model
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const [stagePreset, setStagePreset] = useState<LinearStagePreset>('all')
+  const [showEmptyColumns, setShowEmptyColumns] = useState(false)
   const {
+    linearMode,
     linearIssues,
+    orderedLinearIssues,
+    pagedLinearIssues,
+    activeLinearIssueContextLabel,
     linearViewMode,
     linearGroupBy,
     selectedLinearProject,
@@ -30,13 +38,30 @@ export function TaskPageLinearIssueList({
     effectiveLinearDisplayProperties,
     linearIssueGridStyle
   } = model
+  const effectiveStagePreset: LinearStagePreset =
+    !activeLinearIssueContextLabel && linearMode === 'issues' ? stagePreset : 'all'
+  const baseIssuesForCount = linearViewMode === 'board' ? orderedLinearIssues : pagedLinearIssues
+  const stageFilteredCount =
+    effectiveStagePreset === 'all'
+      ? baseIssuesForCount.length
+      : baseIssuesForCount.filter((issue) =>
+          matchesLinearStagePreset(issue.state.type, effectiveStagePreset)
+        ).length
+  const showPaginationBar = showLinearIssuePagination && linearViewMode !== 'board'
   return (
-    <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
-      <TaskPageLinearIssueToolbar model={model} />
+    <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-editor-surface">
+      <TaskPageLinearIssueToolbar
+        model={model}
+        stagePreset={effectiveStagePreset}
+        onStagePresetChange={setStagePreset}
+        displayedCount={stageFilteredCount}
+        showEmptyColumns={showEmptyColumns}
+        onToggleShowEmptyColumns={() => setShowEmptyColumns((prev) => !prev)}
+      />
 
       {linearViewMode === 'list' && linearGroupBy === 'none' ? (
         <div
-          className="grid h-8 flex-none items-center gap-3 border-b border-border/50 bg-muted/25 px-(--rail-page-gutter) text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground max-lg:!hidden lg:grid-cols-[var(--linear-grid-template)] [&>span]:min-w-0 [&>span]:truncate"
+          className="grid h-8 flex-none items-center gap-3 border-b border-border/50 bg-muted/25 px-(--rail-page-gutter) text-2xs font-medium uppercase tracking-[0.08em] text-muted-foreground max-lg:!hidden lg:grid-cols-[var(--linear-grid-template)] [&>span]:min-w-0 [&>span]:truncate"
           style={linearIssueGridStyle}
         >
           <span>{t('auto.components.TaskPage.37e7ee311e', 'Key')}</span>
@@ -62,7 +87,13 @@ export function TaskPageLinearIssueList({
         </div>
       ) : null}
 
-      <TaskPageLinearIssueBoard model={model} />
+      <TaskPageLinearIssueBoard
+        model={model}
+        stagePreset={effectiveStagePreset}
+        stageFilteredCount={stageFilteredCount}
+        onResetStagePreset={() => setStagePreset('all')}
+        showEmptyColumns={showEmptyColumns}
+      />
       {selectedLinearProject && linearProjectTab === 'issues' ? (
         <>
           <LinearCollectionNotice
@@ -73,7 +104,7 @@ export function TaskPageLinearIssueList({
             loading={activeLinearIssueLoading}
             loadMoreLabel={t('taskProviders.linear.fetchMore', 'Fetch more')}
           />
-          {showLinearIssuePagination ? (
+          {showPaginationBar ? (
             <div className="flex-none border-t border-border/50 bg-muted/50">
               <PaginationBar
                 currentPage={visibleLinearIssuePage}
@@ -94,7 +125,7 @@ export function TaskPageLinearIssueList({
             loading={activeLinearIssueLoading}
             loadMoreLabel={t('taskProviders.linear.fetchMore', 'Fetch more')}
           />
-          {showLinearIssuePagination ? (
+          {showPaginationBar ? (
             <div className="flex-none border-t border-border/50 bg-muted/50">
               <PaginationBar
                 currentPage={visibleLinearIssuePage}
@@ -115,7 +146,7 @@ export function TaskPageLinearIssueList({
             loading={activeLinearIssueLoading}
             loadMoreLabel={t('taskProviders.linear.fetchMore', 'Fetch more')}
           />
-          {showLinearIssuePagination ? (
+          {showPaginationBar ? (
             <div className="flex-none border-t border-border/50 bg-muted/50">
               <PaginationBar
                 currentPage={visibleLinearIssuePage}

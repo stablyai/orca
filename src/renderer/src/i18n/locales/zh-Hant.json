@@ -3988,7 +3988,6 @@
       },
       "LinearIssueWorkspace": {
         "ad5dec37b7": "預覽、編輯並從選定的議題開始工作。",
-        "c23e79e5c0": "操作",
         "b0eac92d85": "重試",
         "543970c87a": "活動",
         "df4c86ed12": "關閉",
@@ -3998,7 +3997,6 @@
         "30c1242f3a": "複製識別符號",
         "9a9a884236": "複製網址",
         "97c19a84f1": "複製 Linear URL",
-        "f63ef94ea8": "議題",
         "f6c6381593": "複製提示詞",
         "5d670ec8dc": "複製建議的分支名稱",
         "937ba6ad9a": "載入專案",
@@ -4026,9 +4024,7 @@
         "startNewWorkspace": "啟動新工作區",
         "workspaceSection": "工作區",
         "noWorkspaceYet": "暫無",
-        "issueDescriptionLabel": "議題說明",
-        "namedUserUpdatedIssue": "{{name}} 更新了議題 · {{time}}",
-        "someoneUpdatedIssue": "有人更新了議題 · {{time}}"
+        "issueDescriptionLabel": "議題說明"
       },
       "LinearItemDrawer": {
         "04008e6c46": "啟動工作區",
@@ -4393,7 +4389,6 @@
         "1361275ec3": "新增 Linear 專案",
         "7f3f7b4c18": "描述（選填，markdown）",
         "d3d0998b7d": "新的 GitHub 議題",
-        "6244a02f46": "在 Linear 中開啟",
         "606a85c774": "開啟",
         "592a55611b": "嘗試選擇更多的團隊或者重新整理；團隊篩選條件適用於目前取得的議題集。",
         "618107fab3": "已取得的議題中，沒有符合所選團隊的議題",
@@ -4407,7 +4402,6 @@
         "5d2d835467": "排序",
         "5659da12fc": "分組",
         "9c57663908": "檢視",
-        "af377b13b1": "{{value0}} 檢視",
         "d47248df4d": "Linear 檢視模式",
         "f397d513e3": "返回",
         "8675cd6188": "Linear",
@@ -20122,7 +20116,6 @@
         "teamRequired": "選擇一個團隊以載入此工作區的狀態、負責人和標籤。",
         "allWorkspacesTitle": "選擇一個工作區",
         "allWorkspacesBody": "狀態、負責人和標籤篩選器使用單一 Linear 工作區的 ID。請選擇一個工作區以依這些屬性進行篩選。",
-        "clearAll": "清除所有篩選器",
         "partialCoverage": "部分",
         "partialCoverageTitle": "部分團隊可能未納入此篩選條件。開啟「篩選器」查看詳情。"
       },

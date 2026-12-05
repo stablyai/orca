@@ -3362,7 +3362,6 @@
       },
       "LinearIssueWorkspace": {
         "ad5dec37b7": "Previsualiza, edita y empieza a trabajar desde el issue seleccionado.",
-        "c23e79e5c0": "Acciones",
         "b0eac92d85": "Reintentar",
         "543970c87a": "Actividad",
         "df4c86ed12": "Cerrar",
@@ -3372,7 +3371,6 @@
         "30c1242f3a": "Copiar identificador",
         "9a9a884236": "Copiar URL",
         "97c19a84f1": "Copiar URL de Linear",
-        "f63ef94ea8": "Issues",
         "f6c6381593": "Copiar prompt",
         "5d670ec8dc": "Copiar nombre de rama sugerido",
         "937ba6ad9a": "Cargando proyectos",
@@ -3400,9 +3398,7 @@
         "startNewWorkspace": "Iniciar un espacio de trabajo nuevo",
         "workspaceSection": "Espacio de trabajo",
         "noWorkspaceYet": "Ninguno todavía",
-        "issueDescriptionLabel": "Descripción del issue",
-        "namedUserUpdatedIssue": "{{name}} actualizó el issue · {{time}}",
-        "someoneUpdatedIssue": "Alguien actualizó el issue · {{time}}"
+        "issueDescriptionLabel": "Descripción del issue"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Iniciar espacio de trabajo",
@@ -3756,7 +3752,6 @@
         "1361275ec3": "Nuevo proyecto Linear",
         "7f3f7b4c18": "Descripción (opcional, markdown)",
         "d3d0998b7d": "Nuevo issue de GitHub",
-        "6244a02f46": "Abrir en Linear",
         "606a85c774": "Abierto",
         "592a55611b": "Prueba a seleccionar más equipos o actualizar; los filtros de equipo se aplican al conjunto de issues obtenido actualmente.",
         "618107fab3": "No hay issues obtenidos que coincidan con los equipos seleccionados.",
@@ -3770,7 +3765,6 @@
         "5d2d835467": "Orden",
         "5659da12fc": "Agrupación",
         "9c57663908": "Vista",
-        "af377b13b1": "Vista {{value0}}",
         "d47248df4d": "Modo de vista de Linear",
         "f397d513e3": "Atrás",
         "8675cd6188": "Linear",
@@ -19898,7 +19892,6 @@
         "teamRequired": "Selecciona un equipo para cargar el estado, asignatarios y etiquetas de este espacio de trabajo.",
         "allWorkspacesTitle": "Selecciona un espacio de trabajo",
         "allWorkspacesBody": "Los filtros de estado, asignatario y etiquetas usan IDs de un solo espacio de trabajo de Linear. Elige un espacio de trabajo para filtrar por esos atributos.",
-        "clearAll": "Limpiar todos los filtros",
         "partialCoverage": "parcial",
         "partialCoverageTitle": "Es posible que algunos equipos queden fuera de este filtro. Abre Filtros para ver los detalles."
       },

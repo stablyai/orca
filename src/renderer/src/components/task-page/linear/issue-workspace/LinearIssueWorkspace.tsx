@@ -1,5 +1,5 @@
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useEffect, useMemo } from 'react'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 
 import { LinearIssueTextEditor } from '@/components/task-page/linear/issue-workspace/LinearIssueTextEditor'
@@ -16,7 +16,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { LinearIssueActivity } from './linear-issue-activity'
 import { LinearIssueSubIssues } from './linear-issue-sub-issues'
 import { useLinearIssueWorkspaceDetail } from './linear-issue-workspace-detail-state'
-import { LinearIssueWorkspaceHeader } from './linear-issue-workspace-header'
+import {
+  LinearIssueWorkspaceHeader,
+  type LinearIssuePosition
+} from './linear-issue-workspace-header'
 import { LinearIssueWorkspaceSidebar } from './linear-issue-workspace-sidebar'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -28,6 +31,7 @@ type LinearIssueWorkspaceProps = {
   onClose: () => void
   variant?: 'sheet' | 'page'
   backLabel?: string
+  issuePosition?: LinearIssuePosition | null
   sourceContext?: TaskSourceContext | null
 }
 
@@ -48,6 +52,7 @@ function LinearIssueWorkspaceIssue({
   onClose,
   variant,
   backLabel,
+  issuePosition,
   sourceContext,
   requestKey
 }: LinearIssueWorkspaceIssueProps): React.JSX.Element {
@@ -84,21 +89,63 @@ function LinearIssueWorkspaceIssue({
     openLinearIssueWorkspaceOrStart(detail.displayed, () => onUse(detail.displayed))
   }, [detail.displayed, onUse])
 
+  // Page-mode keyboard navigation: Esc returns to list/board; [ / ] steps to previous/next issue.
+  useEffect(() => {
+    if (variant !== 'page') {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
+        return
+      }
+      const target = event.target instanceof HTMLElement ? event.target : null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          target.closest(
+            '[role="dialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]'
+          ))
+      ) {
+        return
+      }
+      if (document.querySelector('[role="dialog"]')) {
+        return
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose()
+      } else if (event.key === '[' && issuePosition?.onPrev) {
+        event.preventDefault()
+        issuePosition.onPrev()
+      } else if (event.key === ']' && issuePosition?.onNext) {
+        event.preventDefault()
+        issuePosition.onNext()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [issuePosition, onClose, variant])
+
   const content = (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-editor-surface">
       <LinearIssueWorkspaceHeader
         issue={detail.displayed}
+        comments={detail.comments}
         issueLoading={detail.issueLoading}
         attachedWorkspace={attachedWorkspace !== null}
         variant={variant}
         backLabel={backLabel}
+        issuePosition={issuePosition}
         onClose={onClose}
         onOpenOrUseIssue={handleOpenOrUseIssue}
         onUseIssue={handleUseIssue}
       />
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
-        <div className="mx-auto grid w-full grid-cols-1 gap-10 px-7 py-10 lg:grid-cols-[minmax(0,1fr)_320px] lg:px-10 xl:px-12">
-          <main className="min-w-0">
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto scrollbar-sleek lg:grid-cols-[minmax(0,1fr)_280px] lg:overflow-hidden">
+        <main className="min-w-0 px-6 py-5 lg:h-full lg:overflow-y-auto lg:px-8 lg:scrollbar-sleek">
+          <div className="mx-auto max-w-3xl">
             <LinearIssueTextEditor issue={detail.displayed} sourceContext={sourceContext} />
             <LinearIssueSubIssues
               issue={detail.displayed}
@@ -114,23 +161,22 @@ function LinearIssueWorkspaceIssue({
               onCommentAdded={detail.handleCommentAdded}
               sourceContext={sourceContext}
             />
-          </main>
-          <LinearIssueWorkspaceSidebar
-            issue={detail.displayed}
-            comments={detail.comments}
-            editState={detail.editState}
-            attachedWorkspaceLabel={attachedWorkspaceLabel}
-            onOpenAttachedWorkspace={handleOpenOrUseIssue}
-            sourceContext={sourceContext}
-          />
-        </div>
+          </div>
+        </main>
+        <LinearIssueWorkspaceSidebar
+          issue={detail.displayed}
+          editState={detail.editState}
+          attachedWorkspaceLabel={attachedWorkspaceLabel}
+          onOpenAttachedWorkspace={handleOpenOrUseIssue}
+          sourceContext={sourceContext}
+        />
       </div>
     </div>
   )
 
   if (variant === 'page') {
     return (
-      <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-md border border-border/50 bg-background shadow-sm">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden bg-editor-surface">
         {content}
       </div>
     )
@@ -141,7 +187,7 @@ function LinearIssueWorkspaceIssue({
       <SheetContent
         side="right"
         showCloseButton={false}
-        className="w-[min(92vw,1180px)] bg-background p-0 sm:max-w-[1180px]"
+        className="w-[min(92vw,1180px)] sm:max-w-[1180px]"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <VisuallyHidden.Root asChild>
@@ -171,14 +217,13 @@ export default function LinearIssueWorkspace({
   onClose,
   variant = 'sheet',
   backLabel = 'Back',
+  issuePosition,
   sourceContext
 }: LinearIssueWorkspaceProps): React.JSX.Element {
   const settings = useAppStore((state) => state.settings)
   if (!issue) {
     if (variant === 'page') {
-      return (
-        <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-md border border-border/50 bg-background shadow-sm" />
-      )
+      return <div className="flex h-full min-h-0 flex-col overflow-hidden bg-editor-surface" />
     }
     return <Sheet open={false} onOpenChange={(open) => !open && onClose()} />
   }
@@ -192,6 +237,7 @@ export default function LinearIssueWorkspace({
       onClose={onClose}
       variant={variant}
       backLabel={backLabel}
+      issuePosition={issuePosition}
       sourceContext={sourceContext}
       requestKey={requestKey}
     />

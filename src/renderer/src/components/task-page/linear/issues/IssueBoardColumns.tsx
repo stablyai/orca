@@ -1,3 +1,6 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Plus } from 'lucide-react'
+
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { cn } from '@/lib/class-names'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
@@ -6,14 +9,24 @@ import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
-import { LinearStateCell } from './task-page-linear-state-cell'
-import { formatRelativeTime } from '../../task-page-source-context'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useAppStore } from '@/store/index'
+import { LinearStatusIcon } from './linear-status-icon'
+import { LinearColumnQuickAdd } from './LinearColumnQuickAdd'
+import { LinearBoardCard } from './LinearBoardCard'
+import {
+  matchesLinearStagePreset,
+  type LinearGroupSection,
+  type LinearStagePreset
+} from './task-page-linear-issue-grouping'
+
 export function TaskPageLinearIssueBoardColumns({
-  model
+  model,
+  stagePreset = 'all',
+  showEmptyColumns = false
 }: {
   model: TaskPageComposerActionsModel
+  stagePreset?: LinearStagePreset
+  showEmptyColumns?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const {
@@ -33,197 +46,292 @@ export function TaskPageLinearIssueBoardColumns({
     handleLinearBoardCardDragStart,
     handleLinearBoardDragOver,
     handleLinearBoardDrop,
-    handleOpenOrUseLinearItem
+    handleOpenOrUseLinearItem,
+    availableTeams,
+    linearTeamSelection,
+    selectedLinearProject,
+    linearAttributeFilter,
+    setLinearRefreshNonce,
+    setNewLinearIssueOpen,
+    setNewLinearIssueTitle,
+    setNewLinearIssueBody,
+    setNewLinearIssueTeamId,
+    setNewLinearIssueProjectId
   } = model
+
+  const [quickAddSectionKey, setQuickAddSectionKey] = useState<string | null>(null)
+  const [panning, setPanning] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const panStateRef = useRef<{ startX: number; scrollLeft: number } | null>(null)
+  const panCleanupRef = useRef<(() => void) | null>(null)
+
+  useEffect(
+    () => () => {
+      panCleanupRef.current?.()
+    },
+    []
+  )
+
+  const defaultTeam =
+    availableTeams.find((team) => team.id === selectedLinearProject?.teams?.[0]?.id) ??
+    availableTeams.find((team) => linearTeamSelection.has(team.id)) ??
+    availableTeams[0] ??
+    null
+
+  const openFullCreateModal = useCallback(() => {
+    const issueDraft = useAppStore.getState().newLinearIssueDraft
+    setNewLinearIssueTitle(issueDraft?.title ?? '')
+    setNewLinearIssueBody(issueDraft?.body ?? '')
+    const projectTeamId =
+      selectedLinearProject?.teams?.[0]?.id ??
+      availableTeams.find((team) => team.workspaceId === selectedLinearProject?.workspaceId)?.id
+    setNewLinearIssueTeamId(projectTeamId ?? defaultTeam?.id ?? null)
+    setNewLinearIssueProjectId(selectedLinearProject?.id ?? null)
+    setNewLinearIssueOpen(true)
+  }, [
+    availableTeams,
+    defaultTeam?.id,
+    selectedLinearProject,
+    setNewLinearIssueBody,
+    setNewLinearIssueOpen,
+    setNewLinearIssueProjectId,
+    setNewLinearIssueTeamId,
+    setNewLinearIssueTitle
+  ])
+
+  const handleQuickAddTrigger = useCallback(
+    (section: LinearGroupSection, event: React.MouseEvent<HTMLButtonElement>) => {
+      event.stopPropagation()
+      if (event.shiftKey || !defaultTeam) {
+        openFullCreateModal()
+        return
+      }
+      setQuickAddSectionKey(section.key)
+    },
+    [defaultTeam, openFullCreateModal]
+  )
+
+  const handleBoardMouseDown = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) {
+      return
+    }
+    const target = event.target instanceof HTMLElement ? event.target : null
+    if (
+      !target ||
+      target.closest('button, a, input, textarea, select, [draggable="true"], [role="button"]')
+    ) {
+      return
+    }
+    const container = scrollRef.current
+    if (!container || container.scrollWidth <= container.clientWidth) {
+      return
+    }
+    panCleanupRef.current?.()
+    panStateRef.current = {
+      startX: event.clientX,
+      scrollLeft: container.scrollLeft
+    }
+    setPanning(true)
+
+    const onMouseMove = (moveEvent: MouseEvent): void => {
+      const pan = panStateRef.current
+      if (!pan || !scrollRef.current) {
+        return
+      }
+      scrollRef.current.scrollLeft = pan.scrollLeft - (moveEvent.clientX - pan.startX)
+    }
+    const teardown = (): void => {
+      panStateRef.current = null
+      panCleanupRef.current = null
+      setPanning(false)
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', teardown)
+      window.removeEventListener('blur', teardown)
+    }
+    panCleanupRef.current = teardown
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', teardown)
+    window.addEventListener('blur', teardown)
+  }, [])
+
+  const inheritedAssigneeId =
+    linearAttributeFilter.assignee?.kind === 'user' ? linearAttributeFilter.assignee.id : null
+  const inheritedPriority =
+    linearAttributeFilter.priorities.length === 1 ? linearAttributeFilter.priorities[0] : undefined
+
+  const visibleSections = linearBoardSections
+    .map((section) =>
+      stagePreset === 'all'
+        ? section
+        : {
+            ...section,
+            issues: section.issues.filter((issue) =>
+              matchesLinearStagePreset(issue.state.type, stagePreset)
+            )
+          }
+    )
+    .filter((section) => {
+      if (section.state && !matchesLinearStagePreset(section.state.type, stagePreset)) {
+        return false
+      }
+      if (section.issues.length > 0) {
+        return true
+      }
+      // Always reveal empty workflow columns while dragging so you can drop into any stage.
+      return showEmptyColumns || linearBoardDraggingIssueId !== null
+    })
+
   return (
-    <div className="grid min-w-0 gap-3 p-3 md:grid-cols-2 xl:grid-cols-3">
-      {linearBoardSections.map((section) => (
-        <section
-          key={section.key}
-          onDragOver={(event) => handleLinearBoardDragOver(section, event)}
-          onDrop={(event) => void handleLinearBoardDrop(section, event)}
-          className={cn(
-            'min-h-0 rounded-md border border-border/50 bg-muted/20 transition-[border-color,box-shadow]',
-            linearBoardDragOverKey === section.key && 'border-ring/70 ring-1 ring-ring/70'
-          )}
-        >
-          <div className="flex h-9 items-center justify-between border-b border-border/50 px-3">
-            <span className="truncate text-xs font-medium text-foreground">{section.label}</span>
-            <span className="text-[11px] text-muted-foreground">{section.issues.length}</span>
-          </div>
-          <div className="space-y-2 p-2">
-            {section.issues.map((issue) => {
-              const selected = issue.id === selectedLinearIssueId
-              const labels = issue.labels.slice(0, 2)
-              const dragging = linearBoardDraggingIssueId === issue.id
-              const updating = linearBoardUpdatingIssueIds.has(issue.id)
-              const teamLabel =
-                selectedLinearWorkspaceId === 'all' && issue.workspaceName
-                  ? `${issue.workspaceName} / ${issue.team.name}`
-                  : issue.team.name
-              const attachedWorkspace = findLinearIssueWorkspaceAttachmentInIndex(
-                linearIssueAttachmentIndex,
-                issue
-              )
-              const attachedWorkspaceLabel = attachedWorkspace
-                ? getWorktreeAttachmentLabel(attachedWorkspace)
-                : null
-              return (
-                <div
-                  key={issue.id}
-                  role="button"
-                  tabIndex={0}
-                  draggable={linearStatusBoardEnabled && !updating}
-                  aria-current={selected ? 'true' : undefined}
-                  data-current={selected ? 'true' : undefined}
-                  aria-disabled={updating ? 'true' : undefined}
-                  onDragStart={(event) => handleLinearBoardCardDragStart(issue, event)}
-                  onDragEnd={() => {
-                    setLinearBoardDraggingIssueId(null)
-                    setLinearBoardDragOverKey(null)
-                  }}
-                  onClick={() => openLinearDetailPage(issue)}
-                  onKeyDown={(e) => {
-                    if (e.target !== e.currentTarget) {
-                      return
+    <div
+      ref={scrollRef}
+      onMouseDown={handleBoardMouseDown}
+      className={cn(
+        'flex h-full min-h-0 flex-1 items-start gap-2.5 overflow-x-auto overflow-y-hidden p-3 scrollbar-sleek',
+        panning ? 'cursor-grabbing select-none' : 'cursor-grab'
+      )}
+    >
+      {visibleSections.map((section) => {
+        const isDragTarget = linearBoardDragOverKey === section.key
+        const isQuickAddOpen = quickAddSectionKey === section.key && defaultTeam !== null
+        const quickAddPriority =
+          section.priority !== undefined ? section.priority : inheritedPriority
+
+        return (
+          <section
+            key={section.key}
+            onDragOver={(event) => handleLinearBoardDragOver(section, event)}
+            onDragLeave={(event) => {
+              const related = event.relatedTarget instanceof Node ? event.relatedTarget : null
+              if (!event.currentTarget.contains(related)) {
+                setLinearBoardDragOverKey((current) => (current === section.key ? null : current))
+              }
+            }}
+            onDrop={(event) => void handleLinearBoardDrop(section, event)}
+            className={cn(
+              'group/col flex max-h-full w-[316px] shrink-0 cursor-default flex-col rounded-lg border border-border bg-[color-mix(in_srgb,var(--foreground)_2.5%,var(--editor-surface))] transition-[border-color,box-shadow,background-color]',
+              isDragTarget && 'border-ring/70 bg-accent/25 ring-1 ring-ring/60'
+            )}
+          >
+            <div className="flex h-10 flex-none items-center justify-between gap-2 px-2.5">
+              <div className="flex min-w-0 items-center gap-2">
+                {section.state ? (
+                  <LinearStatusIcon type={section.state.type} color={section.state.color} />
+                ) : section.priority !== undefined ? (
+                  <LinearPriorityIcon priority={section.priority} className="size-3.5" />
+                ) : null}
+                <h3 className="truncate text-[13px] font-medium text-foreground">
+                  {section.label}
+                </h3>
+                <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                  {section.issues.length}
+                </span>
+              </div>
+              {availableTeams.length > 0 ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost-muted"
+                      size="icon-xs"
+                      onClick={(event) => handleQuickAddTrigger(section, event)}
+                      aria-label={t(
+                        'auto.components.TaskPage.linearAddIssueToSection',
+                        'Add issue to {{value0}}',
+                        { value0: section.label }
+                      )}
+                    >
+                      <Plus className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={4}>
+                    {t(
+                      'auto.components.TaskPage.linearQuickAddTooltip',
+                      'Add issue (hold Shift for full form)'
+                    )}
+                  </TooltipContent>
+                </Tooltip>
+              ) : null}
+            </div>
+
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 pb-2 scrollbar-sleek">
+              {section.issues.map((issue) => {
+                const attachedWorkspace = findLinearIssueWorkspaceAttachmentInIndex(
+                  linearIssueAttachmentIndex,
+                  issue
+                )
+                const teamLabel =
+                  selectedLinearWorkspaceId === 'all' && issue.workspaceName
+                    ? `${issue.workspaceName} / ${issue.team.name}`
+                    : issue.team.name
+                const updating = linearBoardUpdatingIssueIds.has(issue.id)
+
+                return (
+                  <LinearBoardCard
+                    key={issue.id}
+                    issue={issue}
+                    selected={issue.id === selectedLinearIssueId}
+                    dragging={linearBoardDraggingIssueId === issue.id}
+                    updating={updating}
+                    draggable={linearStatusBoardEnabled && !updating}
+                    teamLabel={teamLabel}
+                    attachedWorkspace={attachedWorkspace !== null}
+                    attachedWorkspaceLabel={
+                      attachedWorkspace ? getWorktreeAttachmentLabel(attachedWorkspace) : null
                     }
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      openLinearDetailPage(issue)
-                    }
+                    displayProperties={effectiveLinearDisplayProperties}
+                    sourceContext={linearTaskSourceContext}
+                    onDragStart={(event) => handleLinearBoardCardDragStart(issue, event)}
+                    onDragEnd={() => {
+                      setLinearBoardDraggingIssueId(null)
+                      setLinearBoardDragOverKey(null)
+                    }}
+                    onOpenDetail={() => openLinearDetailPage(issue)}
+                    onOpenOrUse={() => handleOpenOrUseLinearItem(issue)}
+                  />
+                )
+              })}
+
+              {isQuickAddOpen && defaultTeam ? (
+                <LinearColumnQuickAdd
+                  teamId={
+                    availableTeams.find((team) => team.id === section.teamId)?.id ?? defaultTeam.id
+                  }
+                  workspaceId={
+                    availableTeams.find((team) => team.id === section.teamId)?.workspaceId ??
+                    defaultTeam.workspaceId
+                  }
+                  stateId={section.stateId}
+                  targetStateName={section.state?.name}
+                  priority={quickAddPriority}
+                  assigneeId={section.assigneeId ?? inheritedAssigneeId}
+                  projectId={selectedLinearProject?.id ?? null}
+                  sourceContext={linearTaskSourceContext}
+                  onCreated={() => {
+                    setQuickAddSectionKey(null)
+                    setLinearRefreshNonce((n) => n + 1)
                   }}
-                  className={cn(
-                    'group/row cursor-pointer rounded-md border border-border/50 bg-background px-3 py-2 text-left transition hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-                    linearStatusBoardEnabled && !updating && 'cursor-grab active:cursor-grabbing',
-                    selected && 'bg-accent',
-                    dragging && 'opacity-50',
-                    updating && 'cursor-wait opacity-70'
+                  onCancel={() => setQuickAddSectionKey(null)}
+                />
+              ) : null}
+
+              {availableTeams.length > 0 && !isQuickAddOpen ? (
+                <button
+                  type="button"
+                  onClick={(event) => handleQuickAddTrigger(section, event)}
+                  title={t(
+                    'auto.components.TaskPage.linearQuickAddTooltip',
+                    'Add issue (hold Shift for full form)'
                   )}
+                  className="flex h-7 w-full cursor-pointer items-center justify-center gap-1 rounded-md text-2xs font-medium text-muted-foreground opacity-70 transition hover:bg-accent/50 hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
-                  <div className="flex min-w-0 items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
-                        {effectiveLinearDisplayProperties.has('priority') ? (
-                          <LinearPriorityIcon priority={issue.priority} className="size-3.5" />
-                        ) : null}
-                        <span className="truncate">{issue.identifier}</span>
-                      </div>
-                      <h3 className="mt-1 line-clamp-2 text-[13px] font-medium leading-snug text-foreground">
-                        {issue.title}
-                      </h3>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            // Why: solid primary when a workspace is already linked so Open reads stronger than Start.
-                            variant={attachedWorkspace ? 'default' : 'ghost'}
-                            size="icon-xs"
-                            data-contextual-tour-target="tasks-start-workspace"
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              handleOpenOrUseLinearItem(issue)
-                            }}
-                            aria-label={
-                              attachedWorkspace
-                                ? t(
-                                    'auto.components.TaskPage.linearOpenAttachedWorkspace',
-                                    'Open workspace attached to {{value0}}',
-                                    {
-                                      value0: issue.identifier
-                                    }
-                                  )
-                                : t(
-                                    'auto.components.TaskPage.ff90d0abc7',
-                                    'Start workspace from {{value0}}',
-                                    {
-                                      value0: issue.identifier
-                                    }
-                                  )
-                            }
-                          >
-                            {attachedWorkspace ? (
-                              <FolderOpen className="size-3.5" />
-                            ) : (
-                              <ArrowRight className="size-3.5" />
-                            )}
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent side="bottom" sideOffset={6}>
-                          {attachedWorkspace
-                            ? t('auto.components.TaskPage.606a85c774', 'Open')
-                            : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
-                        </TooltipContent>
-                      </Tooltip>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          openAppHttpLink(issue.url, { event })
-                        }}
-                        aria-label={t(
-                          'auto.components.TaskPage.246bd64aed',
-                          'Open {{value0}} in Linear',
-                          {
-                            value0: issue.identifier
-                          }
-                        )}
-                      >
-                        <ExternalLink className="size-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                    {effectiveLinearDisplayProperties.has('state') ? (
-                      <LinearStateCell
-                        issue={issue}
-                        className="px-1.5 py-0.5"
-                        sourceContext={linearTaskSourceContext}
-                      />
-                    ) : null}
-                    {effectiveLinearDisplayProperties.has('assignee') ? (
-                      <span>
-                        {issue.assignee?.displayName ??
-                          t('auto.components.TaskPage.42a9160321', 'Unassigned')}
-                      </span>
-                    ) : null}
-                    {effectiveLinearDisplayProperties.has('team') ? (
-                      <span className="truncate">{teamLabel}</span>
-                    ) : null}
-                    {effectiveLinearDisplayProperties.has('updated') ? (
-                      <span>{formatRelativeTime(issue.updatedAt)}</span>
-                    ) : null}
-                    {attachedWorkspaceLabel ? (
-                      <span className="inline-flex min-w-0 items-center gap-1">
-                        <FolderOpen className="size-3 shrink-0" />
-                        <span className="truncate">{attachedWorkspaceLabel}</span>
-                      </span>
-                    ) : null}
-                  </div>
-                  {effectiveLinearDisplayProperties.has('labels') && issue.labels.length > 0 ? (
-                    <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1">
-                      {labels.map((label) => (
-                        <span
-                          key={label}
-                          className="max-w-[140px] truncate rounded-full border border-border/50 bg-muted/35 px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                        >
-                          {label}
-                        </span>
-                      ))}
-                      {issue.labels.length > labels.length ? (
-                        <span className="text-[10px] text-muted-foreground">
-                          +{issue.labels.length - labels.length}
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      ))}
+                  <Plus className="size-3.5" />
+                  <span>{t('auto.components.TaskPage.linearAddIssueShort', 'Add issue')}</span>
+                </button>
+              ) : null}
+            </div>
+          </section>
+        )
+      })}
     </div>
   )
 }

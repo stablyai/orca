@@ -4043,7 +4043,6 @@
       },
       "LinearIssueWorkspace": {
         "ad5dec37b7": "Das ausgewählte Issue in der Vorschau anzeigen, bearbeiten und die Arbeit daran starten.",
-        "c23e79e5c0": "Aktionen",
         "b0eac92d85": "Erneut versuchen",
         "543970c87a": "Aktivität",
         "df4c86ed12": "Schließen",
@@ -4053,7 +4052,6 @@
         "30c1242f3a": "Kennung kopieren",
         "9a9a884236": "URL kopieren",
         "97c19a84f1": "Linear-URL kopieren",
-        "f63ef94ea8": "Issues",
         "f6c6381593": "Prompt kopieren",
         "5d670ec8dc": "Vorgeschlagenen Branch-Namen kopieren",
         "937ba6ad9a": "Projekte werden geladen",
@@ -4081,9 +4079,7 @@
         "startNewWorkspace": "Neuen Arbeitsbereich starten",
         "workspaceSection": "Arbeitsbereich",
         "noWorkspaceYet": "Noch keiner",
-        "issueDescriptionLabel": "Issue-Beschreibung",
-        "namedUserUpdatedIssue": "{{name}} hat das Issue aktualisiert · {{time}}",
-        "someoneUpdatedIssue": "Jemand hat das Issue aktualisiert · {{time}}"
+        "issueDescriptionLabel": "Issue-Beschreibung"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Arbeitsbereich starten",
@@ -4451,7 +4447,6 @@
         "1361275ec3": "Neues Linear-Projekt",
         "7f3f7b4c18": "Beschreibung (optional, Markdown)",
         "d3d0998b7d": "Neues GitHub-Issue",
-        "6244a02f46": "In Linear öffnen",
         "606a85c774": "Offen",
         "592a55611b": "Weitere Teams auswählen oder aktualisieren; Teamfilter gelten für die aktuell abgerufenen Issues.",
         "618107fab3": "Keine abgerufenen Issues entsprechen den ausgewählten Teams",
@@ -4465,7 +4460,6 @@
         "5d2d835467": "Sortierung",
         "5659da12fc": "Gruppierung",
         "9c57663908": "Ansicht",
-        "af377b13b1": "{{value0}}-Ansicht",
         "d47248df4d": "Linear-Ansichtsmodus",
         "f397d513e3": "Zurück",
         "8675cd6188": "Linear",
@@ -20361,7 +20355,6 @@
         "teamRequired": "Ein Team auswählen, um Status, Zuständige und Labels für diesen Arbeitsbereich zu laden.",
         "allWorkspacesTitle": "Einen Arbeitsbereich auswählen",
         "allWorkspacesBody": "Status-, Zuständigkeits- und Label-Filter verwenden IDs aus einem einzelnen Linear-Arbeitsbereich. Einen Arbeitsbereich auswählen, um nach diesen Attributen zu filtern.",
-        "clearAll": "Alle Filter zurücksetzen",
         "partialCoverage": "teilweise",
         "partialCoverageTitle": "Einige Teams werden von diesem Filter möglicherweise nicht erfasst. Für Details die Filter öffnen."
       },

@@ -18,6 +18,7 @@ import { groupLinearIssues } from './task-page-linear-issue-grouping'
 import type { LinearGroupSection } from './task-page-linear-issue-grouping'
 
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { useTeamsStates } from '@/lib/work-items/linear/useIssueMetadata'
 import type { LinearWorkflowState } from '../../../../../../shared/linear/workspace-types'
 
 export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel) {
@@ -25,6 +26,10 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
     settings,
     invalidateLinearIssueLists,
     linearTaskSourceContext,
+    selectedLinearWorkspaceId,
+    availableTeams,
+    linearTeamSelection,
+    linearViewMode,
     linearGroupBy,
     linearOrderBy,
     setLinearDisplayProperties,
@@ -35,18 +40,46 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
     linearBoardUpdatingIssueIds,
     setLinearBoardUpdatingIssueIds,
     filteredLinearIssues,
-    pagedLinearIssues
+    orderedLinearIssues
   } = model
+  const linearStatusBoardEnabled = linearGroupBy === 'none' || linearGroupBy === 'status'
+  const scopedWorkspaceId =
+    selectedLinearWorkspaceId && selectedLinearWorkspaceId !== 'all'
+      ? selectedLinearWorkspaceId
+      : null
+  const boardTeamIds = useMemo(() => {
+    if (linearViewMode !== 'board' || !linearStatusBoardEnabled || !scopedWorkspaceId) {
+      return [] as string[]
+    }
+    const workspaceTeams = availableTeams.filter(
+      (team) => !team.workspaceId || team.workspaceId === scopedWorkspaceId
+    )
+    if (linearTeamSelection.size > 0) {
+      return workspaceTeams
+        .filter((team) => linearTeamSelection.has(team.id))
+        .map((team) => team.id)
+    }
+    return workspaceTeams.slice(0, 3).map((team) => team.id)
+  }, [
+    availableTeams,
+    linearStatusBoardEnabled,
+    linearTeamSelection,
+    linearViewMode,
+    scopedWorkspaceId
+  ])
+  const providerSettings = linearTaskSourceContext ?? defaultScopeSource(settings)
+  const boardStates = useTeamsStates(boardTeamIds, providerSettings, scopedWorkspaceId)
   const linearBoardSections = useMemo(
     () =>
       groupLinearIssues(
-        pagedLinearIssues,
+        orderedLinearIssues,
         linearGroupBy === 'none' ? 'status' : linearGroupBy,
-        linearOrderBy
+        linearOrderBy,
+        translate,
+        linearStatusBoardEnabled ? boardStates.data : undefined
       ),
-    [pagedLinearIssues, linearGroupBy, linearOrderBy]
+    [orderedLinearIssues, linearGroupBy, linearOrderBy, linearStatusBoardEnabled, boardStates.data]
   )
-  const linearStatusBoardEnabled = linearGroupBy === 'none' || linearGroupBy === 'status'
   const handleLinearBoardCardDragStart = useCallback(
     (issue: LinearIssue, event: React.DragEvent<HTMLDivElement>) => {
       if (!linearStatusBoardEnabled || linearBoardUpdatingIssueIds.has(issue.id)) {
@@ -102,11 +135,7 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
         return next
       })
       try {
-        const states = await linearTeamStates(
-          linearTaskSourceContext ?? defaultScopeSource(settings),
-          issue.team.id,
-          issue.workspaceId
-        )
+        const states = await linearTeamStates(providerSettings, issue.team.id, issue.workspaceId)
         const workflowState = findLinearWorkflowStateForStatus(states, targetState)
         if (!workflowState) {
           toast.error(
@@ -126,18 +155,14 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
           type: workflowState.type,
           color: workflowState.color
         }
-        const scope = getLinearSourceScope(linearTaskSourceContext ?? defaultScopeSource(settings))
-        const result = await writeLinearIssue(
-          issue,
-          { state: nextState },
-          linearTaskSourceContext ?? defaultScopeSource(settings),
-          () =>
-            linearUpdateIssue(
-              linearTaskSourceContext ?? defaultScopeSource(settings),
-              issue.id,
-              { stateId: workflowState.id },
-              issue.workspaceId
-            )
+        const scope = getLinearSourceScope(providerSettings)
+        const result = await writeLinearIssue(issue, { state: nextState }, providerSettings, () =>
+          linearUpdateIssue(
+            providerSettings,
+            issue.id,
+            { stateId: workflowState.id },
+            issue.workspaceId
+          )
         )
         if (result.ok === false) {
           toast.error(
@@ -168,8 +193,7 @@ export function useTaskPageLinearBoard(model: TaskPageLinearListProjectionModel)
       linearBoardDraggingIssueId,
       linearBoardUpdatingIssueIds,
       linearStatusBoardEnabled,
-      linearTaskSourceContext,
-      settings,
+      providerSettings,
       setLinearBoardDragOverKey,
       setLinearBoardUpdatingIssueIds
     ]
@@ -215,7 +239,7 @@ export function getLinearStatusSectionState(
   if (!section.key.startsWith('status:')) {
     return null
   }
-  return section.issues[0]?.state ?? null
+  return section.state ?? section.issues[0]?.state ?? null
 }
 
 export function findLinearWorkflowStateForStatus(
