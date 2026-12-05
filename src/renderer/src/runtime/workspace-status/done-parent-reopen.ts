@@ -10,6 +10,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import type { WorktreeWithInlineLineage } from '../../../../shared/worktree/lineage/workspace-lineage-graph'
 import { workspaceKeyOfRow } from '../../../../shared/worktree/lineage/lineage-row-identity'
 import { lineageStoreKeyOfRow } from '../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import { isCrossStoreWorkspaceLineage } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
@@ -34,8 +35,9 @@ type ChildWork = {
   pending: Set<string>
 }
 
-/** The child's own record: its store's cross-store record first, then the raw-id records, which
- * only one host owns, so they are read only while no other host lists the same id. */
+/** The child's own record: its store's cross-store record first, then its own inline record, then
+ * the raw-id records, which only one host owns, so they are read only while no other host lists the
+ * same id. */
 function lineageCreatedAt(state: AppState, child: Worktree, uniqueId: boolean): number | undefined {
   const storeKey = lineageStoreKeyOfRow(child)
   const crossStore =
@@ -44,6 +46,12 @@ function lineageCreatedAt(state: AppState, child: Worktree, uniqueId: boolean): 
       : state.crossStoreLineageByStoreKey[storeKey]?.[workspaceKeyOfRow(child)]
   if (isCrossStoreWorkspaceLineage(crossStore)) {
     return crossStore.createdAt
+  }
+  // The row's own inline record, checked against its instance, as the sidebar nests it.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolved rows may carry an inline lineage the Worktree type omits; it is only read.
+  const inline = (child as WorktreeWithInlineLineage).lineage
+  if (inline && inline.worktreeInstanceId === child.instanceId) {
+    return inline.createdAt
   }
   if (!uniqueId) {
     return undefined
