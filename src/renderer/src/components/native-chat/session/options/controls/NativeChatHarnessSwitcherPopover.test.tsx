@@ -485,3 +485,17 @@ it('names a non-TUI agent beside the model when it has no icon', () => {
   )
   expect(screen.queryByText('· Custom')).not.toBeNull()
 })
+
+it('returns focus to the search when Clear search empties it', async () => {
+  render(<Harness onCommitRows={noop} />)
+  const search = screen.getByPlaceholderText('Search all models and agents')
+  await act(async () => {
+    fireEvent.change(search, { target: { value: 'GPT' } })
+  })
+  const clear = screen.getByRole('button', { name: 'Clear search' })
+  clear.focus()
+  await act(async () => {
+    fireEvent.click(clear)
+  })
+  expect(document.activeElement).toBe(screen.getByPlaceholderText('Search all models and agents'))
+})
