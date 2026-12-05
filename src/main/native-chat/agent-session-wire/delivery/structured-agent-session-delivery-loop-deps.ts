@@ -81,6 +81,13 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   recordRanOptions?: StructuredAgentSessionRanRecorder
   turnContext?: StructuredAgentSessionTurnContext | undefined
+  /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
+  captureTurnBaseline?: (
+    sessionId: string,
+    clientMessageId: string,
+    signal?: AbortSignal,
+    skipSnapshot?: boolean
+  ) => Promise<void>
 }
 
 export type LaunchToolsRefresh = 'due' | 'not-due' | 'pending'

@@ -58,11 +58,12 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
     selector: string,
     requiredHostId?: ExecutionHostId,
     /** One batch's owner-repo reads, shared by its lookups. */
-    reads?: ScopedWorktreeReads
+    reads?: ScopedWorktreeReads,
+    skipScoped = false
   ): Promise<ResolvedWorktree> {
     const explicitWorktreeId = this.getValidatedExplicitWorktreeIdSelector(selector)
     // Only id selectors name a repo; scoping other selectors would hide fleet-wide ambiguity.
-    if (explicitWorktreeId && !this.hasFreshResolvedWorktreeCache()) {
+    if (explicitWorktreeId && !skipScoped && !this.hasFreshResolvedWorktreeCache()) {
       const scoped = await (reads
         ? this.resolveExplicitWorktreeIdScoped(explicitWorktreeId, requiredHostId, reads)
         : requiredHostId === undefined

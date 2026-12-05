@@ -24,6 +24,8 @@ export type OpenAppHttpLinkOptions = {
   forceInApp?: boolean
   /** Explicit destination override when a surface bypasses the link setting. */
   destination?: 'orca' | 'system'
+  /** An Orca browser tab opens without selecting its workspace or taking focus. */
+  background?: boolean
 }
 
 function isEscapeModifierClick(event: AppHttpLinkClick | undefined): boolean {
@@ -44,6 +46,7 @@ export function openAppHttpLink(
   const state = appStateAccessor?.()
   const hostWorktreeId = options.worktreeId || state?.activeWorktreeId
   const host = state && hostWorktreeId ? resolveBrowserHost(state, hostWorktreeId) : null
+  const background = options.background ? { background: true } : {}
   if (options.destination === 'system') {
     return openOwnedHttpLink(url, {
       worktreeId: host?.worktreeId ?? null,
@@ -57,7 +60,8 @@ export function openAppHttpLink(
       sourceOwner: host?.owner ?? LOCAL_OWNER,
       allowRemoteInApp: Boolean(host),
       forceInApp: Boolean(host),
-      forceSystemBrowser: !host
+      forceSystemBrowser: !host,
+      ...background
     })
   }
   return openOwnedHttpLink(url, {
@@ -65,7 +69,8 @@ export function openAppHttpLink(
     sourceOwner: host?.owner ?? LOCAL_OWNER,
     allowRemoteInApp: true,
     modifierHeld: isEscapeModifierClick(options.event),
-    ...(options.forceInApp ? { forceInApp: true } : {})
+    ...(options.forceInApp ? { forceInApp: true } : {}),
+    ...background
   })
 }
 

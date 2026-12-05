@@ -1,5 +1,6 @@
 // Open conversations with queued sends always need delivery; opening also wakes leftover recovery.
 
+import { pickStillResolving } from './structured-agent-session-queued-pause'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -101,6 +102,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     | 'publishGenerationEnded'
     | 'subscribers'
   >
+  captureTurnBaseline?: StructuredAgentSessionDeliveryLoopDeps['captureTurnBaseline']
 }): StructuredAgentSessionConversationDelivery {
   const { deps, sessions, runtimeState } = input
   const { acquireAborts, deliveryOrder, startFlights, reconcileLeases } = runtimeState
@@ -146,8 +148,15 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     startProviderChild: input.startProviderChild,
     stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
     retireOutgrownChild,
-    commitPendingProviderSwitch: (sessionId) =>
-      commitPendingProviderSwitch(sessionId, { reconcile: true }),
+    // A claimed pick still resolving its account parks delivery like a pending switch; it wakes it.
+    commitPendingProviderSwitch: async (sessionId) => {
+      const session = sessions.get(sessionId)
+      return (
+        (session !== undefined &&
+          (await pickStillResolving(session, () => void loop.wake(sessionId)))) ||
+        commitPendingProviderSwitch(sessionId, { reconcile: true })
+      )
+    },
     clearProviderHandoff,
     immediatePermission: (sessionId) => {
       const record = deps.store.getRecord(sessionId)
@@ -161,6 +170,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     conversationFence: (id) => structuredAgentSessionConversationFence(deps.store, id),
     closeWhatTheUserClosed: (sessionId) => closeWhatTheUserClosed(deps, sessions, sessionId),
     turnContext: deps.turnContext,
+    ...(input.captureTurnBaseline ? { captureTurnBaseline: input.captureTurnBaseline } : {}),
     failureTextContext: async (sessionId) =>
       readStructuredAgentSessionFailureWordsContext(
         deps.store.getConversation(sessionId),

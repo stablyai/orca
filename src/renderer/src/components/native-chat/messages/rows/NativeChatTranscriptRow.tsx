@@ -256,6 +256,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
         <NativeChatResolutionReceipt
           body={receipt}
           disclosureId={message.id}
+          runtimeContext={context.runtimeContext}
           awaiting={isActionableStructuredAgentSessionPrompt(
             message.id,
             context.actionablePromptIds
