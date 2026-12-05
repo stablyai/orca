@@ -57,7 +57,10 @@ export const BACKEND_SERVICE_REGISTRY = {
 } as const satisfies Record<string, Omit<BackendServiceDescriptor, 'name'> & { name: string }>
 
 export type BackendServiceName = keyof typeof BACKEND_SERVICE_REGISTRY
-export const BACKEND_SERVICE_NAMES = ['usage', 'catalog'] as const satisfies readonly BackendServiceName[]
+export const BACKEND_SERVICE_NAMES = [
+  'usage',
+  'catalog'
+] as const satisfies readonly BackendServiceName[]
 export const BackendServiceNameSchema = lazyZodSchema(() => z.enum(BACKEND_SERVICE_NAMES))
 export const BACKEND_CAPABILITIES: readonly string[] = BACKEND_SERVICE_NAMES.flatMap(
   (name) => BACKEND_SERVICE_REGISTRY[name].capabilities
@@ -97,7 +100,11 @@ export type BackendServiceContract<
   Methods extends Record<string, { readonly params: z.ZodType; readonly result: z.ZodType }> =
     Record<string, { readonly params: z.ZodType; readonly result: z.ZodType }>,
   Events extends Record<string, z.ZodType> = Record<string, z.ZodType>
-> = { readonly service: Name; readonly methods: Methods; readonly events?: Events }
+> = {
+  readonly service: Name
+  readonly methods: Methods
+  readonly events?: Events
+}
 
 export type BackendServiceClient<Contract extends BackendServiceContract> = {
   call<K extends keyof Contract['methods'] & string>(
@@ -116,7 +123,12 @@ export type BackendServiceClient<Contract extends BackendServiceContract> = {
 export function createBackendServiceClient<Contract extends BackendServiceContract>(
   contract: Contract,
   transport: {
-    call(service: BackendServiceName, method: string, params?: unknown, signal?: AbortSignal): Promise<unknown>
+    call(
+      service: BackendServiceName,
+      method: string,
+      params?: unknown,
+      signal?: AbortSignal
+    ): Promise<unknown>
     subscribe(
       service: BackendServiceName,
       event: string,
@@ -127,7 +139,11 @@ export function createBackendServiceClient<Contract extends BackendServiceContra
 ): BackendServiceClient<Contract> {
   const { channel } = getBackendServiceDescriptor(contract.service)
   return {
-    async call(method, params, signal) {
+    async call<K extends keyof Contract['methods'] & string>(
+      method: K,
+      params: z.input<Contract['methods'][K]['params']>,
+      signal?: AbortSignal
+    ): Promise<z.output<Contract['methods'][K]['result']>> {
       const spec = contract.methods[method]
       const raw = await transport.call(
         contract.service,
@@ -135,14 +151,23 @@ export function createBackendServiceClient<Contract extends BackendServiceContra
         spec.params.parse(params),
         signal
       )
-      return spec.result.parse(raw)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spec.result.parse validates and produces z.output<Contract['methods'][K]['result']>.
+      return spec.result.parse(raw) as z.output<Contract['methods'][K]['result']>
     },
-    on(event, listener, params) {
+    on<K extends keyof NonNullable<Contract['events']> & string>(
+      event: K,
+      listener: (data: z.output<NonNullable<Contract['events']>[K]>, seq: number) => void,
+      params?: unknown
+    ): Promise<() => void> {
       const schema = contract.events?.[event]
       return transport.subscribe(
         contract.service,
         event,
-        (data, seq) => listener(schema ? schema.parse(data) : data, seq),
+        (data, seq) => {
+          const parsed = schema ? schema.parse(data) : data
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: schema.parse validates and produces z.output<NonNullable<Contract['events']>[K]>.
+          listener(parsed as z.output<NonNullable<Contract['events']>[K]>, seq)
+        },
         params
       )
     }

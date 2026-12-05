@@ -1,7 +1,10 @@
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { sampleUtilityWorkerHeaps } from './utility-worker-heap-sampler'
 import { createUtilityWorkerRelay, type UtilityWorkerRelayPort } from './utility-worker-relay'
-import type { UtilityWorkerHostEvent, UtilityWorkerHostRequest } from './utility-worker-host-protocol'
+import type {
+  UtilityWorkerHostEvent,
+  UtilityWorkerHostRequest
+} from './utility-worker-host-protocol'
 
 installFatalSignalListenerGuard()
 

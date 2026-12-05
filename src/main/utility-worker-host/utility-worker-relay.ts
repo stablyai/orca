@@ -92,9 +92,11 @@ export function createUtilityWorkerRelay(options?: {
     ackBatch: (seqs: readonly number[]): void => budget.ackBatch(seqs),
     host(request: UtilityWorkerSpawnRequest, port: UtilityWorkerRelayPort): void {
       if (stopping) {
-        send(port, { type: 'error', error: { name: 'Error', message: 'Worker relay is stopping.' } })
+        send(port, {
+          type: 'error',
+          error: { name: 'Error', message: 'Worker relay is stopping.' }
+        })
         send(port, { type: 'exit', code: 1 })
-        port.close()
         return
       }
       let worker: Worker

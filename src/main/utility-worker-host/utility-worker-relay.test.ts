@@ -1,7 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { serialize } from 'node:v8'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HostedWorker } from './hosted-worker'
 import type {
@@ -9,6 +7,43 @@ import type {
   UtilityWorkerPortEvent,
   UtilityWorkerPortRequest
 } from './utility-worker-host-protocol'
+
+const spawnedWorkers: {
+  source: string | URL
+  options: Record<string, unknown>
+  worker: FakeNodeWorker
+}[] = []
+
+class FakeNodeWorker extends EventEmitter {
+  posted: unknown[] = []
+  terminated = 0
+  terminateResolver?: () => void
+  hangTerminate = false
+
+  postMessage(message: unknown): void {
+    this.posted.push(message)
+  }
+
+  terminate(): Promise<number> {
+    this.terminated += 1
+    if (this.hangTerminate) {
+      return new Promise<number>((resolve) => {
+        this.terminateResolver = () => resolve(0)
+      })
+    }
+    queueMicrotask(() => this.emit('exit', 0))
+    return Promise.resolve(0)
+  }
+}
+
+vi.mock('../worker-threads/worker-thread-spawn', () => ({
+  spawnWorkerThread: vi.fn((source: string | URL, options: Record<string, unknown>) => {
+    const worker = new FakeNodeWorker()
+    spawnedWorkers.push({ source, options, worker })
+    return worker
+  })
+}))
+
 import { createUtilityWorkerRelay } from './utility-worker-relay'
 
 class LinkedPort<Incoming, Outgoing> extends EventEmitter implements UtilityWorkerPort<Incoming> {
@@ -50,32 +85,19 @@ function makePortPair(): [
   return [relaySide, clientSide]
 }
 
-const tempDirs: string[] = []
 afterEach(() => {
-  while (tempDirs.length > 0) {
-    rmSync(tempDirs.pop()!, { recursive: true, force: true })
-  }
+  spawnedWorkers.length = 0
+  vi.useRealTimers()
 })
 
 describe('createUtilityWorkerRelay', () => {
-  it('relays serialized replies under a credit budget and releases budget on ack', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-relay-test-'))
-    tempDirs.push(dir)
-    const entry = join(dir, 'echo-worker.cjs')
-    writeFileSync(
-      entry,
-      `const { parentPort } = require('node:worker_threads')
-parentPort.on('message', (msg) => {
-  parentPort.postMessage({ echo: msg.value, pad: 'x'.repeat(msg.pad || 0) })
-})`
-    )
-
-    const relay = createUtilityWorkerRelay({ budgetBytes: 4096, maxOldGenerationSizeMb: 128 })
+  it('relays serialized replies under a credit budget, applies heap limits, and releases budget on ack', async () => {
+    const relay = createUtilityWorkerRelay({ budgetBytes: 4096, maxOldGenerationSizeMb: 256 })
     const [relayPort, clientPort] = makePortPair()
     const acked: number[] = []
     const worker = new HostedWorker(
       1,
-      { filename: entry, name: 'orca-worktree-catalog' },
+      { filename: '/tmp/catalog-worker.js', name: 'orca-worktree-catalog' },
       clientPort,
       'test-host',
       {
@@ -90,28 +112,51 @@ parentPort.on('message', (msg) => {
       }
     )
 
-    relay.host({ type: 'spawn', id: 1, filename: entry, name: 'orca-worktree-catalog' }, relayPort)
+    relay.host(
+      {
+        type: 'spawn',
+        id: 1,
+        filename: '/tmp/catalog-worker.js',
+        name: 'orca-worktree-catalog'
+      },
+      relayPort
+    )
+
+    expect(spawnedWorkers).toHaveLength(1)
+    expect(spawnedWorkers[0].options.resourceLimits).toEqual({ maxOldGenerationSizeMb: 256 })
+    const nodeWorker = spawnedWorkers[0].worker
 
     const replies: unknown[] = []
-    const done = new Promise<void>((resolve) => {
-      worker.on('message', (msg: unknown, release?: () => void) => {
-        replies.push(msg)
-        release?.()
-        if (replies.length === 2) {
-          resolve()
-        }
-      })
+    const releases: (() => void)[] = []
+    worker.on('message', (msg: unknown, release?: () => void) => {
+      replies.push(msg)
+      if (release) {
+        releases.push(release)
+      }
     })
-    worker.postMessage({ value: 'first', pad: 3000 })
-    worker.postMessage({ value: 'second', pad: 3000 })
-    await done
 
+    // First reply is sent immediately; two large replies beyond 4096 bytes wait for ack.
+    nodeWorker.emit('message', 'orca-hosted-worker-loaded')
+    nodeWorker.emit('message', serialize({ echo: 'first', pad: 'x'.repeat(3000) }))
+    nodeWorker.emit('message', serialize({ echo: 'second', pad: 'y'.repeat(3000) }))
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+    expect(replies).toEqual([{ echo: 'first', pad: 'x'.repeat(3000) }])
+    expect(worker.unreleasedBytes).toBeGreaterThan(3000)
+
+    releases[0]()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
     expect(replies).toEqual([
       { echo: 'first', pad: 'x'.repeat(3000) },
-      { echo: 'second', pad: 'x'.repeat(3000) }
+      { echo: 'second', pad: 'y'.repeat(3000) }
     ])
-    expect(acked.length).toBeGreaterThanOrEqual(2)
+    releases[1]()
+    expect(acked).toEqual([1, 2])
     expect(worker.unreleasedBytes).toBe(0)
+
+    // Closing the consumer port terminates the underlying worker thread.
+    clientPort.close()
+    expect(nodeWorker.terminated).toBe(1)
 
     await relay.stopAll(2_000)
     expect(relay.workers.size).toBe(0)
@@ -119,37 +164,40 @@ parentPort.on('message', (msg) => {
 
   it('bounds stopAll by timeout on a missed terminate settlement and rejects late spawns', async () => {
     vi.useFakeTimers()
-    try {
-      const relay = createUtilityWorkerRelay()
-      const stuckWorker = {
-        terminate: vi.fn(() => new Promise<number>(() => {}))
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects a stuck Worker whose terminate never settles
-      relay.workers.set(99, stuckWorker as never)
+    const relay = createUtilityWorkerRelay()
+    const [relayPort, clientPort] = makePortPair()
+    relay.host(
+      {
+        type: 'spawn',
+        id: 1,
+        filename: '/tmp/catalog-worker.js',
+        name: 'orca-worktree-catalog'
+      },
+      relayPort
+    )
+    spawnedWorkers[0].worker.hangTerminate = true
 
-      let settled = false
-      const stopping = relay.stopAll(500).then(() => {
-        settled = true
-      })
-      await vi.advanceTimersByTimeAsync(499)
-      expect(settled).toBe(false)
-      await vi.advanceTimersByTimeAsync(1)
-      await stopping
-      expect(settled).toBe(true)
-      expect(stuckWorker.terminate).toHaveBeenCalledTimes(1)
+    let settled = false
+    const stopping = relay.stopAll(500).then(() => {
+      settled = true
+    })
+    await vi.advanceTimersByTimeAsync(499)
+    expect(settled).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await stopping
+    expect(settled).toBe(true)
+    expect(spawnedWorkers[0].worker.terminated).toBe(1)
+    expect(clientPort.closed).toBe(true)
 
-      const [relayPort, clientPort] = makePortPair()
-      const events: UtilityWorkerPortEvent[] = []
-      clientPort.on('message', ({ data }: { data: UtilityWorkerPortEvent }) => events.push(data))
-      relay.host(
-        { type: 'spawn', id: 2, filename: '/nonexistent.cjs', name: 'orca-worktree-catalog' },
-        relayPort
-      )
-      await vi.advanceTimersByTimeAsync(0)
-      expect(events.map((event) => event.type)).toEqual(['error', 'exit'])
-      expect(relayPort.closed).toBe(true)
-    } finally {
-      vi.useRealTimers()
-    }
+    const [lateRelayPort, lateClientPort] = makePortPair()
+    const events: UtilityWorkerPortEvent[] = []
+    lateClientPort.on('message', ({ data }: { data: UtilityWorkerPortEvent }) => events.push(data))
+    relay.host(
+      { type: 'spawn', id: 2, filename: '/nonexistent.js', name: 'orca-worktree-catalog' },
+      lateRelayPort
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(events.map((event) => event.type)).toEqual(['error', 'exit'])
+    expect(spawnedWorkers).toHaveLength(1)
   })
 })

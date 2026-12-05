@@ -2,10 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { RuntimeRpcResponse } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
-import {
-  BACKEND_CAPABILITIES,
-  BackendServiceNameSchema
-} from './backend-service-registry'
+import { BACKEND_CAPABILITIES, BackendServiceNameSchema } from './backend-service-registry'
 
 export { BACKEND_CAPABILITIES }
 

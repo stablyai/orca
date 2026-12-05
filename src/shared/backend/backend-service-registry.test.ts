@@ -56,25 +56,29 @@ describe('backend-service-registry', () => {
       appPath: '/tmp/app',
       isPackaged: false
     }
-    expect(BackendBootstrapSchema.safeParse({ ...baseBootstrap, services: ['usage'] }).success).toBe(true)
+    expect(
+      BackendBootstrapSchema.safeParse({ ...baseBootstrap, services: ['usage'] }).success
+    ).toBe(true)
     expect(
       BackendBootstrapSchema.safeParse({ ...baseBootstrap, services: [...BACKEND_SERVICE_NAMES] })
         .success
     ).toBe(true)
-    expect(BackendBootstrapSchema.safeParse({ ...baseBootstrap, services: ['unknown'] }).success).toBe(
-      false
-    )
+    expect(
+      BackendBootstrapSchema.safeParse({ ...baseBootstrap, services: ['unknown'] }).success
+    ).toBe(false)
     expect(Object.keys(BACKEND_SERVICE_REGISTRY)).toEqual(['usage', 'catalog'])
   })
 
   it('builds a typed contract client that validates params, results, and event payloads', async () => {
-    const call = vi.fn(async () => ({ ok: true }))
+    const call = vi.fn(async (): Promise<unknown> => ({ ok: true }))
     let emitEvent: ((data: unknown, seq: number) => void) | undefined
     const unsubscribe = vi.fn()
-    const subscribe = vi.fn(async (_service, _event, listener: (data: unknown, seq: number) => void) => {
-      emitEvent = listener
-      return unsubscribe
-    })
+    const subscribe = vi.fn(
+      async (_service: string, _event: string, listener: (data: unknown, seq: number) => void) => {
+        emitEvent = listener
+        return unsubscribe
+      }
+    )
 
     const usageClient = createBackendServiceClient(usageServiceContract, { call, subscribe })
     await expect(
