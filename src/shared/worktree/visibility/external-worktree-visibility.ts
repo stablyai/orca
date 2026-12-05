@@ -53,9 +53,7 @@ export function getExternalWorktreeParentPath(worktreePath: string | undefined):
   return normalized.slice(0, lastSeparatorIndex)
 }
 
-export function isLegacyRepoForExternalWorktreeVisibility(
-  repo: Pick<Repo, 'addedAt' | 'externalWorktreeVisibility' | 'externalWorktreeVisibilityLegacy'>
-): boolean {
+export function isLegacyRepoForExternalWorktreeVisibility(repo: Repo): boolean {
   if (typeof repo.externalWorktreeVisibilityLegacy === 'boolean') {
     return repo.externalWorktreeVisibilityLegacy
   }
