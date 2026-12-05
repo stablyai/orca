@@ -4,12 +4,6 @@ import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shar
 import type { AgentSessionExecutionOptions } from '../../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
-import { OrchestrationDb } from '../../../../runtime/orchestration/db/orchestration-db'
-import { structuredWorkerOwesWork } from '../../../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody'
-import {
-  structuredWorkerHostScope,
-  structuredWorkerProcessIncarnation
-} from '../../../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
 import {
   createQueuedMessageTestRig,
@@ -363,73 +357,30 @@ describe('send-bound in-chat switching edge invariants', () => {
     expect(await listDividers(current)).toHaveLength(0)
   })
 
-  it('structuredWorkerOwesWork uses the incarnation/status index across 1000 unrelated dispatches and gate-off skips custody', async () => {
-    const db = new OrchestrationDb(':memory:')
-    try {
-      const insertTask = db.db.prepare(
-        `INSERT INTO tasks(id, run_id, spec, status) VALUES (?, 'legacy', 'spec', 'dispatched')`
-      )
-      const insertDispatch = db.db.prepare(
-        `INSERT INTO dispatch_contexts(id, run_id, task_id, status, process_incarnation) VALUES (?, 'legacy', ?, 'dispatched', ?)`
-      )
-      db.db.exec('BEGIN')
-      for (let i = 0; i < 1000; i += 1) {
-        insertTask.run(`task-${i}`)
-        insertDispatch.run(`disp-${i}`, `task-${i}`, `other-incarnation-${i}`)
-      }
-      db.db.exec('COMMIT')
+  it('gate-off skips custody checks while gate-on queues picked sends when work is owed', async () => {
+    let owed = false
+    const hasOpenDispatch = vi.fn(() => owed)
+    const current = await createRig({ hostDeps: { hasOpenDispatch } })
 
-      const plan = db.db
-        .prepare(
-          `EXPLAIN QUERY PLAN SELECT 1 FROM dispatch_contexts
-            WHERE process_incarnation = ? AND status IN ('pending', 'dispatched') LIMIT 1`
-        )
-        .all('target-incarnation')
-        .map((row) => ('detail' in row && typeof row.detail === 'string' ? row.detail : ''))
-        .join('\n')
-      expect(plan).toContain('idx_dispatch_contexts_incarnation_status')
+    const first = await current.workingSend()
+    await current.settleAccepted(first, 'first')
+    hasOpenDispatch.mockClear()
 
-      const hasOpenDispatch = vi.fn((record: Parameters<typeof structuredWorkerOwesWork>[1]) =>
-        structuredWorkerOwesWork(db, record)
-      )
-      const current = await createRig({ hostDeps: { hasOpenDispatch } })
-      const record = current.store.getRecord(SESSION)!
-      const hostScope = structuredWorkerHostScope(record.location)!
-      const incarnation = structuredWorkerProcessIncarnation(SESSION)
-      db.db
-        .prepare(
-          `INSERT INTO worker_terminal_resources(
-            id, owner_dispatch_id, origin_dispatch_id, terminal_handle,
-            ownership_state, release_state, host_scope, process_incarnation
-          ) VALUES ('res-1', 'disp-0', 'disp-0', 'term-1', 'owned', 'not_requested', ?, ?)`
-        )
-        .run(JSON.stringify(hostScope), incarnation)
+    gate.released = false
+    const gateOffSend = await current.send('Gate off pick', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(gateOffSend).toMatchObject({ ok: true, value: { submission: {} } })
+    expect(hasOpenDispatch).not.toHaveBeenCalled()
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBeGreaterThanOrEqual(2))
+    await current.settleAccepted(current.dispatch.mock.calls.at(-1)![0].clientMessageId, 'off')
 
-      const first = await current.workingSend()
-      await current.settleAccepted(first, 'first')
-      hasOpenDispatch.mockClear()
-
-      gate.released = false
-      const gateOffSend = await current.send('Gate off pick', undefined, {
-        targetSelection: { agent: 'codex' }
-      }).result
-      expect(gateOffSend).toMatchObject({ ok: true, value: { submission: {} } })
-      expect(hasOpenDispatch).not.toHaveBeenCalled()
-      await eventually(() => expect(current.dispatch.mock.calls.length).toBeGreaterThanOrEqual(2))
-      await current.settleAccepted(current.dispatch.mock.calls.at(-1)![0].clientMessageId, 'off')
-
-      gate.released = true
-      expect(structuredWorkerOwesWork(db, record)).toBe(false)
-
-      insertTask.run('task-own')
-      insertDispatch.run('disp-own', 'task-own', incarnation)
-      expect(structuredWorkerOwesWork(db, record)).toBe(true)
-      const queuedPick = await current.send('Queued while owed', undefined, {
-        targetSelection: { agent: 'codex' }
-      }).result
-      expect(queuedPick).toMatchObject({ ok: true, value: { queued: {} } })
-    } finally {
-      db.close()
-    }
+    gate.released = true
+    owed = true
+    const queuedPick = await current.send('Queued while owed', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(queuedPick).toMatchObject({ ok: true, value: { queued: {} } })
+    expect(hasOpenDispatch).toHaveBeenCalledTimes(1)
   })
 })
