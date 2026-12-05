@@ -8,6 +8,7 @@ import cloudflareLogo from '@/assets/connector-brands/cloudflare.svg'
 import context7Logo from '@/assets/connector-brands/context7.svg'
 import datadogLogo from '@/assets/connector-brands/datadog.svg'
 import datadogDarkLogo from '@/assets/connector-brands/datadog-dark.svg'
+import feishuLogo from '@/assets/connector-brands/feishu.png'
 import gitlabLogo from '@/assets/connector-brands/gitlab.svg'
 import googleLogo from '@/assets/connector-brands/google.svg'
 import granolaLogo from '@/assets/connector-brands/granola.svg'
@@ -49,7 +50,7 @@ type BotAppBrand = {
 
 /** By connector id or BOT_MCP_APPS id; a new MCP app adds its logo here, and its tile to LOGO_TILES.brand. */
 const BRANDS: Readonly<Record<string, BotAppBrand>> = {
-  'feishu-local': { Icon: FeishuIcon },
+  'feishu-local': { logo: feishuLogo, Icon: FeishuIcon },
   slack: { logo: slackLogo, Icon: SlackIcon },
   google: { logo: googleLogo, Icon: GoogleIcon },
   linear: { Icon: LinearIcon },
