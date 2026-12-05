@@ -69,9 +69,9 @@ describe('Claude question replies', () => {
     const body = claudeQuestionItems({ sessionId: 'session-1', prompt })[0]!.body
 
     expect(questions.map((question) => question.freeTextInput)).toEqual([
-      { multiline: true },
-      { multiline: true },
-      { multiline: true }
+      { multiline: true, submitOnEnter: true },
+      { multiline: true, submitOnEnter: true },
+      { multiline: true, submitOnEnter: true }
     ])
     // The legacy top-level fields mirror the only question when there is just one.
     const single = claudeQuestionItems({
@@ -94,7 +94,7 @@ describe('Claude question replies', () => {
         settle: () => {}
       })!
     })[0]!.body
-    expect(single.freeTextInput).toEqual({ multiline: true })
+    expect(single.freeTextInput).toEqual({ multiline: true, submitOnEnter: true })
     expect(body.questions).toHaveLength(3)
   })
 

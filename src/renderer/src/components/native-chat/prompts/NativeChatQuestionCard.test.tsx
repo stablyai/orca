@@ -156,7 +156,7 @@ describe('NativeChatQuestionCard', () => {
     const onAnswer = vi.fn()
     renderCard({
       prompt: tabsOrSpaces,
-      freeTextInputs: [{ multiline: true }],
+      freeTextInputs: [{ multiline: true, submitOnEnter: true }],
       onAnswer
     })
     const field = container.querySelector<HTMLTextAreaElement>('textarea')!
@@ -172,6 +172,25 @@ describe('NativeChatQuestionCard', () => {
 
     expect(pressKey({ key: 'Enter' }, field).defaultPrevented).toBe(true)
     expect(onAnswer).toHaveBeenCalledWith([{ indices: [], other: '1. tabs\n2. spaces' }])
+  })
+
+  it('leaves a plain Enter as a line break when the field only supports multiline', () => {
+    const onAnswer = vi.fn()
+    renderCard({
+      prompt: tabsOrSpaces,
+      freeTextInputs: [{ multiline: true, initialValue: 'first' }],
+      onAnswer
+    })
+    const field = container.querySelector<HTMLTextAreaElement>('textarea')!
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(field, 'first\nsecond')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    // An ACP form field keeps its own newline handling: Enter must not send the answer.
+    expect(pressKey({ key: 'Enter' }, field).defaultPrevented).toBe(false)
+    expect(onAnswer).not.toHaveBeenCalled()
   })
 
   it('shows a picked preview, keeps it on a second click, and confirms the digit-named option with Enter', () => {

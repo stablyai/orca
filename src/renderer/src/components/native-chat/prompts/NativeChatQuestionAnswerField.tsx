@@ -21,6 +21,7 @@ function revealGrownField(event: React.FocusEvent<HTMLTextAreaElement>): void {
 export function NativeChatQuestionAnswerField({
   step,
   multiline,
+  submitOnEnter = false,
   value,
   chosen,
   disabled,
@@ -36,6 +37,8 @@ export function NativeChatQuestionAnswerField({
   /** The card's question index: each question's answer has its own hidden-character notice. */
   step: number
   multiline: boolean
+  /** A plain Enter sends the answer even when multiline, as the chat composer's Enter does. */
+  submitOnEnter?: boolean
   value: string
   /** The typed text is the chosen answer: the marker turns into the picked check. */
   chosen: boolean
@@ -100,15 +103,19 @@ export function NativeChatQuestionAnswerField({
             value={value}
             onChange={(e) => take(e.target, false)}
             // Shift+Enter inserts its own newline; a plain Enter submits, as the chat composer does.
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                // A held Enter would answer each following no-option step in turn.
-                if (!e.repeat) {
-                  onEnter()
-                }
-              }
-            }}
+            onKeyDown={
+              submitOnEnter
+                ? (e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      // A held Enter would answer each following no-option step in turn.
+                      if (!e.repeat) {
+                        onEnter()
+                      }
+                    }
+                  }
+                : undefined
+            }
             onClick={onPointerChoose}
             onPaste={attach?.paste}
             placeholder={placeholder}
