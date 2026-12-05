@@ -69,7 +69,7 @@ export function ComposioConnectCardBody({
             getUrl={onConnect}
             size="xs"
             className="w-auto"
-            disabled={busy}
+            disabled={busy && !pending}
             label={
               pending
                 ? t('bots.composio.openAgain', 'Open again')

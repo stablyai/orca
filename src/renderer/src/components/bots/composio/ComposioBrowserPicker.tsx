@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { toast } from 'sonner'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
@@ -19,6 +19,17 @@ export function ComposioBrowserPicker({
   url?: string
   getUrl?: () => Promise<string | null>
 }): React.JSX.Element {
+  const [preparing, setPreparing] = useState(false)
+  const source =
+    url && !preparing
+      ? { url }
+      : {
+          getUrl: () =>
+            (getUrl ? getUrl() : prepareComposioAppConnect(bot, app)).catch((error: unknown) => {
+              toast.error(botToolErrorMessage(error))
+              return null
+            })
+        }
   return (
     <ConnectorPageBrowserPicker
       bot={bot}
@@ -27,17 +38,15 @@ export function ComposioBrowserPicker({
         hostId: bot.hostId,
         googleBacked: isGoogleBackedComposioApp(app)
       })}
-      getUrl={async () => {
-        if (url) {
-          return url
-        }
-        try {
-          return await (getUrl ? getUrl() : prepareComposioAppConnect(bot, app))
-        } catch (error) {
-          toast.error(botToolErrorMessage(error))
-          return null
+      onBeforeOpen={(_destination, opening) => {
+        if (!source.url) {
+          // Publishing the pending URL can rerender the picker before this launch settles.
+          setPreparing(true)
+          const finish = () => setPreparing(false)
+          void opening.then(finish, finish)
         }
       }}
+      {...source}
       {...button}
     />
   )

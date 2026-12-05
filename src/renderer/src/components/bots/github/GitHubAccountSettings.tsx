@@ -19,7 +19,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import { awaitGitHubChange, refreshBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { GITHUB_INSTALL_FOLLOW } from '@/lib/bot-github-install-record'
 import { useBotHostPagesOpen } from '@/lib/bot-host-page'
-import { openSystemHttpLinkReportingOutcome } from '@/lib/browser/navigation/http-link-routing'
+import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import {
   type ConnectorGitHubLinkedAccount,
@@ -163,7 +163,7 @@ function GitHubLoginRow({
           size="sm"
           variant="outline"
           onClick={async () => {
-            if (await openSystemHttpLinkReportingOutcome(installUrl)) {
+            if (await openConnectorPageByDefault('cloud', null, installUrl)) {
               followInstall()
             }
           }}

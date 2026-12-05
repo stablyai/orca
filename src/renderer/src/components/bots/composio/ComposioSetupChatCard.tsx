@@ -181,21 +181,19 @@ function ConnectCard({
   )
   const pending = view.connections?.pending.find((entry) => entry.app === app.slug)
   const keyMissing = view.status !== null && view.status.key !== 'ok'
-  const connect = async (): Promise<string | null> => {
+  const connect = (): Promise<string | null> => {
     setBusy(true)
     setError(null)
-    try {
-      return await prepareComposioAppConnect(bot, app.slug, {
-        name: app.name,
-        ...(card.reason ? { reason: card.reason } : {})
+    return prepareComposioAppConnect(bot, app.slug, {
+      name: app.name,
+      ...(card.reason ? { reason: card.reason } : {})
+    })
+      .catch((caught: unknown) => {
+        setError(botToolErrorMessage(caught))
+        signIn.check(false)
+        return null
       })
-    } catch (caught) {
-      setError(botToolErrorMessage(caught))
-      signIn.check(false)
-      return null
-    } finally {
-      setBusy(false)
-    }
+      .finally(() => setBusy(false))
   }
   const needsSetUp = signIn.signIn === 'own' && !connected && !pending && !keyMissing
   return (

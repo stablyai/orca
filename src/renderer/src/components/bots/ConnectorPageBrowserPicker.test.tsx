@@ -19,6 +19,7 @@ it('discards canceled and failed lazy sign-in URLs and can retry', async () => {
     .fn<() => Promise<string | null>>()
     .mockReturnValueOnce(deferred.promise)
     .mockRejectedValueOnce(new Error('The host refused to create a URL'))
+    .mockResolvedValueOnce('file:///example.txt')
     .mockResolvedValueOnce(url)
   const render = (hostId: 'local' | 'runtime:other') => {
     act(() =>
@@ -41,6 +42,8 @@ it('discards canceled and failed lazy sign-in URLs and can retry', async () => {
     await launch()
     render('runtime:other')
     await act(async () => deferred.resolve(url))
+    expect(opened).toEqual([])
+    await launch()
     expect(opened).toEqual([])
     await launch()
     expect(opened).toEqual([])

@@ -191,7 +191,7 @@ export function BotSlackPostAs({
                 })}
           </p>
           <ConnectorPageBrowserPicker
-            key={waiting}
+            key={`${teamId}:${waiting}`}
             bot={bot}
             getUrl={() => requestApproval(waiting)}
             service="Slack"
@@ -201,13 +201,7 @@ export function BotSlackPostAs({
             className="w-auto"
             onBeforeOpen={(_destination, opening) => {
               setBusy(true)
-              const finish = async () => {
-                try {
-                  await refreshBotSlack(bot)
-                } finally {
-                  setBusy(false)
-                }
-              }
+              const finish = () => refreshBotSlack(bot).finally(() => setBusy(false))
               void opening.then(finish, finish)
             }}
           />

@@ -96,12 +96,14 @@ export function GitHubInstallBrowserPicker({
   trip,
   url,
   label,
+  ariaLabel,
   before,
   compact = false
 }: {
   trip: GitHubInstallTrip
   url: string
   label: string
+  ariaLabel?: string
   before?: ConnectorGitHubInstallation[]
   compact?: boolean
 }): React.JSX.Element {
@@ -111,6 +113,7 @@ export function GitHubInstallBrowserPicker({
       url={url}
       service="GitHub"
       label={label}
+      ariaLabel={ariaLabel}
       choices={connectorBrowserChoices('cloud', { hostId: trip.bot.hostId })}
       size={compact ? 'xs' : 'default'}
       className="w-auto"
@@ -196,6 +199,7 @@ export function GitHubInstalledRepositories({
               url={installUrl}
               before={installations}
               label={t('bots.github.setup.addShort', 'Add')}
+              ariaLabel={t('bots.github.setup.addMore', 'Add repositories or an organization')}
             />
           </div>
           <GitHubRepositoryGroups installations={installations} newInstalls={added.newInstalls} />
