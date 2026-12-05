@@ -773,11 +773,8 @@ describe('the share guard', () => {
   it('shares exactly these methods, each scoped one with its view', () => {
     // The shared agent's connectors are teammate-connectors.test.ts's.
     const connectors = /^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./
-    expect(
-      botShareMethodNames()
-        .filter((name) => !connectors.test(name))
-        .sort()
-    ).toEqual(
+    const shared = botShareMethodNames().filter((name) => !connectors.test(name))
+    expect(shared.sort()).toEqual(
       [
         'agentSession.cancel',
         'agentSession.currentRequests',
@@ -796,6 +793,7 @@ describe('the share guard', () => {
         'agentSession.queuedMessagesResume',
         'agentSession.queuedMessagesSendAll',
         'agentSession.readVisual',
+        'agentSession.readVisualImage',
         'agentSession.respondToApproval',
         'agentSession.respondToQuestion',
         'agentSession.send',

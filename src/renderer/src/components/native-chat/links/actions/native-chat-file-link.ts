@@ -23,6 +23,7 @@ function hasDirectorySeparator(pathText: string): boolean {
 function resolvePathText(
   pathText: string,
   fallbackLine: number | null,
+  fallbackColumn: number | null,
   context: NativeChatFileLinkContext
 ): NativeChatResolvedFileLink | null {
   const parsed = parseExplicitFileLinkTarget(pathText, { allowRelativeDirectoryPath: true })
@@ -37,7 +38,7 @@ function resolvePathText(
   return {
     absolutePath: resolved.absolutePath,
     line: resolved.line ?? fallbackLine,
-    column: resolved.column,
+    column: resolved.column ?? fallbackColumn,
     ...(hasDirectorySeparator(pathText) ? { isDirectoryHint: true as const } : {})
   }
 }
@@ -77,5 +78,5 @@ export function resolveNativeChatFileLink(
         }
       : null
   }
-  return resolvePathText(route.pathText, route.line, context)
+  return resolvePathText(route.pathText, route.line, route.column, context)
 }

@@ -117,10 +117,10 @@ export function renderFloatingTerminalPanelSurface(
         {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
           <div
             ref={setDragRootNode}
-            className="relative flex h-full w-full min-h-0 flex-col overflow-hidden rounded-lg border border-floating-border bg-card"
+            className="relative flex h-full w-full min-h-0 flex-col overflow-hidden rounded-lg border border-floating-border bg-card [--app-canvas:var(--bg-titlebar,var(--tab-bar,var(--card)))] [--tab-dock-base:var(--card)]"
           >
             <div
-              className="flex h-9 shrink-0 cursor-grab items-center border-b border-border bg-[var(--bg-titlebar,var(--tab-bar,var(--card)))] active:cursor-grabbing"
+              className="flex h-9 shrink-0 cursor-grab items-center bg-app-canvas active:cursor-grabbing"
               data-floating-terminal-shortcut-surface
               onPointerDown={handleDragStart}
               onPointerMove={handleDragMove}
@@ -185,7 +185,6 @@ export function renderFloatingTerminalPanelSurface(
                     onPinFile={pinFile}
                     tabBarOrder={model.tabBarOrder}
                     hoveredTabInsertion={hoveredTabInsertion}
-                    tabStripChrome="floating-panel"
                   />
                 ) : null}
               </div>
@@ -203,7 +202,7 @@ export function renderFloatingTerminalPanelSurface(
             </div>
 
             <div
-              className="relative min-h-0 flex-1 overflow-hidden bg-background"
+              className="relative min-h-0 flex-1 overflow-hidden bg-app-canvas"
               data-contextual-tour-target={
                 hasVisibleFloatingTabs ? 'floating-workspace-surface' : undefined
               }

@@ -20,6 +20,7 @@ import {
   buildMobileSessionGroupProjection,
   pruneTabGroupLayout
 } from './mobile-session-group-projection'
+import { disambiguatePlainShellTabTitles } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { buildMobileTerminalSurfaceTabs } from './mobile-session-terminal-tabs'
 import { buildMobileMarkdownTab, buildMobileFileTab } from './mobile-session-editor-tabs'
 import { buildMobileBrowserTab } from './mobile-session-browser-tabs'
@@ -129,6 +130,10 @@ export function buildMobileSessionTabSnapshots(
         .filter(isMobilePublishableBrowserWorkspace)
         .map((workspace) => workspace.id)
     })
+    const disambiguatedTerminals = disambiguatePlainShellTabTitles(
+      [...terminalTabById.values()],
+      inputs.generatedTitlesEnabled
+    )
     const tabs: RuntimeMobileSessionSnapshotTab[] = []
     const emittedEditorFileIds = new Set<string>()
     const emittedEditorTabIds = new Set<string>()
@@ -142,7 +147,14 @@ export function buildMobileSessionTabSnapshots(
         ) {
           continue
         }
-        tabs.push(...buildMobileTerminalSurfaceTabs(inputs, terminal, item.tabId))
+        tabs.push(
+          ...buildMobileTerminalSurfaceTabs(
+            inputs,
+            terminal,
+            item.tabId,
+            disambiguatedTerminals.get(terminal.id)
+          )
+        )
       } else if (item.type === 'editor') {
         const file = openFilesForWorktree?.get(item.id)
         if (!file || !isMobilePublishableOpenFile(file)) {

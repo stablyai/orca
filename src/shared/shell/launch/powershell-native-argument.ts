@@ -1,9 +1,12 @@
+// Why: PowerShell also opens and ends single-quoted strings at typographic single quotes.
+export const POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES = '\u2018\u2019\u201A\u201B'
+const SINGLE_QUOTES = new RegExp(`['${POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES}]`, 'g')
+
 export function quotePowerShellLiteral(value: string): string {
   if (/[\r\n]/.test(value)) {
     return quotePowerShellMultilineLiteral(value)
   }
-  // Why: PowerShell also ends single-quoted strings at typographic single quotes.
-  return `'${value.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')}'`
+  return `'${value.replace(SINGLE_QUOTES, '$&$&')}'`
 }
 
 /** Raw newlines submit PowerShell input and strand 5.1 without PSReadLine at >>. Backtick escapes keep one physical line
