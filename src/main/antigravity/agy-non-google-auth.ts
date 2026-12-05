@@ -76,6 +76,15 @@ function parseAuthSummary(parsed: Record<string, unknown>): AuthFileSummary {
   }
 }
 
+function parseAuthSummaryBuffer(bytes: Buffer): AuthFileSummary {
+  try {
+    const parsed: unknown = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''))
+    return isJsonObject(parsed) ? parseAuthSummary(parsed) : UNUSABLE_SUMMARY
+  } catch {
+    return UNUSABLE_SUMMARY
+  }
+}
+
 async function readBoundedAuthSummary(filePath: string): Promise<CachedAuthFile> {
   const opened = await openLocalRegularFile(filePath).catch((error: unknown) =>
     isMissingCode(error) ? ('missing' as const) : ('io-error' as const)
@@ -87,7 +96,6 @@ async function readBoundedAuthSummary(filePath: string): Promise<CachedAuthFile>
     return { statKey: 'io-error', summary: UNUSABLE_SUMMARY }
   }
   let statKey = 'io-error'
-  let text: string
   try {
     statKey = statIdentity(await opened.handle.stat({ bigint: true }))
     if (opened.stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
@@ -98,7 +106,7 @@ async function readBoundedAuthSummary(filePath: string): Promise<CachedAuthFile>
       ANTIGRAVITY_SETTINGS_MAX_BYTES,
       opened.stats.size
     )
-    text = buffer.toString('utf8').replace(/^\uFEFF/, '')
+    return { statKey, summary: parseAuthSummaryBuffer(buffer) }
   } catch (error) {
     return {
       statKey: error instanceof FileTooLargeError ? statKey : 'io-error',
@@ -106,15 +114,6 @@ async function readBoundedAuthSummary(filePath: string): Promise<CachedAuthFile>
     }
   } finally {
     await opened.handle.close().catch(() => undefined)
-  }
-  try {
-    const parsed: unknown = JSON.parse(text)
-    return {
-      statKey,
-      summary: isJsonObject(parsed) ? parseAuthSummary(parsed) : UNUSABLE_SUMMARY
-    }
-  } catch {
-    return { statKey, summary: UNUSABLE_SUMMARY }
   }
 }
 
@@ -210,11 +209,9 @@ export const agyAdminSettingsUsesGateway = async (
 export const agySettingsUseNonGoogleAuth = async (homePath: string): Promise<boolean> =>
   (await readCachedAuthFile(agyUserSettingsPath(homePath))).summary.nonGoogleSettings
 
-/** Distinguishes unusable (malformed/unreadable/oversized) user settings so callers fail closed. */
-export const agySettingsAuthState = async (
-  homePath: string
-): Promise<'google' | 'nonGoogle' | 'unusable'> => {
-  const { summary } = await readCachedAuthFile(agyUserSettingsPath(homePath))
+/** Classifies raw settings.json bytes so callers can classify and copy the exact same snapshot. */
+export function classifyAgySettingsBytes(bytes: Buffer): 'google' | 'nonGoogle' | 'unusable' {
+  const summary = parseAuthSummaryBuffer(bytes)
   return summary.unusable ? 'unusable' : summary.nonGoogleSettings ? 'nonGoogle' : 'google'
 }
 

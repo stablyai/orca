@@ -193,7 +193,8 @@ async function destinationEqualsBytes(destinationPath: string, expected: Buffer)
 export async function removeContainedSubdirectoryFile(
   home: string,
   subDir: string,
-  fileName: string
+  fileName: string,
+  assertCurrent?: () => void
 ): Promise<void> {
   const pinned = await openPinnedSubdirectory(home, [subDir], {
     create: false,
@@ -204,20 +205,15 @@ export async function removeContainedSubdirectoryFile(
   }
   try {
     await pinned.assertStillContained()
+    assertCurrent?.()
     await rm(join(pinned.dirPath, fileName), { force: true })
   } finally {
     await pinned.close()
   }
 }
 
-/** Syncs a bounded user config file into an Orca-owned agy home; removes a stale copy when absent. */
-export async function syncBoundedUserFile(
-  home: string,
-  subDir: string,
-  fileName: string,
-  sourcePath: string,
-  assertCurrent?: () => void
-): Promise<boolean> {
+/** Reads a bounded regular user file; returns null when missing. */
+export async function readBoundedUserFile(sourcePath: string): Promise<Buffer | null> {
   const opened = await openLocalRegularFile(sourcePath).catch((error: unknown) => {
     if (isMissingCode(error)) {
       return null
@@ -225,15 +221,13 @@ export async function syncBoundedUserFile(
     throw error
   })
   if (!opened) {
-    await removeContainedSubdirectoryFile(home, subDir, fileName)
-    return false
+    return null
   }
-  let content: Buffer
   try {
     if (opened.stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
       throw fileTooLargeError(opened.stats.size, ANTIGRAVITY_SETTINGS_MAX_BYTES)
     }
-    content = await readLocalFileBounded(
+    return await readLocalFileBounded(
       opened.handle,
       ANTIGRAVITY_SETTINGS_MAX_BYTES,
       opened.stats.size
@@ -241,6 +235,16 @@ export async function syncBoundedUserFile(
   } finally {
     await opened.handle.close().catch(() => undefined)
   }
+}
+
+/** Writes `content` into `<home>/<subDir>/<fileName>` safely within the Orca home if changed. */
+export async function writeBoundedUserBytes(
+  home: string,
+  subDir: string,
+  fileName: string,
+  content: Buffer,
+  assertCurrent?: () => void
+): Promise<boolean> {
   const pinned = await openPinnedSubdirectory(home, [subDir], { create: true })
   if (!pinned) {
     return false
@@ -265,6 +269,22 @@ export async function syncBoundedUserFile(
   } finally {
     await pinned.close()
   }
+}
+
+/** Syncs a bounded user config file into an Orca-owned agy home; removes a stale copy when absent. */
+export async function syncBoundedUserFile(
+  home: string,
+  subDir: string,
+  fileName: string,
+  sourcePath: string,
+  assertCurrent?: () => void
+): Promise<boolean> {
+  const content = await readBoundedUserFile(sourcePath)
+  if (!content) {
+    await removeContainedSubdirectoryFile(home, subDir, fileName, assertCurrent)
+    return false
+  }
+  return writeBoundedUserBytes(home, subDir, fileName, content, assertCurrent)
 }
 
 /** Clears stale `acp-auth-state.json` inside `<home>/<appDataDir>/cache` without traversing symlinks. */

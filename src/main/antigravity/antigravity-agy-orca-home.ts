@@ -19,11 +19,17 @@ import {
 import { hasAntigravityChatApiKey } from './antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from './antigravity-chat-credential'
 import { copyAgyLoginIntoOrcaHome } from './agy-login-copy'
-import { agySettingsAuthState, agyUserConfigPath, agyUserSettingsPath } from './agy-non-google-auth'
+import {
+  agyUserConfigPath,
+  agyUserSettingsPath,
+  classifyAgySettingsBytes
+} from './agy-non-google-auth'
 import {
   clearContainedStaleOverrideAuthState,
+  readBoundedUserFile,
   removeContainedSubdirectoryFile,
-  syncBoundedUserFile
+  syncBoundedUserFile,
+  writeBoundedUserBytes
 } from './antigravity-orca-home-config-sync'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from './antigravity-chat-home'
@@ -153,23 +159,35 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
               agyUserConfigPath(user),
               assertCurrent
             )
-          : removeContainedSubdirectoryFile(home, 'config', 'config.json'))
+          : removeContainedSubdirectoryFile(home, 'config', 'config.json', assertCurrent))
         let syncedCustomSettings = false
         if (personalChat) {
-          const settingsState = await agySettingsAuthState(user)
-          if (settingsState === 'unusable') {
+          // Read and classify one settings snapshot so an edit cannot slip between check and copy.
+          let userSettingsBytes: Buffer | null
+          try {
+            userSettingsBytes = await readBoundedUserFile(agyUserSettingsPath(user))
+          } catch (cause) {
             throw new AntigravitySignInSentence(
-              'Antigravity settings at ~/.gemini/antigravity-cli/settings.json could not be read. Fix or remove that file and try again.'
+              'Antigravity settings at ~/.gemini/antigravity-cli/settings.json could not be read. Fix or remove that file and try again.',
+              { cause }
             )
           }
-          if (settingsState === 'nonGoogle') {
-            syncedCustomSettings = await syncBoundedUserFile(
-              home,
-              ANTIGRAVITY_ACP_HOME,
-              'settings.json',
-              agyUserSettingsPath(user),
-              assertCurrent
-            )
+          if (userSettingsBytes !== null) {
+            const settingsState = classifyAgySettingsBytes(userSettingsBytes)
+            if (settingsState === 'unusable') {
+              throw new AntigravitySignInSentence(
+                'Antigravity settings at ~/.gemini/antigravity-cli/settings.json could not be read. Fix or remove that file and try again.'
+              )
+            }
+            if (settingsState === 'nonGoogle') {
+              syncedCustomSettings = await writeBoundedUserBytes(
+                home,
+                ANTIGRAVITY_ACP_HOME,
+                'settings.json',
+                userSettingsBytes,
+                assertCurrent
+              )
+            }
           }
         }
         if (!syncedCustomSettings) {
