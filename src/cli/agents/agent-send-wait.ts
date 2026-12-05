@@ -4,10 +4,9 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
+import { advertisesReplayOnly } from '../orchestration/recovery/replay-only-recipient'
 import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-flag'
 import { isOrchestrationRetryRequestId } from '../../shared/orchestration/orchestration-retry-request-id'
-import { ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY } from '../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   AGENT_WAIT_DEFAULT_MS,
   AGENT_WAIT_MAX_MS,
@@ -32,19 +31,6 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
       text: getRequiredStringFlag(flags, 'text'),
       ...(flags.get('now') === true ? { now: true } : {})
     }
-    if (requestId) {
-      const status = await client.call<RuntimeStatus>('status.get')
-      if (
-        !(status.result.capabilities ?? []).includes(
-          ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY
-        )
-      ) {
-        throw new RuntimeClientError(
-          'incompatible_runtime',
-          `This Orca host cannot honor a caller-chosen --request-id for \`orca agent send\`. Update Orca on ${hostName(client)}. Nothing was sent.`
-        )
-      }
-    }
     const response = await client
       .call<AgentSendResult>(
         'agent.send',
@@ -53,7 +39,21 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
         retryRequest
           ? { orchestrationRequestId: retryRequest, orchestrationReplayOnly: true }
           : requestId
-            ? { orchestrationRequestId: requestId }
+            ? {
+                orchestrationRequestId: requestId,
+                requestSelection: {
+                  paramsForStatus: (status) => {
+                    if (!advertisesReplayOnly(status)) {
+                      throw new RuntimeClientError(
+                        'incompatible_runtime',
+                        `This Orca host cannot honor a caller-chosen --request-id for \`orca agent send\`. Update Orca on ${hostName(client)}. Nothing was sent.`,
+                        { requestSent: false, effectsApplied: false }
+                      )
+                    }
+                    return params
+                  }
+                }
+              }
             : {}
       )
       .catch((error: unknown) => {
