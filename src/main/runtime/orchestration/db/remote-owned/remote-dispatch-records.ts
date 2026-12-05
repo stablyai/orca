@@ -129,13 +129,19 @@ export function markRemoteAskerProven(
     )
 }
 
-/** The server's state for the Dispatch, applied in its queue order. A terminal state sends any stop owed at once: its receipt is now the proof. */
+/** The server's state for the Dispatch, applied in its queue order. A terminal state sends any stop owed at once: its receipt is now the proof.
+ *  A Dispatch never leaves a terminal state there, so an older state read again (a replayed queue)
+ *  leaves a terminal record as it is. */
 export function recordRemoteDispatchState(
   db: OrchestrationDb,
   dispatchId: string,
   state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'>
 ): RemoteDispatchRow {
   const terminal = isRemoteDispatchTerminal(state)
+  const current = getRemoteDispatch(db, dispatchId)
+  if (!terminal && current && isRemoteDispatchTerminal(current)) {
+    return current
+  }
   db.db
     .prepare(
       `UPDATE remote_dispatches SET

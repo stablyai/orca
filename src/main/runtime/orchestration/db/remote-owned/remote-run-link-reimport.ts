@@ -100,21 +100,26 @@ export function rewindRemoteRunLink(
 ): RemoteRunLinkMove {
   return runLifecycleWriteTransaction(db.db, 'rewind_remote_run_link', () => {
     const link = openLink(db, conversationId)
-    return moveTo(
-      db,
-      link,
-      Math.min(after ?? link.last_imported_sequence, link.last_imported_sequence)
-    )
+    // Moving forward passes over items unread, which only --skip does.
+    if (after !== undefined && after > link.last_imported_sequence) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        `Run ${link.run_id}'s queue was imported here only through ${link.last_imported_sequence}, so it cannot be re-imported after ${after}. Pass a --from at or before ${link.last_imported_sequence}, or --skip to pass over items.`
+      )
+    }
+    return moveTo(db, link, after ?? link.last_imported_sequence)
   })
 }
 
-/** The server refused the replay: the link reads on from where it was, as if nothing was asked. */
+/** The server refused the replay: the link reads on from where it was, as if nothing was asked.
+ *  The cleared error comes back only while nothing was imported or failed since the rewind. */
 export function restoreRemoteRunLinkPosition(db: OrchestrationDb, move: RemoteRunLinkMove): void {
   db.db
     .prepare(
-      `UPDATE remote_run_links SET last_imported_sequence = MAX(last_imported_sequence, ?),
-         last_error = COALESCE(last_error, ?)
-       WHERE conversation_id = ?`
+      `UPDATE remote_run_links SET last_imported_sequence = MAX(last_imported_sequence, ?1),
+         last_error = CASE WHEN last_error IS NULL AND last_imported_sequence = ?2 THEN ?3
+           ELSE last_error END
+       WHERE conversation_id = ?4`
     )
-    .run(move.previousSequence, move.clearedError, move.conversationId)
+    .run(move.previousSequence, move.sequence, move.clearedError, move.conversationId)
 }

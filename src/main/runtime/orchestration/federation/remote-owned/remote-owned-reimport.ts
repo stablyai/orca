@@ -11,7 +11,9 @@ import {
   skipRemoteRunLinkItem
 } from '../../db/remote-owned/remote-run-link-reimport'
 import { remoteServerName } from './remote-owned-reads'
-import { explainRemoteServerFailure } from './remote-server-unreachable'
+import { behindRemoteReplayFence } from './remote-owned-replay-fence'
+import { explainRemoteServerFailure, isRemoteServerUnreachable } from './remote-server-unreachable'
+import { RemoteServerAnswerError } from '../federation-send-interrupt-capability'
 
 const REPLAY_TIMEOUT_MS = 15_000
 
@@ -55,31 +57,36 @@ export async function reimportRemoteWorkerQueue(
       clearedError: move.clearedError
     }
   }
-  const move = rewindRemoteRunLink(db, record.conversation_id, params.from)
-  const call = {
-    conversationId: record.conversation_id,
-    afterSequence: move.sequence,
-    ...(params.through === undefined ? {} : { throughSequence: params.through })
-  }
-  let replayed: number
-  try {
-    replayed = Replayed.parse(
-      await runtime.callOrchestrationWorkerServer(
+  const { move, replayed } = await behindRemoteReplayFence(record.environment_id, async () => {
+    const rewound = rewindRemoteRunLink(db, record.conversation_id, params.from)
+    const call = {
+      conversationId: record.conversation_id,
+      afterSequence: rewound.sequence,
+      ...(params.through === undefined ? {} : { throughSequence: params.through })
+    }
+    let answer: unknown
+    try {
+      answer = await runtime.callOrchestrationWorkerServer(
         record.environment_id,
         'orchestration.peerMailReplay',
         call,
         REPLAY_TIMEOUT_MS
       )
-    ).replayed
-  } catch (error) {
-    restoreRemoteRunLinkPosition(db, move)
-    throw explainRemoteServerFailure(error, {
-      server,
-      method: 'orchestration.peerMailReplay',
-      params: call,
-      dispatchId: record.dispatch_id
-    })
-  }
+    } catch (error) {
+      // Only the server's own refusal proves nothing was sent again; with no clear answer the
+      // rewound position stands, since importing an item again is safe and losing one is not.
+      if (serverRefused(error)) {
+        restoreRemoteRunLinkPosition(db, rewound)
+      }
+      throw explainRemoteServerFailure(error, {
+        server,
+        method: 'orchestration.peerMailReplay',
+        params: call,
+        dispatchId: record.dispatch_id
+      })
+    }
+    return { move: rewound, replayed: Replayed.parse(answer).replayed }
+  })
   const items =
     params.through === undefined
       ? `after ${move.sequence}`
@@ -98,4 +105,12 @@ export async function reimportRemoteWorkerQueue(
     },
     clearedError: move.clearedError
   }
+}
+
+function serverRefused(error: unknown): boolean {
+  return (
+    error instanceof RemoteServerAnswerError &&
+    error.code !== 'operation_unknown' &&
+    !isRemoteServerUnreachable(error)
+  )
 }

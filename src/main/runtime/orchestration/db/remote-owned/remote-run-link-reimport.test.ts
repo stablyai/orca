@@ -4,6 +4,7 @@ import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
 import { replayPeerRunQueue } from '../peer-runs/peer-run-queue-replay'
 import { importRemoteOwnedItem, type PulledRemoteOwnedItem } from './remote-owned-import'
+import { getRemoteDispatch, recordRemoteDispatchState } from './remote-dispatch-records'
 import { recordRemoteStart, reserveRemotePlacement } from './remote-placements'
 import {
   getRemoteRunLink,
@@ -54,7 +55,11 @@ describe('moving a remote Run queue on by hand', () => {
     })
     peerRunId = server.admitPeerRun({
       peerFingerprint: 'fp_home',
-      peerRun: { runId: homeRunId, conversationId: link.conversation_id, label: 'home' }
+      peerRun: {
+        runId: homeRunId,
+        conversationId: link.conversation_id,
+        label: 'home'
+      }
     }).run_id
     server.createTask({ id: TASK, spec: 'work', runId: peerRunId })
     dispatchId = createRootDispatch(server, TASK, 'term_worker').id
@@ -79,7 +84,10 @@ describe('moving a remote Run queue on by hand', () => {
          WHERE dispatch_id = ? AND direction = 'to_home' AND acked_at IS NULL ORDER BY sequence`
       )
       .all(link.conversation_id) as Omit<PulledRemoteOwnedItem, 'conversationId'>[]
-    return rows.map((row) => ({ ...row, conversationId: link.conversation_id }))
+    return rows.map((row) => ({
+      ...row,
+      conversationId: link.conversation_id
+    }))
   }
 
   function importAndAck(items: PulledRemoteOwnedItem[]): void {
@@ -104,7 +112,11 @@ describe('moving a remote Run queue on by hand', () => {
       subject: 'done',
       body: 'report',
       type: 'worker_done',
-      payload: JSON.stringify({ taskId: TASK, dispatchId, outcome: 'succeeded' }),
+      payload: JSON.stringify({
+        taskId: TASK,
+        dispatchId,
+        outcome: 'succeeded'
+      }),
       runId: peerRunId,
       senderDispatchId: dispatchId
     }).id
@@ -143,7 +155,10 @@ describe('moving a remote Run queue on by hand', () => {
     const replayed = pending()
     expect(replayed[0]!.sequence).toBe(before + 1)
     importAndAck(replayed)
-    expect(home.getMessageById(doneId)).toMatchObject({ type: 'worker_done', body: 'report' })
+    expect(home.getMessageById(doneId)).toMatchObject({
+      type: 'worker_done',
+      body: 'report'
+    })
     expect(getRemoteRunLink(home, link.conversation_id)!.last_imported_sequence).toBe(
       replayed.at(-1)!.sequence
     )
@@ -193,7 +208,9 @@ describe('moving a remote Run queue on by hand', () => {
       last_error: null
     })
     expect(runMail()).toEqual([
-      expect.objectContaining({ body: expect.stringContaining(`to ${stuck!.sequence}`) })
+      expect.objectContaining({
+        body: expect.stringContaining(`to ${stuck!.sequence}`)
+      })
     ])
     // The next pull takes it as imported, so its ack moves the queue on.
     expect(importRemoteOwnedItem(home, remoteServerPin(SERVER), unreadable)).toBeUndefined()
@@ -215,5 +232,52 @@ describe('moving a remote Run queue on by hand', () => {
     importRemoteOwnedItem(home, remoteServerPin(SERVER), first!)
     expect(getRemoteRunLink(home, link.conversation_id)!.last_error).toBeNull()
     expect(rest.length).toBeGreaterThan(0)
+  })
+
+  it('re-imports only from at or before what was imported here; moving forward is --skip', () => {
+    importAndAck(pending())
+    const before = getRemoteRunLink(home, link.conversation_id)!.last_imported_sequence
+    expect(() => rewindRemoteRunLink(home, link.conversation_id, before + 5)).toThrow(/--skip/)
+    expect(getRemoteRunLink(home, link.conversation_id)!.last_imported_sequence).toBe(before)
+    expect(rewindRemoteRunLink(home, link.conversation_id, before).sequence).toBe(before)
+  })
+
+  it('brings back why the queue stopped only while nothing imported since the rewind', () => {
+    importAndAck(pending())
+    noteRemoteRunLinkError(home, link.conversation_id, new Error('stuck'))
+    const quiet = rewindRemoteRunLink(home, link.conversation_id, 0)
+    restoreRemoteRunLinkPosition(home, quiet)
+    expect(getRemoteRunLink(home, link.conversation_id)!.last_error).toBe('stuck')
+
+    const move = rewindRemoteRunLink(home, link.conversation_id, 0)
+    sendWorkerDone()
+    // A live pull imports a newer item while the replay waits: the queue is moving again.
+    const [newer] = pending()
+    importRemoteOwnedItem(home, remoteServerPin(SERVER), newer!)
+    restoreRemoteRunLinkPosition(home, move)
+    expect(getRemoteRunLink(home, link.conversation_id)).toMatchObject({
+      last_error: null,
+      last_imported_sequence: newer!.sequence
+    })
+  })
+
+  it('keeps a finished Dispatch finished when a replay reads an older state of it again', () => {
+    const finished = recordRemoteDispatchState(home, dispatchId, {
+      status: 'completed',
+      worker_state: 'succeeded',
+      last_failure: null,
+      agent: null
+    })
+    const replayed = recordRemoteDispatchState(home, dispatchId, {
+      status: 'dispatched',
+      worker_state: 'ready',
+      last_failure: null,
+      agent: null
+    })
+    expect(replayed).toMatchObject({
+      status: 'completed',
+      worker_state: 'succeeded'
+    })
+    expect(getRemoteDispatch(home, dispatchId)).toEqual(finished)
   })
 })

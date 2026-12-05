@@ -1,7 +1,7 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult, renderOrchestrationArgv } from '../agent-view'
-import { remoteHost, WORKER_LIST_VIEW } from './worker-agent-views'
+import { remoteHost, remoteImportStuckNext, WORKER_LIST_VIEW } from './worker-agent-views'
 import type { WorkerListResult } from './worker-view-results'
 import {
   formatHelperStops,
@@ -246,9 +246,12 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                           : ''
                       }`
                     : `]`
+                const stuckNext = projection ? undefined : remoteImportStuckNext(worker)
                 const next = projection
                   ? ` next=${renderOrchestrationArgv(projection.nextAction.argv) ?? 'none'}`
-                  : ''
+                  : stuckNext
+                    ? ` next=${stuckNext}`
+                    : ''
                 const autoRelease = projection?.autoReleaseAt
                   ? ` auto-release=${projection.autoReleaseAt}`
                   : ''
