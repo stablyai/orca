@@ -10,6 +10,11 @@ import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowl
 import type { SessionApi } from './workspace-session-host-persistence'
 import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
 
+// It reads tab writes back from the window store; with the switch on they go to main first.
+vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
+
 const DEBOUNCE_MS = 150
 
 function sshTarget(status: SshConnectionStatus) {

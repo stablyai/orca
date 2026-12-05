@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import {
   setupLayoutOwnerRuntime,
@@ -149,7 +150,11 @@ it.each([
       if (rename && handle) {
         await runtime.renameTerminal(handle, rename)
       }
-      expect(await listed()).toMatchObject({ orphaned: true, title: expected })
+      // With main owning layout, a pane saved in main's layout is not orphaned just because the window has not shown it.
+      expect(await listed()).toMatchObject({
+        orphaned: !ORCA_LAYOUT_OWNER_IS_MAIN,
+        title: expected
+      })
     } finally {
       await runtime.onPtyExit(pane.ptyId, 0)
     }

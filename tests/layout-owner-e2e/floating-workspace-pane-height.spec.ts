@@ -191,29 +191,28 @@ test('floating tabs keep their preferred width and share constrained space befor
   const firstSlot = panel.locator(`[data-tab-strip-slot="${first}"]`)
   const width = (): Promise<number> =>
     firstSlot.evaluate((element) => element.getBoundingClientRect().width)
-  await expect.poll(width).toBeCloseTo(300, 0)
+  // E′ pill tabs cap at 220px and size short titles to content above the 88px pill floor.
+  await expect.poll(width).toBeCloseTo(220, 0)
   const singleWidth = await width()
   const strip = panel.locator('.terminal-tab-strip').first()
 
   const [, second] = await seedFloatingTerminalTabs(2)
   await expect(panel.locator(`[data-tab-strip-slot="${second}"]`)).toContainText('Go')
-  await expect.poll(width).toBeCloseTo((await strip.evaluate((el) => el.clientWidth)) / 2, 0)
-  expect(await width()).toBeLessThan(singleWidth)
-  const twoTabWidth = await width()
-  await panel.evaluate((element) => {
-    element.style.maxWidth = '540px'
-  })
-  await expect.poll(width).toBeLessThan(twoTabWidth)
-  expect(await width()).toBeCloseTo((await strip.evaluate((el) => el.clientWidth)) / 2, 0)
-  await panel.evaluate((element) => {
-    element.style.maxWidth = '660px'
-  })
-  await expect.poll(width).toBeCloseTo(twoTabWidth, 0)
+  const secondWidth = await panel
+    .locator(`[data-tab-strip-slot="${second}"]`)
+    .evaluate((element) => element.getBoundingClientRect().width)
+  expect(secondWidth).toBeGreaterThanOrEqual(88)
+  expect(secondWidth).toBeLessThan(singleWidth)
+  await expect.poll(width).toBeCloseTo(singleWidth, 0)
 
   const [, , third] = await seedFloatingTerminalTabs(3)
   await expect(panel.locator(`[data-tab-strip-slot="${third}"]`)).toContainText(
     'Another long conversation title'
   )
+  await panel.evaluate((element) => {
+    element.style.maxWidth = '420px'
+  })
+  await expect.poll(width).toBeLessThan(singleWidth)
   await expect
     .poll(() => strip.evaluate((element) => element.scrollWidth > element.clientWidth))
     .toBe(false)
@@ -222,18 +221,20 @@ test('floating tabs keep their preferred width and share constrained space befor
       .locator('[data-tab-strip-slot]')
       .evaluateAll((slots) => slots.map((element) => element.getBoundingClientRect().width))
   const crowdedWidths = await widths()
-  const stripWidth = await strip.evaluate((element) => element.clientWidth)
-  expect(crowdedWidths.every((value) => value >= 144)).toBe(true)
-  expect(crowdedWidths.reduce((sum, value) => sum + value, 0)).toBeCloseTo(stripWidth, 0)
+  expect(crowdedWidths.every((value) => value >= 88)).toBe(true)
+  expect(crowdedWidths[0]).toBeLessThan(singleWidth)
   expect(crowdedWidths[0]).toBeCloseTo(crowdedWidths[2], 0)
-  expect(crowdedWidths[1]).toBeCloseTo(crowdedWidths[0], 0)
+  await panel.evaluate((element) => {
+    element.style.maxWidth = '660px'
+  })
+  await expect.poll(width).toBeGreaterThan(crowdedWidths[0])
 
   await seedFloatingTerminalTabs(12)
   await expect(panel.locator('[data-tab-strip-slot]')).toHaveCount(12)
   await expect
     .poll(() => strip.evaluate((element) => element.scrollWidth > element.clientWidth))
     .toBe(true)
-  expect(await widths()).toEqual(Array(12).fill(144))
+  expect(await widths()).toEqual(Array(12).fill(88))
 })
 
 // Real pointer capture requires the isolated visible-window project.

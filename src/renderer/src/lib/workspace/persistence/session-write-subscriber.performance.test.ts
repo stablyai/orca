@@ -14,6 +14,11 @@ import { applyWorkspaceSessionEntriesPatch } from '../../../../../shared/workspa
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 
+// It reads tab writes back from the window store; with the switch on they go to main first.
+vi.mock('../../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
+
 // Perf contract (#45731): one background title change rebuilt and routed every workspace's saved tabs and layouts,
 // so the write walked and deep-compared the whole fleet. Counts deep compares and keys routed to a host.
 

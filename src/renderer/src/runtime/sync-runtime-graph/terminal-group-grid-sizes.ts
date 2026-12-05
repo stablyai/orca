@@ -49,6 +49,7 @@ function readDefaultPaneFit(
         continue
       }
       const paneRect = container.getBoundingClientRect()
+      const containerStyle = getComputedStyle(container)
       const style = getComputedStyle(terminal.element)
       const root = container.closest<HTMLElement>('.terminal-pane-root')
       const rootStyle = root ? getComputedStyle(root) : null
@@ -64,17 +65,21 @@ function readDefaultPaneFit(
           scrollback: terminal.options.scrollback,
           scrollbar: terminal.options.scrollbar
         },
-        // The new tab's single pane keeps the card border and the root's card inset, but no header.
+        // The new tab's single pane keeps the card border, flush-edge overhang margins, and root inset, but no header.
         inset: {
           width:
             paneRect.width -
             hostRect.width +
+            cssPixels(containerStyle.marginLeft) +
+            cssPixels(containerStyle.marginRight) +
             cssPixels(rootStyle?.paddingLeft) +
             cssPixels(rootStyle?.paddingRight),
           height:
             paneRect.height -
             hostRect.height -
             paneHeaderExtraHeight(host) +
+            cssPixels(containerStyle.marginTop) +
+            cssPixels(containerStyle.marginBottom) +
             cssPixels(rootStyle?.paddingTop) +
             cssPixels(rootStyle?.paddingBottom)
         }

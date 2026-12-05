@@ -1,7 +1,7 @@
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 
 export function parseRuntimeClientCapabilities(value: unknown): readonly RuntimeCapability[] {
-  if (!Array.isArray(value) || value.length > 64) {
+  if (!Array.isArray(value) || value.length > 128) {
     return []
   }
   const capabilities = value.filter(

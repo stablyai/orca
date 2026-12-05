@@ -91,6 +91,11 @@ export function paneTreeBaseline(
   }
 }
 
+/** Replace the random mkdtemp repo folder name so E′ workspace-folder terminal titles compare deterministically. */
+function normalizeRepoDirTitle(title: string): string {
+  return title.replace(/^orca-e2e-repo-[A-Za-z0-9_-]+/, '<repo>')
+}
+
 /** `session.tabs.list` as every client version reads it: groups, rows, pane trees and titles. */
 export function sessionTabsBaseline(result: RuntimeMobileSessionTabsResult, labels: IdLabels) {
   const tabLabel = (id: string) => labels.label('tab', id)
@@ -112,7 +117,7 @@ export function sessionTabsBaseline(result: RuntimeMobileSessionTabsResult, labe
             tab: tabLabel(tab.parentTabId),
             leaf: labels.label('leaf', tab.leafId),
             pty: labels.pty(tab.ptyId),
-            title: tab.title,
+            title: normalizeRepoDirTitle(tab.title),
             ...(tab.isPinned ? { pinned: true } : {}),
             ...(tab.parentLayout
               ? {
@@ -146,7 +151,7 @@ export async function readTerminals(client: RuntimeClient, worktree: string, lab
       tab: labels.label('tab', terminal.tabId),
       leaf: labels.label('leaf', terminal.leafId),
       pty: labels.pty(terminal.ptyId),
-      title: terminal.title
+      title: terminal.title ? normalizeRepoDirTitle(terminal.title) : terminal.title
     }))
     .sort((a, b) => String(a.pty).localeCompare(String(b.pty)))
 }
