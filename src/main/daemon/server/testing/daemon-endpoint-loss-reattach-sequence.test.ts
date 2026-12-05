@@ -1,0 +1,451 @@
+import '../../pty-subprocess/testing/mock-descendant-sweep'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { IpcMainInvokeEvent } from 'electron'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { DaemonServer } from '../daemon-server'
+import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
+import { getDaemonSocketPath } from '../../launch/daemon-spawner'
+import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
+import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { completePaneAdoption } from '../../../ipc/pty/pane/complete-pane-adoption'
+import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state'
+import type { PtyRuntimeControllerDeps } from '../../../ipc/pty/runtime/controller-deps'
+import { executePtySpawn } from '../../../ipc/pty/spawn/spawn-execute'
+import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
+import { installPtySnapshotIpcHandlers } from '../../../ipc/pty/ipc/snapshot'
+import { PtyPendingDataDrainQueue } from '../../../ipc/pty/delivery/pty-pending-data-drain-queue'
+import { noopPtyIpcSurface, setPtyHostBindings } from '../../../ipc/pty/pty-host-bindings'
+
+type ControllableSubprocess = {
+  handle: SubprocessHandle
+  emitOutput: (data: string) => void
+}
+
+type PublishedChunk = {
+  data: string
+  seq: number
+  rawLength: number
+}
+
+function createControllableSubprocess(): ControllableSubprocess {
+  let onDataCb: ((data: string) => void) | null = null
+  let onExitCb: ((code: number) => void) | null = null
+  const exit = (): void => onExitCb?.(0)
+  return {
+    handle: {
+      pid: 45101,
+      getForegroundProcess: () => null,
+      write() {},
+      resize() {},
+      kill: exit,
+      terminateOwnedTree: () => 'unavailable' as const,
+      forceKill: exit,
+      signal() {},
+      onData(cb) {
+        onDataCb = cb
+      },
+      onExit(cb) {
+        onExitCb = cb
+      },
+      dispose() {}
+    },
+    emitOutput(data: string) {
+      onDataCb?.(data)
+    }
+  }
+}
+
+/** Models renderer baseline reconciliation (deferred-cold-restore-and-snapshot.ts + hidden-output-restore-chunk.ts). */
+function filterChunksAfterSnapshotBaseline(
+  snapshot: { seq?: number; pendingDeliveryStartSeq?: number },
+  chunks: readonly PublishedChunk[]
+): string {
+  const baselineSeq = typeof snapshot.seq === 'number' ? snapshot.seq : null
+  const windowStartSeq =
+    baselineSeq !== null && typeof snapshot.pendingDeliveryStartSeq === 'number'
+      ? Math.min(snapshot.pendingDeliveryStartSeq, baselineSeq)
+      : null
+  const activeBaseline =
+    baselineSeq !== null && (windowStartSeq === null || windowStartSeq < baselineSeq)
+      ? baselineSeq
+      : null
+  const delivered: string[] = []
+  for (const chunk of chunks) {
+    if (activeBaseline === null) {
+      delivered.push(chunk.data)
+      continue
+    }
+    if (windowStartSeq !== null && chunk.seq <= windowStartSeq) {
+      delivered.push(chunk.data)
+      continue
+    }
+    const startSeq = chunk.seq - chunk.rawLength
+    if (chunk.seq <= activeBaseline) {
+      continue
+    }
+    if (startSeq >= activeBaseline) {
+      delivered.push(chunk.data)
+      continue
+    }
+    delivered.push(chunk.data.slice(activeBaseline - startSeq))
+  }
+  return delivered.join('')
+}
+
+type DaemonServerWithConnections = {
+  connections: {
+    values: () => IterableIterator<{
+      controlSocket: { destroy: () => void }
+      streamSocket: { destroy: () => void } | null
+    }>
+  }
+}
+
+function asServerWithConnections(server: unknown): DaemonServerWithConnections {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test accesses DaemonServer's private connections registry to inject a transport drop.
+  return server as DaemonServerWithConnections
+}
+
+function destroyActiveDaemonSockets(server: DaemonServer, kind: 'stream' | 'control'): void {
+  for (const client of asServerWithConnections(server).connections.values()) {
+    if (kind === 'stream') {
+      client.streamSocket?.destroy()
+    } else {
+      client.controlSocket.destroy()
+    }
+  }
+}
+
+function readMainBufferSnapshot(value: unknown): {
+  data: string
+  seq?: number
+  pendingDeliveryStartSeq?: number
+} {
+  if (typeof value !== 'object' || value === null || !('data' in value)) {
+    throw new Error('Expected non-null snapshot object with data')
+  }
+  if (typeof value.data !== 'string') {
+    throw new Error('Expected snapshot data string')
+  }
+  const seq = 'seq' in value && typeof value.seq === 'number' ? value.seq : undefined
+  const pendingDeliveryStartSeq =
+    'pendingDeliveryStartSeq' in value && typeof value.pendingDeliveryStartSeq === 'number'
+      ? value.pendingDeliveryStartSeq
+      : undefined
+  return {
+    data: value.data,
+    ...(seq !== undefined ? { seq } : {}),
+    ...(pendingDeliveryStartSeq !== undefined ? { pendingDeliveryStartSeq } : {})
+  }
+}
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pty:getMainBufferSnapshot ignores the event argument.
+const FAKE_IPC_EVENT = {} as IpcMainInvokeEvent
+
+describe.skipIf(process.platform === 'win32')(
+  'daemon endpoint-loss reattach sequence reconciliation (STA-23517)',
+  () => {
+    let dir: string
+    let server: DaemonServer
+    let adapter: DaemonPtyAdapter
+    let runtime: OrcaRuntimeService
+    let sub: ControllableSubprocess
+    const ptyId = 'pty-sta-23517'
+    const worktreeId = 'repo-1::/workspace'
+    const tabId = 'tab-sta-23517'
+    const leafId = '11111111-1111-4111-8111-111111111111'
+
+    beforeEach(async () => {
+      dir = mkdtempSync(join(tmpdir(), 'sta-23517-'))
+      const socketPath = getDaemonSocketPath(dir)
+      const tokenPath = join(dir, 'daemon.token')
+      sub = createControllableSubprocess()
+      server = new DaemonServer({
+        socketPath,
+        tokenPath,
+        spawnSubprocess: () => sub.handle,
+        hostTerminalLedgerDir: join(dir, 'terminals')
+      })
+      await server.start()
+
+      adapter = new DaemonPtyAdapter({
+        socketPath,
+        tokenPath,
+        respawn: async () => {}
+      })
+      runtime = new OrcaRuntimeService()
+      runtime.setPtyController({
+        write: (id, data) => adapter.write(id, data),
+        kill: () => true,
+        getForegroundProcess: (id) => adapter.getForegroundProcess(id),
+        getSize: () => ({ cols: 80, rows: 24 }),
+        hasPty: (id) => adapter.hasPty(id),
+        serializeProviderBuffer: (id, opts) => adapter.getBufferSnapshot(id, opts)
+      })
+    })
+
+    afterEach(async () => {
+      setPtyHostBindings({})
+      clearProviderPtyState(ptyId, { exitProven: true })
+      await runtime.onPtyExit(ptyId, 0)
+      adapter.dispose()
+      await server.shutdown()
+      rmSync(dir, { recursive: true, force: true })
+    })
+
+    it('re-anchors provider offset on completePaneAdoption after a stream socket drop so post-snapshot output is never dropped', async () => {
+      const receivedChunks: PublishedChunk[] = []
+      let writeUnavailableCount = 0
+
+      adapter.onData((payload) => {
+        const rawLength = payload.sequenceChars ?? payload.data.length
+        const seq = runtime.onPtyData(
+          payload.id,
+          payload.data,
+          Date.now(),
+          rawLength,
+          payload.transformed
+        )
+        receivedChunks.push({ data: payload.data, seq, rawLength })
+      })
+      adapter.onWriteUnavailable((payload) => {
+        writeUnavailableCount++
+        runtime.notePtyEndpointLoss(payload.id)
+      })
+
+      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+
+      sub.emitOutput('hello-initial\r\n') // 15 chars
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+
+      destroyActiveDaemonSockets(server, 'stream')
+      await expect.poll(() => writeUnavailableCount).toBe(1)
+
+      const detachedText = 'DETACHED_OUTPUT_WHILE_OFF' // 25 chars -> daemon seq 40, main seq 15
+      sub.emitOutput(detachedText)
+      expect(runtime.getPtyOutputSequence(ptyId)).toBe(15)
+
+      const adopted = await completePaneAdoption({
+        runtime,
+        store: undefined,
+        provider: adapter,
+        connectionId: null,
+        spawnOptions: { cols: 80, rows: 24 },
+        owner: { tabId, leafId, ptyId },
+        worktreeId
+      })
+
+      expect(adopted).not.toBeNull()
+      expect(adopted!.result.isReattach).toBe(true)
+      expect(adopted!.result.snapshot).toContain(detachedText)
+      expect(runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      expect(adopted!.result.snapshotSeq).toBe(15)
+
+      receivedChunks.length = 0
+      const newChunk1 = 'NEW_PROMPT_12345' // 16 chars
+      const newChunk2 = 'AFTER_CROSSING_BOUNDARY' // 23 chars
+      sub.emitOutput(newChunk1)
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(31)
+      sub.emitOutput(newChunk2)
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(54)
+
+      expect(
+        filterChunksAfterSnapshotBaseline({ seq: adopted!.result.snapshotSeq }, receivedChunks)
+      ).toBe(newChunk1 + newChunk2)
+
+      // Subsequent normal warm reattach stays aligned with the re-anchored offset.
+      const reattachedAgain = await completePaneAdoption({
+        runtime,
+        store: undefined,
+        provider: adapter,
+        connectionId: null,
+        spawnOptions: { cols: 80, rows: 24 },
+        owner: { tabId, leafId, ptyId },
+        worktreeId
+      })
+      expect(reattachedAgain?.result.snapshotSeq).toBe(54)
+    })
+
+    it('re-anchors provider offset on executePtySpawn after a control socket drop so post-snapshot output is never dropped', async () => {
+      const receivedChunks: PublishedChunk[] = []
+      let writeUnavailableCount = 0
+
+      adapter.onData((payload) => {
+        const rawLength = payload.sequenceChars ?? payload.data.length
+        const seq = runtime.onPtyData(
+          payload.id,
+          payload.data,
+          Date.now(),
+          rawLength,
+          payload.transformed
+        )
+        receivedChunks.push({ data: payload.data, seq, rawLength })
+      })
+      adapter.onWriteUnavailable((payload) => {
+        writeUnavailableCount++
+        runtime.notePtyEndpointLoss(payload.id)
+      })
+
+      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      sub.emitOutput('hello-initial\r\n') // 15 chars
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+
+      destroyActiveDaemonSockets(server, 'control')
+      await expect.poll(() => writeUnavailableCount).toBe(1)
+
+      sub.emitOutput('DETACHED_CONTROL_DROP_25!') // 25 chars -> daemon seq 40, main seq 15
+      expect(runtime.getPtyOutputSequence(ptyId)).toBe(15)
+
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: executePtySpawn only reads runtime and trustedTerminalHandleEnv on this path.
+      const deps = {
+        runtime,
+        trustedTerminalHandleEnv: new Set<string>()
+      } as unknown as PtyRuntimeControllerDeps
+      const ctx = createRuntimePtySpawnState(deps, {
+        cols: 80,
+        rows: 24,
+        worktreeId,
+        sessionId: ptyId
+      })
+      ctx.provider = adapter
+      ctx.spawnOptions = { cols: 80, rows: 24, sessionId: ptyId }
+
+      await executePtySpawn(ctx, { sessionId: ptyId, paneKey: null }, async () => {})
+      expect(runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      expect(ctx.provedSnapshotSeq).toBe(15)
+
+      receivedChunks.length = 0
+      const postOutput = 'TYPED_CMD_OUTPUT_25_CHARS' // 25 chars
+      sub.emitOutput(postOutput)
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(40)
+
+      expect(
+        filterChunksAfterSnapshotBaseline({ seq: ctx.provedSnapshotSeq }, receivedChunks)
+      ).toBe(postOutput)
+    })
+
+    it('re-anchors provider offset for hidden-tab restore (snapshot.ts + provider-buffer-capture.ts) after a socket drop', async () => {
+      const receivedChunks: PublishedChunk[] = []
+      let writeUnavailableCount = 0
+
+      adapter.onData((payload) => {
+        const rawLength = payload.sequenceChars ?? payload.data.length
+        const seq = runtime.onPtyData(
+          payload.id,
+          payload.data,
+          Date.now(),
+          rawLength,
+          payload.transformed
+        )
+        receivedChunks.push({ data: payload.data, seq, rawLength })
+      })
+      adapter.onWriteUnavailable((payload) => {
+        writeUnavailableCount++
+        runtime.notePtyEndpointLoss(payload.id)
+      })
+
+      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      sub.emitOutput('hello-initial\r\n') // 15 chars
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+
+      destroyActiveDaemonSockets(server, 'stream')
+      await expect.poll(() => writeUnavailableCount).toBe(1)
+
+      const detachedText = 'DETACHED_OUTPUT_WHILE_OFF' // 25 chars -> daemon seq 40, main seq 15
+      sub.emitOutput(detachedText)
+
+      // Background main attach (same path as MainDaemonAttachments -> attachPtyFromRuntimeController).
+      const seqBefore = runtime.getPtyOutputSequence(ptyId)
+      const attachResult = await adapter.attach(ptyId)
+      expect(attachResult.providerSequence).toEqual({ value: 40, generation: 'continued' })
+      runtime.synchronizePtyOutputSequenceFromProvider(
+        ptyId,
+        attachResult.providerSequence!,
+        seqBefore
+      )
+      expect(runtime.getPtyOutputSequence(ptyId)).toBe(15)
+
+      const handlers = new Map<string, (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown>()
+      setPtyHostBindings({
+        ipc: {
+          ...noopPtyIpcSurface,
+          handle: (channel, listener) => {
+            handlers.set(channel, listener)
+          }
+        }
+      })
+      const pendingData = new PtyPendingDataDrainQueue(() => 'active')
+      installPtySnapshotIpcHandlers({ runtime, pendingData })
+      const getSnapshot = handlers.get('pty:getMainBufferSnapshot')!
+
+      const snapshot = readMainBufferSnapshot(await getSnapshot(FAKE_IPC_EVENT, { id: ptyId }))
+      expect(snapshot.data).toContain(detachedText)
+      expect(snapshot.seq).toBe(15)
+      expect(snapshot.pendingDeliveryStartSeq).toBe(15)
+
+      receivedChunks.length = 0
+      const postOutput = 'NEW_AFTER_HIDDEN_RESTORE!' // 25 chars
+      sub.emitOutput(postOutput)
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(40)
+
+      expect(filterChunksAfterSnapshotBaseline(snapshot, receivedChunks)).toBe(postOutput)
+    })
+
+    it('keeps normal warm reattach snapshotSeq unchanged when counters are aligned', async () => {
+      const receivedChunks: PublishedChunk[] = []
+
+      adapter.onData((payload) => {
+        const rawLength = payload.sequenceChars ?? payload.data.length
+        const seq = runtime.onPtyData(
+          payload.id,
+          payload.data,
+          Date.now(),
+          rawLength,
+          payload.transformed
+        )
+        receivedChunks.push({ data: payload.data, seq, rawLength })
+      })
+
+      const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+
+      sub.emitOutput('warm-output-line\r\n') // 18 chars
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(18)
+
+      const adopted = await completePaneAdoption({
+        runtime,
+        store: undefined,
+        provider: adapter,
+        connectionId: null,
+        spawnOptions: { cols: 80, rows: 24 },
+        owner: { tabId, leafId, ptyId },
+        worktreeId
+      })
+
+      expect(adopted).not.toBeNull()
+      expect(adopted!.result.isReattach).toBe(true)
+      expect(adopted!.result.snapshotSeq).toBe(18)
+
+      // Pre-snapshot backlog duplicate is deduped, while post-snapshot output passes through.
+      expect(
+        filterChunksAfterSnapshotBaseline({ seq: adopted!.result.snapshotSeq }, [
+          { data: 'warm-output-line\r\n', seq: 18, rawLength: 18 }
+        ])
+      ).toBe('')
+
+      receivedChunks.length = 0
+      const liveAfter = 'fresh-after-warm\r\n'
+      sub.emitOutput(liveAfter)
+      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(36)
+
+      expect(
+        filterChunksAfterSnapshotBaseline({ seq: adopted!.result.snapshotSeq }, receivedChunks)
+      ).toBe(liveAfter)
+    })
+  }
+)

@@ -119,6 +119,9 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
 
   /** The local provider lost this PTY's endpoint; main re-attaches it so its output and input resume. */
   notePtyEndpointLoss(ptyId: string): void {
+    if (this.providerSequenceInitializedPtys.has(ptyId)) {
+      this.providerSequenceEndpointLossPtys.add(ptyId)
+    }
     this.mainDaemonAttachments.noteEndpointLoss(ptyId)
   }
 
