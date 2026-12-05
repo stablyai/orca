@@ -4,17 +4,18 @@ import { withRepositoryGitCause } from '../../repository-git-cause'
 import {
   readDefaultBaseRefViaExec,
   resolveDefaultBaseRefViaExec,
+  type DefaultBaseRefOptions,
   type GitExec
 } from '../../../../shared/git/refs/git-default-base-ref'
 
-export type LocalGitExecOptions = {
+export type LocalGitExecOptions = DefaultBaseRefOptions & {
   wslDistro?: string
   admissionTier?: GitAdmissionTier
   /** Checked at admission; a bounded optional read refuses git that would start past its deadline. */
   canStart?: () => boolean
 }
 
-export type LocalDefaultBaseRefGitOptions = {
+export type LocalDefaultBaseRefGitOptions = DefaultBaseRefOptions & {
   cwd: string
   wslDistro?: string
   admissionTier?: GitAdmissionTier
@@ -31,7 +32,8 @@ export function gitExecOptions(
     cwd,
     ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
     ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
-    ...(options.canStart ? { canStart: options.canStart } : {})
+    ...(options.canStart ? { canStart: options.canStart } : {}),
+    ...(options.allowLocalBranchFallback ? { allowLocalBranchFallback: true } : {})
   }
 }
 
@@ -49,13 +51,13 @@ function defaultBaseRefProbeExec(options: LocalDefaultBaseRefGitOptions): GitExe
 export function readDefaultBaseRefWithLocalGit(
   options: LocalDefaultBaseRefGitOptions
 ): Promise<string | null> {
-  return readDefaultBaseRefViaExec(defaultBaseRefProbeExec(options))
+  return readDefaultBaseRefViaExec(defaultBaseRefProbeExec(options), options)
 }
 
 export function resolveDefaultBaseRefWithLocalGit(
   options: LocalDefaultBaseRefGitOptions
 ): Promise<string | null> {
-  return resolveDefaultBaseRefViaExec(defaultBaseRefProbeExec(options))
+  return resolveDefaultBaseRefViaExec(defaultBaseRefProbeExec(options), options)
 }
 
 export function getDefaultBaseRefAsync(

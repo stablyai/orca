@@ -51,7 +51,8 @@ async function prefetchLocalWorktreeCreateBase(
   const resolvedBaseBranch = await resolveWorktreeCreateBase({
     requestedBaseBranch: baseBranch,
     repoWorktreeBaseRef: repo.worktreeBaseRef,
-    resolveDefaultBaseRef: () => getBaseRefDefault(repo.path, ...optionArgs),
+    resolveDefaultBaseRef: () =>
+      getBaseRefDefault(repo.path, { ...options, allowLocalBranchFallback: true }),
     isBaseUsable: async (baseBranchCandidate) => {
       const remoteTrackingBase = await runtime.resolveRemoteTrackingBase(
         repo.path,

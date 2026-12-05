@@ -1099,7 +1099,8 @@ async function performLocalWorktreeCreate(
   const baseBranchPromise = resolveWorktreeCreateBase({
     requestedBaseBranch: args.baseBranch,
     repoWorktreeBaseRef: repo.worktreeBaseRef,
-    resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(localGitExecOptions),
+    resolveDefaultBaseRef: () =>
+      readDefaultBaseRefWithLocalGit({ ...localGitExecOptions, allowLocalBranchFallback: true }),
     isBaseUsable: async (baseBranchCandidate) => {
       if (runtime) {
         const remoteTrackingBase = await runtime.resolveRemoteTrackingBase(

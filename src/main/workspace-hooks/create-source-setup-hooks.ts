@@ -101,7 +101,8 @@ async function resolveCreateSourceRef(
     resolveWorktreeCreateBase({
       requestedBaseBranch: source.baseBranch,
       repoWorktreeBaseRef: repo.worktreeBaseRef,
-      resolveDefaultBaseRef: () => getDefaultBaseRefAsync(repo.path, gitOptions),
+      resolveDefaultBaseRef: () =>
+        getDefaultBaseRefAsync(repo.path, { ...gitOptions, allowLocalBranchFallback: true }),
       isBaseUsable: async (candidate) => {
         const remoteBase = await runtime.resolveRemoteTrackingBase(repo.path, candidate, gitOptions)
         if (remoteBase && (await runtime.hasRemoteTrackingRef(repo.path, remoteBase, gitOptions))) {

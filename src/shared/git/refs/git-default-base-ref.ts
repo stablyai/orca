@@ -1,4 +1,5 @@
 import { iterateProcessOutputLines } from '../../process-observation/process-output-field-scanner'
+import { isSafeGitRefName } from '../status/git-status-upstream-ref'
 
 export const DEFAULT_BASE_REF_PROBES: readonly { ref: string; returnAs: string }[] = [
   { ref: 'refs/remotes/origin/main', returnAs: 'origin/main' },
@@ -9,8 +10,39 @@ export const DEFAULT_BASE_REF_PROBES: readonly { ref: string; returnAs: string }
 
 export type GitExec = (argv: string[]) => Promise<{ stdout: string }>
 
+export type DefaultBaseRefOptions = {
+  allowLocalBranchFallback?: boolean
+}
+
+async function readLocalBranchFallback(exec: GitExec): Promise<string | null> {
+  const { stdout: remotes } = await exec(['remote'])
+  if (remotes.trim()) {
+    return null
+  }
+
+  const [{ stdout: configured }, { stdout: current }] = await Promise.all([
+    exec(['config', '--default=', '--get', 'init.defaultBranch']),
+    exec(['branch', '--show-current'])
+  ])
+  const candidates = [configured, current]
+    .map((branch) => `refs/heads/${branch.replace(/\r?\n$/, '')}`)
+    .filter(isSafeGitRefName)
+  if (candidates.length === 0) {
+    return null
+  }
+
+  // Match exact local refs, including nested branch names, without treating a tag as a base.
+  const patterns = candidates.map((ref) => `[r]${ref.slice(1)}`)
+  const { stdout } = await exec(['for-each-ref', '--format=%(refname)', ...new Set(patterns)])
+  const existingRefs = new Set(iterateProcessOutputLines(stdout))
+  return candidates.find((ref) => existingRefs.has(ref)) ?? null
+}
+
 /** Resolve the same default-base ordering through a host-owned Git executor; a failed read rejects. */
-export async function readDefaultBaseRefViaExec(exec: GitExec): Promise<string | null> {
+export async function readDefaultBaseRefViaExec(
+  exec: GitExec,
+  options: DefaultBaseRefOptions = {}
+): Promise<string | null> {
   const originHeadRef = 'refs/remotes/origin/HEAD'
   const refs = [originHeadRef, ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref)]
   // A character class forces exact matching instead of including descendants such as main/topic.
@@ -29,13 +61,17 @@ export async function readDefaultBaseRefViaExec(exec: GitExec): Promise<string |
     }
     presentRefs.add(ref)
   }
-  return DEFAULT_BASE_REF_PROBES.find(({ ref }) => presentRefs.has(ref))?.returnAs ?? null
+  const defaultBase = DEFAULT_BASE_REF_PROBES.find(({ ref }) => presentRefs.has(ref))?.returnAs
+  return defaultBase ?? (options.allowLocalBranchFallback ? readLocalBranchFallback(exec) : null)
 }
 
 /** Like readDefaultBaseRefViaExec, but a failed read counts as no default base. */
-export async function resolveDefaultBaseRefViaExec(exec: GitExec): Promise<string | null> {
+export async function resolveDefaultBaseRefViaExec(
+  exec: GitExec,
+  options?: DefaultBaseRefOptions
+): Promise<string | null> {
   try {
-    return await readDefaultBaseRefViaExec(exec)
+    return await readDefaultBaseRefViaExec(exec, options)
   } catch {
     return null
   }
