@@ -1,0 +1,42 @@
+diff --git a/dist/index.js b/dist/index.js
+index 1111111..2222222 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,7 +1,15 @@
+ import { Renderer, createHtmlSession as createHtmlSession$1, renderToAnsi as renderToAnsi$1, renderToHtml as renderToHtml$1 } from "./core.js";
+ import wasmBytes from "./words.wasm.mjs";
+ //#region lib/index.ts
+-const state = { renderer: new Renderer(new WebAssembly.Module(wasmBytes)) };
++let renderer;
++const state = {
++	get renderer() {
++		return renderer ??= new Renderer(new WebAssembly.Module(wasmBytes));
++	},
++	set renderer(value) {
++		renderer = value;
++	}
++};
+ const init = (module) => state.renderer = new Renderer(module);
+ const renderToHtml = ((input, options) => renderToHtml$1(state, input, options));
+ const renderToAnsi = (input, options) => renderToAnsi$1(state, input, options);
+diff --git a/dist/no-math.js b/dist/no-math.js
+index 1111111..2222222 100644
+--- a/dist/no-math.js
++++ b/dist/no-math.js
+@@ -1,7 +1,15 @@
+ import { Renderer, createHtmlSession as createHtmlSession$1, renderToAnsi as renderToAnsi$1, renderToHtml as renderToHtml$1 } from "./core.js";
+ import wasmBytes from "./words-no-math.wasm.mjs";
+ //#region lib/no-math.ts
+-const state = { renderer: new Renderer(new WebAssembly.Module(wasmBytes)) };
++let renderer;
++const state = {
++	get renderer() {
++		return renderer ??= new Renderer(new WebAssembly.Module(wasmBytes));
++	},
++	set renderer(value) {
++		renderer = value;
++	}
++};
+ const init = (module) => state.renderer = new Renderer(module);
+ const renderToHtml = ((input, options) => renderToHtml$1(state, input, options));
+ const renderToAnsi = (input, options) => renderToAnsi$1(state, input, options);

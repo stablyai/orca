@@ -151,6 +151,7 @@ patchedDependencies:
   ssh2@1.17.0: config/patches/ssh2@1.17.0.patch
   electron-updater@6.8.12: config/patches/electron-updater@6.8.12.patch
   tar@8.0.2: config/patches/tar@8.0.2.patch
+  '@pierre/words@0.3.0': config/patches/@pierre__words@0.3.0.patch
 permissions:
   agent-browser:
     skills: false

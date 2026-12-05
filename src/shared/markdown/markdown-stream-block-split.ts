@@ -6,27 +6,27 @@ export type LinearMarkdownBlock = {
   text: string
 }
 
-// Footnotes, raw HTML blocks, container directives, and display math can span blocks.
-const DOCUMENT_WIDE_SYNTAX = /^ {0,3}(?:<[A-Za-z!?/]|:::|\$\$|\\\[)|\[\^/m
 // Reference link definitions apply document-wide, even inside quotes or list items.
-const REFERENCE_DEFINITION_PATTERN =
-  /^[ \t]*(?:(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t]))[ \t]*)*\[(?:\\[\s\S]|[^[\]\\])+\]:/m
+const REFERENCE_DEFINITION_LINE =
+  /^[ \t]*(?:(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t]))[ \t]*)*\[(?:\\.|[^[\]\\])+\]:/
+const FOOTNOTE_SYNTAX = /\[\^/
+// Non-void raw HTML blocks and container directives can span subsequent lines, never earlier blocks.
+const FORWARD_BLOCK_SYNTAX = /^ {0,3}(?:<(?!br\b|hr\b|wbr\b|img\b)[A-Za-z!?/]|:::)/i
 // A backtick fence's info string cannot contain a backtick, so inline code spans do not open a fence.
 const FENCE_PATTERN = /^ {0,3}(`{3,}(?![^`\r\n]*`)|~{3,})/
+const DISPLAY_MATH_DOLLAR_OPEN = /^ {0,3}\$\$/
+const DISPLAY_MATH_BRACKET_OPEN = /^ {0,3}\\\[/
 const BLANK_LINE_PATTERN = /^[ \t]*$/
 // After a blank line, indented content or a list item can continue the previous block.
 const CONTINUATION_PATTERN = /^(?:[ \t]|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$))/
 
 /**
  * Pure linear line scanner that cuts Markdown at blank lines closing every open block.
- * Returns null when document-wide syntax requires rendering the source as one block.
+ * Returns null only when document-wide syntax outside fences (reference definitions, footnotes,
+ * or leading BOM) requires rendering the source as one block.
  */
 export function splitMarkdownStreamBlocks(source: string): LinearMarkdownBlock[] | null {
-  if (
-    source.startsWith('\uFEFF') ||
-    DOCUMENT_WIDE_SYNTAX.test(source) ||
-    REFERENCE_DEFINITION_PATTERN.test(source)
-  ) {
+  if (source.startsWith('\uFEFF')) {
     return null
   }
   const blocks: LinearMarkdownBlock[] = []
@@ -35,17 +35,13 @@ export function splitMarkdownStreamBlocks(source: string): LinearMarkdownBlock[]
   let lineStart = 0
   let lineNumber = 1
   let fence: string | null = null
-  let fenceIndent = 0
+  let displayMathCloser: '$$' | '\\]' | null = null
   let afterBlankLine = false
 
   for (const rawLine of source.split('\n')) {
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
-    const opener = FENCE_PATTERN.exec(line)?.[1]
     if (fence !== null) {
-      // A line to the left of an indented fence may end its enclosing container, which we do not track.
-      if (/\S/.test(line.slice(0, fenceIndent))) {
-        break
-      }
+      const opener = FENCE_PATTERN.exec(line)?.[1]
       if (
         opener &&
         opener[0] === fence[0] &&
@@ -53,6 +49,10 @@ export function splitMarkdownStreamBlocks(source: string): LinearMarkdownBlock[]
         BLANK_LINE_PATTERN.test(line.slice(line.indexOf(opener) + opener.length))
       ) {
         fence = null
+      }
+    } else if (displayMathCloser !== null) {
+      if (line.trimEnd().endsWith(displayMathCloser)) {
+        displayMathCloser = null
       }
     } else if (BLANK_LINE_PATTERN.test(line)) {
       afterBlankLine = true
@@ -72,9 +72,22 @@ export function splitMarkdownStreamBlocks(source: string): LinearMarkdownBlock[]
         blockLine = lineNumber
       }
       afterBlankLine = false
-      fence = opener ?? null
+      const opener = FENCE_PATTERN.exec(line)?.[1]
       if (opener) {
-        fenceIndent = line.indexOf(opener)
+        fence = opener
+      } else if (DISPLAY_MATH_DOLLAR_OPEN.test(line)) {
+        const trimmed = line.trim()
+        if (trimmed === '$$' || !trimmed.endsWith('$$')) {
+          displayMathCloser = '$$'
+        }
+      } else if (DISPLAY_MATH_BRACKET_OPEN.test(line)) {
+        if (!line.trimEnd().endsWith('\\]')) {
+          displayMathCloser = '\\]'
+        }
+      } else if (REFERENCE_DEFINITION_LINE.test(line) || FOOTNOTE_SYNTAX.test(line)) {
+        return null
+      } else if (FORWARD_BLOCK_SYNTAX.test(line)) {
+        break
       }
     }
     lineStart += rawLine.length + 1

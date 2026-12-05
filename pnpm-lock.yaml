@@ -202,6 +202,7 @@ packageExtensionsChecksum: sha256-TrarseUCmMKP0lVjkfyLP2TAvkGZMZzvzPxjKY48nrY=
 pnpmfileChecksum: sha256-6l6qdgUHKyTLYIQLx/UGfGRnEiFXxIaSlGMgK4mttEw=
 
 patchedDependencies:
+  '@pierre/words@0.3.0': 4a4aecec9ef1d50b759718a4ad2780d8f277625d65f1fe4d4d89be951ec2827f
   '@radix-ui/react-collapsible@1.1.20': 0a7d7ed8025eb36c149a62238cb71a4eff052e8f159b60414d5946776e134f62
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
   '@tiptap/extension-list@3.31.3': afc553bf4f7cb888dfcdc30d52b7fed589176fd1987736fd72fd1f4f7173f299
@@ -328,8 +329,8 @@ importers:
         specifier: 1.94.0
         version: 1.94.0
       '@pierre/words':
-        specifier: ^0.3.0
-        version: 0.3.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
+        specifier: 0.3.0
+        version: 0.3.0(patch_hash=4a4aecec9ef1d50b759718a4ad2780d8f277625d65f1fe4d4d89be951ec2827f)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)
       '@playwright/test':
         specifier: ^1.64.1
         version: 1.64.1(electron@45.4.1(supports-color@7.2.0))
@@ -9652,7 +9653,7 @@ snapshots:
       tslib: 2.8.1
       webcrypto-core: 1.9.2
 
-  '@pierre/words@0.3.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
+  '@pierre/words@0.3.0(patch_hash=4a4aecec9ef1d50b759718a4ad2780d8f277625d65f1fe4d4d89be951ec2827f)(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(@types/react@19.2.18)(react@19.2.9))(react@19.2.9)':
     optionalDependencies:
       '@types/react': 19.2.18
       '@types/react-dom': 19.2.7(@types/react@19.2.18)

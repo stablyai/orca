@@ -273,7 +273,7 @@
     "@monaco-editor/react": "^4.7.0",
     "@noble/hashes": "1.8.0",
     "@oxlint/plugins": "1.94.0",
-    "@pierre/words": "^0.3.0",
+    "@pierre/words": "0.3.0",
     "@playwright/test": "^1.64.1",
     "@sanity/diff-match-patch": "^3.2.1",
     "@shadcn/lint": "~0.2.5",

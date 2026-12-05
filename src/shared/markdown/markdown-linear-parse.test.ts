@@ -1,4 +1,5 @@
 import type { Element, Nodes } from 'hast'
+import { fromHtml } from 'hast-util-from-html'
 import { defaultUrlTransform } from 'react-markdown'
 import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
@@ -8,6 +9,7 @@ import { chatMarkdownRemarkPlugins, commentMarkdownRehypePlugins } from './chat-
 import {
   LINEAR_PARSE_MIN_CHARS,
   applyMarkdownUrlTransform,
+  createLinearMarkdownSanitizer,
   markdownLinearHast,
   sanitizeLinearMarkdownHast
 } from './markdown-linear-parse'
@@ -57,11 +59,40 @@ function makeOversizedParagraph(prefix: string): string {
 }
 
 afterEach(() => {
-  vi.doUnmock('@pierre/words/no-math')
+  vi.unstubAllGlobals()
   vi.resetModules()
 })
 
 describe('markdown linear parser invariants', () => {
+  // Runs first so @pierre/words/no-math has not lazily compiled WASM yet, proving import did not
+  // compile eagerly and that a blocked WebAssembly.Module falls back cleanly instead of throwing.
+  it('survives disallowed WebAssembly compilation and falls back to escaped paragraph text', async () => {
+    vi.resetModules()
+    const RealWebAssembly = globalThis.WebAssembly
+    vi.stubGlobal('WebAssembly', {
+      ...RealWebAssembly,
+      CompileError: RealWebAssembly.CompileError,
+      LinkError: RealWebAssembly.LinkError,
+      Module: function BlockedWebAssemblyModule() {
+        throw new RealWebAssembly.CompileError('WebAssembly compilation disallowed')
+      }
+    })
+
+    const { markdownLinearHast: linearHastWithBlockedWasm } =
+      await import('./markdown-linear-parse')
+    const tree = linearHastWithBlockedWasm('<script>alert(1)</script>\nline 2 & more')
+    const elements = collectElements(tree)
+
+    expect(elements.map((el) => el.tagName)).toEqual(['p', 'br'])
+    const paragraph = tree.children[0]
+    expect(paragraph?.type).toBe('element')
+    expect(paragraph?.type === 'element' ? paragraph.children : []).toEqual([
+      { type: 'text', value: '<script>alert(1)</script>' },
+      { type: 'element', tagName: 'br', properties: {}, children: [] },
+      { type: 'text', value: 'line 2 & more' }
+    ])
+  })
+
   it('matches host Find text with sanitized rendered hast text for blocks over 4,000 chars', () => {
     const oversized = `${makeOversizedParagraph('**Alpha** `beta()` and [Gamma](https://example.com)')}\n- item one\n- item two`
     expect(oversized.length).toBeGreaterThan(LINEAR_PARSE_MIN_CHARS)
@@ -105,32 +136,55 @@ describe('markdown linear parser invariants', () => {
     expect(img?.properties.onError).toBeUndefined()
   })
 
-  it('falls back safely to escaped paragraph text when WASM rendering fails', async () => {
-    vi.resetModules()
-    vi.doMock('@pierre/words/no-math', () => ({
-      renderToHtml: () => {
-        throw new WebAssembly.CompileError('WebAssembly disabled')
+  it('fails closed when callers pass empty or non-sanitizing rehype plugin lists and transforms xLinkHref', () => {
+    const payload = makeOversizedParagraph(
+      '<script>alert(1)</script> <img src="https://example.com/a.png" onerror="alert(1)"> [bad](javascript:alert(1))'
+    )
+
+    for (const plugins of [[], [() => {}]]) {
+      const sanitize = createLinearMarkdownSanitizer(plugins)
+      const elements = collectElements(sanitize(markdownLinearHast(payload)))
+      expect(elements.some((el) => el.tagName === 'script')).toBe(false)
+      for (const el of elements) {
+        for (const [key, value] of Object.entries(el.properties)) {
+          expect(key.toLowerCase().startsWith('on')).toBe(false)
+          if (key === 'href' || key === 'src') {
+            expect(String(value).toLowerCase()).not.toContain('javascript:')
+          }
+        }
       }
-    }))
+    }
 
-    const { markdownLinearHast: linearHastWithFailedWasm } = await import('./markdown-linear-parse')
-    const tree = linearHastWithFailedWasm('<script>alert(1)</script>\nline 2 & more')
-    const elements = collectElements(tree)
+    const svgTree = fromHtml('<svg><a xlink:href="javascript:alert(1)">x</a></svg>', {
+      fragment: true
+    })
+    applyMarkdownUrlTransform(svgTree, (url) => defaultUrlTransform(url))
+    const svgAnchor = collectElements(svgTree).find((el) => el.tagName === 'a')
+    expect(svgAnchor?.properties.xLinkHref).toBe('')
+  })
 
-    expect(elements.map((el) => el.tagName)).toEqual(['p', 'br'])
-    const paragraph = tree.children[0]
-    expect(paragraph?.type).toBe('element')
-    expect(paragraph?.type === 'element' ? paragraph.children : []).toEqual([
-      { type: 'text', value: '<script>alert(1)</script>' },
-      { type: 'element', tagName: 'br', properties: {}, children: [] },
-      { type: 'text', value: 'line 2 & more' }
+  it('splits after 1-3 space indented fenced code blocks instead of merging the rest of the document', () => {
+    const bodyAtCol0 = ' ```js\nconst a = 1;\n ```\n\nParagraph 2\n\nParagraph 3'
+    expect(splitMarkdownLinearBlocks(bodyAtCol0).map((b) => b.text.trim())).toEqual([
+      '```js\nconst a = 1;\n ```',
+      'Paragraph 2',
+      'Paragraph 3'
+    ])
+
+    const closingAtCol0 = '   ```js\n   const a = 1;\n```\n\nParagraph 2\n\nParagraph 3'
+    expect(splitMarkdownLinearBlocks(closingAtCol0).map((b) => b.text.trim())).toEqual([
+      '```js\n   const a = 1;\n```',
+      'Paragraph 2',
+      'Paragraph 3'
     ])
   })
 
-  it('preserves remark behavior (math, callouts, file links, double-tilde) when all blocks are <= 4,000 chars', () => {
+  it('splits >4,000-char replies cleanly across fenced JSX, fenced regex/defs, and display math', () => {
     const blocks = [
-      'Range 1~2 stays literal and ~~struck~~ strikes; inline math $x^2$ and src/app.ts.',
+      'Range 1~2 stays literal and ~~struck~~ strikes; inline math $x^2$, Vec<T>, and src/app.ts.',
       '> [!NOTE]\n> Callout note body',
+      '```tsx\n<div>Hello</div>\nconst re = /[^a-z]/g\n[key]: https://example.com\n```',
+      '$$\nE = mc^2\n\na + b\n$$',
       ...Array.from({ length: 12 }, (_, index) => `Paragraph ${index}: ${'alpha '.repeat(60)}`)
     ]
     const reply = blocks.join('\n\n')
@@ -142,8 +196,10 @@ describe('markdown linear parser invariants', () => {
 
     const findText = nativeChatFindText(reply)
     expect(findText).toContain('Range 1~2 stays literal and')
+    expect(findText).toContain('Vec<T>')
     expect(findText).toContain('struck')
     expect(findText).not.toContain('x^2')
+    expect(findText).not.toContain('mc^2')
     expect(findText).toContain('Callout note body')
 
     // Confirm remark transforms (callouts + file links) stay active on each <=4,000-char block.

@@ -31,7 +31,7 @@ const URL_ATTRIBUTE_TAGS: Readonly<Record<string, readonly string[] | null>> = {
   profile: ['head'],
   src: ['audio', 'embed', 'frame', 'iframe', 'img', 'input', 'script', 'source', 'track', 'video'],
   useMap: ['img', 'input', 'object'],
-  xlinkHref: null
+  xLinkHref: null
 }
 
 function buildAllowedHtml(): Readonly<Record<string, readonly string[]>> {
@@ -77,26 +77,41 @@ function escapedParagraphHast(source: string): Root {
   }
 }
 
+let wasmUnavailable = false
+
 /** Parses Markdown linearly into a hast fragment, falling back to plain text on WASM failure. */
 export function markdownLinearHast(source: string): Root {
+  if (wasmUnavailable) {
+    return escapedParagraphHast(source)
+  }
   try {
     const html = textDecoder.decode(
       renderToHtml(source, { allowedHtml: LINEAR_ALLOWED_HTML, cjk: true })
     )
     return fromHtml(html, { fragment: true })
-  } catch {
+  } catch (error) {
+    if (
+      typeof WebAssembly === 'undefined' ||
+      error instanceof WebAssembly.CompileError ||
+      error instanceof WebAssembly.LinkError
+    ) {
+      wasmUnavailable = true
+    }
     return escapedParagraphHast(source)
   }
 }
 
-/** Drops rehype-raw for already-parsed hast trees so sanitization does not re-parse HTML. */
+/** Drops rehype-raw for already-parsed hast trees and always guarantees rehype-sanitize runs. */
 export function linearMarkdownRehypePlugins(
   plugins: PluggableList | null | undefined
 ): PluggableList {
-  if (!plugins) {
-    return [[rehypeSanitize, commentMarkdownSanitizeSchema]]
-  }
-  return plugins.filter((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) !== rehypeRaw)
+  const filtered = (plugins ?? []).filter(
+    (plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) !== rehypeRaw
+  )
+  const hasSanitize = filtered.some(
+    (plugin) => (Array.isArray(plugin) ? plugin[0] : plugin) === rehypeSanitize
+  )
+  return hasSanitize ? filtered : [...filtered, [rehypeSanitize, commentMarkdownSanitizeSchema]]
 }
 
 function isHastRoot(node: unknown): node is Root {
@@ -117,7 +132,7 @@ export function createLinearMarkdownSanitizer(
   const processor = unified().use(linearMarkdownRehypePlugins(plugins))
   return (tree: Root) => {
     const result = processor.runSync(tree)
-    return isHastRoot(result) ? result : tree
+    return isHastRoot(result) ? result : { type: 'root', children: [] }
   }
 }
 
