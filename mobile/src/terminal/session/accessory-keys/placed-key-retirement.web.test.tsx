@@ -3,7 +3,7 @@
 // keys, a turn swaps the bar for the tablet row, the open keys close. react-native-web can still
 // call a removed control's handlers afterwards, so each placed control retires exactly what it
 // started. These drive the real Pressables, the real repeat timer and real bar widths.
-import { StrictMode, act, createElement } from 'react'
+import { Fragment, StrictMode, act, createElement, useEffect, useLayoutEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
@@ -630,5 +630,109 @@ describe('a lift watch left on a key whose control leaves', () => {
     expect(removed).toHaveBeenCalledWith('touchstart', watches[0], true)
     expect(await sendsOver(sent, 1000)).toBe(0)
     field.remove()
+  })
+})
+
+// Marks the removal commit's window: its layout cleanup runs with the removed controls', its
+// passive cleanup with react-native-web's own (a Pressable's long press timer, a press reset).
+function PhaseMarker({ log }: { log: string[] }) {
+  useLayoutEffect(
+    () => () => {
+      log.push('layout cleanup')
+    },
+    [log]
+  )
+  useEffect(
+    () => () => {
+      log.push('passive cleanup')
+    },
+    [log]
+  )
+  return null
+}
+// Mounts in the removal commit, so its layout effect runs inside that window.
+function LayoutProbe({ run }: { run: () => void }) {
+  useLayoutEffect(run, [run])
+  return null
+}
+
+/** A phone bar that a turn swaps for the tablet row, running `probe` inside the removal commit. */
+function mountTurningBar(controller: MobileSessionController, log: string[]) {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  mounted.push({ root, container })
+  const element = (variant: TerminalAccessoryKeysVariant, probe: (() => void) | null) =>
+    createElement(
+      Fragment,
+      null,
+      createElement(MobileSessionAccessoryKeys, {
+        controller,
+        variant,
+        onMoreKeys: () => {},
+        dockHeight: null,
+        onCollapseDock: () => {}
+      }),
+      probe ? createElement(LayoutProbe, { run: probe }) : createElement(PhaseMarker, { log })
+    )
+  act(() => root.render(element('phoneBar', null)))
+  return {
+    container,
+    turn: (probe: () => void) => act(() => root.render(element('row', probe)))
+  }
+}
+
+describe('the commit that removes a control, before passive cleanup', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  it("has already fenced the removed control's long press [layout retirement]", async () => {
+    const { sent, controller } = session()
+    const log: string[] = []
+    const bar = mountTurningBar(controller, log)
+    const up = key('Arrow Up', bar.container)
+    // react-native-web clears this long press timer only in passive cleanup.
+    const lateLongPress = componentProp<() => void>(up, 'onLongPress')
+    mouseDown(up)
+    bar.turn(() => {
+      const before = sent.length
+      lateLongPress()
+      log.push(`late long press sent ${String(sent.length - before)}`)
+    })
+    expect(log).toEqual(['layout cleanup', 'late long press sent 0', 'passive cleanup'])
+    expect(await sendsOver(sent, 1000)).toBe(0)
+  })
+
+  it("has already stopped the removed control's repeat [layout retirement]", async () => {
+    const { sent, controller, fields } = session()
+    const log: string[] = []
+    const prepare = fields.prepareAccessoryPress
+    fields.prepareAccessoryPress = (input) => {
+      const press = prepare(input)
+      return {
+        ...press,
+        hold: (firstRepeatDelayMs) => {
+          const stop = press.hold(firstRepeatDelayMs)
+          return () => {
+            log.push('hold stopped')
+            stop()
+          }
+        }
+      }
+    }
+    const bar = mountTurningBar(controller, log)
+    mouseDown(key('Arrow Up', bar.container))
+    expect(await sendsOver(sent, 800)).toBeGreaterThan(3)
+    bar.turn(() => {
+      log.push('probe')
+    })
+    expect(log.filter((event) => event !== 'layout cleanup')).toEqual([
+      'hold stopped',
+      'probe',
+      'passive cleanup'
+    ])
+    expect(log.indexOf('layout cleanup')).toBeLessThan(log.indexOf('probe'))
+    expect(await sendsOver(sent, 1000)).toBe(0)
   })
 })
