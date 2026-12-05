@@ -952,6 +952,8 @@
         "waitingOn": "{{computer}} での承認を待っています"
       },
       "offer": {
+        "agentOff": "{{computer}} の Agent 設定でオフになっています",
+        "agentUnavailable": "{{agent}} を要求 · {{reason}}。「編集」から Agent を選択してください。",
         "unknownAgent": "{{bot}} は、このアプリが認識できない Agent を使用しています。「編集」から選択してください。",
         "takesOverOne": "1 件のワークスペースを引き継ぎます",
         "takesOverMany": "{{count}} 件のワークスペースを引き継ぎます",

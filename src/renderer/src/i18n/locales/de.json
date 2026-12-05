@@ -28399,6 +28399,7 @@
       "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft"
     },
     "new": {
+      "agentAskedUnavailable": "{{bot}} hat {{agent}} angefordert. Dieser Computer kann den Agenten nicht ausführen.",
       "agentClaude": "Claude Code",
       "hostUnreachable": "{{host}} nicht erreichbar",
       "hostUpdate": "Orca auf {{host}} aktualisieren",
