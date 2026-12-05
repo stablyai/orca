@@ -265,7 +265,7 @@ const rpmElectronRuntimeDependencies = [
 
 // Mirror OS document extensions: CJS packager cannot import TS; keep startup/os-opened-documents.ts and NSIS hooks aligned.
 const MARKDOWN_FILE_EXTENSIONS = ['md', 'markdown', 'mdx']
-const TABULAR_FILE_EXTENSIONS = ['csv', 'tsv']
+const MAC_TABULAR_FILE_EXTENSIONS = ['csv', 'tsv', 'xlsx']
 
 // Config loads without unused Windows addons; beforePack enforces target natives. Only @vscode/windows-process-tree has os:win32; workspace links prove no binary exists.
 const windowsRuntimeResources = existsSync(
@@ -855,7 +855,7 @@ module.exports = {
         role: 'Editor',
         rank: 'Alternate'
       })),
-      ...TABULAR_FILE_EXTENSIONS.map((ext) => ({
+      ...MAC_TABULAR_FILE_EXTENSIONS.map((ext) => ({
         ext,
         name: `${ext.toUpperCase()} Document`,
         description: `${ext.toUpperCase()} Document`,
