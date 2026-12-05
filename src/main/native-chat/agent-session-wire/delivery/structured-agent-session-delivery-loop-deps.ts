@@ -49,8 +49,6 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     sessionId: string,
     submission: AgentJournalSubmission
   ) => Promise<'ready' | 'stop' | 'continue'>
-  /** Commits a staged harness switch once the previous harness owes no work. */
-  commitPendingProviderSwitch?: (sessionId: string) => Promise<boolean>
   /** Clears pending provider handoff after the new harness accepts a turn. */
   clearProviderHandoff?: (sessionId: string) => Promise<void>
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null

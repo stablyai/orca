@@ -88,7 +88,6 @@ export async function admitStructuredAgentSessionSend(
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
-  const pendingSwitch = record?.pendingProviderSwitch
   let targetSelection = params.targetSelection
   if (
     targetSelection &&
@@ -137,9 +136,9 @@ export async function admitStructuredAgentSessionSend(
         {}
     }
   }
-  // Never bake the outgoing harness's model/effort onto a send composed for a previous or pending harness.
+  // Never bake the outgoing harness's model/effort onto a send composed for a previous harness.
   const captured =
-    pendingSwitch || staleOptionsAgent || staleSwitchFence
+    staleOptionsAgent || staleSwitchFence
       ? { options: undefined }
       : captureStructuredExecutionOptions(ctx, params.options, params.selection)
   if ('refusal' in captured) {
@@ -173,10 +172,7 @@ export async function admitStructuredAgentSessionSend(
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
         // Never steer a message meant for a newly selected harness into the old harness's running turn.
-        deliveryMode:
-          pendingSwitch || switchesAgent || params.delivery === 'queue-if-active'
-            ? 'queue'
-            : 'steer',
+        deliveryMode: switchesAgent || params.delivery === 'queue-if-active' ? 'queue' : 'steer',
         ...(switchesAgent && !queueOnly && record && context.deps.hasOpenDispatch?.(record)
           ? { owesWork: true as const }
           : {}),

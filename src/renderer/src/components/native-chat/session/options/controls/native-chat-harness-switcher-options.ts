@@ -6,12 +6,21 @@ import type {
   AgentPickerDraft,
   AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { AgentSessionPendingProviderSwitchSummary } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { StructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceShortLabel,
   type NativeChatSessionOptionSay
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+
+/** Composer-side summary of a picked target agent before the next send commits the switch. */
+export type NativeChatComposerPickedSwitch = {
+  agent: StructuredAgentId
+  model?: string
+  effort?: string
+  fastMode?: string
+  serviceTier?: string
+}
 
 export function switchOptionsFromChoices(
   choices: AgentDedicatedChoices
@@ -32,7 +41,7 @@ export function switchOptionsFromChoices(
 
 export function pendingDraftForEntry(
   entry: AgentPickerEntry,
-  pendingSwitch: AgentSessionPendingProviderSwitchSummary | undefined
+  pendingSwitch: NativeChatComposerPickedSwitch | undefined
 ): AgentPickerDraft | undefined {
   if (!pendingSwitch) {
     return undefined
@@ -105,7 +114,7 @@ export function harnessDraftEditCommit(edit: AgentPickerEdit['kind']): { close: 
 
 /** The pill's options label; a pick of another agent shows through pendingSwitch, localized. */
 export function harnessSwitchOptionsLabel(
-  pendingSwitch: AgentSessionPendingProviderSwitchSummary | null,
+  pendingSwitch: NativeChatComposerPickedSwitch | null,
   liveOptionsLabel: string,
   say: NativeChatSessionOptionSay
 ): string {

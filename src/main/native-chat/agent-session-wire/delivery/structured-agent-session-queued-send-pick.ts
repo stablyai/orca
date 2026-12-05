@@ -35,7 +35,7 @@ export async function queuedSendWaits(
 ): Promise<boolean> {
   const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
   if (picksOtherAgent) {
-    return busy || record?.pendingProviderSwitch !== undefined
+    return busy
   }
   return (
     busy &&
@@ -56,7 +56,7 @@ export async function queuedSendWaits(
  *  card the queue won't pick up after the running turn. */
 export function queuedSendPickRefusal(
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
-  record: AgentSessionRecord | null,
+  _record: AgentSessionRecord | null,
   row: QueuedMessageRow,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
 ): string | null {
@@ -65,7 +65,7 @@ export function queuedSendPickRefusal(
     return `This device can't use ${agent}. Send this message from a device that can.`
   }
   const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
-  return row.state === 'returned' && (busy || record?.pendingProviderSwitch !== undefined)
+  return row.state === 'returned' && busy
     ? 'Send this message again once the current turn ends.'
     : null
 }
