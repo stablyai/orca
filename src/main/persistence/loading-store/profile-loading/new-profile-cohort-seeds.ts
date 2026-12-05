@@ -13,6 +13,7 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   nativeChatMarkNewMessages: false,
   nativeChatComposerDetails: true,
   floatingWorkspaceInSettings: false,
+  workspaceBoardAvailable: false,
   claudeCodeThemeSync: false,
   claudeCodeThemeSyncOffer: 'pending',
   experimentalNewWorktreeCardStyle: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalNewWorktreeCardStyle,
