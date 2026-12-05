@@ -145,6 +145,19 @@ export type RecentlyLeftSeat = {
 // Loss of contact is never evidence the seats are gone: `unverifiable` keeps them.
 export type SeatFeedCellStatus = 'pending' | 'live' | 'unverifiable' | 'no-feed'
 
+// A restarted cell answers its next poll with draining false; until then an old answer must not
+// keep its hosts away for longer than a few missed polls.
+export const SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS = 30_000
+
+export function shadowSeatCellDraining(state: SeatFeedCellState | undefined, now: number): boolean {
+  return (
+    state?.status === 'live' &&
+    state.draining === true &&
+    state.lastAnsweredAt !== undefined &&
+    now - state.lastAnsweredAt <= SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS
+  )
+}
+
 export type SeatFeedCellState = {
   cellId: string
   status: SeatFeedCellStatus
@@ -687,6 +700,8 @@ export type ShadowSeatPoller = {
   // This director's polls to the cell have gone unanswered long enough to count as death evidence;
   // null while they are answered.
   deadCellVerdict: (cellId: string, now: number) => DeadCellVerdict | null
+  // The cell's last answered poll, recent enough to still describe it, said it is draining.
+  cellDraining: (cellId: string, now: number) => boolean
   stop: () => void
 }
 
@@ -869,6 +884,7 @@ export function startShadowSeatPoller(
       }
       return verdict
     },
+    cellDraining: (cellId, at) => shadowSeatCellDraining(directory.cellState(cellId), at),
     stop: () => {
       stopped = true
       clearInterval(timer)

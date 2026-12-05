@@ -167,7 +167,10 @@ export function createRelayServer(
   const verifyRelayToken = createRelayTokenVerifier(config, relayJwks)
   const store = new RelayCredentialStore(observedDatabase, options.now)
   // Bound once the poller below exists; without one, no poll ever reads as dead.
-  const pollEvidence: { deadCellVerdict?: ShadowSeatPoller['deadCellVerdict'] } = {}
+  const pollEvidence: {
+    deadCellVerdict?: ShadowSeatPoller['deadCellVerdict']
+    cellDraining?: ShadowSeatPoller['cellDraining']
+  } = {}
   const assignments = new RelayAssignmentStore(observedDatabase, options.now, {
     requireLiveCells: config.role === 'director',
     placementLoadBand: config.role === 'director' ? new PlacementLoadBand(options.random) : undefined,
@@ -177,7 +180,8 @@ export function createRelayServer(
       config.role === 'director' ? (config.region ?? RELAY_DEFAULT_REGION) : undefined,
     recordControlRenewal: (durationMs, outcome) =>
       observability.recordControlRenewal?.(durationMs, outcome),
-    deadCellVerdict: (cellId, now) => pollEvidence.deadCellVerdict?.(cellId, now) ?? null
+    deadCellVerdict: (cellId, now) => pollEvidence.deadCellVerdict?.(cellId, now) ?? null,
+    cellDraining: (cellId, now) => pollEvidence.cellDraining?.(cellId, now) ?? false
   })
   // Relay edge: directors with an edge URL seed the edge cell and then answer the cohort there.
   // Until the seed lands (or if it fails) the override answers nothing and today's path runs.
@@ -238,6 +242,7 @@ export function createRelayServer(
     reserver: () => placing.on
   })
   pollEvidence.deadCellVerdict = shadowSeatPoller?.deadCellVerdict
+  pollEvidence.cellDraining = shadowSeatPoller?.cellDraining
   const shadowCompare = shadowSeatPoller
     ? new ShadowDirectoryCompare(shadowSeatPoller.directory, options.now)
     : undefined

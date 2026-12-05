@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { RelayAssignmentStore } from './assignment/assignment-store.js'
 import { openInMemoryRelayDatabase } from './database.js'
 import {
+  SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS,
   SHADOW_SEAT_OUTRANK_SKEW_MS,
   SHADOW_SEAT_RECENTLY_LEFT_MAX_HOSTS,
   ShadowSeatDirectory,
+  shadowSeatCellDraining,
   startShadowSeatPoller,
   type SeatFeedCell,
   type SeatFeedResponse
@@ -683,5 +685,34 @@ describe('ShadowSeatDirectory.onOutranked', () => {
       [],
       []
     ])
+  })
+})
+
+describe('shadowSeatCellDraining', () => {
+  const live = { cellId: 'cell-a', status: 'live' as const, lastAnsweredAt: 1_000 }
+
+  it('trusts only a recent live answer that says draining', () => {
+    expect(shadowSeatCellDraining({ ...live, draining: true }, 1_000)).toBe(true)
+    expect(
+      shadowSeatCellDraining(
+        { ...live, draining: true },
+        1_000 + SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS
+      )
+    ).toBe(true)
+  })
+
+  it('fails safe to not draining', () => {
+    expect(shadowSeatCellDraining(undefined, 1_000)).toBe(false)
+    expect(shadowSeatCellDraining({ ...live, draining: false }, 1_000)).toBe(false)
+    expect(shadowSeatCellDraining({ ...live, status: 'unverifiable', draining: true }, 1_000)).toBe(
+      false
+    )
+    // A restarted cell's next answer clears it; an answer this old no longer describes the cell.
+    expect(
+      shadowSeatCellDraining(
+        { ...live, draining: true },
+        1_001 + SHADOW_SEAT_DRAINING_EVIDENCE_MAX_AGE_MS
+      )
+    ).toBe(false)
   })
 })
