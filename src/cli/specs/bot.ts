@@ -41,12 +41,23 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['bot', 'list'],
     summary: 'List the bots you can reach, what each is for, and the address that reaches it',
-    usage: 'orca bot list [--json]',
+    usage: 'orca bot list [--environment <server>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       ...BOT_NOTES,
+      '--json includes avatar (mascot, emoji, upload:<version>, or null), avatarColor, avatarOutfit, avatarRevision and avatarRevisionEpoch when provided by the host. Older hosts may omit these fields.',
       "What each is for is the first paragraph of its SOUL.md. `orca orchestration send --to bot:<name>` mails that bot's Chat.",
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
+    ]
+  },
+  {
+    path: ['bot', 'avatar', 'read'],
+    summary: "Save a bot's uploaded picture as a local PNG",
+    usage: 'orca bot avatar read --bot <name-or-id> --out <file> [--environment <server>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'out'],
+    notes: [
+      'Reads the selected host through its existing workspace permission. --out is a new file on this computer; existing files are never overwritten.',
+      'Mascots, emoji and bots without uploaded pictures have no PNG to export. Use bot list --json for their avatar metadata.'
     ]
   },
   {
