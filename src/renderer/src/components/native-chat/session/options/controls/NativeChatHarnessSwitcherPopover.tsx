@@ -23,13 +23,26 @@ import { nativeChatSessionOptionActionLabel } from '../../../../../../../shared/
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { NativeChatHarnessAgentModelPane } from './NativeChatHarnessAgentModelPane'
-import { HarnessPaneStatus } from './HarnessPaneStatus'
 import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
+import { HarnessPaneStatus } from './HarnessPaneStatus'
+import { AgentPickerLoadingFrame } from '../../../../agent/AgentPickerLoadingFrame'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
-import { opensOnSessionList, usePaneSearchQuery } from './native-chat-harness-switcher-opening'
+import {
+  catalogUnread,
+  useSessionListChoice,
+  useOpeningPane,
+  usePaneLatch,
+  usePaneSearchQuery,
+  useHarnessSwitcherOpening
+} from './native-chat-harness-switcher-opening'
 import { useHarnessSwitcherEntries } from './use-harness-switcher-entries'
+import {
+  applyLiveSearchPick,
+  isLiveAgentPick,
+  mergeStagedSearchPick
+} from './native-chat-harness-search-pick'
 import {
   buildHarnessSwitcherChatEntries,
   matchingHarnessSearchAgents,
@@ -51,6 +64,10 @@ type NativeChatHarnessSwitcherPopoverProps = {
   onAction: (descriptor: SessionOptionDescriptor) => void
   onClose: () => void
   onNotePick: () => void
+  /** A level picked with a model the session hasn't switched to yet; set once that model offers it. */
+  onDeferLiveEffort?: (model: string | null, effort?: string, written?: boolean) => void
+  /** A slash command's option, focused as the picker opens. */
+  focusOptionId?: string | null
 }
 
 /** The 38px search row, six 36px model rows and the effort footer, each with its border. */
@@ -70,8 +87,13 @@ function HarnessSwitcherBody({
   onSetOption,
   onAction,
   onClose,
-  onNotePick
+  onNotePick,
+  onDeferLiveEffort,
+  focusOptionId,
+  pending
 }: NativeChatHarnessSwitcherPopoverProps & {
+  /** Agents still loading with none shown yet: the picker stays hidden rather than flash a stand-in list. */
+  pending?: boolean
   entries: AgentPickerEntry[]
   paneAgent: TuiAgent | null
   onSelectPane: (agent: TuiAgent) => void
@@ -91,30 +113,35 @@ function HarnessSwitcherBody({
   )
 
   const activeTuiAgent = isTuiAgent(harnessSwitch.activeAgent) ? harnessSwitch.activeAgent : null
-  const currentPaneAgent =
+  const pickedPane =
     paneAgent ??
     (isTuiAgent(harnessSwitch.selectedAgent) ? harnessSwitch.selectedAgent : activeTuiAgent)
-  // False for the pane already shown: picking it again is no pick.
-  const showPane = (agent: TuiAgent): boolean => {
-    if (agent === currentPaneAgent) {
-      return false
-    }
-    onSelectPane(agent)
-    return true
-  }
+  const [currentPaneAgent, showPane] = useOpeningPane(
+    pickedPane,
+    activeTuiAgent,
+    Boolean(pending),
+    chatEntries,
+    onSelectPane
+  )
   const paneEntry = currentPaneAgent
     ? (chatEntries.find((entry) => entry.agent === currentPaneAgent) ?? null)
     : null
   const showingLiveActive = currentPaneAgent === harnessSwitch.activeAgent
   // Any pane change (rail, search pick, Cancel) remounts the input empty; the query clears with it.
   const [searchQuery, setSearchQuery] = usePaneSearchQuery(currentPaneAgent)
-  // The live chat lists its session's own models while the launch catalog is unread, empty or unknown.
+  // Why kept for the open: a list that swaps when the catalog lands would drop what the user typed.
+  // A CLI update noticed while a query is typed waits for the query to clear (or the next open).
+  const openedOnSession = useSessionListChoice(
+    currentPaneAgent,
+    Boolean(pending) || Boolean(cliUpdate),
+    paneEntry,
+    searchQuery.trim() !== ''
+  )
+  // The live chat lists its session's own models while the launch catalog is unread, empty or needs a CLI update.
   // A model the session sets through an action (or not as a list) keeps its own control too.
   const liveFromSession =
     showingLiveActive &&
-    (model.kind.type !== 'select' || Boolean(model.action) || opensOnSessionList(false, paneEntry))
-  // A picked agent not listed yet never shows the running agent's controls under it.
-  const pickUnlisted = !paneEntry && !showingLiveActive
+    (model.kind.type !== 'select' || Boolean(model.action) || openedOnSession || !paneEntry)
   const refused = () => {
     if (isTuiAgent(harnessSwitch.selectedAgent)) {
       onSelectPane(harnessSwitch.selectedAgent)
@@ -125,6 +152,12 @@ function HarnessSwitcherBody({
       commitHarnessRailPick(next, harnessSwitch, chatEntries, onNotePick, refused)
     }
   }
+  // Only another agent's pane (agents loading, unlisted or models unread) waits; the live chat's never does.
+  const opening = useHarnessSwitcherOpening(
+    !showingLiveActive && (Boolean(pending) || !paneEntry || catalogUnread(paneEntry))
+  )
+  // A slash command's option takes the first pane's focus as it opens; a later pane's search takes it.
+  const requestedAtOpen = usePaneLatch(currentPaneAgent, Boolean(focusOptionId))
   const inlineOptions = options.filter(isInlineHarnessOptionRow)
   const extraOptions = options.filter((row) => !isInlineHarnessOptionRow(row))
   const orderedInlineOptions = [
@@ -134,7 +167,12 @@ function HarnessSwitcherBody({
   const activeAgentLabel = structuredAgentLabel(harnessSwitch.activeAgent)
   // Setting the running agent's model or effort is also a pick of that agent: it drops another pick.
   const setLiveOption: typeof onSetOption = (row, value) => {
-    if (harnessSwitch.pendingSwitch && (row.id === model.id || row.id === 'effort')) {
+    // The latest pick wins over a level still waiting for its model.
+    // A write the picker holds (one already pending) is no pick, so it leaves the waiting level.
+    if (isLiveAgentPick(row, model) && !pendingIds.has(row.id)) {
+      onDeferLiveEffort?.(null)
+    }
+    if (harnessSwitch.pendingSwitch && isLiveAgentPick(row, model)) {
       onNotePick()
       void harnessSwitch.switchTo(harnessSwitch.activeAgent)
     }
@@ -166,19 +204,28 @@ function HarnessSwitcherBody({
       const picked = switchOptionsFromChoices(result.choices) ?? {}
       showPane(result.entry.agent)
       if (result.entry.agent === harnessSwitch.activeAgent) {
-        // The live chat's own model is written in place, which drops another agent's pick.
-        if (picked.model && model.settable && !pendingIds.has(model.id)) {
-          setLiveOption(model, picked.model)
-        }
-        if (close) {
+        // The live chat's own model and level are written in place, which drops another agent's pick.
+        const applied = applyLiveSearchPick(
+          picked,
+          model,
+          options,
+          setLiveOption,
+          pendingIds.has(model.id),
+          onDeferLiveEffort
+        )
+        if (applied && close) {
           onClose()
         }
         return
       }
-      // A search pick edits the staged choices rather than replacing them; a refusal keeps it open.
+      // A search pick edits the saved choices rather than replacing them; a refusal keeps it open.
       const staged = stagedHarnessSwitchOptions(result.entry.agent, harnessSwitch)
       void harnessSwitch
-        .switchTo(result.entry.agent, { ...staged, ...picked }, result.model.label)
+        .switchTo(
+          result.entry.agent,
+          mergeStagedSearchPick(staged, picked, result.entry, result.model),
+          result.model.label
+        )
         .then((ok) => {
           if (!ok) {
             refused()
@@ -198,6 +245,13 @@ function HarnessSwitcherBody({
   const hasRail = chatEntries.length > 0
   const bodyHeight = hasRail ? SWITCHER_BODY_HEIGHT : undefined
   const frame = (pane: ReactNode): ReactNode => (hasRail ? railPane.frame(pane) : pane)
+  // Only another agent's pane waits on its models; the rail stays, so the running agent is a click away.
+  // A picked agent not listed yet never shows the running agent's controls under it.
+  const pickUnlisted = !paneEntry && !showingLiveActive
+  const paneLoading = opening !== 'ready'
+  if (paneLoading && !hasRail) {
+    return <AgentPickerLoadingFrame height={SWITCHER_BODY_HEIGHT} hidden={opening === 'hidden'} />
+  }
 
   return (
     <div
@@ -205,6 +259,8 @@ function HarnessSwitcherBody({
       className="scrollbar-sleek flex min-h-0 flex-col overflow-y-auto [&_[cmdk-list]]:min-h-18 [&_[cmdk-list]]:max-h-[round(down,100%,36px)]! [&_[cmdk-root]]:min-h-28"
       style={{ height: bodyHeight }}
       data-agent-launch-picker="true"
+      data-picker-pending={opening === 'hidden' || undefined}
+      data-picker-loading={paneLoading ? '' : undefined}
       onKeyDownCapture={returnToAgentRail}
     >
       {hasRail ? (
@@ -217,7 +273,7 @@ function HarnessSwitcherBody({
           paneRef={railPane.paneRef}
         />
       ) : null}
-      {pickUnlisted ? (
+      {pickUnlisted || paneLoading || (!showingLiveActive && catalogUnread(paneEntry)) ? (
         frame(<HarnessPaneStatus />)
       ) : !paneEntry || liveFromSession ? (
         <>
@@ -231,6 +287,7 @@ function HarnessSwitcherBody({
                 busy={pendingIds.has(model.id) || harnessSwitch.switching}
                 onSelect={(value) => setLiveOption(model, value)}
                 cliUpdate={cliUpdate}
+                autoFocus={!requestedAtOpen}
                 placeholder={t('agentPicker.searchAgentModels', 'Search {{agent}} models…', {
                   agent: activeAgentLabel
                 })}
@@ -285,6 +342,7 @@ function HarnessSwitcherBody({
           entry={paneEntry}
           draftScope={draftScope}
           staged={stagedHarnessSwitchOptions(paneEntry.agent, harnessSwitch)}
+          autoFocusSearch={!requestedAtOpen}
           live={showingLiveActive ? liveModelPane : undefined}
           frame={frame}
           search={search}
@@ -323,12 +381,19 @@ function ObservedHarnessSwitcherPopover(
     onSelectPane: (agent: TuiAgent) => void
   }
 ): React.JSX.Element {
-  const { entries, agentOrder } = useHarnessSwitcherEntries(
+  const { entries, agentOrder, settled } = useHarnessSwitcherEntries(
     props.harnessSwitch,
     props.paneAgent,
     true
   )
-  return <HarnessSwitcherBody {...props} entries={entries} agentOrder={agentOrder} />
+  return (
+    <HarnessSwitcherBody
+      {...props}
+      entries={entries}
+      agentOrder={agentOrder}
+      pending={!settled && entries.length === 0}
+    />
+  )
 }
 
 export function NativeChatHarnessSwitcherPopover(

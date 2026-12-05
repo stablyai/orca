@@ -232,6 +232,55 @@ it('picks the highlighted cross-agent search result with Enter', async () => {
   expect(onSwitch).toHaveBeenCalledWith('codex', { model: 'GPT-6.1 Terra' })
 })
 
+it("opens on the live chat's own models at once while its catalog loads", () => {
+  const commits: string[] = []
+  const loading = { ...entry('claude', 'Claude'), catalogRead: 'pending' as const }
+  const verbose: SessionOptionDescriptor = {
+    id: 'verbose',
+    label: 'Verbose',
+    transport: 'agent-session',
+    settable: true,
+    valueSource: 'reported',
+    kind: { type: 'boolean', currentValue: false }
+  }
+  const view = render(
+    <Harness onCommitRows={(rows) => commits.push(rows)} entries={[loading]} options={[verbose]} />
+  )
+  const picker = document.querySelector<HTMLElement>('[data-agent-launch-picker]')
+  expect(picker?.hasAttribute('data-picker-loading')).toBe(false)
+  expect(document.querySelectorAll('[data-option-id="verbose"]')).toHaveLength(1)
+  expect(commitOf(commits.at(-1) ?? '').rows).toBe(MODELS.claude.join('|'))
+  // The catalog landing keeps the same list and its typed search for the rest of this open.
+  const search = screen.getByRole('combobox')
+  fireEvent.change(search, { target: { value: 'opus' } })
+  view.rerender(<Harness onCommitRows={(rows) => commits.push(rows)} options={[verbose]} />)
+  expect(screen.getByRole<HTMLInputElement>('combobox').value).toBe('opus')
+})
+
+it("reopens on the running agent's pane while a saved pick's models load, its pick kept", async () => {
+  const commits: string[] = []
+  const picked = { agent: 'codex' }
+  const loading = [ENTRIES[0], { ...entry('codex', 'Codex'), catalogRead: 'pending' as const }]
+  const view = render(
+    <Harness onCommitRows={(rows) => commits.push(rows)} entries={loading} picked={picked} />
+  )
+  const picker = document.querySelector<HTMLElement>('[data-agent-launch-picker]')
+  expect(picker?.hasAttribute('data-picker-loading')).toBe(false)
+  expect(commitOf(commits.at(-1) ?? '').rows).toBe(MODELS.claude.join('|'))
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+  // Clicking the running agent's tab, already shown, keeps the pick.
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: 'Claude' }))
+  })
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+  // The pick is a rail click away once its models land.
+  view.rerender(<Harness onCommitRows={(rows) => commits.push(rows)} picked={picked} />)
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: 'Codex' }))
+  })
+  expect(commitOf(commits.at(-1) ?? '').rows).toBe(MODELS.codex.join('|'))
+})
+
 it('returns a live option to the host value when the host refuses the write', async () => {
   let refuse: (error: Error) => void = noop
   const fast: SessionOptionDescriptor = {
@@ -346,6 +395,64 @@ it("clears the search when a mouse pick shows another agent's pane", async () =>
   expect(document.querySelector('[data-match]')).toBeNull()
 })
 
+it("focuses a slash command's option on a cold open, once its control renders", async () => {
+  const effort: SessionOptionDescriptor = {
+    id: 'effort',
+    category: 'thought_level',
+    label: 'Effort',
+    transport: 'agent-session',
+    settable: true,
+    valueSource: 'reported',
+    kind: {
+      type: 'select',
+      currentValue: 'high',
+      choices: [
+        { value: 'low', label: 'Low' },
+        { value: 'high', label: 'High' }
+      ]
+    }
+  }
+  const loading = { ...entry('claude', 'Claude'), catalogRead: 'pending' as const }
+  await act(async () => {
+    render(
+      <Harness
+        onCommitRows={noop}
+        entries={[loading]}
+        options={[effort]}
+        pickerRequest={{ id: 'effort', consume: noop }}
+      />
+    )
+  })
+  expect(document.activeElement?.closest('[data-option-id="effort"]')).toBeTruthy()
+})
+
+const EFFORT: SessionOptionDescriptor = {
+  id: 'effort',
+  category: 'thought_level',
+  label: 'Effort',
+  transport: 'agent-session',
+  settable: true,
+  valueSource: 'reported',
+  kind: {
+    type: 'select',
+    currentValue: 'high',
+    choices: [
+      { value: 'low', label: 'Low' },
+      { value: 'high', label: 'High' }
+    ]
+  }
+}
+
+it('keeps the session list and its typed search when agents arrive after a cold open', () => {
+  const view = render(<Harness onCommitRows={noop} entries={[]} />)
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'opus' } })
+  // The live agent's entry arrives with its models still loading, then they land.
+  const loading = { ...entry('claude', 'Claude'), catalogRead: 'pending' as const }
+  view.rerender(<Harness onCommitRows={noop} entries={[loading]} />)
+  view.rerender(<Harness onCommitRows={noop} />)
+  expect(screen.getByRole<HTMLInputElement>('combobox').value).toBe('opus')
+})
+
 it('clears the search when Cancel returns the pane to the running agent', async () => {
   render(<Harness onCommitRows={noop} picked={{ agent: 'codex' }} />)
   await act(async () => {
@@ -358,6 +465,191 @@ it('clears the search when Cancel returns the pane to the running agent', async 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   })
   expect(document.querySelector('[data-match]')).toBeNull()
+})
+
+it("keeps a staged chat-only level when a search result's agent defaults to the terminal", async () => {
+  const onSwitch = vi.fn()
+  const base = entry('codex', 'Codex')
+  const models = base.catalog.origin === 'probe' ? base.catalog.models : []
+  const terminalCodex: AgentPickerEntry = {
+    ...base,
+    surfaces: ['chat', 'terminal'],
+    defaultSurface: 'terminal',
+    catalog: {
+      origin: 'probe',
+      fetchedAt: 1,
+      models: models.map((model) => ({
+        ...model,
+        efforts: [{ value: 'high', label: 'High' }],
+        chatEfforts: [{ value: 'ultra', label: 'Ultra' }]
+      }))
+    }
+  }
+  render(
+    <Harness
+      onCommitRows={noop}
+      onSwitch={onSwitch}
+      entries={[ENTRIES[0], terminalCodex]}
+      picked={{ agent: 'codex', model: 'GPT-6.2-Sol', effort: 'ultra' }}
+    />
+  )
+  await act(async () => {
+    fireEvent.change(screen.getByPlaceholderText('Search all models and agents'), {
+      target: { value: 'GPT-6.1 Terra' }
+    })
+  })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('option', { name: /GPT.*6\.1 Terra.*Codex/ }))
+  })
+  expect(onSwitch).toHaveBeenCalledWith(
+    'codex',
+    expect.objectContaining({ model: 'GPT-6.1 Terra', effort: 'ultra' })
+  )
+})
+
+it("chooses the live chat's list again when it returns from another agent's pane", async () => {
+  const loading = { ...entry('claude', 'Claude'), catalogRead: 'pending' as const }
+  render(
+    <Harness
+      onCommitRows={noop}
+      entries={[loading, entry('codex', 'Codex')]}
+      picked={{ agent: 'codex' }}
+    />
+  )
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  })
+  expect(screen.getByPlaceholderText('Search Claude models…')).toBeTruthy()
+})
+
+it("keeps a requested option's focus when the pane's search mounts after it", async () => {
+  const base = entry('claude', 'Claude')
+  const models = base.catalog.origin === 'probe' ? base.catalog.models : []
+  const withEfforts: AgentPickerEntry = {
+    ...base,
+    catalog: {
+      origin: 'probe',
+      fetchedAt: 1,
+      models: models.map((model) => ({
+        ...model,
+        efforts: [
+          { value: 'low', label: 'Low' },
+          { value: 'high', label: 'High' }
+        ]
+      }))
+    }
+  }
+  await act(async () => {
+    render(
+      <Harness
+        onCommitRows={noop}
+        entries={[withEfforts]}
+        options={[EFFORT]}
+        pickerRequest={{ id: 'effort', consume: noop }}
+      />
+    )
+  })
+  expect(document.activeElement?.closest('[data-option-id="effort"]')).toBeTruthy()
+})
+
+it('keeps the session list and its search when a running CLI update finishes', () => {
+  const update: SessionOptionsSurface['cliUpdate'] = {
+    agent: 'claude',
+    models: [],
+    runnable: true,
+    phase: 'running',
+    start: noop,
+    openFailure: noop
+  }
+  const view = render(<Harness onCommitRows={noop} cliUpdate={update} />)
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'opus' } })
+  view.rerender(<Harness onCommitRows={noop} />)
+  expect(screen.getByRole<HTMLInputElement>('combobox').value).toBe('opus')
+})
+
+it("gives the live pane's search focus after Cancel on a slash-opened picker", async () => {
+  const request = { id: 'effort', consume: noop }
+  render(<Harness onCommitRows={noop} pickerRequest={request} working />)
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: 'Codex' }))
+  })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  })
+  expect(document.activeElement?.matches('[cmdk-input]')).toBe(true)
+})
+
+it("gives the live chat's session list focus after Cancel on a cold slash-opened picker", async () => {
+  const request = { id: 'effort', consume: noop }
+  const loading = { ...entry('claude', 'Claude'), catalogRead: 'pending' as const }
+  render(
+    <Harness
+      onCommitRows={noop}
+      entries={[loading, entry('codex', 'Codex')]}
+      pickerRequest={request}
+      working
+    />
+  )
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: 'Codex' }))
+  })
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  })
+  expect(document.activeElement?.matches('[cmdk-input]')).toBe(true)
+})
+
+it('keeps the session list once a CLI update noticed after opening shows it', () => {
+  const update: SessionOptionsSurface['cliUpdate'] = {
+    agent: 'claude',
+    models: [],
+    runnable: true,
+    phase: 'running',
+    start: noop,
+    openFailure: noop
+  }
+  const view = render(<Harness onCommitRows={noop} />)
+  view.rerender(<Harness onCommitRows={noop} cliUpdate={update} />)
+  fireEvent.change(screen.getByPlaceholderText('Search Claude models…'), {
+    target: { value: 'opus' }
+  })
+  view.rerender(<Harness onCommitRows={noop} />)
+  expect(screen.getByPlaceholderText<HTMLInputElement>('Search Claude models…').value).toBe('opus')
+})
+
+it('opens on the running agent when a saved pick is not listed, keeping its pick', async () => {
+  render(<Harness onCommitRows={noop} entries={[ENTRIES[0]]} picked={{ agent: 'codex' }} />)
+  // It opens on the running agent; the rail keeps the Tab order.
+  expect(screen.getByRole('tab', { name: 'Claude' }).tabIndex).toBe(0)
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+})
+
+it('keeps a typed search and its focus when a CLI update is noticed, until the query clears', async () => {
+  const update: SessionOptionsSurface['cliUpdate'] = {
+    agent: 'claude',
+    models: [],
+    runnable: true,
+    phase: 'idle',
+    start: noop,
+    openFailure: noop
+  }
+  const view = render(<Harness onCommitRows={noop} />)
+  const search = screen.getByPlaceholderText<HTMLInputElement>('Search all models and agents')
+  await act(async () => {
+    fireEvent.change(search, { target: { value: 'opus' } })
+  })
+  act(() => search.focus())
+  view.rerender(<Harness onCommitRows={noop} cliUpdate={update} />)
+  expect(screen.getByPlaceholderText<HTMLInputElement>('Search all models and agents').value).toBe(
+    'opus'
+  )
+  expect(document.activeElement).toBe(search)
+  // Cleared, the session list shows the update.
+  await act(async () => {
+    fireEvent.change(search, { target: { value: '' } })
+  })
+  view.rerender(<Harness onCommitRows={noop} cliUpdate={update} />)
+  expect(screen.getByPlaceholderText('Search Claude models…')).toBeTruthy()
 })
 
 it('says a pick waits for the next message only while a send would switch, not steer', () => {
@@ -392,37 +684,6 @@ it("returns a refused model click to the saved pick's checked row", async () => 
     fireEvent.click(screen.getByRole('option', { name: /GPT-6\.1 Terra/ }))
   })
   expect(commitOf(commits.at(-1) ?? '').highlighted).toBe('GPT-6.2-Sol')
-})
-
-it("never shows the running agent's controls under a pick that isn't listed", () => {
-  render(
-    <Harness
-      onCommitRows={noop}
-      entries={[entry('claude', 'Claude')]}
-      picked={{ agent: 'codex', model: 'GPT-6.2-Sol' }}
-    />
-  )
-  expect(screen.queryByText('Loading models…')).not.toBeNull()
-  expect(screen.queryByRole('option', { name: /Sonnet 5\.5/ })).toBeNull()
-})
-
-it('keeps a staged level when a search pick names only another model of that agent', async () => {
-  const onSwitch = vi.fn()
-  render(
-    <Harness
-      onCommitRows={noop}
-      onSwitch={onSwitch}
-      picked={{ agent: 'codex', model: 'GPT-6.2-Sol', effort: 'high' }}
-    />
-  )
-  const search = screen.getByPlaceholderText('Search all models and agents')
-  await act(async () => {
-    fireEvent.change(search, { target: { value: 'GPT-6.1 Terra' } })
-  })
-  await act(async () => {
-    fireEvent.keyDown(search, { key: 'Enter' })
-  })
-  expect(onSwitch).toHaveBeenCalledWith('codex', { model: 'GPT-6.1 Terra', effort: 'high' })
 })
 
 it("keeps another agent's pick when search picks a model the running agent can't change", async () => {
@@ -471,4 +732,15 @@ it('names a non-TUI agent beside the model when it has no icon', () => {
     </TooltipProvider>
   )
   expect(screen.queryByText('· Custom')).not.toBeNull()
+})
+
+it("shows another agent's loading status when the rail opens it before its models are read", async () => {
+  const codex: AgentPickerEntry = { ...entry('codex', 'Codex'), catalogRead: 'pending' }
+  // A working chat stages the pick, so Codex's pane shows while Claude keeps running.
+  render(<Harness onCommitRows={noop} entries={[entry('claude', 'Claude'), codex]} working />)
+  expect(screen.queryByText('Loading models…')).toBeNull()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: /Codex/ }))
+  })
+  expect(screen.queryByText('Loading models…')).not.toBeNull()
 })
