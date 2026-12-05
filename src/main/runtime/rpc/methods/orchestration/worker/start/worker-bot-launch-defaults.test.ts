@@ -8,8 +8,11 @@ import {
   formatOrcaSessionAddress
 } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import { narrowStructuredLaunchSeedOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import type { AgentLaunchIntent } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { OrchestrationSessionCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import { supportedStructuredSeedOptions } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { assertTerminalLaunchAdmissible } from '../../../../../../agent-launch/agent-launch-surface-factories'
 import {
   resolveWorkerLaunchPreferences,
   settleWorkerLaunchPreferencesForMode
@@ -92,7 +95,7 @@ describe('withBotLaunchDefaults', () => {
         inheritedLaunchPreferences: true
       })
     ).toEqual({ preferences: { model: 'cline-pass/deepseek-v4-pro' } })
-    expect(isStructuredOnlyWorkerLaunchPreferences('cline')).toBe(true)
+    expect(isStructuredOnlyWorkerLaunchPreferences('cline')).toBe(false)
   })
 
   it('still refuses an explicit model and a terminal inherited model for that agent', () => {
@@ -127,7 +130,20 @@ describe('withBotLaunchDefaults', () => {
       undefined
     )
     expect(terminal.launch.preferences).toBeUndefined()
-    expect(terminal.warning).toContain('Chat mode')
+    expect(terminal.warning).toContain('does not support launch-time model selection')
+    expect(terminal.warning).not.toContain('Chat mode')
+  })
+
+  it('keeps a terminal explicit model admissible for an agent without a launch catalog and still refuses a structured-only one', () => {
+    const terminalIntent = (agent: TuiAgent): AgentLaunchIntent => ({
+      agent,
+      target: { kind: 'existing', worktree: 'id:wt' },
+      sessionOptions: { model: 'model/from-config' }
+    })
+    expect(() => assertTerminalLaunchAdmissible(terminalIntent('cline'), 'terminal')).not.toThrow()
+    expect(() => assertTerminalLaunchAdmissible(terminalIntent('dsh'), 'terminal')).toThrow(
+      'Agent dsh only supports --model and --effort in Chat mode'
+    )
   })
 
   it('keeps the model in the structured seed Cline accepts', () => {
