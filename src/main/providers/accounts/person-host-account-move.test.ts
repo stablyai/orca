@@ -109,16 +109,14 @@ it('a person moving the Codex host account dismisses earlier quota stops', async
     activeCodexManagedAccountIdsByRuntime: { host: 'a', wsl: {} }
   })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const fakes = [
+    store,
+    { refreshForCodexAccountChange: async () => {} },
+    { syncForCurrentSelection: () => {} }
+  ]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selecting System default reaches only these members of its services.
-  const service = new CodexAccountService(
-    store as unknown as ConstructorParameters<typeof CodexAccountService>[0],
-    { refreshForCodexAccountChange: async () => {} } as unknown as ConstructorParameters<
-      typeof CodexAccountService
-    >[1],
-    { syncForCurrentSelection: () => {} } as unknown as ConstructorParameters<
-      typeof CodexAccountService
-    >[2]
-  )
+  const services = fakes as unknown as ConstructorParameters<typeof CodexAccountService>
+  const service = new CodexAccountService(...services)
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000)
   await service.selectAccount(null)
   expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.host).toBeNull()
