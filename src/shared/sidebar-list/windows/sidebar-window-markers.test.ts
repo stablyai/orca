@@ -3,11 +3,12 @@ import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../execution-h
 import type { Repo } from '../../repository/repo-types'
 import {
   MAIN_WINDOW_KEY,
+  claimedBotHomesOf,
   workspaceIdentityOf,
   type WindowClaims,
   type WindowOwnershipSnapshot
 } from '../../window-ownership/window-claims'
-import { resolveProjectMembershipRoots } from '../../window-ownership/project-membership-roots'
+import { resolveWorkspaceMembershipRoots } from '../../window-ownership/project-membership-roots'
 import {
   desiredOwners,
   ownerByWorkspaceRecord,
@@ -72,7 +73,10 @@ function buildSnapshot(
   const normalizedRows: Worktree[] = rows.map((row) =>
     row.hostId ? row : { ...row, hostId: LOCAL_EXECUTION_HOST_ID }
   )
-  const roots = resolveProjectMembershipRoots({ rows: normalizedRows, lineageById })
+  const roots = resolveWorkspaceMembershipRoots(
+    { rows: normalizedRows, lineageById },
+    claimedBotHomesOf(claims)
+  )
   const desired = desiredOwners(claims, normalizedRows, roots)
   const annotatedClaims: WindowClaims[] = claims.map((entry) => {
     const primary = entry.claims[0]
