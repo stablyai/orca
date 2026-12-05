@@ -66,6 +66,9 @@ export type PluginHostFont = {
   }[]
 }
 
+/** `error` of a development folder that no longer exists on disk. */
+export const PLUGIN_DEV_FOLDER_MISSING_ERROR = 'development folder not found'
+
 export type PluginHostListEntry = {
   pluginKey: string
   consentFingerprint: string | null
