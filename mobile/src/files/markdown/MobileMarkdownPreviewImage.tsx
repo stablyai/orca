@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Image, Pressable, Text, View } from 'react-native'
+import { useContext, useEffect, useState } from 'react'
+import { Dimensions, Image, Pressable, Text, View } from 'react-native'
+import { MarkdownImageLayout } from '../../components/markdown/blocks/MobileMarkdownImageRow'
 import { ImageFadeIn } from '../../components/motion/ImageFadeIn'
 import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -17,14 +18,23 @@ type Props = {
   documentPath: string
   href: string
   alt: string
+  width?: number
 }
 
-export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, href, alt }: Props) {
+export function MobileMarkdownPreviewImage({
+  client,
+  worktreeId,
+  documentPath,
+  href,
+  alt,
+  width
+}: Props) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const inRow = useContext(MarkdownImageLayout) === 'row'
   const [load, setLoad] = useState<{ uri?: string; error?: string }>({})
   const [attempt, setAttempt] = useState(0)
-  const [aspectRatio, setAspectRatio] = useState(16 / 9)
+  const [size, setSize] = useState<{ width: number; height: number } | null>()
   const [expanded, setExpanded] = useState(false)
   useEffect(() => {
     let cancelled = false
@@ -35,11 +45,15 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
           Image.getSize(
             uri,
             (width, height) => {
-              if (!cancelled && width > 0 && height > 0) {
-                setAspectRatio(width / height)
+              if (!cancelled) {
+                setSize(width > 0 && height > 0 ? { width, height } : null)
               }
             },
-            () => {}
+            () => {
+              if (!cancelled) {
+                setSize(null)
+              }
+            }
           )
         }
       },
@@ -59,8 +73,10 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
     }
   }, [client, worktreeId, documentPath, href, attempt])
 
+  // A failed size probe can still leave a drawable image. Give it the available column.
+  const rowWidth = width ?? (size === null ? Dimensions.get('window').width : size?.width)
   return (
-    <View style={styles.frame}>
+    <View style={[styles.frame, inRow && !load.error && { width: rowWidth, maxWidth: '100%' }]}>
       {load.error ? (
         <MobileLoadErrorState
           error={load.error}
@@ -83,7 +99,7 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
         >
           <ImageFadeIn
             uri={load.uri}
-            aspectRatio={aspectRatio}
+            aspectRatio={size ? size.width / size.height : undefined}
             accessibilityLabel={alt || t('files.markdownPreviewImage.imageLabel', 'Markdown image')}
             onError={() =>
               setLoad({
@@ -93,7 +109,7 @@ export function MobileMarkdownPreviewImage({ client, worktreeId, documentPath, h
           />
         </Pressable>
       )}
-      {alt ? <Text style={styles.caption}>{alt}</Text> : null}
+      {alt && (!inRow || load.error) ? <Text style={styles.caption}>{alt}</Text> : null}
       {expanded && load.uri ? (
         <MobileImageViewer
           uri={load.uri}
