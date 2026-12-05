@@ -63,14 +63,32 @@ describe('worktree metadata saved under a backslash drive path', () => {
     expect(Object.keys(store.getWorkspaceSession().tabsByWorktree ?? {})).toContain(forwardId)
   })
 
-  it('keeps both entries when the forward-slash id already holds saved state', async () => {
+  it('moves everything, tabs included, onto a listed id holding only the scan stamp', async () => {
     const { store: written, repo } = setup()
+    written.setWorkspaceSession({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [backslashId]: [terminalTab('tab-1', backslashId, null, null)] }
+    })
+    // What the runtime scan join writes for a listed checkout without metadata.
+    written.setWorktreeMeta(local(forwardId), {})
+    const store = await reload(written)
+
+    const task = buildDetectedGitWorktrees(store, repo, listed).find((r) => r.id === forwardId)
+    expect(task?.displayName).toBe('Old task')
+    expect(store.getWorktreeMeta(backslashId)).toBeUndefined()
+    expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(1)
+  })
+
+  it('fills only the fields a listed id with saved state lacks, deleting nothing', async () => {
+    const { store: written, repo } = setup()
+    written.setWorktreeMeta(local(backslashId), { comment: 'old note' })
     written.setWorktreeMeta(local(forwardId), { displayName: 'Current task', sortOrder: 2 })
     const store = await reload(written)
 
     const task = buildDetectedGitWorktrees(store, repo, listed).find((r) => r.id === forwardId)
     expect(task?.displayName).toBe('Current task')
-    // Never written over: the older entry stays for recovery.
+    expect(store.getWorktreeMeta(forwardId)?.comment).toBe('old note')
+    expect(store.getWorktreeMeta(forwardId)?.sortOrder).toBe(2)
     expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('Old task')
   })
 
@@ -81,5 +99,17 @@ describe('worktree metadata saved under a backslash drive path', () => {
     buildDetectedGitWorktrees(store, repo, [row('D:/Users/dev/task'), row('C:/Users/dev/other')])
     expect(store.getWorktreeMeta(backslashId)?.displayName).toBe('Old task')
     expect(store.getWorktreeMeta('repo-1::D:/Users/dev/task')).toBeUndefined()
+  })
+
+  // The main checkout now takes repo.path's spelling, so a `C:/` id Windows Git keyed moves to it.
+  it('moves the main checkout metadata to the repo.path id', async () => {
+    const { store: written, repo } = setup()
+    written.setWorktreeMeta(local('repo-1::C:/Users/dev/repo'), { displayName: 'Main' })
+    const store = await reload(written)
+
+    const main = buildDetectedGitWorktrees(store, repo, [row(repo.path, true)]).find(
+      (r) => r.id === `repo-1::${repo.path}`
+    )
+    expect(main?.displayName).toBe('Main')
   })
 })
