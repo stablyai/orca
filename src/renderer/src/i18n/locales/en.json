@@ -2064,6 +2064,11 @@
       "keywords": "formatter format on save prettier biome gofmt",
       "47b45a6179": "Format on save"
     },
+    "editorFileLinkPlacement": {
+      "title": "Open file links beside their source",
+      "description": "When a file link opens from a terminal or chat that is the only pane, show the file in a new split beside it. Turn off to open it as a tab in the same pane.",
+      "keywords": "file link split pane tab beside open"
+    },
     "editorInsertFinalNewline": {
       "description": "Add a line break when saving a non-empty code file that does not end with one. Off by default.",
       "keywordNewline": "newline",
