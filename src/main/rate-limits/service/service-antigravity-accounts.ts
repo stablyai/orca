@@ -98,7 +98,10 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const targetKey = localAccountRuntimeTargetKey(target)
     const recorder = this.antigravityAccountUsageRecorder
     const previous = this.state.antigravity
-    const outgoingId = options?.outgoingAccountId ?? previous?.usageMetadata?.account?.id ?? null
+    const outgoingId =
+      options?.outgoingAccountId !== undefined
+        ? options.outgoingAccountId
+        : (previous?.usageMetadata?.account?.id ?? null)
     const stampedId = previous?.usageMetadata?.account?.id
     // Clear outgoing active usage synchronously before awaiting cache I/O so old meters never show under the new account.
     this.abortAntigravityUsageFetch()

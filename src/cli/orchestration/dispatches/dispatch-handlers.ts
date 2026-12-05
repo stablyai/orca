@@ -70,6 +70,19 @@ export const ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS: Record<string, CommandH
     })
   },
 
+  'orchestration brief': async ({ flags, client, json }) => {
+    const result = await client.call<{
+      dispatchId: string
+      taskId: string
+      fetchedAt: string | null
+      preamble: string
+    }>('orchestration.brief', {
+      dispatch: getRequiredStringFlag(flags, 'dispatch'),
+      devMode: isDevCliInvocation()
+    })
+    printOrchestrationReceipt(result, { flags, json }, (value) => value.preamble)
+  },
+
   'orchestration coordinator-start': async () => {
     throw new RuntimeClientError(
       'orchestration_migration_required',

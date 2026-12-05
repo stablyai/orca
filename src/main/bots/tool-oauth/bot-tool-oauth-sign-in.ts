@@ -1,12 +1,9 @@
 // A sign-in to a bot's app in the user's browser: registration, PKCE and the code exchange, owned by
 // the caller that started it, spent once, and expiring.
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { basename, dirname } from 'node:path'
 import type { startAuthorization as StartAuthorizationFn } from '@modelcontextprotocol/sdk/client/auth.js'
 import type {
-  AuthorizationServerMetadata,
   OAuthClientInformationMixed,
-  OAuthClientMetadata,
   OAuthTokens
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import {
@@ -30,8 +27,9 @@ import {
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { revokeTokens } from './bot-tool-oauth-revoke'
-import { botsRootFolder } from '../bot-home'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { botClientName } from '../bot-home'
+import { registerOrcaClient } from './bot-tool-oauth-register'
+import { authorizableScope, registrationCovers, scopeTokens } from './bot-tool-oauth-scope'
 
 /**
  * One sign-in waiting for the browser. The caller that started it owns it: the callback that
@@ -60,50 +58,14 @@ export type BotToolSignInAttempt = {
   completeFromCallback(query: URLSearchParams): Promise<void>
 }
 
-/** What Orca registers as: a public native client (RFC 8252) for one exact redirect. */
-function clientMetadata(
-  redirectUri: string,
-  metadata: AuthorizationServerMetadata,
-  botFolder: string
-) {
-  const methods = metadata.token_endpoint_auth_methods_supported
-  const method = methods?.includes('none')
-    ? 'none'
-    : methods?.includes('client_secret_post') && !methods.includes('client_secret_basic')
-      ? 'client_secret_post'
-      : undefined
-  return {
-    client_name: botClientName(botFolder),
-    redirect_uris: [redirectUri],
-    grant_types: ['authorization_code', 'refresh_token'],
-    response_types: ['code'],
-    ...(method ? { token_endpoint_auth_method: method } : {})
-  } satisfies OAuthClientMetadata
-}
-
-/**
- * The name an app's authorized-clients list shows. Every bot signing in to the same app must be
- * told apart there, so it carries the bot's home folder name, which is unique among bots; the
- * host's own MCP list is not a bot and stays plain Orca. A paired host's paths may sit under no
- * bots root this process knows, so that comparison is lenient about the root itself.
- */
-function botClientName(botFolder: string, botsRoot = botsRootFolder()): string {
-  const parent =
-    normalizeRuntimePathForComparison(dirname(botFolder)) ===
-    normalizeRuntimePathForComparison(botsRoot)
-  return parent ? `Orca (${basename(botFolder)})` : 'Orca'
-}
-
-/** The scope to ask for, with `offline_access` added only where the server offers it. */
 function requestedScope(server: BotToolAuthServer): string | undefined {
   const scope = server.scope?.trim()
   if (!scope || !server.metadata.scopes_supported?.includes('offline_access')) {
     return scope || undefined
   }
-  return scope.split(/\s+/).includes('offline_access') ? scope : `${scope} offline_access`
+  return scopeTokens(scope).includes('offline_access') ? scope : `${scope} offline_access`
 }
 
-/** Google issues a refresh token only for an offline request with consent. */
 function withProviderOfflineAccess(url: URL): URL {
   if (url.origin !== 'https://accounts.google.com' || url.searchParams.has('access_type')) {
     return url
@@ -116,10 +78,7 @@ function withProviderOfflineAccess(url: URL): URL {
   return next
 }
 
-/**
- * Starts a sign-in for the bot's tool. `redirectUri` is the caller's listener, already bound: it
- * stays fixed for the attempt, and the registration is made for exactly it.
- */
+/** Starts a sign-in for the bot's tool; the registration is made for exactly `redirectUri`. */
 export async function beginBotToolSignIn(
   key: BotToolOAuthKey,
   { redirectUri, signal }: { redirectUri: string; signal?: AbortSignal }
@@ -138,31 +97,22 @@ export async function beginBotToolSignIn(
   const fetchFn = fetchFor(entry.url, signal)
   const stored = entry.record
   const clientName = botClientName(key.folder)
-  // A registration is reused only for the issuer, exact redirect and client name it was made for;
-  // one from before per-bot client names is registered again, so the app lists this bot by name.
+  const wanted = requestedScope(need)
+  // Reused only for the issuer, exact redirect, name and scopes it was registered for; one from
+  // before per-bot names is registered again, so the app lists this bot by name.
   let client: OAuthClientInformationMixed | undefined =
     stored.client &&
     stored.issuer &&
     sameIssuer(stored.issuer, need.issuer) &&
     stored.redirectUri === redirectUri &&
-    stored.clientName === clientName
+    stored.clientName === clientName &&
+    registrationCovers(stored.client, wanted)
       ? stored.client
       : undefined
-  const { registerClient, startAuthorization } =
-    await import('@modelcontextprotocol/sdk/client/auth.js')
-  if (!client) {
-    try {
-      client = await registerClient(need.issuer, {
-        metadata: need.metadata,
-        clientMetadata: clientMetadata(redirectUri, need.metadata, key.folder),
-        fetchFn
-      })
-    } catch {
-      throw new BotToolSignInError('unsupported')
-    }
-  }
+  const { startAuthorization } = await import('@modelcontextprotocol/sdk/client/auth.js')
+  client ??= await registerOrcaClient(need, redirectUri, wanted, key.folder, fetchFn)
+  const scope = authorizableScope(client, wanted)
   const state = randomBytes(32).toString('base64url')
-  const scope = requestedScope(need)
   let started: Awaited<ReturnType<typeof StartAuthorizationFn>>
   try {
     started = await startAuthorization(need.issuer, {

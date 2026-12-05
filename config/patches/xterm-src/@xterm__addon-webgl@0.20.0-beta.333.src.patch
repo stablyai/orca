@@ -272,7 +272,7 @@ index bfd6fd76cebe8f55dce7bfad5406d4f7cd184320..0bd283ea7b2bb72d5d3f20b6e7e11e7c
    /**
     * Incremented whenever cached glyph texture page mappings may be stale, such as after atlas page
 diff --git a/src/WebglRenderer.ts b/src/WebglRenderer.ts
-index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..4cb44697bdbc0c43174ed0e575d71d47dac8d70d 100644
+index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..d737573b22611cc9afeb8c2809f17910531547d3 100644
 --- a/src/WebglRenderer.ts
 +++ b/src/WebglRenderer.ts
 @@ -327,7 +327,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
@@ -326,6 +326,35 @@ index 3c2091466fddc207a1656ff9ecf8e58fc3124c0b..4cb44697bdbc0c43174ed0e575d71d47
      this._glyphRenderer.value.render(this._model);
      if (!this._cursorBlinkStateManager.value || this._cursorBlinkStateManager.value.isCursorVisible) {
        this._rectangleRenderer.value.renderCursor();
+@@ -618,6 +642,28 @@ export class WebglRenderer extends Disposable implements IRenderer {
+       }
+       this._setRowBlinkState(y, rowHasBlinkingCells);
+     }
++    // Orca: partial-row refreshes that omit viewportRelativeCursorY previously left _model.cursor
++    // undefined and wiped bar/underline/outline cursor vertices on updateCursor().
++    if (
++      isCursorVisible &&
++      this._model.cursor === undefined &&
++      cursorX >= 0 &&
++      viewportRelativeCursorY >= 0 &&
++      viewportRelativeCursorY < terminal.rows
++    ) {
++      const cursorLine = terminal.buffer.lines.get(cursorY);
++      if (cursorLine) {
++        cursorLine.loadCell(cursorX, this._workCell);
++        this._model.cursor = {
++          x: cursorX,
++          y: viewportRelativeCursorY,
++          width: this._workCell.getWidth(),
++          style: this._coreBrowserService.isFocused ? cursorStyle : terminal.options.cursorInactiveStyle,
++          cursorWidth: terminal.options.cursorWidth,
++          dpr: this._devicePixelRatio
++        };
++      }
++    }
+     if (modelUpdated) {
+       this._rectangleRenderer.value!.updateBackgrounds(this._model);
+     }
 diff --git a/src/renderLayer/BaseRenderLayer.ts b/src/renderLayer/BaseRenderLayer.ts
 index 5b11615328957b6f5d41a174284c11e061910d91..00f299659106716258ad7b02c2bfdddcc53e91fe 100644
 --- a/src/renderLayer/BaseRenderLayer.ts

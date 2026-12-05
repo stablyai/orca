@@ -69,6 +69,21 @@ export function findExactRepoOwner(
   repoId: string,
   executionHostId?: ExecutionHostId
 ): Repo | undefined {
+  const indexed = store.getRepoRegistrations?.(repoId)
+  if (indexed !== undefined) {
+    if (indexed.length === 0) {
+      return undefined
+    }
+    if (indexed.length === 1 && typeof store.getRepo === 'function') {
+      const candidate = store.getRepo(repoId)
+      const owner = candidate ? resolveRepoOwnershipEvidence(candidate) : null
+      return candidate &&
+        owner?.status === 'owned' &&
+        (executionHostId === undefined || owner.hostId === executionHostId)
+        ? candidate
+        : undefined
+    }
+  }
   let matched: Repo | undefined
   let matchCount = 0
   for (const candidate of store.getRepos()) {

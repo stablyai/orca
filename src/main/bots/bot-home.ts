@@ -136,6 +136,14 @@ export function isBotsProjectGroup(
   )
 }
 
+/** The name an app lists a bot's registration under; plain Orca outside the bots root. */
+export function botClientName(botFolder: string, botsRoot: string = botsRootFolder()): string {
+  const parent =
+    normalizeRuntimePathForComparison(dirname(botFolder)) ===
+    normalizeRuntimePathForComparison(botsRoot)
+  return parent ? `Orca (${basename(botFolder)})` : 'Orca'
+}
+
 /** `<bots root>/<bot.folder>`. */
 export function botHomeFolder(
   bot: Pick<Bot, 'folder'>,
@@ -145,6 +153,12 @@ export function botHomeFolder(
 }
 
 type BotHomeFile = { path: string; text: string }
+
+/** Apostrophes in single quotes, in the shells a bot's agent runs here; cmd.exe has none. */
+export const BOT_SHELL_QUOTING =
+  process.platform === 'win32'
+    ? "write an apostrophe as `''` in PowerShell or `'\\''` in Bash; cmd.exe has no single quotes, so use double quotes there"
+    : "write an apostrophe as `'\\''`"
 
 /** Orca owns these and rewrites them whenever they differ. */
 export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
@@ -159,7 +173,7 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
         '',
         '- SOUL.md says who you are and how you work. Change it only when your owner asks.',
         '- MEMORY.md is your memory: one line per fact, details in memory/<topic>.md.',
-        '- Keep it current: date new lines, never store secrets. Remove or replace a line with `orca bot memory forget --fact "<its words>"`; a line taken out any other way is put back.',
+        `- Keep it current: date new lines, never store secrets. Remove or replace a line with \`orca bot memory forget --fact '<its words>'\` (single quotes, so the shell runs nothing in them; ${BOT_SHELL_QUOTING}); a line taken out any other way is put back.`,
         '',
         'Orca writes this file, CLAUDE.md and bot.json; edits to them are replaced.',
         ''

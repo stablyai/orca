@@ -1,26 +1,37 @@
-import { readFileSync } from 'node:fs'
-import { applyEdits, modify, parse as parseJsonc } from 'jsonc-parser'
-import {
-  isPlainObject,
-  type HookConfigSnapshot
-} from '../agent-hooks/installation/configuration/hooks-json-read'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { getHookConfigReadFailureKind } from '../agent-hooks/installation/configuration/hook-config-failure'
-import { decodeHooksJsonc } from '../agent-hooks/installation/configuration/hooks-jsonc-read'
+import { existsSync, readFileSync } from 'node:fs'
+import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
 
 /** Devin documents config.json as JSONC; stock JSON.parse rejects comments. */
-export function readDevinHooksSource(configPath: string): HookConfigSnapshot<HooksConfig> {
-  let raw: string
-  try {
-    raw = readFileSync(configPath, 'utf-8')
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return { raw: null, config: {} }
-    }
-    return { raw: null, config: null, failureKind: getHookConfigReadFailureKind(error) }
+export function readDevinHooksConfig(configPath: string): HooksConfig | null {
+  if (!existsSync(configPath)) {
+    return {}
   }
-  return { raw, ...decodeHooksJsonc(raw, 'Devin config.json', null) }
+
+  try {
+    const text = readFileSync(configPath, 'utf-8')
+    return parseDevinHooksConfigText(text, 'Devin config.json')
+  } catch {
+    return null
+  }
+}
+
+export function readDevinHooksSource(
+  configPath: string
+): { text: string | null; config: HooksConfig } | null {
+  if (!existsSync(configPath)) {
+    return { text: null, config: {} }
+  }
+
+  let text: string
+  try {
+    text = readFileSync(configPath, 'utf-8')
+  } catch {
+    return null
+  }
+  const config = parseDevinHooksConfigText(text, 'Devin config.json')
+  return config === null ? null : { text, config }
 }
 
 /** Edit JSONC in place to preserve user comments, key order, and formatting. */
@@ -58,7 +69,18 @@ export function parseDevinHooksConfigText(
   text: string,
   diagnosticName: string
 ): HooksConfig | null {
-  return decodeHooksJsonc(text, diagnosticName, null).config
+  const errors: ParseError[] = []
+  const parsed = parseJsonc(text, errors)
+  if (errors.length > 0) {
+    console.warn(
+      `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`
+    )
+    return null
+  }
+  if (parsed === undefined) {
+    return null
+  }
+  return isPlainObject(parsed) ? parsed : null
 }
 
 /** Devin imports Claude hooks by default, so surface that overlap explicitly. */

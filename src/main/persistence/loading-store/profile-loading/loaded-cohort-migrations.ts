@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/telemetry/telemetry-settings-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
+  NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipAudience
 } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
@@ -16,8 +17,11 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   isTelemetryOnlyProfile,
   NEW_PROFILE_COHORT_SEEDS,
-  NEW_PROFILE_WORKTREE_CARD_NOTICES
+  NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  ONE_SHOT_MIGRATION_MARKERS
 } from './new-profile-cohort-seeds'
+
+const APP_RAIL_ROLLOUT_KEYS = ['experimentalAppRail', 'experimentalActivityCenter'] as const
 
 type LoadedCohortMigrationOperationsRuntime = Pick<StoreRuntimeState, 'loadNeedsSave'>
 
@@ -62,6 +66,13 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
+    if (!fileExistedOnLoad) {
+      state = {
+        ...state,
+        settings: { ...state.settings, ...ONE_SHOT_MIGRATION_MARKERS.settings },
+        ui: { ...state.ui, ...ONE_SHOT_MIGRATION_MARKERS.ui }
+      }
+    }
     if (state.settings?.claudeCodeThemeSyncOffer === undefined) {
       this.runtime.loadNeedsSave = true
       // Why every profile: settings.json is global, so even a fresh profile must not restyle Claude Code unasked.
@@ -86,8 +97,8 @@ export class LoadedCohortMigrationOperations {
     }
     // Persist this decision before later settings changes can alter the apparent audience.
     this.runtime.loadNeedsSave = true
-    if (!isRecord(savedProfile)) {
-      return { version: 1, membership: 'excluded', basis: 'new-profile' }
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
     }
     if (saved !== undefined) {
       // Never rederive a damaged audience record from current settings.
@@ -138,10 +149,10 @@ export class LoadedCohortMigrationOperations {
     return { ...state, settings: { ...state.settings, nativeChatResumeWorkOnRestart: false } }
   }
 
-  /** New profiles start on Experimental v2; existing profiles keep Classic or Experimental v1 until they opt in. */
+  /** New profiles start on Minimal (v2); existing profiles keep Classic or PR focused (v1) until they opt in. */
   seedWorktreeCardStyle(state: PersistedState, savedProfile: unknown): PersistedState {
     if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
-      // Why: a new profile starts on Experimental v2 with no card-style choice, so there is nothing to try or announce.
+      // Why: a new profile starts on Minimal (v2) with no card-style choice, so there is nothing to try or announce.
       this.runtime.loadNeedsSave = true
       return {
         ...state,
@@ -165,17 +176,22 @@ export class LoadedCohortMigrationOperations {
     }
   }
 
-  /** App rail starts off for new profiles; profiles saved before without a choice also stay off. */
-  keepAppRailOffForExistingProfiles(state: PersistedState, savedProfile: unknown): PersistedState {
+  /** App rail and Activity Center start on for new profiles; profiles saved before without a choice keep each off. */
+  keepAppRailAndActivityCenterOffForExistingProfiles(
+    state: PersistedState,
+    savedProfile: unknown
+  ): PersistedState {
     if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
       return state
     }
     const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
-    if (typeof saved?.experimentalAppRail === 'boolean') {
+    const keptOff = APP_RAIL_ROLLOUT_KEYS.filter((key) => typeof saved?.[key] !== 'boolean')
+    if (keptOff.length === 0) {
       return state
     }
     this.runtime.loadNeedsSave = true
-    return { ...state, settings: { ...state.settings, experimentalAppRail: false } }
+    const off = Object.fromEntries(keptOff.map((key) => [key, false]))
+    return { ...state, settings: { ...state.settings, ...off } }
   }
 
   /** The sidebar Mobile item starts hidden for new profiles; profiles saved before without a choice keep it shown. */

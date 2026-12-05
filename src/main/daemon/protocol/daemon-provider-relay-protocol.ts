@@ -55,6 +55,8 @@ export type ProviderRelaySpawnSpec = {
   env: Record<string, string>
   /** The app's native provider owner; the daemon cannot resolve app resources itself. */
   ownerExecutable: string
+  /** Limits a durable launch attempt to one daemon start and its admission deadline. */
+  spawnFence?: { instance: string; deadlineAtMs: number }
   /**
    * The launching app's bundle. A daemon kept from an older bundle for its live sessions starts
    * relays for a newer app too, as it does terminals (the relay protocol matched at hello); the
@@ -122,9 +124,17 @@ export type ProviderRelayRequest =
   | { id: string; type: 'relayAck'; payload: ProviderRelayAckPayload }
   /** Several relays' acks in one request; `results` answers each in order, `{ error }` for a refused one. */
   | { id: string; type: 'relayAcks'; payload: { acks: ProviderRelayAckPayload[] } }
-  | { id: string; type: 'relayClose'; payload: { relayId: string; grace?: 'brief' } }
+  | {
+      id: string
+      type: 'relayClose'
+      payload: { relayId: string; grace?: 'brief'; finishedOn?: string }
+    }
   /** `relayIds`, else `chatKeys`, lists only those relays; an older daemon lists all. */
-  | { id: string; type: 'relayList'; payload?: { relayIds?: string[]; chatKeys?: string[] } }
+  | {
+      id: string
+      type: 'relayList'
+      payload?: { relayIds?: string[]; chatKeys?: string[]; spawnFenceProof?: true }
+    }
   | {
       id: string
       type: 'relayDetach'
@@ -334,6 +344,8 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  outputEnded?: true
+  exitDelivered?: true
   /** A close on this relay failed to prove its descendant tree exited; keep for retry. */
   treeCloseUnproven?: true
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
@@ -371,6 +383,10 @@ export type ProviderRelayListResult = {
   daemonInstance?: string
   /** It answers a `chatKeys` list with those chats alone; an older daemon lists every relay. */
   listsChats?: true
+  /** This daemon enforces same-start, finished-only relayClose. */
+  closesFinishedRelays?: true
+  /** This start will no longer accept a fenced spawn with a deadline at or before this time. */
+  spawnFencedThroughMs?: number
 }
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */

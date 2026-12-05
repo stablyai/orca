@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { submenuArrowLeftOwnedByTarget } from './agent-launch-submenu-keys'
 import { ChevronRight } from 'lucide-react'
 import { autoUpdate } from '@floating-ui/dom'
 import { Button } from '@/components/ui/button'
@@ -225,12 +226,6 @@ export function AgentLaunchSetupSubmenu({
         }}
         onKeyDownCapture={(event) => {
           const target = event.target
-          const emptySearch =
-            target instanceof HTMLInputElement && target.matches('[cmdk-input]') && !target.value
-          const editing =
-            target instanceof HTMLInputElement ||
-            target instanceof HTMLTextAreaElement ||
-            (target instanceof HTMLElement && target.isContentEditable)
           if (
             event.key === 'ArrowLeft' &&
             !event.nativeEvent.isComposing &&
@@ -240,7 +235,7 @@ export function AgentLaunchSetupSubmenu({
             !event.shiftKey &&
             target instanceof Element &&
             target.closest('[role="menu"]') === event.currentTarget &&
-            (emptySearch || !editing)
+            !submenuArrowLeftOwnedByTarget(target)
           ) {
             event.preventDefault()
             event.stopPropagation()

@@ -120,14 +120,18 @@ export class SessionMcpTools {
       transport: 'http',
       headers: { authorization }
     })
+    // Antigravity (Gemini) rejects array tool parameters without `items`; relayed servers normalize them.
+    const normalize = launch.agent === 'antigravity'
     const throughRelay =
       (scope: keyof RelayFolders) =>
       (server: BotToolServer): BotToolServer => {
         if (relayed(server)) {
-          return viaRelay(server, relayToolUrl(origin, scope, server.credential))
+          return viaRelay(server, relayToolUrl(origin, scope, server.credential, normalize))
         }
         const process = scope === 'host' ? sharedId(server) : undefined
-        return process === undefined ? server : viaRelay(server, relayProcessUrl(origin, process))
+        return process === undefined
+          ? server
+          : viaRelay(server, relayProcessUrl(origin, process, normalize))
       }
     // Codex saves its own env into shell snapshots on disk, so only the commands it runs get the token.
     const commandsOnly = launch.agent === 'codex' && launch.terminal !== true

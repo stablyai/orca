@@ -42,6 +42,11 @@ class FakeApp {
   tokenAnswer: ((params: URLSearchParams) => Promise<[number, unknown]>) | null = null
   issued = 0
   rotate = true
+  /** How `/register` treats a requested scope: kept, dropped from the answer, or refused. */
+  registrationScope: 'keep' | 'ignore' | 'refuse' = 'keep'
+  /** Rejects an authorize request for any scope the client wasn't registered with. */
+  bindScopes = false
+  registeredScope = ''
 
   async start(): Promise<void> {
     this.server = createServer((req, res) => void this.handle(req, res))
@@ -69,6 +74,13 @@ class FakeApp {
   /** What the user's browser does after approving: the code for this authorization URL. */
   approve(authorizationUrl: string): string {
     const url = new URL(authorizationUrl)
+    if (this.bindScopes) {
+      const registered = new Set(this.registeredScope.split(' ').filter(Boolean))
+      const asked = (url.searchParams.get('scope') ?? '').split(' ').filter(Boolean)
+      if (!asked.every((scope) => registered.has(scope))) {
+        throw new Error('invalid_scope')
+      }
+    }
     const code = `code-${this.challenges.size + 1}`
     this.challenges.set(code, url.searchParams.get('code_challenge') ?? '')
     return code
@@ -112,7 +124,17 @@ class FakeApp {
     } else if (path === '/.well-known/oauth-authorization-server') {
       json(200, this.metadata)
     } else if (path === '/register') {
-      json(201, { ...body, client_id: 'orca-client' })
+      const { scope, ...rest } = registration(body)
+      if (scope && this.registrationScope === 'refuse') {
+        json(400, { error: 'invalid_client_metadata' })
+        return
+      }
+      this.registeredScope = (this.registrationScope === 'keep' && scope) || ''
+      json(201, {
+        ...rest,
+        ...(this.registrationScope === 'keep' && scope ? { scope } : {}),
+        client_id: 'orca-client'
+      })
     } else if (path === '/token') {
       const params = form(body)
       if (this.tokenAnswer) {
@@ -259,6 +281,7 @@ describe('Orca signing in to a bot’s app', () => {
       client_name: 'Orca (orca-test-bot)',
       redirect_uris: [REDIRECT],
       grant_types: ['authorization_code', 'refresh_token'],
+      scope: 'read offline_access',
       token_endpoint_auth_method: 'none'
     })
     const url = new URL(attempt.authorizationUrl)
@@ -281,6 +304,50 @@ describe('Orca signing in to a bot’s app', () => {
     expect(await botToolAccessToken(key)).toEqual({ token: 'access-1', grant: 1 })
     // The sealed file never holds a token in the clear.
     expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).not.toContain('"access-1"')
+  })
+
+  it('registers the scope it asks for at a server that binds a client to its scopes', async () => {
+    app.bindScopes = true
+    await signIn()
+    expect(app.registeredScope).toBe('read offline_access')
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+    expect(stored()?.record.client).toMatchObject({ scope: 'read offline_access' })
+
+    await signIn()
+    expect(app.hitsTo('/register')).toHaveLength(1)
+  })
+
+  it('registers anew when the stored registration lacks a scope now wanted', async () => {
+    app.bindScopes = true
+    app.metadata.scopes_supported = ['read']
+    await signIn()
+    expect(app.registeredScope).toBe('read')
+
+    app.metadata.scopes_supported = ['read', 'offline_access']
+    await signIn()
+    expect(app.hitsTo('/register')).toHaveLength(2)
+    expect(app.registeredScope).toBe('read offline_access')
+  })
+
+  it('signs in as before at a server that ignores or refuses a scope at registration', async () => {
+    app.registrationScope = 'ignore'
+    const ignored = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
+    expect(new URL(ignored.authorizationUrl).searchParams.get('scope')).toBe('read offline_access')
+    await ignored.complete({ code: app.approve(ignored.authorizationUrl), iss: app.base })
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+
+    const refusing = { folder: tempDir('bot-home-'), credentialId: 'cred-0004' }
+    await createBotToolSignIn(refusing, app.url)
+    app.registrationScope = 'refuse'
+    const refused = await beginBotToolSignIn(refusing, { redirectUri: REDIRECT })
+    expect(app.hitsTo('/register').map((hit) => registration(hit.body).scope)).toEqual([
+      'read offline_access',
+      'read offline_access',
+      undefined
+    ])
+    expect(new URL(refused.authorizationUrl).searchParams.get('scope')).toBe('read offline_access')
+    await refused.complete({ code: app.approve(refused.authorizationUrl), iss: app.base })
+    expect(botToolSignInState(refusing)).toEqual({ state: 'signed-in', limited: false })
   })
 
   it('refuses a return from another issuer, a second use and an expired attempt', async () => {
@@ -690,6 +757,13 @@ function form(body: Hit['body']): URLSearchParams {
     throw new Error('expected a form body')
   }
   return body
+}
+
+function registration(body: Hit['body']): Record<string, unknown> & { scope?: string } {
+  if (!body || body instanceof URLSearchParams) {
+    throw new Error('expected a JSON body')
+  }
+  return z.looseObject({ scope: z.string().optional() }).parse(body)
 }
 
 function revoked(): string[] {
