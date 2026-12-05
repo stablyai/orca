@@ -78,7 +78,7 @@ export function structuredAgentSessionChildOnOtherAccount(
 ): Promise<boolean> {
   const { launchAccountHome, launchAccountKey } = childAccountReads(deps, sessionId)
   return launchedUnderOtherAccount(
-    sessions.get(sessionId)?.child,
+    sessions.get(sessionId)?.child ?? null,
     launchAccountHome,
     launchAccountKey
   )
