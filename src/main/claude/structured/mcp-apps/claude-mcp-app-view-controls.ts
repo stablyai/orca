@@ -4,11 +4,18 @@
 const CALL_TIMEOUT_MS = 10 * 60_000
 const READ_TIMEOUT_MS = 30_000
 
+/** `checkPermissions`: decide the call by the session's permission rules, asking when they say so. */
+export type ClaudeMcpAppViewCallOptions = { checkPermissions: boolean }
+
 export type ClaudeMcpAppViewControls = {
   /** A tool's `ui://` document, read over the connection Claude Code itself made to the server. */
   readResource: (name: string, uri: string) => Promise<unknown>
-  /** Runs a tool for a view, under the session's permission rules. */
-  callViewTool: (tool: string, args: Record<string, unknown> | undefined) => Promise<unknown>
+  /** Runs a tool for a view; the server's whole result comes back, not the model's copy. */
+  callViewTool: (
+    tool: string,
+    args: Record<string, unknown> | undefined,
+    options: ClaudeMcpAppViewCallOptions
+  ) => Promise<unknown>
 }
 
 /** The control surface's own runner: one request to the CLI's query, with Orca's deadline. */
@@ -31,14 +38,16 @@ function readMcpResource(query: unknown, server: string, uri: string): Promise<u
 }
 
 /**
- * The server's own result comes back whole, and the call is decided by the session's permission
- * rules as the model's own call to that tool would be.
  * The SDK declares the `mcp_call` control request but gives Query no method for it.
+ * Why a permission check costs the structured result: a checked call also runs the session's
+ * PostToolUse hooks (Orca installs one for agent status), and with a hook Claude Code answers with
+ * the text content only.
  */
 function mcpCall(
   query: unknown,
   tool: string,
-  args: Record<string, unknown> | undefined
+  args: Record<string, unknown> | undefined,
+  options: ClaudeMcpAppViewCallOptions
 ): Promise<unknown> {
   const request = isObject(query) && 'request' in query ? query.request : null
   if (typeof request !== 'function') {
@@ -50,7 +59,7 @@ function mcpCall(
       tool,
       arguments: args ?? {},
       result_not_for_model: true,
-      check_permissions: true
+      ...(options.checkPermissions ? { check_permissions: true } : {})
     })
   ).then((reply) => (isObject(reply) && 'response' in reply ? reply.response : reply))
 }
@@ -59,8 +68,8 @@ export function claudeMcpAppViewControls(run: RunClaudeControl): ClaudeMcpAppVie
   return {
     readResource: (name, uri) =>
       run('mcp_read_resource', (query) => readMcpResource(query, name, uri), READ_TIMEOUT_MS),
-    callViewTool: (tool, args) =>
-      run('mcp_call', (query) => mcpCall(query, tool, args), CALL_TIMEOUT_MS)
+    callViewTool: (tool, args, options) =>
+      run('mcp_call', (query) => mcpCall(query, tool, args, options), CALL_TIMEOUT_MS)
   }
 }
 
@@ -73,7 +82,8 @@ export function claudeMcpAppViewControlsOf(mcp: unknown): ClaudeMcpAppViewContro
   return typeof readResource === 'function' && typeof callViewTool === 'function'
     ? {
         readResource: (name, uri) => Promise.resolve<unknown>(readResource.call(mcp, name, uri)),
-        callViewTool: (tool, args) => Promise.resolve<unknown>(callViewTool.call(mcp, tool, args))
+        callViewTool: (tool, args, options) =>
+          Promise.resolve<unknown>(callViewTool.call(mcp, tool, args, options))
       }
     : null
 }

@@ -138,7 +138,11 @@ export async function callMcpAppViewTool(
     if (!tool?.ui.visibility.includes('app')) {
       return { ok: false, error: 'not_allowed' }
     }
-    return { ok: true, result: await backend.callTool(record.server, tool.name, input.arguments) }
+    const access = { modelCanCall: tool.ui.visibility.includes('model') }
+    return {
+      ok: true,
+      result: await backend.callTool(record.server, tool.name, input.arguments, access)
+    }
   } catch (error) {
     return callFailure(mcpAppViewBackendFailure(error))
   }

@@ -88,12 +88,14 @@ export function claudeMcpAppViewBackend(
         await catalog.refresh()
         return catalog.toolsOf(server)
       }),
-    callTool: (server, tool, args) => {
+    callTool: (server, tool, args, { modelCanCall }) => {
       if (!controls || !canCall) {
         return Promise.reject(new McpAppViewBackendError('unsupported'))
       }
       return asked(async () => {
-        const reply = await controls.callViewTool(claudeMcpToolName(server, tool), args)
+        const reply = await controls.callViewTool(claudeMcpToolName(server, tool), args, {
+          checkPermissions: modelCanCall
+        })
         return readMcpAppToolResult(reply) ?? { content: [] }
       })
     }

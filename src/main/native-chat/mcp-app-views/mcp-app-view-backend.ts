@@ -33,10 +33,15 @@ export type McpAppViewBackend = {
   readView: (server: string, uri: string, callId: string) => Promise<unknown>
   /** The server's tools with their view metadata, which decides what a view may call. */
   listTools: (server: string) => Promise<McpAppViewBackendTool[]>
+  /**
+   * `modelCanCall`: the tool is open to the model too, so the agent's permission rules decide the
+   * view's call as they would decide the model's. A tool only views may call runs without them.
+   */
   callTool: (
     server: string,
     tool: string,
-    args: Record<string, unknown> | undefined
+    args: Record<string, unknown> | undefined,
+    access: { modelCanCall: boolean }
   ) => Promise<McpAppToolResult>
   readResource: (server: string, uri: string) => Promise<unknown>
 }

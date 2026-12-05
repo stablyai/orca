@@ -66,8 +66,8 @@ function backend(
             ui: { resourceUri: URI, visibility }
           }))
         : [],
-    callTool: async (server: string, tool: string) => {
-      state.calls.push(`${server}/${tool}`)
+    callTool: async (server, tool, _args, access) => {
+      state.calls.push(`${server}/${tool}${access.modelCanCall ? ' (checked)' : ''}`)
       if (tool === 'refused') {
         throw new McpAppViewBackendError('refused', 'The tool did not run: denied.')
       }
@@ -91,7 +91,8 @@ describe('MCP App view service', () => {
     expect(await outcome('model_only')).toBe('not_allowed')
     expect(await outcome('none')).toBe('not_allowed')
     expect(await outcome('tool_of_another_server')).toBe('not_allowed')
-    expect(agent.calls).toEqual(['fixture/add', 'fixture/both'])
+    // Only a tool the model can call too goes through the agent's permission rules.
+    expect(agent.calls).toEqual(['fixture/add', 'fixture/both (checked)'])
     expect(await callMcpAppViewTool(deps, { ...call, callId: 'unknown', name: 'add' })).toEqual({
       ok: false,
       error: 'not_found'
