@@ -22,18 +22,11 @@ export async function fillMonorepoReleaseImages(
   entry: PluginMarketplaceEntry,
   catalogUrl: string,
   readBlob: CatalogBlobReader,
-  memo?: CatalogBufferMemo,
-  remainingBudget?: number
+  memo?: CatalogBufferMemo
 ): Promise<{ entry: PluginMarketplaceEntry; readBlob: CatalogBlobReader }> {
   const [newest, ...older] = entry.releases ?? []
   const prefix = entry.source.path
-  if (
-    (remainingBudget !== undefined && remainingBudget <= 0) ||
-    !newest ||
-    newest.images ||
-    !prefix ||
-    !isSameGitRepository(entry.source.url, catalogUrl)
-  ) {
+  if (!newest || newest.images || !prefix || !isSameGitRepository(entry.source.url, catalogUrl)) {
     return { entry, readBlob }
   }
   const manifestBytes = await readBlob(`${prefix}/orca-plugin.json`, MANIFEST_MAX_BYTES).catch(
@@ -52,8 +45,7 @@ export async function fillMonorepoReleaseImages(
       return bytes
     },
     sha256: (bytes) => catalogImageDigest(bytes, memo),
-    readHeader: (bytes) => catalogImageHeader(bytes, memo),
-    ...(remainingBudget !== undefined ? { maxTotalBytes: remainingBudget } : {})
+    readHeader: (bytes) => catalogImageHeader(bytes, memo)
   })
   if (!images) {
     return { entry, readBlob }

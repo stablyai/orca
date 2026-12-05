@@ -92,7 +92,8 @@ export async function pruneMarketplaceImageCache(
   for (const source of sources) {
     // Abort pruning if any snapshot cannot be read so live catalog images are never evicted.
     const snapshot = await store.readSnapshot(source.id)
-    if (snapshot?.schemaVersion !== 2) {
+    // Why: v1 snapshots declare no release artwork.
+    if (!snapshot || snapshot.schemaVersion === 1) {
       continue
     }
     collectSnapshotImageHashes(snapshot.marketplace, retain)

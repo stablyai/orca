@@ -72,7 +72,8 @@ export async function fetchPluginMarketplace(
   options: FetchPluginMarketplaceOptions = {}
 ): Promise<PluginMarketplaceFetchResult> {
   const cached = options.cachedSnapshot
-  if (cached?.schemaVersion === 2) {
+  // Why v3 only: an older snapshot may have dropped covers that covers-first extraction keeps.
+  if (cached?.schemaVersion === 3) {
     const remoteCommit = await resolvePluginGitRefCommit({
       url: source.source.url,
       ref: source.source.ref
@@ -181,8 +182,7 @@ async function readMarketplaceAtCommit(
   return extractCatalogImages(
     index,
     readBlob,
-    (entry, read, remainingBudget) =>
-      fillMonorepoReleaseImages(entry, catalogUrl, read, memo, remainingBudget),
+    (entry, read) => fillMonorepoReleaseImages(entry, catalogUrl, read, memo),
     memo
   )
 }
@@ -222,8 +222,7 @@ async function extractBatchedMarketplaceImages(
     const extracted = await extractCatalogImages(
       index,
       readBlob,
-      (entry, read, remainingBudget) =>
-        fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo, remainingBudget),
+      (entry, read) => fillMonorepoReleaseImages(entry, catalogUrl, read, state.memo),
       state.memo
     )
     if (missing.size === 0) {
