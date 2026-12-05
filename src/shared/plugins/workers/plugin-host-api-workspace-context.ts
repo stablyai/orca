@@ -29,7 +29,11 @@ export const pluginWorkspaceContextSchema = lazyZodSchema(() =>
             })
             .strict()
         )
-        .max(PLUGIN_WORKSPACE_TERMINAL_LIMIT)
+        .max(PLUGIN_WORKSPACE_TERMINAL_LIMIT),
+      /** The id of the terminal in `terminals` that the focused workspace shows (a split tab's
+       *  focused pane). Absent when its active tab is not a terminal, or the terminal is unknown
+       *  or not listed. */
+      activeTerminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH).optional()
     })
     .strict()
     .nullable()

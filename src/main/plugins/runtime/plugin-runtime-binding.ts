@@ -246,13 +246,19 @@ export function watchPluginWorkspaceContext(input: {
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let last: string | null = null
+  let generation = 0
   const check = async (): Promise<void> => {
     timer = null
+    const mine = ++generation
     if (!input.events.wantsEvent('workspace.changed')) {
       last = null
       return
     }
     const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
+    // Why: a newer check started while this read was pending; its snapshot is fresher.
+    if (mine !== generation) {
+      return
+    }
     const signature = JSON.stringify({ worktreeId, change })
     if (signature !== last) {
       last = signature

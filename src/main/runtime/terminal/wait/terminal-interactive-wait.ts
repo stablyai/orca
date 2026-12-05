@@ -19,8 +19,8 @@ import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from './terminal-interacti
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   activeSessionWorkspaceId,
-  activeWorkspaceSelectorScopes,
-  resolveRemoteWorkspaceContext,
+  resolveFocusedWorkspaceContext,
+  withActiveTerminal,
   type ActiveWorkspaceContext,
   type PairedWorkspaceContextSource
 } from './active-worktree-context-fallback'
@@ -159,26 +159,16 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
     if (!worktreeId) {
       return null
     }
-    for (const scope of activeWorkspaceSelectorScopes(hostId)) {
-      try {
-        const resolved = await this.resolveWorkspaceSelector(`id:${worktreeId}`, scope)
-        return {
-          worktreeId: resolved.id,
-          ...(resolved.identity ? { identityKey: resolved.identity.key } : {}),
-          path: resolved.git.path,
-          branch: resolved.git.branch,
-          displayName: resolved.displayName
-        }
-      } catch {
-        // A remote worktree is not in the local catalog; project what the stored row knows.
-      }
-    }
-    return resolveRemoteWorkspaceContext(
-      this.store,
-      this.pairedWorkspaceContexts,
+    // The active tab lives in the focused workspace's own host partition.
+    const hostSession = this.store?.getWorkspaceSession?.(hostId)
+    const context = await resolveFocusedWorkspaceContext({
+      resolve: (scope) => this.resolveWorkspaceSelector(`id:${worktreeId}`, scope),
+      store: this.store,
+      paired: this.pairedWorkspaceContexts,
       worktreeId,
       hostId
-    )
+    })
+    return context ? withActiveTerminal(context, hostSession, worktreeId) : null
   }
 
   getExactWorkerProviderSession(
