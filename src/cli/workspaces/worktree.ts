@@ -16,6 +16,7 @@ import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
 } from '../hosts/omitted-host-scope-selectors'
+import { getWorktreeCreatePinFlags, getWorktreeSetPinFlags } from './worktree-pin-flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   getOptionalPositiveIntegerFlag,
@@ -162,6 +163,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       await assertReferenceWritesSupported(client)
     }
     const create = {
+      ...(await getWorktreeCreatePinFlags(flags, client)),
       // Older hosts drop `repoHostId` and keep refusing an id on several hosts, as before.
       ...repoTarget,
       name,
@@ -212,6 +214,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     printResult(created, json, formatWorktreeShow)
   },
   'worktree set': async ({ flags, client, cwd, json }) => {
+    const pinFlags = getWorktreeSetPinFlags(flags)
     assertWorktreeParentFlagsCompatible(
       flags,
       'Choose either --parent-worktree or --no-parent, not both.'
@@ -223,7 +226,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       allowNull: true
     })
     const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-    if (await setIfFolderWorkspace(client, flags, worktree, json)) {
+    if (await setIfFolderWorkspace(client, flags, worktree, json, pinFlags.isPinned)) {
       return
     }
     await assertGitLabLinkFlagProjectsMatch(flags, client, { worktree })
@@ -237,6 +240,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       comment: getOptionalStringFlagAllowingEmpty(flags, 'comment'),
       workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
       ...readFlags,
+      ...pinFlags,
       ...parentFields,
       noParent: flags.get('no-parent') === true
     })

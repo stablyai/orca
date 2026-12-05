@@ -137,6 +137,7 @@ export async function createRuntimeFolderWorktree(args: {
     ...(args.createdWithAgent ? { createdWithAgent: args.createdWithAgent } : {}),
     ...(request.comment !== undefined ? { comment: request.comment } : {}),
     ...(request.manualOrder !== undefined ? { manualOrder: request.manualOrder } : {}),
+    ...(request.isPinned !== undefined ? { isPinned: request.isPinned } : {}),
     ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
   })
   args.onWorkspaceCreated?.(worktreeId)

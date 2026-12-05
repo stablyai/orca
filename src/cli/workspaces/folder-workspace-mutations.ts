@@ -75,20 +75,22 @@ export async function setIfFolderWorkspace(
   client: RuntimeClient,
   flags: Flags,
   selector: string,
-  json: boolean
+  json: boolean,
+  isPinned?: boolean
 ): Promise<boolean> {
   const folderId = folderIdOfSelector(selector)
   if (folderId === undefined) {
     return false
   }
-  printResult(await setFolderWorkspace(client, flags, folderId), json, formatWorktreeShow)
+  printResult(await setFolderWorkspace(client, flags, folderId, isPinned), json, formatWorktreeShow)
   return true
 }
 
 async function setFolderWorkspace(
   client: RuntimeClient,
   flags: Flags,
-  folderId: string
+  folderId: string,
+  isPinned: boolean | undefined
 ): Promise<RuntimeRpcSuccess<RuntimeWorktreeSetResult>> {
   const key = folderWorkspaceKey(folderId)
   refuseFolderFlags(flags, [
@@ -123,7 +125,8 @@ async function setFolderWorkspace(
         ...(displayName !== undefined ? { name: displayName } : {}),
         ...(comment !== undefined ? { comment } : {}),
         ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
-        ...(isUnread !== undefined ? { isUnread } : {})
+        ...(isUnread !== undefined ? { isUnread } : {}),
+        ...(isPinned !== undefined ? { isPinned } : {})
       }
     }
   )
