@@ -204,13 +204,18 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     // Preserve the legacy focus verb.
     aliases: [['terminal', 'focus']],
     summary: 'Ask Orca to show a terminal tab',
-    usage: 'orca terminal switch [--terminal <handle>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
+    usage: 'orca terminal switch [--terminal <handle>] [--here] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'here'],
+    booleanFlags: ['here'],
     notes: [
       'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
-      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming."
+      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming.",
+      "--here shows a paired server's terminal on this machine's Orca window and never moves the server's own window; JSON reports revealedHere."
     ],
-    examples: ['orca terminal switch --terminal term_abc123']
+    examples: [
+      'orca terminal switch --terminal term_abc123',
+      'orca terminal switch --environment my-server --terminal term_abc123 --here --json'
+    ]
   },
   TERMINAL_CLOSE_COMMAND_SPEC,
   {
