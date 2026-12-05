@@ -51,10 +51,12 @@ type ImageUse = {
   image: CatalogImage
 }
 
-/** Lower spends the budget first: what a card shows (icon, cover) before what only a plugin page
- *  shows (screenshots), and the newest release, which a card usually offers, before older ones. */
+/** Lower spends the budget first: icons, which are small and on every card, then covers, then
+ *  screenshots, which only a plugin page shows; within each kind the newest release, which a card
+ *  usually offers, before older ones. */
 function budgetTier({ kind, release }: ImageUse): number {
-  return (kind === 'screenshot' ? 2 : 0) + (release === 0 ? 0 : 1)
+  const rank = kind === 'icon' ? 0 : kind === 'cover' ? 1 : 2
+  return rank * 2 + (release === 0 ? 0 : 1)
 }
 
 /** Reads every image a catalog references from the catalog repository at its commit, keeps the
@@ -115,8 +117,8 @@ export async function extractCatalogImages(
       }
     })
   }
-  // Why covers first: in catalog order, a catalog past the budget spent it on early plugins'
-  // screenshots and later cards showed no cover. Array sort is stable, so ties keep catalog order.
+  // Why by tier: in catalog order, a catalog past the budget spent it on early plugins' screenshots
+  // and later cards showed no icon or cover. Array sort is stable, so ties keep catalog order.
   const kept = new Set<ImageUse>()
   for (const use of [...uses].sort((left, right) => budgetTier(left) - budgetTier(right))) {
     if (await check(use)) {

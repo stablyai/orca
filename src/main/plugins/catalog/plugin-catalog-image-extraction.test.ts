@@ -110,6 +110,41 @@ describe('extractCatalogImages', () => {
     ).toEqual(['plugins/p0/cover.png', 'plugins/p1/cover.png', 'plugins/p2/cover.png'])
   })
 
+  it("keeps a later plugin's small icon when earlier covers alone fill the budget", async () => {
+    const files = new Map<string, Buffer>()
+    const plugins: PluginMarketplace['plugins'] = []
+    // Why 64 one-MiB covers: exactly the budget, so in covers-with-icons order the last icon starved.
+    for (let index = 0; index < 64; index++) {
+      const cover = pngImageBytes(1600, 1000, MIB, index)
+      files.set(`p${index}/cover.png`, cover)
+      plugins.push(
+        catalogEntryFixture(
+          `acme.p${index}`,
+          { kind: 'git', url: 'https://example.invalid/acme/p.git', ref: 'main' },
+          { cover: catalogImageFixture(`p${index}/cover.png`, cover) }
+        )
+      )
+    }
+    const icon = pngImageBytes(256, 256, 16 * 1024, 999)
+    files.set('late/icon.png', icon)
+    plugins.push(
+      catalogEntryFixture(
+        'acme.late',
+        { kind: 'git', url: 'https://example.invalid/acme/late.git', ref: 'main' },
+        { icon: catalogImageFixture('late/icon.png', icon) }
+      )
+    )
+
+    const { marketplace } = await extractCatalogImages(
+      { name: 'Acme', owner: 'acme', plugins },
+      reader(files)
+    )
+
+    expect(marketplace.plugins.at(-1)?.releases?.[0]?.images?.icon?.path).toBe('late/icon.png')
+    const covers = marketplace.plugins.filter((plugin) => plugin.releases?.[0]?.images?.cover)
+    expect(covers).toHaveLength(63)
+  })
+
   it('holds only the images that fit the budget while monorepo manifests name far more', async () => {
     // Why generated per read: the test itself must not hold the ~120 MiB a catalog names.
     const specs = new Map<string, { width: number; height: number; size: number; seed: number }>()
