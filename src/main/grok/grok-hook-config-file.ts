@@ -4,6 +4,7 @@ import { copyFile, lstat, open, readFile, realpath, rm, stat } from 'node:fs/pro
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
 import { parseHooksJsonText } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { isBlankFileContent } from '../../shared/file-content/blank-file-content'
 
 export type AsyncGrokHookConfigSnapshot = {
   raw: string | null
@@ -142,7 +143,8 @@ type GrokHookConfigMutationOptions = {
 
 async function readFileOrNull(targetPath: string): Promise<string | null> {
   try {
-    return await readFile(targetPath, 'utf8')
+    const raw = await readFile(targetPath, 'utf8')
+    return isBlankFileContent(raw) ? null : raw
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return null

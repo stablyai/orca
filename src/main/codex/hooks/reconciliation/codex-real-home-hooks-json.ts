@@ -11,6 +11,7 @@ import {
   isPlainObject,
   readHooksJsonWithRaw
 } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { isBlankFileContent } from '../../../../shared/file-content/blank-file-content'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import '../../trust/toml/config-toml-trust'
 import {
@@ -69,7 +70,8 @@ export function assertHooksJsonGeneration(
   hooksWritePath: string,
   expectedRaw: string | null
 ): void {
-  const currentRaw = existsSync(hooksJsonPath) ? readFileSync(hooksJsonPath, 'utf-8') : null
+  const text = existsSync(hooksJsonPath) ? readFileSync(hooksJsonPath, 'utf-8') : null
+  const currentRaw = text !== null && isBlankFileContent(text) ? null : text
   if (currentRaw !== expectedRaw || resolveHooksJsonWritePath(hooksJsonPath) !== hooksWritePath) {
     throw new HooksJsonChangedError()
   }

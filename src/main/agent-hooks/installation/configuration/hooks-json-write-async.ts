@@ -208,7 +208,8 @@ async function writeHooksJsonAtomically(
   try {
     // Windows read-only mode could prevent deleting a failed temporary write.
     const tmpMode = process.platform === 'win32' ? undefined : mode
-    await writeFile(tmp, serialized, { encoding: 'utf8', mode: tmpMode, flag: 'wx' })
+    // Flushed before the rename, so a crash cannot leave the new file pointing at unwritten (NUL) data (#18766).
+    await writeFile(tmp, serialized, { encoding: 'utf8', mode: tmpMode, flag: 'wx', flush: true })
     if (process.platform !== 'win32') {
       await chmod(tmp, mode)
     }
