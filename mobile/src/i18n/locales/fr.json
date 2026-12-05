@@ -6,7 +6,7 @@
     "unavailable": "Attendez que la conversation soit prête avant d’envoyer les messages en attente.",
     "prompt": "Répondez à la demande en cours avant d’envoyer les messages en attente.",
     "editing": "Terminez la modification du message avant d’envoyer les messages en attente.",
-    "held": "Un message a été mis en attente et doit être envoyé seul.",
+    "held": "L’envoi d’un message de la file d’attente est suspendu. Ce message doit être envoyé seul.",
     "command": "Les commandes commençant par une barre oblique doivent être envoyées séparément.",
     "separate": "Un message de la file d’attente doit être remis séparément.",
     "settings": "Les messages en attente utilisent des paramètres différents.",
