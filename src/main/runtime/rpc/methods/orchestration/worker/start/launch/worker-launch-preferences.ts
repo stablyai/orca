@@ -2,8 +2,7 @@ import { z } from 'zod'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   checkAgentLaunchModelPreferences,
-  isStructuredOnlyWorkerLaunchPreferences,
-  structuredOnlyModelLaunchRefusal
+  terminalLaunchPreferencesRefusal
 } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
@@ -30,11 +29,7 @@ export function createWorkerLaunchReceipt(args: {
   model?: string
   effort?: string
 }): OrchestrationWorkerLaunchReceipt {
-  const selection = {
-    agent: args.agent,
-    model: args.model ?? null,
-    effort: args.effort ?? null
-  }
+  const selection = { agent: args.agent, model: args.model ?? null, effort: args.effort ?? null }
   return { requested: selection, effective: { ...selection } }
 }
 
@@ -96,7 +91,7 @@ export function formatDroppedRetryLaunchWarning(
     dropped.effort ? `effort ${dropped.effort}` : undefined
   ].filter((part): part is string => Boolean(part))
   const detail = reason.replace(/\s+/g, ' ').trim()
-  return `not carrying over ${parts.join(' / ')} from the retried worker: ${detail}`
+  return `not carrying over ${parts.join(' / ')}: ${detail}`
 }
 
 export function joinWorkerStartWarnings(
@@ -119,12 +114,14 @@ export function settleWorkerLaunchPreferencesForMode(
   if (
     !agent ||
     mode === 'structured' ||
-    !isStructuredOnlyWorkerLaunchPreferences(agent) ||
     (!launch.preferences?.model && !launch.preferences?.effort)
   ) {
     return { launch, warning }
   }
-  const message = structuredOnlyModelLaunchRefusal(agent)
+  const message = terminalLaunchPreferencesRefusal(agent)
+  if (!message) {
+    return { launch, warning }
+  }
   if (!inheritedLaunchPreferences) {
     throw new OrchestrationError('capability_unsupported', message)
   }
@@ -208,13 +205,15 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
   createsWorktree: boolean
   capabilities?: readonly string[]
   serverName: string
+  /** The surface the receiving host will open; federation attaches start terminals only. */
+  surface?: AgentLaunchSurface
 }): {
   model: string | undefined
   effort: string | undefined
   requestedLaunch: OrchestrationWorkerLaunchReceipt
   warning?: string
 } {
-  const { params, createsWorktree, capabilities, serverName } = args
+  const { params, createsWorktree, capabilities, serverName, surface } = args
   let { model, effort } = params
   let warning: string | undefined
   const tuiAgent = isTuiAgent(params.agent) ? params.agent : null
@@ -222,8 +221,10 @@ export function resolveFederatedWorkerLaunchPreferences(args: {
     const checked = checkAgentLaunchModelPreferences({
       agent: tuiAgent,
       createsWorktree,
+      surface,
       model,
-      effort
+      effort,
+      inheritedLaunchPreferences: params.inheritedLaunchPreferences
     })
     if ('refusal' in checked) {
       if (!params.inheritedLaunchPreferences) {

@@ -27,6 +27,9 @@ export const FederationAttachStartParams = lazyZodSchema(() =>
     agent: OptionalString,
     model: OptionalWorkerLaunchPreference,
     effort: OptionalWorkerLaunchPreference,
+    /** The coordinator carried this preference from the bot or retried worker; the receiver may
+     *  settle it for this host's mode instead of treating it as an explicit --model. */
+    inheritedLaunchPreferences: z.boolean().optional(),
     timeoutMs: OptionalFiniteNumber,
     devMode: z.boolean().optional(),
     /** The coordinator's workspace, for `--on <server> --worktree new-child`; sent only to servers

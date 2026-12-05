@@ -36,6 +36,24 @@ export function structuredOnlyModelLaunchRefusal(agent: TuiAgent): string {
   return `Agent ${agent} only supports --model and --effort in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
 }
 
+export function launchTimeModelSelectionRefusal(agent: TuiAgent): string {
+  return `Agent ${agent} does not support launch-time model selection. Omit --model to run the model from its own config.`
+}
+
+/** Why a terminal launch cannot carry model/effort for this agent, or undefined when the terminal
+ *  launch arguments can apply them: an agent without a launch catalog never takes one, and a
+ *  structured-only catalog applies its choice in Chat mode only. */
+export function terminalLaunchPreferencesRefusal(agent: TuiAgent): string | undefined {
+  const catalog = getAgentSessionOptionLaunchCatalog(agent)
+  if (!catalog?.supportsWorkerLaunchPreferences) {
+    return launchTimeModelSelectionRefusal(agent)
+  }
+  if (!catalog.modelApply.launchArgs) {
+    return structuredOnlyModelLaunchRefusal(agent)
+  }
+  return undefined
+}
+
 export function checkAgentLaunchModelPreferences(args: {
   agent: TuiAgent
   /** OpenCode model choices need a fresh terminal on a supported execution host. */
@@ -44,6 +62,8 @@ export function checkAgentLaunchModelPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
+  /** A preference carried from a bot or a retried worker, not an explicit --model. */
+  inheritedLaunchPreferences?: boolean
 }): AgentLaunchModelPreferenceCheck {
   if (args.effort && !args.model) {
     return refuse('invalid_argument', '--effort requires --model.')
@@ -66,10 +86,18 @@ export function checkAgentLaunchModelPreferences(args: {
 
   const catalog = getAgentSessionOptionLaunchCatalog(args.agent)
   if (!catalog?.supportsWorkerLaunchPreferences) {
-    return refuse(
-      'invalid_argument',
-      `Agent ${args.agent} does not support launch-time model selection. Omit --model to run the model from its own config.`
-    )
+    // A bot's own launch was already checked when the owner saved it; an ACP worker still takes
+    // the model after its session starts (Cline's picker, for one). Only an explicit --model
+    // needs a static launch catalog. Terminal mode drops inherited preferences in settling.
+    if (args.inheritedLaunchPreferences && args.surface !== 'terminal') {
+      return {
+        preferences: {
+          model: args.model,
+          ...(args.effort ? { effort: args.effort } : {})
+        }
+      }
+    }
+    return refuse('invalid_argument', launchTimeModelSelectionRefusal(args.agent))
   }
   const structuredOnly = !catalog.modelApply.launchArgs
   if (structuredOnly && args.surface === 'terminal') {
