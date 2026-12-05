@@ -57,9 +57,12 @@ export function dropNativeChatMcpAppModelContext(sessionId: string, callId: stri
   }
 }
 
-/** Whether this view has context waiting for the chat's next message. */
-export function useNativeChatMcpAppModelContextPending(sessionId: string, callId: string): boolean {
-  return useSyncExternalStore(subscribe, () => pending.get(sessionId)?.has(callId) === true)
+/** The context this view has waiting for the chat's next message, or null. */
+export function useNativeChatMcpAppModelContextPending(
+  sessionId: string,
+  callId: string
+): string | null {
+  return useSyncExternalStore(subscribe, () => pending.get(sessionId)?.get(callId)?.text ?? null)
 }
 
 // Each line quoted, so the context reads as material from the view and never as the person's words.

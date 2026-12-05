@@ -171,9 +171,11 @@ export function NativeChatMcpAppViewCard({
           {title} · {app.server}
         </span>
         <span className="flex-1" />
-        {contextPending ? (
+        {contextPending !== null ? (
           <span
             data-native-chat-mcp-app-context
+            // What will ride on the next message, for the person to read before sending.
+            title={contextPending}
             className="flex shrink-0 items-center gap-0.5 rounded-md bg-muted/60 py-0.5 pr-0.5 pl-1.5"
           >
             {t('components.native-chat.mcpApp.contextAttached', 'Context attached')}
