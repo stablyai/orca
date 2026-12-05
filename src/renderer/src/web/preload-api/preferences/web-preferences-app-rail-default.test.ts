@@ -25,15 +25,26 @@ describe('web app rail default cohort', () => {
     window.localStorage.clear()
   })
 
-  it('starts App rail and the sidebar Mobile item off for a new browser and keeps them off when other settings save', () => {
+  it('starts App rail and Activity Center on and the sidebar Mobile item off for a new browser, and keeps turning them off', () => {
     const fresh = getStoredSettings()
-    expect(fresh.experimentalAppRail).toBe(false)
+    expect(fresh.experimentalAppRail).toBe(true)
+    expect(fresh.experimentalActivityCenter).toBe(true)
     expect(fresh.showMobileButton).toBe(false)
 
     writeStoredSettings({ ...fresh, theme: 'dark' })
     const reloaded = getStoredSettings()
-    expect(reloaded.experimentalAppRail).toBe(false)
+    expect(reloaded.experimentalAppRail).toBe(true)
+    expect(reloaded.experimentalActivityCenter).toBe(true)
     expect(reloaded.showMobileButton).toBe(false)
+
+    writeStoredSettings({
+      ...reloaded,
+      experimentalAppRail: false,
+      experimentalActivityCenter: false
+    })
+    const turnedOff = getStoredSettings()
+    expect(turnedOff.experimentalAppRail).toBe(false)
+    expect(turnedOff.experimentalActivityCenter).toBe(false)
   })
 
   it('keeps the sidebar Mobile item shown for an existing browser without a saved choice', () => {
@@ -50,18 +61,31 @@ describe('web app rail default cohort', () => {
     expect(getStoredSettings().showMobileButton).toBe(false)
   })
 
-  it('stays off for an existing browser without a saved choice and keeps explicit opt-in', () => {
+  it('keeps App rail and Activity Center off for an existing browser without a saved choice and keeps explicit opt-in', () => {
     window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ theme: 'dark' }))
-    expect(getStoredSettings().experimentalAppRail).toBe(false)
+    expect(getStoredSettings()).toMatchObject({
+      experimentalAppRail: false,
+      experimentalActivityCenter: false
+    })
     expect(JSON.parse(window.localStorage.getItem(SETTINGS_STORAGE_KEY) ?? '{}')).toMatchObject({
-      experimentalAppRail: false
+      experimentalAppRail: false,
+      experimentalActivityCenter: false
     })
 
     window.localStorage.setItem(
       SETTINGS_STORAGE_KEY,
       JSON.stringify({ theme: 'dark', experimentalAppRail: true })
     )
-    expect(getStoredSettings().experimentalAppRail).toBe(true)
+    expect(getStoredSettings()).toMatchObject({
+      experimentalAppRail: true,
+      experimentalActivityCenter: false
+    })
+
+    window.localStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ theme: 'dark', experimentalAppRail: true, experimentalActivityCenter: true })
+    )
+    expect(getStoredSettings().experimentalActivityCenter).toBe(true)
   })
 
   it('treats earlier Orca state without saved settings as an existing browser', () => {
@@ -69,6 +93,7 @@ describe('web app rail default cohort', () => {
     const settings = getStoredSettings()
     expect(settings.showMobileButton).toBe(true)
     expect(settings.experimentalAppRail).toBe(false)
+    expect(settings.experimentalActivityCenter).toBe(false)
     expect(window.localStorage.getItem(WEB_DEFAULTS_COHORT_STORAGE_KEY)).toBe('existing')
   })
 

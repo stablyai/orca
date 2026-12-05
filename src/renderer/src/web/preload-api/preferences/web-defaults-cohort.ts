@@ -64,6 +64,9 @@ export function seedBrowserCohortDefaults(
   if (typeof settings.experimentalAppRail !== 'boolean') {
     settings.experimentalAppRail = false
   }
+  if (typeof settings.experimentalActivityCenter !== 'boolean') {
+    settings.experimentalActivityCenter = false
+  }
   if (typeof settings.showMobileButton !== 'boolean') {
     settings.showMobileButton = true
   }
