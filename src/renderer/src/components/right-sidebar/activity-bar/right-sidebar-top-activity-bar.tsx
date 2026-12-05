@@ -88,7 +88,7 @@ export function RightSidebarTopActivityBar({
   )
   return (
     <ContextMenu onOpenChange={setContextMenuOpen}>
-      <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden border-b border-border right-sidebar-header-inset right-sidebar-header-drag">
+      <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden right-sidebar-header-inset right-sidebar-header-drag">
         {!hasDesktopWindowChrome && (
           <TooltipProvider>
             <ContextMenuTrigger
