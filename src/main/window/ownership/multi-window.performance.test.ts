@@ -166,7 +166,10 @@ describe('multi-window main-process performance contracts (P9)', () => {
       const sub = pool.subscribe(
         {
           windowKey,
-          ownsWorkspaceKey: (key) => (ownerByKey.get(key) ?? MAIN_WINDOW_KEY) === windowKey,
+          shareOf: (key) =>
+            (ownerByKey.get(key) ?? MAIN_WINDOW_KEY) === windowKey
+              ? { kind: 'all' }
+              : { kind: 'none' },
           onEvent: (event) => events.push(event)
         },
         (listener) => {
