@@ -19,6 +19,17 @@ export function isNotebookTextTooLarge(text: string | undefined): boolean {
   return (text?.length ?? 0) > MAX_NOTEBOOK_SOURCE_VIEW_CHARS
 }
 
+/**
+ * Source is off once the text read from disk is past the limit, unless the tab is in Source with
+ * unsaved edits: those stay where they are written until they are saved or discarded.
+ */
+export function isNotebookSourceUnavailable(
+  loadedText: string | undefined,
+  hasUnsavedSourceEdits: boolean
+): boolean {
+  return isNotebookTextTooLarge(loadedText) && !hasUnsavedSourceEdits
+}
+
 /** A read-only tab shows a notebook only as raw JSON, so it keeps the text-file limit. */
 export function assertReadOnlyNotebookFits(
   filePath: string,

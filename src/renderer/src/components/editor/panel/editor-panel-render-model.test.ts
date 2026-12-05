@@ -60,16 +60,38 @@ it('opens a notebook past the limit in the notebook view, with Source shown but 
   }
 })
 
-it('keeps a Source tab whose draft grew past the limit in Source until that text is saved or read back', () => {
+it('keeps a Source tab with unsaved edits in Source, whatever their size or the disk text', () => {
   // Typing or pasting past the limit leaves the open draft where it is.
   const drafting = model({ content: small, isBinary: false }, 'source', large)
   expect(drafting.mdViewMode).toBe('source')
   expect(drafting.isNotebookSourceTooLarge).toBe(false)
-  // Once saved, or when the file grew on disk and the tab reads it back, the tab's text is past
-  // the limit: the notebook view, with Source disabled. The stored choice is kept for later.
+
+  // Save A lands after newer edit B was typed: A is now the oversized disk text, B is still
+  // unsaved. B stays in Source, where it can be fixed and saved.
+  const savedUnderNewerEdit = model({ content: large, isBinary: false }, 'source', `${large}B`)
+  expect(savedUnderNewerEdit.mdViewMode).toBe('source')
+  expect(savedUnderNewerEdit.isNotebookSourceTooLarge).toBe(false)
+  expect(savedUnderNewerEdit.availableEditorToggleModes).toContain('source')
+
+  // Once nothing is unsaved, the oversized disk text opens in the notebook view, Source disabled.
   const saved = model({ content: large, isBinary: false }, 'source')
   expect(saved.mdViewMode).toBe('rich')
   expect(saved.isNotebookSourceTooLarge).toBe(true)
+
+  // Unsaved edits outside Source don't turn Source on for oversized disk text.
+  const richDraft = model({ content: large, isBinary: false }, 'rich', `${large}B`)
+  expect(richDraft.mdViewMode).toBe('rich')
+  expect(richDraft.isNotebookSourceTooLarge).toBe(true)
+})
+
+it('turns Source off one character past the limit, not at it', () => {
+  const atLimit = ' '.repeat(MAX_NOTEBOOK_SOURCE_VIEW_CHARS)
+  const at = model({ content: atLimit, isBinary: false }, 'source')
+  expect(at.mdViewMode).toBe('source')
+  expect(at.isNotebookSourceTooLarge).toBe(false)
+  const past = model({ content: `${atLimit} `, isBinary: false }, 'source')
+  expect(past.mdViewMode).toBe('rich')
+  expect(past.isNotebookSourceTooLarge).toBe(true)
 })
 
 it('never hands an oversized notebook to a text plugin, saved or drafted', () => {

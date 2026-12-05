@@ -19026,8 +19026,10 @@
           "cellCount_other": "{{count}} cells",
           "invalidLargeNotebook": {
             "title": "{{name}} isn't a valid notebook",
-            "description": "It's over {{limit}} MB, too large to fix in Orca. Fix it in an external editor, then reopen it."
-          }
+            "description": "It's over {{limit}} MB, too large to fix in Orca. Fix it in an external editor, then reopen it.",
+            "unsavedDescription": "Your unsaved changes aren't valid notebook JSON, and the file is over {{limit}} MB, too large to fix in Orca. Save them, then fix the file in an external editor, or reload from disk to discard them."
+          },
+          "invalidNotebookSourceHint": "Switch to Source to fix it."
         },
         "MarkdownPreview": {
           "e4683f70c4": "Cancel",

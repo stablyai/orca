@@ -17375,8 +17375,10 @@
           "cellCount_other": "셀 {{count}}개",
           "invalidLargeNotebook": {
             "title": "{{name}}은(는) 유효한 노트북이 아닙니다",
-            "description": "{{limit}}MB를 넘어 Orca에서 고치기에는 너무 큽니다. 외부 편집기에서 고친 다음 다시 여세요."
-          }
+            "description": "{{limit}}MB를 넘어 Orca에서 고치기에는 너무 큽니다. 외부 편집기에서 고친 다음 다시 여세요.",
+            "unsavedDescription": "저장하지 않은 변경 사항이 유효한 노트북 JSON이 아니며, 파일이 {{limit}}MB를 넘어 Orca에서 고치기에는 너무 큽니다. 저장한 다음 외부 편집기에서 파일을 고치거나, 디스크에서 다시 불러와 변경 사항을 버리세요."
+          },
+          "invalidNotebookSourceHint": "소스로 전환해 고치세요."
         },
         "MarkdownPreview": {
           "e4683f70c4": "취소",

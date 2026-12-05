@@ -17213,8 +17213,10 @@
           "cellCount_other": "{{count}} セル",
           "invalidLargeNotebook": {
             "title": "{{name}} は有効なノートブックではありません",
-            "description": "{{limit}} MB を超えているため、Orca では修正できません。外部エディターで修正してから、もう一度開いてください。"
-          }
+            "description": "{{limit}} MB を超えているため、Orca では修正できません。外部エディターで修正してから、もう一度開いてください。",
+            "unsavedDescription": "未保存の変更は有効なノートブック JSON ではなく、ファイルが {{limit}} MB を超えているため Orca では修正できません。保存してから外部エディターでファイルを修正するか、ディスクから再読み込みして変更を破棄してください。"
+          },
+          "invalidNotebookSourceHint": "ソースに切り替えて修正してください。"
         },
         "MarkdownPreview": {
           "e4683f70c4": "キャンセル",

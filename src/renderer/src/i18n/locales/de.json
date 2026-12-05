@@ -18165,8 +18165,10 @@
           "cellCount_other": "{{count}} Zellen",
           "invalidLargeNotebook": {
             "title": "{{name}} ist kein gültiges Notebook",
-            "description": "Es ist größer als {{limit}} MB und zu groß, um es in Orca zu reparieren. Reparieren Sie es in einem externen Editor und öffnen Sie es dann erneut."
-          }
+            "description": "Es ist größer als {{limit}} MB und zu groß, um es in Orca zu reparieren. Reparieren Sie es in einem externen Editor und öffnen Sie es dann erneut.",
+            "unsavedDescription": "Ihre ungespeicherten Änderungen sind kein gültiges Notebook-JSON, und die Datei ist größer als {{limit}} MB und zu groß, um sie in Orca zu reparieren. Speichern Sie sie und reparieren Sie die Datei dann in einem externen Editor, oder laden Sie sie vom Datenträger neu, um die Änderungen zu verwerfen."
+          },
+          "invalidNotebookSourceHint": "Wechseln Sie zu Quelltext, um es zu reparieren."
         },
         "MarkdownPreview": {
           "e4683f70c4": "Abbrechen",

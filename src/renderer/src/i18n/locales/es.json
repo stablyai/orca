@@ -17629,8 +17629,10 @@
           "cellCount_many": "{{count}} celdas",
           "invalidLargeNotebook": {
             "title": "{{name}} no es un notebook válido",
-            "description": "Supera los {{limit}} MB y es demasiado grande para corregirlo en Orca. Corrígelo en un editor externo y vuelve a abrirlo."
-          }
+            "description": "Supera los {{limit}} MB y es demasiado grande para corregirlo en Orca. Corrígelo en un editor externo y vuelve a abrirlo.",
+            "unsavedDescription": "Tus cambios sin guardar no son JSON de notebook válido y el archivo supera los {{limit}} MB, demasiado grande para corregirlo en Orca. Guárdalos y corrige el archivo en un editor externo, o vuelve a cargarlo desde el disco para descartarlos."
+          },
+          "invalidNotebookSourceHint": "Cambia a Código fuente para corregirlo."
         },
         "MarkdownPreview": {
           "e4683f70c4": "Cancelar",

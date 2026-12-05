@@ -17961,8 +17961,10 @@
           "cellCount_other": "{{count}} 個儲存格",
           "invalidLargeNotebook": {
             "title": "{{name}} 不是有效的筆記本",
-            "description": "檔案超過 {{limit}} MB，無法在 Orca 中修正。請在外部編輯器中修正後重新開啟。"
-          }
+            "description": "檔案超過 {{limit}} MB，無法在 Orca 中修正。請在外部編輯器中修正後重新開啟。",
+            "unsavedDescription": "未儲存的變更不是有效的筆記本 JSON，且檔案超過 {{limit}} MB，無法在 Orca 中修正。請先儲存，再於外部編輯器中修正檔案，或從磁碟重新載入以捨棄變更。"
+          },
+          "invalidNotebookSourceHint": "切換到原始碼以修正。"
         },
         "MarkdownPreview": {
           "e4683f70c4": "取消",

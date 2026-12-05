@@ -17341,8 +17341,10 @@
           "cellCount_other": "{{count}} 个单元格",
           "invalidLargeNotebook": {
             "title": "{{name}} 不是有效的笔记本",
-            "description": "文件超过 {{limit}} MB，无法在 Orca 中修复。请在外部编辑器中修复后重新打开。"
-          }
+            "description": "文件超过 {{limit}} MB，无法在 Orca 中修复。请在外部编辑器中修复后重新打开。",
+            "unsavedDescription": "未保存的更改不是有效的笔记本 JSON，且文件超过 {{limit}} MB，无法在 Orca 中修复。请先保存，再在外部编辑器中修复文件，或从磁盘重新加载以放弃更改。"
+          },
+          "invalidNotebookSourceHint": "切换到源码进行修复。"
         },
         "MarkdownPreview": {
           "e4683f70c4": "取消",

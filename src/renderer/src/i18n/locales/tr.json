@@ -18174,8 +18174,10 @@
           "cellCount_one": "{{count}} hücre",
           "invalidLargeNotebook": {
             "title": "{{name}} geçerli bir notebook değil",
-            "description": "{{limit}} MB'tan büyük olduğu için Orca'da düzeltilemez. Harici bir düzenleyicide düzeltip yeniden açın."
-          }
+            "description": "{{limit}} MB'tan büyük olduğu için Orca'da düzeltilemez. Harici bir düzenleyicide düzeltip yeniden açın.",
+            "unsavedDescription": "Kaydedilmemiş değişiklikleriniz geçerli notebook JSON'u değil ve dosya {{limit}} MB'tan büyük olduğu için Orca'da düzeltilemez. Değişiklikleri kaydedip dosyayı harici bir düzenleyicide düzeltin veya atmak için diskten yeniden yükleyin."
+          },
+          "invalidNotebookSourceHint": "Düzeltmek için Kaynak'a geçin."
         },
         "MarkdownPreview": {
           "e4683f70c4": "İptal",

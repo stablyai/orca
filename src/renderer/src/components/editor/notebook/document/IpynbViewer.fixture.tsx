@@ -73,18 +73,23 @@ export const markdownImages = defineFixture({
 /** A notebook over 50 MB that isn't valid JSON: Orca names it and sends it to an external editor. */
 export const invalidOversizedNotebook = defineFixture({
   width: 640,
-  render: () => (
-    <div className="h-[260px] bg-background">
-      <IpynbViewer
-        content={`{"cells": [${' '.repeat(MAX_NOTEBOOK_SOURCE_VIEW_CHARS)}`}
-        fileId="/fixture/project/train.ipynb"
-        filePath="/fixture/project/train.ipynb"
-        worktreeId=""
-        scrollCacheKey="invalid-oversized"
-        onContentChange={() => {}}
-        onDirtyStateHint={() => {}}
-        onSave={() => Promise.resolve(false)}
-      />
-    </div>
-  )
+  render: () => {
+    // Built on render so only this fixture holds the 50 MiB text.
+    const text = `{"cells": [${' '.repeat(MAX_NOTEBOOK_SOURCE_VIEW_CHARS)}`
+    return (
+      <div className="h-[260px] bg-background">
+        <IpynbViewer
+          content={text}
+          loadedContent={text}
+          fileId="/fixture/project/train.ipynb"
+          filePath="/fixture/project/train.ipynb"
+          worktreeId=""
+          scrollCacheKey="invalid-oversized"
+          onContentChange={() => {}}
+          onDirtyStateHint={() => {}}
+          onSave={() => Promise.resolve(false)}
+        />
+      </div>
+    )
+  }
 })
