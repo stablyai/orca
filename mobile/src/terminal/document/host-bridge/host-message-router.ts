@@ -35,6 +35,7 @@ export type TerminalHostMessage = {
   kittyKeyboardFlags?: unknown
   data?: string
   onParsed?: () => void
+  ackId?: number
   frame?: { width: number; height: number } | null
   chrome?: unknown
   query?: unknown
@@ -107,6 +108,11 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     write(scope, msg.data!)
     if (msg.onParsed) {
       afterQueuedWrites(scope, msg.onParsed)
+    } else if (typeof msg.ackId === 'number') {
+      const ackId = msg.ackId
+      afterQueuedWrites(scope, function () {
+        notify(scope, { type: 'write-parsed', ackId })
+      })
     }
   } else if (msg.type === 'scroll-to-bottom') {
     scope.pendingReplayScrollAnchorRows = 0

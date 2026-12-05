@@ -389,6 +389,7 @@ export function HtmlDocPreview({
           toolSwitch={toolSwitch}
           canPickElements={state === 'ready' && !isUnavailable}
           showPaletteKeyHints={true}
+          isActive={isActive}
         />
         {state === 'loading' && failureReason === null ? (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-editor-surface">

@@ -1,4 +1,5 @@
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
+import { waitForBrowserRoutePartitionRetirement } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import {
   removeSessionCookieSnapshot,
   routeSnapshotPath,
@@ -13,6 +14,7 @@ const routeRestores = new Map<string, Promise<void>>()
  * go back before its first page loads. Once per launch: later pages share the live jar.
  */
 export async function restoreBrowserRoutePartitionSessionCookies(partition: string): Promise<void> {
+  await waitForBrowserRoutePartitionRetirement(partition)
   const filePath = routeSnapshotPath(partition)
   let restore = routeRestores.get(filePath)
   if (!restore) {
