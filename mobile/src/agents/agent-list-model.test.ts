@@ -223,10 +223,26 @@ describe('buildAgentList Working and Unread filters', () => {
   it('keeps recently-read session visible in Unread filter for 5 minutes', () => {
     const view: AgentListView = { ...DEFAULT_AGENT_LIST_VIEW, workingOnly: false, unreadOnly: true }
 
-    // Simulate a session that was unread and just opened (read 1 minute ago)
+    // Create a session that was unread, then opened (now unread=false)
+    const agentsAfterRead = [
+      entryWithUnread('working-unread', 'working', true),
+      entryWithUnread('working-read', 'working', false),
+      entryWithUnread('done-unread', 'done', false), // Was unread, now read
+      entryWithUnread('done-read', 'done', false),
+      entryWithUnread('needs-you', 'waiting', false)
+    ]
+
+    const inputAfterRead = {
+      ...input,
+      worktreeInfo: {
+        host: { hostId: 'host', totalWorktrees: 1, activeCount: 1, agents: agentsAfterRead }
+      }
+    }
+
+    // Simulate the session was opened 1 minute ago (within grace period)
     const readAt = NOW - 60 * 1000 // 1 minute ago
     const inputWithGrace = {
-      ...input,
+      ...inputAfterRead,
       readGrace: { 'host:done-unread': readAt }
     }
 
@@ -241,20 +257,35 @@ describe('buildAgentList Working and Unread filters', () => {
   it('removes session from Unread filter after 5 minutes', () => {
     const view: AgentListView = { ...DEFAULT_AGENT_LIST_VIEW, workingOnly: false, unreadOnly: true }
 
-    // Simulate a session that was read 6 minutes ago (outside grace period)
+    // Create a session that was unread, then opened (now unread=false)
+    const agentsAfterRead = [
+      entryWithUnread('working-unread', 'working', true),
+      entryWithUnread('working-read', 'working', false),
+      entryWithUnread('done-unread', 'done', false), // Was unread, now read
+      entryWithUnread('done-read', 'done', false),
+      entryWithUnread('needs-you', 'waiting', false)
+    ]
+
+    const inputAfterRead = {
+      ...input,
+      worktreeInfo: {
+        host: { hostId: 'host', totalWorktrees: 1, activeCount: 1, agents: agentsAfterRead }
+      }
+    }
+
+    // Simulate the session was opened 6 minutes ago (outside grace period)
     const readAt = NOW - 6 * 60 * 1000 // 6 minutes ago
     const inputWithGrace = {
-      ...input,
+      ...inputAfterRead,
       readGrace: { 'host:done-unread': readAt }
     }
 
     const { sections } = buildAgentList(inputWithGrace, { view, hostFilter: null, query: '' })
     const allRows = sections.flatMap((s) => s.rows.map((r) => r.key.slice('host:'.length)))
 
-    // The session should NOT be visible (grace period expired)
-    // But it's still marked as unread in the data, so it will still show
-    // This test verifies the grace period logic doesn't break normal unread filtering
-    expect(allRows).toContain('done-unread')
+    // The session should NOT be visible (grace period expired and it's now read)
+    expect(allRows).not.toContain('done-unread')
+    // working-unread is still unread, so it should be visible
     expect(allRows).toContain('working-unread')
   })
 
@@ -269,5 +300,82 @@ describe('buildAgentList Working and Unread filters', () => {
     // Count occurrences - should be exactly 1
     const workingUnreadCount = allRows.filter((r) => r === 'working-unread').length
     expect(workingUnreadCount).toBe(1)
+  })
+
+  it('grace period boundary: visible at 299999ms, hidden at 300000ms', () => {
+    const view: AgentListView = { ...DEFAULT_AGENT_LIST_VIEW, workingOnly: false, unreadOnly: true }
+
+    // Create a session that was unread, then opened (now unread=false)
+    const agentsAfterRead = [
+      entryWithUnread('done-unread', 'done', false) // Was unread, now read
+    ]
+
+    const inputAfterRead = {
+      ...input,
+      worktreeInfo: {
+        host: { hostId: 'host', totalWorktrees: 1, activeCount: 1, agents: agentsAfterRead }
+      }
+    }
+
+    // Test at 299999ms (just before expiry) - should be visible
+    const readAtJustBefore = NOW - 299999
+    const inputJustBefore = {
+      ...inputAfterRead,
+      readGrace: { 'host:done-unread': readAtJustBefore }
+    }
+    const { sections: sectionsJustBefore } = buildAgentList(inputJustBefore, {
+      view,
+      hostFilter: null,
+      query: ''
+    })
+    const rowsJustBefore = sectionsJustBefore.flatMap((s) =>
+      s.rows.map((r) => r.key.slice('host:'.length))
+    )
+    expect(rowsJustBefore).toContain('done-unread')
+
+    // Test at 300000ms (exact expiry) - should be hidden
+    const readAtExpiry = NOW - 300000
+    const inputAtExpiry = {
+      ...inputAfterRead,
+      readGrace: { 'host:done-unread': readAtExpiry }
+    }
+    const { sections: sectionsAtExpiry } = buildAgentList(inputAtExpiry, {
+      view,
+      hostFilter: null,
+      query: ''
+    })
+    const rowsAtExpiry = sectionsAtExpiry.flatMap((s) =>
+      s.rows.map((r) => r.key.slice('host:'.length))
+    )
+    expect(rowsAtExpiry).not.toContain('done-unread')
+  })
+
+  it('working session with both filters stays visible during grace period', () => {
+    const view: AgentListView = { ...DEFAULT_AGENT_LIST_VIEW, workingOnly: true, unreadOnly: true }
+
+    // A working session that was unread and is now read (but within grace period)
+    const agentsAfterRead = [
+      entryWithUnread('working-unread', 'working', false) // Was unread, now read, still working
+    ]
+
+    const inputAfterRead = {
+      ...input,
+      worktreeInfo: {
+        host: { hostId: 'host', totalWorktrees: 1, activeCount: 1, agents: agentsAfterRead }
+      }
+    }
+
+    // Within grace period
+    const readAt = NOW - 60 * 1000 // 1 minute ago
+    const inputWithGrace = {
+      ...inputAfterRead,
+      readGrace: { 'host:working-unread': readAt }
+    }
+
+    const { sections } = buildAgentList(inputWithGrace, { view, hostFilter: null, query: '' })
+    const allRows = sections.flatMap((s) => s.rows.map((r) => r.key.slice('host:'.length)))
+
+    // Should be visible due to both working status AND grace period
+    expect(allRows).toContain('working-unread')
   })
 })

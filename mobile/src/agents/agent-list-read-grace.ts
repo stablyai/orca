@@ -33,17 +33,6 @@ export function useAgentListReadGrace() {
     timersRef.current.set(rowKey, timer)
   }, [])
 
-  const isWithinGracePeriod = useCallback(
-    (rowKey: string): boolean => {
-      const readAt = gracefullyRead[rowKey]
-      if (readAt === undefined) {
-        return false
-      }
-      return Date.now() - readAt < GRACE_PERIOD_MS
-    },
-    [gracefullyRead]
-  )
-
   const clear = useCallback((rowKey: string) => {
     const timer = timersRef.current.get(rowKey)
     if (timer) {
@@ -64,9 +53,11 @@ export function useAgentListReadGrace() {
     }
   }, [])
 
+  // Expose the raw data for AgentListInput and helper methods for UI
   return {
     markRead,
-    isWithinGracePeriod,
-    clear
+    clear,
+    // Raw data for filtering in agent-list-model
+    data: gracefullyRead
   }
 }
