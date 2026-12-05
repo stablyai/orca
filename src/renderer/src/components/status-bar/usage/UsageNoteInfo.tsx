@@ -96,7 +96,8 @@ export function UsageNoteInfo({
 
   return (
     <Tooltip open={pinned || hoverOpen || keyboardOpen} onOpenChange={setHoverOpen}>
-      <TooltipTrigger asChild>
+      {/* Why no describedby: the row already describes the note; a second link would announce it twice. */}
+      <TooltipTrigger asChild aria-describedby={undefined}>
         <span className="flex min-w-0 flex-1 items-center gap-2.5">
           {children}
           <span
