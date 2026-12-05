@@ -13,9 +13,16 @@ export async function serializeAgentPromptQueue<T>(
   const waitedBehind = tails.has(queueKey)
   const previous = tails.get(queueKey) ?? Promise.resolve()
   let abandoned = false
+  const queuedSince = Date.now()
+  let waitedMs = 0
+  const captureQueueWait = () => {
+    waitedMs ||= Date.now() - queuedSince
+  }
   const submission = previous
     .catch(() => undefined)
     .then(() => {
+      // The queue metric ends when the write starts, so the caller's own paste/Enter time stays out.
+      captureQueueWait()
       if (abandoned) {
         throw new Error(TERMINAL_PROMPT_QUEUED_CANCELLED)
       }
@@ -31,19 +38,19 @@ export async function serializeAgentPromptQueue<T>(
       tails.delete(queueKey)
     }
   })
-  const queuedSince = waitedBehind ? Date.now() : 0
   try {
     if (waitedBehind && wait?.signal) {
       return await awaitAgentPromptQueueTurn(previous, wait.signal, () => {
         abandoned = true
+        captureQueueWait()
       }).then(() => submission)
     }
     return await submission
   } finally {
-    if (queuedSince) {
+    if (waitedBehind) {
       // Nothing else records that a send waited behind another (#57417).
       console.info(
-        `[terminal] an agent prompt waited ${Date.now() - queuedSince}ms behind another on ${ptyId}${abandoned ? ' and was cancelled by its caller before writing' : ''}`
+        `[terminal] an agent prompt waited ${waitedMs}ms behind another on ${ptyId}${abandoned ? ' and was cancelled by its caller before writing' : ''}`
       )
     }
   }

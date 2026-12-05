@@ -30,7 +30,8 @@ export type RuntimeAgentPromptWriteOptions = Omit<
   withholdSubmitOnDialog?: boolean
   /** Run on accepted Enter write, including OMP paste framing; later abort cannot undo submitted text. */
   onSubmitWritten?: () => void
-  /** Return the post-write verification as a continuation, so the per-PTY queue ends at the write (#57417). */
+  /** With an accepted receipt (`acceptQueued` + `requestId`), return the watch as a continuation so the
+   *  per-PTY queue ends at the write (#57417); plain sends verify inside their queue turn. */
   deferSubmissionVerify?: boolean
   /** Receives the held-paste retry an OpenCode send leaves running after it resolves; keep
    *  `beforeWrite` valid until the retry settles. */

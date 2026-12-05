@@ -253,7 +253,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
                 ? { pastedAt, renderWait, withheldFor }
                 : { pastedAt, renderWait, enteredAt },
               readProcessIncarnation: () =>
-                this.getTerminalPromptRequestBinding(handle).processIncarnation,
+                // The receipt reflects the process that took the write, not a handle re-read later (#57615).
+                incarnationId ?? this.getTerminalPromptRequestBinding(handle).processIncarnation,
               readAgents: () => {
                 const currentPty = this.ptysById.get(ptyId)
                 return {
@@ -284,7 +285,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
           }
         : {})
     })
-    if (options.deferSubmissionVerify) {
+    // Only a receipt watch runs off the queue: it alone carries request-scoped turn attribution, and
+    // a long --wait-submit must not hold later prompts (#57417). A plain send keeps its bounded watch
+    // inside its queue turn, so its evidence is never a later prompt's (#57615).
+    if (options.deferSubmissionVerify && options.acceptQueued && options.requestId) {
       return { submits, bytesWritten, verify: verifySubmission }
     }
     return verifySubmission()
