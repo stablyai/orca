@@ -22,6 +22,7 @@ import type { ClaudeToolUse } from './claude-structured-item-translation'
 
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
+import type { ClaudePromptCacheClock } from '../../context-usage/claude-prompt-cache-clock'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 
 export type ClaudeJournalTranslatorDeps = {
@@ -84,6 +85,7 @@ export type ClaudeJournalTranslator = {
     report: AgentSessionContextReport,
     askedAt: number
   ) => void
+  readonly promptCache: ClaudePromptCacheClock
   /** Defer context estimates until a model change yields a new window. */
   modelMayHaveChanged: () => void
   /** Size interim estimates with the applied model until its window is measured. */

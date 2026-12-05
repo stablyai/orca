@@ -328,17 +328,24 @@ export function botItemPrRefOfUrl(url: string): string | null {
   return match ? `${match[1]}#${match[2]}` : null
 }
 
+/** `owner/repo#n` from that or from a link to the pull request or any page under it, such as its
+ *  /changes tab or one of its commits; null for anything else. */
+export function parseGitHubPrRefOrLink(raw: string): string | null {
+  const trimmed = raw.trim()
+  const match =
+    /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/.exec(trimmed) ??
+    /^(?:https?:\/\/(?:www\.)?github\.com\/)?([\w.-]+)\/([\w.-]+)\/pull\/([1-9]\d*)(?:[/?#].*)?$/i.exec(
+      trimmed
+    )
+  return match ? `${match[1]}/${match[2]}#${match[3]}` : null
+}
+
 export const BOT_ITEM_STALE_DAY_CHOICES = [3, 5, 7, 14] as const
 export const BOT_ITEM_DEFAULT_STALE_DAYS = 5
 /** Planned items wait this many times longer before they are stale. */
 export const BOT_ITEM_PLANNED_STALE_FACTOR = 3
 
 const DAY_MS = 24 * 60 * 60_000
-
-/** When a Needs you item untouched since `activityAt` goes stale. */
-export function botItemNeedsYouStaleAt(activityAt: number, staleDays: number): number {
-  return activityAt + staleDays * DAY_MS
-}
 
 /** Snoozed is derived, never a status: an open item whose wake time hasn't come. */
 export function isBotItemSnoozed(
@@ -360,7 +367,7 @@ export function botItemActivityAt(
 }
 
 /**
- * Stale is derived, never a status: Needs you, or In progress or Waiting with no live linked worker,
+ * Stale is derived, never a status: In progress or Waiting with no live linked worker,
  * untouched for the bot's stale days; Planned for three times that. `null` days: never. A snoozed item is not stale.
  */
 export function isBotItemStale(
@@ -373,8 +380,6 @@ export function isBotItemStale(
   }
   const idle = now - botItemActivityAt(item, now)
   switch (item.status) {
-    case 'needs_you':
-      return idle >= staleDays * DAY_MS
     case 'working':
     case 'waiting':
       return (
@@ -383,6 +388,7 @@ export function isBotItemStale(
       )
     case 'planned':
       return idle >= staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * DAY_MS
+    case 'needs_you':
     case 'done':
     case 'canceled':
       return false

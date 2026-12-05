@@ -11,7 +11,7 @@ import { BOT_MASCOT_URLS } from './bot-mascots'
 // Three faces hint at a team of bots, the intro's fleet story in miniature.
 const FACES = [BOT_MASCOT_URLS.A1, BOT_MASCOT_URLS.E1, BOT_MASCOT_URLS.M1]
 
-/** The Bots section before the first bot: a raised card to make one, or skip/right-click to hide it. */
+/** The Bots section before the first bot: a raised card to make one, or skip/right-click to hide the section. */
 export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): JSX.Element {
   const t = useTranslate()
   const updateSettings = useAppStore((s) => s.updateSettings)
