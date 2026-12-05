@@ -48,12 +48,11 @@ Services inside the stack can reach PostgreSQL at `db:5432`.
 Commit these keys in the base revision's `orca.yaml`, then keep that file in
 both the primary checkout and every linked worktree. Setup reads the linked
 worktree's revision, while removal reads the primary checkout's repository
-configuration. A setup-only copy in one checkout leaves the other lifecycle
-path without a hook. You can use the repository's local hook settings instead,
-but configure setup and archive there. `wait-for-setup` holds agent startup
-until the setup hook succeeds. Both hooks run in the worktree root. When
-removing a local worktree through the Orca CLI, use `--run-hooks` to run the
-archive hook.
+configuration. In **Settings → Repository**, use **orca.yaml only** or **Run
+both** for the committed commands. Without a saved command-source policy, a
+local hook takes precedence for that command. To use **Local only**, configure
+both Compose commands there. Both hooks run in the worktree root. For CLI
+removal, use `--run-hooks` to run the archive hook.
 
 ```yaml
 scripts:
@@ -62,6 +61,14 @@ scripts:
 setupAgentStartupPolicy: wait-for-setup
 ```
 
+Enable setup when creating the worktree. In the CLI, pass `--setup run` to
+run it even when the repository defaults to skipping setup.
+
+With `wait-for-setup`, a failed setup blocks terminal agent startup. A
+structured chat can start after a setup failure or when its 60-second wait
+expires. Before running migrations or tests, confirm setup succeeded and
+`docker compose ps` shows `db` as healthy. If setup fails, read the Setup
+terminal, fix the cause and rerun `bash ./compose-worktree.sh up`.
 Commit `compose.yaml`, `orca.yaml` and `compose-worktree.sh` in the base
 revision so setup can find them in a newly created linked worktree. Save this
 as `compose-worktree.sh`. The project name is derived from the
@@ -79,7 +86,7 @@ export COMPOSE_PROJECT_NAME="orca-$suffix"
 
 case "${1:-}" in
   up)
-    docker compose up -d --wait --wait-timeout 90
+    docker compose up -d --wait --wait-timeout 45
     endpoint=$(docker compose port db 5432)
     port=${endpoint##*:}
     case "$port" in
