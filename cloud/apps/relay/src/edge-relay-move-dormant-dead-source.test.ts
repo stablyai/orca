@@ -52,7 +52,7 @@ async function deadSource(options: { reserve?: boolean; silentMs?: number; fence
   return h
 }
 
-// The cell and runtime tables the move's transactions lock, in order.
+// The cell and runtime tables the move's transactions lock, in order, each before or after the push.
 function sourceLocks(h: Harness): string[] {
   const locked: string[] = []
   const transact = h.database.transaction.bind(h.database)
@@ -62,7 +62,7 @@ function sourceLocks(h: Harness): string[] {
         const queryLocked = transaction.queryLocked.bind(transaction)
         transaction.queryLocked = async (sql, params, lockOptions) => {
           const table = /FROM (relay_cells|relay_cell_runtime) /.exec(sql)?.[1]
-          if (table) { locked.push(table) }
+          if (table) { locked.push(`${table}:${h.pushes.length === 0 ? 'before' : 'after'}-push`) }
           return await queryLocked(sql, params, lockOptions)
         }
         try {
@@ -117,11 +117,18 @@ describe('the dormant move off a source cell with no process', () => {
     }
   })
 
-  it('locks the cell row before the runtime row of a disabled, silent cell', async () => {
+  it('locks only the runtime row across the push, and the cell row after it', async () => {
     const h = await deadSource()
     const locked = sourceLocks(h)
     await expectMoved(h, await h.move())
-    expect(locked.slice(0, 2)).toEqual(['relay_cells', 'relay_cell_runtime'])
+    expect(locked).toEqual(['relay_cell_runtime:before-push', 'relay_cells:after-push'])
+  })
+
+  it('locks no cell row when a disabled cell is refused for want of a fence', async () => {
+    const h = await deadSource({ fenced: false })
+    const locked = sourceLocks(h)
+    await expectRefused(h, await h.move(), 'source_not_fenced')
+    expect(locked).toEqual(['relay_cell_runtime:before-push'])
   })
 
   it('refuses a disabled cell with no fence, or an expired one, however long silent', async () => {

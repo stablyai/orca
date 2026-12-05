@@ -6075,13 +6075,15 @@ export class RelayAssignmentStore {
   // otherwise requires is not needed. The only proof is a committed fence (cellHasCommittedFence):
   // silence alone, however long, never moves a row.
   // A cell that reads enabled, or whose process still heartbeats, is answered feed_not_fresh from
-  // a plain read: a live cell is never locked here. Only a disabled, silent one is, and in the
-  // order heartbeats and fence attestations use (relay_cells, then relay_cell_runtime), which the
-  // move's own later UPDATE of the source's relay_cells row then cannot invert. Under both locks
-  // everything is read again: recordCellHeartbeat takes the same rows and deletes the fences in
-  // one transaction, so a returning process either committed before these reads (refused here) or
-  // waits for the move's commit. Both locks are NOWAIT (database_lock_unavailable): moves hold
-  // them across the edge push, and a waiter would hold one of the director's few connections.
+  // a plain read: a live cell is never locked here. A disabled, silent one has only its runtime
+  // row locked, and everything is read again under it: recordCellHeartbeat locks that row and
+  // deletes the fences in one transaction, so a returning process either committed before these
+  // reads (refused here) or waits for the move's commit. relay_cells is read, never locked: the
+  // move holds its locks across the edge push, and every placement locks the whole inventory.
+  // The lock is NOWAIT (database_lock_unavailable): a waiter would hold one of the director's few
+  // connections. Heartbeats and fence attestations lock relay_cells before the runtime row, so
+  // the move's own later write to the source's relay_cells row must not wait on it
+  // (EdgeAssignments.moveToEdge takes it NOWAIT, after the push).
   async deadDormantEdgeSource(
     transaction: RelayDatabase,
     cellId: string,
@@ -6104,9 +6106,8 @@ export class RelayAssignmentStore {
       (await transaction.query(runtimeSql, [cellId]))[0]
     )
     if (unlocked) { return unlocked }
-    const cell = (await transaction.queryLocked(cellSql, [cellId], { failIfUnavailable: true }))[0]
     const runtime = (await transaction.queryLocked(runtimeSql, [cellId], { failIfUnavailable: true }))[0]
-    const locked = judge(cell, runtime)
+    const locked = judge((await transaction.query(cellSql, [cellId]))[0], runtime)
     if (locked) { return locked }
     return (await this.cellHasCommittedFence(transaction, cellId, now)) ? null : 'source_not_fenced'
   }

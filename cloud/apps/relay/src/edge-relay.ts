@@ -763,6 +763,20 @@ export class EdgeAssignments {
       const lateRefusal = options.dormant?.recheck?.()
       if (lateRefusal) { throw new EdgeDormantMoveRefusedError(lateRefusal) }
       await recordRegion(transaction)
+      // A dead source's runtime row is locked (refuseUnlessDormant), and a heartbeat or fence
+      // attestation holding the source's relay_cells row waits on it: the release below would
+      // then wait on them in turn. Taken NOWAIT, and only now, after the push, so the row every
+      // placement's inventory lock covers is held for the commit alone.
+      if (own && options.dormant?.deadSource) {
+        try {
+          await transaction.queryLocked(`SELECT cell_id FROM relay_cells WHERE cell_id = ?`, [own.cellId], {
+            failIfUnavailable: true
+          })
+        } catch (error) {
+          if (error instanceof Error && error.message === 'database_lock_unavailable') { throw new EdgeMoveBusyError() }
+          throw error
+        }
+      }
       if (own) { await this.releaseOldCellUnits(transaction, identity, own, now) }
       console.warn(
         JSON.stringify({
@@ -857,16 +871,16 @@ export class EdgeAssignments {
       if (error instanceof EdgeMoveDeferredError) { throw new EdgeDormantMoveRefusedError('migration_open') }
       throw error
     }
-    // Last of the locks (assignment, leases, then the source's cell and runtime rows, taken only
-    // for a disabled, silent cell), held to the commit: a process returning to the source cannot
-    // record a heartbeat until the move is decided.
+    // Last of the locks before the push (assignment, leases, then the source's runtime row, taken
+    // only for a disabled, silent cell), held to the commit: a process returning to the source
+    // cannot record a heartbeat until the move is decided.
     const dead = guard.deadSource
     if (dead) {
       let unproven: EdgeDormantMoveRefusal | null
       try {
         unproven = await dead.proof(transaction, guard.sourceCellId, dead.runtimeIncarnation)
       } catch (error) {
-        // A heartbeat, a fence or another move off this cell holds the source's rows: retry later.
+        // A heartbeat, a fence or another move off this cell holds the runtime row: retry later.
         if (error instanceof Error && error.message === 'database_lock_unavailable') { throw new EdgeMoveBusyError() }
         throw error
       }
