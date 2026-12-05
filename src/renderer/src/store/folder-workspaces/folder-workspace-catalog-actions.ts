@@ -99,7 +99,10 @@ export function createFolderWorkspaceCatalogActions(
         folderWorkspaceCatalogByHost === current.folderWorkspaceCatalogByHost
           ? null
           : { folderWorkspaceCatalogByHost }
-      const workspacePatch = arrayElementsUnchanged(fencedFolderWorkspaces, current.folderWorkspaces)
+      const workspacePatch = arrayElementsUnchanged(
+        fencedFolderWorkspaces,
+        current.folderWorkspaces
+      )
         ? null
         : {
             folderWorkspaces: fencedFolderWorkspaces,

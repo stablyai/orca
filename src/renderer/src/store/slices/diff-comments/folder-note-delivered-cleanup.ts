@@ -12,9 +12,7 @@ import {
   holdFolderNoteCleanup,
   latestQueuedActionsTouching,
   nextFolderNoteSeq,
-  NOTHING_SATISFIED,
   ownedFolderRow,
-  type FolderNoteAction,
   type FolderNoteScope,
   type FolderOwner
 } from './folder-note-actions'
@@ -33,13 +31,15 @@ import {
   protectedCopies,
   publish,
   retireIfReplaced,
-  sentActions,
-  settle,
-  type ProtectedCopy,
   type Set
 } from './folder-note-protected-copy'
 import { FolderNoteNotSavedError } from './folder-note-protection'
 import { afterSettle } from './folder-note-reconcile'
+import {
+  firstEditsAfter,
+  promoteFirstEdits,
+  refuseEditsFromRemoved
+} from './folder-note-removed-revision'
 import {
   checkFolderNoteReceipt,
   folderNoteRequest,
@@ -142,12 +142,23 @@ export function captureFolderDeliveredCleanup(args: {
       }
       const sameFloor = args.floorGuard(copy.shown)
       const generation = copy.observationGeneration
+      const expected = new Map(snapshots.map((snapshot) => [snapshot.id, snapshot]))
       const markFailed = (uncertain: boolean): void => {
         if (isCurrentCopy(copy)) {
           copy.failed = true
           copy.lastRunAcknowledged = false
           copy.ackGeneration = undefined
           copy.dirty ||= uncertain
+          if (uncertain) {
+            // The host may have removed the delivered revision and a peer re-added the id: an edit
+            // made from that revision would replace the re-add, so it is refused before it is sent.
+            const ids = new Set(expected.keys())
+            refuseEditsFromRemoved(
+              copy,
+              firstEditsAfter(copy.pending, seq, incarnation, ids),
+              expected
+            )
+          }
         }
       }
       let reply: unknown
@@ -177,8 +188,12 @@ export function captureFolderDeliveredCleanup(args: {
       if (copy.lastRunAcknowledged) {
         copy.ackGeneration = catalogGenerationOf(copy, get)
       }
-      const expected = new Map(snapshots.map((snapshot) => [snapshot.id, snapshot]))
-      const edits = firstEditsAfter(copy.pending, seq, incarnation, expected, removed)
+      const edits = firstEditsAfter(
+        copy.pending,
+        seq,
+        incarnation,
+        new Set([...removed].filter((id) => expected.has(id)))
+      )
       const current = copy.observationGeneration === generation
       const proven = current && sameFloor()
       if (!proven) {
@@ -218,20 +233,7 @@ export function captureFolderDeliveredCleanup(args: {
       }
       if (proven) {
         // A checked removal on the same floor turns only the first direct edit into add-if-absent.
-        for (const [id, action] of edits) {
-          const before = action.before.get(id)
-          const after = action.delta.get(id)
-          const snapshot = expected.get(id)
-          if (
-            before &&
-            after &&
-            snapshot &&
-            matchesDeliveredDiffComment(before, snapshot) &&
-            !matchesDeliveredDiffComment(after, snapshot)
-          ) {
-            action.before.delete(id)
-          }
-        }
+        promoteFirstEdits(copy, edits, expected)
       }
       reconcileFloor(
         (notes) => {
@@ -264,60 +266,6 @@ export function captureFolderDeliveredCleanup(args: {
         }
       )
       return true
-    }
-  }
-}
-
-/**
- * Per removed id, the first queued action of this incarnation made after the cleanup that changes
- * it. Only that action can rest on the exact delivered revision the receipt proved removed.
- */
-function firstEditsAfter(
-  pending: readonly FolderNoteAction[],
-  seq: number,
-  incarnation: { createdAt: number | undefined; pairingRevision: number | undefined },
-  expected: ReadonlyMap<string, DiffCommentDeliverySnapshot>,
-  removed: ReadonlySet<string>
-): Map<string, FolderNoteAction> {
-  const first = new Map<string, FolderNoteAction>()
-  for (const action of pending) {
-    if (
-      action.seq <= seq ||
-      action.refusedUnsent ||
-      action.expectedCreatedAt !== incarnation.createdAt ||
-      action.pairingRevision !== incarnation.pairingRevision
-    ) {
-      continue
-    }
-    for (const id of action.delta.keys()) {
-      if (expected.has(id) && removed.has(id) && !first.has(id)) {
-        first.set(id, action)
-      }
-    }
-  }
-  return first
-}
-
-/**
- * Refuses, unsent, each first action made from the exact removed revision and every later queued
- * action on that note (they carry its base forward). Each settles its caller with nothing done.
- */
-function refuseEditsFromRemoved(
-  copy: ProtectedCopy,
-  edits: ReadonlyMap<string, FolderNoteAction>,
-  expected: ReadonlyMap<string, DiffCommentDeliverySnapshot>
-): void {
-  for (const [id, first] of edits) {
-    const before = first.before.get(id)
-    const snapshot = expected.get(id)
-    if (!before || !snapshot || !matchesDeliveredDiffComment(before, snapshot)) {
-      continue
-    }
-    for (const action of copy.pending.filter((entry) => entry.seq >= first.seq)) {
-      if (action.delta.has(id) && !action.refusedUnsent && !sentActions.has(action)) {
-        action.refusedUnsent = 'unconfirmed'
-        settle(copy, action, NOTHING_SATISFIED)
-      }
     }
   }
 }

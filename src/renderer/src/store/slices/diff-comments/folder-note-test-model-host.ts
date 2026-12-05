@@ -16,6 +16,8 @@ export type HostKind = 'local' | 'paired' | 'paired-older'
 export type OrdinaryUpdates = { diffComments?: DiffComment[] } & DiffCommentBaseMutation
 
 type WriteMode = 'ok' | 'refuse' | 'drop-ack'
+// A merge lands, then answers with a receipt for another request, or with no full note list.
+type MergeMode = WriteMode | 'bad-reply' | 'no-snapshot'
 
 export type ModelHost = {
   row: FolderWorkspace
@@ -24,7 +26,7 @@ export type ModelHost = {
   effects: { ordinary: number; merges: number; reads: number }
   nextOrdinary: WriteMode
   ordinaryGate: Promise<void> | undefined
-  nextMerges: WriteMode[]
+  nextMerges: MergeMode[]
   mergeGate: Promise<void> | undefined
   mergeReplyGate: Promise<void> | undefined
   readGate: Promise<void> | undefined
@@ -132,7 +134,12 @@ export function createModelHost(kind: HostKind, saved: DiffComment[]): ModelHost
         throw new Error('connection lost')
       }
       host.receipts.push(receipt)
-      return receipt
+      if (mode === 'bad-reply') {
+        return { ...receipt, requestId: 'another-request' }
+      }
+      return mode === 'no-snapshot' && receipt.outcome === 'applied'
+        ? { ...receipt, snapshot: undefined }
+        : receipt
     },
     /** Another device's save, merged on the host. */
     peer(edit) {

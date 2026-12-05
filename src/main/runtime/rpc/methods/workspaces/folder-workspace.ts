@@ -62,6 +62,7 @@ export const FOLDER_WORKSPACE_METHODS = [
   defineMethod({
     name: 'folderWorkspace.mergeDiffComments',
     permission: 'workspace',
+    share: 'not-shared',
     params: FolderDiffCommentMergeRequestSchema,
     handler: (params, { runtime }) => runtime.mergeFolderDiffComments(params)
   }),
