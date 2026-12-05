@@ -4,7 +4,9 @@ import type { FeishuInboundMessage } from './feishu-message'
 import { feishuDmAllowed } from './feishu-policy'
 import {
   FEISHU_MAX_GROUP_SESSIONS_PER_BOT,
+  FEISHU_MAX_REFUSALS_PER_ACCOUNT,
   FEISHU_RECORD_MAX_AGE_MS,
+  FEISHU_REVIEW_RETENTION_MS,
   FEISHU_SETTLED_RETENTION_MS,
   feishuBusyNoticeDue,
   feishuPendingLimitReached,
@@ -147,9 +149,15 @@ export function claimFeishuGroupTopic(
   groupKey: string,
   now: number
 ): boolean {
-  if (
-    db.prepare('SELECT 1 FROM group_topics WHERE account=? AND group_key=?').get(account, groupKey)
-  ) {
+  const existing = db
+    .prepare('SELECT 1 FROM group_topics WHERE account=? AND group_key=?')
+    .get(account, groupKey)
+  if (existing) {
+    db.prepare('UPDATE group_topics SET last_seen_at=? WHERE account=? AND group_key=?').run(
+      now,
+      account,
+      groupKey
+    )
     return true
   }
   const count = Number(
@@ -159,19 +167,32 @@ export function claimFeishuGroupTopic(
   if (count >= FEISHU_MAX_GROUP_SESSIONS_PER_BOT) {
     return false
   }
-  db.prepare('INSERT INTO group_topics(account,group_key,created_at) VALUES(?,?,?)').run(
-    account,
-    groupKey,
-    now
-  )
+  db.prepare(
+    'INSERT INTO group_topics(account,group_key,created_at,last_seen_at) VALUES(?,?,?,?)'
+  ).run(account, groupKey, now, now)
   return true
 }
 
+export function releaseFeishuGroupTopic(
+  db: Database.Database,
+  account: string,
+  groupKey: string
+): void {
+  db.prepare('DELETE FROM group_topics WHERE account=? AND group_key=?').run(account, groupKey)
+}
+
 export function cleanupFeishuInbox(db: Database.Database, now: number): void {
-  db.prepare('DELETE FROM inbox WHERE (reply_done=1 AND created_at<=?) OR created_at<=?').run(
-    now - FEISHU_SETTLED_RETENTION_MS,
-    now - FEISHU_RECORD_MAX_AGE_MS
+  db.prepare(
+    'DELETE FROM inbox WHERE reply_done=1 AND ((review=0 AND created_at<=?) OR (review=1 AND created_at<=?))'
+  ).run(now - FEISHU_SETTLED_RETENTION_MS, now - FEISHU_REVIEW_RETENTION_MS)
+  db.prepare('DELETE FROM group_topics WHERE last_seen_at<=?').run(now - FEISHU_RECORD_MAX_AGE_MS)
+  db.prepare('DELETE FROM refusals WHERE at<=?').run(now - FEISHU_RECORD_MAX_AGE_MS)
+  const trimRefusals = db.prepare(
+    'DELETE FROM refusals WHERE account=? AND rowid NOT IN (SELECT rowid FROM refusals WHERE account=? ORDER BY at DESC,rowid DESC LIMIT ?)'
   )
+  for (const { account } of db.prepare('SELECT DISTINCT account FROM refusals').all()) {
+    trimRefusals.run(account, account, FEISHU_MAX_REFUSALS_PER_ACCOUNT)
+  }
   db.prepare('DELETE FROM sender_rates WHERE window_start<?').run(now - 60 * 60_000)
   db.prepare('DELETE FROM busy_notices WHERE at<=?').run(now - FEISHU_RECORD_MAX_AGE_MS)
 }

@@ -9,6 +9,7 @@ import type {
 import type { FeishuProfile } from './feishu-cli'
 import { binding, type Binding } from './feishu-binding'
 import { readFeishuDmAllowlist, readFeishuGroupPolicy } from './feishu-policy'
+import { FEISHU_MAX_REFUSALS_PER_ACCOUNT, FEISHU_RECORD_MAX_AGE_MS } from './feishu-resource-limits'
 
 export type FeishuReservation =
   | (FeishuProfile & { dmAllowlist?: FeishuDmAllowlist })
@@ -119,10 +120,17 @@ export function recordFeishuRefusal(
   if (previous && refusal.at >= Number(previous.at) && refusal.at - Number(previous.at) < 60_000) {
     return false
   }
+  db.prepare('DELETE FROM refusals WHERE account=? AND at<=?').run(
+    account,
+    refusal.at - FEISHU_RECORD_MAX_AGE_MS
+  )
   db.prepare(
     `INSERT INTO refusals(account,kind,id,at) VALUES(?,?,?,?)
       ON CONFLICT(account,kind,id) DO UPDATE SET at=excluded.at`
   ).run(account, refusal.kind, refusal.id, refusal.at)
+  db.prepare(
+    'DELETE FROM refusals WHERE account=? AND rowid NOT IN (SELECT rowid FROM refusals WHERE account=? ORDER BY at DESC,rowid DESC LIMIT ?)'
+  ).run(account, account, FEISHU_MAX_REFUSALS_PER_ACCOUNT)
   return true
 }
 
