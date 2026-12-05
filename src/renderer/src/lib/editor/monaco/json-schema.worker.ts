@@ -1,9 +1,5 @@
 import 'monaco-editor/esm/vs/language/json/json.worker.js'
-import {
-  CROSS_HOST_SCHEMA_ERROR,
-  isCrossHostSchemaUri,
-  restrictJsonSchemaHosts
-} from './json-schema-host-boundary'
+import { blockedSchemaError, restrictJsonSchemaHosts } from './json-schema-host-boundary'
 
 restrictJsonSchemaHosts()
 
@@ -20,8 +16,9 @@ const pending = new Map<
 // The JSON service calls fetch lazily. Keep filesystem and network policy on the owning renderer.
 globalThis.fetch = (input) => {
   const uri = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-  if (isCrossHostSchemaUri(uri)) {
-    return Promise.reject(new Error(CROSS_HOST_SCHEMA_ERROR))
+  const blocked = blockedSchemaError(uri)
+  if (blocked) {
+    return Promise.reject(new Error(blocked))
   }
   const id = nextRequestId++
   return new Promise<Response>((resolve, reject) => {
