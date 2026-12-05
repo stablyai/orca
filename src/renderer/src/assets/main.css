@@ -152,10 +152,6 @@
   );
   --color-terminal-pane-title-on-dark-input-bg: var(--terminal-pane-title-on-dark-input-bg);
   --color-terminal-pane-title-on-dark-separator: var(--terminal-pane-title-on-dark-separator);
-  --color-terminal-pane-title-on-dark-border: var(--terminal-pane-title-on-dark-border);
-  --color-terminal-pane-title-on-dark-border-active: var(
-    --terminal-pane-title-on-dark-border-active
-  );
   --color-terminal-pane-title-on-light-fg: var(--terminal-pane-title-on-light-fg);
   --color-terminal-pane-title-on-light-input-fg: var(--terminal-pane-title-on-light-input-fg);
   --color-terminal-pane-title-on-light-placeholder: var(--terminal-pane-title-on-light-placeholder);
@@ -165,10 +161,6 @@
   );
   --color-terminal-pane-title-on-light-input-bg: var(--terminal-pane-title-on-light-input-bg);
   --color-terminal-pane-title-on-light-separator: var(--terminal-pane-title-on-light-separator);
-  --color-terminal-pane-title-on-light-border: var(--terminal-pane-title-on-light-border);
-  --color-terminal-pane-title-on-light-border-active: var(
-    --terminal-pane-title-on-light-border-active
-  );
   --color-ai-action-accent: var(--ai-action-accent);
   --color-status-success: var(--status-success);
   --color-status-success-background: var(--status-success-background);
@@ -205,12 +197,6 @@
   --color-app-canvas: var(--app-canvas);
   --color-toolbar-field: var(--toolbar-field);
   --color-strip-border: var(--strip-border);
-  --color-pane-card-border: var(--orca-pane-title-border);
-  --color-pane-card-border-active: var(--orca-pane-title-border-active);
-  --color-pane-title-fg: var(--orca-pane-title-fg);
-  --color-pane-title-active-fg: var(--orca-pane-title-active-fg);
-  --color-pane-title-sub-label: var(--orca-pane-title-sub-label);
-  --color-pane-title-separator: var(--orca-pane-title-separator);
   /* Public tokens a theme may omit; resolved per element so unthemed tabs paint exactly as before. */
   --color-tab-bar: var(--tab-bar, var(--card));
   --color-tab-active-foreground: var(--tab-active-foreground, var(--foreground));

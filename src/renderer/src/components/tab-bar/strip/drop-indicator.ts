@@ -13,7 +13,9 @@ export function getDropIndicatorClasses(dropIndicator: DropIndicator): string {
 
 // Keep pills no-drag so the gaps above and below them inside the header strip remain window-draggable.
 export function getTabRootStateClasses(isActive: boolean): string {
+  const focusClasses =
+    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[Highlight]'
   return isActive
-    ? '[-webkit-app-region:no-drag] rounded-md border border-transparent bg-pill-active-bg text-tab-active-foreground [[data-unfocused-split-group]_&]:bg-pill-active-bg-unfocused-group [[data-unfocused-split-group]_&]:text-pill-active-fg-unfocused-group'
-    : '[-webkit-app-region:no-drag] rounded-md border border-transparent bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground'
+    ? `[-webkit-app-region:no-drag] rounded-md border border-transparent bg-pill-active-bg text-tab-active-foreground [[data-unfocused-split-group]_&]:bg-pill-active-bg-unfocused-group [[data-unfocused-split-group]_&]:text-pill-active-fg-unfocused-group contrast-more:border-tab-active-foreground/60 forced-colors:border-2 forced-colors:border-[Highlight] ${focusClasses}`
+    : `[-webkit-app-region:no-drag] rounded-md border border-transparent bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground ${focusClasses}`
 }

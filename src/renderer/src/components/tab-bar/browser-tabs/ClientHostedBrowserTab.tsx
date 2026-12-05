@@ -40,7 +40,7 @@ export default function ClientHostedBrowserTab({
       >
         <div
           data-client-hosted-browser-row-id={row.browserPageId}
-          className={`w-full group relative flex h-pill cursor-pointer select-none items-center px-2 text-xs outline-none focus:outline-none focus-visible:outline-none ${getTabRootStateClasses(isActive)}`}
+          className={`w-full group relative flex h-pill cursor-pointer select-none items-center px-2 text-xs outline-none ${getTabRootStateClasses(isActive)}`}
           onPointerDown={onActivate}
           onMouseDown={(event) => {
             if (event.button === 1) {

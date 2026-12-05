@@ -53,7 +53,7 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--tab-bar` | Strip behind tabs (including the title bar when tabs sit in it), the seams between split groups, and the area behind pane cards | no | same as `--card` |
 | `--tab-active` | Active tab pill | no | light: `--foreground` mixed into `--tab-bar`, up to 10%, as deep as keeps active tab text as readable as at 4% (never under 4%); dark: `--foreground` mixed into `--tab-bar`, up to 14%, as deep as keeps active tab text as readable as at 6% (never under 6%) |
 | `--tab-active-foreground` | Active tab text, and inactive tab text on hover | no | same as `--foreground` |
-| `--tab-active-indicator` | Line marking the active right sidebar tool | no | same as `--foreground` |
+| `--tab-active-indicator` | Deprecated (ignored; accepted so existing themes load without errors) | no | ignored |
 | `--tab-inactive` | Inactive tabs | no | transparent over `--tab-bar` |
 | `--tab-inactive-foreground` | Inactive tab text | no | same as `--muted-foreground` |
 | `--split-divider` | Divider between split tab groups | no | Orca's built-in color |

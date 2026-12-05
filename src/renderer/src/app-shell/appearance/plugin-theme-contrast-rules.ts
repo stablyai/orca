@@ -142,9 +142,7 @@ export const CONTRAST_RULES = CONTRAST_RULE_DEFINITIONS.map((rule) => ({
 export const RINGS: readonly (readonly [string, string])[] = [
   ['--ring', '--background'],
   ['--sidebar-ring', '--sidebar'],
-  ['--worktree-sidebar-ring', '--worktree-sidebar'],
-  // Marks the active right sidebar tool.
-  ['--tab-active-indicator', '--sidebar']
+  ['--worktree-sidebar-ring', '--worktree-sidebar']
 ]
 export const MIN_RING_CONTRAST = 2
 // Why a floor, not opaque: Orca's own dark borders are 7% white; 0 or near-0 alpha hides them.
