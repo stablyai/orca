@@ -49,7 +49,7 @@ export async function assertRestoredTerminal(
   await page.evaluate((id) => {
     const store = window.__store!.getState()
     store.setActiveView('terminal')
-    store.setActiveWorktree(id)
+    store.setActiveWorktree(id, undefined, { providesInitialSurface: true })
   }, worktreeId)
 
   await expect

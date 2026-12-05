@@ -73,7 +73,7 @@ export async function activateBrowserTabInWorkspace(
               return false
             }
             store.setActiveView('terminal')
-            store.setActiveWorktree(wt)
+            store.setActiveWorktree(wt, undefined, { providesInitialSurface: true })
             const unified = (store.unifiedTabsByWorktree[wt] ?? []).find(
               (tab) => tab.contentType === 'browser' && tab.entityId === tabId
             )
@@ -106,7 +106,7 @@ export async function activateSimulatorTabInWorkspace(
               return false
             }
             store.setActiveView('terminal')
-            store.setActiveWorktree(wt)
+            store.setActiveWorktree(wt, undefined, { providesInitialSurface: true })
             const unified = (store.unifiedTabsByWorktree[wt] ?? []).find(
               (tab) => tab.contentType === 'simulator' && tab.id === tabId
             )
@@ -140,7 +140,7 @@ export async function activateTerminalTabInWorkspace(
               return false
             }
             store.setActiveView('terminal')
-            store.setActiveWorktree(wt)
+            store.setActiveWorktree(wt, undefined, { providesInitialSurface: true })
             const unified = (store.unifiedTabsByWorktree[wt] ?? []).find(
               (tab) => tab.contentType === 'terminal' && tab.entityId === tabId
             )
