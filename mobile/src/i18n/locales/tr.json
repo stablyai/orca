@@ -263,8 +263,8 @@
   },
   "browser": {
     "clientHost": {
-      "openOnNamed": "{{device}} üzerinde aç",
-      "openOn": "Başka bir bilgisayarda aç",
+      "openOnNamed": "{{device}} üzerinde görüntüleniyor",
+      "openOn": "Başka bir bilgisayarda görüntüleniyor",
       "offlineNamed": "{{device}} çevrimdışı",
       "offline": "Bu sayfayı gösteren bilgisayar çevrimdışı"
     },
@@ -323,28 +323,28 @@
       "openFailed": "Bu {{scheme}} bağlantısı için bir uygulama açılamadı.",
       "localFiles": "Yerel dosyalar",
       "ask": {
-        "camera": "Kameranızı kullanmak",
-        "microphone": "Mikrofonunuzu kullanmak",
-        "location": "Konumunuzu öğrenmek",
+        "camera": "Kamerayı kullanmak",
+        "microphone": "Mikrofonu kullanmak",
+        "location": "Bilgisayarın konumunu öğrenmek",
         "notifications": "Bildirim göstermek",
         "clipboard": "Panoya kopyalanan metin ve görselleri görmek",
-        "midi": "MIDI cihazlarınızı kullanmak",
-        "windowManagement": "Tüm ekranlarınızdaki pencereleri yönetmek",
-        "idleDetection": "Bu cihazı ne zaman etkin olarak kullandığınızı bilmek",
-        "localNetwork": "Bu cihazdaki uygulamalara ve yerel ağınızdaki cihazlara erişmek"
+        "midi": "Bağlı MIDI cihazlarını kullanmak",
+        "windowManagement": "Bağlı tüm ekranlardaki pencereleri yönetmek",
+        "idleDetection": "Bilgisayarın ne zaman aktif olarak kullanıldığını öğrenmek",
+        "localNetwork": "Bilgisayardaki uygulamalara ve yerel ağındaki cihazlara erişmek"
       },
-      "fileTitle": "Bu dosyanın istediği izin:",
-      "permissionTitle": "{{site}} şu izni istiyor:",
+      "fileTitle": "Ana bilgisayarda bu izinler, bu tarayıcıdaki tüm yerel dosyalar için geçerlidir",
+      "permissionTitle": "Bu sayfanın çalıştığı bilgisayarda {{site}} şunları yapmak istiyor:",
       "block": "Engelle",
       "allow": "İzin ver",
       "signInTitle": "Oturum aç",
       "signInDescription": "{{origin}} bir kullanıcı adı ve parola istiyor.",
-      "signInInsecure": "Bu siteyle bağlantınız gizli değil.",
+      "signInInsecure": "Bu sayfanın çalıştığı bilgisayarın bu siteyle bağlantısı şifrelenmemiş.",
       "signInRetry": "Bu kullanıcı adı veya parola işe yaramadı.",
       "signIn": "Oturum aç",
-      "openLinkTitle": "Bu {{scheme}} bağlantısı açılsın mı?",
-      "openLinkDescription": "{{origin}} başka bir uygulama açmak istiyor.",
-      "openLinkAnonymous": "Tarayıcıdaki bir sayfa başka bir uygulama açmak istiyor.",
+      "openLinkTitle": "Bu {{scheme}} bağlantısı bu cihazda açılsın mı?",
+      "openLinkDescription": "{{origin}} bu cihazda başka bir uygulama açmak istiyor.",
+      "openLinkAnonymous": "Tarayıcıdaki bir sayfa bu cihazda başka bir uygulama açmak istiyor.",
       "openLink": "Bağlantıyı aç",
       "username": "Kullanıcı adı",
       "password": "Parola"
@@ -455,7 +455,6 @@
     },
     "nativeChatProse": {
       "attachedImage": "Ekli görsel",
-      "image": "görsel",
       "openImageHint": "Görseli tam boyutta açar"
     },
     "nativeChatToolLine": {
@@ -1349,7 +1348,11 @@
       "once": "Bir kez izin ver",
       "always": "{{server}} için her zaman izin ver",
       "deny": "Reddet",
-      "thisServer": "bu sunucu"
+      "thisServer": "bu sunucu",
+      "onThisServer": "bu sunucu",
+      "serverAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
+      "allow": "İzin ver",
+      "notNow": "Şimdi değil"
     }
   },
   "common": {
@@ -2631,6 +2634,7 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminal",
       "upToDate": "Güncel",
+      "alreadyCurrent": "Orca güncel",
       "updateComputerFirst": "Önce {{computer}} bilgisayarını güncelleyin"
     },
     "updateNotice": {
@@ -3219,7 +3223,9 @@
       "pasteFromClipboard": "Panodan yapıştır",
       "control": "Control",
       "alt": "Alt",
-      "shift": "Shift"
+      "shift": "Shift",
+      "latchOnce": "Yalnızca sonraki tuş için",
+      "latchLocked": "Kilitli"
     },
     "activeContent": {
       "creatingTab": "Oluşturuluyor…",
@@ -3822,6 +3828,7 @@
       "openFailed": "Oturumda açılamadı"
     },
     "useDiffReviewSendActions": {
+      "sending": "Gönderiliyor…",
       "copyFailed": "İnceleme notları kopyalanamadı",
       "inputLocked": "Terminal girişi kilitli",
       "loadSessionsFailed": "Ajan oturumları yüklenemedi",
@@ -8148,7 +8155,8 @@
       "runningCount": "{{count}} çalışıyor",
       "needsYouCount": "{{count}} sizi bekliyor",
       "open": "Aç",
-      "delete": "Sohbeti sil"
+      "delete": "Sohbeti sil",
+      "noMessages": "Henüz mesaj yok"
     },
     "panel": {
       "backTo": "{{name}} ekranına dön",
@@ -8254,13 +8262,6 @@
       "composioKeyNeedsPermission": "Bu Composio anahtarında bir izin eksik. {{permission}} izni gerekir.",
       "composioKeyMissingPermission": "Bu Composio anahtarında Orca'nın ihtiyaç duyduğu bir izin eksik."
     },
-    "pairedServers": {
-      "heading": "Eşleştirilmiş sunucular",
-      "remove": "Kaldır",
-      "removeServer": "{{server}} sunucusunu kaldır",
-      "unnamed": "Eşleştirilmiş sunucu",
-      "footer": "Bu sunucuların ajanları onayınız olmadan sorabilir."
-    },
     "automations": {
       "paused": "Duraklatıldı",
       "newDraft": "Şunu yapan bir otomasyon kur: ",
@@ -8282,7 +8283,8 @@
       "replying": "Yanıtlıyor",
       "waitingCount": "Beklenen olay sayısı: {{count}}",
       "waitingFor": "{{label}} bekleniyor",
-      "waitingForUntil": "{{label}} bekleniyor · {{time}} saatine kadar"
+      "waitingForUntil": "{{label}} bekleniyor · {{time}} saatine kadar",
+      "permissionNeeded": "İzin gerekiyor"
     },
     "apps": {
       "line": {
@@ -8372,10 +8374,20 @@
     },
     "share": {
       "signInOtherSite": "Bilgisayar başka bir site için oturum açma bağlantısı gönderdi, bu yüzden açılmadı.",
+      "invite": {
+        "invitedYou": "{{owner}} sizi davet etti",
+        "view": "Daveti gör",
+        "sharedWithYou": "{{owner}} sizinle paylaştı",
+        "ownWorkspace": "{{owner}} adlı kişinin bilgisayarında kendi sohbetleriniz, terminalleriniz ve tarayıcı sekmeleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
+        "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
+        "pausesThere": "O bilgisayar kapalıyken duraklar.",
+        "uses": "Kullanır"
+      },
       "original": {
-        "sharedBy": "Paylaşan: {{who}}",
         "viewOriginal": "Orijinali görüntüle",
-        "originalGone": "Artık kullanılamıyor"
+        "originalGone": "Artık kullanılamıyor",
+        "copiedFrom": "Kopyalandığı kişi: {{who}}",
+        "sharedBy": "Paylaşan: {{who}}"
       },
       "sameLinkShort": "Daha önce oluşturulan kopyalar olduğu gibi kalır.",
       "receive": {
@@ -8417,7 +8429,6 @@
       "updatedAt": "Güncelleme: {{date}}",
       "upToDate": "Güncel",
       "changedSince": "Bot o zamandan beri değişti",
-      "copy": "Kopyala",
       "copyLink": "Bağlantıyı kopyala",
       "secretFoundTitle": "Gizli bilgi bulundu",
       "secretWhere": "{{where}}, satır {{line}}: {{flag}}",

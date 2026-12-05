@@ -138,13 +138,14 @@ describe('REVIEW-55819 adversarial: per-window gapless sequence (D7)', () => {
       ['pty-1', 'one'],
       ['pty-2', 'two']
     ])
+    const store = {
+      getWorkspaceSession: () => session,
+      getWorkspaceSessionHostIds: () => [HOST],
+      onWorkspaceSessionWritten: () => () => {},
+      onWorkspaceSessionOperationEnded: () => () => {}
+    }
     const stream = new WorkspaceLayoutStream({
-      store: () => ({
-        getWorkspaceSession: () => session,
-        getWorkspaceSessionHostIds: () => [HOST],
-        onWorkspaceSessionWritten: () => () => {},
-        onWorkspaceSessionOperationEnded: () => () => {}
-      }),
+      store: () => store,
       homeHostId: () => HOST,
       liveTitle: (ptyId) => titles.get(ptyId) ?? null
     })

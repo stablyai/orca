@@ -4,14 +4,13 @@ import type {
   ClaudeRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { cancelAutomaticAccountSwitchCuts } from '../../../shared/settings/host-owned-settings'
 import {
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
-import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import {
@@ -27,6 +26,7 @@ import {
 } from './runtime-selection'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import {
+  accountHoldsNoLogin,
   claudeSelectionApplier,
   type ClaudeSelectionOutcome
 } from './claude-account-selection-sync'
@@ -48,6 +48,7 @@ export type ClaudeAccountSettings = Pick<
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'managedAccountDisplayNames'
   | 'experimentalAccountSwitching'
+  | 'automaticAccountSwitchHistory'
 >
 
 export type ClaudeAccountStore = {
@@ -224,7 +225,8 @@ export class ClaudeAccountSelection {
 
   async select(
     accountId: string | null,
-    target?: ClaudeAccountSelectionTarget
+    target?: ClaudeAccountSelectionTarget,
+    beforeCommit?: () => void
   ): Promise<ClaudeRateLimitAccountsState> {
     let effectiveTarget = target
     if (accountId !== null) {
@@ -240,15 +242,13 @@ export class ClaudeAccountSelection {
       ) {
         throw new Error('That Claude account belongs to a different runtime.')
       }
-      const summary = this.summarize(account)
-      if (
-        summary.needsSignIn ||
-        (summary.home && !summary.runsOnSystemDefault && (await accountHoldsNoLogin(summary.home)))
-      ) {
+      const { needsSignIn, home, runsOnSystemDefault } = this.summarize(account)
+      if (needsSignIn || (home && !runsOnSystemDefault && (await accountHoldsNoLogin(home)))) {
         throw new Error(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
       }
       effectiveTarget = accountTarget
     }
+    beforeCommit?.()
     const previous = this.store.getSettings()
     const outgoingAccountId = getSelectedClaudeAccountIdForTarget(previous, effectiveTarget)
     const nextSelection = setSelectedClaudeAccountIdForTarget(
@@ -261,6 +261,13 @@ export class ClaudeAccountSelection {
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeClaudeManagedAccountIdsByRuntime: nextSelection
     })
+    if (
+      !beforeCommit &&
+      previous.experimentalAccountSwitching === true &&
+      normalizeClaudeRuntimeSelection(previous).host !== nextSelection.host
+    ) {
+      this.saveSettings(cancelAutomaticAccountSwitchCuts(this.store.getSettings(), ['claude']))
+    }
     this.selectionApplied('moved')
     this.refreshUsage(
       outgoingAccountId ?? hostSystemDefaultUsageId('claude', effectiveTarget),
@@ -311,16 +318,4 @@ export class ClaudeAccountSelection {
       })
     }
   }
-}
-
-/** The read usage already makes for this account; an unreadable store is no answer. */
-async function accountHoldsNoLogin(home: string): Promise<boolean> {
-  if ((await resolveLoginShellEnvironment()).CLAUDE_SECURESTORAGE_CONFIG_DIR !== undefined) {
-    return false
-  }
-  const login = await readClaudeOAuthCredentials({
-    credentialsFileConfigDir: home,
-    keychainConfigDir: home
-  })
-  return !login.token && !login.hasRefreshableCredentials && !login.unavailable
 }

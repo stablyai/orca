@@ -1,10 +1,14 @@
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
-import type { PtyModelRestoreReason } from '../../../../shared/terminal/replay/pty-model-restore-marker'
+import type {
+  PtyHiddenOutputTail,
+  PtyModelRestoreReason
+} from '../../../../shared/terminal/replay/pty-model-restore-marker'
 import { mainDeliveryBreadcrumbs } from './debug'
 import { recordPtyRendererDeliveryPressure } from './accounting'
 import type { PtyDataPayload, PtyIpcSession } from '../session'
 import { escapeBoundaryFields, type PtyEscapeBoundary } from './pty-escape-boundary'
 import { isPtyWindowSlotLive, type PtyWindowDeliverySlot } from './pty-window-holder'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function makePtyDataPayload(
   id: string,
@@ -41,8 +45,12 @@ export function sendModelRestoreNeededMarker(
   reason: PtyModelRestoreReason,
   markerSeq: number | undefined,
   hiddenDropEpisode?: number,
+  hiddenTail?: PtyHiddenOutputTail,
   resolvedSlot?: PtyWindowDeliverySlot | null
 ): boolean {
+  if (!windowHearsPty(id)) {
+    return false
+  }
   const slot =
     resolvedSlot !== undefined ? resolvedSlot : session.ptyWindowHolders.resolveLiveSlot(id)
   if (!isPtyWindowSlotLive(slot)) {
@@ -53,7 +61,8 @@ export function sendModelRestoreNeededMarker(
       id,
       reason,
       ...(typeof markerSeq === 'number' ? { markerSeq } : {}),
-      ...(typeof hiddenDropEpisode === 'number' ? { hiddenDropEpisode } : {})
+      ...(typeof hiddenDropEpisode === 'number' ? { hiddenDropEpisode } : {}),
+      ...(hiddenTail ? { hiddenTail } : {})
     })
   } catch (error) {
     // Disposed frames can throw synchronously on this data path.
@@ -72,6 +81,9 @@ export function sendPtyHiddenOutputActivity(
   id: string,
   resolvedSlot?: PtyWindowDeliverySlot | null
 ): void {
+  if (!windowHearsPty(id)) {
+    return
+  }
   const slot =
     resolvedSlot !== undefined ? resolvedSlot : session.ptyWindowHolders.resolveLiveSlot(id)
   if (!slot) {
@@ -160,6 +172,7 @@ export function sendPtyDataToRenderer(
       id,
       'delivery-heal',
       session.runtime?.getPtyOutputSequence(id),
+      undefined,
       undefined,
       slot
     )

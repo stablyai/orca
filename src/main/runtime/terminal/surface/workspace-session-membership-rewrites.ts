@@ -16,15 +16,12 @@ export function collectMembershipRewrites(
   rewrites: MembershipRewrites
 ): void {
   for (const { worktreeId, tabIds } of rebased) {
+    // activeTabIdByWorktree is a partition-wide view selection copied whole by mergePartitionSlice on every partial reload.
     if (
       differs(next.tabsByWorktree[worktreeId], incoming.tabsByWorktree[worktreeId]) ||
       differs(next.unifiedTabs?.[worktreeId], incoming.unifiedTabs?.[worktreeId]) ||
       differs(next.tabGroups?.[worktreeId], incoming.tabGroups?.[worktreeId]) ||
       differs(next.tabGroupLayouts?.[worktreeId], incoming.tabGroupLayouts?.[worktreeId]) ||
-      differs(
-        next.activeTabIdByWorktree?.[worktreeId],
-        incoming.activeTabIdByWorktree?.[worktreeId]
-      ) ||
       tabIds.some((tabId) =>
         differs(next.terminalLayoutsByTabId[tabId], incoming.terminalLayoutsByTabId?.[tabId])
       )

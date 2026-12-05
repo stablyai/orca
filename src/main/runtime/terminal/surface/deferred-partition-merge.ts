@@ -40,6 +40,8 @@ export type PartitionRefs = {
   rank: Map<string, number>
   membership: Map<string, number>
   subsumedByKey: Map<string, ReadonlyMap<string, string>>
+  /** Saved workspaces holding at least one transient content tab (diff/conflict/check-details/git-graph/html-preview). */
+  transientTabKeys: Set<string>
 }
 
 export type PendingPartitionMerge = {

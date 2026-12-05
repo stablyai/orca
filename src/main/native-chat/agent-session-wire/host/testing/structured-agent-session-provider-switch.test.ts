@@ -298,19 +298,12 @@ describe('in-chat harness switching', () => {
     )
     await current.settleAccepted(runningId, 'running')
 
-    // Pending switch commits automatically, writes the divider after Claude's reply, and holds
-    // queued messages paused until the user explicitly sends them on the new provider.
-    await eventually(async () => {
-      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-      expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
-    })
+    // Pending switch commits automatically, writes the divider after Claude's reply, and the
+    // queued message then runs on the new provider.
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBeforeQueue + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
     expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
-    expect(current.dispatch.mock.calls.length).toBe(dispatchBeforeQueue)
-    const [heldDraft] = await current.drafts()
-
-    expect(await current.sendNow(heldDraft!.messageId)).toMatchObject({ ok: true })
-    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBeforeQueue + 1))
 
     // Verify transcript order: Claude reply -> inline divider -> queued Codex prompt.
     const pageAfter = await current.host.history({ sessionId: SESSION, direction: 'tail' })
@@ -488,14 +481,8 @@ describe('in-chat harness switching', () => {
     expect(await queued.result).toMatchObject({ ok: true })
 
     await current.settleAccepted(runningId, 'running')
-    await eventually(async () => {
-      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-      expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
-    })
-    expect(current.dispatch.mock.calls.length).toBe(dispatchBefore)
-    const [heldDraft] = await current.drafts()
-    expect(await current.sendNow(heldDraft!.messageId)).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(current.dispatch.mock.calls[dispatchBefore]![0].executionOptions?.model).not.toBe(
       'claude-opus-4-8'
     )
@@ -572,14 +559,8 @@ describe('in-chat harness switching', () => {
     ).toMatchObject({ ok: true, value: { agent: 'codex', applied: 'pending' } })
 
     await current.settleAccepted(runningId, 'turn-pre-queue')
-    await eventually(async () => {
-      expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-      expect(await current.drafts()).toMatchObject([{ state: 'waiting', paused: true }])
-    })
-    expect(current.dispatch.mock.calls.length).toBe(dispatchBefore)
-    const [heldDraft] = await current.drafts()
-    expect(await current.sendNow(heldDraft!.messageId)).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
 
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(current.dispatch.mock.calls[dispatchBefore]![0].executionOptions?.model).not.toBe(

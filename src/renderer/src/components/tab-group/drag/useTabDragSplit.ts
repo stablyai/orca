@@ -15,7 +15,7 @@ import type { TabDragActivationSnapshot } from '../../../store/slices/tabs/tabs-
 import { useHoveredTabInsertion, type HoveredTabInsertion } from './tab-insertion'
 import { captureTabDragActivationSnapshot } from './tab-drag-preview-activation'
 import { getDragPointer } from './tab-drag-pointer'
-import { TabDragPointerSensor } from './tab-drag-pointer-sensor'
+import { TabDragPointerSensor, type TabDragPointerSensorOptions } from './tab-drag-pointer-sensor'
 import {
   captureTabGroupPanelGeometrySnapshot,
   type TabGroupPanelGeometrySnapshot
@@ -25,6 +25,7 @@ import { useTabDragGestureLifecycle } from './tab-drag-gesture-lifecycle'
 import { useTabDragHoverPreview, type HoveredTabDropTarget } from './tab-drag-hover-preview'
 import { commitTabDragDrop } from './tab-drag-drop-commit'
 import { resolveTabDragCollisions } from './tab-drag-collision'
+import { useHeldTabDragEnd } from './use-held-tab-drag-end'
 
 // Allow click jitter because tab activation waits until pointerup.
 export const TAB_DRAG_ACTIVATION_DISTANCE_PX = 12
@@ -91,8 +92,25 @@ export function useTabDragSplit({
     installMissedEndFallback,
     releaseMissedEndFallback,
     releaseWebviewDragPassthrough,
-    setDragRootNode
+    setDragRootNode: setGestureRootNode
   } = useTabDragGestureLifecycle({ clearDragStateRef, tabDragActiveRef })
+  const { holdDragEnd, abortHeldDragEnd, consumeHeldDragEnd } = useHeldTabDragEnd({
+    worktreeId,
+    tabDragActiveRef,
+    dragGeometryRef,
+    preDragActivationSnapshotRef,
+    releaseMissedEndFallback,
+    releaseWebviewDragPassthrough
+  })
+  const setDragRootNode = useCallback(
+    (node: HTMLDivElement | null): void => {
+      if (!node) {
+        abortHeldDragEnd()
+      }
+      setGestureRootNode(node)
+    },
+    [abortHeldDragEnd, setGestureRootNode]
+  )
   const {
     clear: clearHoveredDropTarget,
     handleDragUpdate,
@@ -107,9 +125,12 @@ export function useTabDragSplit({
   // Use an impossible activation distance for hidden worktrees; changing sensor count changes dnd-kit effect dependency length.
   const activationDistance = getTabDragActivationDistance(enabled)
   // Why memoized: fresh options rebuild every tab's drag listeners and wake every tab through dnd-kit's context.
-  const pointerSensorOptions = useMemo(
-    () => ({ activationConstraint: { distance: activationDistance } }),
-    [activationDistance]
+  const pointerSensorOptions = useMemo<TabDragPointerSensorOptions>(
+    () => ({
+      activationConstraint: { distance: activationDistance },
+      ...(holdDragEnd ? { onHoldEnd: holdDragEnd } : {})
+    }),
+    [activationDistance, holdDragEnd]
   )
   const pointerSensor = useSensor(TabDragPointerSensor, pointerSensorOptions)
   const sensors = useSensors(pointerSensor)
@@ -169,6 +190,7 @@ export function useTabDragSplit({
 
   const onDragStart = useCallback(
     (event: DragStartEvent) => {
+      abortHeldDragEnd()
       const dragData = event.active.data.current
       if (!isTabDragData(dragData) || dragData.worktreeId !== worktreeId) {
         clearDragState()
@@ -182,7 +204,13 @@ export function useTabDragSplit({
       preDragActivationSnapshotRef.current = captureTabDragActivationSnapshot(worktreeId)
       acquireWebviewDragPassthrough()
     },
-    [acquireWebviewDragPassthrough, clearDragState, installMissedEndFallback, worktreeId]
+    [
+      abortHeldDragEnd,
+      acquireWebviewDragPassthrough,
+      clearDragState,
+      installMissedEndFallback,
+      worktreeId
+    ]
   )
 
   const onDragMove = useCallback(
@@ -202,6 +230,11 @@ export function useTabDragSplit({
 
   const onDragEnd = useCallback(
     (event: DragEndEvent) => {
+      const settled = consumeHeldDragEnd()
+      if (settled) {
+        finishDrag(settled.restoreSnapshot, settled.sourceRestore)
+        return
+      }
       if (!tabDragActiveRef.current) {
         finishDrag(true)
         return
@@ -214,13 +247,14 @@ export function useTabDragSplit({
         finishDrag
       })
     },
-    [dragGeometryRef, dropUnifiedTab, finishDrag, worktreeId]
+    [consumeHeldDragEnd, dragGeometryRef, dropUnifiedTab, finishDrag, worktreeId]
   )
 
   // Escape/aborted drags arrive here without onDragEnd; clear previews and restore the snapshot.
   const onDragCancel = useCallback(() => {
+    abortHeldDragEnd()
     finishDrag(true)
-  }, [finishDrag])
+  }, [abortHeldDragEnd, finishDrag])
 
   return {
     activeDrag,

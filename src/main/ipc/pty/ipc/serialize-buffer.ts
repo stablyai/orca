@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { getPtyIpc } from '../pty-host-bindings'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import type { PtyIpcSession, SerializeResult } from '../session'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function settleSerializeRequest(
   session: PtyIpcSession,
@@ -92,7 +93,7 @@ export function requestSerializedBuffer(
   opts?: { scrollbackRows?: number }
 ): Promise<SerializeResult> {
   const slot = session.ptyWindowHolders.resolveLiveSlot(ptyId)
-  if (!slot) {
+  if (!slot || !windowHearsPty(ptyId)) {
     return Promise.resolve(null)
   }
 

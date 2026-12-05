@@ -1,16 +1,17 @@
 // Main and renderer must share workspace validity or load will resurrect layouts one side discarded.
 
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  executionHostOfPartition,
+  type WorkspaceSessionPartitionId
+} from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { isWorktreeCatalogVersionBefore } from '../../../shared/worktree/catalog/catalog-version'
 import {
   buildValidWorktreeIdsForSessionHydration,
@@ -31,14 +32,38 @@ type WorkspaceValidityCatalog = Parameters<typeof buildValidWorktreeIdsForSessio
 type PurgeStore = {
   getRepos(): readonly (Pick<Repo, 'id' | 'kind'> & Partial<Pick<Repo, 'path'>>)[]
   getWorkspaceSession(hostId?: string | null): WorkspaceSessionState
-  getWorkspaceSessionHostIds(): ExecutionHostId[]
+  getAllWorkspaceSessionPartitionIds(): WorkspaceSessionPartitionId[]
   removeWorkspaceSessionStateForWorktree(target: HostWorktreeTarget): void
 }
 
 const ownedByPairedHost = (hostId: string | null | undefined): boolean =>
   parseExecutionHostId(hostId)?.kind === 'runtime'
 
-/** Match hydration: floating and folder workspaces always survive. */
+const persistedKeysByRepoCache = new WeakMap<WorkspaceSessionState, Map<string, string[]>>()
+
+function persistedKeysByRepoId(session: WorkspaceSessionState): Map<string, string[]> {
+  let byRepo = persistedKeysByRepoCache.get(session)
+  if (byRepo) {
+    return byRepo
+  }
+  byRepo = new Map()
+  for (const key of collectPersistedWorktreeIdsForSessionHydration(session)) {
+    if (key === FLOATING_TERMINAL_WORKTREE_ID || parseWorkspaceKey(key)?.type === 'folder') {
+      continue
+    }
+    const repoId = getRepoIdFromWorktreeId(normalizeWorkspaceSessionKeyToWorkspaceId(key))
+    const bucket = byRepo.get(repoId)
+    if (bucket) {
+      bucket.push(key)
+    } else {
+      byRepo.set(repoId, [key])
+    }
+  }
+  persistedKeysByRepoCache.set(session, byRepo)
+  return byRepo
+}
+
+/** Match hydration: floating and folder workspaces always survive, and teammates' own by its rule. */
 function invalidWorkspaceKeys(
   session: WorkspaceSessionState,
   catalog: WorkspaceValidityCatalog,
@@ -59,17 +84,24 @@ function invalidWorkspaceKeys(
 
 function dropInvalidWorkspaces(
   store: PurgeStore,
-  catalog: WorkspaceValidityCatalog,
-  inScope: (key: string) => boolean = () => true
+  keysToDrop: (session: WorkspaceSessionState) => readonly string[]
 ): void {
-  for (const hostId of store.getWorkspaceSessionHostIds()) {
+  for (const hostId of store.getAllWorkspaceSessionPartitionIds()) {
     // A missing paired-host catalog cannot prove its workspaces invalid.
     if (ownedByPairedHost(hostId)) {
       continue
     }
-    for (const key of invalidWorkspaceKeys(store.getWorkspaceSession(hostId), catalog, inScope)) {
-      store.removeWorkspaceSessionStateForWorktree(hostWorktreeTarget({ id: key, hostId }))
+    const session = store.getWorkspaceSession(hostId)
+    const keys = keysToDrop(session)
+    if (keys.length === 0) {
+      continue
     }
+    for (const key of keys) {
+      store.removeWorkspaceSessionStateForWorktree(
+        hostWorktreeTarget({ id: key, hostId: executionHostOfPartition(hostId) })
+      )
+    }
+    persistedKeysByRepoCache.delete(session)
   }
 }
 
@@ -93,10 +125,11 @@ export function dropInvalidWorkspaceLayoutsAtLoad(store: PurgeStore, state: Pers
       }
     }
   }
-  dropInvalidWorkspaces(store, {
+  const catalog: WorkspaceValidityCatalog = {
     repos: [...repoIds].map((id) => ({ id })),
     worktreesByRepo: {}
-  })
+  }
+  dropInvalidWorkspaces(store, (session) => invalidWorkspaceKeys(session, catalog, () => true))
 }
 
 /** Authoritative scans can invalidate absent workspaces; hidden rows must retain their tabs. */
@@ -122,18 +155,29 @@ export function dropWorkspacesTheListingInvalidates(
     return
   }
   const { path } = repo
-  dropInvalidWorkspaces(
-    store,
-    {
-      repos,
-      worktreesByRepo: { [repoId]: result.worktrees },
-      detectedWorktreesByRepo: { [repoId]: result }
-    },
-    (key) => {
-      const worktreeId = normalizeWorkspaceSessionKeyToWorkspaceId(key)
-      return getRepoKind(repo) === 'folder'
-        ? path !== undefined && repoCatalogCoversWorktree({ ...repo, path }, worktreeId)
-        : getRepoIdFromWorktreeId(worktreeId) === repoId
+  if (getRepoKind(repo) !== 'folder') {
+    // Non-authoritative scans cannot prove deletion for a registered git repo (#1158).
+    if (!result.authoritative) {
+      return
     }
+    const validIds = new Set(result.worktrees.map((worktree) => worktree.id))
+    dropInvalidWorkspaces(store, (session) => {
+      const candidates = persistedKeysByRepoId(session).get(repoId)
+      return candidates
+        ? candidates.filter((key) => !validIds.has(normalizeWorkspaceSessionKeyToWorkspaceId(key)))
+        : []
+    })
+    return
+  }
+  const catalog: WorkspaceValidityCatalog = {
+    repos,
+    worktreesByRepo: { [repoId]: result.worktrees },
+    detectedWorktreesByRepo: { [repoId]: result }
+  }
+  dropInvalidWorkspaces(store, (session) =>
+    invalidWorkspaceKeys(session, catalog, (key) => {
+      const worktreeId = normalizeWorkspaceSessionKeyToWorkspaceId(key)
+      return path !== undefined && repoCatalogCoversWorktree({ ...repo, path }, worktreeId)
+    })
   )
 }

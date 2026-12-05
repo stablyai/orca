@@ -68,5 +68,6 @@ export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
   resolvePtyHolderWindow?: (ptyId: string) => PtyRendererDelivery | null
   pendingHeldInputWriteByPty?: Map<string, Promise<void>>
   transitionSpawnHiddenRendererPtyDeliveryState?: (id: string, hidden: boolean) => void
+  invalidateHiddenRendererPtyTail?: (id: string) => void
   syncPtyBackgroundedDelivery?: (id: string, caller: string) => void
 }

@@ -45,6 +45,10 @@ import { AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../
 import { PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 
 export type StructuredAgentSessionHostSupport = {
+  /** A shared agent's host takes every send with no fence, as the desktop sends them, so a chat
+   *  opened while the host is away needs no read first (the phone holds the send). Hosts admit sends
+   *  without checking the fence (`admitAgentSessionMutation`); only hosts older than sharing did. */
+  sendsWithoutFence?: boolean
   commandsOnRequest?: boolean
   coherentModelCatalog?: boolean
   modelEffortDiscovery?: boolean

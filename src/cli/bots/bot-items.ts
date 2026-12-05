@@ -163,6 +163,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(status ? { status: statusFlag(status) } : {}),
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
       ...optional('reason', await readTextOrFileFlag(flags, cwd, 'reason', false)),
+      ...(flags.has('force') ? { force: true } : {}),
       ...(ask ? botItemAskParams(ask, comment) : optional('comment', comment)),
       ...files(flags, cwd)
     })
@@ -181,14 +182,17 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const { flags, cwd } = ctx
     await write(ctx, 'bots.items.done', {
       item: itemId(flags),
-      ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false))
+      ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
+      ...(flags.has('force') ? { force: true } : {}),
+      ...optional('reason', await readTextOrFileFlag(flags, cwd, 'reason', false))
     })
   },
   'bot item cancel': async (ctx) => {
     const { flags, cwd } = ctx
     await write(ctx, 'bots.items.cancel', {
       item: itemId(flags),
-      reason: await readTextOrFileFlag(flags, cwd, 'reason', true)
+      reason: await readTextOrFileFlag(flags, cwd, 'reason', true),
+      ...(flags.has('force') ? { force: true } : {})
     })
   },
   'bot item link': async (ctx) => {
@@ -197,6 +201,21 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       refs: await Promise.all(
         getRepeatedStringFlag(ctx.flags, 'ref').map((ref) => linkRefArg(ref, ctx.cwd))
       )
+    })
+  },
+  'bot item reassign': async (ctx) => {
+    const { flags, cwd } = ctx
+    const expectedVersion = getOptionalPositiveIntegerFlag(flags, 'expected-version')
+    if (flags.has('expected-version') && expectedVersion === undefined) {
+      const msg = '--expected-version needs a positive integer.'
+      throw new RuntimeClientError('invalid_argument', msg)
+    }
+    await write(ctx, 'bots.items.reassign', {
+      item: itemId(flags),
+      to: getRequiredStringFlag(flags, 'to'),
+      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
+      ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
+      ...(expectedVersion === undefined ? {} : { expectedVersion })
     })
   },
   'bot item list': async ({ flags, client, json }) => {
@@ -210,6 +229,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
       ...(flags.has('all') ? { all: true } : {}),
       ...(flags.has('here') ? { here: true } : {}),
+      ...(flags.has('everyone') ? { everyone: true } : {}),
       ...optional('chat', getOptionalStringFlag(flags, 'chat')),
       ...optional('link', getOptionalStringFlag(flags, 'link')),
       ...(limit !== undefined ? { limit } : {}),

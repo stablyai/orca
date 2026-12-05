@@ -124,6 +124,11 @@ export function resetWindowDeliveryForLifecycleReset(
   }
   session.lastLifecycleResetClearedChars = slot.inFlightTotalChars
   session.rendererLifecycleResetCount += 1
+  for (const [id, announced] of session.announcedSpawnedIncarnationByPty) {
+    if (announced.webContents === slot.webContents) {
+      session.announcedSpawnedIncarnationByPty.delete(id)
+    }
+  }
   for (const id of session.pendingData.keys()) {
     if (session.ptyWindowHolders.resolveSlot(id) === slot) {
       session.producerFlowControl.release(id)

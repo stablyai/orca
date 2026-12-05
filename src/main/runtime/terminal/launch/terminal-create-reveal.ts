@@ -51,13 +51,16 @@ export function revealCreatedTerminal(args: {
   const reveal = notifier?.revealTerminalSession?.bind(notifier)
   const rememberLaunchRecipe = (): void => {
     if (effectiveLaunchConfig && !adoptedStablePane) {
-      notifier?.rememberLaunchRecipe?.({
-        tabId,
-        leafId,
-        launchConfig: effectiveLaunchConfig,
-        ...(launchToken ? { launchToken } : {}),
-        ...(launchOpts.launchAgent ? { launchAgent: launchOpts.launchAgent } : {})
-      })
+      notifier?.rememberLaunchRecipe?.(
+        {
+          tabId,
+          leafId,
+          launchConfig: effectiveLaunchConfig,
+          ...(launchToken ? { launchToken } : {}),
+          ...(launchOpts.launchAgent ? { launchAgent: launchOpts.launchAgent } : {})
+        },
+        workspace.id
+      )
     }
   }
   // Why: background skips focus, not the tab on window-owned builds; main-owned builds already hold the tab in layout (#40721).

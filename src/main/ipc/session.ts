@@ -46,15 +46,23 @@ import {
   type WorkspaceSessionEntriesPatch,
   type WorkspaceSessionEntriesPatchResult
 } from '../../shared/workspace-session/workspace-session-entries-patch'
+import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
+import {
+  refusesWindowWrites,
+  windowSessionWrite,
+  withoutTeammateWindowView
+} from '../persistence/window-session-write'
 
 export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeService): void {
   // Why: renderer saves would change a fenced host's frozen source partition, or write back what a
   // WSL move rewrote under this window before main reloads it.
   const isFenced = (hostId?: string | null): boolean =>
-    isFrozenOrcadSourceSessionPartition(store, hostId) || isWslMoveWindowWriteHeld()
+    refusesWindowWrites(hostId) ||
+    isFrozenOrcadSourceSessionPartition(store, hostId) ||
+    isWslMoveWindowWriteHeld()
 
   const resolveFullWindowKey = (event: IpcMainInvokeEvent): string | null => {
-    const sender = windowOfSender(event.sender)
+    const sender = event?.sender ? windowOfSender(event.sender) : null
     if (sender) {
       return sender.trust === 'full' ? sender.windowKey : null
     }
@@ -65,10 +73,13 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
 
   // Optional hostId preserves local-partition behavior for older renderers.
   ipcMain.handle('session:get', async (event, hostId?: string | null) => {
-    await runtime.windowOwnership.ready
+    await runtime.windowOwnership?.ready
+    if (refusesWindowWrites(hostId)) {
+      return getDefaultWorkspaceSession()
+    }
     const session = store.getWorkspaceSession(hostId)
     const senderWindowKey = resolveFullWindowKey(event)
-    if (!senderWindowKey) {
+    if (!senderWindowKey || !runtime.windowOwnership) {
       return session
     }
     const projected = projectWindowSessionForRead(
@@ -88,19 +99,17 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     return visibleSessionHostIds(store, store.getWorkspaceSessionHostIds())
   })
 
+  const reconnectFactsFor =
+    typeof runtime.shutdownReconnectFactsFor === 'function'
+      ? runtime.shutdownReconnectFactsFor.bind(runtime)
+      : undefined
   // Main owns layout membership: it writes the window's view record into its own layout records.
   const sessionForMain = (
     args: WorkspaceSessionState,
     hostId: string | null | undefined,
     view: WindowViewRecord | undefined
   ) =>
-    windowViewSaveForMain(
-      store.getWorkspaceSession(hostId),
-      args,
-      hostId,
-      view,
-      (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
-    )
+    windowViewSaveForMain(store.getWorkspaceSession(hostId), args, hostId, view, reconnectFactsFor)
   /** `entries`: the window's changed keys, when it sent only those. */
   const patchForMain = (
     args: WorkspaceSessionPatch,
@@ -114,7 +123,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       args,
       hostId,
       view,
-      (session, partition) => runtime.shutdownReconnectFactsFor(session, partition)
+      reconnectFactsFor
     )
     // Main merges layout fields itself, so the keys it wrote bound what the save changes.
     return {
@@ -135,15 +144,16 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       options?: WindowSessionSetOptions
     ): WorkspaceSessionSetResult => {
       const senderWindowKey = resolveFullWindowKey(event)
-      if (!senderWindowKey || isFenced(hostId)) {
+      const stored = !senderWindowKey || isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
+      const own = stored && windowSessionWrite(hostId, args, stored)
+      if (!senderWindowKey || !stored || !own) {
         return { status: 'skipped' }
       }
-      const stored = store.getWorkspaceSession(hostId)
-      const fencedArgs = fencer.fenceState(stored, args, hostId, senderWindowKey)
+      const fencedArgs = fencer.fenceState(stored, own, hostId, senderWindowKey)
       const save = windowSaveKeepingRelayOwnership(stored, fencedArgs, 'set', options)
       const fencedView = fencer.fenceView(
         stored,
-        parseWindowViewRecord(options?.view),
+        withoutTeammateWindowView(parseWindowViewRecord(options?.view)),
         hostId,
         senderWindowKey
       )
@@ -177,12 +187,18 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
   ): Omit<WorkspaceSessionEntriesPatchResult, 'normalizedFields'> & {
     unkept?: Record<string, string[]>
   } => {
-    if (isFenced(hostId)) {
+    const stored = isFenced(hostId) ? null : store.getWorkspaceSession(hostId)
+    const own = stored && windowSessionWrite(hostId, toPatch(stored), stored)
+    if (!stored || !own) {
       return { status: 'skipped' }
     }
-    const stored = store.getWorkspaceSession(hostId)
-    const fencedView = fencer.fenceView(stored, view, hostId, senderWindowKey)
-    const args = windowSaveKeepingRelayOwnership(stored, toPatch(stored), 'patch')
+    const fencedView = fencer.fenceView(
+      stored,
+      withoutTeammateWindowView(view),
+      hostId,
+      senderWindowKey
+    )
+    const args = windowSaveKeepingRelayOwnership(stored, own, 'patch')
     const { save, written, unkept } = ORCA_LAYOUT_OWNER_IS_MAIN
       ? patchForMain(args, hostId, entries, fencedView)
       : {
@@ -290,7 +306,6 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       if (typeof args?.worktreeId !== 'string' || !target) {
         throw new Error('invalid_terminal_surface')
       }
-      // Only main may close tabs for process exit.
       const reason = args.reason === 'cleanup' ? 'cleanup' : 'user'
       if (reason === 'user') {
         markAgentLaunchesClosedByUser(args.worktreeId, target)
@@ -302,12 +317,8 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       })
     }
   )
-
-  ipcMain.handle('session:flush', () => {
-    // Lifecycle success requires durable writes; Store.flush only logs failures.
-    return store.flushPendingOrThrowAsync()
-  })
-
+  // Lifecycle success requires durable writes; Store.flush only logs failures.
+  ipcMain.handle('session:flush', () => store.flushPendingOrThrowAsync())
   ipcMain.handle(
     'session:read-terminal-scrollback',
     (_event, args: { ref?: unknown } | undefined) =>
