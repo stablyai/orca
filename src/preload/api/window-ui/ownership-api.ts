@@ -5,6 +5,7 @@ import type {
 import type { PreloadWindowKind } from '../../../shared/window-ownership/window-identity-arguments'
 import type {
   ClaimResult,
+  OtherWindowTabOverview,
   OwnershipAgentLaunchAck,
   OwnershipAgentLaunchRequest,
   OwnershipAgentLaunchResult,
@@ -19,11 +20,15 @@ export type WindowOwnershipApi = {
   readonly windowKey: string
   readonly windowKind: PreloadWindowKind
   get: () => Promise<WindowOwnershipSnapshot>
+  listOtherWindowTabs?: () => Promise<readonly OtherWindowTabOverview[]>
   onChanged: (callback: (snapshot: WindowOwnershipSnapshot) => void) => () => void
   onMoved: (callback: (notice: OwnershipMovedNotice) => void) => () => void
   onMoveFailed: (callback: (notice: OwnershipMoveFailedNotice) => void) => () => void
   onCreatedElsewhere: (callback: (notice: OwnershipCreatedElsewhereNotice) => void) => () => void
-  select: (workspace: WindowWorkspaceRef, options?: { focus?: boolean }) => Promise<{ ok: boolean }>
+  select: (
+    workspace: WindowWorkspaceRef,
+    options?: { focus?: boolean; tabId?: string }
+  ) => Promise<{ ok: boolean }>
   launchAgent: (request: OwnershipAgentLaunchRequest) => Promise<OwnershipAgentLaunchResult>
   onLaunchAgent: (callback: (request: OwnershipAgentLaunchRequest) => void) => () => void
   replyLaunchAgentResult: (ack: OwnershipAgentLaunchAck) => void

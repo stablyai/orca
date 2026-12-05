@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
+import { expect, type ElectronApplication } from '@stablyai/playwright-test'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../../src/shared/window-ownership/window-claims'
 import { test } from '../desktop/electron-fixtures/orca-app'
@@ -13,16 +13,35 @@ import {
   waitForActiveTerminalManager,
   waitForTerminalOutput
 } from '../terminal/layout/terminal-pane-operations'
-import { waitForPtyShellEcho } from '../terminal/lifecycle/terminal-pty-readiness'
 import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
 import { cleanupTestRepository } from '../global-teardown'
 import { dismissSetupScriptPrompts } from '../workspaces/sidebar/sidebar-setup-prompt'
 import {
   assertNothingShownTwice,
-  attachGitRepo,
   findPageByWindowKey,
   quitAppPreservingWindowList
 } from './helpers/multi-window-golden-assertions'
+import {
+  assertTabLiveAndEcho,
+  assertTerminalMarkersExactlyOnce,
+  attachGitRepo,
+  claimNewWindow,
+  closeWindowByKey,
+  createTerminalTabAndEcho,
+  waitForTabWindowPage
+} from './helpers/multi-window-golden-steps'
+import {
+  assertInFlightSequenceIntact,
+  assertReadmeDraftInStoreAndEditor,
+  assertRestoredTerminal,
+  ensureTerminalAndTypeMarker,
+  startInFlightTerminalSequence
+} from './helpers/multi-window-golden-terminal-probes'
+import {
+  assertRestoredTabWindowJourneyState,
+  closeSplitTabAndWaitRetired,
+  splitTerminalInTabWindow
+} from './helpers/multi-window-tab-restore-assertions'
 import {
   activateBrowserTabInWorkspace,
   activateSimulatorTabInWorkspace,
@@ -34,162 +53,6 @@ import {
   waitForStoreBrowserUrl,
   waitForWebContentsDestroyed
 } from './helpers/multi-window-pane-move-probes'
-
-async function ensureTerminalAndTypeMarker(
-  page: Page,
-  worktreeId: string,
-  prefix: string,
-  suffix: string
-): Promise<{ tabId: string; ptyId: string }> {
-  const tabId = await page.evaluate((id) => {
-    const store = window.__store!.getState()
-    store.setActiveView('terminal')
-    store.setActiveWorktree(id)
-    const tabs = store.tabsByWorktree[id] ?? []
-    if (tabs.length === 0) {
-      const created = store.createTab(id)
-      store.setActiveTab(created.id)
-      return created.id
-    }
-    const targetId = store.activeTabId ?? tabs[0]!.id
-    store.setActiveTab(targetId)
-    return targetId
-  }, worktreeId)
-
-  await waitForActiveTerminalManager(page, 30_000)
-  const ptyId = await waitForActivePanePtyId(page, 30_000)
-  await waitForPtyShellEcho(page, ptyId, 20_000)
-  await execInTerminal(page, ptyId, splitMarkerEchoCommand(prefix, suffix))
-  await waitForTerminalOutput(page, `${prefix}${suffix}`)
-  return { tabId, ptyId }
-}
-
-async function assertRestoredTerminal(
-  page: Page,
-  worktreeId: string,
-  expectedTabId: string,
-  expectedOutput: string
-): Promise<void> {
-  await page.evaluate((id) => {
-    const store = window.__store!.getState()
-    store.setActiveView('terminal')
-    store.setActiveWorktree(id)
-  }, worktreeId)
-
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          ({ id, tabId }) => {
-            const tabs = window.__store?.getState().tabsByWorktree[id] ?? []
-            return tabs.some((tab) => tab.id === tabId)
-          },
-          { id: worktreeId, tabId: expectedTabId }
-        ),
-      {
-        timeout: 20_000,
-        message: `Restored terminal tab "${expectedTabId}" missing from worktree "${worktreeId}"`
-      }
-    )
-    .toBe(true)
-
-  await page.evaluate(
-    ({ id, tabId }) => {
-      const store = window.__store!.getState()
-      store.setActiveView('terminal')
-      store.setActiveWorktree(id)
-      store.setActiveTab(tabId)
-    },
-    { id: worktreeId, tabId: expectedTabId }
-  )
-
-  await waitForActiveTerminalManager(page, 30_000)
-  const restoredPtyId = await waitForActivePanePtyId(page, 30_000)
-  expect(restoredPtyId).toBeTruthy()
-  await waitForTerminalOutput(page, expectedOutput, 30_000)
-}
-
-async function assertReadmeDraftInStoreAndEditor(
-  page: Page,
-  worktreeId: string,
-  readmePath: string,
-  sentinel: string,
-  label: string
-): Promise<void> {
-  // Visiting the workspace activates its frame-drawn tabs, openFiles, and editorDrafts in Zustand.
-  await page.evaluate((id) => {
-    window.__store!.getState().setActiveWorktree(id)
-  }, worktreeId)
-
-  let readmeFileId: string | null = null
-  await expect
-    .poll(
-      async () => {
-        readmeFileId = await page.evaluate(
-          ({ id, filePath, expected }) => {
-            const state = window.__store?.getState()
-            if (!state) {
-              return null
-            }
-            const file = state.openFiles.find(
-              (entry) => entry.worktreeId === id && entry.filePath === filePath
-            )
-            if (!file) {
-              return null
-            }
-            const draft = state.editorDrafts[file.id]
-            return typeof draft === 'string' && draft.includes(expected) ? file.id : null
-          },
-          { id: worktreeId, filePath: readmePath, expected: sentinel }
-        )
-        return readmeFileId
-      },
-      { timeout: 20_000, message: `Unsaved README.md draft missing in store (${label})` }
-    )
-    .not.toBeNull()
-
-  await page.evaluate(
-    ({ id, fileId }) => {
-      const store = window.__store!.getState()
-      store.setActiveWorktree(id)
-      store.setActiveFile(fileId, id)
-    },
-    { id: worktreeId, fileId: readmeFileId! }
-  )
-  await expect(page.locator('.rich-markdown-editor')).toContainText(sentinel, { timeout: 20_000 })
-}
-
-async function claimNewWindow(
-  page: Page,
-  item:
-    | { kind: 'project'; hostId: 'local'; repoId: string }
-    | { kind: 'workspace'; hostId: 'local'; workspaceKey: string }
-): Promise<string> {
-  const result = await page.evaluate(async (claimItem) => {
-    const response = await window.api.runtime.call({
-      method: 'window.claim',
-      params: { item: claimItem, target: 'new-window', cause: 'user', select: true }
-    })
-    const raw =
-      response && typeof response === 'object' && 'result' in response ? response.result : null
-    if (
-      raw &&
-      typeof raw === 'object' &&
-      'ok' in raw &&
-      raw.ok === true &&
-      'windowKey' in raw &&
-      typeof raw.windowKey === 'string'
-    ) {
-      return { ok: true as const, windowKey: raw.windowKey }
-    }
-    return { ok: false as const, raw }
-  }, item)
-  expect(result.ok, `window.claim failed: ${JSON.stringify(result)}`).toBe(true)
-  if (!result.ok) {
-    throw new Error(`window.claim failed: ${JSON.stringify(result)}`)
-  }
-  return result.windowKey
-}
 
 test('@golden multi-window journey: pop out project and workspace, type, create worktree, close preserving drafts, quit and restore', async (// oxlint-disable-next-line no-empty-pattern -- manages its own restart session and repos
 {}, testInfo) => {
@@ -434,6 +297,335 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
     await session.dispose(currentApp)
     cleanupTestRepository(repoAPath)
     cleanupTestRepository(repoBPath)
+  }
+})
+
+test('@golden multi-window tab-window journey: pop tab out of popped-out workspace, split, move workspace back, type through moves, close back to strip, quit and restore', async (// oxlint-disable-next-line no-empty-pattern -- manages its own restart session and repo
+{}, testInfo) => {
+  // Stage 2 golden spans two full Electron launches: nested tab pop-out, split inside tab window,
+  // workspace move-back, live PTY echo across each move, strip-order return on close, and relaunch restore.
+  test.setTimeout(240_000)
+
+  const repoPath = createSeededTestRepo({ publishPath: false })
+  const session = createRestartSession(testInfo)
+  let currentApp: ElectronApplication | undefined
+
+  try {
+    const firstLaunch = await session.launch()
+    currentApp = firstLaunch.app
+    const mainPage = firstLaunch.page
+    await waitForSessionReady(mainPage)
+    await dismissSetupScriptPrompts(mainPage)
+
+    const repo = await attachGitRepo(mainPage, repoPath, 2)
+    const wt1 = repo.primaryWorktreeId
+    const wt2 = repo.worktreeIds.find((id) => id !== wt1)!
+    expect(wt2).toBeTruthy()
+
+    // Pop out wt1 into a workspace window so step 1 pops a tab out of a popped-out workspace (N4).
+    const wsWindowKey = await claimNewWindow(mainPage, {
+      kind: 'workspace',
+      hostId: 'local',
+      workspaceKey: wt1
+    })
+    const wsPage = await findPageByWindowKey(currentApp, wsWindowKey)
+    await wsPage.waitForLoadState('domcontentloaded')
+    await waitForSessionReady(wsPage)
+    await expect(wsPage.getByTestId('workspace-window-move-back')).toBeVisible({ timeout: 20_000 })
+
+    // Build a 3-tab strip [tabA, tabB, tabC] in one group inside the workspace window.
+    const tabA = await createTerminalTabAndEcho(wsPage, wt1, 'mw-t3-a0', '-ok')
+    const pidA = await readShellPidInTerminal(wsPage, tabA.ptyId, 'MW_T3_PIDA_INIT')
+    const tabB = await createTerminalTabAndEcho(wsPage, wt1, 'mw-t3-b0', '-ok')
+    const pidB = await readShellPidInTerminal(wsPage, tabB.ptyId, 'MW_T3_PIDB_INIT')
+    const tabC = await createTerminalTabAndEcho(wsPage, wt1, 'mw-t3-c0', '-ok')
+
+    const initialOrder = await wsPage.evaluate((id) => {
+      const groups = window.__store?.getState().groupsByWorktree[id] ?? []
+      return groups.length === 1 ? groups[0]!.tabOrder : null
+    }, wt1)
+    expect(initialOrder).not.toBeNull()
+    expect(initialOrder!.indexOf(tabA.unifiedTabId)).toBeGreaterThanOrEqual(0)
+    expect(initialOrder!.indexOf(tabB.unifiedTabId)).toBeGreaterThan(
+      initialOrder!.indexOf(tabA.unifiedTabId)
+    )
+    expect(initialOrder!.indexOf(tabC.unifiedTabId)).toBeGreaterThan(
+      initialOrder!.indexOf(tabB.unifiedTabId)
+    )
+
+    // 1. Pop tabB out of the popped-out workspace into a tab window while tabB streams output (N4).
+    await startInFlightTerminalSequence({
+      page: wsPage,
+      worktreeId: wt1,
+      terminalTabId: tabB.terminalTabId,
+      ptyId: tabB.ptyId,
+      prefix: 'mw-t3-pop',
+      count: 100,
+      intervalMs: 40
+    })
+    const tabWindowKey = await claimNewWindow(wsPage, {
+      kind: 'tab',
+      hostId: 'local',
+      workspaceKey: wt1,
+      tabId: tabB.unifiedTabId
+    })
+    const tabPage = await waitForTabWindowPage(currentApp, tabWindowKey)
+    await assertNothingShownTwice(currentApp, 3, 'after popping tabB out of workspace window')
+    await assertInFlightSequenceIntact({
+      page: tabPage,
+      worktreeId: wt1,
+      terminalTabId: tabB.terminalTabId,
+      prefix: 'mw-t3-pop',
+      count: 100,
+      label: 'tabB mid-pop-out stream'
+    })
+
+    // Cross-window overview reports tabB to the workspace window and tabA/tabC to the tab window.
+    const hiddenFromWs = await wsPage.evaluate(
+      async () => (await window.api.ownership?.listOtherWindowTabs?.()) ?? []
+    )
+    expect(
+      hiddenFromWs.some(
+        (entry) => entry.tabId === tabB.unifiedTabId && entry.windowKey === tabWindowKey
+      )
+    ).toBe(true)
+    const hiddenFromTab = await tabPage.evaluate(
+      async () => (await window.api.ownership?.listOtherWindowTabs?.()) ?? []
+    )
+    expect(
+      hiddenFromTab.some(
+        (entry) => entry.tabId === tabA.unifiedTabId && entry.windowKey === wsWindowKey
+      )
+    ).toBe(true)
+
+    await assertTabLiveAndEcho({
+      page: tabPage,
+      worktreeId: wt1,
+      terminalTabId: tabB.terminalTabId,
+      expectedPtyId: tabB.ptyId,
+      expectedPid: pidB,
+      pidTag: 'MW_T3_PIDB_POP',
+      echoPrefix: 'mw-t3-b1',
+      echoSuffix: '-ok',
+      expectedMarkers: ['mw-t3-b0-ok', 'mw-t3-b1-ok'],
+      label: 'tabB after pop-out'
+    })
+    await assertTabLiveAndEcho({
+      page: wsPage,
+      worktreeId: wt1,
+      terminalTabId: tabA.terminalTabId,
+      expectedPtyId: tabA.ptyId,
+      expectedPid: pidA,
+      pidTag: 'MW_T3_PIDA_POP',
+      echoPrefix: 'mw-t3-a1',
+      echoSuffix: '-ok',
+      expectedMarkers: ['mw-t3-a0-ok', 'mw-t3-a1-ok'],
+      label: 'tabA after pop-out'
+    })
+
+    // 2. Split inside the tab window: new group joins the tab window's claim (S7).
+    const splitTab = await splitTerminalInTabWindow(tabPage, wt1, tabB.unifiedTabId)
+    const pidSplit = await readShellPidInTerminal(tabPage, splitTab.ptyId, 'MW_T3_PIDSPLIT_INIT')
+    await execInTerminal(tabPage, splitTab.ptyId, splitMarkerEchoCommand('mw-t3-s1', '-ok'))
+    await assertTerminalMarkersExactlyOnce(tabPage, ['mw-t3-s1-ok'], 'split tab inside tab window')
+    await assertNothingShownTwice(currentApp, 3, 'after splitting inside tab window')
+
+    // 3. Move the workspace back to main while the tab window stays open and tabA streams output (N5).
+    await startInFlightTerminalSequence({
+      page: wsPage,
+      worktreeId: wt1,
+      terminalTabId: tabA.terminalTabId,
+      ptyId: tabA.ptyId,
+      prefix: 'mw-t3-wsb',
+      count: 100,
+      intervalMs: 40
+    })
+    await wsPage.getByTestId('workspace-window-move-back').click()
+    const ownershipAfterWsBack = await assertNothingShownTwice(
+      currentApp,
+      2,
+      'after moving workspace back to main while tab window stays open'
+    )
+    const wt1Identity = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wt1)
+    expect(ownershipAfterWsBack.ownerByWorkspace[wt1Identity] ?? 'main').toBe('main')
+    expect(
+      ownershipAfterWsBack.splitByWorkspace?.[wt1Identity]?.some(
+        (entry) => entry.windowKey === tabWindowKey
+      )
+    ).toBe(true)
+    await assertInFlightSequenceIntact({
+      page: mainPage,
+      worktreeId: wt1,
+      terminalTabId: tabA.terminalTabId,
+      prefix: 'mw-t3-wsb',
+      count: 100,
+      label: 'tabA mid-workspace-move-back stream'
+    })
+
+    // 4. Type into terminals in both the tab window and main after workspace move-back.
+    await assertTabLiveAndEcho({
+      page: tabPage,
+      worktreeId: wt1,
+      terminalTabId: tabB.terminalTabId,
+      expectedPtyId: tabB.ptyId,
+      expectedPid: pidB,
+      pidTag: 'MW_T3_PIDB_WSBACK',
+      echoPrefix: 'mw-t3-b2',
+      echoSuffix: '-ok',
+      expectedMarkers: ['mw-t3-b0-ok', 'mw-t3-b1-ok', 'mw-t3-b2-ok'],
+      label: 'tabB after workspace moved back'
+    })
+    await assertTabLiveAndEcho({
+      page: tabPage,
+      worktreeId: wt1,
+      terminalTabId: splitTab.terminalTabId,
+      expectedPtyId: splitTab.ptyId,
+      expectedPid: pidSplit,
+      pidTag: 'MW_T3_PIDSPLIT_WSBACK',
+      echoPrefix: 'mw-t3-s2',
+      echoSuffix: '-ok',
+      expectedMarkers: ['mw-t3-s1-ok', 'mw-t3-s2-ok'],
+      label: 'split tab after workspace moved back'
+    })
+    await assertTabLiveAndEcho({
+      page: mainPage,
+      worktreeId: wt1,
+      terminalTabId: tabA.terminalTabId,
+      expectedPtyId: tabA.ptyId,
+      expectedPid: pidA,
+      pidTag: 'MW_T3_PIDA_WSBACK',
+      echoPrefix: 'mw-t3-a2',
+      echoSuffix: '-ok',
+      expectedMarkers: ['mw-t3-a0-ok', 'mw-t3-a1-ok', 'mw-t3-a2-ok'],
+      label: 'tabA back in main'
+    })
+
+    // 5. Close the split tab inside the tab window, then close the tab window so tabB returns to its old strip and place (S8).
+    await closeSplitTabAndWaitRetired({
+      tabPage,
+      worktreeId: wt1,
+      workspaceIdentity: wt1Identity,
+      windowKey: tabWindowKey,
+      unifiedTabId: splitTab.unifiedTabId,
+      ptyId: splitTab.ptyId
+    })
+
+    await startInFlightTerminalSequence({
+      page: tabPage,
+      worktreeId: wt1,
+      terminalTabId: tabB.terminalTabId,
+      ptyId: tabB.ptyId,
+      prefix: 'mw-t3-cls',
+      count: 80,
+      intervalMs: 40
+    })
+    await closeWindowByKey(currentApp, tabWindowKey)
+    await assertNothingShownTwice(currentApp, 1, 'after closing tab window back to main')
+    await assertInFlightSequenceIntact({
+      page: mainPage,
+      worktreeId: wt1,
+      terminalTabId: tabB.terminalTabId,
+      prefix: 'mw-t3-cls',
+      count: 80,
+      label: 'tabB mid-close-return stream'
+    })
+
+    await expect
+      .poll(
+        () =>
+          mainPage.evaluate(
+            ({ ws, aId, bId, cId }) => {
+              const groups = window.__store?.getState().groupsByWorktree[ws] ?? []
+              if (groups.length !== 1) {
+                return false
+              }
+              const order = groups[0]!.tabOrder
+              const iA = order.indexOf(aId)
+              return iA !== -1 && order.indexOf(bId) === iA + 1 && order.indexOf(cId) === iA + 2
+            },
+            { ws: wt1, aId: tabA.unifiedTabId, bId: tabB.unifiedTabId, cId: tabC.unifiedTabId }
+          ),
+        { timeout: 20_000, message: 'tabB did not return to its original strip and place' }
+      )
+      .toBe(true)
+
+    await assertTabLiveAndEcho({
+      page: mainPage,
+      worktreeId: wt1,
+      terminalTabId: tabB.terminalTabId,
+      expectedPtyId: tabB.ptyId,
+      expectedPid: pidB,
+      pidTag: 'MW_T3_PIDB_MAIN',
+      echoPrefix: 'mw-t3-b3',
+      echoSuffix: '-ok',
+      expectedMarkers: ['mw-t3-b0-ok', 'mw-t3-b1-ok', 'mw-t3-b2-ok', 'mw-t3-b3-ok'],
+      label: 'tabB back in main origin strip'
+    })
+
+    // 6. Pop out two tab windows (one split, one single-group on wt2), quit, and relaunch to verify restore.
+    const wt2Tab = await createTerminalTabAndEcho(mainPage, wt2, 'mw-t3-wt2', '-ok')
+    const restoreTabWin1Key = await claimNewWindow(mainPage, {
+      kind: 'tab',
+      hostId: 'local',
+      workspaceKey: wt1,
+      tabId: tabB.unifiedTabId
+    })
+    const restoreTabWin1Page = await waitForTabWindowPage(currentApp, restoreTabWin1Key)
+    await activateTerminalTabInWorkspace(restoreTabWin1Page, wt1, tabB.terminalTabId)
+    await waitForActiveTerminalManager(restoreTabWin1Page, 30_000)
+    expect(await waitForActivePanePtyId(restoreTabWin1Page, 30_000)).toBe(tabB.ptyId)
+    const restoreSplitTab = await splitTerminalInTabWindow(
+      restoreTabWin1Page,
+      wt1,
+      tabB.unifiedTabId
+    )
+    await activateTerminalTabInWorkspace(restoreTabWin1Page, wt1, restoreSplitTab.terminalTabId)
+    await execInTerminal(
+      restoreTabWin1Page,
+      restoreSplitTab.ptyId,
+      splitMarkerEchoCommand('mw-t3-rs', '-ok')
+    )
+    await waitForTerminalOutput(restoreTabWin1Page, 'mw-t3-rs-ok', 20_000)
+
+    const restoreTabWin2Key = await claimNewWindow(mainPage, {
+      kind: 'tab',
+      hostId: 'local',
+      workspaceKey: wt2,
+      tabId: wt2Tab.unifiedTabId
+    })
+    await waitForTabWindowPage(currentApp, restoreTabWin2Key)
+    await assertNothingShownTwice(currentApp, 3, 'before quit with two tab windows')
+
+    await quitAppPreservingWindowList(currentApp)
+    await session.close(currentApp)
+    currentApp = undefined
+
+    const secondLaunch = await session.launch()
+    currentApp = secondLaunch.app
+    const restoredMainPage = secondLaunch.page
+    await waitForSessionReady(restoredMainPage)
+    const restoredTabWin1Page = await waitForTabWindowPage(currentApp, restoreTabWin1Key, 45_000)
+    const restoredTabWin2Page = await waitForTabWindowPage(currentApp, restoreTabWin2Key, 45_000)
+    await assertNothingShownTwice(currentApp, 3, 'after relaunching with two restored tab windows')
+
+    // Assert exact restored group/tab placement, scrollback integrity, and live typing after relaunch (J1, J2, J6).
+    await assertRestoredTabWindowJourneyState({
+      app: currentApp,
+      restoredMainPage,
+      restoredTabWin1Page,
+      restoredTabWin2Page,
+      wt1,
+      wt2,
+      expectedMainWt1Order: initialOrder!.filter((id) => id !== tabB.unifiedTabId),
+      tabA,
+      tabB,
+      tabC,
+      restoreSplitTab,
+      wt2Tab
+    })
+  } finally {
+    await session.dispose(currentApp)
+    cleanupTestRepository(repoPath)
   }
 })
 

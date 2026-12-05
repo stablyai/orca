@@ -218,6 +218,7 @@ export const uiTabAndBrowserCommandsApi = {
       repoId?: string
       worktreeId: string
       executionHostId?: ExecutionHostId
+      tabId?: string
       setup?: WorktreeSetupLaunch
       startup?: { command: string; env?: Record<string, string> }
       defaultTabs?: WorktreeDefaultTabsLaunch
@@ -230,6 +231,7 @@ export const uiTabAndBrowserCommandsApi = {
         repoId?: string
         worktreeId: string
         executionHostId?: ExecutionHostId
+        tabId?: string
         setup?: WorktreeSetupLaunch
         startup?: { command: string; env?: Record<string, string> }
         defaultTabs?: WorktreeDefaultTabsLaunch

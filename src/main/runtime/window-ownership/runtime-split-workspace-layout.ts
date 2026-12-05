@@ -13,6 +13,7 @@ import type {
   LayoutCommandRunOptions,
   WindowLayoutCommand
 } from '../terminal/layout/runtime-layout-apply'
+import { buildWorkspaceTabOverview } from './window-hidden-tabs-overview'
 import type { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipLayoutPort } from './window-ownership-ports'
 
@@ -32,7 +33,12 @@ export function splitWorkspaceLayoutPort(
   deps: SplitWorkspaceLayoutDeps
 ): Pick<
   WindowOwnershipLayoutPort,
-  'readWorkspace' | 'hasLayoutPartition' | 'activeTabOfGroup' | 'tabLabel' | 'applyInCommit'
+  | 'readWorkspace'
+  | 'hasLayoutPartition'
+  | 'activeTabOfGroup'
+  | 'tabLabel'
+  | 'readWorkspaceTabOverview'
+  | 'applyInCommit'
 > {
   const partitionOf = (ws: WorkspaceIdentity) => {
     const hostId = deps.sessionHostOf(getWorktreeIdFromHostIdentity(ws))
@@ -56,6 +62,7 @@ export function splitWorkspaceLayoutPort(
         null
       )
     },
+    readWorkspaceTabOverview: (ws) => buildWorkspaceTabOverview(ws, partitionOf(ws)),
     applyInCommit: (_ws, command, commit, visibility) =>
       deps.apply(command, { onApplied: commit, ...(visibility ? { visibility } : {}) })
   }

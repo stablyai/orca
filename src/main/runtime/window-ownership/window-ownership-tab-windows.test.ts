@@ -665,4 +665,32 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(h.service.claimsSnapshot().claims).toEqual([])
     expect(h.closed).toEqual([tabWindow])
   })
+
+  it('lists hidden tabs in other windows of a split workspace and notifies state change when tab count changes', async () => {
+    const h = harness()
+    const tabWindow = await h.popOut(h.b)
+
+    // Workspace owner sees only the tab held by the tab window; tab window sees only main's tabs.
+    const hiddenFromMain = h.service.groups.listOtherWindowTabs(MAIN_WINDOW_KEY)
+    expect(
+      hiddenFromMain.map((entry) => ({ tabId: entry.tabId, windowKey: entry.windowKey }))
+    ).toEqual([{ tabId: h.b, windowKey: tabWindow }])
+    const hiddenFromTabWin = h.service.groups.listOtherWindowTabs(tabWindow)
+    expect(
+      hiddenFromTabWin.map((entry) => ({ tabId: entry.tabId, windowKey: entry.windowKey }))
+    ).toEqual([
+      { tabId: h.a, windowKey: MAIN_WINDOW_KEY },
+      { tabId: h.c, windowKey: MAIN_WINDOW_KEY }
+    ])
+
+    // Adding a tab inside the tab window triggers onStateChanged so the focused Window menu refreshes.
+    let stateChanges = 0
+    const unsub = h.service.onStateChanged(() => {
+      stateChanges += 1
+    })
+    h.write({ type: 'createTerminalTab', workspace: WS, groupId: h.groupOf(h.b) })
+    h.service.groups.noteLayoutCommitted()
+    unsub()
+    expect(stateChanges).toBe(1)
+  })
 })

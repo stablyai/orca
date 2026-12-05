@@ -1,0 +1,194 @@
+// Cross-window tab overview for Cmd+J: lists tabs in split workspaces owned by windows other than the caller.
+
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import {
+  MAIN_WINDOW_KEY,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
+import type { OtherWindowTabOverview } from '../../../shared/window-ownership/window-ownership-contracts'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '../../../shared/worktree/host-qualified-identity'
+import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import { editorTabFile } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type {
+  LayoutTab,
+  WorkspaceLayout
+} from '../../../shared/workspace-layout/workspace-layout-model'
+import type { WindowOwnershipPorts } from './window-ownership-ports'
+import type { WindowOwnershipState } from './window-ownership-state'
+
+export type WorkspaceTabOverviewEntry = Omit<OtherWindowTabOverview, 'windowKey'>
+
+function fileBaseName(filePath: string): string {
+  const normalized = filePath.replaceAll('\\', '/').replace(/\/+$/, '')
+  const index = normalized.lastIndexOf('/')
+  return index !== -1 ? normalized.slice(index + 1) : normalized
+}
+
+function resolveTabTitle(
+  tab: LayoutTab,
+  workspace: WorkspaceLayout,
+  workspaceKey: string,
+  partition: LoadedWorkspaceLayoutRead
+): {
+  title: string
+  secondaryText?: string
+  filePath?: string
+  url?: string
+  faviconUrl?: string | null
+  pageId?: string
+} {
+  const custom = tab.customTitle?.trim()
+  const factLabel = partition.facts.tabLabels[workspaceKey]?.[tab.id]?.trim()
+  if (tab.kind === 'terminal') {
+    const rowTitle = partition.facts.terminalRows[tab.entityId]?.title?.trim()
+    const title =
+      custom ||
+      tab.quickCommandLabel?.trim() ||
+      tab.generatedTitle?.trim() ||
+      rowTitle ||
+      factLabel ||
+      tab.terminal.defaultTitle?.trim() ||
+      'Terminal'
+    return { title }
+  }
+  if (tab.kind === 'browser') {
+    const browserTab = workspace.browserTabs?.find((entry) => entry.id === tab.entityId)
+    const live = partition.facts.browserTabs[workspaceKey]?.[tab.entityId]
+    const url = live?.url || ''
+    const title =
+      custom || live?.title?.trim() || factLabel || browserTab?.label?.trim() || url || 'Browser'
+    return {
+      title,
+      ...(url ? { url, secondaryText: url } : {}),
+      faviconUrl: live?.faviconUrl ?? null,
+      pageId: browserTab?.pageIds?.[0] ?? tab.entityId
+    }
+  }
+  if (tab.kind === 'agent-session') {
+    return { title: custom || factLabel || 'Chat' }
+  }
+  if (tab.kind === 'simulator') {
+    return { title: custom || factLabel || 'Mobile Emulator' }
+  }
+  const file = editorTabFile(workspace, tab.entityId)
+  const relativePath = file?.relativePath || file?.filePath
+  const title =
+    custom ||
+    factLabel ||
+    (relativePath ? fileBaseName(relativePath) : tab.kind === 'git-graph' ? 'Git Graph' : 'Editor')
+  return {
+    title,
+    ...(file?.relativePath ? { secondaryText: file.relativePath } : {}),
+    ...(file?.filePath ? { filePath: file.filePath } : {})
+  }
+}
+
+/** Extract every tab of one loaded workspace partition into overview entries (group order). */
+export function buildWorkspaceTabOverview(
+  ws: WorkspaceIdentity,
+  partition: LoadedWorkspaceLayoutRead | null | undefined
+): WorkspaceTabOverviewEntry[] {
+  const workspaceKey = getWorktreeIdFromHostIdentity(ws)
+  const workspace = partition?.layout.workspaces[workspaceKey]
+  if (!partition || !workspace) {
+    return []
+  }
+  const hostId: ExecutionHostId =
+    getExecutionHostIdFromWorktreeHostIdentity(ws) ?? LOCAL_EXECUTION_HOST_ID
+  const tabsById = new Map(workspace.tabs.map((tab) => [tab.id, tab]))
+  const lastFocused = partition.desktopView.lastFocusedAt[workspaceKey]
+  const out: WorkspaceTabOverviewEntry[] = []
+  for (const group of workspace.groups) {
+    for (const tabId of group.tabOrder) {
+      const tab = tabsById.get(tabId)
+      if (!tab) {
+        continue
+      }
+      const details = resolveTabTitle(tab, workspace, workspaceKey, partition)
+      const focusedAt = lastFocused?.[tab.id]
+      out.push({
+        hostId,
+        workspaceKey,
+        tabId: tab.id,
+        entityId: tab.entityId,
+        groupId: group.id,
+        contentType: tab.kind,
+        ...details,
+        ...(tab.agentSessionAgent ? { agentSessionAgent: tab.agentSessionAgent } : {}),
+        ...(focusedAt !== undefined ? { lastFocusedAt: focusedAt } : {}),
+        createdAt: tab.createdAt
+      })
+    }
+  }
+  return out
+}
+
+/** Tabs of split workspaces that live in windows other than `askingWindowKey`. */
+export function listOtherWindowTabsOf(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  askingWindowKey: string
+): OtherWindowTabOverview[] {
+  if (state.appliedGroups.size === 0) {
+    return []
+  }
+  const results: OtherWindowTabOverview[] = []
+  for (const [ws, claimedGroups] of state.appliedGroups) {
+    const wsOwner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
+    const entries = ports.layout.readWorkspaceTabOverview?.(ws)
+    if (entries) {
+      for (const entry of entries) {
+        const ownerWindowKey = claimedGroups.get(entry.groupId) ?? wsOwner
+        if (ownerWindowKey === askingWindowKey) {
+          continue
+        }
+        results.push({ ...entry, windowKey: ownerWindowKey })
+      }
+      continue
+    }
+    // Fallback when a fake layout port only implements readWorkspace + tabLabel.
+    const layout = state.readWorkspace(ws)
+    if (!layout) {
+      continue
+    }
+    const workspaceKey = getWorktreeIdFromHostIdentity(ws)
+    const hostId: ExecutionHostId =
+      getExecutionHostIdFromWorktreeHostIdentity(ws) ?? LOCAL_EXECUTION_HOST_ID
+    const tabsById = new Map(layout.tabs.map((tab) => [tab.id, tab]))
+    for (const group of layout.groups) {
+      const ownerWindowKey = claimedGroups.get(group.id) ?? wsOwner
+      if (ownerWindowKey === askingWindowKey) {
+        continue
+      }
+      for (const tabId of group.tabOrder) {
+        const tab = tabsById.get(tabId)
+        if (!tab) {
+          continue
+        }
+        const label =
+          tab.customTitle?.trim() ||
+          ports.layout.tabLabel?.(ws, tab.id)?.trim() ||
+          (tab.kind === 'terminal' ? 'Terminal' : tab.id)
+        results.push({
+          windowKey: ownerWindowKey,
+          hostId,
+          workspaceKey,
+          tabId: tab.id,
+          entityId: tab.entityId,
+          groupId: group.id,
+          contentType: tab.kind,
+          title: label,
+          ...(tab.agentSessionAgent ? { agentSessionAgent: tab.agentSessionAgent } : {}),
+          createdAt: tab.createdAt
+        })
+      }
+    }
+  }
+  return results
+}

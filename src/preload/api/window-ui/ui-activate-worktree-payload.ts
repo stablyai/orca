@@ -9,6 +9,7 @@ export type UiActivateWorktreePayload = {
   repoId?: string
   worktreeId: string
   executionHostId?: ExecutionHostId
+  tabId?: string
   setup?: WorktreeSetupLaunch
   startup?: WorktreeStartupLaunch
   defaultTabs?: WorktreeDefaultTabsLaunch

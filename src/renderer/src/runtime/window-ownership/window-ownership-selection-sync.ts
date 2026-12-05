@@ -4,6 +4,7 @@ import {
   isWorkspaceOwnedByThisWindow,
   currentWindowWorkspaceRef,
   isSingleWorkspaceWindow,
+  isTabWindow,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
@@ -108,7 +109,9 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
           ) {
             activateAndRevealWorkspace(claim.workspaceKey, {
               executionHostId: claim.hostId,
-              revealInSidebar: false
+              revealInSidebar: false,
+              fromOwnerRouting: true,
+              ...(isTabWindow() ? { providesInitialSurface: true } : {})
             })
           }
         }

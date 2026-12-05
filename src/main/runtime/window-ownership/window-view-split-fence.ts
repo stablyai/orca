@@ -17,6 +17,10 @@ import {
   editorTabFile
 } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
+import {
+  loadTiedSlice,
+  tieWorkspaces
+} from '../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import type { LoadedWorkspaceLayout } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
@@ -225,7 +229,13 @@ export function fenceSplitWorkspaceViews(
   if (split.length === 0) {
     return fenced
   }
-  const main = loadWorkspaceLayoutWithoutReport(partition, stored, nameBasedLoadContext())
+  const ctx = nameBasedLoadContext()
+  const splitKeys = split.map(([key]) => key)
+  const tied = tieWorkspaces([stored], splitKeys, [])
+  // Load only the split workspaces (and any workspace sharing refs with them) instead of the whole partition.
+  const main =
+    (tied ? loadTiedSlice(partition, stored, tied, ctx, { forRead: true })?.loaded : null) ??
+    loadWorkspaceLayoutWithoutReport(partition, stored, ctx)
   let next = fenced
   for (const [key, groupIds] of split) {
     const workspace = main.layout.workspaces[key]

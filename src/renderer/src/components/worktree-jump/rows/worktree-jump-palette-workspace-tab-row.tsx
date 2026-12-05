@@ -18,6 +18,7 @@ import { resolvePaletteRepoForWorktree } from '@/lib/workspace/search/palette-re
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   getWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -51,11 +52,10 @@ export function WorktreeJumpPaletteWorkspaceTabRow({
     controller.hostFilterActive
   )
   const ownershipIndex = useWindowOwnershipIndex()
-  const markerWindowKey = getWorkspaceMarkerWindowKey(
-    result.worktreeId,
-    tabExecutionHostId,
-    ownershipIndex
-  )
+  const markerWindowKey =
+    (result.ownerWindowKey && result.ownerWindowKey !== currentWindowKey()
+      ? result.ownerWindowKey
+      : null) ?? getWorkspaceMarkerWindowKey(result.worktreeId, tabExecutionHostId, ownershipIndex)
   const recentRow = controller.recentTabRowByItem.get(entry) ?? null
   const fallback = result.occupantAgent ? (
     <span className="inline-flex" data-agent-icon={result.occupantAgent} aria-hidden="true">

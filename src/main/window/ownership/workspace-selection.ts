@@ -15,7 +15,7 @@ import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { appWindowByKey } from '../app-window-registry'
-import { ownerOf } from '../app-window-routing'
+import { ownerOfTab } from '../app-window-routing'
 
 export type SelectWorkspaceMainWindowOpener = {
   canOpen: () => boolean
@@ -24,6 +24,8 @@ export type SelectWorkspaceMainWindowOpener = {
 
 export type SelectWorkspaceOptions = {
   focus?: boolean
+  /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */
+  tabId?: string
   repoId?: string
   setup?: CreateWorktreeResult['setup']
   startup?: WorktreeStartupLaunch
@@ -103,7 +105,7 @@ export async function selectWorkspace(
   ws: WorkspaceIdentity,
   options: SelectWorkspaceOptions = {}
 ): Promise<boolean> {
-  const ownerKey = ownerOf(ws)
+  const ownerKey = ownerOfTab(ws, options.tabId)
   const resolved = await resolveOrCreateOwnerWindow(ownerKey)
   if (!resolved) {
     return false
@@ -142,6 +144,7 @@ export async function selectWorkspace(
         ...(repoId !== undefined ? { repoId } : {}),
         worktreeId,
         ...(executionHostId ? { executionHostId } : {}),
+        ...(options.tabId ? { tabId: options.tabId } : {}),
         ...(options.setup ? { setup: options.setup } : {}),
         ...(options.startup ? { startup: options.startup } : {}),
         ...(options.defaultTabs ? { defaultTabs: options.defaultTabs } : {}),

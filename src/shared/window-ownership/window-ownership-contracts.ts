@@ -1,4 +1,6 @@
+import type { AgentType } from '../agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { TabContentType } from '../workspace-layout/tab-groups/tab-types'
 import type {
   WindowClaim,
   WindowClaims,
@@ -166,4 +168,24 @@ export type WindowMoveDestinationsResult = {
   readonly currentOwnerWindowKey: string
   readonly canOpenInNewWindow: boolean
   readonly destinations: readonly WindowMoveDestination[]
+}
+
+/** Cross-window tab overview entry for Cmd+J: a tab of a split workspace drawn by another window. */
+export type OtherWindowTabOverview = {
+  readonly windowKey: string
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly tabId: string
+  readonly entityId: string
+  readonly groupId: string
+  readonly contentType: TabContentType
+  readonly title: string
+  readonly secondaryText?: string
+  readonly filePath?: string
+  readonly url?: string
+  readonly faviconUrl?: string | null
+  readonly pageId?: string
+  readonly agentSessionAgent?: AgentType
+  readonly lastFocusedAt?: number
+  readonly createdAt: number
 }
