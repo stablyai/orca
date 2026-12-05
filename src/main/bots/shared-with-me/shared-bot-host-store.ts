@@ -9,12 +9,15 @@ import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file
 import { isMissingFileError } from '../../runtime/rpc/server/pairing/device-registry-corruption'
 import {
   accountIdOf,
+  claimOwnerlessUnreadOwners,
   claimUnassignedRows,
   declinedKey,
+  hasUnassignedRows,
   KeptStatus,
   NOTHING_KEPT,
   parseSharedBotHostsFile,
   shareIdOf,
+  unreadOwnerOf,
   type DeclinedRow,
   type ParsedSharedBotHostsFile,
   type SharedBotHostEntry,
@@ -56,6 +59,8 @@ export class SharedBotHostStore {
   private unreadable = false
   private loaded = false
   private hasUnassigned = false
+  // In-memory owner for legacy unreadable rows (no accountId on disk, kept untouched as written).
+  private readonly unreadOwners = new Map<string, string>()
   private writes: Promise<void> = Promise.resolve()
   // Hosts whose share ended this launch: their calls still answer, as no longer shared.
   private readonly removed = new Set<string>()
@@ -82,6 +87,7 @@ export class SharedBotHostStore {
         this.unreadable = false
         this.readWhole = true
         this.hasUnassigned = false
+        this.unreadOwners.clear()
         this.loaded = true
         return
       }
@@ -103,10 +109,9 @@ export class SharedBotHostStore {
     this.kept = file?.kept ?? NOTHING_KEPT
     this.unreadable = file === null && !setAside
     this.readWhole = file !== null && file.kept.shares.length === 0
+    this.unreadOwners.clear()
     this.loaded = true
-    this.hasUnassigned =
-      this.entries.some((entry) => entry.accountId === undefined) ||
-      [...this.declinedAt.values()].some((row) => row.accountId === undefined)
+    this.hasUnassigned = hasUnassignedRows(this.entries, this.declinedAt, this.kept.shares)
     this.claimUnassigned()
     if (!this.readWhole) {
       console.warn(
@@ -124,6 +129,7 @@ export class SharedBotHostStore {
     if (!accountId) {
       return false
     }
+    claimOwnerlessUnreadOwners(this.kept.shares, this.unreadOwners, accountId)
     const migrated = claimUnassignedRows(this.entries, this.declinedAt, accountId)
     this.hasUnassigned = false
     if (!migrated) {
@@ -159,9 +165,9 @@ export class SharedBotHostStore {
       .map((entry) => entry.environmentId)
   }
 
-  /** Environment ids of every kept share stored across all accounts. */
-  allEnvironmentIds(): string[] {
-    return this.entries.map((entry) => entry.environmentId)
+  /** Every kept share stored across all accounts. */
+  allEntries(): readonly SharedBotHostEntry[] {
+    return this.entries
   }
 
   get(shareId: string, accountId?: string): SharedBotHostEntry | undefined {
@@ -192,17 +198,18 @@ export class SharedBotHostStore {
 
   /** Share ids of the entries this build can't read for the active (or given) account. */
   unreadShareIds(accountId?: string): string[] {
+    if (accountId === undefined) {
+      this.claimUnassigned()
+    }
     const scope = accountId ?? this.account()
     if (!scope) {
       return []
     }
     return this.kept.shares.flatMap((raw) => {
       const shareId = shareIdOf(raw)
-      const owner = accountIdOf(raw)
-      if (typeof shareId !== 'string' || (owner !== undefined && owner !== scope)) {
-        return []
-      }
-      return [shareId]
+      return typeof shareId === 'string' && unreadOwnerOf(raw, this.unreadOwners) === scope
+        ? [shareId]
+        : []
     })
   }
 
@@ -247,11 +254,10 @@ export class SharedBotHostStore {
       shareIds.has(entry.shareId) && entry.accountId === scope
     const matchesUnread = (raw: unknown): boolean => {
       const shareId = shareIdOf(raw)
-      const owner = accountIdOf(raw)
       return (
         typeof shareId === 'string' &&
         shareIds.has(shareId) &&
-        (owner === undefined || owner === scope)
+        unreadOwnerOf(raw, this.unreadOwners) === scope
       )
     }
     for (const entry of this.entries.filter(matchesEntry)) {
@@ -260,6 +266,13 @@ export class SharedBotHostStore {
     // An ended share's unread entry goes with it: its keys open nothing any more.
     const unread = this.kept.shares.filter((raw) => !matchesUnread(raw))
     const unreadGone = unread.length !== this.kept.shares.length
+    if (unreadGone) {
+      for (const shareId of shareIds) {
+        if (this.unreadOwners.get(shareId) === scope) {
+          this.unreadOwners.delete(shareId)
+        }
+      }
+    }
     this.kept = { ...this.kept, shares: unread }
     if (unreadGone && !this.unreadable && unread.length === 0) {
       this.readWhole = true

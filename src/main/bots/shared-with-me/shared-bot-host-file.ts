@@ -205,6 +205,43 @@ export function accountIdOf(raw: unknown): string | undefined {
     : undefined
 }
 
+export function hasUnassignedRows(
+  entries: readonly SharedBotHostEntry[],
+  declinedAt: ReadonlyMap<string, DeclinedRow>,
+  unreadShares: readonly unknown[]
+): boolean {
+  return (
+    entries.some((entry) => entry.accountId === undefined) ||
+    [...declinedAt.values()].some((row) => row.accountId === undefined) ||
+    unreadShares.some((raw) => typeof shareIdOf(raw) === 'string' && accountIdOf(raw) === undefined)
+  )
+}
+
+export function unreadOwnerOf(
+  raw: unknown,
+  unreadOwners: ReadonlyMap<string, string>
+): string | undefined {
+  const explicit = accountIdOf(raw)
+  if (explicit !== undefined) {
+    return explicit
+  }
+  const shareId = shareIdOf(raw)
+  return typeof shareId === 'string' ? unreadOwners.get(shareId) : undefined
+}
+
+export function claimOwnerlessUnreadOwners(
+  unreadShares: readonly unknown[],
+  unreadOwners: Map<string, string>,
+  accountId: string
+): void {
+  for (const raw of unreadShares) {
+    const shareId = shareIdOf(raw)
+    if (typeof shareId === 'string' && accountIdOf(raw) === undefined) {
+      unreadOwners.set(shareId, accountId)
+    }
+  }
+}
+
 /** Assigns legacy rows with no `accountId` to `accountId`; returns null when nothing needed migration. */
 export function claimUnassignedRows(
   entries: readonly SharedBotHostEntry[],

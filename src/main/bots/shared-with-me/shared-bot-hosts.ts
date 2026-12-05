@@ -139,7 +139,7 @@ export class SharedBotHosts {
   stop(): void {
     this.stopped = true
     this.pace.stop()
-    this.links.closeAll(this.store.allEnvironmentIds())
+    this.links.closeAll(this.store.allEntries())
   }
 
   /** Syncs per-account live state when the signed-in account changes; returns true on a switch. */
@@ -154,7 +154,7 @@ export class SharedBotHosts {
       } else if (next !== null) {
         this.signingOutAccounts.delete(next)
       }
-      this.links.closeAll(previous ? this.store.list(previous).map((e) => e.environmentId) : [])
+      this.links.closeAll(previous ? this.store.list(previous) : [])
       this.shares = null
       this.offerWaits.clear()
       this.held.reset()
@@ -303,7 +303,7 @@ export class SharedBotHosts {
       this.shares = live ? new Map(shares.map((share) => [share.shareId, share])) : null
     }
     const closeLink = (shareId: string) =>
-      this.links.closeOne(shareId, this.store.get(shareId, accountId)?.environmentId)
+      this.links.closeOne(shareId, this.store.get(shareId, accountId))
     applySharedBotMine({ store: this.store, held: this.held, closeLink, accountId }, shares, read)
   }
 

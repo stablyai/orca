@@ -4,7 +4,18 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import {
+  bindPairedTeammateView,
+  clearPairedTeammateViews
+} from '../../../shared/remote-runtime/pairing/paired-teammate-views'
+import {
+  OWNER_VIEW_ACCOUNT,
+  personWorkspaceKey
+} from '../../../shared/workspace/identity/person-workspace-key'
+import { teammateViewOwner } from '../../../shared/workspace/identity/teammate-view-owner-name'
 import * as requestConnections from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import * as transportRetirement from '../../ipc/runtime-environments/connections/runtime-environment-transport-retirement'
 import { SharedBotHosts } from './shared-bot-hosts'
 import {
   newSharedBotHostEntry,
@@ -17,6 +28,7 @@ import type { SharedBotsCloud } from './shared-bots-cloud'
 
 const dirs: string[] = []
 afterEach(() => {
+  clearPairedTeammateViews()
   vi.restoreAllMocks()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -92,20 +104,68 @@ describe('received shares across in-place cloud account switches', () => {
     )
 
     try {
-      // Account A loads its share and declines another.
+      // Account A loads its share and declines another; seed a valid offer so registry.host resolves under A.
       await service.refresh()
       expect(await service.decline('share-a-declined')).toBe(true)
       const entryA = service.store.get('share-a')!
+      const offerA = {
+        v: 1 as const,
+        relay: {
+          v: 1 as const,
+          directorUrl: 'https://director.example.com',
+          cellUrl: 'https://cell.example.com',
+          assignmentEpoch: 1,
+          relayHostId: 'AAAAAAAAAAAAAAAA',
+          inviteToken: 'A'.repeat(43),
+          e2eeFraming: 2 as const,
+          inviteExpiresAt: 10_000
+        },
+        hostPublicKeyB64: Buffer.from(
+          NODE_PAIRED_E2EE_PRIMITIVES.generateKeyPair().publicKey
+        ).toString('base64'),
+        deviceId: 'device-a',
+        botId: entryA.botId
+      }
+      service.store.put({ ...entryA, offer: offerA })
       expect(entryA.accountId).toBe('acct-a')
+      expect(registry.host(entryA.environmentId)).not.toBeNull()
       expect(service.views().map((view) => view.shareId)).toEqual(['share-a'])
 
-      // Switch in place A -> B: A's connections close, A's rows are untouched, B sees only B's.
+      // Open teammate views: one on A's shared host, one on a paired server, and one on an unrelated bot.
+      const sharedViewKey = personWorkspaceKey({
+        folderWorkspaceId: 'folder:home-a',
+        botId: entryA.botId,
+        accountId: OWNER_VIEW_ACCOUNT
+      })
+      const sharedViewId = teammateViewOwner(sharedViewKey)
+      const pairedViewKey = personWorkspaceKey({
+        folderWorkspaceId: 'folder:home-paired',
+        botId: 'bot-paired',
+        accountId: OWNER_VIEW_ACCOUNT
+      })
+      const pairedViewId = teammateViewOwner(pairedViewKey)
+      bindPairedTeammateView(pairedViewKey, 'paired-env-1')
+      const otherSharedViewId = teammateViewOwner(
+        personWorkspaceKey({
+          folderWorkspaceId: 'folder:home-other',
+          botId: 'bot-unrelated',
+          accountId: OWNER_VIEW_ACCOUNT
+        })
+      )
+      vi.spyOn(transportRetirement, 'listRuntimeEnvironmentTransportIds').mockReturnValue(
+        new Set([entryA.environmentId, sharedViewId, pairedViewId, otherSharedViewId])
+      )
+
+      // Switch in place A -> B: A's base and shared teammate-view connections close, paired/other views stay.
       closedConnections.length = 0
       account = 'acct-b'
       await service.refresh()
       await service.flushed()
 
       expect(closedConnections).toContain(entryA.environmentId)
+      expect(closedConnections).toContain(sharedViewId)
+      expect(closedConnections).not.toContain(pairedViewId)
+      expect(closedConnections).not.toContain(otherSharedViewId)
       expect(removedEvents).toBe(0)
       expect(service.store.wasRemoved(entryA.environmentId)).toBe(false)
       expect(service.views().map((view) => view.shareId)).toEqual(['share-b'])
@@ -143,6 +203,7 @@ describe('received shares across in-place cloud account switches', () => {
       expect(restoredA.environmentId).toBe(entryA.environmentId)
       expect(restoredA.deviceKey).toEqual(entryA.deviceKey)
       expect(restoredA.sealKey).toEqual(entryA.sealKey)
+      expect(registry.host(entryA.environmentId)).not.toBeNull()
       expect(service.views().map((view) => view.shareId)).toEqual(['share-a'])
       expect(service.state().requests).toEqual([])
     } finally {
@@ -277,6 +338,8 @@ describe('received shares across in-place cloud account switches', () => {
           await new Promise<void>((resolve) => {
             releaseInFlight = resolve
           })
+          // Return a stale empty list so applying it (or running the stale sign-out) would recreate keys.
+          return { ok: true, value: { v: 1, shares: [] } }
         }
         return account ? { ok: true, value: { v: 1, shares: [makeShare('share-a')] } } : SIGNED_OUT
       },
@@ -369,6 +432,59 @@ describe('received shares across in-place cloud account switches', () => {
       signOutService.stop()
       await signOutService.flushed()
       expect(readDisk(signOutDir).shares).toEqual([otherAccount])
+    } finally {
+      service.stop()
+      await service.flushed()
+    }
+  })
+
+  it('keeps an ownerless unread row claimed by A when B refreshes empty, and removes it when A’s list drops it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'shared-bot-unread-switch-'))
+    dirs.push(dir)
+    const ownerless = { shareId: 'share-unread-a', bad: 1 }
+    writeFileSync(
+      join(dir, SHARED_BOT_HOSTS_FILENAME),
+      JSON.stringify({ v: 1, shares: [ownerless], declined: [] })
+    )
+
+    let account: string | null = 'acct-a'
+    const byAccount: Record<string, MineShare[]> = {
+      'acct-a': [makeShare('share-unread-a')],
+      'acct-b': []
+    }
+    const cloud: SharedBotsCloud = {
+      mine: async () =>
+        account ? { ok: true, value: { v: 1, shares: byAccount[account] ?? [] } } : SIGNED_OUT,
+      accept: async () => ({ ok: true, value: { status: 'queued' } }),
+      decline: async () => ({ ok: true, value: { status: 'declined' } }),
+      hold: async () => ({ ok: true, value: { status: 'held' } })
+    }
+    const service = new SharedBotHosts({
+      userDataPath: dir,
+      account: () => account,
+      cloud: () => cloud,
+      publish: () => {},
+      now: () => 1_000
+    })
+
+    try {
+      // Account A lists share-unread-a: the legacy unreadable row stays untouched on disk.
+      await service.refresh()
+      await service.flushed()
+      expect(readDisk(dir).shares).toEqual([ownerless])
+
+      // Switch to B with an empty list: B must not delete A's claimed ownerless unreadable row.
+      account = 'acct-b'
+      await service.refresh()
+      await service.flushed()
+      expect(readDisk(dir).shares).toEqual([ownerless])
+
+      // Switch back to A and drop it from A's list: A removes it cleanly.
+      account = 'acct-a'
+      byAccount['acct-a'] = []
+      await service.refresh()
+      await service.flushed()
+      expect(readDisk(dir).shares).toEqual([])
     } finally {
       service.stop()
       await service.flushed()

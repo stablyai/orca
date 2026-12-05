@@ -1,5 +1,9 @@
 // Active links to shared agent hosts: creation, pairing advancement, and closing links and
 // underlying connections on revoke, account switch, or shutdown.
+import { pairedTeammateViewHost } from '../../../shared/remote-runtime/pairing/paired-teammate-views'
+import { parsePersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { teammateViewKeyOf } from '../../../shared/workspace/identity/teammate-view-owner-name'
+import { listRuntimeEnvironmentTransportIds } from '../../ipc/runtime-environments/connections/runtime-environment-transport-retirement'
 import type { SharedBotHostFailures } from './shared-bot-host-failures'
 import { hasRelayCredential } from './shared-bot-host-key'
 import {
@@ -23,6 +27,22 @@ export type SharedBotHostLinkPoolDeps = {
   onChanged: () => void
   onNeedsRefresh: () => void
   endRemovedPhones: (shareId: string) => Promise<void>
+}
+
+function closeSharedBotTeammateViewConnections(botIds: ReadonlySet<string>): void {
+  if (botIds.size === 0) {
+    return
+  }
+  for (const transportId of listRuntimeEnvironmentTransportIds()) {
+    if (pairedTeammateViewHost(transportId) !== null) {
+      continue
+    }
+    const key = teammateViewKeyOf(transportId)
+    const ref = key ? parsePersonWorkspaceKey(key) : null
+    if (ref && botIds.has(ref.botId)) {
+      endSharedBotHostConnections(transportId)
+    }
+  }
 }
 
 export class SharedBotHostLinkPool {
@@ -53,27 +73,34 @@ export class SharedBotHostLinkPool {
     return link
   }
 
-  /** Closes one share's link and any host connection open for it. */
-  closeOne(shareId: string, environmentId: string | undefined): void {
+  /** Closes one share's link and any host or teammate-view connection open for it. */
+  closeOne(
+    shareId: string,
+    entry: Pick<SharedBotHostEntry, 'environmentId' | 'botId'> | undefined
+  ): void {
     const link = this.links.get(shareId)
     this.links.delete(shareId)
     link?.close()
-    if (environmentId) {
-      endSharedBotHostConnections(environmentId)
+    if (entry) {
+      endSharedBotHostConnections(entry.environmentId)
+      closeSharedBotTeammateViewConnections(new Set([entry.botId]))
     }
   }
 
-  /** Closes every open link and host connection without touching stored rows or saved sessions. */
-  closeAll(environmentIds: readonly string[]): void {
+  /** Closes every open link, host connection, and shared-host teammate view without touching saved state. */
+  closeAll(entries: readonly Pick<SharedBotHostEntry, 'environmentId' | 'botId'>[]): void {
     const links = [...this.links.values()]
     this.links.clear()
     for (const link of links) {
       link.close()
     }
+    const botIds = new Set<string>()
     // As an ended share's: its host's connections go even where no link was made here.
-    for (const environmentId of environmentIds) {
-      endSharedBotHostConnections(environmentId)
+    for (const entry of entries) {
+      endSharedBotHostConnections(entry.environmentId)
+      botIds.add(entry.botId)
     }
+    closeSharedBotTeammateViewConnections(botIds)
   }
 
   /** The link once any dial this entry can make has settled. */

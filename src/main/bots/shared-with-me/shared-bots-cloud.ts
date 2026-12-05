@@ -53,6 +53,8 @@ export type SharedBotsCloud = ReturnType<typeof sharedBotsCloud>
 export class CloudSharesSupport {
   value: boolean | null = null
   private readAs: string | null = null
+  // Bumped on every account transition so an A -> null -> A switch still fences an earlier read.
+  private generation = 0
 
   constructor(private readonly account: () => string | null) {}
 
@@ -64,6 +66,7 @@ export class CloudSharesSupport {
       return
     }
     this.readAs = account
+    this.generation += 1
     const known = this.value
     this.value = null
     if (known !== null) {
@@ -76,8 +79,9 @@ export class CloudSharesSupport {
   async read(cloud: SharedBotsCloud | null, forgot: () => void, wait?: SharedBotOfferWait) {
     this.forgetIfSwitched(forgot)
     const account = this.readAs
+    const generation = this.generation
     const answer = cloud ? await cloud.mine(wait) : null
-    if (this.account() !== account || this.readAs !== account) {
+    if (this.account() !== account || this.generation !== generation) {
       return null
     }
     this.value = sharesSupported(answer, this.value)
