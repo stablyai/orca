@@ -25,6 +25,16 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit('**hi**', edit)).toBe('***hi***')
   })
 
+  it('keeps a number the parser reads as text when making a list', () => {
+    const text = 'intro\n2. release'
+    expect(applyEdit(text, markdownFormatEdit(text, 6, text.length, 'numberedList'))).toBe(
+      'intro\n1. 2. release'
+    )
+    expect(applyEdit(text, markdownFormatEdit(text, 6, text.length, 'bulletList'))).toBe(
+      'intro\n- 2. release'
+    )
+  })
+
   it('removes a numbered list when the same lines are toggled again', () => {
     const first = markdownFormatEdit('a\nb', 0, 3, 'numberedList')
     const numbered = applyEdit('a\nb', first)

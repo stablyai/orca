@@ -190,7 +190,8 @@ function addLinePrefix(
   lines: readonly string[],
   above: readonly string[],
   below: readonly string[],
-  literal: (index: number) => boolean
+  literal: (index: number) => boolean,
+  parsedMarker: (index: number) => boolean
 ): { selected: string[]; moved: string[] } {
   const number = numberer(above)
   const nest = nester()
@@ -199,7 +200,8 @@ function addLinePrefix(
       // A quote goes around code from the margin; a list leaves such a line as it is.
       return command === 'quote' ? `${LINE_MARKERS.quote}${line}` : line
     }
-    const prefix = ANY_LINE_PREFIX.exec(line)
+    // Only a marker the parser reads is replaced; one that is text stays in the line.
+    const prefix = parsedMarker(index) ? ANY_LINE_PREFIX.exec(line) : null
     const indent = prefix ? prefix[1] : /^\s*/.exec(line)![0]
     const rest = line.slice(prefix ? prefix[0].length : indent.length)
     if (command === 'quote') {
@@ -300,8 +302,15 @@ export function linePrefixEdit(
   const literal = (index: number): boolean => code.has(first + index)
   // A marker counts only where the parser reads it, so a `>` or `-` that is code stays.
   const quoted = linesOf(nodes.filter(({ type }) => type === 'blockquote'))
+  // `2. x` under a paragraph is text, as a list may break into one only at `1.`.
+  const items = new Set(
+    nodes.flatMap(({ type, position }) => (type === 'listItem' ? [position!.start.line - 1] : []))
+  )
+  const parsedMarker = (index: number): boolean =>
+    items.has(first + index) || quoted.has(first + index)
   const marked = (line: string, index: number): boolean =>
-    pattern.test(line) && (quote ? quoted.has(first + index) : !literal(index))
+    pattern.test(line) &&
+    (quote ? quoted.has(first + index) : items.has(first + index) && !literal(index))
   if (!quote && block.lines.every((_, index) => literal(index))) {
     return edit(start, start, '', start, end)
   }
@@ -312,7 +321,7 @@ export function linePrefixEdit(
   )
   const { selected, moved } = removing
     ? removeLinePrefix(block.lines, below, pattern, marked, !quote)
-    : addLinePrefix(command, block.lines, above, below, literal)
+    : addLinePrefix(command, block.lines, above, below, literal, parsedMarker)
   const replaced = below.slice(0, moved.length).reduce((sum, line) => sum + line.length + 1, 0)
   return edit(
     block.start,

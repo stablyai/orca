@@ -63,6 +63,9 @@ describe('Shift+Enter on a markdown table', () => {
   it('leaves lines inside an HTML block as HTML text', () => {
     expect(lineBreak('<!--\n>^\n-->')).toBeNull()
     expect(lineBreak('<!--\n- item^\n-->')).toBeNull()
+    expect(lineBreak('> <div>\n> >^\n> </div>')).toBeNull()
+    // A table is no paragraph, so a lone tag under it opens HTML.
+    expect(lineBreak('| a |\n| --- |\n<custom>\n|  |^')).toBeNull()
   })
 
   it('takes the column count from the header, not from a ragged row', () => {

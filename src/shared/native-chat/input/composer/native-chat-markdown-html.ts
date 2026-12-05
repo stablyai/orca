@@ -17,6 +17,18 @@ const HTML_BLOCKS: readonly (readonly [RegExp, RegExp | null])[] = [
 const LONE_TAG =
   /^ {0,3}<\/?[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>[ \t]*$/i
 
+/** A GFM table's delimiter row, such as `| --- | :-: |`. */
+function isDelimiterRow(line: string): boolean {
+  const row = line.trim()
+  return (
+    row.includes('|') &&
+    row
+      .replace(/^\||\|$/g, '')
+      .split('|')
+      .every((cell) => /^[ \t]*:?-+:?[ \t]*$/.test(cell))
+  )
+}
+
 /** The HTML block a line opens, as its opening and closing patterns; undefined for none. */
 export function htmlOpening(line: string): readonly [RegExp, RegExp | null] | undefined {
   return HTML_BLOCKS.find(([opens]) => opens.test(line))
@@ -26,10 +38,16 @@ export function htmlOpening(line: string): readonly [RegExp, RegExp | null] | un
 export function inHtmlBlock(text: string, start: number): boolean {
   let open: { closes: RegExp | null } | null = null
   let paragraph = false
+  // A table's rows are no paragraph, so any HTML may follow them.
+  let table = false
   for (const { line, block: code } of fencedLines(text)) {
     const blank = line.text.trim() === ''
     if (open && open.closes === null && blank) {
       open = null
+    }
+    table = table && !blank && !code
+    if (paragraph && !code && isDelimiterRow(line.text)) {
+      table = true
     }
     if (!open && !code) {
       const found = htmlOpening(line.text)
@@ -42,7 +60,8 @@ export function inHtmlBlock(text: string, start: number): boolean {
     if (line.start === start) {
       return open !== null
     }
-    paragraph = !blank && !open && !code
+    table = table && !open
+    paragraph = !blank && !open && !code && !table
     if (open?.closes?.test(line.text)) {
       open = null
     }

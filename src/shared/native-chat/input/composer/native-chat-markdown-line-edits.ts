@@ -117,21 +117,13 @@ type Container = { first: Line; lines: string[]; cut: number[]; prefix: string }
 
 /** A table, inside the innermost quote or list item that holds it; code is found before this. */
 function nestedBlockBreak(text: string, caret: number): MarkdownTextEdit | null {
-  const container = quoteAround(text, caret) ?? listItemAround(text, caret)
+  const container = containerAround(text, caret)
   if (!container) {
     return tableLineBreak(text, caret)
   }
   const { first, lines, cut, prefix } = container
-  const line = lineAt(text, caret)
-  const above = text.slice(first.start, line.start).split('\n').length - 1
-  if (caret < line.start + cut[above]) {
-    return null
-  }
-  const inner = lines.map((held, index) => held.slice(cut[index])).join('\n')
-  const innerLine = lines
-    .slice(0, above)
-    .reduce((sum, held, index) => sum + held.length - cut[index] + 1, 0)
-  const edit = blockLineBreak(inner, innerLine + caret - line.start - cut[above])
+  const inside = innerText(text, caret, container)
+  const edit = inside && blockLineBreak(inside.text, inside.caret)
   if (!edit) {
     return null
   }
@@ -160,6 +152,41 @@ function nestedBlockBreak(text: string, caret: number): MarkdownTextEdit | null 
   const [change] = edit.changes
   const end = changes[0].from + hold(change.text.slice(0, edit.selection.end - change.from)).length
   return { changes, selection: { start: end, end } }
+}
+
+function containerAround(text: string, caret: number): Container | null {
+  return quoteAround(text, caret) ?? listItemAround(text, caret)
+}
+
+/** The container's text without what holds its lines, and the caret in it; null when the caret
+ *  sits in that prefix. */
+function innerText(
+  text: string,
+  caret: number,
+  { first, lines, cut }: Container
+): { text: string; caret: number } | null {
+  const line = lineAt(text, caret)
+  const above = text.slice(first.start, line.start).split('\n').length - 1
+  if (caret < line.start + cut[above]) {
+    return null
+  }
+  const innerLine = lines
+    .slice(0, above)
+    .reduce((sum, held, index) => sum + held.length - cut[index] + 1, 0)
+  return {
+    text: lines.map((held, index) => held.slice(cut[index])).join('\n'),
+    caret: innerLine + caret - line.start - cut[above]
+  }
+}
+
+/** Whether the caret's line is HTML text, in an HTML block at any quote or list depth. */
+function inHtmlAt(text: string, caret: number): boolean {
+  if (inHtmlBlock(text, lineAt(text, caret).start)) {
+    return true
+  }
+  const container = containerAround(text, caret)
+  const inside = container && innerText(text, caret, container)
+  return inside ? inHtmlAt(inside.text, inside.caret) : false
 }
 
 /** The quote the caret's line is in, with one level of quote markers to take off. */
@@ -265,7 +292,7 @@ export function markdownKeyEdit(
     changes = indentListItem(text, start, shift)
   } else if (start === end && shift) {
     // Inside an HTML block, list and quote markers are HTML text.
-    if (inHtmlBlock(text, lineAt(text, start).start)) {
+    if (inHtmlAt(text, start)) {
       return null
     }
     // A table places the caret in its new row, not after the inserted text.
