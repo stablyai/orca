@@ -29,10 +29,7 @@ import {
 import { recoverStructuredRewind } from './structured-rewind-recovery'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/provider-relay-launch-inventory'
 import { providerRelayRunLiveness } from '../../../provider-relay/app-provider-relays'
-
-const KEPT_AGENT_WAIT_MS = 1_500
 import { persistRewindRecord } from './structured-rewind-record'
-
 import {
   rewindInDoubt,
   sendPreparation
@@ -42,6 +39,8 @@ import {
   finalizeStructuredRewindFiles,
   persistRefusedStructuredRewind
 } from './structured-rewind-files'
+
+const KEPT_AGENT_WAIT_MS = 1_500
 
 export async function rewindStructuredAgentSession(
   context: StructuredAgentSessionMutationContext,
@@ -132,10 +131,7 @@ export async function rewindStructuredAgentSession(
           if (
             portable &&
             !context.sessions.get(sessionId)?.child &&
-            (await providerRelayRunLiveness(record, {
-              waitMs: KEPT_AGENT_WAIT_MS,
-              observe: true
-            })) !== 'gone'
+            (await keptAgentAlive(record))
           ) {
             return rewindRefusal('busy')
           }
@@ -302,10 +298,10 @@ export async function rewindStructuredAgentSession(
 }
 
 /** Stop the old child so the next start resumes the fork or starts the fresh session. */
-async function stopForFork(
-  context: StructuredAgentSessionMutationContext,
-  sessionId: string
-): Promise<{ ok: true }> {
+async function stopForFork(context: StructuredAgentSessionMutationContext, sessionId: string) {
   await context.stopAgent(sessionId, { cause: 'evict', resting: true })
-  return { ok: true }
+  return { ok: true as const }
 }
+
+const keptAgentAlive = async (record: Parameters<typeof providerRelayRunLiveness>[0]) =>
+  (await providerRelayRunLiveness(record, { waitMs: KEPT_AGENT_WAIT_MS, observe: true })) !== 'gone'
