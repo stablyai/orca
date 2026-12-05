@@ -116,6 +116,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   settings: WorktreePathSettingsInput
   requestedName?: string
   baseBranch?: string
+  memberBaseBranches?: Record<string, string>
   fallbackId: string
 }): Promise<{
   taskFolderId: string
@@ -139,7 +140,8 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     plan,
     taskRootPath,
     branchName,
-    baseBranch: args.baseBranch
+    baseBranch: args.baseBranch,
+    memberBaseBranches: args.memberBaseBranches
   })
 }
 

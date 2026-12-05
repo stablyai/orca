@@ -7,6 +7,7 @@ import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { TaskFolderPrStatusBadge } from './TaskFolderPrStatusBadge'
 import { TaskFolderRepoCard } from './TaskFolderRepoCard'
 import { TaskFolderRepoFilterBar } from './TaskFolderRepoFilterBar'
 
@@ -239,6 +240,15 @@ export function TaskFolderUnifiedSourceControl({
         selectedRepoRoot={selectedRepoRoot}
         onSelectRepoRoot={setSelectedRepoRoot}
         onRefresh={() => void loadStatus()}
+        rightSlot={
+          <TaskFolderPrStatusBadge
+            repositories={repositories}
+            members={members}
+            onPushAndPr={(rootPath, displayName) =>
+              void handleSinglePushAndPr(rootPath, displayName)
+            }
+          />
+        }
       />
 
       {selectedRepoRoot === anchorCheckoutPath ? (

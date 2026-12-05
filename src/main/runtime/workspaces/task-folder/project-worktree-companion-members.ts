@@ -9,10 +9,16 @@ import type {
   TaskFolderMemberCheckout,
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
-import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
-import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
+import {
+  copyWorktreeIncludedFiles,
+  readWorktreeIncludeFromOrcaYaml
+} from './task-folder-include-copy'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
-import { runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
+import {
+  resolveTaskFolderMemberBaseRef,
+  runTaskFolderGit,
+  taskFolderBranchExists
+} from './task-folder-git'
 
 export type ResolvedWorktreeMember = {
   memberId: string
@@ -20,6 +26,7 @@ export type ResolvedWorktreeMember = {
   kind: 'git' | 'folder'
   sourcePath: string
   repoId?: string
+  defaultRemote?: string
   defaultBaseBranch?: string
   segment: string
 }
@@ -124,6 +131,7 @@ export function resolveProjectPrimaryMembersForWorktree(
       kind: member.kind,
       sourcePath,
       ...(member.repoId ? { repoId: member.repoId } : {}),
+      ...(member.defaultRemote ? { defaultRemote: member.defaultRemote } : {}),
       ...(memberDefaultBase ? { defaultBaseBranch: memberDefaultBase } : {})
     })
   }
@@ -164,31 +172,17 @@ async function rollbackCompanions(items: readonly CompanionRollback[]): Promise<
     try {
       if (item.kind === 'folder') {
         await removeSymlinkOrJunction(item.checkoutPath)
-      } else {
-        await runTaskFolderGit(item.sourcePath, [
-          'worktree',
-          'remove',
-          '--force',
-          item.checkoutPath
-        ])
-        if (item.createdBranch) {
-          await runTaskFolderGit(item.sourcePath, ['branch', '-D', item.createdBranch]).catch(
-            () => undefined
-          )
-        }
+        continue
+      }
+      await runTaskFolderGit(item.sourcePath, ['worktree', 'remove', '--force', item.checkoutPath])
+      if (item.createdBranch) {
+        await runTaskFolderGit(item.sourcePath, ['branch', '-D', item.createdBranch]).catch(
+          () => undefined
+        )
       }
     } catch {
       // Best-effort rollback for partial failures.
     }
-  }
-}
-
-async function readWorktreeIncludeFromOrcaYaml(repoPath: string): Promise<string[] | undefined> {
-  try {
-    const raw = await fs.readFile(path.join(repoPath, 'orca.yaml'), 'utf8')
-    return parseOrcaYaml(raw)?.worktree?.include
-  } catch {
-    return undefined
   }
 }
 
@@ -197,12 +191,13 @@ export async function materializeCompanionMembersForWorktree(args: {
   taskRootPath: string
   anchorCheckoutPath: string
   branchName: string
+  memberBaseBranches?: Record<string, string>
 }): Promise<{
   taskFolderId: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
 }> {
-  const { plan, taskRootPath, anchorCheckoutPath, branchName } = args
+  const { plan, taskRootPath, anchorCheckoutPath, branchName, memberBaseBranches } = args
   const taskFolderId = crypto.randomUUID()
   const members: TaskFolderMemberCheckout[] = [
     {
@@ -253,10 +248,18 @@ export async function materializeCompanionMembersForWorktree(args: {
       }
 
       const existingBranch = await taskFolderBranchExists(companion.sourcePath, branchName)
+      const resolvedBase = existingBranch
+        ? undefined
+        : await resolveTaskFolderMemberBaseRef({
+            repoPath: companion.sourcePath,
+            memberOverrideBase: memberBaseBranches?.[companion.memberId],
+            memberDefaultBase: companion.defaultBaseBranch,
+            memberDefaultRemote: companion.defaultRemote
+          })
       const addArgs = existingBranch
         ? ['worktree', 'add', checkoutPath, branchName]
-        : companion.defaultBaseBranch
-          ? ['worktree', 'add', '-b', branchName, checkoutPath, companion.defaultBaseBranch]
+        : resolvedBase
+          ? ['worktree', 'add', '-b', branchName, checkoutPath, resolvedBase]
           : ['worktree', 'add', '-b', branchName, checkoutPath]
       await runTaskFolderGit(companion.sourcePath, addArgs)
       rollbacks.push({

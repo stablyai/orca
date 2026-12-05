@@ -84,7 +84,8 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         plan: args.multiMemberPlan,
         taskRootPath: args.taskFolderRootPath,
         anchorCheckoutPath: created.path,
-        branchName
+        branchName,
+        memberBaseBranches: request.memberBaseBranches
       })
     } catch (error) {
       await removeWorktree(repo.path, created.path, true, {

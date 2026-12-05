@@ -1724,7 +1724,8 @@ async function performLocalWorktreeCreate(
         plan: multiMemberPlan,
         taskRootPath: taskFolderRootPath,
         anchorCheckoutPath: created.path,
-        branchName
+        branchName,
+        memberBaseBranches: args.memberBaseBranches
       })
     } catch (error) {
       // Roll back the anchor worktree so failed companion creation never orphans it on disk.

@@ -38,6 +38,7 @@ export const WorktreeCreate = lazyZodSchema(() =>
       /** Generated names may skip/retire candidates; absent means user-typed and bypasses that policy. */
       nameWasGenerated: z.boolean().optional(),
       baseBranch: OptionalString,
+      memberBaseBranches: z.record(z.string(), z.string()).optional(),
       compareBaseRef: OptionalString,
       branchNameOverride: OptionalString,
       branchIntent: z

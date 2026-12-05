@@ -2772,6 +2772,11 @@
         "badgeGit": "Git",
         "badgeInitial": "Initial",
         "localOnlyRemote": "Local Git repository (no remote)",
+        "defaultRemoteLabel": "Remote",
+        "defaultRemoteAria": "Default git remote",
+        "defaultBaseBranchLabel": "Base branch",
+        "defaultBaseBranchAria": "Default base branch",
+        "defaultBasePlaceholder": "Default",
         "remove": "Remove member",
         "upgradedToGit": "Detected a Git repository and added {{name}} as Git",
         "refreshNoneFound": "No new repositories found in folder",
@@ -25991,6 +25996,14 @@
       "relink": "Link PR #{{number}}"
     }
   },
+  "newWorkspace": {
+    "memberBaseBranches": {
+      "title": "Member base branches ({{count}})",
+      "overrideCount": "{{count}} overridden",
+      "usingDefaults": "Project defaults",
+      "memberInputAria": "Base branch for {{name}}"
+    }
+  },
   "sourceControl": {
     "sectionAgentStarted": "Started in {{value0}}",
     "actionSaveFailed": "Could not save this action. Try saving it again in Settings.",
@@ -26297,6 +26310,12 @@
       "loadingDiff": "Loading diff...",
       "allRepos": "All repos",
       "refresh": "Refresh repositories",
+      "prSummaryTooltip": "Pull requests across repositories",
+      "prCountSummary": "{{open}}/{{total}} PRs",
+      "prPopoverTitle": "Pull requests",
+      "refreshPrs": "Refresh pull requests",
+      "createPrShort": "Create PR",
+      "noPr": "No PR",
       "committed": "Committed {{name}} ({{hash}})",
       "pushed": "Pushed {{name}} to {{remote}} ({{branch}})",
       "batchCommitted": "Committed {{summary}}",

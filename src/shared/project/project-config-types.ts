@@ -16,6 +16,8 @@ export type ProjectMember = {
   sourceHostId?: ExecutionHostId
   providerIdentity?: ProjectProviderIdentity
   gitRemoteIdentity?: GitRemoteIdentity
+  /** Preferred git remote name when creating TaskFolder worktrees (defaults to origin). */
+  defaultRemote?: string
   defaultBaseBranch?: string
   /** Relative path inside a multi-repo TaskFolder; defaults to displayName when omitted. */
   relativePath?: string

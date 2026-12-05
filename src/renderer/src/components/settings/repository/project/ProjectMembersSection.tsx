@@ -335,7 +335,7 @@ export function ProjectMembersSection({
 
             return (
               <ProjectMemberCard
-                key={member.id}
+                key={`${member.id}:${member.defaultRemote ?? ''}:${member.defaultBaseBranch ?? ''}`}
                 member={member}
                 displayPath={displayPath}
                 remoteCanonicalKey={remoteCanonicalKey}
@@ -343,6 +343,22 @@ export function ProjectMembersSection({
                 cannotRemove={isAnchor || members.length <= 1}
                 saving={saving}
                 onRemove={() => handleRemoveMember(member.id)}
+                onUpdateDefaults={(updates) => {
+                  const nextMembers = members.map((entry) =>
+                    entry.id === member.id
+                      ? {
+                          ...entry,
+                          ...(updates.defaultRemote
+                            ? { defaultRemote: updates.defaultRemote }
+                            : { defaultRemote: undefined }),
+                          ...(updates.defaultBaseBranch
+                            ? { defaultBaseBranch: updates.defaultBaseBranch }
+                            : { defaultBaseBranch: undefined })
+                        }
+                      : entry
+                  )
+                  void persistMembers(nextMembers)
+                }}
               />
             )
           })}

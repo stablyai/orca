@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { ExternalLink, Folder, GitBranch, Globe, Trash2 } from 'lucide-react'
 import type { ProjectMember } from '../../../../../../shared/project/project-types'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
+import { Input } from '../../../ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 
@@ -14,6 +16,7 @@ type ProjectMemberCardProps = {
   cannotRemove: boolean
   saving: boolean
   onRemove: () => void
+  onUpdateDefaults?: (updates: { defaultRemote?: string; defaultBaseBranch?: string }) => void
 }
 
 type RecognizedRemote = {
@@ -75,10 +78,24 @@ export function ProjectMemberCard({
   isAnchor,
   cannotRemove,
   saving,
-  onRemove
+  onRemove,
+  onUpdateDefaults
 }: ProjectMemberCardProps): React.JSX.Element {
   const t = useTranslate()
+  const [remoteDraft, setRemoteDraft] = useState(member.defaultRemote ?? '')
+  const [baseBranchDraft, setBaseBranchDraft] = useState(member.defaultBaseBranch ?? '')
   const remote = recognizeGitRemote(remoteCanonicalKey)
+  const commitDefaults = (): void => {
+    if (!onUpdateDefaults) {
+      return
+    }
+    const nextRemote = remoteDraft.trim() || undefined
+    const nextBase = baseBranchDraft.trim() || undefined
+    if (nextRemote === member.defaultRemote && nextBase === member.defaultBaseBranch) {
+      return
+    }
+    onUpdateDefaults({ defaultRemote: nextRemote, defaultBaseBranch: nextBase })
+  }
   const removeDisabledReason = isAnchor
     ? t(
         'settings.project.members.anchorRemoveDisabled',
@@ -156,6 +173,48 @@ export function ProjectMemberCard({
           {displayPath ? (
             <div title={displayPath} className="truncate font-mono text-2xs text-muted-foreground">
               {formatDisplayPath(displayPath)}
+            </div>
+          ) : null}
+
+          {member.kind === 'git' && onUpdateDefaults ? (
+            <div className="flex flex-wrap items-center gap-2 pt-1.5">
+              <label className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+                <span>{t('settings.project.members.defaultRemoteLabel', 'Remote')}</span>
+                <Input
+                  value={remoteDraft}
+                  onChange={(event) => setRemoteDraft(event.target.value)}
+                  onBlur={commitDefaults}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.currentTarget.blur()
+                    }
+                  }}
+                  disabled={saving}
+                  placeholder="origin"
+                  className="h-6 w-24 px-2 font-mono text-2xs"
+                  aria-label={t('settings.project.members.defaultRemoteAria', 'Default git remote')}
+                />
+              </label>
+              <label className="flex items-center gap-1.5 text-2xs text-muted-foreground">
+                <span>{t('settings.project.members.defaultBaseBranchLabel', 'Base branch')}</span>
+                <Input
+                  value={baseBranchDraft}
+                  onChange={(event) => setBaseBranchDraft(event.target.value)}
+                  onBlur={commitDefaults}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.currentTarget.blur()
+                    }
+                  }}
+                  disabled={saving}
+                  placeholder={t('settings.project.members.defaultBasePlaceholder', 'Default')}
+                  className="h-6 w-32 px-2 font-mono text-2xs"
+                  aria-label={t(
+                    'settings.project.members.defaultBaseBranchAria',
+                    'Default base branch'
+                  )}
+                />
+              </label>
             </div>
           ) : null}
         </div>

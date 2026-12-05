@@ -10,6 +10,7 @@ type TaskFolderRepoFilterBarProps = {
   selectedRepoRoot: string
   onSelectRepoRoot: (root: string) => void
   onRefresh: () => void
+  rightSlot?: React.ReactNode
 }
 
 export function TaskFolderRepoFilterBar({
@@ -17,7 +18,8 @@ export function TaskFolderRepoFilterBar({
   totalChanges,
   selectedRepoRoot,
   onSelectRepoRoot,
-  onRefresh
+  onRefresh,
+  rightSlot
 }: TaskFolderRepoFilterBarProps): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -59,6 +61,7 @@ export function TaskFolderRepoFilterBar({
           )
         })}
       </div>
+      {rightSlot}
       <Button
         type="button"
         variant="ghost"

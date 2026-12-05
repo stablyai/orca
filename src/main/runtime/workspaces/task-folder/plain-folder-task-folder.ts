@@ -7,7 +7,11 @@ import type {
 } from '../../../../shared/project/task-folder/task-folder-types'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
-import { runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
+import {
+  resolveTaskFolderMemberBaseRef,
+  runTaskFolderGit,
+  taskFolderBranchExists
+} from './task-folder-git'
 import type { ProjectMultiMemberWorktreePlan } from './project-worktree-companion-members'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { resolvePlainFolderMemberRelativePath } from './plain-folder-task-folder-plan'
@@ -32,25 +36,6 @@ async function readWorktreeIncludeFromOrcaYaml(repoPath: string): Promise<string
   } catch {
     return undefined
   }
-}
-
-async function resolveGitBaseRef(
-  repoPath: string,
-  requestedBaseBranch: string | undefined,
-  memberDefaultBase: string | undefined
-): Promise<string | undefined> {
-  const candidates = [requestedBaseBranch, memberDefaultBase].filter((value): value is string =>
-    Boolean(value?.trim())
-  )
-  for (const ref of candidates) {
-    try {
-      await runTaskFolderGit(repoPath, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
-      return ref
-    } catch {
-      // Fall back to the next candidate or HEAD.
-    }
-  }
-  return undefined
 }
 
 async function rollbackMaterialized(
@@ -92,13 +77,14 @@ export async function materializePlainFolderTaskFolder(args: {
   taskRootPath: string
   branchName: string
   baseBranch?: string
+  memberBaseBranches?: Record<string, string>
 }): Promise<{
   taskFolderId: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
   linkedRootEntries: string[]
 }> {
-  const { plan, taskRootPath, branchName, baseBranch } = args
+  const { plan, taskRootPath, branchName, baseBranch, memberBaseBranches } = args
   const taskFolderId = crypto.randomUUID()
   const members: TaskFolderMemberCheckout[] = []
   const extraRoots: string[] = []
@@ -153,7 +139,13 @@ export async function materializePlainFolderTaskFolder(args: {
       const existingBranch = await taskFolderBranchExists(companion.sourcePath, branchName)
       const resolvedBase = existingBranch
         ? undefined
-        : await resolveGitBaseRef(companion.sourcePath, baseBranch, companion.defaultBaseBranch)
+        : await resolveTaskFolderMemberBaseRef({
+            repoPath: companion.sourcePath,
+            memberOverrideBase: memberBaseBranches?.[companion.memberId],
+            requestedBaseBranch: baseBranch,
+            memberDefaultBase: companion.defaultBaseBranch,
+            memberDefaultRemote: companion.defaultRemote
+          })
       const addArgs = existingBranch
         ? ['worktree', 'add', checkoutPath, branchName]
         : resolvedBase

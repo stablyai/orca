@@ -36,6 +36,7 @@ export async function createFolderWorkspace(
     settings: store.getSettings(),
     requestedName: args.branchNameOverride || displayNameRequest.value || args.name,
     baseBranch: args.baseBranch,
+    memberBaseBranches: args.memberBaseBranches,
     fallbackId: instanceId
   })
   let meta: ReturnType<Store['setWorktreeMeta']>
