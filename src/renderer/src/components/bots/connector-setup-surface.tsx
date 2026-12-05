@@ -46,7 +46,7 @@ export function ConnectorSetupPill({
       className={cn(
         'fixed bottom-9 left-1/2 flex w-[min(372px,calc(100vw-24px))] -translate-x-1/2 items-center gap-1.5 rounded-xl border pr-1 text-[13px] text-popover-foreground',
         highlightResume
-          ? 'min-h-[42px] border-(--notice-border) bg-(--notice-surface) py-1 pl-1.5 shadow-notice'
+          ? 'min-h-[42px] border-(--notice-border) bg-(--notice-surface) py-1 pl-1.5 shadow-notice [--accent:var(--notice-accent)] [--accent-foreground:var(--notice-accent-foreground)]'
           : 'h-9 border-floating-border bg-popover pl-0.5 shadow-floating',
         aboveWorkspace ? 'z-[47]' : 'z-40'
       )}
@@ -70,7 +70,7 @@ export function ConnectorSetupPill({
         variant={highlightResume ? 'default' : 'ghost'}
         className={
           highlightResume
-            ? 'h-auto min-h-8 max-w-[65%] bg-popover-foreground px-2.5 py-1 text-center text-[13px] leading-tight wrap-anywhere whitespace-normal text-popover transition-none hover:bg-popover-foreground'
+            ? 'h-auto min-h-8 max-w-[45%] bg-popover-foreground px-2.5 py-1 text-center text-[13px] leading-tight wrap-anywhere whitespace-normal text-popover transition-none hover:bg-popover-foreground hover:underline'
             : undefined
         }
         onClick={onExpand}
