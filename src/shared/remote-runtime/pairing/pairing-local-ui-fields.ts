@@ -11,6 +11,7 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'workspaceHostOrder',
   // A phone-width browser and a desktop window each choose their own left sidebar, and old hosts reject the unknown key.
   'sidebarOpen',
+  'hideSleepingProjectKeys',
   // UI zoom scales the window it is set in; a browser's choice would rescale the desktop's windows.
   'uiZoomLevel',
   // Activity bar placement is a per-viewport layout choice like sidebarOpen; older hosts reject the new key.

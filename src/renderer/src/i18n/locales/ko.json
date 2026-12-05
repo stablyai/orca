@@ -24437,6 +24437,10 @@
     }
   },
   "sidebar": {
+    "projectSleeping": {
+      "hide": "슬립 작업트리 숨기기",
+      "show": "슬립 작업트리 표시하기"
+    },
     "botsSplit": {
       "resize": "봇 및 프로젝트 영역 크기 조정"
     },
