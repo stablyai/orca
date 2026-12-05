@@ -6,9 +6,20 @@ import { resolveRuntimeWorktreeByPath } from '../workspaces/web-runtime-worktree
 
 export function createGitCommitActionsApi(): Pick<
   PreloadApi['git'],
-  'createBranch' | 'cherryPick' | 'revert' | 'sequencerAbort' | 'sequencerContinue'
+  | 'commitIdentity'
+  | 'createBranch'
+  | 'cherryPick'
+  | 'revert'
+  | 'sequencerAbort'
+  | 'sequencerContinue'
 > {
   return {
+    commitIdentity: async ({ worktreePath }) => {
+      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
+      return callRuntimeResult('git.commitIdentity', {
+        worktree: toRuntimeWorktreeSelector(worktree.id)
+      })
+    },
     createBranch: async ({ worktreePath, name, startPoint }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult('git.createBranch', {

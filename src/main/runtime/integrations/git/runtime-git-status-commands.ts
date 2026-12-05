@@ -28,6 +28,7 @@ import {
   type RuntimeGitTarget
 } from './runtime-git-command-target'
 import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
+import { readCommitIdentity } from '../../../git/source-control/mutations/read-commit-identity'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 
@@ -93,6 +94,15 @@ export class RuntimeGitStatusCommands {
   async getRuntimeGitConflictOperation(worktreeSelector: string): Promise<GitConflictOperation> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).detectConflictOperation(target.worktree.path)
+  }
+
+  async readRuntimeGitCommitIdentity(worktreeSelector: string) {
+    const target = await resolveGatedGitTarget(this.host, worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    return readCommitIdentity(target.worktree.path, {
+      ...localGitOptionsForTarget(target),
+      admissionTier: 'background'
+    })
   }
 
   async getRuntimeGitMutationInFlight(worktreeSelector: string): Promise<GitMutationInFlight> {

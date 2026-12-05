@@ -66,6 +66,7 @@ const FILESYSTEM_GIT_COMMIT_CHANNELS = [
   'git:sequencerContinue',
   'git:cherryPick',
   'git:revert',
+  'git:commitIdentity',
   'git:commit',
   'git:completeMerge'
 ] as const

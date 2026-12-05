@@ -32,6 +32,7 @@ import {
   RepoReorder,
   RepoSearchRefs,
   RepoSetBaseRef,
+  RepoSetCommitIdentity,
   RepoSetHidden,
   RepoSparsePresetRemove,
   RepoSparsePresetSave,
@@ -216,6 +217,26 @@ export const REPO_METHODS = [
     ...notShared('workspace'),
     params: RepoReorder,
     handler: async (params, { runtime }) => runtime.reorderRepos(params.orderedIds)
+  }),
+  defineMethod({
+    name: 'repo.commitIdentity',
+    permission: 'workspace',
+    params: RepoWithHost,
+    handler: (params, { runtime }) =>
+      runtime.repositoryCommitIdentity.read(
+        hostQualifiedRepoSelector(params.repo, params.repoHostId)
+      )
+  }),
+  defineMethod({
+    name: 'repo.setCommitIdentity',
+    permission: 'workspace',
+    params: RepoSetCommitIdentity,
+    handler: (params, { runtime }) =>
+      runtime.repositoryCommitIdentity.write(
+        hostQualifiedRepoSelector(params.repo, params.repoHostId),
+        params.identity,
+        params.expected
+      )
   }),
   defineMethod({
     name: 'repo.setBaseRef',
