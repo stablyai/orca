@@ -91,6 +91,6 @@ Every component has `id` and `component`; optional `@accessibility`
 
 Inputs and Buttons take `@checks`:
 `[{"condition":{"@call":"required","args":{"value":{"@path":"/email"}}},"message":"Required"}]`
-(`required`, `email`, `regex`, `length`, `numeric`, `and`, `or`, `not`). A Button whose checks fail
-is disabled. In a list template, paths without a leading `/` read the current item and
+(`required`, `email`, `regex`, `length`, `numeric`, `and`, `or`, `not`). A `regex` check fails a value
+over 256 characters. A Button whose checks fail is disabled. In a list template, paths without a leading `/` read the current item and
 `{"@call":"@index"}` is its position.

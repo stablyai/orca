@@ -70,17 +70,20 @@ export function isOrcaUiRegexSafe(pattern: string): boolean {
   return true
 }
 
-/** The check's answer, or null for a pattern Orca won't run (the card's own check then passes). */
+/** The check's answer, or null for a pattern Orca won't run (the card's own check then passes).
+ *  A value over the input cap fails without being matched: a prefix could pass a check the whole fails. */
 export function orcaUiRegexTest(pattern: string, value: string): boolean | null {
   if (!isOrcaUiRegexSafe(pattern)) {
     return null
   }
+  if (
+    value.length > MAX_REGEX_INPUT &&
+    (value.length > MAX_REGEX_INPUT * 2 || Array.from(value).length > MAX_REGEX_INPUT)
+  ) {
+    return false
+  }
   try {
-    return new RegExp(pattern, 'u').test(
-      Array.from(value.slice(0, MAX_REGEX_INPUT * 2))
-        .slice(0, MAX_REGEX_INPUT)
-        .join('')
-    )
+    return new RegExp(pattern, 'u').test(value)
   } catch {
     return null
   }
