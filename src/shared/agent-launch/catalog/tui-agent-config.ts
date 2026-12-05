@@ -338,7 +338,11 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  // AtomCode refuses a positional prompt as an unknown subcommand and has no --prefill flag, so the
+  // prompt goes into the running TUI; `-p` is its headless one-shot and would not open a pane.
+  // prettier-ignore
+  atomcode: { detectCmd: 'atomcode', launchCmd: 'atomcode', expectedProcess: 'atomcode', promptInjectionMode: 'stdin-after-start' }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(
