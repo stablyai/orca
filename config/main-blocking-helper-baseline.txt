@@ -196,7 +196,7 @@
 1 src/main/claude/conversation-naming/claude-naming-invocation.ts
 15 src/main/claude/hook-service.ts
 2 src/main/claude/hooks/claude-profile-hook-target.ts
-1 src/main/claude/hooks/statusline-install.ts
+2 src/main/claude/hooks/statusline-install.ts # one-shot hook install: writes the paired Windows bounded stdin reader beside claude-statusline.cmd
 3 src/main/claude/hooks/windows-hook-files.ts
 2 src/main/claude/structured/claude-structured-session-adapter.ts
 1 src/main/claude/structured/launch/claude-structured-child-env.ts
