@@ -8322,6 +8322,8 @@
               "lockedReason": "Bu çalışma alanı Git tarafından kilitlendi. Git şunu bildirdi: {{value0}}. Reposundan git worktree unlock <worktree-path> komutunu çalıştırın, ardından silmeyi tekrar deneyin.",
               "unstoppedPty": "Orca, bu çalışma alanındaki tüm terminallerin kapandığını doğrulayamadığı için herhangi bir dosya silmeden önce durdu. Yine de kaldırmak için Zorla Sil'i kullanın.",
               "unstoppedPtyLive": "Bu çalışma alanında hâlâ çalışan terminaller var, bu nedenle Orca herhangi bir dosya silmeden önce durdu. Zorla Sil bunları sonlandırır ve içerdikleri commit'lenmemiş çalışmaları siler.",
+              "runningAgentSession": "Orca, bu çalışma alanındaki tüm ajan oturumlarının kapandığını doğrulayamadı. Yine de kaldırmak için Zorla Sil'i kullanın.",
+              "runningAgentSessionLive": "Bu çalışma alanında Orca'nın kapatamadığı hâlâ çalışan ajan oturumları var. Zorla Sil, içerdikleri tüm çalışmaları siler.",
               "submodules": "Bu çalışma alanı alt modüller içerdiğinden Git onu yalnızca Zorla Sil ile siler. Zorla Sil, bu alt modüllerdeki hiç gönderilmemiş commit'leri, yerel branch'leri ve stash'leri de kalıcı olarak kaldırır."
             },
             "failure": {
@@ -26046,6 +26048,7 @@
       "keepChildren": "Altları koru",
       "forceReason": {
         "runningAgentSession": "Bir ajan oturumu hâlâ çalıştığı için silinemedi.",
+        "runningAgentSessionUnconfirmed": "Tüm ajan oturumlarının kapandığı doğrulanamadı.",
         "unstoppedPty": "Bir terminal işlemi hâlâ çalıştığı için silinemedi.",
         "submodules": "Alt modüller içeriyor. Zorla silme işlemi gönderilmemiş commit, yerel dal ve stash'lerini kalıcı olarak kaldırır.",
         "orphanDirectory": "Çalışma alanı klasörü Git kaydı olmadan diskte kalıyor.",
