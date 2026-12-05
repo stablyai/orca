@@ -29091,6 +29091,7 @@
         "sentry": "Examinez les erreurs et les événements qui les causent",
         "datadog": "Recherchez dans les journaux, les métriques et les moniteurs",
         "posthog": "Interrogez les analyses produit et les feature flags",
+        "logbrew": "Examinez les erreurs avec leurs journaux, traces et versions",
         "cloudflare": "Gérez les Workers, le DNS et le reste d’un compte",
         "supabase": "Interrogez les bases de données et gérez les projets",
         "neon": "Exécutez du SQL et gérez les branches Postgres",

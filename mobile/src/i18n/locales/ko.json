@@ -8486,6 +8486,7 @@
         "sentry": "오류와 그 뒤의 이벤트 살펴보기",
         "datadog": "로그, 지표, 모니터 검색",
         "posthog": "제품 분석과 기능 플래그 조회",
+        "logbrew": "로그, 트레이스, 릴리스와 함께 오류 살펴보기",
         "cloudflare": "Workers, DNS 등 계정 전체 관리",
         "supabase": "데이터베이스 조회 및 프로젝트 관리",
         "neon": "SQL 실행 및 Postgres 브랜치 관리",

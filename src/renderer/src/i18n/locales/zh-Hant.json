@@ -28275,6 +28275,7 @@
         "sentry": "調查錯誤及其背後的事件",
         "datadog": "搜尋記錄、指標和監控",
         "posthog": "查詢產品分析和功能旗標",
+        "logbrew": "連同記錄、追蹤和版本一起調查錯誤",
         "cloudflare": "管理 Workers、DNS 以及帳號的其他內容",
         "supabase": "查詢資料庫並管理專案",
         "neon": "執行 SQL 並管理 Postgres 分支",

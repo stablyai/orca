@@ -7765,6 +7765,7 @@
         "sentry": "Investigue erros e os eventos por trás deles",
         "datadog": "Pesquise logs, métricas e monitores",
         "posthog": "Consulte análises de produto e feature flags",
+        "logbrew": "Investigue erros com seus logs, traces e releases",
         "cloudflare": "Gerencie Workers, DNS e o resto de uma conta",
         "supabase": "Consulte bancos de dados e gerencie projetos",
         "neon": "Execute SQL e gerencie branches do Postgres",
