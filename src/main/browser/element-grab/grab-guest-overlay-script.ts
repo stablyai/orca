@@ -37,8 +37,14 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
       currentEl = null;
       return;
     }
-    currentEl = el;
     var rect = topViewportRect(el);
+    if (!rect) {
+      highlightBox.style.display = 'none';
+      hoverLabel.style.display = 'none';
+      currentEl = null;
+      return;
+    }
+    currentEl = el;
     highlightBox.style.left = rect.x + 'px';
     highlightBox.style.top = rect.y + 'px';
     highlightBox.style.width = rect.width + 'px';

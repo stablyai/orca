@@ -80,6 +80,14 @@ export function createBrowserGuestPickerAuthority(
   let pressed: Element | null = null
   const queuedAdditivePicks: Element[] = []
   const MAX_QUEUED_ADDITIVE_PICKS = 16
+  // Remember each resolved pick's document so cross-document adoptNode into another connected frame still invalidates it.
+  const pickedDocuments = new WeakMap<Element, Document | null>()
+  const rememberPick = (element: Element | null): Element | null => {
+    if (element) {
+      pickedDocuments.set(element, element.ownerDocument)
+    }
+    return element
+  }
   const recordPressed = (element: Element | null, additive: boolean): void => {
     pressed = element
     if (additive && element) {
@@ -172,8 +180,15 @@ export function createBrowserGuestPickerAuthority(
       }
     }
   }
+  function isOwnedInOriginalDocument(element: Element): Element[] | null {
+    const expected = pickedDocuments.get(element)
+    if (!element.isConnected || (expected !== undefined && element.ownerDocument !== expected)) {
+      return null
+    }
+    return frameChain(element)
+  }
   function snapshot(element: Element): PickedSnapshot | false {
-    const frames = element.isConnected ? frameChain(element) : null
+    const frames = isOwnedInOriginalDocument(element)
     if (!frames) {
       return false
     }
@@ -238,7 +253,9 @@ export function createBrowserGuestPickerAuthority(
         if (!element || element === owned) {
           return null
         }
-        return element.getAttribute(BROWSER_GRAB_HOVER_ATTRIBUTE) === marker ? element : null
+        return element.getAttribute(BROWSER_GRAB_HOVER_ATTRIBUTE) === marker
+          ? rememberPick(element)
+          : null
       }
       if (
         pressed &&
@@ -249,7 +266,7 @@ export function createBrowserGuestPickerAuthority(
         if (matchIndex !== -1) {
           queuedAdditivePicks.splice(matchIndex, 1)
         }
-        return pressed
+        return rememberPick(pressed)
       }
       const queuedIndex = queuedAdditivePicks.findIndex(
         (candidate) =>
@@ -258,7 +275,7 @@ export function createBrowserGuestPickerAuthority(
           candidate.getAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE) === marker
       )
       if (queuedIndex !== -1) {
-        return queuedAdditivePicks.splice(queuedIndex, 1)[0]
+        return rememberPick(queuedAdditivePicks.splice(queuedIndex, 1)[0] ?? null)
       }
       return null
     },
@@ -270,7 +287,7 @@ export function createBrowserGuestPickerAuthority(
       }
       return stepped
     },
-    present: (element) => element.isConnected && frameChain(element) !== null,
+    present: (element) => isOwnedInOriginalDocument(element) !== null,
     snapshot,
     trustedTarget: (element, described) => {
       const box = snapshot(element)

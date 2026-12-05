@@ -97,6 +97,7 @@ export const GRAB_GUEST_REACT_SCRIPT = `  // Only this document's scroll moves m
 
   function extractPayload(el) {
     var rect = topViewportRect(el);
+    if (!rect) throw new Error('Element is no longer in this document');
     var react = getReactMetadata(el);
     return {
       page: {

@@ -93,7 +93,15 @@ export function deepElementFromPoint(pointX: number, pointY: number): Element | 
         y -= offset.y
         inner = doc.elementFromPoint(x, y)
         if (inner && (inner.localName === 'html' || inner.localName === 'body')) {
-          break
+          const bgShadow = inner.shadowRoot
+          const shadowHit =
+            bgShadow && bgShadow.nodeType === DOCUMENT_FRAGMENT_NODE
+              ? bgShadow.elementFromPoint(x, y)
+              : null
+          if (!shadowHit || shadowHit === inner) {
+            break
+          }
+          inner = shadowHit
         }
       }
       if (!inner || inner === element) {

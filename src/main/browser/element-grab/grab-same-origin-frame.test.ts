@@ -7,8 +7,10 @@ import {
   buildBrowserAnnotationViewportBridgeScript
 } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
 import { createBrowserGuestPickerAuthority } from '../../../preload/browser/element-grab/browser-guest-picker-authority'
+import { clampGrabPayload } from './browser-grab-payload'
 import { executeGrabScript, requestGrabExecution } from './grab-guest-execution'
 import { GRAB_GUEST_ARM_SCRIPT } from './grab-guest-script'
+import { isPickedElementPresent, retainPickedElement } from './grab-picked-element'
 import { attachGrabExecutionTransport } from './testing/grab-execution-transport-fixture'
 
 // happy-dom has no layout, so boxes and hit tests are stubbed; frame offsets come from these numbers.
@@ -229,7 +231,91 @@ it('accepts connected same-origin frame targets in the preload and rejects detac
   expect(authority.present(again)).toBe(false)
 })
 
-it("reports Annotate's marked element inside a same-origin iframe in top-viewport coordinates", async () => {
+it('rejects a retained pick adopted into a connected same-origin iframe', async () => {
+  const topButton = document.createElement('button')
+  topButton.id = 'top-btn'
+  topButton.textContent = 'Top'
+  document.body.append(topButton)
+  box(topButton, 10, 10, 80, 30)
+  hitOnlyAt(document, 20, 20, topButton)
+
+  const frame = await sameOriginFrame(document, '<!doctype html><div id="slot"></div>')
+  const { guest } = armedGuest()
+  await expect(
+    executeGrabScript(guest, GRAB_GUEST_ARM_SCRIPT, { overlayControl: true })
+  ).resolves.toBe(true)
+
+  const pick = requestGrabExecution(guest, '', {
+    selection: true,
+    capturePick: 'held',
+    overlayAction: { action: 'awaitClick' }
+  })
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector('#__orca-grab-host')?.hasAttribute('data-orca-grab-awaiting')
+    ).toBe(true)
+  )
+  window.dispatchEvent(trusted(new MouseEvent('click', { clientX: 20, clientY: 20, detail: 1 })))
+  const execution = await pick
+  const payload = execution.ok ? clampGrabPayload(execution.value) : null
+  const selectionId = payload?.page.selectionId
+  if (!selectionId) {
+    throw new Error('Missing selectionId')
+  }
+  await expect(retainPickedElement(guest, selectionId)).resolves.toBe(true)
+  await expect(isPickedElementPresent(guest, selectionId)).resolves.toBe(true)
+
+  // Moving the picked node into a connected same-origin iframe changes its ownerDocument.
+  const frameDoc = frame.contentDocument!
+  frameDoc.body.append(frameDoc.adoptNode(topButton))
+  await expect(isPickedElementPresent(guest, selectionId)).resolves.toBe(false)
+  await expect(
+    requestGrabExecution(guest, '', { pick: { operation: 'snapshot', selectionId } })
+  ).resolves.toEqual({ ok: true, value: false })
+  await expect(executeGrabScript(guest, '', { clean: true })).resolves.toBe(true)
+})
+
+it('enters an open shadow root hosted on an iframe body while keeping blank space as the iframe', async () => {
+  const frame = await sameOriginFrame(document, '<!doctype html><span>seed</span>')
+  const frameDoc = frame.contentDocument!
+  const bodyShadow = frameDoc.body.attachShadow({ mode: 'open' })
+  const button = frameDoc.createElement('button')
+  button.id = 'in-body-shadow'
+  button.textContent = 'Body shadow'
+  bodyShadow.append(button)
+  box(frame, 40, 20, 200, 120)
+  box(button, 15, 25, 60, 24)
+
+  hitOnlyAt(document, 70, 55, frame)
+  hitOnlyAt(frameDoc, 30, 35, frameDoc.body)
+  let shadowHit: Element | null = button
+  bodyShadow.elementFromPoint = (x: number, y: number) => (x === 30 && y === 35 ? shadowHit : null)
+
+  const { guest } = armedGuest()
+  await executeGrabScript(guest, GRAB_GUEST_ARM_SCRIPT, { overlayControl: true })
+  window.dispatchEvent(trusted(new MouseEvent('mousemove', { clientX: 70, clientY: 55 })))
+  await expect(hoverRead(guest)).resolves.toMatchObject({
+    ok: true,
+    value: {
+      target: {
+        tagName: 'button',
+        selector: 'button#in-body-shadow',
+        rectViewport: { x: 55, y: 45, width: 60, height: 24 }
+      }
+    }
+  })
+
+  // Blank space inside the body shadow root still resolves to the iframe itself.
+  shadowHit = null
+  window.dispatchEvent(trusted(new MouseEvent('mousemove', { clientX: 70, clientY: 55 })))
+  await expect(hoverRead(guest)).resolves.toMatchObject({
+    ok: true,
+    value: { target: { tagName: 'iframe' } }
+  })
+  await executeGrabScript(guest, '', { clean: true })
+})
+
+it("updates Annotate's target on ancestor frame resize and drops it when the frame is removed", async () => {
   const frame = await sameOriginFrame(document, "<!doctype html><button id='inside'>x</button>")
   const button = frame.contentDocument!.getElementById('inside')!
   box(frame, 100, 50, 300, 200)
@@ -247,12 +333,26 @@ it("reports Annotate's marked element inside a same-origin iframe in top-viewpor
         token
       })}`
     )()
+  const prefix = `${BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX}${token}:`
+  const lastReport = () => JSON.parse(String(debug.mock.calls.at(-1)?.[0]).slice(prefix.length))
   try {
     run(true)
-    const prefix = `${BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX}${token}:`
     await vi.waitFor(() => expect(debug).toHaveBeenCalled())
-    const report = JSON.parse(String(debug.mock.calls.at(-1)?.[0]).slice(prefix.length))
-    expect(report.target).toEqual({ x: 110, y: 70, width: 80, height: 30 })
+    expect(lastReport().target).toEqual({ x: 110, y: 70, width: 80, height: 30 })
+
+    // Widening the iframe shifts a right-aligned button without resizing the button itself.
+    const callsBeforeResize = debug.mock.calls.length
+    box(button, 90, 20, 80, 30)
+    frame.contentWindow!.dispatchEvent(new Event('resize'))
+    await vi.waitFor(() => expect(debug.mock.calls.length).toBeGreaterThan(callsBeforeResize))
+    expect(lastReport().target).toEqual({ x: 190, y: 70, width: 80, height: 30 })
+
+    // Removing the iframe must drop the target instead of projecting iframe-local coordinates.
+    const callsBeforeRemove = debug.mock.calls.length
+    frame.remove()
+    window.dispatchEvent(new Event('scroll'))
+    await vi.waitFor(() => expect(debug.mock.calls.length).toBeGreaterThan(callsBeforeRemove))
+    expect(lastReport().target).toBeNull()
   } finally {
     run(false)
     debug.mockRestore()

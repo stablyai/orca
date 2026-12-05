@@ -44,10 +44,11 @@ export const COMPOSED_TREE_SCRIPT = `  function composedParent(element) {
   }
 
   function topViewportRect(element) {
+    var frames = frameChain(element);
+    if (!frames) return null;
     var rect = element.getBoundingClientRect();
     var x = rect.x;
     var y = rect.y;
-    var frames = frameChain(element) || [];
     for (var i = 0; i < frames.length; i++) {
       var offset = frameContentOffset(frames[i]);
       x += offset.x;
@@ -57,7 +58,7 @@ export const COMPOSED_TREE_SCRIPT = `  function composedParent(element) {
   }
 
   // Hit testing stops at shadow hosts and frames; open roots and same-origin frame documents are entered.
-  // A frame's own html or body is its background, so the frame itself stays the hit there.
+  // A frame's own html or body is its background unless it hosts an open shadow root with a hit inside.
   function deepElementFromPoint(x, y) {
     var el = document.elementFromPoint(x, y);
     try {
@@ -73,13 +74,28 @@ export const COMPOSED_TREE_SCRIPT = `  function composedParent(element) {
           x -= offset.x;
           y -= offset.y;
           inner = doc.elementFromPoint(x, y);
-          if (inner && (inner.localName === 'html' || inner.localName === 'body')) break;
+          if (inner && (inner.localName === 'html' || inner.localName === 'body')) {
+            var bgShadow = inner.shadowRoot;
+            var shadowHit = bgShadow && bgShadow.nodeType === 11 ? bgShadow.elementFromPoint(x, y) : null;
+            if (!shadowHit || shadowHit === inner) break;
+            inner = shadowHit;
+          }
         }
         if (!inner || inner === el) break;
         el = inner;
       }
     } catch (e) {}
     return el;
+  }
+
+  // Ancestor same-origin frame windows above the target, for frame viewport resize listeners.
+  function frameWindowsAbove(element) {
+    var windows = [];
+    var frames = frameChain(element) || [];
+    for (var i = 0; i < frames.length; i++) {
+      if (frames[i].contentWindow) windows.push(frames[i].contentWindow);
+    }
+    return windows;
   }
 
   // Scroll events don't leave a shadow root or a frame's window, so trackers listen on each one above the target.
@@ -93,7 +109,7 @@ export const COMPOSED_TREE_SCRIPT = `  function composedParent(element) {
         if (parent && parent.nodeType === 11 && parent.host) roots.push(parent);
       }
       if (i < frames.length) {
-        roots.push(frames[i].contentWindow);
+        if (frames[i].contentWindow) roots.push(frames[i].contentWindow);
         node = frames[i];
       }
     }
