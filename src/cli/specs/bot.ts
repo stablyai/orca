@@ -15,7 +15,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Propose a new bot to your owner as a card in your chat; it is created only when they accept',
     usage:
-      'orca bot create --offer --name <name> --purpose <one sentence> [--on <saved Orca server>] [--template <id>] [--agent <agent>] [--watches <text>] [--does <text>] [--reports <text>] [--worktree <selector>]... [--json]',
+      'orca bot create --offer --name <name> --purpose <one sentence> [--on <saved Orca server>] [--template <id>] [--agent <agent>] [--model <model>] [--effort <level>] [--watches <text>] [--does <text>] [--reports <text>] [--worktree <selector>]... [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'name',
@@ -24,6 +24,8 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'purpose',
       'template',
       'agent',
+      'model',
+      'effort',
       'watches',
       'does',
       'reports',
@@ -35,7 +37,8 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       '--on names the saved Orca server where the bot would live. Omit it to propose a bot on this chat’s computer. --environment still selects the runtime receiving the command. A remote offer requires remote creation support to accept and cannot include --worktree.',
       '--purpose becomes the first line of its SOUL.md, written before its first turn; it starts by reading and reporting only. --template takes a built-in template id (pr-review, release, support…; a wrong id lists them all) and fills --name, --purpose, --watches, --does and --reports when you leave them out.',
       "--worktree takes id:<id> or name:<workspace name>, as `orca worktree ps` shows them; the new bot's first turn takes each over. Repeat it for several.",
-      '--agent: the agent the new bot runs on (claude, codex…; a wrong id lists them all). Your owner sees it on the card and can change it. Default: the agent you run on.'
+      '--agent: the agent the new bot runs on (claude, codex…; a wrong id lists them all). Your owner sees it on the card and can change it. Default: the agent you run on.',
+      '--model and --effort set the model and reasoning effort its chats start on; --model needs --agent, and --effort needs --model. If your owner picks another agent on the card, the bot starts on that agent’s defaults. Your owner can change them later with `orca bot edit`.'
     ]
   },
   {

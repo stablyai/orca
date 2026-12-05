@@ -140,6 +140,10 @@ export const BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY = 'bots.offer-answer.v1' as co
 // would make the bot on its proposer's agent, so the CLI sends it only where this is advertised.
 export const BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY = 'bots.create-offer-agent.v1' as const
 
+// Host takes `launch` on bots.createOffer and keeps it on the card; an older host drops it, and the
+// card would make the bot on default settings, so the CLI sends it only where this is advertised.
+export const BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY = 'bots.create-offer-launch.v1' as const
+
 // Older proposers drop `on` and would show a local offer.
 export const BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY =
   'bots.create-offer-destination.v1' as const
@@ -189,6 +193,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
+  BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY,
   BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY
