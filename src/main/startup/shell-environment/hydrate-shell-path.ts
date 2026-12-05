@@ -10,7 +10,7 @@ import {
   uniquePathSegments
 } from './windows-shell-path-ownership'
 import { bindShellProbeLifetime } from './shell-probe-lifetime'
-import { moveMsysSegmentsLast } from './windows-msys-path-segments'
+import { moveMsysSegmentsLast, setConfiguredGitBashPath } from './windows-msys-path-segments'
 
 // GUI launches miss shell-profile PATH entries; probe the login shell instead of hardcoding every tool directory.
 
@@ -48,6 +48,7 @@ export function _resetHydrateShellPathCache(): void {
   launchPathOverride = null
   configuredWindowsShell = 'powershell.exe'
   configuredWindowsGitBashPath = null
+  setConfiguredGitBashPath(null)
   configuredWindowsFallbackShell = null
   windowsShellConfigurationVersion = 0
   windowsPathOwnership.reset()
@@ -284,6 +285,7 @@ export function configureWindowsShellPathHydration(
   windowsPathOwnership.restore(process.env)
   configuredWindowsShell = next
   configuredWindowsGitBashPath = gitBashPath
+  setConfiguredGitBashPath(gitBashPath)
   configuredWindowsFallbackShell = fallbackShell
   windowsShellConfigurationVersion += 1
   cached = null

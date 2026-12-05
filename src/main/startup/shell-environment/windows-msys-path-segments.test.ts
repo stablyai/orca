@@ -5,6 +5,7 @@ import {
   mergePathSegments
 } from './hydrate-shell-path'
 import { moveMsysSegmentsLast, resolveGitInstallRoot } from './windows-msys-path-segments'
+import { mergeWindowsPathSegments } from '../../pty/environment/windows-path-segment-merge'
 
 const GIT_BASH = 'C:\\Program Files\\Git\\bin\\bash.exe'
 const SYSTEM32 = 'C:\\WINDOWS\\system32'
@@ -40,6 +41,18 @@ it('puts MSYS directories after every Windows directory', () => {
     'C:\\Program Files\\Git\\usr\\bin',
     'C:\\Program Files\\Git\\usr\\bin\\vendor_perl'
   ])
+})
+
+it('keeps MSYS directories behind the saved PATH it merges into a Git Bash capture', () => {
+  // Agent launches and terminals merge the saved PATH, which ranks unsaved profile entries first.
+  const env = { Path: LOGIN_SHELL_PATH.join(';') }
+  const saved = [SYSTEM32, 'C:\\WINDOWS', 'C:\\Program Files\\Git\\cmd']
+  mergeWindowsPathSegments(env, saved, 'win32', {}, GIT_BASH)
+  const segments = env.Path.split(';')
+  expect(segments[0]).toBe('C:\\Users\\dev\\bin')
+  expect(segments.indexOf(SYSTEM32)).toBeLessThan(
+    segments.indexOf('C:\\Program Files\\Git\\usr\\bin')
+  )
 })
 
 it('leaves the order alone when no Git Bash install is known', () => {

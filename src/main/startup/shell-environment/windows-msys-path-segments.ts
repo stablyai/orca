@@ -5,6 +5,18 @@ import { windowsPathSegmentKey } from './windows-shell-path-ownership'
 // would otherwise shadow the Windows tools of the same name.
 const MSYS_TREES = ['usr', 'mingw64', 'mingw32', 'clangarm64']
 
+// Why: kept here, apart from the hydration module, so PATH merges outside startup can read it cheaply.
+let configuredGitBashPath: string | null = null
+
+/** The Git Bash that profile hydration runs on Windows, or null when the terminal shell is not Git Bash. */
+export function setConfiguredGitBashPath(gitBashPath: string | null): void {
+  configuredGitBashPath = gitBashPath
+}
+
+export function getConfiguredGitBashPath(): string | null {
+  return configuredGitBashPath
+}
+
 /** Resolve the Git for Windows install root from `<root>\bin\bash.exe` or `<root>\usr\bin\bash.exe`. */
 export function resolveGitInstallRoot(gitBashPath: string): string | null {
   const normalized = pathWin32.normalize(gitBashPath)
