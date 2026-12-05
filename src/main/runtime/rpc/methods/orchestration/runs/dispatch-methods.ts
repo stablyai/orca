@@ -10,6 +10,7 @@ import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
 import { resolveDispatchCliTarget } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
 import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
+import { resolveDispatchTerminal } from './dispatch-assignee'
 import {
   injectRejectedError,
   taskNotStartableError
@@ -99,14 +100,12 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
 
       // A structured worker's chat keeps the pane and process its custody is held under.
       const sessionOnly = assigneeParty?.terminalHandle === null
-      const dispatchAuthority = sessionOnly ? null : runtime.getOrchestrationDispatchAuthority(to)
-      const assigneePaneKey = sessionOnly
-        ? undefined
-        : (dispatchAuthority?.paneKey ?? runtime.getTerminalPaneKey(to) ?? undefined)
-      const processIncarnation =
-        dispatchAuthority?.paneKey && dispatchAuthority.processIncarnation
-          ? dispatchAuthority.processIncarnation
-          : undefined
+      const { dispatchAuthority, assigneePaneKey, processIncarnation } = resolveDispatchTerminal(
+        runtime,
+        to,
+        sessionOnly,
+        params.inject
+      )
       // Resolve dispatch authority on both sides; pane lookup alone misses window-graph-only handles.
       const callerPane = params.from
         ? (runtime.getOrchestrationDispatchAuthority(params.from)?.paneKey ??
