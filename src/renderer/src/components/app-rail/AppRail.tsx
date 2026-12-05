@@ -7,8 +7,13 @@ import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-gu
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
 import { WORKSPACE_LIST_REGION_ID } from './app-rail-layout'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
-import { decodeRailListState, selectRailListState } from './app-rail-list-state'
+import {
+  decodeRailListState,
+  selectRailListState,
+  selectRevealCurrentShown
+} from './app-rail-list-state'
 import { ActivityRailButton } from './ActivityRailButton'
+import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import {
   APP_RAIL_ICON_SIZE,
   APP_RAIL_ICON_STROKE_WIDTH,
@@ -45,8 +50,9 @@ export function AppRail({
   style?: React.CSSProperties
 }): React.JSX.Element {
   const t = useTranslate()
+  const railListState = useAppStore(selectRailListState)
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
-    decodeRailListState(useAppStore(selectRailListState))
+    decodeRailListState(railListState)
   const settingsActive = useAppStore((s) => s.activeView === 'settings')
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
@@ -81,10 +87,18 @@ export function AppRail({
   useLayoutEffect(
     () =>
       useAppStore.subscribe((state, prev) => {
-        if (
+        // Leaving or entering Workspaces adds or frees Reveal current's slot, which can swap More and Customize
+        // (e.g. picking a folded page from More), so it is sampled like a Customize change.
+        const shownChanged =
           state.settings !== prev.settings &&
-          toolbarRef.current &&
           selectShownRailDestinationsKey(state) !== selectShownRailDestinationsKey(prev)
+        // Opening or closing the list (Mod+B) on Workspaces adds or frees that slot too. Elsewhere the list toggle moves
+        // nothing on the rail, so it is not sampled (an unconsumed sample could later pull focus back to the rail).
+        if (
+          toolbarRef.current &&
+          (shownChanged ||
+            selectRevealCurrentShown(state) !== selectRevealCurrentShown(prev) ||
+            selectRailListState(state) !== selectRailListState(prev))
         ) {
           // A second change before the commit must not drop the owner the first one sampled.
           transitionOwnerRef.current =
@@ -95,10 +109,13 @@ export function AppRail({
   )
   // Hidden destinations are left out before partitioning; hidden is never folded.
   const shownDestinations = shownRailDestinationsFromKey(shownDestinationsKey)
-  // Activity (when Activity Center is on) is fixed under Workspaces and never folds, so it takes one slot before partitioning.
+  // Reveal current sits above the account button only while the Workspaces list is in front (its rows are what it
+  // scrolls to). Like Activity, it never folds, so each takes one slot before partitioning.
+  const revealCurrentShown = workspacesActive && listVisible
+  const fixedExtraSlots = (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
-    activityInbox ? Math.max(0, capacity - 1) : capacity
+    Math.max(0, capacity - fixedExtraSlots)
   )
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
   const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
@@ -109,6 +126,7 @@ export function AppRail({
     ...(activityInbox ? (['activity'] as const) : []),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
+    ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     'account'
   ]
   const shownCurrentDestination =
@@ -165,8 +183,9 @@ export function AppRail({
         ?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
-    // The shown set is a dep so a sample taken for a change that moved nothing on the rail is consumed, not kept.
-  }, [renderedKey, shownDestinationsKey])
+    // The shown set and the list state are deps so a sample taken for a change that moved nothing on the rail is
+    // consumed, not kept for a later unrelated transition.
+  }, [renderedKey, shownDestinationsKey, railListState])
 
   // Turning the experiment off unmounts the rail (cleanup runs before its nodes leave the DOM): if a rail button or a
   // menu opened from one has focus, hand it to the titlebar's sidebar toggle, else blur. Other focus is untouched.
@@ -361,6 +380,9 @@ export function AppRail({
           )}
         </div>
         <div className="flex flex-col items-center gap-2.5">
+          {revealCurrentShown ? (
+            <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
+          ) : null}
           <AppRailAccountMenu
             help={help}
             milestones={milestones}

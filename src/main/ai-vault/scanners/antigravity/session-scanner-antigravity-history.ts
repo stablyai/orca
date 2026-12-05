@@ -1,6 +1,7 @@
 import {
   ANTIGRAVITY_INDEX_MAX_BYTES,
   antigravityCachePath,
+  antigravityHomePathsForScanRoot,
   antigravityMetadataWorkspaces,
   antigravitySummariesDbPath,
   readBoundedAntigravityIndex
@@ -168,11 +169,14 @@ export function createAntigravityWorkspaceResolver(
         readHistory(antigravityCachePath(historyPath, name), onReadError)
       )
     )
-    const { paths, workspaceUriPathById } = antigravityMetadataWorkspaces({
-      metadata: metadata ?? null,
-      projects: projects ?? null,
-      lastConversations: lastConversations ?? null
-    })
+    const { paths, workspaceUriPathById } = antigravityMetadataWorkspaces(
+      {
+        metadata: metadata ?? null,
+        projects: projects ?? null,
+        lastConversations: lastConversations ?? null
+      },
+      antigravityHomePathsForScanRoot(antigravitySummariesDbPath(historyPath))
+    )
     for (const [id, path] of paths) {
       if (!index.byId.has(id)) {
         index.byId.set(id, path)

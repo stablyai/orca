@@ -24359,6 +24359,38 @@
       "hoverReadFailed": "마우스를 올린 요소를 읽을 수 없습니다",
       "noHover": "마우스를 올린 요소 없음",
       "copyFailed": "복사하지 못함"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}}의 {{permission}} 요청을 Orca가 거부했습니다.",
+        "deniedFromThisPage": "이 페이지의 {{permission}} 요청을 Orca가 거부했습니다.",
+        "media": "카메라 또는 마이크 접근",
+        "pointerLock": "포인터 잠금",
+        "storageAccess": "이 페이지에 삽입된 상태에서 자체 쿠키 및 저장소 접근",
+        "topLevelStorageAccess": "삽입된 사이트를 대신한 쿠키 접근",
+        "geolocation": "위치 정보",
+        "notifications": "알림",
+        "clipboardRead": "클립보드 접근",
+        "idleDetection": "유휴 상태 감지 권한",
+        "displayCapture": "화면 캡처 권한",
+        "windowManagement": "화면 정보 및 다중 화면 창 배치",
+        "keyboardLock": "키보드 입력 캡처 권한",
+        "openExternal": "Orca 외부에서 링크 열기 권한",
+        "fileSystem": "파일 또는 폴더 접근",
+        "hid": "연결된 휴먼 인터페이스 장치(HID) 접근",
+        "usb": "USB 장치 접근",
+        "serial": "직렬 장치 접근",
+        "midi": "MIDI 장치 접근",
+        "midiSysex": "시스템 전용 MIDI 메시지 접근",
+        "mediaKeySystem": "보호된 미디어 재생 접근",
+        "speakerSelection": "오디오 출력 장치 선택 권한"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}}에서 기본 브라우저에 새 창을 열었습니다.",
+        "openedExternalFromSite": "한 사이트가 기본 브라우저에서 새 창을 열었습니다.",
+        "blockedFromOrigin": "{{origin}}에서 Orca가 여기서 지원하지 않는 팝업을 열려고 했습니다.",
+        "blockedFromSite": "한 사이트가 Orca가 여기서 지원하지 않는 팝업을 열려고 했습니다."
+      }
     }
   },
   "runtimeRpc": {
@@ -31596,6 +31628,7 @@
     "caughtUp": "모두 확인했습니다",
     "caughtUpDetail": "응답을 기다리는 에이전트, 확인이 필요한 봇 작업, 완료된 작업이 여기에 표시됩니다. 실행 중인 에이전트는 워크스페이스 카드에 표시됩니다.",
     "itemNeedsYou": "확인 필요",
+    "itemNoLongerNeedsYou": "더 이상 확인 필요 없음",
     "accessContextExpires": "액세스 요청 · {{source}} · {{left}} 후 만료",
     "toDo": "할 일",
     "rowCount_one": "항목 {{count}}개",

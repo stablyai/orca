@@ -780,6 +780,38 @@
     },
     "annotateTray": {
       "elementCount": "{{count}} elements"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} asked for {{permission}}, and Orca denied it.",
+        "deniedFromThisPage": "This page asked for {{permission}}, and Orca denied it.",
+        "media": "camera or microphone access",
+        "pointerLock": "pointer lock",
+        "storageAccess": "access to its own cookies and storage while embedded on this page",
+        "topLevelStorageAccess": "cookie access on behalf of an embedded site",
+        "geolocation": "your location",
+        "notifications": "notifications",
+        "clipboardRead": "access to your clipboard",
+        "idleDetection": "permission to detect when you are idle",
+        "displayCapture": "permission to capture your screen",
+        "windowManagement": "screen information and multi-screen window placement",
+        "keyboardLock": "permission to capture keyboard input",
+        "openExternal": "permission to open a link outside Orca",
+        "fileSystem": "access to your files or folders",
+        "hid": "access to a connected human interface device",
+        "usb": "access to a USB device",
+        "serial": "access to a serial device",
+        "midi": "access to your MIDI devices",
+        "midiSysex": "access to system-exclusive MIDI messages",
+        "mediaKeySystem": "access to protected media playback",
+        "speakerSelection": "permission to choose an audio output device"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} opened a new window in your default browser.",
+        "openedExternalFromSite": "A site opened a new window in your default browser.",
+        "blockedFromOrigin": "{{origin}} tried to open a popup Orca does not support here.",
+        "blockedFromSite": "A site tried to open a popup Orca does not support here."
+      }
     }
   },
   "editor": {
@@ -5975,7 +6007,8 @@
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
             "openLinkInThisGroupRefused": "Couldn't open the link in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
-            "openInNewTab": "Open in new tab"
+            "openInNewTab": "Open in new tab",
+            "openFailed": "Failed to open '{{value0}}'."
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Disk Space Analyzer",
@@ -18781,7 +18814,8 @@
           "6c043947ae": "File not found: {{value0}}",
           "759463a221": "Cannot open directory: {{value0}}",
           "docLinkAmbiguous": "Document link is ambiguous",
-          "docLinkNotFound": "Document not found"
+          "docLinkNotFound": "Document not found",
+          "sshChannelUnavailable": "This device cannot open files on that SSH host without a connected Orca server."
         },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "No headings",
@@ -23913,10 +23947,7 @@
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "otherChats": "Other chats",
-        "untitledChat": "Untitled chat",
-        "runningSection": "Running",
-        "questionsLabel": "{{count}} open questions: {{question}}",
-        "questionsAndWorkersLabel": "{{count}} open questions: {{question}}, {{workers}}"
+        "untitledChat": "Untitled chat"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",
@@ -23956,16 +23987,14 @@
       "attachment": {
         "preview": "Preview attachment"
       },
-      "botQuestions": {
-        "pager": "Question pager",
-        "previous": "Previous question",
-        "next": "Next question"
+      "needsYou": {
+        "tag": "Needs you",
+        "open": "Open"
       },
       "botFold": {
         "count": "{{count}} updates",
         "memoryUpdated": "Memory updated",
         "toolAdded": "Tool added",
-        "importDone": "Import finished",
         "ran": "Ran",
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",
@@ -28459,7 +28488,13 @@
         "linearTeam": "{{count}} Linear teams",
         "people": "{{count}} people",
         "linearProject_one": "a Linear project",
-        "linearProject_other": "{{count}} Linear projects"
+        "linearProject_other": "{{count}} Linear projects",
+        "slackWorkspace_one": "a Slack workspace",
+        "slackWorkspace_other": "{{count}} Slack workspaces",
+        "githubAccount_one": "a GitHub account",
+        "githubAccount_other": "{{count}} GitHub accounts",
+        "linearWorkspace_one": "a Linear workspace",
+        "linearWorkspace_other": "{{count}} Linear workspaces"
       },
       "newDraft": "Set up an automation that runs when ",
       "addDraft": "Change the automation “{{name}}” so it also runs when ",
@@ -32648,6 +32683,7 @@
     "caughtUp": "You’re all caught up",
     "caughtUpDetail": "Agents waiting on you, bots with tasks for you and finished work show up here. Running agents stay on their workspace cards.",
     "itemNeedsYou": "Needs you",
+    "itemNoLongerNeedsYou": "No longer needs you",
     "accessContextExpires": "Access request · {{source}} · Expires in {{left}}",
     "toDo": "To do",
     "openInBotMacHint": "Open in bot (⌘-click)",

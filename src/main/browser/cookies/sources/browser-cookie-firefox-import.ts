@@ -70,10 +70,13 @@ export async function importCookiesFromFirefox(
         const partitionColumn = firefoxColumns.has('isPartitionedAttributeSet')
           ? ', isPartitionedAttributeSet'
           : ''
+        // Why: Firefox 142 (cookie schema 16) began storing expiry in milliseconds; ESR 140 still writes seconds.
+        const expirySeconds =
+          'CASE WHEN (SELECT user_version FROM pragma_user_version) >= 16 THEN expiry / 1000.0 ELSE expiry END'
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT names exactly the FirefoxRow columns; null name/host/value are guarded below.
         rows = db
           .prepare(
-            `SELECT name, value, host, path, expiry, isSecure, isHttpOnly, sameSite${partitionColumn} FROM moz_cookies`
+            `SELECT name, value, host, path, ${expirySeconds} AS expiry, isSecure, isHttpOnly, sameSite${partitionColumn} FROM moz_cookies`
           )
           .all() as FirefoxRow[]
       } finally {

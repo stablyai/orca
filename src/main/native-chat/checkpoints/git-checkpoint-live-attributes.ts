@@ -1,4 +1,13 @@
-import { lstat } from 'node:fs/promises'
+import {
+  canonicalGitAttributesIndexPath,
+  isAbsentFsError,
+  statIfPresent,
+  type WorktreeRootBounds
+} from './git-checkpoint-attributes-guard'
+import {
+  prepareCheckpointCoreAttributesArgs,
+  snapshotLiveCoreAttributes
+} from './git-checkpoint-core-attributes'
 import {
   buildCheckpointEnv,
   CHECKPOINT_INDEX_CONFIG,
@@ -7,11 +16,11 @@ import {
 } from './git-checkpoint-env'
 import { assertParentContainedInRoot } from './git-checkpoint-file-identity'
 import {
-  disableLfsFilterConfigArgs,
   isCaseVariantGitAttributesPath,
-  isGitAttributesPath
+  readLiveIndexGitAttributes
 } from './git-checkpoint-lfs-filters'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
+export { isEffectiveGitAttributesPath } from './git-checkpoint-attributes-guard'
 
 function ancestorGitAttributesPaths(cwdPrefix: string): string[] {
   const paths = ['.gitattributes']
@@ -23,16 +32,6 @@ function ancestorGitAttributesPaths(cwdPrefix: string): string[] {
   return paths
 }
 
-function canonicalGitAttributesIndexPath(relPath: string): string {
-  return relPath.replace(/(^|\/)\.gitattributes$/i, '$1.gitattributes')
-}
-
-function isAbsentFsError(error: unknown): boolean {
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
 function isOutsideRootError(error: unknown): boolean {
   return (
     error instanceof Error &&
@@ -41,67 +40,44 @@ function isOutsideRootError(error: unknown): boolean {
   )
 }
 
-async function statIfPresent(hostPath: string) {
-  try {
-    return await lstat(hostPath, { bigint: true })
-  } catch (error) {
-    if (isAbsentFsError(error)) {
-      return null
-    }
-    throw error
-  }
-}
-
-/** True for `.gitattributes`, or a case-variant (e.g. `.GitAttributes`) only when both names share the same inode on a case-insensitive filesystem. */
-export async function isEffectiveGitAttributesPath(
-  baseDir: string,
-  relPath: string,
-  wslDistro: string | undefined
-): Promise<boolean> {
-  if (isGitAttributesPath(relPath)) {
-    return true
-  }
-  if (!isCaseVariantGitAttributesPath(relPath)) {
-    return false
-  }
-  const indexPath = canonicalGitAttributesIndexPath(relPath)
-  const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
-  const canonicalResolved = resolveContainedHostTarget(baseDir, indexPath, wslDistro)
-  if (!resolved || !canonicalResolved) {
-    return false
-  }
-  const [info, canonicalInfo] = await Promise.all([
-    statIfPresent(resolved.hostPath),
-    statIfPresent(canonicalResolved.hostPath)
-  ])
-  return Boolean(
-    info && canonicalInfo && info.dev === canonicalInfo.dev && info.ino === canonicalInfo.ino
-  )
-}
-
 export type LiveGitAttributesTracker = {
+  seedFromLiveIndex: () => Promise<void>
   getEnv: () => NodeJS.ProcessEnv | undefined
+  getGitArgs: () => readonly string[]
+  getCheckpointGitArgs: (commitOid: string) => Promise<readonly string[]>
+  hasCoreAttributesSnapshot: () => boolean
+  getCoreAttributesRelFromTop: () => string | null
+  getPolicyFiles: () => readonly string[]
+  getWorktreeRoot: () => WorktreeRootBounds | null
   syncPathsFromTop: (attrPathsFromTop: readonly string[]) => Promise<void>
 }
 
-/** Lazily snapshot live `.gitattributes` into a private scratch index so later clean passes preserve live LFS rules even after restore/clean removes them. */
+/** Snapshot pre-restore `.gitattributes` (worktree overriding live index) and `core.attributesFile` before restore mutates disk. */
 export function createLiveGitAttributesTracker(input: {
   topTarget: CheckpointGitTarget
   topLevel: string
   cwdPrefix: string
   wslDistro: string | undefined
+  localCommonDir: string | null
   longPaths: readonly string[]
   lfsFilters: readonly string[]
-  commitOid: string
-  hasTracked: boolean
-  sparseCheckout: boolean
   indexPath: string
+  coreAttrsPath: string
+  checkpointCoreAttrsPath: string
+  extraWorktreeRoots?: readonly WorktreeRootBounds[]
 }): LiveGitAttributesTracker {
+  let seededLiveIndex = false
   let initialized = false
+  let ancestorsSynced = false
+  let hasCoreAttrsSnapshot = false
+  let coreAttrsRelFromTop: string | null = null
+  let coreAttrsInExtraWorktree = false
+  let policyFiles: string[] = []
+  let worktreeRoot: WorktreeRootBounds | null = null
   const env = buildCheckpointEnv({ GIT_INDEX_FILE: input.indexPath })
   const synced = new Set<string>()
   const syncedIndexPaths = new Set<string>()
-  const indexArgs = [...CHECKPOINT_INDEX_CONFIG, ...disableLfsFilterConfigArgs(input.lfsFilters)]
+  const seededIndexPaths = new Set<string>()
 
   const hashAttrFiles = async (
     stageAttrs: readonly { relPath: string; indexPath: string }[]
@@ -167,9 +143,10 @@ export function createLiveGitAttributesTracker(input: {
     if (input.lfsFilters.length === 0 || attrPathsFromTop.length === 0) {
       return
     }
-    const candidates = initialized
+    const candidates = ancestorsSynced
       ? attrPathsFromTop
       : [...ancestorGitAttributesPaths(input.cwdPrefix), ...attrPathsFromTop]
+    ancestorsSynced = true
     const pending: string[] = []
     for (const relPath of candidates) {
       if (!isCaseVariantGitAttributesPath(relPath) || synced.has(relPath)) {
@@ -177,24 +154,6 @@ export function createLiveGitAttributesTracker(input: {
       }
       synced.add(relPath)
       pending.push(relPath)
-    }
-    if (!initialized) {
-      initialized = true
-      if (input.hasTracked) {
-        const readTreeArgs = input.sparseCheckout
-          ? [
-              ...indexArgs,
-              '-c',
-              'index.sparse=true',
-              '-c',
-              'advice.sparseIndexExpanded=false',
-              'read-tree',
-              '--reset',
-              input.commitOid
-            ]
-          : [...indexArgs, 'read-tree', input.commitOid]
-        await runCheckpointGit(input.topTarget, readTreeArgs, { env, terminationBarrier: true })
-      }
     }
     if (pending.length === 0) {
       return
@@ -245,11 +204,12 @@ export function createLiveGitAttributesTracker(input: {
       }
       if (isRegularFile) {
         stageByIndexPath.set(indexPath, { relPath, indexPath })
-      } else {
+      } else if (info?.isDirectory() && seededIndexPaths.has(indexPath)) {
+        // Git does not fall back to the index when `.gitattributes` on disk is a directory.
         removeAttrs.add(indexPath)
       }
     }
-    if (removeAttrs.size > 0 && input.hasTracked) {
+    if (removeAttrs.size > 0) {
       await runCheckpointGit(
         input.topTarget,
         [...CHECKPOINT_INDEX_CONFIG, 'update-index', '--force-remove', '-z', '--stdin'],
@@ -260,6 +220,7 @@ export function createLiveGitAttributesTracker(input: {
     if (stageAttrs.length > 0) {
       const entries = await hashAttrFiles(stageAttrs)
       if (entries.length > 0) {
+        initialized = true
         await runCheckpointGit(
           input.topTarget,
           [...CHECKPOINT_INDEX_CONFIG, 'update-index', '-z', '--index-info'],
@@ -268,5 +229,79 @@ export function createLiveGitAttributesTracker(input: {
       }
     }
   }
-  return { getEnv: () => (initialized ? env : undefined), syncPathsFromTop }
+
+  const seedFromLiveIndex = async (): Promise<void> => {
+    if (seededLiveIndex || input.lfsFilters.length === 0) {
+      return
+    }
+    seededLiveIndex = true
+    const coreAttrs = await snapshotLiveCoreAttributes({
+      topTarget: input.topTarget,
+      topLevel: input.topLevel,
+      wslDistro: input.wslDistro,
+      localCommonDir: input.localCommonDir,
+      coreAttrsPath: input.coreAttrsPath,
+      extraWorktreeRoots: input.extraWorktreeRoots
+    })
+    hasCoreAttrsSnapshot = coreAttrs.hasSnapshot
+    coreAttrsRelFromTop = coreAttrs.relFromTop
+    coreAttrsInExtraWorktree = coreAttrs.inExtraWorktree
+    policyFiles = coreAttrs.policyFiles
+    worktreeRoot = coreAttrs.worktreeRoot
+    const ancestors = ancestorGitAttributesPaths(input.cwdPrefix)
+    const { indexInfoRecords, attrPaths } = await readLiveIndexGitAttributes(
+      input.topTarget,
+      input.cwdPrefix,
+      new Set(ancestors),
+      input.longPaths
+    )
+    if (indexInfoRecords.length > 0) {
+      initialized = true
+      for (const relPath of attrPaths) {
+        seededIndexPaths.add(relPath)
+      }
+      await runCheckpointGit(
+        input.topTarget,
+        [...CHECKPOINT_INDEX_CONFIG, 'update-index', '-z', '--index-info'],
+        { env, stdin: `${indexInfoRecords.join('\0')}\0`, terminationBarrier: true }
+      )
+      await syncPathsFromTop([...ancestors, ...attrPaths])
+    } else if (hasCoreAttrsSnapshot) {
+      initialized = true
+      await syncPathsFromTop(ancestors)
+    }
+  }
+
+  const getGitArgs = (): readonly string[] =>
+    hasCoreAttrsSnapshot
+      ? ['-c', `core.attributesFile=${input.coreAttrsPath}`]
+      : coreAttrsRelFromTop !== null
+        ? ['-c', 'core.attributesFile=']
+        : []
+
+  const getCheckpointGitArgs = (commitOid: string): Promise<readonly string[]> =>
+    input.lfsFilters.length === 0
+      ? Promise.resolve([])
+      : prepareCheckpointCoreAttributesArgs({
+          topTarget: input.topTarget,
+          commitOid,
+          coreAttrsRelFromTop,
+          inExtraWorktree: coreAttrsInExtraWorktree,
+          longPaths: input.longPaths,
+          wslDistro: input.wslDistro,
+          checkpointCoreAttrsPath: input.checkpointCoreAttrsPath,
+          liveAttrsGitArgs: getGitArgs()
+        })
+
+  return {
+    seedFromLiveIndex,
+    getEnv: () => (initialized ? env : undefined),
+    getGitArgs,
+    getCheckpointGitArgs,
+    hasCoreAttributesSnapshot: () => hasCoreAttrsSnapshot,
+    getCoreAttributesRelFromTop: () => coreAttrsRelFromTop,
+    getPolicyFiles: () => policyFiles,
+    getWorktreeRoot: () => worktreeRoot,
+    syncPathsFromTop
+  }
 }

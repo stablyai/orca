@@ -78,8 +78,9 @@ function getCmdShellArgStartupCommand(command?: string): string | null {
   if (!command || command.length > STARTUP_COMMAND_TEXT_MAX_CHARS) {
     return null
   }
-  // node-pty C-runtime escaping changes cmd /K quotes; interactive stdin preserves them.
-  if (command.includes('"')) {
+  // C-runtime escaping mutates cmd /K quotes and trailing backslashes, and cmd /K stops at CR/LF;
+  // interactive stdin preserves all three.
+  if (command.includes('"') || /[\r\n]/.test(command) || command.endsWith('\\')) {
     return null
   }
   const commandArg = `${CMD_UTF8_SETUP_COMMAND} & ${command}`

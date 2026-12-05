@@ -24768,6 +24768,38 @@
       "hoverReadFailed": "No se pudo leer el elemento bajo el cursor",
       "noHover": "Ningún elemento bajo el cursor",
       "copyFailed": "No se pudo copiar"
+    },
+    "notices": {
+      "permission": {
+        "deniedFromOrigin": "{{origin}} solicitó {{permission}} y Orca lo denegó.",
+        "deniedFromThisPage": "Esta página solicitó {{permission}} y Orca lo denegó.",
+        "media": "acceso a la cámara o al micrófono",
+        "pointerLock": "el bloqueo del puntero",
+        "storageAccess": "acceso a sus propias cookies y almacenamiento desde un marco incrustado en esta página",
+        "topLevelStorageAccess": "acceso a cookies en nombre de un sitio incrustado",
+        "geolocation": "tu ubicación",
+        "notifications": "permiso para mostrar notificaciones",
+        "clipboardRead": "acceso a tu portapapeles",
+        "idleDetection": "permiso para detectar cuándo estás inactivo",
+        "displayCapture": "permiso para capturar tu pantalla",
+        "windowManagement": "información de la pantalla y ubicación de ventanas en varias pantallas",
+        "keyboardLock": "permiso para capturar la entrada del teclado",
+        "openExternal": "permiso para abrir un enlace fuera de Orca",
+        "fileSystem": "acceso a tus archivos o carpetas",
+        "hid": "acceso a un dispositivo de interfaz humana conectado",
+        "usb": "acceso a un dispositivo USB",
+        "serial": "acceso a un dispositivo serie",
+        "midi": "acceso a tus dispositivos MIDI",
+        "midiSysex": "acceso a mensajes MIDI exclusivos del sistema",
+        "mediaKeySystem": "acceso a la reproducción de contenido multimedia protegido",
+        "speakerSelection": "permiso para elegir un dispositivo de salida de audio"
+      },
+      "popup": {
+        "openedExternalFromOrigin": "{{origin}} abrió una nueva ventana en tu navegador predeterminado.",
+        "openedExternalFromSite": "Un sitio abrió una nueva ventana en tu navegador predeterminado.",
+        "blockedFromOrigin": "{{origin}} intentó abrir una ventana emergente que Orca no admite aquí.",
+        "blockedFromSite": "Un sitio intentó abrir una ventana emergente que Orca no admite aquí."
+      }
     }
   },
   "runtimeRpc": {
@@ -31737,6 +31769,7 @@
     "caughtUp": "Estás al día",
     "caughtUpDetail": "Los agentes que te esperan, los bots con tareas para ti y el trabajo terminado aparecen aquí. Los agentes en ejecución permanecen en sus tarjetas de espacio de trabajo.",
     "itemNeedsYou": "Te necesita",
+    "itemNoLongerNeedsYou": "Ya no te necesita",
     "accessContextExpires": "Solicitud de acceso · {{source}} · Caduca en {{left}}",
     "toDo": "Pendiente",
     "rowCount_one": "{{count}} elemento",

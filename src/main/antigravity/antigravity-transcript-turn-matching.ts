@@ -1,0 +1,274 @@
+// Turn matching, ownership classification, and journal-position ordering for Antigravity reconciliation.
+
+import { isAgentSessionContextClear } from '../../shared/agent-session/conversation-context/agent-session-context-clear'
+import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
+import type { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem,
+  AgentJournalTurnLifecycle
+} from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import {
+  matchesAntigravityAttachmentPromptText,
+  matchesAntigravityPromptText
+} from './antigravity-transcript-prompt-digests'
+
+export type DecodedAntigravityStep = {
+  recordId: string
+  role: 'user' | 'assistant'
+  body: AgentJournalItemBody
+  bodyDigest: string
+  fullText: string
+  boundedText: string
+  altFullText?: string
+  observedAt?: number
+}
+
+export type AntigravityTranscriptTurn = {
+  user: DecodedAntigravityStep | null
+  assistants: DecodedAntigravityStep[]
+  hasAssistText: boolean
+  fullAssistDigest: string | null
+  boundedAssistDigest: string | null
+}
+
+export type PositionedJournalItem = Pick<AgentJournalRenderItem, 'sequence' | 'sequenceIndex'>
+
+export function positionOfJournalItem(item: PositionedJournalItem): PositionedJournalItem {
+  return { sequence: item.sequence, sequenceIndex: item.sequenceIndex ?? 0 }
+}
+
+export function minJournalPosition(
+  a: PositionedJournalItem,
+  b: PositionedJournalItem
+): PositionedJournalItem {
+  return compareAgentJournalItems(a, b) <= 0 ? positionOfJournalItem(a) : positionOfJournalItem(b)
+}
+
+export function maxJournalPosition(
+  a: PositionedJournalItem,
+  b: PositionedJournalItem
+): PositionedJournalItem {
+  return compareAgentJournalItems(a, b) >= 0 ? positionOfJournalItem(a) : positionOfJournalItem(b)
+}
+
+export type AntigravityJournalTurn = {
+  userItemId: string | null
+  userTextDigest: string | null
+  userTextLength: number
+  userTextEmpty: boolean
+  hasNonText: boolean
+  turnOutcomeUnsettled: boolean
+  importedOnly: boolean
+  hasAssistText: boolean
+  assistTextDigest: string | null
+  startPosition: PositionedJournalItem
+  endPosition: PositionedJournalItem
+  turnItemIds: Set<string>
+}
+
+function antigravityUserPromptsMatch(
+  journalTurn: AntigravityJournalTurn,
+  transcriptTurn: AntigravityTranscriptTurn
+): boolean {
+  if (journalTurn.userItemId === null && transcriptTurn.user === null) {
+    return true
+  }
+  if (journalTurn.userItemId === null || transcriptTurn.user === null) {
+    return false
+  }
+  if (journalTurn.hasNonText && journalTurn.userTextEmpty) {
+    // Attachment-only prompt in Orca; avoid false-positive rewind.
+    return true
+  }
+  if (journalTurn.userTextDigest === null) {
+    return false
+  }
+  const { userTextDigest: digest, userTextLength: length } = journalTurn
+  const candidates = [
+    transcriptTurn.user.fullText,
+    transcriptTurn.user.boundedText,
+    ...(transcriptTurn.user.altFullText !== undefined ? [transcriptTurn.user.altFullText] : [])
+  ]
+  for (const candidate of candidates) {
+    if (matchesAntigravityPromptText(candidate, digest, length)) {
+      return true
+    }
+  }
+  if (journalTurn.hasNonText) {
+    for (const candidate of candidates) {
+      if (matchesAntigravityAttachmentPromptText(candidate, digest, length)) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function antigravityAssistantsMatch(
+  journalTurn: AntigravityJournalTurn,
+  transcriptTurn: AntigravityTranscriptTurn
+): boolean {
+  if (journalTurn.hasAssistText !== transcriptTurn.hasAssistText) {
+    return false
+  }
+  if (
+    journalTurn.hasAssistText &&
+    journalTurn.assistTextDigest !== transcriptTurn.fullAssistDigest &&
+    journalTurn.assistTextDigest !== transcriptTurn.boundedAssistDigest
+  ) {
+    return false
+  }
+  return true
+}
+
+/**
+ * Computes the kept turn prefix. Rewinds start at the first prompt mismatch or transcript
+ * shortfall; assistant-text drift alone only backs up across a trailing unsettled or
+ * imported-only suffix and never sacrifices any later native turn.
+ */
+export function findAntigravityReconcileMatchedPrefix(
+  journalTurns: readonly AntigravityJournalTurn[],
+  transcriptTurns: readonly AntigravityTranscriptTurn[]
+): number {
+  const commonLength = Math.min(journalTurns.length, transcriptTurns.length)
+  let matchedPrefix = 0
+  while (
+    matchedPrefix < commonLength &&
+    antigravityUserPromptsMatch(journalTurns[matchedPrefix]!, transcriptTurns[matchedPrefix]!)
+  ) {
+    matchedPrefix++
+  }
+  let candidate = matchedPrefix
+  let rewindTo = matchedPrefix
+  while (candidate > 0) {
+    const turn = journalTurns[candidate - 1]!
+    if (!turn.turnOutcomeUnsettled && !turn.importedOnly) {
+      break
+    }
+    if (!antigravityAssistantsMatch(turn, transcriptTurns[candidate - 1]!)) {
+      rewindTo = candidate - 1
+    }
+    if (!turn.importedOnly) {
+      break
+    }
+    candidate--
+  }
+  return rewindTo
+}
+
+export function isAntigravityTurnUnsettled(turn: AgentJournalTurnLifecycle | null): boolean {
+  return turn !== null && (turn.state !== 'completed' || turn.outcome !== 'success')
+}
+
+export function isContinuedOutsideDivider(body: AgentJournalItemBody): boolean {
+  return (
+    body.kind === 'status' &&
+    (body.presentation === 'continued-outside' || body.presentation === 'continued-outside-rewound')
+  )
+}
+
+export function isProtectedReconcileStatusRow(body: AgentJournalItemBody): boolean {
+  return (
+    isAgentSessionContextClear(body) ||
+    (body.kind === 'status' &&
+      (body.presentation === 'history-catch-up' ||
+        body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION))
+  )
+}
+
+export function classifyAntigravityTurnOwnership(
+  turnId: string,
+  parsedId: ReturnType<typeof parseAgentJournalItemKey>,
+  namespacePrefix: string
+): 'own' | 'foreign' | 'minted' {
+  if (
+    turnId.startsWith(namespacePrefix) ||
+    (parsedId?.provider === 'legacy' &&
+      parsedId.agent === 'antigravity' &&
+      parsedId.recordId.startsWith(`turn-lifecycle:${namespacePrefix}`))
+  ) {
+    return 'own'
+  }
+  if (
+    parsedId?.provider === 'legacy' &&
+    parsedId.agent === 'antigravity' &&
+    turnId.startsWith('m:')
+  ) {
+    return 'minted'
+  }
+  return 'foreign'
+}
+
+export function isForeignAntigravityMessage(
+  parsedId: ReturnType<typeof parseAgentJournalItemKey>,
+  sessionId: string,
+  providerSessionId: string,
+  namespacePrefix: string
+): boolean {
+  if (!parsedId || parsedId.provider === 'orca') {
+    return false
+  }
+  if (parsedId.provider !== 'legacy' || parsedId.agent !== 'antigravity') {
+    return true
+  }
+  const { recordId } = parsedId
+  if (
+    recordId.startsWith('item:p:') ||
+    recordId.startsWith('frame:p:') ||
+    recordId.startsWith('turn-lifecycle:p:')
+  ) {
+    const providerPart = recordId.slice(recordId.indexOf(':') + 1)
+    return !providerPart.startsWith(namespacePrefix)
+  }
+  if (
+    recordId.startsWith('item:m:') ||
+    recordId.startsWith('frame:m:') ||
+    recordId.startsWith('turn-lifecycle:m:')
+  ) {
+    return false
+  }
+  return parsedId.sessionId !== providerSessionId && parsedId.sessionId !== sessionId
+}
+
+/** Reads a consistent journal snapshot via optimistic cursor bracketing without holding `readInOrder`. */
+export async function captureOptimisticJournalSnapshot<View>(
+  history: StructuredAgentSessionHistoryJournal,
+  read: (physicalCursor: AgentJournalCursor) => Promise<View>,
+  signal: AbortSignal
+): Promise<View & { physicalCursor: AgentJournalCursor }> {
+  signal.throwIfAborted()
+  const physicalCursor = await history.reads.physicalCursor(signal)
+  signal.throwIfAborted()
+  const view = await read(physicalCursor)
+  signal.throwIfAborted()
+  const after = await history.reads.physicalCursor(signal)
+  if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
+    throw new Error('stale-history')
+  }
+  return { ...view, physicalCursor }
+}
+
+/** Finds the latest rewound turn whose start position is at or before `item` in O(log T). */
+export function findRewoundTurnGroup(
+  sortedStarts: readonly { index: number; startPosition: PositionedJournalItem }[],
+  item: PositionedJournalItem,
+  fallbackIndex: number
+): number {
+  let low = 0
+  let high = sortedStarts.length - 1
+  let best = fallbackIndex
+  while (low <= high) {
+    const mid = (low + high) >>> 1
+    if (compareAgentJournalItems(item, sortedStarts[mid]!.startPosition) >= 0) {
+      best = sortedStarts[mid]!.index
+      low = mid + 1
+    } else {
+      high = mid - 1
+    }
+  }
+  return best
+}

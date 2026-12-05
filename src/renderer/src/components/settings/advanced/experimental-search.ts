@@ -266,13 +266,20 @@ export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boole
 export function getOptInOnlyExperimentVisibility(
   settings:
     | Partial<
-        Pick<GlobalSettings, 'experimentalAgentDashboardPopout' | 'experimentalTerminalAttention'>
+        Pick<
+          GlobalSettings,
+          | 'experimentalAgentDashboardPopout'
+          | 'experimentalAgentDashboardEverEnabled'
+          | 'experimentalTerminalAttention'
+        >
       >
     | null
     | undefined
 ): OptInOnlyExperimentVisibility {
   return {
-    agentDashboard: settings?.experimentalAgentDashboardPopout === true,
+    agentDashboard:
+      settings?.experimentalAgentDashboardPopout === true ||
+      settings?.experimentalAgentDashboardEverEnabled === true,
     terminalAttention: settings?.experimentalTerminalAttention === true
   }
 }
