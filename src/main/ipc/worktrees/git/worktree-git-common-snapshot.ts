@@ -114,11 +114,10 @@ export async function snapshotGitCommon(
       }
     }
     if (existing.length > 0) {
-      const start = pokeSlice.allowFullScan
-        ? pokeSlice.cursor < existing.length
-          ? pokeSlice.cursor
-          : 0
-        : pokeSlice.cursor % existing.length
+      const start =
+        pokeSlice.allowFullScan && pokeSlice.cursor >= existing.length
+          ? 0
+          : pokeSlice.cursor % existing.length
       const count = pokeSlice.allowFullScan
         ? Math.min(pokeSlice.limit, existing.length - start)
         : Math.min(pokeSlice.limit, existing.length)

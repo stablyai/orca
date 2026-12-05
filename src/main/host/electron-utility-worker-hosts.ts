@@ -130,16 +130,13 @@ export function installElectronHeavyWorkerHost(): void {
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
   })
-  installWorktreeStatWorker(() =>
-    host.spawn({
-      filename: resolveWorkerThreadEntryPath(
-        currentWorkerEntryLayout(__dirname),
-        'worktree-stat-worker-entry.js'
-      ),
-      name: 'orca-worktree-stat',
-      ...largeSendLog()
-    })
-  )
+  installWorktreeStatWorker(() => {
+    const filename = resolveWorkerThreadEntryPath(
+      currentWorkerEntryLayout(__dirname),
+      'worktree-stat-worker-entry.js'
+    )
+    return host.spawn({ filename, name: 'orca-worktree-stat', ...largeSendLog() })
+  })
 }
 
 /** Keeps heavy worktree listing classification off Electron main; repeated crashes fall back in-process. */

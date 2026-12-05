@@ -98,7 +98,7 @@ export async function startGitCommonPolling(
 
   // A poke leaves the timed chain alone; a timed tick that lands mid-poke runs once the poke ends.
   let deferredTimedTick: { forceFullScan: boolean } | null = null
-  const tick = async (forceFullScan = false, poked = false): Promise<void> => {
+  const tick = async (forceFullScan = false, poked = false, retry = false): Promise<void> => {
     if (!poked) {
       if (timer) {
         clearTimeout(timer)
@@ -124,7 +124,7 @@ export async function startGitCommonPolling(
     onDemand.scanStarted(!poked)
     // Measure start-to-start cadence so scan duration does not add a full interval of lag.
     const startedAt = Date.now()
-    const continuingSlice = !poked && sweepSliceCursor > 0
+    const continuingSlice = !poked && (sweepSliceCursor > 0 || retry)
     if (!poked && !continuingSlice) {
       tickCount++
     }
@@ -133,14 +133,14 @@ export async function startGitCommonPolling(
       (isReconciliation && !entryDirGateTrusted) ||
       forceFullScan ||
       (!poked && tickCount % (reconciliationFullScanEveryTicks ?? INDEX_BACKSTOP_TICKS) === 0)
-    const timedFullSweep = !poked && !forceFullScan && isReconciliation && shouldForceFullScan
+    const timed = !poked && (!forceFullScan || retry) && isReconciliation && shouldForceFullScan
     let failed = false
     let sweepSlices = 1
     try {
       const next = await read(
         shouldForceFullScan,
         isReconciliation,
-        timedFullSweep
+        timed
           ? sweepSliceCursor
           : poked && isReconciliation && !shouldForceFullScan
             ? pokeSliceCursor
@@ -159,20 +159,18 @@ export async function startGitCommonPolling(
       if (next.dirGateMissed && ++dirGateMissTicks >= DIR_GATE_MISS_TICKS_TO_DISTRUST) {
         entryDirGateTrusted = false
       }
-      if (timedFullSweep && next.sweepSlices && next.sweepSlices > 1) {
+      sweepSlices = next.sweepSlices ?? 1
+      const slicedSweep = timed && sweepSlices > 1
+      if (slicedSweep) {
         sweepSliceCursor = next.pokeCursor ?? 0
-        sweepSlices = next.sweepSlices
-        if (sweepSliceCursor === 0) {
-          onFullScan?.()
-        }
       } else {
         pokeSliceCursor = next.pokeCursor ?? pokeSliceCursor
         if (!poked) {
           sweepSliceCursor = 0
         }
-        if (next.didFullScan) {
-          onFullScan?.()
-        }
+      }
+      if (slicedSweep ? sweepSliceCursor === 0 : next.didFullScan) {
+        onFullScan?.()
       }
       const events = recoveringBaseline
         ? [
@@ -211,7 +209,9 @@ export async function startGitCommonPolling(
       }
       const delay = Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
       timerDueAt = performance.now() + delay
-      timer = setTimeout(() => void tick(shouldForceFullScan || !!deferred?.forceFullScan), delay)
+      const nextTimed = timed && !deferred?.forceFullScan
+      const retryForce = !nextTimed && (shouldForceFullScan || !!deferred?.forceFullScan)
+      timer = setTimeout(() => void tick(retryForce, false, nextTimed), delay)
       timer.unref?.()
       return
     }

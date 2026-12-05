@@ -371,3 +371,107 @@ it('enters main-thread fallback after repeated worker crashes until reset', asyn
     await rm(fixture, { recursive: true, force: true })
   }
 })
+
+it('drops a late in-flight fallback checkpoint that finishes after worker recovery', async () => {
+  const repoA = await mkdtemp(join(tmpdir(), 'orca-late-fallback-a-'))
+  const repoB = await mkdtemp(join(tmpdir(), 'orca-late-fallback-b-'))
+  const worktreesA = join(repoA, 'worktrees')
+  await mkdir(worktreesA)
+  const statA = await stat(worktreesA)
+  const entered = Promise.withResolvers<void>()
+  const held = Promise.withResolvers<Stats>()
+  delayedStats.set(worktreesA, () => {
+    entered.resolve()
+    return held.promise
+  })
+  let paused = true
+  const dispatch = createWorktreeStatDispatcher()
+  const worker = inProcessWorker(async (msg: WorktreeStatMessage) => {
+    return (await dispatch(msg)) ?? new Promise(() => {})
+  })
+  installWorktreeStatWorker(() => {
+    if (paused) {
+      throw new UtilityWorkerHostPausedError('Paused')
+    }
+    return worker.factory()
+  })
+  try {
+    const queryA = {
+      type: 'git-common' as const,
+      owner: 701,
+      commonDirPath: repoA,
+      includePrimary: false,
+      forceFullScan: false,
+      reconcile: false,
+      statusRefPaths: []
+    }
+    const slowA = readWorktreeStats(queryA)
+    await entered.promise
+
+    // Heavy host recovers and Repo B succeeds on the worker while Repo A's fallback read is still in flight.
+    paused = false
+    resetWorktreeStatFallback()
+    expect(await readWorktreeStats({ type: 'directory', path: repoB })).toEqual({
+      type: 'directory',
+      exists: true
+    })
+
+    // Repo A's in-flight fallback read completes; its checkpoint must be discarded immediately.
+    delayedStats.delete(worktreesA)
+    held.resolve(statA)
+    const lateResult = await slowA
+    expect(lateResult.type).toBe('git-common')
+
+    // On a subsequent fallback read, Repo A must see reset: true (no stale checkpoint retained).
+    paused = true
+    installWorktreeStatWorker(() => {
+      throw new UtilityWorkerHostPausedError('Paused again')
+    })
+    const after = await readWorktreeStats({
+      ...queryA,
+      previous: lateResult.type === 'git-common' ? lateResult.revision : undefined
+    })
+    expect(after).toMatchObject({ type: 'git-common', reset: true })
+  } finally {
+    held.resolve(statA)
+    delayedStats.delete(worktreesA)
+    await Promise.all([
+      rm(repoA, { recursive: true, force: true }),
+      rm(repoB, { recursive: true, force: true })
+    ])
+  }
+})
+
+it('falls back queued reads after the 3rd crash without spawning a 4th worker', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'orca-queued-degrade-'))
+  const crashPath = join(fixture, 'crash3')
+  const worker = inProcessWorker((_msg: WorktreeStatMessage) => new Promise(() => {}))
+  worker.controls.crashesOn = () => true
+  installWorktreeStatWorker(worker.factory)
+  try {
+    await expect(readWorktreeStats({ type: 'directory', path: fixture })).rejects.toThrow()
+    await expect(readWorktreeStats({ type: 'directory', path: fixture })).rejects.toThrow()
+    expect(worker.controls.spawned).toBe(2)
+
+    // Hold slots 1-7, crash worker #3 on slot 8, and queue reads 9-10 before crash #3 resolves.
+    worker.controls.crashesOn = (msg) => msg.type === 'directory' && msg.path === crashPath
+    const active = [
+      ...Array.from({ length: 7 }, () =>
+        readWorktreeStats({ type: 'directory', path: fixture }).catch(() => 'failed')
+      ),
+      readWorktreeStats({ type: 'directory', path: crashPath }).catch(() => 'failed')
+    ]
+    const queued = [
+      readWorktreeStats({ type: 'directory', path: fixture }),
+      readWorktreeStats({ type: 'directory', path: fixture })
+    ]
+    await Promise.all(active)
+    expect(await Promise.all(queued)).toEqual([
+      { type: 'directory', exists: true },
+      { type: 'directory', exists: true }
+    ])
+    expect(worker.controls.spawned).toBe(3)
+  } finally {
+    await rm(fixture, { recursive: true, force: true })
+  }
+})

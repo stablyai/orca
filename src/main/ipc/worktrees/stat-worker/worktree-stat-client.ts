@@ -59,8 +59,7 @@ class WorktreeStatClient {
   }
 
   resetFallback(): void {
-    this.degradedUntil = 0
-    this.deaths = 0
+    this.degradedUntil = this.deaths = 0
   }
 
   disconnect(error: Error): void {
@@ -87,7 +86,7 @@ class WorktreeStatClient {
     signal?.addEventListener('abort', abort, { once: true })
     try {
       signal?.throwIfAborted()
-      const worker = this.host.ensure()
+      const worker = Date.now() < this.degradedUntil ? null : this.host.ensure()
       if (!worker) {
         return null
       }
@@ -110,14 +109,13 @@ class WorktreeStatClient {
           if (!('active' in reply)) {
             this.deaths = 0
             response.resolve(reply)
+          } else if (reply.active) {
+            clearTimeout(timeout)
+            release()
+            armReadCheck()
           } else {
             clearTimeout(timeout)
-            if (reply.active) {
-              release()
-              armReadCheck()
-            } else {
-              response.reject(new Error('Worktree stat reply was lost'))
-            }
+            response.reject(new Error('Worktree stat reply was lost'))
           }
         },
         reject: response.reject
@@ -150,19 +148,18 @@ let client: WorktreeStatClient | undefined
 let nextOwner = 0
 let localRevision = 0
 let hasLocalCheckpoints = false
+let localClearGen = 0
 let localQueries: Promise<WorktreeStatQueries> | undefined
 
 export function createWorktreeStatOwner(): { owner: number; forget: () => void } {
   const owner = ++nextOwner
   statOwners.add(owner)
-  return {
-    owner,
-    forget: () => {
-      statOwners.delete(owner)
-      client?.postControl({ owner, type: 'forget' })
-      void localQueries?.then((q) => q.forget(owner))
-    }
+  const forget = (): void => {
+    statOwners.delete(owner)
+    client?.postControl({ owner, type: 'forget' })
+    void localQueries?.then((q) => q.forget(owner))
   }
+  return { owner, forget }
 }
 
 export function installWorktreeStatWorker(factory?: WorkerThreadFactory): void {
@@ -194,6 +191,7 @@ export async function readWorktreeStats(
   if (response) {
     if (hasLocalCheckpoints) {
       hasLocalCheckpoints = false
+      localClearGen++
       void localQueries?.then((q) => q.clear())
     }
     if (!response.ok) {
@@ -201,7 +199,15 @@ export async function readWorktreeStats(
     }
     return response.result
   }
+  const gen = localClearGen
   localQueries ??= import('./worktree-stat-queries').then((m) => new m.WorktreeStatQueries())
+  const queries = await localQueries
   hasLocalCheckpoints = true
-  return (await localQueries).run(query, --localRevision, signal, client !== undefined)
+  return queries.run(query, --localRevision, signal, client !== undefined).finally(() => {
+    if (localClearGen === gen) {
+      hasLocalCheckpoints = true
+    } else if ('owner' in query) {
+      queries.forget(query.owner)
+    }
+  })
 }

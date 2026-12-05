@@ -10,9 +10,5 @@ if (!parentPort) {
 const port = parentPort
 const dispatch = createWorktreeStatDispatcher()
 port.on('message', (message: WorktreeStatMessage) => {
-  void dispatch(message).then((reply) => {
-    if (reply) {
-      port.postMessage(reply)
-    }
-  })
+  void dispatch(message).then((reply) => reply && port.postMessage(reply))
 })

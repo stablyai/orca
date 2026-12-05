@@ -79,8 +79,8 @@ export class WorktreeStatQueries {
     )
     signal?.throwIfAborted()
     this.gitCommon.set(query.owner, { revision, snapshot: next })
-    const initialSlices =
-      sliceSweep && !previous && next.entries.size > RECONCILIATION_POKE_SLICE
+    const fallbackSlices =
+      sliceSweep && next.entries.size > RECONCILIATION_POKE_SLICE
         ? Math.ceil(next.entries.size / RECONCILIATION_POKE_SLICE)
         : undefined
     return {
@@ -93,7 +93,7 @@ export class WorktreeStatQueries {
       rootStatMissing,
       rootIdentity: next.worktreesDirIdentity,
       pokeCursor,
-      sweepSlices: slice?.slices ?? initialSlices
+      sweepSlices: slice?.slices ?? fallbackSlices
     }
   }
 
@@ -163,9 +163,11 @@ export class WorktreeStatQueries {
       return { type: query.type, exists: v?.isDirectory() ?? false }
     }
     const live = new Set(query.paths)
-    this.markers.forEach(
-      (m, p) => m.signature !== undefined && !live.has(p) && this.markers.delete(p)
-    )
+    this.markers.forEach((m, p) => {
+      if (m.signature !== undefined && !live.has(p)) {
+        this.markers.delete(p)
+      }
+    })
     const sigs = await mapWithConcurrency(
       query.paths,
       BACKGROUND_WORKTREE_FS_CONCURRENCY,

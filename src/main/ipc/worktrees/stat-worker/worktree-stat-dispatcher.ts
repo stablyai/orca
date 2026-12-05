@@ -31,11 +31,13 @@ export function createWorktreeStatDispatcher(queries = new WorktreeStatQueries()
     }
     const { id } = message
     const scope = statScope(message)
-    if (scopes.has(scope)) {
-      return { id, ok: false, error: 'Worktree stat worker already has pending reads' }
-    }
-    if (scopes.size >= 16) {
-      return { id, ok: false, error: WORKTREE_STAT_CAPACITY }
+    const refused = scopes.has(scope)
+      ? 'Worktree stat worker already has pending reads'
+      : scopes.size >= 16
+        ? WORKTREE_STAT_CAPACITY
+        : null
+    if (refused) {
+      return { id, ok: false, error: refused }
     }
     const stop = new AbortController()
     scopes.add(scope)
