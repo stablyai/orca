@@ -20,7 +20,10 @@ export const DEFAULT_WORKTREE_CARD_PROPERTIES: WorktreeCardProperty[] = [
   'ports',
   // Default cards keep agent activity inline; Compact omits the extra row.
   'inline-agents',
-  'host'
+  'host',
+  'project',
+  'display-name',
+  'icon'
 ]
 
 // Compact metadata stays opt-in through Show properties.
@@ -53,7 +56,10 @@ export const WORKTREE_CARD_PROPERTIES = [
   'comment',
   'ports',
   'inline-agents',
-  'host'
+  'host',
+  'project',
+  'display-name',
+  'icon'
 ] as const satisfies readonly WorktreeCardProperty[]
 
 export function normalizeWorktreeCardProperties(

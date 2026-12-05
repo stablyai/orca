@@ -294,7 +294,10 @@
       "showIdleChildren": "Show {{count}} idle child agents"
     },
     "cardProperties": {
-      "agentModel": "Agent model"
+      "agentModel": "Agent model",
+      "project": "Project",
+      "displayName": "Display name",
+      "icon": "Icon"
     },
     "wslHostOffer": {
       "title": "Run {{distro}} as a host (recommended)",

@@ -60,12 +60,16 @@ const opensHoverCard = (node: Drawn): boolean =>
   node.el === 'DetailsHover' || (node.el === 'Indicators' && node.props.hover === 'meta')
 
 const compiled = compileCardTemplate(DEFAULT_WORKSPACE_CARD_TEMPLATE, recordingRegistry())
-const allShown = Object.fromEntries(
-  ['status', 'branch', 'issue', 'linearIssue', 'jiraIssue', 'pr', 'comment', 'ports'].map((key) => [
-    key,
-    true
-  ])
-)
+const allShown = {
+  ...Object.fromEntries(
+    ['status', 'branch', 'issue', 'linearIssue', 'jiraIssue', 'pr', 'comment', 'ports'].map(
+      (key) => [key, true]
+    )
+  ),
+  project: false,
+  displayName: true,
+  icon: true
+}
 
 describe('default workspace card', () => {
   // The auto-name error lives in the row's hover card, so its mark must sit inside that card's trigger,
