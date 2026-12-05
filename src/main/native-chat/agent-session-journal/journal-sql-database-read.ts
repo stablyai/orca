@@ -33,6 +33,7 @@ import {
 import { JOURNAL_LEGACY_REVISIONS_KEPT } from './database/journal-legacy-reconcile'
 import { readMeta } from './database/journal-legacy-reconcile-marks'
 import { readDeletedChats } from './journal-deleted-chats'
+import { readJournalRetiredHeads } from './journal-retired-heads-read'
 import type { DeletedChat } from '../chat-deletion/deleted-chats'
 import {
   hasUnsentJournalConnectorReply,
@@ -226,31 +227,8 @@ function read(
               .all(operation.after)
       return { kind: 'sessions', sessionIds: rows.map((row) => String(row.session_id)) }
     }
-    case 'retired-heads': {
-      // A pass ends at the highest key pending when it began, so later arrivals can't extend it.
-      const through =
-        operation.through ??
-        db.prepare('SELECT max(session_id) AS through FROM journal_retire_pending').get()?.through
-      if (through === null || through === undefined) {
-        return { kind: 'retired-heads', heads: [], through: null }
-      }
-      // The first page has no lower bound; later pages keep an indexed range from the cursor.
-      const after = operation.after === null ? '' : 'pending.session_id>? AND '
-      const rows = db
-        .prepare(`SELECT pending.session_id,pending.generation,head.epoch FROM journal_retire_pending AS pending
-          LEFT JOIN journal_chat_state AS head ON head.session_id=pending.session_id
-          WHERE ${after}pending.session_id<=? ORDER BY pending.session_id LIMIT 16`)
-        .all(...(operation.after === null ? [through] : [operation.after, through]))
-      return {
-        kind: 'retired-heads',
-        through: String(through),
-        heads: rows.map((row) => ({
-          sessionId: String(row.session_id),
-          epoch: row.epoch === null || row.epoch === undefined ? null : String(row.epoch),
-          generation: Number(row.generation)
-        }))
-      }
-    }
+    case 'retired-heads':
+      return readJournalRetiredHeads(db, operation.after, operation.through)
     case 'attachment-claims':
       return {
         kind: 'attachment-claims',
