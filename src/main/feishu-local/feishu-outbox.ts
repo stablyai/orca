@@ -152,7 +152,7 @@ export async function drainFeishuOutbox(
           b.group &&
           group &&
           b.group.chatIds.includes(group.chatId) &&
-          (b.group.senders.length === 0 || b.group.senders.includes(group.sender)) &&
+          b.group.senders.includes(group.sender) &&
           groupKey(b, group).externalId === row.conversation.externalId
         ) {
           await settle(deliveryId, fill, group.chatId, group)
