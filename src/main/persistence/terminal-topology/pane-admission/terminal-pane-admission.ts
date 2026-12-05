@@ -66,6 +66,8 @@ export type PaneLayoutChange<T> = {
   effects?: LayoutEffects
   /** The workspaces whose layout the change replaced; absent means any. */
   workspaces?: ReadonlySet<string>
+  /** The layout after the command, for in-write observers (window ownership commits). */
+  model?: WorkspaceLayoutModel
 }
 
 /** Runtime facts unavailable from stored layout. */
@@ -297,6 +299,7 @@ function applyToSession(
           : null,
         effects: applied.effects,
         workspaces: replacedWorkspaces(loaded.layout, applied.model),
+        model: applied.model,
         ...(keepsViews && changed ? { views: heldLayoutOfModel(applied.model) } : {})
       }
     : { value: { ok: false, code: applied.code }, session: null }

@@ -337,6 +337,7 @@ describe('WindowOwnershipService Move-to-Window destinations and reopen invarian
     const hMulti = createHarness([makeRow(WS_1), makeRow(WS_2)])
     const reopenedMulti = await runReopenLastClosedWindow({
       state: multiState,
+      groups: hMulti.service.groups,
       claim: (item, target, bounds) =>
         hMulti.service.claim(item, target, {
           cause: 'user',

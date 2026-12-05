@@ -1,3 +1,4 @@
+import type { WorkspaceShareLookup } from '../runtime/window-ownership/window-view-split-fence'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
@@ -96,6 +97,7 @@ export type RendererShutdownCheckpointService = {
 
 export type ShutdownCheckpointOwnershipFence = {
   ownerOf: (workspace: WorkspaceIdentity) => string
+  shareOf?: WorkspaceShareLookup
   updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void
   hasSecondaryClaims?: () => boolean
 }
@@ -213,7 +215,8 @@ export function createRendererShutdownCheckpointService(
                   hostId,
                   senderWindowKey,
                   ownershipFence.ownerOf,
-                  secondaryClaims
+                  secondaryClaims,
+                  ownershipFence.shareOf
                 )
               : parsedView
             store.stageWorkspaceSessionBeforeUnload(

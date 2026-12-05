@@ -355,7 +355,15 @@ describe('O1 desktop follow-ups: R1/R5 IPC, R6 selection, N1/N2, F6, F10', () =>
     const fakeRuntime = asRuntime({
       windowOwnership: {
         ownerOf: (ws: WorkspaceIdentity) => (hasNonMain && ws === ws2 ? 'win-2' : MAIN_WINDOW_KEY),
-        hasNonMainOwners: () => hasNonMain
+        hasNonMainOwners: () => hasNonMain,
+        // No tab window: every tab, PTY and page resolves to its workspace's owner.
+        groups: {
+          ownerOfTab: (ws: WorkspaceIdentity) =>
+            hasNonMain && ws === ws2 ? 'win-2' : MAIN_WINDOW_KEY,
+          ownerOfPty: () => undefined,
+          ownerOfBrowserPage: (ws: WorkspaceIdentity) =>
+            hasNonMain && ws === ws2 ? 'win-2' : MAIN_WINDOW_KEY
+        }
       },
       resolveWorkspaceIdentity: (id: string) => workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, id),
       findWorkspaceForTab,

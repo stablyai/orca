@@ -1,3 +1,4 @@
+import { WorkspaceTransferLocks } from './workspace-transfer-locks'
 import { resolveProjectMembershipRoots } from '../../../shared/window-ownership/project-membership-roots'
 import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
 import {
@@ -31,6 +32,12 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
 import { normalizeMembershipInput } from './window-ownership-validation'
+import {
+  closedWindowRecordOf,
+  persistedParentOf,
+  splitByWorkspaceOf,
+  type WorkspaceLayoutReader
+} from './window-group-ownership'
 
 export const EMPTY_VIEW: WindowOwnershipView = {
   activeWorkspace: null,
@@ -41,15 +48,24 @@ export class WindowOwnershipState {
   claimsByWindow = new Map<string, WindowClaim[]>()
   claimByItem = new Map<ClaimItemIdentity, string>()
   applied = new Map<WorkspaceIdentity, string>()
+  /** Sparse group owners per workspace; empty while no tab window is open. */
+  appliedGroups = new Map<WorkspaceIdentity, Map<string, string>>()
   viewsByWindow = new Map<string, WindowOwnershipView>()
   windowNumberByKey = new Map<string, number>()
   parentWindowKeyByWindow = new Map<string, string>()
 
   readonly workspaceByPty = new Map<string, WorkspaceIdentity>()
   readonly ptysByWorkspace = new Map<WorkspaceIdentity, Set<string>>()
-  readonly transferLockCounts = new Map<WorkspaceIdentity, number>()
+  /** The tab a bound PTY's pane sits in, when the binder knew it. */
+  readonly tabByPty = new Map<string, string>()
+  /** Where each bound PTY's holder was last put, so a group commit moves only the ones that change. */
+  readonly holderByPty = new Map<string, string>()
+  private readonly transferLocks = new WorkspaceTransferLocks()
   readonly closingWindows = new Set<string>()
   readonly restoredRecordsByKey = new Map<string, RestoredWindowClaimRecord>()
+
+  /** Main's layout of a workspace, for resolving tabs of split workspaces; set by the service. */
+  readWorkspace: WorkspaceLayoutReader = () => undefined
 
   lastClosedWindow: ClosedWindowRecord | null = null
   frozenForQuit = false
@@ -89,7 +105,7 @@ export class WindowOwnershipState {
   }
 
   hasNonMainOwners(): boolean {
-    return this.applied.size > 0
+    return this.applied.size > 0 || this.appliedGroups.size > 0
   }
 
   hasProjectClaims(): boolean {
@@ -102,24 +118,20 @@ export class WindowOwnershipState {
   }
 
   isTransferring(ws: WorkspaceIdentity): boolean {
-    return (this.transferLockCounts.get(ws) ?? 0) > 0
+    return this.transferLocks.isLocked(ws)
   }
 
   lockWorkspaces(workspaces: Iterable<WorkspaceIdentity>): void {
-    for (const ws of workspaces) {
-      this.transferLockCounts.set(ws, (this.transferLockCounts.get(ws) ?? 0) + 1)
-    }
+    this.transferLocks.lock(workspaces)
+  }
+
+  /** Resolves once no transfer holds `ws` (a release queued behind a running move waits for it). */
+  whenUnlocked(ws: WorkspaceIdentity): Promise<void> {
+    return this.transferLocks.whenUnlocked(ws)
   }
 
   unlockWorkspaces(workspaces: Iterable<WorkspaceIdentity>): void {
-    for (const ws of workspaces) {
-      const next = (this.transferLockCounts.get(ws) ?? 0) - 1
-      if (next <= 0) {
-        this.transferLockCounts.delete(ws)
-      } else {
-        this.transferLockCounts.set(ws, next)
-      }
-    }
+    this.transferLocks.unlock(workspaces)
   }
 
   syncHasClaims(): void {
@@ -201,7 +213,10 @@ export class WindowOwnershipState {
           ...(parentWindowKey !== undefined ? { parentWindowKey } : {})
         }
       }),
-      ownerByWorkspace: ownerByWorkspaceRecord(this.applied)
+      ownerByWorkspace: ownerByWorkspaceRecord(this.applied),
+      ...(this.appliedGroups.size > 0
+        ? { splitByWorkspace: splitByWorkspaceOf(this, this.readWorkspace) }
+        : {})
     }
   }
 
@@ -250,12 +265,7 @@ export class WindowOwnershipState {
       claims,
       view: this.viewsByWindow.get(windowKey) ?? EMPTY_VIEW
     })
-    const parentWindowKey = parentWindowKeyOfClaim(
-      claims[0],
-      this.currentWindowClaims(),
-      roots,
-      windowKey
-    )
+    const parentWindowKey = persistedParentOf(this, claims[0], roots, windowKey)
     ports.persistence.setWindowPayload(windowKey, payload, { parentWindowKey })
   }
 
@@ -265,20 +275,11 @@ export class WindowOwnershipState {
     windowKey?: string,
     tabIds?: readonly string[]
   ): void {
-    // W11: Reopen must not steal the floating terminal back from whichever window opened it since.
-    const persistentClaims = claims.filter((claim) => !isFloatingTerminalWindowClaim(claim))
-    const primary = persistentClaims[0]
-    if (!primary || (primary.kind === 'group' && (!tabIds || tabIds.length === 0))) {
-      return
+    const record = closedWindowRecordOf(claims, bounds, windowKey, tabIds)
+    if (record) {
+      this.lastClosedWindow = record
+      this.notifyStateChanged()
     }
-    this.lastClosedWindow = {
-      ...(windowKey ? { windowKey } : {}),
-      kind: primary.kind === 'group' ? 'tab' : primary.kind,
-      claims: persistentClaims.map(cloneWindowClaim),
-      bounds,
-      ...(primary.kind === 'group' ? { tabIds: [...(tabIds ?? [])] } : {})
-    }
-    this.notifyStateChanged()
   }
 
   takeLastClosedWindow(expectedWindowKey?: string): ClosedWindowRecord | null {
@@ -306,7 +307,8 @@ export class WindowOwnershipState {
     const next: WindowOwnershipView = {
       activeWorkspace:
         patch.activeWorkspace !== undefined ? patch.activeWorkspace : current.activeWorkspace,
-      activeRepoId: patch.activeRepoId !== undefined ? patch.activeRepoId : current.activeRepoId
+      activeRepoId: patch.activeRepoId !== undefined ? patch.activeRepoId : current.activeRepoId,
+      ...(current.split ? { split: current.split } : {})
     }
     if (
       next.activeWorkspace?.hostId === current.activeWorkspace?.hostId &&

@@ -18,10 +18,24 @@ import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-termi
 import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-stream'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
 import { WindowOwnershipService } from './window-ownership'
+import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
+import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  LayoutCommandRunOptions,
+  WindowLayoutCommand
+} from '../terminal/layout/runtime-layout-apply'
 
 /** Adds multi-window ownership, layout-ready tracking, and PTY ownership binding to the runtime. */
 export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClosedTabReopen {
   readonly windowOwnership = new WindowOwnershipService()
+  /** Split workspaces in main: layout reads, `layout.apply` shares, S6/S7 routing and placement (§4). */
+  readonly splitWorkspaces = new RuntimeSplitWorkspaces({
+    ownership: this.windowOwnership,
+    sessionHostOf: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
+    readPartition: (hostId) => this.getOwnershipLayoutStream().readPartition(hostId),
+    resolveWorkspace: (key) => this.resolveWorkspaceIdentity(key),
+    apply: (command, run) => this.applyLayoutCommand(command, run)
+  })
   private ownStoreInstallationId: string | undefined
   private readonly pendingCreatedWorktrees = new Map<WorkspaceIdentity, Worktree>()
   private readonly layoutReadyWindowCounts = new Map<string, number>()
@@ -42,16 +56,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   }
 
   protected wireWindowOwnership(): void {
+    this.windowOwnership.groups.resolveLayoutWorkspace = (key) => this.resolveWorkspaceIdentity(key)
     this.windowOwnership.setPorts({
       layout: {
         publishOwnerChange: (workspaces) =>
           this.getOwnershipLayoutStream().publishOwnerChange(workspaces),
-        tabIdsOfGroups: (hostId, workspaceKey, groupIds) => {
-          const groups =
-            this.getOwnershipLayoutStream().readPartition(hostId)?.layout.workspaces[workspaceKey]
-              ?.groups ?? []
-          return groupIds.flatMap((id) => groups.find((group) => group.id === id)?.tabOrder ?? [])
-        }
+        ...this.splitWorkspaces.layoutPort()
       },
       catalog: createRuntimeWindowOwnershipCatalog({
         getStore: () => this.store,
@@ -145,10 +155,15 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         }
         this.windowOwnership.itemGone(event)
       })
+      // S5 prunes and §3.4's chip rebroadcast run after layout writes, only while windows hold claims.
+      const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(() =>
+        this.windowOwnership.groups.noteLayoutCommitted()
+      )
       stopMembershipWatches = () => {
         unsubRows?.()
         unsubPaired?.()
         unsubGone()
+        unsubLayout()
       }
     })
   }
@@ -201,16 +216,35 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   }
 
   /** Read this runtime's own ownership table (N1; overrides OrcaRuntimeWithSidebarTemporal when active). */
-  protected resolveWorkspaceOwner(ws: WorkspaceIdentity): string {
-    return this.windowOwnership.ownerOf(ws)
+  protected resolveWorkspaceOwner(ws: WorkspaceIdentity, tabId?: string | null): string {
+    return this.windowOwnership.groups.ownerOfTab(ws, tabId)
   }
 
   protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
     const ws = this.resolveWorkspaceIdentity(pty.worktreeId, { connectionId: pty.connectionId })
     if (this.windowOwnership.workspaceOfPty(pty.ptyId) !== ws) {
-      this.windowOwnership.bindPty(pty.ptyId, ws)
+      // Only a split workspace needs the tab (§7); the lookup stays off every other spawn.
+      const split = this.windowOwnership.groups.isSplitWorkspace(ws)
+      const tabId = split ? this.paneOfPty(pty).tabId : null
+      this.windowOwnership.bindPty(pty.ptyId, ws, tabId ?? undefined)
     }
   }
+
+  /** Apply a window command; on a split workspace S6/S7 route it and placement follows the owner (§4). */
+  applyLayoutCommand(
+    command: WindowLayoutCommand,
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
+  ): Promise<LayoutApplyReply> {
+    const placed = this.splitWorkspaces.withOwnerPlacement(command, run)
+    return (
+      this.splitWorkspaces.route(command, run) ?? this.applyRoutedLayoutCommand(command, placed)
+    )
+  }
+
+  protected abstract applyRoutedLayoutCommand(
+    command: WindowLayoutCommand,
+    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied'>
+  ): Promise<LayoutApplyReply>
 
   hasLayoutSubscription(windowKey: string): boolean {
     return (this.layoutReadyWindowCounts.get(windowKey) ?? 0) > 0
@@ -278,10 +312,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   ): ReturnType<WorkspaceLayouts.WorkspaceLayoutStream['subscribeForWindow']> {
     return this.getOwnershipLayoutStream().subscribeForWindow({
       windowKey,
-      shareOf: (key) =>
-        this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(key)) === windowKey
-          ? { kind: 'all' }
-          : { kind: 'none' },
+      shareOf: (key) => this.windowOwnership.shareOf(windowKey, this.resolveWorkspaceIdentity(key)),
       wanted,
       onEvent: listener
     })

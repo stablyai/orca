@@ -26,6 +26,22 @@ export type ClaimCause = 'user' | 'agent'
 
 export type ClaimTarget = { readonly windowKey: string } | 'new-window'
 
+/** `window.claim`'s item for popping one tab out; never persisted (the window holds its group's claim). */
+export type TabClaimItem = {
+  readonly kind: 'tab'
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly tabId: string
+}
+
+/** Tabs of one workspace moved into an existing window of that workspace (S9). */
+export type TabsMoveRequest = {
+  readonly hostId: ExecutionHostId
+  readonly workspaceKey: string
+  readonly tabIds: readonly string[]
+  readonly target: { readonly windowKey: string }
+}
+
 export type ClaimOptions = {
   readonly cause: ClaimCause
   readonly select?: boolean
@@ -97,20 +113,12 @@ export type WindowBoundsRect = {
   readonly height: number
 }
 
-/** A single tab popped out of a strip; a whole group is claimed with a GroupWindowClaim. */
-export type TabClaimItem = {
-  readonly kind: 'tab'
-  readonly hostId: ExecutionHostId
-  readonly workspaceKey: string
-  readonly tabId: string
-}
-
 export type ClosedWindowRecord = {
   readonly windowKey?: string
   readonly kind: 'project' | 'workspace' | 'tab'
   readonly claims: readonly WindowClaim[]
   readonly bounds: WindowBoundsRect | null
-  /** Tab windows: the tabs it held, in order; its groups may have merged back by reopen time. */
+  /** A tab window's tabs in order; its groups may be merged away by then, so Reopen pops these out. */
   readonly tabIds?: readonly string[]
 }
 

@@ -241,11 +241,26 @@ export class WindowGroupShareProjector {
     return { change: { key: change.key, change: 'records', ...filtered }, structural: false }
   }
 
+  /** The window's view for `groups` now: its last projection, or a fresh one when its share moved since. */
+  private viewFor(
+    key: string,
+    groups: ReadonlySet<string>,
+    full: PublishedWorkspaceLayout | undefined
+  ): GroupView | undefined {
+    const view = this.views.get(key)
+    if (view && sameGroups(view.groups, groups)) {
+      return view
+    }
+    return full ? viewOf(full, groups, projectLayoutGroups(full, groups)) : view
+  }
+
   drafts(
     key: string,
-    drafts: Record<string, EditorDraft> | undefined
+    drafts: Record<string, EditorDraft> | undefined,
+    groups: ReadonlySet<string>,
+    full: PublishedWorkspaceLayout | undefined
   ): Record<string, EditorDraft> | undefined {
-    const view = this.views.get(key)
+    const view = this.viewFor(key, groups, full)
     if (!view || !drafts) {
       return drafts
     }
@@ -255,9 +270,11 @@ export class WindowGroupShareProjector {
 
   browserHydration(
     key: string,
-    hydration: WorkspaceBrowserHydration | undefined
+    hydration: WorkspaceBrowserHydration | undefined,
+    groups: ReadonlySet<string>,
+    full: PublishedWorkspaceLayout | undefined
   ): WorkspaceBrowserHydration | undefined {
-    const view = this.views.get(key)
+    const view = this.viewFor(key, groups, full)
     if (!view || !hydration) {
       return hydration
     }

@@ -251,7 +251,7 @@ export function mergeOwnedWorkspaceMaps(
 }
 
 /** Fence a WindowViewRecord so a sender only writes view/facts for workspaces it owns. */
-export function fenceWindowViewRecord(
+export function fenceWindowViewRecordByWorkspace(
   stored: WorkspaceSessionState,
   record: WindowViewRecord | undefined,
   hostId: string | null | undefined,

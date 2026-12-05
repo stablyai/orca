@@ -1,7 +1,10 @@
 // The shared-layout steps of popping tabs out to a tab window and back; each is a normal layout command.
 
 import { TAB_CONTENT_TRAITS } from '../workspace-layout/tab-groups/tab-types'
-import { editorTabFile } from '../workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import {
+  editorTabFile,
+  editorTabShowsFile
+} from '../workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { groupShowsTabFile } from '../workspace-layout/editor-tabs/workspace-layout-workspace-move'
 import { applyLayoutCommand } from '../workspace-layout/workspace-layout-commands'
 import type {
@@ -28,6 +31,52 @@ export type PoppedOutGroup =
 
 function groupOfTab(workspace: WorkspaceLayout, tabId: string) {
   return workspace.groups.find((group) => group.tabOrder.includes(tabId))
+}
+
+/** S10: the first editor tab showing a file, which is open in one window per workspace. */
+export function editorTabOfFile(
+  workspace: WorkspaceLayout,
+  file: { filePath: string; runtimeEnvironmentId?: string | null }
+): string | undefined {
+  const owner = {
+    filePath: file.filePath,
+    runtimeEnvironmentId: file.runtimeEnvironmentId ?? undefined
+  }
+  return workspace.tabs.find(
+    (tab) =>
+      TAB_CONTENT_TRAITS[tab.kind].visibleType === 'editor' &&
+      editorTabShowsFile(tab.entityId, owner, workspace.worktreeId)
+  )?.id
+}
+
+type OpenedFile = { filePath: string; runtimeEnvironmentId?: string | null }
+
+/**
+ * S10: the tab of another window that already shows the file an open names, when the sender draws none
+ * on it; the open then focuses that tab instead of making a second one.
+ */
+export function fileTabElsewhere(
+  workspace: WorkspaceLayout,
+  open: {
+    fileId?: string
+    file?: OpenedFile
+    /** A diff names its file here; its `fileId` is the diff's own id. */
+    view?: { file?: OpenedFile }
+  },
+  shows: (tab: WorkspaceLayout['tabs'][number]) => boolean
+): string | undefined {
+  const named = open.file ?? open.view?.file
+  const filePath = named?.filePath ?? open.fileId
+  if (!filePath) {
+    return undefined
+  }
+  const file = { filePath, runtimeEnvironmentId: named?.runtimeEnvironmentId ?? undefined }
+  const onFile = workspace.tabs.filter(
+    (tab) =>
+      TAB_CONTENT_TRAITS[tab.kind].visibleType === 'editor' &&
+      (tab.entityId === open.fileId || editorTabShowsFile(tab.entityId, file, workspace.worktreeId))
+  )
+  return onFile.some(shows) ? undefined : onFile[0]?.id
 }
 
 /** S10: a tab and every other tab of the workspace on the same editor file, in group then strip order. */
@@ -144,7 +193,7 @@ export function popOutTabs(
  * origin strip (before the tab that followed them, else at the end) if the receiver draws that strip.
  * Null means the groups simply show again where they are. */
 export function moveBackCommand(
-  model: WorkspaceLayoutModel,
+  model: Pick<WorkspaceLayoutModel, 'workspaces'>,
   claims: readonly GroupWindowClaim[],
   receiverDraws: (groupId: string) => boolean
 ): CommandOf<'moveTabs'> | null {
