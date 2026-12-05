@@ -14,8 +14,10 @@ export function dropStaleWorkspaceStatusMove(
   if (ifWorkspaceStatus === undefined) {
     return
   }
-  const saved =
-    store.getWorktreeMetaForHost?.(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
+  // No fallback to the unqualified row when the scoped lookup misses: it may be another host's.
+  const saved = store.getWorktreeMetaForHost
+    ? store.getWorktreeMetaForHost(target.id, target.hostId)
+    : store.getWorktreeMeta(target.id)
   if ((saved?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID) !== ifWorkspaceStatus) {
     delete updates.workspaceStatus
   }

@@ -9,33 +9,12 @@ import {
   useHostSetting,
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-
-export const SYNC_WORKSPACE_STATUS_FROM_PR_KEYWORDS = [
-  'board',
-  'workspace status',
-  'pull request',
-  'merged',
-  'done',
-  'in review',
-  'kanban',
-  'sync'
-]
-
-export function getSyncWorkspaceStatusFromPRTitle(t: Translate = translate): string {
-  return t(
-    'auto.components.settings.GitPane.syncWorkspaceStatusFromPRTitle',
-    'Sync board status with pull requests'
-  )
-}
-
-export function getSyncWorkspaceStatusFromPRDescription(t: Translate = translate): string {
-  return t(
-    'auto.components.settings.GitPane.syncWorkspaceStatusFromPRDescription',
-    'Moves a workspace on the board when its linked pull request changes: a draft stays In progress, an open pull request goes to In review, and a merged or closed one goes to Done. A card you move yourself stays put until the pull request changes again. Turning this on also moves workspaces whose pull request already changed.'
-  )
-}
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  getSyncWorkspaceStatusFromPRDescription,
+  getSyncWorkspaceStatusFromPRKeywords,
+  getSyncWorkspaceStatusFromPRTitle
+} from './sync-workspace-status-from-pr-setting'
 
 /** The host that owns a workspace moves its card, so the switch reads and writes that host. */
 export function SyncWorkspaceStatusFromPRSetting({
@@ -62,7 +41,7 @@ export function SyncWorkspaceStatusFromPRSetting({
     <SearchableSetting
       title={title}
       description={description}
-      keywords={SYNC_WORKSPACE_STATUS_FROM_PR_KEYWORDS}
+      keywords={getSyncWorkspaceStatusFromPRKeywords(t)}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="space-y-0.5">

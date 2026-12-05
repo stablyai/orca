@@ -59,7 +59,11 @@ export async function syncWorkspaceStatusFromPRs(
     rows.push({
       worktreeId: worktree.id,
       status: getWorkspaceStatus(worktree, statuses),
-      syncedLane: store.getWorktreeMeta(worktree.id)?.prStatusSyncLane,
+      // Host-scoped, with no fallback to the unqualified row, which may be another host's.
+      syncedLane: (store.getWorktreeMetaForHost
+        ? store.getWorktreeMetaForHost(worktree.id, LOCAL_EXECUTION_HOST_ID)
+        : store.getWorktreeMeta(worktree.id)
+      )?.prStatusSyncLane,
       lane: pr ? getPRGroupKeyForState(pr.state) : null
     })
   }
