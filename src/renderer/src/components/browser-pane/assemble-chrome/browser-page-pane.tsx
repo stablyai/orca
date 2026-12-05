@@ -257,7 +257,7 @@ export function BrowserPagePane({
     retryGuestRecoveryRef,
     onUpdatePageStateRef
   })
-  useBrowserPageFindShortcuts({
+  const openFind = useBrowserPageFindShortcuts({
     browserTabId: browserTab.id,
     workspaceId,
     isActive,
@@ -360,7 +360,7 @@ export function BrowserPagePane({
         annotationSend={annotationSend}
         elementTools={{ ...elementTools, onStartIntent: toolSwitch.toggleTool }}
         notes={notes}
-        onOpenFind={() => setFindOpen(true)}
+        onOpenFind={openFind}
         markupIsActive={markup.isActive}
         markupStart={async () => toolSwitch.selectTool('draw')}
         markupCancel={toolSwitch.exit}

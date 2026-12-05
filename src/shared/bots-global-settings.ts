@@ -8,7 +8,7 @@ export type BotsGlobalSettings = {
   skipNewHomeChatConfirm?: boolean
   /** Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don't ask again. */
   skipRemoveAccessConfirm?: boolean
-  /** The sidebar's first-bot card stays hidden once Skip or its menu's Hide from sidebar was picked. */
+  /** Skip or Hide from sidebar on the first-bot card: the sidebar's Bots section stays hidden until there is a bot, group or share to list. */
   botsOnboardingCardHidden?: boolean
   /** The agent the avatar Generate tab used last; it opens on that agent while it can still run. */
   avatarGenerationAgent?: AvatarImageAgent

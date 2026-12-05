@@ -24,6 +24,7 @@ import {
 } from '../../session/agent-launch/agent-launch-request'
 import { isAgentLaunchReplayUnsupportedRefusal } from '../../../../src/shared/agent-launch/contracts/agent-launch-replay-refusal'
 import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
+import { hostCreateCapacityMessage } from './runtime/new-workspace-create-copy'
 import { WORKTREE_CREATE_TIMEOUT_MS } from './workspace-create-timeout'
 import type { WorkspaceCreateParams } from './workspace-create-params'
 import type {
@@ -145,6 +146,11 @@ export async function createWorktreeWithNameRetry(
     }
     lastError = response.error.message
     lastReplayed = replayed
+    // The host's capacity text is English-only; replayed still marks an earlier send as uncertain.
+    if (response.error.code === 'mutation_ledger_full') {
+      lastError = hostCreateCapacityMessage()
+      break
+    }
     // A replayed refusal may follow a create whose reply was lost; another name could be a second worktree.
     if (
       replayed ||

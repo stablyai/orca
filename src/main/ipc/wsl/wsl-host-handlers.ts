@@ -261,7 +261,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
       request: {
         environmentId: string
         intent?: unknown
-        pastUncountedTerminals?: unknown
+        pastLiveTerminals?: unknown
         withdrawPendingRemoval?: unknown
       }
     ) => wsl.connect(request.environmentId, wslHostConnectOptions(request))
