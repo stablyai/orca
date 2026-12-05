@@ -28,6 +28,7 @@ import {
   bridgeExternalLinkMaxChars
 } from '../src/mobile-web-shell/bridge/protocol/bridge-frame-fields'
 import {
+  emitPageConnectorReturnWaitStart,
   onPageConnectorReturn,
   publishPageConnectorReturnWaiting
 } from '../src/mobile-web-shell/bridge/page-lifecycle/bridge-connector-return'
@@ -35,7 +36,8 @@ import {
   deliverConnectorReturn,
   hasWaitingConnectorReturn,
   publishConnectorReturnClaimPublisher,
-  publishConnectorReturnReach
+  publishConnectorReturnReach,
+  publishConnectorReturnWaitStart
 } from '../src/bots/connectors/connector-return-link'
 import {
   publishPageStorage,
@@ -237,6 +239,7 @@ bootstrapShellPage({
     publishConnectorReturnReach(canReturnConnectorLinks)
     if (canReturnConnectorLinks) {
       publishConnectorReturnClaimPublisher(client.claimConnectorReturns)
+      publishConnectorReturnWaitStart(emitPageConnectorReturnWaitStart)
       onPageConnectorReturn(deliverConnectorReturn)
       publishPageConnectorReturnWaiting(hasWaitingConnectorReturn)
     }

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import { parseConnectorLinkUrl } from '../../../../src/shared/connectors/connector-return-link-url'
 import {
+  emitPageConnectorReturnWaitStart,
   onPageConnectorReturn,
   publishPageConnectorReturnWaiting
 } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-connector-return'
@@ -31,10 +32,12 @@ import { sendHostStatusRead } from '../../query/host-status-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { CONNECT_UPDATE_MOBILE, usePastedGoogleSignIn } from './connect-in-phone-browser'
 import {
+  awaitConnectorReturn,
   deliverConnectorReturn,
   hasWaitingConnectorReturn,
   publishConnectorReturnClaimPublisher,
   publishConnectorReturnReach,
+  publishConnectorReturnWaitStart,
   takeConnectorReturn
 } from './connector-return-link'
 import { usePhoneConnectTrips } from './use-phone-connect-trip'
@@ -614,6 +617,10 @@ it('does not let a keyboard-inset reassert from an earlier claimant steal same-p
     hostA.host.publishKeyboardInset(280)
     await hostA.flush()
 
+    // Document A starts an unrelated Slack trip and sends [github, slack]: B still keeps GitHub ownership.
+    hostA.client.claimConnectorReturns(['github', 'slack'])
+    await hostA.flush()
+
     const link = parseConnectorLinkUrl(`orca://github/link?t=${RESULT}`)!
     expect(forwardConnectorReturnToShell(link)).toBe(true)
     await hostA.flush()
@@ -625,11 +632,89 @@ it('does not let a keyboard-inset reassert from an earlier claimant steal same-p
       source: 'github',
       token: RESULT
     })
+
+    // Overlapping ready/reassert between B and A still keeps B as the newest GitHub claimant.
+    hostB.host.receive(JSON.stringify({ v: 1, type: 'ready', connectorReturnFrames: true }))
+    hostA.host.receive(JSON.stringify({ v: 1, type: 'ready', connectorReturnFrames: true }))
+    await hostA.flush()
+    await hostB.flush()
+    const link2 = parseConnectorLinkUrl(`orca://github/link?t=${'z'.repeat(43)}`)!
+    expect(forwardConnectorReturnToShell(link2)).toBe(true)
+    await hostA.flush()
+    await hostB.flush()
+    expect(hostB.readToPage()).toContainEqual({
+      v: 1,
+      type: 'connectorReturn',
+      source: 'github',
+      token: 'z'.repeat(43)
+    })
+
+    // Once B finishes and releases GitHub, A's remaining GitHub claim takes over automatically.
+    hostB.client.claimConnectorReturns([])
+    await hostB.flush()
+    const link3 = parseConnectorLinkUrl(`orca://github/link?t=${'y'.repeat(43)}`)!
+    expect(forwardConnectorReturnToShell(link3)).toBe(true)
+    await hostA.flush()
+    expect(hostA.readToPage()).toContainEqual({
+      v: 1,
+      type: 'connectorReturn',
+      source: 'github',
+      token: 'y'.repeat(43)
+    })
   } finally {
     clearShellConnectorReturnClaim(ownerA)
     clearShellConnectorReturnClaim(ownerB)
     await disposeBridgePortPair(hostA)
     await disposeBridgePortPair(hostB)
+  }
+})
+
+it('retracts a safe confirm-round answer if a connector return waiter starts mid-round', async () => {
+  const previousDocument = globalThis.document
+  Object.defineProperty(globalThis, 'document', {
+    value: {
+      addEventListener: () => {},
+      querySelectorAll: () => [],
+      querySelector: () => null
+    },
+    configurable: true,
+    writable: true
+  })
+  const pair = createFakeBridgePortPair()
+  const stopWaitStart = publishConnectorReturnWaitStart(emitPageConnectorReturnWaitStart)
+  let leave: (() => void) | null = null
+  try {
+    await pair.flush()
+    pair.host.sendAppFrame({ type: 'appInactive' })
+    pair.host.sendAppFrame({ type: 'appResumed', round: 7, reloading: true })
+    await pair.flush()
+    expect(pair.readToShell()).toContainEqual({
+      v: 1,
+      type: 'notify',
+      name: 'swapSafe',
+      safe: true,
+      round: 7
+    })
+
+    // Registering a connector return waiter mid-round withdraws the safe answer immediately.
+    leave = awaitConnectorReturn('github', () => {})
+    await pair.flush()
+    expect(pair.readToShell()).toContainEqual({
+      v: 1,
+      type: 'notify',
+      name: 'swapSafe',
+      safe: false,
+      round: 7
+    })
+  } finally {
+    leave?.()
+    stopWaitStart()
+    await disposeBridgePortPair(pair)
+    Object.defineProperty(globalThis, 'document', {
+      value: previousDocument,
+      configurable: true,
+      writable: true
+    })
   }
 })
 

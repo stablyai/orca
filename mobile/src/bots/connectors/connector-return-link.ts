@@ -12,6 +12,7 @@ const waiting = new Map<ConnectorLinkSource, (token: string) => void>()
 let reachesWaitingTrip = false
 let redeeming = 0
 let publishClaim: ((sources: readonly ConnectorLinkSource[]) => void) | null = null
+let notifyWaitStart: (() => void) | null = null
 
 function notifyClaimChanged(): void {
   publishClaim?.([...waiting.keys()])
@@ -37,6 +38,16 @@ export function publishConnectorReturnClaimPublisher(
   }
 }
 
+/** Registers a callback fired when a phone-browser trip starts waiting or redeeming. */
+export function publishConnectorReturnWaitStart(notify: (() => void) | null): () => void {
+  notifyWaitStart = notify
+  return () => {
+    if (notifyWaitStart === notify) {
+      notifyWaitStart = null
+    }
+  }
+}
+
 /** Whether a trip waiting here can receive its link at all; without it, a sign-in can't move here. */
 export const connectorReturnReachesTrip = (): boolean => reachesWaitingTrip
 
@@ -46,6 +57,7 @@ export const hasWaitingConnectorReturn = (): boolean => waiting.size > 0 || rede
 /** Holds swap-safety protection for an in-flight redeem even if the return-link timer expires mid-request. */
 export function beginConnectorReturnRedeem(): () => void {
   redeeming += 1
+  notifyWaitStart?.()
   let done = false
   return () => {
     if (!done) {
@@ -61,6 +73,7 @@ export function awaitConnectorReturn(
   take: (token: string) => void
 ): () => void {
   waiting.set(source, take)
+  notifyWaitStart?.()
   notifyClaimChanged()
   return () => {
     if (waiting.get(source) === take) {

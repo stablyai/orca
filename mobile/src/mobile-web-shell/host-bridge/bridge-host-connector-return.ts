@@ -16,21 +16,6 @@ export type BridgeHostConnectorReturn = {
   readonly retained: () => { readonly connectorReturnSources?: readonly ConnectorLinkSource[] }
 }
 
-function sameSourceSet(
-  current: ReadonlySet<ConnectorLinkSource>,
-  next: ReadonlySet<ConnectorLinkSource>
-): boolean {
-  if (current.size !== next.size) {
-    return false
-  }
-  for (const source of current) {
-    if (!next.has(source)) {
-      return false
-    }
-  }
-  return true
-}
-
 export function createBridgeHostConnectorReturn(args: {
   send: (frame: BridgeHostMessage) => void
   deliverable: () => boolean
@@ -40,29 +25,25 @@ export function createBridgeHostConnectorReturn(args: {
 }): BridgeHostConnectorReturn {
   const claimed = new Set<ConnectorLinkSource>(args.established ?? [])
 
-  function drop(): void {
+  function clear(preserveOrder: boolean): void {
     if (claimed.size === 0) {
       return
     }
     claimed.clear()
-    args.onClaim?.([], false)
+    args.onClaim?.([], preserveOrder)
   }
 
   return {
-    readReady: drop,
+    // A repeated `ready` clears active routing until `init` reasserts, while keeping original claim precedence.
+    readReady: () => clear(true),
     readClaim: (sources, reassert) => {
-      const next = new Set(sources)
-      // Reasserting an unchanged claim (e.g. after keyboard-inset init) must not steal ownership.
-      if (reassert && sameSourceSet(claimed, next)) {
-        return
-      }
       claimed.clear()
-      for (const source of next) {
+      for (const source of sources) {
         claimed.add(source)
       }
       args.onClaim?.([...claimed], reassert)
     },
-    drop,
+    drop: () => clear(false),
     send: (link) => {
       if (!args.reads() || !args.deliverable() || !claimed.has(link.source)) {
         return false

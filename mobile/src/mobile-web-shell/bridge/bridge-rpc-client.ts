@@ -258,6 +258,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     handshake.stop()
     back.clear()
     connectorReturnClaims.clear()
+    appPresence.disarm()
     subscriptions.closeAll()
     sendFrame({ v: BRIDGE_PROTOCOL_VERSION, type: 'close' })
     requests.closeAll()
