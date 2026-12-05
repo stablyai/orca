@@ -22527,7 +22527,15 @@
         "interruptedAfter": "Прервано через {{value0}}",
         "failedAfter": "Ошибка через {{value0}}",
         "toggleDetails": "Показать или скрыть подробности ответа",
-        "compacting": "Сжатие контекста…"
+        "compacting": "Сжатие контекста…",
+        "rateLimitedRetryingInAttempts": "Превышен лимит запросов · повтор через {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetryingIn": "Превышен лимит запросов · повтор через {{duration}}",
+        "rateLimitedRetryingAttempts": "Превышен лимит запросов · повтор ({{attempt}}/{{maxAttempts}})",
+        "rateLimitedRetrying": "Превышен лимит запросов · повтор",
+        "serverBusyRetryingInAttempts": "Сервер занят · повтор через {{duration}} ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetryingIn": "Сервер занят · повтор через {{duration}}",
+        "serverBusyRetryingAttempts": "Сервер занят · повтор ({{attempt}}/{{maxAttempts}})",
+        "serverBusyRetrying": "Сервер занят · повтор"
       },
       "backgroundTasks": {
         "monitoring": "Наблюдает за фоновыми задачами",
