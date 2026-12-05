@@ -20,15 +20,27 @@ import { normalizeWorkspaceDirInput } from '../../../shared/worktree/paths/works
 export function normalizeWorkspaceDirSetting(
   settings: Partial<GlobalSettings>
 ): Partial<GlobalSettings> {
-  return typeof settings.workspaceDir === 'string'
-    ? {
-        ...settings,
-        workspaceDir: expandLeadingHomePath(
-          normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
-          homedir()
-        )
-      }
-    : settings
+  const normalized = { ...settings }
+  if ('workspaceDir' in settings) {
+    if (typeof settings.workspaceDir === 'string' && settings.workspaceDir.trim()) {
+      normalized.workspaceDir = expandLeadingHomePath(
+        normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
+        homedir()
+      )
+    } else {
+      delete normalized.workspaceDir
+    }
+  }
+  if ('workspaceDirHistory' in settings) {
+    const entries = Array.isArray(settings.workspaceDirHistory) ? settings.workspaceDirHistory : []
+    normalized.workspaceDirHistory = entries.filter(
+      (layout) =>
+        typeof layout?.path === 'string' &&
+        layout.path.trim().length > 0 &&
+        typeof layout.nestWorkspaces === 'boolean'
+    )
+  }
+  return normalized
 }
 
 /** Keep a repaired saved spelling in history so checkouts under its old root keep their visibility. */
@@ -37,11 +49,11 @@ export function normalizeLoadedWorkspaceDirSetting(
   defaults: GlobalSettings
 ): Partial<GlobalSettings> {
   const normalized = normalizeWorkspaceDirSetting(settings)
-  if (normalized.workspaceDir === settings.workspaceDir) {
+  if (normalized.workspaceDir === undefined || normalized.workspaceDir === settings.workspaceDir) {
     return normalized
   }
   const history = buildWorkspaceDirHistoryForUpdate(
-    { ...defaults, ...settings },
+    { ...defaults, ...normalized, workspaceDir: settings.workspaceDir ?? defaults.workspaceDir },
     { workspaceDir: normalized.workspaceDir }
   )
   return history ? { ...normalized, workspaceDirHistory: history } : normalized
