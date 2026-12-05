@@ -125,18 +125,40 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       return
     }
     followsLocal = true
+    let lost = false
+    let unsubscribe: (() => void) | undefined
+    // Why: an error frame leaves the stream's listener registered, and the next check subscribes again.
     const lose = (): void => {
+      if (lost) {
+        return
+      }
+      lost = true
       followsLocal = false
+      unsubscribe?.()
     }
     subscribeRuntimeRpc(LOCAL_TARGET, 'agentCliUpdate.subscribe', null, {
       onEvent: (result) => {
-        if (typeof result === 'object' && result !== null && 'agent' in result && result.agent) {
+        if (
+          !lost &&
+          typeof result === 'object' &&
+          result !== null &&
+          'agent' in result &&
+          result.agent
+        ) {
           get().recheckAgentCliUpdates(LOCAL_TARGET)
         }
       },
       onError: lose,
       onClose: lose
-    }).catch(lose)
+    })
+      .then((subscription) => {
+        if (lost) {
+          subscription.unsubscribe()
+        } else {
+          unsubscribe = subscription.unsubscribe
+        }
+      })
+      .catch(lose)
   }
   const checkPastInterval = (target: RuntimeClientTarget, interval: number): Promise<void> => {
     if (get().settings?.checkAgentCliUpdates === false) {

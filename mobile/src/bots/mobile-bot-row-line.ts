@@ -22,6 +22,7 @@ import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { Translate } from '../i18n/mobile-i18n'
 import { agentDotState, agentRowTimeAt } from '../worktree/agent-lineage/agent-row-display'
 import type { MobileBotRowFacts } from './host-bot-row-facts'
+import { botOthersWorkScope, type BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 import { mobileUsageLimitStopText } from './mobile-usage-limit-copy'
 
 const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => ({
@@ -62,21 +63,32 @@ const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => (
 export function mobileBotRowNeedsYou(
   line: Pick<MobileBotRowFacts['line'], 'workers' | 'itemsNeedingYou'>,
   rows: readonly RuntimeWorktreeAgentRow[],
-  now: number
+  now: number,
+  othersWork?: BotOthersWork
 ): number {
-  const asking = rows.filter((row) => {
+  const asking = readersRows(rows, othersWork).filter((row) => {
     const dot = agentDotState(row, now)
     return dot === 'blocked' || dot === 'waiting'
   }).length
   return botNeedsYouCount(asking + (line.workers?.permission ?? 0), line.itemsNeedingYou ?? 0)
 }
 
+/** The Home's agent rows its reader's status counts: other people's chats and workers left out. */
+export function readersRows<R extends Pick<RuntimeWorktreeAgentRow, 'paneKey'>>(
+  rows: readonly R[],
+  othersWork: BotOthersWork | undefined
+): R[] {
+  const scope = botOthersWorkScope(othersWork)
+  return rows.filter((row) => !scope.hasPane(row.paneKey))
+}
+
 export function mobileBotRowLine(
-  bot: Pick<MobileBotRowFacts, 'paused' | 'line'>,
-  rows: readonly RuntimeWorktreeAgentRow[],
+  bot: Pick<MobileBotRowFacts, 'paused' | 'line' | 'othersWork'>,
+  allRows: readonly RuntimeWorktreeAgentRow[],
   now: number,
   t: Translate
 ): BotRowLine | null {
+  const rows = readersRows(allRows, bot.othersWork)
   return selectBotRowLine(
     {
       ...bot.line,

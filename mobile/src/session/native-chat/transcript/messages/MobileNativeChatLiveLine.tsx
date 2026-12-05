@@ -3,6 +3,8 @@ import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { formatMobileNativeChatActiveTurnLabel } from './native-chat-turn-status-copy'
+import { MobileNativeChatDivider } from '../MobileNativeChatDivider'
+import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
@@ -36,6 +38,13 @@ export function MobileNativeChatLiveLine({
   const label = formatMobileNativeChatActiveTurnLabel({ ...line, waitingFor }, t)
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
+  if (describeNativeChatActiveTurnLabel(line).source === 'compacting') {
+    return (
+      <View style={styles.body}>
+        <MobileNativeChatDivider label={label} state="running" />
+      </View>
+    )
+  }
   return (
     <View>
       {/* One element for every state of the line, so TalkBack hears each new label; the body

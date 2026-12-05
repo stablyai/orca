@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
+import { BotTurnedOffLine } from '@/components/bots/BotTurnedOffLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
@@ -36,7 +37,7 @@ import {
   type BotContextChange
 } from '../../../../../../shared/bots/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
-import { NativeChatCompactionRow } from './NativeChatCompactionRow'
+import { NativeChatCompactionNotice } from './NativeChatCompactionNotice'
 import { NativeChatHostStatusLine } from './NativeChatHostStatusLine'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
@@ -119,12 +120,17 @@ export function NativeChatNoticeRow({
     return <NativeChatHarnessSwitchedRow look={look} />
   }
   if (look.kind === 'divider') {
-    const label =
-      look.label === 'contextCleared'
-        ? t('components.native-chat.notices.contextCleared', NATIVE_CHAT_NOTICE_COPY.contextCleared)
-        : t('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
-    const Row = look.label === 'compaction' ? NativeChatCompactionRow : NativeChatDividerRow
-    return <Row label={label} />
+    return (
+      <NativeChatDividerRow
+        label={t(
+          'components.native-chat.notices.contextCleared',
+          NATIVE_CHAT_NOTICE_COPY.contextCleared
+        )}
+      />
+    )
+  }
+  if (look.kind === 'compaction') {
+    return <NativeChatCompactionNotice look={look} agentName={agentName} />
   }
   if (look.kind === 'command-output') {
     // Why: command output is laid out in columns; proportional type breaks its grid.
@@ -141,20 +147,8 @@ export function NativeChatNoticeRow({
   if (block.tidyUp) {
     return <BotTidyUpLine note={block.tidyUp} />
   }
-  if (block.lookAroundOff) {
-    return (
-      <p className="min-w-0 max-w-full select-text text-sm text-chat-foreground-faint [overflow-wrap:anywhere]">
-        {t(
-          'components.native-chat.lookAround.turnedOff',
-          'Look around turned off: the last {{count}} looks failed. Turn it back on in Settings.',
-          {
-            count: block.lookAroundOff.count,
-            defaultValue_one:
-              'Look around turned off: the last {{count}} look failed. Turn it back on in Settings.'
-          }
-        )}
-      </p>
-    )
+  if (block.lookAroundOff || block.tidyUpOff) {
+    return <BotTurnedOffLine block={block} />
   }
   if (block.botContext) {
     const { botId, changed } = block.botContext

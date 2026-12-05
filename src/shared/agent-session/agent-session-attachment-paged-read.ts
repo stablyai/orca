@@ -10,21 +10,24 @@ import { MAX_FILE_RANGE_READ_BYTES } from '../file-content/file-range-read'
 
 // A multiple of 3, so every full chunk's base64 joins the next one without padding.
 const CHUNK_BYTES = Math.floor(MAX_FILE_RANGE_READ_BYTES / 3) * 3
+/** Base64 characters in one full range: a stride at which joined ranges split back into decodable parts. */
+export const ATTACHMENT_RANGE_BASE64_CHARS = (CHUNK_BYTES / 3) * 4
 
-/** The whole file as base64, every range pinned to the first one's snapshot; null when over `maxBytes`. */
-export async function readAttachmentBase64InRanges(
+export class AttachmentOverSizeLimitError extends Error {}
+
+/** The file's ranges as base64, in order, every one pinned to the first one's snapshot. */
+export async function* attachmentBase64Ranges(
   read: (request: AttachmentTextRequest) => Promise<unknown>,
   path: string,
   maxBytes: number
-): Promise<string | null> {
+): AsyncGenerator<{ base64: string; offset: number; size: number }> {
   // A one-byte probe learns the size, so a file over the cap costs no real range.
   const { size, snapshot } = attachmentTextChunkSchema.parse(
     await read({ path, offset: 0, length: 1 })
   )
   if (size > maxBytes) {
-    return null
+    throw new AttachmentOverSizeLimitError()
   }
-  const parts: string[] = []
   let offset = 0
   while (offset < size) {
     const chunk = attachmentTextChunkSchema.parse(
@@ -40,8 +43,27 @@ export async function readAttachmentBase64InRanges(
     ) {
       throw new Error('Attachment changed while it was loading.')
     }
-    parts.push(chunk.contentBase64)
     offset += chunk.bytesRead
+    yield { base64: chunk.contentBase64, offset, size }
+  }
+}
+
+/** The whole file as base64; null when over `maxBytes`. */
+export async function readAttachmentBase64InRanges(
+  read: (request: AttachmentTextRequest) => Promise<unknown>,
+  path: string,
+  maxBytes: number
+): Promise<string | null> {
+  const parts: string[] = []
+  try {
+    for await (const { base64 } of attachmentBase64Ranges(read, path, maxBytes)) {
+      parts.push(base64)
+    }
+  } catch (error) {
+    if (error instanceof AttachmentOverSizeLimitError) {
+      return null
+    }
+    throw error
   }
   return parts.join('')
 }

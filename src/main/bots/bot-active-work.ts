@@ -54,11 +54,11 @@ const IDLE_MEMO_MAX = 500
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = { text: string; given: () => void }
 
-/** A chat's notes for the turn starting now. */
+/** A chat's notes for the turn starting now; `message` the person's message that opens it, if any. */
 export type BotTurnNoteRead = (
   sessionId: string,
   botId: string,
-  message: Pick<AgentJournalMessageItem, 'automationRun'>,
+  message?: Pick<AgentJournalMessageItem, 'typedBy' | 'automationRun'>,
   clientMessageId?: string
 ) => Promise<BotTurnNote | null>
 
@@ -88,7 +88,7 @@ export function botIdleItemsNote(
     return null
   }
   const itemArg = fresh.length === 1 ? String(fresh[0]) : '<n>'
-  const fix = `start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec "..."\` so it counts.`
+  const fix = `start the work, set Waiting with what wakes you, or set Needs you. If an agent already running in a terminal is doing it, hand it over with \`worker-start --terminal <handle> --item ${itemArg} --spec '...'\` so it counts.`
   const text =
     fresh.length === 1
       ? `[Orca: Item ${fresh[0]} is In progress but nothing is running for it: ${fix}]`

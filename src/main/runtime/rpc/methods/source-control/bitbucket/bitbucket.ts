@@ -12,6 +12,7 @@ export const BITBUCKET_METHODS = [
   defineMethod({
     name: 'bitbucket.connect',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: BitbucketConnectParams,
     handler: async (params) => {
       const result = await connectBitbucket(params)
@@ -25,6 +26,7 @@ export const BITBUCKET_METHODS = [
   defineMethod({
     name: 'bitbucket.disconnect',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: null,
     handler: async () => {
       await disconnectBitbucket()
@@ -35,6 +37,7 @@ export const BITBUCKET_METHODS = [
   defineMethod({
     name: 'bitbucket.status',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // Metadata only: status never decrypts the secret or returns it.
     handler: async () => getBitbucketConnectionStatus()

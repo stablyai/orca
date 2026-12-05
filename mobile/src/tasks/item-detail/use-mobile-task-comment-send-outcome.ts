@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { taskItemIdentity } from './task-draft-rows'
+import { taskItemIdentity } from './github-task-identity'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'

@@ -14,6 +14,7 @@ import type { SessionSearchStateCounts } from '../storage/session-search-store-t
 import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
 import type { SessionSearchDegradedRoot } from '../discovery/session-search-degraded-roots'
 import { SessionSearchWorkLoop } from './session-search-work-loop'
+import { AntigravityWorkspaceSearchCache } from './session-search-antigravity-cwd-backfill'
 import { SessionDiscoveryStatCache } from '../../ai-vault/discovery/session-discovery-stat-cache'
 
 // Files untouched this long reuse their indexed stat until a scheduled sweep or a directory change.
@@ -69,6 +70,7 @@ export class SessionSearchIndexer {
   private readonly statCache = new SessionDiscoveryStatCache((path) =>
     this.store.committedStat(path)
   )
+  private readonly antigravityWorkspaceCache = new AntigravityWorkspaceSearchCache()
   private started = false
   private closed = false
 
@@ -100,6 +102,7 @@ export class SessionSearchIndexer {
     // Claim ownership before async initialization so another indexer cannot race the writer open.
     this.store = new SessionSearchWorkerStore(options.databasePath, onError, () => {
       this.sweepNext = true
+      this.antigravityWorkspaceCache.clear()
     })
     liveIndexerPaths.add(this.ownershipPath)
     this.store.setRetentionCutoffMs(this.cutoffMs())
@@ -164,6 +167,7 @@ export class SessionSearchIndexer {
     // Cancel queued and in-flight passes before closing their store.
     this.loop.close()
     this.unregister()
+    this.antigravityWorkspaceCache.clear()
     this.store.close()
     liveIndexerPaths.delete(this.ownershipPath)
     return this.store.retired()
@@ -251,6 +255,7 @@ export class SessionSearchIndexer {
         },
         statCache: this.statCache,
         listings: new SessionSearchDirectoryListings(),
+        antigravityWorkspaceCache: this.antigravityWorkspaceCache,
         signal
       })
       if (!result.completed) {

@@ -91,6 +91,9 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
     ),
     ...(deps.openCodexConnection ? { openConnection: deps.openCodexConnection } : {}),
     ...(deps.sharedCodexServers ? { sharedServers: deps.sharedCodexServers } : {}),
+    ...(deps.codexSystemDefaultHomeSelected
+      ? { systemDefaultHomeSelected: deps.codexSystemDefaultHomeSelected }
+      : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
     ...(deps.nativeChatPromptSuggestions
       ? { promptSuggestions: deps.nativeChatPromptSuggestions }

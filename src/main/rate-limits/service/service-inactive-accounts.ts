@@ -6,11 +6,11 @@ import {
   type InactiveCodexHome
 } from './service-types'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
+  protected abstract claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>>
+
   async fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false): Promise<void> {
     const isEnabled = (): boolean =>
       this.isClaudeOAuthUsageEnabled() &&
@@ -38,9 +38,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       signal.aborted || fetchGeneration !== this.inactiveClaudeAccountsGeneration || !isEnabled()
 
     this.inactiveClaudeFetchInFlight = true
-    for (const account of accounts) {
-      this.inactiveClaudeFetching.add(account.id)
-    }
+    accounts.forEach(({ id }) => this.inactiveClaudeFetching.add(id))
     this.pushToRenderer()
 
     try {
@@ -74,10 +72,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
           }
           if (this.isCurrentInactiveClaudeAccount(account.id)) {
             const current = this.inactiveClaudeCache.get(account.id) ?? null
-            this.inactiveClaudeCache.set(
-              account.id,
-              this.applyInactiveClaudeFetch(fresh, before, current, startedAt)
-            )
+            const applied = this.mergeInactiveClaudeFetch(fresh, before, current, startedAt)
+            this.inactiveClaudeCache.set(account.id, applied)
           } else {
             this.inactiveClaudeCache.delete(account.id)
           }
@@ -99,49 +95,6 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       this.inactiveClaudeFetchInFlight = false
       this.finishFetchCycle(controller)
     }
-  }
-
-  private applyInactiveClaudeFetch(
-    fresh: ProviderRateLimits,
-    before: ProviderRateLimits | null,
-    current: ProviderRateLimits | null,
-    startedAt: number
-  ): ProviderRateLimits {
-    if (!current || current === before) {
-      return this.applyStalePolicy(fresh, before)
-    }
-    const liveAccount = current.usageMetadata?.readingAccount
-    const fetchedAccount = fresh.usageMetadata?.readingAccount
-    if (
-      fresh.status !== 'ok' ||
-      current.status !== 'ok' ||
-      current.usageMetadata?.source !== 'live-session' ||
-      hasKnownProvenanceChange(current, fresh) ||
-      (liveAccount && fetchedAccount && !isSameUsageSlot(liveAccount, fetchedAccount))
-    ) {
-      return current
-    }
-    // Completion does not timestamp the provider's sample. A reused reading can be older still.
-    const fetchedObservedAt = Math.min(startedAt, fresh.updatedAt)
-    if (current.updatedAt < fetchedObservedAt) {
-      return this.applyStalePolicy(fresh, before)
-    }
-    const live = withoutResetWindows(current, Date.now())
-    // Native receipts only observe session/weekly. The shared merge distinguishes those changes
-    // from inherited windows and retains fetched-only fields such as Fable and the plan.
-    return this.applyFetchAlongsideLive(
-      {
-        ...fresh,
-        fableWeekly: fresh.fableWeekly === undefined ? live.fableWeekly : fresh.fableWeekly,
-        planType: fresh.planType === undefined ? live.planType : fresh.planType,
-        usageMetadata: {
-          authProvenance: live.usageMetadata?.authProvenance,
-          ...fresh.usageMetadata
-        }
-      },
-      before,
-      live
-    )
   }
 
   async fetchInactiveCodexAccountsOnOpen(): Promise<void> {
@@ -192,7 +145,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         if (home.kind === 'skip' || !this.isCurrentInactiveCodexAccount(account.id)) {
           continue
         }
-        const read = this.readInactiveCodexAccount(account, home, fetchGeneration, signal)
+        const read = this.readInactiveCodexAccount(account, home, isCancelled, signal)
         // HTTP-only reads start no app-server, so they run beside the probes instead of delaying them.
         if (home.backendUsageOnly) {
           concurrentReads.push(read)
@@ -214,14 +167,14 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
   private async readInactiveCodexAccount(
     account: InactiveCodexAccountInfo,
     home: Extract<InactiveCodexHome, { kind: 'ready' }>,
-    fetchGeneration: number,
+    isCancelled: () => boolean,
     signal: AbortSignal
   ): Promise<void> {
     this.inactiveCodexFetching.add(account.id)
     this.pushToRenderer()
     try {
       const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
-      if (signal.aborted || fetchGeneration !== this.inactiveCodexAccountsGeneration) {
+      if (isCancelled()) {
         return
       }
       // Read the managed home directly; do not materialize credentials in the shared runtime.
@@ -232,7 +185,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         networkProxySettings: this.networkProxySettingsResolver?.(),
         signal
       })
-      if (signal.aborted || fetchGeneration !== this.inactiveCodexAccountsGeneration) {
+      if (isCancelled()) {
         return
       }
       if (!this.isCurrentInactiveCodexAccount(account.id)) {
@@ -240,7 +193,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         return
       }
       const cached = this.inactiveCodexCache.get(account.id) ?? null
-      this.inactiveCodexCache.set(account.id, this.applyStalePolicy(fresh, cached))
+      const applied = this.applyStalePolicy(fresh, cached)
+      this.inactiveCodexCache.set(account.id, applied)
     } catch {
       // Isolate per-account failures so sibling previews continue.
     } finally {
@@ -249,35 +203,11 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
   }
 
-  /** Unselected accounts on the selected login's home (System default, legacy accounts) reuse its reading. */
-  private claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>> {
-    const reads = new Map<string, Promise<ProviderRateLimits>>()
-    const active = this.state.claude
-    const home = this.usageReadingAccounts.claude?.home
-    // Why idle only: a running refresh keeps the old reading in state until it lands.
-    if (!this.isFetching && home && (active?.status === 'ok' || active?.status === 'error')) {
-      reads.set(home, Promise.resolve(active))
-    }
-    return reads
-  }
-
   evictInactiveClaudeCache(accountId: string): void {
     this.inactiveClaudeAccountsGeneration += 1
     this.inactiveClaudeCache.delete(accountId)
     this.inactiveClaudeFetching.delete(accountId)
     this.pushToRenderer()
-  }
-
-  protected isCurrentInactiveClaudeAccount(accountId: string): boolean {
-    return (this.inactiveClaudeAccountsResolver?.() ?? []).some(
-      (account) => account.id === accountId
-    )
-  }
-
-  protected isCurrentInactiveCodexAccount(accountId: string): boolean {
-    return (this.inactiveCodexAccountsResolver?.() ?? []).some(
-      (account) => account.id === accountId
-    )
   }
 
   protected pruneInactiveClaudeState(): void {

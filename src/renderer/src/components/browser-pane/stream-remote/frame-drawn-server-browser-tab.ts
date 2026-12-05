@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 
@@ -14,7 +15,7 @@ export function frameDrawnServerTabOfPage(
     return null
   }
   const state = useAppStore.getState()
-  for (const [worktreeId, tabs] of Object.entries(state.browserTabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.browserTabsByWorktree)) {
     const tab = tabs.find((entry) =>
       state.browserPagesByWorkspace[entry.id]?.some((page) => page.id === pageId)
     )

@@ -7,6 +7,7 @@ import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/n
 import { NativeChatNoticeRow } from './NativeChatNoticeRow'
 import {
   lookAroundOffNoteBody,
+  tidyUpOffNoteBody,
   type LookAroundOffNote
 } from '../../../../../../shared/bots/bot-look-around-off-note'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
@@ -130,13 +131,14 @@ export const contextNotes = defineFixture({ width: 600, render: () => <ContextNo
 
 export const contextNotesNarrow = defineFixture({ width: 340, render: () => <ContextNotes /> })
 
-// The Home Chat line failed looks leave when they turn Look around off.
+// The Home Chat lines failed looks and tidy-ups leave when they turn themselves off.
 function LookAroundOffNotes(): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1 bg-chat-pane p-4">
       {[10, 1].map((count) => (
         <NativeChatNoticeRow key={count} block={lookAroundOffNoteBlock({ botId: 'b1', count })} />
       ))}
+      <NativeChatNoticeRow block={tidyUpOffNoteBlock()} />
     </div>
   )
 }
@@ -144,6 +146,15 @@ function LookAroundOffNotes(): React.JSX.Element {
 function lookAroundOffNoteBlock(note: LookAroundOffNote): NativeChatTextBlock {
   const { text, presentation, lookAroundOff } = lookAroundOffNoteBody(note)
   return { type: 'text', text, presentation, lookAroundOff }
+}
+
+function tidyUpOffNoteBlock(): NativeChatTextBlock {
+  const { text, presentation, tidyUpOff } = tidyUpOffNoteBody({
+    botId: 'b1',
+    count: 10,
+    error: 'The agent exited before it answered.'
+  })
+  return { type: 'text', text, presentation, tidyUpOff }
 }
 
 export const lookAroundOff = defineFixture({ width: 600, render: () => <LookAroundOffNotes /> })

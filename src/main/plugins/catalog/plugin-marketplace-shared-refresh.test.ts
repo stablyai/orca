@@ -51,4 +51,38 @@ describe('sharedSourceRefresh', () => {
     expect(second).not.toBe(first)
     expect(calls).toBe(2)
   })
+
+  it('keeps an in-flight refresh shared past the reuse window and starts TTL on completion', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    let settle!: (state: PluginMarketplaceSourceState) => void
+    const shared = sharedSourceRefresh(
+      (id) =>
+        new Promise<PluginMarketplaceSourceState>((resolve) => {
+          calls += 1
+          settle = resolve
+          if (calls > 1) {
+            resolve(stateFor(id, calls))
+          }
+        })
+    )
+
+    const first = shared('src-a', 0)
+    vi.advanceTimersByTime(15_000)
+    const duringInFlight = shared('src-a', 15_000)
+    expect(duringInFlight).toBe(first)
+    expect(calls).toBe(1)
+
+    const resolved = stateFor('src-a', 1)
+    settle(resolved)
+    await expect(first).resolves.toBe(resolved)
+
+    vi.advanceTimersByTime(5_000)
+    expect(await shared('src-a', 5_000)).toBe(resolved)
+    expect(calls).toBe(1)
+
+    vi.advanceTimersByTime(5_000)
+    expect(await shared('src-a', 5_000)).not.toBe(resolved)
+    expect(calls).toBe(2)
+  })
 })
