@@ -17,7 +17,7 @@ import {
   type ConnectorDiscordBots
 } from '../../../../shared/connector-bot-discord-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../shared/connector-bot-slack-contract'
-import { CONNECT_ACCOUNT_CHANGED } from '../../../connector-cloud/connector-connect'
+import { CONNECT_ACCOUNT_CHANGED } from '../../../../shared/connectors/connector-cloud-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod } from '../core'
 import { withHostCloudClient } from './bots-slack'
@@ -111,11 +111,13 @@ function sameAccountAfter(runtime: Pick<OrcaRuntimeService, 'getConnectorCloud'>
   return () => (cloud?.signedInAccount() ?? null) === account
 }
 
-// `accounts-admin`: these hold the host's integration credentials (rpc-method-permission.ts).
+// `accounts-admin`: these hold the host's integration credentials (rpc-method-permission.ts). Not
+// shared: a teammate's share connection neither reads nor changes a bot's Discord.
 export const BOT_DISCORD_METHODS = [
   defineMethod({
     name: 'bots.discord.bots',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: null,
     handler: async (_params, context) => {
       const sameAccount = sameAccountAfter(context.runtime)
@@ -129,6 +131,7 @@ export const BOT_DISCORD_METHODS = [
   defineMethod({
     name: 'bots.discord.setUp',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: BotDiscordSetUp,
     handler: async ({ botId, token }, context) => {
       const { runtime } = context
@@ -160,6 +163,7 @@ export const BOT_DISCORD_METHODS = [
   defineMethod({
     name: 'bots.discord.remove',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: BotDiscordBot,
     handler: async ({ botId }, context) => {
       const sameAccount = sameAccountAfter(context.runtime)
@@ -173,6 +177,7 @@ export const BOT_DISCORD_METHODS = [
   defineMethod({
     name: 'bots.discord.leaveGuild',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: BotDiscordGuild,
     handler: async ({ botId, guildId }, context) => {
       const sameAccount = sameAccountAfter(context.runtime)
@@ -191,6 +196,7 @@ export const BOT_DISCORD_METHODS = [
   defineMethod({
     name: 'bots.discord.guild',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: BotDiscordGuild,
     handler: async ({ botId, guildId }, context) =>
       withHostCloudClient(context, (client) => client.discordGuild(botId, guildId))
@@ -198,6 +204,7 @@ export const BOT_DISCORD_METHODS = [
   defineMethod({
     name: 'bots.discord.members',
     permission: 'accounts-admin',
+    share: 'not-shared',
     params: BotDiscordMembers,
     handler: async ({ botId, guildId, query }, context) =>
       withHostCloudClient(context, (client) => client.discordMembers(botId, guildId, query))
