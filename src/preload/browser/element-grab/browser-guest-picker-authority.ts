@@ -7,6 +7,7 @@ import {
   type BrowserDomNavDirection
 } from '../../../shared/browser/element-grab/browser-dom-navigation'
 import { guestFocusTakesTyping } from '../../../shared/browser/element-grab/browser-grab-native-keys'
+import { deepElementFromPoint, frameChain, topViewportRect } from './browser-guest-frame-tree'
 
 const HOST_ID = '__orca-grab-host'
 
@@ -164,15 +165,7 @@ export function createBrowserGuestPickerAuthority(
       style.pointerEvents = 'none'
     }
     try {
-      let element = document.elementFromPoint(pointer.x, pointer.y)
-      while (element?.shadowRoot) {
-        const inner = element.shadowRoot.elementFromPoint(pointer.x, pointer.y)
-        if (!inner || inner === element) {
-          break
-        }
-        element = inner
-      }
-      return element
+      return deepElementFromPoint(pointer.x, pointer.y)
     } finally {
       if (style && previous !== undefined) {
         style.pointerEvents = previous
@@ -180,10 +173,11 @@ export function createBrowserGuestPickerAuthority(
     }
   }
   function snapshot(element: Element): PickedSnapshot | false {
-    if (!element.isConnected || element.ownerDocument !== document) {
+    const frames = element.isConnected ? frameChain(element) : null
+    if (!frames) {
       return false
     }
-    const rect = element.getBoundingClientRect()
+    const rect = topViewportRect(element, frames)
     return {
       x: rect.x,
       y: rect.y,
@@ -276,7 +270,7 @@ export function createBrowserGuestPickerAuthority(
       }
       return stepped
     },
-    present: (element) => element.isConnected && element.ownerDocument === document,
+    present: (element) => element.isConnected && frameChain(element) !== null,
     snapshot,
     trustedTarget: (element, described) => {
       const box = snapshot(element)

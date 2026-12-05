@@ -1,6 +1,7 @@
-export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText() {
+export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText(el) {
     try {
-      var selection = window.getSelection ? window.getSelection() : null;
+      var doc = documentOf(el);
+      var selection = doc.getSelection ? doc.getSelection() : null;
       if (!selection || selection.rangeCount === 0) return '';
       var acc = createTextAccumulator();
       var inspected = 0;
@@ -132,7 +133,7 @@ export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText() {
       var parts = getAriaLabelledByIds(ariaLabelledBy);
       var names = [];
       for (var i = 0; i < parts.length; i++) {
-        var ref = document.getElementById(parts[i]);
+        var ref = documentOf(el).getElementById(parts[i]);
         if (ref) names.push(getBoundedText(ref, 100));
       }
       if (names.length) accessibleName = names.join(' ');

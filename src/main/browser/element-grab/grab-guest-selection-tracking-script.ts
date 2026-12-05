@@ -7,7 +7,7 @@ export const GRAB_GUEST_SELECTION_TRACKING_SCRIPT = `  var selectedAttribute = $
   var previousSelectedValue = null;
   var frozenFrame = 0;
   var frozenResizeObserver = null;
-  var frozenShadowRoots = [];
+  var frozenScrollRoots = [];
 
   function refreshFrozenHighlight() {
     frozenFrame = 0;
@@ -25,8 +25,8 @@ export const GRAB_GUEST_SELECTION_TRACKING_SCRIPT = `  var selectedAttribute = $
 
   function stopTrackingSelection() {
     window.removeEventListener('scroll', scheduleFrozenHighlight, true);
-    frozenShadowRoots.forEach(function(root) { root.removeEventListener('scroll', scheduleFrozenHighlight, true); });
-    frozenShadowRoots = [];
+    frozenScrollRoots.forEach(function(root) { root.removeEventListener('scroll', scheduleFrozenHighlight, true); });
+    frozenScrollRoots = [];
     window.removeEventListener('resize', scheduleFrozenHighlight, true);
     if (frozenResizeObserver) frozenResizeObserver.disconnect();
     frozenResizeObserver = null;
@@ -64,8 +64,8 @@ export const GRAB_GUEST_SELECTION_TRACKING_SCRIPT = `  var selectedAttribute = $
     selectedEl.setAttribute(selectedAttribute, selectionId);
     highlightBox.style.transition = 'none';
     window.addEventListener('scroll', scheduleFrozenHighlight, true);
-    frozenShadowRoots = shadowRootsAbove(selectedEl);
-    frozenShadowRoots.forEach(function(root) { root.addEventListener('scroll', scheduleFrozenHighlight, true); });
+    frozenScrollRoots = scrollRootsAbove(selectedEl);
+    frozenScrollRoots.forEach(function(root) { root.addEventListener('scroll', scheduleFrozenHighlight, true); });
     window.addEventListener('resize', scheduleFrozenHighlight, true);
     if (typeof ResizeObserver === 'function') {
       frozenResizeObserver = new ResizeObserver(scheduleFrozenHighlight);

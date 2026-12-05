@@ -38,7 +38,7 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
       return;
     }
     currentEl = el;
-    var rect = el.getBoundingClientRect();
+    var rect = topViewportRect(el);
     highlightBox.style.left = rect.x + 'px';
     highlightBox.style.top = rect.y + 'px';
     highlightBox.style.width = rect.width + 'px';
@@ -68,20 +68,11 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
   function hitAt(x, y) {
     // Exclude the overlay from hit testing to find the page element underneath.
     host.style.pointerEvents = 'none';
-    var el = document.elementFromPoint(x, y);
-    // Document hit-testing stops at a shadow host; closed roots stay opaque.
-    // Page code can shadow shadowRoot (e.g. a form control named "shadowRoot"); keep the deepest real hit.
     try {
-      while (el && el.shadowRoot) {
-        var inner = el.shadowRoot.elementFromPoint(x, y);
-        if (!inner || inner === el) break;
-        el = inner;
-      }
-    } catch (err) {
+      return deepElementFromPoint(x, y);
     } finally {
       host.style.pointerEvents = 'all';
     }
-    return el;
   }
   // The outline follows a frame later; a pick or hover read hit-tests now, like the preload's trusted pointer.
   function settleHover() {

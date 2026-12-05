@@ -4,6 +4,7 @@ import { expect, it } from 'vitest'
 import { BROWSER_GRAB_SELECTED_ATTRIBUTE } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
 import { isPickedElementPresent, retainPickedElement } from './grab-picked-element'
 import { attachGrabExecutionTransport } from './testing/grab-execution-transport-fixture'
+import { COMPOSED_TREE_SCRIPT } from '../../../shared/browser/element-grab/browser-composed-tree-script'
 import { GRAB_PICK_CONTROL_SCRIPT } from './grab-guest-pick-control-script'
 import { clampGrabPayload } from './browser-grab-payload'
 import { executeGrabScript, requestGrabExecution } from './grab-guest-execution'
@@ -18,7 +19,7 @@ it('keeps the original picked node across marker removal and rejects replacement
     original.setAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE, 'pick-1')
     document.body.append(original)
     const pick = runInNewContext(
-      `${GRAB_PICK_CONTROL_SCRIPT};pickControl(original, payload, false)`,
+      `${COMPOSED_TREE_SCRIPT}${GRAB_PICK_CONTROL_SCRIPT};pickControl(original, payload, false)`,
       {
         document,
         window,

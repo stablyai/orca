@@ -37,16 +37,21 @@ export function isSelectableDomElement(element: Element | null | undefined): ele
   return true
 }
 
+// Why: a framed node belongs to another realm, where instanceof checks fail.
+const isShadowRootNode = (node: Node | null): node is ShadowRoot =>
+  node?.nodeType === Node.DOCUMENT_FRAGMENT_NODE
+const isElementNode = (node: Node | null): node is Element => node?.nodeType === Node.ELEMENT_NODE
+
 export function getComposedParentElement(element: Element): Element | null {
   const slot = element.assignedSlot
   if (slot && slot.localName === 'slot') {
     return slot
   }
   const parent = element.parentNode
-  if (parent instanceof ShadowRoot) {
+  if (isShadowRootNode(parent)) {
     return parent.host ?? null
   }
-  return parent instanceof Element ? parent : null
+  return isElementNode(parent) ? parent : null
 }
 
 function hasVisibleBox(element: Element): boolean {
