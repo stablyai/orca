@@ -50,11 +50,12 @@ export function useWorkerDockCardBudget({
       // padding, borders), then Jump to latest's room and 8px of air.
       const chrome = box.offsetHeight + 8 + element.offsetHeight - (list.current?.offsetHeight ?? 0)
       const room = bottom - paneTop - chrome - JUMP_ROOM - 8
-      const next = Math.max(WORKER_DOCK_ROW, Math.min(WORKER_DOCK_ROW * MAX_ROWS, room))
+      const next =
+        rows === 0 ? 0 : Math.max(WORKER_DOCK_ROW, Math.min(WORKER_DOCK_ROW * MAX_ROWS, room))
       setBudget(next)
       // Too short for one row and Jump to latest even without the air: Jump steps aside while the card is open
       // (hidden, so nothing half off the pane can be pressed) and returns when it folds.
-      scope.toggleAttribute(CRAMPED, room + 8 < WORKER_DOCK_ROW)
+      scope.toggleAttribute(CRAMPED, room + 8 < (rows === 0 ? 0 : WORKER_DOCK_ROW))
       // Shorter still (the dock has taken the transcript's floor): the card drops over the dock
       // rather than rising past the pane's top, 4px below it.
       const drop = Math.max(0, chrome + next - (bottom - paneTop - 4))

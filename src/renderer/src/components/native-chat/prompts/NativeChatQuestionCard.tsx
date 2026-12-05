@@ -354,6 +354,7 @@ export function NativeChatQuestionCard({
               ) : null}
               {questionAllowsOther ? (
                 <NativeChatQuestionAnswerField
+                  step={index}
                   multiline={freeTextInput?.multiline === true}
                   value={otherText[index] ?? ''}
                   chosen={currentTypedAnswerChosen}
@@ -396,7 +397,9 @@ export function NativeChatQuestionCard({
                       : CONFIRM_LABEL[confirmLabel]()
                 }
                 answered={confirmLabel !== 'skip' && !outlinedConfirm}
-                enterHint={currentAnswered && !isSubmitting && !q.multiSelect}
+                enterHint={
+                  currentAnswered && !isSubmitting && !q.multiSelect && !freeTextInput?.multiline
+                }
                 disabled={blocked || nothingToSend || confirmBlocked}
                 onConfirm={() => confirm()}
               />

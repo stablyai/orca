@@ -50,6 +50,7 @@ type PrWatchSourcesRuntime = Parameters<typeof prWatchWorkspaceSources>[0]
 
 export type RuntimePullRequestWatchBootstrapContext = PrWatchSourcesRuntime & {
   legacySessionTabIds: readonly string[]
+  teammateHomeBots: StructuredHostDeps['teammateHomeBots']
 }
 
 export function startRuntimePullRequestWatches(
@@ -60,6 +61,7 @@ export function startRuntimePullRequestWatches(
     {
       stateDirectory: getProfileUserDataPath(),
       legacySessionTabIds: context.legacySessionTabIds,
+      teammateHomeBots: context.teammateHomeBots,
       hostId: LOCAL_EXECUTION_HOST_ID,
       logger: neverThrowingStructuredAgentSessionLogger(createStructuredAgentSessionLogger()),
       ...prWatchWorkspaceSources({
@@ -73,6 +75,7 @@ export function startRuntimePullRequestWatches(
 
 export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   legacySessionTabIds: StructuredHostDeps['legacySessionTabIds']
+  teammateHomeBots: StructuredHostDeps['teammateHomeBots']
   claimKeyId: StructuredHostDeps['claimKeyId']
   requireStore: () => RuntimeStore & FirstWorkRenameStore & NamingStore
   resolveRuntimeFileTarget: PrWatchSourcesRuntime['resolveRuntimeFileTarget']
@@ -92,9 +95,13 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   ) => ReturnType<OrcaRuntimeService['botStructuredSessionHostDeps']>
   usageLimitAutoContinueHostDeps: () => StructuredHostDeps['usageLimitAutoContinue']
   resolveStructuredAgentLaunchAccountHome: NonNullable<StructuredHostDeps['launchAccountHome']>
+  resolveStructuredAgentSwitchAccountHome: NonNullable<
+    StructuredHostDeps['resolveSwitchAccountHome']
+  >
   prepareStructuredAgentLaunchAccountHome: NonNullable<
     StructuredHostDeps['prepareLaunchAccountHome']
   >
+  codexSystemDefaultHomeSelected: NonNullable<StructuredHostDeps['codexSystemDefaultHomeSelected']>
   onStructuredRequestFailureForErrorMail: NonNullable<StructuredHostDeps['onRequestFailure']>
   onStructuredIdleProviderDeathForMail: NonNullable<StructuredHostDeps['onIdleProviderDeath']>
   onStructuredUserClosedProviderForMail: NonNullable<StructuredHostDeps['onUserClosedProvider']>
@@ -153,6 +160,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
     )
     return {
       legacySessionTabIds: context.legacySessionTabIds,
+      teammateHomeBots: context.teammateHomeBots,
       hostId: LOCAL_EXECUTION_HOST_ID,
       claimKeyId: context.claimKeyId,
       logger,
@@ -161,12 +169,17 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       idleSweep: { idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()) },
+      idleCompaction: {
+        enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
+      },
       nativeChatVisuals: {
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
       },
       ...structuredAgentSettingGates(() => context.requireStore().getSettings()),
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
+      resolveSwitchAccountHome: (agent, record, permissionMode) =>
+        context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
       canSwitchAntigravityAccount: (record) =>
         hostAntigravityChatCanSwitchAccount(
           record,
@@ -174,6 +187,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         ),
       prepareLaunchAccountHome: (record, launchDirectory) =>
         context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+      codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
       onIdleProviderDeath: (death) => context.onStructuredIdleProviderDeathForMail(death),
       onUserClosedProvider: (closed) => context.onStructuredUserClosedProviderForMail(closed),

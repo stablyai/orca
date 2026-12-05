@@ -112,7 +112,7 @@ export function BotRunsOnPicker({
   const controls = (
     <>
       <div className="min-w-0 space-y-1">
-        <Label variant="settings">{t('bots.new.computer', 'Computer')}</Label>
+        <Label variant="settings">{t('bots.new.computer', 'Host')}</Label>
         <div ref={computerRef}>
           <BotComputerPicker
             hostChoice={hostChoice}

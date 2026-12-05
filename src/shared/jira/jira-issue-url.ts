@@ -8,6 +8,10 @@ export type ParsedJiraIssueUrl = {
 
 export const JIRA_ISSUE_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]*-\d+$/
 
+export function isJiraCloudHostname(hostname: string): boolean {
+  return /\.(atlassian\.net|jira\.com)$/i.test(hostname)
+}
+
 export function parseJiraIssueUrl(value: string): ParsedJiraIssueUrl | null {
   let url: URL
   try {
@@ -29,7 +33,7 @@ export function parseJiraIssueUrl(value: string): ParsedJiraIssueUrl | null {
   return {
     issueKey: match[2].toUpperCase(),
     origin: url.origin.toLowerCase(),
-    sitePath: normalizeSitePath(match[1])
+    sitePath: normalizeSitePath(match[1], url.hostname)
   }
 }
 
@@ -82,11 +86,15 @@ function getJiraSiteIdentity(
   }
   return {
     origin: url.origin.toLowerCase(),
-    sitePath: normalizeSitePath(url.pathname)
+    sitePath: normalizeSitePath(url.pathname, url.hostname)
   }
 }
 
-function normalizeSitePath(pathname: string): string {
+function normalizeSitePath(pathname: string, hostname: string): string {
   const trimmed = pathname.replace(/\/+$/g, '')
+  // Jira Cloud's UI links issues as /jira/browse/KEY; Cloud sites have no context path.
+  if (/^\/jira$/i.test(trimmed) && isJiraCloudHostname(hostname)) {
+    return ''
+  }
   return trimmed === '/' ? '' : trimmed
 }

@@ -580,16 +580,16 @@ describe('AcpSharedServerPool', () => {
     lease1.resumeReading()
     expect(updates1).toEqual(['text'])
 
-    // Refused session/close returns false and succeeds on retry.
+    // Refused session/close drains S0 without claiming proven exit while sibling lease2 keeps S0
+    // live, and still lets a new open launch S1; closing lease2 then stops drained S0 immediately.
     expect(await lease1.close()).toBe(false)
-    expect(await lease1.close()).toBe(true)
+    expect(spawned[0]!.process.rootVerdict).toBe('live')
+    expect(lease2.closed).toBe(false)
 
-    // Solo lease retiring a degraded server stops it on close and spawns a fresh replacement.
-    lease2.retireSharedServer?.()
-    expect(await lease2.close()).toBe(true)
     const replacement = await open()
     expect(spawned).toHaveLength(2)
-    expect(spawned[0]!.process.rootVerdict).toBe('exited')
+    expect(await lease2.close()).toBe(true)
+    await vi.waitFor(() => expect(spawned[0]!.process.rootVerdict).toBe('exited'))
     expect(await replacement.close()).toBe(true)
     await pool.closeAll()
   })
@@ -780,16 +780,20 @@ describe('AcpSharedServerPool', () => {
     await expect(lFresh.authenticate('api-key')).resolves.toEqual({})
 
     // Abandoning 130 UNREPLIED session/new calls must free maxPendingRequests (128) immediately.
+    // Open all 131 leases before batch 1's unproven close retires spawned[1] (while lFresh keeps it alive).
     const abandonedLeases: Awaited<ReturnType<typeof open>>[] = []
-    for (const target of [65, 130]) {
-      const batch: Awaited<ReturnType<typeof open>>[] = []
-      const starts: Promise<unknown>[] = []
-      for (let i = abandonedLeases.length; i < target; i += 1) {
-        const tempLease = await open()
-        batch.push(tempLease)
-        abandonedLeases.push(tempLease)
-        starts.push(tempLease.start({ cwd: home, mcpServers: [] }).catch(() => undefined))
-      }
+    for (let i = 0; i < 130; i += 1) {
+      abandonedLeases.push(await open())
+    }
+    const lLive = await open()
+    for (const [startIdx, target] of [
+      [0, 65],
+      [65, 130]
+    ] as const) {
+      const batch = abandonedLeases.slice(startIdx, target)
+      const starts = batch.map((lease) =>
+        lease.start({ cwd: home, mcpServers: [] }).catch(() => undefined)
+      )
       await vi.waitFor(() => expect(heldCreates.length).toBe(target))
       const results = await Promise.all(batch.map((lease) => lease.close()))
       expect(results.every((ok) => ok === false)).toBe(true)
@@ -801,7 +805,6 @@ describe('AcpSharedServerPool', () => {
     expect(await abandonedLeases[0]!.close()).toBe(true)
 
     // A 131st call still succeeds (proving the 130 abandoned calls did not exhaust capacity).
-    const lLive = await open()
     const startP = lLive.start({ cwd: home, mcpServers: [] })
     await vi.waitFor(() => expect(heldCreates.length).toBe(131))
     spawned[1]!.agent.reply(heldCreates[130]!, { sessionId: 'live-sess' })

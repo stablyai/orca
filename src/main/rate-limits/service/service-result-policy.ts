@@ -3,12 +3,16 @@ import type {
   ProviderRateLimits
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
+import {
+  isCodexUsageSignInRequired,
+  isCodexUsageUnavailable
+} from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
+import type { CopilotUsageHost } from './service-copilot-usage-fetch'
 import {
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   LONG_STALE_THRESHOLD_MS,
@@ -80,8 +84,12 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       }
     }
 
-    // Unavailability and a rejected Codex login clear the prior reading and its provenance.
-    if (fresh.status === 'unavailable' || isCodexUsageSignInRequired(fresh)) {
+    // Unavailability and a rejected or usage-less Codex login clear the prior reading and its provenance.
+    if (
+      fresh.status === 'unavailable' ||
+      isCodexUsageSignInRequired(fresh) ||
+      isCodexUsageUnavailable(fresh)
+    ) {
       return fresh
     }
 
@@ -163,5 +171,21 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       return current
     }
     return { ...current, status: 'fetching' }
+  }
+
+  protected copilotUsageHost(): CopilotUsageHost {
+    return {
+      isEnabled: () => this.providerUsageGate.isEnabled('copilot', this.usageViewers > 0),
+      providerSignal: () => this.providerUsageGate.signal('copilot'),
+      getCurrent: () => this.state.copilot,
+      setCurrent: (copilot) => this.updateState({ ...this.state, copilot }),
+      getConfigured: () => this.copilotAuthConfigured,
+      setConfigured: (configured) => {
+        this.copilotAuthConfigured = configured
+      },
+      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'copilot'),
+      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      trackFailureStreak: (reading) => this.trackActiveFailureStreak('copilot', reading)
+    }
   }
 }

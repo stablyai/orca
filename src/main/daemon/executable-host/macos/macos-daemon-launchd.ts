@@ -23,6 +23,7 @@ import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import {
   getMacDaemonBundleRoot,
+  MAC_DAEMON_COPY_PREFIX,
   materializeMacDaemonBundle,
   type MacDaemonBundle
 } from './macos-daemon-bundle'
@@ -165,7 +166,7 @@ export async function launchMacDaemonFromStableBundle(
   } catch (error) {
     return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }
-  void retireOtherMacDaemonCopies(root, bundle.directory)
+  void retireOtherMacDaemonCopies(root, bundle.directory, MAC_DAEMON_COPY_PREFIX)
   // Permit fallback only after proving this job cannot start.
   const abandon = async (reason: MacStableLaunchFallbackReason, error: unknown): Promise<null> => {
     if (!(await releaseMacDaemonJob(service))) {

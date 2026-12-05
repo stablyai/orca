@@ -28,6 +28,7 @@ export type UsageWindowSection =
 const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   claude: 'Claude',
   codex: 'Codex',
+  gemini: 'Gemini',
   'opencode-go': 'OpenCode Go',
   kimi: 'Kimi',
   minimax: 'MiniMax',
@@ -35,6 +36,7 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   antigravity: 'Antigravity',
   zcode: 'ZCode',
   cursor: 'Cursor',
+  copilot: 'Copilot',
   muse: 'Muse',
   deepseek: 'DeepSeek'
 } satisfies Record<ProviderRateLimits['provider'], string>
@@ -85,7 +87,9 @@ export function getUsageWindowSections(p: ProviderUsageWindows): UsageWindowSect
             }
           ]
         : []),
-      ...(weeklyDuplicatesBucket ? [] : [{ kind: 'weekly' as const, window: p.weekly }])
+      ...(weeklyDuplicatesBucket || p.provider === 'copilot'
+        ? []
+        : [{ kind: 'weekly' as const, window: p.weekly }])
     ]
   }
   const sections: UsageWindowSection[] = [

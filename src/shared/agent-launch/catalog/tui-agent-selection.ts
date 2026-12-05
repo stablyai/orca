@@ -35,6 +35,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'trae',
   'muse',
   'dsh',
+  'reasonix',
   'qoder',
   'qoder-cn',
   'zcode',
@@ -42,6 +43,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'omp',
   'prime-agent',
   'antigravity',
+  'gemini',
   'aider',
   'goose',
   'amp',
@@ -82,7 +84,7 @@ export function pickTuiAgent(
   }
   const disabledSet = new Set(normalizeDisabledTuiAgents(disabled))
   const detectedSet = detected instanceof Set ? detected : new Set(detected)
-  // An older host can still name a removed agent (Gemini CLI) as its default.
+  // Another build's host can name an agent this one doesn't know as its default.
   if (
     isTuiAgent(preferred) &&
     (detectedSet.has(preferred) || chosenUsable?.(preferred)) &&
@@ -98,7 +100,7 @@ export function pickTuiAgent(
   return null
 }
 
-/** A saved default naming a removed agent (Gemini CLI) falls back to automatic selection. */
+/** A saved default naming an agent this build doesn't know falls back to automatic selection. */
 export function normalizeDefaultTuiAgent(value: unknown): TuiAgent | 'blank' | null {
   return value === 'blank' || isTuiAgent(value) ? value : null
 }

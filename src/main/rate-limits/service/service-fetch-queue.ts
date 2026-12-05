@@ -88,6 +88,19 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
+  protected async fetchCopilotOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.copilotOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchCopilotOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
   protected async fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
@@ -147,6 +160,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         }
         return this.waitForAntigravityFetchIdle()
       }
+      if (this.antigravityInFlightAborted) {
+        this.antigravityFetchQueued ??= { force: false }
+      }
       return
     }
     return this.runAntigravityFetchQueue({ force: options?.force ?? false, allowDisabled })
@@ -166,6 +182,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     try {
       let next: { force: boolean; allowDisabled?: boolean } | null = first
       while (next && !this.publicationStopped) {
+        this.antigravityInFlightAborted = false
         const signal = this.antigravityUsageAbortController.signal
         await this.runFetchAntigravityOnlyCycle(signal, next)
         if (this.publicationStopped) {
@@ -176,6 +193,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       }
     } finally {
       this.isAntigravityFetching = false
+      this.antigravityInFlightAborted = false
       // A request queued after stop() or before a throw would otherwise strand its waiters.
       this.antigravityFetchQueued = null
       this.resolveAntigravityFetchIdleWaiters()
@@ -231,6 +249,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.cursorOnlyFetchQueued) {
       this.cursorOnlyFetchQueued = false
       return (signal) => this.runFetchCursorOnlyCycle(signal, { force: true })
+    }
+    if (this.copilotOnlyFetchQueued) {
+      this.copilotOnlyFetchQueued = false
+      return (signal) => this.runFetchCopilotOnlyCycle(signal, { force: true })
     }
     if (this.openCodeGoOnlyFetchQueued) {
       this.openCodeGoOnlyFetchQueued = false

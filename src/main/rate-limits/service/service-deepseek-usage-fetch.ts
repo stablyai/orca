@@ -91,21 +91,6 @@ export function startDeepSeekUsageFetch(options: {
       restoreIfAborted
     }
   }
-  // Respect an active Retry-After hold on automatic full cycles without dropping retryAtMs.
-  if (options.rateLimitedUntilMs && Date.now() < options.rateLimitedUntilMs) {
-    return {
-      promise: Promise.resolve({
-        settled: {
-          status: 'fulfilled',
-          value: options.previous ?? providerDisabledUsageSnapshot('deepseek')
-        },
-        generation: options.getGeneration(),
-        configChanged: false,
-        skipped: true
-      }),
-      restoreIfAborted
-    }
-  }
   const genAtStart = options.getGeneration()
   const promise = options.resolveConfig().then(async (resolved) => {
     if (options.signal.aborted || genAtStart !== options.getGeneration()) {
@@ -121,6 +106,18 @@ export function startDeepSeekUsageFetch(options: {
     }
     const nextHash = hashDeepSeekConfig(resolved)
     const configChanged = nextHash !== options.getLastConfigHash()
+    // Respect an active Retry-After hold only while credentials are unchanged; cross-process forget/rotation clears it.
+    if (!configChanged && options.rateLimitedUntilMs && Date.now() < options.rateLimitedUntilMs) {
+      return {
+        settled: {
+          status: 'fulfilled' as const,
+          value: options.previous ?? providerDisabledUsageSnapshot('deepseek')
+        },
+        generation: genAtStart,
+        configChanged: false,
+        skipped: true
+      }
+    }
     if (configChanged) {
       options.onConfigChanged(nextHash)
     }

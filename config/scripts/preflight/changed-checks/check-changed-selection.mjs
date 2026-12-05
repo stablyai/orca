@@ -87,6 +87,11 @@ const RATCHET_INPUTS = {
   'check-tab-map-seam-ratchet.mjs': ['src/renderer/src/'],
   'check-terminal-parking-ownership-ratchet.mjs': ['src/renderer/src/'],
   'check-unproven-pty-retirement-ratchet.mjs': ['src/main/'],
+  'check-raw-tab-list-read-ratchet.mjs': [
+    'src/main/runtime/',
+    'src/main/orcad/',
+    'config/raw-tab-list-read-baseline.txt'
+  ],
   'check-whole-hot-map-selector-ratchet.mjs': [
     'src/renderer/src/',
     'config/oxlint-plugins/app-store-performance.mjs',
@@ -99,6 +104,14 @@ const RATCHET_INPUTS = {
     'config/oxlint-zod-prefer-lazy-ratchet.json'
   ],
   'check-workspace-record-read-ratchet.mjs': ['src/renderer/src/'],
+  'check-whole-workspace-map-walk-ratchet.mjs': [
+    'src/renderer/src/',
+    'config/whole-workspace-map-walk-baseline.txt'
+  ],
+  'check-person-workspace-key-check-ratchet.mjs': [
+    'src/renderer/src/',
+    'config/person-workspace-key-check-baseline.txt'
+  ],
   'check-worktree-id-composer-ratchet.mjs': ['src/', 'mobile/src/']
 }
 

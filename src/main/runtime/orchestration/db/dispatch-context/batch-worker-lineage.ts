@@ -21,6 +21,9 @@ import type { WorkerLineage } from './worker-follow-up-lineage'
 import { resolveWorkerLineageFacts } from './worker-follow-up-plan'
 
 const TASK_COLUMN_LIST = selectColumns(TASK_COLUMNS)
+const TASK_STATE_COLUMN_LIST = TASK_COLUMNS.map((col) =>
+  col === 'result' ? 'NULL AS result' : col
+).join(', ')
 
 const RECURSIVE_CHAIN_SQL = `WITH RECURSIVE chain(id) AS (
   SELECT value FROM json_each(?)
@@ -57,6 +60,9 @@ const DISPATCHES_BY_ID_SQL = `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST}
  WHERE id IN (SELECT value FROM json_each(?))`
 
 const TASKS_BY_ID_SQL = `SELECT ${TASK_COLUMN_LIST}
+  FROM tasks
+ WHERE id IN (SELECT value FROM json_each(?))`
+const TASKS_WITHOUT_RESULT_BY_ID_SQL = `SELECT ${TASK_STATE_COLUMN_LIST}
   FROM tasks
  WHERE id IN (SELECT value FROM json_each(?))`
 
@@ -194,6 +200,7 @@ export function batchReadDispatchWorkerRows(
     existingDispatches?: ReadonlyMap<string, DispatchContextRow>
     extraTaskIds?: readonly string[]
     structuredHandlesToFetch?: readonly string[]
+    includeTaskResults?: boolean
   } = {}
 ): BatchedDispatchWorkerRows {
   const uniqueIds = [...new Set(dispatchIds)]
@@ -218,10 +225,10 @@ export function batchReadDispatchWorkerRows(
   }
   const tasks = new Map<string, TaskRow>()
   if (taskIds.size > 0) {
+    const sql =
+      options.includeTaskResults === false ? TASKS_WITHOUT_RESULT_BY_ID_SQL : TASKS_BY_ID_SQL
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: TASK_COLUMN_LIST names every column of TaskRow.
-    const rows = connection.db
-      .prepare(TASKS_BY_ID_SQL)
-      .all(JSON.stringify([...taskIds])) as TaskRow[]
+    const rows = connection.db.prepare(sql).all(JSON.stringify([...taskIds])) as TaskRow[]
     for (const row of rows) {
       tasks.set(row.id, row)
     }

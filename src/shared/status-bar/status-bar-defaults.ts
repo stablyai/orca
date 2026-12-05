@@ -4,12 +4,14 @@ import type { StatusBarItem } from '../ui-chrome/ui-chrome-types'
 export const DEFAULT_STATUS_BAR_ITEMS: StatusBarItem[] = [
   'claude',
   'codex',
+  'gemini',
   'antigravity',
   'opencode-go',
   'kimi',
   'minimax',
   'grok',
   'cursor',
+  'copilot',
   'zcode',
   'muse',
   'deepseek',
@@ -27,6 +29,7 @@ const DEFAULT_ON_STATUS_BAR_ITEMS = [
   ['_antigravityStatusBarDefaultRestored', 'antigravity'],
   ['_grokStatusBarDefaultAdded', 'grok'],
   ['_cursorStatusBarDefaultAdded', 'cursor'],
+  ['_copilotStatusBarDefaultAdded', 'copilot'],
   ['_zcodeStatusBarDefaultAdded', 'zcode'],
   ['_museStatusBarDefaultAdded', 'muse'],
   ['_deepseekStatusBarDefaultAdded', 'deepseek'],
@@ -39,10 +42,6 @@ export function migrateStatusBarItems(items: readonly string[] | undefined): Sta
   const source = Array.isArray(items) ? items : DEFAULT_STATUS_BAR_ITEMS
   const out: string[] = []
   for (const id of source) {
-    // Gemini CLI usage was removed; profiles and older peers may still list it.
-    if (id === 'gemini') {
-      continue
-    }
     const mapped = id === 'memory' || id === 'sessions' ? 'resource-usage' : id
     if (!out.includes(mapped)) {
       out.push(mapped)

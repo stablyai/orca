@@ -4,6 +4,7 @@ import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
+import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GatedUsageProvider } from './service-types'
 
@@ -45,6 +46,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       onBeforeFetch: (deepseek) => this.updateState({ ...this.state, deepseek }),
       getCurrent: () => this.state.deepseek
     })
+    const copilotTask = startCopilotUsageFetch(this.copilotUsageHost(), signal)
     let prepared
     try {
       prepared = await this.prepareFetchAllCycle(signal, options)
@@ -52,7 +54,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       if (!prepared) {
         museCycle.abort()
         deepseekCycle.abort()
-        await Promise.all([museResultPromise, deepseekTask.promise])
+        copilotTask.abort()
+        await Promise.all([museResultPromise, deepseekTask.promise, copilotTask.promise])
         deepseekTask.restoreIfAborted()
       }
     }
@@ -77,6 +80,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       miniMaxGeneration,
       miniMaxDisabled,
       grokDisabled,
+      geminiDisabled,
       cursorDisabled,
       zcodeConfigChanged,
       zcodeGeneration,
@@ -85,6 +89,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
+      geminiResultPromise,
       cursorResultPromise,
       zcodeResultPromise
     } = prepared
@@ -197,8 +202,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: this.state.codex
           }
         : null
-    const [grokSettled, cursorSettled, zcodeSettled] = await Promise.all([
+    const [grokSettled, geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
       grokResultPromise,
+      geminiResultPromise,
       cursorResultPromise,
       zcodeResultPromise
     ])
@@ -207,10 +213,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       return
     }
     const shouldApplyGrok = !grokDisabled && isCurrent('grok')
+    const shouldApplyGemini = !geminiDisabled && isCurrent('gemini')
     const shouldApplyCursor = !cursorDisabled && isCurrent('cursor')
     const shouldApplyZcode =
       !zcodeSkipped && isCurrent('zcode') && zcodeGeneration === this.zcodeFetchGeneration
     const grok = settleSiblingProviderResult('grok', grokSettled)
+    const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
     const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
     const zcode =
@@ -235,6 +243,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     if (shouldApplyGrok) {
       this.trackActiveFailureStreak('grok', grok)
     }
+    if (shouldApplyGemini) {
+      this.trackActiveFailureStreak('gemini', gemini)
+    }
     if (shouldApplyCursor) {
       this.trackActiveFailureStreak('cursor', cursor)
     }
@@ -244,6 +255,9 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     this.updateState({
       ...this.state,
       grok: shouldApplyGrok ? this.applyStalePolicy(grok, previousState.grok) : this.state.grok,
+      gemini: shouldApplyGemini
+        ? this.applyStalePolicy(gemini, previousState.gemini)
+        : this.state.gemini,
       cursor: shouldApplyCursor
         ? cursorAccountChanged
           ? cursor
@@ -259,9 +273,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [museSettled, deepseekFetch] = await Promise.all([
+    const [museSettled, deepseekFetch, copilotSettled] = await Promise.all([
       museResultPromise,
-      deepseekTask.promise
+      deepseekTask.promise,
+      copilotTask.promise
     ])
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
@@ -291,6 +306,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
       onSettled: (reading) => this.trackActiveFailureStreak('deepseek', reading)
     })
-    this.updateState({ ...this.state, muse, deepseek })
+    const copilot = copilotTask.resolve(copilotSettled)
+    this.updateState({ ...this.state, muse, deepseek, copilot })
   }
 }

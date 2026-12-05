@@ -23,7 +23,7 @@ import {
 } from '../../addressing/session-lineage/structured-session-lineage'
 import {
   captureStructuredWorkerTabVisibility,
-  structuredSessionTabRetired,
+  tabRetiredFromHostAndTeammateList,
   structuredWorkerAddressable
 } from './structured-worker-custody'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -280,7 +280,7 @@ export function observeStructuredSession(sessionId: string): StructuredWorkerObs
   if (record.ownerObservation.claimStatus === 'released' && record.ownerObservation.deathEvidence) {
     return { status: 'exited' }
   }
-  if (record.neverStarted && structuredSessionTabRetired(host, sessionId)) {
+  if (record.neverStarted && tabRetiredFromHostAndTeammateList(host, sessionId, record.location)) {
     // A never-reserved session has no death evidence; with its tab retired nothing can start it.
     // hasSession only means an open conversation, which any history read creates.
     return { status: 'exited' }

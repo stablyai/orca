@@ -17,6 +17,7 @@ const { entries } = vi.hoisted(() => ({ entries: new Set<string>() }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
   const enoent = (path: string) => Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
+  const eexist = (path: string) => Object.assign(new Error(`EEXIST: ${path}`), { code: 'EEXIST' })
   const existing = async (path: string) => {
     if (!entries.has(path)) {
       throw enoent(path)
@@ -30,13 +31,16 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       return { isDirectory: () => true, isSymbolicLink: () => false, dev: 1, ino: path.length }
     }),
     realpath: vi.fn(existing),
-    mkdir: vi.fn(async (path: string) => {
+    mkdir: vi.fn(async (path: string, options?: { recursive?: boolean }) => {
+      if (!options?.recursive && entries.has(path)) {
+        throw eexist(path)
+      }
       entries.add(path)
     }),
     // Every create here uses 'wx'.
     writeFile: vi.fn(async (path: string) => {
       if (entries.has(path)) {
-        throw Object.assign(new Error(`EEXIST: ${path}`), { code: 'EEXIST' })
+        throw eexist(path)
       }
       entries.add(path)
     }),
@@ -142,11 +146,7 @@ it('reports an existing entry with such a name as existing so it can be opened',
 })
 
 it('reports an existing folder as existing so nested creates can go through it', async () => {
-  const provider = createLocalFilesystemProvider({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub authorizer ignores the store.
-    requireStore: () => ({}) as RuntimeStore,
-    resolveAuthorizedPath: async (path) => path
-  })
+  const provider = createWindowsProvider()
 
   await expect(provider.createDir('C:\\repo\\aux')).rejects.toThrow(
     "A file or folder named 'aux' already exists in this location"
@@ -156,3 +156,27 @@ it('reports an existing folder as existing so nested creates can go through it',
   )
   expect(entries.has('C:\\repo\\com1')).toBe(false)
 })
+
+it('refuses an unusable name when creating a folder without clobbering', async () => {
+  const provider = createWindowsProvider()
+
+  await expect(provider.createDirNoClobber('C:\\repo\\bad.')).rejects.toThrow(
+    "'bad.' can't be used as a file or folder name on Windows"
+  )
+  await expect(provider.createDirNoClobber('C:\\repo\\con.txt')).rejects.toThrow(
+    "'con.txt' can't be used as a file or folder name on Windows"
+  )
+  await provider.createDirNoClobber('C:\\repo\\new-folder')
+
+  expect(entries.has('C:\\repo\\bad.')).toBe(false)
+  expect(entries.has('C:\\repo\\con.txt')).toBe(false)
+  expect(entries.has('C:\\repo\\new-folder')).toBe(true)
+})
+
+function createWindowsProvider(): ReturnType<typeof createLocalFilesystemProvider> {
+  return createLocalFilesystemProvider({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub authorizer ignores the store.
+    requireStore: () => ({}) as RuntimeStore,
+    resolveAuthorizedPath: async (path) => path
+  })
+}

@@ -44,11 +44,13 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
   // never got the answer.
   it.each([
     ['one quiet message', [call, say('The report.'), say('\n\nNO_REPLY')]],
-    ['several quiet messages', [say('The report.'), say('NO_REPLY'), say('**NO_REPLY.**')]],
-    ['a dressed marker', [say('The report.'), say('> NO_REPLY')]],
-    ['a repeated marker', [say('The report.'), say('NO_REPLY NO_REPLY')]]
+    ['several quiet messages', [say('The report.'), say('NO_REPLY'), say('**NO_REPLY.**')]]
   ])('keeps an answer followed by %s', (_, bodies) => {
     expect(botReply(bodies)).toEqual(answered('The report.'))
+  })
+
+  it.each(['> NO_REPLY', 'NO_REPLY NO_REPLY'])('delivers a non-marker reply (%j)', (text) => {
+    expect(botReply([call, say(text)])).toEqual(answered(text))
   })
 
   it('joins a reply written in several messages, dropping only the trailing marker', () => {

@@ -5,7 +5,6 @@ import type { BackgroundTaskSay } from '../../../agent-status/presentation/backg
 import {
   backgroundTaskStateReason,
   backgroundTaskStateWord,
-  formatBackgroundTaskTokens,
   resolveBackgroundTaskName
 } from '../../../agent-status/presentation/background-tasks/background-task-roster'
 import {
@@ -13,6 +12,7 @@ import {
   normalizeBackgroundTaskKind,
   normalizeBackgroundTaskState
 } from '../../input/task-lists/native-chat-background-task-row'
+import { formatContextTokenCount } from '../../native-chat-context-usage-summary'
 import type { NativeChatBackgroundTaskBlock } from '../../native-chat-types'
 import { formatNativeChatDuration } from './native-chat-turn-status'
 
@@ -61,7 +61,7 @@ export function nativeChatBackgroundTaskRun(
     status: [
       backgroundTaskStateWord(state, say),
       backgroundTaskStateReason(state, say),
-      block.tokens === undefined ? null : formatBackgroundTaskTokens(block.tokens),
+      block.tokens === undefined ? null : formatContextTokenCount(block.tokens),
       duration
     ]
       .filter((part): part is string => part !== null)

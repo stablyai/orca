@@ -10,11 +10,6 @@ import type { AppState } from '@/store/types'
 
 type FloatingWorkspaceTerminalStore = Pick<AppState, 'activeGroupIdByWorktree' | 'createTab'>
 
-type FloatingWorkspaceBrowserStore = Pick<
-  AppState,
-  'activeGroupIdByWorktree' | 'browserDefaultUrl' | 'createBrowserTab'
->
-
 type FloatingWorkspaceMarkdownStore = Pick<AppState, 'activeGroupIdByWorktree' | 'openFile'>
 
 export async function createFloatingWorkspaceTerminalTab(
@@ -31,14 +26,8 @@ export async function createFloatingWorkspaceTerminalTab(
   focusTerminalTabSurface(tabId)
 }
 
-export async function createFloatingWorkspaceBrowserTab(
-  store: FloatingWorkspaceBrowserStore
-): Promise<void> {
-  assertClientCreationActionAvailable(
-    store as AppState,
-    FLOATING_TERMINAL_WORKTREE_ID,
-    'managed-browser'
-  )
+export async function createFloatingWorkspaceBrowserTab(store: AppState): Promise<void> {
+  assertClientCreationActionAvailable(store, FLOATING_TERMINAL_WORKTREE_ID, 'managed-browser')
   const targetGroupId = store.activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
   const url = store.browserDefaultUrl ?? 'about:blank'
 

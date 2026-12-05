@@ -27,7 +27,8 @@ import {
   type RuntimeNavigationTarget
 } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 
-// Non-host targets stay off-screen without visit accounting; files.open always names a target, so absence is only legacy switching.
+// A non-host target only adds the tab: this window's selection in that workspace, viewed or not, is
+// its own person's. files.open always names a target, so absence is only legacy switching.
 function openRuntimeEditorTab(
   worktreeId: string,
   navigation: RuntimeNavigationTarget | undefined,
@@ -35,10 +36,7 @@ function openRuntimeEditorTab(
 ): void {
   const store = useAppStore.getState()
   if (navigation !== undefined && !navigationTargetsHost(navigation)) {
-    const isViewed =
-      worktreeId === store.activeWorktreeId ||
-      (isFloatingWorkspaceId(worktreeId) && selectFloatingWorkspacePanelVisible(store))
-    open(store, isViewed ? 'none' : 'background')
+    open(store, 'none')
     return
   }
   revealWorkspaceSurface(store, worktreeId)

@@ -265,11 +265,9 @@ export function ensureWorktreeHasInitialTerminal(
     pendingActivationSpawn: true,
     ...(launchAgent ? { launchAgent } : {}),
     ...(opts?.activateCreatedTabs === false ? { activate: false } : {}),
-    ...(sequencedStartup ? { pendingStartup: sequencedStartup } : {})
+    ...(sequencedStartup ? { pendingStartup: sequencedStartup } : {}),
+    ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {})
   })
-  if (opts?.initialCwd) {
-    store.queueTabInitialCwd(terminalTab.id, opts.initialCwd)
-  }
   if (opts?.activateCreatedTabs !== false) {
     store.setActiveTab(terminalTab.id)
   }

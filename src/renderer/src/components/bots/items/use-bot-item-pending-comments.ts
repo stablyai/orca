@@ -30,7 +30,8 @@ const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSync
 export function useBotItemPendingComments(
   bot: BotRef,
   uid: string,
-  events: readonly BotItemEvent[]
+  events: readonly BotItemEvent[],
+  onFailed?: () => void
 ): BotItemPendingComments {
   const t = useTranslate()
   return usePendingComments(`${botRefKey(bot)}\0${uid}`, events, {
@@ -46,12 +47,14 @@ export function useBotItemPendingComments(
         entry.skills,
         entry.skipped
       ),
-    failed: (error, replaced) =>
+    failed: (error, replaced) => {
+      onFailed?.()
       toast.error(
         replaced
           ? t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
           : botErrorMessage(error)
-      ),
+      )
+    },
     // An ask of several keeps its picks held for its card's recovery row; only the words they don't
     // keep go back to the box.
     returnText: (text, { intent }) => {
