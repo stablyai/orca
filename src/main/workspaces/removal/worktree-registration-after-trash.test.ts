@@ -87,13 +87,16 @@ describe('checkoutRegistrationAfterTrash', () => {
     expect(await check()).toBe('registered')
   })
 
-  it('is unknown when a listed sibling differs from the vacated path only by case', async () => {
-    // Case-insensitive volumes resolve both spellings to one directory; case-sensitive ones see a
-    // missing path whose folded spelling collides with an existing one. Neither proves a different place.
+  it('keeps the path when a listed sibling differs from the vacated path only by case', async () => {
+    // Windows path comparison folds case, so the listing names the vacated path outright. Elsewhere,
+    // case-insensitive volumes resolve both spellings to one directory and case-sensitive ones see a
+    // missing path whose folded spelling collides with an existing one; neither proves a different place.
     const sibling = join(scratch, 'api')
     await mkdir(sibling)
     answer(listing(repo, sibling))
-    expect(await check({ repoPath: repo, worktreePath: join(scratch, 'API') })).toBe('unknown')
+    expect(await check({ repoPath: repo, worktreePath: join(scratch, 'API') })).toBe(
+      process.platform === 'win32' ? 'registered' : 'unknown'
+    )
   })
 
   it('is unknown when the vacated path and a listed path are NFC and NFD spellings of one directory', async () => {
@@ -105,21 +108,28 @@ describe('checkoutRegistrationAfterTrash', () => {
     )
   })
 
-  it('is unknown when a listed path reaches the vacated path through a symlinked parent', async () => {
-    await mkdir(join(scratch, 'real'))
-    await symlink(join(scratch, 'real'), join(scratch, 'link'))
-    answer(listing(repo, join(scratch, 'link', 'checkout')))
-    expect(await check({ repoPath: repo, worktreePath: join(scratch, 'real', 'checkout') })).toBe(
-      'unknown'
-    )
-  })
+  // Real symlinks need a privilege unprivileged Windows runners lack, as elsewhere in this repo.
+  it.skipIf(process.platform === 'win32')(
+    'is unknown when a listed path reaches the vacated path through a symlinked parent',
+    async () => {
+      await mkdir(join(scratch, 'real'))
+      await symlink(join(scratch, 'real'), join(scratch, 'link'))
+      answer(listing(repo, join(scratch, 'link', 'checkout')))
+      expect(await check({ repoPath: repo, worktreePath: join(scratch, 'real', 'checkout') })).toBe(
+        'unknown'
+      )
+    }
+  )
 
-  it('is unknown when a listed path is a dangling symlink to the trashed path', async () => {
-    const alias = join(scratch, 'alias')
-    await symlink(vacated, alias)
-    answer(listing(repo, alias))
-    expect(await check()).toBe('unknown')
-  })
+  it.skipIf(process.platform === 'win32')(
+    'is unknown when a listed path is a dangling symlink to the trashed path',
+    async () => {
+      const alias = join(scratch, 'alias')
+      await symlink(vacated, alias)
+      answer(listing(repo, alias))
+      expect(await check()).toBe('unknown')
+    }
+  )
 
   it('is unknown when resolving a listed path fails with EACCES', async () => {
     seams.realpath = (path) =>
@@ -135,12 +145,15 @@ describe('checkoutRegistrationAfterTrash', () => {
     expect(await check()).toBe('unknown')
   })
 
-  it('is unknown when the repo path is a link onto the recreated vacated path', async () => {
-    await mkdir(vacated)
-    const repoLink = join(scratch, 'repo-link')
-    await symlink(vacated, repoLink)
-    expect(await check({ repoPath: repoLink, worktreePath: vacated })).toBe('unknown')
-  })
+  it.skipIf(process.platform === 'win32')(
+    'is unknown when the repo path is a link onto the recreated vacated path',
+    async () => {
+      await mkdir(vacated)
+      const repoLink = join(scratch, 'repo-link')
+      await symlink(vacated, repoLink)
+      expect(await check({ repoPath: repoLink, worktreePath: vacated })).toBe('unknown')
+    }
+  )
 
   it('is unknown when the main row is an admin directory rather than a checkout', async () => {
     const adminDir = join(scratch, 'admin')
@@ -188,30 +201,34 @@ function swapToLinkAfterRealpath(path: string, target: string): void {
   }
 }
 
-describe('checkoutRegistrationAfterTrash symlink identity', () => {
-  it('is unknown when the main row checkout has a linked .git entry', async () => {
-    const main = join(scratch, 'main')
-    await mkdir(main)
-    await symlink(join(repo, '.git'), join(main, '.git'))
-    answer(listing(main, other))
-    expect(await check()).toBe('unknown')
-  })
+// Real symlinks need a privilege unprivileged Windows runners lack.
+describe.skipIf(process.platform === 'win32')(
+  'checkoutRegistrationAfterTrash symlink identity',
+  () => {
+    it('is unknown when the main row checkout has a linked .git entry', async () => {
+      const main = join(scratch, 'main')
+      await mkdir(main)
+      await symlink(join(repo, '.git'), join(main, '.git'))
+      answer(listing(main, other))
+      expect(await check()).toBe('unknown')
+    })
 
-  it('is unknown when the vacated path becomes a link between realpath and lstat', async () => {
-    await mkdir(vacated)
-    swapToLinkAfterRealpath(vacated, other)
-    expect(await check()).toBe('unknown')
-  })
+    it('is unknown when the vacated path becomes a link between realpath and lstat', async () => {
+      await mkdir(vacated)
+      swapToLinkAfterRealpath(vacated, other)
+      expect(await check()).toBe('unknown')
+    })
 
-  it('is unknown when a listed path becomes a link between realpath and lstat', async () => {
-    await mkdir(vacated)
-    const listed = join(scratch, 'listed')
-    await mkdir(listed)
-    answer(listing(repo, listed))
-    swapToLinkAfterRealpath(listed, vacated)
-    expect(await check()).toBe('unknown')
-  })
-})
+    it('is unknown when a listed path becomes a link between realpath and lstat', async () => {
+      await mkdir(vacated)
+      const listed = join(scratch, 'listed')
+      await mkdir(listed)
+      answer(listing(repo, listed))
+      swapToLinkAfterRealpath(listed, vacated)
+      expect(await check()).toBe('unknown')
+    })
+  }
+)
 
 describe('checkoutRegistrationAfterTrash host path syntax', () => {
   const posixHost = process.platform !== 'win32'
@@ -235,7 +252,10 @@ describe('checkoutRegistrationAfterTrash host path syntax', () => {
     const platform = process.platform
     Object.defineProperty(process, 'platform', { value: 'win32' })
     try {
-      expect(await check()).toBe('unknown')
+      // Explicit POSIX spellings, so this holds on every runner, not only ones whose temp dir is POSIX.
+      expect(
+        await check({ repoPath: '/Users/dev/repo', worktreePath: '/Users/dev/worktree' })
+      ).toBe('unknown')
       answer(listing('C:\\repo', '/home/dev/other'))
       expect(await check({ repoPath: 'C:\\repo', worktreePath: 'C:\\checkout' })).toBe('unknown')
     } finally {
