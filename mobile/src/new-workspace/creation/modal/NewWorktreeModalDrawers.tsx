@@ -116,7 +116,10 @@ export function NewWorktreeModalDrawers(props: {
             const words = query.trim().toLowerCase()
             return [
               ...searchNewWorkspaceProjectOptions(
-                items.filter((item) => !('group' in item)),
+                items.filter(
+                  (item): item is NewWorkspaceProjectOption<MobileWorkspaceRepo> =>
+                    !('group' in item)
+                ),
                 props.projectSearchRepos,
                 query,
                 props.hostLabelFor

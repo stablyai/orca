@@ -14,7 +14,7 @@ export function useNewWorktreeTargets(
   repos: MobileWorkspaceRepo[],
   selectedRepo: MobileWorkspaceRepo | null | undefined,
   hostPlatform: NodeJS.Platform | null,
-  hostLabelById: ReadonlyMap<ExecutionHostId, string>
+  hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
 ) {
   const t = useMobileTranslation()
   const projectPickerItems = useMemo(() => buildNewWorkspaceProjectOptions(repos), [repos])

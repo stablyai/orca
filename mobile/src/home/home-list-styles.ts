@@ -34,6 +34,7 @@ export const homeListStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.separator,
     marginLeft: HOME_ROW_TEXT_INSET
   },
+  fullSeparator: { marginLeft: LIST_ROW_PADDING },
   // Top-aligned with the title, so a wrapped detail never pulls the status off it.
   status: {
     width: LIST_LEADING_SLOT,
