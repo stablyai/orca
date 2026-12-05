@@ -6,6 +6,7 @@ import {
   type McpAppHostBridge
 } from '../../../../../shared/mcp-apps/mcp-app-host-bridge'
 import {
+  mcpAppHostCapabilitiesOf,
   mcpAppHostContextOf,
   type McpAppHostContext
 } from '../../../../../shared/mcp-apps/mcp-app-host-context'
@@ -145,14 +146,8 @@ export function NativeChatMcpAppViewFrame(
     const bridge = createMcpAppHostBridge({
       send: (message) => frame?.contentWindow?.postMessage(message, '*'),
       hostInfo: nativeChatMcpAppHostInfo(),
-      hostCapabilities: () => ({
-        openLinks: {},
-        logging: {},
-        // Offered even while the agent rests: a call then answers that it is not running.
-        serverTools: {},
-        serverResources: {},
-        sandbox: { csp: latest.current.admitted, permissions: {} }
-      }),
+      hostCapabilities: () =>
+        mcpAppHostCapabilitiesOf({ csp: latest.current.admitted, modelContext: true }),
       hostContext,
       handlers: {
         callTool: (name, args) => latest.current.props.handlers.callTool(name, args),

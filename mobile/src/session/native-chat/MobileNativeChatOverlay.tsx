@@ -15,6 +15,10 @@ import { useMobileNativeChatComposerTray } from './composer/menus/use-mobile-nat
 import { MobileAgentMessageContext } from './transcript/agent-messages/mobile-agent-message-context'
 import { useMobileNativeChatVisualRenderer } from './visual/MobileNativeChatVisual'
 import { MobileNativeChatVisualContext } from './visual/mobile-native-chat-visual-context'
+import {
+  MobileNativeChatMcpAppViewSourceContext,
+  useMobileNativeChatMcpAppViewSource
+} from './mcp-apps/mobile-native-chat-mcp-app-view-source'
 import { MobileNativeChatRootItemSourceContext } from './transcript/projection/mobile-native-chat-item-read'
 import {
   useMobileNativeChatDetailSource,
@@ -162,6 +166,10 @@ export function MobileNativeChatOverlayContent({
     workerApprovals: controller.nativeChatWorkerApprovals.open
   })
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
+  const mcpAppViews = useMobileNativeChatMcpAppViewSource(
+    controller.nativeChatVisualSource,
+    controller.chatDraftKey
+  )
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const itemSource = controller.nativeChatItemSource
   const detailSource = useMobileNativeChatDetailSource(itemSource, fullContent.detail)
@@ -392,7 +400,9 @@ export function MobileNativeChatOverlayContent({
   )
   return (
     <MobileMarkdownSlackPeopleContext.Provider value={slackPeople}>
-      {chat}
+      <MobileNativeChatMcpAppViewSourceContext.Provider value={mcpAppViews}>
+        {chat}
+      </MobileNativeChatMcpAppViewSourceContext.Provider>
       {agySheet.sheet}
     </MobileMarkdownSlackPeopleContext.Provider>
   )

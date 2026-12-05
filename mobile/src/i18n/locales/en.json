@@ -4675,6 +4675,27 @@
       "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
       "hostUpdateFeature": "Attachment previews need a newer version.",
       "loading": "Loading attachment…"
+    },
+    "nativeChatMcpApp": {
+      "failure": {
+        "notRunning": "The agent is not running, so this view cannot be loaded. Tap to try again.",
+        "unsupported": "This chat’s computer or agent cannot show MCP App views.",
+        "resourceUnavailable": "The MCP server did not provide this view.",
+        "tooLarge": "This view is too large to show.",
+        "notFound": "This view is no longer available.",
+        "unavailable": "The view could not be loaded. Tap to try again."
+      },
+      "call": {
+        "notAllowed": "The view asked for a tool it may not use.",
+        "refused": "The tool call from the view was not allowed.",
+        "notRunning": "The agent is not running, so the view cannot use its tools.",
+        "unsupported": "This version of the agent cannot run tool calls from a view.",
+        "failed": "A tool call from the view failed."
+      },
+      "updateApp": "Update the Orca app on this phone to see this view.",
+      "retryHint": "Tries to load it again",
+      "needsNetwork": "This view loads content from the network, which the phone app does not allow. Open the chat on a computer to see it.",
+      "openFullscreen": "Open {{title}} full screen"
     }
   },
   "sourceControl": {

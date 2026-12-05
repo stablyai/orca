@@ -1,6 +1,7 @@
 /** What a host tells a view about where it is drawn (`hostContext`), and Orca's theme in the standard variable names. */
 
 import type { McpAppDisplayMode } from './mcp-app-protocol'
+import type { McpAppViewAdmittedCsp } from './mcp-app-view-csp'
 import type { McpAppToolDefinition } from './mcp-app-view-record'
 
 export type McpAppContainerDimensions = {
@@ -102,6 +103,26 @@ export function mcpAppStyleVariables(theme: McpAppHostTheme): Record<string, str
   return Object.fromEntries(
     entries.filter((entry): entry is [string, string] => entry[1] !== undefined)
   )
+}
+
+/**
+ * What a client tells a view it can do (`hostCapabilities`). Tools and resources are offered even
+ * while the agent rests: a call then answers that it is not running. `modelContext`: the client
+ * attaches what a view saves for the model to the person's next message.
+ */
+export function mcpAppHostCapabilitiesOf(client: {
+  csp: McpAppViewAdmittedCsp
+  modelContext: boolean
+}): Record<string, unknown> {
+  return {
+    openLinks: {},
+    logging: {},
+    serverTools: {},
+    serverResources: {},
+    message: { text: {} },
+    ...(client.modelContext ? { updateModelContext: { text: {}, structuredContent: {} } } : {}),
+    sandbox: { csp: client.csp, permissions: {} }
+  }
 }
 
 /** Where a client draws a view right now; the rest of the host context follows from it. */
