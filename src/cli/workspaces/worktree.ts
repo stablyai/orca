@@ -12,6 +12,7 @@ import { requestWorktreeRemoval } from './worktree-removal-request'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
+import { printListingResult } from '../output/listing-result-output'
 import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
@@ -90,7 +91,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       }
     )
     await annotateOmittedHostScope(result.result)
-    printResult(result, json, formatWorktreeList)
+    printListingResult(result, { flags, json }, 'worktrees', formatWorktreeList)
   },
   'worktree show': async ({ flags, client, cwd, json }) => {
     const result = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
