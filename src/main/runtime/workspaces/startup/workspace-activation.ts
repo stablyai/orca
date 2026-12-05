@@ -308,6 +308,10 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     return deliverStartupFollowupPrompt(this, host, handle, followup, options)
   }
 
+  deliverStartupDraft(handle: string, draft: WorktreeStartupDraftPaste): void {
+    this.pasteStartupDraftWhenReady(handle, draft)
+  }
+
   async provisionManagedWorktreeTerminals(
     args: Parameters<typeof provisionWorktreeTerminals>[1],
     createdWorktree?: Worktree

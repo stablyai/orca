@@ -10,6 +10,7 @@ import type { PageBackConsumer, PageBackHold } from '../page-lifecycle/page-back
 import type { BridgeClearableRouteParam } from '../page-lifecycle/bridge-route-update'
 import type { createBridgeClientTerminalKeys } from './bridge-client-terminal-keys'
 import type { BridgeSideStripFree } from '../page-geometry/bridge-side-strip-cover'
+import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
 
 export type BridgeRpcClientOptions = {
   send: (json: string) => void
@@ -48,6 +49,8 @@ export type BridgeRpcClient = RpcClient &
     claimBack: (consumer: PageBackConsumer, hold?: PageBackHold) => () => void
     // The page's own Back control. True when a claim took it or the shell accepted the pop; false leaves the caller its header path.
     pressBack: () => boolean
+    // Declare which connector sources this document is waiting on so the native shell routes return links only here.
+    claimConnectorReturns: (sources: readonly ConnectorLinkSource[]) => void
     notifyStorageWrite: (key: string, value: string | null) => boolean
     notifyHaptics: (kind: BridgeHapticsKind) => boolean
     // Never throw from error-boundary reporting. False means no frame left; shell load recovery covers reports that cannot be sent, without retrying this fault.
