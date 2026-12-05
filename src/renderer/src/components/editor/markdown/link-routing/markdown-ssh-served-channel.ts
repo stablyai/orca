@@ -11,6 +11,10 @@ import { relativePathInsideRoot } from '../../../../../../shared/file-access/cro
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -124,17 +128,20 @@ export function resolveServedSshRuntimeChannel(
     }
   }
 
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const folderWorkspaces = selectFolderWorkspaces(state) ?? []
+
   // Only reuse preferredWorktreeId directly when it is local to this managed server (not a nested SSH proxy).
   if (
     preferredWorktreeId &&
     getResolvedExecutionHostIdForWorktree(state, preferredWorktreeId) === runtimeHostId
   ) {
-    const isNestedFolder = state.folderWorkspaces?.some(
+    const isNestedFolder = folderWorkspaces.some(
       (folder) =>
         folderWorkspaceKey(folder.id) === preferredWorktreeId &&
         Boolean(folder.connectionId?.trim() || nestedSshGroupIds.has(folder.projectGroupId))
     )
-    const isNestedRepo = Object.entries(state.worktreesByRepo).some(
+    const isNestedRepo = Object.entries(worktreesByRepo).some(
       ([repoId, worktrees]) =>
         nestedSshRepoIds.has(repoId) && worktrees.some((wt) => wt.id === preferredWorktreeId)
     )
@@ -153,7 +160,7 @@ export function resolveServedSshRuntimeChannel(
     fallbackAnchor: null
   }
 
-  for (const [repoId, worktrees] of Object.entries(state.worktreesByRepo)) {
+  for (const [repoId, worktrees] of Object.entries(worktreesByRepo)) {
     // Skip repos proxying a nested SSH host behind this server; their filesystem is another machine.
     if (nestedSshRepoIds.has(repoId)) {
       continue
@@ -171,7 +178,7 @@ export function resolveServedSshRuntimeChannel(
     }
   }
 
-  for (const folder of state.folderWorkspaces ?? []) {
+  for (const folder of folderWorkspaces) {
     if (folder.connectionId?.trim() || nestedSshGroupIds.has(folder.projectGroupId)) {
       continue
     }

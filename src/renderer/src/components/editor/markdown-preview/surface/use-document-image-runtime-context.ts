@@ -38,22 +38,33 @@ export function useDocumentImageRuntimeContext({
   )
   const runtimeContext = useMemo(() => {
     // Why null, not undefined: undefined reads as a plain local file on this client's disk.
-    if (ownerUnresolved || runtimeTarget === null) {
+    if (runtimeTarget === null) {
+      return null
+    }
+    if (worktreeId && worktreeRoot) {
+      return {
+        target: runtimeTarget,
+        worktreeId,
+        worktreePath: worktreeRoot,
+        connectionId,
+        expectedExternalSshTargetId: externalSshTargetId
+      }
+    }
+    if (ownerUnresolved) {
       return null
     }
     if (!worktreeId) {
       return isRemoteOwned ? null : undefined
     }
-    if (!worktreeRoot && !isRemoteOwned) {
-      return undefined
-    }
-    return {
-      target: runtimeTarget,
-      worktreeId,
-      worktreePath: worktreeRoot,
-      connectionId,
-      expectedExternalSshTargetId: externalSshTargetId
-    }
+    return isRemoteOwned
+      ? {
+          target: runtimeTarget,
+          worktreeId,
+          worktreePath: null,
+          connectionId,
+          expectedExternalSshTargetId: externalSshTargetId
+        }
+      : undefined
   }, [
     runtimeTarget,
     connectionId,
