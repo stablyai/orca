@@ -30,9 +30,12 @@ const SEARCH_KEYWORDS = ['deepseek', 'dsh', 'api key', 'balance', 'credits', 'us
 
 export function DeepSeekAccountsSection({
   host,
+  hostNamed,
   deepseekRateLimits
 }: {
   host: UsageCredentialHost
+  /** False when host.label is the generic remote fallback, which cannot fill a {{host}} slot. */
+  hostNamed: boolean
   deepseekRateLimits: ProviderRateLimits | null
 }): React.JSX.Element {
   const t = useTranslate()
@@ -117,11 +120,16 @@ export function DeepSeekAccountsSection({
                         'auto.components.settings.DeepSeekAccountsSection.keyStoredHelp',
                         'Stored locally and sent only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.'
                       )
-                    : t(
-                        'auto.components.settings.DeepSeekAccountsSection.keyStoredOnHostHelp',
-                        'Stored on {{host}} and sent from there only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.',
-                        { host: hostLabel }
-                      )}
+                    : !hostNamed
+                      ? t(
+                          'auto.components.settings.DeepSeekAccountsSection.keyStoredOnHostHelpNoName',
+                          'Stored on the remote server and sent from there only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.'
+                        )
+                      : t(
+                          'auto.components.settings.DeepSeekAccountsSection.keyStoredOnHostHelp',
+                          'Stored on {{host}} and sent from there only to api.deepseek.com for balance checks. Takes priority over DEEPSEEK_API_KEY.',
+                          { host: hostLabel }
+                        )}
                 </p>
               </>
             ) : envKeyConfigured ? (
@@ -138,11 +146,16 @@ export function DeepSeekAccountsSection({
                         'auto.components.settings.DeepSeekAccountsSection.usingEnvHelp',
                         'Orca reads DEEPSEEK_API_KEY from this computer’s environment. Save a key below to override it.'
                       )
-                    : t(
-                        'auto.components.settings.DeepSeekAccountsSection.usingEnvOnHostHelp',
-                        'Orca reads DEEPSEEK_API_KEY from {{host}}’s environment. Save a key below to override it.',
-                        { host: hostLabel }
-                      )}
+                    : !hostNamed
+                      ? t(
+                          'auto.components.settings.DeepSeekAccountsSection.usingEnvOnHostHelpNoName',
+                          'Orca reads DEEPSEEK_API_KEY from the remote server’s environment. Save a key below to override it.'
+                        )
+                      : t(
+                          'auto.components.settings.DeepSeekAccountsSection.usingEnvOnHostHelp',
+                          'Orca reads DEEPSEEK_API_KEY from {{host}}’s environment. Save a key below to override it.',
+                          { host: hostLabel }
+                        )}
                 </p>
               </>
             ) : (
@@ -159,11 +172,16 @@ export function DeepSeekAccountsSection({
                         'auto.components.settings.DeepSeekAccountsSection.notConfiguredHelp',
                         'Save a DeepSeek API key below, or set DEEPSEEK_API_KEY in your environment.'
                       )
-                    : t(
-                        'auto.components.settings.DeepSeekAccountsSection.notConfiguredOnHostHelp',
-                        'Save a DeepSeek API key below, or set DEEPSEEK_API_KEY on {{host}}.',
-                        { host: hostLabel }
-                      )}
+                    : !hostNamed
+                      ? t(
+                          'auto.components.settings.DeepSeekAccountsSection.notConfiguredOnHostHelpNoName',
+                          'Save a DeepSeek API key below, or set DEEPSEEK_API_KEY on the remote server.'
+                        )
+                      : t(
+                          'auto.components.settings.DeepSeekAccountsSection.notConfiguredOnHostHelp',
+                          'Save a DeepSeek API key below, or set DEEPSEEK_API_KEY on {{host}}.',
+                          { host: hostLabel }
+                        )}
                 </p>
               </>
             )}
