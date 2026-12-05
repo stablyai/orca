@@ -47,8 +47,12 @@ type MarkdownAstNode = {
 }
 
 // Why: mirror the heading text rehype-slug sees: mdast-util-to-string@4.0.0, except inline-code
-// line breaks become spaces as mdast-util-to-hast renders them. Kept local to avoid the dependency.
+// line breaks become spaces as mdast-util-to-hast renders them, and raw HTML tags contribute no
+// text since rehype-raw turns them into elements. Kept local to avoid the dependency.
 function markdownAstNodeToText(node: MarkdownAstNode): string {
+  if (node.type === 'html') {
+    return ''
+  }
   if (typeof node.value === 'string') {
     return node.type === 'inlineCode' ? node.value.replace(/\r?\n|\r/g, ' ') : node.value
   }

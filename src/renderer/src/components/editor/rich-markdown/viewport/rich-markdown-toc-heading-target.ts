@@ -12,7 +12,8 @@ function headingText(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) {
     return node.textContent ?? ''
   }
-  if (!(node instanceof Element)) {
+  // Raw HTML tags render as their source text, which the TOC title leaves out.
+  if (!(node instanceof Element) || node.hasAttribute('data-raw-markdown-html-inline')) {
     return ''
   }
   if (node.tagName === 'IMG') {
