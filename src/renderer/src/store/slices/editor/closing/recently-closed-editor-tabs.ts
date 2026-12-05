@@ -8,16 +8,7 @@ import {
 } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
-import {
-  type ClosedEditorTabSnapshot,
-  MAX_RECENT_CLOSED_EDITOR_TABS,
-  type OpenFile
-} from '../types/open-file'
-import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
-import {
-  deleteUntouchedUntitledFile,
-  shouldDeleteUntouchedUntitledFile
-} from '../tabs/untitled-file-cleanup'
+import { type ClosedEditorTabSnapshot, MAX_RECENT_CLOSED_EDITOR_TABS } from '../types/open-file'
 import { unifiedTabsKeepWorktreeSelected } from '../tabs/unified-tabs-keep-worktree-selected'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
@@ -62,24 +53,6 @@ export function createRecentlyClosedEditorTabs(
       const state = get()
       const activeWorktreeId = state.activeWorktreeId
 
-      const pendingFilesByPath = new Map<string, OpenFile[]>()
-      for (const file of state.openFiles) {
-        if (file.isDirty || file.id in state.editorDrafts) {
-          const pendingFiles = pendingFilesByPath.get(file.filePath) ?? []
-          pendingFiles.push(file)
-          pendingFilesByPath.set(file.filePath, pendingFiles)
-        }
-      }
-      // Why: like closeFile — untitled unedited files are empty placeholders that shouldn't survive close-all.
-      const untitledToDelete = state.openFiles.filter(
-        (f) =>
-          shouldDeleteUntouchedUntitledFile(f, f.id in state.editorDrafts) &&
-          (!activeWorktreeId || f.worktreeId === activeWorktreeId) &&
-          !(pendingFilesByPath.get(f.filePath) ?? []).some((candidate) =>
-            mayShareEditorBackingFile(candidate, f)
-          )
-      )
-      const untitledIdsToDelete = new Set(untitledToDelete.map((file) => file.id))
       const closingFiles = activeWorktreeId
         ? workspaceEditorFiles(state.openFiles, state.unifiedTabsByWorktree[activeWorktreeId])
         : state.openFiles
@@ -181,8 +154,7 @@ export function createRecentlyClosedEditorTabs(
           // Share one position index or per-file tab/group rescans make close-all cubic.
           const positionIndex = createRecentlyClosedTabPositionIndex(records, activeWorktreeId)
           for (const f of [...capturedFiles].toReversed()) {
-            // Skip deleted empty placeholders, ephemeral previews and chat visuals so undo retains useful paths only.
-            if (untitledIdsToDelete.has(f.id) || f.mode === 'markdown-preview') {
+            if (f.mode === 'markdown-preview') {
               continue
             }
             const snap = closedEditorFileSnapshot(f)
@@ -239,13 +211,6 @@ export function createRecentlyClosedEditorTabs(
             )
           }
         })
-        if (typeof window !== 'undefined') {
-          for (const f of untitledToDelete) {
-            if (!kept.has(f.id)) {
-              deleteUntouchedUntitledFile(get, f)
-            }
-          }
-        }
       }
       // Capture records before frames; drop content only after accepted closes, retaining files for refusals or pending reopen.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && closingItemIds.length > 0) {
