@@ -312,7 +312,9 @@ export function renderWorktreeSectionHeaderRow(
             data-project-group-header-drag-handle={isDraggableProjectGroupHeader ? '' : undefined}
             className={cn(
               'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
-              hostContext && 'can-hover:pr-18',
+              // Reserve the actions' width only while they overlay the host label.
+              hostContext &&
+                'can-hover:group-hover:pr-18 can-hover:group-has-[:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18',
               (isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
                 'cursor-grab active:cursor-grabbing'
             )}
