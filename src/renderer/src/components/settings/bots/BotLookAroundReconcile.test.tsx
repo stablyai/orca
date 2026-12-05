@@ -310,3 +310,32 @@ it.each<[string, boolean, boolean, { shown: string[]; indicator: string; times: 
     expect({ ...shown, times: settings.saved().times }).toEqual(expected)
   }
 )
+
+it.each([true, false])(
+  'a refused sent draft gives way to a preset saved elsewhere, then Custom again (close=%s)',
+  async (close) => {
+    const settings = live(base.lookAround!)
+    settings.render()
+    const hour = screen.getAllByRole('textbox', { name: 'Hour' })[0]!
+    fireEvent.focusIn(hour)
+    fireEvent.change(hour, { target: { value: '7' } })
+    mocks.probe.mockResolvedValueOnce(false)
+    await act(async () => fireEvent.focusOut(hour))
+    // Saved from elsewhere, or read from the host on open: a preset that keeps the Custom times.
+    settings.external({ every: 'mornings' })
+    await act(async () =>
+      fireEvent.change(screen.getAllByRole('combobox')[0]!, {
+        target: { value: 'custom' }
+      })
+    )
+    const shown = hours()
+    if (close) {
+      settings.close()
+    }
+    await act(async () => {})
+    expect({ shown, saved: settings.saved() }).toMatchObject({
+      shown: ['9', '2'],
+      saved: { every: 'custom', times: ['09:30', '14:00'] }
+    })
+  }
+)

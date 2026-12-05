@@ -99,6 +99,7 @@ export function BotLookAroundSection({
     readError
   )
   const [savedTimes, setSavedTimes] = useState(setting.times)
+  const [savedEvery, setSavedEvery] = useState(setting.every)
   // The draft a landed save acknowledged or replaced: close never sends it again, so a later save
   // from elsewhere wins. A sent draft no save has landed since is tried again on close.
   const [clearedDraft, setClearedDraft] = useState<TimesDraft | null>(null)
@@ -117,6 +118,15 @@ export function BotLookAroundSection({
     // A save landed: it acknowledges a matching draft, and replaces one already sent.
     setSavedTimes(setting.times)
     if (draft && (draft.sent || sameTimes(draft.times, setting.times))) {
+      setDraft(null)
+      setClearedDraft(draft)
+    }
+  }
+  if (setting.every !== savedEvery) {
+    // A preset landed (saved elsewhere, or read from the host on open): a sent draft gives way, so
+    // choosing Custom again can't bring back a refused one. Typed rows and a move to Custom stay.
+    setSavedEvery(setting.every)
+    if (draft?.sent && setting.every !== CUSTOM) {
       setDraft(null)
       setClearedDraft(draft)
     }
