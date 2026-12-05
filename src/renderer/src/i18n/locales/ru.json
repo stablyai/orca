@@ -10467,7 +10467,8 @@
           "workerAutoReleaseKeywordClose": "закрыть",
           "workerAutoReleaseKeywordRelease": "освободить",
           "coordinatorApprovalsTitle": "Разрешить координаторам одобрять запросы разрешений исполнителей",
-          "coordinatorApprovalsDescription": "Агент-координатор может разрешить действие по запросу исполнителя, указав причину. Кнопки «Разрешить» и «Отклонить» по-прежнему доступны вам; применяется первый ответ. Относится к исполнителям, работающим на этом компьютере.",
+          "coordinatorApprovalsDescription": "Агент-координатор может разрешить действие по запросу исполнителя, указав причину. Кнопки «Разрешить» и «Отклонить» по-прежнему доступны вам; применяется первый ответ.",
+          "coordinatorApprovalsDescriptionOnHost": "Агент-координатор может разрешить действие по запросу исполнителя, указав причину. Кнопки «Разрешить» и «Отклонить» по-прежнему доступны вам; применяется первый ответ. Относится к исполнителям, работающим на {{host}}.",
           "coordinatorApprovalsKeywordApprove": "одобрить",
           "coordinatorApprovalsKeywordPermission": "разрешение",
           "8a94078d05": "Оркестрация агентов"
@@ -21152,6 +21153,7 @@
           "openSettings": "Открыть настройки артефактов",
           "sharing": "Публикация…",
           "sharePublicLink": "Создать ссылку",
+          "shareAnyway": "Всё равно поделиться",
           "publishedDescription": "Любой, у кого есть эта ссылка, сможет просмотреть опубликованный файл.",
           "checkingLink": "Поиск существующей ссылки…",
           "checkFailed": "Не удалось проверить, существует ли ссылка.",
@@ -22199,7 +22201,11 @@
         "antigravityOutdated": "Версия Antigravity CLI ниже 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
         "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
         "orcaStopReboot": "{{machine}} перезагрузился во время этого ответа.",
-        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа."
+        "orcaStopRebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа.",
+        "compactionTokens": "{{before}} → {{after}} токенов",
+        "compactionTokensBefore": "было {{before}} токенов",
+        "compactionTokensAfter": "сейчас {{after}} токенов",
+        "idleCompaction": "Контекст сжат в простое"
       },
       "composer": {
         "planMode": "Планирование",
@@ -22521,7 +22527,8 @@
         "workedFor": "Работал {{value0}}",
         "interruptedAfter": "Прервано через {{value0}}",
         "failedAfter": "Ошибка через {{value0}}",
-        "toggleDetails": "Показать или скрыть подробности ответа"
+        "toggleDetails": "Показать или скрыть подробности ответа",
+        "compacting": "Сжатие контекста…"
       },
       "backgroundTasks": {
         "monitoring": "Наблюдает за фоновыми задачами",
@@ -22954,6 +22961,11 @@
         "showLess": "Свернуть"
       },
       "visualUnavailable": "Визуализация недоступна",
+      "visualImageNotFound": "Изображение не найдено",
+      "visualImageNotAnImage": "Это не файл изображения",
+      "visualImageTooLarge": "Изображение слишком большое",
+      "visualImageUnavailable": "Изображение недоступно",
+      "visualShareImagesLeftOut": "Некоторые изображения не войдут в общую копию и будут показаны заглушками: {{names}}",
       "visualLoading": "Загрузка визуализации",
       "visualOpenInNewTab": "Открыть в новой вкладке",
       "queuedMessages": {
@@ -24523,7 +24535,7 @@
         "composerSpellcheckSearchSpelling": "проверка орфографии",
         "composerSpellcheckSearchAutocorrect": "автозамена",
         "usageLimitContinueTitle": "Автоматически продолжать чаты, когда лимит использования сбрасывается",
-        "usageLimitContinueCopy": "Orca отправляет \"Continue where you left off.\", когда лимит сбрасывается. Применяется ко всем чатам с известным временем сброса.",
+        "usageLimitContinueCopy": "Orca отправляет \"Continue where you left off. Retry with the same models you were using, including for subagents.\", когда лимит сбрасывается. Применяется ко всем чатам с известным временем сброса.",
         "usageLimitContinueSearchLimit": "лимит использования",
         "usageLimitContinueSearchReset": "сброс",
         "usageLimitContinueToggleLabel": "Переключить продолжение чатов при сбросе лимита использования",

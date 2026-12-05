@@ -47,6 +47,7 @@ export type NativeChatReceiptAnswer = {
   key: string
   question: string | null
   answer: string | null
+  attachments?: string[]
 }
 
 export function nativeChatReceiptAnswers(
@@ -74,6 +75,7 @@ export function nativeChatReceiptAnswers(
       })
       const valid = labels?.every((label) => label !== undefined)
       const parts = [...(labels ?? []), ...(answer?.other?.trim() ? [answer.other] : [])]
+      const attachments = answer?.attachments ?? []
       return {
         key: question.id,
         question: body.questions ? question.question : null,
@@ -81,9 +83,10 @@ export function nativeChatReceiptAnswers(
           ? null
           : parts.length > 0
             ? parts.join(' · ')
-            : answer?.other !== undefined
+            : answer?.other !== undefined || attachments.length > 0
               ? ''
-              : null
+              : null,
+        ...(attachments.length > 0 ? { attachments } : {})
       }
     })
   }

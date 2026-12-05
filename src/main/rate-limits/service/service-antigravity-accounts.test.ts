@@ -487,3 +487,40 @@ it('clears live bars synchronously before cache I/O and never seeds an unattribu
     rateLimits.stop()
   }
 })
+
+it('does not fall back to seeding a B-stamped reading when outgoingAccountId is explicitly null', async () => {
+  const seedSpy = vi.fn(async () => [])
+  const rateLimits = new RateLimitService()
+  rateLimits.setAntigravityAccountUsageRecorder({
+    readSnapshot: async () => ({
+      accounts: [],
+      login: {
+        kind: 'keychain',
+        fingerprint: 'fp-bob',
+        accountId: 'acc-bob',
+        email: 'bob@example.com'
+      }
+    }),
+    finish: async () => ({
+      switched: false,
+      account: { id: 'acc-bob', email: 'bob@example.com' },
+      accounts: []
+    }),
+    seedCachedUsage: seedSpy
+  })
+  try {
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(40))
+    await rateLimits.refreshAntigravity()
+    expect((await rateLimits.getState()).antigravity?.usageMetadata?.account?.id).toBe('acc-bob')
+
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(12))
+    await rateLimits.refreshForAntigravityAccountChange(HOST, {
+      outgoingAccountId: null,
+      awaitFetch: true
+    })
+    expect(seedSpy).not.toHaveBeenCalled()
+    expect((await rateLimits.getState()).antigravity?.weekly?.usedPercent).toBe(12)
+  } finally {
+    rateLimits.stop()
+  }
+})

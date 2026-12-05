@@ -9472,7 +9472,8 @@
           "workerAutoReleaseKeywordClose": "cerrar",
           "workerAutoReleaseKeywordRelease": "liberar",
           "coordinatorApprovalsTitle": "Permitir que los coordinadores aprueben las solicitudes de permiso de los trabajadores",
-          "coordinatorApprovalsDescription": "Un agente coordinador puede autorizar una solicitud de permiso de un trabajador, indicando un motivo. Sigues viendo Permitir y Denegar, y se aplica la primera respuesta. Se aplica a los trabajadores que se ejecutan en este equipo.",
+          "coordinatorApprovalsDescription": "Un agente coordinador puede autorizar una solicitud de permiso de un trabajador, indicando un motivo. Sigues viendo Permitir y Denegar, y se aplica la primera respuesta.",
+          "coordinatorApprovalsDescriptionOnHost": "Un agente coordinador puede autorizar una solicitud de permiso de un trabajador, indicando un motivo. Sigues viendo Permitir y Denegar, y se aplica la primera respuesta. Se aplica a los trabajadores que se ejecutan en {{host}}.",
           "coordinatorApprovalsKeywordApprove": "aprobar",
           "coordinatorApprovalsKeywordPermission": "permiso",
           "8a94078d05": "Orquestación de agentes"
@@ -20036,6 +20037,7 @@
           "openSettings": "Abrir los ajustes de artefactos",
           "sharing": "Compartiendo…",
           "sharePublicLink": "Generar enlace",
+          "shareAnyway": "Compartir de todos modos",
           "publishedDescription": "Cualquier persona con este enlace puede ver el archivo compartido.",
           "checkingLink": "Comprobando si existe un enlace…",
           "checkFailed": "No se pudo comprobar si existe un enlace.",
@@ -21224,7 +21226,8 @@
         "thinking": "Pensando",
         "workingFor": "Trabajando durante {{value0}}",
         "workedFor": "Trabajó durante {{value0}}",
-        "toggleDetails": "Alternar detalles del turno"
+        "toggleDetails": "Alternar detalles del turno",
+        "compacting": "Compactando el contexto…"
       },
       "jumpToLatest": "Saltar a lo último",
       "newRowsAnnouncement": "Llegaron mensajes nuevos mientras no estabas",
@@ -21644,7 +21647,11 @@
         "antigravityOutdated": "Tu Antigravity CLI es anterior a la versión 1.5.15. Un subagente en segundo plano puede detenerse cuando este chat queda inactivo, y es posible que un comando en segundo plano terminado no aparezca hasta tu siguiente mensaje. Ejecuta \"agy update\" y luego inicia un chat nuevo.",
         "antigravityUpdated": "Antigravity CLI actualizada. Inicia un chat nuevo para usar la nueva versión.",
         "orcaStopReboot": "{{machine}} se reinició mientras esta respuesta estaba en curso.",
-        "orcaStopRebootUnnamed": "El servidor remoto se reinició mientras esta respuesta estaba en curso."
+        "orcaStopRebootUnnamed": "El servidor remoto se reinició mientras esta respuesta estaba en curso.",
+        "compactionTokens": "{{before}} → {{after}} tokens",
+        "compactionTokensBefore": "desde {{before}} tokens",
+        "compactionTokensAfter": "ahora {{after}} tokens",
+        "idleCompaction": "Contexto compactado en inactividad"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} byte",
@@ -21789,6 +21796,11 @@
         "confirmation": "¿Descartar este mensaje y todo lo que viene después? El mensaje vuelve al compositor para que puedas editarlo y reenviarlo. Los cambios de archivos en disco se conservan."
       },
       "visualUnavailable": "Visualización no disponible",
+      "visualImageNotFound": "Imagen no encontrada",
+      "visualImageNotAnImage": "No es un archivo de imagen",
+      "visualImageTooLarge": "Imagen demasiado grande",
+      "visualImageUnavailable": "Imagen no disponible",
+      "visualShareImagesLeftOut": "Algunas imágenes no caben en la copia compartida y se mostrarán como marcadores: {{names}}",
       "visualLoading": "Cargando visualización",
       "visualOpenInNewTab": "Abrir en una pestaña nueva",
       "resumeCommand": {
@@ -23176,7 +23188,7 @@
         "shellEnvSearchPath": "PATH",
         "shellEnvSearchProxy": "proxy",
         "usageLimitContinueTitle": "Continuar los chats automáticamente cuando se restablezca un límite de uso",
-        "usageLimitContinueCopy": "Orca envía \"Continue where you left off.\" cuando se restablece el límite. Se aplica a todos los chats con una hora de restablecimiento conocida.",
+        "usageLimitContinueCopy": "Orca envía \"Continue where you left off. Retry with the same models you were using, including for subagents.\" cuando se restablece el límite. Se aplica a todos los chats con una hora de restablecimiento conocida.",
         "usageLimitContinueSearchLimit": "límite de uso",
         "usageLimitContinueSearchReset": "restablecer",
         "usageLimitContinueToggleLabel": "Activar o desactivar la continuación de chats al restablecerse un límite de uso",

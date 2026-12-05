@@ -1,5 +1,7 @@
 mod process_inspect;
 mod pty_session;
+#[cfg(unix)]
+mod unix_pty;
 mod windows_conpty;
 mod wire;
 
@@ -40,10 +42,19 @@ struct CommandEnvelope {
     op: CommandOp,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 enum CommandOp {
     Ping,
+    #[serde(rename_all = "camelCase")]
+    AssignHostJob {
+        #[serde(default = "default_true")]
+        allow_breakaway: bool,
+    },
     Spawn(SpawnRequest),
     #[serde(rename_all = "camelCase")]
     Resize {
@@ -76,6 +87,8 @@ enum CommandOp {
     #[serde(rename_all = "camelCase")]
     TerminateJob {
         pty_id: u32,
+        #[serde(default)]
+        shell_pid: Option<u32>,
     },
     #[serde(rename_all = "camelCase")]
     ListJobPids {
@@ -170,7 +183,7 @@ fn finish_in_flight_dispose(
 
 fn close_and_drain_spawn_pool(spawn_pool: &Arc<(Mutex<SpawnPoolState>, Condvar)>) {
     let (lock, cvar) = &**spawn_pool;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1_000);
     let mut pool = lock.lock().unwrap_or_else(|e| e.into_inner());
     pool.closed = true;
     pool.queue.clear();
@@ -206,10 +219,28 @@ fn dispose_all_sessions(sessions: &Arc<Mutex<HashMap<u32, Arc<PtySession>>>>) {
 }
 
 fn main() {
+    let mut kill_on_close_job_mode: Option<bool> = None;
     for arg in std::env::args().skip(1) {
         if arg == "--version" || arg == "-V" {
             println!("orca-terminal-host {}", env!("CARGO_PKG_VERSION"));
             return;
+        }
+        if arg == "--kill-on-close-job" {
+            kill_on_close_job_mode = Some(true);
+        } else if arg == "--strict-kill-on-close-job" {
+            kill_on_close_job_mode = Some(false);
+        }
+    }
+    if let Some(allow_breakaway) = kill_on_close_job_mode {
+        let assigned = process_inspect::assign_current_process_to_kill_on_close_job(allow_breakaway);
+        if !allow_breakaway && !assigned {
+            #[cfg(windows)]
+            {
+                eprintln!(
+                    "orca-terminal-host: --strict-kill-on-close-job failed to assign Windows kill-on-close job object"
+                );
+                std::process::exit(1);
+            }
         }
     }
 
@@ -253,6 +284,7 @@ fn main() {
         })
     };
 
+    let mut spawned_workers = 0usize;
     for worker_idx in 0..MAX_CONCURRENT_SPAWNS {
         let sessions_ref = Arc::clone(&sessions);
         let pool_ref = Arc::clone(&spawn_pool);
@@ -260,7 +292,7 @@ fn main() {
         let emit_data_ref = Arc::clone(&emit_data);
         let emit_event_ref = Arc::clone(&emit_event);
         let on_exit_ref = Arc::clone(&on_exit_cleanup);
-        let _ = std::thread::Builder::new()
+        let spawned = std::thread::Builder::new()
             .name(format!("pty-spawn-w{worker_idx}"))
             .spawn(move || {
                 let (lock, cvar) = &*pool_ref;
@@ -420,6 +452,23 @@ fn main() {
                     }
                 }
             });
+        match spawned {
+            Ok(_) => spawned_workers += 1,
+            Err(err) => {
+                eprintln!(
+                    "orca-terminal-host: failed to spawn worker thread pty-spawn-w{worker_idx}: {err}"
+                );
+            }
+        }
+    }
+    if spawned_workers == 0 {
+        eprintln!("orca-terminal-host: failed to spawn any PTY spawn worker threads; exiting");
+        std::process::exit(1);
+    }
+    if spawned_workers < MAX_CONCURRENT_SPAWNS {
+        eprintln!(
+            "orca-terminal-host: started {spawned_workers}/{MAX_CONCURRENT_SPAWNS} PTY spawn worker threads"
+        );
     }
 
     let mut stdin_reader = BufReader::new(io::stdin());
@@ -498,6 +547,17 @@ fn main() {
                                 "version": env!("CARGO_PKG_VERSION"),
                                 "pid": std::process::id(),
                             })),
+                        );
+                    }
+                    CommandOp::AssignHostJob { allow_breakaway } => {
+                        let assigned =
+                            process_inspect::assign_current_process_to_kill_on_close_job(
+                                allow_breakaway,
+                            );
+                        send_reply(
+                            &out,
+                            id,
+                            Ok(serde_json::json!({ "assigned": assigned })),
                         );
                     }
                     CommandOp::Spawn(req) => {
@@ -594,12 +654,19 @@ fn main() {
                         }
                         send_reply(&out, id, Ok(serde_json::json!({})));
                     }
-                    CommandOp::TerminateJob { pty_id } => {
+                    CommandOp::TerminateJob { pty_id, shell_pid } => {
                         let session = {
                             let map = sessions.lock().unwrap_or_else(|e| e.into_inner());
                             map.get(&pty_id).cloned()
                         };
-                        let terminated = session.is_some_and(|s| s.terminate_job());
+                        let terminated = session.is_some_and(|s| {
+                            if let Some(expected_pid) = shell_pid {
+                                if s.pid != Some(expected_pid) {
+                                    return false;
+                                }
+                            }
+                            s.terminate_job()
+                        });
                         send_reply(
                             &out,
                             id,

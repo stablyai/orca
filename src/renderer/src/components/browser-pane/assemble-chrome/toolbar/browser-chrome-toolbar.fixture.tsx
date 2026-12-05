@@ -19,6 +19,7 @@ function Toolbar({
   const inputRef = useRef<HTMLInputElement>(null)
   return (
     <BrowserChromeToolbar
+      closeTabOwner={{ worktreeId: 'fixture', browserPageId: 'fixture-page' }}
       controls={{
         canGoBack: true,
         canGoForward: false,
