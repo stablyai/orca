@@ -34,7 +34,12 @@ export class WorktreeIdentityAdoption {
   adoptWorktreeIdentity(
     target: HostWorktreeTarget,
     newWorktreeId: string,
-    options: { replaceDestinationMeta?: boolean; mergeDestination?: boolean } = {}
+    options: {
+      replaceDestinationMeta?: boolean
+      mergeDestination?: boolean
+      /** Names the check that refused, for callers that log a one-time migration. */
+      onRefused?: (reason: string) => void
+    } = {}
   ): boolean {
     const { runtime, metadata } = this[worktreeIdentityAdoptionContext]
     const state = runtime.state
@@ -45,22 +50,30 @@ export class WorktreeIdentityAdoption {
       state.worktreeMeta[newWorktreeId],
       ...stampKeys.map((identityKey) => state.worktreeMetaByIdentity?.[identityKey])
     ]
-    if (
-      target.id === newWorktreeId ||
-      !ownsRawIdBucket(state, target) ||
-      !ownsRawIdBucket(state, destination) ||
-      (!options.replaceDestinationMeta &&
-        !options.mergeDestination &&
-        destinationMeta.some((meta) => meta && !isIdentityStampWorktreeMeta(meta))) ||
-      (!options.mergeDestination &&
-        hasWorktreeIdentityMigrationCollision(state, target.id, newWorktreeId)) ||
-      worktreeIdentityMigrationTouchesOtherHostSessions(
-        state,
-        target.id,
-        newWorktreeId,
-        target.hostId
-      )
-    ) {
+    const refusal =
+      target.id === newWorktreeId
+        ? 'same id'
+        : !ownsRawIdBucket(state, target)
+          ? `source row belongs to host ${state.worktreeMeta[target.id]?.hostId}`
+          : !ownsRawIdBucket(state, destination)
+            ? `destination row belongs to host ${state.worktreeMeta[newWorktreeId]?.hostId}`
+            : !options.replaceDestinationMeta &&
+                !options.mergeDestination &&
+                destinationMeta.some((meta) => meta && !isIdentityStampWorktreeMeta(meta))
+              ? 'destination has saved metadata'
+              : !options.mergeDestination &&
+                  hasWorktreeIdentityMigrationCollision(state, target.id, newWorktreeId)
+                ? 'destination has sessions or lineage'
+                : worktreeIdentityMigrationTouchesOtherHostSessions(
+                      state,
+                      target.id,
+                      newWorktreeId,
+                      target.hostId
+                    )
+                  ? 'another host partition names the source'
+                  : null
+    if (refusal) {
+      options.onRefused?.(refusal)
       return false
     }
     if (options.mergeDestination) {

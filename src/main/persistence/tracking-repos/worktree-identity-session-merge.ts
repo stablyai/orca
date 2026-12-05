@@ -131,6 +131,10 @@ function withReachableTabGroups(
   return {
     ...session,
     tabGroups: { ...session.tabGroups, [worktreeId]: nextGroups },
+    // The layout and the active group can come from different sides; never name a folded group.
+    ...(activeGroupId !== undefined && orphanIds.has(activeGroupId)
+      ? { activeGroupIdByWorktree: { ...session.activeGroupIdByWorktree, [worktreeId]: target.id } }
+      : {}),
     ...(tabs
       ? {
           unifiedTabs: {

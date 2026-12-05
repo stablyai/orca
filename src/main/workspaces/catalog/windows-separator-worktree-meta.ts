@@ -140,7 +140,12 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
         : []
     })
     if (listed.length > 0) {
+      const before = moved.size
       adoptListedSpellings(store, repo, listed, moved)
+      // One line per repo with old ids, so a support log shows whether the re-key ran at all.
+      console.info(
+        `[worktrees] startup re-key for repo ${repo.id}: moved ${moved.size - before} of ${listed.length} C:\\ id(s)`
+      )
     }
   }
   return moved
@@ -183,6 +188,27 @@ function adoptListedSpellings(
       !!kept &&
       !isBackfillOnly(kept) &&
       (kept.lastActivityAt ?? 0) >= (staleMeta.lastActivityAt ?? 0)
+    const onRefused = moved
+      ? (reason: string) =>
+          console.warn(`[worktrees] startup re-key left ${staleId} in place: ${reason}`)
+      : undefined
+    if (kept && keptWins && moved) {
+      // Startup: the listed entry's values win, but the old entry's tabs and sessions must still
+      // move. Write the winner's values onto the old entry first, then move it (crash-safe).
+      const winner = {
+        ...newerValues(staleMeta, kept),
+        ...(kept.instanceId ? { instanceId: kept.instanceId } : {})
+      }
+      if (store.setWorktreeMeta && Object.keys(winner).length > 0) {
+        store.setWorktreeMeta(staleTarget, winner)
+      }
+      const mergeOptions = { replaceDestinationMeta: true, mergeDestination: true, onRefused }
+      if (store.adoptWorktreeIdentity(staleTarget, listedId, mergeOptions)) {
+        adopted = true
+        moved.set(staleId, listedId)
+      }
+      continue
+    }
     if (kept && keptWins) {
       // The listed entry stays whole, instance id included; the old one is left, never deleted.
       const fill = absentFields(kept, staleMeta)
@@ -202,7 +228,8 @@ function adoptListedSpellings(
     if (
       store.adoptWorktreeIdentity(staleTarget, listedId, {
         replaceDestinationMeta: true,
-        mergeDestination: moved !== undefined
+        mergeDestination: moved !== undefined,
+        onRefused
       })
     ) {
       adopted = true

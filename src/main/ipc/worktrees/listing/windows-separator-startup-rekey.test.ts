@@ -278,3 +278,56 @@ it('puts every merged unified tab in a group the kept layout shows', () => {
     expect(owner?.tabOrder).toContain(tab.id)
   }
 })
+
+// #57602 QA profile: before the upgrade `C:/` already had a newer metadata row (and its identity
+// alias) but no tabs, while the 4 tabs sat under `C:\\`. The listed row won, and the tabs stayed.
+it('moves the C:\\ tabs even when the C:/ metadata row is newer and wins', async () => {
+  const written = createStore()
+  written.addRepo(makeRepo({ id: 'repo-1', path: 'C:\\Users\\dev\\gitproj' }))
+  written.setWorktreeMeta(local(backslashId), { displayName: 'renamed-main', lastActivityAt: 100 })
+  const listedRow = written.setWorktreeMeta(local(forwardId), {
+    displayName: '',
+    isUnread: true,
+    lastActivityAt: 999
+  })
+  written.setWorkspaceSession({
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: { [backslashId]: tabs(backslashId, 4) }
+  })
+  await written.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const store = createStore()
+
+  await rekeyWindowsSeparatorWorktreesAtStartup(store, async () => [])
+  expect(store.getWorkspaceSession().tabsByWorktree?.[forwardId]).toHaveLength(4)
+  expect(store.getWorkspaceSession().tabsByWorktree?.[backslashId]).toBeUndefined()
+  // The newer listed row's values and identity stand.
+  expect(store.getWorktreeMeta(forwardId)?.isUnread).toBe(true)
+  expect(store.getWorktreeMeta(forwardId)?.instanceId).toBe(listedRow.instanceId)
+})
+
+it('points the active group at the fold target when it named a folded group', () => {
+  const group = (id: string, worktreeId: string, tabOrder: string[]) => ({
+    id,
+    worktreeId,
+    activeTabId: tabOrder[0] ?? null,
+    tabOrder
+  })
+  const session = {
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: {},
+    tabGroups: {
+      [forwardId]: [group('gd', forwardId, ['td'])],
+      [backslashId]: [group('gs', backslashId, ['t0'])]
+    },
+    // The C:/ side has no live active tab, so the C:\\ layout wins, but only C:/ names an active group.
+    tabGroupLayouts: {
+      [forwardId]: { type: 'leaf' as const, groupId: 'gd' },
+      [backslashId]: { type: 'leaf' as const, groupId: 'gs' }
+    },
+    activeGroupIdByWorktree: { [forwardId]: 'gd' }
+  }
+  const merged = foldWorktreeSessionDestination(session, backslashId, forwardId)
+  expect(merged?.tabGroupLayouts?.[backslashId]).toEqual({ type: 'leaf', groupId: 'gs' })
+  expect(merged?.activeGroupIdByWorktree?.[backslashId]).toBe('gs')
+})
