@@ -12552,7 +12552,11 @@
             "board": "board",
             "workspaceStatus": "workspace status",
             "pullRequest": "pull request",
-            "merged": "merged"
+            "merged": "merged",
+            "done": "done",
+            "inReview": "in review",
+            "kanban": "kanban",
+            "sync": "sync"
           }
         },
         "input": {

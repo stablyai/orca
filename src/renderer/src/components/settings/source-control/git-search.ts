@@ -73,7 +73,11 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
         'workspace status'
       ),
       ...translateSearchKeyword('auto.components.settings.git.search.pullRequest', 'pull request'),
-      ...translateSearchKeyword('auto.components.settings.git.search.merged', 'merged')
+      ...translateSearchKeyword('auto.components.settings.git.search.merged', 'merged'),
+      ...translateSearchKeyword('auto.components.settings.git.search.done', 'done'),
+      ...translateSearchKeyword('auto.components.settings.git.search.inReview', 'in review'),
+      ...translateSearchKeyword('auto.components.settings.git.search.kanban', 'kanban'),
+      ...translateSearchKeyword('auto.components.settings.git.search.sync', 'sync')
     ]
   },
   {

@@ -1,6 +1,7 @@
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import type { GitPushTarget, Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { dropStaleWorkspaceStatusMove } from './workspace-status-move-guard'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
@@ -41,6 +42,8 @@ type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
     /** Write only while the current parent is this workspace key; else refuse, so a newer move stands. */
     ifParentWorkspace?: string
   }
+  /** Write `workspaceStatus` only while the saved status is this one; other fields still write, so a newer move stands. */
+  ifWorkspaceStatus?: string
 }
 
 type Ports = {
@@ -65,7 +68,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   ports: Ports
 }): Promise<Worktree> {
   const worktree = await args.ports.resolveWorktree(args.selector)
-  const { lineage, ...metaUpdates } = args.updates
+  const { lineage, ifWorkspaceStatus, ...metaUpdates } = args.updates
   const folderParent = lineage?.parentWorktree ? folderParentKey(lineage.parentWorktree) : undefined
   const previousParentRepoId = lineage
     ? splitWorktreeId(args.store.getWorktreeLineage?.(worktree.id)?.parentWorktreeId ?? '')?.repoId
@@ -180,6 +183,8 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {
     throw new Error('selector_not_found')
   }
+  // Checked with no await before the write, like assertParentUnchanged.
+  dropStaleWorkspaceStatusMove(args.store, target, ifWorkspaceStatus, metadataUpdates)
   args.store.setWorktreeMeta(target, metadataUpdates)
   // Push explicitly for CLI mutations outside renderer optimistic updates.
   args.ports.invalidateResolved()

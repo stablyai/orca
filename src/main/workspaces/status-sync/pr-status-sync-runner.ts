@@ -44,6 +44,8 @@ export async function syncWorkspaceStatusFromPRs(
   const prCache = store.getGitHubCache().pr
   const statuses = normalizeWorkspaceStatuses(runtime.getUIState().workspaceStatuses)
   const rows: PRStatusSyncRow[] = []
+  // The saved status each move is planned from; a write skips the move if it changed since.
+  const savedStatus = new Map<string, string | undefined>()
   for (const worktree of await runtime.readResolvedWorktrees()) {
     const repo = repos.get(worktree.repoId)
     if (
@@ -53,6 +55,7 @@ export async function syncWorkspaceStatusFromPRs(
       continue
     }
     const pr = readWorkspaceReviewPR(worktree, repo, prCache)
+    savedStatus.set(worktree.id, worktree.workspaceStatus)
     rows.push({
       worktreeId: worktree.id,
       status: getWorkspaceStatus(worktree, statuses),
@@ -61,7 +64,12 @@ export async function syncWorkspaceStatusFromPRs(
     })
   }
   for (const { worktreeId, ...updates } of planPRStatusSync(rows, statuses)) {
-    await runtime.updateManagedWorktreeMeta(`id:${worktreeId}`, updates, undefined)
+    const ifWorkspaceStatus = updates.workspaceStatus ? savedStatus.get(worktreeId) : undefined
+    await runtime.updateManagedWorktreeMeta(
+      `id:${worktreeId}`,
+      ifWorkspaceStatus ? { ...updates, ifWorkspaceStatus } : updates,
+      undefined
+    )
   }
 }
 
@@ -74,8 +82,9 @@ export function startPRStatusSyncRunner(
   let timer: ReturnType<typeof setTimeout> | null = null
   let running = false
   let rerun = false
+  let disposed = false
   const schedule = (delayMs: number): void => {
-    if (timer) {
+    if (disposed || timer) {
       return
     }
     timer = setTimeout(() => {
@@ -113,6 +122,7 @@ export function startPRStatusSyncRunner(
   const unsubscribeCache = store.onGitHubCacheWritten?.(() => schedule(DEBOUNCE_MS))
   schedule(STARTUP_DELAY_MS)
   return () => {
+    disposed = true
     unsubscribe()
     unsubscribeCache?.()
     if (timer) {
