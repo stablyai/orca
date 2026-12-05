@@ -38,6 +38,9 @@ export type GiteaSlice = {
     issueNumber: number,
     updates: GiteaIssueUpdate
   ) => Promise<GiteaMutationResult>
+  /** Bumped after a write to an issue or PR, so the task list re-reads rows it already shows. */
+  giteaWorkItemsRevision: number
+  noteGiteaWorkItemsChanged: () => void
 }
 
 function requestArgs(scope: GiteaIssueScope): GiteaIssueScope {
@@ -103,6 +106,20 @@ export const createGiteaSlice: StateCreator<AppState, [], [], GiteaSlice> = (set
       : { ok: false, error: result.error }
   },
 
-  updateGiteaIssue: async (scope, issueNumber, updates) =>
-    giteaApiFor(scope).updateIssue({ ...requestArgs(scope), number: issueNumber, updates })
+  updateGiteaIssue: async (scope, issueNumber, updates) => {
+    try {
+      return await giteaApiFor(scope).updateIssue({
+        ...requestArgs(scope),
+        number: issueNumber,
+        updates
+      })
+    } finally {
+      // Why: a rejected label write can follow an accepted title or state write, so re-read either way.
+      get().noteGiteaWorkItemsChanged()
+    }
+  },
+
+  giteaWorkItemsRevision: 0,
+  noteGiteaWorkItemsChanged: () =>
+    set((state) => ({ giteaWorkItemsRevision: state.giteaWorkItemsRevision + 1 }))
 })

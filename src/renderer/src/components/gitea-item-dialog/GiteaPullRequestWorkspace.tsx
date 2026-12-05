@@ -111,6 +111,7 @@ function GiteaPullRequestWorkspaceContent({
           translate('auto.components.GiteaPullRequestWorkspace.22f9c29c9b', 'Pull request merged.')
         )
         setDetail((prev) => (prev ? { ...prev, state: 'merged', merged: true } : prev))
+        useAppStore.getState().noteGiteaWorkItemsChanged()
       }
     },
     [item, merging, scope, setDetail]

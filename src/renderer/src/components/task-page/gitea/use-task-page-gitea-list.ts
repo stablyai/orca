@@ -5,6 +5,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { giteaApiFor } from '@/runtime/repository-gitea/gitea-owner-api'
 import { GITEA_WEB_RPC_METHODS } from '@/web/preload-api/gitea/web-gitea-routes'
+import { useAppStore } from '@/store'
 import type { GiteaIssueScope } from '@/store/slices/gitea/gitea'
 import type { GiteaWorkspaceSelection } from '@/components/gitea-item-dialog/GiteaIssueWorkspace'
 import { mapSettledWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
@@ -57,6 +58,8 @@ export function useTaskPageGiteaList<Model extends GiteaListInput>(model: Model)
   const [giteaLoading, setGiteaLoading] = useState(false)
   const [giteaError, setGiteaError] = useState<string | null>(null)
   const [giteaRefreshNonce, setGiteaRefreshNonce] = useState(0)
+  // Accepted edits and merges bump this, so rows never keep a closed state or an old title.
+  const giteaWorkItemsRevision = useAppStore((s) => s.giteaWorkItemsRevision)
   // The open issue or PR detail; the list chrome hides while it is shown.
   const [giteaSelection, setGiteaSelection] = useState<GiteaWorkspaceSelection | null>(null)
   // Issues and PRs are read separately so many newer issues cannot crowd PRs out of a page.
@@ -112,7 +115,13 @@ export function useTaskPageGiteaList<Model extends GiteaListInput>(model: Model)
     return () => {
       stale = true
     }
-  }, [taskSource, giteaRefreshNonce, currentListQueryKey, unreachableTaskSourceHostKey])
+  }, [
+    taskSource,
+    giteaRefreshNonce,
+    giteaWorkItemsRevision,
+    currentListQueryKey,
+    unreachableTaskSourceHostKey
+  ])
 
   const listIsCurrent = giteaListQueryKey === currentListQueryKey
   const displayedGiteaItems = useMemo(() => {
