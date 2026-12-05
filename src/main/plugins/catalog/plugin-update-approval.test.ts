@@ -215,6 +215,14 @@ describe('catalog update approval', () => {
     expect((await runUpdate({ before, after: displayOnly })).outcome).toMatchObject({
       needsReview: false
     })
+    const alignedItem = { ...before.contributes.statusBarItems[0], alignment: 'left' as const }
+    const placementOnly = {
+      ...before,
+      contributes: { ...before.contributes, statusBarItems: [alignedItem] }
+    }
+    expect((await runUpdate({ before, after: placementOnly })).outcome).toMatchObject({
+      needsReview: false
+    })
     for (const after of [
       withItems({ type: 'number', enum: undefined }, {}),
       withItems({ enum: ['a', 'b', 'c'] }, {}),

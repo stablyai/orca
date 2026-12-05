@@ -38,8 +38,8 @@ const AUTHORITY_POINTS = PLUGIN_CONTRIBUTION_POINTS.filter(
  *  a field added later then counts until someone decides it reaches nothing. */
 const DISPLAY_ONLY_FIELDS: Partial<Record<PluginContributionPoint, readonly string[]>> = {
   settings: ['title', 'description', 'enumLabels', 'placeholder'],
-  // Why these: a worker may change them at runtime with `statusBar.update`, without approval.
-  statusBarItems: Object.keys(pluginStatusBarItemDisplayFields)
+  // Placement only changes which side renders the item and carries no authority.
+  statusBarItems: [...Object.keys(pluginStatusBarItemDisplayFields), 'alignment']
 }
 
 /** What counts as the same entry. Why ids for panels: their code may change like any worker's;

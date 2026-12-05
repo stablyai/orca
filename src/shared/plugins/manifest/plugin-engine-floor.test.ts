@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { pluginPanelContributionSchema } from '../contributions/plugin-panel-contribution'
+import { pluginStatusBarItemPatchSchema } from '../contributions/plugin-status-bar-item-contribution'
+import { parsePluginManifest } from './plugin-manifest'
 import { pluginEngineFloor } from './plugin-engine-floor'
 import {
   PLUGIN_PANEL_PATH_ICON_SINCE,
@@ -91,5 +93,41 @@ describe('pluginEngineFloor for real panel icons', () => {
   it('leaves an undrawable path icon to the raw-manifest floor check', () => {
     // Why: the icon is dropped before this walk; pluginPanelIconEngineFloorError covers it.
     expect(floor({ path: 'M1. 2' })?.version).not.toBe(PLUGIN_PANEL_PATH_ICON_SINCE)
+  })
+})
+
+describe('status bar item alignment', () => {
+  function parseStatusBarItems(orca: string, ...alignments: string[]) {
+    return parsePluginManifest({
+      manifestVersion: 2,
+      execution: 'declarative',
+      id: 'demo',
+      publisher: 'samples',
+      name: 'Demo',
+      version: '1.0.0',
+      engines: { orca },
+      contributes: {
+        statusBarItems: alignments.length
+          ? alignments.map((alignment, index) => ({ id: `mode-${index}`, text: 'Mode', alignment }))
+          : [{ id: 'mode', text: 'Mode' }]
+      }
+    })
+  }
+
+  it('parses left and right placement on manifests while rejecting invalid sides and runtime patches', () => {
+    expect(parseStatusBarItems('>=1.4.287', 'left', 'right')).toMatchObject({
+      ok: true,
+      manifest: { contributes: { statusBarItems: [{ alignment: 'left' }, { alignment: 'right' }] } }
+    })
+    expect(parseStatusBarItems('>=1.4.287', 'center')).toMatchObject({ ok: false })
+    expect(pluginStatusBarItemPatchSchema.safeParse({ alignment: 'left' }).success).toBe(false)
+  })
+
+  it('requires the alignment engine floor only when placement is declared', () => {
+    expect(parseStatusBarItems('>=1.4.248')).toMatchObject({ ok: true })
+    expect(parseStatusBarItems('>=1.4.248', 'left')).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/statusBarItems\[0\]\.alignment.*1\.4\.287/)
+    })
   })
 })
