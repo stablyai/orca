@@ -4,7 +4,7 @@ import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limi
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
 import { ClaudeAccountService } from '../../claude-accounts/service'
-import { CodexAccountService } from '../../codex-accounts/service'
+import { HostAccountMutationQueue } from './host-account-mutation-queue'
 
 // Listing accounts must never reach the real Keychain.
 vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
@@ -102,28 +102,58 @@ it('a person moving the Claude host account (pick, remove) dismisses earlier quo
   expect(automaticAccountSwitchAfter(store.getSettings(), 'codex')).toBe(0)
 })
 
-it('a person moving the Codex host account dismisses earlier quota stops', async () => {
+it('the queue dismisses earlier quota stops only for a person change that leaves the host on another account', async () => {
   const store = settingsStore({
-    codexManagedAccounts: [{ ...saved('a'), managedHomePath: '/unused/a' }],
     activeCodexManagedAccountId: 'a',
     activeCodexManagedAccountIdsByRuntime: { host: 'a', wsl: {} }
   })
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const fakes = [
-    store,
-    { refreshForCodexAccountChange: async () => {} },
-    { syncForCurrentSelection: () => {} }
-  ]
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selecting System default reaches only these members of its services.
-  const services = fakes as unknown as ConstructorParameters<typeof CodexAccountService>
-  const service = new CodexAccountService(...services)
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000)
-  await service.selectAccount(null)
-  expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.host).toBeNull()
-  expect(automaticAccountSwitchAfter(store.getSettings(), 'codex')).toBe(1_000)
+  const queue = new HostAccountMutationQueue('codex', store)
+  const moveHostTo = (host: string | null) =>
+    store.updateSettings({
+      activeCodexManagedAccountId: host,
+      activeCodexManagedAccountIdsByRuntime: { host, wsl: {} }
+    })
+  const floor = () => automaticAccountSwitchAfter(store.getSettings(), 'codex')
+  const clock = vi.spyOn(Date, 'now')
+
+  clock.mockReturnValue(1_000)
+  await queue.automaticSwitchIfIdle(async () => moveHostTo('b'))
+  expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.host).toBe('b')
+  expect(floor()).toBe(0)
 
   clock.mockReturnValue(2_000)
-  await service.selectAccount(null)
-  expect(automaticAccountSwitchAfter(store.getSettings(), 'codex')).toBe(1_000)
+  await queue.person(async () => {})
+  await expect(
+    queue.person(async () => {
+      moveHostTo('a')
+      moveHostTo('b')
+      throw new Error('restored')
+    })
+  ).rejects.toThrow('restored')
+  expect(floor()).toBe(0)
+
+  // The automatic select stands down while a person's change is queued, and after it the stop is dismissed.
+  let finishPick = () => {}
+  const pick = queue.person(async () => {
+    await new Promise<void>((resolve) => {
+      finishPick = resolve
+    })
+    moveHostTo('a')
+  })
+  expect(await queue.automaticSwitchIfIdle(async () => moveHostTo('c'))).toBeUndefined()
+  clock.mockReturnValue(3_000)
+  finishPick()
+  await pick
+  expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.host).toBe('a')
+  expect(floor()).toBe(3_000)
+
+  clock.mockReturnValue(4_000)
+  await expect(
+    queue.person(async () => {
+      moveHostTo(null)
+      throw new Error('moved, then failed')
+    })
+  ).rejects.toThrow('moved, then failed')
+  expect(floor()).toBe(4_000)
   expect(automaticAccountSwitchAfter(store.getSettings(), 'claude')).toBe(0)
 })

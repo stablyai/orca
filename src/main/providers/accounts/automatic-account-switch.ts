@@ -27,7 +27,7 @@ import {
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, selectNextHostAccount } from './next-account-resolution'
-import { hostSelectionId } from './person-host-account-move'
+import { hostSelectionId } from './host-account-mutation-queue'
 
 export type AutomaticAccountSwitchCut = {
   id: string
