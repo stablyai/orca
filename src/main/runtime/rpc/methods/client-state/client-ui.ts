@@ -211,7 +211,11 @@ export const CLIENT_UI_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: (_params, context) => ({ ui: uiForCaller(context.runtime.getUIState(), context) })
+    // Advertise schema support outside persisted UI, which can survive a host downgrade.
+    handler: (_params, context) => ({
+      ui: uiForCaller(context.runtime.getUIState(), context),
+      supportsDevinStatusBar: true
+    })
   }),
   defineMethod({
     name: 'ui.set',

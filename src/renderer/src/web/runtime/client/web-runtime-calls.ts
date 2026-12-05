@@ -40,7 +40,8 @@ export type WebRuntimeEnvelopeCaller = <TResult>(
 export async function callRuntimeEnvelope<TResult = unknown>(
   method: string,
   params?: unknown,
-  timeoutMs?: number
+  timeoutMs?: number,
+  shouldObserveResponse?: (environment: ReturnType<typeof requireActiveEnvironment>) => boolean
 ): Promise<RuntimeRpcResponse<TResult>> {
   const environment = requireActiveEnvironment()
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
@@ -62,7 +63,9 @@ export async function callRuntimeEnvelope<TResult = unknown>(
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
   }
-  updateEnvironmentFromResponse(environment, response)
+  if (!shouldObserveResponse || shouldObserveResponse(environment)) {
+    updateEnvironmentFromResponse(environment, response)
+  }
   return response as RuntimeRpcResponse<TResult>
 }
 

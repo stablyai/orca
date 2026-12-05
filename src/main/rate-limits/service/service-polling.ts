@@ -63,10 +63,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       return false
     }
     // UI-only polling pauses while inactive to save CLI/API budget; activation refreshes it.
-    if (!this.mainWindow.isVisible() || this.mainWindow.isMinimized()) {
-      return false
-    }
-    return this.mainWindow.isFocused()
+    const visible = this.mainWindow.isVisible() && !this.mainWindow.isMinimized()
+    return visible && this.mainWindow.isFocused()
   }
 
   protected getActiveProviderState(): ActiveProviderState[] {
@@ -84,7 +82,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       copilot: this.state.copilot,
       zcode: this.state.zcode,
       muse: this.state.muse,
-      deepseek: this.state.deepseek
+      deepseek: this.state.deepseek,
+      devin: this.state.devin
     }
     // Disabled or hidden providers keep settled snapshots and must not force full refresh cycles.
     return Object.entries(byProvider)

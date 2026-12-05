@@ -1,7 +1,7 @@
 export type RateLimitWindow = {
   /** Percentage of the window consumed (0–100). */
   usedPercent: number
-  /** Window duration in minutes: 300 (5h) or 10080 (7d). */
+  /** Window duration in minutes (e.g. 300 for 5h, 1440 for a day). */
   windowMinutes: number
   /** Unix ms timestamp when the window resets, if known. */
   resetsAt: number | null
@@ -130,7 +130,8 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
-  /** 5-hour session window, null if not available. */
+    | 'devin'
+  /** Short-term session window (daily for Devin), null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
   weekly: RateLimitWindow | null
@@ -241,6 +242,7 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  devin: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */

@@ -6604,6 +6604,7 @@
             "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
             "windowWeeks": "{{value0}}wk",
             "museUsageMenu": "Muse Usage",
+            "devinUsageMenu": "Devin Usage",
             "antigravityUsageMenu": "Antigravity Usage",
             "deepseekUsageMenu": "DeepSeek Balance",
             "copilotUsageMenu": "Copilot Usage"
@@ -6755,6 +6756,9 @@
             "6d6df77f41": "No data available",
             "7f7f208060": "Monthly",
             "252c096536": "Weekly",
+            "devin": {
+              "daily": "Daily"
+            },
             "a79c64f87e": "Fable",
             "94038ad2fa": "Session",
             "2c35eca8d4": "Unable to fetch usage",

@@ -53,7 +53,8 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   copilot: 'copilot',
   zcode: 'zcode',
   muse: 'muse',
-  deepseek: 'deepseek'
+  deepseek: 'deepseek',
+  devin: 'devin'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
@@ -100,6 +101,11 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
   return {
     ...remote,
     ...mapProviders((key) => partial[key] ?? null),
+    // Older hosts omit Devin; only an explicit null means a supported read is pending.
+    devin:
+      partial.devin === undefined
+        ? { ...createPendingProviderSnapshot('devin'), status: 'unavailable' }
+        : partial.devin,
     minimaxCookieConfigured: partial.minimaxCookieConfigured === true,
     minimaxApiKeyConfigured: partial.minimaxApiKeyConfigured === true,
     opencodeGoApiKeyConfigured: partial.opencodeGoApiKeyConfigured === true,
@@ -165,7 +171,8 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'cursor',
   'copilot',
   'muse',
-  'deepseek'
+  'deepseek',
+  'devin'
 ])
 
 /** Null may mean an unfinished or skipped fetch; only positive absence can establish missing host setup. */

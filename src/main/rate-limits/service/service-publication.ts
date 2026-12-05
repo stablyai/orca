@@ -111,6 +111,7 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
         const claudeGeneration = this.claudeFetchGeneration
         const codexGeneration = this.codexFetchGeneration
         const antigravityGeneration = this.antigravityFetchGeneration
+        const devinGeneration = this.devinFetchGeneration
         let state: AccountStreamUsage
         try {
           state = await this.getStateForAccountStream()
@@ -131,7 +132,8 @@ export abstract class RateLimitServicePublication extends RateLimitServiceState 
           this.publicationStopped ||
           claudeGeneration !== this.claudeFetchGeneration ||
           codexGeneration !== this.codexFetchGeneration ||
-          antigravityGeneration !== this.antigravityFetchGeneration
+          antigravityGeneration !== this.antigravityFetchGeneration ||
+          devinGeneration !== this.devinFetchGeneration
         ) {
           continue
         }

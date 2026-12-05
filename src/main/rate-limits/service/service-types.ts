@@ -140,6 +140,7 @@ export type InternalRateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  devin: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {

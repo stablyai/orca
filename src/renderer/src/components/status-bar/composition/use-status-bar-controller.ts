@@ -129,8 +129,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleZcode = getVisibleUsageProvider('zcode', zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', muse, usageSettings)
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', deepseek, usageSettings)
+  const visibleDevin = getVisibleUsageProvider('devin', rateLimits.devin, usageSettings)
   const showCliProvider = (
-    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
+    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse' | 'devin',
     visible: ProviderRateLimits | null
   ): boolean =>
     visible !== null &&
@@ -184,7 +185,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showCopilot ? visibleCopilot : null,
     showZcode ? visibleZcode : null,
     showMuse ? visibleMuse : null,
-    showDeepSeek ? visibleDeepSeek : null
+    showDeepSeek ? visibleDeepSeek : null,
+    showCliProvider('devin', visibleDevin) ? visibleDevin : null
   ]
     .filter((p): p is ProviderRateLimits => p !== null)
     // Why: the usage row clips from the end, so placeholders give way first.

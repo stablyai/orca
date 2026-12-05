@@ -23,7 +23,7 @@ export function subscribeRuntimeAccountChanges(
   let revision = 0
   type SnapshotRead = {
     revision: number
-    generations: readonly [number, number]
+    generations: RuntimeAccountsStreamSnapshot['generations']
     usage?: AccountStreamUsage
     laterUsage: Map<string, AccountUsageUpdate & { revision: number }>
   }

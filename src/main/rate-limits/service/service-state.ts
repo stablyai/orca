@@ -46,7 +46,8 @@ export abstract class RateLimitServiceState {
     copilot: null,
     zcode: null,
     muse: null,
-    deepseek: null
+    deepseek: null,
+    devin: null
   }
   protected grokAuthConfigured = readGrokAuthSession().status === 'ok'
   // Async Keychain/desktop DB probing belongs in fetch cycles, never synchronous construction.
@@ -70,7 +71,8 @@ export abstract class RateLimitServiceState {
     copilot: 0,
     zcode: 0,
     muse: 0,
-    deepseek: 0
+    deepseek: 0,
+    devin: 0
   }
   // Failures increase activation backoff; success/unavailable resets it.
   protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
@@ -86,7 +88,8 @@ export abstract class RateLimitServiceState {
     copilot: 0,
     zcode: 0,
     muse: 0,
-    deepseek: 0
+    deepseek: 0,
+    devin: 0
   }
   protected mainWindow: BrowserWindow | null = null
   /** Paired clients streaming usage (accounts.subscribe); headless hosts have no window to watch. */
@@ -137,6 +140,7 @@ export abstract class RateLimitServiceState {
   protected deepseekFetchGeneration = 0
   protected antigravityFetchGeneration = 0
   protected antigravitySnapshotGeneration = 0
+  protected devinFetchGeneration = 0
   protected antigravityUsageAbortController = new AbortController()
   protected lastOpencodeConfigHash = ''
   protected lastMiniMaxConfigHash = ''
@@ -239,7 +243,7 @@ export abstract class RateLimitServiceState {
     this.pushToRenderer()
   }
 
-  getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
-    return [this.claudeFetchGeneration, this.codexFetchGeneration]
+  getAccountRefreshGenerations(): readonly [claude: number, codex: number, devin: number] {
+    return [this.claudeFetchGeneration, this.codexFetchGeneration, this.devinFetchGeneration]
   }
 }

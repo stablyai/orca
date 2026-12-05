@@ -216,6 +216,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_kimiStatusBarDefaultAdded',
   '_minimaxStatusBarDefaultAdded',
   '_museStatusBarDefaultAdded',
+  '_devinStatusBarDefaultAdded',
   '_portsStatusBarDefaultAdded',
   '_sortBySmartMigrated',
   '_workspaceStatusesDefaultOrderMigrated',

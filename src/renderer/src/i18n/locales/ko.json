@@ -5436,6 +5436,7 @@
             "staleCodexSessions_other": "Codex 세션 {{count}}개가 아직 이전 계정을 사용하고 있습니다.",
             "windowWeeks": "{{value0}}주",
             "museUsageMenu": "Muse 사용량",
+            "devinUsageMenu": "Devin 사용량",
             "antigravityUsageMenu": "Antigravity 사용량"
           },
           "StatusBarUsageEmptyCta": {
@@ -5564,6 +5565,9 @@
             "6d6df77f41": "데이터가 없습니다",
             "7f7f208060": "월간",
             "252c096536": "주간",
+            "devin": {
+              "daily": "일간"
+            },
             "a79c64f87e": "Fable",
             "94038ad2fa": "세션",
             "2c35eca8d4": "사용량을 가져올 수 없습니다.",

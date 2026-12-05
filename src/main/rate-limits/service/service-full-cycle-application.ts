@@ -1,4 +1,4 @@
-import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
+import { RateLimitServiceDevinUsage } from './service-devin-usage'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
@@ -8,7 +8,7 @@ import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GatedUsageProvider } from './service-types'
 
-export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
+export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceDevinUsage {
   protected async runFetchAllCycle(
     signal: AbortSignal,
     options?: { force?: boolean }
@@ -16,20 +16,21 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const museBeforeFetch = this.state.muse
     const museEnabled = this.isProviderUsageEnabled('muse')
     const museProviderSignal = this.providerUsageAbortSignal('muse')
-    const museCycle = new AbortController()
+    const earlyFetches = new AbortController()
+    const earlyFetchSignal = AbortSignal.any([signal, earlyFetches.signal])
     const museResultPromise = startMuseUsageFetch({
-      signal: AbortSignal.any([signal, museProviderSignal, museCycle.signal]),
+      signal: AbortSignal.any([earlyFetchSignal, museProviderSignal]),
       enabled: museEnabled,
       previous: museBeforeFetch,
       hasDisabledMuseOverride: this.providerUsageGate.hasDisabledMuseOverride(),
       withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'muse'),
       onBeforeFetch: (muse) => this.updateState({ ...this.state, muse })
     })
+    const devinRefresh = this.refreshDevinUsage(earlyFetchSignal, options?.force ?? false)
     const deepseekBeforeFetch = this.state.deepseek
     const deepseekProviderSignal = this.providerUsageAbortSignal('deepseek')
-    const deepseekCycle = new AbortController()
     const deepseekTask = startDeepSeekUsageFetch({
-      signal: AbortSignal.any([signal, deepseekProviderSignal, deepseekCycle.signal]),
+      signal: AbortSignal.any([earlyFetchSignal, deepseekProviderSignal]),
       enabled: this.isProviderUsageEnabled('deepseek'),
       rateLimitedUntilMs: !options?.force
         ? deepseekBeforeFetch?.usageMetadata?.retryAtMs
@@ -51,15 +52,15 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     try {
       prepared = await this.prepareFetchAllCycle(signal, options)
     } finally {
-      if (!prepared) {
-        museCycle.abort()
-        deepseekCycle.abort()
+      if (!prepared || signal.aborted) {
+        earlyFetches.abort()
         copilotTask.abort()
         await Promise.all([museResultPromise, deepseekTask.promise, copilotTask.promise])
         deepseekTask.restoreIfAborted()
+        await devinRefresh
       }
     }
-    if (!prepared) {
+    if (!prepared || signal.aborted) {
       return
     }
     const {
@@ -93,10 +94,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       cursorResultPromise,
       zcodeResultPromise
     } = prepared
-    if (signal.aborted) {
-      deepseekTask.restoreIfAborted()
-      return
-    }
 
     const claude = settleSiblingProviderResult('claude', claudeResult)
     const codex = settleSiblingProviderResult('codex', codexResult)
@@ -308,5 +305,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
     const copilot = copilotTask.resolve(copilotSettled)
     this.updateState({ ...this.state, muse, deepseek, copilot })
+    await devinRefresh
   }
 }

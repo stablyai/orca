@@ -4,7 +4,7 @@ import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account
 
 export type RuntimeAccountsStreamSnapshot = {
   snapshot: AccountsSnapshot
-  generations: readonly [number, number]
+  generations: ReturnType<RuntimeAccountServices['rateLimits']['getAccountRefreshGenerations']>
   usageRevision: number
 }
 

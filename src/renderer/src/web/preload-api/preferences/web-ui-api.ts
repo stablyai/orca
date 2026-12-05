@@ -1,6 +1,6 @@
 import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-notices'
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
-import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
+import { createWebUiHostSync } from './web-ui-host-sync'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
@@ -11,7 +11,6 @@ import {
 } from '../clipboard/web-clipboard-paste-content'
 import { normalizeFeatureInteractions } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
-import { omitPairingLocalUiFields } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import {
   clipboardHasImage,
@@ -46,25 +45,7 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
 export function createWebUiApi(): WebUiApi {
-  const explorerRoots = createWebExplorerRootSync()
-  /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
-  const prepareHostUpdates = (updates: UIUpdates) => {
-    const environmentId = requireActiveEnvironmentOrNull()?.id
-    const hostUpdates = omitPairingLocalUiFields(updates)
-    explorerRoots.prepare(environmentId, hostUpdates)
-    return { environmentId, hostUpdates }
-  }
-  const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
-    const { environmentId, hostUpdates } = prepareHostUpdates(updates)
-    await callRuntimeResult('ui.set', hostUpdates, 15_000)
-    explorerRoots.acknowledge(environmentId, hostUpdates)
-    if (
-      updates.explorerDisplayRootByWorktree !== undefined &&
-      hostUpdates.explorerDisplayRootByWorktree === undefined
-    ) {
-      throw new Error('Explorer root preference is pending host support')
-    }
-  }
+  const host = createWebUiHostSync()
   let zoomLevel = readLocalWebUIState().uiZoomLevel
   const persistLocalUpdates = (updates: UIUpdates): void => {
     const next = mergeWebUIState(readLocalWebUIState(), updates)
@@ -95,16 +76,10 @@ export function createWebUiApi(): WebUiApi {
     /** Hydrates from the active host after replaying pending roots, falling back to local state on failure or host changes. */
     get: async () => {
       try {
-        const environmentId = requireActiveEnvironmentOrNull()?.id
-        const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-          return readLocalWebUIState()
-        }
-        await explorerRoots.read(environmentId, result.ui)
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-          return readLocalWebUIState()
-        }
-        return persistHostState(result.ui)
+        const result = await host.read()
+        return result && host.isCurrent(result.environment)
+          ? persistHostState(result.ui)
+          : readLocalWebUIState()
       } catch {
         return readLocalWebUIState()
       }
@@ -112,11 +87,8 @@ export function createWebUiApi(): WebUiApi {
     /** Persists locally first and attempts the host write without propagating offline failures to fire-and-forget callers. */
     set: async (updates) => {
       persistLocalUpdates(updates)
-      // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
-      const { environmentId, hostUpdates } = prepareHostUpdates(updates)
       try {
-        await callRuntimeResult('ui.set', hostUpdates, 15_000)
-        explorerRoots.acknowledge(environmentId, hostUpdates)
+        await host.write(updates)
       } catch {
         // Why: unpaired/offline web clients still need local UI persistence.
       }
@@ -124,7 +96,7 @@ export function createWebUiApi(): WebUiApi {
     /** Rejects failed or stripped host updates so the diff writer cannot acknowledge preferences the host never received. */
     setWithAck: async (updates) => {
       persistLocalUpdates(updates)
-      await sendHostUpdatesWithAck(updates)
+      await host.write(updates)
     },
     setPersistedUIWithAck: (updates, marks, baseline) => {
       let nextZoomLevel = zoomLevel
@@ -138,7 +110,7 @@ export function createWebUiApi(): WebUiApi {
         })
       )
       zoomLevel = nextZoomLevel
-      return { marks: persisted, request: sendHostUpdatesWithAck(updates) }
+      return { marks: persisted, request: host.write(updates) }
     },
     recordFeatureInteraction: async (id: FeatureInteractionId) => {
       const current = readLocalWebUIState()
