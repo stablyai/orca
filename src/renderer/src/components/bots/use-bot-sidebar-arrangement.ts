@@ -20,7 +20,10 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import { botStatusNeedsAttention } from '../../../../shared/bots/bot-collapsed-preview'
 import {
+  activeBotSidebarTags,
   arrangeBotSidebarEntries,
+  botSidebarHiddenReason,
+  botSidebarTags,
   withoutSharedBots
 } from '../../../../shared/bots/bot-sidebar-view'
 import { filterBotSidebarEntriesByHost } from '../../../../shared/bots/bot-sidebar-host-filter'
@@ -83,11 +86,40 @@ export function useBotHomeWorkers(
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 
+export function useBotSidebarTagFilter(
+  bots: readonly Bot[],
+  entries: readonly Entry[]
+): {
+  availableTags: ReadonlyMap<string, string>
+  activeTags: ReadonlySet<string>
+  searchableEntries: readonly Entry[]
+} {
+  const tagFilter = useAppStore((s) => s.botSidebarView.tagFilter)
+  const availableTags = useMemo(() => botSidebarTags(bots), [bots])
+  const activeTags = useMemo(
+    () => activeBotSidebarTags(tagFilter, availableTags),
+    [tagFilter, availableTags]
+  )
+  const searchableEntries = useMemo(
+    () =>
+      activeTags.size > 0
+        ? entries.filter(
+            (entry) =>
+              entry.kind === 'group' ||
+              botSidebarHiddenReason(entry.bot, false, activeTags) === null
+          )
+        : entries,
+    [entries, activeTags]
+  )
+  return { availableTags, activeTags, searchableEntries }
+}
+
 /** The Bots section's entries as Bot options list them, held still while the pointer is on the list. */
 export function useBotSidebarArrangement(
   entries: readonly Entry[],
   homeWorkers: readonly BotHomeWorkersEntry[],
-  asleepIds: ReadonlySet<string>
+  asleepIds: ReadonlySet<string>,
+  activeTags: ReadonlySet<string>
 ): Entry[] {
   const view = useAppStore((s) => s.botSidebarView)
   // Read so a share coming or going re-arranges the list.
@@ -135,7 +167,8 @@ export function useBotSidebarArrangement(
           )
         )
       }
-    }
+    },
+    activeTags
   ).map(({ id }) => id)
   const shownIds = useOrderHeldWhileEngaged(ranked, view.sortBy, 'bots')
   return useMemo(() => {

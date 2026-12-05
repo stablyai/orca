@@ -73,7 +73,8 @@ describe('Bot options saved and relayed values', () => {
     expect(normalizeBotSidebarView(old)).toEqual({
       ...old,
       hideSleepingBots: false,
-      hideSharedBots: false
+      hideSharedBots: false,
+      tagFilter: []
     })
     expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
