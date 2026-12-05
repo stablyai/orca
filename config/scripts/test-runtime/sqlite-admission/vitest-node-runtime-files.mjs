@@ -51,6 +51,10 @@ const NODE_RUNTIME_INCLUDE = [
   // Bun on macOS fails its read-only directory case with ENOTEMPTY; Node passes it.
   ...(process.platform === 'darwin'
     ? ['config/scripts/worktree-storage/reclaim-worktree-generated-files.test.mjs']
+    : []),
+  // Bun's fs.watch names a deleted root by its plain path; the deletion check matches libuv's namespaced echo.
+  ...(process.platform === 'win32'
+    ? ['src/main/runtime/files/watch/windows-file-watch.win32.test.ts']
     : [])
 ]
 
